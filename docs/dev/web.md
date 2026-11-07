@@ -187,6 +187,19 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   canvas, so its drops merge, cut away on `raised` with `destination-out`, then laid on the under-image at the
   tileset's opacity (blood × 0.92). A tileset's `blood` and `scorch` shift the prototype's colours by their distance
   from the defaults.
+- **Marks and flames as characters (mosaic-effects).** The shapes are drawn as the figures are, but through a colour
+  mosaic of their own (`mosaic.ts`): icons.ts's markOf() reads a white silhouette and thresholds coverage at a half,
+  which turns a soft stain into solid blocks, so here the alpha is the shade (full block over SOLID, a quadrant block
+  on a clean edge, braille on anything ragged or faint) and each character's ink is the alpha-weighted mean colour.
+  The raster is RX x RY (64 x 64) samples a cell whatever the zoom, so the characters are the same at every zoom and
+  the cache survives one. A run is rastered by clusters (its shapes whose boxes, cells grown by REACH and clipped to
+  the canvas's cells, overlap), not over the window: a whole window at 64 samples a cell is millions of samples a
+  frame. A cluster with no mark younger than YOUNG_S keeps its characters (a cache keyed by the style, the box, the
+  raised cells in it and the marks' wire signature, cleared past CACHE_MAX); a young one is rastered every frame. The
+  characters go on each cell's own rounded edges, as paintFigureCell() does. Pitfall: drawMarks() sets a block's
+  alpha to its shade, so the layer's opacity scales only the braille dots; that is the prototype's look, the one the
+  user picked (`openspec/changes/mosaic-effects/prototype/`), and the blood × 0.92 goes into the raster's alpha
+  instead.
 - **Arrivals** are keyed `kind:seed` (counted, for two copies): the seed hashes the map cell, so panning shifts every
   column and the window's place isn't needed. Only the window's marks are sent, so a `Ground` remembers every key it
   has drawn for the component's life (SEEN_MAX keys, the oldest not shown dropped first), not just the last list: a
@@ -215,7 +228,10 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   paint and drops them when a finish comes well before the frames' end (a key's cut, CUT_SLACK_MS); the motion's own
   end lets them die down. The flames are clipped to the effect's exact cells (no feather): the cells an area leaves out
   are the ones behind a wall it stopped at and the attacker's own, and a glow spilling there read as fire through the
-  wall. The burning cells light the fog over them (FogLayer.glows).
+  wall. The burning cells light the fog over them (FogLayer.glows). The tongues are rastered every frame (they move)
+  over the burning cells' box at the mosaic's resolution; the canvas gets that raster scaled at GLOW_ALPHA, blurred
+  by GLOW_BLUR of a cell (`filter`; none where it isn't supported), then its characters added, both clipped to the
+  cells. FireLayer's `mosaic` field holds the last frame's characters for the tests.
 - **Testing the shapes.** Vitest draws them on a real canvas, `@napi-rs/canvas` (a dev dependency, prebuilt Skia):
   `ground.ts` and `fog.ts` take a canvas maker (MakeCanvas), so the tests read pixels back.
 - **Lying labels (web-lying-labels).** `ground_layers()` also gives `lying`, `[col, row, key, side]` per fighter

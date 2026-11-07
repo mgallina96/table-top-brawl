@@ -1,7 +1,8 @@
 // A fiery area's flames (web-fire-areas): drawn on a real canvas (@napi-rs/canvas, Skia) at chosen times, read back.
 import { createCanvas } from "@napi-rs/canvas";
 import { describe, expect, it } from "vitest";
-import { cellHeat, FireLayer, FIRE_MS, lasts, type FireEffect } from "../src/fire";
+import { cellHeat, FireLayer, FIRE_MS, GLOW_ALPHA, lasts, type FireEffect } from "../src/fire";
+import { ACROSS, DOT_R, DOWN } from "../src/icons";
 import type { CellRect, MakeCanvas } from "../src/ground";
 
 const make: MakeCanvas = (w, h) => createCanvas(w, h) as unknown as HTMLCanvasElement;
@@ -120,5 +121,43 @@ describe("the flames of a fiery area", () => {
     expect(f.glows(100).length).toBeGreaterThan(0);
     expect(f.glows(100).every(([x]) => x > 3)).toBe(true);
     expect(f.glows(5000)).toEqual([]);
+  });
+
+  it("Flames in characters: a burning cell's flame over the soft glow lies in character boxes, the glow at 35% at most", () => {
+    const BIG = 64;
+    const canvas = make(COLS * BIG, ROWS * BIG);
+    const f = new FireLayer(canvas, make, () => {});
+    const big: CellRect = (c, r) => [c * BIG, r * BIG, (c + 1) * BIG, (r + 1) * BIG];
+    f.setPlace({ w: BIG, h: BIG, ox: 0, oy: 0 }, big);
+    f.start([cone(5)], 0);
+    f.draw(140);
+    const mo = f.mosaic!;
+    const [col, row] = [4, 5];
+    const [cw, lh] = [BIG / ACROSS, BIG / DOWN];
+    // the cell's characters: the pixels their blocks and dots cover
+    const covered = new Uint8Array(BIG * BIG);
+    const mine = mo.marks.filter((m) => mo.c0 + Math.floor(m.col / ACROSS) === col && mo.r0 + Math.floor(m.row / DOWN) === row);
+    expect(mine.length).toBeGreaterThan(0);
+    for (const m of mine) {
+      const [x0, y0] = [(m.col % ACROSS) * cw, (m.row % DOWN) * lh];
+      for (let y = 0; y < lh; y++)
+        for (let x = 0; x < cw; x++) {
+          const q = (x < cw / 2 ? 0 : 1) + (y < lh / 2 ? 0 : 2);
+          const dot = (x < cw / 2 ? 0 : 1) + 2 * Math.floor(y / (lh / 4));
+          const [dx, dy] = [((dot % 2) + 0.5) * (cw / 2), (Math.floor(dot / 2) + 0.5) * (lh / 4)];
+          const on = m.quads ? m.quads[q] : !!m.dots?.[dot] && Math.hypot(x + 0.5 - dx, y + 0.5 - dy) <= Math.min(cw / 2, lh / 4) * DOT_R + 1;
+          if (on) covered[(y0 + y) * BIG + x0 + x] = 1;
+        }
+    }
+    const d = canvas.getContext("2d")!.getImageData(col * BIG, row * BIG, BIG, BIG).data;
+    let [top, glow] = [0, 0];
+    for (let i = 0; i < BIG * BIG; i++) {
+      const a = d[i * 4 + 3];
+      top = Math.max(top, a);
+      if (!covered[i]) glow = Math.max(glow, a);
+    }
+    expect(top).toBeGreaterThan(200);
+    expect(glow).toBeGreaterThan(0); // the soft glow is there between the characters
+    expect(glow).toBeLessThanOrEqual(GLOW_ALPHA * 255 + 2);
   });
 });

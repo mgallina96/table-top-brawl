@@ -270,3 +270,116 @@ describe("a sheet's own blood colour", () => {
     expect(r).toBeLessThan(hue(pool())[0] / 4);
   });
 });
+
+describe("marks drawn as characters", () => {
+  const BIG = 64; // device pixels a cell: a character 8 x 16, a quadrant 4 x 8
+  const at = (cell: number) => ({ w: cell, h: cell, ox: 0, oy: 0 });
+  const rectAt = (cell: number): CellRect => (c, r) => [c * cell, r * cell, (c + 1) * cell, (r + 1) * cell];
+
+  /** The under-image of `ground` (there at the first draw) at `cell` pixels a cell. */
+  function drawn(ground: GroundMark[], cell = BIG): HTMLCanvasElement {
+    const g = new Ground();
+    g.update(ground, STYLE, 0);
+    const under = make(COLS * cell, ROWS * cell);
+    g.compose(under, make(COLS * cell, ROWS * cell), at(cell), [], rectAt(cell), 50_000, make);
+    return under;
+  }
+
+  type Kind = "empty" | "block" | "full" | "braille" | "other";
+
+  /** What character (`k`, `l`) of cell `col`, `row` is: nothing, a block (each quadrant one colour; full: all four
+   * inked alike), braille (every inked pixel on one of its 2 x 4 dots), or something else. */
+  function kind(c: HTMLCanvasElement, cell: number, col: number, row: number, k: number, l: number): Kind {
+    const [cw, lh] = [cell / 8, cell / 4];
+    const [x0, y0] = [col * cell + k * cw, row * cell + l * lh];
+    const d = data(c, x0, y0, cw, lh);
+    const px = (x: number, y: number) => Array.from(d.slice((y * cw + x) * 4, (y * cw + x) * 4 + 4)).join(",");
+    let ink = 0;
+    const quads = [0, 1, 2, 3].map((q) => {
+      const seen = new Set<string>();
+      for (let y = 0; y < lh / 2; y++)
+        for (let x = 0; x < cw / 2; x++) {
+          const v = px(((q % 2) * cw) / 2 + x, ((q >> 1) * lh) / 2 + y);
+          seen.add(v);
+          if (!v.endsWith(",0")) ink++;
+        }
+      return [...seen];
+    });
+    if (!ink) return "empty";
+    if (quads.every((s) => s.length === 1)) return quads.every((s) => s[0] === quads[0][0]) ? "full" : "block";
+    const r = Math.min(cw / 2, lh / 4) * 0.36 + 1;
+    for (let y = 0; y < lh; y++)
+      for (let x = 0; x < cw; x++) {
+        if (px(x, y).endsWith(",0")) continue;
+        const near = [0, 1, 2, 3, 4, 5, 6, 7].some((n) => Math.hypot(x + 0.5 - ((n % 2) + 0.5) * (cw / 2), y + 0.5 - ((n >> 1) + 0.5) * (lh / 4)) <= r);
+        if (!near) return "other";
+      }
+    return "braille";
+  }
+
+  const kinds = (c: HTMLCanvasElement, cell: number, col: number, row: number) =>
+    Array.from({ length: 32 }, (_, i) => kind(c, cell, col, row, i % 8, Math.floor(i / 8)));
+
+  it("A pool in characters: each character of its cell is blocks or braille, at least one a full block", () => {
+    const under = drawn([pool(3, 3)]);
+    const ks = kinds(under, BIG, 3, 3);
+    expect(ks).not.toContain("other");
+    expect(ks).toContain("full");
+  });
+
+  it("A faint edge in braille: the cone's feather west of its first cells is braille, near the origin blocks", () => {
+    const origin: [number, number] = [3, 5];
+    const cone: [number, number][] = [];
+    for (let dx = 1; dx <= 5; dx++) for (let dy = -dx; dy <= dx; dy++) if (origin[1] + dy >= 0) cone.push([origin[0] + dx, origin[1] + dy]);
+    const under = drawn(cone.map(([c, r], i) => [c, r, "scorch", 1000 + i, 0, 0, origin[0], origin[1], 1]));
+    // the feather: the origin's column, its characters three quarters across (a quarter cell west of the cone)
+    const edge = [4, 5, 6].flatMap((row) => [0, 1, 2, 3].map((l) => kind(under, BIG, 3, row, 6, l)));
+    expect(edge).toContain("braille");
+    expect(edge.every((k) => k === "braille" || k === "empty")).toBe(true);
+    expect(kinds(under, BIG, 4, 5).filter((k) => k === "full").length).toBeGreaterThan(16);
+  });
+
+  it("The same characters at every zoom: zoom 1 and zoom 2 put the same characters on, in the same places", () => {
+    const on = (cell: number) => {
+      const under = drawn(EVERY, cell);
+      const out: boolean[] = [];
+      for (const [c, r] of [[3, 3], [6, 6], [10, 11], [12, 4], [2, 10]])
+        for (let l = 0; l < 4; l++) for (let k = 0; k < 8; k++) out.push(kind(under, cell, c, r, k, l) !== "empty");
+      return out;
+    };
+    const [one, two] = [on(32), on(64)];
+    expect(one.some(Boolean)).toBe(true);
+    expect(one).toEqual(two);
+  });
+
+  it("A settled run is cached: drawn again it is the same image without reading a raster again", () => {
+    let reads = 0;
+    const counting: MakeCanvas = (w, h) => {
+      const c = make(w, h);
+      const ctx = c.getContext("2d")!;
+      const read = ctx.getImageData.bind(ctx);
+      ctx.getImageData = (...a: Parameters<typeof read>) => (reads++, read(...a));
+      return c;
+    };
+    const g = new Ground();
+    g.update(EVERY, STYLE, 0);
+    const draw = (now: number) => {
+      const under = make(COLS * CELL, ROWS * CELL);
+      g.compose(under, make(COLS * CELL, ROWS * CELL), place, [], rect, now, counting);
+      return data(under);
+    };
+    const first = draw(50_000);
+    expect(reads).toBeGreaterThan(0);
+    reads = 0;
+    expect(same(draw(60_000), first)).toBe(true);
+    expect(reads).toBe(0);
+    const young = new Ground(); // a run arriving now is rastered on every frame
+    young.update([], STYLE, 0);
+    young.update([pool()], STYLE, 1000);
+    for (const now of [1100, 1200]) {
+      reads = 0;
+      young.compose(make(COLS * CELL, ROWS * CELL), make(COLS * CELL, ROWS * CELL), place, [], rect, now, counting);
+      expect(reads).toBeGreaterThan(0);
+    }
+  });
+});

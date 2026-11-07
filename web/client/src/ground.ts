@@ -5,7 +5,11 @@
 // client's clock (`Ground.update()`); the marks there at the first draw, a mark scrolled back into the window or shown
 // again on another level, and one made earlier off-screen show as they are. The shapes are the prototype's
 // (openspec/changes/archive/2026-11-05-web-ground-layers/prototype.html).
+// Drawn as a mosaic of characters (mosaic-effects): the shapes rastered at the mosaic's resolution and turned into
+// block, shade and braille characters (mosaic.ts), as the creature figures are.
 // prefers-reduced-motion is never read: the user wants the effects whatever the system says.
+
+import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
 
 /** A mark on the wire: its column and row in the node's cells, kind, seed, direction, origin (-1: none), `fresh`
  * (1: made by the state change shown, 0: older; an old server's eight-element mark counts as fresh) and `blood` (a
@@ -41,7 +45,13 @@ interface Shape {
   over?(g: G, age: number): void;
   light?: [number, number, number]; // a burst's centre and glow radius, which lights the fog while it glows
 }
-interface Placed extends Shape {
+/** A shape with the cells of its marks and their signature (the marks on the wire, less `fresh`: a settled run's
+ * cache key). */
+interface Located extends Shape {
+  cells: [number, number][];
+  sig: string;
+}
+interface Placed extends Located {
   born: number; // ms on the client's clock; -Infinity: there at the first draw
 }
 
@@ -445,7 +455,7 @@ const keyOf = (m: GroundMark) => `${m[2]}:${m[3]}`;
 const freshOf = (m: GroundMark) => m[8] !== 0;
 
 /** The shapes of a node's `ground`, in its order: one per mark, one stain over its cells per run of an area's scorch. */
-export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
+export function shapes(ground: GroundMark[], style: MarkStyle): Located[] {
   const base = inks(style);
   const own = new Map<string, Inks>(); // the inks of each sheet's own blood colour
   const inkOf = (blood?: string) => {
@@ -455,6 +465,10 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
     return k;
   };
   const out: Shape[] = [];
+  const where: { cells: [number, number][]; sig: string }[] = [];
+  const locate = (run: GroundMark[]) => {
+    while (where.length < out.length) where.push({ cells: run.map(([x, y]) => [x, y]), sig: JSON.stringify(run.map((m) => [...m.slice(0, 8), ...m.slice(9)])) });
+  };
   for (let i = 0; i < ground.length; i++) {
     const m = ground[i];
     const [col, row, kind, seed, dx, dy, ocol, orow] = m;
@@ -467,6 +481,7 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
       while (i + 1 < ground.length && ground[i + 1][2] === "scorch" && ground[i + 1][6] === ocol && ground[i + 1][7] === orow) run.push(ground[++i]);
       const cells = run.map(([x, y]) => [x, y] as [number, number]);
       out.push({ ...areaScorch(r, cells, [ocol, orow], ink), keys: run.map(keyOf), fresh: run.map(freshOf) });
+      locate(run);
       continue;
     }
     const keys = [keyOf(m)];
@@ -493,8 +508,9 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
       const at: [number, number] = [c[0] + (r() - 0.5) * 0.2, c[1] + (r() - 0.5) * 0.2];
       out.push({ layer: "blood", keys, fresh, under: lobes(r, at, 6, 0.4, 0.25, 0.14, ink, 1.6) });
     }
+    locate([m]);
   }
-  return out;
+  return out.map((s, i) => ({ ...s, ...where[i] }));
 }
 
 /** A map node's marks on the client's clock: their shapes, when each arrived, and the two images they make. */
@@ -505,6 +521,7 @@ export class Ground {
   private born = new Map<string, number[]>();
   private first = true;
   private scratch: HTMLCanvasElement | null = null;
+  private cache = new Map<string, Chars>(); // the settled clusters' characters, by their key
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 
   /**
@@ -558,8 +575,14 @@ export class Ground {
   }
 
   /**
-   * Draw the marks at `now` into `under` (the shapes, a run of one layer at a time, cut away on `raised`) and
-   * `over` (the glow, the sparks and the sheen), both the map canvas's size. Returns whether `over` holds anything.
+   * Draw the marks at `now` into `under` (the shapes as a mosaic of characters, a run of one layer at a time, cut
+   * away on `raised`) and `over` (the glow, the sparks and the sheen, a mosaic too), both the map canvas's size.
+   * Returns whether `over` holds anything.
+   *
+   * A run is drawn by its clusters (its shapes whose boxes, grown by REACH and clipped to the canvas's cells,
+   * overlap): each rastered at RX x RY samples a cell whatever the zoom, opacity 1, read back and turned into
+   * characters (mosaic.ts), drawn on each cell's own rounded edges. A settled cluster (no mark younger than YOUNG_S)
+   * keeps its characters in a cache and is never rastered again.
    */
   compose(under: HTMLCanvasElement, over: HTMLCanvasElement, at: Place, raised: [number, number][], rect: CellRect, now: number, make: MakeCanvas): boolean {
     const [w, h] = [under.width, under.height];
@@ -569,39 +592,116 @@ export class Ground {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, w, h);
     }
-    if (this.empty || !w || !h) return false; // a canvas not sized yet: drawImage() of a 0 x 0 scratch throws
-    if (!this.scratch || this.scratch.width !== w || this.scratch.height !== h) this.scratch = make(w, h);
-    const sc = this.scratch.getContext("2d")!;
-    const age = (p: Placed) => (now - p.born) / 1000;
+    if (this.empty || !w || !h || !at.w || !at.h) return false; // a canvas not sized yet: nothing to draw
+    const grid: Box = [Math.floor(-at.ox / at.w), Math.floor(-at.oy / at.h), Math.ceil((w - at.ox) / at.w) - 1, Math.ceil((h - at.oy) / at.h) - 1];
+    const style = JSON.stringify(this.style);
+    let any = false;
     for (let i = 0; i < this.placed.length; ) {
       const layer = this.placed[i].layer;
-      sc.setTransform(1, 0, 0, 1, 0, 0);
-      sc.clearRect(0, 0, w, h);
-      sc.setTransform(at.w, 0, 0, at.h, at.ox, at.oy);
-      for (; i < this.placed.length && this.placed[i].layer === layer; i++) this.placed[i].under(sc, age(this.placed[i]));
-      sc.setTransform(1, 0, 0, 1, 0, 0);
-      sc.globalAlpha = 1;
-      sc.globalCompositeOperation = "destination-out"; // a mark under the bar is hidden by it
-      sc.fillStyle = "#000";
-      for (const [col, row] of raised) {
-        const [x0, y0, x1, y1] = rect(col, row);
-        sc.fillRect(x0, y0, x1 - x0, y1 - y0);
+      const run: Placed[] = [];
+      for (; i < this.placed.length && this.placed[i].layer === layer; i++) run.push(this.placed[i]);
+      for (const [box, shapes] of clusters(run, grid)) {
+        const inBox = raised.filter(([c, r]) => c >= box[0] && c <= box[2] && r >= box[1] && r <= box[3]);
+        const settled = shapes.every((p) => (now - p.born) / 1000 >= YOUNG_S);
+        const key = settled ? `${style}|${box}|${inBox.join(";")}|${shapes.map((p) => p.sig).join("|")}` : "";
+        let got = settled ? this.cache.get(key) : undefined;
+        if (!got) {
+          got = this.raster(shapes, box, inBox, layer === "blood" ? BLOOD_OPACITY : 1, now, make);
+          if (settled) {
+            if (this.cache.size >= CACHE_MAX) this.cache.clear();
+            this.cache.set(key, got);
+          }
+        }
+        drawInked(u, got.under, box[0], box[1], rect, this.style.opacity);
+        if (got.over.length) {
+          o.globalCompositeOperation = "lighter";
+          drawInked(o, got.over, box[0], box[1], rect, 1);
+          o.globalCompositeOperation = "source-over";
+          any = true;
+        }
       }
-      sc.globalCompositeOperation = "source-over";
-      u.globalAlpha = (layer === "blood" ? BLOOD_OPACITY : 1) * this.style.opacity;
-      u.drawImage(this.scratch, 0, 0);
-      u.globalAlpha = 1;
     }
-    let any = false;
-    o.setTransform(at.w, 0, 0, at.h, at.ox, at.oy);
-    for (const p of this.placed) {
-      if (!p.over) continue;
-      o.globalAlpha = p.layer === "blood" ? this.style.opacity : 1;
-      p.over(o, age(p));
-      any = true;
-    }
-    o.globalAlpha = 1;
-    o.setTransform(1, 0, 0, 1, 0, 0);
     return any;
   }
+
+  /** The characters of `shapes` over `box` (cells) at `now`: the under-shapes (their alpha times `scale`, cut on
+   * `raised`) and the over-shapes. */
+  private raster(shapes: Placed[], box: Box, raised: [number, number][], scale: number, now: number, make: MakeCanvas): Chars {
+    const [W, H] = [(box[2] - box[0] + 1) * RX, (box[3] - box[1] + 1) * RY];
+    if (!this.scratch || this.scratch.width !== W || this.scratch.height !== H) this.scratch = make(W, H);
+    const g = this.scratch.getContext("2d", { willReadFrequently: true }) as G;
+    const age = (p: Placed) => (now - p.born) / 1000;
+    const begin = () => {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+      g.clearRect(0, 0, W, H);
+      g.setTransform(RX, 0, 0, RY, -box[0] * RX, -box[1] * RY);
+    };
+    begin();
+    for (const p of shapes) p.under(g, age(p));
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "destination-out"; // a mark under the bar is hidden by it
+    g.fillStyle = "#000";
+    for (const [col, row] of raised) g.fillRect(col, row, 1, 1);
+    g.globalCompositeOperation = "source-over";
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const under = mosaicOfImage(g.getImageData(0, 0, W, H), scale);
+    let overs: Inked[] = [];
+    if (shapes.some((p) => p.over)) {
+      begin();
+      for (const p of shapes) p.over?.(g, age(p));
+      g.globalAlpha = 1;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      overs = mosaicOfImage(g.getImageData(0, 0, W, H));
+    }
+    return { under, over: overs };
+  }
+}
+
+/** A box of cells: first column, first row, last column, last row. */
+type Box = [number, number, number, number];
+/** A cluster's characters: the under-image's and the over-image's. */
+interface Chars {
+  under: Inked[];
+  over: Inked[];
+}
+
+export const REACH = 2; // a shape's box: its cells grown by this many cells (a spray's drops, a burst's streaks)
+export const CACHE_MAX = 512; // the settled clusters a node keeps the characters of
+
+/** The clusters of `run`: its shapes whose boxes (their cells grown by REACH, clipped to `grid`) overlap, each box
+ * and its shapes in run order. A shape whose box is off the grid is left out. */
+export function clusters<T extends { cells: [number, number][] }>(run: T[], grid: Box): [Box, T[]][] {
+  let out: [Box, T[]][] = [];
+  for (const p of run) {
+    if (!p.cells.length) continue;
+    const xs = p.cells.map((c) => c[0]);
+    const ys = p.cells.map((c) => c[1]);
+    let box: Box = [
+      Math.max(grid[0], Math.min(...xs) - REACH),
+      Math.max(grid[1], Math.min(...ys) - REACH),
+      Math.min(grid[2], Math.max(...xs) + REACH),
+      Math.min(grid[3], Math.max(...ys) + REACH),
+    ];
+    if (box[0] > box[2] || box[1] > box[3]) continue;
+    let members = [p];
+    for (let merged = true; merged; ) {
+      merged = false;
+      const rest: [Box, T[]][] = [];
+      for (const [b, ms] of out) {
+        if (b[0] <= box[2] && box[0] <= b[2] && b[1] <= box[3] && box[1] <= b[3]) {
+          box = [Math.min(b[0], box[0]), Math.min(b[1], box[1]), Math.max(b[2], box[2]), Math.max(b[3], box[3])];
+          members = [...ms, ...members];
+          merged = true;
+        } else rest.push([b, ms]);
+      }
+      out = rest;
+    }
+    out.push([box, members]);
+  }
+  // each cluster's shapes back in run order
+  const order = new Map(run.map((p, i) => [p, i]));
+  for (const c of out) c[1].sort((a, b) => order.get(a)! - order.get(b)!);
+  return out;
 }
