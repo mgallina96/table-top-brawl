@@ -628,9 +628,9 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
     if c is not None and not sel:
         mark_bg = marker(c)
     content, figure_look = _content_of(ctx, cell, c, figure=figure)
-    labelled = (c is not None and not figure and cell not in ctx.parts) or (
-        (c is None or figure) and cell in ctx.spots[4]
-    )
+    # a body's label only where nobody stands: a living figure over it is blank in the figure's look, so its cell is
+    # the figure's (FIGURE), never the body's (LABEL), or the client paints the figure there in its own colour
+    labelled = (c is not None and not figure and cell not in ctx.parts) or (c is None and cell in ctx.spots[4])
     if ctx.labels is not None and cell not in ctx.flying and content is not None and labelled:
         ctx.labels.add(cell)  # a fighter's label, a body's: the web client may turn it (web-lying-labels)
     if ctx.figure_cells is not None and cell not in ctx.flying and figure_look:

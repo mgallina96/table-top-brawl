@@ -1298,6 +1298,29 @@ def test_a_bleeding_figure(tmp_path):
         assert styles[cell].bgcolor.get_truecolor().hex == MD.BLEED_BG
 
 
+def test_a_figure_over_a_body(tmp_path):
+    """A living figure standing on a body: every footprint cell is the figure's (FIGURE, in its ink, no LABEL), the
+    body's cell included (with LABEL the client painted the figure there in its own colour: a solid block on the
+    actor's reversed footprint)."""
+    import copy
+
+    from fights.web import spans as SP
+
+    s, wyrm = icon_fight(tmp_path)
+    fp = s.presenter
+    st = fp.session.state
+    zoie = next(c for c in fp.chars if c["name"] == "Zoie Ross")
+    dead = copy.deepcopy(dict(st.fighters[R.fid(zoie)]))
+    dead.update(hp=-dead["max_hp"], position=None, died_at=(5, 4))  # under the Wyrm's middle cell
+    fp.session.state = st.with_status(R.fid(zoie), dead)
+    fp.board.refresh_map()
+    n = map_node(s)
+    looks = {tuple(n["cells"][y][x][1:]) for x, y in footprint(s, (4, 3), 3)}
+    assert len(looks) == 1  # one ink, one background, one set of flags on all nine
+    flags = looks.pop()[2]
+    assert flags & SP.FIGURE and not flags & SP.LABEL
+
+
 def test_a_body_with_an_icon_greyed(tmp_path):
     """A body with an icon: its footprint's cells are blank in FIGURE_BODY_STYLE with the FIGURE flag."""
     s, wyrm = icon_fight(tmp_path)
