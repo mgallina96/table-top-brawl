@@ -753,6 +753,7 @@ class Session:
                     before = cells
                 self.beside(comp, new, held, out, ops)
                 self.moving_figures(comp, node, held[cid], out, ops)
+                self.moving_paths(comp, node, held[cid], out, ops)
                 play: dict = {"type": "play", "id": cid, "frames": out, "after": []}
                 if comp.effects:  # web-fire-areas: a layers client's flames, on the motion's own clock
                     play["effects"] = [dict(e) for e in comp.effects]
@@ -836,6 +837,28 @@ class Session:
         node["figures"] = last
         for op in [op for op in ops if op["op"] == "set" and op["id"] == comp.id and "figures" in op["f"]]:
             del op["f"]["figures"]
+            if not op["f"] and not op.get("del"):
+                ops.remove(op)
+
+    def moving_paths(self, comp: K.Map, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
+        """A motion's paths (web-path-lines: `comp.path_frames`) into its frames, as moving_figures() does the figures.
+
+        A `set` of the map's `paths` in each frame where they change: the moves' lines stay until the turn ends, the
+        aim's only while the action plays. The patch's own `set` of them goes and the tree held for the client takes
+        the last frame's, so the patch the motion's end brings holds the paths after it.
+        """
+        if not comp.path_frames or len(comp.path_frames) != len(out) or not comp.id:
+            return
+        s = len(self.sent.screens) - 1 if self.sent else 0
+        last = held.get("paths")
+        for frame, paths in zip(out, comp.path_frames, strict=True):
+            now = [{"kind": k, "cells": [list(x) for x in cells]} for k, cells in paths]
+            if now != last:
+                frame.setdefault("ops", []).append({"op": "set", "s": s, "id": comp.id, "f": {"paths": now}})
+                last = now
+        node["paths"] = last
+        for op in [op for op in ops if op["op"] == "set" and op["id"] == comp.id and "paths" in op["f"]]:
+            del op["f"]["paths"]
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
 

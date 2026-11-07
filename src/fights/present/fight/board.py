@@ -76,6 +76,7 @@ class Board:
         self.fight = fight
         self.dest_only = False  # shade_cells_for_dest(): the free move's reach, not an aim
         self.sides: dict[str, int] = {}  # web-lying-labels: {fighter id: the side they fell to}, while they lie
+        self.turn_paths: tuple = ()  # the previews the turn playing was chosen with (Previews.paths(), do_action())
 
     def setup_view(self) -> None:
         """The map pane on the fight's map, its window whole (fit_window() sizes it), its hooks wired."""
@@ -357,7 +358,8 @@ class Board:
         """The map's ground layers (ground_layers()) for a host that draws them, else None.
 
         Their `paths` are the turn's previews (previews()), none while a motion plays: the text then holds only a
-        push's arrow of them (web-path-lines).
+        push's arrow of them (web-path-lines). While it plays, the previews the turn was chosen with go with its
+        frames (`path_frames`).
         """
         if not self.layers():
             return None
@@ -373,6 +375,7 @@ class Board:
             before=self.fight.session.marks_before(),
             sides=self.lying_sides(chars),
             paths=() if view.playing else self.previews().paths(),
+            turn_paths=self.turn_paths if view.playing else (),
             look=(self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset)),
         )
 

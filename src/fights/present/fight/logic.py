@@ -1500,6 +1500,7 @@ class FightLogic:
             after, ev = R.step(state, command, self.dice)
             self._log_action(ev, actor, dry=True)
             return self.board.refresh_map(after.view().fighters, "dry run: where they would end up")
+        self.board.turn_paths = tuple(self.board.previews().paths())  # web-path-lines: shown while the turn plays
         ev = self.session.act(command, self.dice)
         before = None if not self.board.animates() else state.view().fighters
         fire = M.fire_areas(state, ev, command) if before is not None and self.board.layers() else ()

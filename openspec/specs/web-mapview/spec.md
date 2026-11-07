@@ -629,6 +629,22 @@ step of a path of one or two steps), on a `line` one per three cells of its leng
 `layers` SHALL get no `paths`, and its cells, like
 the terminal's, SHALL hold the `∙ ` marks as before.
 
+While the turn they previewed plays, the paths SHALL go with its frames (a `set` of `paths` in the frame where they
+change; the patch sent with the `play` SHALL not change them): `move` and `then` on every frame until the motion
+ends, `line` only on the action's frames; the patch the motion's end brings SHALL hold the paths after the turn.
+
+#### Scenario: The moves stay until the turn ends
+
+- **WHEN** from 3,3 a move to 4,3, a guard and a move after it to 6,3 are played
+- **THEN** the patch sent with the `play` doesn't change `paths`, `move` and `then` show on every frame, and the
+  patch at the motion's end clears them
+
+#### Scenario: The aim only during the action
+
+- **WHEN** a step to 3,2 and then a throw at a target at 7,2 are played
+- **THEN** the first frame shows `move` without `line`, and `line` shows on the action's frames, with `move` on
+  every frame
+
 #### Scenario: A move previewed
 
 - **WHEN** a `layers` session's actor stands at 2,2 and the destination is 5,3, the path 3,2, 4,3, 5,3

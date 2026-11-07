@@ -1115,6 +1115,53 @@ def test_a_throws_line(tmp_path):
     assert all(cell_text(s, n, (x, 2)) != MD.LINE_MARK[0] for x in range(3, 7))
 
 
+def frame_paths(play: dict, start: list) -> list[set[str]]:
+    """The kinds of path the client shows at each frame of `play`, from `start` (the node's paths before it)."""
+    now, out = start, []
+    for frame in play["frames"]:
+        for op in frame.get("ops", []):
+            if op["op"] == "set" and "paths" in op["f"]:
+                now = op["f"]["paths"]
+        out.append({p["kind"] for p in now})
+    return out
+
+
+def test_the_moves_stay_until_the_turn_ends(tmp_path):
+    """Scenario "The moves stay until the turn ends": from 3,3 a move to 4,3, a guard, then a move to 6,3: the `move`
+    and `then` lines show on every frame of the motion, the move after the action's included, and the patch its end
+    brings clears them."""
+    s, n = previewing(
+        tmp_path, ("Aida Grassi", (3, 3)), ("Zoie Ross", (12, 8)), dest=(4, 3), action_id="guard", then=(6, 3)
+    )
+    assert {p["kind"] for p in n["paths"]} == {"move", "then"}
+    fp = s.presenter
+    fp.action_id = "guard"
+    fp.actions.rebuild_actions()
+    patch = key(s, "x")  # the patch going out with the play: applied at its start, it must leave the paths alone
+    assert not any(op["op"] == "set" and "paths" in op["f"] for op in patch.get("ops", []))
+    (play,) = [p for p in s.take_plays() if p["type"] == "play"]
+    shown = frame_paths(play, n["paths"])
+    assert len(shown) > 3 and all(kinds == {"move", "then"} for kinds in shown)
+    s.presenter.board.map_view().finish_motion()
+    assert map_node(s)["paths"] == []
+
+
+def test_the_aim_only_during_the_action(tmp_path):
+    """Scenario "The aim only during the action": a step to 3,2, then a throw at Zoie at 7,2: the `line` shows only
+    on the action's frames (the flight), the `move` on every one."""
+    s, n = previewing(
+        tmp_path, (bottle_sheet(tmp_path), (2, 2)), ("Zoie Ross", (7, 2)), dest=(3, 2), action_id="throw_object",
+        target_id=B_ID,
+    )  # fmt: skip
+    assert {p["kind"] for p in n["paths"]} == {"move", "line"}
+    (play,) = act(s, "throw_object")
+    shown = frame_paths(play, n["paths"])
+    assert shown[0] == {"move"}  # stepping to 3,2: no aim yet
+    assert {"move", "line"} in shown and all("move" in kinds for kinds in shown)
+    first_line = shown.index({"move", "line"})
+    assert all(kinds == {"move", "line"} for kinds in shown[first_line : first_line + 3])
+
+
 def test_a_push_keeps_its_arrow(tmp_path):
     """Scenario "A push keeps its arrow": a shove from 5,4 at a target at 6,4: the arrow's glyph is in the cell it
     drives them over."""

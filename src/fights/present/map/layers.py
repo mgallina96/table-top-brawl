@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from fights.engine import icons as IC
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset, marks_of
-from fights.present.map.draw import FOG_COLOR, MS_PER_S, PATH_COLORS, bodies, figure_colour, has_figure
+from fights.present.map.draw import ACT, FOG_COLOR, MS_PER_S, PATH_COLORS, bodies, figure_colour, has_figure
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -42,6 +42,7 @@ def ground_layers(
     sides: Mapping[str, int] | None = None,
     paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
     look: tuple | None = None,
+    turn_paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
 ) -> dict:
     """The ground layers' `kit.Map` fields: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`...
 
@@ -54,7 +55,8 @@ def ground_layers(
     clips it, and a line leaving the window still points the right way; web-path-lines); `look`: (sides, colors,
     palette), map_text()'s, for the `figures` (creature-icons: the fighters with an icon, figures_of(), and per frame
     of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their `icons` and
-    `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()).
+    `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()). `turn_paths`: the previews
+    the turn playing in `anim` was chosen with, as `path_frames` (path_frames()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -131,7 +133,24 @@ def ground_layers(
             "paths": dict(PATH_COLORS),
         },
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
+        "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
     }
+
+
+def path_frames(
+    anim: Sequence[Frame], paths: Iterable[tuple[str, Sequence[Sequence[int]]]], shift: tuple[int, int]
+) -> tuple:
+    """The turn's previews at each frame of `anim`, in the node's cells (`shift` from the engine's).
+
+    The move's and the move after's (`move`, `then`) on every frame, until the turn ends; a throw's or shot's line
+    (`line`) only on the action's frames (ACT). () without frames or previews.
+    """
+    paths = tuple(paths)
+    if not anim or not paths:
+        return ()
+    dx, dy = shift
+    moved = tuple((kind, tuple((c[0] + dx, c[1] + dy) for c in cells)) for kind, cells in paths)
+    return tuple(tuple(p for p in moved if p[0] != "line" or f.phase == ACT) for f in anim)
 
 
 def lying_cells(grid: dict, chars: Iterable[dict], figured: Collection[str] = ()) -> dict[str, tuple[int, int]]:
