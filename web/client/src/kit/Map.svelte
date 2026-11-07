@@ -16,7 +16,7 @@
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { measure, motionStarted } from "../perf";
-  import { Ground, YOUNG_FRAME_MS, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
+  import { Ground, YOUNG_FRAME_MS, type Box, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
   import { Lying, type LivingEntry, type LyingEntry } from "../lying";
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
@@ -141,16 +141,31 @@
     measure("redraw", () => canvas!.drawAll(grid));
   }
 
-  /** The young marks' step at `now`: the layers composed again, and only the cells their clusters cover (this
-   * step's and the last's) painted again; the rest of the map shows what it did. */
-  function repaintMarks(now: number): void {
+  /** The cells of the fighters turning at `now` (a label's cell, a figure's footprint), and of those turning on the
+   * last call (a turn that just ended is painted at rest). */
+  let wereTurning: Box[] = [];
+  function turningBoxes(now: number): Box[] {
+    const figures = new Map(figureList.map((f) => [f[3], f]));
+    const boxes = lying.turning(now).map(({ key, col, row }): Box => {
+      const f = figures.get(key);
+      return f ? [f[0], f[1], f[0] + f[2] - 1, f[1] + f[2] - 1] : [col, row, col, row];
+    });
+    const out = [...wereTurning, ...boxes];
+    wereTurning = boxes;
+    return out;
+  }
+
+  /** What moves at `now` painted again, and nothing else: the layers composed again, then only the cells the young
+   * marks' clusters cover (Ground.changed()) and the turning fighters' (turningBoxes()); the rest of the map shows
+   * what it did. */
+  function repaintSome(now: number): void {
     if (!canvas) return;
     compose(now);
     tilt(now);
     const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
     const seen = new Set<number>();
     const cells: CellPatch[] = [];
-    for (const [c0, r0, c1, r1] of ground.changed())
+    for (const [c0, r0, c1, r1] of [...ground.changed(), ...turningBoxes(now)])
       for (let r = Math.max(0, r0); r <= Math.min(grid.rows.length - 1, r1); r++)
         for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) {
           const k = r * cols + c;
@@ -175,13 +190,9 @@
     let painted = -Infinity;
     const tick = (now: number) => {
       if (gone) return;
-      if (lying.moving(now)) {
-        painted = now;
-        repaint();
-      } else if (now - painted >= YOUNG_FRAME_MS) {
-        painted = now;
-        repaintMarks(now);
-      }
+      const step = now - painted >= YOUNG_FRAME_MS;
+      if (step) painted = now;
+      if (step || lying.moving(now)) repaintSome(now);
       if (busy(performance.now())) requestAnimationFrame(tick);
       else {
         ticking = false;

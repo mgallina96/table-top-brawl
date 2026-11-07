@@ -225,9 +225,11 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   ones before the change shown (`Session.marks_before()`: the state before the newest entry that isn't a `say` or a
   `turn`; the replay viewer's entry before), so a mark made off-screen turns ago is there as it is when first scrolled
   to. The marks at a component's first draw are there from the start (born at -Infinity). While one is younger than
-  YOUNG_S (10 s) the component repaints when the young marks' characters step (YOUNG_FRAME_MS), on every display
-  frame only while a label turns: a whole repaint on every frame showed the same characters for ten seconds after
-  every hit, and took the display frames the next turn's motion needed; `window.__fights.arrivals` counts the marks that
+  YOUNG_S (10 s) the component repaints when the young marks' characters step (YOUNG_FRAME_MS), and on every display
+  frame while a label turns, and then only the cells that change (repaintSome(): `Ground.changed()`'s boxes and the
+  turning fighters' cells, a figure's whole footprint, this frame's and the last's): a whole repaint on every frame
+  showed the same characters for ten seconds after every hit, and took the display frames the next turn's motion
+  needed; `window.__fights.arrivals` counts the marks that
   arrived.
 - **The fog** is `fog.ts`'s FogLayer on a second canvas absolutely placed over the map's (`pointer-events: none`),
   sized to it and clipped to the cells; it draws on display frames while there is fog and skips frames while
@@ -273,8 +275,8 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   `lying` for `living` in view turns back upright and is forgotten, and anything else (the first draw, a pan, a
   level) is at rest at once; `living` holds the fighters of the level's rows whatever their column, so the in-grid
   check is what keeps a fighter who fell off-screen from falling again when panned to. MapCanvas's `tilts`
-  (`"col,row"` to radians) turn a non-FLOOR glyph about the cell's centre, clipped to the cell; the map repaints every
-  display frame while `Lying.moving()`. The terminal and a session without `layers` draw lying fighters as before.
+  (`"col,row"` to radians) turn a non-FLOOR glyph about the cell's centre, clipped to the cell; the map repaints those
+  cells on every display frame while `Lying.turning()` lists them. The terminal and a session without `layers` draw lying fighters as before.
 - **Move previews as lines (web-path-lines).** `ground_layers(paths=)` sends the board's previews as `paths`,
   `[{kind, cells}]` (`move`, `then`, `line`), each from its start cell; `Board.previews()` works them out once
   (`draw.Previews`), and `Previews.marks(arrow_only=)` gives the text a `layers` session draws: only a push's arrow,

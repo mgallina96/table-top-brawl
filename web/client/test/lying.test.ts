@@ -34,6 +34,14 @@ describe("the angles", () => {
     expect(g.moving(1000 + TIP_S * 1000)).toBe(false);
   });
 
+  it("Turning: only the fighters still turning, with their label's cell (what the map repaints)", () => {
+    const g = new Lying();
+    g.update([], standing, 0, inView);
+    g.update(down(), standing, 1000, inView);
+    expect(g.turning(1000 + 100).map((t) => [t.col, t.row])).toEqual([[4, 4]]);
+    expect(g.turning(1000 + TIP_S * 1000)).toEqual([]); // at rest: nothing to repaint
+  });
+
   it("Getting up: from -90° back to upright over 0.3 s, then forgotten", () => {
     const g = new Lying();
     g.update(down(), standing, 0, inView);

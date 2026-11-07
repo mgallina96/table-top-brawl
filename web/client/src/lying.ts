@@ -109,6 +109,13 @@ export class Lying {
     return false;
   }
 
+  /** The fighters still turning at `now`: their key and their label's cell (a map repaints only those cells). */
+  turning(now: number): { key: string; col: number; row: number }[] {
+    const out: { key: string; col: number; row: number }[] = [];
+    for (const [key, t] of this.turns) if ((now - t.start) / 1000 < TIP_S) out.push({ key, col: t.col, row: t.row });
+    return out;
+  }
+
   /** Whether the node has no lying label (nothing to turn). */
   get empty(): boolean {
     return this.turns.size === 0;
