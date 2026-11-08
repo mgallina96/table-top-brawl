@@ -86,7 +86,7 @@ describe("the paths, on a real canvas", () => {
     expect(drawPaths(lines, place, [], COLOURS)).toBe(false);
     expect(drawPaths(lines, place, [{ kind: "move", cells: [[1, 1], [2, 1]] }], undefined)).toBe(false);
     expect(mapSource).toContain("drawPaths(lines!, canvas!.place(), pathList, pathColours)");
-    expect(mapSource).toMatch(/void \[pathList, pathColours, layered\];\s+untrack\(repaint\)/);
+    expect(mapSource).toContain("invalidate(changedBoxes(wasPaths, now, pathBox))"); // the old and new paths' cells
   });
 });
 

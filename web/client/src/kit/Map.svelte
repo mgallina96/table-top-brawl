@@ -15,6 +15,7 @@
   import { CellGrid, FIGURE, MapCanvas, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
+  import { boxCells, changedBoxes, figureBox, pathBox } from "../dirty";
   import { measure, motionStarted } from "../perf";
   import { Ground, YOUNG_FRAME_MS, type Box, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
   import { Lying, type LivingEntry, type LyingEntry } from "../lying";
@@ -144,6 +145,10 @@
   /** The cells of the fighters turning at `now` (a label's cell, a figure's footprint), and of those turning on the
    * last call (a turn that just ended is painted at rest). */
   let wereTurning: Box[] = [];
+  let wasPaths: typeof pathList = [];
+  let wasFigures: typeof figureList = [];
+  let wasDown: typeof lyingList = [];
+  let wasUp: typeof living = [];
   function turningBoxes(now: number): Box[] {
     const figures = new Map(figureList.map((f) => [f[3], f]));
     const boxes = lying.turning(now).map(({ key, col, row }): Box => {
@@ -159,21 +164,38 @@
    * marks' clusters cover (Ground.changed()) and the turning fighters' (turningBoxes()); the rest of the map shows
    * what it did. */
   function repaintSome(now: number): void {
+    paintBoxes(now, [...ground.changed(), ...turningBoxes(now)]);
+  }
+
+  /** The layers composed again at `now` and the cells of `boxes` painted again (the rest shows what it did). */
+  function paintBoxes(now: number, boxes: Box[]): void {
     if (!canvas) return;
     compose(now);
     tilt(now);
     const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
-    const seen = new Set<number>();
-    const cells: CellPatch[] = [];
-    for (const [c0, r0, c1, r1] of [...ground.changed(), ...turningBoxes(now)])
-      for (let r = Math.max(0, r0); r <= Math.min(grid.rows.length - 1, r1); r++)
-        for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) {
-          const k = r * cols + c;
-          if (seen.has(k)) continue;
-          seen.add(k);
-          cells.push([c, r] as unknown as CellPatch);
-        }
+    const cells = boxCells(boxes, cols, grid.rows.length) as unknown as CellPatch[];
     measure("redraw", () => canvas!.drawCells(grid, cells));
+  }
+
+  // what the node's changes touched, painted once after them (several of the effects below fire on one patch: the
+  // paths, the figures, the lying fighters, the marks at a motion's start or end)
+  let pendingBoxes: Box[] = [];
+  let pendingAll = false;
+  let queued = false;
+  /** Paint `boxes` again soon (null: the whole map), once for all the changes of one update. */
+  function invalidate(boxes: Box[] | null): void {
+    if (boxes === null) pendingAll = true;
+    else pendingBoxes.push(...boxes);
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      const [all, boxes] = [pendingAll, pendingBoxes];
+      [pendingAll, pendingBoxes] = [false, []];
+      if (gone) return;
+      if (all) repaint();
+      else if (boxes.length) paintBoxes(performance.now(), [...boxes, ...ground.changed()]);
+    });
   }
 
   /** Something moves on its own at `now`: a young mark (its arrival) or a label turning. */
@@ -338,7 +360,7 @@
     void [raised, layered];
     untrack(() => {
       timings.arrivals += ground.update(list, style, performance.now());
-      repaint();
+      invalidate(ground.dirty()); // the marks added or gone (a pan, a new style: the whole map)
       animate();
     });
   });
@@ -353,21 +375,45 @@
       const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
       const inView = (c: number, r: number) => c >= 0 && r >= 0 && c < cols && r < grid.rows.length;
       lying.update(layered ? down : [], layered ? up : [], performance.now(), inView);
-      repaint();
+      // the fighters who lay down, got up or moved while down (a figure: its footprint), and those turning now
+      const figures = new Map(figureList.map((f) => [f[3], f]));
+      const cell = (key: string | undefined, c: number, r: number): Box => {
+        const f = key === undefined ? undefined : figures.get(key);
+        return f ? figureBox(f) : [c, r, c, r];
+      };
+      invalidate([
+        ...changedBoxes(wasDown, down, (e) => cell(e[2], e[0], e[1])),
+        ...changedBoxes(wasUp, up, (e) => cell(e[2], e[0], e[1])),
+        ...turningBoxes(performance.now()),
+      ]);
+      [wasDown, wasUp] = [down, up];
       animate();
     });
   });
 
-  // the move previews: drawn again when they change (no clock of their own)
+  // the move previews: their cells drawn again when they change, the old ones' and the new ones' (no clock of their own)
   $effect(() => {
-    void [pathList, pathColours, layered];
-    untrack(repaint);
+    const now = pathList;
+    void [pathColours, layered];
+    untrack(() => {
+      invalidate(changedBoxes(wasPaths, now, pathBox));
+      wasPaths = now;
+    });
+  });
+  // a style or a mode change: the whole map
+  $effect(() => {
+    void [pathColours, iconShapes, baselines, layered];
+    untrack(() => invalidate(null));
   });
 
-  // the figures: drawn again when they change (a frame of a motion moves one; a lying one turns on the labels' clock)
+  // the figures: their footprints drawn again when they change, where they were and where they are (a frame of a
+  // motion moves one; a lying one turns on the labels' clock)
   $effect(() => {
-    void [figureList, iconShapes, baselines, layered];
-    untrack(repaint);
+    const now = figureList;
+    untrack(() => {
+      invalidate(changedBoxes(wasFigures, now, figureBox));
+      wasFigures = now;
+    });
   });
 
   // the guides: drawn again when they are turned on or off, or the figures move

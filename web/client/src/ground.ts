@@ -530,6 +530,8 @@ export class Ground {
   private cache = new Map<string, Inked[]>(); // the settled clusters' characters (a part's), by their key
   private images = new Map<string, Drawn | null>(); // their drawing, by their key and the place (null: nothing)
   private fresh = new Map<string, { at: number; marks: Inked[] }>(); // the young clusters', rastered at `at`
+  private lastDirty: Box[] | null = null; // what the last update changed (null: anything)
+  private lastStyle = "";
   private youngBoxes: Box[] = []; // the young clusters' boxes the last compose drew
   private wereYoung: Box[] = []; // and the one before
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
@@ -555,13 +557,38 @@ export class Ground {
       }
       return list[n];
     };
+    const before = this.placed;
     this.placed = shapes(ground, style).map((s) => ({ ...s, born: Math.max(...s.keys.map((k, i) => bornOf(k, s.fresh[i]))) }));
+    this.lastDirty = this.dirtyFrom(before, style);
     for (const key of this.born.keys()) {
       if (this.born.size <= SEEN_MAX) break;
       if (!copies.has(key)) this.born.delete(key); // the oldest keys not shown now go first
     }
     this.first = false;
     return arrived;
+  }
+
+  /** The boxes of cells the last update() changed: the marks it added or took away, their cells grown by REACH;
+   * null when anything may have (the first list, a new style, more than half the marks moved: a pan). */
+  dirty(): Box[] | null {
+    return this.lastDirty;
+  }
+
+  private dirtyFrom(before: Placed[], style: MarkStyle): Box[] | null {
+    const look = JSON.stringify(style);
+    const same = look === this.lastStyle;
+    this.lastStyle = look;
+    if (!same || !before.length) return null;
+    const id = (p: Placed) => `${p.cells.map((c) => c.join(",")).join(";")}|${p.sig}`;
+    const had = new Set(before.map(id));
+    const has = new Set(this.placed.map(id));
+    const changed = [...before.filter((p) => !has.has(id(p))), ...this.placed.filter((p) => !had.has(id(p)))];
+    if (changed.length * 2 > before.length + this.placed.length) return null; // a pan, a level: everything moved
+    return changed.map((p) => {
+      const xs = p.cells.map((c) => c[0]);
+      const ys = p.cells.map((c) => c[1]);
+      return [Math.min(...xs) - REACH, Math.min(...ys) - REACH, Math.max(...xs) + REACH, Math.max(...ys) + REACH] as Box;
+    });
   }
 
   /** Whether a mark is still young at `now` (the map repaints every display frame while one is). */
