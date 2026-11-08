@@ -67,6 +67,18 @@ the larger.
 - [A very large count makes a slow fight] → the author's choice; the zone lint bounds presets, waves fall back to the
   nearest free cell or an exit as they do today.
 
+## What changed in practice
+
+- `lint_label()` turned out to be used only for the wording of `cell_problem()`, not to attach lint messages to
+  entries: the problems are plain text. So nothing has to map "Woman 3" back; the lint's message names the zone, and a
+  counted entry's own label is its line in the entry list ("Woman ×6").
+- A slot keeps a fallback the design didn't mention: when a zone is narrower than a big slot's footprint, it still
+  takes the free cell nearest the centre (as it did), instead of failing as "full". Presets get the strict rule.
+- `balance` can't import `playout` at the top (`playout` imports `balance`), so the lint's greedy placement imports it
+  locally, as `steps/requires.py` does for `balance`.
+- The pre-fight scenario screen tints a preset's zone with its side's colour: a preset in a zone has no cell to draw
+  there, and "Attack on the Dragon"'s six women would otherwise vanish from that map.
+
 ## Migration Plan
 
 None: new optional fields only, and no save format change. Rollback is reverting the merge and the scenario file.
