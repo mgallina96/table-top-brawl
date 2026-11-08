@@ -470,6 +470,21 @@ def test_the_dragon():
 TUNNEL_TOP = 17  # the Dragon's Lair rows from here down: the cave's narrow end and the 2-wide tunnel
 
 
+def test_attack_on_the_dragon_counts(monkeypatch):
+    """Two entries in the file, the same fight loaded: six women in the entrance, six more every 8 rounds from 11."""
+    use_setting(monkeypatch, paths.SHIPPED, "modern-city")
+    path = paths.SHIPPED / "settings/modern-city/scenarios/42f1e404-807a-493f-a3a6-e0ebc2f746c5.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    assert sum(1 for f in raw["fighters"] if f.get("creature") == "woman") == 1
+    assert len(raw["waves"][0]["fighters"]) == 1
+    sc = R.load_scenario(path)
+    women = [f for f in sc["fighters"] if f.get("creature") == "woman"]
+    assert len(women) == 6 and all(f["zone"] == [9, 19, 10, 21] and f["side"] == "raiders" for f in women)
+    w = sc["waves"][0]
+    assert (w["when"], w["times"], w["every"]) == ({"round": 11}, 6, 8)
+    assert len(w["fighters"]) == 6 and all(f["zone"] == [9, 19, 10, 22] for f in w["fighters"])
+
+
 def test_the_dragon_fits_its_lair_but_not_the_tunnel():
     lair = next(f for f in files("maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Dragon's Lair")
     grid = R.load_map(lair)

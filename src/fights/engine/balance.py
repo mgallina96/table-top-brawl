@@ -374,14 +374,17 @@ def lint_scenario(
 
     Errors: the schema's messages; the map not found or with lint_map() errors; a sheet not found or refused; an
     unknown creature or object; a cell off the map or on a blocking cell; two fighters or slots on one cell; a zone
-    off the map, with no side, or with fewer free cells than its slots; a side's slots with two zones; two presets
-    with one name; fewer than two fighters who aren't fixed; objectives and waves (objective_errors()).
+    off the map, with no side, or with fewer free cells than its slots; a preset's zone off the map or with no room
+    left for one placed in it; a side's slots with two zones; two presets with one name; fewer than two fighters who
+    aren't fixed; objectives and waves (objective_errors()). Everything but the schema reads the entries a `count`
+    expands to (R.expand_counts()), so its messages say "Woman 7".
     Warnings: no slots, the map's own warnings ("map: ..."), an objective for a side with no slot and no preset
     that can act.
     """
     errors = S.scenario_errors(data)
     if errors:
         return errors, []
+    data = R.expand_counts(data)
     grid_for = grid_for or read_map_file
     sheet_for = sheet_for or read_sheet_file
     creatures = R.common_creatures() if creatures is None else creatures
@@ -415,7 +418,7 @@ def lint_scenario(
         )
 
     who_is.sizes = sizes  # type: ignore[attr-defined]  the wave checks read the footprints from it
-    movable, acting_sides = _stand_presets(fighters, who_is, standing, errors)
+    movable, acting_sides, zoned = _stand_presets(fighters, who_is, standing, errors)
     for s in slots:
         movable += 1
         if s.get("at") is not None:
@@ -426,6 +429,7 @@ def lint_scenario(
         )
     held = _held_cells(standing, errors, sizes, grid)
     errors += _scenario_object_errors(data.get("objects", []), objects)
+    errors += _place_zoned_presets(zoned, grid, held, standing, sizes)
     _slot_zone_errors(slots, grid, held, errors)
     if data.get("party_zone") is not None:
         errors += zone_errors("party_zone", data["party_zone"], grid)
@@ -556,15 +560,16 @@ def _who_is(
 
 def _stand_presets(
     fighters: list[dict], who_is: WhoIs, standing: list[tuple[str, tuple]], errors: list[str]
-) -> tuple[int, set[str]]:
-    """lint_scenario()'s presets: returns (how many can move, the sides with a preset able to act).
+) -> tuple[int, set[str], list[tuple[str, dict]]]:
+    """lint_scenario()'s presets: returns (how many can move, the sides with a preset able to act, those in a zone).
 
     lint_scenario()'s presets: each one's (label, cell) added to `standing`, two presets with one name added to
-    `errors`; returns (how many can move, the sides with a preset able to act).
+    `errors`; returns (how many can move, the sides with a preset able to act, each (label, preset) with a zone).
     """
     names: dict[str, int] = {}
     movable = 0
     acting_sides = set()  # sides with a slot or a preset able to act
+    zoned = []
     for f in fighters:
         label, is_fixed, sheet_name = who_is(f, "fighters")
         if sheet_name:
@@ -572,11 +577,14 @@ def _stand_presets(
         movable += not is_fixed
         if f.get("side") and not is_fixed:
             acting_sides.add(f["side"])
-        standing.append((label, tuple(f["at"])))
+        if f.get("at") is not None:
+            standing.append((label, tuple(f["at"])))
+        else:
+            zoned.append((label, f))
     for name, n in names.items():
         if n > 1:
             errors.append(f"two fighters are named {name!r}")
-    return movable, acting_sides
+    return movable, acting_sides, zoned
 
 
 def lint_cell(cell: Sequence[int], grid: dict) -> tuple:
@@ -641,6 +649,44 @@ def _held_cells(
                 break
             held.setdefault(x, label)
     return held
+
+
+def _place_zoned_presets(
+    zoned: list[tuple[str, dict]],
+    grid: dict | None,
+    held: dict[tuple, str],
+    standing: list[tuple[str, tuple]],
+    sizes: dict[str, int],
+) -> list[str]:
+    """lint_scenario()'s presets in a zone, placed as the fight places them (PO.place_in_zones()): the errors.
+
+    A zone off the map or with no cell to stand on, or no room left for one of them, by the fight's greedy rule (so a
+    zone it strands a big fighter in is reported). Each one placed is added to `held` and `standing`, written as a
+    file writes it.
+    """
+    from fights.engine import playout as PO  # noqa: PLC0415  playout imports this module
+
+    errors = []
+    for label, f in zoned:
+        found = zone_errors(label, f["zone"], grid)
+        errors += found
+        if found or grid is None:
+            continue
+        rect = lint_zone(f["zone"], grid)
+        n, taken = sizes.get(label, 1), {lint_cell(c, grid) for c in held}
+        free = [
+            x
+            for x in PO.zone_cells(rect, grid)
+            if all(y in grid["cells"] and not grid["cells"][y]["blocks"] and y not in taken for y in R.square(x, n))
+        ]
+        cell = PO.nearest_zone_cell(rect, free, n)
+        if cell is None:
+            errors.append(f"{label}: {_zone_words(f['zone'])} has no room left")
+            continue
+        standing.append((label, tuple(R.from_cell(cell, grid))))
+        for x in R.square(cell, n):
+            held.setdefault(tuple(R.from_cell(x, grid)) if R.leveled(grid) else x, label)
+    return errors
 
 
 def stuck_warnings(standing: list[tuple[str, tuple]], data: dict, grid: dict, sizes: dict[str, int]) -> list[str]:
@@ -727,12 +773,17 @@ def known_sides(data: dict) -> set:
     return {e["side"] for e in entries if e.get("side")}
 
 
+def _zone_words(zone: list[int]) -> str:
+    """A zone as a file writes it, in words, corners in order: "zone 1,1 to 3,3"."""
+    x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
+    return f"zone {R.fmt_cell((x1, y1, *zone[4:]))} to {R.fmt_cell((x2, y2, *zone[4:]))}"
+
+
 def zone_errors(label: str, zone: list[int], grid: dict | None) -> list[str]:
     """A zone off the map, or with no cell to stand on."""
     if grid is None:
         return []
-    x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
-    words = f"zone {R.fmt_cell((x1, y1, *zone[4:]))} to {R.fmt_cell((x2, y2, *zone[4:]))}"
+    words = _zone_words(zone)
     rect = lint_zone(zone, grid)
     if rect is None:
         return [f"{label}: {words} is outside the map ({grid['w']}x{grid['h']})"]

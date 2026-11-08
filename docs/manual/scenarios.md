@@ -70,7 +70,7 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
    lethality, a preset's attitude, and whether the AI plays it (on by default for presets, off for slots). A preset's `id` is what
    objectives call it by (`alpha`, to make "defeat the alpha" an objective).
 5. Select a slot and press `z`, then Enter on two opposite corners (16,1 and 21,3): every slot of its side starts in
-   that rectangle. `c` clears a slot's cell and zone.
+   that rectangle (a preset's too, which then starts anywhere in it). `c` clears a slot's cell and zone.
 6. Press `+ objective` under the list: a new objective shows in the list ("Objective 1: ..."). Set its type
    (`survive`), its side (`players`, or pick a side the scenario has) and its fields (8 rounds), and the text the
    outcome is told with. Add the pack's `last_side` the same way. The arrows move the selected objective up or down
@@ -101,8 +101,9 @@ take (ctrl+z brings them back).
 - `fighters`: the presets. Each has a `sheet` (a path such as `fighters/pete_rammer.json`, found next to the scenario,
   then in `data/` and the project folder, so that one is `data/settings/modern-city/fighters/pete_rammer.json`; shipped and editor-made
   sheets are uuid files, `fighters/<uuid>.json`, which the editor writes when you pick a fighter by name) or a `creature` (an id
-  from `data/settings/base/common/creatures/`), an `at` cell (for a large or huge one, the top-left cell of its square: the checks
-  look at every cell of it), and optionally a `side`, `lethality`, `attitude` (how the AI plays them: aggressive,
+  from `data/settings/base/common/creatures/`), either an `at` cell (for a large or huge one, the top-left cell of its square: the checks
+  look at every cell of it) or a `zone` `[x1, y1, x2, y2]`, and optionally a `count` (see
+  [A count of creatures](#a-count-of-creatures)), a `side`, `lethality`, `attitude` (how the AI plays them: aggressive,
   defensive, passive, avoiding or follow, [The AI](ai.md#attitudes)), `auto` (whether the AI plays them; default
   yes), an `id` that objectives can refer to, a `greeting` (see [Greetings and triggers](#greetings-and-triggers)),
   and a `pack`: a list of object records it carries in this scenario in place of its sheet's or creature's starting
@@ -114,6 +115,25 @@ take (ctrl+z brings them back).
 - `slots`: the player's fighters. A `label`, optionally a `side`, `lethality`, `auto` (default no), and either an
   `at` cell or a `zone` `[x1, y1, x2, y2]` (two opposite corners, both included). A slot with neither goes through
   the placement screen. All the slots of one side share one zone.
+
+### A count of creatures
+
+A preset or a wave fighter that is a `creature` takes a `count`: that many of it, written as one entry and named as the
+fight will name them (Woman 1 to Woman 6, the next woman being Woman 7).
+
+```json
+{"creature": "woman", "count": 6, "zone": [9, 19, 10, 21], "side": "raiders", "lethality": "dead"}
+```
+
+A preset with a `count` above 1 needs a `zone`, since several can't stand on one cell; a sheet is one person and takes
+no `count` above 1, nor does a preset with an `id` (objectives name one fighter). A preset's zone is only where it starts: each one
+takes the free cell nearest the zone's centre once every entry with an `at` has its cell, a big one a square all inside
+the zone. Unlike a slot's zone it needs no `side`, and joiners and reinforcements of its side don't arrive there. A wave
+that comes more than once brings the whole count every time.
+
+In the editor, select a creature preset or wave fighter and type in its `count` field (empty or 1: one); the entry list
+says "Guard dog ×6". `z` marks a preset's zone on the placer, as it does a slot's, and the placer shades it; Enter won't
+move a preset with a count onto one cell, so mark another zone instead.
 
 On a map with [levels](maps.md#levels), a cell above the ground level has a third number, its level (`"at": [7, 4,
 1]`: 7,4 on level 1), and a zone a fifth (`"zone": [1, 1, 3, 3, 1]`); that goes for presets, objects, slots, wave
@@ -186,7 +206,7 @@ playing with no more objectives.
 ## Waves
 
 A wave brings `fighters` (like presets, with an `at` cell, a `zone`, or neither to come in by an exit, and a `side`,
-`lethality`, `attitude` and `auto` of their own) once, when its `when` holds:
+`lethality`, `attitude`, `auto` and [`count`](#a-count-of-creatures) of their own) once, when its `when` holds:
 
 - `{"round": 4}`: at the start of round 4;
 - `{"entered": [x1, y1, x2, y2], "side": "players"}`: when one of that side ends a turn in the zone;
@@ -272,7 +292,8 @@ form's **rate for** field ([The editor](editor.md#scenarios)).
 The editor checks a scenario as you build it, and the fight screen refuses to start one with errors (the picker dims
 it). Errors: an unknown creature, object or sheet, a cell off the map or on a wall (for a big fighter, any cell of its
 square: "Cyclops 1: cell 4,4 blocks (the wall)"), two entries on one cell, a zone
-too small for its slots, two zones for one side, two presets with one name, fewer than two fighters who aren't traps,
+too small for its slots, a preset's zone off the map or with no room left for one placed in it ("Woman 7: zone 9,19 to
+10,21 has no room left", found by placing them as the fight will, so a big fighter stranded by the one before it counts), two zones for one side, two presets with one name, fewer than two fighters who aren't traps,
 an objective or wave that names something that isn't there, an unknown `attitude` (naming the five), a digit in a wave's message, a `times` without an
 `every` (or the other way round), a sheet in a wave that comes more than once. Warnings: no slots, an
 objective for a side with nobody able to fight, a large or huge preset whose square can walk to nobody from where it

@@ -30,6 +30,15 @@ module docstrings say what each function does; this file keeps the reasons and t
 - **A playout writes nothing.** Presets and wave creatures are `R.creature_sheet()`s named as `spawn_creature()` would
   name them, with ids from their names; the editor's difficulty panel passes its own grid, so unsaved map edits count.
 
+- **A `count` expands on read, in one place.** `R.expand_counts()` runs in `load_scenario()`, in `lint_scenario()` and
+  in the difficulty panel's `loaded()`; everything past it sees one plain entry per fighter, so names come from the
+  usual numbering, `fight.settings` saves plain waves and `scenario_attitudes()`'s zip with `sc["fighters"]` holds. A
+  new reader of loaded data needs no change; a new reader of a raw document (the editor's) must use `entry_count()`.
+- **A preset's zone is not a deploy zone.** Only a slot (it has a `label`) writes `zones[side]` in `place_in_zones()`:
+  a preset's would overwrite its side's slot zone, pull exit-less reinforcements into it, and crash on a preset with no
+  side. Placement is centre-first and greedy, so two 2x2 in a 4x2 zone strand the second: the lint places them by the
+  same rule and reports it (`balance` reaches `playout` by a local import: `playout` imports `balance`).
+
 ## Objectives and waves
 
 - `able()` is who counts: in the fight, alive, able to act, not fixed. A fighter who fled is not able but is in

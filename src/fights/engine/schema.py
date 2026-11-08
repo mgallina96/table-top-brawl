@@ -1851,7 +1851,10 @@ Zone = Annotated[list, PlainValidator(_zone)]
 
 
 class _ScenarioEntry(Strict):
-    """A sheet (a path) or a common creature (an id), with its side, AI (default true) and lethality."""
+    """A sheet (a path) or a common creature (an id), with its side, AI (default true) and lethality.
+
+    `count`: that many clones of a creature, written as one entry (R.expand_counts() turns it into plain entries).
+    """
 
     sheet: Text | None = None
     creature: Snake | None = None
@@ -1859,6 +1862,7 @@ class _ScenarioEntry(Strict):
     auto: bool = True
     lethality: Lethality = None
     attitude: Attitude = None
+    count: Annotated[int, _at_least(1)] | None = None
 
     @model_validator(mode="after")
     def _one_source(self) -> Self:
@@ -1866,7 +1870,13 @@ class _ScenarioEntry(Strict):
             fail(f"fighters: {self.sheet!r} and {self.creature!r}: a sheet or a creature, not both", whole=True)
         if not self.sheet and not self.creature:
             fail("fighters: an entry needs a 'sheet' or a 'creature'", whole=True)
+        if self.sheet and self.several():
+            fail(f"fighters: {self.sheet!r}: a sheet is one person, it takes no 'count' above 1", whole=True)
         return self
+
+    def several(self) -> bool:
+        """The entry stands for more than one fighter (a `count` above 1)."""
+        return (self.count or 1) > 1
 
 
 GREETING_THENS = ("end", "leave", "fight")  # what a greeting's choice does (peace-mode): close, leave, start a fight
@@ -1889,19 +1899,34 @@ class Greeting(Strict):
 
 
 class ScenarioFighter(_ScenarioEntry):
-    """A fighter already in the scene: a sheet (a path) or a common creature (an id), on its cell.
+    """A fighter already in the scene: a sheet (a path) or a common creature (an id), on its cell or in a zone.
 
     `auto` (default true): the AI plays them. `id` (snake_case, unique in the scenario): what objectives call them by.
     `greeting`: what they say when talked to in a peaceful place (ignored anywhere else). `pack`: what they carry
     in this scenario (object records), in place of their sheet's or creature's starting pack. `night`: where they
-    are when a peaceful place opens at night (present, absent or asleep; the lint checks the value).
+    are when a peaceful place opens at night (present, absent or asleep; the lint checks the value). `zone`: where it
+    starts in place of an `at` (the zone's free cell nearest its centre, once every `at` is taken); it is not its
+    side's deploy zone.
     """
 
     id: Snake | None = None
-    at: Position
+    at: Position = None
+    zone: Zone = None
     greeting: Greeting | None = None
     night: str | None = None
     pack: Annotated[list, PlainValidator(_pack)] | None = None  # replaces the sheet's or creature's starting pack
+
+    @model_validator(mode="after")
+    def _one_place(self) -> Self:
+        if self.at is not None and self.zone is not None:
+            fail("fighters: a preset has an 'at' and a 'zone': give one", whole=True)
+        if self.at is None and self.zone is None:
+            fail("fighters: a preset needs an 'at' or a 'zone'", whole=True)
+        if self.several() and self.id:
+            fail(f"fighters: {self.id!r}: an id names one fighter, it takes no 'count' above 1", whole=True)
+        if self.several() and self.at is not None:
+            fail("fighters: a 'count' above 1 can't stand on one 'at' cell: give a 'zone'", whole=True)
+        return self
 
 
 class WaveFighter(_ScenarioEntry):
