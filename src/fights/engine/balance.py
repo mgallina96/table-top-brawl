@@ -376,8 +376,9 @@ def lint_scenario(
     unknown creature or object; a cell off the map or on a blocking cell; two fighters or slots on one cell; a zone
     off the map, with no side, or with fewer free cells than its slots; a preset's zone off the map or with no room
     left for one placed in it; a side's slots with two zones; two presets with one name; fewer than two fighters who
-    aren't fixed; objectives and waves (objective_errors()). Everything but the schema reads the entries a `count`
-    expands to (R.expand_counts()), so its messages say "Woman 7".
+    aren't fixed; objectives and waves (objective_errors()); a loadout (loadout_problems()). Everything but the schema
+    reads the entries a `count` expands to (R.expand_counts()), so its messages say "Woman 7", and a message that
+    comes out the same for several clones is reported once.
     Warnings: no slots, the map's own warnings ("map: ..."), an objective for a side with no slot and no preset
     that can act.
     """
@@ -434,11 +435,13 @@ def lint_scenario(
     if data.get("party_zone") is not None:
         errors += zone_errors("party_zone", data["party_zone"], grid)
     errors += peace_errors(data, grid)
-    for f in fighters:
-        if f.get("pack") is not None:
-            e, w = preset_pack_problems(f, _preset_source(f, folder, (s_bases, s_root), sheet_for, by_id))
-            errors += e
-            warnings += w
+
+    def source(f: dict) -> tuple[str, dict | None]:
+        return _preset_source(f, folder, (s_bases, s_root), sheet_for, by_id)
+
+    e, w = _loadouts(data, source)
+    errors += e
+    warnings += w
     if movable < MIN_FIGHTERS:
         errors.append(TOO_FEW)
     if not slots:
@@ -450,7 +453,7 @@ def lint_scenario(
     for o in data.get("objectives", []):
         if o["side"] in known_sides(data) and o["side"] not in acting_sides:
             warnings.append(f"objectives: side {o['side']!r} has no slot and no preset that can act")
-    return errors, warnings
+    return list(dict.fromkeys(errors)), list(dict.fromkeys(warnings))  # a clone's problem is said once
 
 
 def _preset_source(
@@ -470,21 +473,42 @@ def _preset_source(
     return str(label), src
 
 
-def preset_pack_problems(f: dict, found: tuple[str, dict | None]) -> tuple[list[str], list[str]]:
-    """(errors, warnings) of a preset's own `pack`, checked as a sheet's starting pack.
+def _loadouts(data: dict, source: Callable[[dict], tuple[str, dict | None]]) -> tuple[list[str], list[str]]:
+    """lint_scenario()'s (errors, warnings) of each preset's and wave fighter's loadout (`source`: _preset_source())."""
+    errors, warnings = [], []
+    for f in data.get("fighters", []):
+        e, w = loadout_problems(f, source(f))
+        errors += e
+        warnings += w
+    for i, wave in enumerate(data.get("waves") or [], 1):
+        for f in wave.get("fighters") or []:
+            errors += loadout_problems(f, source(f), where=f"wave {i}")[0]
+    return errors, warnings
 
-    Errors: a bulky object, a load over 2 x STR + 2, a pack on a non-humanoid (pack_errors()). Warnings: an object
-    with no `value` ("barman: hip flask has no value: it is not for sale"); money needs none.
+
+def loadout_problems(
+    f: dict, found: tuple[str, dict | None], *, where: str = "fighters"
+) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of a preset's or a wave fighter's loadout, checked as a sheet's starting one.
+
+    Counted as the fighter would start: the entry's `pack` and `worn`, or where it has none its sheet's or creature's.
+    Errors (pack_errors()): a bulky object, a load over 2 x STR + 2, a pack on a non-humanoid, a worn object that isn't
+    equipment, two pieces in a slot. Warnings, for a preset's own pack only (`where` left alone; a wave fighter is
+    nobody to trade with): an object with no `value` ("barman: hip flask has no value: it is not for sale"); money
+    needs none.
     """
     label, src = found
-    pack = f.get("pack") or []
     errors = []
-    if src is not None and pack:
-        c = {"stats": src["stats"], "creature_type": R.creature_type(src), "starting_status": {"pack": pack}}
-        errors = [f"fighters: {label}: {e.replace('starting pack', 'pack')}" for e in pack_errors(c)]
+    if src is not None and (f.get("pack") is not None or f.get("worn") is not None):
+        own = src.get("starting_status") or src  # a sheet's start, or a creature template (its `pack`)
+        start = {k: f[k] if k in f else own.get(k) for k in ("pack", "worn")}
+        c = {"stats": src["stats"], "creature_type": R.creature_type(src), "starting_status": start}
+        errors = [f"{where}: {label}: {e.removeprefix('starting ')}" for e in pack_errors(c)]
+    if where != "fighters":
+        return errors, []
     warnings = [
         f"{label}: {o['name']} has no value: it is not for sale"
-        for o in pack
+        for o in f.get("pack") or []
         if o.get("value") is None and not R.is_money(o)
     ]
     return errors, warnings
