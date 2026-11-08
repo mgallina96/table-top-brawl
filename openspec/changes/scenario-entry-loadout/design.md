@@ -75,3 +75,9 @@ None: the fields are optional and existing files are unchanged.
 ## Open Questions
 
 (none)
+
+## What changed in practice
+
+- `FightLogic.join()` and `spawn_creature()` take the wave's `entry`, not a ready status: they are the ones that load or
+  spawn the sheet, so the status can only be made from the sheet inside them. `R.preset_status()` is still the one place
+  a loadout becomes a status.

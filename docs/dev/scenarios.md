@@ -34,6 +34,14 @@ module docstrings say what each function does; this file keeps the reasons and t
   in the difficulty panel's `loaded()`; everything past it sees one plain entry per fighter, so names come from the
   usual numbering, `fight.settings` saves plain waves and `scenario_attitudes()`'s zip with `sc["fighters"]` holds. A
   new reader of loaded data needs no change; a new reader of a raw document (the editor's) must use `entry_count()`.
+- **`R.preset_status()` is the one place a loadout becomes a status.** Three callers: the fight's setup, the
+  playout's setup, and both `bring_wave()`s (`FightLogic.join()` and `spawn_creature()` take the wave's `entry`, since
+  they are the ones that load or spawn the sheet; `Playout.bring_wave()` uses it where it would use `fresh_status()`).
+  It returns None for an entry with nothing to apply, so that entry takes the old path. A peaceful place's `holding`
+  may be None and goes on the entry after validation (`peace.setup()`), which is why the schema can refuse a null.
+- **The lint reports a message once.** It runs on the expanded record, so six clones would say the same thing six
+  times; `lint_scenario()` drops repeats of an identical message. A clone's label is its creature's name, not "Woman
+  3", exactly so that the loadout's messages come out identical.
 - **A preset's zone is not a deploy zone.** Only a slot (it has a `label`) writes `zones[side]` in `place_in_zones()`:
   a preset's would overwrite its side's slot zone, pull exit-less reinforcements into it, and crash on a preset with no
   side. Placement is centre-first and greedy, so two 2x2 in a 4x2 zone strand the second: the lint places them by the
