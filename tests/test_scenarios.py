@@ -74,7 +74,7 @@ class TestSchema:
         ]
 
     def test_a_preset_needs_a_cell(self):
-        assert S.scenario_errors(dogs(fighters=[{"creature": "wolf"}])) == ["missing 'fighters.at'"]
+        assert S.scenario_errors(dogs(fighters=[{"creature": "wolf"}])) == ["fighters: a preset needs an 'at' or a 'zone'"]
 
     def test_slot_with_a_cell_and_a_zone(self):
         bad = dogs(slots=[{"label": "First in", "at": [2, 4], "zone": [1, 3, 4, 6]}])
