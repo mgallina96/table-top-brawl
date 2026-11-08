@@ -64,8 +64,8 @@ One block per fighter, in initiative order:
   and what they wear ("wearing: motorcycle helmet, leather jacket", [Equipment](objects.md#equipment)).
 
 A click on an opponent's lines makes them the target. The roster keeps the initiative order the fight started with,
-however many fight. With more than 12, `v` can order it by distance instead (the fighter whose turn it is first, then
-the nearest) or by side, the dead last, and back to initiative. When the list doesn't fit, each turn scrolls it to the
+however many fight, and the dead drop to the bottom of the list. With more than 12, `v` can order it by distance
+instead (the fighter whose turn it is first, then the nearest) or by side, and back to initiative. When the list doesn't fit, each turn scrolls it to the
 fighter whose turn it is.
 
 ## The map pane

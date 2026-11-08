@@ -788,10 +788,11 @@ everyone is inside it.
 ### Requirement: The status table with many fighters
 
 The roster SHALL scroll when its fighters don't fit. With more than 12 fighters it SHALL list them in the order chosen
-with `v`, named in its title: by initiative (the default) in the turn order the fight's start rolled, the rows never
-moving as turns pass (the actor marked where they stand, the dead dimmed and struck through where they were); by
-distance (the actor first, then the nearest living) or by side and then distance, both with the dead last. The fled
-have left the roster. With 12 or fewer it SHALL stay in initiative order. Each new turn SHALL scroll the roster the
+with `v`, named in its title: by initiative (the default) in the turn order the fight's start rolled, the living never
+changing places as turns pass (the actor marked where they stand); by distance (the actor first, then the nearest
+living) or by side and then distance. The fled have left the roster. With 12 or fewer it SHALL stay in initiative
+order. In every order and at any size the dead SHALL come last, dimmed and struck through, in initiative order among
+themselves. Each new turn SHALL scroll the roster the
 least way that shows the actor's lines (nothing when they show already), once per turn, so a scroll of the user's
 during the turn stays.
 
@@ -810,9 +811,14 @@ during the turn stays.
 - **WHEN** 40 fighters are in the fight, it is Marco's turn and `v` picked the order by distance
 - **THEN** Marco is the first in the roster and the nearest living fighter the second
 
+#### Scenario: The dead go to the bottom
+
+- **WHEN** 6 fighters are in the fight and the second in the turn order dies
+- **THEN** the roster lists the other five in initiative order and the dead one last
+
 #### Scenario: Small fights are unchanged
 
-- **WHEN** 6 fighters are in the fight
+- **WHEN** 6 fighters are in the fight, all alive
 - **THEN** the roster is in initiative order with the actor marked, as before
 
 ### Requirement: The footer shows the keys of every turn

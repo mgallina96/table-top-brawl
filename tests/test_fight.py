@@ -4910,7 +4910,8 @@ class TestBigFight:
         zones = {"red": (2, 20, 11, 29), "blue": (38, 20, 47, 29)}
 
         async def t(app, pilot):
-            assert self.names(app) == app.order  # by initiative the dead keep their place
+            dead = [n for n in app.order if n in ("Red 0", "Red 1")]
+            assert self.names(app) == [n for n in app.order if n not in dead] + dead  # by initiative too
             await press(pilot, "v")  # by distance: the dead last
             assert self.names(app)[-2:] == [n for n in app.order if n in ("Red 0", "Red 1")]
             last = list(roster_of(app))[-1]

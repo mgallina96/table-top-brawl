@@ -16,6 +16,8 @@ from fights import fight as F
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.present.fight.roster import roster_text
+from fights.present.map.draw import palette_of
 from conftest import spring_trap
 from conftest import stub as sheet
 from syrupy.extensions.json import JSONSnapshotExtension
@@ -598,7 +600,18 @@ class TestStatusOrder:
             R.st(c).pop("position")
         rows = F.status_order(cs, cs[10], "distance")
         assert rows[-3:] == cs[:3] and rows[0] is cs[10]
-        assert F.status_order(cs, cs[10], "initiative") == cs  # by initiative the dead stay where they were
+        assert F.status_order(cs, cs[10], "initiative") == cs[3:] + cs[:3]  # by initiative too, in the turn order
+
+    def test_the_dead_at_the_bottom_of_a_small_roster(self):
+        cs = self.chars()[:6]
+        R.st(cs[1])["hp"] = -50
+        lines: list = []
+        roster_text(
+            cs, [R.fid(c) for c in cs], cs[0], sides=None, colors={}, palette=palette_of(None), width=60,
+            grid=R.default_grid(), lines=lines,
+        )  # fmt: skip
+        shown = list(dict.fromkeys(x for x in lines if x))
+        assert shown == [R.fid(c) for c in [cs[0], *cs[2:], cs[1]]]
 
     def test_no_actor_yet(self):
         cs = self.chars()

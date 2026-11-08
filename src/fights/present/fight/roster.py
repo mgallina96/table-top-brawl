@@ -84,15 +84,16 @@ def pack(items: list[str], width: int, sep: str = " · ") -> list[str]:
 
 
 def status_order(chars: list[dict], actor: dict | None, mode: str = "initiative", sides: dict | None = None) -> list:
-    """A big fight's status rows: by initiative as they are, else the actor first, the living by `mode`, the dead last.
+    """The status rows: by initiative as they are, else the actor first, the living by `mode`; the dead always last.
 
-    `initiative` (the default): `chars` as they come, the turn order the fight's start rolled, so the rows never move
-    while it is played (the actor marked where they stand, the dead where they were). Otherwise the actor first, then
+    `initiative` (the default, and always in a fight that isn't big): `chars` as they come, the turn order the fight's
+    start rolled, so the living never change places while it is played (the actor marked where they stand), the dead
+    after them, in that order too, so a long fight's fallen don't clutter the list. Otherwise the actor first, then
     the living by `mode` (distance to the actor, nearest first, ties by initiative; or side, by name, those on their
     own last, then distance) and the dead last, in initiative order.
     """
     if mode == "initiative":
-        return list(chars)
+        return sorted(chars, key=R.dead)  # stable: the turn order, within the living and within the dead
     rank = {id(c): i for i, c in enumerate(chars)}
     here = R.position(actor) if actor is not None else None
 
@@ -222,16 +223,15 @@ def roster_text(
     fighter of `order` (ids, the turn order) a line with the actor's mark, the map label in the side's colour (given
     out into `colors` from `palette`), the name (`auto`, AI-played: "AI"), HP and stamina bars with "value/max" over
     them and the distance to `actor` in steps, then their side and every condition in full (timers, holds,
-    compulsions), wrapped to the sidebar's `width` (its columns, border included). Big fights: the order `mode`
-    picks (status_order(); by initiative they stay in the turn order). `target`: the selected target's id (marked
+    compulsions), wrapped to the sidebar's `width` (its columns, border included). The dead come last; big fights:
+    the order `mode` picks (status_order()). `target`: the selected target's id (marked
     and lit). `dark`: the theme's backgrounds. `lines`, when given, gets the fighter id each line is about (None for
     the header). `flash`: {id: colour, or (colour, share) fading} the map's hit or crit flash on that fighter, as
     their lines' background.
     """
     by_id = {R.fid(c): c for c in chars}
     rows = [by_id[n] for n in order if n in by_id]
-    if len(rows) > BIG_FIGHT:  # the order v picks (by initiative: as they are)
-        rows = status_order(rows, actor, mode, sides)
+    rows = status_order(rows, actor, mode if len(rows) > BIG_FIGHT else "initiative", sides)  # big: the order v picks
     inner = max(20, width - 2 - 1 - 1)  # the border, the padding, the scrollbar's gutter
     nw = inner - 4 - 1 - METER_W - 1 - METER_W - 5
     stacked = nw < ROSTER_NAME_MIN  # too narrow: the bars go on a line of their own under the name
