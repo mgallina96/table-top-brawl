@@ -13,6 +13,7 @@ export default defineConfig({
     modulePreload: false,
     rollupOptions: {
       output: {
+        inlineDynamicImports: true, // the liquids' worker (imported `?worker&inline`) stays in the one script
         entryFileNames: "assets/index.js",
         chunkFileNames: "assets/[name].js",
         assetFileNames: "assets/[name][extname]",

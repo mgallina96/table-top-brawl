@@ -117,7 +117,7 @@ export function drawInked(g: CanvasRenderingContext2D, marks: Inked[], c0: numbe
   const batches = new Map<string, { ink: string; alpha: number; marks: Inked[] }>();
   for (const m of marks) {
     const ink = shaded(m.ink, m.tone);
-    const a = m.quads ? m.level : alpha * m.level; // a block at its shade's alpha (as drawMarks()), a dot times `alpha`
+    const a = m.quads ? m.level : Math.min(1, alpha * m.level); // a block at its shade's alpha (as drawMarks()), a dot times `alpha`
     const key = `${ink}|${a}`;
     let b = batches.get(key);
     if (!b) batches.set(key, (b = { ink, alpha: a, marks: [] }));

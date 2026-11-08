@@ -7,6 +7,9 @@
 // (openspec/changes/archive/2026-11-05-web-ground-layers/prototype.html).
 // Drawn as a mosaic of characters (mosaic-effects): the shapes rastered at the mosaic's resolution and turned into
 // block, shade and braille characters (mosaic.ts), as the creature figures are.
+// Marks meet the liquids (liquid-surfaces): every layer is cut away on the node's `liquid` cells as on the raised ones,
+// and so are the glow, the sparks and the sheen, so no mark settles on water or lava; a mark that arrives with its shape
+// over a liquid gets a short treatment made from that part of its shape (Treatment: a cloud, steam, a sizzle).
 // prefers-reduced-motion is never read: the user wants the effects whatever the system says.
 
 import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
@@ -54,6 +57,12 @@ interface Located extends Shape {
 }
 interface Placed extends Located {
   born: number; // ms on the client's clock; -Infinity: there at the first draw
+}
+
+/** A node's liquid cells (its `liquid` field): by liquid, [col, row] in its own cells. */
+export interface LiquidCells {
+  water?: [number, number][];
+  lava?: [number, number][];
 }
 
 export const SEEN_MAX = 4096; // the mark keys a node remembers having drawn (the state keeps 400 marks at most)
@@ -534,7 +543,23 @@ export class Ground {
   private lastStyle = "";
   private youngBoxes: Box[] = []; // the young clusters' boxes the last compose drew
   private wereYoung: Box[] = []; // and the one before
+  private treated = new Set<string>(); // the arrivals given their liquid treatments (a shape's keys and birth)
+  private fx: Treatment[] = []; // the liquid treatments under way
+  private wet = new Map<string, LiquidKind>(); // the node's liquid cells, "col,row" to their liquid
+  private wetCells: [number, number][] = [];
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
+
+  /** The node's liquid cells (its `liquid` field; null: none): the marks are cut away there and treated. */
+  setLiquid(liquid: LiquidCells | null | undefined): void {
+    this.wet = new Map();
+    for (const kind of ["water", "lava"] as LiquidKind[]) for (const [c, r] of liquid?.[kind] ?? []) this.wet.set(`${c},${r}`, kind);
+    this.wetCells = [...this.wet.keys()].map((k) => k.split(",").map(Number) as [number, number]);
+  }
+
+  /** The liquid treatments under way (cloud, steam, sizzle), with their last characters (for the tests). */
+  get treatments(): readonly { fx: Fx; kind: LiquidKind; box: Box; marks: Inked[] }[] {
+    return this.fx.map((e) => ({ fx: e.fx, kind: e.kind, box: e.box, marks: e.last?.marks ?? [] }));
+  }
 
   /**
    * Take the node's `ground` at `now` (ms): a fresh mark whose key (its copy of it) the node never drew arrives now;
@@ -560,12 +585,39 @@ export class Ground {
     const before = this.placed;
     this.placed = shapes(ground, style).map((s) => ({ ...s, born: Math.max(...s.keys.map((k, i) => bornOf(k, s.fresh[i]))) }));
     this.lastDirty = this.dirtyFrom(before, style);
+    this.treat(now);
     for (const key of this.born.keys()) {
       if (this.born.size <= SEEN_MAX) break;
       if (!copies.has(key)) this.born.delete(key); // the oldest keys not shown now go first
     }
     this.first = false;
     return arrived;
+  }
+
+  /** Give each shape that arrived now and reaches a liquid cell its treatments (TREATMENTS), and drop those whose
+   * shape the list no longer has (a pan, a level). */
+  private treat(now: number): void {
+    const id = (p: { keys: string[]; cells: [number, number][] }) => `${p.keys.join(" ")}@${p.cells[0]?.join(",")}`;
+    const have = new Set(this.placed.map(id));
+    this.fx = this.fx.filter((e) => have.has(e.id));
+    if (!this.wet.size) return;
+    for (const p of this.placed) {
+      if (p.born !== now || !p.cells.length) continue;
+      const done = `${p.keys.join(" ")}|${p.born}`;
+      if (this.treated.has(done)) continue;
+      this.treated.add(done);
+      if (this.treated.size > SEEN_MAX) this.treated.clear();
+      const xs = p.cells.map((c) => c[0]);
+      const ys = p.cells.map((c) => c[1]);
+      const box: Box = [Math.min(...xs) - REACH, Math.min(...ys) - REACH, Math.max(...xs) + REACH, Math.max(...ys) + REACH];
+      const pivot: [number, number] = [xs.reduce((a, b) => a + b, 0) / xs.length + 0.5, ys.reduce((a, b) => a + b, 0) / ys.length + 0.5];
+      for (const kind of ["water", "lava"] as LiquidKind[]) {
+        const mask: [number, number][] = [];
+        for (let r = box[1]; r <= box[3]; r++) for (let c = box[0]; c <= box[2]; c++) if (this.wet.get(`${c},${r}`) === kind) mask.push([c, r]);
+        if (!mask.length) continue;
+        for (const [fx, ink, life] of TREATMENTS[p.layer][kind]) this.fx.push({ id: id(p), fx, kind, shape: p, born: now, box, mask, pivot, ink, life });
+      }
+    }
   }
 
   /** The boxes of cells the last update() changed: the marks it added or took away, their cells grown by REACH;
@@ -593,7 +645,7 @@ export class Ground {
 
   /** Whether a mark is still young at `now` (the map repaints every display frame while one is). */
   young(now: number): boolean {
-    return this.placed.some((p) => (now - p.born) / 1000 < YOUNG_S);
+    return this.placed.some((p) => (now - p.born) / 1000 < YOUNG_S) || this.fx.some((e) => now - e.born < e.life);
   }
 
   /** The bursts glowing at `now`: their centre and radius in cells and their strength, for the fog. */
@@ -659,7 +711,9 @@ export class Ground {
         const isYoung = (p: Placed) => (now - p.born) / 1000 < settleS;
         for (const young of [false, true]) {
           for (const [box, members] of clusters(shapes.filter((p) => isYoung(p) === young), grid)) {
-            const inBox = part === "under" ? raised.filter(([c, r]) => c >= box[0] && c <= box[2] && r >= box[1] && r <= box[3]) : [];
+            const within = ([c, r]: [number, number]) => c >= box[0] && c <= box[2] && r >= box[1] && r <= box[3];
+            // the under-shapes cut on the raised and the liquid cells, the over-shapes on the liquid cells
+            const inBox = [...(part === "under" ? raised.filter(within) : []), ...this.wetCells.filter(within)];
             // where in the box, not where on the map: a pan keeps every cluster's characters (the box clipped
             // differently by the window's edge changes its size, and so its key)
             const [bx, by] = [box[0], box[1]];
@@ -695,11 +749,31 @@ export class Ground {
       }
     }
     this.fresh = fresh; // only the young clusters drawn now are kept
+    this.drawTreatments(u, rect, now, make);
     return any;
   }
 
-  /** The characters of `shapes`' `part` over `box` (cells) at `now`: the under-shapes (their alpha times `scale`,
-   * cut on `raised`) or the over-shapes; `half`: at half the samples (a young cluster's, rastered every step). */
+  /** The liquid treatments at `now` drawn on the under-image (in the marks' slice, over the liquids' loop): each
+   * one's source read at most READS_A_STEP a compose, its characters worked again at most every YOUNG_FRAME_MS. */
+  private drawTreatments(u: G, rect: CellRect, now: number, make: MakeCanvas): void {
+    this.fx = this.fx.filter((e) => now - e.born < e.life);
+    let reads = 0;
+    for (const e of this.fx) {
+      const age = now - e.born;
+      if (age < 0) continue;
+      if (!e.src) {
+        if (reads >= READS_A_STEP) continue; // the rest wait for the next step: a turn's marks don't stall a frame
+        reads++;
+        e.src = readTreatment(e, make);
+      }
+      if (!e.last || now - e.last.at >= YOUNG_FRAME_MS || now < e.last.at) e.last = { at: now, marks: stepTreatment(e, age / 1000) };
+      this.youngBoxes.push(e.box);
+      drawInked(u, e.last.marks, e.box[0], e.box[1], rect, e.fx === "sizzle" ? 1 : DOTS);
+    }
+  }
+
+  /** The characters of `shapes`' `part` over `box` (cells) at `now`: the under-shapes (their alpha times `scale`)
+   * or the over-shapes, cut on `raised` (the cells they are hidden on); `half`: at half the samples (a young cluster's, rastered every step). */
   private raster(shapes: Placed[], box: Box, raised: [number, number][], part: "under" | "over", scale: number, now: number, make: MakeCanvas, half = false): Inked[] {
     const [rx, ry] = half ? [RX / 2, RY / 2] : [RX, RY];
     const [W, H] = [(box[2] - box[0] + 1) * rx, (box[3] - box[1] + 1) * ry];
@@ -711,14 +785,13 @@ export class Ground {
     g.globalCompositeOperation = "source-over";
     g.clearRect(0, 0, W, H);
     g.setTransform(rx, 0, 0, ry, -box[0] * rx, -box[1] * ry);
-    if (part === "under") {
-      for (const p of shapes) p.under(g, age(p));
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = "destination-out"; // a mark under the bar is hidden by it
-      g.fillStyle = "#000";
-      for (const [col, row] of raised) g.fillRect(col, row, 1, 1);
-      g.globalCompositeOperation = "source-over";
-    } else for (const p of shapes) p.over?.(g, age(p));
+    if (part === "under") for (const p of shapes) p.under(g, age(p));
+    else for (const p of shapes) p.over?.(g, age(p));
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "destination-out"; // a mark under the bar is hidden by it, one on a liquid gone
+    g.fillStyle = "#000";
+    for (const [col, row] of raised) g.fillRect(col, row, 1, 1);
+    g.globalCompositeOperation = "source-over";
     g.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0);
     return mosaicOfImage(g.getImageData(0, 0, W, H), part === "under" ? scale : 1, half);
@@ -795,4 +868,223 @@ export function clusters<T extends { cells: [number, number][] }>(run: T[], grid
   const order = new Map(run.map((p, i) => [p, i]));
   for (const c of out) c[1].sort((a, b) => order.get(a)! - order.get(b)!);
   return out;
+}
+
+// ------------------------------------------------------------------------------------------------ marks on liquids
+
+type LiquidKind = "water" | "lava";
+type Fx = "cloud" | "steam" | "sizzle";
+
+/** Each layer's treatments on each liquid: (what, its ink, its life in ms). Soot on lava: nothing (lava burns). */
+export const TREATMENTS: Record<Layer, Record<LiquidKind, [Fx, string, number][]>> = {
+  blood: {
+    water: [["cloud", "#8a2a30", 7000]],
+    lava: [
+      ["sizzle", "#1a0a05", 1600],
+      ["steam", "#d8d0c8", 1200],
+    ],
+  },
+  soot: { water: [["steam", "#dfe9f2", 2000]], lava: [] },
+};
+export const READS_A_STEP = 4; // the treatments' sources read back a compose at most (about 1.4 ms each)
+export const DOTS = 1.8; // a treatment's braille drawn at this times its level (they stay under a half: dots)
+const LANDING_S: Record<Layer, number> = { blood: 1.2, soot: 0.35 }; // a shape's age when its source is read
+const CLOUD_GROW = 0.9; // a cloud grows to 1.9 times its size ...
+const CLOUD_DRIFT = 0.1; // ... drifting with the water this many cells a second ...
+const CLOUD_INK = 0.46; // ... its ink, once a cloud (under a half: braille)
+const STEAM_RISE = 0.7; // steam rises this many cells
+const STEAM_INK = 0.46;
+const HOT = "#ffd27a"; // blood hitting the lava: white-hot, then the sizzle's own dark crust ink
+const QX = RX / 4; // a treatment's source: a quarter of the samples (16 x 16 a cell)
+const QY = RY / 4;
+
+interface Treatment {
+  id: string; // its shape's keys and first cell
+  fx: Fx;
+  kind: LiquidKind;
+  shape: Placed;
+  born: number; // ms
+  life: number; // ms
+  box: Box;
+  mask: [number, number][]; // the box's cells of its liquid
+  pivot: [number, number]; // its shape's middle, in cells
+  ink: string;
+  last?: { at: number; marks: Inked[] };
+  src?: Source;
+}
+/** A treatment's source: the part of its shape on its liquid, read back once at a quarter of the samples. */
+interface Source {
+  W: number; // the half samples' size (the mosaic's)
+  H: number;
+  w: number; // the source's (a quarter of the samples)
+  h: number;
+  lit: Box; // the samples holding ink
+  a: Float32Array; // the alpha of the shape's part on the liquid
+  mean: RGB; // its colour
+  mask: Uint8Array; // the box's cells of the liquid
+  cells: number; // the box's width in cells
+  tmp: Float32Array;
+  out: Float32Array;
+  rgba: Uint8ClampedArray;
+}
+
+const sstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const mixRgb = (x: RGB, y: RGB, k: number): RGB => x.map((v, i) => v + (y[i] - v) * k) as RGB;
+
+/** `e`'s shape as it lands (LANDING_S), kept on its liquid's cells, read back once and averaged 2 x 2 from the half
+ * samples: its alpha, where it lies and its mean colour (every step after works on these arrays: a canvas read back
+ * on every step cost about 3 ms a treatment). */
+function readTreatment(e: Treatment, make: MakeCanvas): Source {
+  const [bx, by] = [e.box[0], e.box[1]];
+  const [hx, hy] = [RX / 2, RY / 2];
+  const [W, H] = [(e.box[2] - bx + 1) * hx, (e.box[3] - by + 1) * hy];
+  const cv = make(W, H);
+  const s = cv.getContext("2d", { willReadFrequently: true }) as G;
+  s.setTransform(hx, 0, 0, hy, -bx * hx, -by * hy);
+  e.shape.under(s, LANDING_S[e.shape.layer]);
+  s.globalAlpha = 1;
+  s.globalCompositeOperation = "destination-in";
+  s.beginPath();
+  for (const [c, r] of e.mask) s.rect(c, r, 1, 1);
+  s.fill();
+  s.globalCompositeOperation = "source-over";
+  s.setTransform(1, 0, 0, 1, 0, 0);
+  const d = s.getImageData(0, 0, W, H).data;
+  const [w, h] = [W / 2, H / 2];
+  const a = new Float32Array(w * h);
+  let [rr, gg, bb, ww] = [0, 0, 0, 0];
+  let [x0, y0, x1, y1] = [w, h, -1, -1];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (const [ox, oy] of QUAD) {
+        const k = ((2 * y + oy) * W + 2 * x + ox) * 4;
+        const al = d[k + 3] / 255;
+        v += al;
+        [rr, gg, bb, ww] = [rr + d[k] * al, gg + d[k + 1] * al, bb + d[k + 2] * al, ww + al];
+      }
+      a[y * w + x] = v / 4;
+      if (v > 0.04) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+    }
+  const cells = e.box[2] - bx + 1;
+  const mask = new Uint8Array(cells * (e.box[3] - by + 1));
+  for (const [c, r] of e.mask) mask[(r - by) * cells + (c - bx)] = 1;
+  const mean: RGB = ww ? [rr / ww, gg / ww, bb / ww] : [0, 0, 0];
+  return { W, H, w, h, a, lit: [x0, y0, x1, y1], mean, mask, cells, tmp: new Float32Array(w * h), out: new Float32Array(w * h), rgba: new Uint8ClampedArray(W * H * 4) };
+}
+
+const QUAD: [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+];
+
+/** How `e` looks `ageS` seconds in: its scale about its pivot, its drift (samples), its blur (samples), how far its
+ * colour goes to its ink, its alpha, its ink. */
+function lookOf(e: Treatment, ageS: number): { scale: number; dx: number; dy: number; blur: number; tint: number; alpha: number; ink: RGB } {
+  const k = ageS / (e.life / 1000);
+  if (e.fx === "cloud")
+    return {
+      scale: 1 + CLOUD_GROW * (1 - (1 - k) ** 2),
+      dx: CLOUD_DRIFT * ageS * QX,
+      dy: CLOUD_DRIFT * 0.35 * ageS * QY,
+      blur: (0.03 + 0.12 * k) * QX,
+      tint: 0.75 * sstep(0, 0.35, k),
+      alpha: (1 - k) ** 0.9 * (0.92 + (CLOUD_INK - 0.92) * sstep(0.04, 0.3, k)),
+      ink: rgbOf(e.ink),
+    };
+  if (e.fx === "steam")
+    return { scale: 1 + 0.6 * k, dx: 0, dy: -STEAM_RISE * k * QY, blur: (0.08 + 0.15 * k) * QX, tint: 1, alpha: STEAM_INK * (1 - k) ** 0.8 * sstep(0, 0.08, k), ink: rgbOf(e.ink) };
+  // a sizzle: it flares, then shrinks as it crusts, white-hot as it hits, then dark
+  return {
+    scale: 1 + 0.25 * sstep(0, 0.2, k) - 0.45 * sstep(0.2, 1, k),
+    dx: 0,
+    dy: 0,
+    blur: 0,
+    tint: 1,
+    alpha: 0.95 * (1 - k) ** 1.2,
+    ink: mixRgb(rgbOf(HOT), rgbOf(e.ink), sstep(0.05, 0.45, k)),
+  };
+}
+
+/** A step of `e` at `ageS`, in plain arrays over its lit part: the source moved and grown (bilinear), its alpha
+ * box-blurred, kept on its liquid's cells (not steam: it rises over the bank), tinted, doubled back to the half
+ * samples and turned into characters. */
+function stepTreatment(e: Treatment, ageS: number): Inked[] {
+  const src = e.src!;
+  const { W, w, h, a, tmp, out, rgba, mask, cells } = src;
+  const { scale, dx, dy, blur, tint, alpha, ink } = lookOf(e, ageS);
+  const [pcx, pcy] = [(e.pivot[0] - e.box[0]) * QX, (e.pivot[1] - e.box[1]) * QY];
+  const r = Math.round(blur);
+  const [lx0, ly0, lx1, ly1] = src.lit;
+  const map = (v: number, p: number, d: number) => (v - p) * scale + p + d;
+  const X0 = Math.max(0, Math.floor(map(lx0, pcx, dx)) - r - 1);
+  const X1 = Math.min(w - 1, Math.ceil(map(lx1 + 1, pcx, dx)) + r + 1);
+  const Y0 = Math.max(0, Math.floor(map(ly0, pcy, dy)) - r - 1);
+  const Y1 = Math.min(h - 1, Math.ceil(map(ly1 + 1, pcy, dy)) + r + 1);
+  out.fill(0);
+  rgba.fill(0);
+  if (lx1 < 0 || X1 < X0 || Y1 < Y0 || scale <= 0) return [];
+  const inv = 1 / scale;
+  const at = (x: number, y: number) => (x >= 0 && x < w && y >= 0 && y < h ? a[y * w + x] : 0);
+  for (let y = Y0; y <= Y1; y++) {
+    const sy = (y + 0.5 - pcy - dy) * inv + pcy - 0.5;
+    const y0 = Math.floor(sy);
+    const fy = sy - y0;
+    for (let x = X0; x <= X1; x++) {
+      const sx = (x + 0.5 - pcx - dx) * inv + pcx - 0.5;
+      const x0 = Math.floor(sx);
+      const fx = sx - x0;
+      const t0 = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx;
+      const t1 = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx;
+      out[y * w + x] = t0 * (1 - fy) + t1 * fy;
+    }
+  }
+  if (r > 0) blurBox(out, tmp, w, [X0, Y0, X1, Y1], r);
+  const col = mixRgb(src.mean, ink, tint);
+  const keep = e.fx !== "steam"; // a cloud stays in the water, a sizzle on the lava; steam rises over the bank
+  for (let y = Y0; y <= Y1; y++) {
+    const row = Math.floor(y / QY) * cells;
+    for (let x = X0; x <= X1; x++) {
+      let v = out[y * w + x];
+      if (keep && !mask[row + Math.floor(x / QX)]) v = 0;
+      if (v < 0.01) continue;
+      for (const [ox, oy] of QUAD) {
+        const i = ((2 * y + oy) * W + 2 * x + ox) * 4;
+        rgba[i] = col[0];
+        rgba[i + 1] = col[1];
+        rgba[i + 2] = col[2];
+        rgba[i + 3] = Math.min(1, v) * 255;
+      }
+    }
+  }
+  return mosaicOfImage({ width: W, height: src.H, data: rgba }, alpha, true);
+}
+
+/** A box blur of radius `r` of `out` (`w` samples a line) over `box`, horizontal then vertical, through `tmp`. */
+function blurBox(out: Float32Array, tmp: Float32Array, w: number, box: Box, r: number): void {
+  const [X0, Y0, X1, Y1] = box;
+  const n = 2 * r + 1;
+  for (let y = Y0; y <= Y1; y++) {
+    let sum = 0;
+    for (let x = X0 - r; x <= X0 + r; x++) sum += x >= 0 && x < w ? out[y * w + x] : 0;
+    for (let x = X0; x <= X1; x++) {
+      tmp[y * w + x] = sum / n;
+      const [add, sub] = [x + r + 1, x - r];
+      sum += (add < w ? out[y * w + add] : 0) - (sub >= 0 ? out[y * w + sub] : 0);
+    }
+  }
+  for (let x = X0; x <= X1; x++) {
+    let sum = 0;
+    for (let y = Y0 - r; y <= Y0 + r; y++) sum += y >= Y0 && y <= Y1 ? tmp[y * w + x] : 0;
+    for (let y = Y0; y <= Y1; y++) {
+      out[y * w + x] = sum / n;
+      const [add, sub] = [y + r + 1, y - r];
+      sum += (add <= Y1 ? tmp[add * w + x] : 0) - (sub >= Y0 ? tmp[sub * w + x] : 0);
+    }
+  }
 }
