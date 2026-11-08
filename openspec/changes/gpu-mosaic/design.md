@@ -128,6 +128,26 @@ Playwright test, skipped where Chromium isn't installed.
 
 None: client only. `?gpu=0` turns it off for a page if it misbehaves.
 
+## What changed in practice
+
+- **The gate of task 3.1 (the marks' copy): measured with the browser pane reported hidden, so not a clean pass.** On
+  Dragon's Lair (a replay's fire breath with fresh blood and soot, Apple M1, DPR 2), `measure("marks")` over one episode:
+  - GPU: 37.8 ms over 20 composes and 36.1 ms over 19 (about 1.9 ms each), worst 4.1 and 3.4 ms;
+  - `?gpu=0`: 172.4 ms over 20 and 185.0 ms over 21 (about 8.7 ms each), worst 36.8 and 32.8 ms.
+
+  The pane's rAF ran at 1 Hz while hidden, so the page's rAF was replaced by a 16 ms timer to get steps at all: these
+  are main-thread times of the composes themselves, in a page the compositor wasn't showing, and they don't count work
+  deferred to the GPU process on either path. Nothing here says the copy loses, so the marks and the treatments shipped
+  on the GPU path; a run with the page visible (`?perf`, GPU against `?gpu=0`) is still owed. If it disagrees, deleting
+  `ground.useGpu()` in `kit/Map.svelte` puts the marks and the treatments back on the canvas path and leaves the flames.
+- **No blocks' alpha uniform.** A block is drawn at its shade whatever the layer's opacity (`drawInked`, and the pitfall
+  in `docs/dev/web.md`), so only the dots take the layer's alpha: the pass has `uDots`, no blocks' uniform.
+- **`?gpu=0` and the compare hook.** `compareMosaics` is on `window.__fights` with `?perf` only, built from the two
+  paths' own pieces (`plan()`, `mosaicOfImage`, `readPicks`), rather than the prototype's page.
+- **The first flame compiles.** The shaders compile at the first flame of a page (about 170 ms on an M1 the first time,
+  a long task; the browser's program cache spares the next pages). A parallel compile (`KHR_parallel_shader_compile`)
+  would avoid it and isn't done.
+
 ## Open Questions
 
 (none)

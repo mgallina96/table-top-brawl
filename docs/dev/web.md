@@ -24,7 +24,7 @@ and the `web-mapview` spec (the map on a canvas, `play`, the mouse on a map). Th
   `colour.ts` (Textual's colour arithmetic over the generated theme.json), `border.ts` (Textual's border kinds in
   CSS), `text.ts` (a span's CSS, a tree's lines, a suggestion), `sizes.ts` (the sizes the browser reports),
   `input.ts` and `keys.ts` (key names, the field's own keys), `grid.ts` and `player.ts` (a map's canvas and its
-  motions), `ground.ts`, `fog.ts` and `fire.ts` (the ground layers and the flames), `code.ts` (CodeMirror), `clipboard.ts`, `overlay.ts` (a choice's open list), `timing.ts`, `protocol.ts`,
+  motions), `ground.ts`, `fog.ts` and `fire.ts` (the ground layers and the flames), `gpu.ts` (the GPU's mosaic pass), `code.ts` (CodeMirror), `clipboard.ts`, `overlay.ts` (a choice's open list), `timing.ts`, `protocol.ts`,
   `theme.css` (generated);
   `web/client/public/fonts/` (Fira Code 6.2 and its licence), `web/client/test/` (Vitest).
 
@@ -257,6 +257,29 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   over the burning cells' box at the mosaic's resolution; the canvas gets that raster scaled at GLOW_ALPHA, blurred
   by GLOW_BLUR of a cell (`filter`; none where it isn't supported), then its characters added, both clipped to the
   cells. FireLayer's `mosaic` field holds the last frame's characters for the tests.
+- **The GPU mosaic (gpu-mosaic).** `gpu.ts` is why the flames can run on every display frame and why a young mark's
+  step costs no read back: a field (RX x RY samples a cell, premultiplied) goes through one shared WebGL2 pass
+  (MosaicPass) that picks each character in the fragment shader, with `mosaic.ts`'s thresholds and `icons.ts`'s DOT_R
+  built into its source (mosaicSource()), so the two pickers can't drift. **A new effect plugs in** by writing a
+  field (its own pass, or an upload of a canvas) and calling MosaicPass.draw().
+  - The contexts: a browser keeps about 16 live and silently drops the oldest, so a map makes at most two (the flames'
+    on their canvas, an offscreen one for the marks and the treatments), each the first time it has something to
+    draw (`Gpu.can()`), each given back with `WEBGL_lose_context` when the component goes. `failIfMajorPerformanceCaveat`
+    sends a software renderer to the canvas path.
+  - The GL flames have a canvas element of their own (`canvas.effects-gl`): a canvas that gave out `webgl2` can never
+    give `2d`, and the fallback must be able to take over after a lost context. FireLayer asks `Gpu.can()` on every
+    draw, from the same plan and clock, so a loss mid-burn goes on on the 2D canvas from the same moment.
+  - The marks and the treatments keep their Canvas 2D shapes: the raster is uploaded (`texSubImage2D`) in the place of
+    `getImageData`, `mosaicOfImage` and `drawInked`, and the characters reach `under` and `over` by a `drawImage` of the
+    offscreen canvas **in the same task** (so no `preserveDrawingBuffer`), onto a per-cluster image that later composes
+    blit. MapCanvas.drawCell() and the slices don't change. A treatment's source is uploaded once; READS_A_STEP and
+    the cached characters are the canvas path's only. Marks' shapes in shaders and stacked canvases are not here on
+    purpose.
+  - Two paths, one look: `?gpu=0` turns the GPU path off for the page; a `web` test compares the characters
+    (window.__fights.compareMosaics(), with `?perf`). Vitest has no WebGL: `fire.test.ts` and `ground.test.ts` stay
+    on the canvas path, and `gpu.test.ts` holds the path choices against a fake context (`test/fakegl.ts`), which sees
+    calls, not pixels. The first flame on a page compiles the shaders (about 170 ms the very first time, on an M1;
+    the browser's program cache spares the next pages).
 - **Testing the shapes.** Vitest draws them on a real canvas, `@napi-rs/canvas` (a dev dependency, prebuilt Skia):
   `ground.ts` and `fog.ts` take a canvas maker (MakeCanvas), so the tests read pixels back.
 - **Lying labels (web-lying-labels).** `ground_layers()` also gives `lying`, `[col, row, key, side]` per fighter
