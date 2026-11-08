@@ -629,15 +629,23 @@ step of a path of one or two steps), on a `line` one per three cells of its leng
 `layers` SHALL get no `paths`, and its cells, like
 the terminal's, SHALL hold the `∙ ` marks as before.
 
-While the turn they previewed plays, the paths SHALL go with its frames (a `set` of `paths` in the frame where they
-change; the patch sent with the `play` SHALL not change them): `move` and `then` on every frame until the motion
-ends, `line` only on the action's frames; the patch the motion's end brings SHALL hold the paths after the turn.
+While a turn plays, its paths SHALL go with its frames (a `set` of `paths` in the frame where they change; the patch
+sent with the `play` SHALL not change them): `move` and `then` on every frame until the motion ends, `line` only on
+the action's frames; the patch the motion's end brings SHALL hold the paths after the turn. `move` and `then` SHALL
+be the walks the turn made (its moves before and after the action, or its flight, each from the cell it left),
+whatever was previewed; `line` the aim it was chosen with.
 
 #### Scenario: The moves stay until the turn ends
 
 - **WHEN** from 3,3 a move to 4,3, a guard and a move after it to 6,3 are played
 - **THEN** the patch sent with the `play` doesn't change `paths`, `move` and `then` show on every frame, and the
   patch at the motion's end clears them
+
+#### Scenario: A walk with no destination shows its path
+
+- **WHEN** a "close the distance" on a target six cells away is played with no destination set (as the AI plays it)
+- **THEN** no `move` was previewed, and every frame of the motion shows a `move` from the actor's cell to where the
+  walk ended
 
 #### Scenario: The aim only during the action
 

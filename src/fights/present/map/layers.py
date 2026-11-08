@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from fights.engine import events as EV
 from fights.engine import icons as IC
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset, marks_of
@@ -135,6 +136,31 @@ def ground_layers(
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
     }
+
+
+def walked_paths(
+    ev: object, previewed: Iterable[tuple[str, Sequence[Sequence[int]]]], start: Sequence[int] | None = None
+) -> tuple:
+    """The paths a turn plays with (path_frames()): the walks it made, the aim it was chosen with.
+
+    `move` from the outcome's move before the action (or a flight), `then` from its move after it, each from the
+    cell it left: what was walked, not what was previewed (an action that walks on its own, a closing step the AI
+    picks with no destination, previews none); a flight from `start` (the actor's cell before the turn). `line` from
+    the previews (`previewed`, Previews.paths()): the aim.
+    """
+    previewed = tuple(previewed)
+    out = [p for p in previewed if p[0] == "line"]
+    after = ev.first(EV.Moved, phase="after")  # type: ignore[attr-defined]
+    if after is not None and after.path:
+        out.append(("then", (tuple(after.frm), *(tuple(c) for c in after.path))))
+    before = ev.first(EV.Moved, phase="before")  # type: ignore[attr-defined]
+    fled = ev.first(EV.Fled)  # type: ignore[attr-defined]
+    walk = before if before is not None and before.path else None
+    if walk is not None:
+        out.append(("move", (tuple(walk.frm), *(tuple(c) for c in walk.path))))
+    elif fled is not None and fled.path:
+        out.append(("move", (*((tuple(start),) if start is not None else ()), *(tuple(c) for c in fled.path))))
+    return tuple(out)
 
 
 def path_frames(

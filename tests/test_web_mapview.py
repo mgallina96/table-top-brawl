@@ -1162,6 +1162,19 @@ def test_the_aim_only_during_the_action(tmp_path):
     assert all(kinds == {"move", "line"} for kinds in shown[first_line : first_line + 3])
 
 
+def test_a_closing_step_shows_its_path(tmp_path):
+    """Scenario "A walk with no destination shows its path": a "close the distance" on Zoie with no destination set
+    (as the AI plays it: the action walks on its own) previews no `move`, yet the motion shows the walk as `move`."""
+    s, n = previewing(tmp_path, ("Aida Grassi", (2, 2)), ("Zoie Ross", (8, 2)), action_id="close_in", target_id=B_ID)
+    assert "move" not in {p["kind"] for p in n["paths"]}  # no destination: nothing previewed
+    (play,) = act(s, "close_in")
+    shown = frame_paths(play, n["paths"])
+    assert shown and all("move" in kinds for kinds in shown)
+    fp = s.presenter
+    walked = next(p["cells"] for f in play["frames"] for op in f.get("ops", []) if "paths" in op.get("f", {}) for p in op["f"]["paths"] if p["kind"] == "move")
+    assert walked[0] == node_cell(s, (2, 2)) and walked[-1] == node_cell(s, R.position(fp.chars[0]))
+
+
 def test_a_push_keeps_its_arrow(tmp_path):
     """Scenario "A push keeps its arrow": a shove from 5,4 at a target at 6,4: the arrow's glyph is in the cell it
     drives them over."""

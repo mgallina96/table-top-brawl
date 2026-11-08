@@ -38,6 +38,7 @@ from fights.present.fight.setup import misfits, zone_problem
 from fights.present.fight.text import SELF, SUMMARY_STYLE, fmt_initiative, fmt_roll, is_self, out_label
 from fights.present.fight.turn import TurnPanel
 from fights.present.map.draw import NARROW, build_animation, callout_frames, fighter_flash, load_tileset, standing
+from fights.present.map.layers import walked_paths
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -1500,8 +1501,9 @@ class FightLogic:
             after, ev = R.step(state, command, self.dice)
             self._log_action(ev, actor, dry=True)
             return self.board.refresh_map(after.view().fighters, "dry run: where they would end up")
-        self.board.turn_paths = tuple(self.board.previews().paths())  # web-path-lines: shown while the turn plays
+        previewed = tuple(self.board.previews().paths())
         ev = self.session.act(command, self.dice)
+        self.board.turn_paths = walked_paths(ev, previewed, R.position(actor))  # web-path-lines: played with the turn
         before = None if not self.board.animates() else state.view().fighters
         fire = M.fire_areas(state, ev, command) if before is not None and self.board.layers() else ()
         self._log_action(ev, actor, dry=False)

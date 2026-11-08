@@ -283,8 +283,9 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   which stays a glyph. A path is sent whole, never cut to the window: a line leaving it still points the right way
   (the canvas clips it). A line goes to the target when it is in sight (`R.sees()`), else to the last cell of
   `sight_line()` (where it stops at what blocks sight). While a motion plays the board sends none of its own; the
-  previews the turn was chosen with (`Board.turn_paths`, taken in do_action() before the state moves the actor) go
-  in its frames instead (`layers.path_frames()`, `Session.moving_paths()`: the moves on every frame, the aim on the
+  turn's paths (`Board.turn_paths`, do_action(): `layers.walked_paths()`, the moves from the outcome, the aim
+  from the previews taken before the state moves the actor: an action that walks on its own, the AI's closing
+  step with no destination, previews no move) go in its frames instead (`layers.path_frames()`, `Session.moving_paths()`: the moves on every frame, the aim on the
   action's), and the patch sent with the `play` loses its `paths` set: applied at the motion's start, it would clear the
   previews while the turn plays. Their colours
   are the terminal marks' (`draw.PATH_COLORS`, from `PATH_MARK`, `THEN_MARK`, `LINE_MARK`), sent in
