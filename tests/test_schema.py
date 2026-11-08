@@ -373,3 +373,21 @@ def test_lights_are_fine():
     assert "tiles.thing.light must be an integer from 1 to 8" in S.tileset_error(t)
     del t["tiles"]["thing"]["light"]
     assert "light_color needs a light" in S.tileset_error(t)
+
+
+def test_a_liquid_tile():
+    """Scenario "A liquid tile": a tile with `"liquid": "water"` is accepted (liquid-surfaces)."""
+    t = tileset()
+    t["tiles"]["pond"] = {"glyph": "≈≈", "fg": "#5ab0e0", "bg": "#10263a", "liquid": "water"}
+    assert S.tileset_error(t) is None
+    t["tiles"]["pond"]["liquid"] = "lava"
+    assert S.tileset_error(t) is None
+    assert "liquid" in S.TILE_FIELDS
+
+
+def test_an_unknown_liquid():
+    """Scenario "An unknown liquid": `"liquid": "oil"` is rejected, naming `liquid` and the values it may take."""
+    t = tileset()
+    t["tiles"]["thing"]["liquid"] = "oil"
+    err = S.tileset_error(t)
+    assert err is not None and "liquid" in err and "water" in err and "lava" in err, err

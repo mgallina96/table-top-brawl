@@ -1472,3 +1472,108 @@ def test_guides_not_sent_when_off(data, loop):
     ser = T.Serializer(s.program, {}, {})
     on = T.find(ser.screen(s.presenter, K.Root(K.Map(text="", id="m", guides=True, fixed_zoom=True))), "m")
     assert on["guides"] is True and on["fixed_zoom"] is True
+
+
+# =========================================================================== liquids (liquid-surfaces)
+
+POND_ROWS = ["." * 16] * 2 + ["...~~..........."] + ["." * 16] * 2 + ["......L.F......."] + ["." * 16] * 4
+POND_LEGEND = {
+    "~": {"name": "the pond", "tags": [], "tile": "water"},
+    "L": {"name": "a lava fissure", "tags": [], "tile": "lava"},
+    "F": {"name": "burning oil", "tags": [], "tile": "fire"},
+}
+
+
+def pond_fight(tmp_path, *, layers: bool = True) -> H.Session:
+    """A web fight in a 16 x 10 room with a pond at 3,2 and 4,2, a lava fissure at 6,5, burning oil at 8,5 and a
+    chair on 4,2 (the fixture's dark tileset: its water and lava are liquid); its fighters far from them."""
+    import json
+
+    from fights import fight as F
+    from fights.present.fight import setup as FS
+    from fights.present.fight.screen import FightProgram
+
+    room = tmp_path / "pond.json"
+    room.write_text(json.dumps({"name": "Pond", "rows": POND_ROWS, "legend": POND_LEGEND}), encoding="utf-8")
+    p = F.parser()
+    places = ["--place", "Aida Grassi=12,8", "--place", "Zoie Ross=14,8"]
+    args = p.parse_args(
+        ["Aida Grassi", "Zoie Ross", "--map", str(room), *places, "--logs", str(tmp_path / "logs"), "--seed", FIRST]
+    )
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    s = H.Session(FightProgram(FS.fight_setup(p, args)), SIZE)
+    s.set_layers(on=layers)
+    fp = s.presenter
+    chair = {"name": "chair", "tags": ["furniture"], "at": [4, 2]}
+    fp.session.state = fp.session.state.replace(ground=(chair,))
+    fp.board.refresh_map()
+    s.view_message()
+    return s
+
+
+def cell_flags(s: H.Session, cell: tuple[int, int]) -> int:
+    """The flags of map cell `cell` in the map node."""
+    x, y = node_cell(s, cell)
+    return map_node(s)["cells"][y][x][3]
+
+
+def test_water_on_the_wire(tmp_path):
+    """Scenario "Water on the wire": the pond's bare cell carries WATER, the one with a chair on it doesn't; the
+    node's `liquid` lists both."""
+    from fights.web import spans as SP
+
+    s = pond_fight(tmp_path)
+    assert cell_flags(s, (3, 2)) & SP.WATER
+    assert not cell_flags(s, (4, 2)) & (SP.WATER | SP.LAVA)
+    assert not cell_flags(s, (3, 2)) & (SP.LAVA | SP.FLOOR)
+    n = map_node(s)
+    assert n["liquid"] == {"water": [node_cell(s, (3, 2)), node_cell(s, (4, 2))], "lava": [node_cell(s, (6, 5))]}
+
+
+def test_lava_on_the_wire(tmp_path):
+    """Scenario "Lava on the wire": the lava fissure's cell carries LAVA and is in `liquid.lava`."""
+    from fights.web import spans as SP
+
+    s = pond_fight(tmp_path)
+    assert cell_flags(s, (6, 5)) & SP.LAVA
+    assert not cell_flags(s, (6, 5)) & SP.WATER
+    assert node_cell(s, (6, 5)) in map_node(s)["liquid"]["lava"]
+
+
+def test_burning_oil_isnt_liquid(tmp_path):
+    """Scenario "Burning oil isn't liquid": a `fire` cell carries neither flag and isn't in `liquid`."""
+    from fights.web import spans as SP
+
+    s = pond_fight(tmp_path)
+    assert not cell_flags(s, (8, 5)) & (SP.WATER | SP.LAVA)
+    assert all(node_cell(s, (8, 5)) not in cells for cells in map_node(s)["liquid"].values())
+
+
+def test_no_liquids_for_an_old_client(tmp_path):
+    """Scenario "No liquids for an old client": no `liquid` field and no cell with WATER or LAVA."""
+    from fights.web import spans as SP
+
+    s = pond_fight(tmp_path, layers=False)
+    n = map_node(s)
+    assert "liquid" not in n
+    assert not any(cell[3] & (SP.WATER | SP.LAVA) for row in n["cells"] for cell in row)
+
+
+def test_a_body_in_the_water(tmp_path):
+    """Scenario "A body in the water": a body on a water cell: no WATER flag there, the body's label drawn as today,
+    and the cell still in `liquid` (the marks are cut there)."""
+    import copy
+
+    from fights.web import spans as SP
+
+    s = pond_fight(tmp_path)
+    fp = s.presenter
+    st = fp.session.state
+    dead = copy.deepcopy(dict(st.fighters[B_ID]))
+    dead.update(hp=-dead["max_hp"], position=None, died_at=(3, 2))
+    fp.session.state = st.with_status(B_ID, dead)
+    fp.board.refresh_map()
+    flags = cell_flags(s, (3, 2))
+    assert not flags & SP.WATER and flags & SP.LABEL
+    assert node_cell(s, (3, 2)) in map_node(s)["liquid"]["water"]
