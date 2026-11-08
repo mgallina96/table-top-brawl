@@ -20,12 +20,20 @@ from fights.engine import balance as B
 from fights.engine import difficulty as DF
 from fights.engine import resolve as R
 from fights.present import map as PM
+from fights.present.editor import codec as CD
 from fights.present.editor.docs import SCENARIO_LISTS, ScenarioDoc, cell_of, whole_file, zone_of
+from fights.present.editor.fields import Field
 from fights.present.editor.maps import rect_cells
 
 if TYPE_CHECKING:
     from fights.present.editor.docs import MapDoc
     from fights.present.editor.model import EditorModel
+
+LOADOUT = {  # a preset's or a wave fighter's loadout fields, read and written as the sheet form's (codec.py)
+    "ent-holding": Field("holding", "holding", "holding", ""),
+    "ent-pack": Field("pack", "pack", "pack", ""),
+    "ent-worn": Field("worn", "pack", "worn", ""),
+}
 
 KIND_WORD = {
     "fighters": "Preset",
@@ -210,6 +218,7 @@ def entry_lines(e: dict | None, kind: str | None, *, people: bool) -> tuple[dict
         "ent-auto": people,
         "ent-label-line": kind == "slots",
         "ent-count-line": kind in ("fighters", "wave_fighters") and bool(e.get("creature")),
+        **dict.fromkeys(("ent-holding-line", "ent-pack-line", "ent-worn-line"), kind in ("fighters", "wave_fighters")),
         "ent-id-line": kind == "fighters",
         "ent-greet-line": kind == "fighters",
         "ent-answers-line": kind == "fighters",
@@ -330,6 +339,23 @@ def entry_field(wid: str, value: object, kind: str) -> tuple | None:  # noqa: PL
         typed = str(text or "")
         return ("count", int(typed) if typed.isdecimal() else typed or 1, 1) if kind != "slots" else None
     return "auto", bool(value), kind != "slots"
+
+
+def loadout_parts(cid: str, e: dict, objects: list[dict]) -> CD.Parts:
+    """Entry `e`'s value for the loadout field `cid` as its components show it, read against the common `objects`."""
+    f = LOADOUT[cid]
+    v = e.get(f.path)
+    return CD.to_parts(f, v if f.kind == "holding" or isinstance(v, list) else None, objects)
+
+
+def loadout_value(cid: str, value: object, e: dict, objects: list[dict]) -> object:
+    """What the loadout field `cid` showing `value` writes on entry `e` (None: no key).
+
+    Raises ValueError while a name isn't an object (yet). A personal object the entry already has is kept by its name.
+    """
+    parts = loadout_parts(cid, e, objects)
+    parts.values[CD.VALUE] = CD.BLANK if value is None else value
+    return CD.from_parts(LOADOUT[cid], parts, objects)
 
 
 # ---------------------------------------------------------------------- entries on the model

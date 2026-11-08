@@ -999,8 +999,8 @@ class FightLogic:
         """Wave `i` arrives.
 
         Wave `i` arrives: each fighter (a sheet joins reset to its start, a creature is spawned into the fight's
-        folder) with its side, AI (default on) and lethality, on its cell, in its zone or by an exit, never through
-        the placement screen; the message logged as a narrator line and notified. Marked done (a repeating wave
+        folder) with its loadout, side, AI (default on) and lethality, on its cell, in its zone or by an exit, never
+        through the placement screen; the message logged as a narrator line and notified. Marked done (a repeating wave
         with arrivals left: due again, OB.wave_came()) and saved.
         """
         w = self.waves[i]
@@ -1022,10 +1022,10 @@ class FightLogic:
 
         for entry in w["fighters"]:
             if entry.get("sheet"):
-                why = self.join(entry["sheet"], reset=True, place=placer(entry))
+                why = self.join(entry["sheet"], reset=True, place=placer(entry), entry=entry)
             else:
                 try:
-                    why, _ = self.spawn_creature(entry["creature"], place=placer(entry))
+                    why, _ = self.spawn_creature(entry["creature"], place=placer(entry), entry=entry)
                 except SystemExit as e:
                     why = str(e)
             if why:
@@ -1364,9 +1364,9 @@ class FightLogic:
         return False
 
     def spawn_creature(
-        self, cid: str, place: Callable[[dict], tuple | None] | None = None
+        self, cid: str, place: Callable[[dict], tuple | None] | None = None, *, entry: dict | None = None
     ) -> tuple[str | None, str | None]:
-        """Spawn a new instance of a common creature into the fight's folder and bring it in (`place`: join()'s).
+        """Spawn a new instance of a common creature into the fight's folder and bring it in (`place`, `entry`: join's).
 
         Returns (reason it was refused or None, the new creature's name).
         """
@@ -1380,13 +1380,16 @@ class FightLogic:
                 return why, None
         (c,) = R.spawn_creature(cid, self.creature_dir, [x["name"] for x in self.chars])
         self.log_line(f"+ spawned {c['name']} ({R.creature_type(c)})", "bold magenta")
-        return self.join(c["_path"], reset=False, place=place), c["name"]
+        return self.join(c["_path"], reset=False, place=place, entry=entry), c["name"]
 
-    def join(self, path: str, *, reset: bool, place: Callable[[dict], tuple | None] | None = None) -> str | None:
+    def join(
+        self, path: str, *, reset: bool, place: Callable[[dict], tuple | None] | None = None, entry: dict | None = None
+    ) -> str | None:
         """Bring a character into the fight (reinforcements): rolls initiative and slots them into the order.
 
         Returns the reason it was refused, or None. Joining a finished fight restarts it. `place(c)` (a wave): called
-        once they are in the order, returns their cell (None: auto-placed), never the placement screen.
+        once they are in the order, returns their cell (None: auto-placed), never the placement screen. `entry` (a
+        wave's): the scenario entry whose loadout they arrive with (R.preset_status()), if it has one.
         """
         try:
             c = R.load(path)
@@ -1399,7 +1402,9 @@ class FightLogic:
         self.sheet_dirs.add(os.path.dirname(os.path.abspath(path)))  # noqa: PTH100, PTH120  abspath: the user's spelling, `..` collapsed, no symlink followed
         if self.over and self.next_up:  # the last actor already acted; the next in line is up once it resumes
             self.advance_turn()
-        status = self.joining_status(c, reset=reset)
+        status = R.preset_status(c, entry) if entry else None
+        if status is None:
+            status = self.joining_status(c, reset=reset)
         status.pop("position", None)  # a cell from an earlier fight means nothing here
         c = self.session.join(c, status)  # arrives apart from everyone, in no grapple (range key closes)
         die, key = self.roll_initiative(c)

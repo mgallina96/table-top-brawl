@@ -425,7 +425,7 @@ def setup(
     notes += [f"{n} slot{'s' if n != 1 else ''} of the side {sd} left empty" for sd, n in empty.items()]
     placed = list(presets)
     party_status = {}
-    stocked = {R.fid(c): st for c, f in presets if (st := R.preset_status(c, f)) is not None}  # a preset's own pack
+    stocked = {R.fid(c): st for c, f in presets if (st := R.preset_status(c, f)) is not None}  # a preset's own loadout
     for (c, st), slot in zip(members, slots, strict=False):
         own = _own_copy(c, taken, ids)
         placed.append((own, {**slot, "side": side}))
@@ -542,7 +542,7 @@ class _Run:
                 )
 
     def bring_wave(self, i: int) -> None:
-        """Wave `i` arrives: each fighter joins fresh, rolls initiative, slots in and goes to its cell."""
+        """Wave `i` arrives: each fighter joins (fresh, or with its entry's loadout), rolls initiative, is placed."""
         w = self.waves[i]
         OB.wave_came(self.waves, i, self.sc)
         grid = self.state.defs.grid
@@ -551,7 +551,8 @@ class _Run:
             fid = R.fid(c)
             if fid in self.state.present:
                 continue  # a sheet already in the fight doesn't come in twice
-            self.state = SS.joined_state(self.state, c, R.fresh_status(c))
+            status = R.preset_status(c, entry)  # the entry's loadout, if it has one
+            self.state = SS.joined_state(self.state, c, R.fresh_status(c) if status is None else status)
             if entry.get("side"):
                 self.state = self.state.replace(sides={**self.state.sides, fid: entry["side"]})
             if entry.get("lethality"):

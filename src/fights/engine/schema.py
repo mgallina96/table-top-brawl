@@ -1320,6 +1320,15 @@ def _pack(v: object) -> object:
     return v
 
 
+def _holding(v: object) -> object:
+    """A scenario fighter's `holding`: one object, with no cell; a null is refused (absent means "their own")."""
+    if not isinstance(v, dict) or "at" in v:
+        fail("holding must be an object with no 'at'", whole=True)
+    if err := first(GameObject, v):
+        fail(f"holding: {err}", whole=True)
+    return v
+
+
 class CreatureTemplate(Strict):
     """A generic creature (<setting>/common/creatures/); spawn_creature() turns it into ordinary sheets."""
 
@@ -1854,6 +1863,8 @@ class _ScenarioEntry(Strict):
     """A sheet (a path) or a common creature (an id), with its side, AI (default true) and lethality.
 
     `count`: that many clones of a creature, written as one entry (R.expand_counts() turns it into plain entries).
+    `holding`, `pack` and `worn`: what it holds, carries and wears in this scenario (object records), each in place of
+    that part of its sheet's or creature's start (R.preset_status()); one left out keeps that part.
     """
 
     sheet: Text | None = None
@@ -1863,6 +1874,9 @@ class _ScenarioEntry(Strict):
     lethality: Lethality = None
     attitude: Attitude = None
     count: Annotated[int, _at_least(1)] | None = None
+    holding: Annotated[dict, PlainValidator(_holding)] = None
+    pack: Annotated[list, PlainValidator(_pack)] | None = None
+    worn: Annotated[list, PlainValidator(_pack)] | None = None
 
     @model_validator(mode="after")
     def _one_source(self) -> Self:
@@ -1902,8 +1916,7 @@ class ScenarioFighter(_ScenarioEntry):
     """A fighter already in the scene: a sheet (a path) or a common creature (an id), on its cell or in a zone.
 
     `auto` (default true): the AI plays them. `id` (snake_case, unique in the scenario): what objectives call them by.
-    `greeting`: what they say when talked to in a peaceful place (ignored anywhere else). `pack`: what they carry
-    in this scenario (object records), in place of their sheet's or creature's starting pack. `night`: where they
+    `greeting`: what they say when talked to in a peaceful place (ignored anywhere else). `night`: where they
     are when a peaceful place opens at night (present, absent or asleep; the lint checks the value). `zone`: where it
     starts in place of an `at` (the zone's free cell nearest its centre, once every `at` is taken); it is not its
     side's deploy zone.
@@ -1914,7 +1927,6 @@ class ScenarioFighter(_ScenarioEntry):
     zone: Zone = None
     greeting: Greeting | None = None
     night: str | None = None
-    pack: Annotated[list, PlainValidator(_pack)] | None = None  # replaces the sheet's or creature's starting pack
 
     @model_validator(mode="after")
     def _one_place(self) -> Self:

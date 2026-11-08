@@ -183,17 +183,20 @@ def fresh_status(c: dict) -> dict:
 
 
 def preset_status(c: dict, entry: dict) -> dict | None:
-    """The status a scenario's preset starts with when its entry carries its own `pack` (or a remembered `holding`).
+    """The status a scenario's preset or wave fighter starts with when its entry carries a loadout.
 
-    The preset's `pack` replaces the sheet's or creature's starting pack, its equal stacks merged; `holding` (a
-    peaceful place's memory, `peace.setup()`) replaces what they start holding; `asleep` (a peaceful place at night,
+    The one place a loadout becomes a status. The entry's `pack` replaces the sheet's or creature's starting pack, its
+    equal stacks merged; `worn` replaces what they wear; `holding` (the scenario's, or a peaceful place's memory,
+    `peace.setup()`, which may be None) replaces what they start holding; `asleep` (a peaceful place at night,
     `peace.at_night()`) starts them prone with the status key `asleep`. None: the sheet's own fresh status.
     """
-    if "pack" not in entry and "holding" not in entry and not entry.get("asleep"):
+    if not {"pack", "worn", "holding"} & entry.keys() and not entry.get("asleep"):
         return None
     s = fresh_status(c)
     if "pack" in entry:
         s["pack"] = merged(copy.deepcopy(entry["pack"] or []))
+    if "worn" in entry:
+        s["worn"] = copy.deepcopy(entry["worn"] or [])
     if "holding" in entry:
         s["holding"] = copy.deepcopy(entry["holding"])
     if entry.get("asleep"):  # a sleeper of a peaceful place at night (peace.at_night()): prone, marked asleep

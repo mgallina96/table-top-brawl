@@ -24,6 +24,7 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import map as PM
+from fights.present.editor import codec as CD
 from fights.present.editor import fog as FG
 from fights.present.editor import forms as FM
 from fights.present.editor import maps as MP
@@ -125,6 +126,9 @@ FIELD_TIPS = {
     "ent-answers": "the answers, `;` between them, `> leave` or `> fight` after one that leaves the place or starts a "
     "fight (default: the talk ends)",
     "ent-count": "how many of this creature come as this one entry; above 1 a preset needs a zone (z); empty: one",
+    "ent-holding": "what they hold when it starts: a common object (empty: the sheet's or creature's own)",
+    "ent-pack": "what they carry: common objects by name, comma separated (empty: the sheet's or creature's own)",
+    "ent-worn": "what they wear: common equipment by name, comma separated (empty: the sheet's or creature's own)",
     "ent-side": "the side they start on (any name); empty: the sheet's own (a creature: its pack)",
     "ent-label": "what the slot screen asks the player to fill",
     "ent-lethal": "how far the AI takes an enemy for them (empty: the sheet's own)",
@@ -152,11 +156,11 @@ SIDE_FIELDS = ("ent-side", "ob-side", "wv-side", "wv-down")
 TEXT_FIELDS = (
     "scn-name", "scn-tags", "ent-count", "ent-id", "ent-greet", "ent-answers", "ent-side", "ent-label", "ob-side",
     "ob-text", "ob-rounds", "ob-count", "wv-round", "wv-side", "wv-down", "wv-count", "wv-times", "wv-every",
-    "wv-message",
+    "wv-message", "ent-pack", "ent-worn",
 )  # fmt: skip
 INT_FIELDS = frozenset({"ent-count", "ob-rounds", "ob-count", "wv-round", "wv-count", "wv-times", "wv-every"})
 COUNTED = "A preset with a count stands in a zone: z marks another"
-CHOICES = ("scn-map", "ent-lethal", "ent-attitude", "ent-night", "ob-type", "ob-object", "wv-when")
+CHOICES = ("scn-map", "ent-lethal", "ent-attitude", "ent-night", "ob-type", "ob-object", "wv-when", "ent-holding")
 
 
 class ScenarioArea:
@@ -548,7 +552,10 @@ class ScenarioArea:
         types = [(t, t) for t in R.schema.OBJECTIVE_TYPES]
         if kind == "objectives" and otype not in R.schema.OBJECTIVE_TYPES:
             types.append((f"{otype!r} (unknown)", str(otype)))
-        names = [o["name"] for o in self.model.object_templates() if isinstance(o.get("name"), str)]
+        common = [o for o in self.model.object_templates() if isinstance(o.get("name"), str)]
+        names = [o["name"] for o in common]
+        loaded = e if kind in ("fighters", "wave_fighters") else {}
+        held = SC.loadout_parts("ent-holding", loaded, common)
         obj = e.get("object") if kind == "objectives" else None
         objs = [(n, n) for n in names] + (
             [(f"{obj} (not a common object)", obj)] if isinstance(obj, str) and obj not in names else []
@@ -567,6 +574,12 @@ class ScenarioArea:
         body: list[K.Component] = [
             K.Static(title, id="entry-title", style=TITLE),
             line("ent-count-line", "count", inp("ent-count", e.get("count") if shown["ent-count-line"] else None, "1")),
+            line("ent-holding-line", "holding", self.choice(
+                "ent-holding", CD.holding_choices(held, common), held.values[CD.VALUE] or None, "their own")),
+            line("ent-pack-line", "pack", inp(
+                "ent-pack", SC.loadout_parts("ent-pack", loaded, common).values[CD.VALUE], "their own")),
+            line("ent-worn-line", "worn", inp(
+                "ent-worn", SC.loadout_parts("ent-worn", loaded, common).values[CD.VALUE], "their own")),
             line("ent-id-line", "id", inp("ent-id", own(e.get("id")) if kind == "fighters" else "", "none (snake_case)")),  # noqa: E501  one line per field
             line("ent-greet-line", "greeting", inp("ent-greet", own(g.get("text")), "none")),
             line("ent-answers-line", "answers", inp("ent-answers", SC.answers_text(g.get("choices")), "just goodbye")),
@@ -748,6 +761,8 @@ class ScenarioArea:
             self.fog_changed(cid, value)
         elif cid in ("ent-count", "ent-side", "ent-label", "ent-id", "ent-lethal", "ent-attitude", "ent-night"):
             self.entry_field(cid, None if value == K.BLANK else value)
+        elif cid in SC.LOADOUT:
+            self.loadout_changed(cid, None if value == K.BLANK else value)
         elif cid in ("ent-greet", "ent-answers"):
             self.greeting_changed()
         elif cid[:3] in ("ob-", "wv-"):
@@ -930,6 +945,28 @@ class ScenarioArea:
                 if isinstance(o.get("who"), list):
                     o["who"] = [new if i == old else i for i in o["who"]]
         self.edited(entries=False, sides=True)
+
+    def loadout_changed(self, cid: str, value: object) -> None:
+        """The selected preset's or wave fighter's holding, pack or worn (one undo step; blank or empty: no key).
+
+        A name that isn't an object yet writes nothing.
+        """
+        doc, e = self.doc, self.selected_entry()
+        if doc is None or e is None or self.entry is None or self.entry[0] not in ("fighters", "wave_fighters"):
+            return
+        try:
+            new = SC.loadout_value(cid, value, e, self.model.object_templates())
+        except ValueError:
+            return
+        key = SC.LOADOUT[cid].path
+        if new == e.get(key):
+            return
+        doc.snapshot()
+        if new is None:
+            e.pop(key, None)
+        else:
+            e[key] = new
+        self.edited(entries=False)
 
     def greeting_changed(self) -> None:
         """The selected preset's greeting and answers typed: its `greeting` (both empty: none; one undo step)."""

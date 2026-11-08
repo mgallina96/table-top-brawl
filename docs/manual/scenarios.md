@@ -106,15 +106,34 @@ take (ctrl+z brings them back).
   [A count of creatures](#a-count-of-creatures)), a `side`, `lethality`, `attitude` (how the AI plays them: aggressive,
   defensive, passive, avoiding or follow, [The AI](ai.md#attitudes)), `auto` (whether the AI plays them; default
   yes), an `id` that objectives can refer to, a `greeting` (see [Greetings and triggers](#greetings-and-triggers)),
-  and a `pack`: a list of object records it carries in this scenario in place of its sheet's or creature's starting
-  pack (equal stacks merge), so a barman can stand behind the bar with drinks and money to sell
-  ([Value and trade](objects.md#value-and-trade)). The checks look at it as at a starting pack (nothing bulky, no more
-  than 2 x STR + 2) and warn about an object in it with no `value` ("barman: hip flask has no value: it is not for
-  sale"). The editor has no field for it: write it in the scenario's JSON tab.
+  and what it starts with (see [A fighter's loadout](#a-fighters-loadout)).
 - `objects`: a common object's `name` and an `at` cell.
 - `slots`: the player's fighters. A `label`, optionally a `side`, `lethality`, `auto` (default no), and either an
   `at` cell or a `zone` `[x1, y1, x2, y2]` (two opposite corners, both included). A slot with neither goes through
   the placement screen. All the slots of one side share one zone.
+
+### A fighter's loadout
+
+A preset or a wave fighter can say what it holds, carries and wears in this scenario. Each of the three replaces that
+part of what its sheet or creature starts with, and one left out keeps that part:
+
+- `holding`: one object record, in hand (`null` is refused: leave it out for the fighter's own).
+- `pack`: a list of object records (equal stacks merge), so a barman can stand behind the bar with drinks and money to
+  sell ([Value and trade](objects.md#value-and-trade)). `"pack": []` means they carry nothing.
+- `worn`: a list of object records tagged equipment.
+
+```json
+{"creature": "woman", "count": 6, "zone": [9, 19, 10, 21], "side": "raiders",
+ "holding": {"name": "kitchen knife", "tags": ["sharp", "swingable"], "damage": "1d6", "damage_stat": "STR|TEC", "value": 6}}
+```
+
+Every fighter a `count` makes gets its own copy, and a wave's fighters arrive with theirs each time the wave comes. The
+checks look at a loadout as at a sheet's starting one, counting the entry's `pack` and `worn` or, where it has none, its
+sheet's or creature's: nothing bulky in the pack, no more than 2 x STR + 2 of load, a pack only on a humanoid, equipment
+only in `worn` and one piece a slot. A preset's pack also gets a warning for an object with no `value` ("barman: hip
+flask has no value: it is not for sale"); a wave fighter's doesn't. A problem shared by a `count`'s clones is said once.
+
+The editor's form has a field for each, by common object: see [the editor](editor.md#scenarios).
 
 ### A count of creatures
 
