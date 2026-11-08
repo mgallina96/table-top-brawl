@@ -393,7 +393,7 @@ ICON_HELP = (
     "Only drawn: it changes no rule."
 )
 BLOOD_HELP = (
-    "The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#0a0a0a' for a robot's oil). "
+    "The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#1a4fd0' for a robot's oil). "
     "Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). "
     "Only drawn: it changes no rule."
 )

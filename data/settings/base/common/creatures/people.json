@@ -788,6 +788,212 @@
           "count": 20
         }
       ]
+    },
+    {
+      "id": "resistance_man",
+      "name": "Resistance man",
+      "creature_type": "humanoid",
+      "description": "a gaunt man in patched fatigues and a scavenged flak vest, who has buried too many friends to flinch at machines",
+      "stats": {
+        "STR": 6,
+        "AGI": 5,
+        "END": 6,
+        "TEC": 5,
+        "WIT": 4,
+        "NRV": 7
+      },
+      "tags": [
+        "male",
+        "resistance"
+      ],
+      "actions": [
+        {
+          "id": "wrapped_fist",
+          "name": "wrapped fist",
+          "description": "a fist bound in salvaged steel cable, swung from the hip with everything he has left",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ],
+          "on_miss": [
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "off_balance"
+            }
+          ]
+        },
+        {
+          "id": "rip_the_wiring",
+          "name": "rip the wiring",
+          "description": "gets a hand into a seam at the joint, takes a fistful of cabling and tears it out",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "requires": {
+            "target_tags": [
+              "machine"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "TEC"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance",
+              "min_margin": 3
+            }
+          ]
+        }
+      ],
+      "pack": [
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    },
+    {
+      "id": "resistance_woman",
+      "name": "Resistance woman",
+      "creature_type": "humanoid",
+      "description": "a lean woman in a patched coat and cut-down webbing, solder burns up one forearm and her eyes always on the exits",
+      "stats": {
+        "STR": 4,
+        "AGI": 7,
+        "END": 5,
+        "TEC": 7,
+        "WIT": 6,
+        "NRV": 6
+      },
+      "tags": [
+        "female",
+        "resistance"
+      ],
+      "actions": [
+        {
+          "id": "knee_stamp",
+          "name": "knee stamp",
+          "description": "drives a boot heel sideways into the knee and is already moving when it lands",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "AGI"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            }
+          ]
+        },
+        {
+          "id": "short_circuit",
+          "name": "short circuit",
+          "description": "jams a stripped live lead into an open port and holds it there until something smokes",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "requires": {
+            "target_tags": [
+              "machine"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "TEC"
+            },
+            {
+              "step": "condition",
+              "cond": "slowed"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        }
+      ],
+      "pack": [
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
     }
   ]
 }

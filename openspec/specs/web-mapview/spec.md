@@ -937,7 +937,7 @@ drawn as the marks are (a mosaic in the marks' slice, at half the samples, a ste
 
 | Layer | On water | On lava |
 |---|---|---|
-| blood (`drip`, `spray`, `blood`, `pool`) | a cloud: it grows to 1.9 times its size, drifts with the water at 0.1 cell a second, turns to braille and toward `#8a2a30`, and fades out in 7 seconds | a sizzle: white-hot `#ffd27a` turning to a dark crust `#1a0a05` as it shrinks, gone in 1.6 seconds, with steam |
+| blood (`drip`, `spray`, `blood`, `pool`) | a cloud: it grows to 1.9 times its size, drifts with the water at 0.1 cell a second, turns to braille and toward `#8a2a30` (a mark carrying its own `blood`: that colour's channels × 1.3), and fades out in 7 seconds | a sizzle: white-hot `#ffd27a` turning to a dark crust `#1a0a05` as it shrinks, gone in 1.6 seconds, with steam |
 | soot (`scorch`, `singe`) | steam: `#dfe9f2`, rising 0.7 of a cell, blurred and thinning, gone in 2 seconds | nothing |
 
 Steam over lava SHALL be `#d8d0c8` and last 1.2 seconds. A cloud and a sizzle SHALL be drawn only on that liquid's
@@ -950,6 +950,11 @@ says.
 - **WHEN** a fresh `pool` arrives on a water cell
 - **THEN** half a second later the cell holds red characters, two and a half seconds later braille dots covering
   more of the water than the pool did, and seven seconds later nothing
+
+#### Scenario: Oil in the river
+
+- **WHEN** a fresh `pool` carrying `"#1a4fd0"` arrives on a water cell
+- **THEN** its cloud's characters and braille are blue, from the first to the last
 
 #### Scenario: A spray from the bank
 

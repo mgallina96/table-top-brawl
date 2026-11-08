@@ -551,6 +551,17 @@ describe("marks meet liquids (liquid-surfaces)", () => {
     expect(inked(at(g, 8200).under, cellBox(5, 3))).toBe(0);
   });
 
+  it("Oil in the river: a pool with blood #1a4fd0 clouds blue, from its first characters to its braille", () => {
+    const g = arrived([[...pool(5, 3, 1234), "#1a4fd0"]], { water: lake(2, 0, 8, 6) }, 1000);
+    const blue = (ink: string) => parseInt(ink.slice(5, 7), 16) > parseInt(ink.slice(1, 3), 16) && parseInt(ink.slice(5, 7), 16) > parseInt(ink.slice(3, 5), 16);
+    for (const t of [1500, 3500, 4500]) {
+      at(g, t);
+      const { marks } = g.treatments[0];
+      expect(marks.length).toBeGreaterThan(0);
+      expect(marks.every((c) => blue(c.ink))).toBe(true);
+    }
+  });
+
   it("A spray from the bank: the drops on the floor stay a mark, those on the water become a cloud that stays on it", () => {
     const spray: GroundMark = [4, 3, "spray", 77, 1, 0, -1, -1, 1];
     const water = lake(5, 1, 8, 5);

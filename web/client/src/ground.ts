@@ -48,6 +48,7 @@ interface Shape {
   under(g: G, age: number): void;
   over?(g: G, age: number): void;
   light?: [number, number, number]; // a burst's centre and glow radius, which lights the fog while it glows
+  own?: string; // a blood shape's own colour (a sheet's), which its cloud in the water takes
 }
 /** A shape with the cells of its marks and their signature (the marks on the wire less `fresh`, their cells and
  * origin from its first cell's: the same shape panned has the same; a cluster's cache key adds where it lies in its
@@ -82,6 +83,7 @@ const DRIED: RGB = [78, 8, 12];
 // in brightness), so black oil stays black and green blood green
 const OWN_FRESH = 1.41;
 const OWN_DRIED = 0.74;
+const OWN_CLOUD = 1.3; // the same for its cloud in the water (TREATMENTS' ink over the default blood, in brightness)
 export const DRY_FROM_S = 0.5; // blood starts drying half a second in, dried 7 s later
 export const DRY_S = 7;
 export const POOL_S = 2.4;
@@ -502,17 +504,16 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Located[] {
     }
     const keys = [keyOf(m)];
     const fresh = [freshOf(m)];
+    const stain = { layer: "blood" as const, own: m[9], keys, fresh };
     if (kind === "scorch") out.push({ ...burst(r, c, LONE_SCORCH_RAD, ink, false, 0.7), keys, fresh });
     else if (kind === "singe") out.push({ ...singe(r, c, ink), keys, fresh });
-    else if (kind === "drip") out.push({ layer: "blood", keys, fresh, under: drip(r, c, dir, ink) });
-    else if (kind === "spray") out.push({ layer: "blood", keys, fresh, ...spray(r, c, dir, ink) });
+    else if (kind === "drip") out.push({ ...stain, under: drip(r, c, dir, ink) });
+    else if (kind === "spray") out.push({ ...stain, ...spray(r, c, dir, ink) });
     else if (kind === "pool") {
       const at: [number, number] = [c[0], row + 0.55];
       const under = lobes(r, at, 11, 0.75, 0.45, 0.28, ink, POOL_S);
       out.push({
-        layer: "blood",
-        keys,
-        fresh,
+        ...stain,
         under,
         over(g, a) {
           const p = 1 - Math.pow(1 - clamp01(a / POOL_S), 3);
@@ -522,7 +523,7 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Located[] {
       });
     } else if (kind === "blood") {
       const at: [number, number] = [c[0] + (r() - 0.5) * 0.2, c[1] + (r() - 0.5) * 0.2];
-      out.push({ layer: "blood", keys, fresh, under: lobes(r, at, 6, 0.4, 0.25, 0.14, ink, 1.6) });
+      out.push({ ...stain, under: lobes(r, at, 6, 0.4, 0.25, 0.14, ink, 1.6) });
     }
     locate([m]);
   }
@@ -660,7 +661,7 @@ export class Ground {
         const mask: [number, number][] = [];
         for (let r = box[1]; r <= box[3]; r++) for (let c = box[0]; c <= box[2]; c++) if (this.wet.get(`${c},${r}`) === kind) mask.push([c, r]);
         if (!mask.length) continue;
-        for (const [fx, ink, life] of TREATMENTS[p.layer][kind]) this.fx.push({ id: id(p), fx, kind, shape: p, born: now, box, mask, pivot, ink, life });
+        for (const [fx, ink, life] of TREATMENTS[p.layer][kind]) this.fx.push({ id: id(p), fx, kind, shape: p, born: now, box, mask, pivot, ink: fx === "cloud" && p.own ? cloudOf(p.own) : ink, life });
       }
     }
   }
@@ -1076,6 +1077,12 @@ export const TREATMENTS: Record<Layer, Record<LiquidKind, [Fx, string, number][]
   },
   soot: { water: [["steam", "#dfe9f2", 2000]], lava: [] },
 };
+/** The ink of the cloud of a sheet's own blood colour: that colour, lighter, so oil clouds blue and tar stays black. */
+function cloudOf(own: string): string {
+  return `#${rgbOf(own)
+    .map((v) => Math.min(255, Math.round(v * OWN_CLOUD)).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
 export const READS_A_STEP = 4; // the treatments' sources read back a compose at most (about 1.4 ms each)
 export const DOTS = 1.8; // a treatment's braille drawn at this times its level (they stay under a half: dots)
 const LANDING_S: Record<Layer, number> = { blood: 1.2, soot: 0.35 }; // a shape's age when its source is read

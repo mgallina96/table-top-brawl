@@ -1,0 +1,251 @@
+{
+  "name": "Urban Battlefield",
+  "map": "b068ddcf-b596-4c67-9c20-4d15274f4a40.json",
+  "tags": [],
+  "briefing": "The city stopped being a city some time ago. The last of the men hold the west road, the machines the east, and both keep sending more.",
+  "fighters": [
+    {
+      "creature": "woman",
+      "zone": [
+        2,
+        16,
+        7,
+        23
+      ],
+      "side": "men",
+      "lethality": "dead",
+      "attitude": "aggressive",
+      "count": 10,
+      "holding": {
+        "name": "pistol",
+        "tags": [
+          "ranged"
+        ],
+        "damage": "4d10",
+        "bleeds": true,
+        "value": 250
+      }
+    },
+    {
+      "creature": "android",
+      "count": 5,
+      "zone": [
+        56,
+        16,
+        61,
+        23
+      ],
+      "side": "androids",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "creature": "siege_mech",
+      "at": [
+        52,
+        17
+      ],
+      "side": "androids",
+      "attitude": "aggressive",
+      "lethality": "dead"
+    }
+  ],
+  "objects": [
+    {
+      "name": "brick",
+      "at": [
+        10,
+        16
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        18,
+        19
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        16,
+        23
+      ]
+    },
+    {
+      "name": "baseball bat",
+      "at": [
+        8,
+        14
+      ]
+    },
+    {
+      "name": "small stone",
+      "at": [
+        22,
+        17
+      ]
+    },
+    {
+      "name": "small stone",
+      "at": [
+        11,
+        24
+      ]
+    },
+    {
+      "name": "wrench",
+      "at": [
+        6,
+        9
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        24,
+        26
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        9,
+        31
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        53,
+        23
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        45,
+        20
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        47,
+        16
+      ]
+    },
+    {
+      "name": "baseball bat",
+      "at": [
+        55,
+        25
+      ]
+    },
+    {
+      "name": "small stone",
+      "at": [
+        41,
+        22
+      ]
+    },
+    {
+      "name": "small stone",
+      "at": [
+        52,
+        15
+      ]
+    },
+    {
+      "name": "wrench",
+      "at": [
+        57,
+        30
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        39,
+        13
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        54,
+        8
+      ]
+    }
+  ],
+  "slots": [],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "men",
+      "text": "the city is still theirs"
+    },
+    {
+      "type": "last_side",
+      "side": "androids",
+      "text": "the streets belong to the machines"
+    }
+  ],
+  "waves": [
+    {
+      "when": {
+        "round": 10
+      },
+      "times": 4,
+      "message": "Ten more people come up the west road.",
+      "fighters": [
+        {
+          "creature": "woman",
+          "zone": [
+            2,
+            16,
+            7,
+            23
+          ],
+          "side": "men",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "count": 10,
+          "holding": {
+            "name": "pistol",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "4d10",
+            "bleeds": true,
+            "value": 250
+          }
+        }
+      ],
+      "every": 10
+    },
+    {
+      "when": {
+        "round": 10
+      },
+      "times": 4,
+      "message": "Five more androids march in from the east road.",
+      "fighters": [
+        {
+          "creature": "android",
+          "count": 5,
+          "zone": [
+            56,
+            16,
+            61,
+            23
+          ],
+          "side": "androids",
+          "lethality": "dead",
+          "attitude": "aggressive"
+        }
+      ],
+      "every": 10
+    }
+  ]
+}

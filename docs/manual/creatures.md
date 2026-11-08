@@ -1,6 +1,6 @@
 # Creatures
 
-Wolves, guard dogs, rats, a bear, a cyclops, a drake, a dragon, a devil, a succubus, an android, a siege mech, a thug, an ordinary man and woman, a vixen, a hooker, a shinobi and a kunoichi, and traps that strike: creatures are templates in
+Wolves, guard dogs, rats, a bear, a cyclops, a drake, a dragon, a devil, a succubus, an android, a siege mech, a thug, an ordinary man and woman, a man and a woman of the resistance, a vixen, a hooker, a shinobi and a kunoichi, and traps that strike: creatures are templates in
 `data/settings/base/common/creatures/`, and each one you bring into a fight becomes a fighter of its own, numbered from 1 ("Wolf 1",
 "Wolf 2"...; a lone one is "Wolf 1" too). `uv run fights-resolve creatures` lists them with their stats and actions.
 
@@ -73,7 +73,10 @@ out from a clinch with a garrote wire, and bare-handed has a pressure point that
 takedown; all five use the common actions a person can, too; and two ordinary people, the **man** and the
 **woman**, no fighters, tagged `civilian`, for bystanders and for someone to rescue or protect, with an untrained
 wild swing and a wild slap; both are `passive`, so the AI never has them attack: give a preset `"attitude": "follow"`
-for a hostage to lead out) and `traps.json`.
+for a hostage to lead out; and the **resistance man** and **resistance woman**, tagged `resistance`, people who fight
+the machines: he has a steel-wrapped fist and rips out a machine's wiring, she stamps knees and shorts a machine out
+with a live lead, those two moves only against anything tagged `machine`; each carries a bandage, and a scenario gives
+them a weapon with `holding`) and `traps.json`.
 
 In the editor, highlight Creatures (or one of its files) and press New: give an id (snake_case, what `--creature`
 uses, not taken), a name, a creature type and a file of the folder, or a new file name (created on save). The template
@@ -118,7 +121,7 @@ Generated from the editor's creature form by `uv run python docs/manual/generate
 | `creature_type` | one of: humanoid, beast, construct | humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves. |
 | `size` | one of: small, medium (the default), large, huge | small, medium (the default: no key), large (2x2 cells on the map) or huge (3x3). Nobody can throw, drag, push, pin or hold someone bigger than themselves; size changes no roll. |
 | `description` | text | What it is, for the narrator. |
-| `blood` | text | The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#0a0a0a' for a robot's oil). Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). Only drawn: it changes no rule. |
+| `blood` | text | The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#1a4fd0' for a robot's oil). Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). Only drawn: it changes no rule. |
 | `icon` | one of the setting's icons (its `icons/` folder) | The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label, as in the terminal (which always shows the label). Only drawn: it changes no rule. |
 | willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out (a pack animal that fights to the end). |
 | `fixed` | yes / no (default no) | Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action. |

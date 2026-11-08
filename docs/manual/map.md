@@ -174,12 +174,12 @@ A fight leaves its traces on the floor, and they stay until the fight ends:
 - a burning fighter singes the cells they walk and the cell they burn on.
 
 A mark tints the cell's floor (dark red for blood, unless the fighter's sheet gives their blood a colour of its own,
-`blood`: green for a monster, black for a robot's oil; soot black for a scorch) and, on bare floor, shows a faint glyph
+`blood`: green for a monster, blue for a machine's oil; soot black for a scorch) and, on bare floor, shows a faint glyph
 (`, ` `░ ` for blood, `∴ ` at the middle of a burst, `: ` `. ` for scorch). A cell shows its newest mark; a fighter,
 a body, an object, a path or the cursor is drawn over it, and a bleeding or burning fighter keeps their marker. A wall,
 a table or the bar never gets a mark, nor does water or lava (a tile with a `liquid`,
 [Maps](maps.md#tiles-and-tilesets)). In the browser, a fresh mark landing on a liquid dissolves instead: blood clouds
-the water and fades in seven seconds, a fire's soot rises off it as steam, and blood sizzles on lava with a puff of
+the water in its own colour and fades in seven seconds, a fire's soot rises off it as steam, and blood sizzles on lava with a puff of
 steam; a mark there from before shows nothing. Marks are only drawn: they change no rule, and undo takes them back with the
 turn. A tileset can draw them fainter or not at all ([Maps](maps.md#tiles-and-tilesets)).
 

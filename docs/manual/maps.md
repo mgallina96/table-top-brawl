@@ -14,6 +14,7 @@ Maps are JSON files in `data/settings/modern-city/maps/` (subfolders too), each 
 | The Pit | 30×20 | sand, spiked pits, braziers (shoved into one, you burn), loose flagstones, two gates |
 | Dragon's Lair | 36×24 | a dark cavern lit by lava fissures, a hoard of coins (you skid on it), heaps of bones, rubble for cover, a black pool, thin crusts over the magma, and a tunnel too narrow for a dragon |
 | Foundry Floor | 36×24 | a factory floor: a conveyor belt and oil slicks (you skid on them), hydraulic presses and a furnace (shoved into them, you get hurt), slag channels, crates, steel columns, workbenches for cover, hidden live cables, and a service corridor too narrow for a mech |
+| Urban Battlefield | 64×40 | a ruined city for large battles: a boulevard and cross streets, gutted buildings with doorways and shattered windows, burned-out cars and sandbags for cover, rubble, broken glass, flooded craters, burning oil, a central plaza, an exit at each end of the road |
 
 The fight screen's map picker lists them; `--map NAME` picks one (`--map "The Bar"`, any case; a file works too). The
 editor's Export writes a copy with a readable file name ([The editor](editor.md#file-names-and-export)).
