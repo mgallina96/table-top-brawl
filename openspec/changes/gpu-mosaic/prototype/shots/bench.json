@@ -1,0 +1,337 @@
+{
+ "env": {
+  "visibility": "visible",
+  "dpr": 2,
+  "timerQuery": true,
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)"
+ },
+ "results": [
+  {
+   "zoom": 1,
+   "scene": "cone",
+   "canvas": {
+    "w": 576,
+    "h": 396
+   },
+   "canvasSync": {
+    "mean": 7.726315786964015,
+    "peak": 13.899999976158142
+   },
+   "canvasFlush": {
+    "mean": 0.20526315977698878,
+    "peak": 0.30000001192092896
+   },
+   "glSubmit": {
+    "mean": 0.021052631892656024,
+    "peak": 0.10000002384185791
+   },
+   "glWall": {
+    "mean": 4.247368423562301,
+    "peak": 6.699999988079071
+   },
+   "gpuField": {
+    "mean": 0.7536332631578947,
+    "peak": 2.704583
+   },
+   "gpuMosaic": {
+    "mean": 0.6140895789473685,
+    "peak": 1.761874
+   }
+  },
+  {
+   "zoom": 1,
+   "scene": "burst",
+   "canvas": {
+    "w": 576,
+    "h": 396
+   },
+   "canvasSync": {
+    "mean": 8.135714286140033,
+    "peak": 15
+   },
+   "canvasFlush": {
+    "mean": 0.25714285033089773,
+    "peak": 0.4000000059604645
+   },
+   "glSubmit": {
+    "mean": 0.06428571258272443,
+    "peak": 0.10000002384185791
+   },
+   "glWall": {
+    "mean": 4.3500000068119595,
+    "peak": 8.200000017881393
+   },
+   "gpuField": {
+    "mean": 0.6162257857142857,
+    "peak": 3.228291
+   },
+   "gpuMosaic": {
+    "mean": 0.6054905,
+    "peak": 1.436749
+   }
+  },
+  {
+   "zoom": 1,
+   "scene": "both",
+   "canvas": {
+    "w": 576,
+    "h": 396
+   },
+   "canvasSync": {
+    "mean": 12.05789472868568,
+    "peak": 19.299999982118607
+   },
+   "canvasFlush": {
+    "mean": 0.28421052662949814,
+    "peak": 0.5
+   },
+   "glSubmit": {
+    "mean": 0.03157894548616911,
+    "peak": 0.09999999403953552
+   },
+   "glWall": {
+    "mean": 4.973684213663402,
+    "peak": 7
+   },
+   "gpuField": {
+    "mean": 1.1237648421052633,
+    "peak": 3.046166
+   },
+   "gpuMosaic": {
+    "mean": 0.6084337894736841,
+    "peak": 1.8935
+   }
+  },
+  {
+   "zoom": 2,
+   "scene": "cone",
+   "canvas": {
+    "w": 1152,
+    "h": 792
+   },
+   "canvasSync": {
+    "mean": 9.48947368797503,
+    "peak": 13.700000017881393
+   },
+   "canvasFlush": {
+    "mean": 0.2263157916696448,
+    "peak": 0.4000000059604645
+   },
+   "glSubmit": {
+    "mean": 0.04736841822925367,
+    "peak": 0.09999999403953552
+   },
+   "glWall": {
+    "mean": 5.2210526340886165,
+    "peak": 7.4000000059604645
+   },
+   "gpuField": {
+    "mean": 0.278981947368421,
+    "peak": 0.972541
+   },
+   "gpuMosaic": {
+    "mean": 0.7094381052631578,
+    "peak": 1.571
+   }
+  },
+  {
+   "zoom": 2,
+   "scene": "burst",
+   "canvas": {
+    "w": 1152,
+    "h": 792
+   },
+   "canvasSync": {
+    "mean": 8.48571428656578,
+    "peak": 15.900000005960464
+   },
+   "canvasFlush": {
+    "mean": 0.22857142771993363,
+    "peak": 0.30000001192092896
+   },
+   "glSubmit": {
+    "mean": 0.0357142835855484,
+    "peak": 0.09999999403953552
+   },
+   "glWall": {
+    "mean": 4.892857138599668,
+    "peak": 7.5999999940395355
+   },
+   "gpuField": {
+    "mean": 0.5583714285714285,
+    "peak": 2.259791
+   },
+   "gpuMosaic": {
+    "mean": 0.6867346428571429,
+    "peak": 1.797125
+   }
+  },
+  {
+   "zoom": 2,
+   "scene": "both",
+   "canvas": {
+    "w": 1152,
+    "h": 792
+   },
+   "canvasSync": {
+    "mean": 13.163157895991677,
+    "peak": 20.799999982118607
+   },
+   "canvasFlush": {
+    "mean": 0.284210520355325,
+    "peak": 0.4000000059604645
+   },
+   "glSubmit": {
+    "mean": 0.042105260648225486,
+    "peak": 0.09999999403953552
+   },
+   "glWall": {
+    "mean": 5.957894733077602,
+    "peak": 11.799999982118607
+   },
+   "gpuField": {
+    "mean": 0.9645128421052632,
+    "peak": 2.992125
+   },
+   "gpuMosaic": {
+    "mean": 0.6781902105263158,
+    "peak": 2.051249
+   }
+  },
+  {
+   "zoom": 3,
+   "scene": "cone",
+   "canvas": {
+    "w": 1728,
+    "h": 1188
+   },
+   "canvasSync": {
+    "mean": 9.668421053572706,
+    "peak": 13.800000011920929
+   },
+   "canvasFlush": {
+    "mean": 0.23684210055752805,
+    "peak": 0.4000000059604645
+   },
+   "glSubmit": {
+    "mean": 0.047368419797796955,
+    "peak": 0.10000002384185791
+   },
+   "glWall": {
+    "mean": 5.868421052631579,
+    "peak": 8.900000005960464
+   },
+   "gpuField": {
+    "mean": 0.6418328421052631,
+    "peak": 2.935833
+   },
+   "gpuMosaic": {
+    "mean": 0.8367517368421055,
+    "peak": 1.450416
+   }
+  },
+  {
+   "zoom": 3,
+   "scene": "burst",
+   "canvas": {
+    "w": 1728,
+    "h": 1188
+   },
+   "canvasSync": {
+    "mean": 8.828571430274419,
+    "peak": 12.199999988079071
+   },
+   "canvasFlush": {
+    "mean": 0.242857141154153,
+    "peak": 0.3999999761581421
+   },
+   "glSubmit": {
+    "mean": 0.04999999701976776,
+    "peak": 0.09999999403953552
+   },
+   "glWall": {
+    "mean": 6.221428573131561,
+    "peak": 9.799999982118607
+   },
+   "gpuField": {
+    "mean": 0.5991095714285714,
+    "peak": 2.999124
+   },
+   "gpuMosaic": {
+    "mean": 0.7382642857142857,
+    "peak": 2.678999
+   }
+  },
+  {
+   "zoom": 3,
+   "scene": "both",
+   "canvas": {
+    "w": 1728,
+    "h": 1188
+   },
+   "canvasSync": {
+    "mean": 13.015789472743085,
+    "peak": 20.19999998807907
+   },
+   "canvasFlush": {
+    "mean": 0.27894736904846995,
+    "peak": 0.4000000059604645
+   },
+   "glSubmit": {
+    "mean": 0.021052630324112743,
+    "peak": 0.09999999403953552
+   },
+   "glWall": {
+    "mean": 7.605263156326194,
+    "peak": 13.5
+   },
+   "gpuField": {
+    "mean": 1.1329534210526313,
+    "peak": 3.343916
+   },
+   "gpuMosaic": {
+    "mean": 0.8294161578947369,
+    "peak": 1.201416
+   }
+  }
+ ],
+ "cadence": [
+  {
+   "zoom": 1,
+   "kind": "canvas",
+   "frames": 119,
+   "p50": 16.699999999982538,
+   "p95": 16.79999999998836,
+   "over20": 1,
+   "workMedian": 12.199999988079071
+  },
+  {
+   "zoom": 1,
+   "kind": "gl",
+   "frames": 120,
+   "p50": 16.699999999982538,
+   "p95": 17.39999999999418,
+   "over20": 0,
+   "workMedian": 0.09999999403953552
+  },
+  {
+   "zoom": 3,
+   "kind": "canvas",
+   "frames": 119,
+   "p50": 16.699999999982538,
+   "p95": 17.10000000000582,
+   "over20": 1,
+   "workMedian": 12.400000005960464
+  },
+  {
+   "zoom": 3,
+   "kind": "gl",
+   "frames": 120,
+   "p50": 16.699999999982538,
+   "p95": 17.39999999999418,
+   "over20": 0,
+   "workMedian": 0.09999999403953552
+  }
+ ],
+ "text": "{\"visibility\":\"visible\",\"dpr\":2,\"timerQuery\":true,\"renderer\":\"ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)\"}\nmean/peak ms over the effect's life (median of the sweeps at each t)\nz1 cone  576x396 | canvas sync 7.73/13.90 flush 0.21/0.30 | gl submit 0.02/0.10 submit+wait 4.25/6.70 | gpu field 0.75/2.70 mosaic 0.61/1.76\nz1 burst 576x396 | canvas sync 8.14/15.00 flush 0.26/0.40 | gl submit 0.06/0.10 submit+wait 4.35/8.20 | gpu field 0.62/3.23 mosaic 0.61/1.44\nz1 both  576x396 | canvas sync 12.06/19.30 flush 0.28/0.50 | gl submit 0.03/0.10 submit+wait 4.97/7.00 | gpu field 1.12/3.05 mosaic 0.61/1.89\nz2 cone  1152x792 | canvas sync 9.49/13.70 flush 0.23/0.40 | gl submit 0.05/0.10 submit+wait 5.22/7.40 | gpu field 0.28/0.97 mosaic 0.71/1.57\nz2 burst 1152x792 | canvas sync 8.49/15.90 flush 0.23/0.30 | gl submit 0.04/0.10 submit+wait 4.89/7.60 | gpu field 0.56/2.26 mosaic 0.69/1.80\nz2 both  1152x792 | canvas sync 13.16/20.80 flush 0.28/0.40 | gl submit 0.04/0.10 submit+wait 5.96/11.80 | gpu field 0.96/2.99 mosaic 0.68/2.05\nz3 cone  1728x1188 | canvas sync 9.67/13.80 flush 0.24/0.40 | gl submit 0.05/0.10 submit+wait 5.87/8.90 | gpu field 0.64/2.94 mosaic 0.84/1.45\nz3 burst 1728x1188 | canvas sync 8.83/12.20 flush 0.24/0.40 | gl submit 0.05/0.10 submit+wait 6.22/9.80 | gpu field 0.60/3.00 mosaic 0.74/2.68\nz3 both  1728x1188 | canvas sync 13.02/20.20 flush 0.28/0.40 | gl submit 0.02/0.10 submit+wait 7.61/13.50 | gpu field 1.13/3.34 mosaic 0.83/1.20\nsustained z1 canvas: 119 frames, interval p50 16.7 p95 16.8, 1 over 20 ms, work median 12.20 ms\nsustained z1 gl: 120 frames, interval p50 16.7 p95 17.4, 0 over 20 ms, work median 0.10 ms\nsustained z3 canvas: 119 frames, interval p50 16.7 p95 17.1, 1 over 20 ms, work median 12.40 ms\nsustained z3 gl: 120 frames, interval p50 16.7 p95 17.4, 0 over 20 ms, work median 0.10 ms"
+}
