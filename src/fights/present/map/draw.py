@@ -376,8 +376,9 @@ def map_text(
     creature-icons) is drawn as blank cells on their whole footprint in their label's look (glyph-icons: the client
     draws their figure there in each cell's ink): the label's style (reversed for the actor, underlined when the AI
     plays them, faded, dimmed) and the label cell's background effects spread to the footprint (a marker, a flash on
-    any of its cells, the selection of any of its cells), with FIGURE_META and no LABEL_META. A body with an icon is left out of
-    the bodies: its footprint's cells with nothing else on them are blank in FIGURE_BODY_STYLE, with FIGURE_META.
+    any of its cells, the selection of any of its cells), with FIGURE_META and no LABEL_META. A body with an icon is
+    left out of the bodies: its footprint's cells with nothing else on them are blank in FIGURE_BODY_STYLE, with
+    FIGURE_META.
     """
     ts = load_tileset(tileset)
     palette = palette_of(ts)
