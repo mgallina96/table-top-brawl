@@ -754,7 +754,8 @@ class Map(Component):
     the style's); then `raised` (the blocking cells), `living` (the living fighters' cells, `[col, row, key]` with
     their fighter id as the key), `lying` (web-lying-labels: the label cells of the fighters lying down in the window
     and one cell round it, `[col, row, key, side]`, `side` 1 to the right, -1 to the left), `fog` ({density, color}
-    or None), `mark_style` ({opacity, blood, scorch, paths}: `paths` the colour of each kind of path) and `paths`
+    or None), `mark_style` ({opacity, blood, scorch, paths}: `paths` the colour of each kind of path), `liquid`
+    (liquid-surfaces: `{"water": cells, "lava": cells}`, the cells whose tile has a `liquid`) and `paths`
     (web-path-lines: the turn's previews, `(kind, cells)` with `kind` "move", "then" or "line", each from its start
     cell, a line as its two ends, sent whole; the text then holds none of their marks, only a push's arrow).
     `fights.present.map.layers.ground_layers()` fills them; the text then holds neither the marks nor the fog.
@@ -787,6 +788,7 @@ class Map(Component):
     lying: tuple = ()
     fog: dict | None = None
     mark_style: dict | None = None
+    liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the window's and one cell round)
     paths: tuple = ()
     effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
     figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`

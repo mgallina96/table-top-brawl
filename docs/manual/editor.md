@@ -448,7 +448,8 @@ which you can still type in. [Worlds](worlds.md#making-one) says what the checks
 Select a tileset under Tilesets (dark, light, ascii, and any you make). The form has its name, the floor tile, how
 the legend shows a side, whether a big map's overview may use braille, a preview strip (the floor, every tile and the
 object rules, each in its own look), the **tile list** and the selected tile's fields: glyph (two single-width
-characters), fg, bg, variants, checker, join, lines, light and light colour, with swatches. Below, folded: the
+characters), fg, bg, variants, checker, join, lines, light, light colour and liquid (water or lava: the browser draws
+the cells moving, and no mark settles on them), with swatches. Below, folded: the
 default rules (legend tags to a tile, the first that matches wins, the last one catches everything), the object rules
 (object tags to a glyph) and the side and overview colours. Every edit is one undo step.
 

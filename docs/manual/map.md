@@ -177,7 +177,10 @@ A mark tints the cell's floor (dark red for blood, unless the fighter's sheet gi
 `blood`: green for a monster, black for a robot's oil; soot black for a scorch) and, on bare floor, shows a faint glyph
 (`, ` `░ ` for blood, `∴ ` at the middle of a burst, `: ` `. ` for scorch). A cell shows its newest mark; a fighter,
 a body, an object, a path or the cursor is drawn over it, and a bleeding or burning fighter keeps their marker. A wall,
-a table or the bar never gets a mark. Marks are only drawn: they change no rule, and undo takes them back with the
+a table or the bar never gets a mark, nor does water or lava (a tile with a `liquid`,
+[Maps](maps.md#tiles-and-tilesets)). In the browser, a fresh mark landing on a liquid dissolves instead: blood clouds
+the water and fades in seven seconds, a fire's soot rises off it as steam, and blood sizzles on lava with a puff of
+steam; a mark there from before shows nothing. Marks are only drawn: they change no rule, and undo takes them back with the
 turn. A tileset can draw them fainter or not at all ([Maps](maps.md#tiles-and-tilesets)).
 
 ## Fog
@@ -236,4 +239,6 @@ the fighter moves on after the action, the callouts show with them still in plac
 ## Tiles
 
 The map is drawn with a tileset: `dark` or `light` (following the terminal's theme) or `ascii` for fonts without
-box-drawing characters. `--tiles light` picks one. [Maps](maps.md#tiles-and-tilesets) explains tilesets for creators.
+box-drawing characters. `--tiles light` picks one. In the browser, water ripples with foam along its banks and lava's
+crust drifts over its glow, with a bubble here and there; a cell with something on it keeps its plain look.
+[Maps](maps.md#tiles-and-tilesets) explains tilesets for creators.

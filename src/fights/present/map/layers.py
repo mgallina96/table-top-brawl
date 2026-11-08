@@ -15,7 +15,19 @@ from fights.engine import events as EV
 from fights.engine import icons as IC
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset, marks_of
-from fights.present.map.draw import ACT, FOG_COLOR, MS_PER_S, PATH_COLORS, bodies, figure_colour, has_figure
+from fights.present.map.draw import (
+    ACT,
+    FOG_COLOR,
+    LIQUIDS,
+    MS_PER_S,
+    PATH_COLORS,
+    bodies,
+    figure_colour,
+    has_figure,
+    liquid_of,
+    shown_rows,
+    tile_of,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -57,7 +69,8 @@ def ground_layers(
     palette), map_text()'s, for the `figures` (creature-icons: the fighters with an icon, figures_of(), and per frame
     of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their `icons` and
     `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()). `turn_paths`: the previews
-    the turn playing in `anim` was chosen with, as `path_frames` (path_frames()).
+    the turn playing in `anim` was chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the
+    window's cells and one round it whose tile has a `liquid`, by liquid (liquid_cells()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -133,9 +146,34 @@ def ground_layers(
             "scorch": style["scorch"],
             "paths": dict(PATH_COLORS),
         },
+        "liquid": liquid_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
     }
+
+
+def liquid_cells(
+    grid: dict, tileset: str | dict | None, window: Sequence[int], shift: Sequence[int]
+) -> dict[str, tuple[tuple[int, int], ...]]:
+    """{liquid: cells} of the `window` (x, y, cols, rows) and SPILL cells round it whose tile has a `liquid`.
+
+    The tile is the one map_text() draws (tile_of() on the shown rows), whatever stands on the cell: the marks are
+    cut and treated there even under a body. The cells are shifted by `shift` into the text's own cells.
+    """
+    out: dict[str, list] = {kind: [] for kind in LIQUIDS}
+    ts = load_tileset(tileset)
+    if not any(liquid_of(t) for t in ts["tiles"].values()):
+        return dict.fromkeys(LIQUIDS, ())
+    x0, y0, cols, rows = window
+    shown = shown_rows(grid)
+    for y in range(y0 - SPILL, y0 + rows + SPILL):
+        for x in range(x0 - SPILL, x0 + cols + SPILL):
+            if (x, y) not in grid["cells"]:
+                continue
+            kind = liquid_of(tile_of(grid, (x, y), ts, shown[y][x])[1])
+            if kind:
+                out[kind].append((x + shift[0], y + shift[1]))
+    return {kind: tuple(cells) for kind, cells in out.items()}
 
 
 def walked_paths(

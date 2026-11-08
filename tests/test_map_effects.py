@@ -119,6 +119,28 @@ class TestMarksDrawn:
         assert bg == MD._mix(FLOOR_BG, "#6a0d0d", 0.55 * 0.65)  # noqa: SLF001
 
 
+    def test_blood_in_the_pond(self, tmp_path):
+        """Scenario "Blood in the pond": a water cell of a tileset whose `water` is liquid, holding a pool, is drawn
+        exactly as without it (liquid-surfaces); a floor cell beside it keeps its pool."""
+        g = room(tmp_path, legend={"#": WALL, "~": {"name": "the pond", "tags": [], "tile": "water"}}, rows=["..~~...."] * 6)
+        ts = plain()
+        assert ts["tiles"]["water"]["liquid"] == "water"
+        marks = [mark((2, 2), "pool"), mark((1, 2), "pool"), mark((3, 3), "scorch")]
+        text = MD.map_text(g, [], tileset=ts, ground_marks=marks)
+        clean = MD.map_text(g, [], tileset=ts)
+        assert look(text, g, (2, 2)) == look(clean, g, (2, 2))
+        assert look(text, g, (3, 3)) == look(clean, g, (3, 3))
+        assert look(text, g, (1, 2)) != look(clean, g, (1, 2))
+
+    def test_water_that_isnt_liquid(self, tmp_path):
+        """Scenario "Water that isn't liquid": with no `liquid` on the `water` tile, a pool tints it as any floor."""
+        g = room(tmp_path, legend={"#": WALL, "~": {"name": "the pond", "tags": [], "tile": "water"}}, rows=["..~~...."] * 6)
+        ts = plain()
+        del ts["tiles"]["water"]["liquid"]
+        text = MD.map_text(g, [], tileset=ts, ground_marks=[mark((2, 2), "pool")])
+        water_bg = ts["tiles"]["water"]["bg"]
+        assert look(text, g, (2, 2))[2] == MD._mix(water_bg, "#6a0d0d", 0.75 * 0.65)  # noqa: SLF001
+
     def test_their_own_colour(self, tmp_path):
         """Scenario "Their own colour": a blood mark with "blood": "#0d5a0d" mixes the floor toward it, not #6a0d0d;
         its glyph's is that colour brighter; a scorch is never tinted by it."""

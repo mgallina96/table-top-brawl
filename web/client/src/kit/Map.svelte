@@ -9,7 +9,9 @@
   // over everything, drawn again when they change (paths.ts, web-path-lines). Its `figures`, the fighters with an
   // icon, are drawn as it over their footprint as a mosaic of characters in their cells' ink, standing on the bottom
   // row's baseline, lying as their labels would (icons.ts, glyph-icons). With `guides` (icon-preview) the cell grid
-  // and each figure's baseline are drawn on a canvas over it; with `fixed_zoom` the wheel never zooms it.
+  // and each figure's baseline are drawn on a canvas over it; with `fixed_zoom` the wheel never zooms it. Its WATER
+  // and LAVA cells (liquid-surfaces) are their liquid's loop, stepped on a clock of its own (liquid.ts), and its
+  // `liquid` cells are where no mark settles (ground.ts).
   import { untrack } from "svelte";
   import { modifiers, wheelMessage } from "../input";
   import { CellGrid, FIGURE, MapCanvas, drawGuides } from "../grid";
@@ -17,7 +19,8 @@
   import { FireLayer, type FireEffect } from "../fire";
   import { boxCells, changedBoxes, figureBox, pathBox } from "../dirty";
   import { measure, motionStarted } from "../perf";
-  import { Ground, YOUNG_FRAME_MS, type Box, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
+  import { Ground, YOUNG_FRAME_MS, type Box, type GroundMark, type LiquidCells, type MakeCanvas, type MarkStyle } from "../ground";
+  import { LiquidClock, LiquidLayer, frameAt } from "../liquid";
   import { Lying, type LivingEntry, type LyingEntry } from "../lying";
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
@@ -69,6 +72,8 @@
   const baselines = $derived((n.baselines as Record<string, number> | undefined) ?? {});
   const guided = $derived(!!n.guides);
   const fixedZoom = $derived(!!n.fixed_zoom);
+  const liquidField = $derived((n.liquid as LiquidCells | undefined) ?? null);
+  const waterCells = $derived(new Set((liquidField?.water ?? []).map(([c, r]) => `${c},${r}`)));
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -83,6 +88,18 @@
   let fire: FireLayer | null = null;
   const ground = new Ground();
   const lying = new Lying();
+  const liquid = new LiquidLayer();
+  liquid.onReady = () => invalidate(null); // a loop arrived: its cells drawn as it
+  let wet: HTMLCanvasElement | null = null; // the liquids' characters at the frame shown
+  // the liquids' clock: a step when the loop's frame changes, the flagged cells only, none while the tab is hidden
+  const liquidClock = new LiquidClock(
+    (f) => {
+      if (gone || !canvas || !paintLiquid(f)) return;
+      measure("liquid", () => canvas!.drawCells(grid, liquid.cells as unknown as CellPatch[]));
+    },
+    (fn) => requestAnimationFrame(fn),
+    () => document.visibilityState === "hidden",
+  );
   let under: HTMLCanvasElement | null = null;
   let over: HTMLCanvasElement | null = null;
   let lines: HTMLCanvasElement | null = null;
@@ -97,13 +114,30 @@
     return c;
   };
 
+  /** The liquids' characters at frame `f` on their image (the flagged cells taken from the grid again: a motion's
+   * frames change them); false when no cell is flagged. The clock runs while one is. */
+  function paintLiquid(f: number): boolean {
+    if (!canvas) return false;
+    const [w, h] = canvas.size;
+    const flagged = layered && !!w && !!h && liquid.prepare(grid, waterCells, `${w},${h},${JSON.stringify(canvas.place())}`);
+    if (!flagged) {
+      liquidClock.stop();
+      return false;
+    }
+    if (!wet || wet.width !== w || wet.height !== h) wet = make(w, h);
+    liquid.paint(wet.getContext("2d")!, (c, r) => canvas!.cellRect(c, r), f);
+    liquidClock.start();
+    return true;
+  }
+
   /** The marks' and the paths' images for the canvas's cells at `now` (none without `ground`). */
   function compose(now: number): void {
     if (!canvas) return;
     const [w, h] = canvas.size;
+    const wetNow = paintLiquid(frameAt(now));
     // a canvas not sized yet (its box not measured): no slices, a 0 x 0 image in drawImage() throws and the effect
     // that threw leaves the map blank
-    if (!layered || (ground.empty && !pathList.length && !figureList.length) || !w || !h) {
+    if (!layered || (ground.empty && !pathList.length && !figureList.length && !wetNow) || !w || !h) {
       canvas.ground = null;
       return;
     }
@@ -123,7 +157,8 @@
     };
     const drewDown = measure("figures", () => drawFigures(fallen!, where, down, iconShapes, turns, inkAt, make));
     const drewUp = measure("figures", () => drawFigures(standing!, where, up, iconShapes, turns, inkAt, make));
-    canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown, figures: drewUp };
+    const liquidImage = wetNow && wet ? { image: wet, ready: liquid.ready } : null;
+    canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown, figures: drewUp, liquid: liquidImage };
     canvas.pathStarts = new Set(pathList.filter((p) => p.cells.length).map((p) => `${p.cells[0][0]},${p.cells[0][1]}`));
     canvas.underPaths = startCells(up, canvas.pathStarts);
   }
@@ -339,6 +374,7 @@
     fog = layer;
     return () => {
       gone = true;
+      liquidClock.stop();
       layer.stop();
       fog = null;
     };
@@ -357,8 +393,10 @@
   $effect(() => {
     const list = marks;
     const style = markStyle;
+    const wetCells = liquidField;
     void [raised, layered];
     untrack(() => {
+      ground.setLiquid(layered ? wetCells : null); // no mark settles on a liquid (liquid-surfaces)
       timings.arrivals += ground.update(list, style, performance.now());
       invalidate(ground.dirty()); // the marks added or gone (a pan, a new style: the whole map)
       animate();

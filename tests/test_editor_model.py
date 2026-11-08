@@ -603,3 +603,14 @@ def test_the_app_reads_and_sets_the_model():
     assert app.model.gen == 1
     assert app.model.folders is app.folders
     assert set(E.MODEL_ATTRS) <= set(vars(app.model))
+
+
+def test_a_tiles_liquid_field():
+    """A tile's `liquid` is one of the form's fields, a choice: unset removes it (liquid-surfaces)."""
+    from fights.present import kit as K
+    from fights.present.editor import maps as MP
+    from fights.present.editor import tileform as TF
+
+    assert "liquid" in MP.TILE_KEYS and MP.TILE_HELP["liquid"]
+    assert TF.tile_field_value("liquid", "lava") == "lava"
+    assert TF.tile_field_value("liquid", K.BLANK) is None

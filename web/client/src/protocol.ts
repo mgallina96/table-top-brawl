@@ -17,7 +17,8 @@ export type SpanStyle = { fg?: string; bg?: string; b?: 1; i?: 1; u?: 1; s?: 1; 
 export type Span = [string, SpanStyle];
 export type Line = Span[];
 /** A map cell: its characters, fg, bg and the flags as a bit mask (1 bold, 2 italic, 4 underline, 8 strike, 16
- * FLOOR: the glyph is bare floor texture, painted under the ground marks). */
+ * FLOOR: the glyph is bare floor texture, painted under the ground marks; 512 WATER, 1024 LAVA: bare liquid, drawn
+ * as its loop). */
 export type Cell = [string, string, string, number];
 /** A changed map cell: its column and row in the map, then the cell. */
 export type CellPatch = [number, number, string, string, string, number];
@@ -138,6 +139,7 @@ export interface MapLayers {
   lying?: [number, number, string, number][]; // col, row, the fighter's key, side (1 right, -1 left)
   fog?: { density: number; color: string } | null;
   mark_style?: { opacity: number; blood: string; scorch: string; paths?: { move: string; then: string; line: string } };
+  liquid?: { water?: [number, number][]; lava?: [number, number][] }; // the cells whose tile is liquid (liquid-surfaces)
   paths?: { kind: "move" | "then" | "line"; cells: [number, number][] }[]; // each from its start cell, sent whole
   figures?: [number, number, number, string, string, string][]; // col, row, size, key, icon, colour (creature-icons)
   icons?: Record<string, [string, string, Record<string, number | string>][]>; // the icons' shapes: class, tag, attrs

@@ -439,8 +439,20 @@ def effect_canon(x: object) -> dict | object:
 
 ASCII = "ascii"  # the tileset whose own few tiles the lint leaves aside (by name)
 GLYPH_LEN = 2  # a tile's glyph: the two characters of one cell
-TILE_KEYS = ("glyph", "fg", "bg", "variants", "checker", "join", "lines", "light", "light_color")  # the tile fields
+TILE_KEYS = (
+    "glyph",
+    "fg",
+    "bg",
+    "variants",
+    "checker",
+    "join",
+    "lines",
+    "light",
+    "light_color",
+    "liquid",
+)  # its fields
 LINES_CHOICES = [("double", "double"), ("single", "single"), ("heavy", "heavy")]  # a joined tile's lines
+LIQUID_CHOICES = [("water", "water"), ("lava", "lava")]  # a liquid tile's look in the browser (liquid-surfaces)
 TILE_HELP = {
     "glyph": "2 characters, each single-width in a terminal (empty: the map's glyph doubled, the ascii look)",
     "fg": "the glyph's colour: #rrggbb, or default (empty: the terminal's)",
@@ -452,6 +464,7 @@ TILE_HELP = {
     "lines": "a joined tile's line style (unset: double)",
     "light": f"a cell drawn with it lights what it sees within this many cells (1-{S.LIGHT_MAX}); empty: none",
     "light_color": "the light's colour (#rrggbb; empty: the default warm light)",
+    "liquid": "the browser draws its cells as moving water or lava, and no mark settles on them (unset: solid ground)",
 }
 
 

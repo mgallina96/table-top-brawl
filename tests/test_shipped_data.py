@@ -527,6 +527,20 @@ def test_every_shipped_map_is_drawn_by_the_dark_and_light_tilesets(tileset):
             assert entry.get("tile") is None or entry["tile"] in ts["tiles"], (f.stem, entry["tile"])
 
 
+@pytest.mark.parametrize("tileset", ["dark", "light"])
+def test_the_shipped_liquids(tileset):
+    """Scenario "The shipped liquids": `water` is liquid water, `lava` liquid lava, and the lair's fissure and the
+    foundry's slag channel draw as lava (burning oil stays `fire`)."""
+    ts = next(t for f in files("tiles") if (t := json.loads(f.read_text(encoding="utf-8"))).get("name") == tileset)
+    assert ts["tiles"]["water"]["liquid"] == "water"
+    assert ts["tiles"]["lava"]["liquid"] == "lava"
+    assert "liquid" not in ts["tiles"]["fire"]
+    molten = {"Dragon's Lair": "a lava fissure", "Foundry Floor": "a slag channel"}
+    for name, entry in molten.items():
+        legend = shipped_map(name)["legend"]
+        assert next(e for e in legend.values() if e["name"] == entry)["tile"] == "lava"
+
+
 def shipped_map(name: str) -> dict:
     for f in files("maps"):
         d = json.loads(f.read_text(encoding="utf-8"))

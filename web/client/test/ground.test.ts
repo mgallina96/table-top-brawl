@@ -472,3 +472,165 @@ describe("marks drawn as characters", () => {
     expect(reads).toBe(0);
   });
 });
+
+// ------------------------------------------------------------------------------------------- marks on liquids
+
+describe("marks meet liquids (liquid-surfaces)", () => {
+  type Wet = { water?: [number, number][]; lava?: [number, number][] };
+  const lake = (c0: number, r0: number, c1: number, r1: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push([c, r]);
+    return out;
+  };
+  const cellBox = (c: number, r: number): [number, number, number, number] => [c * CELL, r * CELL, (c + 1) * CELL, (r + 1) * CELL];
+
+  /** A Ground over the `liquid` cells whose `list` arrives at `born`, or is there at the first draw (born undefined). */
+  function arrived(list: GroundMark[], liquid: Wet, born?: number): Ground {
+    const g = new Ground();
+    g.setLiquid(liquid);
+    if (born !== undefined) g.update([], STYLE, 0);
+    g.update(list, STYLE, born ?? 0);
+    return g;
+  }
+  function at(g: Ground, now: number) {
+    return images([], now, { g });
+  }
+  const steps = (g: Ground, from: number, to: number, step = 80) => {
+    let last = at(g, from);
+    for (let t = from + step; t <= to; t += step) last = at(g, t);
+    return last;
+  };
+  const red = (ink: string) => parseInt(ink.slice(1, 3), 16) > parseInt(ink.slice(3, 5), 16) && parseInt(ink.slice(1, 3), 16) > parseInt(ink.slice(5, 7), 16);
+
+  it("Not on the river: a pool spilling over a water cell leaves it clear once it has arrived", () => {
+    const dry = images([pool(5, 3)], 50_000);
+    expect(inked(dry.under, cellBox(6, 3))).toBeGreaterThan(0); // it does spill there
+    const g = arrived([pool(5, 3)], { water: [[6, 3]] }); // there at the first draw: no treatment
+    const { under } = at(g, 50_000);
+    expect(inked(under, cellBox(6, 3))).toBe(0);
+    expect(inked(under, cellBox(5, 3))).toBeGreaterThan(0);
+    const fresh = arrived([pool(5, 3)], { water: [[6, 3]] }, 1000);
+    expect(inked(steps(fresh, 1000, 9000, 200).under, cellBox(6, 3))).toBe(0); // the cloud gone, nothing settled
+  });
+
+  it("No sparks on the lava: a burst next to a lava cell leaves its over-image clear there", () => {
+    const burst: GroundMark = [4, 7, "scorch", 21, 0, 0, 4, 7, 1];
+    const wide: GroundMark[] = [burst, [5, 7, "scorch", 22, 0, 0, 4, 7, 1]];
+    const dry = arrived(wide, {}, 1000);
+    expect(inked(at(dry, 1150).over, cellBox(5, 7))).toBeGreaterThan(0); // an area's glow lights its cells
+    expect(inked(at(arrived(wide, { lava: [[5, 7]] }, 1000), 1150).over, cellBox(5, 7))).toBe(0); // cut on the lava
+    const g = arrived([burst], { lava: [[5, 7]] }, 1000);
+    const { over, lit } = at(g, 1400);
+    expect(lit).toBe(true);
+    expect(inked(over, cellBox(5, 7))).toBe(0);
+    expect(inked(over, cellBox(4, 7))).toBeGreaterThan(0);
+  });
+
+  it("Shown later, still clean: a pool on water at the first draw: no mark, no treatment", () => {
+    const g = arrived([pool(5, 3)], { water: lake(3, 1, 7, 5) });
+    const { under } = at(g, 5000);
+    expect(inked(under, cellBox(5, 3))).toBe(0);
+    expect(g.treatments).toHaveLength(0);
+  });
+
+  it("Blood in the river: red characters, then braille spreading wider, then nothing", () => {
+    const g = arrived([pool(5, 3, 1234)], { water: lake(2, 0, 8, 6) }, 1000);
+    expect(g.treatments.map((t) => [t.fx, t.kind])).toEqual([["cloud", "water"]]);
+    let m = at(g, 1500);
+    expect(inked(m.under, cellBox(5, 3))).toBeGreaterThan(0);
+    const early = g.treatments[0].marks;
+    expect(early.length).toBeGreaterThan(0);
+    expect(early.every((c) => red(c.ink))).toBe(true);
+    const spread = (cs: typeof early) => Math.max(...cs.map((c) => c.col)) - Math.min(...cs.map((c) => c.col));
+    m = at(g, 3500);
+    const later = g.treatments[0].marks;
+    expect(later.every((c) => c.dots !== undefined)).toBe(true); // braille
+    expect(spread(later)).toBeGreaterThan(spread(early)); // it covers more of the water
+    at(g, 8100);
+    expect(g.treatments).toHaveLength(0);
+    expect(inked(at(g, 8200).under, cellBox(5, 3))).toBe(0);
+  });
+
+  it("A spray from the bank: the drops on the floor stay a mark, those on the water become a cloud that stays on it", () => {
+    const spray: GroundMark = [4, 3, "spray", 77, 1, 0, -1, -1, 1];
+    const water = lake(5, 1, 8, 5);
+    const g = arrived([spray], { water }, 1000);
+    const [cloud] = g.treatments;
+    expect(cloud.fx).toBe("cloud");
+    const box = cloud.box;
+    const wet = new Set(water.map((c) => c.join(",")));
+    for (let t = 1500; t < 8000; t += 700) {
+      at(g, t);
+      for (const c of g.treatments[0]?.marks ?? []) {
+        const cell = [box[0] + Math.floor(c.col / 8), box[1] + Math.floor(c.row / 4)];
+        expect(wet.has(cell.join(","))).toBe(true);
+      }
+    }
+    expect(inked(at(g, 50_000).under, cellBox(4, 3))).toBeGreaterThan(0); // the floor's part stays
+  });
+
+  it("Fire over the water: the floor keeps the scorch, the water gets steam that is gone in two seconds, and no soot", () => {
+    const origin: [number, number] = [4, 3];
+    const fire: GroundMark[] = [
+      [4, 3, "scorch", 1, 0, 0, ...origin, 1],
+      [5, 3, "scorch", 2, 0, 0, ...origin, 1],
+      [6, 3, "scorch", 3, 0, 0, ...origin, 1],
+      [7, 3, "scorch", 4, 0, 0, ...origin, 1],
+    ];
+    const g = arrived(fire, { water: lake(6, 1, 8, 5) }, 1000);
+    expect(g.treatments.map((t) => [t.fx, t.kind])).toEqual([["steam", "water"]]);
+    at(g, 1600);
+    const steam = g.treatments[0].marks;
+    expect(steam.length).toBeGreaterThan(0);
+    expect(steam.every((c) => parseInt(c.ink.slice(5, 7), 16) > 200)).toBe(true); // pale, not soot
+    const end = at(g, 3100); // two seconds later
+    expect(g.treatments).toHaveLength(0);
+    expect(inked(end.under, cellBox(6, 3))).toBe(0); // no soot on the water
+    expect(inked(end.under, cellBox(4, 3))).toBeGreaterThan(0); // the floor keeps it
+    expect(g.young(30_000)).toBe(false); // and it settles
+  });
+
+  it("Blood on the lava: white-hot at first, dark by a second, gone after 1.6 s, with steam", () => {
+    const drip: GroundMark = [6, 3, "drip", 5, 1, 0, -1, -1, 1];
+    const g = arrived([drip], { lava: lake(4, 1, 8, 5) }, 1000);
+    expect(g.treatments.map((t) => t.fx).sort()).toEqual(["sizzle", "steam"]);
+    const sizzle = () => g.treatments.find((t) => t.fx === "sizzle")!;
+    at(g, 1040);
+    const hot = sizzle().marks;
+    expect(hot.length).toBeGreaterThan(0);
+    expect(hot.every((c) => parseInt(c.ink.slice(1, 3), 16) > 200)).toBe(true); // near #ffd27a
+    at(g, 2000);
+    const dark = sizzle().marks;
+    expect(dark.length).toBeGreaterThan(0);
+    expect(dark.every((c) => parseInt(c.ink.slice(1, 3), 16) < 80)).toBe(true);
+    const steamAt = g.treatments.find((t) => t.fx === "steam");
+    expect(steamAt).toBeDefined();
+    at(g, 2650);
+    expect(g.treatments.find((t) => t.fx === "sizzle")).toBeUndefined();
+  });
+
+  it("A bottle on the lava: a scorch without an origin: no treatment and no soot there", () => {
+    const bottle: GroundMark = [6, 3, "scorch", 8, 0, 0, -1, -1, 1];
+    const g = arrived([bottle], { lava: lake(5, 2, 7, 4) }, 1000);
+    expect(g.treatments).toHaveLength(0);
+    expect(inked(at(g, 1500).under, cellBox(6, 3))).toBe(0);
+  });
+
+  it("Not fresh, not dissolved: a pool added on a water cell with fresh 0 gets no treatment", () => {
+    const g = new Ground();
+    g.setLiquid({ water: lake(3, 1, 7, 5) });
+    g.update([], STYLE, 0);
+    g.update([pool(5, 3, 4242, 0)], STYLE, 1000);
+    expect(g.treatments).toHaveLength(0);
+    expect(inked(at(g, 1500).under, cellBox(5, 3))).toBe(0);
+  });
+
+  it("The reads are spread: at most four treatments are read back a step", () => {
+    const list: GroundMark[] = [...Array(8).keys()].map((i) => pool(3 + (i % 4), 2 + (i >> 2), 1000 + i));
+    const g = arrived(list, { water: lake(0, 0, 15, 13) }, 1000);
+    at(g, 1000);
+    expect(g.treatments.filter((t) => t.marks.length > 0).length).toBeLessThanOrEqual(4);
+    at(g, 1080);
+    expect(g.treatments.filter((t) => t.marks.length > 0).length).toBeGreaterThan(4);
+  });
+});

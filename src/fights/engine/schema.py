@@ -1733,7 +1733,9 @@ class Tile(Strict):
 
     How a cell is drawn: `glyph` (2 characters; absent: the map file's glyph doubled, the ascii look), its colours,
     floor `variants` (picked per cell by a stable hash), a `checker` background on cells where x + y is odd, and `join`
-    (a group: box-drawing lines towards the neighbours of the same group, in `lines` style).
+    (a group: box-drawing lines towards the neighbours of the same group, in `lines` style). `liquid` (`water` or
+    `lava`, liquid-surfaces) is display only, never read by the rules: the web client draws the cells as a looping
+    mosaic of that liquid, and no ground mark is drawn on them.
     """
 
     glyph: CellGlyph | None = None
@@ -1745,6 +1747,7 @@ class Tile(Strict):
     lines: Literal["double", "single", "heavy"] | None = None  # a joined tile's line style (default double)
     light: LightRadius | None = None  # a cell drawn with it lights what it sees within this many cells
     light_color: LightColour | None = None
+    liquid: Literal["water", "lava"] | None = None  # display only: the web client's moving water or lava, no marks
 
     @model_validator(mode="after")
     def _light(self) -> Self:
