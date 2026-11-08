@@ -149,6 +149,18 @@ The tile key is optional: other tilesets load as they are, and their water stays
 two maps switch `fire` to `lava` in their legend; an old tileset without `lava` draws those cells as its default
 tile (a lint warning, as for any missing tile).
 
+## What changed in practice
+
+- **The ripple's crest.** "Toward white by the crest's tone (up to 0.46 of the way)" taken on the mixed ink would make a
+  crest far brighter than the picked look (about `#7f99a6` against the prototype's `#1f3c54`). As in the prototype, the
+  crest lifts the *foreground* toward white by up to 0.46, and the result is mixed RIPPLE of the way from the
+  background.
+- **Inks quantized to 24 levels a channel** literally (a step of 255 / 23): the prototype's step of 24 was 11 levels.
+- **The liquid step needs no compose.** A step fills the liquid image and repaints the flagged cells with the marks'
+  images as they are; a young step's compose paints the same frame's liquid anyway.
+- **One script.** A dynamic `?worker&inline` import made a second chunk, so the build sets `inlineDynamicImports`.
+- **A corner's foam** is drawn only where both of its sides are water; otherwise the sides' strips already cover it.
+
 ## Open Questions
 
 (none)

@@ -320,6 +320,34 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   raster is shifted, not the character grid: the characters stay on the cells, so a cell owns its characters
   exactly. The tests read a FIGURE cell's ink through inkHex(), which may lift a dark red on a dark floor.
 
+## Liquids (liquid-surfaces)
+
+- **A flag for the drawing, a field for the marks.** WATER and LAVA (`LIQUID_META`) are only on a *bare* liquid cell:
+  the client draws the loop in the place of its glyph, so a cell with a chair or a body keeps its plain look. The
+  node's `liquid` lists every liquid cell whatever is on it, because a pool under a body must still be cut there. The
+  rules never read a tile's `liquid`.
+- **A square that repeats.** The first version rastered every liquid cell for every frame: 0.35 s for 30 cells, and a
+  lake would have frozen the tab. `liquid.ts` makes one 8 x 8 square per kind in `liquid.worker.ts` (about half a second
+  each, once a tab), its noise wrapping at the square's edges, so the cost doesn't grow with the map; the periods are
+  whole numbers of lattice units (a scale that isn't one shows a seam). `?worker&inline` plus the build's
+  `inlineDynamicImports` keeps the committed bundle one script; where there is no Worker (Vitest) the loop is built at
+  once.
+- **Tones, not inks.** A loop's characters hold a tone (it rides the raster's red channel, the mosaic averaging it) and
+  the ink is worked out per cell from what the server sent, so one loop serves any tileset, light, fog or selection.
+  The inks are quantized so a lit map stays at a few fills.
+- **Paths per frame, an image per step.** LiquidLayer builds a frame's batches the first time it is shown and keeps them
+  until the flagged cells, their colours or the place change; a step fills them on one image (`GroundImages.liquid`),
+  which each flagged cell slices in the FLOOR glyph's pass, so the light, the marks and the labels keep their passes.
+- **Its own clock.** LiquidClock steps when the loop's frame index changes and repaints the flagged cells only, without
+  a compose (a step reuses the marks' images as they are); it is apart from the young marks' clock and skips while the
+  tab is hidden.
+- **Marks.** Ground takes the node's `liquid` (setLiquid()), cuts the under-image on those cells as on `raised` and
+  the over-image too, so nothing settles there. An arriving mark that reaches a liquid gets its Treatment(s) (cloud,
+  steam, sizzle: TREATMENTS): its shape at its landing age, kept on that liquid's cells, is read back once at a quarter
+  of the samples, then every step works on the arrays (a canvas read each step cost about 3 ms a treatment), and at
+  most READS_A_STEP sources are read in one compose, so a turn with many marks doesn't stall a frame. The `treatments` getter
+  shows them to the tests.
+
 ## The icon preview (icon-preview)
 
 - **A real state, not a drawing of its own.** `IconLab` builds a `FightState` on every control change (the map, one

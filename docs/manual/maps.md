@@ -275,8 +275,15 @@ editor's legend panel lists every tile of the tileset. A tile the tileset doesn'
 
 A tileset is a JSON file too: `--tiles NAME` loads your own by its `name`, `--tiles PATH` by its file. It has a `name`, `tiles` (each with a two-character
 `glyph`, `fg` and `bg` colours, and optional `variants`, a `checker` background, `join` for walls that connect, a
-`light`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
+`light`, and `liquid`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
 objects are drawn, by tag), and optional side colours. The `dark` tileset is the reference.
+
+A tile's `liquid` (`water` or `lava`) says its cells are a liquid: in the browser they are drawn moving, as ripples or
+as a crust split by glowing cracks, in the tile's own colours (for `lava`, `fg` is the crust and `bg` the glow), and no
+mark settles on them, in the browser or the terminal. It changes no rule; a cell's effects are what its legend entry
+says. `dark` and `light` mark their `water` and have a `lava` tile: Dragon's Lair's lava fissure and Foundry Floor's
+slag channel use it, while burning oil stays `fire`, which isn't a liquid. A tileset of your own stays still until its
+tiles say `liquid`.
 
 A tileset's optional `marks` styles the [marks on the ground](map.md#marks-on-the-ground): `opacity` (0 to 1, default
 0.65; 0 draws none), the `blood` and `scorch` colours (`#rrggbb`) and `glyphs`, a kind (`drip`, `blood`, `spray`,
