@@ -84,9 +84,11 @@
   let fogEl: HTMLCanvasElement | undefined = $state();
   let fog: FogLayer | null = null;
   let fireEl: HTMLCanvasElement | undefined = $state();
+  let fireGlEl: HTMLCanvasElement | undefined = $state();
   let guidesEl: HTMLCanvasElement | undefined = $state();
   let fire: FireLayer | null = null;
   const ground = new Ground();
+  ground.useGpu();
   const lying = new Lying();
   const liquid = new LiquidLayer();
   liquid.onReady = () => invalidate(null); // a loop arrived: its cells drawn as it
@@ -285,8 +287,9 @@
 
   /** The effects' canvas over the map's (its size and place), the flames told where the cells are. */
   function placeFire(): void {
-    if (!fire || !fireEl || !canvasEl || !canvas) return;
+    if (!fire || !fireEl || !fireGlEl || !canvasEl || !canvas) return;
     overlay(fireEl, canvas.size);
+    overlay(fireGlEl, canvas.size);
     fire.setPlace(canvas.place(), (c, r) => canvas!.cellRect(c, r));
   }
 
@@ -358,11 +361,12 @@
   });
 
   $effect(() => {
-    if (!fireEl) return;
-    const layer = new FireLayer(fireEl, make);
+    if (!fireEl || !fireGlEl) return;
+    const layer = new FireLayer(fireEl, make, undefined, fireGlEl);
     fire = layer;
     return () => {
       layer.drop();
+      layer.release();
       fire = null;
     };
   });
@@ -374,6 +378,7 @@
     fog = layer;
     return () => {
       gone = true;
+      ground.release();
       liquidClock.stop();
       layer.stop();
       fog = null;
@@ -551,6 +556,7 @@
     onwheel={wheel}
   ></canvas>
   <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
+  <canvas bind:this={fireGlEl} class="effects-gl" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen; display: none"></canvas>
   <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={guidesEl} class="guides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
 </Frame>
