@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Liquid surfaces</title>
+    <style>
+      body { background: #111214; color: #ddd; font: 13px system-ui, sans-serif; margin: 16px; }
+      .row { display: flex; gap: 24px; flex-wrap: wrap; }
+      .panel h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: #aaa; }
+      canvas { display: block; }
+      .bar { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+      label { color: #aaa; }
+      select { background: #26282c; color: #ddd; border: 1px solid #3a3d42; border-radius: 4px; padding: 3px 6px; }
+      fieldset { border: 1px solid #3a3d42; border-radius: 6px; margin-top: 14px; max-width: min(900px, calc(100vw - 32px)); box-sizing: border-box; }
+      legend { color: #aaa; padding: 0 6px; }
+      #tune { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 18px; margin-bottom: 8px; }
+      .slider { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+      .slider input { flex: 1; max-width: 130px; }
+      .slider span { font: 12px ui-monospace, Menlo, monospace; color: #cde; width: 36px; text-align: right; }
+      code { font: 12px ui-monospace, Menlo, monospace; color: #9ab; user-select: all; word-break: break-all; }
+      button { background: #26282c; color: #ddd; border: 1px solid #3a3d42; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+      #stats { font: 12px ui-monospace, Menlo, monospace; color: #9ab; margin-top: 10px; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <label>water
+        <select id="water">
+          <option value="crests" selected>A · crests (braille ripples)</option>
+          <option value="sheen">B · sheen (drifting shade blocks)</option>
+          <option value="both">C · sheen + crests</option>
+          <option value="glyphs">D · glyph swap (≈ ∼ ~, cheapest)</option>
+        </select>
+      </label>
+      <label>lava
+        <select id="lava">
+          <option value="crust" selected>A · crust over molten (cracks)</option>
+          <option value="flow">B · molten veins flowing</option>
+          <option value="both">C · dark plates, glowing cracks</option>
+          <option value="glyphs">D · glyph swap (≈ ▒ ░, cheapest)</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="foam" checked /> shore foam</label>
+      <label><input type="checkbox" id="bubbles" checked /> lava bubbles</label>
+      <label>frames a loop <select id="frames"><option>12</option><option>16</option><option selected>24</option><option>32</option></select></label>
+      <label>loop <select id="loop"><option value="2">2 s</option><option value="3" selected>3 s</option><option value="4">4 s</option><option value="6">6 s</option></select></label>
+      <label>samples <select id="res"><option value="half" selected>half (4 x 8 a character)</option><option value="full">full (8 x 16)</option></select></label>
+      <label>zoom <select id="zoom"><option>1</option><option selected>1.5</option><option>2</option><option>3</option></select></label>
+      <label>speed <select id="speed"><option value="1" selected>1x</option><option value="0.25">1/4</option><option value="0">paused</option></select></label>
+    </div>
+    <div class="bar">
+      marks:
+      <button data-scene="water">hit in the water</button>
+      <button data-scene="bank">spray from the bank</button>
+      <button data-scene="fire">breath over the water</button>
+      <button data-scene="bottle">fire bottle by the lava</button>
+      <button data-scene="lava">blood on the lava</button>
+      <button data-scene="floor">blood on the floor</button>
+      <button data-scene="clear">clear</button>
+      <label>(or click a cell of the live map)</label>
+    </div>
+    <div class="row">
+      <div class="panel"><h2>Now (static tiles)</h2><canvas id="now"></canvas></div>
+      <div class="panel"><h2>Liquid (looping mosaic)</h2><canvas id="live"></canvas></div>
+    </div>
+    <div id="stats"></div>
+    <fieldset id="tuneBox">
+      <legend>water tuning <button id="reset" type="button">reset</button></legend>
+      <div id="tune"></div>
+      <div>settings: <code id="settings"></code></div>
+    </fieldset>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
