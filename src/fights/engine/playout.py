@@ -105,18 +105,24 @@ def place_in_zones(
     """A scenario's entries with a zone placed in it, nearest its centre first, once every cell given is taken.
 
     `placed` is each fighter with its scenario entry, `chars` everyone (live: a placement shows in the next free
-    cells), `place(c, cell)` puts one on the map; each zone is kept as its side's in `zones`. ValueError when a zone
-    is full.
+    cells), `place(c, cell)` puts one on the map, a big fighter on a top-left cell whose whole footprint is in the zone
+    and free. A slot's zone (a slot has a `label`) is kept as its side's in `zones`: a preset's is only where it
+    starts, and it may have no side. A big slot in a zone too narrow for its footprint still takes the free cell
+    nearest the centre. ValueError when a zone is full.
     """
     for c, e in placed:
         if e.get("zone") is None:
             continue
         rect = zone_rect(e["zone"][:2], e["zone"][2:])
-        zones[e["side"]] = rect
-        free = [x for x in zone_cells(rect, grid) if R.occupant(x, chars) is None]
-        cell = nearest_zone_cell(rect, free)
+        slot = "label" in e
+        if slot:
+            zones[e["side"]] = rect
+        free = [x for x in zone_cells(rect, grid) if not R.place_problem(c, x, chars, grid)]
+        cell = nearest_zone_cell(rect, free, R.foot(c))
+        if cell is None and slot:
+            cell = nearest_zone_cell(rect, free)
         if cell is None:
-            msg = f"the {e['side']} zone is full"
+            msg = f"the zone {R.fmt_cell(rect[:2], grid)} to {R.fmt_cell(rect[2:], grid)} is full"
             raise ValueError(msg)
         place(c, cell)
 

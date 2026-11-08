@@ -2278,8 +2278,8 @@ def load_scenario(path: str | Path) -> dict:
 
     A scenario file (schema.Scenario), with `path` (absolute), `map_path` (absolute, None for the default arena)
     and each preset's and wave fighter's `sheet` made absolute when it is found (else left as written:
-    balance.lint_scenario() says so). A missing file, bad JSON, a schema error or a map that isn't found is a
-    SystemExit naming the file. It loads no sheet and spawns nothing.
+    balance.lint_scenario() says so), and every `count` expanded (expand_counts()). A missing file, bad JSON, a schema
+    error or a map that isn't found is a SystemExit naming the file. It loads no sheet and spawns nothing.
     """
     path = Path(path).resolve()
     data = read_json(
@@ -2292,7 +2292,7 @@ def load_scenario(path: str | Path) -> dict:
     if err := schema.scenario_error(data):
         msg = f"{path}: {err}"
         raise SystemExit(msg)
-    data = copy.deepcopy(data)
+    data = expand_counts(data)
     for key in ("tags", "fighters", "objects", "slots", "objectives", "waves"):
         data.setdefault(key, [])
     found = resolve_scenario_path(data["map"], None, scenario_map_bases(), search=MAPS_PATH)
@@ -2312,6 +2312,31 @@ def load_scenario(path: str | Path) -> dict:
         s.setdefault("auto", False)
     _scenario_cells(data, found, path)
     return data
+
+
+def _expanded(entries: list[dict]) -> list[dict]:
+    """expand_counts() of one list: each entry `count` times, without the key, in its place in the list."""
+    out = []
+    for e in entries:
+        plain = {k: v for k, v in e.items() if k != "count"}
+        out += [copy.deepcopy(plain) for _ in range(e.get("count") or 1)]
+    return out
+
+
+def expand_counts(data: dict) -> dict:
+    """A deep copy of scenario record `data` (valid: schema.Scenario) with one plain entry per fighter a `count` means.
+
+    The presets and each wave's fighters: downstream of the loader nobody reads a `count` (names come from the usual
+    numbering, a saved fight keeps plain waves, the presets still zip with the fighters). The editor keeps the raw
+    record, so a file round-trips with its `count`.
+    """
+    out = copy.deepcopy(data)
+    if out.get("fighters"):
+        out["fighters"] = _expanded(out["fighters"])
+    for w in out.get("waves") or []:
+        if w.get("fighters"):
+            w["fighters"] = _expanded(w["fighters"])
+    return out
 
 
 def _scenario_cells(data: dict, map_path: Path, path: Path) -> None:
