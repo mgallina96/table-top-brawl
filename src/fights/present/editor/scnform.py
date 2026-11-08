@@ -124,6 +124,7 @@ FIELD_TIPS = {
     "say)",
     "ent-answers": "the answers, `;` between them, `> leave` or `> fight` after one that leaves the place or starts a "
     "fight (default: the talk ends)",
+    "ent-count": "how many of this creature come as this one entry; above 1 a preset needs a zone (z); empty: one",
     "ent-side": "the side they start on (any name); empty: the sheet's own (a creature: its pack)",
     "ent-label": "what the slot screen asks the player to fill",
     "ent-lethal": "how far the AI takes an enemy for them (empty: the sheet's own)",
@@ -149,10 +150,12 @@ FIELD_TIPS = {
 }
 SIDE_FIELDS = ("ent-side", "ob-side", "wv-side", "wv-down")
 TEXT_FIELDS = (
-    "scn-name", "scn-tags", "ent-id", "ent-greet", "ent-answers", "ent-side", "ent-label", "ob-side", "ob-text",
-    "ob-rounds", "ob-count", "wv-round", "wv-side", "wv-down", "wv-count", "wv-times", "wv-every", "wv-message",
+    "scn-name", "scn-tags", "ent-count", "ent-id", "ent-greet", "ent-answers", "ent-side", "ent-label", "ob-side",
+    "ob-text", "ob-rounds", "ob-count", "wv-round", "wv-side", "wv-down", "wv-count", "wv-times", "wv-every",
+    "wv-message",
 )  # fmt: skip
-INT_FIELDS = frozenset({"ob-rounds", "ob-count", "wv-round", "wv-count", "wv-times", "wv-every"})
+INT_FIELDS = frozenset({"ent-count", "ob-rounds", "ob-count", "wv-round", "wv-count", "wv-times", "wv-every"})
+COUNTED = "A preset with a count stands in a zone: z marks another"
 CHOICES = ("scn-map", "ent-lethal", "ent-attitude", "ent-night", "ob-type", "ob-object", "wv-when")
 
 
@@ -563,6 +566,7 @@ class ScenarioArea:
         )
         body: list[K.Component] = [
             K.Static(title, id="entry-title", style=TITLE),
+            line("ent-count-line", "count", inp("ent-count", e.get("count") if shown["ent-count-line"] else None, "1")),
             line("ent-id-line", "id", inp("ent-id", own(e.get("id")) if kind == "fighters" else "", "none (snake_case)")),  # noqa: E501  one line per field
             line("ent-greet-line", "greeting", inp("ent-greet", own(g.get("text")), "none")),
             line("ent-answers-line", "answers", inp("ent-answers", SC.answers_text(g.get("choices")), "just goodbye")),
@@ -742,7 +746,7 @@ class ScenarioArea:
             self.scenario_field(cid, value)
         elif cid in FOG_FIELDS:
             self.fog_changed(cid, value)
-        elif cid in ("ent-side", "ent-label", "ent-id", "ent-lethal", "ent-attitude", "ent-night"):
+        elif cid in ("ent-count", "ent-side", "ent-label", "ent-id", "ent-lethal", "ent-attitude", "ent-night"):
             self.entry_field(cid, None if value == K.BLANK else value)
         elif cid in ("ent-greet", "ent-answers"):
             self.greeting_changed()
@@ -1232,7 +1236,8 @@ class ScenarioArea:
             return
         if cell_of(e, self.grid) == cell:
             return
-        if why := SC.cell_problem(self.model, doc, doc.data, self.entry, cell, self.grid):
+        counted = self.entry[0] == "fighters" and SC.entry_count(e) > 1
+        if why := COUNTED if counted else SC.cell_problem(self.model, doc, doc.data, self.entry, cell, self.grid):
             self.ed.notify(why, ERROR)
             return
         doc.snapshot()
@@ -1241,14 +1246,16 @@ class ScenarioArea:
         self.edited()
 
     def zone(self) -> None:
-        """`z`: mark the zone of the selected slot (its side's slots all take it), reach objective, wave trigger
-        (`entered`) or wave fighter: Enter on two opposite corners, or a drag.
+        """`z`: mark the zone of the selected slot (its side's slots all take it), preset, reach objective, wave
+        trigger (`entered`) or wave fighter: Enter on two opposite corners, or a drag.
         """  # noqa: D205  two lines
         if not self.usable():
             return
         sel, e = self.entry, self.selected_entry()
-        if e is None or sel is None or sel[0] in ("objects", "fighters"):
-            self.ed.notify("Select a slot, an objective, a wave or a wave's fighter to mark its zone", WARNING)
+        if e is None or sel is None or sel[0] == "objects":
+            self.ed.notify(
+                "Select a slot, a preset, an objective, a wave or a wave's fighter to mark its zone", WARNING
+            )
             return
         if sel[0] == "slots" and not (isinstance(e.get("side"), str) and e["side"]):
             self.ed.notify(f"slot {e.get('label')!r}: a zone needs a side", ERROR)
@@ -1309,7 +1316,7 @@ class ScenarioArea:
             side = when.get("side") if isinstance(when.get("side"), str) else next(
                 iter(SC.scenario_sides(doc.data)), "players")  # fmt: skip
             e["when"] = {"entered": list(rect), "side": side}
-        else:  # a reach objective, a wave fighter
+        else:  # a reach objective, a wave fighter, a preset
             e.pop("at", None)
             e["zone"] = list(rect)
         if doc.data == doc.undo[-1]:

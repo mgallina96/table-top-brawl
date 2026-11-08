@@ -47,8 +47,8 @@ WAVE_BG = "on #4a2e5a"  # the selected wave's fighters on the placer
 SCENARIO_HELP = (
     "Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
     "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
-    "click moves the selected entry there; z marks the zone of the selected slot, reach objective, wave "
-    "trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
+    "click moves the selected entry there; z marks the zone of the selected slot, preset, reach objective, "
+    "wave trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
     "fighter's cell and zone; y marks the party zone (where a random encounter places the party), Y clears it; "
     "Delete removes the entry; ctrl+z / ctrl+y undo and redo."
 )
@@ -128,9 +128,21 @@ def wave_lines(data: dict) -> list[str]:
             trig = "?"
         if isinstance(w.get("times"), int) and w["times"] > 1:
             trig += f", then every {w.get('every')} rounds, {w['times']} times"
-        who = [f.get("sheet") or f.get("creature") or "?" for f in (w.get("fighters") or []) if isinstance(f, dict)]
+        who = [count_words(f) for f in (w.get("fighters") or []) if isinstance(f, dict)]
         out.append(f'{trig}: {", ".join(who) or "nobody"}  "{w.get("message", "")}"')
     return out
+
+
+def entry_count(e: dict) -> int:
+    """How many fighters a preset or a wave fighter stands for: its `count`, 1 without a well-formed one."""
+    n = e.get("count")
+    return n if isinstance(n, int) and not isinstance(n, bool) and n >= 1 else 1
+
+
+def count_words(f: dict) -> str:
+    """A wave fighter in the scenario summary: its sheet or creature, with "×" and its count when above one."""
+    n = entry_count(f)
+    return (f.get("sheet") or f.get("creature") or "?") + (f" ×{n}" if n > 1 else "")
 
 
 def where_text(e: dict) -> str:
@@ -197,6 +209,7 @@ def entry_lines(e: dict | None, kind: str | None, *, people: bool) -> tuple[dict
         "ent-attitude-line": people and kind != "slots",
         "ent-auto": people,
         "ent-label-line": kind == "slots",
+        "ent-count-line": kind in ("fighters", "wave_fighters") and bool(e.get("creature")),
         "ent-id-line": kind == "fighters",
         "ent-greet-line": kind == "fighters",
         "ent-answers-line": kind == "fighters",
@@ -313,6 +326,9 @@ def entry_field(wid: str, value: object, kind: str) -> tuple | None:  # noqa: PL
         return None if kind == "slots" else ("attitude", choice, None)
     if wid == "ent-night":
         return ("night", choice, None) if kind == "fighters" else None
+    if wid == "ent-count":
+        typed = str(text or "")
+        return ("count", int(typed) if typed.isdecimal() else typed or 1, 1) if kind != "slots" else None
     return "auto", bool(value), kind != "slots"
 
 
@@ -329,7 +345,7 @@ def entry_names(m: EditorModel, doc: ScenarioDoc, data: dict | None = None) -> d
 
     {sel: name}: a preset's name as it will be in the fight (a sheet's name, a creature's with its number), a
     slot's `S1`, `S2`..., a wave fighter's as it will arrive (creatures numbered after the presets and the waves
-    before).
+    before, a `count` taking that many numbers). An entry with a `count` above one reads "Guard dog ×6".
     """
     data = doc.data if data is None else data
     by_id = {t.get("id"): t for t in creature_templates(m)}
@@ -341,9 +357,10 @@ def entry_names(m: EditorModel, doc: ScenarioDoc, data: dict | None = None) -> d
             name = o.source.data.get("name") if o is not None else None
             return name if isinstance(name, str) and name else Path(str(e["sheet"])).stem
         cid = str(e.get("creature"))
-        k = n[cid] = n.get(cid, 0) + 1
+        count, first = entry_count(e), n.get(cid, 0) + 1
+        n[cid] = first + count - 1
         base = (by_id.get(cid) or {}).get("name") or cid
-        return f"{base} {k}"
+        return f"{base} ×{count}" if count > 1 else f"{base} {first}"
 
     for i, e in enumerate(data.get("fighters") or []):
         if isinstance(e, dict):
@@ -358,7 +375,10 @@ def entry_names(m: EditorModel, doc: ScenarioDoc, data: dict | None = None) -> d
 
 
 def lint_label(names: dict, data: dict, sel: tuple) -> str:
-    """An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe", "wave 1: Wolf 3")."""
+    """An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe", "wave 1: Wolf 3").
+
+    An entry with a `count` is the one line of the entry list ("Woman ×6"), where the lint says each one ("Woman 3").
+    """
     e = ScenarioDoc.entry_of(data, sel)
     if sel[0] == "slots":
         return f"slot {e.get('label')!r}"
@@ -469,8 +489,8 @@ def placer_layers(m: EditorModel, doc: ScenarioDoc, sel: tuple | None, grid: dic
     """The scenario on its map (ScenarioForm.refresh_placer()).
 
     The stand-ins (presets by name, slots S1..., fresh sheets on their cells, full HP and no conditions, so no fade
-    and no marker; the selected wave's fighters, WAVE_BG), the objects, the slot zones (the party zone, the trigger
-    zones, and the selected objective's or trigger's) and the selected entry's cell or zone.
+    and no marker; the selected wave's fighters, WAVE_BG), the objects, the slots' and presets' zones (the party zone,
+    the trigger zones, and the selected objective's or trigger's) and the selected entry's cell or zone.
     """
     out = Layers()
     if grid is None:
@@ -514,7 +534,7 @@ def placer_layers(m: EditorModel, doc: ScenarioDoc, sel: tuple | None, grid: dic
     def cells(z: tuple | None) -> set:
         return {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]} if z else set()
 
-    for e in doc.entries("slots"):
+    for e in [*doc.entries("slots"), *doc.entries("fighters")]:
         out.zones |= cells(zone_of(e, grid))
     out.zones |= cells(zone_of({"zone": doc.data.get("party_zone")}, grid))
     for t in doc.data.get("triggers") or []:
@@ -757,10 +777,13 @@ def party(m: EditorModel, text: str) -> tuple[list[dict], list[str]]:
 
 
 def loaded(m: EditorModel, doc: ScenarioDoc, grid: dict | None) -> tuple[dict, dict] | None:
-    """The open scenario as R.load_scenario() makes it, and its map's grid (None without one)."""
+    """The open scenario as R.load_scenario() makes it (each `count` expanded), and its map's grid (None without one).
+
+    Called on a scenario that passed the lint.
+    """
     if grid is None:
         return None
-    data = {k: copy.deepcopy(v) for k, v in doc.data.items() if not str(k).startswith("_")}
+    data = R.expand_counts({k: v for k, v in doc.data.items() if not str(k).startswith("_")})
     for key in LISTS:
         data.setdefault(key, [])
     for e in [*data["fighters"], *data["slots"], *data["objects"]]:

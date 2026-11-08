@@ -128,7 +128,8 @@ def scenario_map(
 
     When the whole map fits at full size (2 characters a cell): map_text() with the scenario's objects, `stubs` (default
     scenario_stubs()) drawn as the fight's markers (the AI's presets underlined) and the cells of the slots in `lit`
-    (place_cells()) tinted with their side's colour (a Look, SLOT_TINT). Else overview_text() fitted to the space.
+    (place_cells()) and the zones of the presets in one tinted with their side's colour (a Look, SLOT_TINT). Else
+    overview_text() fitted to the space.
     Returns (text, full).
     """
     stubs = scenario_stubs(sc) if stubs is None else stubs
@@ -137,7 +138,7 @@ def scenario_map(
         text, _ = overview_text(grid, stubs, colors=colors, cols=max(1, cols), rows=max(1, rows), tileset=tileset)
         return text, False
     tint = {}
-    for s in lit:
+    for s in [*lit, *(f for f in sc["fighters"] if f.get("zone") is not None)]:
         col = colors.get(s["side"], NO_SIDE_COLOR) if s.get("side") else NO_SIDE_COLOR
         for cell in place_cells(s, grid):
             tint[cell] = Look(tint=col, share=SLOT_TINT)
