@@ -468,9 +468,9 @@ must look like floor (no blocks, cost or opaque)", and unless its tags are the f
 ### Requirement: Tileset records
 
 A tileset SHALL have a non-empty `name`, `tiles` (name → `{glyph?, fg?, bg?, variants?, checker?, join?, lines?,
-light?, light_color?}`, `glyph` (absent: the map's glyph doubled) and each variant exactly two single-width characters,
+light?, light_color?, liquid?}`, `glyph` (absent: the map's glyph doubled) and each variant exactly two single-width characters,
 colours `#rrggbb` or `default`, `lines` `double`, `single` or `heavy`, `light` and `light_color` as on a legend entry,
-`light_color` without `light` rejected), `defaults` (ordered rules `{tags?, blocks?, tile}`, the last without
+`light_color` without `light` rejected, `liquid` `water` or `lava`), `defaults` (ordered rules `{tags?, blocks?, tile}`, the last without
 conditions), a `floor` tile name, `objects` (ordered rules `{tags?, glyph, fg?}`, the last without tags) and the
 optional `sides` palette, `side_sample` (`label` or `square`), `braille` (a boolean) and `overview` colours (`floor`,
 `block`, `feature`); every tile a rule names SHALL exist. A legend entry MAY name a
@@ -491,6 +491,22 @@ and every shipped map's features SHALL resolve to a tile (`tests/test_data.py`).
 
 - **WHEN** a tile is `{"fg": "#888888"}`
 - **THEN** the tileset is accepted and the tile draws the map's glyph doubled
+
+#### Scenario: A liquid tile
+
+- **WHEN** a tile is `{"glyph": "≈≈", "fg": "#5ab0e0", "bg": "#10263a", "liquid": "water"}`
+- **THEN** the tileset is accepted
+
+#### Scenario: An unknown liquid
+
+- **WHEN** a tile's `liquid` is "oil"
+- **THEN** the tileset is rejected, naming `liquid` and the values `water` and `lava`
+
+#### Scenario: The shipped liquids
+
+- **WHEN** the shipped `dark` and `light` tilesets are loaded
+- **THEN** their `water` tile has `"liquid": "water"`, they have a `lava` tile with `"liquid": "lava"`, and Dragon's
+  Lair's lava fissure and Foundry Floor's slag channel name `"tile": "lava"`
 
 ### Requirement: Tournament files are validated
 

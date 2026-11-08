@@ -14,11 +14,17 @@ export const FAINT = 0.07; // a quadrant under this holds no ink: every quadrant
 export const SOLID = 0.5; // every quadrant over this: a full block at its shade
 export const CLEAN = 0.62; // every quadrant over this or under FAINT: a quadrant block of those over
 export const DOT = 0.2; // a braille dot where its box's mean alpha is over this
+export const SHADES: [number, number][] = [
+  [0.8, 1], // a shade block: a mean alpha over the first draws the second (█ ▓ ▒) ...
+  [0.55, 0.75],
+  [0.3, 0.5],
+];
+export const LIGHTEST = 0.25; // ... and anything less ░
 const EMPTY = 0.02; // the sparse scan's "some ink here"
 
 /** The shade block a mean alpha draws (its alpha): █ over 0.8, ▓ over 0.55, ▒ over 0.3, else ░. */
 export function level(a: number): number {
-  return a > 0.8 ? 1 : a > 0.55 ? 0.75 : a > 0.3 ? 0.5 : 0.25;
+  return SHADES.find(([over]) => a > over)?.[1] ?? LIGHTEST;
 }
 
 /** A character of a colour image's mosaic: its mark (tone 1) and its ink (#rrggbb). */

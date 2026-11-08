@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>WebGL flames</title>
+    <style>
+      body { background: #111214; color: #ddd; font: 13px system-ui, sans-serif; margin: 16px; }
+      .row { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+      .panel h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: #aaa; }
+      .stack { position: relative; }
+      .stack canvas { display: block; }
+      .stack canvas + canvas { position: absolute; left: 0; top: 0; pointer-events: none; mix-blend-mode: screen; }
+      .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+      button, select { background: #26282c; color: #ddd; border: 1px solid #3a3d42; border-radius: 4px; padding: 4px 8px; }
+      label { color: #aaa; }
+      input[type="range"] { width: 260px; }
+      pre { white-space: pre-wrap; color: #bbb; font: 12px ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <label>scene <select id="scene"><option value="cone">cone 5</option><option value="burst">burst 2</option><option value="both" selected>both</option></select></label>
+      <label>zoom <select id="zoom"><option>1</option><option selected>2</option><option>3</option></select></label>
+      <label>speed <select id="speed"><option value="1">1x</option><option value="0.25" selected>1/4</option><option value="0">paused</option></select></label>
+      <label>t <input id="t" type="range" min="0" max="900" step="1" value="350" /> <span id="tv"></span></label>
+      <button id="compare">Compare characters</button>
+      <button id="bench">Benchmark</button>
+    </div>
+    <div class="row">
+      <div class="panel"><h2>Canvas 2D (today's FireLayer, a step every 40 ms)</h2><div class="stack"><canvas id="base2d"></canvas><canvas id="fire2d"></canvas></div></div>
+      <div class="panel"><h2>WebGL2 (two passes, every display frame)</h2><div class="stack"><canvas id="basegl"></canvas><canvas id="firegl"></canvas></div></div>
+    </div>
+    <pre id="out"></pre>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

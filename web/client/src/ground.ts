@@ -12,6 +12,7 @@
 // over a liquid gets a short treatment made from that part of its shape (Treatment: a cloud, steam, a sizzle).
 // prefers-reduced-motion is never read: the user wants the effects whatever the system says.
 
+import { Field, Gpu, MosaicPass, QUAD_VS, bind, glsl, maskTexture } from "./gpu";
 import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
 
 /** A mark on the wire: its column and row in the node's cells, kind, seed, direction, origin (-1: none), `fresh`
@@ -538,7 +539,14 @@ export class Ground {
   private scratch: HTMLCanvasElement | null = null;
   private cache = new Map<string, Inked[]>(); // the settled clusters' characters (a part's), by their key
   private images = new Map<string, Drawn | null>(); // their drawing, by their key and the place (null: nothing)
-  private fresh = new Map<string, { at: number; marks: Inked[] }>(); // the young clusters', rastered at `at`
+  private fresh = new Map<string, YoungStep>(); // the young clusters', rastered at `at`
+  private gpuWanted = false; // the map draws through the GPU where it can (the tests' Ground never does)
+  private gpu: Gpu | null = null; // the offscreen context, made when a cluster first needs one
+  private pass: MosaicPass | null = null;
+  private passBuilt = -1; // the context's generation `pass` was made on
+  private scratchGl: HTMLCanvasElement | null = null; // the GPU path's raster, not read back
+  private vao: WebGLVertexArrayObject | null = null;
+  private vaoBuilt = -1;
   private lastDirty: Box[] | null = null; // what the last update changed (null: anything)
   private lastStyle = "";
   private youngBoxes: Box[] = []; // the young clusters' boxes the last compose drew
@@ -548,6 +556,43 @@ export class Ground {
   private wet = new Map<string, LiquidKind>(); // the node's liquid cells, "col,row" to their liquid
   private wetCells: [number, number][] = [];
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
+
+  /** Draw through the GPU where the browser can (the map's; the canvas path goes on otherwise). */
+  useGpu(): void {
+    this.gpuWanted = true;
+  }
+
+  /** The offscreen context given back (the map goes). */
+  release(): void {
+    this.gpu?.release();
+    this.gpu = null;
+    this.pass = null;
+  }
+
+  /** The mosaic passes drawn so far (for the tests). */
+  get passes(): number {
+    return this.pass?.draws ?? 0;
+  }
+
+  /** The offscreen GL canvas of `w` x `h` and its pass when the GPU path can draw now (its context made here, the
+   * first time a cluster needs one). */
+  private onGpu(w: number, h: number, make: MakeCanvas): { gpu: Gpu; pass: MosaicPass } | null {
+    if (!this.gpuWanted) return null;
+    this.gpu ??= new Gpu(make(w, h));
+    const gpu = this.gpu;
+    if (!gpu.can()) return null;
+    if (gpu.canvas.width !== w || gpu.canvas.height !== h) [gpu.canvas.width, gpu.canvas.height] = [w, h];
+    if (this.passBuilt !== gpu.generation) {
+      this.pass = gpu.attempt(() => {
+        const made = new MosaicPass(gpu);
+        made.ready();
+        gpu.program("treatment", QUAD_VS, TREATMENT_FS, TREATMENT_UNIFORMS);
+        return made;
+      });
+      this.passBuilt = gpu.generation;
+    }
+    return this.pass ? { gpu, pass: this.pass } : null;
+  }
 
   /** The node's liquid cells (its `liquid` field; null: none): the marks are cut away there and treated. */
   setLiquid(liquid: LiquidCells | null | undefined): void {
@@ -599,7 +644,7 @@ export class Ground {
   private treat(now: number): void {
     const id = (p: { keys: string[]; cells: [number, number][] }) => `${p.keys.join(" ")}@${p.cells[0]?.join(",")}`;
     const have = new Set(this.placed.map(id));
-    this.fx = this.fx.filter((e) => have.has(e.id));
+    this.fx = this.fx.filter((e) => have.has(e.id) || dropTexture(e));
     if (!this.wet.size) return;
     for (const p of this.placed) {
       if (p.born !== now || !p.cells.length) continue;
@@ -679,7 +724,9 @@ export class Ground {
    * characters (mosaic.ts), drawn on each cell's own rounded edges. The settled marks (older than YOUNG_S) and the
    * young ones are clustered apart, the young drawn after: one fresh drop never makes a whole bloody floor young.
    * A settled cluster keeps its characters, and their drawing at the place, in caches: it is never rastered again,
-   * and a repaint blits it. A young cluster is rastered again at most every YOUNG_FRAME_MS.
+   * and a repaint blits it. A young cluster is rastered again at most every YOUNG_FRAME_MS. On the GPU path
+   * (gpu-mosaic) the raster is uploaded instead of read back, the characters are a shader's on an offscreen canvas,
+   * and they reach the images by a copy in the same task (no preserveDrawingBuffer).
    */
   compose(under: HTMLCanvasElement, over: HTMLCanvasElement, at: Place, raised: [number, number][], rect: CellRect, now: number, make: MakeCanvas): boolean {
     const [w, h] = [under.width, under.height];
@@ -693,7 +740,9 @@ export class Ground {
     const grid: Box = [Math.floor(-at.ox / at.w), Math.floor(-at.oy / at.h), Math.ceil((w - at.ox) / at.w) - 1, Math.ceil((h - at.oy) / at.h) - 1];
     const style = JSON.stringify(this.style);
     const where = `${at.w},${at.h},${at.ox},${at.oy}`;
-    const fresh = new Map<string, { at: number; marks: Inked[] }>();
+    const fresh = new Map<string, YoungStep>();
+    let gl: { gpu: Gpu; pass: MosaicPass } | null | undefined; // asked once a compose, when a cluster needs it
+    const gpuNow = () => (gl === undefined ? (gl = this.onGpu(w, h, make)) : gl);
     this.wereYoung = this.youngBoxes;
     this.youngBoxes = [];
     let any = false;
@@ -722,21 +771,32 @@ export class Ground {
             if (part === "over") g.globalCompositeOperation = "lighter";
             if (young) {
               let had = this.fresh.get(key);
-              if (!had || now - had.at >= YOUNG_FRAME_MS || now < had.at) had = { at: now, marks: this.raster(members, box, inBox, part, scale, now, make, true) };
-              fresh.set(key, had);
-              this.youngBoxes.push(box);
-              drawInked(g, had.marks, box[0], box[1], rect, alpha);
-            } else {
-              let got = this.cache.get(key);
-              if (!got) {
-                got = this.raster(members, box, inBox, part, scale, now, make);
-                if (this.cache.size >= CACHE_MAX) this.cache.clear();
-                this.cache.set(key, got);
+              const due = !had || now - had.at >= YOUNG_FRAME_MS || now < had.at;
+              const on = due || had?.place !== undefined ? gpuNow() : null;
+              if (on) {
+                if (due || had?.place !== where) had = { at: now, marks: [], place: where, drawn: this.throughGpu(on, members, box, inBox, part, scale, alpha, at, rect, now, make, true, had?.drawn) };
+                if (had!.drawn) g.drawImage(had!.drawn.image, had!.drawn.x, had!.drawn.y);
+              } else {
+                if (due || had?.place !== undefined) had = { at: now, marks: this.raster(members, box, inBox, part, scale, now, make, true) };
+                drawInked(g, had!.marks, box[0], box[1], rect, alpha);
               }
+              fresh.set(key, had!);
+              this.youngBoxes.push(box);
+            } else {
               const placed = `${key}|${where}|${box}`; // the drawing is on the canvas's pixels: by where the box lies
               let drawn = this.images.get(placed);
               if (drawn === undefined) {
-                drawn = drawnOf(got, box, rect, alpha, part === "over", make);
+                const on = gpuNow();
+                if (on) drawn = this.throughGpu(on, members, box, inBox, part, scale, alpha, at, rect, now, make, false);
+                else {
+                  let got = this.cache.get(key); // the characters: kept on the canvas path only
+                  if (!got) {
+                    got = this.raster(members, box, inBox, part, scale, now, make);
+                    if (this.cache.size >= CACHE_MAX) this.cache.clear();
+                    this.cache.set(key, got);
+                  }
+                  drawn = drawnOf(got, box, rect, alpha, part === "over", make);
+                }
                 if (this.images.size >= CACHE_MAX) this.images.clear();
                 this.images.set(placed, drawn);
               }
@@ -749,18 +809,28 @@ export class Ground {
       }
     }
     this.fresh = fresh; // only the young clusters drawn now are kept
-    this.drawTreatments(u, rect, now, make);
+    this.drawTreatments(u, at, rect, now, make, where, gpuNow);
     return any;
   }
 
-  /** The liquid treatments at `now` drawn on the under-image (in the marks' slice, over the liquids' loop): each
-   * one's source read at most READS_A_STEP a compose, its characters worked again at most every YOUNG_FRAME_MS. */
-  private drawTreatments(u: G, rect: CellRect, now: number, make: MakeCanvas): void {
-    this.fx = this.fx.filter((e) => now - e.born < e.life);
+  /** The liquid treatments at `now` drawn on the under-image (in the marks' slice, over the liquids' loop): their
+   * characters worked again at most every YOUNG_FRAME_MS. On the canvas path each one's source is read at most
+   * READS_A_STEP a compose; on the GPU path it is uploaded once, and each step is a field pass and the mosaic pass. */
+  private drawTreatments(u: G, at: Place, rect: CellRect, now: number, make: MakeCanvas, where: string, gpuNow: () => { gpu: Gpu; pass: MosaicPass } | null): void {
+    this.fx = this.fx.filter((e) => now - e.born < e.life || dropTexture(e));
     let reads = 0;
     for (const e of this.fx) {
       const age = now - e.born;
       if (age < 0) continue;
+      const on = gpuNow();
+      if (on) {
+        if (!e.step || now - e.step.at >= YOUNG_FRAME_MS || now < e.step.at || e.step.place !== where) {
+          e.step = { at: now, place: where, drawn: this.treatmentThroughGpu(on, e, age / 1000, at, rect, make, e.step?.drawn) };
+        }
+        this.youngBoxes.push(e.box);
+        if (e.step.drawn) u.drawImage(e.step.drawn.image, e.step.drawn.x, e.step.drawn.y);
+        continue;
+      }
       if (!e.src) {
         if (reads >= READS_A_STEP) continue; // the rest wait for the next step: a turn's marks don't stall a frame
         reads++;
@@ -772,6 +842,100 @@ export class Ground {
     }
   }
 
+  /** A step of treatment `e` through the GPU: the field pass over its uploaded source (lookOf()'s numbers), the mosaic
+   * pass, and the copy onto its own image. */
+  private treatmentThroughGpu(
+    { gpu, pass }: { gpu: Gpu; pass: MosaicPass },
+    e: Treatment,
+    ageS: number,
+    at: Place,
+    rect: CellRect,
+    make: MakeCanvas,
+    into?: Drawn | null,
+  ): Drawn | null {
+    const [x, y] = rect(e.box[0], e.box[1]);
+    const [, , x1, y1] = rect(e.box[2], e.box[3]);
+    if (x1 <= x || y1 <= y) return null;
+    const gl = gpu.context;
+    const [cols, rows] = [e.box[2] - e.box[0] + 1, e.box[3] - e.box[1] + 1];
+    const [W, H] = [cols * (RX / 2), rows * (RY / 2)];
+    if (!e.gl || e.gl.generation !== gpu.generation) {
+      const field = new Field(gl, W, H, Math.floor(Math.log2(Math.max(W, H))) + 1);
+      field.upload(treatmentCanvas(e, make, false).canvas); // once: no read back, so no ration of reads
+      const mask = new Uint32Array(cols * rows);
+      for (const [c, r] of e.mask) mask[(r - e.box[1]) * cols + (c - e.box[0])] = 1;
+      e.gl = { field, mask: maskTexture(gl, cols, rows, mask, null), generation: gpu.generation };
+    }
+    const look = lookOf(e, ageS);
+    const out = gpu.field(W, H, HALF_LEVELS);
+    const { program, u } = gpu.program("treatment", QUAD_VS, TREATMENT_FS, TREATMENT_UNIFORMS);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out.fbo);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(program);
+    bind(gl, 0, e.gl.field.tex);
+    bind(gl, 1, e.gl.mask);
+    gl.uniform1i(u.uSrc, 0);
+    gl.uniform1i(u.uCellMask, 1);
+    gl.uniform1i(u.uMasked, e.fx === "steam" ? 0 : 1); // a cloud stays in the water, a sizzle on the lava; steam rises over the bank
+    gl.uniform2f(u.uCells, cols, rows);
+    gl.uniform2f(u.uPivot, e.pivot[0] - e.box[0], e.pivot[1] - e.box[1]);
+    gl.uniform2f(u.uDrift, look.dx / QX, look.dy / QY);
+    gl.uniform1f(u.uGrow, look.scale);
+    gl.uniform1f(u.uLod, 1 + Math.log2(2 * look.blur + 1)); // level 1 is a quarter sample; a box 2r + 1 of those wide
+    gl.uniform1f(u.uTop, e.gl.field.levels - 1);
+    gl.uniform1f(u.uTint, look.tint);
+    gl.uniform3f(u.uInk, look.ink[0] / 255, look.ink[1] / 255, look.ink[2] / 255);
+    gl.bindVertexArray(this.emptyVao(gl));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    out.mips();
+    pass.draw({ field: out, box: [e.box[0], e.box[1], cols, rows], place: at, scale: look.alpha, dots: e.fx === "sizzle" ? 1 : DOTS, half: true }, gpu.canvas.width, gpu.canvas.height);
+    return copied(gpu.canvas, x, y, x1 - x, y1 - y, make, into);
+  }
+
+  /** A vertex array with no attributes (the quad is the vertex ID's), one for the context. */
+  private emptyVao(gl: WebGL2RenderingContext): WebGLVertexArrayObject | null {
+    if (this.vaoBuilt !== this.gpu!.generation) {
+      this.vao = gl.createVertexArray();
+      this.vaoBuilt = this.gpu!.generation;
+    }
+    return this.vao;
+  }
+
+  /** `shapes`' `part` over `box` through the GPU: rastered and uploaded, its characters drawn on the offscreen canvas
+   * and copied in this same task onto the box's own image (`into` when it is still the box's size). */
+  private throughGpu(
+    { gpu, pass }: { gpu: Gpu; pass: MosaicPass },
+    shapes: Placed[],
+    box: Box,
+    raised: [number, number][],
+    part: "under" | "over",
+    scale: number,
+    alpha: number,
+    at: Place,
+    rect: CellRect,
+    now: number,
+    make: MakeCanvas,
+    half: boolean,
+    into?: Drawn | null,
+  ): Drawn | null {
+    const [x, y] = rect(box[0], box[1]);
+    const [, , x1, y1] = rect(box[2], box[3]);
+    if (x1 <= x || y1 <= y) return null;
+    const [W, H] = half ? [(box[2] - box[0] + 1) * (RX / 2), (box[3] - box[1] + 1) * (RY / 2)] : [(box[2] - box[0] + 1) * RX, (box[3] - box[1] + 1) * RY];
+    if (!this.scratchGl || this.scratchGl.width !== W || this.scratchGl.height !== H) this.scratchGl = make(W, H);
+    this.drawShapes(this.scratchGl.getContext("2d") as G, W, H, shapes, box, raised, part, now, half);
+    const field = gpu.field(W, H, half ? HALF_LEVELS : FULL_LEVELS);
+    field.upload(this.scratchGl);
+    const [cols, rows] = [box[2] - box[0] + 1, box[3] - box[1] + 1];
+    pass.draw({ field, box: [box[0], box[1], cols, rows], place: at, scale: part === "under" ? scale : 1, dots: alpha, half }, gpu.canvas.width, gpu.canvas.height);
+    return copied(gpu.canvas, x, y, x1 - x, y1 - y, make, into);
+  }
+
   /** The characters of `shapes`' `part` over `box` (cells) at `now`: the under-shapes (their alpha times `scale`)
    * or the over-shapes, cut on `raised` (the cells they are hidden on); `half`: at half the samples (a young cluster's, rastered every step). */
   private raster(shapes: Placed[], box: Box, raised: [number, number][], part: "under" | "over", scale: number, now: number, make: MakeCanvas, half = false): Inked[] {
@@ -779,6 +943,13 @@ export class Ground {
     const [W, H] = [(box[2] - box[0] + 1) * rx, (box[3] - box[1] + 1) * ry];
     if (!this.scratch || this.scratch.width !== W || this.scratch.height !== H) this.scratch = make(W, H);
     const g = this.scratch.getContext("2d", { willReadFrequently: true }) as G;
+    this.drawShapes(g, W, H, shapes, box, raised, part, now, half);
+    return mosaicOfImage(g.getImageData(0, 0, W, H), part === "under" ? scale : 1, half);
+  }
+
+  /** `shapes`' `part` over `box` on `g` (W x H samples), cut on `raised`. */
+  private drawShapes(g: G, W: number, H: number, shapes: Placed[], box: Box, raised: [number, number][], part: "under" | "over", now: number, half: boolean): void {
+    const [rx, ry] = half ? [RX / 2, RY / 2] : [RX, RY];
     const age = (p: Placed) => (now - p.born) / 1000;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
@@ -794,8 +965,27 @@ export class Ground {
     g.globalCompositeOperation = "source-over";
     g.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    return mosaicOfImage(g.getImageData(0, 0, W, H), part === "under" ? scale : 1, half);
   }
+}
+
+/** A young cluster's last step: when, its characters (canvas path) or its drawing and the place it was drawn at (GPU). */
+interface YoungStep {
+  at: number;
+  marks: Inked[];
+  place?: string;
+  drawn?: Drawn | null;
+}
+
+const FULL_LEVELS = 3; // a field's mips: level 2 is a braille dot's box at full samples ...
+const HALF_LEVELS = 2; // ... and level 1 at half samples
+
+/** The box `x`, `y`, `w` x `h` of the GL `canvas` (drawn in this task) copied onto `into` (when it fits) or a new image. */
+function copied(canvas: HTMLCanvasElement, x: number, y: number, w: number, h: number, make: MakeCanvas, into?: Drawn | null): Drawn {
+  const image = into && into.image.width === w && into.image.height === h ? into.image : make(w, h);
+  const g = image.getContext("2d")!;
+  g.clearRect(0, 0, w, h);
+  g.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+  return { image, x, y };
 }
 
 /** A box of cells: first column, first row, last column, last row. */
@@ -911,6 +1101,8 @@ interface Treatment {
   ink: string;
   last?: { at: number; marks: Inked[] };
   src?: Source;
+  gl?: { field: Field; mask: WebGLTexture | null; generation: number }; // its source on the GPU, uploaded once
+  step?: { at: number; place: string; drawn: Drawn | null }; // the GPU path's last step
 }
 /** A treatment's source: the part of its shape on its liquid, read back once at a quarter of the samples. */
 interface Source {
@@ -934,24 +1126,65 @@ const sstep = (a: number, b: number, x: number) => {
 };
 const mixRgb = (x: RGB, y: RGB, k: number): RGB => x.map((v, i) => v + (y[i] - v) * k) as RGB;
 
-/** `e`'s shape as it lands (LANDING_S), kept on its liquid's cells, read back once and averaged 2 x 2 from the half
+/** `e`'s shape as it lands (LANDING_S), kept on its liquid's cells, on a canvas of its own at half the samples. */
+function treatmentCanvas(e: Treatment, make: MakeCanvas, reading: boolean): { canvas: HTMLCanvasElement; g: G; W: number; H: number } {
+  const [bx, by] = [e.box[0], e.box[1]];
+  const [hx, hy] = [RX / 2, RY / 2];
+  const [W, H] = [(e.box[2] - bx + 1) * hx, (e.box[3] - by + 1) * hy];
+  const canvas = make(W, H);
+  const g = canvas.getContext("2d", { willReadFrequently: reading }) as G;
+  g.setTransform(hx, 0, 0, hy, -bx * hx, -by * hy);
+  e.shape.under(g, LANDING_S[e.shape.layer]);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "destination-in";
+  g.beginPath();
+  for (const [c, r] of e.mask) g.rect(c, r, 1, 1);
+  g.fill();
+  g.globalCompositeOperation = "source-over";
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  return { canvas, g, W, H };
+}
+
+/** Its GPU source given back (a treatment over or dropped); false, so a filter drops the treatment too. */
+function dropTexture(e: Treatment): false {
+  e.gl?.field.delete();
+  e.gl = undefined;
+  return false;
+}
+
+/** The field pass of a treatment: its source moved and grown about its pivot, blurred by a mip level, kept on its
+ * liquid's cells (not steam), tinted toward its ink; the alpha fades through the mosaic's scale. */
+const TREATMENT_UNIFORMS = ["uSrc", "uCellMask", "uMasked", "uCells", "uPivot", "uDrift", "uGrow", "uLod", "uTop", "uTint", "uInk"];
+const TREATMENT_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp usampler2D;
+precision highp sampler2D;
+uniform sampler2D uSrc;
+uniform usampler2D uCellMask;
+uniform bool uMasked;
+uniform vec2 uCells, uPivot, uDrift;
+uniform float uGrow, uLod, uTop, uTint;
+uniform vec3 uInk;
+out vec4 color;
+void main() {
+  vec2 c = gl_FragCoord.xy / ${glsl(RX / 2)};
+  vec2 uv = ((c - uPivot - uDrift) / uGrow + uPivot) / uCells;
+  color = vec4(0.0);
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return;
+  if (uMasked && texelFetch(uCellMask, ivec2(c), 0).r == 0u) return;
+  float v = min(1.0, textureLod(uSrc, uv, uLod).a);
+  vec4 top = textureLod(uSrc, vec2(0.5), uTop); // its mean colour: the top of the mips, premultiplied
+  vec3 mean = top.a > 0.0 ? top.rgb / top.a : vec3(0.0);
+  color = vec4(mix(mean, uInk, uTint) * v, v);
+}`;
+
+/** `e`'s shape as it lands, read back once and averaged 2 x 2 from the half
  * samples: its alpha, where it lies and its mean colour (every step after works on these arrays: a canvas read back
  * on every step cost about 3 ms a treatment). */
 function readTreatment(e: Treatment, make: MakeCanvas): Source {
   const [bx, by] = [e.box[0], e.box[1]];
-  const [hx, hy] = [RX / 2, RY / 2];
-  const [W, H] = [(e.box[2] - bx + 1) * hx, (e.box[3] - by + 1) * hy];
-  const cv = make(W, H);
-  const s = cv.getContext("2d", { willReadFrequently: true }) as G;
-  s.setTransform(hx, 0, 0, hy, -bx * hx, -by * hy);
-  e.shape.under(s, LANDING_S[e.shape.layer]);
-  s.globalAlpha = 1;
-  s.globalCompositeOperation = "destination-in";
-  s.beginPath();
-  for (const [c, r] of e.mask) s.rect(c, r, 1, 1);
-  s.fill();
-  s.globalCompositeOperation = "source-over";
-  s.setTransform(1, 0, 0, 1, 0, 0);
+  const { g: s, W, H } = treatmentCanvas(e, make, true);
   const d = s.getImageData(0, 0, W, H).data;
   const [w, h] = [W / 2, H / 2];
   const a = new Float32Array(w * h);

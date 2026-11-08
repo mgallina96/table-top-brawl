@@ -323,6 +323,27 @@ def chromium():
 
 
 @pytest.mark.web
+def test_the_same_characters_as_the_canvas(chromium, data):
+    """gpu-mosaic: the same `fire` at 350 ms and the same settled `pool`, through the WebGL2 mosaic and the canvas's, at
+    zoom 1 and 3, are the same kind of character in 98% of the places either drew (`window.__fights.compareMosaics`).
+    Skipped where this Chromium has no GPU path to compare (no WebGL2, or a software renderer)."""
+    from fights.web import server as SV
+    from web_browser import serving
+
+    with serving(SV.Server(lambda: RP.ReplayProgram(data)).app()) as url:
+        page = chromium.new_page(viewport={"width": 800, "height": 600})
+        page.goto(url + "?perf")
+        page.wait_for_function("window.__fights && window.__fights.compareMosaics", timeout=15000)
+        compared = page.evaluate("window.__fights.compareMosaics()")
+    if compared is None:
+        pytest.skip("no WebGL2 path in this Chromium")
+    assert len(compared) == 4
+    for c in compared:
+        assert c["chars"] > 0, c["what"]
+        assert c["sameKind"] >= 0.98, c["what"]
+
+
+@pytest.mark.web
 def test_the_map_in_the_browser(chromium, data, loop):
     """In Chromium: `m` focuses the map, `right` moves its cursor, a hover shows the tooltip, Esc gives the keys
     back, `right` onto Aida's step paints its animation's frames, and the header reads entry 4 of 4."""
