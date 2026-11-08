@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import random
 from collections import deque
+from functools import cache
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol
 
 if TYPE_CHECKING:
@@ -309,7 +310,8 @@ def sum_dist(spec: str) -> tuple[tuple[int, float], ...]:
 PAIRS = 100  # the d10 against d10 pairs of an opposed roll
 
 
-def margin_classes(diff: int, marks: tuple[int, ...]) -> list[tuple[int, int, tuple[int, int]]]:
+@cache  # a deep AI turn asks about 20,000 times for a few dozen different rolls
+def margin_classes(diff: int, marks: tuple[int, ...]) -> tuple[tuple[int, int, tuple[int, int]], ...]:
     """The classes of an opposed roll d10 + a against d10 + b, with a - b = `diff`, by their margin.
 
     (lowest margin of the class, pairs of the 100 that fall in it, one pair of dice in it), the miss first. A miss is a
@@ -326,7 +328,7 @@ def margin_classes(diff: int, marks: tuple[int, ...]) -> list[tuple[int, int, tu
             hit = found.setdefault(k, [0, (x, y)])
             hit[0] += 1
     lows = [0, *cuts]
-    return [(lows[k], n, pair) for k, (n, pair) in sorted(found.items())]
+    return tuple((lows[k], n, pair) for k, (n, pair) in sorted(found.items()))
 
 
 class Unrolled(Exception):  # noqa: N818  a signal, not an error
