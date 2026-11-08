@@ -47,6 +47,10 @@ SOLID = 128  # a map cell's flag: a living fighter stands on it (its background 
 SOLID_META = "solid"  # the style meta that sets it (fights.present.map.draw.SOLID_META)
 TOP = 256  # a map cell's flag: drawn over every layer, the figures included (a callout's cells)
 TOP_META = "top"  # the style meta that sets it (fights.present.map.draw.TOP_META)
+WATER = 512  # a map cell's flag: bare water, drawn as the client's looping mosaic (liquid-surfaces)
+LAVA = 1024  # a map cell's flag: bare lava, likewise
+LIQUID_META = "liquid"  # the style meta that sets them, its value the liquid (fights.present.map.draw.LIQUID_META)
+LIQUID_FLAGS = {"water": WATER, "lava": LAVA}
 THEME_JSON = Path(__file__).resolve().parent / "theme.json"
 
 CONSOLE = Console(file=io.StringIO(), color_system="truecolor", width=100_000, legacy_windows=False)
@@ -200,7 +204,7 @@ def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int =
     A cell takes the style of its first character (map_text() styles a cell's two characters alike); `width`: the
     characters a cell holds (1 in the overview). A style whose meta has FLOOR_META (map_text(floor_flag=)) adds the
     FLOOR flag, LABEL_META the LABEL flag, FIGURE_META the FIGURE flag, SOLID_META the SOLID flag, TOP_META the TOP
-    flag.
+    flag, LIQUID_META the WATER or LAVA flag (by its value).
     """
     fg = fg or theme()["foreground"]
     bg = bg or theme()["background"]
@@ -215,6 +219,7 @@ def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int =
         bare |= FIGURE if style is not None and style.meta.get(FIGURE_META) else 0
         bare |= SOLID if style is not None and style.meta.get(SOLID_META) else 0
         bare |= TOP if style is not None and style.meta.get(TOP_META) else 0
+        bare |= LIQUID_FLAGS.get(style.meta.get(LIQUID_META), 0) if style is not None else 0
         for ch in chunk:
             if ch == "\n":
                 rows.append([])

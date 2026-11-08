@@ -365,15 +365,17 @@ def map_text(
     has a faint ceiling shade where no overlay says otherwise (with_ceiling()); with a `window` (one level shown) a
     fighter on a level above marks the cell under them with ↑ (overhead()). `window` None on such a map draws every
     level, one under the other. `ground_marks` (a state's `marks`, engine cells, the newest last): each cell's newest
-    tints its background (after the light, before the overlay) and, on bare floor, shows its glyph (ground_stains()).
+    tints its background (after the light, before the overlay) and, on bare floor, shows its glyph (ground_stains());
+    a cell whose tile has a `liquid` shows none (liquid-surfaces).
     `fog` ({density, color}: fog_of()) veils every cell last, at `fog_phase` (fog_share()), under the selection.
     `floor_flag` (web-ground-layers): a cell holding a fighter's label or a body gets LABEL_META in its style (the
     web client turns a lying one and draws the paths under it); a cell showing its tile's own floor glyph with no
     content gets FLOOR_META in its
-    style, which the web host sends as the cell's FLOOR flag; and a fighter with an icon (has_figure(); creature-icons)
-    is drawn as blank cells on their whole footprint in their label's look (glyph-icons: the client draws their
-    figure there in each cell's ink): the label's style (reversed for the actor, underlined when the AI plays them,
-    faded, dimmed) and the label cell's background effects spread to the footprint (a marker, a flash on any of its
+    style, which the web host sends as the cell's FLOOR flag; a cell whose tile has a `liquid` with no content and no
+    stair gets LIQUID_META (its liquid) instead, the WATER or LAVA flag; and a fighter with an icon (has_figure();
+    creature-icons) is drawn as blank cells on their whole footprint in their label's look (glyph-icons: the client
+    draws their figure there in each cell's ink): the label's style (reversed for the actor, underlined when the AI
+    plays them, faded, dimmed) and the label cell's background effects spread to the footprint (a marker, a flash on any of its
     cells, the selection of any of its cells), with FIGURE_META and no LABEL_META. A body with an icon is left out of
     the bodies: its footprint's cells with nothing else on them are blank in FIGURE_BODY_STYLE, with FIGURE_META.
     """
@@ -439,6 +441,7 @@ def map_text(
         fallen=fallen,
         figure_cells=set() if floor_flag else None,
         solids=set() if floor_flag else None,
+        liquids={} if floor_flag else None,
     )
     tops: dict = {}  # a reversed figure's label cell: its style (_one_ink())
     for y in ys:
@@ -467,8 +470,10 @@ def _landing(cell: tuple[int, int] | None, foot: int) -> frozenset:
 
 
 def _flagged(ctx: _Cells, cell: tuple[int, int], style: str | Style, tops: dict) -> str | Style:
-    """`cell`'s style with the web client's metas (map_text(floor_flag=)): FLOOR, LABEL or FIGURE, and SOLID."""
-    if ctx.floors is not None and cell in ctx.floors:
+    """`cell`'s style with the web client's metas (map_text(floor_flag=)): LIQUID, FLOOR, LABEL or FIGURE, and SOLID."""
+    if ctx.liquids is not None and cell in ctx.liquids:
+        style = liquid_style(style, ctx.liquids[cell])
+    elif ctx.floors is not None and cell in ctx.floors:
         style = floor_style(style)
     elif ctx.labels is not None and cell in ctx.labels:
         style = label_style(style)
@@ -534,6 +539,22 @@ def top_style(style: str | Style) -> Style:
     """`style` with TOP_META set (map_text(floor_flag=)'s callout cells: over the figures, the marks, the paths)."""
     base = Style.parse(style) if isinstance(style, str) else style
     return base + Style(meta={TOP_META: 1})
+
+
+LIQUID_META = "liquid"  # the style meta key of a bare liquid cell (map_text(floor_flag=)): its liquid, the value
+LIQUIDS = ("water", "lava")  # a tile's `liquid` values (liquid-surfaces)
+
+
+def liquid_of(tile: Mapping | None) -> str | None:
+    """A tile's liquid (`water`, `lava`), or None: solid ground, or no tile (off the map)."""
+    v = tile.get("liquid") if tile else None
+    return v if v in LIQUIDS else None
+
+
+def liquid_style(style: str | Style, liquid: str) -> Style:
+    """`style` with LIQUID_META set to `liquid` (map_text(floor_flag=)'s bare liquid cells: no content, no stair)."""
+    base = Style.parse(style) if isinstance(style, str) else style
+    return base + Style(meta={LIQUID_META: liquid})
 
 
 SOLID_META = "solid"  # the style meta key of a cell a living fighter stands on (map_text(floor_flag=))
@@ -607,6 +628,7 @@ class _Cells(NamedTuple):
     fallen: Mapping | None = None  # {cell: the body drawn as its icon whose footprint holds it} (glyph-icons)
     figure_cells: set | None = None  # the cells drawn so far in a figure's look, while map_text(floor_flag=) asks
     solids: set | None = None  # the cells drawn so far a living fighter stands on, while map_text(floor_flag=) asks
+    liquids: dict | None = None  # {cell: its liquid} of the bare liquid cells drawn so far (map_text(floor_flag=))
 
 
 FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours
@@ -654,7 +676,10 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
     stair = stair_below(cell, ctx.grid, ctx.rows) if ctx.leveled else None
     shown = stair or cell
     bare = content is None and ctx.rows[shown[1]][shown[0]] == FLOOR_GLYPH
-    if bare and ctx.floors is not None and stair is None:
+    liquid = liquid_of(ctx.tile_at(shown))  # liquid-surfaces: no mark settles on it
+    if ctx.liquids is not None and liquid and content is None and stair is None:
+        ctx.liquids[cell] = liquid  # bare liquid: the web client draws its loop in the place of the glyph
+    elif bare and ctx.floors is not None and stair is None:
         ctx.floors.add(cell)
     veil = None
     if ctx.fog is not None:
@@ -674,7 +699,7 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
         light=ctx.lights.get(cell),
         mark_bg=mark_bg,
         unlit=cell not in ctx.lit,
-        ground_mark=ctx.stains.get(cell) if ctx.stains else None,
+        ground_mark=ctx.stains.get(cell) if ctx.stains and not liquid else None,
         bare=bare,
         fog=veil,
     )

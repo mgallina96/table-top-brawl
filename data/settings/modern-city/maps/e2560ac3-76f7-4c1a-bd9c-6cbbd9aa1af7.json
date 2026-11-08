@@ -129,7 +129,7 @@
       "name": "a slag channel",
       "tags": [],
       "cost": 3,
-      "tile": "fire",
+      "tile": "lava",
       "light": 4,
       "light_color": "#ff7a1f",
       "effects": [

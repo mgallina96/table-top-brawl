@@ -8,6 +8,7 @@ from fights.present.editor.maps import (  # re-exported: moved to the model (web
     GLYPH_LEN,
     TILE_KEYS,
     LINES_CHOICES,
+    LIQUID_CHOICES,
     TILE_HELP,
     live,
     colour_ok,

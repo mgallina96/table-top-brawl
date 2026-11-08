@@ -60,7 +60,7 @@
       "name": "a lava fissure",
       "tags": [],
       "cost": 3,
-      "tile": "fire",
+      "tile": "lava",
       "light": 4,
       "light_color": "#ff5a1f",
       "effects": [

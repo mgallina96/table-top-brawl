@@ -101,6 +101,10 @@ RULE_TIPS = {
     "del": "remove the rule",
 }
 BLOCKS_CHOICES = (("blocks", "true"), ("doesn't block", "false"))
+SELECTS = {  # the tile fields picked from a list: (choices, the prompt when unset)
+    "lines": (MP.LINES_CHOICES, "unset (double)"),
+    "liquid": (MP.LIQUID_CHOICES, "unset (solid)"),
+}
 _UNREAD = object()  # a tile's field that isn't a value yet (half typed)
 
 
@@ -120,7 +124,7 @@ def parse_rule_id(cid: str) -> tuple[str, int, str] | None:
 
 def tile_field_value(key: str, value: str) -> object:  # noqa: PLR0911  one return per kind of field
     """The selected tile's field `key` as its component holds `value` (None: removed), or _UNREAD."""
-    if key == "lines":
+    if key in SELECTS:
         return None if value == K.BLANK else value
     if key == "light":
         try:
@@ -322,12 +326,13 @@ class TilesetArea:
         for key in MP.TILE_KEYS:
             cid = f"tile-{key}"
             value = t.get(key)
-            if key == "lines":
+            if key in SELECTS:
+                choices, prompt = SELECTS[key]
                 field: K.Component = K.Select(
                     id=cid,
-                    options=tuple(MP.LINES_CHOICES),
-                    value=value if value in ("double", "single", "heavy") else K.BLANK,
-                    prompt="unset (double)",
+                    options=tuple(choices),
+                    value=value if value in {v for _, v in choices} else K.BLANK,
+                    prompt=prompt,
                     compact=True,
                     expanded=self.ed.opened.get(cid, False),
                     parts=FM.CHOICE,
