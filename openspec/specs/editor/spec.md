@@ -1408,15 +1408,16 @@ fighter on its whole footprint and refuse a cell where it doesn't fit, with the 
 ### Requirement: Gear in the editor
 
 The object form SHALL have a "Wear" section: `slot` (a choice, empty removes `wear`), `stats` (a bonus per stat),
-`soak` (per kind), `mods` (attack and defense rows of a key and a value), `immune` (conditions) and `resist`
+`resistant` (damage types), `mods` (attack and defense rows of a key and a value), `immune` (conditions and damage
+types) and `resist`
 (condition rows with a check stat and dc), with help on each and only touched fields written. The sheet form SHALL edit
 a fighter's starting `worn` as a list of equipment chosen from the common objects or kept as the sheet's own object,
 and the sheet lint SHALL show `worn`'s errors.
 
 #### Scenario: A new vest
 
-- **WHEN** the user creates "riot vest" with tags `equipment`, slot body, soak blunt 2 and AGI −1, and saves
-- **THEN** the file's object has `"wear": {"slot": "body", "soak": {"blunt": 2}, "stats": {"AGI": -1}}`
+- **WHEN** the user creates "riot vest" with tags `equipment`, slot body, resistant blunt and AGI −1, and saves
+- **THEN** the file's object has `"wear": {"slot": "body", "resistant": ["blunt"], "stats": {"AGI": -1}}`
 
 #### Scenario: Two hats on a sheet
 
@@ -1841,4 +1842,20 @@ will number them.
 
 - **WHEN** a preset at 22,4 is given a count of 2
 - **THEN** the form shows the schema's problem for that entry, and it clears when `z` marks a zone
+
+### Requirement: Damage types in the editor
+
+The step form of a `damage` step SHALL edit `type` and `also`; the object form, a hold and a map legend's effect SHALL
+edit `damage_type` and `damage_also`; the sheet form and the creature form SHALL edit `resistant` and `immune`. Each
+SHALL offer only accepted values and write only touched fields.
+
+#### Scenario: A burning blade
+
+- **WHEN** the user sets a damage step's type to slashing, adds an extra part of 1d4 fire, and saves
+- **THEN** the step has `"type": "slashing", "also": [{"dice": "1d4", "type": "fire"}]`
+
+#### Scenario: A resistant creature
+
+- **WHEN** the user ticks `fire` under `immune` in the creature form and saves
+- **THEN** the creature's entry has `"immune": ["fire"]`
 

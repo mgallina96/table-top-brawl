@@ -6,16 +6,17 @@ TBD - created by archiving change worn-equipment. Update Purpose after archive.
 ### Requirement: Equipment pieces
 
 An object SHALL accept `wear`: a `slot` (`head`, `body`, `hands`, `feet` or `accessory`) and at least one of `stats`
-(a bonus or penalty per stat, −3 to +3, not 0), `soak` (per kind `blunt`, `sharp`, `shot` or `fall`, 1 to 5), `mods`
-(`attack` and `defense`, each per action category, `shot` or `all`, −3 to +3), `immune` (a list of conditions) and
-`resist` (a list of `{cond, check: {stat, dc}}`). An object with `wear` SHALL carry the tag `equipment`, the tag SHALL
-need a `wear`, and an object SHALL not have both `wear` and `use`. Only conditions an action, an object or a cell can
-give SHALL be accepted in `immune` and `resist` (not `down`, `wounded`, `pinned` or `compelled`).
+(a bonus or penalty per stat, −3 to +3, not 0), `resistant` (a list of damage types), `mods`
+(`attack` and `defense`, each per action category, `shot` or `all`, −3 to +3), `immune` (a list of conditions and
+damage types) and `resist` (a list of `{cond, check: {stat, dc}}`). An object with `wear` SHALL carry the tag
+`equipment`, the tag SHALL need a `wear`, and an object SHALL not have both `wear` and `use`. Only conditions an
+action, an object or a cell can give SHALL be accepted in `immune` and `resist` (not `down`, `wounded`, `pinned` or
+`compelled`). A `wear` with `soak` SHALL be rejected.
 
 #### Scenario: A helmet
 
 - **WHEN** an object is `{"name": "motorcycle helmet", "tags": ["light", "equipment"], "weight": 2, "wear": {"slot":
-  "head", "soak": {"blunt": 2}, "resist": [{"cond": "dazed", "check": {"stat": "END", "dc": 8}}]}}`
+  "head", "mods": {"defense": {"strike": 1}}, "resist": [{"cond": "dazed", "check": {"stat": "END", "dc": 8}}]}}`
 - **THEN** it is accepted
 
 #### Scenario: Gear without the tag
@@ -27,6 +28,11 @@ give SHALL be accepted in `immune` and `resist` (not `down`, `wounded`, `pinned`
 
 - **WHEN** an object's `wear` has `"immune": ["down"]`
 - **THEN** it is rejected, naming `down` as a condition gear can't stop
+
+#### Scenario: Soak is gone
+
+- **WHEN** an object's `wear` has `"soak": {"blunt": 2}`
+- **THEN** it is rejected
 
 ### Requirement: Worn gear
 
@@ -59,34 +65,6 @@ damage stats, checks, speed and capacity included. Max HP and max stamina SHALL 
 
 - **WHEN** A with NRV 4 wears a lucky charm (NRV +1) and makes a low-HP nerve check
 - **THEN** the check adds 5 for NRV
-
-### Requirement: Soaking damage
-
-A hit's damage SHALL have a kind: `shot` when the held object is `ranged`, `sharp` when the hit is with a held object
-tagged `sharp` or with `bleeds`, or the action gives `bleeding` on the hit, else `blunt`; a fall's damage SHALL be
-`fall`. After soft ground, the worn pieces' `soak` for that kind SHALL come off the damage, never below 0, and each
-piece that took some SHALL be reported by a `Soaked` event. Damage over time, hold damage and cell damage SHALL not be
-soaked.
-
-#### Scenario: A jacket against a knife
-
-- **WHEN** B wearing a leather jacket (soak blunt 1, sharp 1) is stabbed with a kitchen knife for 4
-- **THEN** B loses 3 HP and the outcome has `Soaked` for the leather jacket with amount 1
-
-#### Scenario: A vest against a pistol
-
-- **WHEN** B wearing a kevlar vest (shot 3) is shot for 2
-- **THEN** B loses no HP from the shot
-
-#### Scenario: Still bleeding
-
-- **WHEN** B wearing a leather jacket bleeds at the end of their turn
-- **THEN** B loses 1 HP to the bleeding, nothing soaked
-
-#### Scenario: Boots on the landing
-
-- **WHEN** B wearing steel-toe boots (fall 2) falls one level for 5
-- **THEN** B loses 3 HP
 
 ### Requirement: Gear in the rolls
 

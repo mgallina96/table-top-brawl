@@ -1277,10 +1277,10 @@ flanking and zone of control from every cell of a footprint, and never list an a
 
 ### Requirement: The AI reckons with gear
 
-The AI SHALL see equipment through the rules it already asks: the roll parts in its odds, the target's soak in the
-damage it expects, and the chance a condition gets through immunity and resistance in the harm it expects. It SHALL
-list `wear` for an equipment piece in its pack whose slot is free, worth the piece's estimated value, only when no foe
-is within reach, and SHALL give `take_off` no worth.
+The AI SHALL see equipment through the rules it already asks: the roll parts in its odds, the target's resistance and
+immunity by damage type in the damage it expects, and the chance a condition gets through immunity and resistance in
+the harm it expects. It SHALL list `wear` for an equipment piece in its pack whose slot is free, worth the piece's
+estimated value, only when no foe is within reach, and SHALL give `take_off` no worth.
 
 #### Scenario: Not poisoning the masked
 
@@ -1289,8 +1289,9 @@ is within reach, and SHALL give `take_off` no worth.
 
 #### Scenario: Armour lowers the expected damage
 
-- **WHEN** an AI fighter's jab is weighed against a foe without gear and against the same foe in a leather jacket
-- **THEN** the expected damage against the jacket is lower, by the soak, never below 0 per roll
+- **WHEN** an AI fighter's shot with a pistol is weighed against a foe without gear and against the same foe in a
+  kevlar vest
+- **THEN** the expected damage against the vest is half, rounded down per roll and at least 1
 
 #### Scenario: Gearing up
 
