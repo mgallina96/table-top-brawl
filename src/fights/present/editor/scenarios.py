@@ -217,7 +217,9 @@ def entry_lines(e: dict | None, kind: str | None, *, people: bool) -> tuple[dict
         "ent-attitude-line": people and kind != "slots",
         "ent-auto": people,
         "ent-label-line": kind == "slots",
-        "ent-count-line": kind in ("fighters", "wave_fighters") and bool(e.get("creature")),
+        **dict.fromkeys(
+            ("ent-creature-line", "ent-count-line"), kind in ("fighters", "wave_fighters") and bool(e.get("creature"))
+        ),
         **dict.fromkeys(("ent-holding-line", "ent-pack-line", "ent-worn-line"), kind in ("fighters", "wave_fighters")),
         "ent-id-line": kind == "fighters",
         "ent-greet-line": kind == "fighters",
@@ -366,6 +368,14 @@ def creature_templates(m: EditorModel) -> list:
     return [o.creature for o in m.owners if o.scope == "creature"]
 
 
+def creature_options(m: EditorModel, current: object) -> list[tuple[str, str]]:
+    """The creature field's (label, id) choices: every creature the editor holds, and `current` if it names none."""
+    out = [(f"{o.creature.get('id')} ({o.label})", str(o.creature.get("id"))) for o in m.creature_owners()]
+    if isinstance(current, str) and current and current not in {x for _, x in out}:
+        out.append((f"{current} (unknown)", current))
+    return out
+
+
 def entry_names(m: EditorModel, doc: ScenarioDoc, data: dict | None = None) -> dict:
     """A name for every entry of the scenario, as it will be in the fight.
 
@@ -440,7 +450,7 @@ def cell_problem(  # noqa: PLR0917  the entry, its scenario and where it goes
         return "the map can't be drawn: fix it first"
     names = entry_names(m, doc, data)
     label = lint_label(names, data, sel)
-    me = doc.entry(sel) if sel[0] != "objects" else None
+    me = ScenarioDoc.entry_of(data, sel) if sel[0] != "objects" else None
     mine = R.square(tuple(cell), entry_foot(m, me) if me else 1)  # a big fighter: every cell of its footprint
     for x in mine:
         where = R.fmt_cell(x, grid)

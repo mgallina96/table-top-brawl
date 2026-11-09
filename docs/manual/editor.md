@@ -348,7 +348,9 @@ on the opposite one, exactly as Enter on each. Releasing on the cell you pressed
 A wall or a taken cell is refused with the reason. Select an entry and its fields show under the list: a preset's
 side, lethality, attitude, AI, `id` (what objectives call it; renaming it renames it in the objectives), greeting and
 answers (what they say in a peaceful place, and the answers: `Two beers.; Or what? > fight`), where they are at night
-(present, absent or asleep, in a peaceful place), and for a preset or a wave fighter what it starts with: **holding**
+(present, absent or asleep, in a peaceful place); for a creature, **creature** switches it to another one and keeps
+everything else about the entry (a bigger one that wouldn't fit on its cell is refused with the reason); and for a
+preset or a wave fighter what it starts with: **holding**
 (a common object; a personal object already in the file stays as its own choice), **pack** and **worn** (common objects
 by name, comma separated; a personal object stays by its name), each left blank or empty for the sheet's or creature's
 own; a name that isn't an object yet writes nothing; an objective's type,

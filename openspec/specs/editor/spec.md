@@ -1810,6 +1810,34 @@ Each field SHALL have its help as a tooltip.
 - **WHEN** the author picks "no fog" on a scenario whose map has fog, and saves
 - **THEN** the scenario file has `"fog": false`
 
+### Requirement: Switching a creature in the scenario form
+
+The scenario form SHALL show a `creature` choice for a preset or a wave fighter that is a creature, and not for a sheet,
+a slot or an object. Picking another creature SHALL change only the entry's `creature`, as one undo step. A creature with
+a larger footprint that can't stand on the entry's cell SHALL be refused with the reason, leaving the entry as it was. An
+id the editor doesn't hold SHALL stay shown as its own choice.
+
+#### Scenario: A dog becomes a wolf
+
+- **WHEN** a guard dog preset with a cell and a side is selected and `wolf` is picked in its `creature` field
+- **THEN** the entry's `creature` is `wolf`, its cell and side are unchanged, and one ctrl+z brings the guard dog back
+
+#### Scenario: Too big for the cell
+
+- **WHEN** a preset stands where a large creature's footprint would hit a blocking cell or another entry, and a large
+  creature is picked
+- **THEN** the form says why and the entry keeps its creature
+
+#### Scenario: Not for a sheet or a slot
+
+- **WHEN** a preset with a `sheet`, or a slot, is selected
+- **THEN** the `creature` field is hidden
+
+#### Scenario: An unknown creature
+
+- **WHEN** a preset names a creature id the editor doesn't hold
+- **THEN** the `creature` field shows that id as "(unknown)"
+
 ### Requirement: A count in the scenario form
 
 The scenario form SHALL show a `count` field for a preset or a wave fighter that is a creature, and not for a sheet, a

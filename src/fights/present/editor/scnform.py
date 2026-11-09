@@ -125,6 +125,7 @@ FIELD_TIPS = {
     "say)",
     "ent-answers": "the answers, `;` between them, `> leave` or `> fight` after one that leaves the place or starts a "
     "fight (default: the talk ends)",
+    "ent-creature": "which creature this entry is; everything else about the entry stays",
     "ent-count": "how many of this creature come as this one entry; above 1 a preset needs a zone (z); empty: one",
     "ent-holding": "what they hold when it starts: a common object (empty: the sheet's or creature's own)",
     "ent-pack": "what they carry: common objects by name, comma separated (empty: the sheet's or creature's own)",
@@ -160,7 +161,10 @@ TEXT_FIELDS = (
 )  # fmt: skip
 INT_FIELDS = frozenset({"ent-count", "ob-rounds", "ob-count", "wv-round", "wv-count", "wv-times", "wv-every"})
 COUNTED = "A preset with a count stands in a zone: z marks another"
-CHOICES = ("scn-map", "ent-lethal", "ent-attitude", "ent-night", "ob-type", "ob-object", "wv-when", "ent-holding")
+CHOICES = (
+    "scn-map", "ent-creature", "ent-lethal", "ent-attitude", "ent-night", "ob-type", "ob-object", "wv-when",
+    "ent-holding",
+)  # fmt: skip
 
 
 class ScenarioArea:
@@ -573,6 +577,9 @@ class ScenarioArea:
         )
         body: list[K.Component] = [
             K.Static(title, id="entry-title", style=TITLE),
+            line("ent-creature-line", "creature", self.choice(
+                "ent-creature", SC.creature_options(self.model, e.get("creature")), e.get("creature"), "creature",
+                allow_blank=False)),
             line("ent-count-line", "count", inp("ent-count", e.get("count") if shown["ent-count-line"] else None, "1")),
             line("ent-holding-line", "holding", self.choice(
                 "ent-holding", CD.holding_choices(held, common), held.values[CD.VALUE] or None, "their own")),
@@ -759,6 +766,8 @@ class ScenarioArea:
             self.scenario_field(cid, value)
         elif cid in FOG_FIELDS:
             self.fog_changed(cid, value)
+        elif cid == "ent-creature":
+            self.creature_changed(value)
         elif cid in ("ent-count", "ent-side", "ent-label", "ent-id", "ent-lethal", "ent-attitude", "ent-night"):
             self.entry_field(cid, None if value == K.BLANK else value)
         elif cid in SC.LOADOUT:
@@ -945,6 +954,29 @@ class ScenarioArea:
                 if isinstance(o.get("who"), list):
                     o["who"] = [new if i == old else i for i in o["who"]]
         self.edited(entries=False, sides=True)
+
+    def creature_changed(self, value: object) -> None:
+        """The selected creature entry becomes creature `value`, all else kept (one undo step).
+
+        A bigger creature that wouldn't fit on the entry's cell is refused with the reason.
+        """
+        self.ed.values.pop("ent-creature", None)
+        doc, sel, e = self.doc, self.entry, self.selected_entry()
+        if doc is None or sel is None or e is None or sel[0] not in ("fighters", "wave_fighters"):
+            return
+        if not e.get("creature") or value == K.BLANK or value == e["creature"]:
+            return
+        trial = copy.deepcopy(doc.data)
+        new = doc.entry_of(trial, sel)
+        new["creature"] = value
+        cell = cell_of(e, self.grid) if self.grid is not None else None
+        grows = cell is not None and SC.entry_foot(self.model, new) > SC.entry_foot(self.model, e)
+        if grows and (why := SC.cell_problem(self.model, doc, trial, sel, cell, self.grid)):
+            self.ed.notify(why, ERROR)
+            return
+        doc.snapshot()
+        e["creature"] = value
+        self.edited(entries=False)
 
     def loadout_changed(self, cid: str, value: object) -> None:
         """The selected preset's or wave fighter's holding, pack or worn (one undo step; blank or empty: no key).
