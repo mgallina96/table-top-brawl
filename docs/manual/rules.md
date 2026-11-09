@@ -83,11 +83,35 @@ more cells in a straight line that ends next to the defender.
 ## Damage
 
 On a hit the action's dice are rolled (1d4 to 1d12), plus (damage stat − 4) / 2, rounded down (+1 at 6-7, +2 at 8-9,
-−1 at 2-3), plus 2 on a crit; at least 1. A held weapon brings its own dice ([Objects](objects.md)). Soft ground
-under someone thrown or knocked down takes its share, then their worn gear soaks its own for the kind of hit (shot,
-sharp, blunt, a fall), never below 0 ("the leather jacket takes some of it"; [Equipment](objects.md#equipment)).
+−1 at 2-3), plus 2 on a crit; at least 1. A held weapon brings its own dice ([Objects](objects.md)).
 
 HP can go below 0 (see [Down and dead](#down-and-dead)).
+
+### Damage types
+
+Damage has a type: `blunt`, `slashing`, `piercing`, `fire`, `poison` or `bleed`. A hit that names none is `piercing`
+with a ranged weapon in hand, `slashing` with a sharp or bleeding one (or when the action makes them bleed), else
+`blunt`; a hold, a cell and a fall are `blunt` unless they say otherwise. Bleeding deals `bleed`, burning `fire` and
+poison `poison`. What an action costs you (`self_damage`) and a drink's `hurt` have no type and nothing stops them.
+
+A source can deal **several parts** of different types: a flaming sword's slashing and its fire. The stat bonus, the
+crit and the charge go on the first part; the others are their plain dice. Every die is rolled whoever is hit.
+
+- **Soft ground** under someone thrown or knocked down comes off first, and off the physical parts only (blunt,
+  slashing, piercing), in order.
+- **Immunity** makes a type's damage 0 ("the fire does nothing to Bruno"). A hit stopped altogether does no damage.
+- **Resistance** halves a type's total, rounded down, at least 1 ("Bruno takes only part of the puncture"). It doesn't
+  stack: a vest over a resistant hide still halves once. Immunity wins over resistance.
+- **Damage over time** is a point at a time, which can't be halved: to someone resistant, an instance costs its HP
+  only on turns when its remaining timer is even; to someone immune, nothing. Timers tick as usual.
+
+Sheets, creatures and worn pieces name their defenses in `resistant` and `immune`; a `resist_<type>` condition grants
+the resistance for a few turns.
+
+Immunity to a condition means it is never given, whatever the source: a hit, a held weapon, a drink, a hold, a cell, a
+fire spreading, a choke ("Bruno cannot be dazed"). Immunity to a damage type also stops the condition that deals it
+(`fire` stops burning, `poison` poisoned, `bleed` bleeding); a wet fighter immune to fire stays wet. Resistance
+doesn't stop a condition. Down, wounded, pinned and compelled can't be made immune.
 
 ## Conditions
 
@@ -114,6 +138,7 @@ HP can go below 0 (see [Down and dead](#down-and-dead)).
 | slowed | | | 2 turns | speed ×0.5: a leg kick |
 | rooted | | | 1 turn | speed ×0: can't move of their own accord, can still act and be shoved: a stamp on the foot |
 | hastened | | | 2 turns | speed ×1.5: a sprint |
+| resist_blunt, resist_slashing, resist_piercing, resist_fire, resist_poison, resist_bleed | | | 3 turns | resistant to that damage type |
 
 Modifiers add up, and speed factors multiply: slowed and hastened together are ×0.75. Speed is rounded half up and
 never drops below 1, except when rooted. "Lasts" counts the owner's own turns; the number in brackets in the roster is

@@ -198,15 +198,14 @@ Some things work by being worn: a helmet, a leather jacket, a gas mask, brass kn
 - **Stats** (`stats`, -3 to +3): every rule reads the stats with the bonuses: the rolls, the damage bonus, the checks,
   the speed and the pack's capacity. A kevlar vest's AGI -1 makes its wearer slower to dodge. Max HP and stamina
   don't change.
-- **Soak** (`soak`, 1 to 5 by kind): what comes off a hit's damage, after soft ground, never below 0. A hit is
-  **shot** with a ranged weapon in hand, **sharp** with a sharp or bleeding one (or when the action makes them
-  bleed), else **blunt**; a fall's damage is **fall**. Bleeding, burning and poison, a hold's squeeze and a cell's
-  damage are never soaked.
+- **Resistant** (`resistant`, a list of damage types): that type's damage is halved, rounded down, at least 1, from
+  any source ([Damage types](rules.md#damage-types)). A kevlar vest is resistant to piercing. Pieces don't stack.
 - **Roll mods** (`mods.attack`, `mods.defense`, -3 to +3): a term by the action's category, `shot` (an action from 2
   or more cells away) or `all`, named after the piece in the roll ("brass knuckles +1"), like cover or a stance.
 - **Immunity** (`immune`): conditions it stops outright ("the gas mask keeps Bruno from being poisoned"), whatever
-  gives them: a hit, a held weapon, a drink, a hold, a cell, a fire spreading. Down, wounded, pinned and compelled
-  are never stopped.
+  gives them: a hit, a held weapon, a drink, a hold, a cell, a fire spreading; and damage types it reduces to nothing,
+  which also stops the condition that deals them (`fire`: burning). Down, wounded, pinned and compelled are never
+  stopped.
 - **Resistance** (`resist`): conditions the wearer rolls against, d10 + the stat meeting the dc
   (`{"cond": "dazed", "check": {"stat": "END", "dc": 8}}`); passed, the condition is shrugged off.
 
@@ -226,18 +225,18 @@ The common pieces:
 
 | Piece | Slot | Weight | While worn |
 | --- | --- | --- | --- |
-| leather jacket | body | 3 | soaks blunt 1, sharp 1 |
-| kevlar vest | body | 5 | soaks shot 3, sharp 1; AGI -1 |
-| motorcycle helmet | head | 2 | soaks blunt 2; resists dazed (END, dc 8) |
+| leather jacket | body | 3 | defense +1 for strikes |
+| kevlar vest | body | 5 | resistant to piercing; AGI -1 |
+| motorcycle helmet | head | 2 | defense +1 for strikes; resists dazed (END, dc 8) |
 | gas mask | head | 1 | stops poisoned and blinded; WIT -1 |
 | work gloves | hands | 1 | attack +1 for grapples |
 | brass knuckles | hands | 1 | attack +1 for strikes |
-| steel-toe boots | feet | 3 | soaks fall 2; resists slowed (STR, dc 7) |
+| steel-toe boots | feet | 3 | resists slowed (STR, dc 7) |
 | lucky charm | accessory | 1 | NRV +1 |
 
 The fight screen shows what someone wears after their pack ("wearing: motorcycle helmet, leather jacket"); for
 **put it on** the object line lists the equipment in the pack (a piece whose slot is taken dimmed), for **take it
-off** what they wear. The AI reckons with gear through the rules it already asks (the roll terms, the soaked damage,
+off** what they wear. The AI reckons with gear through the rules it already asks (the roll terms, the damage after resistance,
 the conditions that get through), puts on a piece from its pack when no enemy is within reach, and never takes one
 off. On the command line `--item` names the piece, in the pack for `wear` and among the worn gear for `take_off`.
 
@@ -294,6 +293,8 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `tags` | comma-separated words | What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue), equipment (worn: needs a Wear), stackable (a count of them: money, bolts), container (holds Contents, lies on the ground: a till, a locker), money (what the purse counts). Actions ask for them (requires.holding_tag). |
 | `requires` | stat minimums | Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing. |
 | `damage` | dice (NdS) | Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6). |
+| `damage_type` | one of: blunt, slashing, piercing, fire, poison, bleed | Its damage type (empty: piercing if ranged, slashing if sharp or it bleeds, else blunt). |
+| `damage_also` | parts | Extra parts of other types, plain dice each (1d4 fire, 1d6 poison); bonuses go on the first. |
 | `damage_stat` | a stat, or `A\\|B` for the better of two | The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A\|B' for the better of two. |
 | `bleeds` | yes / no | Ticked: a hit makes the target bleed (sharp objects always do). |
 | `inflicts` | condition rows | The conditions a hit with it gives, after the action's own (a torch burns, a bucket soaks). One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
@@ -329,10 +330,10 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | --- | --- | --- |
 | `wear.slot` | one of: head, body, hands, feet, accessory | A piece of equipment (tag equipment): where it is worn, head, body, hands, feet (one piece each) or accessory (two). Empty removes the whole Wear. The other rows are what wearing it does (one at least). |
 | `wear.stats` | a number per: STR, AGI, END, TEC, WIT, NRV | Bonuses or penalties to the wearer's stats, -3 to +3 (a kevlar vest: AGI -1); every rule reads them. |
-| `wear.soak` | a number per: blunt, sharp, shot, fall | Damage it takes off a hit, 1 to 5, by kind: blunt, sharp (a sharp or bleeding weapon), shot (a ranged one), fall; after soft ground, never below 0. Bleeding, burning and poison aren't soaked. |
+| `wear.resistant` | any of: blunt, slashing, piercing, fire, poison, bleed | Damage types halved, rounded down and at least 1; more than one source doesn't halve twice. A kevlar vest: piercing. |
 | `wear.mods.attack` | a number per: strike, grapple, movement, defense, dirty, improvised, recovery, shot, all | To-hit terms by the action's category, shot (from 2 or more cells) or all, -3 to +3, named after the piece in the roll (brass knuckles: strike +1). |
 | `wear.mods.defense` | a number per: strike, grapple, movement, defense, dirty, improvised, recovery, shot, all | Defense terms against an action of the category, shot or all, -3 to +3, named after the piece. |
-| `wear.immune` | any of the conditions | Conditions it stops outright (a gas mask: poisoned, blinded): the log says the piece kept them off. |
+| `wear.immune` | any of the conditions | Conditions it stops outright (a gas mask: poisoned, blinded), the log naming the piece, and damage types it reduces to nothing (fire also stops burning). |
 | `wear.resist` | condition rows with a check | Conditions it lets the wearer resist: a stat and a dc each (the roll gear_check, d10 + the stat meeting the dc keeps it off); leave turns empty. |
 
 <!-- end generated -->

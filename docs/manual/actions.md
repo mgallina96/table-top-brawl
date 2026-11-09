@@ -319,6 +319,8 @@ Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 | `dice` | dice (NdS) | Dice on a hit, 'NdS' (S in 4, 6, 8, 10, 12). Minimum 1 damage; +2 on a crit. With held: the dice used when nothing is held. |
 | `stat` | a stat: STR, AGI, END, TEC, WIT, NRV | Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, -1 at 2-3. A single stat. |
 | `held` | yes / no | Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy 1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag. |
+| `type` | one of: blunt, slashing, piercing, fire, poison, bleed | The damage type: blunt, slashing, piercing, fire, poison or bleed (empty: piercing for a ranged object, slashing for a sharp one or a hit that makes them bleed, else blunt). A held object's own type replaces it. |
+| `also` | parts | Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first. A held object's own extra parts replace these. |
 
 ### `heal`
 
@@ -625,6 +627,8 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 | `escape_penalty` | number | To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked. |
 | `hold.stamina` | number | Stamina the locked defender loses at the end of each of their turns. |
 | `hold.damage` | dice (NdS) | Damage the locked defender takes at the end of each of their turns (can down them). |
+| `hold.damage_type` | one of: blunt, slashing, piercing, fire, poison, bleed | The damage type: blunt, slashing, piercing, fire, poison or bleed (empty: blunt). |
+| `hold.damage_also` | parts | Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first. |
 | `hold.conditions` | condition rows | Conditions the locked defender gets at the end of each of their turns. One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
 | `pass_out.at` | number | From this hit on (at least lock_at), each hit forces a check: d10 + the check stat against dc + (progress - at). A fail knocks them unconscious. |
 | `pass_out.turns` | number | How many of their own turns they stay unconscious (default 3). |

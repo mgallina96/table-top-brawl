@@ -268,11 +268,17 @@ Soft ground (`feature`) took the sting out of the blow for `who`.
 
 Fields: `who` (fighter id), `feature` (text).
 
+### `DamageResisted`
+
+`who` was spared `prevented` of a hit's `damage_type`: an immunity or a halving, a worn `item`'s if not None.
+
+Fields: `who` (fighter id), `damage_type` (text), `prevented` (number), `immune` (yes / no), `item` (text, or none).
+
 ### `Damaged`
 
 `who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall, use).
 
-Fields: `who` (fighter id), `amount` (number), `cause` (text), `max_hp` (number).
+Fields: `who` (fighter id), `amount` (number), `cause` (text), `max_hp` (number), `parts` (list of list of text).
 
 ### `Died`
 
@@ -480,9 +486,9 @@ Fields: `who` (fighter id), `by` (fighter id).
 
 ### `Resisted`
 
-`who`'s worn `item` kept `condition` off them: an immunity, or (`check` "gear_check") a check they passed.
+`condition` was kept off `who`: an immunity (`item` the worn piece, None for their own), or a check passed.
 
-Fields: `who` (fighter id), `condition` (text), `item` (text), `check` (text, or none).
+Fields: `who` (fighter id), `condition` (text), `item` (text, or none), `check` (text, or none).
 
 ### `ShookOff`
 
@@ -501,12 +507,6 @@ Fields: `who` (fighter id), `why` (text).
 `who` skidded on across these cells of sliding ground (`on`).
 
 Fields: `who` (fighter id), `cells` (list of cell), `on` (text).
-
-### `Soaked`
-
-`who`'s worn `item` took `amount` off a hit's damage of `damage_kind` (blunt, sharp, shot, fall).
-
-Fields: `who` (fighter id), `item` (text), `amount` (number), `damage_kind` (text).
 
 ### `StanceAbsorbed`
 

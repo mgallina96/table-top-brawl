@@ -215,18 +215,23 @@ with every stat at 5 and no actions.
 ## Objects
 
 Select an object under Objects. The form has its name, tags (comma separated), `requires` (the stats needed to pick
-it up), `damage`, `damage_stat`, `bleeds`, `inflicts` (the conditions a hit gives, with a margin and turns), `range_mod` (the to-hit change at each distance), `uses` and
+it up), `damage`, `damage_type`, `damage_also` (extra parts typed as `1d4 fire, 1d6 poison`), `damage_stat`, `bleeds`, `inflicts` (the conditions a hit gives, with a margin and turns), `range_mod` (the to-hit change at each distance), `uses` and
 `weight` (what it weighs in a pack: empty is the derived weight, which the empty box shows);
 for a consumable, the **Use** section's rows say what using it does: `heal` (dice), `stamina` (negative takes),
 `remove` (the conditions it ends), `gives` (condition rows with turns and an optional check: a stat and a dc) and
 `hurt` (HP, with an optional check), and together write its `use` (all empty: no `use`). For a piece of equipment,
-the **Wear** section: `slot` (empty removes the whole `wear`), `stats` (a bonus per stat), `soak` (per kind: blunt,
-sharp, shot, fall), `attack` and `defense` (a term per category, `shot` or `all`), `immune` (ticks) and `resist`
+the **Wear** section: `slot` (empty removes the whole `wear`), `stats` (a bonus per stat), `resistant` (damage
+types, ticks), `attack` and `defense` (a term per category, `shot` or `all`), `immune` (conditions and damage types,
+ticks) and `resist`
 (condition rows with a stat and a dc); only the boxes you fill are written. [Objects](objects.md)
 explains each one; a `use` without the tag `consumable`, or the tag without a `use`, is an error, and the same for a
 `wear` and the tag `equipment`. The right panel shows its checks (a name another object has, in any case, is an error; an unknown
 tag, damage on something you can neither swing, throw nor shoot, or a `range_mod` on something that isn't ranged are
 warnings), what it does in a fight, and the scenarios that use it.
+
+A `damage` step's block has `type` and `also` (extra parts, typed as `1d4 fire, 1d6 poison`), a hold has
+`damage_type` and `damage_also`, a map legend's effect the same two boxes, and the sheet and creature forms tick
+`resistant` and `immune` ([Damage types](rules.md#damage-types)).
 
 ![The object form](images/editor-object.svg)
 

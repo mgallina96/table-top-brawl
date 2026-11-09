@@ -116,7 +116,9 @@ Each character's entry describes a feature:
   fireplace burns whoever is shoved against it). Burning oil gives `burning` on `enter` and on `stay`; puddles and
   ponds give `wet`.
 - `check` (optional): d10 + the stat meeting the `dc` avoids it.
-- `conditions` and/or `damage` (dice): what it does.
+- `conditions` and/or `damage` (dice): what it does. `damage_type` names its type (absent: `blunt`), and
+  `damage_also` adds extra parts, `{"dice": "1d4", "type": "fire"}` each ([Damage types](rules.md#damage-types)); soft
+  ground only takes off the physical ones.
 - `text`: what the narrator says it does ("steps on broken glass"); `avoid_text` when the check is met ("jumps clear").
 - `once`: `true` for a trap that springs once per cell, check met or not.
 
