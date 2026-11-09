@@ -92,8 +92,13 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     COND_LISTS,
     CONDITIONS,
     CREATURE_TYPES,
+    DAMAGE_TYPES,
+    DAMAGE_WORDS,
+    DOT_DAMAGE,
     DARK,
     DIRECTIONS,
+    PHYSICAL_DAMAGE,
+    RESIST_PREFIX,
     FOOTPRINT,
     GEAR_MOD_KEYS,
     GEAR_UNSTOPPABLE,
@@ -108,7 +113,6 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     SLIPPERY,
     SLOT_PIECES,
     SLOTS,
-    SOAK_KINDS,
     SPEED,
     SPREAD_DC,
     STACKING,
@@ -166,6 +170,7 @@ BEAT_COND = {
     "slowed": "is slowed",
     "rooted": "is rooted to the spot",
     "hastened": "is quick on their feet",
+    **{f"{RESIST_PREFIX}{kind}": f"is warded against the {word}" for kind, word in DAMAGE_WORDS.items()},
 }
 
 
@@ -200,7 +205,8 @@ def preset_status(c: dict, entry: dict) -> dict | None:
     if "holding" in entry:
         s["holding"] = copy.deepcopy(entry["holding"])
     if entry.get("asleep"):  # a sleeper of a peaceful place at night (peace.at_night()): prone, marked asleep
-        s["conditions"]["prone"] = None
+        if not immune_to(Fighter.stub(c, s), "prone"):
+            s["conditions"]["prone"] = None
         s["asleep"] = True
     return s
 
@@ -693,6 +699,9 @@ def creature_sheet(tpl: dict, name: str) -> dict:
     for key in ("side", "lethality", "attitude", "blood", "icon"):
         if tpl.get(key):
             sheet[key] = tpl[key]
+    for key in ("resistant", "immune"):
+        if tpl.get(key):
+            sheet[key] = list(tpl[key])
     if fixed(tpl):
         sheet["fixed"] = True
     if tpl.get("notes"):
@@ -1085,42 +1094,93 @@ def worn_label(c: dict) -> str | None:
     return f"wearing: {', '.join(o['name'] for o in worn)}" if worn else None
 
 
-def soak_parts(c: dict, kind: str) -> list[tuple[str, int]]:
-    """(piece, n) for each worn piece of `c` that soaks damage of `kind`, in the order they were put on."""
-    return [(o["name"], n) for o in worn_of(c) if (n := (wear_of(o).get("soak") or {}).get(kind, 0))]
+class Defense(NamedTuple):
+    """Where an immunity or a resistance comes from: a worn piece's name, or None (the sheet, a condition)."""
+
+    item: str | None = None
 
 
-def soak_total(c: dict, kind: str) -> int:
-    """What `c`'s gear takes off a hit of `kind` (blunt, sharp, shot, fall)."""
-    return sum(n for _, n in soak_parts(c, kind))
+def immune_to(c: dict, name: str) -> Defense | None:
+    """`c`'s immunity to `name`, a damage type or a condition (by name, or through the damage type it deals), or None.
+
+    Their worn pieces first, then their sheet.
+    """
+    names = (name, DOT_DAMAGE[name]) if name in DOT_DAMAGE else (name,)
+    for o in worn_of(c):
+        if any(n in (wear_of(o).get("immune") or ()) for n in names):
+            return Defense(o["name"])
+    own = c.get("immune")
+    return Defense() if own and any(n in own for n in names) else None
+
+
+def resistant_to(c: dict, kind: str) -> Defense | None:
+    """`c`'s resistance to the damage type `kind`, or None: their worn pieces, their sheet, a `resist_` condition."""
+    for o in worn_of(c):
+        if kind in (wear_of(o).get("resistant") or ()):
+            return Defense(o["name"])
+    own = c.get("resistant")
+    return Defense() if (own and kind in own) or f"{RESIST_PREFIX}{kind}" in st(c)["conditions"] else None
 
 
 def hit_kind(a: dict, held: dict | None) -> str:
-    """The kind of `a`'s hit, for soak: shot, sharp or blunt.
+    """The damage type of `a`'s hit when nothing names one: piercing, slashing or blunt.
 
-    Shot with a ranged held object, sharp with a sharp or bleeding one (or when the action gives bleeding on the hit),
-    else blunt.
+    Piercing with a ranged held object, slashing with a sharp or bleeding one (or when the action gives bleeding on
+    the hit), else blunt.
     """
     if held and Q.held_damage(a):
         tags = held.get("tags", [])
         if "ranged" in tags:
-            return "shot"
+            return "piercing"
         if "sharp" in tags or held.get("bleeds"):
-            return "sharp"
+            return "slashing"
     if any(c == "bleeding" for slot in Q.HIT_LISTS for c, _ in Q.applying(Q.conditions(a, slot))):
-        return "sharp"
+        return "slashing"
     return "blunt"
 
 
-def soak(c: dict, dmg: int, kind: str, ev: Events) -> int:
-    """`dmg` less what `c`'s worn gear soaks of `kind`, never below 0; a `Soaked` for each piece that took some."""
-    for name, n in soak_parts(c, kind):
-        if dmg <= 0:
-            break
-        took = min(n, dmg)
-        dmg -= took
-        ev.emit(EV.Soaked(who=fid(c), item=name, amount=took, damage_kind=kind))
-    return dmg
+def softened(parts: list[tuple[str, int]], soft: int) -> list[tuple[str, int]]:
+    """`parts` once soft ground has taken `soft` off the physical ones, in order; a part brought to 0 is gone."""
+    out = []
+    for kind, n in parts:
+        left = n
+        if kind in PHYSICAL_DAMAGE:
+            left = max(0, n - soft)
+            soft -= n - left
+        if left:
+            out.append((kind, left))
+    return out
+
+
+def defended(t: dict, parts: list[tuple[str, int]]) -> tuple[list[tuple[str, int]], list[EV.DamageResisted]]:
+    """`parts` as they come through `t`'s defenses, one per type, and a report per type that lost something.
+
+    Parts of one type are summed, then an immunity makes it 0 and a resistance halves it once (rounded down, at least
+    1); a type brought to 0 is left out.
+    """
+    by_type: dict[str, int] = {}
+    for kind, n in parts:
+        by_type[kind] = by_type.get(kind, 0) + n
+    dealt, stopped = [], []
+    for kind, n in by_type.items():
+        src = immune_to(t, kind)
+        immune = src is not None
+        left = 0 if immune else n
+        if not immune and (src := resistant_to(t, kind)) is not None:
+            left = max(1, n // 2)
+        if left < n:
+            stopped.append(
+                EV.DamageResisted(who=fid(t), damage_type=kind, prevented=n - left, immune=immune, item=src.item)
+            )
+        if left:
+            dealt.append((kind, left))
+    return dealt, stopped
+
+
+def source_parts(c: dict, src: dict, roll: str, dice: D.Dice) -> list[tuple[str, int]]:
+    """The parts of a hold's or a cell effect's damage on `c`: its dice, then its extras, all under the roll `roll`."""
+    parts = [(src.get("damage_type") or "blunt", dice.roll(roll, c, src["damage"]))]
+    return parts + [(x["type"], dice.roll(roll, c, x["dice"])) for x in src.get("damage_also") or ()]
 
 
 def worn_parts(  # noqa: PLR0917  the roll builders pass the sides as they pass them to every other term
@@ -1153,13 +1213,9 @@ def worn_parts(  # noqa: PLR0917  the roll builders pass the sides as they pass 
 def _gear_stop(c: dict, cond: str, ev: Events, dice: D.Dice | None) -> bool:
     """Whether `c`'s worn gear keeps `cond` off.
 
-    An immune piece (`Resisted`), or a resist check met (`Checked`, the roll gear_check, then `Resisted`). Without
-    `dice` a resistance isn't rolled.
+    A resist check met (`Checked`, the roll gear_check, then `Resisted`); an immunity was seen before (apply()).
+    Without `dice` a resistance isn't rolled.
     """
-    for o in worn_of(c):
-        if cond in (wear_of(o).get("immune") or ()):
-            ev.emit(EV.Resisted(who=fid(c), condition=cond, item=o["name"]))
-            return True
     if dice is None:
         return False
     for o in worn_of(c):
@@ -4599,14 +4655,14 @@ def fall(c: dict, *, scene: Sequence[dict], grid: dict, trail: dict | None, dice
     if not check["ok"] and apply(c, "prone", ev, dice=dice):
         given(ev, c, ["prone"], new_only=True)
     dmg = max(0, dice.roll("fall_damage", c, f"{n}d{FALL_DIE}") - soft_at(dest, grid))
-    dmg = soak(c, dmg, "fall", ev)  # the boots take some of the landing, after the soft ground
+    parts = [("blunt", dmg)] if dmg else []
     ev.emit(
         EV.Fell(
             who=fid(c),
             frm=tuple(start),
             to=tuple(dest),
             levels=n,
-            damage=dmg,
+            damage=sum(amount for _, amount in defended(c, parts)[0]),
             prone=not check["ok"],
             check=check,
             edge=edge,
@@ -4616,8 +4672,8 @@ def fall(c: dict, *, scene: Sequence[dict], grid: dict, trail: dict | None, dice
             cushioned=shown_entry(grid, dest, traps_of(c))["name"] if soft_at(dest, grid) else None,
         )
     )
-    if dmg:
-        hurt(c, dmg, dice, ev, cause="fall")
+    if parts:
+        hurt(c, parts, dice, ev, cause="fall")
 
 
 def shove_cells(
@@ -4975,12 +5031,14 @@ def range_mod(weapon: dict, actor: dict, target: dict, grid: dict | None = None)
     return mods.get(band_between(actor, target, grid), 0)
 
 
-def pass_out(c: dict, turns: int, ev: Events) -> None:
-    """Choked out: can't act for `turns` of their own turns.
+def pass_out(c: dict, turns: int, ev: Events) -> bool:
+    """Choked out: can't act for `turns` of their own turns; False (a `Resisted`) when immune to `unconscious`.
 
     Drops what they hold; the hold on them is over. The next cleanup() ends their clinches, and the pin with them,
     once (let_go()); the holder can clinch them again and follow up.
     """
+    if refuse_immune(c, "unconscious", ev):  # a submission's knockout comes straight here, not through apply()
+        return False
     s = st(c)
     s["conditions"]["unconscious"] = turns
     if s.get("holding"):
@@ -4988,6 +5046,7 @@ def pass_out(c: dict, turns: int, ev: Events) -> None:
         drop_held(c)
     end_hold(c)
     ev.emit(EV.PassedOut(who=fid(c), turns=turns))
+    return True
 
 
 def restore_hp(c: dict, amount: int, ev: Events) -> None:
@@ -5023,6 +5082,14 @@ def bleeds(c: dict) -> list:
     return instances(c, "bleeding")
 
 
+def refuse_immune(c: dict, cond: str, ev: Events) -> bool:
+    """Whether `c` is immune to the condition `cond` (a `Resisted`, naming the piece if it was one)."""
+    if cond in GEAR_UNSTOPPABLE or (src := immune_to(c, cond)) is None:
+        return False
+    ev.emit(EV.Resisted(who=fid(c), condition=cond, item=src.item))
+    return True
+
+
 def apply(c: dict, cond: str, ev: Events, turns: int | None = None, *, dice: D.Dice | None = None) -> bool:
     """Give `c` the condition for `turns` of their turns (default: the CONDITIONS table); False when none was given.
 
@@ -5031,13 +5098,13 @@ def apply(c: dict, cond: str, ev: Events, turns: int | None = None, *, dice: D.D
     hold's effects. `pinned` is not a condition that is stored: a hit that pins adds the relation (add_pin()). A
     STACKING condition adds an instance. The one place every source of a condition goes through, so it holds the
     CANCELS rule: giving `wet` puts a fire out, and a wet fighter who would catch fire is dried instead (False), and
-    the worn gear's: an immune piece refuses it, a resisting one rolls its check with `dice` (False when kept off;
-    without `dice` a resistance isn't rolled, so every rule passes its dice).
+    the immunities': refused before anything else happens (False, a `Resisted`). A resisting piece rolls its check
+    with `dice` (False when kept off; without `dice` a resistance isn't rolled, so every rule passes its dice).
     """
     s = st(c)
     if cond == "pinned":  # a pin is a relation (add_pin()), made where the holder is known
         return True
-    if s.get("worn") and cond not in GEAR_UNSTOPPABLE and _gear_stop(c, cond, ev, dice):
+    if refuse_immune(c, cond, ev) or (s.get("worn") and cond not in GEAR_UNSTOPPABLE and _gear_stop(c, cond, ev, dice)):
         return False
     default = CONDITIONS[cond][2]
     timer = default if default is None else (turns or default)
@@ -5924,13 +5991,22 @@ def end_turn(c: dict, ev: Events, fresh: Collection[str] = (), dice: D.Dice | No
 
 
 def _damage_instances(c: dict, s: dict, ev: Events) -> None:
-    """end_turn(): 1 HP per instance of each STACKING kind, kind after kind (one who died takes none of the next)."""
-    for kind in STACKING:
-        if kind in s["conditions"] and not dead(c):
-            n = len(instances(c, kind))
+    """end_turn(): 1 HP per instance of each STACKING kind, kind after kind (one who died takes none of the next).
+
+    Timer parity is the halving of 1 HP: to a resistant bearer an instance costs its HP only when its remaining turns
+    are even (no new state for undo and replay to carry). To an immune one it costs nothing. No `Damaged` at 0.
+    """
+    for cond in STACKING:
+        if cond in s["conditions"] and not dead(c):
+            kind, timers = DOT_DAMAGE[cond], instances(c, cond)
+            if immune_to(c, kind):
+                continue
+            n = sum(1 for t in timers if t % 2 == 0) if resistant_to(c, kind) else len(timers)
+            if not n:
+                continue
             was_down = s["hp"] <= 0
             s["hp"] -= n
-            ev.emit(EV.Damaged(who=fid(c), amount=n, cause=kind, max_hp=s["max_hp"]))
+            ev.emit(EV.Damaged(who=fid(c), amount=n, cause=cond, max_hp=s["max_hp"], parts=((kind, n),)))
             settle(c, ev, was_down=was_down, was_dead=False)
 
 
@@ -5940,7 +6016,7 @@ def _spread(c: dict, ev: Events, dice: D.Dice) -> None:
         return
     for pid in clinch_partners(c):
         p = c.scene.by_id.get(pid)
-        if p is None or dead(p):
+        if p is None or dead(p) or immune_to(p, "burning"):
             continue
         ck = Roll().die(dice.roll("spread", p)).stat(p, "AGI")
         ok = ck.total >= SPREAD_DC
@@ -5995,7 +6071,7 @@ def apply_hold_effects(c: dict, ev: Events, dice: D.Dice) -> None:
     apply_all(c, cond_entries(h.get("conditions", [])), ev, dice=dice)
     ev.emit(EV.HoldSqueezed(who=fid(c), by=rel["holder"], hold=hold.get("name") or "submission"))
     if h.get("damage"):
-        hurt(c, dice.roll("hold_damage", c, h["damage"]), dice, ev, cause="hold")
+        hurt(c, source_parts(c, h, "hold_damage", dice), dice, ev, cause="hold")
 
 
 def bury(c: dict, others: Sequence[dict]) -> list:
@@ -6110,23 +6186,33 @@ def upkeep_scene(
     return outcome_of(c, None, None, ev, scene or [c])
 
 
-def hurt(t: dict, dmg: int, dice: D.Dice, ev: Events, *, cause: str = "hit") -> None:
-    """`dmg` damage to `t` (a `Damaged` of this `cause`), then the low-HP nerve check (a `Checked` for a hit's)."""
+def hurt(t: dict, parts: list[tuple[str, int]], dice: D.Dice, ev: Events, *, cause: str = "hit") -> int:
+    """`parts`, (damage type, amount) pairs, through `t`'s defenses; the HP they cost.
+
+    The one place immunity and halving happen (defended()): a `DamageResisted` per type that lost something, one
+    `Damaged` of this `cause` unless nothing got through, then the low-HP nerve check (a `Checked` for a hit's).
+    """
+    dealt, stopped = defended(t, parts)
+    for e in stopped:
+        ev.emit(e)
+    dmg = sum(n for _, n in dealt)
+    if not dmg:
+        return 0
     s = st(t)
     was_down, was_dead = s["hp"] <= 0, dead(t)
     s["hp"] -= dmg
-    ev.emit(EV.Damaged(who=fid(t), amount=dmg, cause=cause, max_hp=s["max_hp"]))
+    ev.emit(EV.Damaged(who=fid(t), amount=dmg, cause=cause, max_hp=s["max_hp"], parts=tuple(dealt)))
     settle(t, ev, was_down=was_down, was_dead=was_dead)
     comp = compulsion(t)
     if comp and comp.get("broken_by_damage") and dmg >= comp["broken_by_damage"]:
         end_compulsion(t)  # the pain snaps them out of it
         ev.emit(EV.ShookOff(who=fid(t), cause="damage"))
     if s["hp"] <= 0 or fixed(t):  # a fixture has no nerve to lose: no die
-        return
+        return dmg
     if cause == "hit" and freezes(t):  # a bystander with nowhere to go gives up at once: no die
         if not (compulsion(t) or {}).get("yield"):
             want_to_yield(t, ev)
-        return
+        return dmg
     if s["hp"] <= 0.3 * s["max_hp"]:
         target_n = 9 if s.get("low_hp_checked") else 7
         ck = Roll().die(dice.roll("nerve", t)).stat(t, "NRV").add("rattled", -2 if has(t, "rattled") else 0)
@@ -6138,6 +6224,7 @@ def hurt(t: dict, dmg: int, dice: D.Dice, ev: Events, *, cause: str = "hit") -> 
             )
         if r < target_n and t.get("willing_to_yield", True):
             want_to_yield(t, ev)
+    return dmg
 
 
 def submit(actor: dict, target: dict, a: dict, dice: D.Dice, ev: Events) -> None:
@@ -6178,8 +6265,7 @@ def submit(actor: dict, target: dict, a: dict, dice: D.Dice, ev: Events) -> None
         ev.emit(
             EV.Checked(who=fid(target), check="pass_out", roll=EV.RollTotal.of(ck), needed=needed, passed=r >= needed)
         )
-        if r < needed:
-            pass_out(target, po.get("turns", 3), ev)
+        if r < needed and pass_out(target, po.get("turns", 3), ev):
             return
     if spec.get("yield_check") and n == spec["lock_at"]:
         ck = (
@@ -6400,11 +6486,11 @@ def apply_effect(
             fresh += conditions
         if eff.get("damage"):
             soft = soft_at(cell, grid) if when == "shoved" else 0  # padded: its own blow is softer too
-            damage = max(0, dice.roll("cell_damage", c, eff["damage"]) - soft)
-            cushioned = bool(soft)
-            if damage:
-                hurt_word = severity(damage, st(c)["max_hp"])
-                hurt(c, damage, dice, ev, cause="terrain")
+            rolled = source_parts(c, eff, "cell_damage", dice)
+            cushioned = bool(soft) and any(kind in PHYSICAL_DAMAGE for kind, _ in rolled)
+            if parts := softened(rolled, soft):
+                damage = hurt(c, parts, dice, ev, cause="terrain")
+                hurt_word = severity(damage, st(c)["max_hp"]) if damage else None
     rec = EV.TerrainEffect(
         who=fid(c),
         feature=feature,
@@ -7203,8 +7289,6 @@ def _hit_lands(ctx: S.StepCtx, *, own: Callable[[], None] | None, damage_to: flo
     if ev.has(EV.ConditionApplied, who=fid(target), condition="prone", cause="action"):
         ev.emit(EV.Knockdown(who=fid(target)))
     ctx.dmg = _cushion(target, ctx.dmg, grid=grid, ev=ev)
-    if ctx.dmg:
-        ctx.dmg = soak(target, ctx.dmg, hit_kind(ctx.a, ctx.held), ev)  # the jacket, the vest: after soft ground
     _blow_lands(ctx, was_out=was_out)
 
 
@@ -7302,7 +7386,7 @@ def _resolve_area(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
             hit=True,
             crit=crit,
             margin=margin,
-            dmg=0,
+            dmg=[],
             extra=[],
             conds={"target": [], "self": []},
             while_out=[],
@@ -7337,20 +7421,21 @@ def nearest_cell(c: dict, cell: Sequence[int]) -> tuple:
     return min(cells_of(c), key=lambda x: (cell_dist(x, tuple(cell)), x[1], x[0]))
 
 
-def _cushion(target: dict, dmg: int, *, grid: dict, ev: Events) -> int:
-    """The hit's damage once soft ground has taken its share (a `Cushioned`: the cell's name).
+def _cushion(target: dict, parts: list[tuple[str, int]], *, grid: dict, ev: Events) -> list[tuple[str, int]]:
+    """The hit's parts once soft ground has taken its share (a `Cushioned`: the cell's name).
 
     When the hit threw, dragged or pushed the target, or left them prone, and they end on a soft cell, its `soft`
-    comes off the damage (never below 0); else the damage as it was.
+    comes off the physical parts, in order (softened()); else the parts as they were.
     """
     moved = ev.has(EV.Landed) or ev.has(EV.Dragged) or any(e.to is not None for e in ev.of(EV.Pushed))
     prone = ev.has(EV.ConditionApplied, who=fid(target), condition="prone", cause="action")
     cell = soft_cell(target, grid)
-    soft = soft_at(cell, grid) if dmg and (moved or prone) else 0
+    physical = any(kind in PHYSICAL_DAMAGE for kind, _ in parts)
+    soft = soft_at(cell, grid) if physical and (moved or prone) else 0
     if not soft:
-        return dmg
+        return parts
     ev.emit(EV.Cushioned(who=fid(target), feature=shown_entry(grid, cell, traps_of(target))["name"]))
-    return max(0, dmg - soft)
+    return softened(parts, soft)
 
 
 def _blow_lands(ctx: S.StepCtx, *, was_out: bool) -> None:
@@ -7363,8 +7448,8 @@ def _blow_lands(ctx: S.StepCtx, *, was_out: bool) -> None:
     ctx.out_before = not can_act(target)
     S.run(ctx, 16, 17)  # the heal, the held consumable
     if ctx.dmg:
-        hurt(target, ctx.dmg, dice, ev)
-        if was_out and ctx.dmg >= WAKE_DAMAGE["unconscious"] and "unconscious" in st(target)["conditions"]:
+        dealt = hurt(target, ctx.dmg, dice, ev)
+        if was_out and dealt >= WAKE_DAMAGE["unconscious"] and "unconscious" in st(target)["conditions"]:
             wake(target, ev, dice)  # a hard enough hit snaps them out of it
     S.run(ctx, 18, 19)  # the hold, the compulsion, the flight
 

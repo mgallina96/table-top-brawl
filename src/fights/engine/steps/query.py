@@ -62,6 +62,20 @@ def cond_words(e: str | dict | Cond, *, margin: bool = True) -> str:
     return c.cond + (f" ({', '.join(bits)})" if bits else "")
 
 
+def damage_kinds(kind: object, also: object) -> str:
+    """` fire, plus 1d4 poison`: a damage's type and extra parts in words (empty when it names neither)."""
+    out = f" {kind}" if kind else ""
+    for x in also if isinstance(also, list) else ():
+        if isinstance(x, dict):
+            out += f"{',' if out else ''} plus {x.get('dice', '?')} {x.get('type', '?')}"
+    return out
+
+
+def source_damage(src: dict) -> str:
+    """`1d6 fire, plus 1d4 poison damage`: what a hold or a cell effect deals, in words."""
+    return f"{src['damage']}{damage_kinds(src.get('damage_type'), src.get('damage_also'))} damage"
+
+
 INFLICT_WORDS = {
     "burning": "sets them alight",
     "wet": "soaks them",
@@ -136,15 +150,15 @@ def _signed(terms: object) -> str:
 
 
 def wear_words(o: dict) -> list[str]:
-    """What wearing a piece does, one phrase each: "worn on the head", "soaks blunt 2", "resists dazed, END 8"."""
+    """What wearing a piece does, one phrase each: "worn on the head", "resistant to fire", "resists dazed, END 8"."""
     w = o.get("wear") if isinstance(o.get("wear"), dict) else {}
     if not w:
         return []
     out = [f"worn on the {w.get('slot', '?')}" if w.get("slot") != "accessory" else "worn as an accessory"]
     if w.get("stats"):
         out.append(_signed(w["stats"]))
-    if isinstance(w.get("soak"), dict) and w["soak"]:
-        out.append("soaks " + ", ".join(f"{k} {n}" for k, n in w["soak"].items()))
+    if w.get("resistant"):
+        out.append("resistant to " + ", ".join(str(k) for k in w["resistant"]))
     mods = w.get("mods") if isinstance(w.get("mods"), dict) else {}
     for side in ("attack", "defense"):
         if mods.get(side):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from fights.engine.steps.base import Check, Step, StepCtx, View, Expect, dice_dist, shifted
+from fights.engine.steps.base import Check, Dist, Step, StepCtx, View, Expect, convolved, dice_dist, halved, shifted
 from fights.engine.steps.conditions import condition_facts
 
 
@@ -26,23 +26,27 @@ class Damage(Step):
     def apply(self, p: dict, ctx: StepCtx) -> None:
         """Roll the action's dice (or the held object's) with the stat bonus, +2 on a crit, +1 charged.
 
-        The conditions the held object brings are queued.
+        The conditions the held object brings are queued. The bonuses go on the first part; the extra parts are rolled
+        after it, under the same roll name, and added as they are.
         """
         spec, stat, extra = p.get("dice"), p.get("stat"), []
         held = ctx.held
+        kind, also = _part_types(p, ctx.a, held)
         if p.get("held") and held:
             spec, stat, extra = _held_hit(ctx.a, held, p, ctx.margin)
-        dmg = 0
+        parts: list[tuple[str, int]] = []
         if spec:
-            dmg = ctx.extras.get("area_damage")  # an area's dice are rolled once, on the first one hit
-            if dmg is None:
-                dmg = ctx.dice.roll("damage", ctx.target, spec)
+            rolls = ctx.extras.get("area_damage")  # an area's dice are rolled once, on the first one hit
+            if rolls is None:
+                rolls = [ctx.dice.roll("damage", ctx.target, d) for d in (spec, *(x["dice"] for x in also))]
                 if ctx.a.get("target") == "area":
-                    ctx.extras["area_damage"] = dmg
+                    ctx.extras["area_damage"] = rolls
+            dmg = rolls[0]
             if stat:
                 dmg += (R.stat(ctx.actor, stat) - 4) // 2
             dmg = max(1, dmg + (2 if ctx.crit else 0)) + (1 if ctx.charged else 0)
-        ctx.dmg, ctx.extra = dmg, extra
+            parts = [(kind, dmg), *((x["type"], n) for x, n in zip(also, rolls[1:], strict=True))]
+        ctx.dmg, ctx.extra = parts, extra
 
     def describe(self, p: dict, view: View) -> list[str]:
         """The dice with the stat bonus, or the held object's."""
@@ -54,16 +58,15 @@ class Damage(Step):
         elif stat:
             bonus = f" + (({stat}-4)//2)"
         if p.get("dice") and not p.get("held"):
-            lines.append(f"Damage: {p['dice']}{bonus} (+2 on crit)")
+            lines.append(f"Damage: {p['dice']}{Q.damage_kinds(p.get('type'), p.get('also'))}{bonus} (+2 on crit)")
         if p.get("held"):
             lines += _held_lines(p, view, bonus)
         return lines
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
-        """`Damaged`: the dice's exact distribution with the stat bonus, crit and charge, less the target's soak.
+        """`Damaged`: the exact distribution of the parts' sum, after the target's immunity and resistance.
 
-        Plus the stat bonus, +2 on a crit, at least 1, +1 charged; less the target's soak for the hit's kind (never
-        below 0).
+        The first part has the stat bonus, +2 on a crit, at least 1, +1 charged. None when nothing would get through.
         """
         spec, stat = p.get("dice"), p.get("stat")
         held = ctx.held if ctx.held is not None else R.st(ctx.actor).get("holding")
@@ -73,13 +76,42 @@ class Damage(Step):
         out = []
         if spec:
             bonus = ((R.stat(ctx.actor, stat) - 4) // 2 if stat else 0) + (2 if ctx.crit else 0)
-            dist = shifted(dice_dist(spec), bonus, floor=1, after=1 if ctx.charged else 0)
-            if ctx.target is not None and (soak := R.soak_total(ctx.target, R.hit_kind(ctx.a, held))):
-                dist = shifted(dist, -soak, floor=0)  # the target's jacket, vest or helmet
-            out.append(Expect(EV.Damaged, 1.0, dist))
+            kind, also = _part_types(p, ctx.a, held)
+            first = shifted(dice_dist(spec), bonus, floor=1, after=1 if ctx.charged else 0)
+            dist = defended_dist(ctx.target, [(kind, first), *((x["type"], dice_dist(x["dice"])) for x in also)])
+            if dist is not None:
+                out.append(Expect(EV.Damaged, 1.0, dist))
         for cond, _ in extra:  # what the held object brings along: bleeding, a daze, the fire of a torch
             out += condition_facts(ctx.target, cond)
         return out
+
+
+def defended_dist(target: dict | None, parts: list[tuple[str, Dist]]) -> Dist | None:
+    """The distribution of what `parts`, (type, distribution) pairs, come to on `target`, as R.hurt() deals them.
+
+    Parts of one type are summed before the halving. None when `target` is immune to every part.
+    """
+    by_type: dict[str, Dist] = {}
+    for kind, dist in parts:
+        by_type[kind] = convolved(by_type[kind], dist) if kind in by_type else dist
+    total: Dist | None = None
+    for kind, dist in by_type.items():
+        if target is not None and R.immune_to(target, kind):
+            continue
+        d = halved(dist) if target is not None and R.resistant_to(target, kind) else dist
+        total = d if total is None else convolved(total, d)
+    return total
+
+
+def _part_types(p: dict, a: dict, held: dict | None) -> tuple[str, list[dict]]:
+    """A hit's first part's type and its extra parts: a held object's with `held: true`, else the step's own.
+
+    No type named: the kind of hit it is (R.hit_kind()).
+    """
+    kind, also = (
+        (held.get("damage_type"), held.get("damage_also")) if p.get("held") and held else (p.get("type"), p.get("also"))
+    )
+    return kind or R.hit_kind(a, held), also or []
 
 
 def _held_hit(a: dict, held: dict, p: dict, margin: int | None) -> tuple[str, str | None, list[tuple[str, int | None]]]:
@@ -111,8 +143,10 @@ def _held_lines(p: dict, view: View, bonus: str) -> list[str]:
         lines.append("A hit makes the target bleed")
     lines += [f"A hit {words}" for words in Q.inflict_words(held)]
     thrown = bool(view.a) and Q.thrown(view.a)
+    kinds = Q.damage_kinds(held.get("damage_type"), held.get("damage_also"))
     lines.append(
-        f"Damage from held {held['name']}: {R.held_dice(held, thrown=thrown)}{bonus}{' (thrown)' if thrown else ''}"
+        f"Damage from held {held['name']}: {R.held_dice(held, thrown=thrown)}{kinds}{bonus}"
+        f"{' (thrown)' if thrown else ''}"
     )
     return lines
 

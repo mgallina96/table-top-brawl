@@ -37,6 +37,24 @@ def shifted(dist: Dist, add: int = 0, *, floor: int | None = None, after: int = 
     return tuple(sorted(out.items()))
 
 
+def halved(dist: Dist) -> Dist:
+    """`dist` under a resistance: each value halved, rounded down, at least 1 when it was above 0."""
+    out: dict[int, float] = {}
+    for v, p in dist:
+        v2 = max(1, v // 2) if v > 0 else v
+        out[v2] = out.get(v2, 0.0) + p
+    return tuple(sorted(out.items()))
+
+
+def convolved(a: Dist, b: Dist) -> Dist:
+    """The distribution of the sum of two independent values."""
+    out: dict[int, float] = {}
+    for x, p in a:
+        for y, q in b:
+            out[x + y] = out.get(x + y, 0.0) + p * q
+    return tuple(sorted(out.items()))
+
+
 def mean(dist: Dist) -> float:
     """The mean of an exact distribution."""
     return sum(v * p for v, p in dist)
@@ -129,7 +147,7 @@ class StepCtx:
     stop: dict | None = None  # what stopped the actor's own movement
     paid: bool = False  # the cost was paid already (a dash pays it first)
     held: dict | None = None  # what the actor held when the roll was made
-    dmg: int = 0  # the damage rolled, dealt later
+    dmg: list[tuple[str, int]] = field(default_factory=list)  # the damage rolled, as (type, amount): dealt later
     extra: list[tuple[str, int | None]] = field(default_factory=list)  # (condition, turns) the held object brings
     conds: dict[str, list[tuple[str, int | None]]] = field(default_factory=lambda: {"target": [], "self": []})
     while_out: list[str] = field(default_factory=list)  # who couldn't act before the action

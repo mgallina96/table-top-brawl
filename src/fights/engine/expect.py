@@ -22,8 +22,9 @@ from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine import steps as S
 from fights.engine.steps import query as Q
-from fights.engine.steps.base import Expect, dice_dist, shifted
+from fights.engine.steps.base import Dist, Expect, dice_dist, shifted
 from fights.engine.steps.conditions import condition_facts
+from fights.engine.steps.harm import defended_dist
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
@@ -194,9 +195,26 @@ def effect_events(c: dict, eff: dict, *, soft: int = 0) -> list[Expect]:
     if not p:
         return []
     out = [f for cond, _ in R.cond_entries(eff.get("conditions", [])) for f in condition_facts(c, cond, p=p)]
-    if eff.get("damage"):
-        out.append(Expect(EV.Damaged, p, shifted(dice_dist(eff["damage"]), -soft, floor=0)))
+    if eff.get("damage") and (dist := source_dist(c, eff, soft=soft)) is not None:
+        out.append(Expect(EV.Damaged, p, dist))
     return out
+
+
+def source_dist(c: dict, src: dict, *, soft: int = 0) -> Dist | None:
+    """What a hold's or a cell effect's parts come to on `c` (None: nothing gets through).
+
+    `soft` comes off the first physical part, with no carry to a later one: an estimate only when a source has two.
+    """
+    kind = src.get("damage_type") or "blunt"
+    parts = [
+        (kind, dice_dist(src["damage"])),
+        *((x["type"], dice_dist(x["dice"])) for x in src.get("damage_also") or ()),
+    ]
+    if soft:
+        i = next((i for i, (k, _) in enumerate(parts) if k in R.PHYSICAL_DAMAGE), None)
+        if i is not None:
+            parts[i] = (parts[i][0], shifted(parts[i][1], -soft, floor=0))
+    return defended_dist(c, parts)
 
 
 def fall_events(c: dict, cell: Sequence[int], grid: dict) -> list[Expect]:
@@ -205,11 +223,11 @@ def fall_events(c: dict, cell: Sequence[int], grid: dict) -> list[Expect]:
     Plus the `shoved` effects of an obstacle that stops the fall (R.fall_landing(), the engine's own landing).
     """
     below, n, obstacle, dest = R.fall_landing(cell, c, (), grid)
-    dist = shifted(dice_dist(f"{n}d{R.FALL_DIE}"), -R.soft_at(dest, grid), floor=0)
-    out = [
-        Expect(EV.Damaged, 1.0, dist),
-        Expect(EV.ConditionApplied, fail_chance(c, {"check": {"stat": "AGI", "dc": R.fall_dc(n)}}), what="prone"),
-    ]
+    dist = defended_dist(c, [("blunt", shifted(dice_dist(f"{n}d{R.FALL_DIE}"), -R.soft_at(dest, grid), floor=0))])
+    out = [Expect(EV.Damaged, 1.0, dist)] if dist is not None else []
+    out.append(
+        Expect(EV.ConditionApplied, fail_chance(c, {"check": {"stat": "AGI", "dc": R.fall_dc(n)}}), what="prone")
+    )
     if obstacle:
         for _, eff in R.live_effects(grid, below, known=True):
             if eff["when"] == "shoved":
@@ -480,8 +498,8 @@ def hold_turn(c: dict, scene: Sequence[dict]) -> tuple[tuple[Expect, ...], bool]
     if h.get("stamina"):
         out.append(Expect("stamina", 1.0, ((h["stamina"], 1.0),), on="target"))
     out += [Expect(EV.ConditionApplied, 1.0, what=cond) for cond, _ in R.cond_entries(h.get("conditions", []))]
-    if h.get("damage"):
-        out.append(Expect(EV.Damaged, 1.0, dice_dist(h["damage"])))
+    if h.get("damage") and (dist := source_dist(c, h)) is not None:
+        out.append(Expect(EV.Damaged, 1.0, dist))
     holder = next((o for o in scene if R.fid(o) == rel["holder"]), None)
     act = next((a for a in R.all_actions(holder) if a["id"] == hold.get("action")), None) if holder else None
     spec = Q.submission(act) if act else None
