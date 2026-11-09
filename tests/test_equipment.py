@@ -1,8 +1,8 @@
-"""Worn equipment (the `worn-equipment` change): the `wear` record, worn gear in the status, stats, soak, roll mods,
+"""Worn equipment (the `worn-equipment` change): the `wear` record, worn gear in the status, stats, resistance by type, roll mods,
 immunity and resistance, putting gear on and taking it off, death, the fight state, the words and the AI.
 
-Scenarios of the equipment spec, of fight-state ("A version-6 fight resumed"), narration-output ("The jacket in
-words", "The mask in words") and fight-ai ("Not poisoning the masked", "Armour lowers the expected damage", "Gearing
+Scenarios of the equipment spec, of fight-state ("A version-6 fight resumed"), narration-output ("The mask in
+words") and fight-ai ("Not poisoning the masked", "Armour lowers the expected damage", "Gearing
 up"). The objects spec's "The common pieces" is in tests/test_shipped_data.py (it reads the shipped pool); the screens'
 scenarios are in tests/test_fight.py and tests/test_editor_records.py.
 """
@@ -40,13 +40,11 @@ def gear(name: str, slot: str, weight: int = 1, **wear) -> dict:
     return {"name": name, "tags": ["light", "equipment"], "weight": weight, "wear": {"slot": slot, **wear}}
 
 
-VEST = dict(gear("kevlar vest", "body", 5, stats={"AGI": -1}, soak={"shot": 3, "sharp": 1}), tags=["equipment"])
+VEST = dict(gear("kevlar vest", "body", 5, stats={"AGI": -1}, resistant=["piercing"]), tags=["equipment"])
 KNUCKLES = gear("brass knuckles", "hands", mods={"attack": {"strike": 1}})
 GLOVES = gear("work gloves", "hands", mods={"attack": {"grapple": 1}})
 BOOTS = dict(
-    gear(
-        "steel-toe boots", "feet", 3, soak={"fall": 2}, resist=[{"cond": "slowed", "check": {"stat": "STR", "dc": 7}}]
-    ),
+    gear("steel-toe boots", "feet", 3, resist=[{"cond": "slowed", "check": {"stat": "STR", "dc": 7}}]),
     tags=["equipment"],
 )
 CHARM = gear("lucky charm", "accessory", stats={"NRV": 1})
@@ -92,14 +90,14 @@ class TestTheRecord:
             "weight": 2,
             "wear": {
                 "slot": "head",
-                "soak": {"blunt": 2},
+                "mods": {"defense": {"strike": 1}},
                 "resist": [{"cond": "dazed", "check": {"stat": "END", "dc": 8}}],
             },
         }
         assert S.check_object(helmet) is None
 
     def test_gear_without_the_tag(self):
-        assert S.check_object({"name": "x", "tags": ["light"], "wear": {"slot": "head", "soak": {"blunt": 1}}}) == (
+        assert S.check_object({"name": "x", "tags": ["light"], "wear": {"slot": "head", "immune": ["fire"]}}) == (
             "a wear needs the tag equipment"
         )
 
@@ -115,15 +113,19 @@ class TestTheRecord:
             "name": "x",
             "tags": ["equipment", "consumable"],
             "use": {"stamina": 1},
-            "wear": {"slot": "head", "soak": {"blunt": 1}},
+            "wear": {"slot": "head", "immune": ["fire"]},
         }
         assert "not both" in S.check_object(o)
+
+    def test_soak_is_gone(self):
+        err = S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "head", "soak": {"blunt": 2}}})
+        assert err and "soak" in err
 
     def test_at_least_one_effect_and_the_ranges(self):
         assert "at least one" in S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "head"}})
         assert S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "head", "stats": {"AGI": 0}}})
-        assert S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "head", "soak": {"fire": 1}}})
-        assert S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "hat", "soak": {"blunt": 1}}})
+        assert S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "head", "resistant": ["acid"]}})
+        assert S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "hat", "immune": ["fire"]}})
         ok = {"slot": "hands", "mods": {"attack": {"shot": 1, "all": -1}, "defense": {"strike": 2}}}
         assert S.check_object({"name": "x", "tags": ["equipment"], "wear": ok}) is None
 
@@ -203,36 +205,35 @@ class TestStats:
         assert a["stats"] is a.sheet["stats"]
 
 
-class TestSoak:
+class TestResistantGear:
     def test_a_jacket_against_a_knife(self, pair):
         a, b = pair
         put(a, holding=obj("kitchen knife"))
         put(b, worn=items(["leather jacket"]))
         out = act(a, "stab", target=b, dice=ScriptedDice({**HIT, "damage": 4}))
-        assert R.st(b)["hp"] == 20 - 3
-        assert out.has(EV.Soaked, who="B", item="leather jacket", amount=1, damage_kind="sharp")
+        assert R.st(b)["hp"] == 20 - 4 and not out.has(EV.DamageResisted)  # it takes a point off the roll, not the hurt
 
     def test_a_vest_against_a_pistol(self, pair):
         a, b = pair
-        put(a, holding={"name": "pistol", "tags": ["ranged"], "damage": "1d4"})
+        put(a, holding={"name": "pistol", "tags": ["ranged"], "damage": "1d8"})
         put(b, worn=[copy.deepcopy(VEST)])
-        out = act(a, "shoot", target=b, dice=ScriptedDice({**HIT, "damage": 2}))
-        assert R.st(b)["hp"] == 20 and not out.has(EV.Damaged, who="B")
-        assert out.has(EV.Soaked, who="B", item="kevlar vest", amount=2, damage_kind="shot")
+        out = act(a, "shoot", target=b, dice=ScriptedDice({**HIT, "damage": 8}))
+        assert R.st(b)["hp"] == 20 - 4
+        assert out.has(EV.DamageResisted, who="B", item="kevlar vest", prevented=4, damage_type="piercing", immune=False)
 
-    def test_a_blunt_jab_through_the_jacket(self, pair):
+    def test_the_jacket_is_a_defense_term(self, pair):
         a, b = pair
         put(b, worn=items(["leather jacket"]))
-        out = act(a, "jab", target=b, dice=ScriptedDice({**HIT, "damage": 3}))
-        assert R.st(b)["hp"] == 18 and out.has(EV.Soaked, damage_kind="blunt")
+        out = act(a, "jab", target=b, dice=ScriptedDice({"attack": 1, "defense": 9}))
+        assert ["leather jacket", 1] in parts(out.first(EV.Attacked).defense)
 
     def test_still_bleeding(self, make_char):
         b = make_char("B")
-        put(b, worn=items(["leather jacket"]), conditions={"bleeding": [3]})
-        out = act(b, "wait")
-        assert R.st(b)["hp"] == 19 and not out.has(EV.Soaked)
+        put(b, worn=[copy.deepcopy(VEST)], conditions={"bleeding": [3]})
+        act(b, "wait")
+        assert R.st(b)["hp"] == 19
 
-    def test_boots_on_the_landing(self, pair):
+    def test_boots_do_nothing_for_the_landing(self, pair):
         a, b = pair
         g = R.load_map(str(LOFT))
         R.place_scene(a, R.to_cell([2, 2, 1], g), [], g)
@@ -243,10 +244,8 @@ class TestSoak:
             R.Command(actor=a, action=common("shove"), target=b, others=None),
             ScriptedDice({"attack": 6, "defense": 5, "fall_check": 9, "fall_damage": 5}),
         )
-        assert out.has(EV.Fell, who="B")
-        assert R.st(b)["hp"] == 20 - 3 and out.has(
-            EV.Soaked, who="B", item="steel-toe boots", amount=2, damage_kind="fall"
-        )
+        assert out.has(EV.Fell, who="B", damage=5)
+        assert R.st(b)["hp"] == 20 - 5 and out.has(EV.Damaged, who="B", cause="fall", parts=(("blunt", 5),))
 
 
 class TestRollParts:
@@ -444,18 +443,24 @@ class TestFightState:
 
 
 class TestWords:
-    def test_the_jacket_in_words(self, pair):
+    def test_a_vest_in_words(self, pair):
         a, b = pair
         b.sheet["name"] = "Bruno"
-        put(a, holding=obj("kitchen knife"))
-        put(b, worn=items(["leather jacket"]))
-        out = act(a, "stab", target=b, dice=ScriptedDice({**HIT, "damage": 4}))
-        assert "the leather jacket takes some of it" in N.beat(out)
-        words = N.TELL[EV.Soaked].beat(out.first(EV.Soaked), out)
-        assert words == "the leather jacket takes some of it" and not any(ch.isdigit() for ch in words)
-        quiet = dataclasses.replace(out, events=tuple(e for e in out.events if not isinstance(e, EV.Soaked)))
+        put(a, holding={"name": "pistol", "tags": ["ranged"], "damage": "1d4"})
+        put(b, worn=[copy.deepcopy(VEST)])
+        out = act(a, "shoot", target=b, dice=ScriptedDice({**HIT, "damage": 4}))
+        word = N.DAMAGE_WORDS["piercing"]
+        assert f"Bruno takes only part of the {word}" in N.beat(out)
+        words = N.TELL[EV.DamageResisted].beat(out.first(EV.DamageResisted), out)
+        assert words == f"Bruno takes only part of the {word}" and not any(ch.isdigit() for ch in words)
+        quiet = dataclasses.replace(out, events=tuple(e for e in out.events if not isinstance(e, EV.DamageResisted)))
         assert N.summary(out) == N.summary(quiet)  # no notice
-        assert rec(out)["soaked"] == [{"who": "B", "item": "leather jacket", "amount": 1, "kind": "sharp"}]
+        assert rec(out)["damage_resisted"] == [
+            {"who": "B", "type": "piercing", "prevented": 2, "immune": False, "item": "kevlar vest"}
+        ]
+
+    def test_no_soaked_event(self):
+        assert not hasattr(EV, "Soaked")
 
     def test_the_mask_in_words(self, pair):
         a, b = pair
@@ -483,7 +488,9 @@ class TestWords:
 
 
 def damage_facts(exp) -> list:
-    return [e for e in exp.facts() if e.event is EV.Damaged and e.on == "target"]
+    """The `Damaged` facts on the target of a plain hit (a crit's +2 left out)."""
+    case = next(c for c in exp.cases if c.hit and not c.crit)
+    return [e for e in case.events if e.event is EV.Damaged and e.on == "target"]
 
 
 class TestAI:
@@ -499,12 +506,12 @@ class TestAI:
 
     def test_armour_lowers_the_expected_damage(self, pair):
         a, b = pair
-        bare = damage_facts(X.expect_scene(a, common("jab"), b, None, [a, b]))
-        put(b, worn=items(["leather jacket"]))
-        dressed = damage_facts(X.expect_scene(a, common("jab"), b, None, [a, b]))
-        assert mean(dressed[0].dist) < mean(bare[0].dist)
-        assert min(v for v, _ in dressed[0].dist) >= 0
-        assert mean(dressed[0].dist) == pytest.approx(sum(max(0, v - 1) * p for v, p in bare[0].dist))
+        put(a, holding={"name": "pistol", "tags": ["ranged"], "damage": "1d4"})
+        bare = damage_facts(X.expect_scene(a, common("shoot"), b, None, [a, b]))
+        put(b, worn=[copy.deepcopy(VEST)])
+        dressed = damage_facts(X.expect_scene(a, common("shoot"), b, None, [a, b]))
+        assert mean(dressed[0].dist) == pytest.approx(sum(max(1, v // 2) * p for v, p in bare[0].dist))
+        assert min(v for v, _ in dressed[0].dist) >= 1
 
     def test_gearing_up(self, make_char):
         a, b = make_char("A"), make_char("B")
@@ -530,7 +537,9 @@ class TestAI:
 
     def test_gear_worth(self, make_char):
         a = make_char("A")
-        assert AI.gear_worth(a, obj("leather jacket")) == pytest.approx(2 * AI.GEAR_SOAK)
+        assert AI.gear_worth(a, obj("leather jacket")) == pytest.approx(AI.GEAR_MOD)
+        assert AI.gear_worth(a, VEST) == pytest.approx(AI.GEAR_RESISTANT - AI.GEAR_STAT)
+        assert AI.gear_worth(a, gear("asbestos coat", "body", immune=["fire"])) == pytest.approx(AI.GEAR_TYPE_IMMUNE)
         assert AI.gear_worth(a, obj("gas mask")) == pytest.approx(
             AI.GEAR_IMMUNE * (AI.HARM["poisoned"] + AI.HARM["blinded"]) - AI.GEAR_STAT
         )

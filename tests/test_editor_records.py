@@ -16,6 +16,7 @@ from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights import editor as E
+from fights.ui.editor.dialogs import Tick
 from test_editor import data, drive, fewer_sims, fresh_sheet, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
 from fight_harness import click, press, settled, until
 import editor_harness as EH
@@ -880,9 +881,10 @@ def test_a_new_vest(data, monkeypatch):
         await settled(pilot)
         app.field_changed(slot)
         await until(pilot, lambda: doc.obj.get("wear") == {"slot": "body"})
-        soak = obj_row(app, "wear.soak")
-        next(i for i in soak.query(Input) if i.name == "blunt").value = "2"
-        await until(pilot, lambda: doc.obj["wear"].get("soak") == {"blunt": 2})
+        resistant = obj_row(app, "wear.resistant")
+        assert resistant.f.kind == "multi" and resistant.f.choices == R.DAMAGE_TYPES
+        next(t for t in resistant.query(Tick) if t.name == "blunt").value = True
+        await until(pilot, lambda: doc.obj["wear"].get("resistant") == ["blunt"])
         stats = obj_row(app, "wear.stats")
         next(i for i in stats.query(Input) if i.name == "AGI").value = "-1"
         await until(pilot, lambda: doc.obj["wear"].get("stats") == {"AGI": -1})
@@ -895,7 +897,7 @@ def test_a_new_vest(data, monkeypatch):
     assert saved[-1] == {
         "name": "riot vest",
         "tags": ["equipment"],
-        "wear": {"slot": "body", "soak": {"blunt": 2}, "stats": {"AGI": -1}},
+        "wear": {"slot": "body", "resistant": ["blunt"], "stats": {"AGI": -1}},
     }
 
 

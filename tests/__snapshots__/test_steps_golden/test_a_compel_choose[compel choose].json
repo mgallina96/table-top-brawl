@@ -158,6 +158,12 @@
           "amount": 4,
           "cause": "hit",
           "max_hp": 20,
+          "parts": [
+            [
+              "blunt",
+              4
+            ]
+          ],
           "type": "Damaged",
           "who": "C"
         },
