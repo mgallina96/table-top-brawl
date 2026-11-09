@@ -72,6 +72,7 @@
   const baselines = $derived((n.baselines as Record<string, number> | undefined) ?? {});
   const guided = $derived(!!n.guides);
   const fixedZoom = $derived(!!n.fixed_zoom);
+  const flameCells = $derived((n.flames as [number, number][] | undefined) ?? []);
   const liquidField = $derived((n.liquid as LiquidCells | undefined) ?? null);
   const waterCells = $derived(new Set((liquidField?.water ?? []).map(([c, r]) => `${c},${r}`)));
 
@@ -365,10 +366,22 @@
     const layer = new FireLayer(fireEl, make, undefined, fireGlEl);
     fire = layer;
     return () => {
+      layer.setStanding([], 0); // its clock stops with nothing left to burn
       layer.drop();
       layer.release();
       fire = null;
     };
+  });
+
+  // the cells whose tile burns: their flames for as long as the node shows them (standing-flames)
+  $effect(() => {
+    const cells = flameCells;
+    const on = layered;
+    void fireEl;
+    untrack(() => {
+      placeFire();
+      fire?.setStanding(on ? cells : [], performance.now());
+    });
   });
 
   $effect(() => {

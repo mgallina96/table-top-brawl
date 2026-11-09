@@ -451,9 +451,11 @@ TILE_KEYS = (
     "light",
     "light_color",
     "liquid",
+    "flames",
 )  # its fields
 LINES_CHOICES = [("double", "double"), ("single", "single"), ("heavy", "heavy")]  # a joined tile's lines
 LIQUID_CHOICES = [("water", "water"), ("lava", "lava")]  # a liquid tile's look in the browser (liquid-surfaces)
+FLAMES_CHOICES = [("fire", "fire")]  # flames over a tile in the browser (standing-flames)
 TILE_HELP = {
     "glyph": "2 characters, each single-width in a terminal (empty: the map's glyph doubled, the ascii look)",
     "fg": "the glyph's colour: #rrggbb, or default (empty: the terminal's)",
@@ -466,6 +468,7 @@ TILE_HELP = {
     "light": f"a cell drawn with it lights what it sees within this many cells (1-{S.LIGHT_MAX}); empty: none",
     "light_color": "the light's colour (#rrggbb; empty: the default warm light)",
     "liquid": "the browser draws its cells as moving water or lava, and no mark settles on them (unset: solid ground)",
+    "flames": "the browser draws flames licking over its cells (unset: none)",
 }
 
 

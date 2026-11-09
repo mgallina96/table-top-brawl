@@ -357,7 +357,7 @@ holds these rows to the collection, the earlier tables to their own numbers):
 | `test_editor_arcs.py` | 4 | 0 | 4 | 0 |
 | `test_editor_night.py` | 3 | 0 | 3 | 0 |
 | `test_editor_roam.py` | 2 | 0 | 2 | 0 |
-| `test_editor_adapter.py` | 9 | 0 | 0 | 12 |
+| `test_editor_adapter.py` | 9 | 0 | 0 | 14 |
 
 Every form is the presenter's in Textual too, so they need no Textual app: the views `app.scenario_form`,
 `tournament_form`, `campaign_form` and `world_form` (`fights.ui.editor.views.AreaView` kinds, a placer's MapState

@@ -21,7 +21,8 @@ actions and a strength rating for characters. It never touches a running fight's
 - **The right panel**: the checks (errors and warnings) and, depending on what is open, balance figures, the strength
   rating, or a map's or scenario's summary.
 - **New**, **Copy**, **Export** and **Delete** under the tree, and under them **Folder**, **Rename** and **Move**;
-  ctrl+s saves, ctrl+q quits (asking first when something isn't saved).
+  ctrl+s saves, ctrl+q quits (asking first when something isn't saved). ctrl+b hides the tree and its buttons for more
+  room, and shows them again (so does the tree's panel key, `t`).
 
 ## From the keyboard
 

@@ -288,6 +288,10 @@ says. `dark` and `light` mark their `water` and have a `lava` tile: Dragon's Lai
 slag channel use it, while burning oil stays `fire`, which isn't a liquid. A tileset of your own stays still until its
 tiles say `liquid`.
 
+A tile's `flames` (`fire`) draws flames licking over its cells in the browser, for as long as the map shows them, under
+the fog and over whoever stands there. Like `liquid` it changes no rule, and a terminal draws the tile as it always
+did. `dark` and `light` set it on `fire` (burning oil), `brazier` and `fireplace`.
+
 A tileset's optional `marks` styles the [marks on the ground](map.md#marks-on-the-ground): `opacity` (0 to 1, default
 0.65; 0 draws none), the `blood` and `scorch` colours (`#rrggbb`) and `glyphs`, a kind (`drip`, `blood`, `spray`,
 `pool`, `scorch`, `singe`) to a list of two-character glyphs picked from per mark (a scorch's first one is drawn at the

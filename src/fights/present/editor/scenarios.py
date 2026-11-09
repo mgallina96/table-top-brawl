@@ -46,7 +46,7 @@ KIND_WORD = {
 
 NO_OBJECTIVES = "No objectives: every side wins by being the last one standing (+ objective adds one)"
 
-ENTRIES_W = 44  # the entry list's width beside the placer (#entries-box)
+ENTRIES_W = 40  # the entry list's width beside the placer (#entries-box)
 
 STACK_ENTRIES = 10  # rows the entry list needs under a placer that shows a whole map
 

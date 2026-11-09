@@ -82,12 +82,16 @@ FOG_COLOUR = {"width": "10"}
 FOG_FIELDS = ("scn-fog-mode", "scn-fog", "scn-fog-color")
 BRIEFING = {"height": "4", "border": "round $secondary"}
 BRIEFING_FOCUS = {"border": "round $warning"}
+HEAD = {"height": "5"}  # a wide form: the fields and the briefing side by side, the rows left to the map
+HEAD_FIELDS = {"width": "1fr", "height": "5"}
+HEAD_BRIEFING = {"width": "1fr", "height": "5"}
+WIDE_HEAD = 108  # the body's width from which they fit side by side (half of it holds the fog's line)
 STATUS = {"height": "1", "color": "$text-muted"}
 BODY = {"height": "1fr"}
 STACKED = {"height": "1fr", "layout": "vertical"}
 PLACER_STYLE = {"width": "1fr", "height": "1fr", "border": "round $primary"}
 PLACER_FOCUS = {"border": "round $accent"}
-ENTRIES_BOX = {"width": "44"}
+ENTRIES_BOX = {"width": str(SC.ENTRIES_W)}
 ENTRIES_BOX_STACKED = {"width": "1fr", "height": "1fr", "layout": "horizontal"}
 ENTRY_SIDE = {"height": "auto"}
 ENTRY_SIDE_STACKED = {"width": "52", "height": "1fr", "padding": "0 0 0 1"}
@@ -310,6 +314,11 @@ class ScenarioArea:
         size = self.ed.laid_sizes.get("scn-body")
         return size is not None and SC.stacked(size, self.grid)
 
+    def wide_head(self) -> bool:
+        """Whether the fields and the briefing fit side by side (from the body's size as laid out)."""
+        size = self.ed.laid_sizes.get("scn-body")
+        return size is not None and size[0] >= WIDE_HEAD
+
     def view(self) -> K.Pane:
         """The scenario form (ScenarioForm.compose()), from the open scenario."""
         doc = self.doc
@@ -365,12 +374,18 @@ class ScenarioArea:
                     text=brief,
                     version=self.briefing_version,
                     soft_wrap=True,
-                    style=BRIEFING,
+                    style=BRIEFING | ({"height": "5"} if self.wide_head() else {}),
                     focus_style=BRIEFING_FOCUS if self.ed.focused == "scn-briefing" else {},
                     tooltip=FIELD_TIPS["scn-briefing"],
                 ),
             ),
             classes="",
+            style=HEAD_BRIEFING if self.wide_head() else {},
+        )
+        head = (
+            (K.Row(K.Column(line1, line2, line3, style=HEAD_FIELDS), briefing, id="scn-head", style=HEAD),)
+            if self.wide_head()
+            else (line1, line2, line3, briefing)
         )
         stacked = self.stacked()
         status = K.Static(
@@ -388,13 +403,7 @@ class ScenarioArea:
         )
         body = K.Row(self.placer_view(stacked=stacked), box, id="scn-body", report_size=True,
                      style=STACKED if stacked else BODY)  # fmt: skip
-        return K.Pane(
-            id=FORM_ID,
-            body=(line1, line2, line3, briefing, status, body),
-            classes="",
-            style=FORM_STYLE,
-            bindings=FORM_BINDINGS,
-        )
+        return K.Pane(id=FORM_ID, body=(*head, status, body), classes="", style=FORM_STYLE, bindings=FORM_BINDINGS)
 
     def field(self, cid: str, value: str, placeholder: str, **kw: object) -> K.Input:
         """A compact text field of the form, with its tooltip."""

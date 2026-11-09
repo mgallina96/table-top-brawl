@@ -20,6 +20,8 @@ from test_editor import data, drive, fewer_sims, make_app, open_map, open_scenar
 from test_editor_records import obj_row, open_object
 from tui import click, drag, press, settled, tree_to, until
 
+import test_editor as _ED  # noqa: E402  the two tests at the end
+
 pytestmark = pytest.mark.tui_editor
 STEP_TITLE, STEP_DICE = "steptitle-on_hit-0", "row-on_hit-0-dice"  # the haymaker's damage step
 
@@ -273,3 +275,40 @@ def test_enter_folds_a_step_in_textual(data):
         await until(pilot, lambda: app.main.query_one(f"#{STEP_DICE}").display)
 
     drive(make_app(data), test)
+
+
+
+def test_the_tree_in_the_textual_editor(data):
+    """The left column goes and comes back in Textual, the form taking its room."""
+
+    async def test(app, pilot):
+        await _ED.open_scenario(app, pilot, "Dogs in the Alley")
+        left, form = app.main.query_one("#left"), app.main.query_one("#center")
+        width = form.size.width
+        await press(pilot, "ctrl+b")
+        await until(pilot, lambda: not left.display and form.size.width > width)
+        await press(pilot, "ctrl+b")
+        await until(pilot, lambda: left.display and form.size.width == width)
+
+    _ED.drive(_ED.make_app(data), test)
+
+
+def test_the_field_in_the_textual_editor(data):
+    """The choice is drawn and followed in Textual: switched, moved to another entry, refused."""
+
+    async def test(app, pilot):
+        doc = await _ED.open_scenario(app, pilot, "Dogs in the Alley")
+        await _ED.select_entry(app, pilot, "fighters", 0)
+        choice = app.main.query_one("#ent-creature", Select)
+        assert choice.value == "guard_dog"
+        choice.value = "wolf"
+        await until(pilot, lambda: doc.data["fighters"][0]["creature"] == "wolf")
+        await _ED.select_entry(app, pilot, "fighters", 1)
+        await until(pilot, lambda: app.main.query_one("#ent-creature", Select).value == "guard_dog")
+        assert doc.data["fighters"][0]["creature"] == "wolf"
+        assert doc.data["fighters"][1]["creature"] == "guard_dog"
+        app.main.query_one("#ent-creature", Select).value = "cyclops"  # on the third dog: refused, the field goes back
+        await until(pilot, lambda: app.main.query_one("#ent-creature", Select).value == "guard_dog")
+        assert doc.data["fighters"][1]["creature"] == "guard_dog"
+
+    _ED.drive(_ED.make_app(data), test)

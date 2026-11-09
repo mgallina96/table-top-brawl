@@ -140,6 +140,7 @@ export interface MapLayers {
   fog?: { density: number; color: string } | null;
   mark_style?: { opacity: number; blood: string; scorch: string; paths?: { move: string; then: string; line: string } };
   liquid?: { water?: [number, number][]; lava?: [number, number][] }; // the cells whose tile is liquid (liquid-surfaces)
+  flames?: [number, number][]; // the cells whose tile burns (standing-flames)
   paths?: { kind: "move" | "then" | "line"; cells: [number, number][] }[]; // each from its start cell, sent whole
   figures?: [number, number, number, string, string, string][]; // col, row, size, key, icon, colour (creature-icons)
   icons?: Record<string, [string, string, Record<string, number | string>][]>; // the icons' shapes: class, tag, attrs

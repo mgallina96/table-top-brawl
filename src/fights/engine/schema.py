@@ -1779,7 +1779,8 @@ class Tile(Strict):
     floor `variants` (picked per cell by a stable hash), a `checker` background on cells where x + y is odd, and `join`
     (a group: box-drawing lines towards the neighbours of the same group, in `lines` style). `liquid` (`water` or
     `lava`, liquid-surfaces) is display only, never read by the rules: the web client draws the cells as a looping
-    mosaic of that liquid, and no ground mark is drawn on them.
+    mosaic of that liquid, and no ground mark is drawn on them. `flames` (`fire`, standing-flames) is display only too:
+    the web client draws flames licking over the tile's cells.
     """
 
     glyph: CellGlyph | None = None
@@ -1792,6 +1793,7 @@ class Tile(Strict):
     light: LightRadius | None = None  # a cell drawn with it lights what it sees within this many cells
     light_color: LightColour | None = None
     liquid: Literal["water", "lava"] | None = None  # display only: the web client's moving water or lava, no marks
+    flames: Literal["fire"] | None = None  # display only: the web client's flames over the cell
 
     @model_validator(mode="after")
     def _light(self) -> Self:

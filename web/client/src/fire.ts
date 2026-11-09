@@ -12,6 +12,8 @@
 // in a vertex shader from one clock uniform (GlFlames), on every display frame and a canvas element of their own (a
 // canvas that gave out `webgl2` can't give `2d`, and the fallback must be able to take over); FireLayer.draw() asks
 // each frame which path it is on.
+// Standing flames (standing-flames) are one more entry of the same plan and the same two paths: the cells whose tile
+// burns, licking upward in a loop for as long as the map shows them, at STANDING_STEP_MS; no motion waits for them.
 import type { CellRect, Glow, MakeCanvas, Place } from "./ground";
 import { rng } from "./ground";
 import { Gpu, MosaicPass, bind, glsl, maskTexture, type Field } from "./gpu";
@@ -34,6 +36,11 @@ export const TONGUES = 4; // tongues of flame a cell
 export const GLOW_ALPHA = 0.35; // the soft glow under the flames' characters: the raster at this much ...
 export const GLOW_BLUR = 0.15; // ... blurred by this much of a cell
 export const FIRE_STEP_MS = 40; // the flames are drawn again at most this often: the canvas keeps a step in between
+export const STANDING_STEP_MS = 66; // standing flames alone are drawn again at most this often (15 a second)
+export const STANDING_PULSE_MS = 260; // a standing flame's slow swell (ms a radian): each cell on a phase of its own
+const STANDING_LOW = 0.72; // a standing flame's heat swells between this ...
+const STANDING_SWING = 0.28; // ... give or take this: never out, never at a flare's full height for long
+const STANDING_KIND = 2; // an instance's `kind` added for a standing flame (0 glow, 1 tongue; the shader's)
 const FLARE_RISE = 0.22; // a cell's flare: up to full heat in this much of FLARE_MS ...
 const FLARE_FALL = 1.6; // ... then dying down by this power
 const SPRITE = 64; // the sprite's side in pixels
@@ -60,6 +67,11 @@ export function heat(t: number): number {
 /** A cell's heat in `effect`, `t` ms after the effect started. */
 export function cellHeat(effect: FireEffect, cell: [number, number], t: number): number {
   return heat(t - distance(effect.origin, cell) * stepOf(effect));
+}
+
+/** How hot a standing flame is at `local` (ms on its own clock, its cell's phase taken off). */
+export function standingHeat(local: number): number {
+  return STANDING_LOW + STANDING_SWING * Math.sin(local / STANDING_PULSE_MS);
 }
 
 /** How long `effect` burns (ms from its start): its farthest cell's delay and its flare. */
@@ -91,6 +103,7 @@ export interface Burning {
   start: number; // ms on the client's clock
   step: number;
   cells: { at: [number, number]; d: number; angle: number; tongues: Tongue[] }[];
+  standing?: boolean; // a loop: never dies down, `d` x `step` its cell's phase
 }
 
 /** The tongues of `effect`, seeded, each cell's direction from the origin (to the aim for a cone or a line). */
@@ -112,6 +125,27 @@ export function plan(effect: FireEffect, start: number): Burning {
     return { at, d: distance(effect.origin, at), angle: aimed ?? away, tongues };
   });
   return { effect, start, step: stepOf(effect), cells };
+}
+
+/** The standing flames of `cells`: tongues rising from each cell's lower half, seeded from the cells. */
+export function planStanding(cells: [number, number][], start: number): Burning {
+  const effect: FireEffect = { at: 0, kind: "standing", origin: [0, 0], cells, aim: null };
+  const r = rng(seedOf(effect));
+  const planned = cells.map((at) => ({
+    at,
+    d: r() * TAU,
+    angle: -Math.PI / 2, // up the screen
+    tongues: Array.from({ length: TONGUES }, () => ({
+      dx: (r() - 0.5) * 0.8,
+      dy: 0.1 + r() * 0.25,
+      turn: (r() - 0.5) * 0.4,
+      len: 0.7 + r() * 0.5,
+      wide: 0.3 + r() * 0.25,
+      phase: r() * TAU,
+      alpha: 0.25 + r() * 0.25,
+    })),
+  }));
+  return { effect, start, step: STANDING_PULSE_MS, cells: planned, standing: true };
 }
 
 const FIELD_LEVELS = 4; // the flames' field: base, 1, 2 (a dot's box) and 3 (the glow's taps)
@@ -144,11 +178,11 @@ float heat(float t) {
 }
 void main() {
   float local = uNow - delay;
-  float k = heat(local);
+  float k = kind > 1.5 ? ${glsl(STANDING_LOW)} + ${glsl(STANDING_SWING)} * sin(local / ${glsl(STANDING_PULSE_MS)}) : heat(local);
   if (k <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 world;
   float alpha;
-  if (kind < 0.5) {
+  if (mod(kind, 2.0) < 0.5) {
     world = center + corner * 1.7; // the cell's own glow
     alpha = 0.55 * k;
   } else {
@@ -207,8 +241,9 @@ export function instances(burning: Burning[], base: number): Float32Array {
     for (const c of b.cells) {
       const [cx, cy] = [c.at[0] + 0.5, c.at[1] + 0.5];
       const delay = b.start - base + c.d * b.step;
-      data.push(cx, cy, delay, 0, 0, 0, 0, 0, 0, 0, 0, 0, bit);
-      for (const t of c.tongues) data.push(cx, cy, delay, 1, c.angle, t.dx, t.dy, t.turn, t.len, t.wide, t.phase, t.alpha, bit);
+      const kind = b.standing ? STANDING_KIND : 0;
+      data.push(cx, cy, delay, kind, 0, 0, 0, 0, 0, 0, 0, 0, bit);
+      for (const t of c.tongues) data.push(cx, cy, delay, kind + 1, c.angle, t.dx, t.dy, t.turn, t.len, t.wide, t.phase, t.alpha, bit);
     }
   });
   return new Float32Array(data);
@@ -338,6 +373,9 @@ export class GlFlames {
 /** The flames' canvas: the effects playing, drawn on every display frame while one burns, then cleared. */
 export class FireLayer {
   private burning: Burning[] = [];
+  private standing: Burning | null = null; // the flames of the cells whose tile burns (setStanding())
+  private standingKey = "[]";
+  private standingDrawn: { plan: Burning; at: number } | null = null; // alone on the canvas: what, and when
   private sprite: HTMLCanvasElement | null = null;
   private raster: HTMLCanvasElement | null = null;
   /** The last frame's characters (the raster's top-left cell and its marks; null: none drawn), for the tests. */
@@ -393,6 +431,21 @@ export class FireLayer {
     const fires = effects.filter((e) => e.kind === "fire" && e.cells.length);
     if (!fires.length) return;
     this.burning.push(...fires.map((e) => plan(e, t0 + e.at)));
+    this.run();
+  }
+
+  /** The cells whose tile burns now (none: the map gone), burning from `now` until they change. */
+  setStanding(cells: [number, number][], now: number): void {
+    const key = JSON.stringify(cells);
+    if (key === this.standingKey) return;
+    this.standingKey = key;
+    this.standing = cells.length ? planStanding(cells, now) : null;
+    this.standingDrawn = null;
+    this.run();
+  }
+
+  /** The clock running, until draw() says that nothing burns. */
+  private run(): void {
     if (this.running) return;
     this.running = true;
     const tick = (now: number) => {
@@ -409,6 +462,7 @@ export class FireLayer {
   drop(): void {
     this.burning = [];
     this.step = null;
+    this.standingDrawn = null;
     this.clear();
     if (this.flames && this.gpu?.can()) this.flames.blank();
     this.showGl(false);
@@ -467,7 +521,7 @@ export class FireLayer {
    */
   draw(now: number): boolean {
     this.burning = this.burning.filter((b) => now < b.start + lasts(b.effect));
-    if (!this.burning.length) {
+    if (!this.burning.length && !this.standing) {
       this.clear();
       this.mosaic = null;
       this.step = null;
@@ -476,7 +530,12 @@ export class FireLayer {
       this.showGl(false);
       return false;
     }
-    const lit = this.burning.filter((b) => now > b.start);
+    if (this.standing && !this.burning.length) {
+      const last = this.standingDrawn;
+      if (last?.plan === this.standing && now >= last.at && now - last.at < STANDING_STEP_MS) return true;
+      this.standingDrawn = { plan: this.standing, at: now };
+    } else this.standingDrawn = null;
+    const lit = [...this.burning.filter((b) => now > b.start), ...(this.standing ? [this.standing] : [])];
     const flames = this.onGpu();
     if (flames) {
       if (this.drewFlat) {
@@ -549,7 +608,7 @@ export class FireLayer {
     g.globalCompositeOperation = "lighter";
     for (const c of b.cells) {
       const local = t - c.d * b.step;
-      const k = heat(local);
+      const k = b.standing ? standingHeat(local) : heat(local);
       if (k <= 0) continue;
       const cx = c.at[0] + 0.5;
       const cy = c.at[1] + 0.5;

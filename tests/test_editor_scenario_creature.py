@@ -2,12 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-from textual.widgets import Select
-
-import test_editor as TE
-from editor_harness import editor_app
-from fight_harness import until
 from fights.present.editor import scenarios as SC
 from fights.present.editor import scnform as SF
 from test_editor import data, mirror  # noqa: F401  the fixture
@@ -103,25 +97,3 @@ def test_an_unknown_creature(data):
     select(h, SECOND)
     field = h.find("ent-creature")
     assert field.value == "unicorn" and ("unicorn (unknown)", "unicorn") in field.options
-
-
-@pytest.mark.tui_editor
-def test_the_field_in_the_textual_editor(data):
-    """The choice is drawn and followed in Textual: switched, moved to another entry, refused."""
-
-    async def test(app, pilot):
-        doc = await TE.open_scenario(app, pilot, "Dogs in the Alley")
-        await TE.select_entry(app, pilot, "fighters", 0)
-        choice = app.main.query_one("#ent-creature", Select)
-        assert choice.value == "guard_dog"
-        choice.value = "wolf"
-        await until(pilot, lambda: doc.data["fighters"][0]["creature"] == "wolf")
-        await TE.select_entry(app, pilot, "fighters", 1)
-        await until(pilot, lambda: app.main.query_one("#ent-creature", Select).value == "guard_dog")
-        assert doc.data["fighters"][0]["creature"] == "wolf"
-        assert doc.data["fighters"][1]["creature"] == "guard_dog"
-        app.main.query_one("#ent-creature", Select).value = "cyclops"  # on the third dog: refused, the field goes back
-        await until(pilot, lambda: app.main.query_one("#ent-creature", Select).value == "guard_dog")
-        assert doc.data["fighters"][1]["creature"] == "guard_dog"
-
-    TE.drive(editor_app(data), test)

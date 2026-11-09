@@ -113,6 +113,7 @@ FORM_STYLE = {"padding": "0 1"} | SCROLLBAR
 OBJECT_FORM_STYLE = dict(SCROLLBAR)  # `#form, #form-sheet, #form-creature { padding: 0 1 }`: not the object's
 HELP = {"height": "5", "border": "round $secondary", "padding": "0 1"}
 RIGHT = {"width": "64", "border": "round $secondary", "padding": "0 1"} | SCROLLBAR
+RIGHT_SCENARIO = {"width": "44"}  # the scenario form's: narrower, the room goes to its map
 RIGHT_FOCUS = {"border": "round $warning"}
 MATCHUP = {"height": "1"}
 MLABEL = {"width": "10", "color": "$text-muted"}
@@ -206,6 +207,7 @@ class EditorPresenter(Presenter):
         KY.Binding("ctrl+n", "new", "New", priority=True),
         KY.Binding("alt+n", "new", "New", priority=True, show=False),  # ctrl+n never reaches a browser tab
         KY.Binding("ctrl+e", "export", "Export", priority=True),
+        KY.Binding("ctrl+b", "toggle_tree", "Tree", priority=True, tooltip="hide or show the records' tree"),
         KY.Binding("escape", "leave_field", "Leave the field", show=False),
         *KY.panel_bindings(EDITOR_PANELS),
     )
@@ -230,6 +232,7 @@ class EditorPresenter(Presenter):
         super().__init__()
         self.model = model
         self.host = host
+        self.tree_hidden = False  # ctrl+b: the left column is hidden, for more room
         self.inherit = Inherit(model)
         if not isinstance(model.folders, MV.FolderModel):  # the folders, the marks, the moves (the model's unsaved)
             model.folders = MV.FolderModel(model)
@@ -1486,8 +1489,17 @@ class EditorPresenter(Presenter):
         if self.focused:
             self.focused = FO.field_pane(self.view(), self.focused) or "tree"
 
+    def action_toggle_tree(self) -> None:
+        """ctrl+b: the left column (the tree and its buttons) hidden or shown; the focus leaves it when it goes."""
+        self.tree_hidden = not self.tree_hidden
+        if self.tree_hidden and self.focused in {TREE.id, *(row[0] for row in TOOLS_ROW)}:
+            self.action_focus_panel(FORM.id)
+        self.touch()
+
     def action_focus_panel(self, pid: str) -> None:
-        """A panel key: the Form and JSON tabs open first; one that isn't shown says so."""
+        """A panel key: the Form and JSON tabs open first; one that isn't shown says so; the tree's shows it."""
+        if pid == TREE.id:
+            self.tree_hidden = False
         if pid == FORM.id:
             self.highlighted["tabs"] = 0
         elif pid == JSON_PANEL.id:
@@ -1587,7 +1599,8 @@ class EditorPresenter(Presenter):
             id="tools",
             style=TOOLS,
         )
-        left = K.Pane(id="left", body=(tree_pane, tools), classes="", style=LEFT, bindings=self.TREE_BINDINGS)
+        left_style = LEFT | (FM.HIDDEN if self.tree_hidden else {})
+        left = K.Pane(id="left", body=(tree_pane, tools), classes="", style=left_style, bindings=self.TREE_BINDINGS)
         center = K.Column(self.tabs(), K.Static(self.help, id="help", style=HELP), id="center", style=CENTER)
         main = K.Row(left, center, self.right(), id="main", style=MAIN)
         focused = self.focused
@@ -1817,7 +1830,7 @@ class EditorPresenter(Presenter):
             body=body,
             scroll=True,
             classes="",
-            style=RIGHT,
+            style=RIGHT | (RIGHT_SCENARIO if m.mode == "scenario" else {}),
             focus_style=RIGHT_FOCUS if self.focused == "right" else {},  # `#right:focus`, not within
         )
 

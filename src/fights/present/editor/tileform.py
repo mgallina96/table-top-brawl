@@ -104,6 +104,7 @@ BLOCKS_CHOICES = (("blocks", "true"), ("doesn't block", "false"))
 SELECTS = {  # the tile fields picked from a list: (choices, the prompt when unset)
     "lines": (MP.LINES_CHOICES, "unset (double)"),
     "liquid": (MP.LIQUID_CHOICES, "unset (solid)"),
+    "flames": (MP.FLAMES_CHOICES, "unset (none)"),
 }
 _UNREAD = object()  # a tile's field that isn't a value yet (half typed)
 

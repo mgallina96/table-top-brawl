@@ -422,6 +422,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `^s` | Save |
 | `^n` `alt+n` | New |
 | `^e` | Export |
+| `^b` | hide or show the records' tree |
 | `esc` | Leave the field |
 | `t` | Focus Records |
 | `F` | Focus Form |

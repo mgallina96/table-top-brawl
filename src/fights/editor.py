@@ -433,6 +433,7 @@ class EditorApp(PresenterApp):
         Binding("ctrl+n", "new", "New", priority=True),
         Binding("alt+n", "new", "New", priority=True, show=False),  # ctrl+n never reaches a browser tab
         Binding("ctrl+e", "export", "Export", priority=True),
+        Binding("ctrl+b", "toggle_tree", "Tree", priority=True, tooltip="hide or show the records' tree"),
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
         # Esc in a text area (the JSON, the briefing): the focus to its panel; active only there (check_action())
         Binding("escape", "leave_field", "Leave the field", priority=True, show=False),

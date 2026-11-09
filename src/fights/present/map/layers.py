@@ -24,6 +24,7 @@ from fights.present.map.draw import (
     bodies,
     figure_colour,
     has_figure,
+    flames_of,
     liquid_of,
     shown_rows,
     tile_of,
@@ -70,7 +71,8 @@ def ground_layers(
     of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their `icons` and
     `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()). `turn_paths`: the previews
     the turn playing in `anim` was chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the
-    window's cells and one round it whose tile has a `liquid`, by liquid (liquid_cells()).
+    window's cells and one round it whose tile has a `liquid`, by liquid (liquid_cells()). `flames`
+    (standing-flames): likewise those whose tile has `flames` (flame_cells()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -147,6 +149,7 @@ def ground_layers(
             "paths": dict(PATH_COLORS),
         },
         "liquid": liquid_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
+        "flames": flame_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
     }
@@ -345,6 +348,26 @@ def fresh_flags(marks: Sequence[Mapping], before: Iterable[Mapping] | None) -> l
         out.append(0 if old[k] > 0 else 1)
         old[k] -= 1
     return out
+
+
+def flame_cells(
+    grid: dict, tileset: str | dict | None, window: Sequence[int], shift: Sequence[int]
+) -> tuple[tuple[int, int], ...]:
+    """The cells of the `window` (x, y, cols, rows) and SPILL round it whose tile has `flames`, in the text's cells.
+
+    The tile is the one map_text() draws, whatever stands on the cell: a fighter in burning oil stands in the flames.
+    """
+    ts = load_tileset(tileset)
+    if not any(flames_of(t) for t in ts["tiles"].values()):
+        return ()
+    x0, y0, cols, rows = window
+    shown = shown_rows(grid)
+    return tuple(
+        (x + shift[0], y + shift[1])
+        for y in range(y0 - SPILL, y0 + rows + SPILL)
+        for x in range(x0 - SPILL, x0 + cols + SPILL)
+        if (x, y) in grid["cells"] and flames_of(tile_of(grid, (x, y), ts, shown[y][x])[1])
+    )
 
 
 def fire_effects(

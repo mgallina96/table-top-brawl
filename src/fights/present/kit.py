@@ -789,6 +789,7 @@ class Map(Component):
     fog: dict | None = None
     mark_style: dict | None = None
     liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the window's and one cell round)
+    flames: tuple = ()  # standing-flames: the cells whose tile has `flames` (the window's and one cell round)
     paths: tuple = ()
     effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
     figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`

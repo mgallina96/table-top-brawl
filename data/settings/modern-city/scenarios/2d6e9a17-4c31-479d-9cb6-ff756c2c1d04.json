@@ -7,9 +7,9 @@
     {
       "creature": "woman",
       "zone": [
-        2,
+        27,
         16,
-        7,
+        29,
         23
       ],
       "side": "men",
@@ -30,9 +30,9 @@
       "creature": "android",
       "count": 5,
       "zone": [
-        56,
+        34,
         16,
-        61,
+        36,
         23
       ],
       "side": "androids",
@@ -42,8 +42,8 @@
     {
       "creature": "siege_mech",
       "at": [
-        52,
-        17
+        38,
+        19
       ],
       "side": "androids",
       "attitude": "aggressive",

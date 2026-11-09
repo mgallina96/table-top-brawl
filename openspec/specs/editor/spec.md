@@ -1810,6 +1810,31 @@ Each field SHALL have its help as a tooltip.
 - **WHEN** the author picks "no fog" on a scenario whose map has fog, and saves
 - **THEN** the scenario file has `"fog": false`
 
+### Requirement: The tree hidden for more room
+
+The editor SHALL hide its left column (the tree and its buttons) on ctrl+b and show it on ctrl+b again, the forms taking
+the room. The focus SHALL leave a hidden column for the form, and the tree's panel key SHALL show it and focus it.
+
+#### Scenario: Hiding the tree
+
+- **WHEN** the tree has the focus and ctrl+b is pressed
+- **THEN** the left column is hidden, the focus is elsewhere, and ctrl+b shows it again
+
+#### Scenario: Back by its panel key
+
+- **WHEN** the left column is hidden and the tree's panel key is pressed
+- **THEN** it is shown, the tree focused
+
+### Requirement: The scenario form gives its room to the map
+
+The scenario form's Figures column SHALL be 44 wide and its entry column 40. A body at least 108 wide SHALL put the
+scenario's fields and its briefing on one row; a narrower one SHALL keep them one above the other.
+
+#### Scenario: The fields beside the briefing
+
+- **WHEN** the scenario form's body is 108 wide, then 107
+- **THEN** the fields and the briefing share a row, then stand one above the other
+
 ### Requirement: Switching a creature in the scenario form
 
 The scenario form SHALL show a `creature` choice for a preset or a wave fighter that is a creature, and not for a sheet,

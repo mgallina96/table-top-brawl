@@ -9,6 +9,7 @@ no Chromium starts (tests/web_browser.py).
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 
@@ -1598,3 +1599,33 @@ def test_a_body_in_the_water(tmp_path):
     flags = cell_flags(s, (3, 2))
     assert not flags & SP.WATER and flags & SP.LABEL
     assert node_cell(s, (3, 2)) in map_node(s)["liquid"]["water"]
+
+
+# =========================================================================== standing flames (standing-flames)
+
+from fights.present.map import layers as LY  # noqa: E402  this section's
+
+
+def flame_grid(tmp_path):
+    legend = {".": {"name": "floor", "tags": []}, "f": {"name": "burning oil", "tags": [], "tile": "fire"}}
+    data = {"name": "t", "rows": ["....", ".ff.", "...."], "legend": legend}
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return R.load_map(str(path))
+
+
+def flame_set(*, flames: bool):
+    fire = {"glyph": "^^", "fg": "#ff7a2a", "bg": "#3d1d10"} | ({"flames": "fire"} if flames else {})
+    return {"name": "t", "floor": "floor", "tiles": {"floor": {"glyph": ".."}, "fire": fire}, "defaults": [], "objects": []}
+
+
+def test_the_cells_that_burn_are_sent(tmp_path):
+    """web-mapview, "The burning cells are sent": those whose tile has `flames`, shifted, in the window."""
+    assert LY.flame_cells(flame_grid(tmp_path), flame_set(flames=True), (0, 0, 4, 3), (2, 5)) == ((3, 6), (4, 6))
+    assert LY.flame_cells(flame_grid(tmp_path), flame_set(flames=True), (0, 0, 1, 1), (0, 0)) == ((1, 1),)  # one cell round
+
+
+def test_a_tile_without_flames_sends_none(tmp_path):
+    """web-mapview, "A tile without flames": nothing burns."""
+    assert LY.flame_cells(flame_grid(tmp_path), flame_set(flames=False), (0, 0, 4, 3), (0, 0)) == ()
+

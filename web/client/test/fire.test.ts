@@ -1,7 +1,7 @@
 // A fiery area's flames (web-fire-areas): drawn on a real canvas (@napi-rs/canvas, Skia) at chosen times, read back.
 import { createCanvas } from "@napi-rs/canvas";
 import { describe, expect, it } from "vitest";
-import { cellHeat, FireLayer, FIRE_MS, FIRE_STEP_MS, GLOW_ALPHA, lasts, type FireEffect } from "../src/fire";
+import { cellHeat, FireLayer, FIRE_MS, FIRE_STEP_MS, GLOW_ALPHA, lasts, STANDING_STEP_MS, type FireEffect } from "../src/fire";
 import { ACROSS, DOT_R, DOWN } from "../src/icons";
 import type { CellRect, MakeCanvas } from "../src/ground";
 
@@ -175,3 +175,52 @@ describe("the flames of a fiery area", () => {
     expect(glow).toBeLessThanOrEqual(GLOW_ALPHA * 255 + 2);
   });
 });
+
+describe("standing flames (standing-flames)", () => {
+  const CELLS: [number, number][] = [[4, 5], [5, 5]];
+
+  it("Flames over the burning cells: only those, and they don't die down", () => {
+    const { canvas, f } = layer();
+    f.setStanding(CELLS, 0);
+    for (const t of [10, 5000, 60000]) {
+      f.clear();
+      expect(f.draw(t)).toBe(true);
+      expect(lit(canvas, CELLS[0])).toBeGreaterThan(0);
+      expect(lit(canvas, [8, 2])).toBe(0);
+    }
+    expect(f.active(60000)).toBe(false); // no motion waits for them
+  });
+
+  it("are drawn again only every STANDING_STEP_MS", () => {
+    const { f } = layer();
+    f.setStanding(CELLS, 0);
+    f.draw(100);
+    const first = f.mosaic;
+    f.draw(100 + STANDING_STEP_MS - 1);
+    expect(f.mosaic).toBe(first);
+    f.draw(100 + STANDING_STEP_MS);
+    expect(f.mosaic).not.toBe(first);
+  });
+
+  it("survive a motion cut short, and go when no cell burns", () => {
+    const { canvas, f } = layer();
+    f.setStanding(CELLS, 0);
+    f.drop();
+    expect(f.draw(1000)).toBe(true);
+    expect(lit(canvas, CELLS[0])).toBeGreaterThan(0);
+    f.setStanding([], 2000);
+    expect(f.draw(2000)).toBe(false);
+    expect(lit(canvas, CELLS[0])).toBe(0);
+  });
+
+  it("burn beside a fiery area", () => {
+    const { canvas, f } = layer();
+    f.setStanding([[1, 1]], 0);
+    f.start([cone(1)], 0);
+    expect(f.active(100)).toBe(true);
+    f.draw(100);
+    expect(lit(canvas, [1, 1])).toBeGreaterThan(0);
+    expect(lit(canvas, [4, 5])).toBeGreaterThan(0);
+  });
+});
+

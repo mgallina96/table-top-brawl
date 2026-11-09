@@ -552,6 +552,11 @@ def liquid_of(tile: Mapping | None) -> str | None:
     return v if v in LIQUIDS else None
 
 
+def flames_of(tile: Mapping | None) -> bool:
+    """Whether a tile burns in the browser (its `flames`: standing-flames)."""
+    return bool(tile and tile.get("flames"))
+
+
 def liquid_style(style: str | Style, liquid: str) -> Style:
     """`style` with LIQUID_META set to `liquid` (map_text(floor_flag=)'s bare liquid cells: no content, no stair)."""
     base = Style.parse(style) if isinstance(style, str) else style

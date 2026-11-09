@@ -580,6 +580,33 @@ A session without ground layers SHALL get no `effects`.
 - **THEN** that cell's flame pixels over the soft glow lie in character boxes (blocks or braille dots), and the
   glow is no brighter than 35% of the flames' brightest
 
+### Requirement: Burning tiles flicker with flames in the browser
+
+A tile MAY say `"flames": "fire"`, display only. A map node drawn with ground layers SHALL send `flames`, the cells of
+the window and one cell round it whose tile says so. The client SHALL draw flames rising over those cells on the
+effects canvas, clipped to them, looping for as long as the node shows them, at most 15 times a second when no fiery
+area burns. No motion SHALL wait for them, and a motion cut short SHALL leave them burning.
+
+#### Scenario: The burning cells are sent
+
+- **WHEN** a map has cells whose tile has `flames`
+- **THEN** the node's `flames` lists them in its own cells, and those one cell outside the window
+
+#### Scenario: A tile without flames
+
+- **WHEN** no tile of the tileset has `flames`
+- **THEN** the node's `flames` is empty
+
+#### Scenario: Flames over the burning cells
+
+- **WHEN** the node's `flames` lists a cell
+- **THEN** that cell is drawn with flames at any later time, and no cell outside the list is
+
+#### Scenario: A motion cut short
+
+- **WHEN** a key cuts a motion short
+- **THEN** the standing flames are still drawn
+
 ### Requirement: Lying fighters drawn on their side in the browser
 
 A `layers` session's detail-view `Map` node SHALL carry `lying`: one `[col, row, key, side]` per fighter lying down

@@ -385,6 +385,15 @@ def test_a_liquid_tile():
     assert "liquid" in S.TILE_FIELDS
 
 
+def test_a_tile_with_flames():
+    """A tile's `flames` is accepted as "fire", display only, and nothing else (standing-flames)."""
+    t = tileset()
+    t["tiles"]["thing"]["flames"] = "fire"
+    assert S.tileset_error(t) is None
+    t["tiles"]["thing"]["flames"] = "smoke"
+    assert "flames" in S.tileset_error(t)
+
+
 def test_an_unknown_liquid():
     """Scenario "An unknown liquid": `"liquid": "oil"` is rejected, naming `liquid` and the values it may take."""
     t = tileset()
