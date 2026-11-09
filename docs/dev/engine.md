@@ -238,11 +238,23 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   dict, so nothing changes and nothing is copied; else it is computed again only when the worn pieces change (by
   identity). `R.base_stats()` is the sheet's own (the editor, the rating's sheet figures). A rule never writes
   `c["stats"]`: with gear on it is a copy. Max HP and stamina are in the status and stay what they were.
-- **Soak is by the hit's kind** (`R.hit_kind()`: shot, sharp, blunt; a fall is `fall`), after `_cushion()` and in
-  `fall()` after the soft landing (`R.soak()`, one `Soaked` per piece that took some). Damage over time, a hold's
-  squeeze and cell damage are not soaked on purpose: immunity is how gear covers those. The AI sees the soak in
-  `Damage.expected()` (the distribution shifted down, floor 0), the conditions through `R.gear_through()` in
-  `condition_facts()`; a piece's roll terms come from `R.worn_parts()` inside `_attack_side()` and `_defense_roll()`,
+- **One mitigation path.** Damage is a list of `(type, amount)` from the roll to `R.hurt()`, the single place
+  immunity and halving happen (`R.defended()`, which `fall()` also calls for the number `Fell` reports). Soft ground
+  (`R.softened()`, in `_cushion()` and `apply_effect()`) runs before it because only those paths have it, and touches
+  physical parts only. Same-type parts merge before the halving so rounding happens once per type. A hit stopped
+  altogether emits no `Damaged`, and rolls never depend on the target's defenses, so a fight whose fighters have none
+  draws the same dice as ever.
+- **Ticks use timer parity**, not `hurt()`: halving 1 HP is either 0 or 1, so a resisted instance costs its HP when its
+  remaining turns are even (`_damage_instances()`). It halves over the instance's life with no new status, so undo and
+  replay carry nothing. No `DamageResisted` for a tick: a line every turn is noise.
+- **Immunity sits at the top of `R.apply()`**, before the `CANCELS` rule, so a fire-immune wet fighter stays wet, and in
+  `R.pass_out()` too, because a submission's knockout reaches it without `apply()`. `GEAR_UNSTOPPABLE` is outside the
+  rule, and the direct writes of `down`, `wounded` and `compelled` stay direct for that reason.
+- **Adding a damage type** is an entry in `vocab.DAMAGE_WORDS` (its word for the narrator): `DAMAGE_TYPES`, the
+  `resist_<type>` condition, its beat words and `ai.HARM` price are generated from it. Add it to `PHYSICAL_DAMAGE` if
+  soft ground should soften it, to `DOT_DAMAGE` if a condition deals it, and to the skill's `build_character.py`.
+- The AI sees defenses in `Damage.expected()` (`defended_dist()`: the parts convolved after immunity and `halved()`),
+  the conditions through `R.immune_to()` and `R.gear_through()` in `condition_facts()`; a piece's roll terms come from `R.worn_parts()` inside `_attack_side()` and `_defense_roll()`,
   so the log, `opposed()` and the odds carry them with no code of their own.
 - The seeded random fights of `tests/invariants.py` choose among every legal action, and a pick-up draws a random
   object of its own, so a new common action moves every later choice of a seed: the narrator's frozen fights play

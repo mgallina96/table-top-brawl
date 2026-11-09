@@ -15,6 +15,19 @@ STAT_MIN, STAT_MAX = 0, 20  # the generator stays within 1-10; above 10 is custo
 RANGES = ("apart", "striking", "clinch")
 NERVE_DC = 8  # the default DC of a nerve check: the yield check, a compulsion's resist
 CREATURE_TYPES = ("humanoid", "beast", "construct")  # a sheet without creature_type is humanoid
+# the damage types, with the narrator's word for each: a new type is an entry here (its `resist_` condition comes free)
+DAMAGE_WORDS = {
+    "blunt": "blow",
+    "slashing": "cut",
+    "piercing": "puncture",
+    "fire": "fire",
+    "poison": "poison",
+    "bleed": "bleeding",
+}
+DAMAGE_TYPES = tuple(DAMAGE_WORDS)
+PHYSICAL_DAMAGE = ("blunt", "slashing", "piercing")  # what soft ground takes the sting out of
+RESIST_PREFIX = "resist_"  # resist_<type>: the condition that makes its bearer resistant to that damage type
+RESIST_TURNS = 3
 
 # name: (attack_mod, defense_mod, default duration in owner's turns; None = until removed)
 CONDITIONS = {
@@ -48,6 +61,7 @@ CONDITIONS = {
     "slowed": (0, 0, 2),  # hobbled (a leg kick): speed x0.5 (SPEED)
     "rooted": (0, 0, 1),  # held to the spot (a stamp on the foot): speed x0, no movement of one's own (SPEED)
     "hastened": (0, 0, 2),  # a burst of speed (a sprint): speed x1.5 (SPEED)
+    **{f"{RESIST_PREFIX}{kind}": (0, 0, RESIST_TURNS) for kind in DAMAGE_TYPES},
 }
 # a condition's speed factor: a fighter's speed is multiplied by the factors of their conditions (none = x1);
 # a factor of 0 roots them (resolve.speed(), resolve._held_still())
@@ -55,6 +69,7 @@ SPEED = {"slowed": 0.5, "rooted": 0.0, "hastened": 1.5}
 # the damage-over-time kinds: the stored value is a list of remaining turns, one per instance, each costing 1 HP at the
 # end of the bearer's turn (the order here is the order they tick in)
 STACKING = ("bleeding", "burning", "poisoned")
+DOT_DAMAGE = {"bleeding": "bleed", "burning": "fire", "poisoned": "poison"}  # the damage type each of them deals
 CANCELS = {"wet": "burning", "burning": "wet"}  # giving either removes the other (resolve.apply())
 SPREAD_DC = 9  # a burning fighter's clinch partner rolls d10 + AGI against this at the end of their turn
 SLIPPERY = {
@@ -86,11 +101,10 @@ EFFECT_WHEN = ("enter", "stay", "shoved")  # when a map cell's effect applies (g
 SIZES = ("small", "medium", "large", "huge")  # a sheet's `size`, smallest first (absent: medium)
 FOOTPRINT = {"small": 1, "medium": 1, "large": 2, "huge": 3}  # the side of the square of cells a size takes
 TARGET_VS_SELF = ("smaller", "not_larger", "same", "not_smaller", "larger")  # requires.target_vs_self
-# equipment (an object's `wear`): the slots and how many pieces each takes (absent: 1), the kinds of damage gear soaks,
-# what its roll mods may key on besides the categories, and the conditions it can never stop (states and relations)
+# equipment (an object's `wear`): the slots and how many pieces each takes (absent: 1), what its roll mods may key on
+# besides the categories, and the conditions no immunity can stop (states and relations)
 SLOTS = ("head", "body", "hands", "feet", "accessory")
 SLOT_PIECES = {"accessory": 2}
-SOAK_KINDS = ("blunt", "sharp", "shot", "fall")
 GEAR_MOD_KEYS = ("shot", "all")
 GEAR_UNSTOPPABLE = ("down", "wounded", "pinned", "compelled")
 

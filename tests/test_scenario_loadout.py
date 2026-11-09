@@ -195,7 +195,7 @@ class TestLint:
 
     def test_too_much_to_carry(self):
         """A ghoul carries 2 x 5 + 2 = 12: the anvil's 8 and two jackets' 6 are over it."""
-        boots = {"name": "boots", "tags": ["equipment"], "weight": 3, "wear": {"slot": "feet", "soak": {"blunt": 1}}}
+        boots = {"name": "boots", "tags": ["equipment"], "weight": 3, "wear": {"slot": "feet", "immune": ["slowed"]}}
         f = {"creature": "ghoul", "zone": [3, 3, 4, 5], "pack": [ANVIL], "worn": [common("leather jacket"), boots]}
         errors, _ = self.lint(scenario([FOE, {"creature": "ghoul", "at": [8, 1], "side": "x"}], (wave(f),)))
         assert errors == ["wave 1: Ghoul: pack: load 14 of 12 (2 x STR + 2)"]

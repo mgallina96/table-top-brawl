@@ -7239,9 +7239,9 @@ HELMET = {
     "name": "motorcycle helmet",
     "tags": ["light", "equipment"],
     "weight": 2,
-    "wear": {"slot": "head", "soak": {"blunt": 2}},
+    "wear": {"slot": "head", "mods": {"defense": {"strike": 1}}},
 }
-JACKET = {"name": "leather jacket", "tags": ["equipment"], "weight": 3, "wear": {"slot": "body", "soak": {"blunt": 1}}}
+JACKET = {"name": "leather jacket", "tags": ["equipment"], "weight": 3, "wear": {"slot": "body", "resistant": ["blunt"]}}
 KNUCKLES = {
     "name": "brass knuckles",
     "tags": ["light", "equipment"],

@@ -25,8 +25,10 @@ def condition_facts(c: dict | None, cond: str, on: str = "target", p: float = 1.
 
     A `ConditionApplied`; when `c` has the condition `cond` cancels, its `ConditionRemoved` too (for `burning` on a wet
     fighter, instead of the `ConditionApplied`). `p` is the chance the fact happens (a cell effect's failed check),
-    times the chance it gets past `c`'s worn gear (R.gear_through(): none for an immune piece).
+    times the chance it gets past `c`'s worn gear (R.gear_through()); nothing at all when `c` is immune to it.
     """
+    if c is not None and cond not in R.GEAR_UNSTOPPABLE and R.immune_to(c, cond):
+        return []
     if c is not None and R.worn_of(c):
         p *= R.gear_through(c, cond)
         if not p:

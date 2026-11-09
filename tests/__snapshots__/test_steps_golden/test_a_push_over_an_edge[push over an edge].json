@@ -155,6 +155,12 @@
           "amount": 4,
           "cause": "terrain",
           "max_hp": 20,
+          "parts": [
+            [
+              "blunt",
+              4
+            ]
+          ],
           "type": "Damaged",
           "who": "B"
         },

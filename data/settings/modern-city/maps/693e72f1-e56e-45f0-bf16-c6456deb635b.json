@@ -27,7 +27,7 @@
     "g": {"name": "broken glass", "tags": [], "effects": [{"when": "enter", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "steps on broken glass"}], "tile": "broken_glass"},
     "%": {"name": "a crowd", "tags": [], "cost": 2, "opaque": true, "tile": "crowd"},
     "W": {"name": "a window", "tags": ["wall"], "blocks": true, "opaque": false, "tile": "window"},
-    "F": {"name": "the fireplace", "tags": ["wall"], "blocks": true, "effects": [{"when": "shoved", "damage": "1d6", "text": "is shoved against the fireplace"}, {"when": "shoved", "conditions": [{"cond": "burning", "turns": 3}]}], "tile": "fireplace", "light": 4, "light_color": "#ffb347"},
+    "F": {"name": "the fireplace", "tags": ["wall"], "blocks": true, "effects": [{"when": "shoved", "damage": "1d6", "damage_type": "fire", "text": "is shoved against the fireplace"}, {"when": "shoved", "conditions": [{"cond": "burning", "turns": 3}]}], "tile": "fireplace", "light": 4, "light_color": "#ffb347"},
     "D": {"name": "the door", "tags": ["exit"]},
     "d": {"name": "the back door", "tags": ["exit"]},
     "p": {"name": "a pressure plate", "tags": [], "hidden": true, "spent_name": "a sprung trap", "effects": [{"when": "enter", "once": true, "check": {"stat": "AGI", "dc": 7}, "damage": "1d6", "conditions": ["prone"], "text": "is thrown off balance by a hidden plate", "avoid_text": "jumps clear"}], "tile": "pressure_plate"}

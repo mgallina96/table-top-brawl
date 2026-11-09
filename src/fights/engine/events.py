@@ -406,22 +406,26 @@ class ItemTakenOff(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Soaked(Event):
-    """`who`'s worn `item` took `amount` off a hit's damage of `damage_kind` (blunt, sharp, shot, fall)."""
+class DamageResisted(Event):
+    """`who` was spared `prevented` of a hit's `damage_type`: an immunity or a halving, a worn `item`'s if not None."""
 
     who: FighterId
-    item: str
-    amount: int
-    damage_kind: str
+    damage_type: str
+    prevented: int
+    immune: bool
+    item: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Resisted(Event):
-    """`who`'s worn `item` kept `condition` off them: an immunity, or (`check` "gear_check") a check they passed."""
+    """`condition` was kept off `who`: an immunity (`item` the worn piece, None for their own), or a check passed.
+
+    `check` is "gear_check" when `item`'s resist check was met.
+    """
 
     who: FighterId
     condition: str
-    item: str
+    item: str | None = None
     check: str | None = None
 
 
@@ -440,13 +444,14 @@ class Dropped(Event):
 class Damaged(Event):
     """`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall, use).
 
-    `max_hp` sets how it reads.
+    `max_hp` sets how it reads; `parts` is what each damage type came to, in the order dealt (none: an untyped cost).
     """
 
     who: FighterId
     amount: int
     cause: str
     max_hp: int
+    parts: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -38,6 +38,7 @@
           "on_hit": [
             {
               "step": "damage",
+              "type": "slashing",
               "dice": "1d8",
               "stat": "STR"
             }
@@ -89,6 +90,7 @@
           "on_hit": [
             {
               "step": "damage",
+              "type": "piercing",
               "dice": "2d4"
             }
           ]

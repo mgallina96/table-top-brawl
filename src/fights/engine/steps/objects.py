@@ -208,7 +208,7 @@ class Draw(Step):
 MADE_UP_GEAR = {  # balance.scenario()'s piece of equipment when the pool has none
     "name": "made-up cap",
     "tags": ["light", "equipment"],
-    "wear": {"slot": "head", "soak": {"blunt": 1}},
+    "wear": {"slot": "head", "mods": {"defense": {"strike": 1}}},
 }
 EQUIPMENT = "equipment"
 

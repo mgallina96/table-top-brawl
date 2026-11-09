@@ -18,6 +18,7 @@ from rich.text import Text
 
 from fights.engine import resolve as R
 from fights.engine import schema as S
+from fights.engine.steps import query as Q
 from fights.engine.vocab import STATS
 from fights.present import map as PM
 from fights.present.editor import layers as LY
@@ -335,7 +336,7 @@ def terrain_words(e: dict) -> str:
             for c in x.get("conditions", [])
             if isinstance(c, (str, dict))
         ]
-        what += [f"{x['damage']} damage"] if x.get("damage") else []
+        what += [Q.source_damage(x)] if x.get("damage") else []
         chk = x.get("check") if isinstance(x.get("check"), dict) else None
         body = (f"{chk.get('stat')} {chk.get('dc')} or " if chk else "") + ", ".join(map(str, what))
         out.append(
@@ -417,7 +418,7 @@ def lost_cells(data: dict, w: int, h: int) -> int:
 
 STAT_SPECS = list(STATS) + [f"{a}|{b}" for i, a in enumerate(STATS) for b in STATS[i + 1 :]]
 DETAIL_KEYS = ("effects", "spent_name", "light", "light_color")  # what the dialog edits
-EFFECT_ORDER = ("when", "check", "conditions", "damage", "text", "once", "avoid_text")
+EFFECT_ORDER = ("when", "check", "conditions", "damage", "damage_type", "damage_also", "text", "once", "avoid_text")
 
 
 def effect_canon(x: object) -> dict | object:

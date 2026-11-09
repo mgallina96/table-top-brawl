@@ -157,6 +157,12 @@
           "amount": 3,
           "cause": "hit",
           "max_hp": 20,
+          "parts": [
+            [
+              "blunt",
+              3
+            ]
+          ],
           "type": "Damaged",
           "who": "Bo"
         }

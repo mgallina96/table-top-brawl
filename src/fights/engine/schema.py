@@ -53,6 +53,7 @@ from fights.engine.vocab import (
     COMPEL_TARGETS,
     CONDITIONS,
     CREATURE_TYPES,
+    DAMAGE_TYPES,
     EFFECT_WHEN,
     GEAR_MOD_KEYS,
     GEAR_UNSTOPPABLE,
@@ -61,7 +62,6 @@ from fights.engine.vocab import (
     RANGES,
     SIZES,
     SLOTS,
-    SOAK_KINDS,
     STATS,
     STAT_MAX,
     STAT_MIN,
@@ -225,6 +225,16 @@ Narration = Annotated[str, PlainValidator(_narration)]
 Stat = Annotated[str, PlainValidator(_stat)]
 StatSpec = Annotated[str, PlainValidator(_stat_spec)]
 Dice = Annotated[str, PlainValidator(_dice)]
+
+
+def _damage_type(v: object) -> str:
+    """A damage type of the table."""
+    if v not in DAMAGE_TYPES:
+        fail(f"must be a damage type: {', '.join(DAMAGE_TYPES)}")
+    return v
+
+
+DamageType = Annotated[str, PlainValidator(_damage_type)]
 Cond = Annotated[str, PlainValidator(_cond)]
 CondEntry = Annotated[Any, PlainValidator(_cond_entry)]
 CondGroups = Annotated[list, PlainValidator(_cond_groups)]
@@ -302,6 +312,17 @@ class Requires(Strict):
     target_vs_self: Literal[TARGET_VS_SELF] | None = None  # the defender's size against the actor's
 
 
+class DamagePart(Strict):
+    """An extra part of a source of damage: its own dice, of its own type, with no bonus."""
+
+    dice: Dice = Field(description="Its dice, 'NdS'; nothing is added to them.")
+    type: DamageType = Field(description="Its damage type.")
+
+
+TYPE_HELP = "The damage type: blunt, slashing, piercing, fire, poison or bleed"
+ALSO_HELP = "Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first."
+
+
 class Hold(Strict):
     """A submission's `hold`: what keeping the hold does each turn (stamina, damage, conditions)."""
 
@@ -309,6 +330,8 @@ class Hold(Strict):
     damage: Dice | None = Field(
         None, description="Damage the locked defender takes at the end of each of their turns (can down them)."
     )
+    damage_type: DamageType | None = Field(None, description=TYPE_HELP + " (empty: blunt).")
+    damage_also: list[DamagePart] = Field([], description=ALSO_HELP)
     conditions: list[CondEntry] = Field(
         [], description="Conditions the locked defender gets at the end of each of their turns. " + COND_HELP
     )
@@ -369,6 +392,12 @@ class DamageStep(StepParams):
         description="Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy "
         "1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag.",
     )
+    type: DamageType | None = Field(
+        None,
+        description=TYPE_HELP + " (empty: piercing for a ranged object, slashing for a sharp one or a hit that makes "
+        "them bleed, else blunt). A held object's own type replaces it.",
+    )
+    also: list[DamagePart] = Field([], description=ALSO_HELP + " A held object's own extra parts replace these.")
 
 
 class HealStep(StepParams):
@@ -1024,7 +1053,6 @@ class UseEffect(Strict):
 
 EQUIPMENT = "equipment"  # the tag of an object with a `wear`
 GEAR_STAT_MAX = 3  # a piece's stat bonus or penalty, and a roll mod: -3..+3, not 0
-SOAK_MIN, SOAK_MAX = 1, 5  # what a piece soaks of one kind of damage
 
 
 def _gear_cond(v: object) -> str:
@@ -1038,6 +1066,14 @@ def _gear_cond(v: object) -> str:
 GearCond = Annotated[str, PlainValidator(_gear_cond)]
 
 
+def _immunity(v: object) -> str:
+    """What an `immune` list may name: a damage type, or a condition that can be stopped."""
+    return v if v in DAMAGE_TYPES else _gear_cond(v)
+
+
+Immunity = Annotated[str, PlainValidator(_immunity)]
+
+
 def _gear_bonus(v: object) -> bool:
     return type(v) is int and v != 0 and -GEAR_STAT_MAX <= v <= GEAR_STAT_MAX
 
@@ -1046,15 +1082,6 @@ def _gear_stats(v: object) -> object:
     """`wear.stats`: {STAT: n}, n from -3 to +3, not 0."""
     if not isinstance(v, dict) or any(k not in STATS or not _gear_bonus(n) for k, n in v.items()):
         fail(f"must map stats ({', '.join(STATS)}) to a bonus -3..3, not 0")
-    return v
-
-
-def _gear_soak(v: object) -> object:
-    """`wear.soak`: {kind: n}, kinds blunt, sharp, shot, fall, n from 1 to 5."""
-    if not isinstance(v, dict) or any(
-        k not in SOAK_KINDS or type(n) is not int or not SOAK_MIN <= n <= SOAK_MAX for k, n in v.items()
-    ):
-        fail(f"must map {'/'.join(SOAK_KINDS)} to the damage it takes off, {SOAK_MIN}..{SOAK_MAX}")
     return v
 
 
@@ -1085,25 +1112,25 @@ class Wear(Strict):
     stats: Annotated[dict, PlainValidator(_gear_stats)] = Field(
         {}, description='Bonuses or penalties to the wearer\'s stats ({"AGI": -1}), -3 to +3.'
     )
-    soak: Annotated[dict, PlainValidator(_gear_soak)] = Field(
-        {},
-        description="Damage taken off a hit by kind (blunt, sharp, shot, fall), 1 to 5, after soft ground; never "
-        "below 0.",
+    resistant: list[DamageType] = Field(
+        [], description="Damage types it halves (rounded down, at least 1); more than one source doesn't halve twice."
     )
     mods: Annotated[dict, PlainValidator(_gear_mods)] = Field(
         {},
         description="To-hit (attack) and defense terms by action category, shot (from 2 or more cells) or all, -3 "
         "to +3, named after the piece in the roll.",
     )
-    immune: list[GearCond] = Field([], description="Conditions it stops outright (Resisted).")
+    immune: list[Immunity] = Field(
+        [], description="Conditions it stops outright (Resisted) and damage types it reduces to nothing."
+    )
     resist: list[GearResist] = Field(
         [], description="Conditions it lets the wearer resist with a check {stat, dc} (the roll gear_check)."
     )
 
     @model_validator(mode="after")
     def _does_something(self) -> Self:
-        if not (self.stats or self.soak or self.mods or self.immune or self.resist):
-            fail("a wear needs at least one of stats, soak, mods, immune or resist", whole=True)
+        if not (self.stats or self.resistant or self.mods or self.immune or self.resist):
+            fail("a wear needs at least one of stats, resistant, mods, immune or resist", whole=True)
         return self
 
 
@@ -1147,6 +1174,8 @@ class GameObject(Strict):
     tags: list[str] = []
     requires: Annotated[dict, PlainValidator(_obj_requires)] = {}
     damage: Annotated[str, PlainValidator(_obj_dice)] | None = None
+    damage_type: DamageType | None = None  # replaces a held step's `type`; absent: judged from its tags
+    damage_also: list[DamagePart] = []  # replaces a held step's `also`
     damage_stat: StatSpec | None = None
     bleeds: bool = False
     inflicts: list[CondEntry] = []
@@ -1353,6 +1382,8 @@ class CreatureTemplate(Strict):
     pack: Annotated[list, PlainValidator(_pack)] = []  # what each one spawned carries (money, a bandage)
     blood: LightColour = None  # the colour of the blood they leave on the ground (a sheet's `blood`)
     icon: Snake | None = None  # the setting's icon drawn for them in the browser (a sheet's `icon`; creature-icons)
+    resistant: list[DamageType] = []  # the damage types each one spawned halves (a sheet's `resistant`)
+    immune: list[Immunity] = []  # the damage types and conditions that do nothing to them (a sheet's `immune`)
 
     @model_validator(mode="after")
     def _fixed_acts(self) -> Self:
@@ -1420,6 +1451,8 @@ class LoadSheet(BaseModel):
     icon: Snake | None = (
         None  # an icon of the setting (icons/<name>.svg), drawn over them in the browser (creature-icons)
     )
+    resistant: list[DamageType] = []  # damage types they halve (absent: none), on top of what they wear
+    immune: list[Immunity] = []  # damage types and conditions that do nothing to them (absent: none)
 
 
 class Sheet(LoadSheet):
@@ -1472,6 +1505,8 @@ class CellEffect(Strict):
     check: EffectCheck | None = None
     conditions: list[CondEntry] = []
     damage: Dice | None = None
+    damage_type: DamageType | None = None  # absent: blunt
+    damage_also: list[DamagePart] = []
     text: Annotated[str, PlainValidator(_effect_text)] = None
     once: bool = False
     avoid_text: Annotated[str, PlainValidator(_effect_text)] = None

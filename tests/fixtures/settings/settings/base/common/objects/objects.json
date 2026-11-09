@@ -306,9 +306,10 @@
       "weight": 3,
       "wear": {
         "slot": "body",
-        "soak": {
-          "blunt": 1,
-          "sharp": 1
+        "mods": {
+          "defense": {
+            "strike": 1
+          }
         }
       }
     },
@@ -321,8 +322,10 @@
       "weight": 2,
       "wear": {
         "slot": "head",
-        "soak": {
-          "blunt": 2
+        "mods": {
+          "defense": {
+            "strike": 1
+          }
         },
         "resist": [
           {

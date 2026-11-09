@@ -388,6 +388,7 @@
           "on_hit": [
             {
               "step": "damage",
+              "type": "piercing",
               "dice": "2d6"
             },
             {
@@ -427,6 +428,7 @@
           "on_hit": [
             {
               "step": "damage",
+              "type": "fire",
               "dice": "3d6"
             },
             {
@@ -476,6 +478,7 @@
           "on_hit": [
             {
               "step": "damage",
+              "type": "fire",
               "dice": "1d6"
             },
             {

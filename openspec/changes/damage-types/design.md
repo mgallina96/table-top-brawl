@@ -92,3 +92,20 @@ part drops out. `cond_trouble()` scales a damage-over-time kind by 0.5 for a res
 No state migration. `soak` left on a saved worn piece is ignored. `wear.soak` in a data file is rejected by the schema,
 and all shipped and fixture data is updated in this change. A fight recorded with a soaking piece stops replaying
 exactly at its first soaked hit, which `R.replay()` names.
+
+## What changed in practice
+
+- An extra part (`also`, `damage_also`) always names its `type`: only the first part has a default, so the schema
+  requires it there.
+- The editor edits extra parts as text in one box (`1d4 fire, 1d6 poison`, field kind `parts`) instead of a new row
+  widget in both front ends; a part with no valid type is "half typed" and writes nothing until it has one.
+- `pass_out()` returns whether it knocked them out, so a target immune to `unconscious` still gets a lock's yield check.
+- A `sleeper` immune to `prone` is left off the ground in `R.preset_status()`, the one direct write the sweep found
+  that the rule reaches; `down`, `wounded` and `compelled` are outside it.
+- `gear_worth()` adds `GEAR_TYPE_IMMUNE` for a piece immune to a damage type, beside the `GEAR_RESISTANT` the design
+  names, because a damage type has no entry in `HARM`.
+- Beyond the listed data typing, the crossbow bolt and the chaingun are `piercing` and the blade trap's swing
+  `slashing`, whose defaults were wrong too, and the steam vent `fire`.
+- Tasks 7.3 and 7.4 live in `tests/test_damage_types.py` and `tests/test_equipment.py`; "A burning blade" and "A
+  resistant creature" in `tests/test_editor_damage_types.py`, since `tests/test_editor_counts.py` fixes the number of
+  tests in `tests/test_editor_records.py`.

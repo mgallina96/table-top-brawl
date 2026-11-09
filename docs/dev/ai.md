@@ -87,11 +87,12 @@ moves any pick moves `tests/test_frozen_ai.py`.
   price the AI swaps between two equal weapons every turn. `stow` has no worth of its own on purpose: it is worth only
   what it unlocks, which the playouts see; a worth would make it a move the AI likes for itself and the dithering the
   price prevents comes back. A stash is `STASH_SHARE` of the object in hand (or of a consumable used now).
-- **Gear.** Putting a piece on is worth `gear_worth()`, a static estimate (per point of soak, roll term and stat, a
-  share of the harm an immunity stops): the playouts can't see a helmet pay off later in the fight. It is offered
+- **Gear.** Putting a piece on is worth `gear_worth()`, a static estimate (a flat value per damage type halved or
+  stopped, per point of roll term and stat, a share of the harm an immunity to a condition stops): the playouts can't see a helmet pay off later in the fight. It is offered
   only with no foe within reach (`wear_choices()`), so the AI never dresses in someone's face, and `take_off` has no
   worth, so it never undresses (the dithering `SWAP_PRICE` prevents for draws). Everything else gear does reaches the
-  AI through the rules (soaked damage, roll terms, conditions that get through), with no pricing of its own.
+  AI through the rules (damage after resistance, roll terms, conditions that get through), with no pricing of its
+  own. A damage-over-time condition is priced by `dot_share()`: half for a resistant bearer, nothing for an immune one.
 - **Attitudes filter, they don't weigh.** `by_attitude()` drops moves from `moves()` (a non-fighting attitude's
   attacks, a defensive fighter's walk towards someone who never attacked it) and `_attitude_goals()` adds the intents
   (away, next to the leader); the exit intent and the flee worth go through `heads_out()`, which is `wants_out()` for an

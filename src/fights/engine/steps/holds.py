@@ -35,7 +35,7 @@ class Submission(Step):
             out.append(f"  escaping a lock: -{sub['escape_penalty']} to hit")
         if h := sub.get("hold"):
             bits = ([f"-{h['stamina']} stamina"] if h.get("stamina") else []) + (
-                [f"{h['damage']} damage"] if h.get("damage") else []
+                [Q.source_damage(h)] if h.get("damage") else []
             )
             if h.get("conditions"):  # a hold doesn't roll, so min_margin means nothing there
                 bits.append(", ".join(Q.cond_words(c, margin=False) for c in h["conditions"]))
@@ -66,7 +66,9 @@ class Submission(Step):
             needed = po.get("dc", 10) + n - po["at"]
             stat = R.stat(ctx.target, po.get("check", "END"))
             fails = sum(1 for d in range(1, 11) if d + stat < needed) / 10
-            out += [Expect(EV.Checked, 1.0), Expect(EV.PassedOut, fails)]
+            out.append(Expect(EV.Checked, 1.0))
+            if not R.immune_to(ctx.target, "unconscious"):
+                out.append(Expect(EV.PassedOut, fails))
         if locks and spec.get("yield_check") and n == spec["lock_at"]:
             out.append(Expect(EV.Checked, 1.0))
         return out

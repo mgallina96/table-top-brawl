@@ -426,7 +426,12 @@ def test_the_common_pieces():
         o = objects[name]
         assert "equipment" in o["tags"] and o["wear"]["slot"] == slot, name
         assert B.lint_object(o, [n for n in objects if n != name])[0] == [], name
-    assert objects["kevlar vest"]["wear"] == {"slot": "body", "stats": {"AGI": -1}, "soak": {"shot": 3, "sharp": 1}}
+    assert objects["kevlar vest"]["wear"] == {"slot": "body", "stats": {"AGI": -1}, "resistant": ["piercing"]}
+    for name in ("leather jacket", "motorcycle helmet"):
+        assert objects[name]["wear"]["mods"] == {"defense": {"strike": 1}}, name
+    assert set(objects["steel-toe boots"]["wear"]) == {"slot", "resist"}
+    assert objects["molotov"]["damage_type"] == "fire"
+    assert {objects[n]["damage_type"] for n in ("shuriken", "kunai")} == {"piercing"}
     assert objects["gas mask"]["wear"]["immune"] == ["poisoned", "blinded"]
     assert {"wear", "take_off"} <= {a["id"] for a in R.common_actions()}
 

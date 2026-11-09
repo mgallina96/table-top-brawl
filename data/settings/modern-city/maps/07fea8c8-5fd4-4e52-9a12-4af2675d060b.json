@@ -42,7 +42,7 @@
     "d": {"name": "a doorway", "tags": [], "tile": "doorway"},
     "D": {"name": "the front door", "tags": ["exit"], "tile": "door"},
     "S": {"name": "the staircase", "tags": [], "up": true, "tile": "stairwell"},
-    "F": {"name": "the fireplace", "tags": ["wall"], "blocks": true, "light": 4, "light_color": "#ffb347", "effects": [{"when": "shoved", "damage": "1d6", "text": "is shoved against the fireplace"}, {"when": "shoved", "conditions": [{"cond": "burning", "turns": 3}]}], "tile": "fireplace"},
+    "F": {"name": "the fireplace", "tags": ["wall"], "blocks": true, "light": 4, "light_color": "#ffb347", "effects": [{"when": "shoved", "damage": "1d6", "damage_type": "fire", "text": "is shoved against the fireplace"}, {"when": "shoved", "conditions": [{"cond": "burning", "turns": 3}]}], "tile": "fireplace"},
     "a": {"name": "an armchair", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 1, "tile": "sofa"},
     "T": {"name": "a heavy table", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 1, "tile": "wood_table"},
     "t": {"name": "a hall table", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 1, "tile": "wood_table"},

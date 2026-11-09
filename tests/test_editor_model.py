@@ -17,11 +17,13 @@ import pytest
 
 from fights.engine import resolve as R
 from fights.engine import tilesets as T
+from fights.present import kit as K
 from fights.present.editor import codec as CD
 from fights.present.editor import dialogs as PDL
 from fights.present.editor import docs as PD
 from fights.present.editor import fields as PF
 from fights.present.editor import folders as PFO
+from fights.present.editor import legend as LG
 from fights.present.editor import model as PM
 from fights.present.editor import records as PR
 from fights.present.editor import steps as PS
@@ -614,3 +616,29 @@ def test_a_tiles_liquid_field():
     assert "liquid" in MP.TILE_KEYS and MP.TILE_HELP["liquid"]
     assert TF.tile_field_value("liquid", "lava") == "lava"
     assert TF.tile_field_value("liquid", K.BLANK) is None
+
+
+def test_extra_damage_parts_as_text():
+    """A `parts` field reads "1d4 fire, 1d6 poison"; a part with no damage type yet is half typed."""
+    f = next(x for x in PS.step_fields("damage") if x.path == "also")
+    assert f.kind == "parts"
+    two = [{"dice": "1d4", "type": "fire"}, {"dice": "1d6", "type": "poison"}]
+    shown = CD.to_parts(f, two)
+    assert shown.values[CD.VALUE] == "1d4 fire, 1d6 poison" and CD.from_parts(f, shown) == two
+    assert CD.canon(f, two) == two and CD.from_parts(f, CD.Parts({CD.VALUE: ""})) is None
+    with pytest.raises(ValueError, match="1d4"):
+        CD.from_parts(f, CD.Parts({CD.VALUE: "1d4"}))
+
+
+def test_a_holds_damage_type_has_rows():
+    paths = {x.path: x for x in PS.step_fields("submission")}
+    assert paths["hold.damage_type"].choices == R.DAMAGE_TYPES and paths["hold.damage_also"].kind == "parts"
+
+
+def test_a_legend_effects_damage_types_round_trip():
+    """editor, "Damage types in the editor": a map legend's effect keeps `damage_type` and `damage_also`."""
+    eff = {"when": "enter", "damage": "1d6", "damage_type": "fire", "damage_also": [{"dice": "1d4", "type": "poison"}]}
+    row = LG.effect_values(eff)
+    assert row["dtype"] == "fire" and row["also"] == "1d4 poison" and LG.effect_read(row) == eff
+    row["dtype"], row["also"] = K.BLANK, ""
+    assert LG.effect_read(row) == {"when": "enter", "damage": "1d6"}

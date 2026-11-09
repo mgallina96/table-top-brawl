@@ -169,6 +169,8 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | AI style (`ai_style`) | one of: brawler, grappler, dodger, trickster, tank | How the AI plays them, when it should differ from the style: brawler (more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays neutral. Strength ratings ignore it. |
 | `blood` | text | The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#1a4fd0' for a robot's oil). Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). Only drawn: it changes no rule. |
 | `icon` | one of the setting's icons (its `icons/` folder) | The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label, as in the terminal (which always shows the label). Only drawn: it changes no rule. |
+| `resistant` | any of: blunt, slashing, piercing, fire, poison, bleed | Damage types halved, rounded down and at least 1; more than one source doesn't halve twice. |
+| `immune` | any of the conditions | Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the condition that deals it (fire: burning). |
 | `notes` | text | Free notes for the narrator. |
 
 ### Stats

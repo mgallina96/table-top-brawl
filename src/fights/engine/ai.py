@@ -110,6 +110,7 @@ HARM = {
     "slowed": 1.5,
     "rooted": 2.0,
     "hastened": -1.0,  # a gain: a sprint's burst of speed
+    **{f"{R.RESIST_PREFIX}{kind}": -1.5 for kind in R.DAMAGE_TYPES},  # a gain: a ward against one damage type
 }
 STAMINA_WEIGHT = 0.2  # value of one stamina point spent
 DONE_PENALTY = 50.0  # harming an enemy who is already as far gone as the actor's lethality allows
@@ -162,10 +163,11 @@ EXIT_WORTH = 2.0  # per speed's worth of ground gained towards an exit, for some
 OBJECT_DISCOUNT = 0.5  # an object that is a turn or more away is worth this share of its weapon_worth() per turn
 SWAP_PRICE = 0.5  # a draw is worth what the drawn object adds over the held one, less this: no swapping back and forth
 STASH_SHARE = 0.5  # a stash is worth this share of what the object would be worth in hand (it may be drawn later)
-# gear_worth(): what wearing a piece is worth, per point of soak, of a roll mod and of a stat bonus, and an immunity's
-# share of the harm of the condition it stops (a resistance: that times its pass chance). Worn for the rest of the
-# fight: twice the design's first figures, so a helmet beats a turn's walk towards a distant enemy
-GEAR_SOAK, GEAR_MOD, GEAR_STAT, GEAR_IMMUNE = 1.0, 0.8, 0.6, 0.4
+# gear_worth(): what wearing a piece is worth, per damage type it halves, per damage type it stops, of a roll mod and
+# of a stat bonus, and an immunity's share of the harm of the condition it stops (a resistance: that times its pass
+# chance). Worn for the rest of the fight: twice the design's first figures, so a helmet beats a turn's walk towards a
+# distant enemy
+GEAR_RESISTANT, GEAR_TYPE_IMMUNE, GEAR_MOD, GEAR_STAT, GEAR_IMMUNE = 3.0, 5.0, 0.8, 0.6, 0.4
 RESCUE_DISCOUNT = 0.5  # getting next to whoever holds an ally down: this share of RESCUE
 DRAG_DISCOUNT = 0.7  # a drag to a wall: this share of what the slam it sets up is worth
 NEXT_TURN = 0.8  # what a blow that a move makes possible next turn counts, against one this turn
@@ -713,6 +715,16 @@ Look = namedtuple(
 )
 
 
+def dot_share(cond: str, c: dict | None) -> float:
+    """The share of a damage-over-time condition's harm `c` would feel: half when resistant, none when immune."""
+    kind = R.DOT_DAMAGE.get(cond)
+    if kind is None or c is None:
+        return 1.0
+    if R.immune_to(c, kind):
+        return 0.0
+    return 0.5 if R.resistant_to(c, kind) else 1.0
+
+
 def cond_trouble(cond: str, c: dict | None = None) -> float:
     """What the condition adds to the trouble() of `c`: its HARM, and a pin's setup on top.
 
@@ -720,7 +732,7 @@ def cond_trouble(cond: str, c: dict | None = None) -> float:
     already.
     """
     if cond != "pinned":
-        return harm_of(cond)
+        return harm_of(cond) * dot_share(cond, c)
     spare_stamina = 0.0
     if c is not None and not R.hold_lock(c):
         s = R.st(c)
@@ -1563,17 +1575,18 @@ def stash_worth(c: dict, obj: dict, look: Look) -> float:
 def gear_worth(c: dict, piece: dict | None) -> float:
     """What wearing `piece` is worth to `c`, a static estimate.
 
-    Its soak, roll mods and stat bonuses by the point, an immunity a share of the harm it stops, a resistance that
-    share times its pass chance.
+    Each damage type it halves or stops at a flat value, its roll mods and stat bonuses by the point, an immunity to
+    a condition a share of the harm it stops, a resistance check that share times its pass chance.
     """
     w = R.wear_of(piece)
     if not w:
         return 0.0
     mods = w.get("mods") or {}
-    v = GEAR_SOAK * sum((w.get("soak") or {}).values())
+    v = GEAR_RESISTANT * len(w.get("resistant") or ())
     v += GEAR_MOD * sum(n for side in mods.values() for n in side.values())
     v += GEAR_STAT * sum((w.get("stats") or {}).values())
-    v += sum(GEAR_IMMUNE * HARM.get(cond, 0.0) for cond in w.get("immune") or ())
+    for name in w.get("immune") or ():
+        v += GEAR_TYPE_IMMUNE if name in R.DAMAGE_TYPES else GEAR_IMMUNE * HARM.get(name, 0.0)
     for r in w.get("resist") or ():
         v += GEAR_IMMUNE * HARM.get(r["cond"], 0.0) * (1.0 - fail_chance(c, r["check"]))
     return v
@@ -3502,7 +3515,7 @@ def trouble(c: dict) -> float:
     s = R.st(c)
     t = s["max_hp"] - s["hp"]
     for cond, timer in s["conditions"].items():
-        t += harm_of(cond) * (len(timer) if cond in R.STACKING and isinstance(timer, list) else 1)
+        t += harm_of(cond) * (len(timer) if cond in R.STACKING and isinstance(timer, list) else 1) * dot_share(cond, c)
     if R.pinned_by(c):
         t += harm_of("pinned") + PIN_TROUBLE
     if R.hold_lock(c):

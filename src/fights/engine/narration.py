@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from fights.engine import events as EV
 from fights.engine import resolve as R
-from fights.engine.vocab import severity
+from fights.engine.vocab import DAMAGE_WORDS, severity
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -226,6 +226,7 @@ REMOVED_TEXT = {
     "pinned": "{n} is free of the pin",
     "burning": "{n} is no longer on fire",
     "wet": "{n} is no longer soaked",
+    **{f"{R.RESIST_PREFIX}{kind}": "{n} is no longer warded against the " + w for kind, w in DAMAGE_WORDS.items()},
 }
 # the end-of-turn damage of a STACKING condition: (the flag, the notice); {n} the name, {a} the HP (flags only)
 TICK_WORDS = {
@@ -921,14 +922,28 @@ GEAR_NOUN = {"dazed": "daze", "poisoned": "poison", "blinded": "blindness", "slo
 
 
 def _resisted_beat(e: EV.Resisted, out: Outcome) -> str:
-    """Gear that kept a condition off: "the gas mask keeps Bruno from being poisoned", "Aida shrugs off the daze"."""
+    """A condition kept off: "the gas mask keeps Bruno from being poisoned", "Bruno cannot be dazed"."""
     if e.check:
         return f"{_n(out, e.who)} shrugs off the {GEAR_NOUN.get(e.condition, e.condition.replace('_', ' '))}"
+    if e.item is None:
+        return f"{_n(out, e.who)} cannot be {e.condition.replace('_', ' ')}"
     return f"the {e.item} keeps {_n(out, e.who)} from being {e.condition.replace('_', ' ')}"
 
 
-def _r_soaked(e: EV.Soaked, _out: Outcome, ev: dict) -> None:
-    ev.setdefault("soaked", []).append({"who": e.who, "item": e.item, "amount": e.amount, "kind": e.damage_kind})
+def _damage_resisted_beat(e: EV.DamageResisted, out: Outcome) -> str:
+    """Damage stopped: "the fire does nothing to Bruno", "Bruno takes only part of the puncture"."""
+    word = DAMAGE_WORDS[e.damage_type]
+    return (
+        f"the {word} does nothing to {_n(out, e.who)}"
+        if e.immune
+        else f"{_n(out, e.who)} takes only part of the {word}"
+    )
+
+
+def _r_damage_resisted(e: EV.DamageResisted, _out: Outcome, ev: dict) -> None:
+    ev.setdefault("damage_resisted", []).append(
+        {"who": e.who, "type": e.damage_type, "prevented": e.prevented, "immune": e.immune, "item": e.item}
+    )
 
 
 def _r_resisted(e: EV.Resisted, _out: Outcome, ev: dict) -> None:
@@ -1156,7 +1171,7 @@ TELL: dict[type[Event], Tell] = {
     EV.PackDropped: Tell(beat=lambda e, out: f"{_n(out, e.who)}'s things spill on the floor", record=_r_pack_dropped),
     EV.ItemWorn: Tell(beat=lambda e, out: f"{_n(out, e.who)} puts on the {e.item}", record=_r_worn),
     EV.ItemTakenOff: Tell(beat=lambda e, out: f"{_n(out, e.who)} takes off the {e.item}", record=_r_taken_off),
-    EV.Soaked: Tell(beat=lambda e, _out: f"the {e.item} takes some of it", record=_r_soaked),
+    EV.DamageResisted: Tell(beat=_damage_resisted_beat, record=_r_damage_resisted),
     EV.Resisted: Tell(beat=_resisted_beat, record=_r_resisted),
     EV.BackUp: _tagged("back_up", "is back in the fight, weakened"),
     EV.CaughtBreath: Tell(
