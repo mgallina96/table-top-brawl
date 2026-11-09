@@ -39,6 +39,8 @@ NESTED = {
 PATH_KINDS: dict[str, tuple[str, tuple]] = {
     "min_margin": ("int", ()),
     "dice": ("dice", ()),
+    "type": ("enum", R.DAMAGE_TYPES),
+    "also": ("parts", ()),
     "stat": ("stat", R.STATS),
     "held": ("bool", ()),
     "hp": ("int", ()),
@@ -53,6 +55,8 @@ PATH_KINDS: dict[str, tuple[str, tuple]] = {
     "yield_check": ("bool", ()),
     "hold.stamina": ("int", ()),
     "hold.damage": ("dice", ()),
+    "hold.damage_type": ("enum", R.DAMAGE_TYPES),
+    "hold.damage_also": ("parts", ()),
     "hold.conditions": ("conds", tuple(R.CONDITIONS)),
     "pass_out.at": ("int", ()),
     "pass_out.turns": ("int", ()),

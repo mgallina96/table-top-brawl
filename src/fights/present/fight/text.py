@@ -53,7 +53,7 @@ def obj_label(o: dict) -> str:
     if o.get("requires"):
         bits.append(" ".join(f"{k}{v}" for k, v in o["requires"].items()))
     if o.get("damage"):
-        bits.append(o["damage"])
+        bits.append(o["damage"] + Q.damage_kinds(o.get("damage_type"), o.get("damage_also")))
     if o.get("range_mod"):
         bits.append(" ".join(f"{k}{v:+d}" for k, v in o["range_mod"].items()))
     if o.get("bleeds"):
@@ -124,7 +124,8 @@ def obj_details(o: dict) -> str:
     lines = [o["name"], "tags: " + (", ".join(o.get("tags", [])) or "-")]
     if o.get("requires"):
         lines.append("needs: " + ", ".join(f"{k} {v}" for k, v in o["requires"].items()))
-    dmg = o.get("damage") or R.held_dice(o) + " (from requirements/tags)"
+    kinds = Q.damage_kinds(o.get("damage_type"), o.get("damage_also"))
+    dmg = o.get("damage", "") + kinds if o.get("damage") else R.held_dice(o) + kinds + " (from requirements/tags)"
     lines.append(f"damage: {dmg}" + (f" + {o['damage_stat']} bonus" if o.get("damage_stat") else ""))
     if o.get("bleeds") or "sharp" in o.get("tags", []):
         lines.append("wounds cause bleeding")

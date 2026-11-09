@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.present.map.draw import standing, terrain_mark
 
 if TYPE_CHECKING:
@@ -24,7 +25,7 @@ def risk_text(eff: dict) -> str:
     """A cell effect as the details say it: "AGI 6 or prone", "bleeding", "1d6 damage"."""
     what = ", ".join(
         [c for c, _ in R.cond_entries(eff.get("conditions", []))]
-        + ([f"{eff['damage']} damage"] if eff.get("damage") else [])
+        + ([Q.source_damage(eff)] if eff.get("damage") else [])
     )
     chk = eff.get("check")
     return f"{chk['stat']} {chk['dc']} or {what}" if chk else what

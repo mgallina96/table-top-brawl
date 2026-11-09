@@ -16,6 +16,12 @@ from fights.engine import schema as S
 
 OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged, consumable, ...
 GEAR_CONDS = tuple(c for c in R.CONDITIONS if c not in R.GEAR_UNSTOPPABLE)  # what gear may stop
+IMMUNITIES = (*R.DAMAGE_TYPES, *GEAR_CONDS)  # what an `immune` list may name
+RESISTANT_HELP = "Damage types halved, rounded down and at least 1; more than one source doesn't halve twice."
+IMMUNE_HELP = (
+    "Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the "
+    "condition that deals it (fire: burning)."
+)
 GEAR_MOD_KEYS = (*R.CATEGORIES, *R.GEAR_MOD_KEYS)  # what a piece's roll mod keys on
 
 RANGE_KEYS = (*R.RANGES, "far")  # an object's range_mod: a to-hit change per distance
@@ -29,7 +35,7 @@ class Field:
 
     path: str  # dotted path in the record ("requires.min_stat", "stats.STR")
     # text id enum bool flag int dice stat multi conds gives hurt minstat csv anygroups toggle holding size span
-    # keyed (a small box per choice: a number each) pack
+    # keyed (a small box per choice: a number each) pack parts (extra damage parts: "1d4 fire, 1d6 poison")
     kind: str
     label: str
     help: str
@@ -493,6 +499,8 @@ SHEET_SECTIONS = [
             ),
             Field("blood", "text", "blood", BLOOD_HELP),
             Field("icon", "enum", "icon", ICON_HELP, SettingIcons()),  # type: ignore[arg-type]
+            Field("resistant", "multi", "resistant", RESISTANT_HELP, R.DAMAGE_TYPES),
+            Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
             Field("notes", "text", "notes", "Free notes for the narrator."),
         ],
     ),
@@ -589,6 +597,8 @@ CREATURE_SECTIONS = [
             Field("description", "text", "description", "What it is, for the narrator."),
             Field("blood", "text", "blood", BLOOD_HELP),
             Field("icon", "enum", "icon", ICON_HELP, SettingIcons()),  # type: ignore[arg-type]
+            Field("resistant", "multi", "resistant", RESISTANT_HELP, R.DAMAGE_TYPES),
+            Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
             Field(
                 "willing_to_yield",
                 "flag",
@@ -688,6 +698,19 @@ OBJECT_SECTIONS = [
                 "Its own dice when swung (d4 to d12); thrown it is one die step lower. "
                 "Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags "
                 "(heavy 1d10, else 1d6).",
+            ),
+            Field(
+                "damage_type",
+                "enum",
+                "damage_type",
+                "Its damage type (empty: piercing if ranged, slashing if sharp or it bleeds, else blunt).",
+                R.DAMAGE_TYPES,
+            ),
+            Field(
+                "damage_also",
+                "parts",
+                "damage_also",
+                "Extra parts of other types, plain dice each (1d4 fire, 1d6 poison); bonuses go on the first.",
             ),
             Field(
                 "damage_stat",
@@ -840,14 +863,7 @@ OBJECT_SECTIONS = [
                 "Bonuses or penalties to the wearer's stats, -3 to +3 (a kevlar vest: AGI -1); every rule reads them.",
                 R.STATS,
             ),
-            Field(
-                "wear.soak",
-                "keyed",
-                "soak",
-                "Damage it takes off a hit, 1 to 5, by kind: blunt, sharp (a sharp or bleeding weapon), shot (a ranged "
-                "one), fall; after soft ground, never below 0. Bleeding, burning and poison aren't soaked.",
-                R.SOAK_KINDS,
-            ),
+            Field("wear.resistant", "multi", "resistant", RESISTANT_HELP + " A kevlar vest: piercing.", R.DAMAGE_TYPES),
             Field(
                 "wear.mods.attack",
                 "keyed",
@@ -867,8 +883,9 @@ OBJECT_SECTIONS = [
                 "wear.immune",
                 "multi",
                 "immune",
-                "Conditions it stops outright (a gas mask: poisoned, blinded): the log says the piece kept them off.",
-                GEAR_CONDS,
+                "Conditions it stops outright (a gas mask: poisoned, blinded), the log naming the piece, and damage "
+                "types it reduces to nothing (fire also stops burning).",
+                IMMUNITIES,
             ),
             Field(
                 "wear.resist",

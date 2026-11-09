@@ -28,7 +28,7 @@ NEW_OBJECT_HEADING = "New object (written on ctrl+s)"
 def object_words(o: dict) -> str:
     """An object in a fight, in a line: how it hits swung and thrown, what it needs, what else it does."""
     tags = [t for t in (o.get("tags") or []) if isinstance(t, str)]
-    swung = o.get("damage") or "its weight's dice"
+    swung = (o.get("damage") or "its weight's dice") + Q.damage_kinds(o.get("damage_type"), o.get("damage_also"))
     out = [", ".join(tags) or "no tags"]
     if "ranged" in tags:
         out.append(f"shot {swung}")

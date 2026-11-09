@@ -27,7 +27,7 @@ VALUE = "value"  # the component of a kind that has one
 BLANK = ""  # a choice with nothing picked (kit.BLANK)
 MEDIUM = "medium"  # the size that is never written (the default)
 TICKS = frozenset({"bool", "toggle", "flag"})
-TEXTS = frozenset({"text", "id", "dice", "csv", "anygroups", "pack"})
+TEXTS = frozenset({"text", "id", "dice", "csv", "anygroups", "pack", "parts"})
 CHOICES = frozenset({"enum", "stat"})
 SMALL = frozenset({"minstat", "rangemod", "keyed"})
 CONDS = frozenset({"conds", "gives"})
@@ -36,6 +36,7 @@ PLACEHOLDERS = {
     "csv": "none (e.g. back_off, flee)",
     "anygroups": "none (e.g. prone+dazed, unconscious)",
     "pack": "nothing (e.g. bandage, pocket knife)",
+    "parts": "none (e.g. 1d4 fire)",
 }
 HURT_STAT = "stat"  # a hurt's check: the stat (its HP and dc are `hp` and `dc`)
 SPAN_ENDS = ("min", "max")
@@ -115,6 +116,8 @@ def text_of(k: str, v: object) -> str:
         return ", ".join(v or [])  # type: ignore[arg-type]
     if k == "anygroups":
         return ", ".join(g if isinstance(g, str) else "+".join(g) for g in v or [])  # type: ignore[union-attr]
+    if k == "parts":
+        return ", ".join(f"{x.get('dice', '')} {x.get('type', '')}".strip() for x in v or [])  # type: ignore[union-attr]
     return "" if v is None else str(v)
 
 
@@ -228,7 +231,22 @@ def typed_value(k: str, raw: str) -> object:
             if parts:
                 groups.append(parts[0] if len(parts) == 1 else parts)
         return groups or None
+    if k == "parts":
+        return parts_value(raw)
     return raw if raw.strip() else None
+
+
+def parts_value(raw: str) -> list | None:
+    """Extra damage parts typed as "1d4 fire, 1d6 poison" (ValueError while one names no damage type yet)."""
+    out = []
+    for bit in (x.strip() for x in raw.split(",")):
+        if not bit:
+            continue
+        dice, _, kind = bit.partition(" ")
+        if kind.strip() not in R.DAMAGE_TYPES:
+            raise ValueError(bit)
+        out.append({"dice": dice, "type": kind.strip()})
+    return out or None
 
 
 # ---------------------------------------------------------------------- canon
@@ -255,7 +273,7 @@ def canon(f: Field, v: object) -> object:  # noqa: PLR0911  one per kind
         return out or None
     if k == "anygroups":
         return [g[0] if isinstance(g, list) and len(g) == 1 else g for g in v] or None  # type: ignore[attr-defined]
-    if k == "pack":
+    if k in {"pack", "parts"}:
         return list(v) or None  # type: ignore[call-overload]
     if k in {"text", "id", "dice"}:
         return v if str(v).strip() else None

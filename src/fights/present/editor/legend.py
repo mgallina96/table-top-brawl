@@ -12,7 +12,7 @@ import copy
 from rich.text import Text
 
 from fights.engine import schema as S
-from fights.engine.vocab import CONDITIONS, EFFECT_WHEN
+from fights.engine.vocab import CONDITIONS, DAMAGE_TYPES, EFFECT_WHEN
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
@@ -39,6 +39,8 @@ ESTAT = {"width": "16", "margin": "0 0 0 1"}
 EDC = {"width": "8", "margin": "0 0 0 1"}
 ETICK = {"width": "18", "margin": "0 0 0 1", "background": "transparent"}
 EDAMAGE = {"width": "18"}
+EDTYPE = {"width": "14", "margin": "0 0 0 1"}
+EALSO = {"width": "22", "margin": "0 0 0 1"}
 ETEXT = {"width": "1fr", "margin": "0 0 0 1"}
 EAVOID = {"width": "1fr"}
 LDLINE = {"height": "auto", "margin": "1 0 0 0"}
@@ -68,6 +70,8 @@ def effect_values(e: dict | None) -> dict:
         "dc": str(chk.get("dc", "")),
         "conds": [CD.cond_row_parts(c, tuple(CONDITIONS)).values for c in conds],
         "damage": str(e.get("damage", "") or ""),
+        "dtype": str(e.get("damage_type") or K.BLANK),
+        "also": CD.text_of("parts", e.get("damage_also")),
         "text": str(e.get("text", "") or ""),
         "once": bool(e.get("once")),
         "avoid": str(e.get("avoid_text", "") or ""),
@@ -89,9 +93,17 @@ def effect_read(row: dict) -> dict:
         conds = None
     if conds:
         out["conditions"] = conds
-    for key in ("damage", "text"):
-        if row[key].strip():
-            out[key] = row[key].strip()
+    if row["damage"].strip():
+        out["damage"] = row["damage"].strip()
+    if row["dtype"] != K.BLANK:
+        out["damage_type"] = row["dtype"]
+    if row["also"].strip():
+        try:
+            out["damage_also"] = CD.typed_value("parts", row["also"])
+        except ValueError:
+            out["damage_also"] = row["also"]  # half typed: the schema's message says so and Apply waits
+    if row["text"].strip():
+        out["text"] = row["text"].strip()
     if row["once"]:
         out["once"] = True
     if row["avoid"].strip():
@@ -344,6 +356,18 @@ class LegendDetail(Presenter):
             K.Row(
                 K.Static("does", style=ELABEL),
                 inp("damage", r["damage"], "no damage (1d4)", EDAMAGE, "damage dice (NdS)"),
+                K.Select(
+                    id=p + "dtype",
+                    expanded=self.opened.get(p + "dtype", False),
+                    options=[(t, t) for t in DAMAGE_TYPES],
+                    value=r["dtype"],
+                    prompt="blunt",
+                    compact=True,
+                    parts=FM.CHOICE,
+                    style=EDTYPE,
+                    tooltip="the damage's type (empty: blunt)",
+                ),
+                inp("also", r["also"], "no extra part (1d4 fire)", EALSO, "extra parts: dice and a damage type each"),
                 inp(
                     "text",
                     r["text"],
@@ -403,7 +427,7 @@ class LegendDetail(Presenter):
                 j, _, part = key[1:].partition("-")
                 if j.isdigit() and int(j) < len(row["conds"]):
                     row["conds"][int(j)][part] = value
-            elif key in ("when", "stat", "dc", "damage", "text", "avoid"):
+            elif key in ("when", "stat", "dc", "damage", "dtype", "also", "text", "avoid"):
                 row[key] = value
 
     def on_toggled(self, event: EV.Toggled) -> None:

@@ -30,7 +30,10 @@ from fights.present.editor.fields import (
     Field,
     GEAR_CONDS,
     GEAR_MOD_KEYS,
+    IMMUNE_HELP,
+    IMMUNITIES,
     OBJECT_FIELDS,
+    RESISTANT_HELP,
     OBJECT_SECTIONS,
     OBJECT_TAGS,
     RANGE_KEYS,
@@ -70,12 +73,13 @@ class FieldRow(Vertical):
                 yield Tick("", compact=True, tooltip=f.help)
             elif f.kind == "holding":
                 yield Select(holding_options(self.templates()), compact=True, tooltip=f.help, prompt="nothing")
-            elif f.kind in ("text", "id", "dice", "csv", "anygroups", "pack"):
+            elif f.kind in ("text", "id", "dice", "csv", "anygroups", "pack", "parts"):
                 ph = {
                     "dice": "none (e.g. 1d6)",
                     "csv": "none (e.g. back_off, flee)",
                     "anygroups": "none (e.g. prone+dazed, unconscious)",
                     "pack": "nothing (e.g. bandage, pocket knife)",
+                    "parts": "none (e.g. 1d4 fire)",
                 }.get(f.kind, "none")
                 yield Input(placeholder=ph, compact=True, tooltip=f.help)
             elif f.kind == "int":
