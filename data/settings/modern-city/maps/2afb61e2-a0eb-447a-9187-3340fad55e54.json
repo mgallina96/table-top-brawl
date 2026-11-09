@@ -40,6 +40,7 @@
             "dc": 6
           },
           "damage": "1d6",
+          "damage_type": "piercing",
           "conditions": [
             {
               "cond": "bleeding",
@@ -51,6 +52,7 @@
         {
           "when": "shoved",
           "damage": "1d6",
+          "damage_type": "piercing",
           "conditions": [
             {
               "cond": "bleeding",
@@ -66,6 +68,7 @@
             "dc": 6
           },
           "damage": "1d4",
+          "damage_type": "piercing",
           "text": "is cut struggling among the spikes"
         }
       ],
@@ -92,6 +95,7 @@
         {
           "when": "shoved",
           "damage": "1d6",
+          "damage_type": "fire",
           "text": "is shoved into a brazier"
         },
         {
@@ -193,6 +197,7 @@
             "dc": 7
           },
           "damage": "1d6",
+          "damage_type": "piercing",
           "conditions": [
             {
               "cond": "bleeding",
@@ -219,6 +224,7 @@
             "dc": 7
           },
           "damage": "1d4",
+          "damage_type": "fire",
           "conditions": [
             {
               "cond": "burning",

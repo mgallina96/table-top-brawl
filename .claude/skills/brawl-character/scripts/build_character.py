@@ -69,14 +69,21 @@ CONDITIONS = (
     "rooted",  # speed x0: no movement of their own
     "hastened",  # speed x1.5
     "unconscious",  # a knockout blow: works like a submission's pass_out (`turns` = how long they're out)
+    "resist_blunt",  # halves that damage type while it lasts (3 turns)
+    "resist_slashing",
+    "resist_piercing",
+    "resist_fire",
+    "resist_poison",
+    "resist_bleed",
 )
+DAMAGE_TYPES = ("blunt", "slashing", "piercing", "fire", "poison", "bleed")
 # down / wounded / compelled are states the engine applies (from HP, a `compel`); actions may require or forbid
 # them (target_has, target_not, self_has, self_not) but never inflict them. `unconscious` and `compelled` may
 # also be removed from the target (remove_target_conditions).
 REQ_CONDITIONS = (*CONDITIONS, "down", "wounded", "compelled")
 REMOVABLE_STATES = ("unconscious", "compelled")
 SUBMISSION_KEYS = {"lock_at", "escape_penalty", "hold", "pass_out", "yield_check"}
-HOLD_KEYS = {"stamina", "damage", "conditions"}
+HOLD_KEYS = {"stamina", "damage", "damage_type", "damage_also", "conditions"}
 PASS_OUT_KEYS = {"at", "turns", "check", "dc"}
 COMPEL_KEYS = {"category", "actions", "target", "turns", "min_margin", "fallback", "resist", "broken_by_damage"}
 OBJECT_TAGS = (
@@ -136,7 +143,7 @@ AREA_REFUSED_REQUIRES = (
 # effect step types: kind -> (params besides `step` and `min_margin`, the lists it goes in, the targets that may carry
 # it, at most once). `min_margin` goes in on_hit and on_crit only. Mirrors src/fights/engine/steps/.
 STEPS = {
-    "damage": ({"dice", "stat", "held"}, HIT, AREA, True),
+    "damage": ({"dice", "stat", "held", "type", "also"}, HIT, AREA, True),
     "heal": ({"dice"}, HIT, AREA, True),
     "self_damage": ({"hp"}, HIT, AREA, True),
     "catch_breath": ({"stamina"}, HIT, SELF, True),
@@ -396,6 +403,11 @@ def _check_damage(c: Ctx) -> None:
         c.errors.append(f"{c.w}: dice must look like 1d6")
     if c.s.get("stat") is not None and c.s["stat"] not in STATS:
         c.errors.append(f"{c.w}: stat must be a stat")
+    if c.s.get("type") is not None and c.s["type"] not in DAMAGE_TYPES:
+        c.errors.append(f"{c.w}: type must be one of {', '.join(DAMAGE_TYPES)}")
+    for x in c.s.get("also") or []:
+        if not isinstance(x, dict) or not DICE.match(str(x.get("dice"))) or x.get("type") not in DAMAGE_TYPES:
+            c.errors.append(f"{c.w}: each of also needs dice and a damage type ({', '.join(DAMAGE_TYPES)})")
 
 
 def _check_heal(c: Ctx) -> None:

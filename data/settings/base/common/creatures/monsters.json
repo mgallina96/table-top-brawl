@@ -180,6 +180,7 @@
                     "on_hit": [
                         {
                             "step": "damage",
+                            "type": "fire",
                             "dice": "1d8",
                             "stat": "STR"
                         },
@@ -467,6 +468,7 @@
                     "on_hit": [
                         {
                             "step": "damage",
+                            "type": "fire",
                             "dice": "2d4"
                         },
                         {
@@ -684,6 +686,7 @@
                     "on_hit": [
                         {
                             "step": "damage",
+                            "type": "fire",
                             "dice": "3d6"
                         },
                         {

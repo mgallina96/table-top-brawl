@@ -71,6 +71,7 @@
             "dc": 7
           },
           "damage": "1d6",
+          "damage_type": "fire",
           "conditions": [
             {
               "cond": "burning",
@@ -83,6 +84,7 @@
         {
           "when": "stay",
           "damage": "1d6",
+          "damage_type": "fire",
           "conditions": [
             {
               "cond": "burning",
@@ -94,6 +96,7 @@
         {
           "when": "shoved",
           "damage": "2d6",
+          "damage_type": "fire",
           "conditions": [
             "prone",
             {
@@ -170,6 +173,7 @@
             "dc": 7
           },
           "damage": "1d8",
+          "damage_type": "fire",
           "conditions": [
             {
               "cond": "burning",
