@@ -145,14 +145,24 @@ The editor draws hidden cells dimmed, so you can see where you put them.
 
 ### Lights
 
-`light: N` (1 to 8) makes a feature brighten the cells it sees within N, fading with distance; `light_color`
-(`#rrggbb`) tints it. On a map that isn't dark, lights are only drawn: they change no rule. The bar's fireplace is
-`"light": 4, "light_color": "#ffb347"`.
+`light: N` (1 to 8) makes a feature a light: it is bright in a core of about 0.6 × N cells round it and fades out
+softly, reaching 3.5 × N cells (a `light: 2` lantern reaches 7 cells, faintly). Walls stop it and cast hard shadows;
+a cell with cover lets part of it through (low cover about two thirds, high cover under a third); lights next to each
+other add up. `light_color` (`#rrggbb`) tints it. On a map that isn't dark, lights are only drawn, as a soft glow:
+they change no rule. The bar's fireplace is `"light": 4, "light_color": "#ffb347"`.
+
+In the browser the light is worked out live: fighters cast a soft shadow (they block half the light), lights flicker
+by their tile (a fire, a brazier or a fireplace, lava and water waver, a neon sign buzzes off now and then, a strobe
+pulses), a firebomb's or a dragon's flames light the room while they burn, and on a dark map the eye adapts to the
+light it sees, so a few lava pools can light a whole cave and a flash closes it down for a moment. A browser without
+WebGL2 only shades the unlit cells. The terminal draws each light as a square of brighter cells within N.
 
 ### Darkness
 
-A map with `"dark": true` is lit only by its legend's lights: a cell is lit when it is within a light's `N` cells
-and the light's cell sees it (a wall or a chimney in the way leaves it dark). A tileset's lights never count. On a dark
+A map with `"dark": true` is lit only by its legend's lights: a cell is lit when the light reaching it, all its lights
+added up, is at least a tenth of a light's full brightness (a lone `light: 3` lights about 4 cells straight out, and
+the corners of the square 3 cells round it). A wall or a chimney in the way leaves a cell dark; high cover between
+can too; fighters never do. A tileset's lights never count. On a dark
 map, a throw or a shot from 2 or more cells away (the actions cover counts against) at someone standing on an unlit
 cell gives them **+2 on the defense** ("in the dark" in the log), on top of any cover; in melee the dark changes
 nothing, and it never hides anyone. The fight screen draws the unlit cells dimmer, and the legend shows an "unlit"

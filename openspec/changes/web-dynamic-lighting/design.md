@@ -208,4 +208,45 @@ That's in addition to the mosaic's two.
 
 ## What changed in practice
 
-(The implementer records here every decision taken during the work.)
+Every decision taken during the work, closest to the design:
+
+- **A new module.** The model lives in `src/fights/engine/light.py` (constants, `falloff()`, `between()`,
+  `visibility()`, `light_levels()`, `MODEL`), which reads only the grid's own fields; resolve.py imports it as `LT`
+  and `lit_cells()` keeps its name, callers and cache.
+- **Ties x first, in both.** The prototype's shader stepped y on a tie (`tMax.x < tMax.y`); it now steps x
+  (`tMax.x <= tMax.y`), as the design says. The engine's traversal is exact integer arithmetic between cell centres
+  (the next x crossing at `(2i + 1) / 2|dx|`, the next y at `(2j + 1) / 2|dy|`), so ties are exact. The shader's
+  samples are never at a cell's centre, so it meets exact ties almost never.
+- **A consequence of the ties:** an exact diagonal from a cell to a light runs through grid corners, and the tie puts
+  it on the x-side cell. With that cell opaque, the cell is dark for the rules though `sees()` sees it. In the
+  dark_room fixture, 5,4 (diagonal to the bulb past the chimney's corner) is now unlit; `test_lit_cells` says so, and
+  asserts 5,2 lit instead. No other darkness test changed.
+- **No falloff cut-off.** Every shipped map's light levels take under 25 ms once (Dragon's Lair, 30 lights, is the
+  slowest), so the optional LIT_LEVEL / 50 skip wasn't needed. A trace below VIS_CUTOFF (0.01) is 0 in both, as the
+  prototype's shader had it.
+- **The shader's falloff equals the engine's:** the prototype's minimum reach of 1.5 cells is gone. The transient
+  lights are tone-mapped with the map's (with no clamp, the prototype's two sums were one), so the `free` flag went.
+- **The field, per level.** On a map with levels, `bounds`, `opaque`, `cover` and `lights` cover the level shown
+  only (and a cell round it), since a light lights its own level only.
+- **Where `light` goes:** wherever `ground_layers()` goes, so every map drawn with `floor_flag` (which no longer bakes
+  the light) still has its lights: the fight's board, the placement screen, the replay viewer, and the icon preview's
+  fight.
+- **The kind** is read from the tile's name as the tileset resolves it (`tile_of()`), not from the entry's own `tile`
+  field. A light on an opaque cell (a lamp in a wall) is still sent, like the rules' `light_cells`.
+- **Cells off the map stay untouched:** the compose pass leaves the node's cells outside the map's own rectangle (the
+  rulers) at darkness 1 and no glow.
+- **The context through `gpu.ts`'s Gpu** (made late, watched for loss, given back): with no WebGL2, a software
+  renderer or `?gpu=0`, the layer draws the flat fallback (`?gpu=0` is how the test turns WebGL2 off). Its canvases
+  are `display: none` while there is no light, so a map without light gets no blending layer.
+- **The fire layer hands the effects** through a `FireLayer.onBurn` callback, set by `Map.svelte`.
+- **The eye's first frame** holds the exposure until the first meter is read (in that first render), then adapts;
+  a frame's step is at most half a second, so a tab coming back doesn't jump.
+- **Test hooks** on the darkness canvas's dataset: `mode`, `renders`, `exposure`, `place`.
+- **The AI didn't move:** the frozen snapshots pass unchanged, so they weren't refrozen.
+- **No screenshot changed:** none of the manual's shots shows a dark map, and only a dark map's lit cells moved.
+- **Tests touched beyond the new ones:** `test_web_mapview.py`'s "Layers leave the marks out of the cells" now
+  compares with Textual's drawing with no light too (the alley's lamps), as the modified requirement says; and
+  `tests/select.py` has a rule for `light.py` (the fight group, as resolve.py).
+- **Left as the prototype had it:** the darkness lies over every pixel of the map's cells, the selection's shading,
+  the cursor, the paths and the callouts included (only the guides are above it), so on a dark map those are dim
+  where no light reaches.

@@ -98,6 +98,11 @@ The orderings and edge cases the spec states and the code spreads out. Behaviour
   every screen and in every sentence. `R.ai_view()` makes unrevealed hidden cells not fire for the AI's playouts (each
   playout thaws its own copy of the trap sets); the real turn runs without it. A dry run or a playout works on a copy,
   so there is nothing to restore.
+- **Light** (`fights.engine.light`, web-dynamic-lighting): `lit_cells()` is the cells whose `light_levels()` reach
+  `LIT_LEVEL`; it reads only the grid (fighters never block it), so it caches per map like `sees()`. The web client
+  draws the same model from `light.model`, so its numbers change in one place only, and both traversals step x on a
+  tie: an exact diagonal grazes the corner cells, and one on the x side that is opaque leaves the cell dark (the
+  dark_room fixture's 5,4 behind the chimney).
 - Map-keyed caches are dropped with `R.forget_map()`; a cache keyed by a situation must include the grapples and the
   trap state, or a stale entry moves the frozen AI snapshots (it did).
 

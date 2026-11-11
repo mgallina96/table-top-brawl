@@ -72,6 +72,11 @@ way:
 defense, +1 for low cover and +2 for high, against an action from 2 or more cells away whose line flies over it ("+ 1
 behind a table"). Not in melee, not against a dash or a tackle, and not when the cover is next to the attacker too.
 
+**In the dark**: on a dark map, a throw or a shot from 2 or more cells away at someone on an unlit cell gives them +2
+on the defense ("+ 2 in the dark"). A cell is lit when the map's lights reaching it add up to at least a tenth of a
+light's full brightness: a light reaches 3.5 times its `light` in cells, fading with distance; walls stop it, cover
+dims it, fighters don't block it. The browser draws the light from the same model ([Maps](maps.md#darkness)).
+
 **High ground**: on a map with levels, a throw or a shot at someone on a lower level gets +1 to attack ("+ 1 from
 above"), one at someone on a higher level -1 ("- 1 from below"). Cover counts across levels too: a railing next to
 someone on the mezzanine covers them from a bottle thrown up from the floor below.
