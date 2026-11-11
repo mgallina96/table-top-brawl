@@ -426,7 +426,7 @@ def tree_node(n: K.TreeNode) -> list:
 
 
 def light_json(light: dict) -> dict:
-    """A map's `light` (layers.light_field()) as JSON: its tuples as lists, its model as it is."""
+    """A map's `light` (layers.light_field()) as JSON: its tuples as lists, its model and its look as they are."""
     lit = light["lit"]
     return {
         "bounds": list(light["bounds"]),
@@ -436,6 +436,7 @@ def light_json(light: dict) -> dict:
         "dark": bool(light["dark"]),
         "lit": None if lit is None else [list(c) for c in lit],
         "model": light["model"],
+        "look": light["look"],
     }
 
 

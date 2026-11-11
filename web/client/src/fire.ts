@@ -27,6 +27,8 @@ export interface FireEffect {
   origin: [number, number];
   cells: [number, number][];
   aim: [number, number] | null;
+  /** How its flames light the map (lighting-config: its action's `light` over the setting's `effects`). */
+  light?: { brightness?: number; color?: string; radius?: number };
 }
 
 export const FIRE_MS = 900; // the motion's hold for the flames (the server's FIRE_MS): the last cell dies down by then

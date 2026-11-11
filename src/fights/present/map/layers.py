@@ -15,6 +15,7 @@ from fights.engine import events as EV
 from fights.engine import icons as IC
 from fights.engine import light as LT
 from fights.engine import resolve as R
+from fights.engine import settings as SET
 from fights.engine.tilesets import load_tileset, marks_of
 from fights.present.map.draw import (
     ACT,
@@ -185,12 +186,15 @@ def light_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
     for each cell of the level giving light, through its entry as the fight shows it, else its tile (light_map()'s
     reading), `colour` its `light_color` else LIGHT_COLOR, `kind` light_kind()'s; `dark`; `lit`: on a dark map the
     rules' lit cells (R.lit_cells()) in the window and one cell round it, else None; `model`: the engine's numbers
-    (light.MODEL). Cached per map, tileset, trap state, window and shift, so an unchanged map sends the same value.
+    (light.MODEL); `look` (lighting-config): the active setting's lighting (settings.lighting()) without its
+    `effects`, every key filled. Cached per map, tileset, trap state, window, shift and look, so an unchanged map
+    sends the same value.
     """
     ts = load_tileset(tileset)
     win = (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
     sx, sy = int(shift[0]), int(shift[1])
-    key = (id(grid), ts.get("name"), R.trap_key(grid), win, (sx, sy))
+    lighting = SET.lighting()
+    key = (id(grid), ts.get("name"), R.trap_key(grid), win, (sx, sy), id(lighting))
     hit = _LIGHT_FIELDS.get(key)
     if hit is not None and hit[0] is grid:
         return hit[1]
@@ -234,6 +238,7 @@ def light_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
         "dark": bool(grid.get("dark")),
         "lit": lit,
         "model": LT.MODEL,
+        "look": look_of(lighting),
     }
     if len(_LIGHT_FIELDS) >= LIGHT_FIELDS_KEPT:
         _LIGHT_FIELDS.clear()
@@ -456,14 +461,25 @@ def flame_cells(
     )
 
 
+def look_of(lighting: Mapping) -> dict:
+    """A merged lighting (settings.lighting()) as light_field()'s `look`: all but `effects`, nested keys copied."""
+    return {k: dict(v) if isinstance(v, dict) else v for k, v in lighting.items() if k != "effects"}
+
+
+def effect_light(own: Mapping | None) -> dict:
+    """An effect's `light` (lighting-config): the action's own `light`, a missing key the setting's `effects`'."""
+    return {**SET.lighting()["effects"], **(own or {})}
+
+
 def fire_effects(
     anim: Sequence[Frame], shift: Sequence[int], near: Callable[[Sequence[int]], bool]
 ) -> tuple[dict, ...]:
-    """The flames of a motion's fiery areas (web-fire-areas), each `{at, kind, origin, cells, aim}` for the client.
+    """The flames of a motion's fiery areas (web-fire-areas), each `{at, kind, origin, cells, aim, light}`.
 
     `at` is the milliseconds of the frames before the one that carries the area (as the frames' own ms round them);
     `origin`, `cells` and `aim` are in the node's cells (`shift` added to the engine's), the cells kept only in the
-    window and one round it (`near`; an area all off it is left out); `aim` None for a burst.
+    window and one round it (`near`; an area all off it is left out); `aim` None for a burst; `light` how its flames
+    light the map (effect_light()).
     """
     out: list[dict] = []
     at = 0
@@ -480,6 +496,7 @@ def fire_effects(
                     "origin": [area.origin[0] + dx, area.origin[1] + dy],
                     "cells": cells,
                     "aim": [area.aim[0] + dx, area.aim[1] + dy] if area.aim is not None else None,
+                    "light": effect_light(area.light),
                 }
             )
         at += round(frame.duration * MS_PER_S)
