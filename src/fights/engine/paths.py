@@ -15,6 +15,7 @@ if not DATA.is_dir():
 SETTINGS = DATA / "settings"  # one folder per setting (settings.py); a data root without it is one setting
 SETTINGS_FILE = DATA / "settings.json"  # {"default": "<setting id>"}: the setting a program opens by default
 SETTING_FILE = "setting.json"  # in a setting's folder: its name, the setting it extends, what it hides
+LIGHTING_FILE = "lighting.json"  # beside it, optional: the web light's look (settings.lighting())
 
 
 def _default_home() -> Path:

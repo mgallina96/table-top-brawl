@@ -94,34 +94,47 @@ def _names_fire(node: object) -> bool:
     return False
 
 
+def names_fire(action: dict) -> bool:
+    """Whether action `action`'s own steps give `burning` (its `requires` aside): fiery whatever its actor holds."""
+    return _names_fire({k: v for k, v in action.items() if k != "requires"})
+
+
+def action_of(state: FightState, actor: str, action: object) -> dict | None:
+    """The action `actor` plays in `state`: `action` itself when a dict, else found by id (None: no such action)."""
+    if not isinstance(action, str):
+        return action if isinstance(action, dict) else None
+    sheet = state.defs.sheets.get(actor)
+    if sheet is None or actor not in state.fighters:
+        return None
+    scene = state.view([actor])
+    try:
+        found = R.find_action(scene.by_id[actor], action)
+    except SystemExit:
+        return None
+    return found if isinstance(found, dict) else None
+
+
 def fiery(state: FightState, actor: str, action: object) -> bool:
     """An action is fiery: its steps give `burning`, or the object `actor` holds in `state` inflicts it."""
     held = _status(state, actor).get("holding")
     if isinstance(held, dict) and FIRE in (held.get("inflicts") or ()):
         return True
-    a = action
-    if isinstance(action, str):
-        sheet = state.defs.sheets.get(actor)
-        if sheet is None or actor not in state.fighters:
-            return False
-        scene = state.view([actor])
-        try:
-            a = R.find_action(scene.by_id[actor], action)
-        except SystemExit:
-            return False
-    return isinstance(a, dict) and _names_fire({k: v for k, v in a.items() if k != "requires"})
+    a = action_of(state, actor, action)
+    return a is not None and names_fire(a)
 
 
 class FireArea(NamedTuple):
     """A fiery area a turn struck (fire_areas()): its shape, origin and cells (engine cells), and its aim.
 
-    `aim` is the cell a cone or a line was aimed at (the direction its flames run), None for a burst or an `around`.
+    `aim` is the cell a cone or a line was aimed at (the direction its flames run), None for a burst or an `around`;
+    `light` the action's own `light` (lighting-config: how its flames light the web map), None without one.
     """
 
     shape: str
     origin: tuple
     cells: tuple
     aim: tuple | None
+    light: dict | None = None
 
 
 AIMED_SHAPES = ("cone", "line")  # the shapes whose flames run along the aim (the others burn outward)
@@ -130,8 +143,8 @@ AIMED_SHAPES = ("cone", "line")  # the shapes whose flames run along the aim (th
 def fire_areas(before: FightState, outcome: EV.Outcome, command: Command | None) -> tuple[FireArea, ...]:
     """The fiery areas of a turn (web-fire-areas): each `AreaStruck` whose action is fiery (fiery(), on `before`).
 
-    `before` is the state the turn was played from (a lobbed bottle is held only there); `command` the turn's (None:
-    an upkeep, which strikes no area).
+    Each carries the action's `light` (lighting-config). `before` is the state the turn was played from (a lobbed
+    bottle is held only there); `command` the turn's (None: an upkeep, which strikes no area).
     """
     if command is None:
         return ()
@@ -139,7 +152,9 @@ def fire_areas(before: FightState, outcome: EV.Outcome, command: Command | None)
     for e in outcome.events:
         if isinstance(e, EV.AreaStruck) and fiery(before, e.actor, command.action):
             aim = tuple(command.aim) if e.shape in AIMED_SHAPES and command.aim is not None else None
-            out.append(FireArea(e.shape, tuple(e.origin), tuple(tuple(c) for c in e.cells), aim))
+            a = action_of(before, e.actor, command.action) or {}
+            light = a.get("light") if isinstance(a.get("light"), dict) else None
+            out.append(FireArea(e.shape, tuple(e.origin), tuple(tuple(c) for c in e.cells), aim, light))
     return tuple(out)
 
 

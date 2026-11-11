@@ -116,6 +116,7 @@ ACTION_KEYS = {
     "requires",
     "allow_prone",
     "allow_pinned",
+    "light",
     *LISTS,
 }
 HIT = ("on_hit", "on_crit")

@@ -23,6 +23,7 @@ MIN_CORE = 0.5  # the smallest core, in cells
 COVER_PASS = {1: 0.65, 2: 0.3}  # how much of the light a cover cell lets through, by its cover
 LIT_LEVEL = 0.1  # a dark map's cell is lit when its light level is at least this
 VIS_CUTOFF = 0.01  # a traced light dimmer than this is none (the shader's cut-off too)
+FALLOFF_FLOOR = LIT_LEVEL / 50  # light_levels() doesn't trace a cell a light's falloff alone gives less than this
 LEVEL_MAPS = 32  # _LEVELS is emptied when it holds more maps than this
 _LEVELS: dict = {}  # id(grid) -> (grid, light_levels())
 
@@ -112,7 +113,9 @@ def light_levels(grid: dict) -> dict[tuple[int, int], float]:
 
     Each cell whose entry has `light: N` (`light_cells`) is a light at its centre: a cell of its own level within its
     reach gets falloff() of the distance between their centres times the visibility() from the cell to the light;
-    the shares of every light add up. Tilesets' lights never count.
+    the shares of every light add up. A share whose falloff alone is under FALLOFF_FLOOR is left out untraced: it
+    bounds a big light's cost (a light of N 20 reaches 70 cells: about a third less tracing) and seldom moves a cell
+    across LIT_LEVEL (only where several faint shares add up). Tilesets' lights never count.
     """
     hit = _LEVELS.get(id(grid))
     if hit is not None and hit[0] is grid:
@@ -130,7 +133,7 @@ def light_levels(grid: dict) -> dict[tuple[int, int], float]:
                 if cell not in cells or _level(cell, grid) != z:
                     continue
                 a = falloff(math.hypot(x - lx, y - ly), n)
-                if a <= 0:
+                if a < FALLOFF_FLOOR:  # too faint to matter (the outer ring of a big light: most of the tracing)
                     continue
                 v = visibility(grid, cell, light)
                 if v > 0:

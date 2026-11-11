@@ -811,6 +811,54 @@ class Area(Strict):
         return self
 
 
+HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+BRIGHTNESS_MAX = 100  # an effect light's brightness: a factor on its flames' peak, 1 the shipped look
+EFFECT_RADIUS_MAX = 20  # an effect light's reach, in cells (its flame cells' radius)
+EXPOSURE_MAX = 100  # the eye's widest opening a lighting.json may ask for
+EYE_TIME_MAX = 10  # the eye's time constants, in seconds
+
+
+def _number(lo: float, hi: float, *, above: bool = False, below: bool = False) -> PlainValidator:
+    """A number (not a boolean) from `lo` to `hi`, `lo` itself left out when `above`, `hi` when `below`."""
+    words = f"{'above' if above else 'from'} {lo}{' and below' if below else (', at most' if above else ' to')} {hi}"
+
+    def check(v: object) -> object:
+        if type(v) not in (int, float):
+            fail(f"must be a number {words}")
+        low_ok = v > lo if above else v >= lo  # type: ignore[operator]
+        high_ok = v < hi if below else v <= hi  # type: ignore[operator]
+        if not (low_ok and high_ok):
+            fail(f"must be a number {words}")
+        return v
+
+    return PlainValidator(check)
+
+
+def _hex_colour(v: object) -> str:
+    if not isinstance(v, str) or not HEX_COLOUR.fullmatch(v):
+        fail("must be a colour '#rrggbb'")
+    return v
+
+
+class EffectLight(Strict):
+    """How an action's fiery areas light the web map (lighting-config): an action's `light`, a lighting's `effects`.
+
+    A key left out takes the setting's `effects` (lighting.json), then the built-in default.
+    """
+
+    brightness: Annotated[float, _number(0, BRIGHTNESS_MAX)] = Field(
+        None,
+        description="How bright the flames are: their peak times it and their reach times its square root (a light b "
+        f"times brighter carries sqrt(b) times as far); 1 the shipped look, 0 no light (0 to {BRIGHTNESS_MAX}).",
+    )
+    color: Annotated[str, PlainValidator(_hex_colour)] = Field(None, description="The flames' light, '#rrggbb'.")
+    radius: Annotated[float, _number(0, EFFECT_RADIUS_MAX, above=True)] = Field(
+        None,
+        description="Each flame cell's light radius, like a map light's N: at brightness 1 it reaches 3.5 times it "
+        f"(above 0, at most {EFFECT_RADIUS_MAX}).",
+    )
+
+
 class Action(Strict):
     """An action as the engine reads it (common pool, creature template or sheet).
 
@@ -836,6 +884,7 @@ class Action(Strict):
     on_hit: list[Step] = []
     on_crit: list[Step] = []
     on_miss: list[Step] = []
+    light: EffectLight = None  # how its fiery areas light the web map; an explicit null is an error
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -1518,7 +1567,7 @@ class CellEffect(Strict):
         return self
 
 
-LIGHT_MAX = 8  # the farthest a light reaches (cells)
+LIGHT_MAX = 20  # a legend or tile light's largest N (it reaches light.LIGHT_REACH x N cells)
 
 
 def _light_radius(v: object) -> int:
@@ -3200,3 +3249,73 @@ def setting_errors(data: object) -> list[str]:
     if not isinstance(data, dict):
         return ["a setting file must be a JSON object"]
     return errors(SettingFile, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
+
+
+class Eye(Strict):
+    """A lighting's `eye`: how the web client's exposure adapts to a dark map (lighting-config)."""
+
+    key: Annotated[float, _number(0, 1, above=True, below=True)] = Field(
+        None, description="The mean brightness the eye adapts to show: higher, a brighter picture (above 0, below 1)."
+    )
+    min: Annotated[float, _number(0, EXPOSURE_MAX, above=True)] = Field(
+        None, description="The eye's narrowest opening (above 0, at most max): how far a bright scene is dimmed."
+    )
+    max: Annotated[float, _number(0, EXPOSURE_MAX, above=True)] = Field(
+        None, description=f"The eye's widest opening (at most {EXPOSURE_MAX}): how far a dark scene is brightened."
+    )
+    open_s: Annotated[float, _number(0, EYE_TIME_MAX, above=True)] = Field(
+        None, description=f"Seconds the eye takes to open up to a darker scene (above 0, at most {EYE_TIME_MAX})."
+    )
+    close_s: Annotated[float, _number(0, EYE_TIME_MAX, above=True)] = Field(
+        None, description=f"Seconds the eye takes to close down at a flash (above 0, at most {EYE_TIME_MAX})."
+    )
+
+    @model_validator(mode="after")
+    def _limits(self) -> Self:
+        if self.min is not None and self.max is not None and self.min > self.max:
+            fail("eye.max must not be below eye.min", whole=True)
+        return self
+
+
+class Lighting(Strict):
+    """A setting's `lighting.json` (lighting-config): the web light's look; every key optional, `_` keys are notes.
+
+    The rules' light model (who is lit) is fights.engine.light's, not this file's.
+    """
+
+    eye: Eye = Field(None, description="The eye: `key`, `min`, `max`, `open_s`, `close_s`.")
+    ambient: Annotated[float, _number(0, 1)] = Field(
+        None, description="How bright a dark map is where no light reaches: 0 black, 1 not darkened (0 to 1)."
+    )
+    glow: Annotated[float, _number(0, 1)] = Field(
+        None, description="How strongly lights glow over the map, in their colour (0 to 1)."
+    )
+    tint: Annotated[float, _number(0, 1)] = Field(
+        None, description="How much a light's colour tints the cells it lights: 0 white light, 1 its full hue (0 to 1)."
+    )
+    effects: EffectLight = Field(
+        None,
+        description="How an action's flames light the map, unless the action's own `light` says: `brightness`, "
+        "`color`, `radius`.",
+    )
+
+
+LIGHTING_FIELDS = (  # every key of a lighting.json, dotted (the manual's lighting-fields)
+    *(f"eye.{k}" for k in Eye.model_fields),
+    *(k for k in Lighting.model_fields if k not in {"eye", "effects"}),
+    *(f"effects.{k}" for k in EffectLight.model_fields),
+)
+
+
+def lighting_field(name: str) -> str:
+    """A dotted lighting.json key's description (LIGHTING_FIELDS)."""
+    head, _, rest = name.partition(".")
+    model = {"eye": Eye, "effects": EffectLight}.get(head) if rest else Lighting
+    return str(model.model_fields[rest or head].description)  # type: ignore[union-attr]
+
+
+def lighting_errors(data: object) -> list[str]:
+    """Every reason a `lighting.json` is malformed (settings.read_lighting()), none when it is fine."""
+    if not isinstance(data, dict):
+        return ["a lighting file must be a JSON object"]
+    return errors(Lighting, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
