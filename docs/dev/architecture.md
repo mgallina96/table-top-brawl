@@ -65,7 +65,7 @@ score  = ai (expect.py + the rules' own steps)     # the AI asks the rules what 
   `resolve()`), and keeps only strategy: goals, style, threat, stall, lookahead (see [ai.md](ai.md)).
 
 The functions the plan once called `rules.why_not` / `rules.resolve` live in `src/fights/engine/resolve.py` (about
-6 900 lines): the rules that read an action stayed there as helpers the steps call (`submit()`, `compel()`,
+8 800 lines): the rules that read an action stayed there as helpers the steps call (`submit()`, `compel()`,
 `flee()`, `hurt()`, the geometry and the grapple helpers). It is a facade as well: `vocab` is re-exported as `R.STATS`,
 `R.CONDITIONS`, ... A function with `_scene` in its name works on a `Scene` (a mutable working copy of a state's
 fighters, used by the AI's inner loop and by the rules); the one without is the pure API on states.
@@ -208,7 +208,4 @@ turn, not steps; `resolve.py` keeps `submit()`, `compel()`, `flee()`, `hurt()` a
 
 ## Later work
 
-- Parallel duels for the rating: a duel is one `Dice(seed)` over a state value with no module state, so
-  `rating.py` can run duels in worker processes (they import by name under spawn) when ratings get slow. Not worth
-  doing until then.
 - New game features go on `main` as ordinary changes; a new mechanic is a step, a new fact an event.
