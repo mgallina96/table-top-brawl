@@ -29,44 +29,24 @@ alternative, the evidence and the risk.
 
 | # | Change | Gain | Where |
 |---|---|---|---|
-| 1.4 | Split or trim `test_the_same_pictures` | 78 s of a 164 s selection run | `tests/test_shipped_data.py:632-647` |
-| 1.5 | One seed or a sample in the per-seed and per-sheet tests | 150 to 200 worker-seconds | `tests/test_ai_crowd.py:148`, `tests/test_rating.py:56-69`, `tests/test_steps.py:357-380` |
+| 1.5 | A smaller `n` or `slow` on three rating tests | about 35 worker-seconds | `tests/test_rating.py` |
 | 1.6 | Build the web view once per frame, memoise the map's cells | about two thirds of `frame()` | `src/fights/web/host.py:703-741`, `src/fights/web/tree.py:428`, `src/fights/web/spans.py:201` |
 | 1.7 | The rest of live-through-replay in the session | small | `src/fights/engine/session.py` |
 
 The items 1.1 to 1.3 (`sum_dist` cached and one `D.hit_chance()`; range before legality; the probes sharing the
-potential cache, a `ChargedCache` that keeps the work counts) are done.
+potential cache, a `ChargedCache` that keeps the work counts) and 1.4 (the pictures test in four chunks) are done,
+and most of 1.5 (one crowd seed and a sample of sheets and creatures in the core; expected damage checked exactly
+over `D.explore`).
 
 ### 1.3b Reuse the probe's run
 
 - `_near_sampled`'s first probe is run 0 of `ranked[0]` when scene and depth match, and its result is thrown away:
   reusing it is a further saving, not prototyped (the probes share the potential cache since 1.3).
 
-### 1.4 `test_the_same_pictures`
+### 1.5 The rest of the rating tests
 
-- **Now**: one `tui_fight` test runs `docs/manual/screenshots.py` in a fresh interpreter for 15 recipes and
-  compares them with the committed SVGs.
-- **Evidence**: 39 s at `-n 4`, 78 s at 16 workers: 47% of the last full selection's wall (164.6 s), and xdist
-  can't split it. Its `timeout=900` (`:642`) is dead (pytest-timeout is 120 s and the test has no
-  `@pytest.mark.timeout`), so at about 1.5 times today's loaded time it gets killed. It also reads shipped `data/`,
-  so a content edit that changes a shot fails the suite.
-- **Do**: parametrize into 3 or 4 chunks so workers share it; or keep 2 or 3 shots (one menu, one fight, one
-  dialog) in the selection and mark the rest `slow`. `tests/test_manual.py:454` already proves the script hasn't
-  rotted.
-
-### 1.5 Tests that repeat a property per seed or per sheet
-
-- `tests/test_ai_crowd.py:148`: `parametrize("seed", [1, 2, 3, *slow 4..8])`, 13.6 to 17.2 s each (31 to 41 s
-  loaded). Keep one seed in the core.
-- `tests/test_steps.py:357-380` (`test_expected_damage_matches_the_simulation`): one test loops over every fixture
-  action with `B.simulate(a, sc, 1500)` and `approx(abs=0.45)`; 23 s. The engine has exact enumeration
-  (`D.explore(lambda dice: R.resolve(state, command, dice))`, used at `tests/test_branches.py:30`): summing chance
-  times damage over the branches would be deterministic and need no tolerance (suspected under a second, not
-  measured). Fallback: parametrize per action.
-- `tests/test_rating.py:56-69`: `test_every_sheet_rates` and `test_every_creature_rates`, 26 cases at
-  `RT.rate(..., n=6)`, 3.5 to 4.9 s each. Use `conftest.sample(..., full)`, the rest under `--full`. Also
-  `test_a_given_pool_counts` (`:132`, two `n=20` ratings, 17 s), `test_monsters_get_a_number` (`:156`, 10.6 s) and
-  `test_jobs_give_the_same_rating` (`:168`, 9.3 s) could take a smaller `n` or `slow`.
+- `tests/test_rating.py`: `test_a_given_pool_counts` (two `n=20` ratings, 17 s), `test_monsters_get_a_number`
+  (10.6 s) and `test_jobs_give_the_same_rating` (9.3 s) could take a smaller `n` or `slow`.
 
 ### 1.6 The web host rebuilds and re-serialises the whole view on every update
 
@@ -112,11 +92,6 @@ potential cache, a `ChargedCache` that keeps the work counts) are done.
 
 ## 2. Possible bugs found on the way
 
-- **CI skips all 44 `web` tests silently**: `.github/workflows/tests.yml` runs `uv sync --locked` (`:47`, `:108`,
-  `:131`) then pytest (`:56`, `:112`) with no `playwright install chromium`, and the fixtures `pytest.skip` when
-  the launch fails (`tests/test_web_client.py:198-200`). Add `uv run playwright install --with-deps chromium`
-  (cached), or make a skip fail when `CI` is set. The comments at lines 31 and 65 ("the full suite takes 18 min
-  today") are stale too.
 - **Web sessions leak** (read, not reproduced; `src/fights/web/host.py:950-958` `Sessions.get`, `:216` `tabs`,
   `:463` `used`, `src/fights/web/server.py:143`, `:162-163`):
   - idle sessions are only deleted from `by_id`, and only when another hello arrives; their `call_later` timers
@@ -140,7 +115,6 @@ potential cache, a `ChargedCache` that keeps the work counts) are done.
 - **`compel_worth_of`** (`ai.py:957-958`) calls `options()` and `value()` without `grid=` and with `env=set()`, so
   the compelled defender's options are judged on the default arena, not the fight's map. Suspected; fixing it
   changes decisions (refreeze).
-- **A real undefined name**: `tests/test_editor_records.py:364` (`-> "Path"` with `Path` never imported).
 
 ## 3. Bigger performance levers
 
@@ -169,10 +143,6 @@ potential cache, a `ChargedCache` that keeps the work counts) are done.
     `drawPaths` and `drawFigures`, even when only paths or figures changed: a dirty flag per layer.
     `Ground.compose()` (`ground.ts:732-815`) still clears both full-size canvases (`:736-739`) and blits every
     cluster each time.
-  - The `?? []` / `?? {}` deriveds (`Map.svelte:48-77`) make fresh values on every `set` (`box.n` is copied per
-    `set`, `store.svelte.ts:86`): for a map without layers (the editor's) `iconShapes` and `baselines` change on
-    a hover `tip`, and the effect at `:460-463` calls `invalidate(null)`, a whole-map repaint (once per update
-    now). **Do**: module-level `EMPTY` constants.
   - `drawFigures()` (`web/client/src/icons.ts:333`, `make(fw, fh)` at `:361`, `:363`) allocates two canvases per
     figure per paint and re-rasterises the rim, now on every partial paint too (each 80 ms young-mark step);
     cache the rim canvas beside the mosaic.
@@ -195,26 +165,9 @@ potential cache, a `ChargedCache` that keeps the work counts) are done.
 
 ### 3.4 Other test time
 
-- **Three "counts" files** spawn about ten `pytest --collect-only` subprocesses to hold finished-migration tables
-  (`tests/test_editor_counts.py:26-41`, `:93-96`, `tests/test_fight_counts.py:56-75`,
-  `tests/test_world_counts.py:43-60`; the tables are `docs/dev/testing.md:141-371`): 23 s at `-n 4`, one took 25.5 s
-  loaded. Retire them with the tables; the live invariant is already checked without a subprocess by
-  `tests/test_select.py:150-170` (`_files_marked`, `test_the_fight_test_files_are_the_marked_ones` `:161`).
-- **The Chromium fixture is copied eight times**, seven function-scoped: `tests/test_web_client.py:192` is
-  `scope="module"`; `test_web_editor.py:172`, `test_web_fight.py:515`, `test_web_mapview.py:313`,
-  `test_web_replay.py:386`, `test_web_shell.py:521`, `test_editor_scenarios_web.py:286`,
-  `test_kit_scenarios.py:84` are not (`docs/dev/testing.md:22` says each file shares one browser). 0.5 s of setup
-  per test, and four of the 15 slowest entries under load are Chromium teardowns (16 to 26 s). **Do**: one
-  session-scoped fixture plus `poll` and `field_focused` in `tests/web_browser.py` (`poll()` is duplicated at
-  `test_web_client.py:213` and `test_web_fight.py:533`).
 - **The 23 `tui_editor` tests** cost 4 to 8 s each, mostly EditorApp start-up (`tests/test_editor_adapter.py` 12
   tests, 55.7 s; `tests/test_editor_folders.py` 7 tests, 33.2 s). The folder tests look like presenter logic that
   could move onto `editor_harness.editor_app()` (0.55 s a test); not checked what in them needs Textual.
-- **Real waits in the core**: `tests/test_select.py:252-259` waits the full 8 s (2 s proves the same kill);
-  `tests/test_web_mapview.py` uses bare `page.wait_for_timeout(300..1000)` at `:616-655`, `:848-864`,
-  `:1045-1066` (13 calls, more than 6 s), and there are more in `test_kit_scenarios.py:128`,
-  `test_web_shell.py:536`, `test_web_client.py:346`, `:403`, `:620` (`test_layout.py:237` only polices
-  `pilot.pause`).
 - **Every commit rewrites `fight.state`** (`session.py:443-455`, `:480-490`, `:577-579`): 9.4 ms per turn on disk
   against 0.5 ms in memory; a fight-screen turn is three commits and `say` passes the state unchanged. The log is
   already the source of truth and `_catch_up` handles a lagging state, so `_append` could write only the log line
@@ -271,11 +224,7 @@ potential cache, a `ChargedCache` that keeps the work counts) are done.
 - **A dialog pushed or popped, and every resize step, sends the whole view** (`web/host.py:708`, `:871`: the key
   includes `self.size`; `onResize` in `web/client/src/App.svelte:224-232` has no debounce): 22 to 87 KB, and the client rebuilds every
   node and the map's canvas with its glyph caches. **Do**: drop `size` from the key (a resize becomes `set`s);
-  diff the screens whose presenter persists and send push/pop ops; `separators=(",", ":")` in `server.py:146`,
-  `:174` (11% smaller for free).
-- **Timers always flush a frame**, even an empty one (`web/host.py:333-337`, `:427-436`, `frame()` `:724-728`): the icon preview's
-  0.25 s watch timer sends `{"type": "patch", "ops": [], "focus": null}` forever. Don't send a patch with no ops,
-  the same focus and the same toasts.
+  diff the screens whose presenter persists and send push/pop ops.
 - **The world chronicle** (`world.py:1712-1735`, `:1747`, `:1798-1802`, `:918`; `present/world/screen.py:354-363`):
   `refresh()` reads and parses the whole log on the poll timer and before every command; one command costs three
   full `copy.deepcopy(state)`. Stat the log first or read past the known offset; reuse the state `arc_facts`
@@ -405,8 +354,7 @@ potential cache, a `ChargedCache` that keeps the work counts) are done.
   `Replay.log_text()` (`replay.py:293-304`, `:488-496`) hand-wraps its log with Rich at a guessed width: `K.Log`
   does it. `_pane()`, `DEFAULT_SIZE` and `TILESET` are defined two and three times.
 - **The protocol is hand-mirrored and untyped on the client**: `Node` is `{k, id, ..., [field: string]: unknown}`
-  so every component casts; `MapLayers` (`web/client/src/protocol.ts:135-147`) is unused; `PROTOCOL`
-  (`:149`) is never sent; the cell flag bits (now with SOLID, TOP, WATER, LAVA), `DIM_FACTOR` and `FIRE_MS` are
+  so every component casts; the cell flag bits (now with SOLID, TOP, WATER, LAVA), `DIM_FACTOR` and `FIRE_MS` are
   mirrored with no test holding them equal (`web/spans.py:35-52` vs `grid.ts:12-16`, `colour.ts:9`;
   `present/map/draw.py:1728` vs `fire.ts:32`).
   Minimum: a discriminated union per kind and one test on the constants. Better: generate them, as `theme.py` does
@@ -420,8 +368,7 @@ potential cache, a `ChargedCache` that keeps the work counts) are done.
 
 - **Ruff never lints `tests/`** and selects neither `F` nor `I` (`ruff.toml:3-6`; `[lint.isort]
   known-first-party` is dead config). With them: 745 F401 in `src` and `docs` (226 in `src/fights/fight.py`, 180 in
-  `src/fights/editor.py`, probably facade re-exports), 44 I001; in `tests` 337 F811, 113 F401, 15 F841 and the
-  F821 above. Tests carry 420 `# noqa` comments nothing reads. The facades need a per-file ignore or `__all__`.
+  `src/fights/editor.py`, probably facade re-exports), 44 I001; in `tests` 337 F811, 113 F401, 15 F841. Tests carry 420 `# noqa` comments nothing reads. The facades need a per-file ignore or `__all__`.
 - **Helpers**: `put()` is defined in 22 test files (four identical: `test_ai_attitudes.py:23`,
   `test_ai_grid.py:24`, `test_branches.py:23`, `test_expect.py:24`) while conftest exports `put = arrange`
   (`conftest.py:454`) with another meaning; `conftest.py:457`, `:463` define `only()` twice. 83 test files import
@@ -433,36 +380,7 @@ potential cache, a `ChargedCache` that keeps the work counts) are done.
 - **`tests/stress.sh:10-12`** hard-codes 16 files, most no longer TUI tests: use `-m "tui_fight or tui_editor"`.
   `tests/select.py:144-147` carries two stacked comments from a merge.
 
-## 5. Dead code, safe to delete now
-
-- ✔ `kit.MapCells` (`present/kit.py:727`), never constructed, with its handling: `web/host.py:607`,
-  `web/tree.py:331`, `:455`, `web/client/src/kit/props.ts:28`, `style.ts:139`, `kit/Node.svelte:41`.
-- ✔ `present/behave.py:404-450`: `log_scroll`, `log_follow`, `text_selection`, `selection_span` (the
-  `text_selection` in `ui/` is a widget attribute of the same name, not a caller).
-- ✔ `present/editor/scnform.py:1636` (`zone_text`), `present/editor/wdform.py:155` (`END_PREFIXES`),
-  `Presenter.panel_title` and `Presenter.list_state` (`present/presenter.py:477-483`).
-- Test-only: `Board.map_marks` (`present/fight/board.py:609`), `behave.selector_half` (`behave.py:396`).
-- Web: `cellAt()` and `MoveCoalescer` (`web/client/src/input.ts:67`, `:72`, test-only); `MapLayers` and
-  `PROTOCOL` in `protocol.ts`; `spans()` (`web/spans.py:138-149`, the v1 wire, test-only; the module docstring
-  still says "protocol is v0", `:14`); the second `rng()` in `fog.ts:25-33` (the exported one is `ground.ts:96`);
-  the `variables` block of `src/fights/web/theme.json` (`:17`, written by `theme.py:78`, read only by
-  `tests/test_web_replay.py:357`).
-- Tests: the no-op autouse `_own_pool` in `test_compel.py:46`, `test_creatures.py:37`, `test_scramble.py:23`,
-  `test_summary.py:25`, `test_yield.py:26`.
-- `pyproject.toml:9`: `uvicorn[standard]` pulls `httptools` and `watchfiles`, which nothing imports. But it also
-  pulls `websockets`, which `ws="websockets-sansio"` needs (`web/server.py:247`, `tests/web_browser.py:50`): drop
-  the extra only with an explicit `websockets` dependency.
-
-## 6. Stale docs
-
-- `docs/dev/testing.md:14,36`: "about 2100 tests, 35 s" and "about 2600 tests, 3 minutes"; it is 5,845 tests
-  (core 5,718) and 164 s for a full selection at 16 workers. Lines 21-22 on the shared Chromium fixture hold for
-  one file.
-- `docs/dev/architecture.md`: `resolve.py` "about 6 900 lines" (`:67-68`; it is 8,807); "Later work"
-  (`:209-213`) lists parallel duels, which exist (`rating.rate(jobs=)`, `duel_task`, `rating.py:223-233`).
-- `web/client/package.json`'s description still says "regions ... protocol v1".
-
-## 7. Checked and fine
+## 5. Checked and fine
 
 - Presenters have no hot spot: a fight key is 5 to 11 ms, an editor key 4.4 to 6.1 ms; no file read, library
   load, `why_not` or AI call inside view building.
