@@ -3,8 +3,13 @@
 import { describe, expect, it } from "vitest";
 import { FLARE_MS, FIRE_MS, type FireEffect } from "../src/fire";
 import {
+  AMBIENT_DARK,
+  DEFAULT_EFFECT_LIGHT,
+  DEFAULT_LOOK,
   FLAME,
   FLAME_LIFE,
+  GLOW,
+  TINT,
   GAIN,
   KEY,
   MAX_EXPOSURE,
@@ -16,6 +21,7 @@ import {
   meterByte,
   meterLevel,
   meterMean,
+  lookOf,
   transientsOf,
   type LightKind,
 } from "../src/light";
@@ -126,5 +132,58 @@ describe("the meter", () => {
     const mean = meterMean(buf);
     expect(mean).toBeCloseTo((meterLevel(meterByte(0.5)) + meterLevel(meterByte(0.1))) / 3);
     expect(meterMean(new Uint8Array([200, 0, 0, 255]))).toBe(0);
+  });
+});
+
+// lighting-config: the look and the flames' light from the data, the constants only as fallbacks
+describe("the look from the data", () => {
+  const effect: FireEffect = { at: 0, kind: "fire", origin: [0, 0], cells: [[1, 0], [2, 0], [3, 0], [4, 0]], aim: null };
+  const eye = { key: 0.6, min: 0.5, max: 20, open_s: 2, close_s: 0.5 };
+
+  it("targets the eye's own key, within its own limits", () => {
+    const mean = 0.05;
+    expect(1 - Math.exp(-mean * GAIN * exposureTarget(mean, eye))).toBeCloseTo(0.6);
+    expect(exposureTarget(mean, eye)).toBeGreaterThan(exposureTarget(mean));
+    expect(exposureTarget(0, eye)).toBe(20);
+    expect(exposureTarget(1e6, eye)).toBe(0.5);
+  });
+
+  it("moves at the eye's own pace", () => {
+    expect(adapt(1, 3, 0.4, eye)).toBeCloseTo(1 + 2 * (1 - Math.exp(-0.2)));
+    expect(adapt(3, 1, 0.4, eye)).toBeCloseTo(3 - 2 * (1 - Math.exp(-0.4 / 0.5)));
+  });
+
+  it("lights the flames with the effect's brightness, colour and radius", () => {
+    const plain = transientsOf(effect, 0);
+    const bright = transientsOf({ ...effect, light: { brightness: 2, color: "#0000ff", radius: 4 } }, 0);
+    expect(bright[0].peak).toBeCloseTo(2 * plain[0].peak);
+    expect(plain[0].peak).toBeCloseTo(Math.min(1.2, 3 / Math.sqrt(4)));
+    expect(bright[0].color).toEqual([0, 0, 1]);
+    expect(bright.every((t) => t.r === 4 * Math.SQRT2)).toBe(true); // the reach grows with the square root
+    const given = transientsOf(effect, 0, { brightness: 0.5 }); // the light as an argument, the rest the shipped one
+    expect(given[0].peak).toBeCloseTo(0.5 * plain[0].peak);
+    expect(given[0].r).toBeCloseTo(FLAME.r * Math.sqrt(0.5));
+  });
+
+  it("falls back to the shipped values", () => {
+    const [t] = transientsOf(effect, 0);
+    expect(t.r).toBe(FLAME.r);
+    expect(t.color[0]).toBeCloseTo(0xff / 255);
+    expect(DEFAULT_EFFECT_LIGHT).toEqual({ brightness: 1, color: FLAME.color, radius: FLAME.r });
+    expect(lookOf(null)).toEqual({ eye: { key: KEY, min: MIN_EXPOSURE, max: MAX_EXPOSURE, open_s: 0.8, close_s: 0.15 }, ambient: AMBIENT_DARK, glow: GLOW, tint: TINT });
+    expect(lookOf({ look: { glow: 0.5, eye: { key: 0.6 } } })).toEqual({ ...DEFAULT_LOOK, glow: 0.5, eye: { ...DEFAULT_LOOK.eye, key: 0.6 } });
+    expect(exposureTarget(0.05)).toBe(exposureTarget(0.05, DEFAULT_LOOK.eye));
+  });
+});
+
+describe("a blast's reach", () => {
+  const blast: FireEffect = { at: 0, kind: "fire", origin: [0, 0], cells: [[0, 0]], aim: null, light: { radius: 4, brightness: 9 } };
+
+  it("stretches the curve by the square root of the brightness", () => {
+    const [t] = transientsOf(blast, 0);
+    expect(t.r).toBe(12); // reach 3.5 x 12 = 42 cells, core 0.6 x 12
+    expect(t.peak).toBeCloseTo(Math.min(1.2, 3) * 9);
+    const [plain] = transientsOf({ ...blast, light: { radius: 4 } }, 0);
+    expect(plain.r).toBe(4); // brightness 1: as before
   });
 });

@@ -384,7 +384,24 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   (`map_text(floor_flag=True)` bakes neither light_map() nor the unlit shade); the terminal keeps both.
 - **The UI is in the dark too.** The selection's shading, the cursor, the paths and the callouts lie under the
   darkness on purpose (the user's choice): a pitch-black area is as hard to read for the player as for the fighter.
-- **The eye shuts fast, opens slowly** (CLOSE_S 0.15 s, ADAPT_S 0.8 s): a flash reads as a flash.
+- **The eye shuts fast, opens slowly** (`eye.close_s` 0.15 s, `eye.open_s` 0.8 s): a flash reads as a flash.
+- **The look is data, the model is code (lighting-config).** A setting's `lighting.json` (settings.lighting(), merged
+  key by key up the chain over `DEFAULT_LIGHTING`) reaches the client as `light.look` (the eye, the ambient, the glow,
+  the tint; layers.light_field() puts it in the cache key, so a changed file resends the node) and, through each fire
+  effect's `light`, as the flames' brightness, colour and radius (the action's own `light` over the setting's
+  `effects`; layers.effect_light()). The constants in `light.ts` (KEY, AMBIENT_DARK, GLOW, TINT, FLAME...) are only
+  the fallbacks for a node or an effect without them; change the look in base's `lighting.json`, and keep
+  `DEFAULT_LIGHTING` and those fallbacks equal to it. The glow and the tint are uniforms (not inlined into the
+  shader), so a new look needs no recompile. The rules' numbers (`light.model`) stay out of the file on purpose: a
+  setting would light cells differently for the rules with nothing on screen saying so.
+- **An action's light is found as fiery() finds it.** marks.fire_areas() reads the `light` of the command's action
+  (marks.action_of(), the actor's own or the common pool's), also when only the held bottle makes it fiery: a
+  firebomb's light is `lob_firebomb`'s, never the object's.
+- **A brighter effect reaches farther.** transientsOf() gives a flame cell the radius `radius × √brightness`, so the
+  shader's reach and core (both proportional to the radius) stretch by √brightness, as an inverse-square light that
+  much brighter would carry; the peak is × brightness. No shader change, and brightness 1 is the old flame exactly.
+  Map lights keep `LIGHT_REACH × N`. A big map light (`light: 20` reaches 70 cells) costs the rules' light_levels()
+  about 0.3 s on a big open map, once per map; FALLOFF_FLOOR skips shares under LIT_LEVEL / 50 untraced.
 - **One more context.** A LightLayer owns a Gpu on a detached canvas, made when the node first has `light` (the
   editor's maps never get one) and given back when the map goes: one beside the mosaic's two.
 - **Renders only on change.** frame() builds a key (the place, the size, the data's version, the fighters' cells,

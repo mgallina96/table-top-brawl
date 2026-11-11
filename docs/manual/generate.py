@@ -23,7 +23,9 @@ is rewritten. NAME is one of:
   campaign.FIELD_HELP;
 - `world-fields` (worlds.md): a world file's fields (schema.World, WorldStart, WorldMap, WorldEntry, Place) with
   world.FIELD_HELP;
-- `setting-fields` (settings.md): a setting's `setting.json` fields (schema.SettingFile) with settings.FIELD_HELP.
+- `setting-fields` (settings.md): a setting's `setting.json` fields (schema.SettingFile) with settings.FIELD_HELP;
+- `lighting-fields` (settings.md): a setting's `lighting.json` keys (schema.LIGHTING_FIELDS) with their schema
+  descriptions and the built-in defaults (settings.DEFAULT_LIGHTING).
 
 tests/test_manual.py calls expected() and fails when a page differs from it.
 """
@@ -92,6 +94,7 @@ PAGES = {
     "campaign-fields": "campaigns.md",
     "world-fields": "worlds.md",
     "setting-fields": "settings.md",
+    "lighting-fields": "settings.md",
 }
 SKILL_SCHEMA = ROOT / ".claude" / "skills" / "brawl-character" / "references" / "action_schema.md"
 ALSO_IN = {"action-steps": (SKILL_SCHEMA,)}  # sections that a page outside the manual carries too
@@ -502,6 +505,16 @@ def setting_fields_section() -> list[str]:
     return out + [f"| `{n}` | {cell(help_text)} |" for n, help_text in SET.FIELD_HELP.items() if n in S.SETTING_FIELDS]
 
 
+def lighting_fields_section() -> list[str]:
+    """The `lighting-fields` section: every key of a setting's lighting.json, its default and what it does."""
+    out = ["| Key | Default | What it does |", "| --- | --- | --- |"]
+    for name in S.LIGHTING_FIELDS:
+        head, _, rest = name.partition(".")
+        default = SET.DEFAULT_LIGHTING[head][rest] if rest else SET.DEFAULT_LIGHTING[head]
+        out.append(f"| `{name}` | `{default}` | {cell(S.lighting_field(name))} |")
+    return out
+
+
 def campaign_fields_section() -> list[str]:
     """The `campaign-fields` section: the fields of a campaign file, its party, a step and an ending."""
     names = [
@@ -558,6 +571,7 @@ SECTIONS = {
     "campaign-fields": campaign_fields_section,
     "world-fields": world_fields_section,
     "setting-fields": setting_fields_section,
+    "lighting-fields": lighting_fields_section,
 }
 
 

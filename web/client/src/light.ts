@@ -20,6 +20,10 @@
 // poke() starts it again. Without WebGL2 (or with `?gpu=0`) a dark map's cells outside `lit` are shaded at the
 // ambient level, and nothing else is drawn. The test hooks are on the darkness canvas's dataset: `mode` (gl, flat or
 // off), `renders`, `exposure`, `place` (w,h,ox,oy of a cell, in device pixels).
+//
+// The look (lighting-config) comes from the data: the node's `light.look` (the setting's lighting.json: the eye, the
+// ambient, the glow, the tint) and each fire effect's `light` (its action's brightness, colour and radius). The
+// constants below are the shipped values, used only for a node or an effect without them (an older server).
 import { FLARE_MS, distance, stepOf, type FireEffect } from "./fire";
 import { Gpu, QUAD_VS, bind, glsl, type Program } from "./gpu";
 import type { CellRect, Place } from "./ground";
@@ -37,6 +41,30 @@ export interface LightModel {
   lit_level: number;
 }
 
+/** The eye (a lighting's `eye`): the mean it shows at `key`, its limits, its time constants opening and closing. */
+export interface Eye {
+  key: number;
+  min: number;
+  max: number;
+  open_s: number;
+  close_s: number;
+}
+
+/** The light's look (the setting's lighting, layers.light_field()'s `look`). */
+export interface LightLook {
+  eye: Eye;
+  ambient: number;
+  glow: number;
+  tint: number;
+}
+
+/** How a fire effect's flames light the map (its action's `light` over the setting's `effects`). */
+export interface EffectLight {
+  brightness: number;
+  color: string;
+  radius: number;
+}
+
 /** A map node's `light`. */
 export interface LightData {
   bounds: [number, number, number, number];
@@ -46,6 +74,7 @@ export interface LightData {
   dark: boolean;
   lit: [number, number][] | null;
   model: LightModel;
+  look?: Partial<Omit<LightLook, "eye">> & { eye?: Partial<Eye> };
 }
 
 export const SAMPLES = 4; // light samples a cell, each way (upsampled smoothly)
@@ -66,6 +95,15 @@ export const METER_MS = 200; // the meter is read back at most this often
 export const SETTLED = 0.01; // the exposure within this share of its target: it has stopped moving
 export const FLAME = { r: 2.5, color: "#ff8a30", rise: 60, cells: 40 }; // a fire effect's cells as transient lights
 export const FLAME_LIFE = FLARE_MS * 1.5;
+/** The shipped look: what a node without `look` is drawn with (the server's settings.DEFAULT_LIGHTING). */
+export const DEFAULT_LOOK: LightLook = {
+  eye: { key: KEY, min: MIN_EXPOSURE, max: MAX_EXPOSURE, open_s: ADAPT_S, close_s: CLOSE_S },
+  ambient: AMBIENT_DARK,
+  glow: GLOW,
+  tint: TINT,
+};
+/** The shipped flames' light: what an effect without `light` is drawn with. */
+export const DEFAULT_EFFECT_LIGHT: EffectLight = { brightness: 1, color: FLAME.color, radius: FLAME.r };
 const LOG_MIN = -20; // the meter's log2 range: from 2^-20 ...
 const LOG_SPAN = 28; // ... to 2^8
 const MAX_DT_S = 0.5; // the eye moves at most this far in one frame (a tab coming back)
@@ -126,6 +164,13 @@ export interface Transient {
   peak: number;
 }
 
+/** A node's look with every key filled: what it sends over DEFAULT_LOOK. */
+export function lookOf(data: Pick<LightData, "look"> | null | undefined): LightLook {
+  const look = data?.look;
+  if (!look) return DEFAULT_LOOK;
+  return { ...DEFAULT_LOOK, ...look, eye: { ...DEFAULT_LOOK.eye, ...look.eye } };
+}
+
 /** `#rrggbb` as three numbers in [0, 1]. */
 export function rgb(hex: string): [number, number, number] {
   const h = hex.replace("#", "");
@@ -133,18 +178,23 @@ export function rgb(hex: string): [number, number, number] {
 }
 
 /** A fire effect's cells (at most FLAME.cells, evenly picked) as transient lights, each flaring when fire.ts lights
- * it: `t0 + at` plus its distance from the origin times the front's step. */
-export function transientsOf(e: FireEffect, t0: number): Transient[] {
+ * it: `t0 + at` plus its distance from the origin times the front's step. Their radius, colour and brightness are
+ * `light`'s (default: the effect's own `light`; each missing key the shipped one): each peaks at
+ * min(1.2, 3/sqrt(n)) x brightness, and its curve is stretched sqrt(brightness) times (its `r` is radius x
+ * sqrt(brightness), so it reaches LIGHT_REACH x that and its core is LIGHT_CORE x that, at least 0.5), as an
+ * inverse-square light that much brighter would carry. Brightness 1 is the shipped look exactly. */
+export function transientsOf(e: FireEffect, t0: number, light: Partial<EffectLight> | undefined = e.light): Transient[] {
   if (e.kind !== "fire" || !e.cells.length) return [];
+  const L = { ...DEFAULT_EFFECT_LIGHT, ...light };
   const step = stepOf(e);
   const every = Math.ceil(e.cells.length / FLAME.cells);
   const cells = e.cells.length > FLAME.cells ? e.cells.filter((_, i) => i % every === 0) : e.cells;
-  const peak = Math.min(1.2, 3 / Math.sqrt(cells.length));
-  const color = rgb(FLAME.color);
+  const peak = Math.min(1.2, 3 / Math.sqrt(cells.length)) * L.brightness;
+  const color = rgb(L.color);
   return cells.map((c) => ({
     x: c[0] + 0.5,
     y: c[1] + 0.5,
-    r: FLAME.r,
+    r: L.radius * Math.sqrt(L.brightness),
     color,
     start: t0 + (e.at ?? 0) + distance(e.origin, c) * step,
     rise: FLAME.rise,
@@ -162,15 +212,16 @@ export function envelope(tr: Transient, now: number): number {
   return tr.peak * (1 - k) * (1 - k);
 }
 
-/** The exposure that shows a mean light level `mean` at KEY after the tone curve, within its limits. */
-export function exposureTarget(mean: number): number {
-  return Math.min(MAX_EXPOSURE, Math.max(MIN_EXPOSURE, -Math.log(1 - KEY) / (GAIN * Math.max(mean, 1e-4))));
+/** The exposure that shows a mean light level `mean` at the eye's `key` after the tone curve, within its `min` and
+ * `max`. */
+export function exposureTarget(mean: number, eye: Eye = DEFAULT_LOOK.eye): number {
+  return Math.min(eye.max, Math.max(eye.min, -Math.log(1 - eye.key) / (GAIN * Math.max(mean, 1e-4))));
 }
 
-/** The exposure `dt` seconds on, moving from `exposure` toward `target`: with the time constant ADAPT_S opening up,
- * CLOSE_S closing down. */
-export function adapt(exposure: number, target: number, dt: number): number {
-  const tau = target < exposure ? CLOSE_S : ADAPT_S;
+/** The exposure `dt` seconds on, moving from `exposure` toward `target`: with the eye's time constant `open_s`
+ * opening up, `close_s` closing down. */
+export function adapt(exposure: number, target: number, dt: number, eye: Eye = DEFAULT_LOOK.eye): number {
+  const tau = target < exposure ? eye.close_s : eye.open_s;
   return exposure + (target - exposure) * (1 - Math.exp(-Math.min(dt, MAX_DT_S) / tau));
 }
 
@@ -207,7 +258,7 @@ uniform highp sampler2D uLights; // 2 x ${MAX_LIGHTS}: (x, y, radius, intensity)
 uniform sampler2D uLightTex;
 uniform ivec2 uGridSize, uGridOrigin, uCells;
 uniform vec4 uPlace, uMap;
-uniform float uCanvasH, uAmbient, uExposure, uReach, uCore;
+uniform float uCanvasH, uAmbient, uExposure, uReach, uCore, uGlow, uTint;
 uniform int uN;
 
 vec4 cellAt(ivec2 c) {
@@ -305,12 +356,12 @@ void main() {
   vec4 L = texture(uLightTex, p / vec2(uCells));
   vec3 hue = L.rgb;
   float lt = cellAt(cell).r > 0.5 ? 0.0 : L.a; // a wall's own cell is never lit
-  vec3 mul = vec3(uAmbient) + (1.0 - uAmbient) * lt * mix(vec3(1.0), hue, ${glsl(TINT)});
-  vec3 glow = hue * lt * ${glsl(GLOW)};
+  vec3 mul = vec3(uAmbient) + (1.0 - uAmbient) * lt * mix(vec3(1.0), hue, uTint);
+  vec3 glow = hue * lt * uGlow;
   color = uOutput == 0 ? vec4(min(mul, vec3(1.0)), 1.0) : vec4(glow, 1.0);
 }`;
 
-const UNIFORMS = ["uGrid", "uLights", "uLightTex", "uGridSize", "uGridOrigin", "uCells", "uPlace", "uMap", "uCanvasH", "uAmbient", "uExposure", "uReach", "uCore", "uN", "uOutput"];
+const UNIFORMS = ["uGrid", "uLights", "uLightTex", "uGridSize", "uGridOrigin", "uCells", "uPlace", "uMap", "uCanvasH", "uAmbient", "uExposure", "uReach", "uCore", "uGlow", "uTint", "uN", "uOutput"];
 
 /** What one render draws. */
 export interface DrawArgs {
@@ -324,6 +375,8 @@ export interface DrawArgs {
   lights: Float32Array;
   n: number;
   ambient: number;
+  glow: number;
+  tint: number;
   exposure: number;
   model: LightModel;
   meter: boolean;
@@ -383,6 +436,8 @@ class LightPass {
     gl.uniform1f(u.uExposure, a.exposure);
     gl.uniform1f(u.uReach, a.model.reach);
     gl.uniform1f(u.uCore, a.model.core);
+    gl.uniform1f(u.uGlow, a.glow);
+    gl.uniform1f(u.uTint, a.tint);
     gl.uniform1i(u.uN, a.n);
   }
 
@@ -585,13 +640,14 @@ export class LightLayer {
     }
     const fighters = view.fighters();
     const grid = this.grid(data, fighters);
-    // the eye: toward the exposure that shows the last meter's mean at KEY (a map that isn't dark: 1)
+    const look = lookOf(data);
+    // the eye: toward the exposure that shows the last meter's mean at its key (a map that isn't dark: 1)
     const dt = (now - (this.lastAt || now)) / 1000;
     this.lastAt = now;
     let target = 1;
     if (data.dark) {
-      target = Number.isNaN(pass.metered) ? this.exposure : exposureTarget(pass.metered);
-      this.exposure = adapt(this.exposure, target, dt);
+      target = Number.isNaN(pass.metered) ? this.exposure : exposureTarget(pass.metered, look.eye);
+      this.exposure = adapt(this.exposure, target, dt, look.eye);
       if (Math.abs(this.exposure - target) > SETTLED * target || Number.isNaN(pass.metered)) moving = true;
     } else this.exposure = 1;
     const p = view.place;
@@ -600,7 +656,7 @@ export class LightLayer {
     this.lastKey = key;
     const meter = data.dark && now - this.lastMeter >= METER_MS;
     pass.draw(
-      { w: view.size[0], h: view.size[1], grid, bounds: data.bounds, cols: view.cols, rows: view.rows, place: p, lights: L, n: count, ambient: data.dark ? AMBIENT_DARK : 1, exposure: this.exposure, model: data.model, meter },
+      { w: view.size[0], h: view.size[1], grid, bounds: data.bounds, cols: view.cols, rows: view.rows, place: p, lights: L, n: count, ambient: data.dark ? look.ambient : 1, glow: look.glow, tint: look.tint, exposure: this.exposure, model: data.model, meter },
       this.mul.getContext("2d")!,
       this.scr.getContext("2d")!,
     );
@@ -645,7 +701,7 @@ export class LightLayer {
     if (data.dark) {
       this.litSet ??= new Set((data.lit ?? []).map(([c, r]) => `${c},${r}`));
       const [bx, by, bw, bh] = data.bounds;
-      const shade = Math.round(255 * AMBIENT_DARK);
+      const shade = Math.round(255 * lookOf(data).ambient);
       mul.fillStyle = `rgb(${shade},${shade},${shade})`;
       for (let r = Math.max(0, by + 1); r < Math.min(view.rows, by + bh - 1); r++)
         for (let c = Math.max(0, bx + 1); c < Math.min(view.cols, bx + bw - 1); c++) {

@@ -6,6 +6,9 @@ merged view, hidden items taken out: `Layers` is that view for one kind, the fol
 (filenames.data_files(), resolve.load_entries(), ...) read through it. A data root with no `settings/` folder is one
 setting, `default`, whose folders are the root's own.
 
+A setting folder may also hold a `lighting.json` (lighting-config): the web light's look, merged key by key along the
+chain over DEFAULT_LIGHTING (lighting()).
+
 activate() points every module constant a command line or a test reassigns at a setting's layers: the one place that
 knows them all (`TARGETS`).
 
@@ -26,7 +29,7 @@ from fights.engine import paths
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Iterable, Iterator, Sequence
 
 DEFAULT_ID = "default"  # the implicit setting of a data root with no settings/ folder
 ENV = "FIGHTS_SETTING"  # the environment variable naming the active setting (after --setting)
@@ -245,6 +248,86 @@ def currency() -> tuple[str, str]:
         return DEFAULT_CURRENCY
 
 
+DEFAULT_LIGHTING = {  # the web light's look where no lighting.json names a key (base's file says the same)
+    "eye": {"key": 0.4, "min": 0.05, "max": 16, "open_s": 0.8, "close_s": 0.15},
+    "ambient": 0.12,
+    "glow": 0.35,
+    "tint": 0.5,
+    "effects": {"brightness": 1, "color": "#ff8a30", "radius": 2.5},
+}
+_LIGHTINGS: dict[tuple, dict] = {}  # ((lighting.json, its mtime or None), ...) -> its merged lighting
+
+
+def read_lighting(folder: Path) -> tuple[dict, list[str]]:
+    """A setting folder's own `lighting.json` ({} without one, its notes dropped) and every reason it is malformed."""
+    from fights.engine import schema  # noqa: PLC0415  schema is heavy and settings is read by paths-level code
+
+    path = folder / paths.LIGHTING_FILE
+    if not path.is_file():
+        return {}, []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as e:
+        return {}, [f"can't read it ({e})"]
+    except ValueError as e:
+        return {}, [f"invalid JSON ({e})"]
+    found = schema.lighting_errors(data)
+    if found:
+        return {}, found
+    return {k: v for k, v in data.items() if not k.startswith("_")}, []
+
+
+def merge_lighting(own_first: Iterable[dict]) -> dict:
+    """Lightings merged key by key, nested keys too: the first to name a key wins, DEFAULT_LIGHTING fills the rest."""
+    out = {k: dict(v) if isinstance(v, dict) else v for k, v in DEFAULT_LIGHTING.items()}
+    for layer in reversed(list(own_first)):
+        for k, v in layer.items():
+            out[k] = {**out[k], **v} if isinstance(v, dict) else v
+    return out
+
+
+def lighting_limits(merged: dict) -> str | None:
+    """What a merged lighting gets wrong across its files (the eye's `max` below its `min`), None when nothing."""
+    eye = merged["eye"]
+    return f"eye.max ({eye['max']}) is below eye.min ({eye['min']})" if eye["max"] < eye["min"] else None
+
+
+def _lighting_at(folders: Sequence[Path]) -> dict:
+    """The merged lighting of a chain's setting folders (own first), cached on the files' times.
+
+    A malformed file, or limits that clash once merged, is a SystemExit naming the file and the key. The value is
+    shared: don't change it.
+    """
+    files = [f / paths.LIGHTING_FILE for f in folders]
+    key = tuple((p, p.stat().st_mtime_ns if p.is_file() else None) for p in files)
+    if (hit := _LIGHTINGS.get(key)) is not None:
+        return hit
+    layers = []
+    for path in files:
+        value, found = read_lighting(path.parent)
+        if found:
+            msg = f"{path}: {found[0]}"
+            raise SystemExit(msg)
+        layers.append(value)
+    merged = merge_lighting(layers)
+    if why := lighting_limits(merged):
+        msg = f"{files[0]}: {why}"
+        raise SystemExit(msg)
+    _LIGHTINGS[key] = merged
+    return merged
+
+
+def lighting_of(setting: Setting, known: dict[str, Setting] | None = None) -> dict:
+    """The setting's lighting: each key from the first setting along its chain naming it, else DEFAULT_LIGHTING."""
+    known = read_settings(setting.folder.parent.parent) if known is None and setting.id != DEFAULT_ID else known
+    return _lighting_at([s.folder for s in chain(setting, known or {setting.id: setting})])
+
+
+def lighting() -> dict:
+    """The active chain's lighting (chain_folders(): paths.DATA's alone when no setting is active)."""
+    return _lighting_at(chain_folders())
+
+
 def hides_of(setting: Setting, kind: str) -> frozenset[str]:
     """The keys of `kind` the setting's `hide` names (lowercase)."""
     prefix = f"{kind}/"
@@ -356,6 +439,7 @@ def activate(setting: Setting, known: dict[str, Setting] | None = None) -> None:
         known = read_settings(setting.folder.parent.parent) if setting.id != DEFAULT_ID else {setting.id: setting}
     from fights.engine import icons, resolve, tilesets  # noqa: PLC0415  imported so their constants are set now
 
+    lighting_of(setting, known)  # a malformed lighting.json stops the setting here, as a bad setting.json does
     for module, attr, kind in TARGETS:
         if (m := sys.modules.get(module)) is None:
             continue
@@ -424,7 +508,8 @@ def problems(data: str | Path | None = None) -> tuple[list[str], list[str]]:
     """The setting lint: (errors, warnings) of the data root's settings.
 
     Errors: a `setting.json` that is invalid, an `extends` naming no setting, a cycle, a `hide` entry that isn't
-    `<kind>/<key>` with a kind of KINDS, a `settings.json` default naming no setting. Warnings: a `hide` naming nothing
+    `<kind>/<key>` with a kind of KINDS, a `settings.json` default naming no setting, a malformed `lighting.json` or
+    one whose eye limits clash once merged along the chain. Warnings: a `hide` naming nothing
     inherited, or an item the setting defines itself.
     """
     root = _data(data)
@@ -443,15 +528,18 @@ def problems(data: str | Path | None = None) -> tuple[list[str], list[str]]:
             continue
         assert value is not None  # noqa: S101  read_file() gives a value whenever it finds no problem
         known[folder.name] = _setting(folder, value)
+        errors += [f"{folder / paths.LIGHTING_FILE}: {p}" for p in read_lighting(folder)[1]]
     wanted = default_id(root)
     if wanted is not None and wanted not in known:
         errors.append(f"settings.json: the default {wanted!r} is no setting (known: {', '.join(known)})")
     for s in known.values():
         try:
-            chain(s, known)
+            line = chain(s, known)
         except SystemExit as e:
             errors.append(str(e))
             continue
+        if why := lighting_limits(merge_lighting(read_lighting(x.folder)[0] for x in line)):
+            errors.append(f"{s.folder / paths.LIGHTING_FILE}: {why}")
         for h in s.hide:
             kind, sep, key = h.partition("/")
             if not sep or not key or kind not in KINDS:

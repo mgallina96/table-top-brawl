@@ -347,9 +347,9 @@ def test_a_legend_entry_names_a_tile():
 @pytest.mark.parametrize(
     "entry, msg",
     [
-        ({"name": "a lamp", "light": 0}, "legend 'h': light must be an integer from 1 to 8"),
-        ({"name": "a lamp", "light": 9}, "legend 'h': light must be an integer from 1 to 8"),
-        ({"name": "a lamp", "light": True}, "legend 'h': light must be an integer from 1 to 8"),
+        ({"name": "a lamp", "light": 0}, "legend 'h': light must be an integer from 1 to 20"),
+        ({"name": "a lamp", "light": 21}, "legend 'h': light must be an integer from 1 to 20"),
+        ({"name": "a lamp", "light": True}, "legend 'h': light must be an integer from 1 to 20"),
         ({"name": "a lamp", "light": 3, "light_color": "yellow"}, "legend 'h': light_color must be a colour '#rrggbb'"),
         ({"name": "a lamp", "light_color": "#ffcc66"}, "legend 'h': light_color needs a light"),
         (
@@ -359,18 +359,22 @@ def test_a_legend_entry_names_a_tile():
     ],
 )
 def test_light_messages(entry, msg):
+    """Scenario "A light too far" (light 21 refused, 1 to 20 named) and the other legend light messages."""
     err = S.map_error(box(entry))
     assert err is not None and msg in err, err
 
 
 def test_lights_are_fine():
     assert S.map_error(box({"name": "a lamp", "blocks": True, "light": 4, "light_color": "#ffcc66"})) is None
+    assert S.map_error(box({"name": "a beacon", "light": 20})) is None  # Scenario "A big light"
     assert {"light", "light_color"} <= S.LEGEND_FIELDS and {"light", "light_color"} <= S.TILE_FIELDS
     t = tileset()
     t["tiles"]["thing"].update(light=3, light_color="#ff8800")
     assert S.tileset_error(t) is None
-    t["tiles"]["thing"].update(light=12)
-    assert "tiles.thing.light must be an integer from 1 to 8" in S.tileset_error(t)
+    t["tiles"]["thing"].update(light=20)
+    assert S.tileset_error(t) is None
+    t["tiles"]["thing"].update(light=21)
+    assert "tiles.thing.light must be an integer from 1 to 20" in S.tileset_error(t)
     del t["tiles"]["thing"]["light"]
     assert "light_color needs a light" in S.tileset_error(t)
 
@@ -400,3 +404,81 @@ def test_an_unknown_liquid():
     t["tiles"]["thing"]["liquid"] = "oil"
     err = S.tileset_error(t)
     assert err is not None and "liquid" in err and "water" in err and "lava" in err, err
+
+
+# --------------------------------------------------------------------------- lighting-config
+
+
+def test_a_brighter_breath():
+    """Scenario "A brighter breath": the creature action fire_breath with a light (brightness 2, #ffd060) loads."""
+    import copy
+
+    drake = copy.deepcopy(R.creature_template("drake"))
+    breath = next(a for a in drake["actions"] if a["id"] == "fire_breath")
+    breath["light"] = {"brightness": 2, "color": "#ffd060"}
+    assert S.check_creature(drake) is None
+    assert S.action_errors(breath) == []
+    assert S.action_errors({**breath, "light": {"brightness": 2, "color": "#ffd060", "radius": 4.5}}) == []
+    assert S.action_errors({**breath, "light": {"brightness": 100, "radius": 20}}) == []  # the caps themselves
+
+
+@pytest.mark.parametrize(
+    ("light", "named"),
+    [
+        ({"brightness": -1}, "light.brightness"),
+        ({"brightness": 101}, "light.brightness"),
+        ({"radius": 0}, "light.radius"),
+        ({"radius": 20.5}, "light.radius"),
+        ({"color": "orange"}, "light.color"),
+        ({"glare": 1}, "light"),
+    ],
+)
+def test_an_effect_light_out_of_range(light, named):
+    """Scenario "Out of range": an action with `"light": {"brightness": -1}` (and the other bounds) is refused,
+    naming the field."""
+    found = S.action_errors(action(light=light))
+    assert found and any(named in e for e in found), found
+
+
+def test_a_null_light():
+    """Scenario "Null light": `"light": null` is refused as an explicit null."""
+    assert any("light" in e for e in S.action_errors(action(light=None)))
+
+
+def test_a_light_on_an_action_never_fiery_warns():
+    """A light on an action whose steps give no burning: accepted, with a lint warning that it lights nothing."""
+    plain = action(light={"brightness": 2})
+    assert S.action_errors(plain) == []
+    assert any("light" in w for w in B.light_warnings(plain))
+    fiery = action(light={"brightness": 2}, on_hit=[{"step": "condition", "cond": "burning"}])
+    assert B.light_warnings(fiery) == []
+
+
+def test_a_lighting_with_an_unknown_key():
+    """Scenario "An unknown key": a lighting.json with `"exposure": 2` is refused, naming exposure; notes pass."""
+    found = S.lighting_errors({"exposure": 2})
+    assert found and "exposure" in found[0]
+    assert S.lighting_errors({"_doc": "a note", "glow": 0.2}) == []
+
+
+@pytest.mark.parametrize(
+    ("data", "named"),
+    [
+        ({"ambient": 2}, "ambient"),
+        ({"glow": -0.1}, "glow"),
+        ({"tint": "half"}, "tint"),
+        ({"eye": {"key": 1}}, "eye.key"),
+        ({"eye": {"min": 0}}, "eye.min"),
+        ({"eye": {"max": 101}}, "eye.max"),
+        ({"eye": {"min": 3, "max": 2}}, "eye.max"),
+        ({"eye": {"open_s": 0}}, "eye.open_s"),
+        ({"eye": {"close_s": 11}}, "eye.close_s"),
+        ({"effects": {"brightness": 100.5}}, "effects.brightness"),
+        ({"effects": {"color": "#fff"}}, "effects.color"),
+        ({"eye": None}, "eye"),
+    ],
+)
+def test_the_lighting_files_bounds(data, named):
+    """The lighting file's fields: a value out of range or of a wrong type is refused, naming the key."""
+    found = S.lighting_errors(data)
+    assert found and named in found[0], found

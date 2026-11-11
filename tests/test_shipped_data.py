@@ -148,6 +148,14 @@ def test_the_settings_lint_has_no_error():
     assert not errors, "\n".join(errors)
 
 
+
+def test_the_shipped_lighting_file():
+    """Scenario "The shipped file": base's lighting.json is valid and equals the built-in defaults."""
+    value, found = SET.read_lighting(paths.SHIPPED / "settings" / "base")
+    assert not found, found
+    assert value == SET.DEFAULT_LIGHTING
+
+
 @pytest.mark.parametrize("setting", shipped_settings())
 def test_every_shipped_file_loads_and_lints_without_errors(setting, monkeypatch):
     """Per shipped setting: errors fail, naming the file and the message; warnings pass."""

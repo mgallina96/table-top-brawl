@@ -33,6 +33,7 @@ from fights.engine import dialogue as DL
 from fights.engine import objectives as OB
 from fights.engine import filenames as FN
 from fights.engine import icons as I
+from fights.engine import marks as M
 from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import narration as N
@@ -1943,6 +1944,7 @@ def lint(
     warnings += _unknown_tag_warnings(req, errors, known_tags, features)
     warnings += narration_warnings(a)
     warnings += healing_warnings(a)
+    warnings += light_warnings(a)
     shadowed = next((c for c in common if c.get("id") == a.get("id")), None)
     if scope != "common" and shadowed is not None:
         usable = kind in shadowed.get("requires", {}).get("self_type", R.CREATURE_TYPES)
@@ -1967,6 +1969,17 @@ def healing_warnings(a: dict) -> list[str]:
     if "down" in ((a.get("requires") or {}).get("target_has") or []):
         return []
     return [f"{a.get('id')}: heals without limit: give it charges"]
+
+
+def light_warnings(a: dict) -> list[str]:
+    """lint()'s warning for a `light` on an action whose own steps give no `burning` (lighting-config).
+
+    It lights nothing unless the action is fiery through a held object (a bottle that inflicts burning): a warning,
+    not an error.
+    """
+    if not isinstance(a.get("light"), dict) or M.names_fire(a):
+        return []
+    return [f"{a.get('id')}: light lights nothing: its steps give no burning (only a held object's fire would)"]
 
 
 NARRATION_MAX = 100  # characters of the narrator's text in parentheses after an action's name before lint() warns

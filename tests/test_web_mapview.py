@@ -786,6 +786,57 @@ def test_a_firebombs_burst(tmp_path):
     assert {tuple(c) for c in fx["cells"]} == {tuple(node_cell(s, c)) for c in burst}
 
 
+def dragon_with_light(tmp_path, light: dict) -> str:
+    """dragon_sheet()'s Dragon, its breath carrying `light` (lighting-config)."""
+    from pathlib import Path
+
+    ref = dragon_sheet(tmp_path)
+    path = Path(ref.split("@", 1)[1])
+    sheet = json.loads(path.read_text(encoding="utf-8"))
+    next(a for a in sheet["actions"] if a["id"] == "dragonfire")["light"] = light
+    path.write_text(json.dumps(sheet), encoding="utf-8")
+    return ref
+
+
+def test_a_brighter_breath_sent(tmp_path):
+    """Scenario "A brighter breath sent": a creature whose breath has `"light": {"brightness": 2}` breathes: the
+    effect's `light` is {brightness 2, the setting's colour and radius}."""
+    from fights.engine import settings as SET
+
+    ref = dragon_with_light(tmp_path, {"brightness": 2})
+    s = fire_fight(tmp_path, (ref, (2, 4)), ("Zoie Ross", (8, 4)))
+    assert s.presenter.actor["name"] == "Dragon"
+    (fx,) = [e for p in act(s, "dragonfire", (9, 4)) for e in p.get("effects", [])]
+    assert fx["light"] == {"brightness": 2, "color": "#ff8a30", "radius": 2.5}
+    assert SET.lighting()["effects"] == {"brightness": 1, "color": "#ff8a30", "radius": 2.5}
+
+
+def test_a_plain_firebomb_sent(tmp_path, monkeypatch):
+    """Scenario "A plain firebomb sent": a firebomb (lob_firebomb, no light) bursts: its effect's `light` is the
+    setting's `effects` (here a setting naming a brightness and a colour of its own)."""
+    import copy
+
+    from fights.engine import settings as SET
+
+    (tmp_path / "lit").mkdir()
+    (tmp_path / "lit" / "lighting.json").write_text(
+        '{"effects": {"brightness": 3, "color": "#00ff00"}}', encoding="utf-8"
+    )
+    s = fire_fight(tmp_path, ("Aida Grassi", (5, 5)), ("Zoie Ross", (10, 5)))
+    monkeypatch.setattr(SET, "chain_folders", lambda: [tmp_path / "lit"])
+    fp = s.presenter
+    actor = R.fid(fp.actor)
+    molotov = {"name": "molotov", "tags": ["light", "throwable", "breakable", "molotov"], "damage": "1d4",
+               "inflicts": ["burning"]}  # fmt: skip
+    fp.session.state = fp.session.state.with_status(
+        actor, {**fp.session.state.fighters[actor], "holding": copy.deepcopy(molotov)}
+    )
+    fp.board.refresh_map()
+    s.frame()
+    (fx,) = [e for p in act(s, "lob_firebomb", (10, 5)) for e in p.get("effects", [])]
+    assert fx["light"] == {"brightness": 3, "color": "#00ff00", "radius": 2.5}
+
+
 def test_not_fiery_no_flames(tmp_path):
     """Scenario "Not fiery, no flames": a sweep (an area that sets nothing burning) in a layers session: its `play`
     holds no effect."""
