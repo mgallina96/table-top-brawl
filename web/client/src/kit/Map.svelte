@@ -1,3 +1,11 @@
+<script lang="ts" module>
+  // what an absent field reads as: one value each, so a `set` of another field (a hover's tooltip) leaves the
+  // deriveds below equal and draws nothing again (a fresh `[]` or `{}` per `set` repainted a layerless map whole)
+  const EMPTY = [] as never[];
+  const EMPTY_RECORD = {} as Record<string, never>;
+  const MARK_STYLE = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
+</script>
+
 <script lang="ts">
   // A map on a canvas inside its box (the pane's border and title are the pane's): its cells as the server cut
   // them from the map's text, patched cell by cell, its motions played (player.ts); the mouse sent as its place on
@@ -45,7 +53,7 @@
   // what the canvas draws, as values: a `set` of another field (a tooltip) leaves them equal, so nothing is drawn
   // again and a motion playing goes on
   const id = $derived(n.id);
-  const cells = $derived((n.cells as Cell[][]) ?? []);
+  const cells = $derived((n.cells as Cell[][]) ?? EMPTY);
   const cw = $derived((n.cw as number) ?? 2);
   const offX = $derived((n.offset as [number, number] | undefined)?.[0] ?? 0);
   const offY = $derived((n.offset as [number, number] | undefined)?.[1] ?? 0);
@@ -59,20 +67,20 @@
   const needH = $derived((offY + cells.length) * zoom);
   // the ground layers: each field one raw value, swapped by a `set` (a motion's patch holds `ground` back)
   const layered = $derived(Array.isArray(n.ground));
-  const marks = $derived((n.ground as GroundMark[] | undefined) ?? []);
-  const raised = $derived((n.raised as [number, number][] | undefined) ?? []);
-  const living = $derived((n.living as LivingEntry[] | undefined) ?? []);
-  const lyingList = $derived((n.lying as LyingEntry[] | undefined) ?? []);
+  const marks = $derived((n.ground as GroundMark[] | undefined) ?? EMPTY);
+  const raised = $derived((n.raised as [number, number][] | undefined) ?? EMPTY);
+  const living = $derived((n.living as LivingEntry[] | undefined) ?? EMPTY);
+  const lyingList = $derived((n.lying as LyingEntry[] | undefined) ?? EMPTY);
   const fogData = $derived((n.fog as FogData | null | undefined) ?? null);
-  const markStyle = $derived((n.mark_style as MarkStyle | undefined) ?? { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" });
-  const pathList = $derived((n.paths as PathEntry[] | undefined) ?? []);
+  const markStyle = $derived((n.mark_style as MarkStyle | undefined) ?? MARK_STYLE);
+  const pathList = $derived((n.paths as PathEntry[] | undefined) ?? EMPTY);
   const pathColours = $derived((n.mark_style as { paths?: PathColours } | undefined)?.paths);
-  const figureList = $derived((n.figures as FigureEntry[] | undefined) ?? []);
-  const iconShapes = $derived((n.icons as Record<string, IconShape[]> | undefined) ?? {});
-  const baselines = $derived((n.baselines as Record<string, number> | undefined) ?? {});
+  const figureList = $derived((n.figures as FigureEntry[] | undefined) ?? EMPTY);
+  const iconShapes = $derived((n.icons as Record<string, IconShape[]> | undefined) ?? EMPTY_RECORD);
+  const baselines = $derived((n.baselines as Record<string, number> | undefined) ?? EMPTY_RECORD);
   const guided = $derived(!!n.guides);
   const fixedZoom = $derived(!!n.fixed_zoom);
-  const flameCells = $derived((n.flames as [number, number][] | undefined) ?? []);
+  const flameCells = $derived((n.flames as [number, number][] | undefined) ?? EMPTY);
   const liquidField = $derived((n.liquid as LiquidCells | undefined) ?? null);
   const waterCells = $derived(new Set((liquidField?.water ?? []).map(([c, r]) => `${c},${r}`)));
 

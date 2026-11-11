@@ -209,6 +209,30 @@ def test_a_timer_on_the_loop():
     assert EV.Timer("tock") in p.events and sent[-1]["type"] == "patch"
 
 
+class Quiet(Counting):
+    """Counting whose screen never changes."""
+
+    def view(self) -> K.Root:
+        return K.Root(K.Header(), K.Static("still", id="seen"), K.Footer())
+
+
+def test_a_timer_that_changes_nothing_sends_nothing():
+    """A timer after which the screen, the focus and the toasts are as they were sends no empty patch."""
+    p = Quiet()
+
+    async def go():
+        s = H.Session(One(p), SIZE)
+        sent = []
+        s.send = sent.append
+        s.frame()
+        s.handle({"type": "key", "key": "t"})
+        await asyncio.sleep(0.1)
+        return sent
+
+    sent = asyncio.run(go())
+    assert EV.Timer("tock") in p.events and sent == []
+
+
 def test_push_pop_and_the_keys_screen(tmp_path):
     """`?` pushes the keys screen (a new screen: a view), Esc pops it back (a view of the home again)."""
     s = H.Session(menu(tmp_path), SIZE)

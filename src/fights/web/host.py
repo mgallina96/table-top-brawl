@@ -77,6 +77,11 @@ class Frame:
     pusher: Presenter | None = None
 
 
+def empty_patch(msg: dict, focus: str | None) -> bool:
+    """Whether `msg` is a patch that changes nothing on a client whose focus is `focus`."""
+    return msg.get("type") == "patch" and not msg.get("ops") and msg.get("focus") == focus and "toasts" not in msg
+
+
 @dataclass
 class Sent:
     """What the client holds: the trees of the screens shown (the top one last), the focus, the toasts."""
@@ -427,15 +432,21 @@ class Session:
         self.flush()
 
     def flush(self) -> None:
-        """The frame (and the plays before it) to the tab now; one held for a worker goes with it."""
+        """The frame (and the plays before it) to the tab now; one held for a worker goes with it.
+
+        A patch that changes nothing (no ops, the same focus, no toasts) stays here: a timer that drew nothing new
+        (the icon preview's watch every quarter second) sends nothing.
+        """
         if self.hold is not None:
             self.hold.cancel()
             self.hold = None
         if self.send is not None:
+            focus = self.sent.focus if self.sent is not None else None
             main = self.frame()
             for play in self.take_plays():
                 self.send(play)
-            self.send(main)
+            if not empty_patch(main, focus):
+                self.send(main)
 
     def take_plays(self) -> list[dict]:
         """The `play`, `copy` and `scroll` messages the last frame made (they go out before it), and none kept."""
