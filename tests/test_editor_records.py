@@ -8,6 +8,7 @@ scenarios. Nothing here writes the real data folders: every path the app saves t
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from textual.widgets import Input, Select, Static, Tree
@@ -361,7 +362,7 @@ def test_deleting_keeps_the_matchup_selection(data):
 # --------------------------------------------------------------------------- objects
 
 
-def objects_file(d) -> "Path":
+def objects_file(d: Path) -> Path:
     return d / "objects" / "objects.json"
 
 
