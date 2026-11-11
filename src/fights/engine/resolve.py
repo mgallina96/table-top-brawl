@@ -65,6 +65,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from fights.engine import filenames as FN
 from fights.engine import dice as D
 from fights.engine import events as EV
+from fights.engine import light as LT
 from fights.engine import paths, schema
 from fights.engine import settings as ST
 from fights.engine.events import Events
@@ -2932,31 +2933,19 @@ LIT_MAPS = 32  # _LIT is emptied when it holds more maps than this
 
 
 def lit_cells(grid: dict) -> frozenset:
-    """The cells the map's legend lights light: within a light's radius of its cell and in its sight (sees()).
+    """The cells the map's legend lights light: those whose light level (light.light_levels()) is at least LIT_LEVEL.
 
-    The cells the map's legend lights light: every cell within Chebyshev distance `light` of a cell whose entry has
-    one, on its own level, that the light's cell sees (its own cell too). Tilesets' lights never count (they are
-    drawing only); a light's cell keeps its light under a spent name, and a hidden entry can't have one, so the trap
-    state never changes it. Cached per map.
+    The light model (fights.engine.light): a legend light of radius N reaches LIGHT_REACH x N cells, round, on its own
+    level; opaque cells stop it, cover cells dim it, fighters and objects never block it, and lights add up. Tilesets'
+    lights never count (they are drawing only); a light's cell keeps its light under a spent name, and a hidden entry
+    can't have one, so the trap state never changes it. Cached per map.
     """
     hit = _LIT.get(id(grid))
     if hit is not None and hit[0] is grid:
         return hit[1]
-    cells, out = grid["cells"], set()
-    for (x0, y0), n in (grid.get("light_cells") or {}).items():
-        z = level_of((x0, y0), grid)
-        for y in range(y0 - n, y0 + n + 1):
-            for x in range(x0 - n, x0 + n + 1):
-                if (
-                    (x, y) in cells
-                    and (x, y) not in out
-                    and level_of((x, y), grid) == z
-                    and sees((x0, y0), (x, y), grid)
-                ):
-                    out.add((x, y))
+    lit = frozenset(c for c, v in LT.light_levels(grid).items() if v >= LT.LIT_LEVEL)
     if len(_LIT) >= LIT_MAPS:
         _LIT.clear()
-    lit = frozenset(out)
     _LIT[id(grid)] = (grid, lit)
     return lit
 
