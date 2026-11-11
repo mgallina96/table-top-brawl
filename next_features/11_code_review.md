@@ -29,58 +29,18 @@ alternative, the evidence and the risk.
 
 | # | Change | Gain | Where |
 |---|---|---|---|
-| 1.1 ✔ | Cache `dice.sum_dist()`; one `D.hit_chance()` | small (the `margin_classes` half is done) | `src/fights/engine/dice.py:297` |
-| 1.2 | Skip out-of-range (action, target) pairs before the legality walk | deep suggestion -12%, duels -5% | `src/fights/engine/ai.py:1638-1693`, `:2747-2755` |
-| 1.3 | Share the potential cache with the probe playouts | deep suggestion -4.5% | `src/fights/engine/ai.py:4961-4995` |
 | 1.4 | Split or trim `test_the_same_pictures` | 78 s of a 164 s selection run | `tests/test_shipped_data.py:632-647` |
 | 1.5 | One seed or a sample in the per-seed and per-sheet tests | 150 to 200 worker-seconds | `tests/test_ai_crowd.py:148`, `tests/test_rating.py:56-69`, `tests/test_steps.py:357-380` |
 | 1.6 | Build the web view once per frame, memoise the map's cells | about two thirds of `frame()` | `src/fights/web/host.py:703-741`, `src/fights/web/tree.py:428`, `src/fights/web/spans.py:201` |
-| 1.7 ✔ | Make live status edits use the replay's function | a live state that equals its replay | `src/fights/engine/session.py:631`, `:641`, `:906`, `:912` |
+| 1.7 | The rest of live-through-replay in the session | small | `src/fights/engine/session.py` |
 
-1.1 to 1.3 plus a small `potential()` memo measured -27.5% CPU together on a deep suggestion, with identical
-suggestions and duel results (the `margin_classes` cache, about half of that, has landed: `76346af5`).
+The items 1.1 to 1.3 (`sum_dist` cached and one `D.hit_chance()`; range before legality; the probes sharing the
+potential cache, a `ChargedCache` that keeps the work counts) are done.
 
-### 1.1 The rest of the pure dice functions ✔
+### 1.3b Reuse the probe's run
 
-- **Done**: `margin_classes` is `@cache`d and returns a tuple (`dice.py:313`).
-- **Now**: `sum_dist("2d6")` (`dice.py:297`, about 6.4 µs) isn't cached; the callers include `steps/base.py:25`
-  (`dice_dist`).
-- **Do**: `functools.cache` on `sum_dist`.
-- **Also**: the hit chance `sum(n for low, n, _ in D.margin_classes(diff, ()) if low > 0) / D.PAIRS` is written
-  out at `ai.py:293` (inside `hit_chance()`), `expect.py:421`, `present/fight/turn.py:523`, and again as
-  `balance.margins()` / `odds()` (`balance.py:2647`, `:2665`, as `sum(m > 0 for m in ms) / 100`): one
-  `D.hit_chance(diff)`.
-- **Risk**: none. Pure, no dice drawn, no refreeze.
-
-### 1.2 Range before legality in `options()`
-
-- **Now**: for every candidate cell, `fits` calls `R.band_between(actor, t2)` once per (action, target); then
-  `options()` calls `legal()` -> `why_not_scene` -> `why_not_free` for every (action, target, compel target,
-  object). Each builds an `S.Check`, rebuilds `set(env) | set(grid tags)`, runs the "own" stage, and only then fails
-  on `band not in a["range"]`.
-- **Evidence**: of 235k non-free `legal()` calls, 135k (57%) return "wrong range" and 62k are legal.
-  `band_between` is called 258k times from the `fits` generator alone (3.7 s cumulative under the profiler).
-- **Do**: compute the band once per (cell, target). In `fits`, test the set of bands against `a["range"]`. In
-  `options()`, skip `(a, t)` when the band is not in `a.get("range", R.RANGES)` before calling `legal`. This is
-  exact: a band outside the action's range is always refused by `_range_problem` (`resolve.py`) or an
-  earlier stage.
-- **Also**: `compel_worth_of` (`ai.py:945`, the call at `:957`) calls `options(..., free=True)` with no `usable()`
-  prefilter and no `skip_base`, so `base_problem` is redone per target; `_moves` already does it right.
-- **Risk**: low. No decision or dice change.
-
-### 1.3 The probe playouts share nothing
-
-- **Now**: `_near_sampled` (`ai.py:4961`) runs `lookahead(ranked[0], ..., runs=1, ...)` (about `:4986`) and its
-  `depth=` twin (about `:4991`) without `cache=` or `before=`. Each recomputes `evaluate()` of the untouched scene
-  (a `potential()` per fighter); then `play_out` (`ai.py:4618`) makes its own `cache = {}` (`:4657`) and computes
-  it a third time.
-- **Evidence**: 16 probe calls are 8.6 s of 56 s profiled (15%); 32 of the 218 `evaluate` calls run with no cache.
-- **Do**: create the potential cache in `suggest_near` and pass it to the probes and `play_out`, and/or pass
-  `before`. The probe's own result is thrown away although it is run 0 of `ranked[0]` when scene and depth match:
-  reusing it is a further saving, not prototyped.
-- **Risk**: `_WORK` counts `value()` calls, so the second probe's `per_run` shrinks and the `MAX_UNITS` cut can
-  move in pruned FIGHT scenes. Output was identical on the test workload; the frozen cases use `DUEL`, which never
-  reaches this code.
+- `_near_sampled`'s first probe is run 0 of `ranked[0]` when scene and depth match, and its result is thrown away:
+  reusing it is a further saving, not prototyped (the probes share the potential cache since 1.3).
 
 ### 1.4 `test_the_same_pictures`
 
@@ -141,20 +101,14 @@ suggestions and duel results (the `margin_classes` cache, about half of that, ha
 - **Risk**: low for 1 and 3. For the cache, a presenter mutated outside `handle()` shows a stale view (the editor
   documents the same pitfall).
 
-### 1.7 Live and replay differ for status edits ✔
+### 1.7 The rest of live-through-replay
 
-- **Now**: `Session.set_status()` and `trade()` commit `copy_status(status)`. Their replays, `_op_status` and
-  `_op_trade`, apply `R.drop_grapple_keys(...)`. A status carrying a legacy key or a stored `pinned` condition
-  gives a live state that differs from its own replay, undo or fork.
-- **More of the same**: every session operation is written twice, the live method and its `OPS` entry: `_play()`
-  `:505-507` vs `_op_act` `:881-883`; `upkeep()` `:533-534` vs `_op_upkeep` `:887-888`; `leave()` `:622-625` vs the
-  `OPS["leave"]` lambda `:952-954`; `set_sides` / `set_env` / `set_ground` / `place` / `set_range` vs their entries.
-- **Do**: each method builds its entry and gets the new state from the function replay uses
-  (`new = OPS[entry["op"]](self.state, entry, rec)`): live equals replay by construction, about 40 lines go.
-  Entries must stay byte-identical.
-- **Smaller, same file**: the header is built three ways (`_header()` `:462`, the `sheets` override in
-  `_write_log_line` `:476`, by hand in `_rewrite_log` `:784`); `_catch_up()` appends to `session.history` at
-  `:1062` and unconditionally clears it at `:1065` (the append is dead).
+- **Done**: every live operation but three builds its entry and takes the new state from `OPS` (`Session._apply()`,
+  `_played()` / `_upkept()` for act and upkeep); one `_header()`.
+- **Left**: `_flush_edits()` commits the state edited in place (its `status` entries would drop grapple keys on
+  replay): through `OPS` it would replace the dict `edit()` handed out. `use_map()` / `adopt_map()` take a grid
+  object that the entry names only by path (`R.load_map` on replay). `cleanup()` calls `R.cleanup()` itself for the
+  notes (the same function `OPS["cleanup"]` calls).
 
 ## 2. Possible bugs found on the way
 
@@ -488,8 +442,6 @@ suggestions and duel results (the `margin_classes` cache, about half of that, ha
 - ✔ `present/editor/scnform.py:1636` (`zone_text`), `present/editor/wdform.py:155` (`END_PREFIXES`),
   `Presenter.panel_title` and `Presenter.list_state` (`present/presenter.py:477-483`).
 - Test-only: `Board.map_marks` (`present/fight/board.py:609`), `behave.selector_half` (`behave.py:396`).
-- Engine: `R.pool_object` (`resolve.py:826`), `S.kinds_of` (`steps/__init__.py:399`), `MOVERS` and `RELATIONS` in
-  `steps/place.py:19-20` (the live `MOVERS` is `steps/query.py:40`).
 - Web: `cellAt()` and `MoveCoalescer` (`web/client/src/input.ts:67`, `:72`, test-only); `MapLayers` and
   `PROTOCOL` in `protocol.ts`; `spans()` (`web/spans.py:138-149`, the v1 wire, test-only; the module docstring
   still says "protocol is v0", `:14`); the second `rng()` in `fog.ts:25-33` (the exported one is `ground.ts:96`);
@@ -500,8 +452,6 @@ suggestions and duel results (the `margin_classes` cache, about half of that, ha
 - `pyproject.toml:9`: `uvicorn[standard]` pulls `httptools` and `watchfiles`, which nothing imports. But it also
   pulls `websockets`, which `ws="websockets-sansio"` needs (`web/server.py:247`, `tests/web_browser.py:50`): drop
   the extra only with an explicit `websockets` dependency.
-- `filenames.data_files()` (`:58`; the two passes at `:74`, `:80`) scans each layer twice (0.5 to 0.8 ms: tidy
-  only).
 
 ## 6. Stale docs
 
