@@ -175,6 +175,25 @@ The common sweep and a firebomb lob:
   `catch_breath`), a `range` (the area says where it reaches), and every requirement about one defender (`target_*`,
   `not_in_reach`, `clinched`). Requirements about you stay. An area action always rolls.
 
+**Its light.** In the browser, a fiery area (one whose steps set someone `burning`, or thrown from a bottle that
+does) lights the dark map round its flames. An action can say how with `light`, an object of any of `brightness`,
+`color` (`#rrggbb`) and `radius`:
+
+- `radius` (above 0, at most 20) is each flame cell's light radius, like a map light's `N`: at brightness 1 it
+  reaches 3.5 times that many cells (the usual 2.5: about 9 cells).
+- `brightness` (0 to 100; 1 the usual) multiplies the flames' peak and stretches their reach by its square root, as a
+  real light that many times brighter carries: brightness 9 lights three times as far, so a blast of radius 4 at
+  brightness 9 lights a cell 40 cells away.
+
+```json
+{"id": "fire_breath", "...": "...", "light": {"brightness": 2, "color": "#ffd060"}}
+```
+
+A key it leaves out comes from the setting's `effects` in `lighting.json` ([Settings](settings.md#lightingjson)). It
+changes only the picture, never who is lit for the rules. A `light` on an action that sets nothing burning gets a
+warning: it lights something only when the actor holds a burning bottle. The editor's form doesn't show it; write it in
+the file (the form keeps it).
+
 On the fight screen you aim it with the map ([The fight screen](fight-screen.md#aiming-an-area)); on the command line
 with `--aim X,Y` ([Command line](command-line.md)). The AI weighs it as the sum of what the blow would do to each one
 caught, so it throws a firebomb into a crowd only when the foes outweigh the friends.

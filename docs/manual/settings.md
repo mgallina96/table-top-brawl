@@ -18,6 +18,7 @@ and any of the folders you know from the rest of this manual, laid out the same 
 ```
 data/settings/modern-city/
   setting.json
+  lighting.json     (optional: how the light looks in the browser)
   common/actions/   common/objects/   common/creatures/
   fighters/   maps/   scenarios/   tournaments/   campaigns/   tiles/   icons/
 ```
@@ -90,6 +91,44 @@ alone is an error naming `currency`); `base` uses coins and `modern-city` dollar
 }
 ```
 
+### `lighting.json`
+
+An optional file beside `setting.json`: how the light looks when a fight is played in the browser (`uv run fight
+--web`). The eye that adapts to a dark map, the darkness where no light reaches, the glow and the tint of lights, and
+how an action's flames light the map. Base ships one with the values the game is tuned to; a setting built on it
+names only the keys it changes, and each key it leaves out comes from its parent (the code's defaults where no
+setting names it):
+
+```json
+{"eye": {"key": 0.55}, "ambient": 0.08}
+```
+
+<!-- generated: lighting-fields -->
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `eye.key` | `0.4` | The mean brightness the eye adapts to show: higher, a brighter picture (above 0, below 1). |
+| `eye.min` | `0.05` | The eye's narrowest opening (above 0, at most max): how far a bright scene is dimmed. |
+| `eye.max` | `16` | The eye's widest opening (at most 100): how far a dark scene is brightened. |
+| `eye.open_s` | `0.8` | Seconds the eye takes to open up to a darker scene (above 0, at most 10). |
+| `eye.close_s` | `0.15` | Seconds the eye takes to close down at a flash (above 0, at most 10). |
+| `ambient` | `0.12` | How bright a dark map is where no light reaches: 0 black, 1 not darkened (0 to 1). |
+| `glow` | `0.35` | How strongly lights glow over the map, in their colour (0 to 1). |
+| `tint` | `0.5` | How much a light's colour tints the cells it lights: 0 white light, 1 its full hue (0 to 1). |
+| `effects.brightness` | `1` | How bright the flames are: their peak times it and their reach times its square root (a light b times brighter carries sqrt(b) times as far); 1 the shipped look, 0 no light (0 to 100). |
+| `effects.color` | `#ff8a30` | The flames' light, '#rrggbb'. |
+| `effects.radius` | `2.5` | Each flame cell's light radius, like a map light's N: at brightness 1 it reaches 3.5 times it (above 0, at most 20). |
+
+<!-- end generated -->
+
+Keys starting with `_` are notes; any other key, a value of the wrong type or out of range is an error naming the
+key, and the setting won't open until it's fixed ([The checks](#the-checks) list it too). An action can light its own flames
+differently with its `light` ([Actions](actions.md#area-actions)).
+
+The file changes only the picture. Who is lit for the rules (the reach of a light, how much cover lets through, the
+level under which a cell counts as dark and the attack penalties that come with it) is the game's own light model and
+isn't in this file: a brighter `ambient` makes a dark map easier to see, not easier to fight in.
+
 ## Building on another setting
 
 - **Adding**: anything the setting has that its parent doesn't is simply there too.
@@ -137,7 +176,8 @@ The editor works in the active setting: see [The editor](editor.md#settings).
 `uv run fights-balance --lint` checks the settings, then each setting's whole library as the editor checks a file:
 
 - errors: a `setting.json` that is malformed, an `extends` naming no setting, settings that extend each other in a
-  circle, a `hide` entry that isn't `<kind>/<key>` with a known kind, a default naming no setting;
+  circle, a `hide` entry that isn't `<kind>/<key>` with a known kind, a default naming no setting, a `lighting.json`
+  that is malformed or whose `eye.max` falls below the `eye.min` it inherits;
 - warnings: a `hide` that hides nothing inherited, or an item the setting has itself.
 
 A sheet, scenario or tournament that needs an item its setting hides fails its own check, as for any missing item.

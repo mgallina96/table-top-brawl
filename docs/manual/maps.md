@@ -145,7 +145,7 @@ The editor draws hidden cells dimmed, so you can see where you put them.
 
 ### Lights
 
-`light: N` (1 to 8) makes a feature a light: it is bright in a core of about 0.6 × N cells round it and fades out
+`light: N` (1 to 20) makes a feature a light: it is bright in a core of about 0.6 × N cells round it and fades out
 softly, reaching 3.5 × N cells (a `light: 2` lantern reaches 7 cells, faintly). Walls stop it and cast hard shadows;
 a cell with cover lets part of it through (low cover about two thirds, high cover under a third); lights next to each
 other add up. `light_color` (`#rrggbb`) tints it. On a map that isn't dark, lights are only drawn, as a soft glow:

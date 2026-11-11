@@ -24,6 +24,12 @@ touching code.
   its fiery areas light the map, over the file's `effects` defaults.
 - **The server sends it:** the map's `light` field carries the setting's look, and each fire effect carries its
   action's light. The client reads both in the place of its constants.
+- **Big lights (added during the work, by the user):**
+  - an effect's reach grows with its brightness: `LIGHT_REACH × radius × √brightness` (the core likewise), as an
+    inverse-square light that much brighter would carry; brightness 1 is today's look;
+  - `brightness` goes up to 100 and `radius` up to 20 (an action's `light` and the file's `effects`);
+  - a map's (legend or tile) `light` goes up to 20 (`schema.LIGHT_MAX`, was 8): a reach of 70 cells for the rules
+    too, so `light.light_levels()` leaves out shares too faint to matter (under `LIT_LEVEL / 50`) to bound its cost.
 - **The rules aren't touched:** the light model's numbers (reach, core, cover, lit level) stay in
   `fights.engine.light`, since they decide who is lit for the rules.
 
@@ -38,11 +44,14 @@ touching code.
 - `settings`: a setting's `lighting.json` (new requirement).
 - `data-validation`: an action's `light` and the lighting file's validation (new requirements).
 - `web-mapview`: the light's look and the effect lights come from the setting and the action (new requirement).
+- `data-validation`: "Map records" (a map light's bound, 1 to 20).
+- `grid-movement`: "Darkness" (a faint share left out of a cell's level).
 
 ## Impact
 
-- **Engine:** `src/fights/engine/schema.py` (`Action.light`, a `Lighting` model), `settings.py` (reading and merging
-  `lighting.json`), `marks.py` (`FireArea` with its action's light).
+- **Engine:** `src/fights/engine/schema.py` (`Action.light`, a `Lighting` model, `LIGHT_MAX` 20), `settings.py`
+  (reading and merging `lighting.json`), `marks.py` (`FireArea` with its action's light), `light.py`
+  (`FALLOFF_FLOOR`).
 - **Presenters:** `src/fights/present/map/layers.py` (`light_field()`'s `look`, `fire_effects()`' `light`).
 - **Client:** `web/client/src/light.ts` (the look from the data, the constants as fallbacks) and the bundle.
 - **Data:** `data/settings/base/lighting.json`.
