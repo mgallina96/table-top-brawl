@@ -25,5 +25,4 @@ export const CLICKABLE = new Set([
   "Tabs",
   "Collapsible",
   "Selector",
-  "MapCells",
 ]);

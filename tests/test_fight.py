@@ -6022,12 +6022,12 @@ class TestOverlaysInTheApp:
         async def t(app, pilot):
             app.board.map_pick((5, 4))  # next to B
             await settled(pilot)
-            marks = app.board.map_marks()
+            marks = app.board.previews().marks()
             path = R.move_path(app.actor, (5, 4), app.chars, app.grid, app.sides)
             assert path == [(3, 4), (4, 4), (5, 4)]  # the engine's own way, straight along the row
             assert all(marks[c] == F.PATH_MARK for c in path)
             await choose(app, pilot, "shove", "B")
-            marks = app.board.map_marks()
+            marks = app.board.previews().marks()
             assert marks[(7, 4)][0] == "→ "  # from 5,4 B goes east
             px, py = mapv(app).pad
             assert map_lines(app)[py + 4][px + 2 * 7 : px + 2 * 7 + 2] == "→ "
@@ -6041,7 +6041,7 @@ class TestOverlaysInTheApp:
 
         async def t(app, pilot):
             await choose(app, pilot, "throw_object", "B")
-            marks = app.board.map_marks()
+            marks = app.board.previews().marks()
             assert [c for c in sorted(marks) if marks[c] == F.LINE_MARK] == [(3, 2), (4, 2), (5, 2)]
 
         drive([a, b], t, init=(5, 5), tiles="ascii")

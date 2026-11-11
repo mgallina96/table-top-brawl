@@ -2,7 +2,7 @@
 // fog's colour drifting at their own speeds over a base haze, thinned round the living fighters and lit by a fresh
 // burst's glow, moved on the client's own clock (no server messages) and paused while the tab is hidden. It takes no
 // mouse events (the map's canvas under it gets them). prefers-reduced-motion is never read: the user wants it moving.
-import type { Glow, MakeCanvas, Place } from "./ground";
+import { rng, type Glow, type MakeCanvas, type Place } from "./ground";
 import { measure } from "./perf";
 
 /** A map node's `fog`: its density (0 to 1] and its colour `#rrggbb`. */
@@ -21,16 +21,6 @@ export const DRIFT: [number, number, number, number][] = [
 export const HAZE = 0.16; // the base haze: this times the density
 export const CLEAR_R = 2.4; // the thinning round a living fighter: its radius in cells
 export const CLEAR = [0.5, 0.3]; // how much it takes away at the centre and half way out
-
-function rng(seed: number): () => number {
-  let s = seed | 0;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const rgba = (hex: string, a: number) => {
   const h = hex.replace("#", "");

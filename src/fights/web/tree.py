@@ -328,8 +328,6 @@ class Serializer:
                 out["palette"] = 1 if self.program.PALETTE else 0
             case K.Map():
                 self.map_fields(c, out)
-            case K.MapCells():
-                out |= {"cells": c.cells, "cw": SP.CELL, "offset": list(c.offset)}
 
     def map_fields(self, c: K.Map, out: dict) -> None:
         """A map: its cells, their width and offset, its zoom (fixed or not), its guides, its ground layers."""
@@ -452,7 +450,7 @@ def _diff(old: dict, new: dict, ops: list[dict], screen: int) -> None:
     gone = [k for k in old if k != "c" and k not in new]
     if new["k"] == "Log" and "lines" in changed:
         log_op(old, new, changed, ops, screen)
-    if new["k"] in {"Map", "MapCells"} and "cells" in changed and (cells := cell_diff(old["cells"], new["cells"])):
+    if new["k"] == "Map" and "cells" in changed and (cells := cell_diff(old["cells"], new["cells"])):
         del changed["cells"]
         ops.append({"op": "cells", "s": screen, "id": new["id"], "cells": cells})
     if changed or gone:

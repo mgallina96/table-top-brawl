@@ -21,11 +21,6 @@ from fight_harness import press, settled, start
 HIT, CRIT, MISS = {"attack": 6, "defense": 5}, {"attack": 10, "defense": 1}, {"attack": 1, "defense": 10}
 
 
-@pytest.fixture(autouse=True)
-def _own_pool(tmp_path, monkeypatch):
-    pass
-
-
 def is_summary(line: str) -> bool:
     return line.startswith("[") and line.endswith(".]")  # beat lines are "[act] ...", not closed by "]"
 

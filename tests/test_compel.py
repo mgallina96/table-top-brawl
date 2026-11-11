@@ -42,12 +42,6 @@ def comp(c):
     return R.compulsion(c)
 
 
-@pytest.fixture(autouse=True)
-def _own_pool(tmp_path, monkeypatch):
-    """An empty ground for each test."""
-    pass
-
-
 @pytest.fixture
 def trio(make_char):
     """A, B and C all at striking range of each other."""

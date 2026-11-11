@@ -1,6 +1,6 @@
 // The keyboard and the mouse as the client sends them: Textual's key names, typed text, cells, coalesced moves.
 import { describe, expect, it } from "vitest";
-import { GUARDED, KEPT, MoveCoalescer, cellAt, keyMessage, wheelMessage } from "../src/input";
+import { GUARDED, KEPT, keyMessage, wheelMessage } from "../src/input";
 
 type Mods = Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; code: string }>;
 const press = (key: string, mods: Mods = {}) =>
@@ -35,32 +35,6 @@ describe("keys", () => {
     expect(press("c", { metaKey: true })).toBeNull();
     expect(press("Shift", { shiftKey: true })).toBeNull();
     expect(press("Control", { ctrlKey: true })).toBeNull();
-  });
-});
-
-describe("the mouse", () => {
-  it("lands on the cell under it", () => {
-    expect(cellAt(0, 0, 9.6, 19.2)).toEqual([0, 0]);
-    expect(cellAt(9.6 * 12 + 4, 19.2 * 3 + 18, 9.6, 19.2)).toEqual([12, 3]);
-    expect(cellAt(-3, -1, 9.6, 19.2)).toEqual([0, 0]);
-  });
-
-  it("moves at most once a frame, and only to another cell", () => {
-    const sent: [number, number][] = [];
-    const frames: (() => void)[] = [];
-    const moves = new MoveCoalescer(
-      (c) => sent.push(c),
-      (fn) => frames.push(fn),
-    );
-    moves.move([1, 1]);
-    moves.move([2, 1]);
-    moves.move([3, 1]);
-    expect(frames).toHaveLength(1);
-    frames.shift()!();
-    expect(sent).toEqual([[3, 1]]);
-    moves.move([3, 1]);
-    frames.shift()!();
-    expect(sent).toEqual([[3, 1]]);
   });
 });
 

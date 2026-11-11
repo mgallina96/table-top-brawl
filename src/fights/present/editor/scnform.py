@@ -30,7 +30,7 @@ from fights.present.editor import forms as FM
 from fights.present.editor import maps as MP
 from fights.present.editor import records as PR
 from fights.present.editor import scenarios as SC
-from fights.present.editor.docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of, zone_of
+from fights.present.editor.docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of
 from fights.present.editor.pick import PickPresenter
 from fights.present.map.view import map_component
 from fights.present.presenter import ERROR, INFO, WARNING, Presenter
@@ -1631,9 +1631,3 @@ class NewScenarioPresenter(Presenter):
     def leave_field(self) -> None:
         """Esc in a field cancels, as NewScenarioScreen's."""
         self.action_cancel()
-
-
-def zone_text(zone: object) -> str:
-    """A zone as the file writes it, in words (where_text()'s), or "none"."""
-    z = zone_of({"zone": zone})
-    return SC.where_text({"zone": list(z)})[5:] if z else "none"

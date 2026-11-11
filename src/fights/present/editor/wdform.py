@@ -152,7 +152,6 @@ BUTTONS = {  # a button's id -> the area's method
     **GR.GROUP_BUTTONS,
 }
 WORLD_FIELDS = ("wd-name", "wd-briefing", "wd-size", "wd-at")  # what a new selection or map leaves as typed
-END_PREFIXES = ("wd-endmap-", "wd-endzone-", "wd-endarrive-", "wd-pickendzone-", "wd-pickendarrive-")
 ARC_PLACE = "wd-arcplace-"
 
 

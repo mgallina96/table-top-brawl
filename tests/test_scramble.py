@@ -19,11 +19,6 @@ from conftest import ScriptedDice, common, rec, put
 from fight_harness import settled, start
 
 
-@pytest.fixture(autouse=True)
-def _own_pool(tmp_path, monkeypatch):
-    pass
-
-
 @pytest.fixture
 def floored(make_char):
     """B is on the ground in a clinch with A and C; D stands apart."""

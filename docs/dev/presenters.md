@@ -126,7 +126,7 @@ style's explicit cells (the presenters give their panes `screen_layout()`'s), ne
   focus() / blur()), `input_seen()`, `behave.map_key()` and `map_mouse()` (the router sends a focused map its keys
   first), `Pane.subtitle`, and the harness's mouse (`mouse_down/up/move()`, `wheel()`, `map_cell()`).
 - `web-shell` (wave 2): the layout engine and the renderer (held equal to Textual by the parity tests), the harness's
-  rectangles, `kit.MapCells` and the `exact` class (for the web client), `Program.PALETTE`, `StartMenu(only_menu=
+  rectangles, the `exact` class (for the web client), `Program.PALETTE`, `StartMenu(only_menu=
   True)` (a host with the menu's screens only), `KeysPresenter` drawn as the fight screen's keys screen, the helpers
   moved out of `fights.fight`, and the web host that runs any program in a browser tab (`docs/dev/web.md`).
 - `web-fight` part 2 (wave 4): `FightSetup` and `fight_setup()` (`fights.present.fight.setup`: the arguments
@@ -239,7 +239,7 @@ style's explicit cells (the presenters give their panes `screen_layout()`'s), ne
   `events.TextSelected` (`Presenter.text_selected`). Any component's `focus_style` (the adapter's `#id:focus`). The
   style keys `border-top`, `text-wrap`, `text-overflow`, `scrollbar-size-vertical`, `scrollbar-gutter`.
   `ctx.copy(text)` in every host (the adapter: Textual's App clipboard copy; the web host: a `copy` message; the harness:
-  `Harness.clipboard`). The harness reads a log (`log_lines()`, `log_scroll()`, `selection()`) and turns the wheel
+  `Harness.clipboard`). The harness reads a log (`log_lines()`, `selection()`) and turns the wheel
   over any scrolling component. Parity: `tests/test_kit_fight.py`. Pitfall: Textual's scrollbar has no thumb while the
   lines fit (its window virtual size), so the renderer counted the window as the least virtual height.
 - `web-campaign-tournament` (wave 5, first): `fights.present.tournament` (`Bracket`, `MatchFight`, `TournamentFlow`)

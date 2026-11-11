@@ -587,7 +587,7 @@ class Session:
     def click(self, cid: str, option: object) -> bool:
         """A click on component `cid` (on its option): the focus moves there, then its events (Textual's answers).
 
-        A footer's key comes as a `key`, not a click. A map's cells (`kit.MapCells`) get a Click with the cell.
+        A footer's key comes as a `key`, not a click.
         """
         view = self.presenter.view()
         comp = K.find(view, cid)
@@ -604,8 +604,6 @@ class Session:
         if isinstance(comp, K.OptionList) and isinstance(option, int):
             opt = comp.options[option].id if 0 <= option < len(comp.options) else None
         events = BH.click(comp, opt)
-        if not events and isinstance(comp, K.MapCells) and isinstance(option, list):
-            events = [EV.Click(cid, None, (int(option[0]), int(option[1])))]
         for event in events:
             self.presenter.handle(event)
         return True

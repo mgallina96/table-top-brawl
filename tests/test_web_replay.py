@@ -100,7 +100,7 @@ def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
     shown = asyncio.run(go())
     s = session(RP.ReplayData.load(copy))
     roster = K.find(s.presenter.view(), "sidetext")
-    assert SP.spans(roster.text) == SP.spans(shown)
+    assert SP.text_lines(roster.text) == SP.text_lines(shown)
     assert "▶" in shown.plain  # someone's turn: the actor's mark is part of what matched
     sent = words(node(s.view_message(), "sidetext")).split("\n")
     assert shown.plain.split("\n")[0].rstrip() in sent[0]
@@ -312,19 +312,16 @@ def test_hello_carries_the_size(data):
 def test_spans_resolve_colours_as_textual_does():
     """Named colours through MONOKAI (Textual's dark terminal theme), dim blended 66% toward the background, reverse
     swapped, the default colours the pane's."""
-    from rich.text import Text
-    from textual._ansi_theme import MONOKAI as TEXTUAL_MONOKAI
+    from rich.style import Style
     from rich.terminal_theme import MONOKAI
+    from textual._ansi_theme import MONOKAI as TEXTUAL_MONOKAI
 
     assert list(MONOKAI.ansi_colors) == list(TEXTUAL_MONOKAI.ansi_colors)
-    t = Text()
-    t.append("a", style="magenta")
-    t.append("b", style="dim")
-    t.append("c", style="reverse #ff0000 on #0000ff")
-    assert SP.spans(t, "#e0e0e0", "#121212") == [
-        ["a", {"fg": "#f4005f", "bg": "#121212"}],
-        ["b", {"fg": "#999999", "bg": "#121212"}],  # what the Textual screen shows for dim text on its background
-        ["c", {"fg": "#0000ff", "bg": "#ff0000"}],
+    wire = [SP.resolve(Style.parse(s), "#e0e0e0", "#121212") for s in ("magenta", "dim", "reverse #ff0000 on #0000ff")]
+    assert wire == [
+        {"fg": "#f4005f", "bg": "#121212"},
+        {"fg": "#999999", "bg": "#121212"},  # what the Textual screen shows for dim text on its background
+        {"fg": "#0000ff", "bg": "#ff0000"},
     ]
 
 
@@ -353,8 +350,7 @@ def test_the_theme_is_textuals():
     from fights.web import theme as TH
 
     written = json.loads(TH.JSON_PATH.read_text(encoding="utf-8"))
-    assert written["tokens"] == TH.tokens()
-    assert written["variables"] == TH.all_variables()  # what the renderer draws the widgets with
+    assert written == {"theme": TH.THEME, "tokens": TH.tokens()}
     assert TH.CSS_PATH.read_text(encoding="utf-8") == TH.css(TH.all_variables())
     assert TH.CLIENT_JSON.read_text(encoding="utf-8") == TH.client_json(TH.all_variables())  # style.ts composes with it
 

@@ -136,7 +136,6 @@ const KINDS: Record<string, string> = {
   Header: "header",
   Footer: "footer",
   Map: "map",
-  MapCells: "map",
 };
 
 /** The Textual widget kind of a node (a pane holding one list is that list; `modal`: a dialog's screen). */

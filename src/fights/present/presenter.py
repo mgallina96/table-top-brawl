@@ -474,14 +474,6 @@ class Presenter:
             else:
                 self.ctx.notify(text, severity, timeout)
 
-    def panel_title(self, index: int, **kw: str) -> str:
-        """The border title of `PANELS[index]` (keywords: title_with_key()'s)."""
-        return KY.title_with_key(self.PANELS[index], **kw)
-
-    def list_state(self, cid: str) -> int | None:
-        """The highlighted index of list `cid` (None: nothing highlighted yet)."""
-        return self.highlighted.get(cid)
-
 
 def sizes_reported(presenter: object, laid: Callable[[], Iterable[tuple[str, int, int]]]) -> bool:
     """A host's side of `Sized`: `laid()` (id, width, height) given to a presenter whose view asks for sizes.

@@ -1,8 +1,8 @@
-"""Rich `Text` on the wire (web spike): a pane's text as spans, the map's text as cells, colours as Textual draws them.
+"""Rich `Text` on the wire: a pane's text as lines of spans, the map's text as cells, colours as Textual draws them.
 
-A span is `[text, style]`, a style `{"fg": "#rrggbb", "bg": "#rrggbb"}` plus the flags that stay flags (`b` bold,
-`i` italic, `u` underline, `s` strike, each present only when on). Colours are resolved here, once, the way Textual
-draws them in a truecolor terminal, so the browser paints the RGB the Textual screen shows:
+A span is `[text, style]` (text_lines()), its style what the Rich style sets itself (own(): `fg`, `bg` and the flags
+that are on); the client composes the rest. A map cell's colours are resolved here, once, the way Textual draws them
+in a truecolor terminal, so the browser paints the RGB the Textual screen shows:
 
 - a named or 256-colour (ANSI) colour through the terminal theme Textual's dark mode uses (`MONOKAI`, which Rich
   ships too: rich.terminal_theme);
@@ -11,7 +11,7 @@ draws them in a truecolor terminal, so the browser paints the RGB the Textual sc
 - `reverse` swaps the two.
 
 A map cell is `[glyph, fg, bg, flags]`: the two characters map_text() draws per cell, with the flags as a bit mask
-(FLAG_BITS). Spike code: the protocol is v0 and waves 1 to 3 reshape it.
+(FLAG_BITS).
 """
 
 from __future__ import annotations
@@ -133,20 +133,6 @@ def _chars(text: Text) -> list[tuple[str, Style]]:
             out.append((plain[at:], None))
         return out
     return [(seg.text, seg.style) for seg in text.render(CONSOLE, end="") if seg.text]
-
-
-def spans(text: Text, fg: str | None = None, bg: str | None = None) -> list[list]:
-    """`text` as `[[text, style], ...]`, neighbours with the same style merged; defaults: the theme's colours."""
-    fg = fg or theme()["foreground"]
-    bg = bg or theme()["background"]
-    out: list[list] = []
-    for chunk, style in _chars(text):
-        wire = resolve(style, fg, bg) if style is not None else {"fg": fg, "bg": bg}
-        if out and out[-1][1] == wire:
-            out[-1][0] += chunk
-        else:
-            out.append([chunk, wire])
-    return out
 
 
 NEWLINE = chr(10)

@@ -6,7 +6,7 @@ A build-time tool, not part of the server: it starts no app, asks an unmounted T
 theme for its CSS variables (`App.get_css_variables()`). The CSS file is the client's (`--name: value` on :root for
 every variable that is a colour, which `kit.css` reads); the client's JSON (`web/client/src/theme.json`) is every
 variable, which `style.ts` composes colours with as Textual does; the server's JSON keeps `tokens` (the page's own
-colours) and `variables`. It is the one module of fights.web that imports Textual (tests/test_layout.py allows it).
+colours). It is the one module of fights.web that imports Textual (tests/test_layout.py allows it).
 """
 
 from __future__ import annotations
@@ -75,9 +75,7 @@ def main() -> int:
     CSS_PATH.write_text(css(every), encoding="utf-8", newline="\n")
     CLIENT_JSON.write_text(client_json(every), encoding="utf-8", newline="\n")
     JSON_PATH.write_text(
-        json.dumps({"theme": THEME, "tokens": values, "variables": all_variables()}, indent=2) + "\n",
-        encoding="utf-8",
-        newline="\n",
+        json.dumps({"theme": THEME, "tokens": values}, indent=2) + "\n", encoding="utf-8", newline="\n"
     )
     print(CSS_PATH)  # noqa: T201  the build tool says what it wrote
     print(CLIENT_JSON)  # noqa: T201  the build tool says what it wrote

@@ -606,10 +606,6 @@ class Board:
             seen = seen_cells(R.position(actor), self.fight.grid, self.fight.sight_memo[k])
         return overlay_for(self.fight.overlays, threat, seen)
 
-    def map_marks(self) -> dict:
-        """The marks of what the map previews of the turn as selected (previews(), Previews.marks())."""
-        return self.previews().marks()
-
     def previews(self) -> Previews:
         """What the map previews of the turn as selected, each path from its start cell (draw.Previews).
 

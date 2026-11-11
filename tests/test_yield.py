@@ -22,12 +22,6 @@ MISS = {"attack": 1, "defense": 10}
 YIELD = "wants to yield: may only use break_free or back_off or flee"
 
 
-@pytest.fixture(autouse=True)
-def _own_pool(tmp_path, monkeypatch):
-    """An empty ground for each test."""
-    pass
-
-
 def comp(c):
     return R.compulsion(c)
 

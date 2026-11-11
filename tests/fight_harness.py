@@ -22,7 +22,6 @@ import time
 
 from rich.text import Text
 
-from fights.present import behave as BH
 from fights.present import events as EV
 from fights.present import kit as K
 from fights.present.fight.screen import FightPresenter
@@ -624,7 +623,7 @@ async def click(pilot, selector: str, offset: tuple[int, int] = (0, 0)) -> bool:
     elif isinstance(comp, K.Selector):
         styled = styled_size(h.presenter, comp)
         width = h.presenter.laid_sizes.get(cid, (0, 0))[0] or (styled[0] - 2 * gx if styled else 2 * max(1, x + 1))
-        h.click(cid, BH.selector_half(x, width))
+        h.click(cid, K.LEFT_HALF if x < width // 2 else K.RIGHT_HALF)
     elif isinstance(comp, K.OptionList):
         lines = [o.id for o in comp.options for _ in range(o.lines)]
         h.click(cid, lines[y] if 0 <= y < len(lines) else None)

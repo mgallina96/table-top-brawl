@@ -63,39 +63,6 @@ export function keyMessage(ev: KeyLike): { type: "key"; key: string } | { type: 
   return { type: "key", key: [...order, base].join("+") };
 }
 
-/** The cell under a point: its column and row from the cell's size in CSS pixels. */
-export function cellAt(x: number, y: number, cw: number, lh: number): [number, number] {
-  return [Math.max(0, Math.floor(x / cw)), Math.max(0, Math.floor(y / lh))];
-}
-
-/** Mouse moves, one message per animation frame at most and only when the cell changed. */
-export class MoveCoalescer {
-  private pending: [number, number] | null = null;
-  private last: [number, number] | null = null;
-  private scheduled = false;
-
-  constructor(
-    private send: (cell: [number, number]) => void,
-    private schedule: (fn: () => void) => void = (fn) => requestAnimationFrame(fn),
-  ) {}
-
-  /** The mouse is over `cell` now. */
-  move(cell: [number, number]): void {
-    this.pending = cell;
-    if (this.scheduled) return;
-    this.scheduled = true;
-    this.schedule(() => {
-      this.scheduled = false;
-      const cell = this.pending;
-      this.pending = null;
-      if (!cell) return;
-      if (this.last && this.last[0] === cell[0] && this.last[1] === cell[1]) return;
-      this.last = cell;
-      this.send(cell);
-    });
-  }
-}
-
 export interface WheelLike {
   deltaX: number;
   deltaY: number;

@@ -3,8 +3,8 @@
 A presenter's `view()` returns a `Root` holding components, each with an id (the host finds its widget by it) and its
 layout as a small subset of Textual CSS (`STYLE_KEYS`), which the Textual adapter applies as a stylesheet keyed by id.
 Containers: `Row`, `Column` and `Pane` (a border, a title and the panel key shown in it). Leaves: `Static` (Rich text),
-`Button`, `OptionList`, `SelectionList`, `Input`, `Header`, `Footer`, `Map` (a map as drawn, with its MapState on the
-presenter) and `MapCells` (a map's cells the web client draws on a canvas). The editor's (`web-editor-records`):
+`Button`, `OptionList`, `SelectionList`, `Input`, `Header`, `Footer` and `Map` (a map as drawn, with its MapState on
+the presenter). The editor's (`web-editor-records`):
 `Grid`, `Select`, `Checkbox`, `Tree`, `Tabs`, `Switcher`, `Collapsible` and `CodeEditor` (`soft_wrap`: its lines
 wrap at its width); any component may carry a tooltip.
 A component with the class `exact` is painted by the web client glyph by glyph on the cell grid. The
@@ -721,18 +721,6 @@ class Header(Component):
 
     title: str | None = None
     sub_title: str | None = None
-
-
-@dataclass
-class MapCells(Component):
-    """A map the web client draws on a canvas: rows of cells `[glyph, fg, bg, flags]`, two characters a cell.
-
-    The cells start `offset` (characters, lines) into the component's content; the host sends them with its map
-    region. A click on it is a Click with the cell (characters, lines inside the content).
-    """
-
-    cells: list = field(default_factory=list)
-    offset: tuple[int, int] = (0, 0)
 
 
 @dataclass

@@ -38,7 +38,6 @@
     Header,
     Footer,
     Map: MapView,
-    MapCells: MapView,
   } as Record<string, typeof Container>;
   const Comp = $derived(KINDS[props.box.n.k] ?? Container);
 </script>

@@ -33,12 +33,6 @@ from fight_harness import press, settled, start
 HIT = {"attack": 6, "defense": 5}
 
 
-@pytest.fixture(autouse=True)
-def _own_pool(tmp_path, monkeypatch):
-    """An empty ground for each test."""
-    pass
-
-
 @pytest.fixture
 def den(tmp_path):
     return tmp_path / "den"
