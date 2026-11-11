@@ -13,11 +13,13 @@ from typing import TYPE_CHECKING
 
 from fights.engine import events as EV
 from fights.engine import icons as IC
+from fights.engine import light as LT
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset, marks_of
 from fights.present.map.draw import (
     ACT,
     FOG_COLOR,
+    LIGHT_COLOR,
     LIQUIDS,
     MS_PER_S,
     PATH_COLORS,
@@ -40,6 +42,10 @@ MARK_FIELDS = ("kind", "seed", "at", "dir", "origin")  # what tells marks apart 
 SPILL = 1  # the cells round the window whose marks are sent too: their shapes spill over its edge
 FIRE = "fire"  # a fiery area's effect kind (web-fire-areas)
 RIGHT, LEFT = 1, -1  # the side a lying fighter's label falls to (web-lying-labels): clockwise, anticlockwise
+FIRE_TILES = frozenset({"fire", "fireplace", "brazier"})  # tiles whose light flickers like a fire's
+NAMED_KINDS = frozenset({"neon_sign", "strobe"})  # tiles whose light is a kind of its own
+LIGHT_FIELDS_KEPT = 64  # _LIGHT_FIELDS is emptied when it holds more than this
+_LIGHT_FIELDS: dict = {}  # (map, tileset, trap state, window, shift) -> (grid, light_field())
 
 
 def ground_layers(
@@ -72,7 +78,8 @@ def ground_layers(
     `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()). `turn_paths`: the previews
     the turn playing in `anim` was chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the
     window's cells and one round it whose tile has a `liquid`, by liquid (liquid_cells()). `flames`
-    (standing-flames): likewise those whose tile has `flames` (flame_cells()).
+    (standing-flames): likewise those whose tile has `flames` (flame_cells()). `light` (web-dynamic-lighting): the
+    map's walls, cover and lights for the client's light pass (light_field()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -152,7 +159,86 @@ def ground_layers(
         "flames": flame_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
+        "light": light_field(grid, tileset, window, (dx0, dy0)),
     }
+
+
+def light_kind(tile_name: str, tile: Mapping) -> str:
+    """How a light flickers in the browser: `fire`, `lava`, `water`, `neon_sign`, `strobe` or `steady`.
+
+    `fire` for a tile with flames or one named in FIRE_TILES; `lava` or `water` for a tile with that liquid; a tile
+    named in NAMED_KINDS is its name; any other light is `steady`.
+    """
+    if flames_of(tile) or tile_name in FIRE_TILES:
+        return "fire"
+    liquid = liquid_of(tile)
+    if liquid in {"lava", "water"}:
+        return liquid
+    return tile_name if tile_name in NAMED_KINDS else "steady"
+
+
+def light_field(grid: dict, tileset: str | dict | None, window: Viewport | None, shift: Sequence[int]) -> dict:
+    """The map's light for the client's light pass (web-dynamic-lighting), in the text's cells (`shift` added).
+
+    `bounds` [x, y, w, h]: the level shown (the whole map without levels) and one cell round it; `opaque`: the cells
+    there that stop light (R.opaque(), so off the map too); `cover` [x, y, cover]; `lights` [x, y, N, colour, kind]
+    for each cell of the level giving light, through its entry as the fight shows it, else its tile (light_map()'s
+    reading), `colour` its `light_color` else LIGHT_COLOR, `kind` light_kind()'s; `dark`; `lit`: on a dark map the
+    rules' lit cells (R.lit_cells()) in the window and one cell round it, else None; `model`: the engine's numbers
+    (light.MODEL). Cached per map, tileset, trap state, window and shift, so an unchanged map sends the same value.
+    """
+    ts = load_tileset(tileset)
+    win = (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
+    sx, sy = int(shift[0]), int(shift[1])
+    key = (id(grid), ts.get("name"), R.trap_key(grid), win, (sx, sy))
+    hit = _LIGHT_FIELDS.get(key)
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    x0, y0, cols, rows = win
+    cells = grid["cells"]
+    band = R.level_of((x0, y0), grid) * (grid["h"] + 1)  # the first row of the level shown
+    bx0, by0, bw, bh = -1, band - 1, grid["w"] + 2, grid["h"] + 2
+    shown = shown_rows(grid)
+    opaque, cover, lights = [], [], []
+    covers = grid.get("cover_cells") or {}
+    for y in range(by0, by0 + bh):
+        for x in range(bx0, bx0 + bw):
+            cell = (x, y)
+            if R.opaque(grid, cell):
+                opaque.append((x + sx, y + sy))
+            if cell not in cells:
+                continue
+            if cell in covers:
+                cover.append((x + sx, y + sy, int(covers[cell])))
+            e = R.shown_entry(grid, cell) or {}
+            n, colour = e.get("light"), e.get("light_color")
+            name, tile = tile_of(grid, cell, ts, shown[y][x])
+            if not n:
+                n, colour = tile.get("light"), tile.get("light_color")
+            if n:
+                lights.append((x + sx, y + sy, n, colour or LIGHT_COLOR, light_kind(name, tile)))
+    lit = None
+    if grid.get("dark"):
+        lit = tuple(
+            sorted(
+                (x + sx, y + sy)
+                for x, y in R.lit_cells(grid)
+                if x0 - SPILL <= x < x0 + cols + SPILL and y0 - SPILL <= y < y0 + rows + SPILL
+            )
+        )
+    out = {
+        "bounds": (bx0 + sx, by0 + sy, bw, bh),
+        "opaque": tuple(opaque),
+        "cover": tuple(cover),
+        "lights": tuple(lights),
+        "dark": bool(grid.get("dark")),
+        "lit": lit,
+        "model": LT.MODEL,
+    }
+    if len(_LIGHT_FIELDS) >= LIGHT_FIELDS_KEPT:
+        _LIGHT_FIELDS.clear()
+    _LIGHT_FIELDS[key] = (grid, out)
+    return out
 
 
 def liquid_cells(

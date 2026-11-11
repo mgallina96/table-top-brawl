@@ -353,7 +353,8 @@ def map_text(
     map). `rows` (the glyph rows of a map being edited) are drawn instead of the file's (map_layout()). The fight's map
     (no `rows`) shows unrevealed hidden cells as floor (shown_rows(), R.shown_entry()); the editor's (`rows`) draws them
     dimmed (HIDDEN_STYLE). The fight's map also draws: the map's lights (light_map(), over the tile, under the overlay)
-    and, on a dark map, the cells no light reaches (R.lit_cells()) darker by UNLIT_SHARE;
+    and, on a dark map, the cells no light reaches (R.lit_cells()) darker by UNLIT_SHARE (neither with `floor_flag`:
+    the web client draws the light, web-dynamic-lighting);
     a living fighter's label faded toward grey as their HP falls (fade()) and, on a cell no selection is on, a marker
     background for one bleeding or held (marker()); `marks` ({cell: (text, style)}: a path, a line, a push's arrow,
     preview_marks()) on cells with no content. `frame` (a Frame of an Animation, while it plays): the fighters it names
@@ -396,8 +397,9 @@ def map_text(
     dead_at = {cell: d for cell, d in dead.items() if R.fid(d) not in figured}
     flying = frame.glyphs if frame is not None else {}
     feet, fallen, flash = _figure_cells(at, dead, figured, frame)
-    lights = {} if author else light_map(grid, ts)
-    lit = R.lit_cells(grid) if grid.get("dark") and not author else grid["cells"]  # a dark map: the rest is dimmer
+    baked = not author and not floor_flag  # the web client lights the map itself (layers.light_field())
+    lights = light_map(grid, ts) if baked else {}
+    lit = R.lit_cells(grid) if grid.get("dark") and baked else grid["cells"]  # a dark map: the rest is dimmer
     marks = marks or {}
     over = callout_cells(callouts) if callouts else {}
     tiles: dict = {}  # cell -> its tile (None off the map), as the joins look them up
