@@ -413,3 +413,122 @@ def test_shaded_unlit_cells_in_chromium(chromium, tmp_path):
         assert pixel(page, s, inside)[3] == 0
         assert not errors
         assert not page.locator(".error, .k-error").count()
+
+
+
+# =========================================================================== lighting-config
+
+
+def lit_by(monkeypatch, tmp_path, lighting: dict) -> None:
+    """The active chain's lighting read from one folder holding `lighting` (settings.lighting())."""
+    from fights.engine import settings as SET
+
+    folder = tmp_path / f"lighting{len(list(tmp_path.glob('lighting*')))}"
+    folder.mkdir()
+    (folder / "lighting.json").write_text(json.dumps(lighting), encoding="utf-8")
+    monkeypatch.setattr(SET, "chain_folders", lambda: [folder])
+
+
+def test_the_look_sent(tmp_path, monkeypatch):
+    """Scenario "The look sent": the setting's lighting has glow 0.5 and eye.key 0.6: the map node's `light.look` has
+    them, every other key at its default, and no `effects`."""
+    from fights.engine import settings as SET
+
+    s = light_room(tmp_path)
+    assert map_node(s)["light"]["look"] == {k: v for k, v in SET.DEFAULT_LIGHTING.items() if k != "effects"}
+    lit_by(monkeypatch, tmp_path, {"glow": 0.5, "eye": {"key": 0.6}})
+    look = map_node(light_room(tmp_path, name="tuned"))["light"]["look"]
+    want = {k: v for k, v in SET.DEFAULT_LIGHTING.items() if k != "effects"}
+    assert look == {**want, "glow": 0.5, "eye": {**want["eye"], "key": 0.6}}
+
+
+@pytest.mark.web
+def test_brighter_flames_drawn_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Brighter flames drawn": the same firebomb on the same dark map, once at brightness 1 and once at 2,
+    the eye held still (min = max): the darkness beside the burst at its peak is lighter at 2."""
+    import copy
+
+    eye = {"min": 0.4, "max": 0.4, "open_s": 0.01, "close_s": 0.01}
+    peaks = []
+    for brightness in (1, 2):
+        lit_by(monkeypatch, tmp_path, {"eye": eye, "effects": {"brightness": brightness}})
+        made = light_room(
+            tmp_path, ("Aida Grassi", (5, 6)), ("Zoie Ross", (10, 6)), rows=OPEN, legend=CAVE_LEGEND, motion=True,
+            name=f"burst{brightness}",
+        )  # fmt: skip
+        with lit_page(chromium, made) as (page, s, errors):
+            page.wait_for_function(f"Number({LIGHT_EL}.dataset.exposure) < 0.41", timeout=5000)
+            fp = s.presenter
+            actor = R.fid(fp.actor)
+            molotov = {"name": "molotov", "tags": ["light", "throwable", "breakable", "molotov"], "damage": "1d4",
+                       "inflicts": ["burning"]}  # fmt: skip
+            fp.session.state = fp.session.state.with_status(
+                actor, {**fp.session.state.fighters[actor], "holding": copy.deepcopy(molotov)}
+            )
+            fp.action_id = "lob_firebomb"
+            fp.aim = (10, 6)
+            fp.actions.rebuild_actions()
+            page.evaluate(RECORD_JS, [*node_cell(s, (12, 6)), 1500])
+            page.keyboard.press("x")
+            page.wait_for_function("window.__lightDone === true", timeout=10000)
+            log = page.evaluate("window.__lightLog")
+            assert all(abs(e - 0.4) < 0.01 for _, _, e in log)  # the eye held still
+            peaks.append(max(r for _, r, _ in log))
+            assert not errors
+    assert peaks[1] > peaks[0] + 5
+
+
+@pytest.mark.web
+def test_the_eyes_key_drawn_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "The eye's key drawn": a dark map with one light, shown with eye.key 0.6 and with the default 0.4,
+    each until the eye settles: the settled exposure is higher with 0.6."""
+    legend = {**CAVE_LEGEND, "L": {"name": "a lamp", "tags": [], "light": 4}}
+    rows = with_light(OPEN, (3, 3))
+    settled = {}
+    for key in (0.4, 0.6):
+        lit_by(monkeypatch, tmp_path, {"eye": {"key": key, "open_s": 0.1, "close_s": 0.1}})
+        made = light_room(tmp_path, *FAR, rows=rows, legend=legend, name=f"key{key}")
+        with lit_page(chromium, made) as (page, _s, errors):
+            settled[key] = settled_eye(page)
+            assert not errors
+    assert settled[0.6] > settled[0.4] * 1.3
+
+
+@pytest.mark.web
+def test_a_blast_lights_far_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A blast lights far": a dark map 44 cells wide, a firebomb's burst at one end with radius 4 and
+    brightness 9 (the setting's effects): the darkness 35 cells away rises above the ambient while it burns; at
+    brightness 1 it stays at the ambient. The eye is held still (min = max = 1)."""
+    import copy
+
+    hall = ["#" * 44] + ["#" + "." * 42 + "#"] * 7 + ["#" * 44]
+    far = (38, 4)  # 35 cells from the burst at 3,4
+    rises = {}
+    for brightness in (1, 9):
+        lit_by(monkeypatch, tmp_path, {"eye": {"min": 1, "max": 1}, "effects": {"brightness": brightness, "radius": 4}})
+        made = light_room(
+            tmp_path, ("Aida Grassi", (2, 2)), ("Zoie Ross", (3, 4)), rows=hall, legend=CAVE_LEGEND, motion=True,
+            name=f"hall{brightness}",
+        )  # fmt: skip
+        with lit_page(chromium, made) as (page, s, errors):
+            fp = s.presenter
+            if fp.actor["name"] != "Aida Grassi":
+                pytest.skip("the seed gave the first turn to the other fighter")
+            actor = R.fid(fp.actor)
+            molotov = {"name": "molotov", "tags": ["light", "throwable", "breakable", "molotov"], "damage": "1d4",
+                       "inflicts": ["burning"]}  # fmt: skip
+            fp.session.state = fp.session.state.with_status(
+                actor, {**fp.session.state.fighters[actor], "holding": copy.deepcopy(molotov)}
+            )
+            fp.action_id = "lob_firebomb"
+            fp.aim = (3, 4)
+            fp.actions.rebuild_actions()
+            before = pixel(page, s, far)[0]
+            page.evaluate(RECORD_JS, [*node_cell(s, far), 1500])
+            page.keyboard.press("x")
+            page.wait_for_function("window.__lightDone === true", timeout=10000)
+            log = page.evaluate("window.__lightLog")
+            rises[brightness] = max(r for _, r, _ in log) - before
+            assert not errors
+    assert abs(rises[1]) <= 1
+    assert rises[9] >= 3

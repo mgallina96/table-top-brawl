@@ -496,3 +496,20 @@ class TestDrawing:
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (2, 2)), (b, (3, 2)))
         assert MV.push_cells((2, 2), b, scene, g, 1) == [(4, 2), (5, 2), (6, 2), (7, 2)]
+
+
+def test_a_faint_share_left_out(tmp_path):
+    """Scenario "A faint share left out": a `light: 20` on an open 80 x 3 map: a cell whose falloff alone is under
+    LIT_LEVEL / 50 gets no share, though the light reaches it; a nearer one gets its falloff."""
+    rows = ["L" + "." * 79, "." * 80, "." * 80]
+    data = {"name": "Hall", "rows": rows, "legend": {".": {"name": "the floor", "tags": []},
+            "L": {"name": "a beacon", "tags": [], "light": 20}}, "dark": True}  # fmt: skip
+    path = tmp_path / "hall.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    g = R.load_map(str(path))
+    levels = LT.light_levels(g)
+    far = next(x for x in range(1, 80) if 0 < LT.falloff(x, 20) < LT.FALLOFF_FLOOR)
+    assert far < LT.LIGHT_REACH * 20
+    assert (far, 0) not in levels
+    assert levels[(far - 5, 0)] == pytest.approx(LT.falloff(far - 5, 20))
+    assert LT.FALLOFF_FLOOR == pytest.approx(LT.LIT_LEVEL / 50)

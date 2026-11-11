@@ -434,3 +434,57 @@ def test_uuid_names_per_setting(tree):
     assert read(scenario)["map"] == f"maps/{new_alley.name}"
     use("child")
     assert Path(R.load_scenario(scenario)["map_path"]) == new_alley.resolve()
+
+
+# =========================================================================== lighting-config
+
+
+def test_lighting_inherited_from_base(tree):
+    """Scenario "Inherited from base": base's lighting.json has glow 0.35, child has none: child's lighting has glow
+    0.35 and every other key at base's value."""
+    base = {"glow": 0.35, "ambient": 0.2, "eye": {"key": 0.5}}
+    write(tree / "settings" / "base" / "lighting.json", base)
+    known = SET.read_settings()
+    got = SET.lighting_of(known["child"], known)
+    assert got == SET.lighting_of(known["base"], known)
+    assert got["glow"] == 0.35 and got["ambient"] == 0.2 and got["eye"]["key"] == 0.5
+    assert got["eye"]["max"] == SET.DEFAULT_LIGHTING["eye"]["max"]
+
+
+def test_lighting_one_key_overridden(tree):
+    """Scenario "One key overridden": a child of base with `{"eye": {"key": 0.6}}`: eye.key 0.6, eye.max 16, the glow
+    and the rest from base."""
+    write(tree / "settings" / "base" / "lighting.json", {**SET.DEFAULT_LIGHTING, "glow": 0.3})
+    write(tree / "settings" / "child" / "lighting.json", {"eye": {"key": 0.6}})
+    use("child")
+    got = SET.lighting()
+    assert got["eye"] == {**SET.DEFAULT_LIGHTING["eye"], "key": 0.6}
+    assert got["eye"]["max"] == 16 and got["glow"] == 0.3
+    assert got["effects"] == SET.DEFAULT_LIGHTING["effects"]
+
+
+def test_lighting_with_no_file_anywhere(tmp_path, monkeypatch):
+    """Scenario "No file anywhere": a data root with no settings/ folder (the default setting) and no lighting.json:
+    the built-in defaults."""
+    monkeypatch.setattr(paths, "DATA", tmp_path)
+    setting = SET.choose()
+    assert setting.id == SET.DEFAULT_ID
+    assert SET.lighting_of(setting) == SET.DEFAULT_LIGHTING
+
+
+def test_lighting_a_bad_value(tree):
+    """Scenario "A bad value": a setting's lighting.json with `"ambient": 2`: the setting lint reports an error naming
+    lighting.json and ambient; activating the setting stops, naming them too."""
+    write(tree / "settings" / "child" / "lighting.json", {"ambient": 2})
+    errors, _ = SET.problems()
+    assert any("lighting.json" in e and "ambient" in e for e in errors), errors
+    with pytest.raises(SystemExit, match=r"lighting\.json: ambient"):
+        use("child")
+
+
+def test_lighting_limits_clash_across_the_chain(tree):
+    """eye.max below an inherited eye.min: an error of the setting whose merged lighting clashes."""
+    write(tree / "settings" / "base" / "lighting.json", {"eye": {"min": 2}})
+    write(tree / "settings" / "child" / "lighting.json", {"eye": {"max": 1}})
+    errors, _ = SET.problems()
+    assert any("child" in e and "eye.max" in e for e in errors), errors
