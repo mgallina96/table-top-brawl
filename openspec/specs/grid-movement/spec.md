@@ -848,7 +848,9 @@ map's legend lights, and on a dark map a cell SHALL be lit when its level is at 
     at the corner stop it);
   - a cell with `cover: 1` lets 0.65 of it through, and one with `cover: 2` lets 0.3 through (`COVER_PASS`);
   - fighters and objects never block it.
-- **Its level:** a cell's level is the sum of the shares of the lights on its own level.
+- **Its level:** a cell's level is the sum of the shares of the lights on its own level. A share whose falloff
+  alone is under `LIT_LEVEL / 50` (0.002, `FALLOFF_FLOOR`) SHALL be left out, untraced: it bounds a big light's
+  cost (a `light: 20` reaches 70 cells).
 - **Tilesets:** tilesets' lights SHALL never count.
 - **The darkness defense:** on a dark map, an opponent action used from 2 or more cells away that is neither a
   movement action nor a closing one (the actions cover applies to) against a defender on an unlit cell SHALL add 2 to
@@ -923,6 +925,11 @@ the web client's drawing takes them from the server.
 
 - **WHEN** a map without `dark` has lights and B stands far from them
 - **THEN** no darkness part applies
+
+#### Scenario: A faint share left out
+
+- **WHEN** a dark map has a `light: 20` and a cell within its reach where its falloff alone is under 0.002
+- **THEN** that cell gets no share of it, and a nearer cell gets its full falloff
 
 ### Requirement: Soft ground
 
