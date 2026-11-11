@@ -409,17 +409,18 @@ def looks(cells: list) -> list:
 
 def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
     """Scenario "Layers leave the marks out of the cells": a fight on the alley with fog of density 0.5 and a pool
-    at 7,7, for a `layers` session: its map cells equal Textual's drawing of the map with no marks and no fog, and
-    the fog's clock doesn't run."""
+    at 7,7, for a `layers` session: its map cells equal Textual's drawing of the map with no marks, no fog and no light
+    (web-dynamic-lighting: the alley's lamps are the client's to draw), and the fog's clock doesn't run."""
     s = layered_fight(tmp_path, fog=0.5)
     with_marks(s, {"at": (7, 7), "kind": "pool", "seed": 5})
     fp = s.presenter
     layered = map_node(s)
     assert fp.maps["map"].fog_timer is None
     assert layered["fog"] == {"density": 0.5, "color": MD.FOG_COLOR}
-    s.set_layers(on=False)  # Textual's drawing of the map, with no marks and no fog
+    s.set_layers(on=False)  # Textual's drawing of the map, with no marks, no fog and no light
     with_marks(s)
     monkeypatch.setattr(type(fp.board), "map_fog", lambda _self: None)
+    monkeypatch.setattr(MD, "light_map", lambda *_a, **_k: {})
     fp.board.refresh_map()
     plain = map_node(s)
     assert "ground" not in plain
