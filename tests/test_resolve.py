@@ -16,7 +16,7 @@ from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.engine.steps.migrate import migrate_action
 from fights.engine import narration as N
-from conftest import Dice, ScriptedDice, action, common, flags_of, made, rec, Events, Events, put, tweak
+from conftest import Dice, ScriptedDice, action, common, flags_of, made, pin, rec, Events, Events, put, tweak
 from fights.engine import dice as D
 from fights.engine import events as EV
 
@@ -135,7 +135,12 @@ class TestHelpers:
 
     @pytest.mark.parametrize("cond", sorted(R.CONDITIONS))
     def test_mods_each_condition(self, make_char, cond):
-        a = make_char("A", current={"conditions": {cond: None}})
+        if cond == "pinned":  # a pin is a grapple, not a stored condition (a status change drops it, as replay does)
+            a, b = make_char("A"), make_char("B")
+            a.session.set_range(a, b, "clinch")
+            pin(b, a)
+        else:
+            a = make_char("A", current={"conditions": {cond: None}})
         atk, dfn = R.CONDITIONS[cond][:2]
         if cond == "cornered":
             dfn = 0  # only applies against AGI defense, in resolve()
