@@ -3588,6 +3588,19 @@ def potential(
     return best
 
 
+class ChargedCache(dict):
+    """evaluate()'s `cache` shared by a suggestion's probes and its playouts (suggest_near()).
+
+    It keeps what each potential cost in work units (`_WORK`) and charges them again on a hit, so a probe measuring
+    what a playout costs counts the same with the shared cache as it would alone: the work limit cuts alike.
+    """
+
+    def __init__(self) -> None:
+        """An empty cache."""
+        super().__init__()
+        self.units: dict = {}
+
+
 def situation_key(scene: Sequence[dict]) -> str:
     """Everything that decides what the fighters can do and how well (for caching potential())."""
     ground = R.ground_of(scene[0]) if scene else ()
@@ -3629,14 +3642,20 @@ def evaluate(
     if env is not None and weight:
         key = situation_key(scene)
         pos = 0.0
+        charged = isinstance(cache, ChargedCache) and _WORK is not None
         for c in scene:
             k = (key, R.fid(c))
             if cache is None or k not in cache:
+                spent = _WORK[0] if charged else 0
                 p = potential(c, scene, env, sides, lethal, grid=grid)
                 if cache is not None:
                     cache[k] = p
+                if charged:
+                    cache.units[k] = _WORK[0] - spent
             else:
                 p = cache[k]
+                if charged:
+                    _WORK[0] += cache.units.get(k, 0)
             pos += p if allied(actor, c, sides) else -p
         total += weight * pos
     for c in scene:
@@ -4637,6 +4656,7 @@ def play_out(
     order: Sequence[dict | str] | None = None,
     acts: list | None = None,
     repeats: Callable[[dict], float] | None = None,
+    cache: dict | None = None,
 ) -> None:
     """Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place.
 
@@ -4645,7 +4665,8 @@ def play_out(
     within the horizon) lets a move be played out among the fighters near where it ends (play_view()). `budget`
     gives the evaluation switches and the rollout depth (`depth` overrides it: a cut one), `order` the turn order
     the rollouts follow, `acts` the actor's actions in them. `repeats` (the fight's repeat penalty of an entry):
-    when it sinks every played-out move, the move promoted() names is played out too, right after them.
+    when it sinks every played-out move, the move promoted() names is played out too, right after them. `cache`:
+    evaluate()'s potentials, when the caller has some already (None: a new one).
     """
     depth = budget.depth if depth is None else depth
     if budget.exact:
@@ -4658,7 +4679,7 @@ def play_out(
     keep_later = budget.score != "hp" and (budget.later or depth < LATER_DEPTH)
     top = ranked[:top_n]
     runs: dict = {}
-    cache: dict = {}
+    cache = {} if cache is None else cache
     scenes: dict = {}  # the scene each move is played in, and evaluate() of it as it is
     stage = min(RACE_RUNS, runs_n) if race else runs_n
     later = {}
@@ -4728,6 +4749,7 @@ def play_out(
             depth=depth,
             order=order,
             acts=acts,
+            cache=cache,
         )
 
 
@@ -4987,14 +5009,16 @@ def _near_sampled(
     cut = False
     top_n, runs_n = playouts(budget)
     spent = _WORK[0]
-    lookahead(ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid)  # what one playout costs
+    cache = ChargedCache()  # the potentials, shared by the probes and the playouts (charged: the probes count alike)
+    lookahead(ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid, cache=cache)  # one playout's cost
     per0 = per_run = max(1, _WORK[0] - spent)
     depth = budget.depth
     if depth:  # ... and one rolled out: a shallower rollout costs in proportion, roughly
         mark = _WORK[0]
         lookahead(
-            ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid, depth=depth, order=order, acts=acts
-        )
+            ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid, depth=depth, order=order, acts=acts,
+            cache=cache,
+        )  # fmt: skip
         per_run = max(per0, _WORK[0] - mark)
         spent += per_run
     full = per_run
@@ -5039,6 +5063,7 @@ def _near_sampled(
         order=order,
         acts=acts,
         repeats=repeats,
+        cache=cache,
     )
     return True, cut
 
