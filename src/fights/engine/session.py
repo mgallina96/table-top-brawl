@@ -459,8 +459,18 @@ class Session:
         self._flush_edits()
         self._append(entry, new)
 
-    def _header(self) -> dict:
-        sheets = {i: s["_path"] for i, s in self.state.defs.sheets.items() if s.get("_path")}
+    def _apply(self, entry: dict, state: FightState | None = None) -> None:
+        """Commit `entry` with the state replay makes of it (OPS, from `state`, else the current one).
+
+        Live and replay then agree by construction. `state` is the current state with what the entry can't carry
+        (a sheet that joins) known already.
+        """
+        self._commit(entry, OPS[entry["op"]](self.state if state is None else state, entry, None))
+
+    def _header(self, sheets_of: FightState | None = None) -> dict:
+        """The log's first line: the sheets of `sheets_of` (else the current state), the map of the current one."""
+        defs = (self.state if sheets_of is None else sheets_of).defs
+        sheets = {i: s["_path"] for i, s in defs.sheets.items() if s.get("_path")}
         head = {"format": COMMANDS_FORMAT, "seed": self.seed, "opening": self.opening, "sheets": sheets}
         if self.grid.get("path"):
             head["map"] = self.grid["path"]
@@ -471,10 +481,8 @@ class Session:
         path.parent.mkdir(parents=True, exist_ok=True)
         fresh = not path.exists()
         with path.open("a", encoding="utf-8") as fh:
-            if fresh:
-                head = self._header()
-                head["sheets"] = {i: s["_path"] for i, s in self.history[-1].defs.sheets.items() if s.get("_path")}
-                fh.write(json.dumps(head, ensure_ascii=False) + "\n")
+            if fresh:  # the sheets known before the first entry (a join's sheet is the entry's)
+                fh.write(json.dumps(self._header(self.history[-1]), ensure_ascii=False) + "\n")
             fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     def _write_state(self) -> None:
@@ -502,19 +510,17 @@ class Session:
         if isinstance(command.object, dict) and isinstance(slot := R.ground_slot(self.state, command.object), int):
             command = replace(command, object=slot)  # an entry of the ground is logged by its index
         rec = RecordingDice(dice)
-        play = R.step if cleanup else R.resolve
-        new, ev = play(self.state, command, rec)
-        new = stained(self.state, _acted(new), ev, command)
         record = command.record(self.grid)
         if not isinstance(command.action, str):  # an action of the actor's pool is logged by its id
             pool = self.state.defs.library.pool(self.state.defs.sheets[command.actor])
             if any(a == command.action for a in pool):
                 record["action"] = command.action["id"]
-        entry: dict = {"op": "act", "command": record, "dice": rec.rolls}
+        entry: dict = {"op": "act", "command": record, "dice": rec.rolls}  # the rolls fill in as it is played
         if not cleanup:
             entry["cleanup"] = False
         if forced:
             entry["forced"] = forced
+        new, ev = _played(self.state, entry, rec)
         self._commit(entry, new)
         return ev
 
@@ -530,8 +536,9 @@ class Session:
         """The turn of a fighter who can't act (R.upkeep()), logged with the dice it rolled."""
         fid = actor if isinstance(actor, str) else actor["_id"]
         rec = RecordingDice(dice)
-        new, ev = R.upkeep(self.state, fid, rec)
-        self._commit({"op": "upkeep", "id": fid, "dice": rec.rolls}, stained(self.state, _acted(new), ev))
+        entry = {"op": "upkeep", "id": fid, "dice": rec.rolls}
+        new, ev = _upkept(self.state, entry, rec)
+        self._commit(entry, new)
         return ev
 
     def turn(
@@ -572,11 +579,11 @@ class Session:
             entry[k] = list(v) if k == "order" else ({i: list(t) for i, t in v.items()} if k == "keys" else v)
         if cur is not None and cur.acted and not begin and "at" not in entry:
             entry["acted"] = True  # the fighter has played still: this bookkeeping isn't their next turn
-        self._commit(entry, _turned(self.state, entry))
+        self._apply(entry)
 
     def say(self, text: str) -> None:
         """A narrator line the fight screen kept: an entry with no change of state (what an undo takes back)."""
-        self._commit({"op": "say", "text": text}, self.state)
+        self._apply({"op": "say", "text": text})
 
     def cleanup(self) -> list[tuple[str, str]]:
         """R.cleanup() of everyone present, logged as a `cleanup` entry when it changed something."""
@@ -588,13 +595,12 @@ class Session:
     def place(self, who: str | Fighter, cell: tuple[int, int]) -> None:
         """`who` on `cell`, distances updated (ValueError with the reason when it can't)."""
         fid = who if isinstance(who, str) else who["_id"]
-        new = R.place(self.state, fid, cell)
-        self._commit({"op": "place", "id": fid, "cell": R.from_cell(cell, self.grid)}, new)
+        self._apply({"op": "place", "id": fid, "cell": R.from_cell(cell, self.grid)})
 
     def set_range(self, a: str | Fighter, b: str | Fighter, r: str) -> None:
         """`a` and `b` placed to be `r` apart (R.set_range())."""
         ida, idb = (x if isinstance(x, str) else x["_id"] for x in (a, b))
-        self._commit({"op": "range", "a": ida, "b": idb, "r": r}, R.set_range(self.state, ida, idb, r))
+        self._apply({"op": "range", "a": ida, "b": idb, "r": r})
 
     def join(self, sheet: dict, status: dict | None = None) -> LiveFighter:
         """`sheet`'s fighter joins the scene: with `status`, else the one the fight recorded, else a fresh one."""
@@ -603,11 +609,11 @@ class Session:
         if fid in st.present and status is None:  # already here: the same sheet loaded again changes nothing
             self.know(sheet)
             return self.fighter(fid)
-        new = joined_state(st, sheet, status)
         entry: dict = {"op": "join", "id": fid, "sheet": sheet.get("_path")}
         if status is not None:
             entry["status"] = self._status_record(status)
-        self._commit(entry, new)
+        knows = st if st.defs.sheets.get(fid) is sheet else st.replace(defs=st.defs.with_sheet(sheet))
+        self._apply(entry, knows)  # the replay's join, with the sheet the entry names by its path known already
         return self.fighter(fid)
 
     def know(self, sheet: dict) -> None:
@@ -619,28 +625,19 @@ class Session:
         """`who` leaves the scene (their status is kept)."""
         fid = who if isinstance(who, str) else who["_id"]
         if fid in self.state.present:
-            left = self.state.replace(
-                present=self.state.present - {fid},
-                grapples=tuple(g for g in self.state.grapples if fid not in (g["holder"], g["held"])),
-            )
-            self._commit({"op": "leave", "id": fid}, left)
+            self._apply({"op": "leave", "id": fid})
 
     def set_status(self, who: str | Fighter, status: dict) -> None:
-        """`who`'s status replaced by a copy of `status`."""
+        """`who`'s status replaced by a copy of `status` (its grapple keys dropped, as the replay does)."""
         fid = who if isinstance(who, str) else who["_id"]
-        new = self.state.with_status(fid, copy_status(status))
-        self._commit({"op": "status", "id": fid, "status": self._status_record(status)}, new)
+        self._apply({"op": "status", "id": fid, "status": self._status_record(status)})
 
     def trade(self, statuses: Mapping[str, dict]) -> None:
         """A settled trade (engine/trade.py): the two traders' statuses replaced at once, one `trade` entry.
 
         The entry carries both statuses as they are after the trade, so a replay applies them as they were written.
         """
-        new = self.state
-        for fid, status in statuses.items():
-            new = new.with_status(fid, copy_status(status))
-        recs = {fid: self._status_record(status) for fid, status in statuses.items()}
-        self._commit({"op": "trade", "statuses": recs}, new)
+        self._apply({"op": "trade", "statuses": {fid: self._status_record(s) for fid, s in statuses.items()}})
 
     def edit(self, who: str | Fighter) -> dict:
         """A fresh copy of `who`'s status, made the current one: write into it to arrange a state in place.
@@ -661,25 +658,20 @@ class Session:
         status changed becomes a `status` entry, a changed ground a `ground` entry and changed grapples a `grapples`
         entry, so the log stays complete. The traps and the scene's inputs are not changed this way.
         """
-        scene = self.state.thaw()
+        before = self.state
+        scene = before.thaw()
         fn(scene)
-        state = self.state
         for i, f in scene.by_id.items():
-            if f.status != state.fighters[i]:
-                state = state.with_status(i, f.status)
-                self._commit({"op": "status", "id": i, "status": self._status_record(f.status)}, state)
-        if tuple(scene.ground) != tuple(state.ground):
-            state = state.replace(ground=tuple(scene.ground))
-            self._commit({"op": "ground", "ground": R.ground_record(state.ground, self.grid)}, state)
-        if tuple(scene.grapples) != state.grapples:
-            state = state.replace(grapples=tuple(scene.grapples))
-            self._commit({"op": "grapples", "grapples": copy.deepcopy(list(state.grapples))}, state)
+            if f.status != before.fighters[i]:
+                self._apply({"op": "status", "id": i, "status": self._status_record(f.status)})
+        if tuple(scene.ground) != tuple(before.ground):
+            self._apply({"op": "ground", "ground": R.ground_record(tuple(scene.ground), self.grid)})
+        if tuple(scene.grapples) != before.grapples:
+            self._apply({"op": "grapples", "grapples": copy.deepcopy(list(scene.grapples))})
 
     def set_ground(self, objects: Iterable[dict]) -> None:
         """The ground replaced by these objects (copied)."""
-        ground = tuple(copy.deepcopy(list(objects)))
-        rec = R.ground_record(ground, self.grid)
-        self._commit({"op": "ground", "ground": rec}, self.state.replace(ground=ground))
+        self._apply({"op": "ground", "ground": R.ground_record(tuple(objects), self.grid)})
 
     def spawn_object(
         self, name: str, count: int = 1, at: tuple[int, int] | None = None, fields: Mapping | None = None
@@ -688,25 +680,21 @@ class Session:
 
         `fields`: what they have of their own (a count, contents, a lock).
         """
-        new = R.spawn_object(self.state, name, count, at, fields)
-        rec = R.ground_record(new.ground, self.grid)
-        self._commit({"op": "ground", "ground": rec}, new)
-        return list(new.ground[-count:])
+        ground = R.spawn_object(self.state, name, count, at, fields).ground
+        self._apply({"op": "ground", "ground": R.ground_record(ground, self.grid)})
+        return list(self.state.ground[-count:])
 
     def set_sides(self, sides: Mapping[str, str]) -> None:
         """The fight's side overrides replaced (fighter id -> side; None: none)."""
-        sides = dict(sides or {})
-        self._commit({"op": "sides", "sides": sides}, self.state.replace(sides=sides))
+        self._apply({"op": "sides", "sides": dict(sides or {})})
 
     def set_env(self, env: Iterable[str]) -> None:
         """The fight's scene tags replaced."""
-        tags = frozenset(env)
-        self._commit({"op": "env", "env": sorted(tags)}, self.state.replace(env=tags))
+        self._apply({"op": "env", "env": sorted(frozenset(env))})
 
     def reset(self, ids: Iterable[str]) -> None:
         """These fighters fresh again, the ground emptied and every trap unsprung (the CLI's reset)."""
-        ids = list(ids)
-        self._commit({"op": "reset", "ids": ids}, _reset(self.state, ids))
+        self._apply({"op": "reset", "ids": list(ids)})
 
     def use_map(self, grid: dict) -> None:
         """The fight moves to another map: the ground fitted to it, the traps cleared, nobody placed or fallen."""
@@ -781,14 +769,8 @@ class Session:
         if not self.entries:
             path.unlink(missing_ok=True)
             return
-        head = {"format": COMMANDS_FORMAT, "seed": self.seed, "opening": self.opening, "sheets": self._sheets_header()}
-        if self.grid.get("path"):
-            head["map"] = self.grid["path"]
-        lines = [json.dumps(x, ensure_ascii=False) for x in (head, *self.entries)]
+        lines = [json.dumps(x, ensure_ascii=False) for x in (self._header(), *self.entries)]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-    def _sheets_header(self) -> dict:
-        return {i: s["_path"] for i, s in self.state.defs.sheets.items() if s.get("_path")}
 
 
 # --------------------------------------------------------------------------- operations (live and replayed)
@@ -877,15 +859,17 @@ def _op_grid(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
     return state.replace(defs=state.defs.with_grid(R.load_map(e["map"])))
 
 
-def _op_act(state: FightState, e: Mapping, dice: D.Dice) -> FightState:
+def _played(state: FightState, e: Mapping, dice: D.Dice) -> tuple[FightState, Outcome]:
+    """An `act` entry played on `state`: the new state and the outcome (Session.act() and the replay)."""
     command = Command.from_record(e["command"], state.defs.grid)
     new, ev = (R.resolve if e.get("cleanup") is False else R.step)(state, command, dice)
-    return stained(state, _acted(new), ev, command)
+    return stained(state, _acted(new), ev, command), ev
 
 
-def _op_upkeep(state: FightState, e: Mapping, dice: D.Dice) -> FightState:
+def _upkept(state: FightState, e: Mapping, dice: D.Dice) -> tuple[FightState, Outcome]:
+    """An `upkeep` entry played on `state`: the new state and the outcome (Session.upkeep() and the replay)."""
     new, ev = R.upkeep(state, e["id"], dice)
-    return stained(state, _acted(new), ev)
+    return stained(state, _acted(new), ev), ev
 
 
 def _op_join(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
@@ -939,8 +923,8 @@ def _op_map(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
 
 
 OPS: dict[str, Callable[[FightState, Mapping, D.Dice], FightState]] = {
-    "act": _op_act,
-    "upkeep": _op_upkeep,
+    "act": lambda s, e, d: _played(s, e, d)[0],
+    "upkeep": lambda s, e, d: _upkept(s, e, d)[0],
     "turn": lambda s, e, _d: _turned(s, e),
     "say": lambda s, _e, _d: s,
     "cleanup": lambda s, _e, _d: R.cleanup(s)[0],
@@ -1059,10 +1043,8 @@ def _catch_up(session: Session, entries: list[dict]) -> None:
     pending = entries[session.seq :]
     for e in pending:
         session.state = apply_entry(session.state, e)
-        session.history.append(session.state)
     if pending:
         session.seq = len(entries)
-        session.history = []
         session._write_state()  # noqa: SLF001  the same module's class
 
 

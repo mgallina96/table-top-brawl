@@ -228,3 +228,19 @@ class TestUndoTurn:
         session.undo_turn()
         assert log_ops(tmp_path / "x") == ops(session)
         assert SE.replay(tmp_path / "x").state == session.state
+
+
+class TestLiveIsTheReplay:
+    def test_a_status_with_a_stored_pin_lands_as_the_replay_has_it(self, tmp_path):
+        session, a, _b = fight(tmp_path)
+        status = dict(session.state.fighters["a"], conditions={"pinned": {"turns": 2}})
+        session.set_status(a, status)
+        assert "pinned" not in session.state.fighters["a"]["conditions"]
+        assert SE.replay(tmp_path / "x").state == session.state
+
+    def test_a_trade_with_a_stored_pin_lands_as_the_replay_has_it(self, tmp_path):
+        session, _a, _b = fight(tmp_path)
+        status = dict(session.state.fighters["b"], conditions={"pinned": {"turns": 2}})
+        session.trade({"b": status})
+        assert "pinned" not in session.state.fighters["b"]["conditions"]
+        assert SE.replay(tmp_path / "x").state == session.state
