@@ -294,6 +294,7 @@ def check_leftovers(scripts: Iterable[Scripted]) -> None:
 # --------------------------------------------------------------------------- exact branches
 
 
+@cache  # pure, and asked for the same few specs over and over
 def sum_dist(spec: str) -> tuple[tuple[int, float], ...]:
     """The exact distribution of the sum of dice like "2d6" (a bare "d6" is one die): (value, chance) by value."""
     n, sides = parse(spec)
@@ -329,6 +330,12 @@ def margin_classes(diff: int, marks: tuple[int, ...]) -> tuple[tuple[int, int, t
             hit[0] += 1
     lows = [0, *cuts]
     return tuple((lows[k], n, pair) for k, (n, pair) in sorted(found.items()))
+
+
+@cache
+def hit_chance(diff: int) -> float:
+    """The chance that d10 + a beats d10 + b, with a - b = `diff`: a margin above 0, exact."""
+    return sum(n for low, n, _ in margin_classes(diff, ()) if low > 0) / PAIRS
 
 
 class Unrolled(Exception):  # noqa: N818  a signal, not an error

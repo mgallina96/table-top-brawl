@@ -2665,7 +2665,7 @@ def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, *, flanked: bool = F
 def odds(atk: int, dfn: int) -> tuple[float, float]:
     """(hit chance, crit chance) for d10 + atk vs d10 + dfn, exact."""
     ms = margins(atk, dfn)
-    return sum(m > 0 for m in ms) / 100, sum(m >= CRIT_MARGIN for m in ms) / 100
+    return D.hit_chance(atk - dfn), sum(m >= CRIT_MARGIN for m in ms) / D.PAIRS
 
 
 def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:

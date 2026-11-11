@@ -520,7 +520,7 @@ class TurnPanel:
         grid = self.fight.grid
         for c in caught:
             op = R.area_opposed(actor, a, c, self.fight.aim if Q.aims(a) else None, grid)
-            chance = sum(n for low, n, _ in D.margin_classes(op.atk - op.dfn, ()) if low > 0) / D.PAIRS
+            chance = D.hit_chance(op.atk - op.dfn)
             friend = R.fixed(c) or R.allied(actor, c, self.fight.sides)
             who = "fixture" if R.fixed(c) else "ally" if friend else "foe"
             out.append(f"  {c['name']} ({who}): {chance:.0%} to be hit\n", "yellow" if friend else "")

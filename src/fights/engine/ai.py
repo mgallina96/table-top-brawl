@@ -290,7 +290,7 @@ def hit_chance(a: dict, actor: dict, target: dict, scene: Sequence[dict] = (), g
     if Q.auto(a):
         return 1.0
     op = R.opposed_scene(actor, a, target, scene, grid=grid)
-    return sum(n for low, n, _ in D.margin_classes(op.atk - op.dfn, ()) if low > 0) / D.PAIRS
+    return D.hit_chance(op.atk - op.dfn)
 
 
 # --------------------------------------------------------------------------- sides and lethality

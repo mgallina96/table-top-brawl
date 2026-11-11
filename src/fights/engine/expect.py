@@ -418,7 +418,7 @@ def _self_classes(actor: dict, a: dict, obj: dict | None, chars: Sequence[dict],
     win = 1.0
     for o in R.clinchers(actor, chars):
         ar, dr = R.contest_terms(actor, a, o)
-        win *= sum(n for low, n, _ in D.margin_classes(ar.total - dr.total, ()) if low > 0) / D.PAIRS
+        win *= D.hit_chance(ar.total - dr.total)
     kept = (Expect("stamina", 1.0, ((cost, 1.0),), on="self"),) if cost else ()
     cases = [Case(1 - win, kept, MISS, hit=False), Case(win, done, HIT)]
     return Expectation(tuple(c for c in cases if c.weight))
