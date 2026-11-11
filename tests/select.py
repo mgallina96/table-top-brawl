@@ -71,6 +71,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/ui/fight/*", frozenset({FIGHT})),
     ("src/fights/ui/mapview.py", frozenset({FIGHT})),
     ("src/fights/engine/resolve.py", frozenset({FIGHT})),
+    ("src/fights/engine/light.py", frozenset({FIGHT})),  # the light model behind lit_cells(): the rules, the fight's map
     ("src/fights/engine/events.py", frozenset({FIGHT})),  # the typed events the fight screen's log and animation read
     ("src/fights/engine/narration.py", frozenset({FIGHT})),  # the summary, the beat and the narration line
     ("src/fights/engine/state.py", frozenset({FIGHT})),

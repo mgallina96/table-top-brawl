@@ -355,6 +355,8 @@ class Serializer:
                 },
                 "baselines": {n: float(b) for n, b in (c.baselines or {}).items()},  # glyph-icons
             }
+        if c.light is not None:  # web-dynamic-lighting: the client's light pass
+            out["light"] = light_json(c.light)
 
     def field(self, c: K.Input, out: dict) -> None:
         """A text field: its value and version, placeholder, type, limits, suggestions, validity and selection."""
@@ -421,6 +423,20 @@ def option(o: K.Option) -> list:
 def tree_node(n: K.TreeNode) -> list:
     """A tree node on the wire: `[id, lines, children, expanded, can expand]`."""
     return [n.id, text(n.label), [tree_node(x) for x in n.children], 1 if n.expanded else 0, 1 if n.can_expand else 0]
+
+
+def light_json(light: dict) -> dict:
+    """A map's `light` (layers.light_field()) as JSON: its tuples as lists, its model as it is."""
+    lit = light["lit"]
+    return {
+        "bounds": list(light["bounds"]),
+        "opaque": [list(c) for c in light["opaque"]],
+        "cover": [list(c) for c in light["cover"]],
+        "lights": [list(c) for c in light["lights"]],
+        "dark": bool(light["dark"]),
+        "lit": None if lit is None else [list(c) for c in lit],
+        "model": light["model"],
+    }
 
 
 def map_cells(value: object, width: int) -> list:

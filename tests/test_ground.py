@@ -16,6 +16,7 @@ import pytest
 from conftest import use_grid, ScriptedDice, common, Ground, rec, clinch
 from fights.engine import ai as AI
 from fights.engine import paths
+from fights.engine import light as LT
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 
@@ -154,8 +155,11 @@ class TestDark:
     def test_lit_cells(self):
         g = grid("dark_room")
         lit = R.lit_cells(g)
-        assert g["dark"] and (3, 2) in lit and (1, 1) in lit and (5, 4) in lit
+        assert g["dark"] and (3, 2) in lit and (1, 1) in lit and (5, 2) in lit
         assert (3, 4) not in lit  # in the bulb's reach, but the chimney is in the way
+        # web-dynamic-lighting: the ray from 5,4 to the bulb runs through the chimney's corner, and a tie steps x
+        # first (as the shader's), onto the chimney: unlit now, though sees() saw it
+        assert (5, 4) not in lit and R.sees((3, 2), (5, 4), g)
         assert (8, 5) not in lit and (6, 2) not in lit  # beyond its reach
         assert R.dark_at((8, 5), g) == R.DARK_DEFENSE == 2 and R.dark_at((3, 1), g) == 0
 
@@ -224,6 +228,88 @@ class TestDark:
             )
         )
         assert "dark" not in ev and R.dark_at((8, 5), g) == 0
+
+
+# =========================================================================== the light model (web-dynamic-lighting)
+
+ROOM_W, ROOM_H = 21, 11  # a walled room: floor from 1,1 to 19,9
+
+
+def lit_room(tmp_path, *lights: tuple[int, int], cover: dict | None = None, dark: bool = True) -> dict:
+    """A dark walled room with a `light: 3` lamp on each of `lights`, and `cover` ({cell: 1 or 2}) crates."""
+    rows = [list("#" * ROOM_W)] + [list("#" + "." * (ROOM_W - 2) + "#") for _ in range(ROOM_H - 2)]
+    rows.append(list("#" * ROOM_W))
+    for x, y in lights:
+        rows[y][x] = "L"
+    for (x, y), k in (cover or {}).items():
+        rows[y][x] = str(k)
+    data = {
+        "name": "Lit Room",
+        "rows": ["".join(r) for r in rows],
+        "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            ".": {"name": "the floor", "tags": []},
+            "L": {"name": "a lamp", "tags": [], "light": 3},
+            "1": {"name": "a crate", "tags": [], "blocks": True, "opaque": False, "cover": 1},
+            "2": {"name": "a shelf", "tags": [], "blocks": True, "opaque": False, "cover": 2},
+        },
+    } | ({"dark": True} if dark else {})
+    path = tmp_path / f"lit_room_{len(lights)}_{len(cover or {})}.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return R.load_map(str(path))
+
+
+class TestLightModel:
+    def test_past_the_old_square(self, tmp_path):
+        """Scenario "Past the old square": a `light: 3` at 5,5: 9,5 lit (about 0.123), 10,5 unlit (about 0.069)."""
+        g = lit_room(tmp_path, (5, 5))
+        levels = LT.light_levels(g)
+        assert levels[(9, 5)] == pytest.approx(0.123, abs=5e-4)
+        assert levels[(10, 5)] == pytest.approx(0.069, abs=5e-4)
+        assert (9, 5) in R.lit_cells(g) and (10, 5) not in R.lit_cells(g)
+
+    def test_the_squares_corner(self, tmp_path):
+        """Scenario "The square's corner": 8,8 is lit (about 0.107)."""
+        g = lit_room(tmp_path, (5, 5))
+        assert LT.light_levels(g)[(8, 8)] == pytest.approx(0.107, abs=5e-4)
+        assert (8, 8) in R.lit_cells(g)
+
+    def test_two_lights_add_up(self, tmp_path):
+        """Scenario "Two lights add up": lights at 5,5 and 15,5 light 10,5 together (about 0.137)."""
+        alone = LT.light_levels(lit_room(tmp_path, (5, 5)))[(10, 5)]
+        assert alone < LT.LIT_LEVEL
+        g = lit_room(tmp_path, (5, 5), (15, 5))
+        assert LT.light_levels(g)[(10, 5)] == pytest.approx(0.137, abs=5e-4)
+        assert (10, 5) in R.lit_cells(g)
+
+    @pytest.mark.parametrize(("cover", "level", "lit"), [(1, 0.145, True), (2, 0.067, False)])
+    def test_cover_dims_the_light(self, tmp_path, cover, level, lit):
+        """Scenarios "Low cover lets light through" (cover 1: 8,5 lit at about 0.145) and "High cover keeps it out"
+        (cover 2: unlit at about 0.067)."""
+        g = lit_room(tmp_path, (5, 5), cover={(6, 5): cover})
+        assert LT.light_levels(g)[(8, 5)] == pytest.approx(level, abs=5e-4)
+        assert ((8, 5) in R.lit_cells(g)) is lit
+
+    def test_fighters_cast_no_shadow(self, tmp_path, make_char):
+        """Scenario "Fighters cast no shadow for the rules": a fighter on 6,5 between the light and B on 8,5: B's
+        cell is lit, and a bottle thrown at B from 4 cells away has no darkness part."""
+        g = lit_room(tmp_path, (5, 5))
+        a = make_char("Aida", current={"holding": dict(BOTTLE)})
+        b, c = make_char("Bo"), make_char("Cy")
+        put(g, (a, (12, 5)), (b, (8, 5)), (c, (6, 5)))
+        assert (8, 5) in R.lit_cells(g) and R.dark_at((8, 5), g) == 0
+        assert R.shot_dark(common("throw_object"), a, b, g) == 0
+
+    def test_the_traversal_ties_x_first(self):
+        """A diagonal ray crosses its corners on the x side first, as the shader's does."""
+        assert list(LT.between((0, 0), (2, 2))) == [(1, 0), (1, 1), (2, 1)]
+        assert list(LT.between((0, 0), (3, 0))) == [(1, 0), (2, 0)]
+        assert list(LT.between((0, 0), (1, 2))) == [(0, 1), (1, 1)]
+        assert list(LT.between((4, 4), (4, 4))) == []
+
+    def test_the_model_sent(self):
+        """The numbers the web client is told are the engine's."""
+        assert LT.MODEL == {"reach": 3.5, "core": 0.6, "cover_pass": {"1": 0.65, "2": 0.3}, "lit_level": 0.1}
 
 
 # =========================================================================== soft ground

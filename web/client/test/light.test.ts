@@ -1,0 +1,125 @@
+// The map's light (web-dynamic-lighting): its pure parts. The pixels are what the `web` Playwright tests read
+// (tests/test_web_light.py).
+import { describe, expect, it } from "vitest";
+import { FLARE_MS, FIRE_MS, type FireEffect } from "../src/fire";
+import {
+  FLAME,
+  FLAME_LIFE,
+  GAIN,
+  KEY,
+  MAX_EXPOSURE,
+  MIN_EXPOSURE,
+  adapt,
+  envelope,
+  exposureTarget,
+  flicker,
+  meterByte,
+  meterLevel,
+  meterMean,
+  transientsOf,
+  type LightKind,
+} from "../src/light";
+
+const times = Array.from({ length: 40 }, (_, i) => i * 0.05);
+
+describe("the flicker", () => {
+  it("leaves a steady light alone", () => {
+    for (const t of times) expect(flicker("steady", 7, t)).toEqual([1, 0]);
+  });
+
+  it("varies a fire's brightness and reach", () => {
+    const got = times.map((t) => flicker("fire", 7, t));
+    expect(new Set(got.map(([i]) => i.toFixed(4))).size).toBeGreaterThan(10);
+    expect(new Set(got.map(([, dr]) => dr.toFixed(4))).size).toBeGreaterThan(10);
+    for (const [i, dr] of got) {
+      expect(i).toBeGreaterThan(0.7);
+      expect(i).toBeLessThan(1.3);
+      expect(Math.abs(dr)).toBeLessThanOrEqual(0.35);
+    }
+  });
+
+  it("gives every kind but steady a change, and never a negative brightness", () => {
+    for (const kind of ["fire", "lava", "water", "neon_sign", "strobe"] as LightKind[]) {
+      const got = Array.from({ length: 400 }, (_, i) => flicker(kind, 3, i * 0.05));
+      expect(new Set(got.map(([i]) => i.toFixed(4))).size, kind).toBeGreaterThan(1);
+      expect(got.every(([i]) => i >= 0)).toBe(true);
+    }
+    expect(flicker("water", 3, 1.3)[1]).toBe(0); // water keeps its reach
+  });
+
+  it("pulses a strobe three times a second", () => {
+    const high = Array.from({ length: 1000 }, (_, i) => flicker("strobe", 1, i / 1000)[0] > 1).filter((h, i, a) => h && !a[i - 1]);
+    expect(high.length).toBe(3);
+  });
+});
+
+describe("a fire effect's light", () => {
+  const effect: FireEffect = { at: 100, kind: "fire", origin: [0, 0], cells: [[1, 0], [2, 0], [3, 0]], aim: [4, 0] };
+
+  it("lights each cell as the front reaches it", () => {
+    const got = transientsOf(effect, 1000);
+    expect(got.map((t) => [t.x, t.y])).toEqual([[1.5, 0.5], [2.5, 0.5], [3.5, 0.5]]);
+    expect(got[1].start - got[0].start).toBeCloseTo(got[2].start - got[1].start);
+    expect(got[0].start).toBeGreaterThan(1100);
+    expect(got.every((t) => t.r === FLAME.r && t.rise === FLAME.rise && t.life === FLAME_LIFE)).toBe(true);
+    expect(got[0].peak).toBeCloseTo(Math.min(1.2, 3 / Math.sqrt(3)));
+  });
+
+  it("keeps at most FLAME.cells of a large area, and only fire", () => {
+    const cells = Array.from({ length: 200 }, (_, i) => [i % 20, Math.floor(i / 20)] as [number, number]);
+    const many = transientsOf({ ...effect, cells }, 0);
+    expect(many.length).toBeLessThanOrEqual(FLAME.cells);
+    expect(many.length).toBeGreaterThan(FLAME.cells / 2);
+    expect(many[0].peak).toBeCloseTo(3 / Math.sqrt(many.length));
+    expect(transientsOf({ ...effect, kind: "frost" }, 0)).toEqual([]);
+  });
+
+  it("rises, then falls to nothing", () => {
+    const [t] = transientsOf(effect, 0);
+    expect(envelope(t, t.start - 1)).toBe(0);
+    expect(envelope(t, t.start + t.rise / 2)).toBeCloseTo(t.peak / 2);
+    expect(envelope(t, t.start + t.rise)).toBeCloseTo(t.peak);
+    expect(envelope(t, t.start + t.rise + 100)).toBeLessThan(t.peak);
+    expect(envelope(t, t.start + t.life + 1)).toBe(0);
+    expect(FLAME_LIFE).toBe(FLARE_MS * 1.5);
+    expect(FIRE_MS).toBeGreaterThan(FLARE_MS);
+  });
+});
+
+describe("the eye", () => {
+  it("targets the exposure that shows the mean at KEY", () => {
+    const mean = 0.05;
+    const e = exposureTarget(mean);
+    expect(1 - Math.exp(-mean * GAIN * e)).toBeCloseTo(KEY);
+  });
+
+  it("stays within its limits", () => {
+    expect(exposureTarget(0)).toBe(MAX_EXPOSURE);
+    expect(exposureTarget(1e-6)).toBe(MAX_EXPOSURE);
+    expect(exposureTarget(1e6)).toBe(MIN_EXPOSURE);
+  });
+
+  it("moves toward its target over about a second", () => {
+    expect(adapt(1, 3, 0)).toBe(1);
+    expect(adapt(1, 3, 0.4)).toBeCloseTo(1 + 2 * (1 - Math.exp(-0.5)));
+    let e = 1;
+    for (let i = 0; i < 300; i++) e = adapt(e, 3, 1 / 60);
+    expect(e).toBeCloseTo(3, 2);
+    expect(adapt(1, 3, 100)).toBeLessThan(3); // a long pause moves it at most half a second's worth
+  });
+});
+
+describe("the meter", () => {
+  it("decodes what it stores", () => {
+    for (const level of [0.001, 0.05, 0.5, 2, 30]) expect(meterLevel(meterByte(level)) / level).toBeGreaterThan(0.9);
+    expect(meterByte(0)).toBe(0);
+    expect(meterLevel(0)).toBe(0);
+  });
+
+  it("averages the open samples only", () => {
+    const buf = new Uint8Array([meterByte(0.5), 255, 0, 255, meterByte(0.1), 255, 0, 255, meterByte(9), 0, 0, 255, 0, 255, 0, 255]);
+    const mean = meterMean(buf);
+    expect(mean).toBeCloseTo((meterLevel(meterByte(0.5)) + meterLevel(meterByte(0.1))) / 3);
+    expect(meterMean(new Uint8Array([200, 0, 0, 255]))).toBe(0);
+  });
+});

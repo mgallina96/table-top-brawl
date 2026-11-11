@@ -756,6 +756,8 @@ class Map(Component):
     (fights.engine.icons.load(): `[class, tag, attrs, dots]`), `baselines` their baselines (icons.baseline()). The
     text then draws those fighters' footprints as blank cells in their label's look (map_text(floor_flag=),
     glyph-icons).
+    `light` (web-dynamic-lighting): the map's walls, cover, lights, darkness, the rules' lit cells and the light
+    model's numbers, for the client's light pass (layers.light_field(); the text then holds no light).
     `guides` (icon-preview): the client draws the cell grid and each figure's baseline over the map; `fixed_zoom`:
     the client keeps `zoom` whatever the wheel does (the icon preview's zoom strip).
     """
@@ -787,6 +789,9 @@ class Map(Component):
     baselines: dict | None = None  # {name: its baseline in view box units}: the icons' (glyph-icons)
     guides: bool = False  # icon-preview: the cell grid and each figure's baseline drawn over it (sent only when on)
     fixed_zoom: bool = False  # icon-preview: `zoom` is the presenter's, the wheel never changes it (sent only when on)
+    light: dict | None = (
+        None  # web-dynamic-lighting: the map's light for the client's light pass (layers.light_field())
+    )
 
     @property
     def focusable(self) -> bool:

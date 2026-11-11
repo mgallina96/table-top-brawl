@@ -1,0 +1,128 @@
+"""The light model (web-dynamic-lighting): how far a map's legend lights reach, what stops them, which cells are lit.
+
+One model for the rules and the picture: `resolve.lit_cells()` (the darkness defense, the AI's liking for unlit
+cells, the terminal's unlit shade) is built on light_levels(), and the web client's light pass takes MODEL's numbers
+from the server (`layers.light_field()`), so tuning a number here moves both. The traversal from a cell to a light is
+the shader's (`web/client/src/light.ts`, `trace()`): the two end cells skipped, ties stepping x first.
+
+The module reads only the grid's own fields (`cells`, `opaque`, `cover_cells`, `light_cells`, `levels`, `h`), so
+resolve.py imports it without a cycle.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+LIGHT_REACH = 3.5  # a light of radius N reaches this many times N cells (Euclidean, between cell centres)
+LIGHT_CORE = 0.6  # ... bright in a core of this many times N (at least MIN_CORE)
+MIN_CORE = 0.5  # the smallest core, in cells
+COVER_PASS = {1: 0.65, 2: 0.3}  # how much of the light a cover cell lets through, by its cover
+LIT_LEVEL = 0.1  # a dark map's cell is lit when its light level is at least this
+VIS_CUTOFF = 0.01  # a traced light dimmer than this is none (the shader's cut-off too)
+LEVEL_MAPS = 32  # _LEVELS is emptied when it holds more maps than this
+_LEVELS: dict = {}  # id(grid) -> (grid, light_levels())
+
+MODEL = {  # what the web client's light pass is told (layers.light_field()'s `model`)
+    "reach": LIGHT_REACH,
+    "core": LIGHT_CORE,
+    "cover_pass": {str(k): v for k, v in COVER_PASS.items()},
+    "lit_level": LIT_LEVEL,
+}
+
+
+def falloff(d: float, n: float) -> float:
+    """A light of radius `n`'s share at distance `d` (cells): an inverse square in its core, windowed to 0 at its reach.
+
+    `(1 - (d/R)^2)^2 / (1 + (d/c)^2)` with `R = LIGHT_REACH * n` and `c = max(LIGHT_CORE * n, MIN_CORE)`; 0 at
+    `d >= R`.
+    """
+    reach = LIGHT_REACH * n
+    if d >= reach:
+        return 0.0
+    q = d / reach
+    core = max(LIGHT_CORE * n, MIN_CORE)
+    return (1 - q * q) ** 2 / (1 + (d / core) ** 2)
+
+
+def between(a: tuple[int, int], b: tuple[int, int]) -> Iterator[tuple[int, int]]:
+    """The cells a ray from `a`'s centre to `b`'s crosses, in order, the two ends left out.
+
+    A grid traversal (Amanatides-Woo) in exact integers: the next x crossing is at `(2i + 1) / (2|dx|)` of the way,
+    the next y crossing at `(2j + 1) / (2|dy|)`, and a tie steps x first, as the shader does.
+    """
+    (x, y), (bx, by) = a, b
+    adx, ady = abs(bx - x), abs(by - y)
+    sx, sy = (1 if bx > x else -1), (1 if by > y else -1)
+    i = j = 0  # the x and y steps taken
+    for _ in range(adx + ady - 1):
+        if j >= ady or (i < adx and (2 * i + 1) * ady <= (2 * j + 1) * adx):
+            x += sx
+            i += 1
+        else:
+            y += sy
+            j += 1
+        yield x, y
+
+
+def visibility(grid: dict, cell: tuple[int, int], light: tuple[int, int]) -> float:
+    """How much of `light`'s light reaches `cell` through the cells between: 0 past an opaque cell, cover dims it.
+
+    An opaque cell, or one off the map, stops it; a cover cell lets COVER_PASS of it through. Fighters and objects
+    never block it. Under VIS_CUTOFF it is 0.
+    """
+    cells, opaque, cover = grid["cells"], grid["opaque"], grid.get("cover_cells") or {}
+    vis = 1.0
+    for c in between(cell, light):
+        if c in opaque or c not in cells:
+            return 0.0
+        k = cover.get(c)
+        if k:
+            vis *= COVER_PASS.get(k, COVER_PASS[max(COVER_PASS)])
+            if vis < VIS_CUTOFF:
+                return 0.0
+    return vis
+
+
+def _level(cell: tuple[int, int], grid: dict) -> int:
+    """The level `cell` is on (resolve.level_of()'s, read from the grid's own fields)."""
+    if grid.get("levels", 1) <= 1:
+        return 0
+    return max(0, cell[1]) // (grid["h"] + 1)
+
+
+def light_levels(grid: dict) -> dict[tuple[int, int], float]:
+    """{cell: its light level} of the map's cells some legend light reaches (the rest have none). Cached per map.
+
+    Each cell whose entry has `light: N` (`light_cells`) is a light at its centre: a cell of its own level within its
+    reach gets falloff() of the distance between their centres times the visibility() from the cell to the light;
+    the shares of every light add up. Tilesets' lights never count.
+    """
+    hit = _LEVELS.get(id(grid))
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    cells = grid["cells"]
+    out: dict[tuple[int, int], float] = {}
+    for light, n in (grid.get("light_cells") or {}).items():
+        lx, ly = light
+        z = _level(light, grid)
+        reach = LIGHT_REACH * n
+        k = math.ceil(reach)
+        for y in range(ly - k, ly + k + 1):
+            for x in range(lx - k, lx + k + 1):
+                cell = (x, y)
+                if cell not in cells or _level(cell, grid) != z:
+                    continue
+                a = falloff(math.hypot(x - lx, y - ly), n)
+                if a <= 0:
+                    continue
+                v = visibility(grid, cell, light)
+                if v > 0:
+                    out[cell] = out.get(cell, 0.0) + a * v
+    if len(_LEVELS) >= LEVEL_MAPS:
+        _LEVELS.clear()
+    _LEVELS[id(grid)] = (grid, out)
+    return out

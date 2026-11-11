@@ -371,6 +371,31 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   most READS_A_STEP sources are read in one compose, so a turn with many marks doesn't stall a frame. The `treatments` getter
   shows them to the tests.
 
+## Light (web-dynamic-lighting)
+
+- **One model, two traversals.** The engine's `fights.engine.light` is the rules (`R.lit_cells()`); the client's
+  shader in `light.ts` draws the same falloff and the same grid traversal, with the numbers sent as `light.model`
+  (layers.light_field()). Change a number in `light.py` only. The shader's trace and `light.between()` skip the
+  two end cells and step x on a tie (`tMax.x <= tMax.y`); keep them alike, or a ray through a corner is lit on one
+  side and dark on the other.
+- **Where it sits.** The darkness (`multiply`) and glow (`screen`) canvases come after `fog` and before `guides`: the
+  fog and the flames are lit and darkened like the floor (a fog over the darkness showed its pale area as a box in
+  the dark, in the prototype), and the guides never are. The map's text holds no light for a `layers` session
+  (`map_text(floor_flag=True)` bakes neither light_map() nor the unlit shade); the terminal keeps both.
+- **One more context.** A LightLayer owns a Gpu on a detached canvas, made when the node first has `light` (the
+  editor's maps never get one) and given back when the map goes: one beside the mosaic's two.
+- **Renders only on change.** frame() builds a key (the place, the size, the data's version, the fighters' cells,
+  the flicker's step while a light flickers, the exposure while it moves); the clock stops when nothing moves, and
+  set() / poke() (a patch's cells, a motion's frame, the fog's effect) start it again. A steady light on a settled eye
+  draws nothing.
+- **The eye's readback is rate-limited.** readPixels of the meter target cost about 3 ms of CPU a render in the
+  prototype; it is read at most every METER_MS (200 ms), in a render that happens anyway.
+- **Flames light the map.** FireLayer.onBurn hands each motion's fire effects to the light layer, which makes up to
+  FLAME.cells transient lights timed on fire.ts's front; they go first in the lights texture so none is dropped.
+- **Test hooks.** The darkness canvas's dataset: `mode` (`gl`, `flat` without WebGL2 or with `?gpu=0`, `off`),
+  `renders`, `exposure`, `place` (a cell's size and the first cell's corner, device pixels).
+  tests/test_web_light.py reads both canvases' pixels at cell centres.
+
 ## The icon preview (icon-preview)
 
 - **A real state, not a drawing of its own.** `IconLab` builds a `FightState` on every control change (the map, one
