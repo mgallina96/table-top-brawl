@@ -954,7 +954,8 @@ def compel_worth_of(e: Expect, look: Look) -> tuple[float, float]:
         return 0.0, 0.0
     t, scene = look.target, look.scene
     best, comply = None, None
-    for b, o, obj, c2 in options(t, scene, R.all_actions(t), set(), scene, free=True):
+    acts = [b for b in R.all_actions(t) if usable(b, t, set(), scene, None)]  # base_problem() once, not per target
+    for b, o, obj, c2 in options(t, scene, acts, set(), scene, free=True, skip_base=True):
         v = value(b, t, o, obj, scene, sides=look.sides, lethal=look.lethal, ct=c2, shallow=True, style=NEUTRAL)
         best = v if best is None else max(best, v)
         if R.obeys(comp, b, o):
@@ -1659,6 +1660,7 @@ def options(
     """
     targets = [targets] if isinstance(targets, dict | R.Fighter) else list(targets)
     out = []
+    bands: dict[int, str] = {}  # each target's band, as the legality walk's range check reads it
     for a in acts:
         if Q.area(a):  # an area names nobody: area_moves() aims it
             continue
@@ -1670,9 +1672,14 @@ def options(
         if spec and spec["target"] == "choose":  # whom it may name: those it is aimed among (the playouts' members)
             named = [actor] + [c for c in targets if c is not actor and not R.dead(c)]
         objs = pack_choices(actor) if Q.takes_item(a) else [None]
+        ranges = a.get("range", R.RANGES)
         for t in targets:
             if t is actor or R.dead(t) or (allied(actor, t, sides) and attacks(a, actor, t, scene, sides)):
                 continue  # an attack on an ally is the player's call, never the AI's
+            if (band := bands.get(id(t))) is None:
+                band = bands[id(t)] = R.band_between(actor, t, grid or R.default_grid())
+            if band not in ranges:
+                continue  # _range_problem() refuses it whatever the rest says: skip the walk
             for ct in named:
                 for obj in objs:
                     if legal(
@@ -2744,15 +2751,12 @@ def _found_from_cells(
     for d in cells:
         with at(actor, d, grid):  # the actor on that cell for a moment: what they would see from there
             tgt = [t for t in targets if id(t) in idx]
+            bands = {R.band_between(actor, t2) for t2 in tgt if t2 is not actor}  # once per cell, not per action
             fits = [
                 a
                 for a in plain
                 if a.get("target", "opponent") == "self"
-                or any(
-                    R.band_between(actor, t2) in a.get("range", R.RANGES) or Q.closing(a)
-                    for t2 in tgt
-                    if t2 is not actor
-                )
+                or (bands and (Q.closing(a) or not bands.isdisjoint(a.get("range", R.RANGES))))
             ]
             for a, t, obj, ct in options(
                 actor, tgt, fits, env, scene, free=free, sides=sides, grid=grid, skip_base=True
