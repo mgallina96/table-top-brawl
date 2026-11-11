@@ -388,6 +388,8 @@ export class FireLayer {
   private drewFlat = false; // the 2D canvas holds a step (the path changed under it: emptied)
   private place: Place = { w: 1, h: 1, ox: 0, oy: 0 };
   private rect: CellRect = (c, r) => [c, r, c + 1, r + 1];
+  /** Told of each motion's fire effects as they start (the light layer: the flames light the map, light.ts). */
+  onBurn: (effects: FireEffect[], t0: number) => void = () => {};
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -430,6 +432,7 @@ export class FireLayer {
   start(effects: FireEffect[], t0: number): void {
     const fires = effects.filter((e) => e.kind === "fire" && e.cells.length);
     if (!fires.length) return;
+    this.onBurn(fires, t0);
     this.burning.push(...fires.map((e) => plan(e, t0 + e.at)));
     this.run();
   }

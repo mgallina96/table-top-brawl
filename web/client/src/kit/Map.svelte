@@ -19,12 +19,16 @@
   // row's baseline, lying as their labels would (icons.ts, glyph-icons). With `guides` (icon-preview) the cell grid
   // and each figure's baseline are drawn on a canvas over it; with `fixed_zoom` the wheel never zooms it. Its WATER
   // and LAVA cells (liquid-surfaces) are their liquid's loop, stepped on a clock of its own (liquid.ts), and its
-  // `liquid` cells are where no mark settles (ground.ts).
+  // `liquid` cells are where no mark settles (ground.ts). Its `light` (web-dynamic-lighting) is drawn by a light
+  // layer on two canvases over the fog and under the guides, so the fog and the flames are lit and darkened like the
+  // floor (a fog drawn over the darkness showed its pale area as a box in the dark), and the guides never are
+  // (light.ts); the fire layer hands it each motion's fire effects.
   import { untrack } from "svelte";
   import { modifiers, wheelMessage } from "../input";
-  import { CellGrid, FIGURE, MapCanvas, drawGuides } from "../grid";
+  import { CellGrid, FIGURE, MapCanvas, SOLID, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
+  import { LightLayer, type LightData } from "../light";
   import { boxCells, changedBoxes, figureBox, pathBox } from "../dirty";
   import { measure, motionStarted } from "../perf";
   import { Ground, YOUNG_FRAME_MS, type Box, type GroundMark, type LiquidCells, type MakeCanvas, type MarkStyle } from "../ground";
@@ -83,6 +87,7 @@
   const flameCells = $derived((n.flames as [number, number][] | undefined) ?? EMPTY);
   const liquidField = $derived((n.liquid as LiquidCells | undefined) ?? null);
   const waterCells = $derived(new Set((liquidField?.water ?? []).map(([c, r]) => `${c},${r}`)));
+  const lightData = $derived((n.light as LightData | undefined) ?? null);
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -96,6 +101,9 @@
   let fireGlEl: HTMLCanvasElement | undefined = $state();
   let guidesEl: HTMLCanvasElement | undefined = $state();
   let fire: FireLayer | null = null;
+  let lightMulEl: HTMLCanvasElement | undefined = $state();
+  let lightScrEl: HTMLCanvasElement | undefined = $state();
+  let light: LightLayer | null = null;
   const ground = new Ground();
   ground.useGpu();
   const lying = new Lying();
@@ -302,9 +310,33 @@
     fire.setPlace(canvas.place(), (c, r) => canvas!.cellRect(c, r));
   }
 
+  /** The living fighters' cells (flagged SOLID), as the light's shadows take them. */
+  function fighterCells(): [number, number][] {
+    const out: [number, number][] = [];
+    grid.rows.forEach((row, r) => row.forEach((cell, c) => cell && cell[3] & SOLID && out.push([c, r])));
+    return out;
+  }
+
+  /** The light's canvases over the map's (their size and place), showing the node's light. */
+  function placeLight(): void {
+    if (!light || !lightMulEl || !lightScrEl || !canvasEl || !canvas) return;
+    overlay(lightMulEl, canvas.size);
+    overlay(lightScrEl, canvas.size);
+    const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
+    light.set(layered ? lightData : null, {
+      cols,
+      rows: grid.rows.length,
+      place: canvas.place(),
+      rect: (c, r) => canvas!.cellRect(c, r),
+      size: canvas.size,
+      fighters: fighterCells,
+    });
+  }
+
   /** The fog's canvas over the map's (its size and place), showing the node's fog. */
   function placeFog(): void {
     placeFire();
+    placeLight();
     if (!fog || !fogEl || !canvasEl || !canvas) return;
     overlay(fogEl, canvas.size);
     const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
@@ -341,6 +373,7 @@
       (cells) => {
         keepCells(box, cells); // the node's cells follow the frames: drawn again from them (a resize), the same
         measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
+        light?.poke(); // a fighter's shadow moved
       },
       (fn) => requestAnimationFrame(fn),
       framePainted,
@@ -362,6 +395,7 @@
     box.onCells = (cells) => {
       player?.finish();
       measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
+      light?.poke();
     };
     return () => {
       if (maps.get(mine)?.settle) maps.delete(mine);
@@ -372,6 +406,7 @@
   $effect(() => {
     if (!fireEl || !fireGlEl) return;
     const layer = new FireLayer(fireEl, make, undefined, fireGlEl);
+    layer.onBurn = (effects, t0) => light?.addEffects(effects, t0); // the flames light the map while they burn
     fire = layer;
     return () => {
       layer.setStanding([], 0); // its clock stops with nothing left to burn
@@ -379,6 +414,24 @@
       layer.release();
       fire = null;
     };
+  });
+
+  // the light: a layer whose WebGL2 context is made when the node first has `light`, given back when the map goes
+  $effect(() => {
+    if (!lightMulEl || !lightScrEl) return;
+    const layer = new LightLayer(lightMulEl, lightScrEl);
+    light = layer;
+    untrack(placeLight);
+    return () => {
+      layer.release();
+      light = null;
+    };
+  });
+
+  // the node's light and the mode: shown again
+  $effect(() => {
+    void [lightData, layered];
+    untrack(placeLight);
   });
 
   // the cells whose tile burns: their flames for as long as the node shows them (standing-flames)
@@ -579,5 +632,7 @@
   <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={fireGlEl} class="effects-gl" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen; display: none"></canvas>
   <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
+  <canvas bind:this={lightMulEl} class="light-dark" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: multiply"></canvas>
+  <canvas bind:this={lightScrEl} class="light-glow" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={guidesEl} class="guides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
 </Frame>
