@@ -27,6 +27,7 @@ from fights.engine import ai as AI
 from fights.engine import expect as X
 from fights.engine import balance as B
 from fights.engine import objectives as OB
+from fights.engine import light as LT
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
@@ -346,6 +347,10 @@ class TestSameLevel:
         assert any(R.sees(lamp, c, lit) for c in lit["cells"] if R.level_of(c, lit) == 1)  # it could see up there
         assert R.lit_cells(lit) and all(R.level_of(c, lit) == 0 for c in R.lit_cells(lit))
         assert all(R.level_of(c, lit) == 0 for c in MV.light_map(lit))
+        # "Another level" (web-dynamic-lighting): B right above the lamp gets nothing from it, and is in the dark
+        above = up(lit, *lamp)
+        assert above in lit["cells"] and above not in LT.light_levels(lit)
+        assert R.dark_at(above, lit) == R.DARK_DEFENSE
 
     def test_the_map_in_words_keeps_to_a_level(self, g):
         edge = next(i for i in R.features(g)["instances"] if i["name"] == "the open edge")
