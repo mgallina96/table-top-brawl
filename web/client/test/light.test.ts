@@ -107,6 +107,11 @@ describe("the eye", () => {
     expect(e).toBeCloseTo(3, 2);
     expect(adapt(1, 3, 100)).toBeLessThan(3); // a long pause moves it at most half a second's worth
   });
+
+  it("closes down fast and opens up slowly", () => {
+    expect(adapt(16, 1, 0.15)).toBeCloseTo(16 - 15 * (1 - Math.exp(-1)));
+    expect(16 - adapt(16, 1, 0.1)).toBeGreaterThan(adapt(1, 16, 0.1) - 1);
+  });
 });
 
 describe("the meter", () => {

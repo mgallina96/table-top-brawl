@@ -101,7 +101,7 @@ fire effects and the fog, and under the guides, on two canvases that take no mou
 - **The light:** at 4 × 4 samples a cell, the light reaching each sample from every light, using the model's falloff,
   sent in `model`. A light can reach well past its `N`: up to `reach × N`.
 - **Shadows:** walls stop the light; cover lets `cover_pass` of it through; a living fighter's cell lets half
-  through.
+  through. Exactly through a corner, the clearer of the corner's two cells counts (the engine's traversal).
 - **Smooth:** the samples are blended smoothly between their centres. A wall's own cell gets no light.
 - **The tone:** `lt = 1 − exp(−level × 1.6 × exposure)`. `hue` is the lights' colours weighted by their share, scaled
   so its brightest channel is 1.
@@ -184,7 +184,8 @@ On a dark map the client SHALL scale its light by an exposure that adapts to the
 - **The meter:** the mean light level over the samples of open cells (walls aside), shadows, flames and flashes
   included, measured at most 5 times a second.
 - **The target:** `−ln(1 − 0.4) / (1.6 × mean)`, kept within 0.05 and 16.
-- **The pace:** the exposure moves toward the target with a time constant of 0.8 s.
+- **The pace:** the exposure moves toward the target with a time constant of 0.8 s opening up, and of 0.15 s closing
+  down (a flash shuts the eye at once, the dark comes back slowly).
 
 On a map that isn't dark, the exposure SHALL be 1.
 

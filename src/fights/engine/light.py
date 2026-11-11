@@ -48,42 +48,55 @@ def falloff(d: float, n: float) -> float:
     return (1 - q * q) ** 2 / (1 + (d / core) ** 2)
 
 
-def between(a: tuple[int, int], b: tuple[int, int]) -> Iterator[tuple[int, int]]:
-    """The cells a ray from `a`'s centre to `b`'s crosses, in order, the two ends left out.
+def between(a: tuple[int, int], b: tuple[int, int]) -> Iterator[tuple[tuple[int, int], ...]]:
+    """What a ray from `a`'s centre to `b`'s crosses, in order, the two ends left out: one group a step.
 
     A grid traversal (Amanatides-Woo) in exact integers: the next x crossing is at `(2i + 1) / (2|dx|)` of the way,
-    the next y crossing at `(2j + 1) / (2|dy|)`, and a tie steps x first, as the shader does.
+    the next y crossing at `(2j + 1) / (2|dy|)`. A group is one cell, or, where the ray passes exactly through a
+    corner, the two cells beside it (the light gets through as well as the clearer of the two lets it), followed by
+    the diagonal cell it enters. The shader does the same.
     """
     (x, y), (bx, by) = a, b
     adx, ady = abs(bx - x), abs(by - y)
     sx, sy = (1 if bx > x else -1), (1 if by > y else -1)
     i = j = 0  # the x and y steps taken
-    for _ in range(adx + ady - 1):
-        if j >= ady or (i < adx and (2 * i + 1) * ady <= (2 * j + 1) * adx):
-            x += sx
-            i += 1
-        else:
-            y += sy
-            j += 1
-        yield x, y
+    while (x, y) != (bx, by):
+        tx = (2 * i + 1) * ady if i < adx else None  # the next crossings, both scaled by 2 |dx| |dy|
+        ty = (2 * j + 1) * adx if j < ady else None
+        if ty is None or (tx is not None and tx < ty):
+            x, i = x + sx, i + 1
+        elif tx is None or ty < tx:
+            y, j = y + sy, j + 1
+        else:  # through a corner
+            sides = tuple(c for c in ((x + sx, y), (x, y + sy)) if c != b)
+            if len(sides) == 2:  # noqa: PLR2004  both sides of the corner (one is the light's own cell: nothing)
+                yield sides
+            x, y, i, j = x + sx, y + sy, i + 1, j + 1
+        if (x, y) != (bx, by):
+            yield ((x, y),)
+
+
+def _pass(grid: dict, c: tuple[int, int], cover: dict) -> float:
+    """How much of a light `c` lets through: 0 opaque or off the map, COVER_PASS for a cover cell, else 1."""
+    if c in grid["opaque"] or c not in grid["cells"]:
+        return 0.0
+    k = cover.get(c)
+    return COVER_PASS.get(k, COVER_PASS[max(COVER_PASS)]) if k else 1.0
 
 
 def visibility(grid: dict, cell: tuple[int, int], light: tuple[int, int]) -> float:
     """How much of `light`'s light reaches `cell` through the cells between: 0 past an opaque cell, cover dims it.
 
-    An opaque cell, or one off the map, stops it; a cover cell lets COVER_PASS of it through. Fighters and objects
-    never block it. Under VIS_CUTOFF it is 0.
+    An opaque cell, or one off the map, stops it; a cover cell lets COVER_PASS of it through; through a corner, the
+    clearer of its two sides counts (two walls meeting at a corner stop it). Fighters and objects never block it.
+    Under VIS_CUTOFF it is 0.
     """
-    cells, opaque, cover = grid["cells"], grid["opaque"], grid.get("cover_cells") or {}
+    cover = grid.get("cover_cells") or {}
     vis = 1.0
-    for c in between(cell, light):
-        if c in opaque or c not in cells:
+    for group in between(cell, light):
+        vis *= max(_pass(grid, c, cover) for c in group)
+        if vis < VIS_CUTOFF:
             return 0.0
-        k = cover.get(c)
-        if k:
-            vis *= COVER_PASS.get(k, COVER_PASS[max(COVER_PASS)])
-            if vis < VIS_CUTOFF:
-                return 0.0
     return vis
 
 

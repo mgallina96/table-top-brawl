@@ -376,12 +376,15 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **One model, two traversals.** The engine's `fights.engine.light` is the rules (`R.lit_cells()`); the client's
   shader in `light.ts` draws the same falloff and the same grid traversal, with the numbers sent as `light.model`
   (layers.light_field()). Change a number in `light.py` only. The shader's trace and `light.between()` skip the
-  two end cells and step x on a tie (`tMax.x <= tMax.y`); keep them alike, or a ray through a corner is lit on one
-  side and dark on the other.
+  two end cells, and a ray exactly through a corner passes as well as the clearer of the corner's two cells lets it
+  (the shader: `tMax.x` and `tMax.y` within 1e-5); keep them alike, or the rules and the picture disagree there.
 - **Where it sits.** The darkness (`multiply`) and glow (`screen`) canvases come after `fog` and before `guides`: the
   fog and the flames are lit and darkened like the floor (a fog over the darkness showed its pale area as a box in
   the dark, in the prototype), and the guides never are. The map's text holds no light for a `layers` session
   (`map_text(floor_flag=True)` bakes neither light_map() nor the unlit shade); the terminal keeps both.
+- **The UI is in the dark too.** The selection's shading, the cursor, the paths and the callouts lie under the
+  darkness on purpose (the user's choice): a pitch-black area is as hard to read for the player as for the fighter.
+- **The eye shuts fast, opens slowly** (CLOSE_S 0.15 s, ADAPT_S 0.8 s): a flash reads as a flash.
 - **One more context.** A LightLayer owns a Gpu on a detached canvas, made when the node first has `light` (the
   editor's maps never get one) and given back when the map goes: one beside the mosaic's two.
 - **Renders only on change.** frame() builds a key (the place, the size, the data's version, the fighters' cells,

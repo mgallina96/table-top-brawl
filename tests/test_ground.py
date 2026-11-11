@@ -157,9 +157,9 @@ class TestDark:
         lit = R.lit_cells(g)
         assert g["dark"] and (3, 2) in lit and (1, 1) in lit and (5, 2) in lit
         assert (3, 4) not in lit  # in the bulb's reach, but the chimney is in the way
-        # web-dynamic-lighting: the ray from 5,4 to the bulb runs through the chimney's corner, and a tie steps x
-        # first (as the shader's), onto the chimney: unlit now, though sees() saw it
-        assert (5, 4) not in lit and R.sees((3, 2), (5, 4), g)
+        # web-dynamic-lighting: the rays from 5,4 and from 2,3 to the bulb pass exactly through the chimney's corner;
+        # the clear side lets the light through
+        assert (5, 4) in lit and (2, 3) in lit and (4, 3) in lit
         assert (8, 5) not in lit and (6, 2) not in lit  # beyond its reach
         assert R.dark_at((8, 5), g) == R.DARK_DEFENSE == 2 and R.dark_at((3, 1), g) == 0
 
@@ -300,12 +300,23 @@ class TestLightModel:
         assert (8, 5) in R.lit_cells(g) and R.dark_at((8, 5), g) == 0
         assert R.shot_dark(common("throw_object"), a, b, g) == 0
 
-    def test_the_traversal_ties_x_first(self):
-        """A diagonal ray crosses its corners on the x side first, as the shader's does."""
-        assert list(LT.between((0, 0), (2, 2))) == [(1, 0), (1, 1), (2, 1)]
-        assert list(LT.between((0, 0), (3, 0))) == [(1, 0), (2, 0)]
-        assert list(LT.between((0, 0), (1, 2))) == [(0, 1), (1, 1)]
+    def test_the_traversal(self):
+        """A ray's cells in order; exactly through a corner, the corner's two sides as one group, then the diagonal
+        cell (the shader's traversal)."""
+        assert list(LT.between((0, 0), (2, 2))) == [((1, 0), (0, 1)), ((1, 1),), ((2, 1), (1, 2))]
+        assert list(LT.between((0, 0), (3, 0))) == [((1, 0),), ((2, 0),)]
+        assert list(LT.between((0, 0), (1, 2))) == [((0, 1),), ((1, 1),)]
+        assert list(LT.between((0, 0), (1, 1))) == [((1, 0), (0, 1))]
         assert list(LT.between((4, 4), (4, 4))) == []
+
+    def test_through_a_corner(self, tmp_path):
+        """Scenario "Through a corner": a wall on one side of the corner lets the light by, walls on both stop it."""
+        one = lit_room(tmp_path, (5, 5), cover={})
+        one["opaque"] = one["opaque"] | {(6, 5)}
+        assert LT.visibility(one, (6, 6), (5, 5)) == 1.0  # the diagonal neighbour: 6,5 walled, 5,6 clear
+        both = dict(one, opaque=one["opaque"] | {(5, 6)})
+        assert LT.visibility(both, (6, 6), (5, 5)) == 0.0
+        assert LT.visibility(both, (7, 7), (5, 5)) == 0.0
 
     def test_the_model_sent(self):
         """The numbers the web client is told are the engine's."""

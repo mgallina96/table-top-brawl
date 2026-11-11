@@ -11,6 +11,8 @@ map's legend lights, and on a dark map a cell SHALL be lit when its level is at 
 - **What blocks it:** each light's share is multiplied by its visibility, traced cell by cell from the cell's centre to
   the light's centre (the two end cells aside):
   - an opaque cell, or a cell off the map, stops it;
+  - where the trace passes exactly through a corner, the clearer of the corner's two cells counts (two walls meeting
+    at the corner stop it);
   - a cell with `cover: 1` lets 0.65 of it through, and one with `cover: 2` lets 0.3 through (`COVER_PASS`);
   - fighters and objects never block it.
 - **Its level:** a cell's level is the sum of the shares of the lights on its own level.
@@ -63,6 +65,11 @@ the web client's drawing takes them from the server.
 
 - **WHEN** a dark map has one light with `light: 3` at (5, 5), and (6, 5) has `cover: 2`
 - **THEN** (8, 5) is unlit (about 0.223 × 0.3 = 0.067)
+
+#### Scenario: Through a corner
+
+- **WHEN** a light is on 5,5, 6,5 is opaque and 5,6 isn't
+- **THEN** all of the light reaches 6,6; with 5,6 opaque too, none of it does, and none reaches 7,7
 
 #### Scenario: Fighters cast no shadow for the rules
 

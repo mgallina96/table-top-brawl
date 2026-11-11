@@ -5,13 +5,14 @@
 //
 // A WebGL2 pass (its own context, made late through Gpu, given back when the map goes) works out the light at SAMPLES
 // x SAMPLES samples a cell: every light's falloff (the engine's model, `light.model`) times its visibility, traced
-// through the grid exactly as the engine's light.between() does (the two end cells skipped, ties stepping x first):
+// through the grid exactly as the engine's light.between() does (the two end cells skipped; exactly through a corner, the clearer of its two sides):
 // walls stop it, cover lets `cover_pass` through, a living fighter's cell FIGHTER_PASS. A second pass upsamples the
 // samples smoothly per device pixel, keeps a wall's own cell dark and writes the two outputs, each copied onto its 2D
 // canvas with drawImage in the same task. Lights flicker by kind, stepped STEP_HZ times a second; a fire effect's cells
 // light the map as its front reaches them (transient lights, never dropped). On a dark map the eye adapts: the pass
 // also writes a meter (log2 of the light, whether the sample is open), read back at most every METER_MS (a readPixels
-// costs about 3 ms of CPU), and the exposure moves toward the level that shows the mean at KEY. A map that isn't dark
+// costs about 3 ms of CPU), and the exposure moves toward the level that shows the mean at KEY (closing
+// down fast, opening up slowly). A map that isn't dark
 // is never darkened: its ambient is 1, so its lights only glow.
 //
 // Renders happen only when their key changes (the place, the fighters' cells, the data, the flicker's step while a
@@ -59,7 +60,8 @@ export const MAX_LIGHTS = 256; // lights a pass takes (a 2 x MAX_LIGHTS RGBA32F 
 export const KEY = 0.4; // the eye: the mean light it adapts to show (after the tone curve)
 export const MIN_EXPOSURE = 0.05;
 export const MAX_EXPOSURE = 16;
-export const ADAPT_S = 0.8; // the eye's time constant
+export const ADAPT_S = 0.8; // the eye's time constant opening up (the scene darker than it shows it)
+export const CLOSE_S = 0.15; // ... and closing down (a flash, a fire): the eye shuts fast and opens slowly
 export const METER_MS = 200; // the meter is read back at most this often
 export const SETTLED = 0.01; // the exposure within this share of its target: it has stopped moving
 export const FLAME = { r: 2.5, color: "#ff8a30", rise: 60, cells: 40 }; // a fire effect's cells as transient lights
@@ -165,9 +167,11 @@ export function exposureTarget(mean: number): number {
   return Math.min(MAX_EXPOSURE, Math.max(MIN_EXPOSURE, -Math.log(1 - KEY) / (GAIN * Math.max(mean, 1e-4))));
 }
 
-/** The exposure `dt` seconds on, moving from `exposure` toward `target` with the time constant ADAPT_S. */
+/** The exposure `dt` seconds on, moving from `exposure` toward `target`: with the time constant ADAPT_S opening up,
+ * CLOSE_S closing down. */
 export function adapt(exposure: number, target: number, dt: number): number {
-  return exposure + (target - exposure) * (1 - Math.exp(-Math.min(dt, MAX_DT_S) / ADAPT_S));
+  const tau = target < exposure ? CLOSE_S : ADAPT_S;
+  return exposure + (target - exposure) * (1 - Math.exp(-Math.min(dt, MAX_DT_S) / tau));
 }
 
 /** A light level as the meter stores it (a byte; 0: none). */
@@ -212,7 +216,15 @@ vec4 cellAt(ivec2 c) {
   return texelFetch(uGrid, t, 0);
 }
 
-// the light reaching p from l through the grid (light.between()'s traversal: ties step x first): 0 past a wall
+// how much of a light the cell lets through: 0 a wall, a living fighter's and a cover cell part of it
+float passAt(ivec2 c) {
+  vec4 g = cellAt(c);
+  if (g.r > 0.5) return 0.0;
+  return (1.0 - g.g * ${glsl(1 - FIGHTER_PASS)}) * (1.0 - g.b);
+}
+
+// the light reaching p from l through the grid (light.between()'s traversal: exactly through a corner, the clearer
+// of its two sides counts, then the diagonal cell): 0 past a wall
 float trace(vec2 p, vec2 l) {
   ivec2 c = ivec2(floor(p));
   ivec2 end = ivec2(floor(l));
@@ -225,11 +237,15 @@ float trace(vec2 p, vec2 l) {
   float vis = 1.0;
   for (int i = 0; i < 400; i++) {
     if (c == end) break;
-    if (tMax.x <= tMax.y) { c.x += st.x; tMax.x += inv.x; } else { c.y += st.y; tMax.y += inv.y; }
+    if (st.x != 0 && st.y != 0 && abs(tMax.x - tMax.y) < 1e-5) {
+      ivec2 a = c + ivec2(st.x, 0);
+      ivec2 b = c + ivec2(0, st.y);
+      if (a != end && b != end) vis *= max(passAt(a), passAt(b));
+      c += st;
+      tMax += inv;
+    } else if (tMax.x < tMax.y) { c.x += st.x; tMax.x += inv.x; } else { c.y += st.y; tMax.y += inv.y; }
     if (c == end) break;
-    vec4 g = cellAt(c);
-    if (g.r > 0.5) return 0.0;
-    vis *= (1.0 - g.g * ${glsl(1 - FIGHTER_PASS)}) * (1.0 - g.b);
+    vis *= passAt(c);
     if (vis < ${glsl(VIS_CUTOFF)}) return 0.0;
   }
   return vis;

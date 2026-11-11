@@ -11,5 +11,6 @@ These notes stay here because they aren't changes to build:
 | [The overworld roadmap](09_overworld_roadmap.md): order, decisions, ideas | the plan across many changes and the ideas that aren't changes yet |
 | [The web roadmap (v3)](10_web_v3_roadmap.md): decisions, shape, parity, order | the plan across many changes; each wave becomes a change when it starts |
 | [Code review: cleaner and faster](11_code_review.md): quick wins, levers, duplication, dead code | a backlog of small fixes that go straight to `main`; the few big ones become changes when picked |
+| [Light that fighters carry or see by](12_light_sources.md): dark vision, flashlights and torches, lights going out | ideas after web-dynamic-lighting; out of scope for now |
 
 When one of them turns into work, make it a change (`/opsx:propose`) and delete the note.

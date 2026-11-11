@@ -249,4 +249,17 @@ Every decision taken during the work, closest to the design:
   `tests/select.py` has a rule for `light.py` (the fight group, as resolve.py).
 - **Left as the prototype had it:** the darkness lies over every pixel of the map's cells, the selection's shading,
   the cursor, the paths and the callouts included (only the guides are above it), so on a dark map those are dim
-  where no light reaches.
+  where no light reaches. (Kept, below.)
+
+### After the merge (the user's review)
+
+- **Corners pass on the clearer side.** A ray exactly through a grid corner no longer picks the x-side cell: the
+  light gets through as well as the clearer of the corner's two sides lets it, and two walls meeting at the corner
+  stop it. `between()` yields one group per step (a cell, or a corner's two sides); the shader does the same when
+  `tMax.x` and `tMax.y` are within 1e-5. In dark_room, 5,4, 2,3 and 4,3 (the bulb's diagonal neighbours past the
+  chimney's corner) are lit again, as `sees()` sees them.
+- **The UI stays in the dark.** Tried lifting the selection, the cursor, the paths and the callouts out of the
+  darkness; the user preferred them shaded: more immersive, and a pitch-black area is as hard to navigate for the
+  player as for the fighter. Nothing changed there.
+- **The eye closes fast.** It opens up with the time constant 0.8 s and closes down with 0.15 s (CLOSE_S), so a
+  flash or a firebomb shuts it at once and the dark comes back slowly.
