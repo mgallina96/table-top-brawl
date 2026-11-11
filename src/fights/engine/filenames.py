@@ -68,16 +68,17 @@ def data_files(root: str | Path) -> list[Path]:
         if not present:
             msg = f"{root.own}: no such folder"
             raise SystemExit(msg)
+        files = {i: _folder_files(folder) for i, folder in present}  # each layer scanned once
         winner: dict[str, Path] = {}
-        for i, folder in present:  # own first: the first file of a stem wins
+        for i, _ in present:  # own first: the first file of a stem wins
             hidden = root.hidden_above(i)
-            for f in _folder_files(folder):
+            for f in files[i]:
                 k = f.stem.lower()
                 if k not in winner and k not in hidden:
                     winner[k] = f
         order: dict[str, Path] = {}
-        for _, folder in reversed(present):  # the deepest layer's order, overrides in place
-            for f in _folder_files(folder):
+        for i, _ in reversed(present):  # the deepest layer's order, overrides in place
+            for f in files[i]:
                 k = f.stem.lower()
                 if k in winner and k not in order:
                     order[k] = winner[k]

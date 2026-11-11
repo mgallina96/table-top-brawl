@@ -823,11 +823,6 @@ def drop_pack(c: dict, ev: Events) -> None:
     ev.emit(EV.PackDropped(who=fid(c), items=tuple(o["name"] for o in (*pack, *worn))))
 
 
-def pool_object(name: str, ground: Iterable[dict]) -> dict | None:
-    """The first object of `ground` named `name` (any case), or None."""
-    return next((o for o in ground if o["name"].lower() == name.lower()), None)
-
-
 # Objects are {"name", "tags", and optionally "requires": {STAT: min, ...} (all must be met to pick it up),
 # "damage": "NdS" (swung; thrown is one die step lower), "damage_stat": "STR" or "STR|TEC" (the better one)}.
 DICE_LADDER = (4, 6, 8, 10, 12)

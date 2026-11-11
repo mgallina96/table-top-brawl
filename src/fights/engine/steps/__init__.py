@@ -10,7 +10,6 @@ an action with).
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
 
 from fights.engine.steps import query
 from fights.engine.vocab import SIZES
@@ -62,9 +61,6 @@ from fights.engine.steps.requires import (
     TargetType,
     TargetVsSelf,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
 
 __all__ = ["PREDICATES", "STEPS", "Check", "Expect", "Predicate", "Step", "StepCtx", "View", "query"]
 
@@ -394,8 +390,3 @@ def describe(a: dict, actor: dict | None = None, target: dict | None = None) -> 
         for p in a.get(name) or ():
             out += STEPS[p["step"]].describe(p, View(actor, target, a, name))
     return out
-
-
-def kinds_of(a: dict) -> Iterable[str]:
-    """The step types an action carries, in list order."""
-    return [s["step"] for _, s in query.all_steps(a)]

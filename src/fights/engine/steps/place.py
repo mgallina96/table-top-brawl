@@ -16,9 +16,6 @@ from fights.engine.steps.base import Check, Step, StepCtx, View, Expect
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-MOVERS = ("dash", "disengage", "drag")
-RELATIONS = ("clinch", "unclinch", "slip_away", "throw")
-
 
 def _both_placed(ctx: StepCtx) -> bool:
     """Whether the actor and the defender both stand on the map (a grapple needs both)."""
