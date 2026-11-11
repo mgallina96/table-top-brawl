@@ -27,6 +27,7 @@ from fights.web import tree as T
 from menu_runs import LOAD, chronicle_with_a_save, runs
 from present import Harness
 from test_editor import data, mirror  # noqa: F401  the editor's fixture copies
+from web_browser import field_focused, frames, poll, settled
 from web_tree import node, ops_of, words
 
 SIZE = (160, 45)
@@ -189,34 +190,12 @@ def test_a_click_by_id(tmp_path):
 # =========================================================================== in Chromium
 
 
-@pytest.fixture(scope="module")
-def chromium():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    from web_browser import launch
-
-    with sync_api.sync_playwright() as p:
-        browser, why = launch(p)
-        if browser is None:
-            pytest.skip(why)
-        yield browser
-        browser.close()
-
-
 def page_of(chromium, url: str, size: tuple[int, int] = SIZE, *, width: int = 1600, height: int = 900):
     """A page of the server at `size` in cells, once its first view is painted."""
     page = chromium.new_page(viewport={"width": width, "height": height})
     page.goto(url + f"?cols={size[0]}&rows={size[1]}&contrast=0")
     page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
     return page
-
-
-def poll(page, ok, tries: int = 300) -> None:
-    """Until `ok()` holds on the server's side."""
-    for _ in range(tries):
-        if ok():
-            return
-        page.wait_for_timeout(20)
-    raise AssertionError("not reached in the browser")
 
 
 def cell_size(page) -> tuple[float, float]:
@@ -400,10 +379,12 @@ def test_the_placer_scrolled_to_the_top_in_chromium(chromium):
         page = page_of(chromium, url, (60, 20), width=800, height=500)
         page.keyboard.press("t")
         page.wait_for_function("document.querySelector('[data-id=body] > .in').scrollTop > 0", timeout=15000)
-        page.wait_for_timeout(50)
-        top, first = page.evaluate("""() => [
+        top, first = settled(  # the scroll done
+            page,
+            lambda: page.evaluate("""() => [
             document.querySelector('[data-id=body] > .in').getBoundingClientRect().top,
-            document.querySelector('[data-id=placer]').getBoundingClientRect().top]""")
+            document.querySelector('[data-id=placer]').getBoundingClientRect().top]"""),
+        )
         assert abs(top - first) < 1.5  # noqa: PLR2004  px
 
 
@@ -523,7 +504,6 @@ def test_a_name_typed_and_enter_in_a_field(chromium, data):
     harness's `press("enter")` does)."""
     from fights.present.editor import presenter as EP
     from test_editor_presenter import make_model
-    from test_web_fight import field_focused
     from web_browser import serving
 
     server = editor_server(data)
@@ -556,7 +536,6 @@ def test_a_name_typed_and_enter_in_a_field(chromium, data):
 def test_a_side_suggested(chromium, data):
     """Scenario "A side suggested": a new entry's side field with a scenario's sides: the first letters typed show the
     rest of the side dimmed after the caret, and `right` makes the value the whole side."""
-    from test_web_fight import field_focused
     from web_browser import serving
 
     server = editor_server(data)
@@ -613,14 +592,15 @@ def test_beside_then_above_in_the_browser(chromium, data):
         for px in range(2200, 700, -100):  # narrowed until the map fits only above the list
             page.set_viewport_size({"width": px, "height": 1100})
             poll(page, lambda px=px: widths[-1] < widths[0] or px > 2000)
-            page.wait_for_timeout(30)
+            frames(page)
             if SC.stacked(p.laid_sizes["scn-body"], grid):
                 break
         assert len(set(widths)) >= 2 and SC.stacked(p.laid_sizes["scn-body"], grid)
-        page.wait_for_timeout(50)
-        placer_y, entries_y = page.evaluate("""() => ['placer', 'entries'].map(
-            id => document.querySelector(`[data-id=${id}]`).getBoundingClientRect().top)""")
-        assert entries_y > placer_y
+        page.wait_for_function(  # the stacked layout drawn: the list below the map
+            """() => { const [p, e] = ['placer', 'entries'].map(
+              id => document.querySelector(`[data-id=${id}]`).getBoundingClientRect().top); return e > p; }""",
+            timeout=15000,
+        )
 
 
 @pytest.mark.web
@@ -666,7 +646,11 @@ def test_the_editors_kinds(chromium, data):
                 f"document.querySelector('[data-id=tree]').innerText && window.__fights.patches > 0", timeout=15000
             )
             poll(page, lambda nid=nid: p.cursors.get("tree") == nid)
-            page.wait_for_timeout(50)
+            page.wait_for_function(  # the form drawn (the assertions below say which part is missing otherwise)
+                "document.querySelectorAll('[data-id=forms] input').length > 0"
+                " && document.querySelector('[data-id=tabs] .tab').innerText.trim() === 'Form (F)'",
+                timeout=15000,
+            )
             got = page.evaluate("""() => ({inputs: document.querySelectorAll('[data-id=forms] input').length,
                 tab: document.querySelector('[data-id=tabs] .tab').innerText})""")
             assert got["inputs"] > 0, nid

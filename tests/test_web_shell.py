@@ -542,22 +542,11 @@ def test_twelve_of_twenty():
 # =========================================================================== in the browser
 
 
-@pytest.fixture
-def chromium():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    from web_browser import launch
-
-    with sync_api.sync_playwright() as p:
-        browser, why = launch(p)
-        if browser is None:
-            pytest.skip(why)
-        yield browser
-        browser.close()
-
-
 def wait_painted(page, count: int) -> None:
     page.wait_for_function(f"window.__fights.views + window.__fights.patches >= {count}", timeout=15000)
-    page.wait_for_timeout(50)  # the paint after the message (the timing hook's own frame)
+    from web_browser import frames  # noqa: PLC0415  only the browser tests
+
+    frames(page)  # the paint after the message (the timing hook's own frame)
 
 
 @pytest.mark.web

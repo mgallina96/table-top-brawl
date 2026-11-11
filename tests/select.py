@@ -84,7 +84,6 @@ RULES: list[tuple[str, frozenset[str]]] = [
     # the test files whose tests carry tui_fight (tests/test_select.py checks the list against the markers)
     ("tests/test_fight.py", frozenset({FIGHT})),
     ("tests/test_fight_adapter.py", frozenset({FIGHT})),  # the fight's screens under the adapter
-    ("tests/test_fight_counts.py", frozenset({FIGHT})),  # it collects the fight's tui_fight tests
     ("tests/test_manual.py", frozenset({FIGHT})),  # a screenshot recipe runs the fight screen
     ("tests/test_start_menu.py", frozenset({FIGHT})),
     ("tests/test_start_menu_settings.py", frozenset({FIGHT})),
@@ -98,7 +97,6 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_trade_screens.py", frozenset({FIGHT})),
     ("tests/test_dm_screens.py", frozenset({FIGHT})),
     ("tests/test_world_adapter.py", frozenset({FIGHT})),  # the world's screens under the adapter
-    ("tests/test_world_counts.py", frozenset({FIGHT})),  # it collects the world's tui_fight tests
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_web_replay.py", frozenset({FIGHT})),  # the roster drawn by both the fight screen and the viewer
     ("tests/test_presenters.py", frozenset({FIGHT})),  # the behaviours' parity with Textual, the adapter

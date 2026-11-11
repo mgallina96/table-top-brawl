@@ -31,7 +31,8 @@ from fights.web import server as WEB
 from present import Harness
 from test_campaign_screens import NIGHT, new_state
 from test_start_menu import highlight, menu_prompts, open_list
-from test_web_fight import chromium, poll, served, web_main  # noqa: F401  fixtures
+from test_web_fight import served, web_main  # noqa: F401  fixtures
+from web_browser import poll
 
 SIZE = (160, 45)
 

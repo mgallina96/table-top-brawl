@@ -310,19 +310,6 @@ def test_back_is_not_animated(data, loop):
 # =========================================================================== the browser
 
 
-@pytest.fixture
-def chromium():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    from web_browser import launch
-
-    with sync_api.sync_playwright() as p:
-        browser, why = launch(p)
-        if browser is None:
-            pytest.skip(why)
-        yield browser
-        browser.close()
-
-
 @pytest.mark.web
 def test_the_same_characters_as_the_canvas(chromium, data):
     """gpu-mosaic: the same `fire` at 350 ms and the same settled `pool`, through the WebGL2 mosaic and the canvas's, at
@@ -588,7 +575,7 @@ def test_a_walk_on_pools_in_chromium(chromium, tmp_path):
     drawn again from its node's cells (the box resized) shows what the frames left, not the cells before the walk."""
     import test_web_fight as WF
     from fights.web import server as SV
-    from web_browser import serving
+    from web_browser import frames, serving, settled
 
     made = layered_fight(tmp_path, "--callouts", "off", "--place", "Zoie Ross=6,6", "--place", "Aida Grassi=9,6")
     fp = made.presenter
@@ -613,7 +600,7 @@ def test_a_walk_on_pools_in_chromium(chromium, tmp_path):
             return [x * cw, y * lh, (x + 2) * cw, (y + 1) * lh]
 
         page.wait_for_function("document.querySelector('canvas[data-map=map]').width > 0", timeout=15000)
-        page.wait_for_timeout(300)
+        frames(page)
         assert not errors
         fp.dest = (6, 9)
         fp.actions.rebuild_actions()
@@ -621,23 +608,24 @@ def test_a_walk_on_pools_in_chromium(chromium, tmp_path):
         WF.poll(page, lambda: R.position(fp.chars[0]) == (6, 9) or R.position(fp.chars[1]) == (6, 9))
         page.wait_for_function("window.__fights.frames.length >= 3", timeout=15000)
         WF.poll(page, lambda: not m.playing)
-        page.wait_for_timeout(500)
         whole = box((0, 0))[:2] + box((12, m.window.rows - 1))[2:]
-        drawn = page.evaluate(PIXELS_JS, whole)
+        drawn = settled(page, lambda: page.evaluate(PIXELS_JS, whole))  # the motion's last frame and its marks
+        width = "document.querySelector('canvas[data-map=map]').parentElement.getBoundingClientRect().width"
+        before = page.evaluate(width)
         page.evaluate("document.querySelector('canvas[data-map=map]').parentElement.style.width = 'calc(100% - 30px)'")
-        page.wait_for_timeout(500)
-        assert page.evaluate(PIXELS_JS, whole) == drawn
+        page.wait_for_function(f"{width} !== {before}", timeout=15000)  # the box resized: the map drawn again
+        assert settled(page, lambda: page.evaluate(PIXELS_JS, whole)) == drawn
         assert not errors
 
 
 @pytest.mark.web
 def test_the_fog_in_chromium(chromium, tmp_path):
     """Scenarios "It drifts" and "Clicks go through": a foggy map in Chromium (the client's hello has `layers`): its
-    fog canvas differs a second later with no message to or from the server, and a press on a fogged cell south of
-    the actor reaches the map (the destination)."""
+    fog canvas changes with no message to or from the server, and a press on a fogged cell south of the actor reaches
+    the map (the destination)."""
     import test_web_fight as WF
     from fights.web import server as SV
-    from web_browser import serving
+    from web_browser import frames, serving
 
     made = layered_fight(tmp_path, "--motion", "off", "--callouts", "off", fog=0.6, layers=False)
     server = SV.Server(lambda: made.program)
@@ -647,13 +635,12 @@ def test_the_fog_in_chromium(chromium, tmp_path):
         page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
         s = next(iter(server.sessions.by_id.values()))
         assert s.layers
-        page.wait_for_timeout(300)
+        frames(page, 10)  # the fog layer drawing on its own clock
         shot = "document.querySelector('canvas.fog').toDataURL()"
         count = "window.__fights.patches + window.__fights.views"
         used, seen = s.used, page.evaluate(count)
-        first = page.evaluate(shot)
-        page.wait_for_timeout(1000)
-        assert page.evaluate(shot) != first
+        page.evaluate(f"window.fogBefore = {shot}")
+        page.wait_for_function(f"{shot} !== window.fogBefore", timeout=15000)  # it drifted, on the client's clock
         assert s.used == used
         assert page.evaluate(count) == seen
         fp = s.presenter
@@ -823,7 +810,7 @@ def test_out_and_back_in_chromium(chromium, tmp_path):
     animates; the window pans away from them and back (shift and the wheel): no mark arrives again."""
     import test_web_fight as WF
     from fights.web import server as SV
-    from web_browser import serving
+    from web_browser import serving, settled
 
     made = fire_fight(tmp_path, ("Zoie Ross", (3, 4)), ("Aida Grassi", (4, 4)), rows=["." * 120] * 10)
     server = SV.Server(lambda: made.program)
@@ -845,24 +832,23 @@ def test_out_and_back_in_chromium(chromium, tmp_path):
         page.keyboard.press("x")
         page.wait_for_function(f"{arrivals} > 0", timeout=15000)  # the drips arrived, animated
         WF.poll(page, lambda: not m.playing)
-        page.wait_for_timeout(300)
-        seen = page.evaluate(arrivals)
+        seen = settled(page, lambda: page.evaluate(arrivals))
         assert any(mk["kind"] == "drip" for mk in fp.session.state.marks)
         box = page.locator("canvas[data-map=map]").bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         page.keyboard.down("Shift")
-        for _ in range(4):  # away: 12 columns east, the drips out of the window and the cell round it
+        drawn = "window.__fights.patches + window.__fights.views"
+        for i in range(4):  # away: 12 columns east, the drips out of the window and the cell round it
             page.mouse.wheel(0, 100)
-            page.wait_for_timeout(100)
-        WF.poll(page, lambda: m.window.x0 >= 4 * MD.WHEEL)
-        page.wait_for_timeout(300)
-        for _ in range(4):  # and back
+            WF.poll(page, lambda i=i: m.window.x0 >= (i + 1) * MD.WHEEL)
+        settled(page, lambda: page.evaluate(drawn))  # the window drawn there
+        for i in range(4):  # and back
             page.mouse.wheel(0, -100)
-            page.wait_for_timeout(100)
+            WF.poll(page, lambda i=i: m.window.x0 <= (3 - i) * MD.WHEEL)
         page.keyboard.up("Shift")
         WF.poll(page, lambda: m.window.x0 == 0)
-        page.wait_for_timeout(500)
-        assert page.evaluate(arrivals) == seen
+        settled(page, lambda: page.evaluate(drawn))
+        assert settled(page, lambda: page.evaluate(arrivals)) == seen
 
 
 # =========================================================================== lying labels (web-lying-labels)
@@ -1028,7 +1014,7 @@ def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
     from fights.engine import dice as D
     from fights.present.map import layers as LY
     from fights.web import server as SV
-    from web_browser import serving
+    from web_browser import frames, serving, settled
 
     made = fire_fight(tmp_path, ("Aida Grassi", (5, 4)), ("Zoie Ross", (4, 4)))
     server = SV.Server(lambda: made.program)
@@ -1042,7 +1028,7 @@ def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
         assert s.layers
         cw, lh = WF.cell_size(page)
         page.wait_for_function("document.querySelector('canvas[data-map=map]').width > 0", timeout=15000)
-        page.wait_for_timeout(300)
+        frames(page)
 
         def cell_pixels() -> tuple[list[int], int, int]:
             x, y = m.window.from_cell((4, 4))
@@ -1058,13 +1044,13 @@ def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
         page.keyboard.press("x")
         WF.poll(page, lambda: R.has(by_name(fp.chars, "Zoie Ross"), "prone"))
         WF.poll(page, lambda: not m.playing)
-        page.wait_for_timeout(600)
-        lying, w, h = cell_pixels()
+        lying, w, h = settled(page, cell_pixels)  # the label tipped over
         monkeypatch.setattr(LY, "lying_cells", lambda _grid, _chars, _figured=(): {})  # B up on the client, the cell the same
+        patches = page.evaluate("window.__fights.patches")
         s.running_loop().call_soon_threadsafe(s.changed)  # a frame from the server: it brings `lying` empty
         WF.poll(page, lambda: node(s.sent.screens[-1], "map")["lying"] == [])
-        page.wait_for_timeout(800)
-        upright, w2, h2 = cell_pixels()
+        page.wait_for_function(f"window.__fights.patches > {patches}", timeout=15000)
+        upright, w2, h2 = settled(page, cell_pixels)  # B got up
         assert (w, h) == (w2, h2)
         now, flat = square(lying, w, h), square(upright, w, h)
         assert apart(now, flat) > 0

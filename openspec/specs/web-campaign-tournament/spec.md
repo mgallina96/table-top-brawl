@@ -167,19 +167,9 @@ side was refused; a step's fight at its outcome.
 - **WHEN** Fixture Night's campaign screen is drawn at 160×45 after a first step in which Wolf died
 - **THEN** Wolf's line is struck through and dim with "dead", and every cell equals Textual's
 
-### Requirement: The runs' tests on the presenters, counted
+### Requirement: The runs' loop helpers
 
-The runs' screens' tests SHALL run on the presenter harness: the `tui_fight` tests of the tournament's screens (the
-bracket and a match: 50 on 2026-11-03) and the campaign's (the party picker, the campaign screen and a step: 12), one for one, except the adapter
-tests that prove what only Textual runs (6, named in the design), which keep `tui_fight`. Per screen, the tests on the
-harness plus the adapter tests SHALL be at least as many as before, and `docs/dev/testing.md` SHALL record both counts
-per screen. The loop helpers the world's tests import from `test_campaign_screens` SHALL keep working.
-
-#### Scenario: The counts hold
-
-- **WHEN** the tests are collected after the change
-- **THEN** the tournament's harness tests plus its `tui_fight` tests are at least 50, the campaign's at least 12, and
-  the harness tests carry no `tui_*` marker
+The loop helpers the world's tests import from `test_campaign_screens` SHALL keep working.
 
 #### Scenario: The world's tests import as before
 

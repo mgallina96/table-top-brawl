@@ -255,7 +255,7 @@ def test_a_run_past_the_limit_is_killed(tmp_path):
     slow.write_text("import time\n\n\ndef test_slow():\n    time.sleep(60)\n")
     start = time.monotonic()
     args = [str(slow), "-p", "no:cacheprovider", "-n", "2", "--rootdir", str(tmp_path), "-c", os.devnull, "-q"]
-    assert S.run_pytest(args, 8) == S.OVER_BUDGET
+    assert S.run_pytest(args, 2) == S.OVER_BUDGET  # killed at 2 s: the slow test is still asleep
     assert time.monotonic() - start < 30
 
 

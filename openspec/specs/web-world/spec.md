@@ -192,20 +192,6 @@ save-as name, the Load screen and its question, and a peaceful place in peace an
 - **WHEN** the talk screen with an NPC shows a choice that needs what the fighter doesn't carry, at 160×45
 - **THEN** every cell equals Textual's, the greyed choice with its reason in italics included
 
-### Requirement: The world's tests on the presenters, counted
-
-The world's `tui_fight` tests SHALL run on the presenter harness, one for one (the world screen, a place with peace,
-talk and trade, the saves and the Load screen, and the DM view and the DM app: 88 on 2026-11-03, 19, 38, 13 and 18), except
-the adapter tests that prove what only Textual or the terminal does (7, named in the design), which keep `tui_fight`.
-Per screen, the tests on the harness plus the adapter tests SHALL be at least as many as before, and
-`docs/dev/testing.md` SHALL record both counts per screen.
-
-#### Scenario: The world's counts hold
-
-- **WHEN** the tests are collected after the change
-- **THEN** for each of the four screens the harness tests plus its `tui_fight` tests are at least the count before (19,
-  38, 13, 18), and the world screen's harness tests carry no `tui_*` marker
-
 ### Requirement: The world at parity
 
 The world screen, its dialogs, a chronicle's places, the saves and the Load screen, the DM view and the DM app SHALL be

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import os
@@ -142,6 +143,51 @@ def pytest_addoption(parser):
 def full(request) -> bool:
     """Whether the run is a full one (`--full`): the exhaustive tests check every item, not a sample."""
     return request.config.getoption("--full")
+
+
+@pytest.fixture(scope="session")
+def _browser():
+    """Playwright's Chromium, launched once per worker for the whole run; skips without one."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from web_browser import launch  # noqa: PLC0415  only the web tests start a browser
+
+    with sync_api.sync_playwright() as p:
+        browser, why = launch(p)
+        if browser is None:
+            pytest.skip(why)
+        _PLAYWRIGHT_LOOP.append(asyncio.events._get_running_loop())  # noqa: SLF001  the loop the sync API marks
+        yield browser
+        _PLAYWRIGHT_LOOP.clear()
+        browser.close()
+
+
+_PLAYWRIGHT_LOOP: list = []  # while the session's browser lives: the event loop Playwright's sync API marks running
+
+
+@pytest.fixture(autouse=True)
+def _playwright_loop_hidden(request):
+    """Between its calls Playwright's sync API leaves its own loop marked as the thread's running loop, so a later
+    test's asyncio.run() (a Textual app, a web session) would refuse to start: a test that doesn't take `chromium`
+    runs with the mark lifted, put back after it."""
+    loop = _PLAYWRIGHT_LOOP[0] if _PLAYWRIGHT_LOOP else None
+    if loop is None or "chromium" in request.fixturenames:
+        yield
+        return
+    asyncio.events._set_running_loop(None)  # noqa: SLF001  Playwright's own way of lifting it
+    try:
+        yield
+    finally:
+        asyncio.events._set_running_loop(loop)  # noqa: SLF001  as Playwright left it for its next call
+
+
+@pytest.fixture
+def chromium(_browser):
+    """The shared browser for one test: `new_page()` as Browser's (a context of its own), every page closed after."""
+    from web_browser import Pages  # noqa: PLC0415  only the web tests start a browser
+
+    pages = Pages(_browser)
+    yield pages
+    pages.close()
 
 
 def sample(items, key, full: bool = False) -> list:

@@ -3,7 +3,8 @@
 `launch(p)` starts Playwright's own Chromium, or else the newest Chromium headless shell found in Playwright's
 browsers folder (`PLAYWRIGHT_BROWSERS_PATH`, else `~/.cache/ms-playwright`), so a machine whose Chromium build is
 another Playwright's still runs the `web` tests; None when neither starts (the test skips). `serving(app)` runs a
-Starlette app on a free port in a thread and yields its address.
+Starlette app on a free port in a thread and yields its address. `poll()` and `field_focused()` are the tests' waits
+(the browser itself is conftest.py's session-wide `chromium` fixture).
 """
 
 from __future__ import annotations
@@ -13,6 +14,10 @@ import os
 import threading
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 SHELL = Path("chrome-headless-shell-linux64") / "chrome-headless-shell"
 CHROME = Path("chrome-linux64") / "chrome"
@@ -37,6 +42,68 @@ def launch(p: object) -> tuple[object | None, str]:
         with contextlib.suppress(Exception):
             return p.chromium.launch(executable_path=str(exe)), ""  # type: ignore[attr-defined]
     return None, f"Playwright's Chromium isn't installed (uv run playwright install chromium): {why}"
+
+
+class Pages:
+    """A browser lent to one test: `new_page()` as Browser.new_page() (each page in a context of its own, so no
+    storage is shared), and close() closes every page it opened (a page left open would keep its socket and clock)."""
+
+    def __init__(self, browser: object) -> None:
+        self.browser = browser
+        self.opened: list = []
+
+    def new_page(self, **kw: object) -> object:
+        """A new page (Browser.new_page()'s arguments)."""
+        page = self.browser.new_page(**kw)  # type: ignore[attr-defined]
+        self.opened.append(page)
+        return page
+
+    def close(self) -> None:
+        """Close the pages opened (one already closed is left alone)."""
+        for page in self.opened:
+            with contextlib.suppress(Exception):
+                page.close()
+        self.opened.clear()
+
+
+def poll(page: object, ok: object, timeout: float = 10.0) -> None:
+    """Until `ok()` holds on the server's side (the page's messages are answered on the server's thread).
+
+    The page's own clock turns between tries (Playwright's wait), so its messages go out while the test waits.
+    """
+    deadline = time.monotonic() + timeout
+    while not ok():  # type: ignore[operator]
+        if time.monotonic() > deadline:
+            raise AssertionError("not reached in the browser")
+        page.wait_for_timeout(20)  # type: ignore[attr-defined]
+
+
+FRAMES_JS = "n => new Promise(done => { const on = k => k ? requestAnimationFrame(() => on(k - 1)) : done(); on(n); })"
+
+
+def frames(page: object, n: int = 2) -> None:
+    """Until the page has run `n` more animation frames (what a message just received paints is on the canvas)."""
+    page.evaluate(FRAMES_JS, n)  # type: ignore[attr-defined]
+
+
+def settled[T](page: object, read: Callable[[], T], quiet: float = 0.25, timeout: float = 15.0) -> T:
+    """`read()` once it has read the same for `quiet` seconds: an animation on the page (a motion's last frames, a
+    label tipping over) has ended. Fails after `timeout`."""
+    deadline = time.monotonic() + timeout
+    last, since = read(), time.monotonic()
+    while time.monotonic() - since < quiet:
+        if time.monotonic() > deadline:
+            raise AssertionError("the page never settled")
+        frames(page, 1)
+        now = read()
+        if now != last:
+            last, since = now, time.monotonic()
+    return last
+
+
+def field_focused(page: object, fid: str) -> None:
+    """Until text field `fid`'s <input> holds the browser's focus (the caret a player sees before typing)."""
+    page.wait_for_function(f"document.activeElement?.dataset?.field === {fid!r}", timeout=15000)  # type: ignore[attr-defined]
 
 
 @contextlib.contextmanager

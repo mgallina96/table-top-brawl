@@ -169,25 +169,12 @@ def test_the_painter_after_a_field(data):
     assert doc.data["name"] == "Night Alley"
 
 
-@pytest.fixture
-def chromium():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    from web_browser import launch
-
-    with sync_api.sync_playwright() as p:
-        browser, why = launch(p)
-        if browser is None:
-            pytest.skip(why)
-        yield browser
-        browser.close()
-
-
 @pytest.mark.web
 def test_the_editor_in_chromium(chromium, data):
     """`editor --web` in Chromium (task 7.2): the tree's `down` opens the next action, `F` the form, Tab its first
     field with the text selected so the typed id replaces it (`-`, a punctuation key, through the client), Esc out
     of the field, a click on Delete asks first and Esc cancels."""
-    from test_web_fight import field_focused, poll
+    from web_browser import field_focused, poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -224,7 +211,7 @@ def test_keys_a_click_and_export_in_chromium(chromium, data):
     """web-editor, "Keys and a click in Chromium": `down` opens the next action, a click on the Roll section's
     title closes it, `t` focuses the tree; "Export stays in the page": ctrl+e on a fighter opens the Export dialog,
     the page keeping the focus (`web`, Chromium)."""
-    from test_web_fight import poll
+    from web_browser import poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -257,7 +244,8 @@ def test_the_painter_in_chromium(chromium, data):
     """web-editor, "The painter in Chromium": Night Alley opened, `M`, `right` and `space`, then a click on the
     painter's cell (6, 4): both cells painted, the alley's node unsaved; "Undo stays in the page": ctrl+z takes the
     click's stroke back and the browser does nothing of its own (`web`, Chromium)."""
-    from test_web_fight import cell_size, poll
+    from test_web_fight import cell_size
+    from web_browser import poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -317,7 +305,7 @@ def test_the_step_lists_as_tall_as_their_steps(data):
 def test_the_step_sections_in_chromium(chromium, data):
     """The jab in Chromium: its open On success section shows its damage step, and Always, opened by a click on its
     title, shows its `+ step` picker (both had no height in the page)."""
-    from test_web_fight import poll
+    from web_browser import poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -412,7 +400,8 @@ def test_a_choice_in_chromium(chromium, data):
     were drawn over it and took its clicks) and on the screen; a click on "grapple" sets it and closes the list.
     Then the `+ step` picker near the bottom of a short window: on the screen, the highlight kept in view by the
     keys, Escape closes it; no page error."""
-    from test_web_fight import cell_size, poll
+    from test_web_fight import cell_size
+    from web_browser import poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))

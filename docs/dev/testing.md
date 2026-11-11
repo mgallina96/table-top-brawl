@@ -11,16 +11,20 @@ What each test file covers is in its docstring.
   Chromium starts: `uv run playwright install chromium`, or another Playwright build's in the browsers folder,
   `tests/web_browser.py`). `conftest.py`'s `_app_marker_guard` fails a test that starts an app without its marker, at the
   `run_test()` call.
-- **The core** is every test that is none of the three: about 2100 tests, 35 s with 16 workers.
+- **The core** is every test that is none of the three: about 5,700 tests (2026-11-11), under three minutes with 16
+  workers.
   `uv run python tests/select.py --run` runs the core plus the UI groups the branch's changed paths can affect;
   `RULES` in `tests/select.py` is the one table (a `src/` path no rule matches adds both groups, anything else adds
   nothing; `tests/test_select.py` checks it). A new module under `src/` needs a rule if it should not trigger both.
 - **The web client** (web-dom-client): no cell parity. The presenters' behaviour is their harness tests; the
   browser's structure and words are DOM tests in Chromium (`web` marker: `tests/test_web_client.py` per screen
   group and spec scenario, and the `test_web_*.py` files), reading elements by `data-id` (a component's id), never
-  pixels; `web/client/test/` (Vitest) holds the style subset, the colours, the store's patching. Each Chromium test
-  file shares one browser (a module fixture) and waits on the page (Playwright's wait_for_function), never a bare pause; a
-  test that types waits for the field's `<input>` to hold the focus first (`field_focused()`). The look is the
+  pixels; `web/client/test/` (Vitest) holds the style subset, the colours, the store's patching. Every Chromium test
+  takes conftest.py's `chromium` fixture: one browser per worker for the whole run, lent to each test (its pages
+  closed after it, each in a context of its own). A test waits on a condition, never a bare pause: Playwright's
+  wait_for_function, and `tests/web_browser.py`'s `poll()` (the server's side), `frames()` (the next paints),
+  `settled()` (an animation ended) and `field_focused()` (a test that types waits for the field's `<input>` to hold
+  the focus first). The look is the
   side-by-side page (`docs/dev/web.md`, "How parity is judged").
 - **The budget** (the user, 2026-11-04): a change's selection finishes in five minutes of wall clock on the
   development machine (`BUDGET_S` in `tests/select.py`); the whole suite stays near ten minutes however big the
@@ -33,7 +37,7 @@ What each test file covers is in its docstring.
   than played to its state) instead of one per test, a parametrised table instead of a test per case, the property
   checked once rather than at every size or seed, an expensive exhaustive check marked `slow`. Never raise
   `BUDGET_S`, and don't drop a test that covers a spec scenario to get under it.
-- **Full**: `uv run pytest -n auto --dist worksteal --full` (about 2600 tests, 3 minutes): the `slow` tests and every
+- **Full**: `uv run pytest -n auto --dist worksteal --full` (about 5,850 tests): the `slow` tests and every
   item of the editor's browse tests (without `--full`, `conftest.sample()` keeps the first of each key plus the first
   and last). Not a gate: the nightly run and the `full-tests` label use it; run it by hand only when chasing a failure.
 - Every test runs under pytest-timeout (120 s, `pyproject.toml`); a test that legitimately runs longer carries
@@ -41,7 +45,8 @@ What each test file covers is in its docstring.
 - **CI** (`.github/workflows/tests.yml`): a PR runs only the `lint` job (`uv run ruff format --check .`,
   `uv run ruff check .`), which has `continue-on-error: true`: it never blocks a merge. Implementers still run
   `ruff format .` and `ruff check --fix .`. The tests run only on a PR labelled `ci` (the selection against the PR's base) or
-  `full-tests` (everything); the full suite also runs nightly on `main` when it moved. Nothing runs on a push to
+  `full-tests` (everything); the full suite also runs nightly on `main` when it moved. Both install Playwright's
+  Chromium first (cached), so the `web` tests run there instead of skipping. Nothing runs on a push to
   `main`. The runner is Linux: path case and CRLF assumptions that Windows forgives fail there, so label a PR that
   touches paths or newlines `ci`. The gate is the local selection of the touched areas; turn PR tests back on if the
   project gets contributors.
@@ -138,41 +143,22 @@ A TUI test never asserts after a bare `pilot.pause()`: it waits through `tests/t
 - `tests/stress.sh 3` (`STRESS_WORKERS=8` here) stays a tool for hunting an intermittent failure; it is not a step.
 - No retry plugins; a flaky fight-screen test is fixed or skipped when it fails.
 
-### The fight's tests, counted per screen (web-fight)
+### The fight's tests on the harness (web-fight)
 
-The fight's `tui_fight` tests move to the harness screen by screen (the `web-fight` change). Counted with
-`uv run pytest --collect-only -q -m tui_fight` on 2026-11-03, before any moved:
-
-| Screen | `tui_fight` before | harness after | `tui_fight` after |
-| --- | --- | --- | --- |
-| the fight screen and its dialogs | 375 | 366 | 13 |
-| the map picker (`TestMapPicker`) | 10 | 10 | 1 |
-| placement | 12 | 12 | 1 |
-| the scenario picker and the slot screen | 14 | 12 | 3 |
-| the free fight from the menu | 4 | 6 | 1 |
-
-(After the move, 2026-11-03, from `pytest --collect-only` with and without the marker: the fight screen's "before" counted
-376 there, part 3's "a jab as before" included. "Harness after" is the tests of that screen with no `tui_*` marker
-that were `tui_fight` before, plus the free fight's new loop tests; "`tui_fight` after" the ones kept in Textual and
-`tests/test_fight_adapter.py`'s.)
-
-Per file: `test_fight.py` 323, `test_fight_undo.py` 22, `test_panel_keys_fight.py` 16 (13 of the fight),
-`test_motion.py` 9, `test_callouts.py` 9, `test_levels.py` 9, `test_start_menu.py` 8 (6 of the fight),
-`test_summary.py` 5, `test_yield.py` 5, `test_creatures.py` 4, `test_fight_area.py` 4, `test_compel.py` 3,
-`test_size_screens.py` 2, `test_scramble.py` 1. The kit's new components (`Selector`, `Log`) have their parity tests
-in `tests/test_kit_fight.py` (`tui_fight`, they drive Textual) beside harness and web-host tests with no marker.
+The fight's `tui_fight` tests moved to the harness screen by screen (the `web-fight` change, 2026-11-03); what only
+Textual shows stayed (below). The kit's new components (`Selector`, `Log`) have their parity tests in
+`tests/test_kit_fight.py` (`tui_fight`, they drive Textual) beside harness and web-host tests with no marker.
 
 Part 2 put the fight's logic in `FightLogic` (`fights.present.fight.logic`), which `FightApp` and `FightPresenter`
-both are, so the 415 `tui_fight` tests above now run that logic in Textual as they are; none has moved to the
-harness yet. The presenter's own tests: `tests/test_web_fight.py` (the fight on the web host and in the harness:
+both are, so the `tui_fight` tests ran that logic in Textual as they were. The presenter's own tests: `tests/test_web_fight.py` (the fight on the web host and in the harness:
 `fight --web`, a turn, the AI's worker and the delay on the harness's clock, copying, the not-here-yet screens; one
 `web` test in Chromium) and the fight's cell-parity file (FightApp's screen and the web host's cell for cell,
 `tui_fight`; gone with the renderer in web-dom-client). Two fight folders built alike are compared: build each with `FS.fight_setup()` from the same
 command line (its own `--logs`), never one session shared by both. A motion on the web host waits for its timer,
 which a test runs by hand (`maps["map"].on_timer("motion")`, then `drain_maps()`).
 
-Part 3 made `FightApp` the adapter over `FightPresenter`, so the 415 tests above now drive the presenter through the
-Textual adapter; still none has moved to the harness (the counts stand). What changed in them is the screen's
+Part 3 made `FightApp` the adapter over `FightPresenter`, so those tests drove the presenter through the Textual
+adapter. What changed in them is the screen's
 geometry, not its behaviour: the map's, the log's and the strip's borders are their panes' (`#mappane`, `#logpane`,
 `#strippane`: measure, click and read titles there; `outer()` and `panel_check.title_of()` know it), the map's state
 and text are `app.part("map")` (`render()` included), a motion plays on `MapState.play`, and a widget focused by
@@ -196,15 +182,9 @@ the slot screen's open list. The start menu's fights run on the web's play loop 
 (`test_start_menu.py::play_loop()`); the parity tests (`test_fight_parity.py`) now cover the dialogs and the scenario
 screens too.
 
-### The runs' tests, counted per screen (web-campaign-tournament)
+### The runs' tests on the harness (web-campaign-tournament)
 
-The tournament's and the campaign's `tui_fight` tests move to the harness one for one (counted with
-`uv run pytest --collect-only -q -m tui_fight` on 2026-11-03 before, 2026-11-04 after):
-
-| Screen | `tui_fight` before | harness after | `tui_fight` after |
-| --- | --- | --- | --- |
-| the bracket and a match (`test_tournament_screens.py`, the bracket's panel keys, the menu's cup) | 50 | 50 | 4 |
-| the party picker, the campaign screen and a step (`test_campaign_screens.py`, another setting's run) | 12 | 14 | 2 |
+The tournament's and the campaign's `tui_fight` tests moved to the harness one for one (2026-11-04).
 
 The six kept in Textual prove what only Textual runs: `test_the_bracket` (the panel-key check reads widgets),
 `test_the_countdown` (the countdown under `ManualTimers` through the adapter's context), `test_starting_a_cup` and
@@ -218,17 +198,9 @@ patches `fights.present.tournament`'s `COUNTDOWN` and `match_fight` (the flow re
 `tests/test_web_campaign_tournament.py` (the runs on the web host and in the loop, a fresh interpreter, two
 Chromium tests) and the runs' cell-parity file (12, `tui_fight`; gone with the renderer in web-dom-client).
 
-### The world's tests, counted per screen (web-world)
+### The world's tests on the harness (web-world)
 
-The world's `tui_fight` tests move to the harness one for one (counted with `uv run pytest --collect-only -q -m
-tui_fight` on 2026-11-03 before, 2026-11-04 after; `tests/test_world_counts.py` holds the rows to the collection):
-
-| Screen | `tui_fight` before | harness after | `tui_fight` after |
-| --- | --- | --- | --- |
-| the world screen (`test_world_screens.py`, rest, roam, arcs, road, the party's money, `test_world_adapter.py`) | 19 | 17 | 7 |
-| a place, peace, talk and trade (peace, night, NPCs, trade, the money's two till tests) | 38 | 37 | 1 |
-| saves and the Load screen (`test_saves_screens.py`) | 13 | 15 | 0 |
-| the DM view and the DM app (`test_dm_screens.py`) | 18 | 17 | 2 |
+The world's `tui_fight` tests moved to the harness one for one (2026-11-04).
 
 The ten kept in Textual prove what only the adapter or the terminal does: the world screen's first draw
 (`test_the_first_look`), the start menu's New world into the Textual world screen (`test_starting_a_world`), the
@@ -248,28 +220,12 @@ Textual's; a step there is a key, a callable run on the presenters from outside 
 it) or a `Wait`, which Textual waits for and the web host must already hold: a worker's result, the rated danger
 overlay, is filled in by hand on the web side, whose session has no loop to run it).
 
-### The editor's record half, counted per file (web-editor-records)
+### The editor's record half on the harness (web-editor-records)
 
 The record half's `tui_editor` tests (actions, sheets, creatures, objects, the JSON, saving, the tree's operations)
-moved to the harness one for one (counted with `uv run pytest --collect-only -q -m tui_editor`, and with `-m "not
-tui_editor and not tui_fight"` for the unmarked ones, on 2026-11-04 before (origin/main at b3d886b) and after;
-`tests/test_editor_counts.py` holds the rows to the collection):
+moved to the harness one for one (2026-11-04).
 
-| File | `tui_editor` before | unmarked before | moved to the harness | `tui_editor` after |
-| --- | --- | --- | --- | --- |
-| `test_editor.py` | 84 | 11 | 36 | 48 |
-| `test_editor_records.py` | 36 | 1 | 29 | 7 |
-| `test_editor_folders.py` | 19 | 0 | 12 | 7 |
-| `test_panel_keys_editor.py` | 17 | 0 | 10 | 7 |
-| `test_editor_settings.py` | 11 | 0 | 9 | 2 |
-| `test_editor_area.py` | 3 | 0 | 3 | 0 |
-| `test_editor_attitudes.py` | 2 | 0 | 1 | 1 |
-| `test_editor_money.py` | 1 | 0 | 1 | 0 |
-| `test_editor_size.py` | 2 | 0 | 2 | 0 |
-| `test_editor_trade.py` | 2 | 0 | 2 | 0 |
-| `test_editor_adapter.py` | 0 | 0 | 0 | 5 |
-
-The 105 moved run on `tests/editor_harness.py`, which gives them the old shape as `fight_harness.py` does the
+They run on `tests/editor_harness.py`, which gives them the old shape as `fight_harness.py` does the
 fight's: `editor_app(d)` is `HarnessEditor` (EditorApp's arguments, the editor presenter on the same model, no
 native forms) and `drive()` (test_editor's, which takes either app) puts it in a Harness at 200x60. The app keeps
 EditorApp's names (the model's attributes, `ed`, `rows`, `char_rows`, `step_lists`, `records`, `object_form`,
@@ -281,33 +237,18 @@ there answer isinstance() for its presenters. A test's `app.notify = ...` catche
 `fight_harness`' `press()`, `settled()`, `until()` and `click()` take either pilot. What changed in the bodies:
 `make_app(` to `editor_app(` and the screens' classes to the stand-ins (`.scratch/web-editor-records/port.py` did
 it), two `isinstance(app.focused, ...)` checks to the component's kind, and `test_panel_keys_editor.py`'s table
-check on the harness (`editor_harness.problems()`, `shown_rows()`, `title_of()`: the presenter's view). The 72 kept
+check on the harness (`editor_harness.problems()`, `shown_rows()`, `title_of()`: the presenter's view). The ones kept
 in Textual are the map side's (their check needs a native form: a map's or a scenario's, a tournament's, the
 painter, the placer, the map-side panel keys) and what only Textual shows: the table seen whole, the tool buttons'
 alignment, and `tests/test_editor_adapter.py` (a form of each record kind in Textual's widgets, the Tree's cursor,
 an open Select and the TextArea applied, a dialog as the editor's own screen, a native form mounted once).
 
-### The editor's map side, counted per file (web-editor-maps)
+### The editor's map side on the harness (web-editor-maps)
 
-The maps' and tilesets' `tui_editor` tests moved to the harness one for one (76 of them: the painter, the legend,
-layers and levels, tiles and tilesets, New, Copy and Delete of a map; counted as the record half's were, on
-2026-11-04 before (origin/main at daf42de, the change's first part merged) and after; `tests/test_editor_counts.py`
-holds these rows to the collection, and the record half's table above to its own numbers):
+The maps' and tilesets' `tui_editor` tests (the painter, the legend, layers and levels, tiles and tilesets, New,
+Copy and Delete of a map) moved to the harness one for one (2026-11-04).
 
-| File | `tui_editor` before | unmarked before | moved to the harness | `tui_editor` after |
-| --- | --- | --- | --- | --- |
-| `test_editor.py` | 48 | 47 | 34 | 14 |
-| `test_editor_records.py` | 7 | 30 | 2 | 5 |
-| `test_panel_keys_editor.py` | 7 | 10 | 3 | 4 |
-| `test_editor_settings.py` | 2 | 9 | 2 | 0 |
-| `test_editor_levels.py` | 21 | 2 | 18 | 3 |
-| `test_editor_rules.py` | 18 | 0 | 4 | 14 |
-| `test_editor_tilesets.py` | 11 | 0 | 11 | 0 |
-| `test_editor_rest.py` | 3 | 1 | 2 | 1 |
-| `test_editor_adapter.py` | 5 | 0 | 0 | 9 |
-| `test_editor_maps_parity.py` | 9 | 0 | 0 | 28 |
-
-The 76 run on `tests/editor_harness.py`, whose `HarnessEditor` borrows `EditorApp`'s views of the presenter's map
+They run on `tests/editor_harness.py`, whose `HarnessEditor` borrows `EditorApp`'s views of the presenter's map
 and tileset areas (`app.map_form`: `painter()` the painter's `MapState` with the area's glyph, tool and layer;
 `panel()` the legend panel's fields by their old names, a choice read as the old Select was, an int or Textual's blank;
 `level_bar()` with `names`, `level`, `picks`; `app.tileset_form` with `tile_list`), and gains stand-ins for
@@ -330,34 +271,10 @@ tests are `tests/test_editor_scenarios_web.py` and `tests/test_kit_scenarios.py`
 `tests/test_editor_presenter_maps.py` (the map and tileset forms' scenarios on the harness) and the painter's
 Chromium test in `tests/test_web_editor.py`.
 
-### The editor's map side, wave 7b, counted per file (web-editor-scenarios)
+### The editor's map side, wave 7b, on the harness (web-editor-scenarios)
 
 The scenarios', tournaments', campaigns' and worlds' `tui_editor` tests (and the map picker's, the placers', the
-map-side panel keys') moved to the harness one for one (122 of them, 131 with the spec scenarios' new tests in the
-same files; counted on 2026-11-04 before (main at 9b1d11c, part 1 merged) and after; `tests/test_editor_counts.py`
-holds these rows to the collection, the earlier tables to their own numbers):
-
-| File | `tui_editor` before | unmarked before | moved to the harness | `tui_editor` after |
-| --- | --- | --- | --- | --- |
-| `test_editor.py` | 14 | 81 | 14 | 0 |
-| `test_editor_records.py` | 5 | 32 | 5 | 0 |
-| `test_panel_keys_editor.py` | 4 | 13 | 5 | 1 |
-| `test_editor_levels.py` | 3 | 20 | 3 | 0 |
-| `test_editor_rules.py` | 14 | 4 | 14 | 0 |
-| `test_editor_rest.py` | 1 | 3 | 1 | 0 |
-| `test_editor_attitudes.py` | 1 | 1 | 1 | 0 |
-| `test_editor_world_placer.py` | 21 | 0 | 21 | 0 |
-| `test_editor_tournaments.py` | 18 | 0 | 21 | 0 |
-| `test_editor_roads.py` | 8 | 0 | 8 | 0 |
-| `test_editor_campaigns.py` | 8 | 0 | 9 | 0 |
-| `test_editor_worlds.py` | 4 | 0 | 8 | 0 |
-| `test_editor_peace.py` | 4 | 0 | 4 | 0 |
-| `test_editor_npcs.py` | 4 | 0 | 4 | 0 |
-| `test_editor_dm.py` | 4 | 0 | 4 | 0 |
-| `test_editor_arcs.py` | 4 | 0 | 4 | 0 |
-| `test_editor_night.py` | 3 | 0 | 3 | 0 |
-| `test_editor_roam.py` | 2 | 0 | 2 | 0 |
-| `test_editor_adapter.py` | 9 | 0 | 0 | 14 |
+map-side panel keys') moved to the harness one for one (2026-11-04).
 
 Every form is the presenter's in Textual too, so they need no Textual app: the views `app.scenario_form`,
 `tournament_form`, `campaign_form` and `world_form` (`fights.ui.editor.views.AreaView` kinds, a placer's MapState

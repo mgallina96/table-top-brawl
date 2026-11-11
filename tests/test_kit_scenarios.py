@@ -81,19 +81,6 @@ def test_a_wrapping_region_on_the_host():
     assert code["k"] == "CodeEditor" and code["wrap"] == 1 and code["text"] == SENTENCE
 
 
-@pytest.fixture
-def chromium():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    from web_browser import launch  # noqa: PLC0415
-
-    with sync_api.sync_playwright() as p:
-        browser, why = launch(p)
-        if browser is None:
-            pytest.skip(why)
-        yield browser
-        browser.close()
-
-
 VISUAL_STARTS = """(() => {
   const content = document.querySelector('.cm-content');
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
@@ -118,13 +105,12 @@ def test_a_wrapping_region_in_chromium(chromium):
     """Scenario "A wrapping region": the client's visual lines start at the characters Textual's soft-wrapped
     `TextArea` 40 cells wide starts them at (35 cells of text)."""
     from fights.web import server as SV  # noqa: PLC0415
-    from web_browser import serving  # noqa: PLC0415
+    from web_browser import serving, settled  # noqa: PLC0415
 
     server = SV.Server(One)
     with serving(server.app()) as url:
         page = chromium.new_page(viewport={"width": 1000, "height": 600})
         page.goto(url + "?cols=60&rows=20")
         page.wait_for_function("window.__fights && document.querySelector('.cm-content')", timeout=15000)
-        page.wait_for_timeout(300)  # the editor's first measure
-        starts = page.evaluate(VISUAL_STARTS)
+        starts = settled(page, lambda: page.evaluate(VISUAL_STARTS))  # after the editor's first measure
     assert starts == compute_wrap_offsets(SENTENCE, WRAP, tab_size=4)

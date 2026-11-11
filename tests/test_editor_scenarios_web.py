@@ -283,26 +283,14 @@ print(json.dumps([doc.source.path.read_text(encoding="utf-8"), [n for n in sys.m
     assert mods == []
 
 
-@pytest.fixture
-def chromium():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    from web_browser import launch  # noqa: PLC0415
-
-    with sync_api.sync_playwright() as p:
-        browser, why = launch(p)
-        if browser is None:
-            pytest.skip(why)
-        yield browser
-        browser.close()
-
-
 @pytest.mark.web
 def test_the_placer_in_chromium(chromium, data):
     """Scenario "The placer in Chromium": Dogs in the Alley opened, "First in" selected, `z` and a drag from (4, 1)
     to (6, 3): the two slots' zone shaded on the placer and the scenario's node unsaved; then tags typed with a
     comma (a punctuation key through the client) and ctrl+z kept in the page (`web`, Chromium)."""
     from fights.web import server as SV  # noqa: PLC0415
-    from test_web_fight import cell_size, field_focused, poll  # noqa: PLC0415
+    from test_web_fight import cell_size  # noqa: PLC0415
+    from web_browser import field_focused, poll  # noqa: PLC0415
     from web_browser import serving  # noqa: PLC0415
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))

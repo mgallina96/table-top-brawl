@@ -12,7 +12,7 @@ from fights.web import host as H
 from fights.web import server as SV
 from test_editor import data  # noqa: F401  the fixture
 from test_editor_presenter import make_model
-from test_web_editor import chromium, session  # noqa: F401  the fixture
+from test_web_editor import session  # noqa: F401  the fixture
 from web_tree import held, node
 
 
@@ -90,7 +90,8 @@ def test_focus_from_the_client(data):
 def test_the_json_tab_in_chromium(chromium, data):  # noqa: F811  the fixture
     """CodeMirror in the JSON tab (6.3): `n` opens it focused, a typed punctuation key is an `edit` the presenter
     holds, a line per line high and a character per cell in the editor's box, Esc leaves the text (`web`, Chromium)."""
-    from test_web_fight import cell_size, poll
+    from test_web_fight import cell_size
+    from web_browser import poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))

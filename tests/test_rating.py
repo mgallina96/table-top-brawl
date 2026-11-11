@@ -17,7 +17,7 @@ from fights.engine import rating as RT
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from conftest import action, use_grid
+from conftest import action, sample, use_grid
 
 ROOT = paths.ROOT
 SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
@@ -25,6 +25,27 @@ SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
 
 def sheet(stem: str) -> dict:
     return json.loads((paths.DATA / "fighters" / f"{stem}.json").read_text(encoding="utf-8"))
+
+
+def sampled(items: list, key, ids: list[str]) -> list:
+    """`items` as parameters: conftest.sample()'s in the core, the rest `slow` (a full run rates every one)."""
+    keep = sample(items, key)
+    return [
+        pytest.param(item, id=name, marks=() if item in keep else pytest.mark.slow)
+        for item, name in zip(items, ids, strict=True)
+    ]
+
+
+def tier_of(path: str) -> str:
+    return json.loads(Path(path).read_text(encoding="utf-8")).get("tier", "")
+
+
+CREATURES = [t["id"] for t in R.common_creatures()]
+
+
+def creature_kind(cid: str) -> tuple:
+    t = R.creature_template(cid)
+    return (R.fixed(t), t.get("size"))
 
 
 @pytest.mark.slow
@@ -53,13 +74,13 @@ def test_ratings_are_repeatable():
     assert a["level"] == b["level"] and a["rungs"] == b["rungs"]
 
 
-@pytest.mark.parametrize("path", SHEETS, ids=[Path(p).stem for p in SHEETS])
+@pytest.mark.parametrize("path", sampled(SHEETS, tier_of, [Path(p).stem for p in SHEETS]))
 def test_every_sheet_rates(path):
     r = RT.rate(json.loads(Path(path).read_text(encoding="utf-8")), n=6)
     assert 0 <= r["low"] <= r["level"] <= r["high"] <= RT.LEVELS[-1] + 1 and r["breakdown"]["used"]
 
 
-@pytest.mark.parametrize("cid", [t["id"] for t in R.common_creatures()])
+@pytest.mark.parametrize("cid", sampled(CREATURES, creature_kind, CREATURES))
 def test_every_creature_rates(cid):
     t = R.creature_template(cid)
     r = RT.rate(R.creature_sheet(t, t["name"]), n=6)

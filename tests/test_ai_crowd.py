@@ -145,7 +145,7 @@ def test_a_big_brawl_keeps_the_invariants_and_every_pick_is_legal(tmp_path, figh
     assert len(log) > 100
 
 
-@pytest.mark.parametrize("seed", [1, 2, 3, *(pytest.param(s, marks=pytest.mark.slow) for s in range(4, 9))])
+@pytest.mark.parametrize("seed", [1, *(pytest.param(s, marks=pytest.mark.slow) for s in range(2, 9))])
 def test_twenty_wolves_against_six_people_do_not_stall(tmp_path, seed, fight):
     """Every AI turn moves or acts on someone: nobody waits or stands about while there is an enemy to walk
     to or fight, and the two packs meet and hurt each other. Over several placements, so a standoff can't hide

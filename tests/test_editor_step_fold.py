@@ -12,7 +12,7 @@ from fights.present import events as EV
 from fights.present.editor import steps as PS
 from test_editor import data, fewer_sims  # noqa: F401  (fixtures)
 from test_editor_presenter import action_node, editor
-from test_web_editor import chromium  # noqa: F401  the fixture
+
 
 TITLE, DAMAGE = "steptitle-on_hit-0", "row-on_hit-0-dice"
 
@@ -99,7 +99,7 @@ def test_enter_and_space_on_the_focused_title(data):
 def test_a_step_folded_in_chromium(chromium, data):
     """The jab in Chromium: a click on its On success damage step's title hides its fields, a second shows them."""
     from test_editor_presenter import make_model
-    from test_web_fight import poll
+    from web_browser import poll
     from web_browser import serving
 
     from fights.present.editor import presenter as EP

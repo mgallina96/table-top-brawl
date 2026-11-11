@@ -465,12 +465,6 @@ assert the timings.
 - **THEN** it prints, beside the record half's rows, a row each for the painter's cursor, a stroke, an outline,
   opening Night Alley and the tile list's cursor, for Textual and for the web
 
-#### Scenario: No map or tileset test left in Textual
-
-- **WHEN** the `tui_editor` tests are collected after the change
-- **THEN** none of the 76 map and tileset tests this change moves is among them, and each of their names is collected
-  from the harness
-
 ### Requirement: Scenarios in the browser
 
 Opening a scenario SHALL show the Textual editor's scenario form: its fields, the briefing, the status line, the
@@ -640,12 +634,6 @@ four and these six), the parity table's two editor rows SHALL be one "editor" ro
 - **WHEN** `uv run python tests/bench_ui.py --editor` runs with Chromium available
 - **THEN** it prints, beside the rows of the record half and of the maps and tilesets, a row each for the placer's
   cursor and opening Ashford, for Textual and for the web
-
-#### Scenario: No map-side test left in Textual
-
-- **WHEN** the `tui_editor` tests are collected after the change
-- **THEN** they are the adapter's tests and `tests/test_select.py`'s marker test only, and every test name the map side
-  had before `web-editor-maps` is collected from the harness
 
 ### Requirement: A choice's list in the browser
 

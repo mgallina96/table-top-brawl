@@ -629,19 +629,29 @@ def normalised(svg: str) -> str:
     return re.sub(r"terminal-\d+", "terminal-X", svg.replace("\r\n", "\n"))
 
 
+PICTURES = (*START_SHOTS, *FIGHT_SHOTS)
+PICTURE_CHUNKS = 4  # one fresh interpreter each, so xdist workers share the shots
+PICTURES_S = 300  # a chunk's subprocess: about a quarter of the shots, each a Textual app on the shipped data
+
+
 @pytest.mark.tui_fight
-def test_the_same_pictures(tmp_path):
+# the recipes' subprocess runs for up to PICTURES_S under load (about 10 s a chunk unloaded)
+@pytest.mark.timeout(PICTURES_S + 60)
+@pytest.mark.parametrize("chunk", range(PICTURE_CHUNKS))
+def test_the_same_pictures(tmp_path, chunk):
     """The ui-presenters spec: the start menu on presenters draws the manual's start-menu and start-resume shots as
     they are committed, once Textual's generated ids are normalised (the recipes run on the shipped data, in a fresh
     interpreter, as the manual's shots are made); and web-fight's: the fight's thirteen shots, its screens on
-    presenters (FightApp, its dialogs, the scenario screens), as they are committed."""
+    presenters (FightApp, its dialogs, the scenario screens), as they are committed. The shots are split in
+    PICTURE_CHUNKS runs (every PICTURE_CHUNKS-th from `chunk`)."""
+    names = PICTURES[chunk::PICTURE_CHUNKS]
     env = {k: v for k, v in os.environ.items() if k != "FIGHTS_DATA"}
     args = [sys.executable, str(paths.ROOT / "docs" / "manual" / "screenshots.py"), "--out", str(tmp_path)]
-    for name in (*START_SHOTS, *FIGHT_SHOTS):
+    for name in names:
         args += ["--only", name]
-    out = subprocess.run(args, capture_output=True, text=True, cwd=paths.ROOT, env=env, timeout=900)
+    out = subprocess.run(args, capture_output=True, text=True, cwd=paths.ROOT, env=env, timeout=PICTURES_S)
     assert out.returncode == 0, out.stderr
     images = paths.ROOT / "docs" / "manual" / "images"
-    for name in (*START_SHOTS, *FIGHT_SHOTS):
+    for name in names:
         shot = (tmp_path / f"{name}.svg").read_text(encoding="utf-8")
         assert normalised(shot) == normalised((images / f"{name}.svg").read_text(encoding="utf-8")), name

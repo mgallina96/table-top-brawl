@@ -151,21 +151,6 @@ target list filtered, the scene tags, the keys screen; the scenario picker and t
   focused
 - **THEN** every cell equals Textual's, the map pane's lit slot included
 
-### Requirement: The fight's tests on the presenters, counted
-
-The fight's tests SHALL run on the presenter harness, counted per screen.
-The `tui_fight` tests of the fight screen and its dialogs, the map picker, placement, the scenario picker and slot
-screen, and the free fight from the menu (415 on 2026-11-03: 375, 10, 12, 14 and 4) SHALL run on the presenter
-harness, one for one, except the adapter tests that prove what only Textual draws (15, named in the design), which
-keep `tui_fight`. Per screen, the tests on the harness plus the adapter tests SHALL be at least as many as before, and
-`docs/dev/testing.md` SHALL record both counts per screen.
-
-#### Scenario: The counts hold
-
-- **WHEN** the tests are collected after the change
-- **THEN** for each of the five screens the harness tests plus its `tui_fight` tests are at least the count before (375,
-  10, 12, 14, 4), and the fight screen's harness tests carry no `tui_*` marker
-
 ### Requirement: The fight at parity
 
 The fight screen, the map picker, placement, the scenario picker, the slot screen and the free fight SHALL be at

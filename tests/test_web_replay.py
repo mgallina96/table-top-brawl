@@ -379,19 +379,6 @@ def test_the_committed_bundle_is_built_from_the_sources():
 # =========================================================================== the browser
 
 
-@pytest.fixture
-def chromium():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    from web_browser import launch
-
-    with sync_api.sync_playwright() as p:
-        browser, why = launch(p)
-        if browser is None:
-            pytest.skip(why)
-        yield browser
-        browser.close()
-
-
 @pytest.mark.web
 def test_a_key_in_the_browser(chromium, data):
     """Scenario "A key in the browser": ArrowLeft in Chromium, and the header's element reads "entry 3 of 4"."""

@@ -354,28 +354,38 @@ def test_expectations_name_the_events_the_steps_emit():
         assert sure <= got | {EV.Damaged}, f"{source}: {a['id']} expected {sure - got}"
 
 
-def test_expected_damage_matches_the_simulation():
-    """Over the fixture actions that deal damage: the expected damage weighted by the exact odds of the scenario is what
-    balance.simulate() averages (within the noise of 2000 runs)."""
+def test_expected_damage_matches_every_way_the_dice_go():
+    """Over the fixture actions that deal damage: the expected damage weighted by the exact odds of the scenario is the
+    damage balance.simulate() counts (the defender's from the hit), averaged exactly over every way the dice can go
+    (dice.explore(): no sampling, no tolerance)."""
     from fights.engine import balance as B  # noqa: PLC0415
+    from fights.engine import dice as D  # noqa: PLC0415
     from fights.engine.steps.base import mean  # noqa: PLC0415
+
+    def damage(sc, out) -> int:
+        who = out.target or R.fid(sc["defender"])  # as balance.simulate() counts it
+        return sum(e.amount for e in out.of(EV.Damaged, cause="hit", who=who))
 
     checked = 0
     for source, a in fixture_actions():
         if not Q.damage_dice(a) or not Q.rolls(a) or a["target"] == "self":
             continue
         sc = B.scenario(a, B.baseline(), B.baseline())
-        if R.why_not(sc["state"], B.scenario_command(a, sc)):
+        cmd = B.scenario_command(a, sc)
+        if R.why_not(sc["state"], cmd):
             continue
         atk, dfn = B.roll_bonuses(a, sc)
         hit, crit = B.odds(atk, dfn)
         plain = ST.expect(ctx_for(a, sc))
         big = ST.expect(ctx_for(a, sc, crit=True))
-        m1 = sum(mean(e.dist) for e in plain if e.event is EV.Damaged)
-        m2 = sum(mean(e.dist) for e in big if e.event is EV.Damaged)
+        m1 = sum(mean(e.dist) for e in plain if e.event is EV.Damaged and e.on == "target")
+        m2 = sum(mean(e.dist) for e in big if e.event is EV.Damaged and e.on == "target")
         want = (hit - crit) * m1 + crit * m2
-        got = sum(B.simulate(a, sc, 1500)["damage"]) / 1500
-        assert got == pytest.approx(want, abs=0.45), f"{source}: {a['id']}"
+        ways = D.explore(lambda dice, sc=sc, cmd=cmd: R.resolve(sc["state"], cmd, dice))
+        got = sum(w * damage(sc, out) for w, (_, out) in ways)
+        assert got == pytest.approx(want, abs=1e-9), f"{source}: {a['id']}"
+        possible = {damage(sc, out) for _, (_, out) in ways}
+        assert set(B.simulate(a, sc, 20)["damage"]) <= possible, f"{source}: {a['id']}"  # simulate() counts the same
         checked += 1
     assert checked > 10
 

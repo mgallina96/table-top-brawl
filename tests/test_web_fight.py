@@ -21,6 +21,7 @@ from fights.web import host as WH
 from fights.web.tree import walk
 from fights.web import server as WEB
 from present import Harness
+from web_browser import poll
 
 SIZE = (160, 45)
 ALLEY = str(R.MAPS_PATH / "alley.json")
@@ -512,36 +513,9 @@ def test_a_resize_lays_it_out_again(tmp_path):
 # =========================================================================== the browser
 
 
-@pytest.fixture
-def chromium():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    from web_browser import launch
-
-    with sync_api.sync_playwright() as p:
-        browser, why = launch(p)
-        if browser is None:
-            pytest.skip(why)
-        yield browser
-        browser.close()
-
-
 def region_text(page, rid: str) -> str:
     """The text of component `rid`'s element."""
     return page.evaluate(f"document.querySelector('[data-id={rid}]').textContent")
-
-
-def poll(page, ok, tries: int = 200) -> None:
-    """Until `ok()` holds on the server's side (the page's messages are answered on the server's thread)."""
-    for _ in range(tries):
-        if ok():
-            return
-        page.wait_for_timeout(50)
-    raise AssertionError("not reached in the browser")
-
-
-def field_focused(page, fid: str) -> None:
-    """Until text field `fid`'s <input> holds the browser's focus (the caret a player sees before typing)."""
-    page.wait_for_function(f"document.activeElement?.dataset?.field === {fid!r}", timeout=15000)
 
 
 def wait_text(page, rid: str, text: str, count: int = 1) -> None:

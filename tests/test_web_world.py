@@ -43,7 +43,8 @@ from tavern import BAR_EXIT, at_the_tavern
 from test_start_menu import highlight
 from test_web_campaign_tournament import pick_in, play_loop
 from test_world_screens import new_chronicle
-from test_web_fight import chromium, poll, wait_text  # noqa: F401  the fixture
+from test_web_fight import wait_text
+from web_browser import poll
 from test_worlds import ASHFORD, start, to_town
 
 SIZE = (160, 45)
