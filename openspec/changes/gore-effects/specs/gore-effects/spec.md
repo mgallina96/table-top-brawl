@@ -1,0 +1,228 @@
+## ADDED Requirements
+
+### Requirement: The gore flag reaches the web map
+
+`layers.ground_layers()` SHALL set the map's `gore` field to `settings.gore()`, and `kit.Map` and the web tree SHALL
+carry it to the client. The web client SHALL draw the gore effects only when the field is true. With it false or
+missing, the client SHALL draw today's kinds exactly as before this change and SHALL draw nothing for a gore kind or a
+gore field. The Textual map SHALL draw no gore kind, whatever the flag, and a gore mark SHALL NOT hide an older mark
+of a kind it draws.
+
+#### Scenario: Sent with the map
+
+- **WHEN** `settings.gore()` is true and the fight map is built for the web
+- **THEN** the map's fields hold `"gore": true`
+
+#### Scenario: Off draws today
+
+- **WHEN** the client draws a map with `gore` false whose ground holds a `spray` with `"cut": "slash"` and a
+  `lumps` mark
+- **THEN** the spray is drawn as today's cone and the lumps draw nothing
+
+#### Scenario: The Textual map
+
+- **WHEN** a floor cell holds a `pool` and then a `charred`
+- **THEN** `map_text()` draws the cell with the pool's colour and glyph
+
+### Requirement: Gore fields on the wire
+
+Each entry of the map's `ground` SHALL carry an 11th element, an object holding the mark's gore fields (`cut`,
+`over`, `gore`, `left`, `tone`), and `{}` when it has none. `dx, dy` SHALL carry `dir` for every kind that has one.
+A ten-element entry (an old server's) SHALL read as having no gore fields.
+
+#### Scenario: A slash on the wire
+
+- **WHEN** the state holds a `spray` at 5,5 with `"dir": [1, 0]`, `"cut": "slash"` and `"over": 0.3`
+- **THEN** its ground entry has dx 1, dy 0 and ends with `{"cut": "slash", "over": 0.3}`
+
+#### Scenario: A plain mark
+
+- **WHEN** the state holds a `pool` with no gore fields
+- **THEN** its ground entry ends with `{}`
+
+### Requirement: Gore bursts play with the motion
+
+`marks.bursts(before, outcome)` SHALL return the turn's bursts, each `(kind, cell, dir, phase)`:
+
+- **`crack`:** for a `SubmissionProgress` or `HoldSqueezed`, at the held fighter's cell, phase `act`;
+- **`dust` at a knockdown:** for a `Knockdown`, at the fighter's cell, phase `act`;
+- **`dust` at a fall:** for a `Fell` or a `Landed`, at its `to`, phase `end`;
+- **`dust` at a wall:** for a `Pushed` with `blocked` over 0, and for a `Slid` whose next cell blocks. It goes on the
+  end cell, with `dir` toward what stopped them, phase `end`.
+
+With the flag on, the fight presenter and the replay viewer SHALL send them with the motion, as they send its fiery
+areas. With the flag off they SHALL send none. The client SHALL start an `act` burst with the motion's first frame of
+phase `act` and an `end` burst with its last frame, and SHALL drop them when a key cuts the motion short.
+
+- **The crack:** jagged white lines over a dark red edge on the cell, gone in 0.4 s. Nothing else on the map moves.
+- **The dust:** grey mosaic specks spreading from the cell (toward `-dir` from a wall, with a few stone chips),
+  gone within 1.2 s.
+
+#### Scenario: A squeeze
+
+- **WHEN** A's hold on B, on 3,2, makes a `HoldSqueezed`
+- **THEN** `bursts()` returns `("crack", (3, 2), None, "act")`
+
+#### Scenario: Shoved into the wall
+
+- **WHEN** A pushes B from 3,2 toward a wall at 7,2, and B stops on 6,2 with `blocked` 1
+- **THEN** `bursts()` returns `("dust", (6, 2), (1, 0), "end")`
+
+#### Scenario: Not sent when off
+
+- **WHEN** the flag is off and a turn knocks B down
+- **THEN** the motion the client receives carries no bursts
+
+### Requirement: Overkill lumps drawn in the browser
+
+With the flag on, the client SHALL draw a `lumps` mark as `n` lumps thrown away from the cell along `dir`, landing
+0.3 to 1 cell out. `n` = clamp(round(3 + 5·k + 1.5·u), 2, 10), where k = clamp01((over − 0.25) ÷ 0.75) and `u` is a
+value in [−1, 1] drawn from the mark's seed. Each lump SHALL be a clot (a dark lobe, a paler core, a little blood) or
+a splat (a skid along its throw, spikes, a ragged chunk), picked from the seed with even odds. A fresh `lumps` mark
+SHALL show them flying out and landing within 0.4 s; one that isn't fresh SHALL be drawn landed.
+
+#### Scenario: At the threshold
+
+- **WHEN** a `lumps` mark has `over` 0.25 and its seed gives u = 0
+- **THEN** 3 lumps are drawn
+
+#### Scenario: Far past zero
+
+- **WHEN** a `lumps` mark has `over` 1.2 and its seed gives u = −1
+- **THEN** 7 lumps are drawn (8 − 1.5, rounded)
+
+#### Scenario: The same every time
+
+- **WHEN** the same `lumps` mark is drawn twice
+- **THEN** both drawings have the same lumps, in the same places and looks
+
+### Requirement: Sprays shaped by the blow in the browser
+
+With the flag on, the client SHALL draw a `spray` according to its gore fields:
+
+- **`cut: slash`:** in the place of today's cone, two short swooshes of separate drops. Each starts at the target's
+  edge and bends to one side, the same side for both, picked from the seed. The drops shrink along a swoosh, with
+  gaps, and sweep in over 0.2 s when fresh.
+- **`cut: stab`:** a small splat on the target's cell and three spurts 0.17 s apart. Their drops arc up and land
+  0.35 to 0.7 cells ahead along `dir`, in a band no wider than 0.4 cell. Settled, the spurts are the drops where they
+  landed.
+- **`over`:** today's cone with its drop count and reach multiplied by 1 + min(1.6, 2.5 × over).
+- **At a wall:** a drop whose path from the spray's origin crosses a raised cell SHALL stop at that cell's edge,
+  drawn wider along the edge, instead of being cut off.
+
+#### Scenario: A slash
+
+- **WHEN** the client draws a settled `spray` with `"cut": "slash"`
+- **THEN** no drop lies farther than 1.1 cells from the target's centre, and the drops form two curved runs
+
+#### Scenario: A stab
+
+- **WHEN** the client draws a settled `spray` with `"cut": "stab"` and dir 1,0
+- **THEN** every drop lies between 0.3 and 0.8 cells ahead of the target on the x axis
+
+#### Scenario: Blood against the wall
+
+- **WHEN** a `spray` on the target's own cell points at a raised cell next to it
+- **THEN** with the flag on, drops lie along the shared edge; with it off, none lie within 0.05 cell of it
+
+### Requirement: Gore floor marks drawn in the browser
+
+With the flag on, the client SHALL draw the floor kinds as the prototype does:
+
+- **`smear`:** five streaky strokes along `dir` from the previous cell's centre to this one's, joining a dragged or
+  crawling fighter's cells into one trail;
+- **`track`:** two to four small blots, shapeless, more faded the lower its `left`;
+- **`splash`:** a ring of six to eight drops just outside the cell's pool, flicked out within 0.2 s when fresh;
+- **`splat`:** a disc with about ten spikes all round and a drop at each tip, spreading in 0.12 s when fresh;
+- **`debris`:** a dozen or more matte bits of 1 to 4 pixels, in `tone` or grey-green, never shiny or twinkling;
+- **`charred`:** a black-brown patch hiding the cell's `pool`, with embers dying out over 2 s when fresh;
+- **`smudge`:** the cell's `pool` and `blood` pushed outward along `dir`, as a bulge and a few streaks 0.3 to 0.55
+  cell long. A smudge adds no blood where there was none.
+
+#### Scenario: A charred body
+
+- **WHEN** a cell holds a `pool` and a `charred`, with the flag on
+- **THEN** the cell draws the charred patch and not the pool
+
+#### Scenario: A smudge on a clean floor
+
+- **WHEN** a cell holds a `smudge` and no `pool` or `blood`
+- **THEN** nothing is drawn for it
+
+### Requirement: Bloodied labels in the browser
+
+Each entry of the map's `living` SHALL carry the fighter's HP share (HP ÷ max HP, rounded to 0.05) as its 4th
+element. With the flag on, the client SHALL stain a living fighter's label below a share of 0.5, with blotches and
+short runs in dark red drawn only over the label's glyphs, more of them the lower the share. Nothing SHALL move. The
+dead, and the fighters drawn as an icon, SHALL get none.
+
+#### Scenario: Below half
+
+- **WHEN** a living fighter has 9 HP of 20
+- **THEN** their `living` entry carries 0.45, and with the flag on their label is stained
+
+#### Scenario: Healthy
+
+- **WHEN** a living fighter has 14 HP of 20
+- **THEN** their label is drawn as today
+
+### Requirement: Heat and cold dry the blood
+
+A tile SHALL be able to set `"cold": true`, and the map SHALL send its `cold` cells (the window's and one round it)
+as it sends its `flames` cells. With the flag on, a blood mark on a cell within one cell (Chebyshev) of a flame cell
+SHALL dry six times faster, toward `#240e0a`. One on a cold cell SHALL dry ten times slower. `balance.lint_tileset()`
+SHALL report a `cold` that isn't a boolean.
+
+#### Scenario: By the fire
+
+- **WHEN** a `spray` lands one cell from a burning tile, with the flag on
+- **THEN** 1.4 s after it lands it is drawn fully dried and blackened
+
+#### Scenario: On the ice
+
+- **WHEN** a `spray` lands on a cold cell, with the flag on
+- **THEN** 7.5 s after it lands it is still within a tenth of its fresh colour
+
+### Requirement: Pools feed clouds into water
+
+With the flag on, a `pool` on a cell 8-adjacent to a cell whose tile is `"liquid": "water"` SHALL become a source.
+Every 0.9 s it SHALL add a cloud of its blood under the water's surface, where the pool's shape meets the water. Each
+cloud SHALL drift off, grow and fade within about 5.5 s, and a source SHALL have at most 6 alive. Sources SHALL keep
+feeding for as long as the pool is on the map. A pool that doesn't touch water SHALL never feed clouds, and nothing
+SHALL run toward water. Blood that lands on water SHALL keep today's dissolve treatment, flag on or off.
+
+#### Scenario: A body by the water
+
+- **WHEN** a `pool` lies on 5,2 and 6,2 is water, with the flag on
+- **THEN** 10 s later the water holds clouds of that pool's blood, and it still does after 30 s
+
+#### Scenario: Two cells away
+
+- **WHEN** a `pool` lies on 3,4 and the nearest water is 6,4
+- **THEN** no cloud comes from it
+
+#### Scenario: Off
+
+- **WHEN** the flag is off and a `pool` lies next to water
+- **THEN** no cloud comes from it
+
+### Requirement: Materials drawn in the browser
+
+With the flag on, the client SHALL draw a mark carrying `gore` in its material's look:
+
+- **`ichor`:** in `#4f8a22` unless the mark carries a `blood` colour, with green clots;
+- **`oil`:** in its colour, its lumps grey bolts;
+- **`bone`:** no liquid: its spray, pool and lumps pale bone chips;
+- **`ash`:** a grey heap for its pool and grey drops, its lumps crumbs.
+
+With the flag off, the client SHALL ignore `gore` and draw the mark as today, in its `blood` colour or the tileset's.
+
+#### Scenario: A skeleton's death
+
+- **WHEN** a `pool` carries `"gore": "bone"`, with the flag on
+- **THEN** it is drawn as a heap of bone chips, in no blood colour
+
+#### Scenario: The same skeleton, flag off
+
+- **WHEN** the same `pool` is drawn with the flag off
+- **THEN** it is drawn as today's red pool

@@ -1,0 +1,1051 @@
+<title>Gore &amp; Grit Preview</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: a contact sheet of small looping maps, grouped by when the effect shows; the game's own dark look. */
+:root {
+  --bg: #121212; --panel: #1a1816; --line: #2c2723; --fg: #e6e0d6; --muted: #9b9288;
+  --accent: #FEA62B; --blood: #b3202c; --chip: #25201c;
+  --display: "IM Fell English SC", "Cormorant SC", Georgia, serif;
+  --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--body); line-height: 1.5; }
+.wrap { max-width: 1320px; margin: 0 auto; padding-block: 36px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: grid; gap: 14px; margin-bottom: 28px; }
+h1 { font-family: var(--display); font-weight: 400; font-size: clamp(2rem, 4vw, 3rem); margin: 0; letter-spacing: .02em; text-wrap: balance; }
+h1 span { color: var(--blood); }
+.lede { max-width: 72ch; color: var(--muted); margin: 0; }
+.lede code, .desc code, .dropped code { font-family: var(--mono); font-size: .86em; color: var(--fg); background: var(--chip); padding: 1px 5px; border-radius: 3px; }
+.bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.seg button { font: 600 .8rem var(--mono); background: transparent; color: var(--muted); border: 0; padding: 7px 14px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #1a1206; }
+.seg button[data-mode="on"][aria-pressed="true"] { background: var(--blood); color: #fff; }
+.vseg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.legend { font: .8rem var(--mono); color: var(--muted); }
+.legend b { color: #E9BF5A; }
+section { margin-top: 36px; }
+h2 { font-family: var(--display); font-weight: 400; font-size: 1.6rem; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 16px; font-size: .92rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.card.wide { grid-column: 1 / -1; }
+.card.wide canvas { max-width: 960px; margin: 0 auto; }
+.card canvas { display: block; width: 100%; height: auto; background: #000; image-rendering: pixelated; }
+.card .body { padding: 12px 14px 14px; display: grid; gap: 8px; }
+.card .top { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.card h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.key { font: .72rem var(--mono); color: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font: .7rem var(--mono); background: var(--chip); color: var(--muted); padding: 2px 7px; border-radius: 3px; }
+.desc { font-size: .86rem; margin: 0; color: var(--muted); }
+.desc b { color: var(--fg); font-weight: 600; }
+.desc.on b { color: #e0525d; }
+.note { font-size: .8rem; margin: 0; color: var(--accent); }
+.ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ctl .seg button { padding: 4px 10px; font-size: .72rem; }
+.replay { font: 600 .72rem var(--mono); background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; cursor: pointer; }
+.replay:hover { color: var(--fg); }
+.dropped { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; max-width: 80ch; }
+.dropped li { color: var(--muted); font-size: .9rem; }
+.dropped b { color: var(--fg); font-weight: 600; }
+footer { margin-top: 44px; color: var(--muted); font-size: .85rem; max-width: 76ch; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Gore <span>&amp;</span> Grit Preview</h1>
+    <p class="lede">These are the effects proposed for a <code>"gore": true</code> flag in <code>data/settings.json</code>, version 8. <b>Today</b> now plays the way the UI does: moves step one cell every 50 ms, a hit flashes the target's cell red and fades, labels fade toward grey as HP falls, and heavy hits and crits leave the spray that grows outward. The camera stays a fixed view from above. With the flag off, the fight looks as it does today.</p>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="All cards">
+        <button id="all-today" data-mode="today" aria-pressed="false">All: Today</button>
+        <button id="all-on" data-mode="on" aria-pressed="true">All: Gore on</button>
+      </div>
+      <span class="legend"><b>AG</b> and <b>ZR</b> are two fighters · the caption names what happened</span>
+    </div>
+  </header>
+  <main id="sections"></main>
+  <section>
+    <h2>Dropped since the first version</h2>
+    <ul class="dropped">
+      <li><b>Spray in flight.</b> The UI already grows the spray outward from the victim.</li>
+      <li><b>Bleeding while still.</b> Already in the UI: a bleeding fighter leaves blood every turn and a drip on every cell they walk.</li>
+      <li><b>Low HP heartbeat.</b> It changed the camera based on one fighter's state, and the camera stays external.</li>
+      <li><b>Chalk outline.</b> Over the top, and messy with many fighters.</li>
+      <li><b>HP bar that drains.</b> It belongs to the roster, not the map. It can come back as a roster change.</li>
+      <li><b>Lunges, recoil, sway, colour fringes.</b> They were motion the UI doesn't have.</li>
+      <li><b>Heavy-hit jolt, death beat, the crack's red edge pulse.</b> They moved or changed the whole picture.</li>
+      <li><b>Grain, vignette, embers.</b> Not wanted.</li>
+      <li><b>Every wound bleeds.</b> Light hits stay clean, as they are today.</li>
+      <li><b>Wider death pool.</b> Today's pool stays as it is.</li>
+      <li><b>Glints on the glass.</b> The debris stays, matte.</li>
+      <li><b>Pools that join.</b> Not wanted.</li>
+    </ul>
+  </section>
+  <footer>This is a sketch of the look. Sizes, timings and colours are first guesses. The marks come from the engine the same way whether the flag is on or off, so replays match. The flag only changes what the client draws.</footer>
+</div>
+
+<script>
+"use strict";
+const CELL = 48, SUB = 16, PX = CELL / SUB, TAU = Math.PI * 2;
+const FRESH = [150, 14, 22], DRIED = [78, 8, 12];
+const MATS = { ichor: [[70, 140, 30], [38, 72, 18]], bone: [[214, 204, 180], [196, 186, 164]], ash: [[96, 92, 88], [74, 71, 68]] };
+const LUMP_SHARE = .25, LUMP_MIN = 2;
+const CHAR = [36, 14, 10], FALL_BG = [0xc0, 0x60, 0x3a];
+const LABEL = "#E9BF5A", FADE_GREY = "#9e9e9e", FADE_MAX = .7, FLOOR_BG = "#121212";
+const MOVE_STEP = .05, MOVE_MAX = .6, FLY_STEP = .03, HIT_FLASH = .1, HIT_FADE = [.7, .45, .2], HIT_FADE_STEP = .06;
+const HIT_BG = [0x9b, 0x22, 0x26], CRIT_BG = [0xff, 0x7b, 0x54];
+const clamp01 = (t) => Math.max(0, Math.min(1, t));
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+const lerp = (a, b, k) => a + (b - a) * k;
+function rng(seed) {
+  let s = seed | 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, k) => a.map((v, i) => Math.round(lerp(v, b[i], k)));
+const css = (c, a) => (a === undefined ? `rgb(${c.join(",")})` : `rgba(${c.join(",")},${a})`);
+function bloodAt(age) { return css(mix(FRESH, DRIED, clamp01((age - .5) / 7))); }
+function circle(c, x, y, r) { if (r <= 0) return; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+function oval(c, x, y, rx, ry, rot) { if (rx <= 0 || ry <= 0) return; c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, TAU); c.fill(); }
+function mkCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+
+// ---------------------------------------------------------------- the scene
+class Scene {
+  constructor(demo, gore, variant) {
+    this.demo = demo; this.gore = gore; this.variant = variant;
+    this.cols = demo.cols || 8; this.rows = demo.rows || 5;
+    this.W = this.cols * CELL; this.H = this.rows * CELL;
+    this.walls = new Set((demo.walls || []).map(([c, r]) => c + "," + r));
+    this.fires = demo.fires || [];
+    this.ice = new Set((demo.ice || []).map(([c, r]) => c + "," + r));
+    this.water = new Set((demo.water || []).map(([c, r]) => c + "," + r)); this.embers = [];
+    this.wclouds = []; this.sources = [];
+    this.wl = mkCanvas(this.cols * SUB, this.rows * SUB).getContext("2d");
+    this.t = 0; this.rt = 0; this.stop = 0; this.shake = 0; this.vig = 0;
+    this.grayPlan = null; this.caption = ""; this.capAt = -9;
+    this.marks = []; this.parts = []; this.cracks = []; this.shards = []; this.flashes = []; this.objs = [];
+    this.events = []; this.f = {}; this.order = [];
+    this.rand = rng(demo.seed || 7); this.seedN = 11 + Math.floor(Math.random() * 1e6); // a new draw each replay, as each fight's own seeds differ
+    this.lc = mkCanvas(this.cols * SUB, this.rows * SUB).getContext("2d", { willReadFrequently: true });
+    this.mosaic = mkCanvas(this.W, this.H); this.mc = this.mosaic.getContext("2d");
+    this.sc = mkCanvas(this.W, this.H).getContext("2d");
+    this.bg = this.makeFloor();
+    if (this.on("grit")) this.makeGrain();
+    demo.setup(this);
+  }
+  on(k) { return this.gore && this.demo.effects.includes(k); }
+  at(t, fn) { this.events.push([t, fn]); this.events.sort((a, b) => a[0] - b[0]); }
+  later(dt, fn) { this.at(this.t + dt, fn); }
+  say(text) { this.caption = text; this.capAt = this.rt; }
+  isWall(x, y) { return this.walls.has(Math.floor(x) + "," + Math.floor(y)); }
+  fighter(id, c, r, o = {}) {
+    const hp = o.hp ?? 20;
+    const f = { id, x: c + .5, y: r + .5, keys: [], lying: o.down ? 1 : 0, down: !!o.down, dead: !!o.dead, hp, max: o.max ?? 20,
+      blood: 0, cellKey: "", dragged: false, smear: null, cache: null, cacheKey: "",
+      mat: o.mat || "blood", own: o.own || null, burning: !!o.burning, bleeding: !!o.bleeding, hidden: !!o.hidden, crawl: false };
+    this.f[id] = f; this.order.push(f); return f;
+  }
+  /** Stepping one cell at a time, MOVE_STEP a cell (faster when the whole path would pass MOVE_MAX), as the UI does. */
+  go(f, c, r, o = {}) {
+    const last = f.keys[f.keys.length - 1];
+    const x0 = last ? last.x1 : f.x, y0 = last ? last.y1 : f.y, x1 = c + .5, y1 = r + .5;
+    const n = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+    const step = o.step ?? Math.min(MOVE_STEP, MOVE_MAX / n);
+    const t0 = Math.max(o.start ?? this.t, last ? last.t1 : 0);
+    f.keys.push({ t0, t1: t0 + n * step, x0, y0, x1, y1, n, step });
+    return t0 + n * step;
+  }
+  mark(m) {
+    m.born = m.born ?? this.rt; m.seed = m.seed ?? (this.seedN += 7919);
+    if (m.x !== undefined && m.env === undefined) m.env = this.envAt(m.x, m.y);
+    this.marks.push(m); return m;
+  }
+  who(f) { return { mat: f.mat, own: f.own }; }
+  isWater(x, y) { return this.water.has(Math.floor(x) + "," + Math.floor(y)); }
+  /** A cloud of blood in the water: it drifts off, grows and fades away (today's look for blood landing on water). */
+  cloud(x, y, own, life = 4.5) {
+    this.wclouds.push({ x, y, own, born: this.rt, life, vx: .14 + this.rand() * .08, vy: (this.rand() - .5) * .08, r: .28 + this.rand() * .14, seed: this.seedN += 3 });
+  }
+  envAt(x, y) {
+    const q = Math.floor(x), r = Math.floor(y);
+    if (this.ice.has(q + "," + r)) return "cold";
+    for (const [fq, fr] of this.fires) if (Math.max(Math.abs(fq - q), Math.abs(fr - r)) <= 1) return "heat";
+    return "";
+  }
+  matOf(m) { return this.on("material") ? m.mat || "blood" : "blood"; }
+  /** A mark's ink: the sheet's blood colour (or the material's), fresh to dried; heat dries it fast to black, cold slows it. */
+  ink(m, age) {
+    const mat = this.matOf(m);
+    let fresh = FRESH, dried = DRIED;
+    if (MATS[mat] && !(mat === "ichor" && m.own)) [fresh, dried] = MATS[mat];
+    if (m.own && mat !== "bone" && mat !== "ash") { const o = hex(m.own); fresh = o.map((v) => Math.min(255, Math.round(v * 1.41))); dried = o.map((v) => Math.round(v * .74)); }
+    let k = 1;
+    if (this.on("heatcold") && m.env === "heat") { k = 6; dried = CHAR; }
+    if (this.on("heatcold") && m.env === "cold") k = .1;
+    return css(mix(fresh, dried, clamp01((age * k - .5) / 7)));
+  }
+  flash(f, crit, col) { this.flashes.push({ x: Math.floor(f.x), y: Math.floor(f.y), born: this.rt, crit, col, hold: HIT_FLASH }); }
+  /** An overkill (the damage past zero at least LUMP_SHARE of max HP, and LUMP_MIN): lumps thrown away from the blow,
+   * about three at the threshold, about eight at a whole max HP past zero, give or take; each a clot or a splat, at random. */
+  lumps(d, dx, dy, over) {
+    if (!this.on("lumps") || over < LUMP_MIN || over < d.max * LUMP_SHARE) return;
+    const R = rng(this.seedN += 59), base = Math.atan2(dy, dx), share = over / d.max;
+    const mean = 3 + 5 * clamp01((share - LUMP_SHARE) / (1 - LUMP_SHARE)); // 3 at the threshold, 8 at a whole max HP past zero
+    const n = Math.max(2, Math.min(10, Math.round(mean + (R() * 2 - 1) * 1.5))); // give or take one or two
+    for (let i = 0; i < n; i++) {
+      const ang = base + (R() - .5) * 1.6, sp = 1.7 + R() * 1.5;
+      this.parts.push({ kind: "lump", x: d.x, y: d.y, z: .3, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, vz: .5 + R() * .8, r: .11 + R() * .07, age: 0, style: R() < .5 ? "splat" : "clot", ...this.who(d) });
+    }
+  }
+
+  // ---- what happens (the engine's events, as the UI shows them)
+  hit(a, d, o = {}) {
+    const dmg = o.dmg ?? 4, crit = !!o.crit, hp0 = d.hp;
+    d.hp = Math.max(0, d.hp - dmg);
+    this.flash(d, crit);
+    this.say(o.caption || `${a.id} hits ${d.id}${crit ? " · crit" : ""}`);
+    const dx = Math.sign(Math.round(d.x - a.x)), dy = Math.sign(Math.round(d.y - a.y));
+    const heavy = crit || dmg * 4 >= d.max;
+    const over = d.hp <= 0 ? Math.max(0, dmg - hp0) : 0, big = this.on("overkill") ? 1 + Math.min(1.6, over / 8) : 1;
+    if (heavy) {
+      if (o.edge === "sharp" && this.on("castoff")) this.castoff(a, d);
+      else if (o.edge === "piercing" && crit && this.on("artery")) this.artery(d, dx, dy);
+      else this.spray(d, dx, dy, big);
+    }
+    if (o.down && !d.down) { d.down = true; this.later(.05, () => this.say(o.caption)); }
+    if (d.hp <= 0 && !d.dead) this.die(d, o.deadCaption);
+    if (d.hp <= 0) this.lumps(d, dx, dy, over);
+  }
+  castoff(a, d) {
+    const R = rng(this.seedN += 37), base = Math.atan2(d.y - a.y, d.x - a.x), side = R() < .5 ? 1 : -1;
+    const swooshes = Array.from({ length: 2 }, (_, k) => ({ a0: base + (R() - .5) * .4 + side * k * .3, bend: side * (1.3 + R() * 1.1), len: .5 + R() * .35, n: 6 + Math.floor(R() * 3) }));
+    this.mark({ kind: "castoff", x: d.x, y: d.y, swooshes, ...this.who(d) });
+  }
+  artery(d, dx, dy) {
+    this.mark({ kind: "blood", x: d.x + dx * .15, y: d.y + dy * .15, small: true, ...this.who(d) });
+    const base = Math.atan2(dy, dx);
+    for (let pulse = 0; pulse < 3; pulse++) this.later(pulse * .17, () => {
+      const R = rng(this.seedN += 29);
+      for (let i = 0; i < 5; i++) {
+        const ang = base + (R() - .5) * .35, sp = .75 + R() * .5 - pulse * .18;
+        this.parts.push({ kind: "drop", x: d.x + Math.cos(base) * .12, y: d.y + Math.sin(base) * .12, z: .3, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+          vz: 1.6 + R() * .5, r: .025 + R() * .022, age: 0, ...this.who(d) });
+      }
+    });
+  }
+  fall(f, c, r, dmg, text) {
+    f.x = c + .5; f.y = r + .5; f.hidden = false; f.hp = Math.max(0, f.hp - dmg);
+    this.flash(f, false, FALL_BG); this.say(text);
+    if (this.on("fallsplat")) this.mark({ kind: "star", x: f.x, y: f.y + .05, ...this.who(f) });
+  }
+  splash(f) {
+    const R = rng(this.seedN += 23);
+    for (let i = 0; i < 8; i++) {
+      const ang = R() * TAU, sp = 3.5 + R() * 2.5;
+      this.parts.push({ kind: "drop", x: f.x, y: f.y + .1, z: .05, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, vz: .7, r: .035 + R() * .03, age: 0 });
+    }
+  }
+  spray(d, dx, dy, big = 1) {
+    const bx = Math.floor(d.x) + dx, by = Math.floor(d.y) + dy, blocked = this.isWall(bx + .5, by + .5);
+    const cx = (blocked ? Math.floor(d.x) : bx) + .5, cy = (blocked ? Math.floor(d.y) : by) + .5;
+    const R = rng(this.seedN += 31), base = Math.atan2(dy, dx), L = Math.hypot(dx, dy) || 1;
+    const main = Array.from({ length: 6 }, () => [(R() - .5) * .26, (R() - .5) * .26, .09 + R() * .11]);
+    const drops = Array.from({ length: Math.round(26 * big) }, () => {
+      const an = base + (R() + R() + R() - 1.5) * .55, dist = (.4 + Math.pow(R(), 1.6) * 1.7) * big;
+      return [an, dist, .11 * (1 - dist / 2.4) + .02, 1 + dist * .8];
+    });
+    const sm = this.mark({ kind: "spray", x: cx, y: cy, ox: cx - dx / L * .62, oy: cy - dy / L * .62, main, drops, edge: this.on("walledge"), ...this.who(d) });
+    const wet = drops.map(([an, dist]) => [sm.ox + Math.cos(an) * dist, sm.oy + Math.sin(an) * dist]).filter(([x, y]) => this.isWater(x, y));
+    if (wet.length) {
+      const mx = wet.reduce((a, [x]) => a + x, 0) / wet.length, my = wet.reduce((a, [, y]) => a + y, 0) / wet.length;
+      this.later(.2, () => { this.cloud(mx, my, d.own); if (wet.length > 6) this.cloud(mx + .2, my + .15, d.own, 3.5); });
+    }
+  }
+  die(f, text) {
+    f.dead = true; f.down = true;
+    this.later(.05, () => this.say(text || `${f.id} is dead`));
+    const x = Math.floor(f.x) + .5, y = Math.floor(f.y) + .55;
+    if (f.burning && this.on("burnt")) {
+      f.burning = false;
+      this.mark({ kind: "charred", x, y });
+      const R = rng(this.seedN += 5);
+      for (let i = 0; i < 14; i++) this.embers.push({ x: x + (R() - .5) * 1.1, y: y + (R() - .5) * .6, born: this.rt, life: 1.2 + R() * 2.2 });
+      return;
+    }
+    const pm = this.mark({ kind: "pool", x, y, scale: 1, grow: 2.4, ...this.who(f) });
+    const wet = this.poolWet(pm);
+    if (wet) { // the part of the pool that spreads onto the water: today a passing cloud; with gore on, a lasting source
+      this.later(1.2, () => this.cloud(wet[0], wet[1], f.own));
+      if (this.on("flow")) this.later(1.6, () => this.sources.push({ x: wet[0], y: wet[1], own: f.own, next: this.rt }));
+    }
+  }
+  /** Where a pool, fully spread, lies over water (the mean of its wet points), or null: the pool's own lobes, as drawn. */
+  poolWet(m) {
+    const R = rng(m.seed), wet = [];
+    for (let i = 0; i < 11; i++) {
+      const dx = ((R() - .5) * .75 + .12) * m.scale, dy = (R() - .5) * .45 * m.scale, rr = (.28 + R() * .28) * Math.sqrt(m.scale);
+      for (let k = 0; k <= 8; k++) {
+        const x = m.x + dx + (k < 8 ? Math.cos(k / 8 * TAU) * rr : 0), y = m.y + dy + (k < 8 ? Math.sin(k / 8 * TAU) * rr : 0);
+        if (this.isWater(x, y)) wet.push([x, y]);
+      }
+    }
+    return wet.length ? [wet.reduce((a, [x]) => a + x, 0) / wet.length + .15, wet.reduce((a, [, y]) => a + y, 0) / wet.length] : null;
+  }
+  squeeze(a, d, text) {
+    this.flash(d, false);
+    this.say(text || `${a.id} squeezes ${d.id}`);
+    if (this.on("struggle")) {
+      const R = rng(this.seedN += 43), ang = R() * TAU, key = Math.floor(d.x) + "," + Math.floor(d.y);
+      for (const m of this.marks) if ((m.kind === "pool" || m.kind === "blood") && Math.floor(m.x) + "," + Math.floor(m.y) === key)
+        (m.smudges = m.smudges || []).push({ ang, len: .3 + R() * .25, born: this.rt, seed: this.seedN });
+    }
+    if (d.bleeding) this.mark({ kind: "blood", x: d.x + (this.rand() - .5) * .3, y: d.y + .1, ...this.who(d) });
+    if (!this.on("crack")) return;
+    const R = rng(this.seedN += 97), lines = [];
+    for (let i = 0; i < 6; i++) {
+      let ang = R() * TAU, x = 0, y = 0; const pts = [[0, 0]];
+      for (let s = 0; s < 4; s++) { ang += (R() - .5) * 1.1; const st = .06 + R() * .07; x += Math.cos(ang) * st; y += Math.sin(ang) * st; pts.push([x, y]); }
+      lines.push(pts);
+    }
+    this.cracks.push({ x: d.x, y: d.y, born: this.rt, lines });
+  }
+  dust(x, y, n, o = {}) {
+    if (!this.on("dust")) return;
+    const R = rng(this.seedN += 13);
+    for (let i = 0; i < n; i++) {
+      const ang = o.dir !== undefined ? o.dir + (R() - .5) * 2.4 : R() * TAU, sp = (o.speed ?? 1) * (.4 + R() * .9);
+      this.parts.push({ kind: "dust", x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, age: 0, life: .6 + R() * .6, s: 1 + Math.floor(R() * 2) });
+    }
+    for (let i = 0; i < (o.chips || 0); i++) {
+      const ang = (o.dir ?? 0) + (R() - .5) * 1.8, sp = 1.2 + R() * 1.6;
+      this.parts.push({ kind: "chip", x, y, z: .25, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, vz: .8 + R(), age: 0 });
+    }
+  }
+  /** A thrown object stepping along its line, FLY_STEP a cell, then `then()` where it lands. */
+  throwAt(a, d, glyph, then) {
+    const n = Math.max(Math.abs(Math.floor(d.x) - Math.floor(a.x)), Math.abs(Math.floor(d.y) - Math.floor(a.y)));
+    const o = { glyph, x0: a.x, y0: a.y, x1: d.x, y1: d.y, t0: this.t, n };
+    this.objs.push(o);
+    this.at(this.t + n * FLY_STEP, () => { this.objs = this.objs.filter((x) => x !== o); then(); });
+  }
+  shatter(x, y, n) {
+    if (!this.on("debris")) return;
+    const R = rng(this.seedN += 71);
+    for (let i = 0; i < n; i++) {
+      const ang = R() * TAU, sp = .5 + R() * 2.2;
+      this.parts.push({ kind: "shard", x, y, z: .25, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, vz: .4 + R(), age: 0,
+        w: 2 + Math.floor(R() * 3), h: 1 + Math.floor(R() * 3), dark: R() < .5 });
+    }
+  }
+
+  // ---- time
+  update(dt) {
+    this.rt += dt;
+    let sdt = dt;
+    if (this.stop > 0) { const used = Math.min(this.stop, dt); this.stop -= used; sdt = dt - used; }
+    this.t += sdt;
+    while (this.events.length && this.events[0][0] <= this.t) this.events.shift()[1]();
+    for (const f of this.order) this.moveFighter(f, sdt);
+    for (const p of this.parts) this.movePart(p, sdt);
+    this.parts = this.parts.filter((p) => !p.gone);
+    const k = Math.exp(-dt * 13); this.shake = this.shake * k < .3 ? 0 : this.shake * k;
+    this.vig *= Math.exp(-dt * 4);
+    this.cracks = this.cracks.filter((c) => this.rt - c.born < .4);
+    for (const so of this.sources) while (this.rt >= so.next) { this.cloud(so.x, so.y + (this.rand() - .5) * .3, so.own, 5.5); so.next += .9; }
+    this.wclouds = this.wclouds.filter((c) => this.rt - c.born < c.life);
+    if (this.on("grit")) for (const [fc, fr] of this.fires) if (this.rand() < dt * 12)
+      this.parts.push({ kind: "ember", x: fc + .2 + this.rand() * .6, y: fr + .6, vy: -.5 - this.rand() * .7, age: 0, life: 1.4 + this.rand() * 1.4, ph: this.rand() * TAU });
+  }
+  moveFighter(f, sdt) {
+    for (const k of f.keys) if (this.t >= k.t0) {
+      const s = Math.min(k.n, Math.floor((this.t - k.t0) / k.step + 1e-6));
+      f.x = lerp(k.x0, k.x1, s / k.n); f.y = lerp(k.y0, k.y1, s / k.n);
+    }
+    if (f.down) f.lying = Math.min(1, f.lying + sdt / .3);
+    const key = Math.floor(f.x) + "," + Math.floor(f.y);
+    if (key === f.cellKey) return;
+    const was = f.cellKey; f.cellKey = key;
+    if (!was) return;
+    // a new cell: tracked blood, a smear
+    if (!f.down && this.on("tracks")) {
+      if (f.blood > 0) {
+        const R = rng(this.seedN += 17);
+        this.mark({ kind: "blot", x: f.x + (R() - .5) * .3, y: f.y + .1 + (R() - .5) * .25, al: .3 + .7 * f.blood / 4 });
+        f.blood--;
+      }
+      for (const m of this.marks) if (m.kind === "pool" && Math.floor(m.x) + "," + Math.floor(m.y) === key) f.blood = 4;
+    }
+    if (!f.down && this.on("splash")) for (const m of this.marks) if (m.kind === "pool" && Math.floor(m.x) + "," + Math.floor(m.y) === key) this.splash(f);
+    if ((f.dragged && this.on("smear")) || (f.crawl && this.on("crawl"))) {
+      const [px, py] = was.split(",").map(Number);
+      if (!f.smear) f.smear = this.mark({ kind: "smear", pts: [[px + .5, py + .55]] });
+      f.smear.pts.push([f.x, f.y + .05]);
+    }
+  }
+  movePart(p, dt) {
+    p.age += dt;
+    if (p.kind === "lump" || p.kind === "drop") {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vz -= 9 * dt; p.z += p.vz * dt;
+      if (this.isWall(p.x, p.y)) { p.vx = -p.vx * .3; p.vy *= .3; p.x += p.vx * dt * 2; }
+      if (p.z <= 0 && this.isWater(p.x, p.y)) { p.gone = true; this.cloud(p.x, p.y, p.own, 3); return; }
+      if (p.z <= 0) { p.gone = true; this.mark({ kind: p.kind, x: p.x, y: p.y, r: p.r, mat: p.mat, own: p.own, ang: Math.atan2(p.vy, p.vx), style: p.style }); }
+    } else if (p.kind === "chip" || p.kind === "shard") {
+      if (p.landed) return;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vz -= 9 * dt; p.z += p.vz * dt;
+      if (this.isWall(p.x, p.y)) { p.vx = -p.vx * .3; p.vy *= .3; p.x += p.vx * dt * 2; }
+      if (p.z <= 0) { p.gone = true; if (p.kind === "shard") { p.landed = true; this.shards.push(p); } }
+    } else if (p.kind === "dust") {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.exp(-dt * 3); p.vy *= Math.exp(-dt * 3);
+      if (p.age > p.life) p.gone = true;
+    } else if (p.kind === "ember") {
+      p.y += p.vy * dt; p.x += Math.sin(p.age * 3 + p.ph) * .25 * dt;
+      if (p.age > p.life) p.gone = true;
+    }
+  }
+
+  // ---- drawing
+  makeFloor() {
+    const c = mkCanvas(this.W, this.H), g = c.getContext("2d");
+    for (let r = 0; r < this.rows; r++) for (let q = 0; q < this.cols; q++) {
+      g.fillStyle = (r + q) % 2 ? "#3a352f" : "#35302b"; g.fillRect(q * CELL, r * CELL, CELL, CELL);
+    }
+    for (const key of this.ice) {
+      const [q, r] = key.split(",").map(Number), x = q * CELL, y = r * CELL, R = rng(q * 31 + r);
+      g.fillStyle = (q + r) % 2 ? "#5d6a72" : "#56636b"; g.fillRect(x, y, CELL, CELL);
+      g.fillStyle = "rgba(230,240,245,.5)"; for (let i = 0; i < 7; i++) g.fillRect(x + Math.floor(R() * 16) * PX, y + Math.floor(R() * 16) * PX, 2, 2);
+    }
+    // walls seen from above: their tops, flat stone
+    for (const key of this.walls) {
+      const [q, r] = key.split(",").map(Number), x = q * CELL, y = r * CELL;
+      g.fillStyle = "#1c1a17"; g.fillRect(x, y, CELL, CELL);
+      g.fillStyle = "#24211d";
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) g.fillRect(x + i * 16 + 1, y + j * 16 + 1, 14, 14);
+    }
+    return c;
+  }
+  makeGrain() {
+    this.grain = [];
+    for (let k = 0; k < 4; k++) {
+      const c = mkCanvas(this.W, this.H), g = c.getContext("2d"), img = g.createImageData(this.W, this.H), R = rng(k * 99 + 5);
+      for (let i = 0; i < img.data.length; i += 4) { const v = R() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 34; }
+      g.putImageData(img, 0, 0); this.grain.push(c);
+    }
+  }
+  /** The farthest floor point from (x0, y0) toward (x1, y1): a drop thrown at a wall stops at its edge. */
+  toEdge(x0, y0, x1, y1) {
+    const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / .03);
+    let lx = x0, ly = y0;
+    for (let i = 1; i <= n; i++) { const x = lerp(x0, x1, i / n), y = lerp(y0, y1, i / n); if (this.isWall(x, y)) return [lx, ly, true]; lx = x; ly = y; }
+    return [x1, y1, false];
+  }
+  drawMark(c, m) {
+    const U = SUB, age = this.rt - m.born, R = rng(m.seed);
+    const ink = this.ink(m, age), mat = this.matOf(m);
+    c.fillStyle = ink; c.strokeStyle = ink;
+    switch (m.kind) {
+      case "drop": circle(c, m.x * U, m.y * U, m.r * U); break;
+      case "castoff": { // a blade's flick: short swooshes of separate drops, from the wound, bending to one side
+        for (let i = 0; i < 3; i++) circle(c, (m.x + (R() - .5) * .18) * U, (m.y + (R() - .5) * .18) * U, (.05 + R() * .04) * U);
+        m.swooshes.forEach((w, k) => {
+          let x = m.x + Math.cos(w.a0) * .18, y = m.y + Math.sin(w.a0) * .18;
+          const step = w.len / w.n;
+          for (let i = 0; i < w.n; i++) {
+            const t = i / w.n, h = w.a0 + w.bend * t;
+            x += Math.cos(h) * step; y += Math.sin(h) * step;
+            const skip = R() < .18, rr = .05 * (1 - t * .6) + R() * .012, show = ease(clamp01((age - k * .05 - t * .14) / .05));
+            if (skip || show <= 0) continue;
+            oval(c, x * U, y * U, rr * 1.7 * show * U, rr * show * U, h);
+          }
+        });
+        break;
+      }
+      case "artery": { // a stab's spurt: a straight dotted line, each blob smaller than the last
+        for (let i = 0; i < 3; i++) circle(c, (m.x + (R() - .5) * .22) * U, (m.y + (R() - .5) * .22) * U, (.07 + R() * .06) * U);
+        const L = Math.hypot(m.dx, m.dy) || 1, ux = m.dx / L, uy = m.dy / L;
+        for (let i = 0; i < 10; i++) {
+          const k = ease(clamp01((age - i * .04) / .1)), dist = .35 + i * .2, w = (R() - .5) * .1, rr = .12 * (1 - i / 11) + .02;
+          circle(c, (m.x + ux * dist - uy * w) * U, (m.y + uy * dist + ux * w) * U, rr * k * U);
+        }
+        break;
+      }
+      case "star": { // a fall's splat: flat, wide, with spikes all round
+        const k = ease(clamp01(age / .12));
+        circle(c, m.x * U, m.y * U, .22 * k * U);
+        for (let i = 0; i < 10; i++) {
+          const a = i / 10 * TAU + (R() - .5) * .4, len = (.35 + R() * .45) * k;
+          oval(c, (m.x + Math.cos(a) * len / 2) * U, (m.y + Math.sin(a) * len / 2) * U, len / 2 * U, .045 * U, a);
+          circle(c, (m.x + Math.cos(a) * (len + .07)) * U, (m.y + Math.sin(a) * (len + .07)) * U, .035 * k * U);
+        }
+        break;
+      }
+      case "flow": { // a pool running toward the water
+        const a = age - m.delay; if (a < 0) break;
+        const p = ease(clamp01(a / 2.6));
+        for (let i = 0; i <= 16; i++) {
+          const t = i / 16; if (t > p) break;
+          circle(c, lerp(m.x, m.x1, t) * U, (lerp(m.y, m.y1, t) + Math.sin(t * 9 + m.seed) * .05) * U, (.1 - t * .03 + R() * .03) * U);
+        }
+        break;
+      }
+      case "cloud": { // the blood that reached the water, spreading in it
+        const a = age - m.delay; if (a < 0) break;
+        const g = clamp01(a / 3.5); c.globalAlpha = .38 * (1 - Math.max(0, a - 6) / 4);
+        for (let i = 0; i < 6; i++) circle(c, (m.x + a * .06 + (R() - .3) * .8 * g) * U, (m.y + (R() - .5) * .7 * g) * U, (.15 + .4 * g) * (.6 + R() * .5) * U);
+        c.globalAlpha = 1; break;
+      }
+      case "charred": { // what a fighter who died burning leaves: no pool, a black-brown scorch
+        c.fillStyle = "rgb(48,30,20)";
+        for (let i = 0; i < 9; i++) circle(c, (m.x + (R() - .5) * .9) * U, (m.y + (R() - .5) * .5) * U, (.22 + R() * .22) * U);
+        c.fillStyle = "rgb(22,14,10)";
+        for (let i = 0; i < 6; i++) circle(c, (m.x + (R() - .5) * .6) * U, (m.y + (R() - .5) * .3) * U, (.16 + R() * .16) * U);
+        break;
+      }
+      case "ring": { // a struggle on a bleeding fighter: a rough arc of smears round the pair
+        const p = ease(clamp01(age / .3)); c.lineCap = "round";
+        for (let s = -1; s <= 1; s++) {
+          c.globalAlpha = .5 + R() * .5; c.lineWidth = (.03 + R() * .05) * U;
+          c.beginPath(); c.arc(m.x * U, m.y * U, (m.rad + s * .06) * U, m.a0, m.a0 + m.span * p); c.stroke();
+        }
+        c.globalAlpha = 1; break;
+      }
+      case "blood": { // a bleeder's blood, or (splatter) a light hit's
+        const n = m.small ? 4 : 6, wide = m.small ? .28 : .4, high = m.small ? .18 : .25, size = m.small ? .07 : .14;
+        const p = ease(clamp01(age / (m.small ? .3 : 1.6)));
+        for (let i = 0; i < n; i++) circle(c, (m.x + (R() - .5) * wide * p) * U, (m.y + (R() - .5) * high * p) * U, (size + R() * size) * p * U);
+        break;
+      }
+      case "spray": {
+        const q = ease(clamp01(age / .25)), q2 = ease(clamp01(age / .15));
+        if (mat === "bone") { // no blood: a few chips
+          for (const [an, dist, rr] of m.drops.slice(0, 9)) oval(c, (m.ox + Math.cos(an) * dist * q) * U, (m.oy + Math.sin(an) * dist * q) * U, rr * .8 * U, rr * .4 * U, an);
+          break;
+        }
+        if (mat === "ash") c.globalAlpha = .55;
+        for (const [dx, dy, rr] of m.main) circle(c, (m.x + dx) * U, (m.y + dy) * U, rr * q2 * U);
+        for (const [an, dist, rr, st] of m.drops) {
+          const d = dist * q;
+          let x = m.ox + Math.cos(an) * d, y = m.oy + Math.sin(an) * d;
+          if (m.edge) {
+            const [ex, ey, hit] = this.toEdge(m.ox, m.oy, x, y);
+            if (hit) { x = ex; y = ey; oval(c, x * U, y * U, rr * 1.5 * U, rr * 1.1 * U, an + Math.PI / 2); continue; }
+          }
+          oval(c, x * U, y * U, rr * st * U, rr * U, an);
+        }
+        c.globalAlpha = 1; break;
+      }
+      case "pool": {
+        const p = ease(clamp01(age / m.grow)), sp = .4 + .6 * p, s = m.scale;
+        if (mat === "bone") { // a heap of bones and chips, no pool
+          for (let i = 0; i < 12; i++) oval(c, (m.x + (R() - .5) * .9) * U, (m.y + (R() - .5) * .5) * U, (.05 + R() * .08) * p * U, (.025 + R() * .03) * p * U, R() * TAU);
+          break;
+        }
+        if (mat === "ash") { // a grey heap, darker in the middle
+          for (let i = 0; i < 9; i++) circle(c, (m.x + (R() - .5) * .6 * sp) * U, (m.y + (R() - .5) * .35 * sp) * U, (.14 + R() * .16) * p * U);
+          c.fillStyle = "rgb(58,56,54)"; circle(c, m.x * U, m.y * U, .16 * p * U);
+          break;
+        }
+        for (let i = 0; i < 11; i++) {
+          const dx = ((R() - .5) * .75 + .12) * s, dy = (R() - .5) * .45 * s, rr = (.28 + R() * .28) * Math.sqrt(s);
+          circle(c, (m.x + dx * sp) * U, (m.y + dy * sp) * U, rr * p * U);
+        }
+        break;
+      }
+      case "lump": { // a clot of flesh: darker than the blood round it, a paler core, a smear where it landed
+        const k = ease(clamp01(age / .15));
+        if (mat === "oil") { // a machine's: bolts and bits of plate
+          c.fillStyle = "rgb(124,128,134)"; const w = Math.max(2, m.r * 1.3 * k * U);
+          c.fillRect(m.x * U - w / 2, m.y * U - w / 2, w, w * (.6 + R() * .6)); break;
+        }
+        if (mat === "bone") { c.fillStyle = "rgb(222,212,188)"; oval(c, m.x * U, m.y * U, m.r * 1.1 * k * U, m.r * .42 * k * U, R() * TAU); break; }
+        if (mat === "ash") { c.fillStyle = "rgb(82,79,76)"; for (let i = 0; i < 4; i++) circle(c, (m.x + (R() - .5) * m.r * 2) * U, (m.y + (R() - .5) * m.r * 2) * U, m.r * .35 * k * U); break; }
+        if ((m.style || this.variant) === "splat") { // flattened where it landed: a skid along the throw, spikes, a ragged chunk
+          const a = m.ang ?? 0, ux = Math.cos(a), uy = Math.sin(a), r = m.r * 1.35;
+          for (let i = 0; i < 6; i++) { const t = -.4 + i * .35; circle(c, (m.x + ux * t * r) * U, (m.y + uy * t * r) * U, r * (.62 - i * .07) * k * U); }
+          for (let i = 0; i < 7; i++) {
+            const sa = a + Math.PI + (R() - .5) * 4.2, len = r * (.7 + R() * .9) * k;
+            oval(c, (m.x + Math.cos(sa) * len * .55) * U, (m.y + Math.sin(sa) * len * .55) * U, len * .5 * U, r * .1 * U, sa);
+            circle(c, (m.x + Math.cos(sa) * (len + r * .2)) * U, (m.y + Math.sin(sa) * (len + r * .2)) * U, r * .1 * k * U);
+          }
+          c.fillStyle = mat === "ichor" ? "rgb(30,58,14)" : css(mix(DRIED, [40, 4, 6], .4));
+          for (let i = 0; i < 5; i++) circle(c, (m.x + ux * r * .25 + (R() - .5) * r * .6) * U, (m.y + uy * r * .25 + (R() - .5) * r * .45) * U, r * (.18 + R() * .16) * k * U);
+          c.fillStyle = mat === "ichor" ? "rgb(160,176,84)" : "rgb(140,64,60)";
+          circle(c, (m.x + ux * r * .3 + (R() - .5) * r * .3) * U, (m.y + uy * r * .3) * U, r * .12 * k * U);
+          break;
+        }
+        circle(c, (m.x + (R() - .5) * m.r * 2) * U, (m.y + m.r * .9) * U, m.r * .5 * k * U);
+        c.fillStyle = mat === "ichor" ? "rgb(30,58,14)" : css(mix(DRIED, [40, 4, 6], .4));
+        for (let i = 0; i < 3; i++) circle(c, (m.x + (R() - .5) * m.r) * U, (m.y + (R() - .5) * m.r * .7) * U, m.r * (.6 + R() * .4) * k * U);
+        c.fillStyle = mat === "ichor" ? "rgb(160,176,84)" : "rgb(150,78,72)"; circle(c, (m.x - m.r * .15) * U, (m.y - m.r * .15) * U, m.r * .38 * k * U);
+        break;
+      }
+      case "blot": { // tracked blood: a shapeless smudge, whoever (or whatever) carried it
+        c.globalAlpha = m.al;
+        const n = 2 + Math.floor(R() * 3);
+        for (let i = 0; i < n; i++) circle(c, (m.x + (R() - .5) * .16) * U, (m.y + (R() - .5) * .12) * U, (.04 + R() * .06) * U);
+        c.globalAlpha = 1; break;
+      }
+      case "smear": {
+        const pts = m.pts; if (pts.length < 2) break;
+        c.lineCap = "round";
+        for (let s = -2; s <= 2; s++) for (let i = 1; i < pts.length; i++) {
+          const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1;
+          const nx = -dy / L, ny = dx / L, o = s * .07;
+          c.globalAlpha = s === 0 ? .2 + R() * .5 : .45 + R() * .55;
+          c.lineWidth = (s === 0 ? .1 : .025 + R() * .045) * U;
+          c.beginPath(); c.moveTo((x0 + nx * o) * U, (y0 + ny * o) * U); c.lineTo((x1 + nx * o) * U, (y1 + ny * o) * U); c.stroke();
+        }
+        c.globalAlpha = 1; break;
+      }
+    }
+    if (m.smudges) for (const sm of m.smudges) { // pushed outward by a struggle: streaks from the stain's middle
+      const p = ease(clamp01((this.rt - sm.born) / .3)), Q = rng(sm.seed), ux = Math.cos(sm.ang), uy = Math.sin(sm.ang);
+      c.fillStyle = ink; c.strokeStyle = ink; c.lineCap = "round";
+      oval(c, (m.x + ux * sm.len * .35 * p) * U, (m.y + uy * sm.len * .35 * p) * U, (.14 + sm.len * .3 * p) * U, .1 * U, sm.ang);
+      for (let j = 0; j < 5; j++) {
+        const o = (j - 2) * .06, sx = m.x + ux * .1 - uy * o, sy = m.y + uy * .1 + ux * o, L = sm.len * (.6 + Q() * .6) * p;
+        c.globalAlpha = .5 + Q() * .5; c.lineWidth = (.03 + Q() * .05) * U;
+        c.beginPath(); c.moveTo(sx * U, sy * U); c.lineTo((sx + ux * L) * U, (sy + uy * L) * U); c.stroke();
+      }
+      c.globalAlpha = 1;
+    }
+  }
+  rasterMarks() {
+    const c = this.lc, U = SUB;
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    if (this.on("join")) {
+      const pools = this.marks.filter((m) => m.kind === "pool");
+      for (let i = 0; i < pools.length; i++) for (let j = i + 1; j < pools.length; j++) {
+        const A = pools[i], B = pools[j], d = Math.hypot(A.x - B.x, A.y - B.y);
+        if (d > 2.3) continue;
+        const a = this.rt - Math.max(A.born, B.born) - 1.4; if (a <= 0) continue;
+        const p = ease(clamp01(a / 2.5)), R = rng(A.seed ^ B.seed);
+        c.fillStyle = this.ink(B, this.rt - B.born);
+        for (let k = 0; k <= 12; k++) circle(c, lerp(A.x, B.x, k / 12) * U, (lerp(A.y, B.y, k / 12) + (R() - .5) * .14) * U, .26 * (.7 + R() * .5) * p * U);
+      }
+    }
+    for (const m of this.marks) this.drawMark(c, m);
+    c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000";
+    for (const key of this.walls) { const [q, r] = key.split(",").map(Number); c.fillRect(q * U, r * U, U, U); }
+    for (const key of this.water) { const [q, r] = key.split(",").map(Number); c.fillRect(q * U, r * U, U, U); }
+    c.globalCompositeOperation = "source-over";
+    const w = c.canvas.width, h = c.canvas.height, d = c.getImageData(0, 0, w, h).data, mc = this.mc;
+    mc.clearRect(0, 0, this.W, this.H);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, a = d[i + 3] / 255;
+      if (a < .07) continue;
+      const rgb = `${d[i]},${d[i + 1]},${d[i + 2]}`;
+      if (a <= .3) { mc.fillStyle = `rgba(${rgb},.75)`; mc.fillRect(x * PX + 1, y * PX + 1, 1, 1); continue; }
+      const al = a > .8 ? 1 : a > .55 ? .75 : .5;
+      mc.fillStyle = `rgba(${rgb},${al * .92})`; mc.fillRect(x * PX, y * PX, PX, PX);
+    }
+  }
+  labelOf(f) {
+    const share = f.hp / f.max;
+    const col = f.dead || f.down ? mix(hex(FLOOR_BG), hex(LABEL), .66) : share >= 1 ? hex(LABEL) : mix(hex(LABEL), hex(FADE_GREY), Math.min(FADE_MAX, 1 - share));
+    let stain = 0;
+    if (this.on("bloodied") && !f.dead) stain = share <= .5 ? .3 + (.5 - share) / .5 * .7 : 0;
+    const key = `${col}|${Math.round(stain * 8)}`;
+    if (f.cacheKey === key) return f.cache;
+    const c = mkCanvas(64, 40), g = c.getContext("2d");
+    g.font = "700 22px 'JetBrains Mono', ui-monospace, Consolas, monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = css(col); g.fillText(f.id, 32, 21);
+    if (stain > 0) {
+      g.globalCompositeOperation = "source-atop";
+      const R = rng(f.id.charCodeAt(0) * 31 + f.id.charCodeAt(1)), n = Math.round(stain * 30);
+      for (let i = 0; i < n; i++) {
+        g.fillStyle = i % 3 ? "rgb(128,12,20)" : "rgb(84,8,12)";
+        const x = 12 + R() * 40, y = 11 + R() * 20; circle(g, x, y, 2 + R() * 4.5 * stain);
+        if (R() < .6) g.fillRect(x - 1, y, 2, 4 + R() * 10 * stain);
+      }
+      g.globalCompositeOperation = "source-over";
+    }
+    f.cache = c; f.cacheKey = key; return c;
+  }
+  drawFighter(g, f) {
+    if (f.hidden) return;
+    g.save(); g.translate(f.x * CELL, f.y * CELL); g.rotate(f.lying * Math.PI / 2);
+    g.drawImage(this.labelOf(f), -32, -21); g.restore();
+  }
+  drawFlashes(g) {
+    for (const fl of this.flashes) {
+      const a = this.rt - fl.born; let share = 0;
+      if (a < fl.hold) share = 1; else { const i = Math.floor((a - fl.hold) / HIT_FADE_STEP); if (i < HIT_FADE.length) share = HIT_FADE[i]; }
+      if (share > 0) { g.fillStyle = css(fl.col || (fl.crit ? CRIT_BG : HIT_BG), share); g.fillRect(fl.x * CELL, fl.y * CELL, CELL, CELL); }
+    }
+  }
+  drawFire(g) {
+    for (const [q, r] of this.fires) {
+      const x = q * CELL, y = r * CELL;
+      g.fillStyle = "#2a1208"; g.fillRect(x, y, CELL, CELL);
+      for (let i = 0; i < 26; i++) {
+        const bx = Math.floor(this.rand() * SUB), by = Math.floor(SUB * .35 + this.rand() * SUB * .65), heat = this.rand();
+        g.fillStyle = `rgba(255,${Math.round(90 + heat * 140)},${Math.round(20 + heat * 40)},${.5 + heat * .5})`;
+        g.fillRect(x + bx * PX, y + by * PX, PX, PX);
+      }
+    }
+  }
+  render(ctx) {
+    const g = this.sc, W = this.W, H = this.H;
+    g.globalCompositeOperation = "source-over"; g.drawImage(this.bg, 0, 0);
+    this.drawFire(g);
+    for (const key of this.water) { const [q, r] = key.split(",").map(Number); g.fillStyle = "#1b313d"; g.fillRect(q * CELL, r * CELL, CELL, CELL); }
+    if (this.wclouds.length) { // under the surface: mixed toward the water's colour, the ripples drawn over them
+      const w = this.wl; w.clearRect(0, 0, w.canvas.width, w.canvas.height);
+      for (const cl of this.wclouds) {
+        const a = this.rt - cl.born, k = a / cl.life, al = (k < .12 ? k / .12 : 1 - (k - .12) / .88) * .6, R = rng(cl.seed);
+        const base = cl.own ? hex(cl.own).map((v) => Math.min(255, Math.round(v * 1.3))) : FRESH;
+        w.fillStyle = css(mix(base, [27, 49, 61], .55), al);
+        for (let i = 0; i < 4; i++) circle(w, (cl.x + cl.vx * a + (R() - .5) * .3) * SUB, (cl.y + cl.vy * a + (R() - .5) * .25) * SUB, cl.r * (1 + a * .3) * (.6 + R() * .5) * SUB);
+      }
+      // drawn as the marks are, in blocks and dots, only on the water's cells, faint where the cloud thins out
+      const ww = w.canvas.width, wh = w.canvas.height, d = w.getImageData(0, 0, ww, wh).data;
+      for (let y = 0; y < wh; y++) for (let x = 0; x < ww; x++) {
+        const i = (y * ww + x) * 4, al = d[i + 3] / 255;
+        if (al < .06 || !this.isWater((x + .5) / SUB, (y + .5) / SUB)) continue;
+        const rgb = `${d[i]},${d[i + 1]},${d[i + 2]}`;
+        if (al < .22) { if ((x + y) % 2) { g.fillStyle = `rgba(${rgb},.7)`; g.fillRect(x * PX + 1, y * PX + 1, 1, 1); } continue; }
+        g.fillStyle = `rgba(${rgb},${al > .45 ? .55 : .32})`; g.fillRect(x * PX, y * PX, PX, PX);
+      }
+    }
+    for (const key of this.water) {
+      const [q, r] = key.split(",").map(Number), x = q * CELL, y = r * CELL;
+      const R = rng(q * 17 + r * 5);
+      for (let i = 0; i < 20; i++) { const bx = (Math.floor(R() * 16) + Math.floor(this.rt * 2 + R() * 4)) % 16, by = Math.floor(R() * 16); g.fillStyle = "rgba(110,160,180,.6)"; g.fillRect(x + bx * PX, y + by * PX, PX * 2, 1); }
+    }
+    this.drawFlashes(g);
+    this.rasterMarks(); g.drawImage(this.mosaic, 0, 0);
+    for (const s of this.shards) {
+      const X = Math.round(s.x * SUB) * PX, Y = Math.round(s.y * SUB) * PX;
+      g.fillStyle = s.dark ? "rgb(70,82,74)" : "rgb(96,110,100)"; g.fillRect(X, Y, s.w, s.h);
+    }
+    for (const e of this.embers) {
+      const a = 1 - (this.rt - e.born) / e.life; if (a <= 0) continue;
+      g.fillStyle = `rgba(255,${100 + Math.round(80 * Math.random())},30,${a})`; g.fillRect(Math.round(e.x * SUB) * PX, Math.round(e.y * SUB) * PX, 2, 2);
+    }
+    for (const f of this.order) if (f.burning && !f.hidden) for (let i = 0; i < 10; i++) {
+      const heat = this.rand();
+      g.fillStyle = `rgba(255,${Math.round(90 + heat * 140)},30,${.4 + heat * .5})`;
+      g.fillRect(Math.round((f.x + (this.rand() - .5) * .8) * SUB) * PX, Math.round((f.y + (this.rand() - .2) * .7) * SUB) * PX, PX, PX);
+    }
+    for (const f of this.order.filter((f) => f.down)) this.drawFighter(g, f);
+    for (const f of this.order.filter((f) => !f.down)) this.drawFighter(g, f);
+    for (const o of this.objs) {
+      const s = Math.min(o.n, Math.floor((this.t - o.t0) / FLY_STEP)), k = o.n ? s / o.n : 1;
+      const cx = (Math.floor(lerp(o.x0, o.x1, k)) + .5) * CELL, cy = (Math.floor(lerp(o.y0, o.y1, k)) + .5) * CELL;
+      g.font = "700 20px 'JetBrains Mono', ui-monospace, Consolas, monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillStyle = "#8fc0a0"; g.fillText(o.glyph, cx, cy);
+    }
+    for (const p of this.parts) {
+      if (p.kind === "dust") {
+        const a = (1 - p.age / p.life) * .55;
+        g.fillStyle = `rgba(150,140,124,${a})`; g.fillRect(Math.round(p.x * SUB) * PX, Math.round(p.y * SUB) * PX, PX * p.s, PX * p.s);
+      } else if (p.kind === "drop") {
+        g.fillStyle = "rgb(160,16,24)"; g.fillRect(Math.round(p.x * SUB) * PX, Math.round((p.y - p.z * .7) * SUB) * PX, PX, PX);
+      } else if (p.kind === "lump") {
+        g.fillStyle = "rgb(96,14,20)"; g.fillRect(Math.round(p.x * SUB) * PX, Math.round(p.y * SUB) * PX, PX * 2, PX * 2);
+      } else if (p.kind === "chip") {
+        g.fillStyle = "#6e665c"; g.fillRect(Math.round(p.x * SUB) * PX, Math.round(p.y * SUB) * PX, PX, PX);
+      } else if (p.kind === "shard") {
+        g.fillStyle = "rgb(96,110,100)"; g.fillRect(Math.round(p.x * SUB) * PX, Math.round(p.y * SUB) * PX, p.w, p.h);
+      } else if (p.kind === "ember") {
+        const a = Math.sin(clamp01(p.age / p.life) * Math.PI);
+        g.globalCompositeOperation = "lighter"; g.fillStyle = `rgba(255,${120 + Math.round(60 * Math.sin(p.age * 9 + p.ph))},40,${a})`;
+        g.fillRect(Math.round(p.x * SUB) * PX, Math.round(p.y * SUB) * PX, 2, 2); g.globalCompositeOperation = "source-over";
+      }
+    }
+    for (const c of this.cracks) {
+      const a = 1 - (this.rt - c.born) / .4;
+      const path = (L) => { g.beginPath(); L.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, (c.x + x * 1.4) * CELL, (c.y + y * 1.4) * CELL)); g.stroke(); };
+      g.lineWidth = 2; g.strokeStyle = `rgba(160,10,20,${a * .7})`; c.lines.forEach(path);
+      g.lineWidth = 1; g.strokeStyle = `rgba(255,250,240,${a})`; c.lines.forEach(path);
+    }
+    for (const [q, r] of this.fires) {
+      const fl = this.on("grit") ? .14 + .1 * Math.sin(this.rt * 13) * Math.sin(this.rt * 7.3) + this.rand() * .05 : .16;
+      const cx = (q + .5) * CELL, cy = (r + .5) * CELL, gr = g.createRadialGradient(cx, cy, 4, cx, cy, CELL * 2.6);
+      gr.addColorStop(0, `rgba(255,140,50,${fl + .1})`); gr.addColorStop(1, "rgba(255,140,50,0)");
+      g.globalCompositeOperation = "lighter"; g.fillStyle = gr; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "source-over";
+    }
+
+    // compose: the camera (a fixed view from above, jolted by a heavy hit)
+    ctx.fillStyle = "#0b0a09"; ctx.fillRect(0, 0, W, H);
+    const sx = this.shake ? (Math.random() - .5) * 2 * this.shake : 0, sy = this.shake ? (Math.random() - .5) * 2 * this.shake : 0;
+    ctx.drawImage(g.canvas, sx, sy);
+    let gray = 0;
+    if (this.grayPlan) { const a = this.rt - this.grayPlan.t0; gray = a < .15 ? a / .15 : a < 1.6 ? 1 : a < 2.6 ? 1 - (a - 1.6) : 0; }
+    if (gray > 0) {
+      ctx.globalCompositeOperation = "saturation"; ctx.fillStyle = `rgba(128,128,128,${gray})`; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = `rgba(0,0,0,${.22 * gray})`; ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = gray; ctx.drawImage(this.mosaic, sx, sy); ctx.globalAlpha = 1;
+      const { x, y } = this.grayPlan, gr = ctx.createRadialGradient(x * CELL, y * CELL, 0, x * CELL, y * CELL, CELL * 2.6);
+      gr.addColorStop(0, `rgba(0,0,0,${.5 * gray})`); gr.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+    }
+    const edge = (a, rgb) => {
+      const gr = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .3, W / 2, H / 2, Math.hypot(W, H) * .56);
+      gr.addColorStop(0, `rgba(${rgb},0)`); gr.addColorStop(1, `rgba(${rgb},${a})`); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+    };
+    if (this.vig > .02) edge(this.vig * .7, "120,0,10");
+    if (this.on("grit")) {
+      edge(.7, "0,0,0");
+      ctx.globalCompositeOperation = "overlay"; ctx.drawImage(this.grain[Math.floor(this.rt * 14) % this.grain.length], 0, 0);
+      ctx.globalCompositeOperation = "source-over";
+    }
+    const ca = this.rt - this.capAt;
+    if (this.caption && ca < 2.4) {
+      const a = ca < 2 ? 1 : 1 - (ca - 2) / .4;
+      ctx.font = "500 12px 'JetBrains Mono', ui-monospace, Consolas, monospace"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+      const w = ctx.measureText(this.caption).width + 16;
+      ctx.fillStyle = `rgba(8,7,6,${.78 * a})`; ctx.fillRect(8, 8, w, 22);
+      ctx.fillStyle = `rgba(230,224,214,${a})`; ctx.fillText(this.caption, 16, 19);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the demos
+const WEST_WALL = [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]];
+const ALL = ["crack", "dust", "lumps", "overkill", "smear", "tracks", "walledge", "debris", "bloodied"];
+const DEMOS = [
+  { group: "hit", key: "lumps", title: "Overkill lumps", events: ["Died", "damage past zero ≥ 25% of max HP"],
+    today: "Every killing blow looks the same, however far past zero it went: the spray and the pool.",
+    on: "A kill at least a quarter of max HP past zero (and at least 2 HP) throws lumps of flesh that stay on the floor: about 3 at the threshold, about 8 at a whole max HP past zero, give or take one or two each time. Each lump is a round clot or a flattened splat, at random. The spray grows longer and denser too. A plain death keeps only the pool. A knockout never throws lumps.",
+    note: "Max HP 20 here: AG dies 1 past zero (no lumps), KM 5 past (the threshold: about 3), BX 17 past (about 7). Replay to see the count and the mix change.",
+    effects: ["lumps", "overkill"], dur: 5.4, cols: 9,
+    setup(s) {
+      [["AG", "ZR", 1, 1], ["KM", "OG", 4, 5], ["BX", "RK", 7, 17]].forEach(([id, by, c, over], i) => {
+        const v = s.fighter(id, c, 2, { hp: 3 }), a = s.fighter(by, c + 1, 2);
+        s.at(.8 + i * 1.2, () => s.hit(a, v, { dmg: 3 + over, crit: true, caption: `${by} hits ${id} · ${over} past zero` }));
+      }); } },
+  { group: "hit", key: "crack", title: "Bone-crack flash", events: ["HoldSqueezed", "SubmissionProgress"],
+    today: "The squeeze flashes the held fighter's cell, as a hit does.",
+    on: "A jagged white crack flashes over the held fighter's cell. Nothing else on the map moves.",
+    effects: ["crack"], dur: 5,
+    setup(s) { const ag = s.fighter("AG", 3, 2), zr = s.fighter("ZR", 4, 2);
+      s.at(.2, () => s.say("ZR has AG in a hold")); s.at(1.1, () => s.squeeze(zr, ag)); s.at(2.4, () => s.squeeze(zr, ag)); s.at(3.6, () => s.squeeze(zr, ag, "ZR locks AG's arm")); } },
+  { group: "hit", key: "dust", title: "Impact dust", events: ["Pushed", "Slid", "Knockdown", "Fell", "Landed"],
+    today: "The fighter slides cell by cell into the wall, then their label tips over.",
+    on: "Dust and stone chips burst where they hit the wall, and dust puffs out where they go down.",
+    effects: ["dust"], dur: 4.6, walls: [[7, 0], [7, 1], [7, 2], [7, 3], [7, 4]],
+    setup(s) { const ag = s.fighter("AG", 3, 2), zr = s.fighter("ZR", 2, 2);
+      s.at(.8, () => { s.say("ZR shoves AG"); s.flash(ag, false);
+        const t = s.go(ag, 6, 2);
+        s.at(t, () => { s.say("AG slams into the wall"); s.dust(6.95, 2.5, 18, { dir: Math.PI, speed: 1.3, chips: 7 }); });
+        s.at(t + .7, () => { s.say("AG goes down"); ag.down = true; s.dust(6.5, 2.6, 16, { speed: .8 }); }); }); } },
+
+  { group: "map", key: "smear", title: "Smears", events: ["Dragged"],
+    today: "The body moves cell by cell and the floor behind it stays clean.",
+    on: "A streaky smear joins the cells the body was dragged through, from the pool to where it stops.",
+    effects: ["smear"], dur: 4,
+    setup(s) { const ag = s.fighter("AG", 6, 2, { down: true, dead: true, hp: 0 }), zr = s.fighter("ZR", 5, 2);
+      s.mark({ kind: "pool", x: 6.5, y: 2.55, scale: 1, grow: 2.4, born: -5 });
+      s.at(.4, () => s.say("AG is dead"));
+      s.at(1.3, () => { s.say("ZR drags AG away"); ag.dragged = true; s.go(zr, 1, 2); s.go(ag, 2, 2); }); } },
+  { group: "map", key: "tracks", title: "Tracked blood", events: ["Moved", "through a pool"],
+    today: "Walking through blood leaves nothing behind.",
+    on: "A fighter who steps on a pool leaves shapeless smudges on the next few cells, fainter each cell. No shoe prints, so it fits any creature.",
+    effects: ["tracks"], dur: 4,
+    setup(s) { s.fighter("AG", 2, 2, { down: true, dead: true, hp: 0 }); const zr = s.fighter("ZR", 0, 2);
+      s.mark({ kind: "pool", x: 2.5, y: 2.55, scale: 1, grow: 2.4, born: -5 });
+      s.at(.6, () => { s.say("ZR walks over AG's body"); s.go(zr, 7, 2); }); } },
+  { group: "map", key: "walledge", title: "Blood against the wall", events: ["Damaged: heavy hit", "with a wall behind"],
+    today: "With a wall behind the target, the spray lands on their own cell, and the drops that would reach the wall are cut off.",
+    on: "Those drops stop at the wall and pile up along its edge, a thick line where wall and floor meet.",
+    effects: ["walledge"], dur: 4.6, walls: WEST_WALL,
+    setup(s) { const ag = s.fighter("AG", 1, 2), zr = s.fighter("ZR", 2, 2);
+      s.at(.8, () => s.hit(zr, ag, { dmg: 7 })); s.at(2.4, () => s.hit(zr, ag, { dmg: 6, crit: true })); } },
+  { group: "map", key: "debris", title: "Debris", events: ["ObjectThrown", "ObjectBroke"],
+    today: "The bottle steps along its line and vanishes on the hit.",
+    on: "Glass shards scatter, settle and stay on the floor as dull grey-green bits, with no shine.",
+    effects: ["debris"], dur: 5,
+    setup(s) { const ag = s.fighter("AG", 2, 2), zr = s.fighter("ZR", 6, 2);
+      s.at(.7, () => { s.say("ZR throws a bottle at AG"); s.throwAt(zr, ag, "!", () => {
+        s.hit(zr, ag, { dmg: 3, caption: "The bottle breaks on AG" }); s.shatter(ag.x, ag.y, 22); }); }); } },
+  { group: "fighter", key: "bloodied", title: "Bloodied label", events: ["HP at half and below"],
+    today: "The label fades toward grey as HP falls.",
+    on: "Below half HP the label is also spattered with blood, more as HP falls. Nothing moves; it is just how the fighter looks.",
+    effects: ["bloodied"], dur: 5.6,
+    setup(s) { const ag = s.fighter("AG", 3, 2), zr = s.fighter("ZR", 4, 2);
+      s.at(.8, () => s.hit(zr, ag, { dmg: 6, caption: "ZR hits AG · 14 HP left" })); s.at(2.1, () => s.hit(zr, ag, { dmg: 5, caption: "ZR hits AG · 9 HP left" }));
+      s.at(3.4, () => s.hit(zr, ag, { dmg: 6, caption: "ZR hits AG · 3 HP left" })); } },
+
+  { group: "more", key: "castoff", title: "Cast-off", events: ["Damaged", "an action tagged sharp or cut"],
+    today: "A heavy hit sprays a cone behind the target, whatever struck them.",
+    on: "A blade's heavy hit throws two short swooshes of separate drops instead: they start at the target and bend off to one side, picked at random. Blade work reads at a glance.",
+    effects: ["castoff"], dur: 4.6,
+    setup(s) { const ag = s.fighter("AG", 3, 2), zr = s.fighter("ZR", 4, 2);
+      s.at(.8, () => s.hit(zr, ag, { dmg: 6, edge: "sharp", caption: "ZR slashes AG" }));
+      s.at(2.4, () => s.hit(zr, ag, { dmg: 5, crit: true, edge: "sharp", caption: "ZR slashes AG · crit" })); } },
+  { group: "more", key: "artery", title: "Arterial line", events: ["Damaged: crit", "an action tagged piercing"],
+    today: "A crit sprays a cone behind the target.",
+    on: "A piercing crit pumps a small fountain: three quick spurts that arc up and land just ahead of the target, in a narrow band. Its marks stay inside a cell or so.",
+    effects: ["artery"], dur: 4.2,
+    setup(s) { const ag = s.fighter("AG", 3, 2), zr = s.fighter("ZR", 4, 2);
+      s.at(.8, () => s.hit(zr, ag, { dmg: 6, crit: true, edge: "piercing", caption: "ZR stabs AG · crit" })); } },
+  { group: "more", key: "fallsplat", title: "Fall splat", events: ["Fell", "Landed"],
+    today: "The faller appears on the cell they land on with an orange flash. A fall leaves no blood.",
+    on: "The landing leaves a flat, wide splat with spikes all round: someone hit the floor from high up.",
+    effects: ["fallsplat"], dur: 4,
+    setup(s) { const ag = s.fighter("AG", 3, 2, { hidden: true });
+      s.at(.8, () => s.fall(ag, 3, 2, 8, "AG falls from the walkway above")); } },
+  { group: "more", key: "crawl", title: "Crawl trail", events: ["Moved", "while down"],
+    today: "The downed fighter's label moves cell by cell and the floor stays clean.",
+    on: "Crawling leaves the same streaky smear as a dragged body.",
+    effects: ["crawl"], dur: 4.6,
+    setup(s) { const ag = s.fighter("AG", 6, 2, { down: true, hp: 3 }); s.mark({ kind: "blood", x: 6.5, y: 2.6, born: -4 });
+      ag.crawl = true;
+      s.at(.8, () => { s.say("AG crawls away"); s.go(ag, 5, 2); });
+      s.at(1.9, () => { s.say("AG crawls away"); s.go(ag, 4, 2); });
+      s.at(3.0, () => { s.say("AG crawls away"); s.go(ag, 3, 2); }); } },
+  { group: "more", key: "flow", title: "Pools that bleed into water", events: ["Died", "the pool reaching a water cell"],
+    today: "Blood that lands on water, spray or the edge of a pool, makes one cloud under the surface that drifts off and fades.",
+    on: "Brief blood stays as today. A dead fighter's pool that spreads onto a water cell, as it does for a body next to the water, keeps feeding fresh clouds from there, each drifting off and fading. A pool that doesn't reach the water stays put: nothing runs toward it.",
+    effects: ["flow"], dur: 13, water: [[6, 0], [6, 1], [6, 2], [6, 3], [6, 4], [7, 0], [7, 1], [7, 2], [7, 3], [7, 4]],
+    setup(s) { const ag = s.fighter("AG", 5, 2, { hp: 5 }), zr = s.fighter("ZR", 4, 2), km = s.fighter("KM", 3, 4, { hp: 5 }), og = s.fighter("OG", 2, 4);
+      s.at(.6, () => s.hit(og, km, { dmg: 6, crit: true, deadCaption: "KM is dead, two cells from the water" }));
+      s.at(1.8, () => s.hit(zr, ag, { dmg: 6, crit: true, deadCaption: "AG is dead, by the water" })); } },
+  { group: "more", key: "heatcold", title: "Heat and cold", events: ["any blood mark", "next to fire, or on ice"],
+    today: "All blood dries the same way, darkening over about seven seconds.",
+    on: "Next to a fire it dries and blackens in about a second. On ice it stays bright red far longer.",
+    effects: ["heatcold"], dur: 7.5, fires: [[0, 1]], ice: [[5, 1], [6, 1], [7, 1], [5, 2], [6, 2], [7, 2], [5, 3], [6, 3], [7, 3]],
+    setup(s) { const ag = s.fighter("AG", 1, 2), zr = s.fighter("ZR", 2, 2), km = s.fighter("KM", 6, 2), og = s.fighter("OG", 5, 2);
+      s.at(.8, () => s.hit(zr, ag, { dmg: 6, caption: "ZR hits AG, by the fire" }));
+      s.at(1.1, () => s.hit(og, km, { dmg: 6, caption: "OG hits KM, on the ice" })); } },
+  { group: "more", key: "burnt", title: "Burnt body", events: ["Died", "while burning"],
+    today: "Someone who dies burning leaves the usual pool.",
+    on: "They leave a charred, black-brown patch with a few embers dying out in it. There's no pool.",
+    effects: ["burnt"], dur: 5,
+    setup(s) { const ag = s.fighter("AG", 3, 2, { hp: 5, burning: true }), zr = s.fighter("ZR", 4, 2);
+      s.at(.2, () => s.say("AG is burning"));
+      s.at(1.2, () => s.hit(zr, ag, { dmg: 6, crit: true })); } },
+  { group: "more", key: "splash", title: "Splashes", events: ["Moved", "into a fresh pool"],
+    today: "Stepping into a pool shows nothing.",
+    on: "Stepping in flicks a few drops onto the floor around the pool.",
+    effects: ["splash"], dur: 3.6,
+    setup(s) { s.fighter("AG", 3, 2, { down: true, dead: true, hp: 0 }); const zr = s.fighter("ZR", 0, 2);
+      s.mark({ kind: "pool", x: 3.5, y: 2.55, scale: 1, grow: 2.4, born: -3 });
+      s.at(.8, () => { s.say("ZR walks through the pool"); s.go(zr, 7, 2); }); } },
+  { group: "more", key: "struggle", title: "Struggle marks", events: ["SubmissionProgress", "on a bleeding fighter"],
+    today: "The held fighter bleeds on their own cell each turn. The blood already there doesn't change.",
+    on: "Each squeeze smears the blood already under the held fighter a little outward, in a random direction. It adds no new marks; it reshapes what is there.",
+    effects: ["struggle"], dur: 5,
+    setup(s) { const ag = s.fighter("AG", 3, 2, { bleeding: true }), zr = s.fighter("ZR", 4, 2);
+      s.mark({ kind: "pool", x: 3.5, y: 2.55, scale: .55, grow: 2.4, born: -4, ...s.who(ag) });
+      s.at(.2, () => s.say("ZR has AG in a hold · AG is bleeding"));
+      s.at(1.0, () => s.squeeze(zr, ag)); s.at(2.2, () => s.squeeze(zr, ag)); s.at(3.4, () => s.squeeze(zr, ag)); } },
+  { group: "more", key: "material", title: "What a creature is made of", events: ["a sheet's material", "blood · ichor · oil · bone · ash"], wide: true,
+    today: "Every creature bleeds. The sheet can set the colour, so the machine already bleeds blue, but the skeleton and the shade bleed red.",
+    on: "The sheet names a material and the marks follow it. Blood is today's. Ichor makes green clots. A machine leaves its fluid and loose bolts. A skeleton leaves bone chips and no blood. A shade leaves a grey heap of ash.",
+    note: "Lumps are on in this card, each kill well past zero, to show each material's.",
+    effects: ["material", "lumps"], dur: 6.5, cols: 12,
+    setup(s) {
+      const vs = [["AG", 1, "blood"], ["SP", 3, "ichor", "#4f8a22"], ["RB", 5, "oil", "#1a4fd0"], ["SK", 7, "bone"], ["SH", 9, "ash"]];
+      vs.forEach(([id, c, mat, own], i) => {
+        const v = s.fighter(id, c, 2, { hp: 5, mat, own });
+        s.at(.8 + i * .45, () => s.hit({ id: "", x: v.x, y: v.y - 1 }, v, { dmg: 14, crit: true, caption: `${id} is cut down · ${mat}`, deadCaption: `${id} is dead · ${mat}` }));
+      }); } },
+  { group: "all", key: "all", title: "All together", events: ["a short brawl"], wide: true,
+    today: "Today's fight: steps, flashes, the spray, the pool and the grey labels.",
+    on: "Every effect at once, as a real fight would show them.",
+    effects: ALL, dur: 11, cols: 12, rows: 5, fires: [[10, 0]],
+    walls: [...WEST_WALL, [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [7, 0], [8, 0], [9, 0], [11, 0]],
+    setup(s) { const ag = s.fighter("AG", 2, 2), zr = s.fighter("ZR", 3, 2);
+      s.at(.8, () => s.hit(zr, ag, { dmg: 3 }));
+      s.at(2.1, () => s.hit(ag, zr, { dmg: 3 }));
+      s.at(2.8, () => { s.say("ZR shoves AG"); s.flash(ag, false); const t = s.go(ag, 1, 2);
+        s.at(t, () => { s.say("AG slams into the wall"); s.dust(1.05, 2.5, 14, { dir: 0, speed: 1.2, chips: 5 }); }); });
+      s.at(3.9, () => { s.say("ZR steps in"); s.go(zr, 2, 2); });
+      s.at(4.6, () => s.hit(zr, ag, { dmg: 6, crit: true }));
+      s.at(5.8, () => { s.say("ZR has AG in a hold"); });
+      s.at(6.4, () => { s.squeeze(zr, ag); ag.hp -= 3; });
+      s.at(7.4, () => s.hit(zr, ag, { dmg: 16, crit: true, caption: "ZR crushes AG · 8 past zero" }));
+      s.at(1.3, () => { s.say("ZR throws a bottle at AG"); s.throwAt(zr, ag, "!", () => { s.hit(zr, ag, { dmg: 1, caption: "The bottle breaks on AG" }); s.shatter(ag.x, ag.y, 16); }); });
+      s.at(9.2, () => { s.say("ZR walks off"); s.go(zr, 1, 3); s.go(zr, 1, 2); s.go(zr, 1, 1); s.go(zr, 8, 1); }); } },
+];
+const GROUPS = [
+  ["hit", "The hit", "Short effects while a turn's motion plays."],
+  ["map", "Marks on the map", "New lasting marks, and bigger versions of today's."],
+  ["fighter", "On the fighter", "How a fighter's label shows the damage they carry."],
+  ["more", "Second batch", "More ideas, one card each."],
+  ["all", "All together", "One fight with every effect of the first batch on."],
+];
+
+// ---------------------------------------------------------------- the page
+const cards = [];
+const main = document.getElementById("sections");
+for (const [gid, gname, gsub] of GROUPS) {
+  const sec = document.createElement("section");
+  sec.innerHTML = `<h2>${gname}</h2><p class="sub">${gsub}</p><div class="grid"></div>`;
+  main.appendChild(sec);
+  const grid = sec.querySelector(".grid");
+  for (const d of DEMOS.filter((d) => d.group === gid)) {
+    const el = document.createElement("article"); el.className = "card" + (d.wide ? " wide" : "");
+    el.innerHTML = `<canvas aria-label="${d.title}, animated preview"></canvas>
+      <div class="body">
+        <div class="top"><h3>${d.title}</h3><span class="key">${d.key}</span></div>
+        <div class="chips">${d.events.map((e) => `<span class="chip">${e}</span>`).join("")}</div>
+        <p class="desc"><b>Today.</b> ${d.today}</p>
+        <p class="desc on"><b>Gore on.</b> ${d.on}</p>
+        ${d.note ? `<p class="note">${d.note}</p>` : ""}
+        <div class="ctl">
+          ${d.variants ? `<div class="seg vseg" role="group" aria-label="${d.title} look">${d.variants.map(([v, label], i) =>
+            `<button id="v-${d.key}-${v}" data-variant="${v}" aria-pressed="${i === 0}">${label}</button>`).join("")}</div>` : ""}
+          <div class="seg mode" role="group" aria-label="${d.title} mode">
+            <button id="m-${d.key}-today" data-mode="today" aria-pressed="false">Today</button>
+            <button id="m-${d.key}-on" data-mode="on" aria-pressed="true">Gore on</button>
+          </div>
+          <button class="replay" id="r-${d.key}">↻ Replay</button>
+        </div>
+      </div>`;
+    grid.appendChild(el);
+    const card = { demo: d, el, canvas: el.querySelector("canvas"), gore: true, visible: false, scene: null, hold: 0, variant: d.variants?.[0][0] };
+    card.reset = () => {
+      card.scene = new Scene(d, card.gore, card.variant); card.hold = 0;
+      card.canvas.width = card.scene.W; card.canvas.height = card.scene.H; card.ctx = card.canvas.getContext("2d");
+      card.scene.update(0); card.scene.render(card.ctx);
+    };
+    card.setMode = (on) => {
+      card.gore = on;
+      el.querySelectorAll(".mode button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.mode === "on") === on)));
+      card.reset();
+    };
+    el.querySelectorAll(".mode button").forEach((b) => b.addEventListener("click", () => card.setMode(b.dataset.mode === "on")));
+    el.querySelectorAll(".vseg button").forEach((b) => b.addEventListener("click", () => {
+      card.variant = b.dataset.variant;
+      el.querySelectorAll(".vseg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      card.reset();
+    }));
+    el.querySelector(".replay").addEventListener("click", () => card.reset());
+    card.reset();
+    cards.push(card);
+  }
+}
+for (const id of ["all-today", "all-on"]) document.getElementById(id).addEventListener("click", (e) => {
+  const on = e.currentTarget.dataset.mode === "on";
+  document.getElementById("all-on").setAttribute("aria-pressed", String(on));
+  document.getElementById("all-today").setAttribute("aria-pressed", String(!on));
+  cards.forEach((c) => c.setMode(on));
+});
+const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+  const c = cards.find((c) => c.canvas === en.target); if (c) c.visible = en.isIntersecting;
+}), { rootMargin: "80px" });
+cards.forEach((c) => io.observe(c.canvas));
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  for (const c of cards) if (c.visible) {
+    const s = c.scene; s.update(dt); s.render(c.ctx);
+    if (s.t >= c.demo.dur) { c.hold += dt; if (c.hold > .8) c.reset(); }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+document.fonts?.ready.then(() => cards.forEach((c) => c.reset()));
+</script>
