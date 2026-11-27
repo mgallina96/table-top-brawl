@@ -15,6 +15,7 @@ STAT_MIN, STAT_MAX = 0, 20  # the generator stays within 1-10; above 10 is custo
 RANGES = ("apart", "striking", "clinch")
 NERVE_DC = 8  # the default DC of a nerve check: the yield check, a compulsion's resist
 CREATURE_TYPES = ("humanoid", "beast", "construct")  # a sheet without creature_type is humanoid
+GORE_MATERIALS = ("blood", "ichor", "oil", "bone", "ash")  # what a fighter is made of (gore-effects), drawn only
 # the damage types, with the narrator's word for each: a new type is an entry here (its `resist_` condition comes free)
 DAMAGE_WORDS = {
     "blunt": "blow",

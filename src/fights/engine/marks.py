@@ -4,11 +4,13 @@
 The session calls it after every `act` and `upkeep`, on the play path and in its replay table alike, so a replayed,
 undone or forked fight has the same marks. The rules never read them.
 
-A mark is a record `{"at": cell, "kind": k, "seed": n}`, plus `"dir": (dx, dy)` for a `drip` or a `spray` and
+A mark is a record `{"at": cell, "kind": k, "seed": n}`, plus `"dir": (dx, dy)` for the DIRECTED kinds and
 `"origin": cell` for an area's `scorch`, and `"blood": "#rrggbb"` for a blood mark of a fighter whose sheet names their
-blood's colour (`blood_of()`; none: the tileset's). In a state the cells are the engine's (tuples, `R.to_cell()`); in
-`fight.state` they are as files write them (`record()`, `from_record()`). The list is in the order the marks were made,
-the newest last.
+blood's colour (`blood_of()`; none: the tileset's). The gore kinds (gore-effects: GORE_KINDS) are made the same way,
+whatever the gore flag, and carry their gore fields (`cut`, `over`, `gore`, `left`, `tone`); only the web client
+draws them, and only with the flag on. `bursts()` gives a turn's brief effects (a crack, dust), which leave no mark.
+In a state the cells are the engine's (tuples, `R.to_cell()`); in `fight.state` they are as files write them
+(`record()`, `from_record()`). The list is in the order the marks were made, the newest last.
 """
 
 from __future__ import annotations
@@ -24,11 +26,20 @@ if TYPE_CHECKING:
 
     from fights.engine.state import Command, FightState
 
-KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe")
+GORE_KINDS = ("lumps", "smear", "track", "splash", "splat", "debris", "charred", "smudge")  # gore-effects
+KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe", *GORE_KINDS)
 MARKS_MAX = 400  # the most records a state keeps: past it, the oldest go
 HEAVY_SHARE = 4  # a hit that takes a quarter of the target's HP or more sprays: amount * HEAVY_SHARE >= max_hp
 FIRE = "burning"
-DIRECTED = ("drip", "spray")  # the kinds that carry a `dir`
+DIRECTED = ("drip", "spray", "lumps", "smear", "track", "splash", "smudge")  # the kinds that carry a `dir`
+LUMP_SHARE = 0.25  # a kill this share of max HP past zero (and LUMP_MIN HP) throws lumps
+LUMP_MIN = 2
+TRACK_CELLS = 4  # the cells a walker tracks blood over after stepping in a pool
+SMUDGES_MAX = 3  # the smudges a cell keeps (the other kinds: one a cell)
+STEPS = ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1))  # a smudge's dir, by its seed
+BLOOD = "blood"  # the default material (vocab.GORE_MATERIALS)
+CUTS = {"slashing": "slash", "piercing": "stab"}  # a spray's `cut` by the hit's largest physical part
+PHYSICAL = ("blunt", "slashing", "piercing")
 _STEP_KEYS = ("cond", "condition", "conditions", "inflicts")  # where an action's steps name a condition they give
 
 
@@ -55,6 +66,13 @@ def blood_of(state: FightState, fid: str | None) -> dict:
     return {"blood": colour} if isinstance(colour, str) and colour else {}
 
 
+def gore_of(state: FightState, fid: str | None) -> dict:
+    """The `gore` a blood mark of `fid`'s carries: {"gore": material} when their sheet's isn't blood, else {}."""
+    sheet = state.defs.sheets.get(fid) if fid is not None else None
+    material = sheet.get("gore") if isinstance(sheet, dict) else None
+    return {"gore": material} if isinstance(material, str) and material and material != BLOOD else {}
+
+
 def _status(state: FightState, fid: str | None) -> Mapping:
     return state.fighters.get(fid) or {} if fid is not None else {}
 
@@ -79,6 +97,22 @@ def _bleeding(status: Mapping) -> bool:
 
 def _burning(status: Mapping) -> bool:
     return FIRE in (status.get("conditions") or {})
+
+
+def _prone(status: Mapping) -> bool:
+    conds = status.get("conditions") or {}
+    return "prone" in conds or "down" in conds or "unconscious" in conds
+
+
+def _cut(parts: Sequence[tuple[str, int]], *, crit: bool) -> dict:
+    """A spray's `cut`: slash when the hit's largest physical part is slashing, stab when piercing and a crit."""
+    physical = [(n, kind) for kind, n in parts if kind in PHYSICAL]
+    if not physical:
+        return {}
+    cut = CUTS.get(max(physical, key=lambda p: p[0])[1])
+    if cut == "slash" or (cut == "stab" and crit):
+        return {"cut": cut}
+    return {}
 
 
 def _names_fire(node: object) -> bool:
@@ -171,15 +205,25 @@ class _Marks:
         self.areas = [e for e in outcome.events if isinstance(e, EV.AreaStruck)]
         self.made: list[dict] = []
         self.crits: set[str] = set()  # the targets of this turn's crits (their damage sprays, _damaged())
+        self.hp: dict[str, int] = {}  # each fighter's HP as the turn's hits take it (from `before`)
+        self.kills: dict[str, tuple[float, int, dict | None]] = {}  # a killing hit: (overkill, max HP, its spray)
 
-    def add(self, kind: str, cell: Sequence[int] | None, **extra: object) -> None:
+    def add(self, kind: str, cell: Sequence[int] | None, **extra: object) -> dict | None:
+        """A mark of `kind` on `cell` with `extra` (none on a blocking cell, off the map or without a cell).
+
+        A `smudge` without a `dir` gets one of STEPS, picked by its seed.
+        """
         if cell is None:
-            return
+            return None
         cell = (int(cell[0]), int(cell[1]))
         if R.blocking(self.grid, cell):
-            return
-        flat = R.from_cell(cell, self.grid)
-        self.made.append({"at": cell, "kind": kind, "seed": seed_of(self.no, flat, kind), **extra})
+            return None
+        seed = seed_of(self.no, R.from_cell(cell, self.grid), kind)
+        if kind == "smudge" and "dir" not in extra:
+            extra = {"dir": STEPS[seed % len(STEPS)], **extra}
+        mark = {"at": cell, "kind": kind, "seed": seed, **extra}
+        self.made.append(mark)
+        return mark
 
     def where(self, fid: str) -> tuple | None:
         return _where(self.before, self.after, fid)
@@ -192,41 +236,88 @@ class _Marks:
         )
         return tuple(moved.to) if moved is not None else _cell(_status(self.before, actor))
 
-    def spray(self, target: str) -> None:
+    def away(self, target: str, at: Sequence[int]) -> tuple[int, int]:
+        """The direction away from what struck `target` on `at`: an area's origin, else the attacker's cell."""
+        areas = [a for a in self.areas if target in a.caught]
+        return _direction(tuple(areas[0].origin) if areas else self.attacker_cell(), at)
+
+    def spray(self, target: str, **extra: object) -> dict | None:
         """A spray behind `target`, away from the attacker (an area's origin): on their own cell when that blocks."""
         at = _cell(_status(self.before, target)) or self.where(target)
         if at is None:
-            return
-        areas = [a for a in self.areas if target in a.caught]
-        d = _direction(tuple(areas[0].origin) if areas else self.attacker_cell(), at)
+            return None
+        d = self.away(target, at)
         behind = (at[0] + d[0], at[1] + d[1])
-        self.add("spray", at if R.blocking(self.grid, behind) else behind, dir=d, **self.blood(target))
+        return self.add("spray", at if R.blocking(self.grid, behind) else behind, dir=d, **extra, **self.blood(target))
 
     def blood(self, fid: str) -> dict:
-        return blood_of(self.after, fid) or blood_of(self.before, fid)
+        """What a blood mark of `fid`'s carries: their own colour (`blood`) and their material (`gore`)."""
+        colour = blood_of(self.after, fid) or blood_of(self.before, fid)
+        return {**colour, **(gore_of(self.after, fid) or gore_of(self.before, fid))}
+
+    def hp_before(self, fid: str) -> int | None:
+        """`fid`'s HP before this hit: from `before`, less the turn's earlier damage (None: not known)."""
+        if fid not in self.hp:
+            hp = _status(self.before, fid).get("hp")
+            if not isinstance(hp, int) or isinstance(hp, bool):
+                return None
+            self.hp[fid] = hp
+        return self.hp[fid]
+
+
+def _pools(state: FightState) -> set[tuple]:
+    return {tuple(mark["at"]) for mark in state.marks if mark.get("kind") == "pool"}
 
 
 def _moved(m: _Marks, e: EV.Moved) -> None:
-    """A bleeding walker's drips, a burning one's singes, on each cell walked."""
+    """On each cell walked: a bleeding walker's drips, a burning one's singes; a prone one's smear (a crawl).
+
+    A walker on their feet splashes into a cell holding a pool (in `before`) and tracks its blood over the next
+    TRACK_CELLS cells (`left` 4 to 1): the blood is the pool's, so those marks carry nothing of the walker's.
+    """
     s = _status(m.before, e.who)
+    prone = _prone(s)
+    pools = _pools(m.before) if not prone else set()
     prev = tuple(e.frm)
+    left = 0
     for step in e.path:
         cell = tuple(step)
+        d = _direction(prev, cell)
         if _bleeding(s):
-            m.add("drip", cell, dir=_direction(prev, cell), **m.blood(e.who))
+            m.add("drip", cell, dir=d, **m.blood(e.who))
         if _burning(s):
             m.add("singe", cell)
+        if prone:
+            m.add("smear", cell, dir=d, **m.blood(e.who))
+        elif cell in pools:
+            m.add("splash", cell, dir=d)
+            left = TRACK_CELLS
+        elif left > 0:
+            m.add("track", cell, dir=d, left=left)
+            left -= 1
         prev = cell
 
 
 def _damaged(m: _Marks, e: EV.Damaged) -> None:
-    """Bleeding: blood; burning: a singe; a heavy hit, or a crit's hit that does damage: a spray."""
+    """Bleeding: blood; burning: a singe; a heavy hit, or a crit's hit that does damage: a spray (with its `cut`).
+
+    The hit that takes them past the death line (R.dead(): -max_hp / 2) is kept with its overkill, the HP past that
+    line, which _died() turns into lumps and the spray's `over`.
+    """
+    hp = m.hp_before(e.who)
     if e.cause == "bleeding":
         m.add("blood", m.where(e.who), **m.blood(e.who))
     elif e.cause == FIRE:
         m.add("singe", m.where(e.who))
-    elif e.cause == "hit" and e.amount > 0 and (e.who in m.crits or e.amount * HEAVY_SHARE >= e.max_hp > 0):
-        m.spray(e.who)
+    elif e.cause == "hit" and e.amount > 0:
+        spray = None
+        if e.who in m.crits or e.amount * HEAVY_SHARE >= e.max_hp > 0:
+            spray = m.spray(e.who, **_cut(e.parts, crit=e.who in m.crits))
+        line = -e.max_hp / 2  # R.dead(): dead below it
+        if hp is not None and hp >= line > hp - e.amount:  # the hit that kills: the HP past the line is the overkill
+            m.kills[e.who] = (line - (hp - e.amount), e.max_hp, spray)
+    if e.amount > 0 and e.who in m.hp:
+        m.hp[e.who] -= e.amount
 
 
 def _attacked(m: _Marks, e: EV.Attacked) -> None:
@@ -236,8 +327,70 @@ def _attacked(m: _Marks, e: EV.Attacked) -> None:
 
 
 def _died(m: _Marks, e: EV.Died) -> None:
+    """A pool where they died; an overkill's lumps (and `over` on its spray); a char when they burned to death."""
     died = _status(m.after, e.who).get("died_at")
-    m.add("pool", died if died else m.where(e.who), **m.blood(e.who))
+    at = died if died else m.where(e.who)
+    m.add("pool", at, **m.blood(e.who))
+    if (kill := m.kills.pop(e.who, None)) is not None and at is not None:
+        over, max_hp, spray = kill
+        share = round(over / max_hp, 2) if max_hp > 0 else 0.0
+        if spray is not None and share > 0:
+            spray["over"] = share
+        if over >= LUMP_MIN and over >= LUMP_SHARE * max_hp:
+            m.add("lumps", at, dir=m.away(e.who, at), over=share, **m.blood(e.who))
+    if _burning(_status(m.before, e.who)):
+        m.add("charred", at)
+
+
+def _dragged(m: _Marks, e: EV.Dragged) -> None:
+    """A smear on each cell the dragged fighter was pulled onto, `dir` the step.
+
+    The cells are the dragger's start and their path but its last (the defender follows into the cells they left);
+    without the dragger's move, the defender's end cell.
+    """
+    frm = _cell(_status(m.before, e.who))
+    to = _cell(_status(m.after, e.who))
+    if frm is None or to is None or frm == to:
+        return
+    drag = next((x for x in m.outcome.events if isinstance(x, EV.Moved) and x.dragging == e.who and x.path), None)
+    cells = [tuple(drag.frm), *(tuple(c) for c in drag.path[:-1])] if drag is not None else [to]
+    if to not in cells:
+        cells = [to]
+    prev = frm
+    for cell in cells[: cells.index(to) + 1]:
+        if cell != prev:
+            m.add("smear", cell, dir=_direction(prev, cell), **m.blood(e.who))
+        prev = cell
+
+
+def _fell(m: _Marks, e: EV.Fell) -> None:
+    if e.damage > 0:
+        m.add("splat", e.to, **m.blood(e.who))
+
+
+def _broke(m: _Marks, e: EV.ObjectBroke) -> None:
+    """A broken object's bits, `tone` its `debris` colour.
+
+    On the aimed cell when it was thrown in an area, the target's when thrown at or hit someone, else the actor's.
+    """
+    held = _status(m.before, e.by).get("holding")
+    tone = held.get("debris") if isinstance(held, dict) and held.get("name") == e.item else None
+    extra = {"tone": tone} if isinstance(tone, str) and tone else {}
+    aim = m.command.aim if m.command is not None else None
+    target = m.outcome.target
+    if m.areas and aim is not None:
+        cell = tuple(aim)
+    elif target is not None and target != e.by and (at := _cell(_status(m.before, target)) or m.where(target)):
+        cell = at
+    else:
+        cell = m.where(e.by)
+    m.add("debris", cell, **extra)
+
+
+def _struggle(m: _Marks, e: EV.SubmissionProgress | EV.HoldSqueezed) -> None:
+    """A smudge under a bleeding held fighter: their blood pushed outward."""
+    if _bleeding(_status(m.before, e.who)):
+        m.add("smudge", m.where(e.who), **m.blood(e.who))
 
 
 def _area(m: _Marks, e: EV.AreaStruck) -> None:
@@ -273,14 +426,25 @@ SOURCES: dict[type, Callable] = {  # the events that may leave a mark, and how
     EV.ObjectThrown: _thrown,
     EV.ConditionApplied: _caught_fire,
     EV.TerrainEffect: _terrain,
+    EV.Dragged: _dragged,
+    EV.Fell: _fell,
+    EV.ObjectBroke: _broke,
+    EV.SubmissionProgress: _struggle,
+    EV.HoldSqueezed: _struggle,
 }
 
 
 def merged(marks: Iterable[dict], new: Iterable[dict]) -> tuple[dict, ...]:
-    """`marks` with `new` added in order: one of the same kind on a cell replaced (the new one last), then the cap."""
+    """`marks` with `new` added in order: one of the same kind on a cell replaced (the new one last), then the cap.
+
+    A `smudge` stacks instead: a cell keeps its newest SMUDGES_MAX.
+    """
     out = list(marks)
     for mark in new:
-        out = [o for o in out if not (o["at"] == mark["at"] and o["kind"] == mark["kind"])]
+        same = [i for i, o in enumerate(out) if o["at"] == mark["at"] and o["kind"] == mark["kind"]]
+        keep = SMUDGES_MAX - 1 if mark["kind"] == "smudge" else 0
+        drop = set(same[: max(0, len(same) - keep)])
+        out = [o for i, o in enumerate(out) if i not in drop]
         out.append(mark)
     return tuple(out[-MARKS_MAX:])
 
@@ -297,6 +461,62 @@ def stain(before: FightState, after: FightState, outcome: EV.Outcome, command: C
     if not m.made:
         return after.marks
     return merged(after.marks, m.made)
+
+
+class Burst(NamedTuple):
+    """A brief gore effect of a turn (bursts()), which leaves no mark.
+
+    `kind` crack or dust, its engine `cell`, `dir` toward what stopped them (dust at a wall; None otherwise), and
+    `phase`: ACT_PHASE (with the motion's first action frame) or END_PHASE (with its last frame).
+    """
+
+    kind: str
+    cell: tuple
+    dir: tuple | None
+    phase: str
+
+
+ACT_PHASE, END_PHASE = "act", "end"
+
+
+def bursts(before: FightState, outcome: EV.Outcome) -> tuple[Burst, ...]:
+    """The turn's gore bursts (gore-effects): a crack on a squeeze, dust on a knockdown, a landing, a wall.
+
+    `crack` for a `SubmissionProgress` or a `HoldSqueezed` on the held fighter's cell; `dust` for a `Knockdown` on the
+    fighter's cell (both ACT_PHASE), for a `Fell` or a `Landed` on its `to`, and for a `Pushed` with `blocked` over 0
+    or a `Slid` whose next cell blocks, on the end cell with `dir` toward the blocker (END_PHASE). One a kind a cell.
+    """
+    grid = before.defs.grid
+    out: list[Burst] = []
+
+    def add(kind: str, cell: Sequence[int] | None, d: tuple | None, phase: str) -> None:
+        if cell is None:
+            return
+        b = Burst(kind, (int(cell[0]), int(cell[1])), d, phase)
+        if all((o.kind, o.cell) != (b.kind, b.cell) for o in out):
+            out.append(b)
+
+    def at(fid: str | None) -> tuple | None:
+        return _cell(_status(before, fid))
+
+    for e in outcome.events:
+        if isinstance(e, (EV.SubmissionProgress, EV.HoldSqueezed)):
+            add("crack", at(e.who), None, ACT_PHASE)
+        elif isinstance(e, EV.Knockdown):
+            add("dust", at(e.who), None, ACT_PHASE)
+        elif isinstance(e, (EV.Fell, EV.Landed)):
+            add("dust", e.to, None, END_PHASE)
+        elif isinstance(e, EV.Pushed) and e.blocked > 0:
+            end = tuple(e.to) if e.to is not None else at(e.who)
+            d = _direction(e.frm, e.to) if e.frm is not None else _direction(at(e.by), end)
+            add("dust", end, d, END_PHASE)
+        elif isinstance(e, EV.Slid) and e.cells:
+            end = tuple(e.cells[-1])
+            prev = tuple(e.cells[-2]) if len(e.cells) > 1 else at(e.who)
+            d = _direction(prev, end)
+            if d != (0, 0) and R.blocking(grid, (end[0] + d[0], end[1] + d[1])):
+                add("dust", end, d, END_PHASE)
+    return tuple(out)
 
 
 def record(marks: Iterable[dict], grid: dict) -> list[dict]:

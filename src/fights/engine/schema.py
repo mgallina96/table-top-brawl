@@ -56,6 +56,7 @@ from fights.engine.vocab import (
     DAMAGE_TYPES,
     EFFECT_WHEN,
     GEAR_MOD_KEYS,
+    GORE_MATERIALS,
     GEAR_UNSTOPPABLE,
     ATTITUDES,
     LETHALITY,
@@ -243,6 +244,7 @@ TagGroups = Annotated[list, PlainValidator(_tag_groups)]
 MinStat = Annotated[dict, PlainValidator(_min_stat)]
 Range = Literal[RANGES]
 CreatureType = Literal[CREATURE_TYPES]
+GoreMaterial = Literal[GORE_MATERIALS]
 Category = Literal[CATEGORIES]
 Size = Literal[SIZES]
 
@@ -1271,6 +1273,11 @@ class GameObject(Strict):
         description="What it is worth in the setting's currency, per unit of a stack (absent: worthless; it can be "
         "given, and on someone else's side it is not for sale). Money has none: it is the measure.",
     )
+    debris: LightColour | None = Field(
+        None,
+        description="The colour of the bits it leaves on the floor when it breaks (absent: grey-green); drawn "
+        "only in the browser, with gore on.",
+    )
     at: Annotated[list, PlainValidator(_position)] = None  # [x, y]: where it lies (ground objects only)
 
     @model_validator(mode="after")
@@ -1430,6 +1437,7 @@ class CreatureTemplate(Strict):
     fixed: bool = False  # a fixture (a trap, a turret): own actions only, never moves, no grapples (R.fixed())
     pack: Annotated[list, PlainValidator(_pack)] = []  # what each one spawned carries (money, a bandage)
     blood: LightColour = None  # the colour of the blood they leave on the ground (a sheet's `blood`)
+    gore: GoreMaterial | None = None  # what each one spawned is made of (a sheet's `gore`; gore-effects)
     icon: Snake | None = None  # the setting's icon drawn for them in the browser (a sheet's `icon`; creature-icons)
     resistant: list[DamageType] = []  # the damage types each one spawned halves (a sheet's `resistant`)
     immune: list[Immunity] = []  # the damage types and conditions that do nothing to them (a sheet's `immune`)
@@ -1497,6 +1505,7 @@ class LoadSheet(BaseModel):
     speed: Annotated[int, _at_least(1)] = None
     fixed: bool = False
     blood: LightColour = None  # the colour of the blood they leave on the ground (map-effects); absent: the tileset's
+    gore: GoreMaterial | None = None  # what they are made of, drawn in the browser (gore-effects); absent: blood
     icon: Snake | None = (
         None  # an icon of the setting (icons/<name>.svg), drawn over them in the browser (creature-icons)
     )
@@ -1829,7 +1838,8 @@ class Tile(Strict):
     (a group: box-drawing lines towards the neighbours of the same group, in `lines` style). `liquid` (`water` or
     `lava`, liquid-surfaces) is display only, never read by the rules: the web client draws the cells as a looping
     mosaic of that liquid, and no ground mark is drawn on them. `flames` (`fire`, standing-flames) is display only too:
-    the web client draws flames licking over the tile's cells.
+    the web client draws flames licking over the tile's cells. `cold` (gore-effects, display only): snow or ice, where
+    the web client's blood dries ten times slower with gore on.
     """
 
     glyph: CellGlyph | None = None
@@ -1843,6 +1853,7 @@ class Tile(Strict):
     light_color: LightColour | None = None
     liquid: Literal["water", "lava"] | None = None  # display only: the web client's moving water or lava, no marks
     flames: Literal["fire"] | None = None  # display only: the web client's flames over the cell
+    cold: bool | None = None  # display only: snow or ice, where the web client's blood dries slowly (gore-effects)
 
     @model_validator(mode="after")
     def _light(self) -> Self:
