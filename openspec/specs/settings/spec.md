@@ -194,7 +194,7 @@ A setting folder MAY hold a `lighting.json` next to its `setting.json`, and the 
 setting key by key (nested keys too) along its chain: the setting's own value first, then its parent's, up to the
 root, then the built-in defaults. The keys and their defaults are:
 
-- `eye`: `key` 0.4, `min` 0.05, `max` 16, `open_s` 0.8, `close_s` 0.15;
+- `eye`: `key` 0.6, `min` 0.05, `max` 16, `open_s` 0.8, `close_s` 0.15;
 - `ambient`: 0.12;
 - `glow`: 0.35;
 - `tint`: 0.5;

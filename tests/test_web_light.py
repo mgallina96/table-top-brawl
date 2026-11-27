@@ -415,7 +415,6 @@ def test_shaded_unlit_cells_in_chromium(chromium, tmp_path):
         assert not page.locator(".error, .k-error").count()
 
 
-
 # =========================================================================== lighting-config
 
 
@@ -480,7 +479,7 @@ def test_brighter_flames_drawn_in_chromium(chromium, tmp_path, monkeypatch):
 
 @pytest.mark.web
 def test_the_eyes_key_drawn_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenario "The eye's key drawn": a dark map with one light, shown with eye.key 0.6 and with the default 0.4,
+    """Scenario "The eye's key drawn": a dark map with one light, shown with eye.key 0.6 and with 0.4,
     each until the eye settles: the settled exposure is higher with 0.6."""
     legend = {**CAVE_LEGEND, "L": {"name": "a lamp", "tags": [], "light": 4}}
     rows = with_light(OPEN, (3, 3))

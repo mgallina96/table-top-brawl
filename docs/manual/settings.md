@@ -115,7 +115,7 @@ setting names it):
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `eye.key` | `0.4` | The mean brightness the eye adapts to show: higher, a brighter picture (above 0, below 1). |
+| `eye.key` | `0.6` | The mean brightness the eye adapts to show: higher, a brighter picture (above 0, below 1). |
 | `eye.min` | `0.05` | The eye's narrowest opening (above 0, at most max): how far a bright scene is dimmed. |
 | `eye.max` | `16` | The eye's widest opening (at most 100): how far a dark scene is brightened. |
 | `eye.open_s` | `0.8` | Seconds the eye takes to open up to a darker scene (above 0, at most 10). |

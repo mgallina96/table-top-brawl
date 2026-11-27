@@ -262,7 +262,7 @@ def currency() -> tuple[str, str]:
 
 
 DEFAULT_LIGHTING = {  # the web light's look where no lighting.json names a key (base's file says the same)
-    "eye": {"key": 0.4, "min": 0.05, "max": 16, "open_s": 0.8, "close_s": 0.15},
+    "eye": {"key": 0.6, "min": 0.05, "max": 16, "open_s": 0.8, "close_s": 0.15},
     "ambient": 0.12,
     "glow": 0.35,
     "tint": 0.5,

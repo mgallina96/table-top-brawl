@@ -1,7 +1,7 @@
 {
   "_doc": "How the web client's light looks (web-dynamic-lighting): the eye, a dark map's darkness, the glow and the tint, and how an action's flames light the map (an action's own `light` overrides `effects`). A setting extending this one overrides any key in its own lighting.json. Who is lit for the rules (reach, core, cover, lit level) is not here: it is the engine's light model, fights.engine.light.",
   "eye": {
-    "key": 0.4,
+    "key": 0.6,
     "min": 0.05,
     "max": 16,
     "open_s": 0.8,

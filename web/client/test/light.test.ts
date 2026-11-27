@@ -138,11 +138,11 @@ describe("the meter", () => {
 // lighting-config: the look and the flames' light from the data, the constants only as fallbacks
 describe("the look from the data", () => {
   const effect: FireEffect = { at: 0, kind: "fire", origin: [0, 0], cells: [[1, 0], [2, 0], [3, 0], [4, 0]], aim: null };
-  const eye = { key: 0.6, min: 0.5, max: 20, open_s: 2, close_s: 0.5 };
+  const eye = { key: 0.75, min: 0.5, max: 20, open_s: 2, close_s: 0.5 };
 
   it("targets the eye's own key, within its own limits", () => {
     const mean = 0.05;
-    expect(1 - Math.exp(-mean * GAIN * exposureTarget(mean, eye))).toBeCloseTo(0.6);
+    expect(1 - Math.exp(-mean * GAIN * exposureTarget(mean, eye))).toBeCloseTo(0.75);
     expect(exposureTarget(mean, eye)).toBeGreaterThan(exposureTarget(mean));
     expect(exposureTarget(0, eye)).toBe(20);
     expect(exposureTarget(1e6, eye)).toBe(0.5);
