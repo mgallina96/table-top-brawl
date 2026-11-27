@@ -183,6 +183,35 @@ the water in its own colour and fades in seven seconds, a fire's soot rises off 
 steam; a mark there from before shows nothing. Marks are only drawn: they change no rule, and undo takes them back with the
 turn. A tileset can draw them fainter or not at all ([Maps](maps.md#tiles-and-tilesets)).
 
+### Gore
+
+With `"gore": true` in `data/settings.json` ([Settings](settings.md#gore)), the browser draws a fight's harder
+traces too. The view stays a fixed view from above: what moves is short and stays on a cell or two, and what lasts is
+a mark on the floor.
+
+- **Lumps:** a kill that goes a quarter of the victim's health or more past the point of death throws three to eight
+  lumps (clots or splats) away from the blow, and the spray reaches farther the further past death it goes.
+- **The blow's shape:** a slashing hit's blood flies off in two curved swooshes of drops; a stab's critical hit
+  spurts three times, a short way ahead.
+- **Against a wall:** a spray's drops pile up along the wall's edge instead of being cut off.
+- **Dragged and crawling:** a dragged body, or a fighter crawling while down, leaves a smear.
+- **Tracked blood:** walking through a pool splashes drops out of it and leaves shapeless blots on the next four cells,
+  fainter each step.
+- **A hard fall** leaves a splat; **a broken object** leaves matte bits (an object's `debris` colour, else
+  grey-green glass); **a squeeze** cracks white for a moment, and a knockdown, a landing or a shove into a wall puffs up
+  dust.
+- **A struggle** on a bleeding fighter pushes the blood under them outward.
+- **Someone who dies burning** leaves a black-brown char instead of a pool, its embers dying out.
+- **Bloodied labels:** a fighter below half their health has their label stained with blood, more as it falls (not a
+  fighter drawn as an icon, nor the dead).
+- **Heat and cold:** blood by a fire dries black in a second or two; on a cold tile (snow, ice:
+  [Maps](maps.md#tiles-and-tilesets)) it stays bright.
+- **By the water:** a body's pool next to water keeps feeding clouds of blood into it for as long as it lies there.
+- **What they are made of:** a fighter's `gore` ([Characters](characters.md)) draws ichor green, a machine's oil in
+  its colour with bolts for lumps, bones as chips with no blood, ash as grey heaps.
+
+The terminal's map draws none of these, flag or not.
+
 ## Fog
 
 A map or a scenario can have fog ([Maps](maps.md#a-map-file), [Scenarios](scenarios.md#the-fields)): a pale veil

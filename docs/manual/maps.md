@@ -302,6 +302,9 @@ A tile's `flames` (`fire`) draws flames licking over its cells in the browser, f
 the fog and over whoever stands there. Like `liquid` it changes no rule, and a terminal draws the tile as it always
 did. `dark` and `light` set it on `fire` (burning oil), `brazier` and `fireplace`.
 
+A tile's `cold` (`true`) says its cells are snow or ice: with gore on ([The map](map.md#gore)), blood there dries ten
+times slower in the browser. It changes no rule, and no shipped tile is cold yet.
+
 A tileset's optional `marks` styles the [marks on the ground](map.md#marks-on-the-ground): `opacity` (0 to 1, default
 0.65; 0 draws none), the `blood` and `scorch` colours (`#rrggbb`) and `glyphs`, a kind (`drip`, `blood`, `spray`,
 `pool`, `scorch`, `singe`) to a list of two-character glyphs picked from per mark (a scorch's first one is drawn at the

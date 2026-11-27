@@ -49,6 +49,9 @@ A template's `icon` (an icon of the setting, [Settings](settings.md#icons)) goes
 browser they are drawn as that picture over their footprint, with no label ([The map](map.md#marks-on-the-ground)).
 The shipped dragon, drake, cyclops and siege mech have one.
 
+A template's `gore` (`blood`, `ichor`, `oil`, `bone` or `ash`; [The map](map.md#gore)) goes onto every instance too:
+the shipped machines and traps are `oil`.
+
 A template's `attitude` (aggressive, defensive, passive, avoiding or follow; [The AI](ai.md#attitudes)) is how the AI
 plays every instance spawned from it; a scenario or the sides screen can change it for one fight. The shipped rats and the swarm bot are small, the cyclops, the
 devil and the drake large, the dragon and the siege mech huge; a big one is spawned only where its whole square is free ("no room for a large creature"). Older
@@ -122,6 +125,7 @@ Generated from the editor's creature form by `uv run python docs/manual/generate
 | `size` | one of: small, medium (the default), large, huge | small, medium (the default: no key), large (2x2 cells on the map) or huge (3x3). Nobody can throw, drag, push, pin or hold someone bigger than themselves; size changes no roll. |
 | `description` | text | What it is, for the narrator. |
 | `blood` | text | The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#1a4fd0' for a robot's oil). Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). Only drawn: it changes no rule. |
+| `gore` | one of: blood, ichor, oil, bone, ash | What they are made of, as the browser draws them with gore on (data/settings.json): blood (the default: no key), ichor (green, with green clots), oil (a machine's: its blood colour, bolts for lumps), bone (no liquid: chips and a heap of bones), ash (grey drops and a grey heap). Only drawn: it changes no rule. |
 | `icon` | one of the setting's icons (its `icons/` folder) | The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label, as in the terminal (which always shows the label). Only drawn: it changes no rule. |
 | `resistant` | any of: blunt, slashing, piercing, fire, poison, bleed | Damage types halved, rounded down and at least 1; more than one source doesn't halve twice. |
 | `immune` | any of the conditions | Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the condition that deals it (fire: burning). |
