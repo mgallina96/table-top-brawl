@@ -29,7 +29,7 @@
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { BurstLayer, type BurstEffect } from "../bursts";
-  import { stainLevel } from "../bloodied";
+  import { labelStains } from "../bloodied";
   import { sceneOf } from "../gore";
   import { LightLayer, type LightData } from "../light";
   import { boxCells, changedBoxes, figureBox, pathBox } from "../dirty";
@@ -194,9 +194,8 @@
   function tilt(now: number): void {
     if (!canvas) return;
     canvas.tilts = layered ? lying.angles(now, new Set(figureList.map((f) => f[3]))) : new Map();
-    // gore-effects: the living below half their HP, their labels stained
-    const stained = layered && goreOn ? living.filter((e) => stainLevel(e[3]) > 0) : [];
-    canvas.stains = new Map(stained.map((e) => [`${e[0]},${e[1]}`, stainLevel(e[3])]));
+    // gore-effects: the living below half their HP and the dead, their labels stained
+    canvas.stains = layered && goreOn ? labelStains(living, lyingList) : new Map();
   }
 
   /** Every cell painted again with the marks and the lying labels as they are now. */

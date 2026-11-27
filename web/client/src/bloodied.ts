@@ -1,8 +1,10 @@
 // Bloodied labels (gore-effects): with the gore flag on, a living fighter's label below half their HP is stained
 // with dark red blotches and short runs, drawn only over the label's glyphs (`source-atop` on the glyph's own
 // bitmap), more of them the lower the share. Nothing moves; the stain is cached with the glyph, one per step of the
-// share (STEPS). The dead, and the fighters drawn as an icon (whose cells draw no label), get none.
+// share (STEPS). A dead fighter's lying label keeps a full stain; the fighters drawn as an icon (whose cells draw no
+// label) get none.
 import { rng } from "./ground";
+import type { LivingEntry, LyingEntry } from "./lying";
 
 export const HALF = 0.5; // a label is stained below this share of HP
 export const STEPS = 8; // the stain's steps between none and full (the glyph cache's key)
@@ -36,4 +38,17 @@ export function stainGlyph(g: CanvasRenderingContext2D, w: number, h: number, te
     if (r() < 0.6) g.fillRect(x - sx, y, 2 * sx, (4 + r() * 10 * stain) * sy);
   }
   g.restore();
+}
+
+/** {"col,row": stain level} of the labels to stain: the living below HALF (stainLevel() of their share), and every
+ * lying label of a fighter not among the living (the dead) at a full stain (STEPS). */
+export function labelStains(living: readonly LivingEntry[], lying: readonly LyingEntry[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const alive = new Set(living.map((e) => e[2]).filter((k) => k !== undefined));
+  for (const e of lying) if (!alive.has(e[2])) out.set(`${e[0]},${e[1]}`, STEPS);
+  for (const e of living) {
+    const level = stainLevel(e[3]);
+    if (level > 0) out.set(`${e[0]},${e[1]}`, level);
+  }
+  return out;
 }

@@ -202,8 +202,8 @@ a mark on the floor.
   dust.
 - **A struggle** on a bleeding fighter pushes the blood under them outward.
 - **Someone who dies burning** leaves a black-brown char instead of a pool, its embers dying out.
-- **Bloodied labels:** a fighter below half their health has their label stained with blood, more as it falls (not a
-  fighter drawn as an icon, nor the dead).
+- **Bloodied labels:** a fighter below half their health has their label stained with blood, more as it falls, and the
+  dead keep it in full (not a fighter drawn as an icon).
 - **Heat and cold:** blood by a fire dries black in a second or two; on a cold tile (snow, ice:
   [Maps](maps.md#tiles-and-tilesets)) it stays bright.
 - **By the water:** a body's pool next to water keeps feeding clouds of blood into it for as long as it lies there.

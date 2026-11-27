@@ -157,8 +157,8 @@ With the flag on, the client SHALL draw the floor kinds as the prototype does:
 
 Each entry of the map's `living` SHALL carry the fighter's HP share (HP ÷ max HP, rounded to 0.05) as its 4th
 element. With the flag on, the client SHALL stain a living fighter's label below a share of 0.5, with blotches and
-short runs in dark red drawn only over the label's glyphs, more of them the lower the share. Nothing SHALL move. The
-dead, and the fighters drawn as an icon, SHALL get none.
+short runs in dark red drawn only over the label's glyphs, more of them the lower the share. Nothing SHALL move. A
+dead fighter's lying label SHALL keep a full stain. The fighters drawn as an icon SHALL get none.
 
 #### Scenario: Below half
 
@@ -169,6 +169,11 @@ dead, and the fighters drawn as an icon, SHALL get none.
 
 - **WHEN** a living fighter has 14 HP of 20
 - **THEN** their label is drawn as today
+
+#### Scenario: Dead
+
+- **WHEN** a fighter dies and their label lies on the map, no longer among the `living`
+- **THEN** with the flag on their lying label is stained in full
 
 ### Requirement: Heat and cold dry the blood
 

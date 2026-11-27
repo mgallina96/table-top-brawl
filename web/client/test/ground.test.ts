@@ -6,7 +6,7 @@ import { FLOOR, MapCanvas, SOLID, TOP } from "../src/grid";
 import { Ground, POOL_S, SETTLE, YOUNG_FRAME_MS, YOUNG_S, rng, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
 import * as GS from "../src/ground";
 import * as GO from "../src/gore";
-import { stainGlyph, stainLevel } from "../src/bloodied";
+import { STEPS, labelStains, stainGlyph, stainLevel } from "../src/bloodied";
 import type { Cell } from "../src/protocol";
 import groundSource from "../src/ground.ts?raw";
 import fogSource from "../src/fog.ts?raw";
@@ -857,6 +857,17 @@ describe("bloodied labels (gore-effects)", () => {
     expect(stainLevel(0.5)).toBe(0);
     expect(stainLevel(undefined)).toBe(0);
     expect(stainLevel(0.05)).toBeGreaterThan(stainLevel(0.45)); // more the lower the share
+  });
+
+  it("Dead: a lying label no longer among the living is stained in full; a living one lying down keeps its share's", () => {
+    const stains = labelStains(
+      [[2, 3, "aida", 0.45], [8, 1, "bo", 0.9], [6, 6, "cy", 0.3]],
+      [[10, 4, "dead", 1], [6, 6, "cy", -1]],
+    );
+    expect(stains.get("10,4")).toBe(STEPS);
+    expect(stains.get("2,3")).toBe(stainLevel(0.45));
+    expect(stains.get("6,6")).toBe(stainLevel(0.3)); // knocked down, not dead
+    expect(stains.has("8,1")).toBe(false);
   });
 
   it("The stain lies only over the label's glyphs, the same every time", () => {

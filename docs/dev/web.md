@@ -373,7 +373,8 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   faint ink wiped the clouds out.
 - **Bloodied labels are glyph bitmaps.** `MapCanvas.stains` names the label cells and their level; the stain is drawn
   `source-atop` on the glyph's own cached bitmap (`bloodied.ts`), keyed by its level, so it can never touch the
-  cell's background. A figure's cells draw no label, so a fighter drawn as an icon is never stained.
+  cell's background. The dead are added on the client (`bloodied.ts`): a lying label whose fighter isn't among the
+  living is stained in full. A figure's cells draw no label, so a fighter drawn as an icon is never stained.
 
 ## Liquids (liquid-surfaces)
 
