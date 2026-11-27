@@ -3,7 +3,10 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { afterEach, describe, expect, it } from "vitest";
 import { FLOOR, MapCanvas, SOLID, TOP } from "../src/grid";
-import { Ground, POOL_S, SETTLE, YOUNG_FRAME_MS, YOUNG_S, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
+import { Ground, POOL_S, SETTLE, YOUNG_FRAME_MS, YOUNG_S, rng, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
+import * as GS from "../src/ground";
+import * as GO from "../src/gore";
+import { stainGlyph, stainLevel } from "../src/bloodied";
 import type { Cell } from "../src/protocol";
 import groundSource from "../src/ground.ts?raw";
 import fogSource from "../src/fog.ts?raw";
@@ -643,5 +646,244 @@ describe("marks meet liquids (liquid-surfaces)", () => {
     expect(g.treatments.filter((t) => t.marks.length > 0).length).toBeLessThanOrEqual(4);
     at(g, 1080);
     expect(g.treatments.filter((t) => t.marks.length > 0).length).toBeGreaterThan(4);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ gore effects
+
+describe("gore effects (gore-effects)", () => {
+  const scene = (on = true, more: { raised?: [number, number][]; flames?: [number, number][]; cold?: [number, number][]; water?: [number, number][] } = {}) =>
+    GO.sceneOf(on, more.raised ?? [], more.flames ?? [], more.cold ?? [], more.water ?? []);
+  const mark = (col: number, row: number, kind: string, seed: number, dir: [number, number] = [0, 0], gore: GO.GoreFields = {}, fresh = 0): GroundMark =>
+    [col, row, kind, seed, dir[0], dir[1], -1, -1, fresh, "", gore];
+  /** The under-image of `ground` with the gore scene `s`, settled (drawn long after it landed). */
+  function goreImage(ground: GroundMark[], s: GO.GoreScene, raised: [number, number][] = []) {
+    const g = new Ground();
+    g.setGore(s);
+    g.update(ground, STYLE, 0);
+    const under = make(COLS * CELL, ROWS * CELL);
+    const over = make(COLS * CELL, ROWS * CELL);
+    g.compose(under, over, place, raised, rect, 100_000, make);
+    return { under, g };
+  }
+  const reddish = (c: HTMLCanvasElement) => {
+    const d = data(c);
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && d[i] > d[i + 1] + 40 && d[i] > d[i + 2] + 40) n++;
+    return n;
+  };
+
+  it("Off draws today: a slash spray is today's cone and the lumps draw nothing", () => {
+    const slash = mark(6, 6, "spray", 13, [1, 0], { cut: "slash", over: 0.3 });
+    const plain = mark(6, 6, "spray", 13, [1, 0]);
+    expect(same(data(goreImage([slash], scene(false)).under), data(goreImage([plain], scene(false)).under))).toBe(true);
+    expect(same(data(goreImage([plain], scene(false)).under), data(images([plain.slice(0, 9) as GroundMark], 100_000).under))).toBe(true);
+    expect(inked(goreImage([mark(6, 6, "lumps", 5, [1, 0], { over: 0.6 })], scene(false)).under)).toBe(0);
+    expect(GS.shapes([mark(6, 6, "lumps", 5, [1, 0], { over: 0.6 })], STYLE)).toHaveLength(0);
+  });
+
+  it("At the threshold: over 0.25 and u = 0 throw 3 lumps; far past zero: over 1.2 and u = -1 throw 7", () => {
+    expect(GO.lumpCount(0.25, 0)).toBe(3);
+    expect(GO.lumpCount(1.2, -1)).toBe(7);
+    for (const seed of [1, 2, 3, 99]) {
+      const plan = GO.lumpPlan(rng(seed), [5.5, 5.5], [1, 0], 0.6);
+      expect(plan.lumps).toHaveLength(GO.lumpCount(0.6, plan.u));
+      for (const l of plan.lumps) {
+        const d = Math.hypot(l.x - 5.5, l.y - 5.5);
+        expect(d).toBeGreaterThanOrEqual(0.3 - 1e-9);
+        expect(d).toBeLessThanOrEqual(1 + 1e-9);
+        expect(l.x).toBeGreaterThan(5.5); // thrown away from the blow, along dir
+      }
+    }
+    expect(new Set(Array.from({ length: 40 }, (_, s) => GO.lumpPlan(rng(s), [0, 0], [1, 0], 0.6).lumps.map((l) => l.style)).flat())).toEqual(new Set(["clot", "splat"]));
+  });
+
+  it("The same every time: the same lumps mark is drawn alike twice, and the lumps draw something", () => {
+    const lumps = mark(6, 6, "lumps", 77, [1, 0], { over: 0.8 });
+    const a = goreImage([lumps], scene());
+    const b = goreImage([lumps], scene());
+    expect(inked(a.under)).toBeGreaterThan(0);
+    expect(same(data(a.under), data(b.under))).toBe(true);
+  });
+
+  it("A slash: the settled cast-off lies within 1.1 cells of the target, in two curved runs", () => {
+    for (const seed of [3, 4, 5, 6]) {
+      const plan = GO.castoffPlan(rng(seed), [5.5, 5.5], [1, 0]);
+      expect(plan.swooshes).toHaveLength(2);
+      for (const run of plan.swooshes) {
+        for (const d of run) expect(Math.hypot(d.x - 5.5, d.y - 5.5)).toBeLessThanOrEqual(1.1);
+        expect(Math.abs(run[run.length - 1].h - run[0].h)).toBeGreaterThan(0.3); // it bends
+      }
+      for (const [x, y] of plan.splats) expect(Math.hypot(x - 5.5, y - 5.5)).toBeLessThanOrEqual(1.1);
+    }
+    // on the wire the spray lies behind the target: the target is the cell before it
+    expect(GO.targetOf([6.5, 5.5], [1, 0], new Set())).toEqual([5.5, 5.5]);
+    expect(GO.targetOf([6.5, 5.5], [1, 0], new Set(["7,5"]))).toEqual([6.5, 5.5]);
+  });
+
+  it("A stab: every settled drop lies 0.3 to 0.8 cells ahead of the target, in a band of 0.4 cell", () => {
+    for (const seed of [3, 4, 5, 6]) {
+      const plan = GO.stabPlan(rng(seed), [5.5, 5.5], [1, 0]);
+      expect(plan.spurts).toHaveLength(3);
+      expect(plan.spurts.map((s) => s[0].t)).toEqual([0, GO.SPURT_GAP_S, 2 * GO.SPURT_GAP_S]);
+      const ys = plan.spurts.flat().map((d) => d.y);
+      for (const d of plan.spurts.flat()) {
+        expect(d.x - 5.5).toBeGreaterThanOrEqual(0.3);
+        expect(d.x - 5.5).toBeLessThanOrEqual(0.8);
+      }
+      expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(0.4);
+    }
+  });
+
+  it("Blood against the wall: drops stop along the raised cell's edge with gore on, none near it with gore off", () => {
+    const raised = new Set(["7,5"]);
+    const edge = 7; // the shared edge's x
+    const c: [number, number] = [6.5, 5.5]; // the spray on the target's own cell, pointing at the raised cell
+    const on = GS.sprayDrops(rng(21), c, [1, 0], 1, raised).at(1);
+    const off = GS.sprayDrops(rng(21), c, [1, 0]).at(1);
+    expect(on.filter(([x]) => edge - x < 0.05 && x < edge).length).toBeGreaterThan(3);
+    // off: the drops that reach the raised cell are cut away with it, none is left lying along its edge
+    expect(off.filter(([x]) => x < edge && edge - x < 0.05)).toHaveLength(0);
+    expect(off.some(([x]) => x >= edge)).toBe(true); // they flew into it
+    expect(on.filter(([, y]) => y >= 5 && y < 6).every(([x]) => x < edge)).toBe(true); // none in the raised cell
+  });
+
+  it("A charred body: the cell draws the char and not the pool", () => {
+    const pool = mark(5, 5, "pool", 41);
+    const char = mark(5, 5, "charred", 42);
+    const made = GS.shapes([pool, char], STYLE, scene());
+    expect(made.map((s) => s.keys[0].split(":")[0])).toEqual(["charred"]);
+    expect(GS.shapes([pool, char], STYLE, scene(false)).map((s) => s.keys[0].split(":")[0])).toEqual(["pool"]);
+  });
+
+  it("A smudge on a clean floor draws nothing; over a pool it pushes it out", () => {
+    expect(GS.shapes([mark(5, 5, "smudge", 9, [1, 0])], STYLE, scene())).toHaveLength(0);
+    const over = GS.shapes([mark(5, 5, "pool", 41), mark(5, 5, "smudge", 9, [1, 0])], STYLE, scene());
+    expect(over.map((s) => s.keys[0].split(":")[0])).toEqual(["pool", "smudge"]);
+  });
+
+  it("By the fire: a spray one cell from a burning tile is fully dried and blackened 1.4 s after it lands", () => {
+    const ink = GS.goreInks(STYLE, undefined, "", GO.envOf(scene(true, { flames: [[3, 3]] }), 4, 4));
+    expect(ink.rate).toBe(GO.HEAT_RATE);
+    expect(ink.blood(1.4)).toBe(`rgb(${GO.CHAR.join(",")})`);
+  });
+
+  it("On the ice: a spray on a cold cell is still within a tenth of its fresh colour 7.5 s after it lands", () => {
+    const env = GO.envOf(scene(true, { cold: [[4, 4]] }), 4, 4);
+    expect(env).toBe("cold");
+    const ink = GS.goreInks(STYLE, undefined, "", env);
+    const [fresh, now] = [ink.blood(0), ink.blood(7.5)].map((s) => s.match(/\d+/g)!.map(Number));
+    const dried = [78, 8, 12];
+    expect(Math.abs(now[0] - fresh[0])).toBeLessThanOrEqual(0.1 * Math.abs(fresh[0] - dried[0]));
+    expect(GO.envOf(scene(false, { cold: [[4, 4]] }), 4, 4)).toBe(""); // off: as today
+  });
+
+  it("A body by the water: a pool beside water feeds clouds into it, after 10 s and still after 30 s", () => {
+    const g = new Ground();
+    g.setGore(scene(true, { water: [[6, 2]] }));
+    g.update([mark(5, 2, "pool", 41)], STYLE, 0);
+    expect(g.poolSources).toHaveLength(1);
+    const s = g.poolSources[0];
+    for (const t of [10_000, 30_000]) {
+      const clouds = GO.cloudsAt(s, t);
+      expect(clouds.length).toBeGreaterThan(0);
+      expect(clouds.length).toBeLessThanOrEqual(GO.CLOUDS_MAX);
+    }
+    const under = make(COLS * CELL, ROWS * CELL);
+    g.compose(under, make(COLS * CELL, ROWS * CELL), place, [], rect, 10_000, make);
+    expect(g.clouds.some(([, marks]) => marks.length > 0)).toBe(true);
+    expect(g.young(10_000)).toBe(true); // the map keeps moving while it feeds
+  });
+
+  it("Two cells away: a pool on 3,4 with the nearest water on 6,4 feeds none; off: none either", () => {
+    const g = new Ground();
+    g.setGore(scene(true, { water: [[6, 4]] }));
+    g.update([mark(3, 4, "pool", 41)], STYLE, 0);
+    expect(g.poolSources).toHaveLength(0);
+    const off = new Ground();
+    off.setGore(scene(false, { water: [[6, 2]] }));
+    off.update([mark(5, 2, "pool", 41)], STYLE, 0);
+    expect(off.poolSources).toHaveLength(0);
+  });
+
+  it("A skeleton's death: a bone pool is a heap of chips in no blood colour; off, today's red pool", () => {
+    const bone = mark(5, 5, "pool", 41, [0, 0], { gore: "bone" });
+    const on = goreImage([bone], scene()).under;
+    expect(inked(on)).toBeGreaterThan(0);
+    expect(reddish(on)).toBe(0);
+    const off = goreImage([bone], scene(false)).under;
+    expect(reddish(off)).toBeGreaterThan(0);
+    expect(same(data(off), data(goreImage([mark(5, 5, "pool", 41)], scene(false)).under))).toBe(true);
+  });
+
+  it("Ichor is green, oil takes the sheet's colour, ash is grey", () => {
+    const green = GS.goreInks(STYLE, undefined, "ichor", "").blood(0);
+    expect(green).toBe("rgb(79,138,34)");
+    const oil = GS.goreInks(STYLE, "#1a4fd0", "oil", "").blood(0).match(/\d+/g)!.map(Number);
+    expect(oil[2]).toBeGreaterThan(oil[0]); // the sheet's blue
+    const ash = GS.goreInks(STYLE, undefined, "ash", "").blood(0);
+    expect(ash).toBe("rgb(96,92,88)");
+  });
+
+  it("Every gore kind draws something with the flag on (fresh and settled), and nothing with it off", () => {
+    const list: GroundMark[] = [
+      mark(2, 2, "smear", 1, [1, 0]),
+      mark(4, 2, "track", 2, [1, 0], { left: 3 }),
+      mark(6, 2, "pool", 3),
+      mark(6, 2, "splash", 4, [1, 0]),
+      mark(8, 2, "splat", 5),
+      mark(10, 2, "debris", 6, [0, 0], { tone: "#3c6e48" }),
+      mark(2, 6, "pool", 7),
+      mark(2, 6, "charred", 8),
+      mark(6, 6, "lumps", 9, [-1, 0], { over: 0.5, gore: "oil" }),
+      mark(10, 6, "spray", 10, [1, 0], { cut: "stab" }),
+      mark(12, 10, "spray", 11, [0, 1], { cut: "slash" }),
+    ];
+    for (const m of list) expect(inked(goreImage([m], scene()).under)).toBeGreaterThan(0);
+    for (const m of list.filter((x) => GO.GORE_KINDS.has(x[2]))) expect(inked(goreImage([m], scene(false)).under)).toBe(0);
+    const fresh = list.map((m) => [...m.slice(0, 8), 1, ...m.slice(9)] as GroundMark);
+    const g = new Ground();
+    g.setGore(scene());
+    g.update([], STYLE, 0);
+    g.update(fresh, STYLE, 1000);
+    for (const t of [1050, 1200, 1500]) expect(inked(images([], t, { g }).under)).toBeGreaterThan(0);
+  });
+});
+
+describe("bloodied labels (gore-effects)", () => {
+  it("Below half: 9 HP of 20 (0.45) stains the label; Healthy: 14 of 20 (0.7) leaves it as today", () => {
+    expect(stainLevel(0.45)).toBeGreaterThan(0);
+    expect(stainLevel(0.7)).toBe(0);
+    expect(stainLevel(0.5)).toBe(0);
+    expect(stainLevel(undefined)).toBe(0);
+    expect(stainLevel(0.05)).toBeGreaterThan(stainLevel(0.45)); // more the lower the share
+  });
+
+  it("The stain lies only over the label's glyphs, the same every time", () => {
+    const draw = (level: number) => {
+      const c = make(40, 24);
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#e9bf5a";
+      g.fillRect(0, 0, 20, 24); // the glyphs' stand-in: the left half
+      stainGlyph(g, 40, 24, "AG", level);
+      return data(c);
+    };
+    const d = draw(stainLevel(0.1));
+    let stained = 0;
+    for (let y = 0; y < 24; y++)
+      for (let x = 0; x < 40; x++) {
+        const i = (y * 40 + x) * 4;
+        if (x >= 20) expect(d[i + 3]).toBe(0); // nothing where there is no glyph
+        else if (d[i + 1] < 100) stained++;
+      }
+    expect(stained).toBeGreaterThan(0);
+    expect(same(d, draw(stainLevel(0.1)))).toBe(true);
+    expect(same(draw(0), (() => {
+      const c = make(40, 24);
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#e9bf5a";
+      g.fillRect(0, 0, 20, 24);
+      return data(c);
+    })())).toBe(true);
   });
 });
