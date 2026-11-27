@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from fights.engine import events as EV
 from fights.engine import icons as IC
 from fights.engine import light as LT
+from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.engine.tilesets import load_tileset, marks_of
@@ -42,6 +43,8 @@ NO_ORIGIN = -1  # a mark's `ocol`, `orow` when it has no origin (its `dx`, `dy` 
 MARK_FIELDS = ("kind", "seed", "at", "dir", "origin")  # what tells marks apart (fresh_flags())
 SPILL = 1  # the cells round the window whose marks are sent too: their shapes spill over its edge
 FIRE = "fire"  # a fiery area's effect kind (web-fire-areas)
+GORE_FIELDS = ("cut", "over", "gore", "left", "tone")  # a mark's gore fields, its ground entry's 11th element
+HP_STEP = 0.05  # a living entry's HP share is rounded to this (gore-effects: the bloodied labels)
 RIGHT, LEFT = 1, -1  # the side a lying fighter's label falls to (web-lying-labels): clockwise, anticlockwise
 FIRE_TILES = frozenset({"fire", "fireplace", "brazier"})  # tiles whose light flickers like a fire's
 NAMED_KINDS = frozenset({"neon_sign", "strobe"})  # tiles whose light is a kind of its own
@@ -80,7 +83,10 @@ def ground_layers(
     the turn playing in `anim` was chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the
     window's cells and one round it whose tile has a `liquid`, by liquid (liquid_cells()). `flames`
     (standing-flames): likewise those whose tile has `flames` (flame_cells()). `light` (web-dynamic-lighting): the
-    map's walls, cover and lights for the client's light pass (light_field()).
+    map's walls, cover and lights for the client's light pass (light_field()). Gore-effects: each ground entry's 11th
+    element is the mark's gore fields (GORE_FIELDS, {} without any), each living entry's 4th its HP share (rounded to
+    HP_STEP), `cold` the cells whose tile is cold (as `flames`), `gore` the data root's flag (settings.gore()); a
+    motion's gore bursts are `effects` too (gore_effects()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -96,7 +102,7 @@ def ground_layers(
         at = m.get("at")
         if at is None or not near(at):
             continue
-        d = m.get("dir") or (0, 0)
+        d = (m.get("dir") or (0, 0)) if m["kind"] in MK.DIRECTED else (0, 0)
         origin = m.get("origin")
         ox, oy = (origin[0] + dx0, origin[1] + dy0) if origin is not None else (NO_ORIGIN, NO_ORIGIN)
         ground.append(
@@ -111,6 +117,7 @@ def ground_layers(
                 oy,
                 fresh,
                 m.get("blood") or "",
+                {k: m[k] for k in GORE_FIELDS if m.get(k) is not None},
             )
         )
     raised = tuple(
@@ -121,7 +128,7 @@ def ground_layers(
     )
     chars = tuple(chars)
     living = tuple(
-        (p[0] + dx0, p[1] + dy0, R.fid(c))
+        (p[0] + dx0, p[1] + dy0, R.fid(c), hp_share(c))
         for c in chars
         if R.on_grid(c) and (p := R.position(c)) is not None and win_y <= p[1] < win_y + rows
     )
@@ -144,7 +151,7 @@ def ground_layers(
         "figure_frames": frames,
         "icons": {n: tuple((cls, tag, dict(attrs), dots) for cls, tag, attrs, dots in IC.load(n)) for n in names},
         "baselines": {n: IC.baseline(n) for n in names},
-        "effects": fire_effects(anim, (dx0, dy0), near),
+        "effects": (*fire_effects(anim, (dx0, dy0), near), *gore_effects(anim, (dx0, dy0), near)),
         "ground": tuple(ground),
         "raised": raised,
         "living": living,
@@ -158,6 +165,8 @@ def ground_layers(
         },
         "liquid": liquid_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "flames": flame_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
+        "cold": cold_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
+        "gore": SET.gore(),
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
         "light": light_field(grid, tileset, window, (dx0, dy0)),
@@ -459,6 +468,52 @@ def flame_cells(
         for x in range(x0 - SPILL, x0 + cols + SPILL)
         if (x, y) in grid["cells"] and flames_of(tile_of(grid, (x, y), ts, shown[y][x])[1])
     )
+
+
+def hp_share(c: dict) -> float:
+    """`c`'s HP over their max HP, rounded to HP_STEP (1.0 without a max)."""
+    s = R.st(c)
+    hp, top = s.get("hp"), s.get("max_hp")
+    if not isinstance(hp, (int, float)) or not isinstance(top, (int, float)) or top <= 0:
+        return 1.0
+    return round(round(max(0.0, hp / top) / HP_STEP) * HP_STEP, 2)
+
+
+def cold_cells(
+    grid: dict, tileset: str | dict | None, window: Sequence[int], shift: Sequence[int]
+) -> tuple[tuple[int, int], ...]:
+    """The cells of the `window` (x, y, cols, rows) and SPILL round it whose tile is `cold`, in the text's cells."""
+    ts = load_tileset(tileset)
+    if not any(t.get("cold") is True for t in ts["tiles"].values()):
+        return ()
+    x0, y0, cols, rows = window
+    shown = shown_rows(grid)
+    return tuple(
+        (x + shift[0], y + shift[1])
+        for y in range(y0 - SPILL, y0 + rows + SPILL)
+        for x in range(x0 - SPILL, x0 + cols + SPILL)
+        if (x, y) in grid["cells"] and tile_of(grid, (x, y), ts, shown[y][x])[1].get("cold") is True
+    )
+
+
+def gore_effects(
+    anim: Sequence[Frame], shift: Sequence[int], near: Callable[[Sequence[int]], bool]
+) -> tuple[dict, ...]:
+    """The gore bursts of a motion (gore-effects), each `{at, kind, cell, dir}`, `cell` in the node's cells.
+
+    `at` is the milliseconds of the frames before the one that carries the burst (as fire_effects()); a burst off
+    the window and the cell round it (`near`) is left out.
+    """
+    out: list[dict] = []
+    at = 0
+    dx, dy = int(shift[0]), int(shift[1])
+    for frame in anim:
+        for b in frame.gore:
+            if near(b.cell):
+                d = list(b.dir) if b.dir is not None else None
+                out.append({"at": at, "kind": b.kind, "cell": [b.cell[0] + dx, b.cell[1] + dy], "dir": d})
+        at += round(frame.duration * MS_PER_S)
+    return tuple(out)
 
 
 def look_of(lighting: Mapping) -> dict:

@@ -343,6 +343,38 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   raster is shifted, not the character grid: the characters stay on the cells, so a cell owns its characters
   exactly. The tests read a FIGURE cell's ink through inkHex(), which may lift a dark red on a dark floor.
 
+## Gore (gore-effects)
+
+- **Marks always, drawing on the flag.** `marks.stain()` makes the gore kinds and fields whatever `data/settings.json`
+  says, so a fight's state never depends on a viewer's preference (a replay with the flag flipped is the same
+  state). Only the client reads the flag (`kit.Map.gore`, from `settings.gore()`), and only the presenters read it
+  for the bursts. With it off, ground.ts must draw exactly today's shapes: `shapes()` skips a gore kind and never
+  reaches goreShape(), and a plain mark under gore (no material, not by a fire or on the ice) still takes today's
+  path (goreShape() returns undefined), so the off look and most of the on look share one code path.
+- **The wire.** The ground entry's 11th element is an object of the gore fields (`layers.GORE_FIELDS`), `{}` without
+  any: a positional slot per field would shift the format again for every new one. An old server's ten-element
+  entry reads as `{}` (gore.fieldsOf()). The `living` entries' 4th element is the HP share; a test matching a
+  living entry by its first three elements must slice it.
+- **Overkill is past the death line.** The engine kills below `-max_hp / 2` (`R.dead()`), so "past zero" in the
+  design means past that line: `_damaged()` keeps the hit that crosses it, `_died()` turns its overkill into lumps and
+  the spray's `over`. A share from HP past 0 would make every one-hit kill a crushing one.
+- **Bursts ride with the motion's effects.** `marks.bursts()` → `build_animation(gore=)` puts each on a frame (the first
+  ACT frame, or the last) → `layers.gore_effects()` turns them into `effects` beside the flames, with their `at`.
+  The client hands every effect to both the fire layer and the burst layer (`bursts.ts`); each keeps its own kinds.
+  A key cutting the motion short drops both (the player's `onDrop`).
+- **The cache key carries the scene.** A cluster's characters are cached by the style and the shapes' signatures;
+  with gore on, the heat and cold cells change how a mark dries, so Ground.goreKey() joins the style's part of the
+  key and the dirty check: flipping the flag or a fire starting redraws, never reuses a stale cluster.
+- **Slow drying keeps a cluster young.** A blood shape on the ice gets its own `settle` (the drying time over the
+  rate), so it stays young (rastered every YOUNG_FRAME_MS) until it has dried; young() keeps the map repainting.
+- **Pools by the water never settle.** A source's clouds are worked out from the clock alone (gore.cloudsAt()), so
+  a step at any time draws the same; while one exists young() is true and the map repaints every frame, rastering
+  the clouds at most every YOUNG_FRAME_MS. The mask fill must be opaque: a `destination-in` fill in the last cloud's
+  faint ink wiped the clouds out.
+- **Bloodied labels are glyph bitmaps.** `MapCanvas.stains` names the label cells and their level; the stain is drawn
+  `source-atop` on the glyph's own cached bitmap (`bloodied.ts`), keyed by its level, so it can never touch the
+  cell's background. A figure's cells draw no label, so a fighter drawn as an icon is never stained.
+
 ## Liquids (liquid-surfaces)
 
 - **A flag for the drawing, a field for the marks.** WATER and LAVA (`LIQUID_META`) are only on a *bare* liquid cell:

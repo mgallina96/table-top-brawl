@@ -33,6 +33,7 @@ from fights.engine import marks as M
 from fights.engine import narration as N
 from fights.engine import resolve as R
 from fights.engine import session as S
+from fights.engine import settings as SET
 from fights.engine.state import Command, Defs, FightState
 from fights.present import events as EV
 from fights.present import keys as KY
@@ -540,7 +541,10 @@ class Replay(Presenter):
             if self.layers
             else ()
         )
-        anim = build_animation(out, before, chars, grid, tileset=TILESET, objects=self.state().ground, fire=fire)
+        gore = M.bursts(self.data.states[self.entry - 1], out) if self.layers and SET.gore() else ()
+        anim = build_animation(
+            out, before, chars, grid, tileset=TILESET, objects=self.state().ground, fire=fire, gore=gore
+        )
         self.calls = self.turn_callouts(out, before, chars)
         self.entry -= 1  # the shading the entry before showed: the frames keep it, so each changes the movers only
         self.frame_shade = self.shade(before, self.actor(before))

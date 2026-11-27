@@ -1745,6 +1745,7 @@ class Frame(NamedTuple):
     calls: tuple = ()  # the callouts shown in this frame (callout_specs() entries, callout_frames())
     phase: str = ""  # MOVE (the move before the action), ACT (the action and its effects) or AFTER (what follows)
     fire: tuple = ()  # the fiery areas (marks.FireArea) whose flames start with this frame (a host that draws them)
+    gore: tuple = ()  # the gore bursts (marks.Burst) that start with this frame (gore-effects: a host that draws them)
 
 
 class Animation(list):
@@ -1770,6 +1771,7 @@ def build_animation(
     tileset: str | dict | None = None,
     objects: Iterable[dict] = (),
     fire: Sequence = (),
+    gore: Sequence = (),
 ) -> Animation:
     """The frames of a resolved turn (`ev`, resolve()'s outcome), from `before` to `after`.
 
@@ -1786,7 +1788,9 @@ def build_animation(
     its own (a miss). Each frame carries its phase (MOVE, ACT, AFTER). Only the outcome and the two states are read,
     never the live scene beyond `after`; an empty Animation when nothing shows. `fire`: the turn's fiery areas
     (marks.fire_areas()) for a host that draws their flames: a frame of FIRE_MS carrying them follows the move before
-    the action and a throw's flight, so the motion (and the marks its end brings) waits for the flames.
+    the action and a throw's flight, so the motion (and the marks its end brings) waits for the flames. `gore`: the
+    turn's gore bursts (marks.bursts(), gore-effects): the `act` ones go with the first ACT frame (the first frame
+    without one), the `end` ones with the last frame.
     """
     start = _start_cells(before)
     actor, target = ev.actor, ev.target
@@ -1827,6 +1831,19 @@ def build_animation(
     hits = {tuple(e.at) for e in ev.of(EV.TerrainEffect) if e.at}
     if hits:
         add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
+    return _with_bursts(frames, gore)
+
+
+def _with_bursts(frames: Animation, gore: Sequence) -> Animation:
+    """build_animation()'s frames with the gore bursts on theirs: `act` on the first ACT frame, `end` on the last."""
+    if not gore or not frames:
+        return frames
+    act = next((i for i, f in enumerate(frames) if f.phase == ACT), 0)
+    on: dict[int, list] = {}
+    for b in gore:
+        on.setdefault(act if b.phase == "act" else len(frames) - 1, []).append(b)
+    for i, bs in on.items():
+        frames[i] = frames[i]._replace(gore=(*frames[i].gore, *bs))
     return frames
 
 

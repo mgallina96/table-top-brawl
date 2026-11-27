@@ -12,7 +12,8 @@ ready-made ones live in `data/settings/base/common/objects/`; `uv run fights-res
 - `name` (unique across `data/settings/base/common/objects/`, any case) and `tags`, which say what can be done with it:
   - `swingable`: **swing held object**; `throwable`: **throw held object** (up to 6 cells); `ranged`: **shoot**;
   - `sharp`: **stab with held object**, and it makes the target bleed;
-  - `breakable`: smashed by a hit that breaks things (a bottle over a head);
+  - `breakable`: smashed by a hit that breaks things (a bottle over a head); with gore on, its bits lie where it
+    broke, in its `debris` colour (`#rrggbb`) when it has one ([The map](map.md#gore));
   - `light`, `heavy`: for the damage when it has none of its own;
   - `consumable`: it has a `use` and is used up (see [Consumables](#consumables)).
 - `requires`: the stats needed to pick it up (`{"STR": 7}`), all of them.
@@ -297,6 +298,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `damage_also` | parts | Extra parts of other types, plain dice each (1d4 fire, 1d6 poison); bonuses go on the first. |
 | `damage_stat` | a stat, or `A\\|B` for the better of two | The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A\|B' for the better of two. |
 | `bleeds` | yes / no | Ticked: a hit makes the target bleed (sharp objects always do). |
+| `debris` | text | The colour of the bits a breakable one leaves on the floor when it breaks, '#rrggbb' (blank: grey-green glass). Drawn only in the browser, with gore on: it changes no rule. |
 | `inflicts` | condition rows | The conditions a hit with it gives, after the action's own (a torch burns, a bucket soaks). One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
 | `range_mod` | to-hit per distance | A ranged object's to-hit change by distance, -10..3: apart, striking, clinch, and far for 6 cells or more; empty = none. |
 | `uses` | number | A consumable: how many times it can be used (empty = once); the last use leaves the hand empty. |

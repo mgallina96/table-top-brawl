@@ -1,0 +1,539 @@
+// The gore effects (gore-effects): how the web client draws the gore marks and fields when the map's `gore` flag is
+// on. The marks are made by the engine whatever the flag (marks.py), so a fight replays the same; the flag only
+// decides what is drawn here. With it off, ground.ts draws today's kinds exactly as before and nothing of these.
+// The shapes, sizes and timings are the prototype's (openspec/changes/gore-effects/prototype/gore-preview.html): a
+// lump's clot or splat, a blade's cast-off swooshes, a stab's three spurts, a fall's splat, smears, tracked blots,
+// splash drops, debris bits, a char patch, the smudges a struggle pushes out of a pool. Each plan is a pure function
+// of the mark's seed, so every viewer draws the same; a fresh mark (made by the change shown) animates in, an older
+// one is drawn as it landed. Heat dries blood fast and blackens it, cold slows it (envOf()); a pool next to water
+// feeds clouds into it for as long as it lies there (cloudsAt()).
+
+/** A mark's gore fields on the wire (its ground entry's 11th element): none of them on most marks. */
+export interface GoreFields {
+  cut?: string;
+  over?: number;
+  gore?: string;
+  left?: number;
+  tone?: string;
+}
+/** What the gore shapes need of the map: the flag, the raised, burning, cold and water cells ("col,row"). */
+export interface GoreScene {
+  on: boolean;
+  raised: Set<string>;
+  heat: Set<string>; // the flame cells and the cells round them (a blood mark there dries fast)
+  cold: Set<string>;
+  water: Set<string>;
+}
+export type RGB = [number, number, number];
+type G = CanvasRenderingContext2D;
+type Pt = [number, number];
+
+export const GORE_KINDS = new Set(["lumps", "smear", "track", "splash", "splat", "debris", "charred", "smudge"]);
+export const HEAT_RATE = 6; // blood by a fire dries this many times faster ...
+export const CHAR: RGB = [0x24, 0x0e, 0x0a]; // ... toward this
+export const COLD_RATE = 0.1; // and on a cold cell this many times as fast
+export const LUMP_SHARE = 0.25; // the engine's: lumps are thrown from this share of max HP past the line
+export const LUMP_FLIGHT_S = 0.4; // a fresh lump's flight
+export const SPURT_GAP_S = 0.17; // a stab's three spurts, this far apart
+export const SPURT_FLIGHT_S = 0.3;
+export const SWOOSH_S = 0.2; // a cast-off sweeps in over this
+export const EMBERS_S = 2; // a fresh char's embers die out over this
+export const SOURCE_EVERY_S = 0.9; // a pool by the water adds a cloud this often ...
+export const CLOUD_LIFE_S = 5.5; // ... each living this long ...
+export const CLOUDS_MAX = 6; // ... and at most this many alive at once
+const WATER_RGB: RGB = [27, 49, 61];
+const TAU = Math.PI * 2;
+
+// the materials (a sheet's `gore`): fresh and dried; oil and ichor take a sheet's own blood colour when it has one
+export const MATERIALS: Record<string, [RGB, RGB]> = {
+  ichor: [
+    [0x4f, 0x8a, 0x22],
+    [38, 72, 18],
+  ],
+  oil: [
+    [44, 44, 48],
+    [18, 18, 20],
+  ],
+  bone: [
+    [214, 204, 180],
+    [196, 186, 164],
+  ],
+  ash: [
+    [96, 92, 88],
+    [74, 71, 68],
+  ],
+};
+
+const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const rgb = (c: RGB, alpha?: number) => (alpha === undefined ? `rgb(${c.join(",")})` : `rgba(${c.join(",")},${alpha})`);
+
+export function circ(g: G, x: number, y: number, r: number): void {
+  if (r <= 0) return;
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fill();
+}
+
+export function oval(g: G, x: number, y: number, rx: number, ry: number, rot: number): void {
+  if (rx <= 0 || ry <= 0) return;
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, rot, 0, TAU);
+  g.fill();
+}
+
+/** The scene's cells as a set of "col,row". */
+const keyed = (cells: [number, number][]) => new Set(cells.map(([c, r]) => `${c},${r}`));
+
+/** The gore scene of a map: its flag, raised cells, the cells within one of a flame cell, its cold and water cells. */
+export function sceneOf(on: boolean, raised: [number, number][], flames: [number, number][], cold: [number, number][], water: [number, number][]): GoreScene {
+  const heat = new Set<string>();
+  for (const [c, r] of flames) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) heat.add(`${c + dx},${r + dy}`);
+  return { on, raised: keyed(raised), heat, cold: keyed(cold), water: keyed(water) };
+}
+
+export const NO_GORE: GoreScene = sceneOf(false, [], [], [], []);
+
+/** Where a blood mark on `col`, `row` dries: by a fire (heat), on a cold cell (cold), or as usual (""). */
+export function envOf(scene: GoreScene, col: number, row: number): "heat" | "cold" | "" {
+  if (!scene.on) return "";
+  const k = `${col},${row}`;
+  if (scene.cold.has(k)) return "cold";
+  return scene.heat.has(k) ? "heat" : "";
+}
+
+/** The gore fields of a mark on the wire (an old server's ten-element mark: none). */
+export function fieldsOf(m: readonly unknown[]): GoreFields {
+  const f = m[10];
+  return f && typeof f === "object" ? (f as GoreFields) : {};
+}
+
+// ------------------------------------------------------------------------------------------------ lumps
+
+/** How many lumps a kill `over` past the line throws, `u` in [-1, 1] the mark's own give or take. */
+export function lumpCount(over: number, u: number): number {
+  const k = clamp01((over - LUMP_SHARE) / (1 - LUMP_SHARE));
+  return Math.max(2, Math.min(10, Math.round(3 + 5 * k + 1.5 * u)));
+}
+
+export interface Lump {
+  x: number; // where it lands
+  y: number;
+  r: number;
+  ang: number; // its throw
+  style: "clot" | "splat";
+}
+
+/** A `lumps` mark's lumps: `u` first from the seed, then each lump thrown away from `c` along `dir`, 0.3 to 1 cell. */
+export function lumpPlan(r: () => number, c: Pt, dir: Pt, over: number): { u: number; lumps: Lump[] } {
+  const u = r() * 2 - 1;
+  const base = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
+  const lumps = Array.from({ length: lumpCount(over, u) }, (): Lump => {
+    const ang = base + (r() - 0.5) * 1.6;
+    const dist = 0.3 + r() * 0.7;
+    return { x: c[0] + Math.cos(ang) * dist, y: c[1] + Math.sin(ang) * dist, r: 0.11 + r() * 0.07, ang, style: r() < 0.5 ? "splat" : "clot" };
+  });
+  return { u, lumps };
+}
+
+/** A clot's or a splat's dark and pale inks (ichor's are green). */
+function lumpInks(mat: string): [string, string, string] {
+  return mat === "ichor" ? ["rgb(30,58,14)", "rgb(160,176,84)", "rgb(160,176,84)"] : ["rgb(62,6,9)", "rgb(140,64,60)", "rgb(150,78,72)"];
+}
+
+/** One lump at its place on `g` (`k` its size so far), in `ink` and its material's look. */
+function drawLump(g: G, l: Lump, x: number, y: number, k: number, ink: string, mat: string, r: () => number): void {
+  const [dark, pale, core] = lumpInks(mat);
+  if (mat === "oil") {
+    g.fillStyle = "rgb(124,128,134)"; // a machine's: bolts and bits of plate
+    const w = l.r * 1.3 * k;
+    g.fillRect(x - w / 2, y - w / 2, w, w * (0.6 + r() * 0.6));
+    return;
+  }
+  if (mat === "bone") {
+    g.fillStyle = "rgb(222,212,188)";
+    oval(g, x, y, l.r * 1.1 * k, l.r * 0.42 * k, r() * TAU);
+    return;
+  }
+  if (mat === "ash") {
+    g.fillStyle = "rgb(82,79,76)";
+    for (let i = 0; i < 4; i++) circ(g, x + (r() - 0.5) * l.r * 2, y + (r() - 0.5) * l.r * 2, l.r * 0.35 * k);
+    return;
+  }
+  g.fillStyle = ink;
+  if (l.style === "splat") {
+    // flattened where it landed: a skid along the throw, spikes, a ragged chunk
+    const [ux, uy, rr] = [Math.cos(l.ang), Math.sin(l.ang), l.r * 1.35];
+    for (let i = 0; i < 6; i++) {
+      const t = -0.4 + i * 0.35;
+      circ(g, x + ux * t * rr, y + uy * t * rr, rr * (0.62 - i * 0.07) * k);
+    }
+    for (let i = 0; i < 7; i++) {
+      const sa = l.ang + Math.PI + (r() - 0.5) * 4.2;
+      const len = rr * (0.7 + r() * 0.9) * k;
+      oval(g, x + Math.cos(sa) * len * 0.55, y + Math.sin(sa) * len * 0.55, len * 0.5, rr * 0.1, sa);
+      circ(g, x + Math.cos(sa) * (len + rr * 0.2), y + Math.sin(sa) * (len + rr * 0.2), rr * 0.1 * k);
+    }
+    g.fillStyle = dark;
+    for (let i = 0; i < 5; i++) circ(g, x + ux * rr * 0.25 + (r() - 0.5) * rr * 0.6, y + uy * rr * 0.25 + (r() - 0.5) * rr * 0.45, rr * (0.18 + r() * 0.16) * k);
+    g.fillStyle = pale;
+    circ(g, x + ux * rr * 0.3 + (r() - 0.5) * rr * 0.3, y + uy * rr * 0.3, rr * 0.12 * k);
+    return;
+  }
+  // a clot: a little blood under it, a dark lobe, a paler core
+  circ(g, x + (r() - 0.5) * l.r * 2, y + l.r * 0.9, l.r * 0.5 * k);
+  g.fillStyle = dark;
+  for (let i = 0; i < 3; i++) circ(g, x + (r() - 0.5) * l.r, y + (r() - 0.5) * l.r * 0.7, l.r * (0.6 + r() * 0.4) * k);
+  g.fillStyle = core;
+  circ(g, x - l.r * 0.15, y - l.r * 0.15, l.r * 0.38 * k);
+}
+
+/** A `lumps` mark: its lumps flying out from `c` and landing within LUMP_FLIGHT_S when fresh, landed otherwise. */
+export function lumps(seed: number, rng: (s: number) => () => number, c: Pt, dir: Pt, over: number, ink: (age: number) => string, mat: string) {
+  const { lumps: plan } = lumpPlan(rng(seed), c, dir, over);
+  return (g: G, age: number) => {
+    const t = clamp01(age / LUMP_FLIGHT_S);
+    const p = ease(t);
+    plan.forEach((l, i) => {
+      const r = rng(seed + 31 * (i + 1));
+      const [x, y] = [lerp(c[0], l.x, p), lerp(c[1], l.y, p)];
+      drawLump(g, l, x, y, t < 1 ? 0.5 + 0.5 * p : 1, ink(age), mat, r);
+    });
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ sprays
+
+/** The struck fighter's cell centre for a spray drawn on `c` along `dir`: the cell behind them unless it is raised
+ * (then the spray lies on their own cell). */
+export function targetOf(c: Pt, dir: Pt, raised: Set<string>): Pt {
+  if (!dir[0] && !dir[1]) return c;
+  const ahead = `${Math.floor(c[0]) + dir[0]},${Math.floor(c[1]) + dir[1]}`;
+  return raised.has(ahead) ? c : [c[0] - dir[0], c[1] - dir[1]];
+}
+
+export interface Drop {
+  x: number;
+  y: number;
+  r: number;
+  h: number; // its heading (radians)
+  t: number; // when along its run it shows (0 to 1)
+}
+
+/** A blade's cast-off: three small splats on the target, two swooshes of drops from its edge bending to one side. */
+export function castoffPlan(r: () => number, target: Pt, dir: Pt): { splats: [number, number, number][]; swooshes: Drop[][] } {
+  const base = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
+  const side = r() < 0.5 ? 1 : -1;
+  const splats = Array.from({ length: 3 }, (): [number, number, number] => [target[0] + (r() - 0.5) * 0.18, target[1] + (r() - 0.5) * 0.18, 0.05 + r() * 0.04]);
+  const swooshes = Array.from({ length: 2 }, (_, k) => {
+    const a0 = base + (r() - 0.5) * 0.4 + side * k * 0.3;
+    const bend = side * (1.3 + r() * 1.1);
+    const len = 0.5 + r() * 0.35;
+    const n = 6 + Math.floor(r() * 3);
+    let [x, y] = [target[0] + Math.cos(a0) * 0.18, target[1] + Math.sin(a0) * 0.18];
+    const drops: Drop[] = [];
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const h = a0 + bend * t;
+      x += Math.cos(h) * (len / n);
+      y += Math.sin(h) * (len / n);
+      const skip = r() < 0.18;
+      const rr = 0.05 * (1 - t * 0.6) + r() * 0.012;
+      if (!skip) drops.push({ x, y, r: rr, h, t });
+    }
+    return drops;
+  });
+  return { splats, swooshes };
+}
+
+export function castoff(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string) {
+  const plan = castoffPlan(r, target, dir);
+  return (g: G, age: number) => {
+    g.fillStyle = ink(age);
+    for (const [x, y, rr] of plan.splats) circ(g, x, y, rr * ease(clamp01(age / 0.1)));
+    plan.swooshes.forEach((drops, k) => {
+      for (const d of drops) {
+        const show = ease(clamp01((age - k * 0.05 - d.t * (SWOOSH_S - 0.06)) / 0.05));
+        if (show > 0) oval(g, d.x, d.y, d.r * 1.7 * show, d.r * show, d.h);
+      }
+    });
+  };
+}
+
+/** A stab's fountain: a small splat on the target, then three spurts SPURT_GAP_S apart whose drops land 0.35 to 0.7
+ * cell ahead along `dir`, in a narrow band. */
+export function stabPlan(r: () => number, target: Pt, dir: Pt): { splat: [number, number, number][]; spurts: Drop[][] } {
+  const base = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
+  const [ux, uy] = [Math.cos(base), Math.sin(base)];
+  const splat = Array.from({ length: 3 }, (): [number, number, number] => [target[0] + ux * 0.1 + (r() - 0.5) * 0.12, target[1] + uy * 0.1 + (r() - 0.5) * 0.12, 0.05 + r() * 0.05]);
+  const spurts = Array.from({ length: 3 }, (_, pulse) =>
+    Array.from({ length: 5 }, (): Drop => {
+      const h = base + (r() - 0.5) * 0.35;
+      const dist = Math.max(0.35, 0.4 + r() * 0.3 - pulse * 0.04);
+      return { x: target[0] + Math.cos(h) * dist, y: target[1] + Math.sin(h) * dist, r: 0.025 + r() * 0.022, h, t: pulse * SPURT_GAP_S };
+    }),
+  );
+  return { splat, spurts };
+}
+
+export function fountain(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string) {
+  const plan = stabPlan(r, target, dir);
+  const from: Pt = [target[0] + Math.cos(Math.atan2(dir[1], dir[0])) * 0.12, target[1] + Math.sin(Math.atan2(dir[1], dir[0])) * 0.12];
+  return (g: G, age: number) => {
+    g.fillStyle = ink(age);
+    for (const [x, y, rr] of plan.splat) circ(g, x, y, rr * ease(clamp01(age / 0.1)));
+    for (const spurt of plan.spurts)
+      for (const d of spurt) {
+        const t = (age - d.t) / SPURT_FLIGHT_S;
+        if (t <= 0) continue;
+        const k = clamp01(t);
+        const lift = k < 1 ? 4 * 0.25 * k * (1 - k) : 0; // the arc up and down, drawn as a rise on the map
+        circ(g, lerp(from[0], d.x, k), lerp(from[1], d.y, k) - lift, d.r * (k < 1 ? 0.8 : 1));
+      }
+  };
+}
+
+/** The overkill's scaling of a spray's drop count and reach. */
+export const sprayScale = (over: number) => 1 + Math.min(1.6, 2.5 * over);
+
+/** The farthest floor point from (x0, y0) toward (x1, y1): whether a raised cell stopped it. */
+export function toEdge(x0: number, y0: number, x1: number, y1: number, raised: Set<string>): [number, number, boolean] {
+  const d = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.max(1, Math.ceil(d / 0.02));
+  let [lx, ly] = [x0, y0];
+  for (let i = 1; i <= n; i++) {
+    const [x, y] = [lerp(x0, x1, i / n), lerp(y0, y1, i / n)];
+    if (raised.has(`${Math.floor(x)},${Math.floor(y)}`)) return [lx, ly, true];
+    [lx, ly] = [x, y];
+  }
+  return [x1, y1, false];
+}
+
+// ------------------------------------------------------------------------------------------------ floor marks
+
+/** A smear: five streaky strokes from the previous cell's centre (`c` less `dir`) to this one's. */
+export function smear(r: () => number, c: Pt, dir: Pt, ink: (age: number) => string) {
+  const [x0, y0, x1, y1] = [c[0] - dir[0], c[1] - dir[1] + 0.05, c[0], c[1] + 0.05];
+  const L = Math.hypot(x1 - x0, y1 - y0) || 1;
+  const [nx, ny] = [-(y1 - y0) / L, (x1 - x0) / L];
+  const strokes = Array.from({ length: 5 }, (_, i) => {
+    const s = i - 2;
+    return { o: s * 0.07, alpha: s === 0 ? 0.2 + r() * 0.5 : 0.45 + r() * 0.55, w: s === 0 ? 0.1 : 0.025 + r() * 0.045 };
+  });
+  return (g: G, age: number) => {
+    const p = ease(clamp01(age / 0.15));
+    g.strokeStyle = ink(age);
+    g.lineCap = "round";
+    for (const s of strokes) {
+      g.globalAlpha = s.alpha;
+      g.lineWidth = s.w;
+      g.beginPath();
+      g.moveTo(x0 + nx * s.o, y0 + ny * s.o);
+      g.lineTo(lerp(x0, x1, p) + nx * s.o, lerp(y0, y1, p) + ny * s.o);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  };
+}
+
+/** Tracked blood: two to four shapeless blots, fainter the less is `left` on the feet (4 to 1). */
+export function track(r: () => number, c: Pt, left: number, ink: (age: number) => string) {
+  const at: Pt = [c[0] + (r() - 0.5) * 0.3, c[1] + 0.1 + (r() - 0.5) * 0.25];
+  const blots = Array.from({ length: 2 + Math.floor(r() * 3) }, () => [at[0] + (r() - 0.5) * 0.16, at[1] + (r() - 0.5) * 0.12, 0.04 + r() * 0.06]);
+  const alpha = 0.3 + (0.7 * clamp01(left)) / 4;
+  return (g: G, age: number) => {
+    g.globalAlpha = Math.min(1, alpha);
+    g.fillStyle = ink(age);
+    for (const [x, y, rr] of blots) circ(g, x, y, rr * ease(clamp01(age / 0.1)));
+    g.globalAlpha = 1;
+  };
+}
+
+/** A pool's centre on cell `c` (its lobes lie a little low on the cell). */
+export const poolCentre = (c: Pt): Pt => [c[0], c[1] + 0.05];
+
+/** A splash: six to eight drops in a ring just outside the cell's pool, flicked out within 0.2 s. */
+export function splash(r: () => number, c: Pt, ink: (age: number) => string) {
+  const o = poolCentre(c);
+  const drops = Array.from({ length: 6 + Math.floor(r() * 3) }, () => {
+    const a = r() * TAU;
+    return [a, 0.58 + r() * 0.22, 0.035 + r() * 0.03];
+  });
+  return (g: G, age: number) => {
+    const p = ease(clamp01(age / 0.2));
+    g.fillStyle = ink(age);
+    for (const [a, d, rr] of drops) circ(g, o[0] + Math.cos(a) * d * (0.4 + 0.6 * p), o[1] + Math.sin(a) * d * 0.7 * (0.4 + 0.6 * p), rr);
+  };
+}
+
+/** A fall's splat: a disc with ten spikes all round and a drop at each tip, spreading in 0.12 s. */
+export function splat(r: () => number, c: Pt, ink: (age: number) => string) {
+  const o: Pt = [c[0], c[1] + 0.05];
+  const spikes = Array.from({ length: 10 }, (_, i) => [(i / 10) * TAU + (r() - 0.5) * 0.4, 0.35 + r() * 0.45]);
+  return (g: G, age: number) => {
+    const k = ease(clamp01(age / 0.12));
+    g.fillStyle = ink(age);
+    circ(g, o[0], o[1], 0.22 * k);
+    for (const [a, l] of spikes) {
+      const len = l * k;
+      oval(g, o[0] + (Math.cos(a) * len) / 2, o[1] + (Math.sin(a) * len) / 2, len / 2, 0.045, a);
+      circ(g, o[0] + Math.cos(a) * (len + 0.07), o[1] + Math.sin(a) * (len + 0.07), 0.035 * k);
+    }
+  };
+}
+
+/** Debris: a dozen or more matte bits of 1 to 4 of the prototype's 16 pixels a cell, in `tone` or grey-green. */
+export function debris(r: () => number, c: Pt, tone?: string) {
+  const own = tone ? hexRgb(tone) : null;
+  const [light, dark]: [RGB, RGB] = own ? [own, own.map((v) => Math.round(v * 0.72)) as RGB] : [[96, 110, 100], [70, 82, 74]];
+  const bits = Array.from({ length: 12 + Math.floor(r() * 6) }, () => {
+    const a = r() * TAU;
+    const d = Math.sqrt(r()) * 0.48;
+    return [c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d * 0.8, (1 + Math.floor(r() * 4)) / 16, (1 + Math.floor(r() * 3)) / 16, r() < 0.5 ? 1 : 0];
+  });
+  return (g: G, age: number) => {
+    const p = ease(clamp01(age / 0.25));
+    for (const [x, y, w, h, d] of bits) {
+      g.fillStyle = rgb(d ? dark : light);
+      g.fillRect(lerp(c[0], x, p), lerp(c[1], y, p), w, h);
+    }
+  };
+}
+
+/** What a fighter who died burning leaves: a black-brown patch, with embers dying out over EMBERS_S when fresh. */
+export function charred(r: () => number, c: Pt) {
+  const o = poolCentre(c);
+  const outer = Array.from({ length: 9 }, () => [o[0] + (r() - 0.5) * 0.9, o[1] + (r() - 0.5) * 0.5, 0.22 + r() * 0.22]);
+  const inner = Array.from({ length: 6 }, () => [o[0] + (r() - 0.5) * 0.6, o[1] + (r() - 0.5) * 0.3, 0.16 + r() * 0.16]);
+  const embers = Array.from({ length: 14 }, () => [o[0] + (r() - 0.5) * 1.1, o[1] + (r() - 0.5) * 0.6, 1.2 + r() * (EMBERS_S - 1.2), 0.03 + r() * 0.02]);
+  return {
+    under(g: G, age: number) {
+      const p = ease(clamp01(age / 0.3));
+      g.fillStyle = "rgb(48,30,20)";
+      for (const [x, y, rr] of outer) circ(g, x, y, rr * p);
+      g.fillStyle = "rgb(22,14,10)";
+      for (const [x, y, rr] of inner) circ(g, x, y, rr * p);
+    },
+    over(g: G, age: number) {
+      for (const [x, y, life, rr] of embers) {
+        const a = 1 - age / life;
+        if (a <= 0) continue;
+        g.fillStyle = `rgba(255,${100 + Math.round(60 * a)},30,${a * 0.9})`;
+        circ(g, x, y, rr);
+      }
+    },
+  };
+}
+
+/** A struggle's smudge: the cell's stain (centred on `o`) pushed out along `dir` as a bulge and a few streaks 0.3 to
+ * 0.55 cell long. */
+export function smudge(r: () => number, o: Pt, dir: Pt, ink: (age: number) => string) {
+  const ang = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
+  const [ux, uy] = [Math.cos(ang), Math.sin(ang)];
+  const len = 0.3 + r() * 0.25;
+  const streaks = Array.from({ length: 5 }, (_, j) => ({ o: (j - 2) * 0.06, l: len * (0.6 + r() * 0.6), alpha: 0.5 + r() * 0.5, w: 0.03 + r() * 0.05 }));
+  return (g: G, age: number) => {
+    const p = ease(clamp01(age / 0.3));
+    g.fillStyle = ink(age);
+    g.strokeStyle = ink(age);
+    g.lineCap = "round";
+    oval(g, o[0] + ux * len * 0.35 * p, o[1] + uy * len * 0.35 * p, 0.14 + len * 0.3 * p, 0.1, ang);
+    for (const s of streaks) {
+      const [sx, sy] = [o[0] + ux * 0.1 - uy * s.o, o[1] + uy * 0.1 + ux * s.o];
+      g.globalAlpha = s.alpha;
+      g.lineWidth = s.w;
+      g.beginPath();
+      g.moveTo(sx, sy);
+      g.lineTo(sx + ux * s.l * p, sy + uy * s.l * p);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  };
+}
+
+function hexRgb(hex: string): RGB {
+  const h = hex.replace("#", "");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) || 0) as RGB;
+}
+
+// ------------------------------------------------------------------------------------------------ pools by the water
+
+export interface Source {
+  key: string; // its pool's mark key
+  x: number; // where its pool meets the water (cells)
+  y: number;
+  seed: number;
+  ink: RGB;
+  born: number; // ms: its first cloud
+  cells: [number, number][]; // the water cells round it its clouds are drawn on
+}
+
+/** The water cells 8-adjacent to a pool on `col`, `row`. */
+export function waterBeside(col: number, row: number, water: Set<string>): [number, number][] {
+  const out: [number, number][] = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && water.has(`${col + dx},${row + dy}`)) out.push([col + dx, row + dy]);
+  return out;
+}
+
+/** A pool's source by the water: where its shape meets the water (the edge toward the water cells' middle). */
+export function sourceOf(key: string, col: number, row: number, seed: number, ink: RGB, born: number, water: Set<string>): Source | null {
+  const beside = waterBeside(col, row, water);
+  if (!beside.length) return null;
+  const mx = beside.reduce((s, [c]) => s + c + 0.5, 0) / beside.length;
+  const my = beside.reduce((s, [, r]) => s + r + 0.5, 0) / beside.length;
+  const [cx, cy] = [col + 0.5, row + 0.55];
+  const cells: [number, number][] = [];
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (water.has(`${col + dx},${row + dy}`)) cells.push([col + dx, row + dy]);
+  return { key, x: cx + (mx - cx) * 0.6, y: cy + (my - cy) * 0.6, seed, ink, born, cells };
+}
+
+export interface Cloud {
+  x: number;
+  y: number;
+  r: number;
+  alpha: number;
+  ink: RGB;
+  seed: number;
+}
+
+/** A source's clouds alive at `now` (ms): one born every SOURCE_EVERY_S from its `born`, each drifting off, growing and
+ * fading over CLOUD_LIFE_S, the newest CLOUDS_MAX of them. Worked out from the clock alone: the same at any frame. */
+export function cloudsAt(s: Source, now: number): Cloud[] {
+  const age = (now - s.born) / 1000;
+  if (age < 0) return [];
+  const last = Math.floor(age / SOURCE_EVERY_S);
+  const out: Cloud[] = [];
+  for (let k = last; k >= 0 && out.length < CLOUDS_MAX; k--) {
+    const a = age - k * SOURCE_EVERY_S;
+    if (a >= CLOUD_LIFE_S) break;
+    const r = rngOf(s.seed + k * 7919);
+    const [vx, vy, rad, wob] = [0.14 + r() * 0.08, (r() - 0.5) * 0.08, 0.28 + r() * 0.14, (r() - 0.5) * 0.3];
+    const t = a / CLOUD_LIFE_S;
+    const alpha = (t < 0.12 ? t / 0.12 : 1 - (t - 0.12) / 0.88) * 0.6;
+    out.push({ x: s.x + vx * a, y: s.y + wob + vy * a, r: rad * (1 + a * 0.3), alpha, ink: mix(s.ink, WATER_RGB, 0.55), seed: s.seed + k });
+  }
+  return out;
+}
+
+const mix = (a: RGB, b: RGB, k: number): RGB => a.map((v, i) => Math.round(v + (b[i] - v) * k)) as RGB;
+
+/** mulberry32 (ground.ts's rng(), here so this module imports none). */
+function rngOf(seed: number): () => number {
+  let s = seed | 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The clouds on `g` (cell units), each a few soft blots of its ink. */
+export function drawClouds(g: G, clouds: Cloud[]): void {
+  for (const c of clouds) {
+    const r = rngOf(c.seed);
+    g.fillStyle = rgb(c.ink, c.alpha);
+    for (let i = 0; i < 4; i++) circ(g, c.x + (r() - 0.5) * 0.3, c.y + (r() - 0.5) * 0.25, c.r * (0.6 + r() * 0.5));
+  }
+}

@@ -290,3 +290,248 @@ class TestReplay:
         del data["marks"]
         path.write_text(json.dumps(data), encoding="utf-8")
         assert R.open_fight(fight.folder).state.marks == ()
+
+
+# =========================================================================== gore marks (gore-effects)
+
+KNIFE = {"name": "kitchen knife", "tags": ["light", "sharp", "swingable"], "damage": "1d4"}
+PISTOL = {"name": "pistol", "tags": ["ranged"], "damage": "1d6"}
+HIT = {"attack": 7, "defense": 6}
+
+
+def of_kind(fight, kind) -> list[dict]:
+    return [m for m in fight.state.marks if m["kind"] == kind]
+
+
+def stained(fight, mutate, *events, actor="A", target=None, command=None) -> tuple:
+    """MK.stain() of a turn whose outcome is `events`: the states before and after `mutate(fight)` (a placement)."""
+    before = fight.state
+    mutate(fight)
+    after = fight.state
+    out = EV.Outcome(actor=actor, target=target, events=tuple(events))
+    return MK.stain(before, after, out, command)
+
+
+def made(marks, kind) -> list[dict]:
+    return [m for m in marks if m["kind"] == kind]
+
+
+class TestKeptGore:
+    def test_smudges_stack(self):
+        """Scenario "Smudges stack": a cell holding three smudges gets a fourth: three, the first gone, the new last."""
+        old = tuple({"at": (3, 2), "kind": "smudge", "seed": i, "dir": (1, 0)} for i in range(3))
+        new = {"at": (3, 2), "kind": "smudge", "seed": 9, "dir": (0, 1)}
+        assert MK.merged(old, [new]) == (old[1], old[2], new)
+
+    def test_other_kinds_still_replace(self):
+        old = ({"at": (3, 2), "kind": "track", "seed": 1, "dir": (1, 0), "left": 4},)
+        new = {"at": (3, 2), "kind": "track", "seed": 2, "dir": (1, 0), "left": 2}
+        assert MK.merged(old, [new]) == (new,)
+
+    def test_kept_in_the_record(self, open_room):
+        marks = (
+            {"at": (3, 2), "kind": "spray", "seed": 1, "dir": (1, 0), "cut": "slash", "over": 0.3, "gore": "oil"},
+            {"at": (4, 2), "kind": "track", "seed": 2, "dir": (1, 0), "left": 3},
+            {"at": (5, 2), "kind": "debris", "seed": 3, "tone": "#88aa99"},
+        )
+        recs = json.loads(json.dumps(MK.record(marks, open_room)))
+        assert MK.from_record(recs, open_room) == marks
+
+
+class TestGoreSources:
+    def kill(self, make_char, fight, open_room, amount):
+        """A on 3,5 hits B (max HP 20, 3 HP left) on 4,5 for `amount`, B dies."""
+        a = make_char("A", lethality="dead")
+        b = make_char("B", current={"hp": 3})
+        put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
+        out = fight.act(
+            R.Command(actor=a, action=action(damage="4d6"), target=b, others=()),
+            ScriptedDice({**HIT, "damage": amount}, otherwise=1),
+        )
+        assert out.has(EV.Died, who="B") and out.first(EV.Damaged, cause="hit").amount == amount
+        return out
+
+    def test_crushed(self, make_char, fight, open_room):
+        """Scenario "Crushed": B (20 max, 3 left) on 4,5 hit for 19, 6 HP past the death line (-10): a spray with
+        over 0.3, lumps at 4,5 with dir [1, 0] and over 0.3."""
+        self.kill(make_char, fight, open_room, 19)
+        (spray,) = of_kind(fight, "spray")
+        assert spray["over"] == 0.3
+        (lumps,) = of_kind(fight, "lumps")
+        assert lumps["at"] == (4, 5) and lumps["dir"] == (1, 0) and lumps["over"] == 0.3
+
+    def test_only_just_dead(self, make_char, fight, open_room):
+        """Scenario "Only just dead": hit for 14 with 3 left, 1 HP past the death line: a pool and no lumps."""
+        self.kill(make_char, fight, open_room, 14)
+        assert of_kind(fight, "pool") and not of_kind(fight, "lumps")
+
+    def test_a_knockout(self, make_char, fight, open_room):
+        """Scenario "A knockout": B goes down unconscious, alive: no lumps."""
+        a = make_char("A", lethality="unconscious")
+        b = make_char("B", current={"hp": 3})
+        put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
+        out = fight.act(
+            R.Command(actor=a, action=action(damage="3d6"), target=b, others=()),
+            ScriptedDice({**HIT, "damage": 9}, otherwise=1),
+        )
+        assert not out.has(EV.Died) and out.has(EV.Down, who="B")
+        assert not of_kind(fight, "lumps")
+
+    def strike(self, make_char, fight, open_room, held, act, dice, at=(4, 5)):
+        a = make_char("A", current={"holding": copy.deepcopy(held)})
+        b = make_char("B")
+        put(fight, open_room, (a, (3, 5)), (b, at))
+        fight.act(R.Command(actor=a, action=common(act), target=b, others=()), ScriptedDice(dice, otherwise=1))
+        return of_kind(fight, "spray")
+
+    def test_a_slash(self, make_char, fight, open_room):
+        """Scenario "A slash": an untyped kitchen knife's crit: the spray carries cut slash."""
+        (spray,) = self.strike(make_char, fight, open_room, KNIFE, "stab", CRIT)
+        assert spray["cut"] == "slash"
+
+    def test_a_stab_that_isnt_a_crit(self, make_char, fight, open_room):
+        """Scenario "A stab that isn't a crit": an untyped pistol hits B for a quarter of max HP: no cut."""
+        (spray,) = self.strike(make_char, fight, open_room, PISTOL, "shoot", {**HIT, "damage": 5}, at=(6, 5))
+        assert "cut" not in spray
+
+    def test_a_stab_that_is_a_crit(self, make_char, fight, open_room):
+        """Scenario "A stab that is a crit": an untyped pistol crits B: cut stab."""
+        (spray,) = self.strike(make_char, fight, open_room, PISTOL, "shoot", CRIT, at=(6, 5))
+        assert spray["cut"] == "stab"
+
+    def test_dragged_away(self, make_char, fight, open_room):
+        """Scenario "Dragged away": A drags B from 6,2 to 5,2: a smear at 5,2 with dir [-1, 0]."""
+        a, b = make_char("A"), make_char("B")
+        put(fight, open_room, (a, (5, 2)), (b, (6, 2)))
+
+        def drag(f):
+            f.place(a, (4, 2))
+            f.place(b, (5, 2))
+
+        moved = EV.Moved(who="A", phase="before", frm=(5, 2), to=(4, 2), path=((4, 2),), how="drag", dragging="B")
+        marks = stained(fight, drag, moved, EV.Dragged(who="B", by="A", to=(4, 2), place={}), target="B")
+        assert [(m["at"], m["dir"]) for m in made(marks, "smear")] == [((5, 2), (-1, 0))]
+
+    def test_crawling(self, make_char, fight, open_room):
+        """Scenario "Crawling": A, prone, moves from 6,2 to 4,2: smears at 5,2 and 4,2, each dir [-1, 0].
+
+        The rules have no crawl yet: the move is the event a crawl would make (a prone fighter's `Moved`)."""
+        a = make_char("A", current={"conditions": {"prone": None}})
+        put(fight, open_room, (a, (6, 2)))
+        moved = EV.Moved(who="A", phase="before", frm=(6, 2), to=(4, 2), path=((5, 2), (4, 2)))
+        marks = stained(fight, lambda f: f.place(a, (4, 2)), moved)
+        assert [(m["at"], m["dir"]) for m in made(marks, "smear")] == [((5, 2), (-1, 0)), ((4, 2), (-1, 0))]
+
+    def test_through_the_pool(self, make_char, fight, open_room):
+        """Scenario "Through the pool": a pool at 3,2, A walks 1,2 to 9,2: a splash at 3,2, tracks 4..7 left 4 to 1."""
+        a = make_char("A", speed=8)
+        put(fight, open_room, (a, (1, 2)))
+        fight.state = fight.state.replace(marks=({"at": (3, 2), "kind": "pool", "seed": 1},))
+        assert R.why_not(fight.state, walk(a, (9, 2))) is None
+        fight.act(walk(a, (9, 2)), ScriptedDice(otherwise=1))
+        assert [m["at"] for m in of_kind(fight, "splash")] == [(3, 2)]
+        tracks = of_kind(fight, "track")
+        assert [(m["at"], m["left"]) for m in tracks] == [((4, 2), 4), ((5, 2), 3), ((6, 2), 2), ((7, 2), 1)]
+        assert all(m["dir"] == (1, 0) for m in tracks)
+
+    def test_a_hard_fall(self, make_char, fight, open_room):
+        """Scenario "A hard fall": A falls a level and lands on 3,2 taking 6 damage: a splat at 3,2."""
+        a = make_char("A")
+        put(fight, open_room, (a, (2, 2)))
+        fell = EV.Fell(who="A", frm=(2, 2), to=(3, 2), levels=1, damage=6, prone=True, check={}, edge="", level="",
+                       place={})  # fmt: skip
+        marks = stained(fight, lambda f: f.place(a, (3, 2)), fell)
+        assert [m["at"] for m in made(marks, "splat")] == [(3, 2)]
+
+    def test_a_bottle_on_the_head(self, make_char, fight, open_room):
+        """Scenario "A bottle on the head": A smashes a breakable bottle on B, on 2,2: debris at 2,2."""
+        bottle = {"name": "beer bottle", "tags": ["light", "breakable"], "debris": "#3c6e48"}
+        a = make_char("A", current={"holding": bottle})
+        b = make_char("B")
+        put(fight, open_room, (a, (1, 2)), (b, (2, 2)))
+        marks = stained(fight, lambda f: None, EV.ObjectBroke(by="A", item="beer bottle"), target="B")
+        assert [(m["at"], m.get("tone")) for m in made(marks, "debris")] == [((2, 2), "#3c6e48")]
+
+    def test_burnt_to_death(self, make_char, fight, open_room):
+        """Scenario "Burnt to death": B, burning, dies on 3,2: a pool and then a charred at 3,2."""
+        b = make_char("B", current=BURNING)
+        put(fight, open_room, (b, (3, 2)))
+        marks = stained(fight, lambda f: None, EV.Died(who="B"), actor="B")
+        assert [(m["kind"], m["at"]) for m in marks if m["kind"] in {"pool", "charred"}] == [
+            ("pool", (3, 2)),
+            ("charred", (3, 2)),
+        ]
+
+    def test_a_struggle(self, make_char, fight, open_room):
+        """Scenario "A struggle": A holding B, bleeding on 3,2, makes progress: a smudge at 3,2, dir one of eight."""
+        a, b = make_char("A"), make_char("B", current=BLEEDING)
+        put(fight, open_room, (a, (2, 2)), (b, (3, 2)))
+        marks = stained(fight, lambda f: None, EV.SubmissionProgress(who="B", by="A", progress=1), target="B")
+        (smudge,) = made(marks, "smudge")
+        assert smudge["at"] == (3, 2) and smudge["dir"] in MK.STEPS
+
+    def test_a_held_fighter_who_isnt_bleeding(self, make_char, fight, open_room):
+        """Scenario "A held fighter who isn't bleeding": a squeeze leaves no smudge."""
+        a, b = make_char("A"), make_char("B")
+        put(fight, open_room, (a, (2, 2)), (b, (3, 2)))
+        marks = stained(fight, lambda f: None, EV.HoldSqueezed(who="B", by="A", hold="choke"), actor="B")
+        assert not made(marks, "smudge")
+
+
+class TestMaterial:
+    def test_a_robots_marks(self, make_char, fight, open_room):
+        """Scenario "A robot's marks": a creature template with gore oil; a fighter spawned from it takes a crit."""
+        tpl = {"id": "bot", "name": "Bot", "stats": dict.fromkeys(R.STATS, 5), "gore": "oil"}
+        sheet = R.creature_sheet(tpl, "Bot 1")
+        assert sheet["gore"] == "oil"
+        a, b = make_char("A"), make_char("B", gore=sheet["gore"])
+        put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
+        fight.act(R.Command(actor=a, action=action(**STRIKE), target=b, others=()), ScriptedDice(CRIT, otherwise=1))
+        assert [m.get("gore") for m in of_kind(fight, "spray")] == ["oil"]
+
+    def test_plain_blood(self, make_char, fight, open_room):
+        """Scenario "Plain blood": a sheet with no gore takes a crit: the spray carries no gore."""
+        a, b = make_char("A"), make_char("B")
+        put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
+        fight.act(R.Command(actor=a, action=action(**STRIKE), target=b, others=()), ScriptedDice(CRIT, otherwise=1))
+        assert [m.get("gore") for m in of_kind(fight, "spray")] == [None]
+
+    def test_a_bad_material(self):
+        """Scenario "A bad material": a sheet with gore slime is refused, naming gore and the materials."""
+        from fights.engine import schema as S
+
+        sheet = {"name": "X", "stats": dict.fromkeys(R.STATS, 5), "actions": [], "starting_status": {}, "gore": "slime"}
+        with pytest.raises(Exception, match="gore") as err:
+            S.LoadSheet.model_validate(sheet)
+        assert all(m in str(err.value) for m in ("ichor", "oil", "bone", "ash"))
+        tpl = {"id": "x", "name": "X", "stats": dict.fromkeys(R.STATS, 5), "gore": "slime"}
+        with pytest.raises(Exception, match="gore"):
+            S.CreatureTemplate.model_validate(tpl)
+
+
+class TestBursts:
+    def test_a_squeeze(self, make_char, fight, open_room):
+        """Scenario "A squeeze": A's hold on B, on 3,2, makes a HoldSqueezed: ("crack", (3, 2), None, "act")."""
+        a, b = make_char("A"), make_char("B")
+        put(fight, open_room, (a, (2, 2)), (b, (3, 2)))
+        out = EV.Outcome(actor="B", events=(EV.HoldSqueezed(who="B", by="A", hold="choke"),))
+        assert MK.bursts(fight.state, out) == (("crack", (3, 2), None, "act"),)
+
+    def test_shoved_into_the_wall(self, make_char, fight, tmp_path):
+        """Scenario "Shoved into the wall": B pushed from 3,2 toward a wall at 7,2 stops on 6,2, blocked 1."""
+        rows = ["." * 10] * 5
+        rows[2] = ".......#.."
+        g = room(tmp_path, rows)
+        a, b = make_char("A"), make_char("B")
+        put(fight, g, (a, (2, 2)), (b, (3, 2)))
+        pushed = EV.Pushed(who="B", by="A", cells=3, blocked=1, frm=(3, 2), to=(6, 2))
+        out = EV.Outcome(actor="A", target="B", events=(pushed,))
+        assert MK.bursts(fight.state, out) == (("dust", (6, 2), (1, 0), "end"),)
+
+    def test_a_knockdown_and_a_fall(self, make_char, fight, open_room):
+        a, b = make_char("A"), make_char("B")
+        put(fight, open_room, (a, (2, 2)), (b, (3, 2)))
+        fell = EV.Fell(who="A", frm=(2, 2), to=(2, 3), levels=1, damage=0, prone=True, check={}, edge="", level="",
+                       place={})  # fmt: skip
+        out = EV.Outcome(actor="A", target="B", events=(EV.Knockdown(who="B"), fell))
+        assert MK.bursts(fight.state, out) == (("dust", (3, 2), None, "act"), ("dust", (2, 3), None, "end"))

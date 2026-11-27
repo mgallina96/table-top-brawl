@@ -210,6 +210,19 @@ def default_id(data: str | Path | None = None) -> str | None:
     return found if isinstance(found, str) else None
 
 
+def gore(data: str | Path | None = None) -> bool:
+    """`gore` of the data root's `settings.json` (gore-effects): true only when it is `true` (no file, no key: false).
+
+    A viewer preference: only what the web client draws depends on it, never a rule, a mark or a saved state.
+    """
+    root = _data(data)
+    try:
+        value = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return False
+    return isinstance(value, dict) and value.get("gore") is True
+
+
 def chain(setting: Setting, known: dict[str, Setting]) -> list[Setting]:
     """The setting and its ancestors, its own first; an unknown parent or a cycle is a SystemExit."""
     out = [setting]

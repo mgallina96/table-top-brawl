@@ -429,7 +429,7 @@ def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
 
 def test_the_fields(tmp_path):
     """Scenario "The fields": a `layers` session showing a drip at 4,3 with dir [1, 0], the window starting at map
-    cell 2,1: `ground` holds [2, 2, "drip", seed, 1, 0, -1, -1, 0, ""] (not fresh: no turn made it) and the cell at column 2, row 2 holds no tint; bare
+    cell 2,1: `ground` holds [2, 2, "drip", seed, 1, 0, -1, -1, 0, "", {}] (not fresh: no turn made it) and the cell at column 2, row 2 holds no tint; bare
     floor cells carry FLOOR, the fighters' don't; the living fighters' cells, and only theirs, carry SOLID (their
     background is opaque over the floor's marks)."""
     from fights.web import spans as SP
@@ -444,9 +444,9 @@ def test_the_fields(tmp_path):
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
     n = map_node(s)
     assert (m.window.x0, m.window.y0) == (2, 1) and m.ruler == (0, 0)
-    assert n["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, ""]]
+    assert n["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, "", {}]]  # gore-effects: no gore fields
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0), "blood": "#0d5a0d"})
-    assert map_node(s)["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, "#0d5a0d"]]  # "Their own colour on the wire"
+    assert map_node(s)["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, "#0d5a0d", {}]]  # "Their own colour on the wire"
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
     assert n["cells"][2][2] == bare[2][2]
     assert n["mark_style"] == {"opacity": 0.65, "blood": "#6a0d0d", "scorch": "#060403", "paths": MD.PATH_COLORS}
@@ -537,7 +537,7 @@ def test_a_pan_is_no_change(tmp_path):
     every mark of each `ground` has `fresh` 0."""
     s = layered_fight(tmp_path, "--callouts", "off")
     s.view_message()
-    pools = [{"at": (x, 4), "kind": "pool", "seed": 5 + x} for x in range(2, 14, 2)]
+    pools = [{"at": (x, 2), "kind": "pool", "seed": 5 + x} for x in range(2, 14, 2)]  # off the back-off's way
     with_marks(s, *pools)
     assert {g[8] for g in bleeding_back_off(s, bleeding=False)} == {0}
     fp = s.presenter
@@ -936,8 +936,9 @@ def test_knocked_down_to_the_left(tmp_path):
     motion_end(s)
     n = map_node(s)
     assert n["lying"] == [[*node_cell(s, (4, 4)), B_ID, -1]]
-    assert [*node_cell(s, (5, 4)), A_ID] in n["living"]
-    assert [*node_cell(s, (4, 4)), B_ID] in n["living"]  # lying, still living
+    living = [e[:3] for e in n["living"]]  # gore-effects: each entry ends with the fighter's HP share
+    assert [*node_cell(s, (5, 4)), A_ID] in living
+    assert [*node_cell(s, (4, 4)), B_ID] in living  # lying, still living
 
 
 def test_dropping_prone(tmp_path):
@@ -1667,3 +1668,88 @@ def test_a_tile_without_flames_sends_none(tmp_path):
     """web-mapview, "A tile without flames": nothing burns."""
     assert LY.flame_cells(flame_grid(tmp_path), flame_set(flames=False), (0, 0, 4, 3), (0, 0)) == ()
 
+
+
+# =========================================================================== gore effects (gore-effects)
+
+
+def test_the_gore_flag_sent_with_the_map(tmp_path, monkeypatch):
+    """Scenario "Sent with the map": settings.gore() true: the map's fields hold "gore": true (false when off)."""
+    from fights.engine import settings as SET
+
+    s = layered_fight(tmp_path)
+    with_marks(s)
+    assert map_node(s)["gore"] is False
+    monkeypatch.setattr(SET, "gore", lambda _data=None: True)
+    with_marks(s)
+    assert map_node(s)["gore"] is True
+
+
+def test_a_slash_on_the_wire(tmp_path):
+    """Scenario "A slash on the wire": a spray at 5,5 with dir [1, 0], cut slash and over 0.3: dx 1, dy 0, and
+    {"cut": "slash", "over": 0.3} last; Scenario "A plain mark": a pool's entry ends with {}."""
+    s = layered_fight(tmp_path)
+    spray = {"at": (5, 5), "kind": "spray", "seed": 3, "dir": (1, 0), "cut": "slash", "over": 0.3}
+    pool = {"at": (6, 5), "kind": "pool", "seed": 4}
+    with_marks(s, spray, pool)
+    ground = map_node(s)["ground"]
+    entry = next(g for g in ground if g[2] == "spray")
+    assert len(entry) == 11
+    assert entry[4:6] == [1, 0] and entry[-1] == {"cut": "slash", "over": 0.3}
+    assert next(g for g in ground if g[2] == "pool")[-1] == {}
+
+
+def test_below_half_and_healthy(tmp_path):
+    """Scenarios "Below half" and "Healthy": 9 HP of 20 carries 0.45 in `living`; 14 of 20 carries 0.7."""
+    s = layered_fight(tmp_path)
+    fp = s.presenter
+    a, b = [c for c in fp.chars if R.on_grid(c)][:2]
+    for c, hp in ((a, 9), (b, 14)):
+        fp.session.set_status(R.fid(c), {**fp.session.state.fighters[R.fid(c)], "hp": hp, "max_hp": 20})
+    with_marks(s)
+    shares = {e[2]: e[3] for e in map_node(s)["living"]}
+    assert shares[R.fid(a)] == 0.45 and shares[R.fid(b)] == 0.7
+
+
+def test_the_textual_map_draws_no_gore(tmp_path):
+    """Scenario "The Textual map": a floor cell holding a pool and then a charred draws the pool's colour and glyph."""
+    s = layered_fight(tmp_path, layers=False)
+    pool = {"at": (7, 7), "kind": "pool", "seed": 5}
+    with_marks(s)
+    at = node_cell(s, (7, 7))
+    bare = map_node(s)["cells"][at[1]][at[0]]
+    with_marks(s, pool)
+    pooled = map_node(s)["cells"][at[1]][at[0]]
+    assert pooled != bare  # the pool shows on the cell
+    with_marks(s, pool, {"at": (7, 7), "kind": "charred", "seed": 6})
+    assert map_node(s)["cells"][at[1]][at[0]] == pooled
+
+
+def test_knocked_down_with_gore(tmp_path, monkeypatch):
+    """A knockdown with the flag on: the motion carries a `dust` burst on B's cell, at the first action frame."""
+    from fights.engine import settings as SET
+
+    monkeypatch.setattr(SET, "gore", lambda _data=None: True)
+    s, plays = tripped(tmp_path)
+    bursts = [e for p in plays for e in p.get("effects", []) if e["kind"] in {"dust", "crack"}]
+    assert [(e["kind"], e["cell"], e["dir"]) for e in bursts] == [("dust", node_cell(s, (4, 4)), None)]
+    anim = s.presenter.maps["map"].anim
+    first_act = next(i for i, f in enumerate(anim) if f.phase == MD.ACT)
+    assert bursts[0]["at"] == sum(round(f.duration * 1000) for f in anim[:first_act])
+
+
+def test_not_sent_when_off(tmp_path):
+    """Scenario "Not sent when off": the flag off and a turn that knocks B down: the motion carries no bursts."""
+    _s, plays = tripped(tmp_path)
+    assert not [e for p in plays for e in p.get("effects", []) if e["kind"] in {"dust", "crack"}]
+
+
+def cold_set(*, cold: bool):
+    ice = {"glyph": "░░", "fg": "#ccddee"} | ({"cold": True} if cold else {})
+    return {"name": "t", "floor": "floor", "tiles": {"floor": {"glyph": ".."}, "fire": ice}, "defaults": [], "objects": []}
+
+
+def test_the_cold_cells_are_sent(tmp_path):
+    """gore-effects: the cells whose tile is `cold`, shifted, in the window and one cell round it."""
+    assert LY.cold_cells(flame_grid(tmp_path), cold_set(cold=True), (0, 0, 4, 3), (2, 5)) == ((3, 6), (4, 6))
+    assert LY.cold_cells(flame_grid(tmp_path), cold_set(cold=False), (0, 0, 4, 3), (0, 0)) == ()

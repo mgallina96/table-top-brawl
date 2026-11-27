@@ -56,6 +56,8 @@ Base each value on evidence: job, sport, age, build, injuries, temperament, hist
 
 **blood** (optional): the colour of the blood they leave on the map's floor, `"#rrggbb"`; leave it out for ordinary red blood. Set it for someone whose blood isn't (an alien's green, a robot's black oil `"#0a0a0a"`). Only drawn: it changes no rule.
 
+**gore** (optional): what they are made of, as the browser draws them with gore on: `"ichor"` (an insect's or an alien's green), `"oil"` (a machine: lumps are bolts), `"bone"` (a skeleton: chips, no blood) or `"ash"` (a shade, a burnt thing); leave it out for plain `"blood"`. Only drawn: it changes no rule.
+
 **creature_type**: leave it out for people (`humanoid`). Set `"creature_type": "beast"` for an individual animal with a profile of its own (someone's dog); it then loses the common hand, object and speech moves, so give it its own (bite, pounce). Generic, repeatable creatures (a wolf, a pack of them) don't need a sheet: they are templates in the repo's `data/settings/base/common/creatures/` folder, spawned per fight.
 
 ## Actions

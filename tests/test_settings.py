@@ -488,3 +488,37 @@ def test_lighting_limits_clash_across_the_chain(tree):
     write(tree / "settings" / "child" / "lighting.json", {"eye": {"max": 1}})
     errors, _ = SET.problems()
     assert any("child" in e and "eye.max" in e for e in errors), errors
+
+
+# =========================================================================== the gore flag (gore-effects)
+
+
+@pytest.mark.parametrize(
+    ("text", "on"),
+    [
+        ('{"default": "modern-city", "gore": true}', True),  # Scenario "Turned on"
+        ('{"default": "modern-city"}', False),  # Scenario "Left out"
+        ('{"default": "modern-city", "gore": "yes"}', False),  # Scenario "Not a boolean"
+        ("not json", False),
+    ],
+)
+def test_the_gore_flag(tmp_path, text, on):
+    (tmp_path / "settings.json").write_text(text, encoding="utf-8")
+    assert SET.gore(tmp_path) is on
+
+
+def test_no_settings_file_is_off(tmp_path):
+    assert SET.gore(tmp_path) is False
+
+
+def test_the_same_fight_either_way(make_char, fight, tmp_path, monkeypatch):
+    """Scenario "The same fight either way": a fight folder replayed with gore on and off: equal states, marks too."""
+    from test_marks import OPEN, bleed_and_die, room
+
+    bleed_and_die(make_char, fight, room(tmp_path, OPEN))
+    states = []
+    for on in (True, False):
+        monkeypatch.setattr(SET, "gore", lambda _data=None, on=on: on)
+        states.append(R.replay(fight.folder).state)
+    assert states[0] == states[1] and states[0].marks == fight.state.marks
+    assert any(m["kind"] == "pool" for m in states[0].marks)

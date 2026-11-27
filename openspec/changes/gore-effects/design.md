@@ -192,3 +192,39 @@ Ship `"gore": true` in `data/settings.json`; setting it false brings back today'
 ## Open Questions
 
 None. The prototype review settled every look.
+
+## What changed in practice
+
+- **Overkill is measured past the death line, not past zero.** The engine kills below `-max_hp / 2` (`R.dead()`), so
+  "amount − hp_before" would make every one-hit kill from standing a crushing one (half of max HP or more) and the
+  scenarios' numbers (3 HP left, hit for 9) wouldn't even kill. The overkill is the HP the killing hit goes past the
+  line: `(-max_hp / 2) - (hp_before - amount)`. `LUMP_SHARE` and `LUMP_MIN` apply to that. The tests keep the
+  scenarios' names and outcomes with numbers that kill: "Crushed" is 3 HP hit for 19 (6 past the line, `over` 0.3),
+  "Only just dead" 3 HP hit for 14 (1 past it).
+- **A drag's smear is on the dragged fighter's cells.** `Dragged.to` is the dragger's end cell; the defender follows
+  into the cells the dragger left. The smear goes on each cell the defender was pulled onto (the dragger's start and
+  path but its last, read from the dragger's `Moved`), with `dir` the step; that is the scenario's 5,2.
+- **Crawling has no rule yet.** The rules refuse a prone fighter's free move, so the `smear` of a prone `Moved` is
+  written for when a crawl exists; its test gives `stain()` the move a crawl would make.
+- **Tracks and splashes are for walkers on their feet.** A prone walker smears instead (the prototype's split).
+- **Clouds by the water are drawn in the marks' slice.** Like today's dissolve treatments, over the water's loop,
+  mixed toward the water's colour and kept on its cells, not under the ripples (the map has no layer under them). A
+  fresh pool starts feeding them 1.6 s after it lands (`POOL_FEEDS_MS`, the prototype's); one there at the first draw
+  feeds at once. Each source's clouds come from the clock alone (`gore.cloudsAt()`).
+- **A slash's or stab's target is found on the client.** The spray lies behind the target unless that cell is raised;
+  the client knows the raised cells, so the cast-off and the fountain start from the cell before the spray (or the
+  spray's own cell when the one ahead is raised).
+- **Debris is a layer of its own** (`grit`: no liquid treatment, no drying); the char is soot (its embers are its
+  over-shape, glowing for `EMBERS_S`).
+- **A slow-drying blood mark stays young** until it has dried (its own `settle`), so the ice keeps it bright for its
+  whole drying time instead of being cached at 7.5 s.
+- **Shipped materials:** `oil` on the machines and on the traps (constructs that already bled oil-blue). No shipped
+  creature is a skeleton, a shade or an insect, so none is `bone`, `ash` or `ichor` yet.
+- **Editors:** sheets and creature templates get a `gore` choice and objects a `debris` text field; the tileset
+  editor has no `cold` field (a tile's `cold` is set in the file).
+- **The Textual map needed no change:** `map_text()` already keeps each cell's newest mark of the kinds it draws
+  (`MARK_SHARES`), so a gore mark never hides an older one.
+- **Existing tests that moved with the wire:** "The fields" expects the 11th element (`{}`); the lying labels' tests
+  match `living` entries by their first three elements; "A pan is no change" puts its pools off the back-off's way
+  (walking through a pool now leaves marks); "Marks are kept" kills only just past the line (a crushing kill now adds
+  lumps after the pool).

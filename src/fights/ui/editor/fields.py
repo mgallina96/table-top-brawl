@@ -19,6 +19,7 @@ from fights.ui.editor.dialogs import CondList, Tick
 from fights.present.editor.fields import (
     ATTITUDE_HELP,
     BLOOD_HELP,
+    GORE_HELP,
     ICON_HELP,
     SettingIcons,
     CONDS_HELP,

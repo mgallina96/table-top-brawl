@@ -6,6 +6,7 @@
       "name": "Blade trap",
       "creature_type": "construct",
       "blood": "#1a4fd0",
+      "gore": "oil",
       "fixed": true,
       "description": "a heavy pendulum blade on a creaking chain, sweeping the space in front of it",
       "stats": {
@@ -57,6 +58,7 @@
       "name": "Crossbow turret",
       "creature_type": "construct",
       "blood": "#1a4fd0",
+      "gore": "oil",
       "fixed": true,
       "description": "a crossbow bolted to a swivel, its string cranked back by a clockwork drum",
       "stats": {
@@ -102,6 +104,7 @@
       "name": "Spring ram",
       "creature_type": "construct",
       "blood": "#1a4fd0",
+      "gore": "oil",
       "fixed": true,
       "description": "a battering ram on a coiled spring, set in a wall slot, that slams out at whoever stands in front",
       "stats": {
@@ -160,6 +163,7 @@
       "name": "Grasping chains",
       "creature_type": "construct",
       "blood": "#1a4fd0",
+      "gore": "oil",
       "fixed": true,
       "description": "a nest of hooked chains coiled in the floor that lash out, reel people in and pin them down",
       "stats": {
@@ -285,6 +289,7 @@
       "name": "Fog machine",
       "creature_type": "construct",
       "blood": "#1a4fd0",
+      "gore": "oil",
       "fixed": true,
       "description": "a smoke machine on the floor that hisses out banks of thick, sweet fog",
       "stats": {

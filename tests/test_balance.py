@@ -349,3 +349,12 @@ def test_tileset_lint():
     light["defaults"].insert(0, {"tags": ["bar"], "tile": "bar_counter"})  # rule 5 (bar) can't be reached now
     assert any("default rule 5 (bar -> bar_counter) can never match: rule 1" in w for w in B.lint_tileset(light)[1])
     assert B.lint_tileset([]) == (["a tileset must be a JSON object"], [])
+
+
+def test_a_cold_tile():
+    """gore-effects: a tile's `cold` is a boolean; anything else is reported."""
+    dark = tileset("dark")
+    dark["tiles"]["ice"] = {"glyph": "░░", "fg": "#ccddee", "cold": True}
+    assert B.lint_tileset(dark)[0] == []
+    dark["tiles"]["ice"]["cold"] = "yes"
+    assert any("cold" in e for e in B.lint_tileset(dark)[0])
