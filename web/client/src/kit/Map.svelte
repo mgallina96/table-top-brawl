@@ -28,6 +28,9 @@
   import { CellGrid, FIGURE, MapCanvas, SOLID, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
+  import { BurstLayer, type BurstEffect } from "../bursts";
+  import { stainLevel } from "../bloodied";
+  import { sceneOf } from "../gore";
   import { LightLayer, type LightData } from "../light";
   import { boxCells, changedBoxes, figureBox, pathBox } from "../dirty";
   import { measure, motionStarted } from "../perf";
@@ -88,6 +91,9 @@
   const liquidField = $derived((n.liquid as LiquidCells | undefined) ?? null);
   const waterCells = $derived(new Set((liquidField?.water ?? []).map(([c, r]) => `${c},${r}`)));
   const lightData = $derived((n.light as LightData | undefined) ?? null);
+  // gore-effects: the flag (missing, an old server: off) and the cells where blood dries slowly
+  const goreOn = $derived(n.gore === true);
+  const coldCells = $derived((n.cold as [number, number][] | undefined) ?? EMPTY);
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -101,6 +107,8 @@
   let fireGlEl: HTMLCanvasElement | undefined = $state();
   let guidesEl: HTMLCanvasElement | undefined = $state();
   let fire: FireLayer | null = null;
+  let burstEl: HTMLCanvasElement | undefined = $state();
+  let bursts: BurstLayer | null = null;
   let lightMulEl: HTMLCanvasElement | undefined = $state();
   let lightScrEl: HTMLCanvasElement | undefined = $state();
   let light: LightLayer | null = null;
@@ -184,7 +192,11 @@
 
   /** The lying labels' angles at `now` on the canvas (none without `ground`). */
   function tilt(now: number): void {
-    if (canvas) canvas.tilts = layered ? lying.angles(now, new Set(figureList.map((f) => f[3]))) : new Map();
+    if (!canvas) return;
+    canvas.tilts = layered ? lying.angles(now, new Set(figureList.map((f) => f[3]))) : new Map();
+    // gore-effects: the living below half their HP, their labels stained
+    const stained = layered && goreOn ? living.filter((e) => stainLevel(e[3]) > 0) : [];
+    canvas.stains = new Map(stained.map((e) => [`${e[0]},${e[1]}`, stainLevel(e[3])]));
   }
 
   /** Every cell painted again with the marks and the lying labels as they are now. */
@@ -304,6 +316,10 @@
 
   /** The effects' canvas over the map's (its size and place), the flames told where the cells are. */
   function placeFire(): void {
+    if (bursts && burstEl && canvas) {
+      overlay(burstEl, canvas.size);
+      bursts.setPlace((c, r) => canvas!.cellRect(c, r));
+    }
     if (!fire || !fireEl || !fireGlEl || !canvasEl || !canvas) return;
     overlay(fireEl, canvas.size);
     overlay(fireGlEl, canvas.size);
@@ -381,8 +397,12 @@
       (effects, start) => {
         placeFire();
         fire?.start(effects, start);
+        bursts?.start(effects as unknown as BurstEffect[], start); // gore-effects: a crack, dust
       },
-      () => fire?.drop(),
+      () => {
+        fire?.drop();
+        bursts?.drop();
+      },
     );
     const mine = id;
     maps.set(mine, {
@@ -413,6 +433,18 @@
       layer.drop();
       layer.release();
       fire = null;
+    };
+  });
+
+  // the gore bursts (gore-effects): a canvas of their own over the map's, cleared when the map goes
+  $effect(() => {
+    if (!burstEl) return;
+    const layer = new BurstLayer(burstEl);
+    bursts = layer;
+    untrack(placeFire);
+    return () => {
+      layer.drop();
+      bursts = null;
     };
   });
 
@@ -473,9 +505,11 @@
     const list = marks;
     const style = markStyle;
     const wetCells = liquidField;
+    const scene = sceneOf(layered && goreOn, raised, flameCells, coldCells, wetCells?.water ?? []); // gore-effects
     void [raised, layered];
     untrack(() => {
       ground.setLiquid(layered ? wetCells : null); // no mark settles on a liquid (liquid-surfaces)
+      ground.setGore(scene);
       timings.arrivals += ground.update(list, style, performance.now());
       invalidate(ground.dirty()); // the marks added or gone (a pan, a new style: the whole map)
       animate();
@@ -631,6 +665,7 @@
   ></canvas>
   <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={fireGlEl} class="effects-gl" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen; display: none"></canvas>
+  <canvas bind:this={burstEl} class="bursts" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={lightMulEl} class="light-dark" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: multiply"></canvas>
   <canvas bind:this={lightScrEl} class="light-glow" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>

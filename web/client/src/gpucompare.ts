@@ -1,10 +1,11 @@
 // The GPU's characters against the canvas's (`window.__fights.compareMosaics()`, with `?perf`): the same fire effect at
-// 350 ms and the same settled pool through both pickers, at zoom 1 and 3, read back. A check on demand (tests/test_web_gpu.py
+// 350 ms, the same settled pool and the same settled gore marks (gore-effects) through both pickers, at zoom 1 and 3, read back. A check on demand (tests/test_web_gpu.py
 // and the browser pane), never in a frame.
 import { FireLayer, GlFlames, plan, type FireEffect } from "./fire";
 import { BLOOD_OPACITY, shapes, type GroundMark, type MakeCanvas, type MarkStyle } from "./ground";
 import { Gpu, MosaicPass, readPicks, type PickedMarks } from "./gpu";
 import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
+import { sceneOf, type GoreScene } from "./gore";
 
 const CELL = 18; // CSS pixels a cell at zoom 1
 const AT_MS = 350;
@@ -14,6 +15,14 @@ const STYLE: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 const POOL: GroundMark = [2, 2, "pool", 12345, 0, 0, -1, -1, 0];
 const POOL_BOX: [number, number, number, number] = [0, 0, 5, 5]; // first column, first row, columns, rows
 const POOL_AGE_S = 99; // settled
+// gore-effects: a ground holding the gore kinds, drawn with the flag on
+const GORE: GroundMark[] = [
+  [1, 1, "lumps", 271, 1, 0, -1, -1, 0, "", { over: 0.6 }],
+  [3, 2, "splat", 272, 0, 0, -1, -1, 0, "", {}],
+  [2, 3, "smear", 273, 1, 0, -1, -1, 0, "", {}],
+  [4, 4, "debris", 274, 0, 0, -1, -1, 0, "", {}],
+];
+const GORE_ON: GoreScene = sceneOf(true, [], [], [], []);
 
 /** One comparison: of the characters either path drew, how many are of the same kind; and of the pixels either inked. */
 export interface Compared {
@@ -95,14 +104,14 @@ function compareFire(zoom: number, dpr: number): Compared | null {
   return { what: `fire at zoom ${zoom}`, chars, sameKind, samePixels: pixels };
 }
 
-/** The settled pool through both pickers and both drawings at `zoom`. */
-function comparePool(zoom: number, dpr: number): Compared | null {
+/** The settled `ground` (the pool, or the gore kinds with `scene`) through both pickers and both drawings at `zoom`. */
+function comparePool(zoom: number, dpr: number, ground: GroundMark[] = [POOL], scene?: GoreScene, what = "settled pool"): Compared | null {
   const [, , cols, rows] = POOL_BOX;
   const [W, H] = [cols * RX, rows * RY];
   const raster = make(W, H);
   const g = raster.getContext("2d", { willReadFrequently: true })!;
   g.setTransform(RX, 0, 0, RY, 0, 0);
-  shapes([POOL], STYLE)[0].under(g, POOL_AGE_S);
+  for (const shape of shapes(ground, STYLE, scene)) shape.under(g, POOL_AGE_S);
   g.setTransform(1, 0, 0, 1, 0, 0);
   const marks = mosaicOfImage(g.getImageData(0, 0, W, H), BLOOD_OPACITY);
   const w = CELL * zoom * dpr;
@@ -121,7 +130,7 @@ function comparePool(zoom: number, dpr: number): Compared | null {
   const picks = readPicks(gpu, field, cols * 8, rows * 4, BLOOD_OPACITY, false);
   const { chars, sameKind } = sameKinds(picks, marks);
   gpu.release();
-  return { what: `settled pool at zoom ${zoom}`, chars, sameKind, samePixels: pixels };
+  return { what: `${what} at zoom ${zoom}`, chars, sameKind, samePixels: pixels };
 }
 
 /** The comparison at zoom 1 and 3 (null: this browser has no GPU path to compare). */
@@ -129,9 +138,9 @@ export function compareMosaics(): Compared[] | null {
   const dpr = window.devicePixelRatio || 1;
   const out: Compared[] = [];
   for (const zoom of [1, 3]) {
-    const [fire, pool] = [compareFire(zoom, dpr), comparePool(zoom, dpr)];
-    if (!fire || !pool) return null;
-    out.push(fire, pool);
+    const [fire, pool, gore] = [compareFire(zoom, dpr), comparePool(zoom, dpr), comparePool(zoom, dpr, GORE, GORE_ON, "settled gore marks")];
+    if (!fire || !pool || !gore) return null;
+    out.push(fire, pool, gore);
   }
   return out;
 }
