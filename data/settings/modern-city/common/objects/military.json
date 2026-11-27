@@ -1,0 +1,27 @@
+{
+  "_doc": "Military weapons of the modern city: the soldiers' rifle, the sniper's scoped rifle and the mortar tube. Same shape as base's common objects.",
+  "objects": [
+    {
+      "name": "rifle",
+      "tags": ["ranged"],
+      "damage": "2d10",
+      "bleeds": true,
+      "range_mod": {"far": -1, "clinch": -3},
+      "value": 800
+    },
+    {
+      "name": "sniper rifle",
+      "tags": ["ranged", "scoped"],
+      "damage": "3d10",
+      "bleeds": true,
+      "range_mod": {"far": 1, "striking": -2, "clinch": -5},
+      "value": 3000
+    },
+    {
+      "name": "mortar tube",
+      "tags": ["heavy", "mortar"],
+      "requires": {"STR": 5},
+      "value": 2500
+    }
+  ]
+}

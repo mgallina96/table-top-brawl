@@ -1,0 +1,1335 @@
+{
+  "name": "Battlefield",
+  "map": "1f9b2614-335e-4201-92bf-63428504cded.json",
+  "tags": [],
+  "briefing": "Two trench lines face each other across a muddy field, a cold river between them. Each side has a platoon in its trench, and every time a platoon is wiped out another one comes up from the rear, until the reserves run dry.",
+  "fighters": [
+    {
+      "creature": "rifleman",
+      "zone": [
+        3,
+        2,
+        4,
+        21
+      ],
+      "side": "west",
+      "lethality": "dead",
+      "attitude": "aggressive",
+      "count": 8,
+      "holding": {
+        "name": "rifle",
+        "tags": [
+          "ranged"
+        ],
+        "damage": "2d10",
+        "bleeds": true,
+        "range_mod": {
+          "far": -1,
+          "clinch": -3
+        },
+        "value": 800
+      },
+      "pack": [
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    },
+    {
+      "creature": "sniper",
+      "zone": [
+        3,
+        2,
+        4,
+        21
+      ],
+      "side": "west",
+      "lethality": "dead",
+      "attitude": "aggressive",
+      "holding": {
+        "name": "sniper rifle",
+        "tags": [
+          "ranged",
+          "scoped"
+        ],
+        "damage": "3d10",
+        "bleeds": true,
+        "range_mod": {
+          "far": 1,
+          "striking": -2,
+          "clinch": -5
+        },
+        "value": 3000
+      },
+      "pack": [
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    },
+    {
+      "creature": "mortar",
+      "zone": [
+        3,
+        2,
+        4,
+        21
+      ],
+      "side": "west",
+      "lethality": "dead",
+      "attitude": "aggressive",
+      "holding": {
+        "name": "mortar tube",
+        "tags": [
+          "heavy",
+          "mortar"
+        ],
+        "requires": {
+          "STR": 5
+        },
+        "value": 2500
+      },
+      "pack": [
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    },
+    {
+      "creature": "rifleman",
+      "zone": [
+        43,
+        2,
+        44,
+        21
+      ],
+      "side": "east",
+      "lethality": "dead",
+      "attitude": "aggressive",
+      "count": 8,
+      "holding": {
+        "name": "rifle",
+        "tags": [
+          "ranged"
+        ],
+        "damage": "2d10",
+        "bleeds": true,
+        "range_mod": {
+          "far": -1,
+          "clinch": -3
+        },
+        "value": 800
+      },
+      "pack": [
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    },
+    {
+      "creature": "sniper",
+      "zone": [
+        43,
+        2,
+        44,
+        21
+      ],
+      "side": "east",
+      "lethality": "dead",
+      "attitude": "aggressive",
+      "holding": {
+        "name": "sniper rifle",
+        "tags": [
+          "ranged",
+          "scoped"
+        ],
+        "damage": "3d10",
+        "bleeds": true,
+        "range_mod": {
+          "far": 1,
+          "striking": -2,
+          "clinch": -5
+        },
+        "value": 3000
+      },
+      "pack": [
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    },
+    {
+      "creature": "mortar",
+      "zone": [
+        43,
+        2,
+        44,
+        21
+      ],
+      "side": "east",
+      "lethality": "dead",
+      "attitude": "aggressive",
+      "holding": {
+        "name": "mortar tube",
+        "tags": [
+          "heavy",
+          "mortar"
+        ],
+        "requires": {
+          "STR": 5
+        },
+        "value": 2500
+      },
+      "pack": [
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    }
+  ],
+  "slots": [],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "west",
+      "text": "the field belongs to the west"
+    },
+    {
+      "type": "last_side",
+      "side": "east",
+      "text": "the field belongs to the east"
+    }
+  ],
+  "waves": [
+    {
+      "when": {
+        "down": "west",
+        "count": 10
+      },
+      "message": "A fresh platoon scrambles into the west trench to take the place of the fallen.",
+      "fighters": [
+        {
+          "creature": "rifleman",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "count": 8,
+          "holding": {
+            "name": "rifle",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "2d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": -1,
+              "clinch": -3
+            },
+            "value": 800
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "sniper",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "sniper rifle",
+            "tags": [
+              "ranged",
+              "scoped"
+            ],
+            "damage": "3d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": 1,
+              "striking": -2,
+              "clinch": -5
+            },
+            "value": 3000
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "mortar",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "mortar tube",
+            "tags": [
+              "heavy",
+              "mortar"
+            ],
+            "requires": {
+              "STR": 5
+            },
+            "value": 2500
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "west",
+        "count": 20
+      },
+      "message": "A fresh platoon scrambles into the west trench to take the place of the fallen.",
+      "fighters": [
+        {
+          "creature": "rifleman",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "count": 8,
+          "holding": {
+            "name": "rifle",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "2d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": -1,
+              "clinch": -3
+            },
+            "value": 800
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "sniper",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "sniper rifle",
+            "tags": [
+              "ranged",
+              "scoped"
+            ],
+            "damage": "3d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": 1,
+              "striking": -2,
+              "clinch": -5
+            },
+            "value": 3000
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "mortar",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "mortar tube",
+            "tags": [
+              "heavy",
+              "mortar"
+            ],
+            "requires": {
+              "STR": 5
+            },
+            "value": 2500
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "west",
+        "count": 30
+      },
+      "message": "A fresh platoon scrambles into the west trench to take the place of the fallen.",
+      "fighters": [
+        {
+          "creature": "rifleman",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "count": 8,
+          "holding": {
+            "name": "rifle",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "2d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": -1,
+              "clinch": -3
+            },
+            "value": 800
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "sniper",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "sniper rifle",
+            "tags": [
+              "ranged",
+              "scoped"
+            ],
+            "damage": "3d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": 1,
+              "striking": -2,
+              "clinch": -5
+            },
+            "value": 3000
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "mortar",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "mortar tube",
+            "tags": [
+              "heavy",
+              "mortar"
+            ],
+            "requires": {
+              "STR": 5
+            },
+            "value": 2500
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "west",
+        "count": 40
+      },
+      "message": "A fresh platoon scrambles into the west trench to take the place of the fallen.",
+      "fighters": [
+        {
+          "creature": "rifleman",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "count": 8,
+          "holding": {
+            "name": "rifle",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "2d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": -1,
+              "clinch": -3
+            },
+            "value": 800
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "sniper",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "sniper rifle",
+            "tags": [
+              "ranged",
+              "scoped"
+            ],
+            "damage": "3d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": 1,
+              "striking": -2,
+              "clinch": -5
+            },
+            "value": 3000
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "mortar",
+          "zone": [
+            0,
+            2,
+            2,
+            21
+          ],
+          "side": "west",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "mortar tube",
+            "tags": [
+              "heavy",
+              "mortar"
+            ],
+            "requires": {
+              "STR": 5
+            },
+            "value": 2500
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "east",
+        "count": 10
+      },
+      "message": "A fresh platoon scrambles into the east trench to take the place of the fallen.",
+      "fighters": [
+        {
+          "creature": "rifleman",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "count": 8,
+          "holding": {
+            "name": "rifle",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "2d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": -1,
+              "clinch": -3
+            },
+            "value": 800
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "sniper",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "sniper rifle",
+            "tags": [
+              "ranged",
+              "scoped"
+            ],
+            "damage": "3d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": 1,
+              "striking": -2,
+              "clinch": -5
+            },
+            "value": 3000
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "mortar",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "mortar tube",
+            "tags": [
+              "heavy",
+              "mortar"
+            ],
+            "requires": {
+              "STR": 5
+            },
+            "value": 2500
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "east",
+        "count": 20
+      },
+      "message": "A fresh platoon scrambles into the east trench to take the place of the fallen.",
+      "fighters": [
+        {
+          "creature": "rifleman",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "count": 8,
+          "holding": {
+            "name": "rifle",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "2d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": -1,
+              "clinch": -3
+            },
+            "value": 800
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "sniper",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "sniper rifle",
+            "tags": [
+              "ranged",
+              "scoped"
+            ],
+            "damage": "3d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": 1,
+              "striking": -2,
+              "clinch": -5
+            },
+            "value": 3000
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "mortar",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "mortar tube",
+            "tags": [
+              "heavy",
+              "mortar"
+            ],
+            "requires": {
+              "STR": 5
+            },
+            "value": 2500
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "east",
+        "count": 30
+      },
+      "message": "A fresh platoon scrambles into the east trench to take the place of the fallen.",
+      "fighters": [
+        {
+          "creature": "rifleman",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "count": 8,
+          "holding": {
+            "name": "rifle",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "2d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": -1,
+              "clinch": -3
+            },
+            "value": 800
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "sniper",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "sniper rifle",
+            "tags": [
+              "ranged",
+              "scoped"
+            ],
+            "damage": "3d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": 1,
+              "striking": -2,
+              "clinch": -5
+            },
+            "value": 3000
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "mortar",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "mortar tube",
+            "tags": [
+              "heavy",
+              "mortar"
+            ],
+            "requires": {
+              "STR": 5
+            },
+            "value": 2500
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "when": {
+        "down": "east",
+        "count": 40
+      },
+      "message": "A fresh platoon scrambles into the east trench to take the place of the fallen.",
+      "fighters": [
+        {
+          "creature": "rifleman",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "count": 8,
+          "holding": {
+            "name": "rifle",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "2d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": -1,
+              "clinch": -3
+            },
+            "value": 800
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "sniper",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "sniper rifle",
+            "tags": [
+              "ranged",
+              "scoped"
+            ],
+            "damage": "3d10",
+            "bleeds": true,
+            "range_mod": {
+              "far": 1,
+              "striking": -2,
+              "clinch": -5
+            },
+            "value": 3000
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        },
+        {
+          "creature": "mortar",
+          "zone": [
+            45,
+            2,
+            47,
+            21
+          ],
+          "side": "east",
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "holding": {
+            "name": "mortar tube",
+            "tags": [
+              "heavy",
+              "mortar"
+            ],
+            "requires": {
+              "STR": 5
+            },
+            "value": 2500
+          },
+          "pack": [
+            {
+              "name": "bandage",
+              "tags": [
+                "light",
+                "consumable"
+              ],
+              "uses": 2,
+              "use": {
+                "remove": [
+                  "bleeding"
+                ]
+              },
+              "value": 4
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

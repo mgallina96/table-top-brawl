@@ -1,0 +1,260 @@
+{
+  "_doc": "Soldiers for open battles: human infantry with the common actions a person can use, a weapon in the pack (drawn with draw, or held from the start in a scenario) and their own way of using it. The rifleman fires the rifle with the common shoot; the sniper adds an aimed shot; the mortar crew lobs rounds into an area.",
+  "creatures": [
+    {
+      "id": "rifleman",
+      "name": "Rifleman",
+      "creature_type": "humanoid",
+      "description": "an infantryman in mud-caked fatigues and a dented helmet, rifle at the shoulder, who keeps his head below the parapet",
+      "stats": {
+        "STR": 5,
+        "AGI": 5,
+        "END": 5,
+        "TEC": 6,
+        "WIT": 4,
+        "NRV": 6
+      },
+      "hp": 20,
+      "tags": [
+        "male",
+        "soldier"
+      ],
+      "actions": [
+        {
+          "id": "bayonet_thrust",
+          "name": "bayonet thrust",
+          "description": "drives the rifle forward from the hip, all his weight behind the blade on its muzzle",
+          "category": "improvised",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "requires": {
+            "holding_tag": "ranged"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR",
+              "type": "piercing"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_miss": [
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "off_balance"
+            }
+          ]
+        }
+      ],
+      "pack": [
+        {
+          "name": "rifle",
+          "tags": [
+            "ranged"
+          ],
+          "damage": "2d10",
+          "bleeds": true,
+          "range_mod": {
+            "far": -1,
+            "clinch": -3
+          },
+          "value": 800
+        },
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    },
+    {
+      "id": "sniper",
+      "name": "Sniper",
+      "creature_type": "humanoid",
+      "description": "a quiet soldier in a ragged hessian cloak, one eye always on the scope and the other on the wind",
+      "stats": {
+        "STR": 4,
+        "AGI": 5,
+        "END": 4,
+        "TEC": 8,
+        "WIT": 6,
+        "NRV": 7
+      },
+      "hp": 20,
+      "tags": [
+        "male",
+        "soldier"
+      ],
+      "actions": [
+        {
+          "id": "aimed_shot",
+          "name": "aimed shot",
+          "description": "settles the crosshairs, lets a breath out and squeezes the trigger between heartbeats",
+          "category": "improvised",
+          "target": "opponent",
+          "range": [
+            "apart"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI",
+            "to_hit": 2
+          },
+          "requires": {
+            "holding_tag": "scoped",
+            "self_not": [
+              "off_balance"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "held": true
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        }
+      ],
+      "pack": [
+        {
+          "name": "sniper rifle",
+          "tags": [
+            "ranged",
+            "scoped"
+          ],
+          "damage": "3d10",
+          "bleeds": true,
+          "range_mod": {
+            "far": 1,
+            "striking": -2,
+            "clinch": -5
+          },
+          "value": 3000
+        },
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    },
+    {
+      "id": "mortar",
+      "name": "Mortar",
+      "creature_type": "humanoid",
+      "description": "a broad-backed soldier hunched over a stubby mortar tube, a satchel of rounds slung at his hip",
+      "stats": {
+        "STR": 6,
+        "AGI": 4,
+        "END": 6,
+        "TEC": 6,
+        "WIT": 5,
+        "NRV": 5
+      },
+      "hp": 20,
+      "tags": [
+        "male",
+        "soldier"
+      ],
+      "actions": [
+        {
+          "id": "mortar_round",
+          "name": "mortar round",
+          "description": "drops a round down the tube and ducks; it whistles over and bursts among them in a spray of earth and shrapnel",
+          "category": "improvised",
+          "target": "area",
+          "area": {
+            "shape": "burst",
+            "size": 1,
+            "aim_range": 40
+          },
+          "cost": 2,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "requires": {
+            "holding_tag": "mortar"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d8",
+              "type": "piercing"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ]
+        }
+      ],
+      "pack": [
+        {
+          "name": "mortar tube",
+          "tags": [
+            "heavy",
+            "mortar"
+          ],
+          "requires": {
+            "STR": 5
+          },
+          "value": 2500
+        },
+        {
+          "name": "bandage",
+          "tags": [
+            "light",
+            "consumable"
+          ],
+          "uses": 2,
+          "use": {
+            "remove": [
+              "bleeding"
+            ]
+          },
+          "value": 4
+        }
+      ]
+    }
+  ]
+}

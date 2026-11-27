@@ -323,4 +323,8 @@ Five shipped scenarios are worth reading: **Dogs in the Alley** (escape or defea
 **Wolves in the Park** (above), **Death Match** (two slots at opposite gates, blade traps, lethality dead),
 **Dragon's Lair** (a party of four against a huge dragon on its hoard, two drakes once you are in the cave, and a
 tunnel too narrow for the dragon to follow) and **Foundry Floor** (the same party against a huge siege mech in its
-assembly bay, two security androids once you are on the floor, and a service corridor the mech can't enter).
+assembly bay, two security androids once you are on the floor, and a service corridor the mech can't enter). **Battlefield** is an all-AI army battle on the map of that name: two
+platoons of ten soldiers (eight riflemen, a sniper, a mortar) in facing trenches, and each side's four waves are
+`down` triggers at ten, twenty, thirty and forty of the side out of the fight, so a fresh platoon comes up from the
+rear each time the one in the field is wiped out, five in all. The map has no exit on purpose: a soldier who ran for
+it would never count as down, and his side's next platoon would never come.

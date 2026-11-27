@@ -32,7 +32,10 @@ ready-made ones live in `data/settings/base/common/objects/`; `uv run fights-res
 
 The ready-made fire, water and poison objects are the **torch**, the **molotov** (tagged `molotov`: **throw a
 firebomb** hurls it, and it is used up when it hits; a miss leaves it whole on their cell), the **water bucket** and
-the **poisoned dagger** ([Rules](rules.md#conditions)).
+the **poisoned dagger** ([Rules](rules.md#conditions)). Modern City adds military ones in its own
+`common/objects/military.json`: the **rifle** (worse at a distance and in a clinch), the **sniper rifle** (tagged
+`scoped`, better far off, poor up close) and the **mortar tube** (tagged `mortar`), the soldiers' weapons
+([Creatures](creatures.md)).
 
 A heavy object (tagged `heavy`, or needing STR 5 or more) dazes on a hit with a margin of 3 or more, unless it is
 ranged. A ranged weapon is fired with **shoot**: TEC against AGI, cost 1, any distance in sight, ammunition unlimited.

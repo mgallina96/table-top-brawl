@@ -79,7 +79,12 @@ wild swing and a wild slap; both are `passive`, so the AI never has them attack:
 for a hostage to lead out; and the **resistance man** and **resistance woman**, tagged `resistance`, people who fight
 the machines: he has a steel-wrapped fist and rips out a machine's wiring, she stamps knees and shorts a machine out
 with a live lead, those two moves only against anything tagged `machine`; each carries a bandage, and a scenario gives
-them a weapon with `holding`) and `traps.json`.
+them a weapon with `holding`) and `traps.json`. A setting can add its own: Modern City's
+`data/settings/modern-city/common/creatures/soldiers.json` has three soldiers, tagged `soldier`, with 20 HP each and
+their weapon in the pack (a scenario hands it to them with `holding`): the **rifleman** fires the rifle with the common
+**shoot** and has a bayonet thrust up close, the **sniper** adds an **aimed shot** with the scoped sniper rifle (only at
+a distance, not while off balance) that can daze, and the **mortar** lobs a **mortar round** with the mortar tube, a
+burst anywhere it can see within forty cells that can knock people down.
 
 In the editor, highlight Creatures (or one of its files) and press New: give an id (snake_case, what `--creature`
 uses, not taken), a name, a creature type and a file of the folder, or a new file name (created on save). The template
