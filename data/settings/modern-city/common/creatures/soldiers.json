@@ -198,13 +198,16 @@
         {
           "id": "mortar_round",
           "name": "mortar round",
-          "description": "drops a round down the tube and ducks; it whistles over and bursts among them in a spray of earth and shrapnel",
+          "description": "drops a round down the tube and ducks; it whistles over and bursts among them in a flash of fire, earth and shrapnel",
           "category": "improvised",
           "target": "area",
           "area": {
             "shape": "burst",
             "size": 1,
             "aim_range": 40
+          },
+          "light": {
+            "brightness": 3
           },
           "cost": 2,
           "roll": {
@@ -219,6 +222,11 @@
               "step": "damage",
               "dice": "2d8",
               "type": "piercing"
+            },
+            {
+              "step": "condition",
+              "cond": "burning",
+              "min_margin": 3
             },
             {
               "step": "condition",

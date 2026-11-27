@@ -84,7 +84,8 @@ them a weapon with `holding`) and `traps.json`. A setting can add its own: Moder
 their weapon in the pack (a scenario hands it to them with `holding`): the **rifleman** fires the rifle with the common
 **shoot** and has a bayonet thrust up close, the **sniper** adds an **aimed shot** with the scoped sniper rifle (only at
 a distance, not while off balance) that can daze, and the **mortar** lobs a **mortar round** with the mortar tube, a
-burst anywhere it can see within forty cells that can knock people down.
+burst anywhere it can see within forty cells that goes off in a flash of fire (in the browser: flames, a
+glow and a scorch) and, on a good hit, sets people alight and knocks them down.
 
 In the editor, highlight Creatures (or one of its files) and press New: give an id (snake_case, what `--creature`
 uses, not taken), a name, a creature type and a file of the folder, or a new file name (created on save). The template
