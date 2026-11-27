@@ -13,6 +13,7 @@ from fights.engine import balance as B
 from fights.engine import icons as IC
 from fights.engine import resolve as R
 from fights.engine import schema as S
+from fights.engine import vocab as V
 
 OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged, consumable, ...
 GEAR_CONDS = tuple(c for c in R.CONDITIONS if c not in R.GEAR_UNSTOPPABLE)  # what gear may stop
@@ -403,6 +404,11 @@ BLOOD_HELP = (
     "Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). "
     "Only drawn: it changes no rule."
 )
+GORE_HELP = (
+    "What they are made of, as the browser draws them with gore on (data/settings.json): blood (the default: no "
+    "key), ichor (green, with green clots), oil (a machine's: its blood colour, bolts for lumps), bone (no liquid: "
+    "chips and a heap of bones), ash (grey drops and a grey heap). Only drawn: it changes no rule."
+)
 FIXED_HELP = (
     "Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never "
     "moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a "
@@ -498,6 +504,7 @@ SHEET_SECTIONS = [
                 R.STYLES,
             ),
             Field("blood", "text", "blood", BLOOD_HELP),
+            Field("gore", "enum", "gore", GORE_HELP, V.GORE_MATERIALS),
             Field("icon", "enum", "icon", ICON_HELP, SettingIcons()),  # type: ignore[arg-type]
             Field("resistant", "multi", "resistant", RESISTANT_HELP, R.DAMAGE_TYPES),
             Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
@@ -596,6 +603,7 @@ CREATURE_SECTIONS = [
             ),
             Field("description", "text", "description", "What it is, for the narrator."),
             Field("blood", "text", "blood", BLOOD_HELP),
+            Field("gore", "enum", "gore", GORE_HELP, V.GORE_MATERIALS),
             Field("icon", "enum", "icon", ICON_HELP, SettingIcons()),  # type: ignore[arg-type]
             Field("resistant", "multi", "resistant", RESISTANT_HELP, R.DAMAGE_TYPES),
             Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
@@ -720,6 +728,13 @@ OBJECT_SECTIONS = [
                 tuple(STAT_SPECS),
             ),
             Field("bleeds", "bool", "bleeds", "Ticked: a hit makes the target bleed (sharp objects always do)."),
+            Field(
+                "debris",
+                "text",
+                "debris",
+                "The colour of the bits a breakable one leaves on the floor when it breaks, '#rrggbb' (blank: "
+                "grey-green glass). Drawn only in the browser, with gore on: it changes no rule.",
+            ),
             Field(
                 "inflicts",
                 "conds",

@@ -1511,8 +1511,9 @@ class FightLogic:
         self.board.turn_paths = walked_paths(ev, previewed, R.position(actor))  # web-path-lines: played with the turn
         before = None if not self.board.animates() else state.view().fighters
         fire = M.fire_areas(state, ev, command) if before is not None and self.board.layers() else ()
+        gore = M.bursts(state, ev) if before is not None and self.board.layers() and SET.gore() else ()
         self._log_action(ev, actor, dry=False)
-        return self._finish_action(ev, actor, a, fp, before, fire=fire)
+        return self._finish_action(ev, actor, a, fp, before, fire=fire, gore=gore)
 
     def _log_action(self, ev: Outcome, actor: dict, *, dry: bool) -> None:
         """do_action(): the turn in the log: the beat, the moves, the rolls, the checks and the flags."""
@@ -1543,11 +1544,20 @@ class FightLogic:
             self.log_line(f"   ! {f}", "red")
 
     def _finish_action(
-        self, ev: Outcome, actor: dict, a: dict, fp: tuple | None, before: list[dict] | None, *, fire: tuple = ()
+        self,
+        ev: Outcome,
+        actor: dict,
+        a: dict,
+        fp: tuple | None,
+        before: list[dict] | None,
+        *,
+        fire: tuple = (),
+        gore: tuple = (),
     ) -> None:
         """do_action(), a real act: the turn recorded and saved, then animated (when it is) before after_turn().
 
-        `fire`: the turn's fiery areas (marks.fire_areas()) for a host that draws their flames (web-fire-areas).
+        `fire`: the turn's fiery areas (marks.fire_areas()) for a host that draws their flames (web-fire-areas);
+        `gore`: its gore bursts (marks.bursts()) for one that draws them with the flag on (gore-effects).
         """
         self.memory.record(R.fid(actor), a["id"], fp)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
@@ -1559,7 +1569,14 @@ class FightLogic:
             self.log_line(note, "dim")
         anim = (
             build_animation(
-                ev, before, self.chars, self.grid, tileset=self.tileset, objects=self.session.state.ground, fire=fire
+                ev,
+                before,
+                self.chars,
+                self.grid,
+                tileset=self.tileset,
+                objects=self.session.state.ground,
+                fire=fire,
+                gore=gore,
             )
             if before is not None
             else []

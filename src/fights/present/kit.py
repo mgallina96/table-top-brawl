@@ -737,10 +737,11 @@ class Map(Component):
     A focused map takes its keys first (`fights.present.behave.map_key()`).
 
     `ground` (web-ground-layers: a host that draws the marks and the fog as layers of its own, None otherwise): the
-    marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow, fresh, blood]` in the
+    marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow, fresh, blood, gore]` in the
     text's own cells, the newest last (`fresh` 1: made by the change shown; `blood`: the bleeder's own colour, "":
-    the style's); then `raised` (the blocking cells), `living` (the living fighters' cells, `[col, row, key]` with
-    their fighter id as the key), `lying` (web-lying-labels: the label cells of the fighters lying down in the window
+    the style's; `gore`: the mark's gore fields, {} without any, gore-effects); then `raised` (the blocking cells),
+    `living` (the living fighters' cells, `[col, row, key, share]` with their fighter id as the key and their HP
+    share), `lying` (web-lying-labels: the label cells of the fighters lying down in the window
     and one cell round it, `[col, row, key, side]`, `side` 1 to the right, -1 to the left), `fog` ({density, color}
     or None), `mark_style` ({opacity, blood, scorch, paths}: `paths` the colour of each kind of path), `liquid`
     (liquid-surfaces: `{"water": cells, "lava": cells}`, the cells whose tile has a `liquid`) and `paths`
@@ -780,6 +781,8 @@ class Map(Component):
     mark_style: dict | None = None
     liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the window's and one cell round)
     flames: tuple = ()  # standing-flames: the cells whose tile has `flames` (the window's and one cell round)
+    cold: tuple = ()  # gore-effects: the cells whose tile is `cold` (the window's and one cell round)
+    gore: bool = False  # gore-effects: the client draws the gore effects (settings.gore())
     paths: tuple = ()
     effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
     figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`
