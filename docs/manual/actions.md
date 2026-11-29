@@ -198,6 +198,47 @@ On the fight screen you aim it with the map ([The fight screen](fight-screen.md#
 with `--aim X,Y` ([Command line](command-line.md)). The AI weighs it as the sum of what the blow would do to each one
 caught, so it throws a firebomb into a crowd only when the foes outweigh the friends.
 
+### Several hits
+
+An action may carry `hits` (2 to 6): a flurry, a one-two, a barrage of shells. It plays that many hits one after
+another, each by the rules of one hit, and pays its cost once. The common flurry and the Mortar's barrage:
+
+```json
+{"id": "flurry", "name": "flurry of blows", "category": "strike", "target": "opponent", "range": ["striking", "clinch"],
+ "cost": 2, "hits": 2, "spread": true, "roll": {"attack": "TEC", "defense": "AGI", "to_hit": -1},
+ "requires": {"self_type": ["humanoid"]}, "on_hit": [{"step": "damage", "dice": "1d4", "stat": "STR"}]}
+
+{"id": "barrage", "name": "barrage", "category": "improvised", "target": "area",
+ "area": {"shape": "burst", "size": 1, "aim_range": 40}, "cost": 4, "hits": 3, "spread": true,
+ "roll": {"attack": "TEC", "defense": "AGI", "to_hit": -1}, "requires": {"holding_tag": "mortar"},
+ "on_hit": [{"step": "damage", "dice": "2d8", "type": "piercing"}, {"step": "condition", "cond": "burning", "min_margin": 3},
+            {"step": "condition", "cond": "prone", "min_margin": 3}]}
+```
+
+- **Each hit is a roll of its own.** Its own attack die (flanking, range, height and cover counted; a charge only for
+  the first), its target's own defense, its own margin (hit, crit, `min_margin` tiers), its own damage roll and the
+  steps on the defender (`damage`, `condition`, `remove`, `push`, `heal`), or its `on_miss`. The steps on you
+  (`"on": "self"`) play once, after the last hit: those of `on_hit` when any hit landed, of `on_crit` when any was a
+  crit. The turn's result is the best of the hits'.
+- **`spread`** lets each hit go to a fighter of its own (one the action could be taken against); the hits you don't
+  send anywhere go to the first target. Without it every hit goes to the one target ("this action strikes one
+  target" for a second one).
+- **A hit that finds nobody is lost.** Before each hit after the first, its target is looked at again: dead, fled, or
+  no longer within the action's range (pushed away by the hit before, say), the hit rolls nothing and the narrator
+  says the blow found nobody. Someone down or out cold is still hit.
+- **An area of several hits** drops its whole area that many times (shells): each its own attack, a defense for each
+  one it catches then, its own damage roll and pushes from where it fell. With `spread` each shell may fall on a cell
+  of its own; without it every shell falls on the one aim ("this action strikes one place"). A later shell whose area
+  catches nobody (everyone there dead or pushed out) is lost.
+- **What several hits refuse**: an action on yourself, and the steps that change who holds what or where you are
+  (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `submission`, `break_holds`, `compel`, `disarm`, `flee`,
+  `close_in`, `dash`, `disengage`, `pick_up`, `use_held`, `catch_breath`, `throw_held`, `break_held`), naming it.
+
+On the fight screen a spread action shows a line per blow after the first ([The fight screen](fight-screen.md#the-turn-panel)),
+and a spread area is aimed shell by shell ([Aiming an area](fight-screen.md#aiming-an-area)); on the command line,
+`--targets A,B` and `--aims X,Y;X,Y` ([Command line](command-line.md)). The map shows the hits one after another. The
+AI weighs every hit on one foe, and for a spread action the hits shared between the two foes (or aims) it values most.
+
 ### Older files
 
 Actions written before steps (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`, `push: 1`, `submission: true`...)
@@ -268,6 +309,8 @@ with its help text.
 | `range` | any of: apart, striking, clinch | Distances at which an opponent action is usable (empty = any). |
 | `cost` | number | Stamina paid up front, hit or miss (0-6 for new actions). Everyone regains +1 at the start of their turn (not while winded); at 0 stamina, -2 attack and defense. |
 | `charges` | number | How many times it can be played between two recharges (hit or miss), like a spell slot: they come back at a fight's start, between campaign steps and tournament rounds, and after a full sleep in a world. Empty: no limit. Give a heal charges, or the lint warns. |
+| `hits` | number | Several hits in one action (2 to 6): each its own attack, defense and damage, the cost and the actor's own steps once. An area plays its whole area that many times (shells). Empty: one hit. |
+| `spread` | yes / no | With hits: each hit may go to a fighter of its own (an area: each shell to a cell of its own), chosen when the action is taken; the ones not chosen go to the first. |
 | rolled (`roll`) | section on / off | Ticked: the action rolls attack against defense. Unticked: it just works (no roll, no crit; a self action never rolls except against clinchers). |
 | `roll.attack` | a stat, or `A\\|B` for the better of two | Attacker's stat: d10 + stat + to_hit + modifiers. 'A\|B' uses the better of the two. |
 | `roll.defense` | a stat, or `A\\|B` for the better of two | Defender's stat: d10 + stat + modifiers. Ties go to the defender; a margin of 5+ is a crit (+2 damage and the on_crit steps). AGI defense is 2 lower when cornered. |

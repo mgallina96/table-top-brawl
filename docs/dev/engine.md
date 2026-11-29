@@ -93,6 +93,18 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
   attack, the defenses in catch order, then `damage` on the first one hit: `Damage.apply()` keeps the roll in
   `ctx.extras["area_damage"]` and the others reuse it. A `push` reads `extras["area"]["push_from"]` (the burst's cell,
   else the actor's footprint); a burst on someone's own cell pushes them nowhere (`push_way()` returns no cells).
+- **Several hits are the one-defender walk per hit** (`_resolve_multi()`, `_resolve_shells()`). The cost, the
+  charge's spending and `close()` run once around them; per hit a `HitBegins`, then `_contest()` and `_hit_lands()` with no
+  `own` (or slots 8 to 9, that hit's `on_miss`) on a `dataclasses.replace()` copy of the ctx, as for an area's each
+  one hit; `_own_steps()` once after the last, when any landed. The dice per hit: `attack`, `defense`, then `damage`
+  (a shell: `attack`, the defenses in catch order, `damage` on its first one hit). A shell is `_area_strike()` plus
+  `_area_hits()`, the body `_resolve_area()` runs once, so a one-shell area's events are as they were. Pitfalls: the
+  copies share `extras`, so `extras["area_damage"]` is popped before each shell (each rolls its own) and a step that
+  keeps per-target state there must key it by target; `ctx.charged` is the first hit's only. A later hit re-checks
+  only death, flight and the action's range (`hit_lost()`), never the whole `why_not()`: the cost is paid. The
+  outcome's `target` is the first target; readers that need a hit's own events cut the outcome at each `HitBegins`
+  (`narration._hits_record()`, `draw.hit_segments()`). `R.one_hit()` / `R.later_hit()` are the expectations' (and
+  the AI's) view of a hit, cached by identity like `one_target()`.
 - **What an area may carry is the steps' own `targets`.** A step whose `targets` has `area` may sit in an area action;
   any other is refused by `_place_problem()` naming it. The requirements on one defender and `range` are refused in
   `schema.Action._area_problem()` (`AREA_REFUSED_REQUIRES`). `R.one_target()` (the same action on one defender) and

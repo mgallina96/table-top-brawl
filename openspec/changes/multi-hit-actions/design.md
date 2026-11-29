@@ -107,3 +107,28 @@ None: new optional fields; old actions, logs and states load unchanged.
 ## Open Questions
 
 - Whether a later change wants different sub-actions per hit (a combination) — left for then.
+
+## What changed in practice
+
+- **The spec's dice and numbers.** "One lands, one misses" scripted an attack die of 7: with TEC 6 against AGI 4 and
+  a defense die of 3 that is a margin of 6, a crit; the scenario now scripts 5 (a hit by 4). "The cost once" said 3
+  stamina left from 5: every turn starts with +1 stamina, so it is 4. "A second target out of reach" gets the
+  target's own reason with its name ("the hit on C: wrong range (apart; needs striking/clinch)"): the rules have no
+  "out of reach" wording for a range.
+- **`--aims` is `X,Y;X,Y`** (the spec's form), not the design's flat `10,4,12,6`.
+- **`balance.scenario()` needed nothing**: a spread action is legal with every hit on the one defender, so the
+  usable check passes without a second foe. `simulate()` already plays every hit (the figures count them all);
+  only `builder_score()` multiplies by `hits`.
+- **The blows' selectors** are five fixed parts (`hit2` to `hit6`, HIT_ROWS) shown as the selected action needs
+  them; only the second blow's has a key (`y`), the others step by a click (an empty key leaves the "(key)" out of a
+  selector's line). A click on a fighter on the map sends the next blow not set yet to them (else the last).
+- **The animation** reads its hits with `hit_segments()`; an area's single shell now flashes each one it caught (a
+  miss in MISS_BG) and slides everyone its pushes move, where it flashed nobody before. An `act` gore burst goes with
+  the first frame of the hit that flashed its cell (Burst got no new field: its tuples are compared in tests).
+- **The expectations**: `expect_scene()` values the first hit as `R.one_hit()` and adds each later one
+  (`R.later_hit()`, valued with the target's HP lowered by the damage expected before it) to every case, tagged with
+  its `blow` so `Expectation.facts()` keeps the blows apart. The AI's split moves are valued hit by hit
+  (`ai.split_parts()`), and `with_splits()` adds one split per spread action and cell (the two foes its own moves
+  value most; for an area, the first two aims `area_moves()` kept).
+- **The fixtures' pool** has no flurry (it is a subset of base's, not a mirror): the "flurry in the pool" scenario is
+  a test of the shipped data, and the multi-hit tests carry their own copy.

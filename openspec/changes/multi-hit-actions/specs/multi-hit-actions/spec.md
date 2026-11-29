@@ -38,7 +38,7 @@ A command SHALL carry `targets`, the target of each hit in order (repeats allowe
 to the first target, and with no `targets` every hit SHALL go to `target`. A command SHALL be refused when `targets`
 is longer than the action's `hits`, when an action without `spread` names a second distinct fighter ("this action
 strikes one target"), or when the action could not be taken against any one of the named fighters (with that
-target's reason, such as "out of reach").
+target's reason, naming them: "the hit on C: wrong range (apart; needs striking/clinch)").
 
 #### Scenario: Unassigned hits go to the first
 
@@ -53,7 +53,7 @@ target's reason, such as "out of reach").
 #### Scenario: A second target out of reach
 
 - **WHEN** A takes `flurry` with `targets` B, C, with B next to A and C 4 cells away
-- **THEN** it is refused ("out of reach")
+- **THEN** it is refused with C's reason ("the hit on C: wrong range ...")
 
 ### Requirement: Each hit is a contest of its own
 
@@ -70,7 +70,7 @@ The outcome's `result` SHALL be the best of the hits' results and its `target` t
 #### Scenario: One lands, one misses
 
 - **WHEN** A (TEC 6) takes a 2-hit action (TEC against AGI, `on_hit` 1d4 STR damage) on B (AGI 4), with
-  `{"attack": [7, 2], "defense": [3, 6], "damage": [3]}`
+  `{"attack": [5, 2], "defense": [3, 6], "damage": [3]}`
 - **THEN** the outcome has two `HitBegins` and two `Attacked`, the first a hit and the second a miss, B loses the
   damage of one roll, and the outcome's result is "hit"
 
@@ -92,7 +92,7 @@ The outcome's `result` SHALL be the best of the hits' results and its `target` t
 #### Scenario: The cost once
 
 - **WHEN** A, with 5 stamina, takes a 3-hit action of cost 2
-- **THEN** A has 3 stamina after it
+- **THEN** A has 4 stamina after it (the turn's +1, then the cost once)
 
 #### Scenario: The actor's own step once
 
