@@ -148,6 +148,8 @@ SECTIONS = [
                 "back at a fight's start, between campaign steps and tournament rounds, and after a full sleep in a "
                 "world. Empty: no limit. Give a heal charges, or the lint warns.",
             ),
+            Field("hits", "int", "hits", S.Action.model_fields["hits"].description),
+            Field("spread", "bool", "spread", S.Action.model_fields["spread"].description),
             Field(
                 "roll",
                 "toggle",

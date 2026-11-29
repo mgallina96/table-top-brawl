@@ -27,6 +27,7 @@ from fights.present.fight.layout import DETAIL_STACKED
 from fights.present.fight.log import STRIP_KEEP
 from fights.present.fight.logic import FightLogic
 from fights.present.fight.parts import ButtonPart, ListPart, LogPart, MapPart, SelectorPart, StaticPart
+from fights.present.fight.turn import HIT_ROWS
 from fights.present.map.state import MAP_BINDINGS, MapState
 from fights.present.map.view import MS
 from fights.present.presenter import WARNING, KeysPresenter, Presenter, Program
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
     from fights.present.fight.setup import FightSetup
 
 SIZE = (160, 45)  # the screen's size until the host says (Resized)
+HIT_PARTS = tuple(f"hit{k}" for k in range(2, HIT_ROWS + 2))  # the blows' selectors of a spread action (turn.py)
 NOT_HERE = "{} isn't in the web version yet: run `uv run fight` for it"  # a dialog the presenter has no screen for
 HOME_FROM = (
     "side",
@@ -45,6 +47,7 @@ HOME_FROM = (
     "targets",
     "pool",
     "compel",
+    *HIT_PARTS,
     "strip",
 )  # Esc goes back to the actions from these
 TITLE = "Brawl"
@@ -109,6 +112,7 @@ class FightPresenter(FightLogic, Presenter):
             "targets": SelectorPart(self, "targets", "Target", "t"),
             "pool": SelectorPart(self, "pool", "Object", "o"),
             "compel": SelectorPart(self, "compel", "Compel", "c"),
+            **{p: SelectorPart(self, p, f"Blow {p[3:]}", "y" if p == "hit2" else "") for p in HIT_PARTS},
             "actions": ListPart(self, "actions"),
             "act": ButtonPart(self, "act"),
             "dry": ButtonPart(self, "dry"),
@@ -123,6 +127,8 @@ class FightPresenter(FightLogic, Presenter):
         }
         self.parts["strip"].display = False
         self.parts["stripnote"].display = False
+        for p in HIT_PARTS:
+            self.parts[p].display = False
         self.setup_fight(**args)
 
     # ------------------------------------------------------------------ the host's side
@@ -401,7 +407,7 @@ class FightPresenter(FightLogic, Presenter):
         if f == "actions":
             acts = p["actions"]
             return K.OptionList(options=tuple(acts.options), highlighted=acts.highlighted, id="actions")
-        if f in {"targets", "pool", "compel"}:
+        if f in {"targets", "pool", "compel", *HIT_PARTS}:
             return p[f].component()
         if f == "map":
             return K.Map(id="map")
@@ -579,6 +585,7 @@ class FightPresenter(FightLogic, Presenter):
             ),
             p["pool"].component(),
             p["compel"].component(),
+            *(p[h].component() for h in HIT_PARTS),
             K.Row(
                 K.Button(label="Act x", variant="success", id="act"),
                 K.Button(label="Dry run d", variant="primary", id="dry"),

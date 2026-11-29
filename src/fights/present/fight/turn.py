@@ -87,6 +87,7 @@ def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
         out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
 
 
+HIT_ROWS = 5  # the blows' selectors (hit2 .. hit6): an action has at most six hits (schema.HITS_MAX)
 AREA_AIM_REASONS = ("too far to aim", "can't see where to aim", "can't aim off the map", "aim away from yourself")
 
 
@@ -257,6 +258,76 @@ class TurnPanel:
         """The compel selector changed: `fid` is the compel target's id."""
         self.fight.compel_id = fid
 
+    # ------------------------------------------------------------------ the hits of a spread action
+
+    def hit_rows(self, a: dict | None) -> int:
+        """How many blows after the first the user picks a target for: a `spread` action on an opponent's hits - 1."""
+        if not a or not Q.spread(a) or Q.area(a) or is_self(a):
+            return 0
+        return Q.hits(a) - 1
+
+    def hit_candidates(self, a: dict) -> list[dict]:
+        """Whom a blow of `a` may go to: the selected target first, then each one it could be taken against now."""
+        t = self.fight.selected_target()
+        if t is None:
+            return []
+        to = self.fight.board.to_for(a)
+        state = self.fight.session.state
+        others = [
+            c
+            for c in self.fight.opponents()
+            if c is not t
+            and not R.dead(c)
+            and R.why_not(state, R.Command(actor=self.fight.actor, action=a, target=c, to=to)) is None
+        ]
+        return [t, *others]
+
+    def chosen_targets(self, a: dict | None) -> tuple[str, ...] | None:
+        """Each blow's target for a `spread` action (the first the selected target), None for any other action."""
+        n = self.hit_rows(a)
+        t = self.fight.selected_target()
+        if not n or t is None:
+            return None
+        ids = {R.fid(c) for c in self.hit_candidates(a)}
+        rows = [self.fight.hit_ids.get(k) for k in range(2, n + 2)]
+        return (R.fid(t), *(r if r in ids else R.fid(t) for r in rows))
+
+    def rebuild_hits(self) -> None:
+        """The blows' selectors again: one per blow after the first of a selected `spread` action, hidden otherwise."""
+        a = self.fight.selected_action()
+        n = self.hit_rows(a)
+        cands = self.hit_candidates(a) if n else []
+        items = [(R.fid(c), Text(c["name"] + out_label(c))) for c in cands]
+        for k in range(2, HIT_ROWS + 2):
+            sel = self.fight.part(f"hit{k}")
+            if sel is None:
+                continue
+            sel.changed = lambda fid, k=k: self.set_hit(k, fid)
+            shown = k <= n + 1 and bool(items)
+            sel.set_items(items if shown else [], self.fight.hit_ids.get(k) or (items[0][0] if items else None))
+            sel.display = shown
+
+    def set_hit(self, k: int, fid: str | None) -> None:
+        """Blow `k`'s selector changed: `fid` is whom it goes to."""
+        self.fight.hit_ids[k] = fid
+        self.update_detail()
+
+    def pick_hit(self, who: dict) -> bool:
+        """A fighter clicked on the map while blows are picked: the next blow not yet set goes to them (else the last).
+
+        False when nothing is being picked or they can't be hit by the action.
+        """
+        a = self.fight.selected_action()
+        n = self.hit_rows(a)
+        if not n or R.fid(who) not in {R.fid(c) for c in self.hit_candidates(a)}:
+            return False
+        rows = range(2, n + 2)
+        k = next((k for k in rows if k not in self.fight.hit_ids), rows[-1])
+        self.fight.hit_ids[k] = R.fid(who)
+        self.rebuild_hits()
+        self.update_detail()
+        return True
+
     def check(self, a: dict, *, real: bool) -> str | None:
         """Legality reason (None = ok) for action `a` against the current selection."""
         obj = self.chosen_object() if real else {"name": "object", "tags": []}
@@ -285,6 +356,8 @@ class TurnPanel:
         ct = self.chosen_compel_target() if real else None
         if real and self.needs_compel_target(a) and ct is None:
             return "needs a compel target: pick who they must go after (c)"
+        targets = self.chosen_targets(a) if real else None
+        aims = self.fight.shell_aims(a) if real else None
         return R.why_not(
             self.fight.session.state,
             R.Command(
@@ -299,6 +372,8 @@ class TurnPanel:
                 item=item,
                 aim=aim,
                 content=content,
+                targets=targets,
+                aims=aims,
             ),
         )
 
@@ -446,6 +521,7 @@ class TurnPanel:
         self.update_detail()
         self.rebuild_pool()
         self.rebuild_compel()
+        self.rebuild_hits()
         self.fight.board.refresh_map()
 
     def highlighted(self, option_id: str | None) -> None:
@@ -462,12 +538,13 @@ class TurnPanel:
         self.update_detail()
         self.rebuild_pool()
         self.rebuild_compel()
+        self.rebuild_hits()
         self.fight.board.refresh_map()
         return None
 
     def selected(self) -> None:
         """Enter on an action: on to the object or compel choice when it needs one."""
-        nxt = next((w for w in ("pool", "compel") if self.fight.part(w).display), None)
+        nxt = next((w for w in ("pool", "compel", "hit2") if self.fight.part(w).display), None)
         if nxt:
             self.fight.part(nxt).focus()
 
