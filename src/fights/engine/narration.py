@@ -6,6 +6,7 @@ Moved out of resolve.py (v2-typed-events): the rules produce the outcome, this m
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -467,6 +468,8 @@ def said(e: dict) -> dict:
             out[key] = {**mv, **{k: n(mv[k]) for k in MOVED_FIGHTERS if mv.get(k)}}
     if cp := e.get("compelled"):
         out["compelled"] = {**cp, "target": n(cp.get("target"))}
+    if hits := e.get("hits"):
+        out["hits"] = [said({**h, "names": names}) for h in hits]
     if ar := e.get("area"):
         out["area"] = {**ar, "caught": [{**r, "name": n(r["id"])} for r in ar["caught"]]}
     for key in ("actor_state", "target_state"):
@@ -537,9 +540,91 @@ def _turn_sentences(e: dict, a: str, t: str | None, say: Callable[..., str]) -> 
         return [f"{a} {e.get('why', 'does nothing')}"]  # no "turn": the narrator doesn't know the game has them
     if e.get("result") == "interrupted":
         return [f"The {e['action_name']} never comes"]  # stopped on the way: the action was never taken
+    if e.get("hits"):
+        return _hits_sentences(e, a, say)
     if e.get("area"):
         return _area_sentences(e, a)
     return _action_sentences(e, a, t, say)
+
+
+NUMBER_WORDS = ("none", "one", "two", "three", "four", "five", "six")  # how many hits landed, in words
+LOST_WORDS = {
+    "dead": "{t} is already gone",
+    "fled": "{t} is already gone",
+    "out_of_reach": "{t} is out of reach",
+}  # why a lost blow found nobody (HitLost.reason), after "the next blow finds nobody"
+
+
+def _hit_landed(h: dict) -> bool:
+    """A hit (or shell) of an action of several hits that landed."""
+    return not h.get("lost") and h["result"] != "miss"
+
+
+def hits_count_words(hits: Sequence[dict]) -> str:
+    """How many of the hits landed, in words: "lands both", "lands two of three", "misses every blow"."""
+    n, landed = len(hits), sum(1 for h in hits if _hit_landed(h))
+    if not landed:
+        return "misses every blow"
+    if landed == n:
+        return "lands both" if n == 2 else f"lands all {NUMBER_WORDS[n]}"  # noqa: PLR2004  two is "both"
+    return f"lands {NUMBER_WORDS[landed]} of {NUMBER_WORDS[n]}"
+
+
+def _lost_sentence(h: dict, what: str) -> str:
+    """A lost hit in words: "the next blow finds nobody, B is out of reach"."""
+    line = f"the next {what} finds nobody"
+    if h.get("target") and (why := LOST_WORDS.get(h["lost"])):
+        line += ", " + why.format(t=h["target"])
+    return line
+
+
+def _hits_sentences(e: dict, a: str, say: Callable[..., str]) -> list:
+    """summary() of an action of several hits: what it was, a sentence for each hit in order, how many landed."""
+    what = e["action_name"] + (f" ({desc})" if (desc := e.get("narration") or e.get("description")) else "")
+    out = [f"{a}: {what}"]
+    blow = "shell" if e["hits"][0].get("area") or e["hits"][0].get("target") is None else "blow"
+    last = None
+    for i, h in enumerate(e["hits"]):
+        if h.get("lost"):
+            out.append(_lost_sentence(h, blow))
+            continue
+        if h.get("area"):
+            out.append(("then " if i else "") + _area_line(h, a))
+            for r in _area_split(h)[0]:
+                if r["damage"]:
+                    out.append(f"{r['name']} takes {severity(r['damage'], r['max_hp'] or 1)}")
+                out += [f"{r['name']} {R.BEAT_COND[c]}" for c in r["conditions"] if c in R.BEAT_COND]
+            continue
+        t, res = h.get("target"), h["result"]
+        head = _summary_head(h, a, t, res)
+        tail = head[len(f"{a}: {what}" + (f" with the {h['object']}" if h.get("object") else "")) :]
+        if i == 0:
+            out[0] = head
+        else:
+            out.append(("and again" if t == last else "then") + tail)
+        last = t
+        out += _condition_effects(h, a, t, None, None)
+        out += _scene_effects(h, a, t, say, res, t_band=None)
+    out.append(f"{a} {hits_count_words(e['hits'])}")
+    return out
+
+
+def _beat_hits(e: dict, a: str) -> list:
+    """beat() of an action of several hits: what was tried, then each hit (or shell) with its effects, in order."""
+    parts = [f"{a} tries: {e['action_name']}" + (f" ({e['object']})" if e.get("object") else "")]
+    for h in e["hits"]:
+        tag = f"{'shell' if h.get('target') is None else 'blow'} {h['hit']}/{h['of']}"
+        if h.get("lost"):
+            parts.append(f"{tag}: " + _lost_sentence(h, "blow" if h.get("target") else "shell")[len("the next ") :])
+            continue
+        if h.get("area"):
+            parts.append(f"{tag}: " + "; ".join(_beat_area(h, a)))
+            continue
+        t = h.get("target")
+        word = {"miss": f"it {miss_word(h)}", "crit": "it lands perfectly", "hit": "it works"}.get(h["result"], "done")
+        parts.append(f"{tag} on {t}: {word}")
+        parts += _beat_effects(h, a, t)
+    return parts
 
 
 def _area_split(e: dict) -> tuple[list[dict], list[dict]]:
@@ -672,7 +757,9 @@ def beat(out: Outcome, grid: dict | None = None) -> str:
         if mv := e.get("moved"):
             parts.append(f"{a} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
         stop = e.get("interrupted")
-        if e.get("area") and e["result"] != "interrupted":
+        if e.get("hits") and e["result"] != "interrupted":
+            parts += _beat_hits(e, a)
+        elif e.get("area") and e["result"] != "interrupted":
             parts += _beat_area(e, a)
         else:
             parts += _beat_action(e, a, t, stop)
@@ -1134,6 +1221,8 @@ TELL: dict[type[Event], Tell] = {
     EV.NowhereToGo: _prose(lambda e, out: f"{_n(out, e.who)} has nowhere to go"),
     EV.Attacked: Tell(record=_r_attacked),
     EV.AreaStruck: Tell(),  # said by the area's own line (_area_line()), from the record _area_record() fills
+    EV.HitBegins: Tell(),  # said by each hit's sentence (_hits_sentences()), from the rows _hits_record() fills
+    EV.HitLost: Tell(),  # ... "the next blow finds nobody"
     EV.StanceAbsorbed: _prose(lambda e, out: f"{_n(out, e.who)}'s {e.stance} absorbs part of it"),
     EV.Contested: Tell(record=_r_contested),
     EV.KeptDown: _prose(_kept_down, record=_set("kept_down_by", lambda e: list(e.by))),
@@ -1289,6 +1378,7 @@ def _core(out: Outcome) -> dict:
     if out.result in ("hit", "miss") and not out.has(EV.Attacked):  # a self action's contests: none to beat
         ev.setdefault("contests", [])
     _area_record(out, ev)
+    _hits_record(out, ev)
     for key, state in (("actor_state", out.actor_state), ("target_state", out.target_state)):
         if state is not None:
             ev[key] = state
@@ -1327,6 +1417,33 @@ def _area_record(out: Outcome, ev: dict) -> None:
         "burst": broke.item if broke and out.has(EV.ObjectThrown) else None,
     }
     ev["target_conditions"] = []
+
+
+def _hits_record(out: Outcome, ev: dict) -> None:
+    """An action of several hits' record: `hits`, a row per hit (or shell) in order, each the record of that hit alone.
+
+    A row is _core() of the outcome cut to the events between its `HitBegins` and the next, with its own target and
+    result, and `hit` and `of`; a lost hit's row is `{hit, of, target, lost}` (the HitLost's reason).
+    """
+    begins = [i for i, e in enumerate(out.events) if isinstance(e, EV.HitBegins)]
+    if not begins:
+        return
+    rows = []
+    for k, i in enumerate(begins):
+        hb = out.events[i]
+        seg = out.events[i + 1 : begins[k + 1] if k + 1 < len(begins) else len(out.events)]
+        if lost := next((e for e in seg if isinstance(e, EV.HitLost)), None):
+            rows.append({"hit": hb.hit, "of": hb.of, "target": hb.target, "lost": lost.reason})
+            continue
+        results = [e.result for e in seg if isinstance(e, EV.Attacked)]
+        res = next((r for r in ("crit", "hit") if r in results), "miss") if results else out.result
+        hurt = next((e for e in seg if isinstance(e, EV.Damaged) and e.who == hb.target and e.cause == "hit"), None)
+        state = {"max_hp": hurt.max_hp, "hp_band": None, "range": {}} if hurt else None
+        one = dataclasses.replace(
+            out, events=tuple(seg), target=hb.target, result=res, target_state=state, actor_state=None, cleanup=()
+        )
+        rows.append({**_core(one), "hit": hb.hit, "of": hb.of, "lost": None})
+    ev["hits"] = rows
 
 
 def record(out: Outcome, grid: dict | None = None) -> dict:

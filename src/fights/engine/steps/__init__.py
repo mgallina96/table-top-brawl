@@ -334,6 +334,16 @@ def expect(ctx: StepCtx) -> list[Expect]:
     return [e for step, p in _plays(ctx, 0, 100) for e in step.expected(p, ctx)]
 
 
+# the steps an action of several hits refuses: they change who holds what or where the actor is, which a second
+# blow would contradict (multi-hit-actions)
+MULTI_HIT_REFUSED = frozenset(
+    {
+        "clinch", "unclinch", "slip_away", "throw", "drag", "submission", "break_holds", "compel", "disarm", "flee",
+        "close_in", "dash", "disengage", "pick_up", "use_held", "catch_breath", "throw_held", "break_held",
+    }
+)  # fmt: skip
+
+
 def action_problem(a: dict) -> str | None:
     """Why the action's steps don't make a valid action, or None (the schema's whole-action rules).
 
@@ -348,6 +358,8 @@ def action_problem(a: dict) -> str | None:
             where = f"{name}[{i}] {kind}"
             if why := _place_problem(step, p, a, name):
                 return f"{where}: {why}"
+            if a.get("hits") and kind in MULTI_HIT_REFUSED:
+                return f"{where}: an action of several hits can't {kind.replace('_', ' ')}"
             if why := step.validate(p, a):
                 return f"{where}: {why}"
     for kind, n in kinds.items():

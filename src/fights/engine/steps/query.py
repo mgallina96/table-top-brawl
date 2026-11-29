@@ -269,6 +269,16 @@ def aims(a: dict) -> bool:
     return spec is not None and spec["shape"] != "around"
 
 
+def hits(a: dict) -> int:
+    """How many hits the action plays (its `hits`; 1 without)."""
+    return a.get("hits") or 1
+
+
+def spread(a: dict) -> bool:
+    """Whether the action's hits may go to fighters (an area's shells to cells) of their own."""
+    return bool(a.get("spread")) and hits(a) > 1
+
+
 def roll(a: dict) -> dict | None:
     """The action's `roll` ({attack, defense, to_hit, charge, against} with its defaults), None when it never rolls."""
     r = a.get("roll")

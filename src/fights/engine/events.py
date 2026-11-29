@@ -230,6 +230,34 @@ class AreaStruck(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class HitBegins(Event):
+    """One hit of an action of several hits begins: the events up to the next one (or the end) are this hit's.
+
+    `hit` counts from 1 to `of`; `target` is whom it goes to (None for an area's shell, which falls on `aim`).
+    """
+
+    actor: FighterId
+    target: FighterId | None
+    aim: Cell | None
+    hit: int
+    of: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HitLost(Event):
+    """A hit after the first found nobody to strike, and rolled nothing.
+
+    `reason`: `dead`, `fled` or `out_of_reach` (its target, pushed away by an earlier hit, say), or `nobody` (a shell
+    whose area caught no one; `target` None).
+    """
+
+    actor: FighterId
+    target: FighterId | None
+    hit: int
+    reason: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class StanceAbsorbed(Event):
     """The defender's stance (guarding, bracing) took part of the blow, and is spent."""
 

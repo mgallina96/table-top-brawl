@@ -5659,6 +5659,38 @@ def bare_target(a: dict) -> dict:
     return hit[1]
 
 
+_ONE_HIT: dict[int, tuple[dict, dict]] = {}  # id(action of several hits) -> (it, its one-hit copy): one_hit()'s cache
+_LATER_HIT: dict[int, tuple[dict, dict]] = {}  # ... -> (it, a later hit of it): later_hit()'s cache
+
+
+def one_hit(a: dict) -> dict:
+    """An action of several hits as one hit of it (no `hits`, no `spread`); any other action is itself.
+
+    What the first hit does (the cost and the actor's own steps with it), for the expectations. Cached by identity, as
+    one_target() is.
+    """
+    if Q.hits(a) <= 1:
+        return a
+    hit = _ONE_HIT.get(id(a))
+    if hit is None or hit[0] is not a:
+        hit = _ONE_HIT[id(a)] = (a, {k: v for k, v in a.items() if k not in {"hits", "spread"}})
+    return hit[1]
+
+
+def later_hit(a: dict) -> dict:
+    """one_hit() without the cost and the actor's own steps: what each hit after the first adds."""
+    if Q.hits(a) <= 1:
+        return a
+    hit = _LATER_HIT.get(id(a))
+    if hit is None or hit[0] is not a:
+        one = dict(one_hit(a), cost=0)
+        for name in Q.LISTS:
+            if name in one:
+                one[name] = [p for p in one[name] if p["step"] not in ACTOR_STEPS and p.get("on", "target") != "self"]
+        hit = _LATER_HIT[id(a)] = (a, one)
+    return hit[1]
+
+
 def area_cover(origin: tuple[int, int], target: dict, grid: dict) -> tuple:
     """The cover `target` has against an area from `origin` (cover_at() from their nearest cell), as for a shot."""
     cell = min(cells_of(target), key=lambda x: (cell_dist(origin, x), x[1], x[0]))
@@ -6650,6 +6682,8 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     land: tuple[int, int] | None = None,
     aim: tuple[int, int] | None = None,
     content: int | None = None,
+    targets: Sequence[dict] | None = None,
+    aims: Sequence[tuple] | None = None,
 ) -> EV.Outcome:
     """Resolve one action, with the move before it and the move after it.
 
@@ -6660,7 +6694,8 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     speed; played from the scene the action left, or dropped with a `ThenBlocked`), `away` where an action that slips
     out of reach ends (`land`: the cell a thrown defender lands on, `to` the cell a drag goes to); `aim` the cell an
     area action is aimed at (`target` is None for one), `content` what a `loot` takes from the container `obj`;
-    `sides` the fight's sides, `grid` the map. Legality is
+    `targets` / `aims` each hit's target / each shell's aim of an action of several hits (the rest go to the first,
+    else to `target` / `aim`); `sides` the fight's sides, `grid` the map. Legality is
     why_not()'s business (called with the same arguments). Movement draws no dice; a cell's `enter` effects apply
     as it is entered, and one that leaves the actor unable to go on ends the turn there
     (before the action: `result` "interrupted"). Callers save every sheet they passed. Returns the `Outcome`: no
@@ -6693,6 +6728,8 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
         then=then,
         aim=aim,
         content=content,
+        targets=targets,
+        aims=aims,
     )
     path = ev.scratch.pop("path", [])
     mid = ev.scratch.pop("mid", None)
@@ -7152,11 +7189,14 @@ def _resolve(
     then: tuple[int, int] | None = None,
     aim: tuple[int, int] | None = None,
     content: int | None = None,
+    targets: Sequence[dict] | None = None,
+    aims: Sequence[tuple] | None = None,
 ) -> Events:
     """One action and what it did, as the events in the order they happened (resolve_scene() adds the moves' words).
 
     The core of the turn (the move, the cost, the roll, the damage dealt, the end of the turn) with the steps run
-    between: the order of docs/dev/engine.md, slot by slot.
+    between: the order of docs/dev/engine.md, slot by slot. `targets` and `aims`: each hit's of an action of several
+    hits (_resolve_multi(), _resolve_shells()).
     """
     ev = Events()
     scene = full_scene(actor, target, others)
@@ -7216,7 +7256,9 @@ def _resolve(
     if a.get("target", "opponent") == "self":
         return _resolve_self(ctx, close)
     if Q.area(a):
-        return _resolve_area(ctx, close)
+        return _resolve_shells(ctx, close, aims) if Q.hits(a) > 1 else _resolve_area(ctx, close)
+    if Q.hits(a) > 1:
+        return _resolve_multi(ctx, close, targets)
 
     ctx.hit, ctx.crit, ctx.margin = _contest(
         actor, a, target, sa=ctx.sa, charged=ctx.charged, scene=scene, sides=sides, grid=grid, dice=dice, ev=ev
@@ -7303,14 +7345,48 @@ def _resolve_area(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
     first one hit (rolled once, dealt to each). The actor's own steps play once, after everyone hit; `on_miss` once
     when nobody was.
     """
+    actor, ev = ctx.actor, ctx.ev
+    ctx.held = ctx.sa.get("holding")
+    rolled = _area_strike(ctx, ctx.aim)
+    hits = [r for r in rolled if r[1]]
+    _area_result(ctx, rolled)
+    S.run(ctx, 7, 8)  # what is thrown leaves the hand, hit or miss
+    if not hits:
+        S.run(ctx, 8, 9)  # the price of a miss
+        _flush(ctx, "self")
+        close()
+        ev.scratch["actor_state"] = band(actor)
+        return ev
+    _area_hits(ctx, hits, ctx.aim)
+    S.run(ctx, 9.5, 10)  # the bottle breaks once, on whoever it hit
+    _own_steps(ctx)
+    close()
+    ev.scratch["actor_state"] = band(actor)
+    return ev
+
+
+def _area_result(ctx: S.StepCtx, rolled: Sequence[tuple]) -> None:
+    """The outcome of an area's rolls (each one caught's (them, hit, crit, margin)): any hit, any crit, the best."""
+    hits = [r for r in rolled if r[1]]
+    ctx.hit = bool(hits)
+    ctx.crit = any(r[2] for r in hits)
+    ctx.margin = max((r[3] for r in rolled), default=None)
+    ctx.ev.result = "crit" if ctx.crit else "hit" if ctx.hit else "miss"
+
+
+def _area_strike(ctx: S.StepCtx, aim: tuple | None) -> list[tuple]:
+    """An area coming down on `aim`: its attack die, its `AreaStruck`, a defense for each one caught, its flight.
+
+    Each one caught as (them, hit, crit, margin), in the catch order; `ctx.extras["area"]` says where it came from
+    (the pushes read it).
+    """
     actor, a, ev, grid, dice = ctx.actor, ctx.a, ctx.ev, ctx.grid, ctx.dice
     spec = Q.area(a)
-    origin = area_origin(actor, a, ctx.aim)
-    cells = area_cells(actor, a, ctx.aim, grid)
+    origin = area_origin(actor, a, aim)
+    cells = area_cells(actor, a, aim, grid)
     victims = caught_in(actor, cells, origin, ctx.scene)
-    ctx.held = ctx.sa.get("holding")
     push_from = (origin,) if spec["shape"] == "burst" else cells_of(actor)
-    ctx.extras["area"] = {"origin": origin, "aim": ctx.aim, "push_from": push_from}
+    ctx.extras["area"] = {"origin": origin, "aim": aim, "push_from": push_from}
     actx: dict = {}
     ar = _area_attack_side(actor, a, grid=grid, ctx=actx)
     ar.set_die(dice.roll("attack", actor))
@@ -7348,25 +7424,19 @@ def _resolve_area(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
         )
         provoke(actor, t, a)
         rolled.append((t, hit, crit, margin))
-    hits = [r for r in rolled if r[1]]
-    ctx.hit = bool(hits)
-    ctx.crit = any(r[2] for r in hits)
-    ctx.margin = max((r[3] for r in rolled), default=None)
-    ev.result = "crit" if ctx.crit else "hit" if ctx.hit else "miss"
     if Q.flies(a, ctx.held) and spec["shape"] == "burst" and origin != position(actor):
         cells_flown = flight_line(nearest_cell(actor, origin), origin, grid)
         ev.emit(EV.Flew(by=fid(actor), cells=tuple(tuple(x) for x in cells_flown)))
-    S.run(ctx, 7, 8)  # what is thrown leaves the hand, hit or miss
-    if not hits:
-        S.run(ctx, 8, 9)  # the price of a miss
-        _flush(ctx, "self")
-        close()
-        ev.scratch["actor_state"] = band(actor)
-        return ev
+    return rolled
+
+
+def _area_hits(ctx: S.StepCtx, hits: Sequence[tuple], aim: tuple | None) -> None:
+    """A hit's slots on each one an area hit (9 to 19, the held object's break and the actor's own steps apart)."""
     for t, _, crit, margin in hits:
         one = dataclasses.replace(
             ctx,
             target=t,
+            aim=aim,
             hit=True,
             crit=crit,
             margin=margin,
@@ -7377,10 +7447,116 @@ def _resolve_area(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
             out_before=False,
         )
         _hit_lands(one, own=None, damage_to=9.5)
-    S.run(ctx, 9.5, 10)  # the bottle breaks once, on whoever it hit
-    _own_steps(ctx)
+
+
+def _resolve_shells(ctx: S.StepCtx, close: Callable[[], None], aims: Sequence[tuple] | None) -> Events:
+    """An area action of several hits: each shell an area coming down of its own, then the actor's steps once.
+
+    Each shell is a `HitBegins` (on its aim: `aims` in order, the rest on the first, else on `ctx.aim`), then as an
+    area's: its attack, a defense for each one caught, its own damage roll dealt to each it hit, its pushes from its
+    own origin, or its `on_miss` when it hit nobody. A later shell whose area catches nobody is lost (`HitLost`, no
+    dice). The cost was paid once; the actor's own steps play once, when any shell hit.
+    """
+    actor, a, ev, grid = ctx.actor, ctx.a, ctx.ev, ctx.grid
+    order = hit_order(Q.hits(a), aims, ctx.aim)
+    ctx.held = ctx.sa.get("holding")
+    rolled: list[tuple] = []
+    for i, cell in enumerate(order, 1):
+        aim = tuple(cell) if cell is not None else None
+        ev.emit(EV.HitBegins(actor=fid(actor), target=None, aim=aim, hit=i, of=len(order)))
+        cells = area_cells(actor, a, aim, grid)
+        if i > 1 and not caught_in(actor, cells, area_origin(actor, a, aim), ctx.scene):
+            ev.emit(EV.HitLost(actor=fid(actor), target=None, hit=i, reason=HIT_LOST_NOBODY))
+            continue
+        ctx.extras.pop("area_damage", None)  # each shell rolls its own damage
+        shell = _area_strike(ctx, aim)
+        rolled += shell
+        if hits := [r for r in shell if r[1]]:
+            _area_hits(ctx, hits, aim)
+        else:
+            miss = dataclasses.replace(ctx, aim=aim, hit=False, crit=False, conds={"target": [], "self": []})
+            S.run(miss, 8, 9)  # the price of this shell's miss
+            _flush(miss, "self")
+    ctx.extras.pop("area_damage", None)
+    _area_result(ctx, rolled)
+    if ctx.hit:
+        _own_steps(ctx)
     close()
     ev.scratch["actor_state"] = band(actor)
+    return ev
+
+
+def hit_order(n: int, given: Sequence | None, first: object) -> list:
+    """Each of `n` hits' target (or aim): `given` in order, the rest on the first of them (none given: `first`)."""
+    out = list(given or ())[:n]
+    return out + [out[0] if out else first] * (n - len(out))
+
+
+# why a later hit finds nobody (HitLost.reason)
+HIT_LOST_DEAD, HIT_LOST_FLED, HIT_LOST_REACH, HIT_LOST_NOBODY = "dead", "fled", "out_of_reach", "nobody"
+
+
+def hit_lost(actor: dict, a: dict, target: dict, grid: dict) -> str | None:
+    """Why a later hit of `a` on `target` finds nobody (dead, fled, out of the action's range), None when it can land.
+
+    Only these: the cost is paid and the actor's state may have changed since why_not(). The down are still hit.
+    """
+    if dead(target):
+        return HIT_LOST_DEAD
+    if position(target) is None:
+        return HIT_LOST_FLED
+    if position(actor) is not None and band_between(actor, target, grid) not in a.get("range", RANGES):
+        return HIT_LOST_REACH
+    return None
+
+
+def _resolve_multi(ctx: S.StepCtx, close: Callable[[], None], targets: Sequence[dict] | None) -> Events:
+    """An action of several hits on one defender each: each hit a contest of its own, the actor's own steps once.
+
+    Each hit is a `HitBegins`, then (when its target is still there to be hit: hit_lost()) the roll as for one
+    defender (a charge counts for the first only) and, on a hit, the slots a hit plays on its defender, or on a miss
+    that hit's `on_miss`. The actor's own steps play once after the last, those of `on_hit` when any landed and of
+    `on_crit` when any was a crit; the result is the best of the hits'.
+    """
+    actor, a, ev = ctx.actor, ctx.a, ctx.ev
+    order = hit_order(Q.hits(a), targets, ctx.target)
+    ctx.held = ctx.sa.get("holding")
+    results: list[tuple[bool, bool, int | None]] = []
+    for i, t in enumerate(order, 1):
+        ev.emit(EV.HitBegins(actor=fid(actor), target=fid(t), aim=None, hit=i, of=len(order)))
+        if i > 1 and (why := hit_lost(actor, a, t, ctx.grid)):
+            ev.emit(EV.HitLost(actor=fid(actor), target=fid(t), hit=i, reason=why))
+            continue
+        one = dataclasses.replace(
+            ctx,
+            target=t,
+            charged=ctx.charged and i == 1,  # the run ended before the first blow
+            dmg=[],
+            extra=[],
+            conds={"target": [], "self": []},
+            while_out=[],
+            out_before=False,
+        )
+        one.hit, one.crit, one.margin = _contest(
+            actor, a, t, sa=ctx.sa, charged=one.charged, scene=ctx.scene, sides=ctx.sides, grid=ctx.grid,
+            dice=ctx.dice, ev=ev,
+        )  # fmt: skip
+        _fly(one)
+        results.append((one.hit, one.crit, one.margin))
+        if one.hit:
+            _hit_lands(one, own=None)
+        else:
+            S.run(one, 8, 9)  # the price of this blow's miss
+            _flush(one, "self")
+    ctx.hit = any(h for h, _, _ in results)
+    ctx.crit = any(c for h, c, _ in results if h)
+    ctx.margin = max((m for _, _, m in results if m is not None), default=None)
+    if not Q.auto(a):  # an automatic action's result stays "auto"
+        ev.result = "crit" if ctx.crit else "hit" if ctx.hit else "miss"
+    if ctx.hit:
+        _own_steps(ctx)
+    close()
+    ev.scratch["actor_state"], ev.scratch["target_state"] = band(actor), band(ctx.target)
     return ev
 
 
@@ -7875,7 +8051,7 @@ def _command_scene(state: FightState, command: Command, *, copy_it: bool) -> tup
     Everyone `others` names (default: everyone present), then the target, then the actor, once each.
     """
     ids = list(state.ids() if command.others is None else command.others)
-    for i in (command.target, command.actor):
+    for i in (*(command.targets or ()), command.target, command.actor):
         if i is not None and i not in ids:
             ids.append(i)
     scene = state.thaw(ids) if copy_it else state.view(ids)
@@ -7941,6 +8117,8 @@ def _command_args(scene: Scene, command: Command) -> dict:
         "grid": scene.grid,
         "aim": command.aim,
         "content": command.content,
+        "targets": [scene.by_id[t] for t in command.targets] if command.targets else None,
+        "aims": command.aims,
     }
 
 
@@ -7989,23 +8167,62 @@ def why_not(state: FightState, command: Command, *, skip_base: bool = False) -> 
     """Why the command isn't legal on `state` (None: it is). Nothing is changed."""
     scene, actor, target = _command_scene(state, command, copy_it=False)
     a = _command_action(actor, command)
+    if why := hits_shape_problem(a, command):
+        return why
     with seen_traps(scene.traps):
-        return why_not_scene(
-            a,
-            actor,
-            target,
-            scene.env,
-            _command_object(state, scene, command),
-            scene.fighters,
-            scene.by_id.get(command.compel_target) if command.compel_target else None,
-            to=command.to,
-            then=command.then,
-            sides=scene.sides,
-            grid=scene.grid,
-            skip_base=skip_base,
-            aim=command.aim,
-            content=command.content,
-        )
+
+        def one(t: dict | None, aim: tuple | None) -> str | None:
+            return why_not_scene(
+                a,
+                actor,
+                t,
+                scene.env,
+                _command_object(state, scene, command),
+                scene.fighters,
+                scene.by_id.get(command.compel_target) if command.compel_target else None,
+                to=command.to,
+                then=command.then,
+                sides=scene.sides,
+                grid=scene.grid,
+                skip_base=skip_base,
+                aim=aim,
+                content=command.content,
+            )
+
+        if why := one(target, command.aim):
+            return why
+        for t in dict.fromkeys(command.targets or ()):  # each other fighter a hit goes to, checked as the target is
+            if t != command.target and (why := one(scene.by_id[t], command.aim)):
+                return f"the hit on {scene.by_id[t]['name']}: {why}"
+        for aim in dict.fromkeys(command.aims or ()):  # each other cell a shell falls on, checked as the aim is
+            if aim != command.aim and (why := one(target, aim)):
+                return f"the shell on {fmt_cell(aim)}: {why}"
+        return None
+
+
+ONE_TARGET = "this action strikes one target"
+ONE_PLACE = "this action strikes one place"
+
+
+def hits_shape_problem(a: dict, command: Command) -> str | None:
+    """why_not() of a command's `targets` and `aims`: no more than the hits, one fighter or cell unless `spread`.
+
+    `targets` is for an action on an opponent, `aims` for an area. None when they fit (or are absent).
+    """
+    n = Q.hits(a)
+    for given, first, name, one, fits in (
+        (command.targets, command.target, "targets", ONE_TARGET, not Q.area(a) and a.get("target") != "self"),
+        (command.aims, command.aim, "aims", ONE_PLACE, bool(Q.aims(a))),
+    ):
+        if given is None:
+            continue
+        if not fits:
+            return f"{a['id']} takes no {name}"
+        if len(given) > n:
+            return f"more {name} than hits ({len(given)}/{n})"
+        if not Q.spread(a) and any(x != first for x in given):
+            return one
+    return None
 
 
 def upkeep(state: FightState, actor_id: str, dice: D.Dice) -> tuple[FightState, EV.Outcome]:
@@ -8281,6 +8498,8 @@ def cmd_act(args: argparse.Namespace) -> int:
     if aim is not None and not Q.area(a):
         msg = f"--aim: {a['id']} takes no aim (only an area action is aimed)"
         raise SystemExit(msg)
+    targets = parse_targets_arg(args.targets, scene)
+    aims = tuple(parse_cell(c.strip(), grid) for c in args.aims.split(";") if c.strip()) if args.aims else None
     command = Command(
         actor=actor,
         action=a["id"],
@@ -8296,6 +8515,8 @@ def cmd_act(args: argparse.Namespace) -> int:
         item=item,
         aim=aim,
         content=content,
+        targets=targets,
+        aims=aims,
     )
     reason = why_not(state, command)
     if reason and not args.force:
@@ -8314,6 +8535,20 @@ def cmd_act(args: argparse.Namespace) -> int:
 
     out(N.record(dataclasses.replace(outcome, events=(*outcome.events, *notes), cleanup=()), grid))
     return 0
+
+
+def parse_targets_arg(raw: str | None, scene: Sequence[dict]) -> tuple[str, ...] | None:
+    """`--targets A,B,...`: each hit's target by name or id, among the sheets of the scene (SystemExit otherwise)."""
+    if not raw:
+        return None
+    out = []
+    for name in (x.strip() for x in raw.split(",") if x.strip()):
+        found = next((c for c in scene if name in (fid(c), c["name"]) or c["name"].lower() == name.lower()), None)
+        if found is None:
+            msg = f"--targets: no {name!r} in the scene (pass their sheet with --with)"
+            raise SystemExit(msg)
+        out.append(fid(found))
+    return tuple(out)
 
 
 def parse_object_arg(raw: str | None, ground: Sequence[dict] = ()) -> int | dict | None:
@@ -8659,6 +8894,17 @@ def _add_act(sub: argparse._SubParsersAction) -> None:
         metavar="X,Y",
         help="the cell an area action is aimed at (a burst's centre, a line's or a cone's direction; X,Y,LEVEL above "
         "the ground level); not for an around",
+    )
+    s.add_argument(
+        "--targets",
+        metavar="A,B,...",
+        help="each hit's target of an action of several hits, in order (names or ids; their sheets in the scene); "
+        "the hits left out go to the first",
+    )
+    s.add_argument(
+        "--aims",
+        metavar="X,Y;X,Y;...",
+        help="each shell's cell of an area action of several hits, in order; the shells left out fall on the first",
     )
     s.set_defaults(fn=cmd_act)
 

@@ -2301,15 +2301,15 @@ def lint_tileset(data: object, others: Iterable[object] = ()) -> tuple[list[str]
 
 
 def builder_score(a: dict) -> float | None:
-    """The builder's heuristic: (average damage + 1.5 x on_hit conditions + to_hit) / cost.
+    """The builder's heuristic: (average damage + 1.5 x on_hit conditions + to_hit) x hits / cost.
 
-    Common strikes are 1.3-3.5, the builder warns above 4.5.
+    Common strikes are 1.3-3.5, the builder warns above 4.5. An action of several hits counts each of them.
     """
     if not Q.damage_dice(a) or a.get("target", "opponent") != "opponent" or not dice_ok(Q.damage_dice(a)):
         return None
     n, s = Q.damage_dice(a).lower().split("d")
     avg = int(n or 1) * (int(s) + 1) / 2
-    return (avg + 1.5 * len(Q.conditions(a, "on_hit")) + Q.to_hit(a)) / max(1, a.get("cost", 0))
+    return (avg + 1.5 * len(Q.conditions(a, "on_hit")) + Q.to_hit(a)) * Q.hits(a) / max(1, a.get("cost", 0))
 
 
 # --------------------------------------------------------------------------- matchups
