@@ -843,7 +843,8 @@ def test_not_fiery_no_flames(tmp_path):
     s = fire_fight(tmp_path, ("Aida Grassi", (5, 5)), ("Zoie Ross", (6, 5)))
     assert s.presenter.actor["name"] == "Aida Grassi"
     plays = act(s, "sweep")
-    assert s.presenter.actor["name"] == "Zoie Ross"  # the sweep was played: her turn now
+    # the sweep was played (its motion, a flash on Zoie since multi-hit-actions, may still be showing)
+    assert any(e["op"] == "act" and e["command"]["action"] == "sweep" for e in s.presenter.session.entries)
     assert not any(p.get("effects") for p in plays)
 
 

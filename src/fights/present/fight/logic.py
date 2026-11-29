@@ -224,6 +224,8 @@ class FightLogic:
         self.dest: tuple | None = None  # this turn's destination (None = stay; a movement action's engine pick)
         self.away: tuple | None = None  # where a slipping-away action ends (None = the engine's pick)
         self.aim: tuple | None = None  # where an area action is aimed (picked on the map while it is highlighted)
+        self.shells: list[tuple] = []  # a spread area's shells after the first: their aims, picked in turn on the map
+        self.hit_ids: dict[int, str] = {}  # a spread action's blows (2 and up) the user sent to a fighter: their ids
         self.away_mode = False  # the map cursor is picking `away` (w) instead of `dest`
         self.then: tuple | None = None  # where the actor moves after the action (W; None = no move after it)
         self.then_mode = False  # the map cursor is picking `then` (W) instead of `dest`
@@ -558,6 +560,15 @@ class FightLogic:
         """A cell picked on the map, taken by the app itself (True: the map does nothing more with it)."""
         return False
 
+    def shell_aims(self, a: dict | None) -> tuple | None:
+        """Each shell's aim of a `spread` area (the first the aim, then the ones picked after it), None otherwise.
+
+        The shells not picked fall on the first aim (the command leaves them out).
+        """
+        if not a or not Q.spread(a) or not Q.aims(a) or self.aim is None:
+            return None
+        return (self.aim, *self.shells[: Q.hits(a) - 1])
+
     def selected_action(self) -> dict | None:
         """The selected action of the actor, or None."""
         if not self.action_id:
@@ -864,6 +875,7 @@ class FightLogic:
         self.log_strip.undo.sync_turns(begin=True)  # where taking this turn back goes to
         self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
         self.then, self.then_mode, self.aim = None, False, None
+        self.shells, self.hit_ids = [], {}
         self.board.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         self.show_turn_start()
@@ -1501,6 +1513,8 @@ class FightLogic:
             item=item,
             aim=self.aim if Q.aims(a) else None,
             content=self.actions.chosen_content(),
+            targets=self.actions.chosen_targets(a),
+            aims=self.shell_aims(a),
         )
         if dry:  # a plain step on the state: its result is shown and dropped, nothing to put back
             after, ev = R.step(state, command, self.dice)
@@ -1590,6 +1604,7 @@ class FightLogic:
         self.motion_target = ev.target
         self.dest, self.away, self.away_mode = None, None, False  # the turn is over: no destination to show
         self.then, self.then_mode, self.aim = None, False, None
+        self.shells, self.hit_ids = [], {}
         self.refresh_status()
         view = self.board.map_view()
 

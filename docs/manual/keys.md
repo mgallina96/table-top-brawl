@@ -44,6 +44,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `a` | Actions |
 | `o` | Next object on the ground |
 | `c` | Next compel target |
+| `y` | Next target of the second blow (a spread action) |
 | `F` | Fighters |
 | `D` | Details |
 | `N` | Log |

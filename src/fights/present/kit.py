@@ -287,7 +287,7 @@ def selector_text(title: str, key: str, items: Sequence[tuple[str, Text]], index
         t.append("◂ ", style="bold cyan")
         t.append_text(items[index][1])
         t.append(" ▸", style="bold cyan")
-        t.append(f"  {index + 1}/{len(items)} ({key})", style="dim")
+        t.append(f"  {index + 1}/{len(items)}" + (f" ({key})" if key else ""), style="dim")
     t.no_wrap, t.overflow = True, "ellipsis"
     return t
 

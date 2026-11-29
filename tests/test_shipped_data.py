@@ -663,3 +663,21 @@ def test_the_same_pictures(tmp_path, chunk):
     for name in names:
         shot = (tmp_path / f"{name}.svg").read_text(encoding="utf-8")
         assert normalised(shot) == normalised((images / f"{name}.svg").read_text(encoding="utf-8")), name
+
+
+def test_barrage_in_the_shipped_data():
+    """multi-hit-actions: the Mortar's barrage, three shells it may spread, and it validates."""
+    acts = {a["id"]: a for a in R.creature_template("mortar")["actions"]}
+    barrage = acts["barrage"]
+    assert (barrage["hits"], barrage["spread"], barrage["cost"], barrage["target"]) == (3, True, 4, "area")
+    assert barrage["on_hit"] == acts["mortar_round"]["on_hit"]
+    assert B.engine_errors(barrage) == []
+
+
+def test_flurry_in_the_pool():
+    """multi-hit-actions: a humanoid with no actions of their own may throw the common flurry at a foe next to them."""
+    ann, ben = B.baseline(name="Ann"), B.baseline(name="Ben")
+    state = R.place(R.place(start([ann, ben]), "ann", (3, 4)), "ben", (4, 4))
+    flurry = next(a for a in R.all_actions(state.view().by_id["ann"]) if a["id"] == "flurry")
+    assert (flurry["hits"], flurry["spread"]) == (2, True)
+    assert R.why_not(state, R.Command(actor="ann", action="flurry", target="ben")) is None

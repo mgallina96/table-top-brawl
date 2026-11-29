@@ -686,18 +686,30 @@ class Board:
             if self.fight.expanded:
                 self.set_expanded(on=False)
             return None
-        if self.aiming():  # an area action highlighted: the cell is its aim
-            self.fight.aim = tuple(cell)
-            self.fight.actions.rebuild_actions()
-            if self.fight.expanded:
+        if self.aiming():  # an area action highlighted: the cell is its aim (a spread one's: each shell's in turn)
+            return self.aim_pick(tuple(cell))
+        who = R.occupant(tuple(cell), self.fight.chars, besides=self.fight.actor)
+        if who is None or not self.fight.actions.pick_hit(who):  # (a spread action's next blow goes to them)
+            self.fight.dest = None if tuple(cell) == R.position(self.fight.actor) else tuple(cell)
+            self.fight.away = None
+            self.fight.actions.rebuild_actions()  # every action judged from there
+            if self.fight.expanded:  # picked on the big map: back to the panes, the window showing the destination
                 self.set_expanded(on=False)
-            return None
-        self.fight.dest = None if tuple(cell) == R.position(self.fight.actor) else tuple(cell)
-        self.fight.away = None
-        self.fight.actions.rebuild_actions()  # every action judged from there
-        if self.fight.expanded:  # picked on the big map: back to the panes, the window showing the destination
-            self.set_expanded(on=False)
         return None
+
+    def aim_pick(self, cell: tuple) -> None:
+        """map_pick() while aiming: the cell is the aim, or for a `spread` area the next shell's until each has one.
+
+        A pick after the last shell's aims the first again (the shells start over).
+        """
+        a = self.fight.selected_action()
+        if Q.spread(a) and self.fight.aim is not None and len(self.fight.shells) < Q.hits(a) - 1:
+            self.fight.shells.append(cell)
+        else:
+            self.fight.aim, self.fight.shells = cell, []
+        self.fight.actions.rebuild_actions()
+        if self.fight.expanded and not (Q.spread(a) and len(self.fight.shells) < Q.hits(a) - 1):
+            self.set_expanded(on=False)
 
     def map_clear(self) -> None:
         """Esc on the map: stay (or let the engine pick where to slip away to)."""
@@ -709,7 +721,7 @@ class Board:
         elif self.fight.then_mode:
             self.fight.then_mode, self.fight.then = False, None
         elif self.aiming():
-            self.fight.aim = None
+            self.fight.aim, self.fight.shells = None, []
         else:
             self.fight.dest, self.fight.away = None, None
         view.cursor = R.position(self.fight.actor)

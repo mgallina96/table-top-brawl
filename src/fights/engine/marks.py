@@ -177,15 +177,20 @@ AIMED_SHAPES = ("cone", "line")  # the shapes whose flames run along the aim (th
 def fire_areas(before: FightState, outcome: EV.Outcome, command: Command | None) -> tuple[FireArea, ...]:
     """The fiery areas of a turn (web-fire-areas): each `AreaStruck` whose action is fiery (fiery(), on `before`).
 
+    An area of several hits strikes once per shell, each at its own aim (multi-hit-actions): one area each, in order.
+
     Each carries the action's `light` (lighting-config). `before` is the state the turn was played from (a lobbed
     bottle is held only there); `command` the turn's (None: an upkeep, which strikes no area).
     """
     if command is None:
         return ()
     out = []
+    shell_aim = command.aim  # the aim of the shell being played (an area of several hits: its HitBegins')
     for e in outcome.events:
+        if isinstance(e, EV.HitBegins):
+            shell_aim = e.aim if e.aim is not None else command.aim
         if isinstance(e, EV.AreaStruck) and fiery(before, e.actor, command.action):
-            aim = tuple(command.aim) if e.shape in AIMED_SHAPES and command.aim is not None else None
+            aim = tuple(shell_aim) if e.shape in AIMED_SHAPES and shell_aim is not None else None
             a = action_of(before, e.actor, command.action) or {}
             light = a.get("light") if isinstance(a.get("light"), dict) else None
             out.append(FireArea(e.shape, tuple(e.origin), tuple(tuple(c) for c in e.cells), aim, light))

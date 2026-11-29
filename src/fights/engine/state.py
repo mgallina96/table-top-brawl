@@ -492,7 +492,9 @@ class Command:
     from the pack); `content` an index into the contents of the container `object` names (a loot); `others` the scene
     beside the actor and target (None:
     everyone present); `to`, `then`, `away`, `land` and `aim` (the cell an area action is aimed at) are engine cells;
-    `env` the scene tags for this command (None: the state's).
+    `env` the scene tags for this command (None: the state's). `targets` is the target of each hit of an action of
+    several hits, in order (the ones it leaves out go to `target`; `target` is its first when only it is given),
+    `aims` the cell of each shell of an area of several hits beside `aim` the same way (multi-hit-actions).
     """
 
     actor: str
@@ -509,11 +511,24 @@ class Command:
     item: int | None = None
     aim: tuple | None = None
     content: int | None = None
+    targets: tuple[str, ...] | None = None
+    aims: tuple[tuple, ...] | None = None
 
     def __post_init__(self) -> None:
-        """Turn fighters into ids, cells into tuples, `others` into a tuple and `env` into a frozenset."""
+        """Turn fighters into ids, cells into tuples, `others` into a tuple and `env` into a frozenset.
+
+        `targets` and `aims` become tuples, `target` and `aim` their first when not given; an empty one is None.
+        """
         setter = object.__setattr__
         setter(self, "actor", command_id(self.actor))
+        if self.targets is not None:
+            setter(self, "targets", tuple(command_id(t) for t in self.targets) or None)
+            if self.target is None and self.targets:
+                setter(self, "target", self.targets[0])
+        if self.aims is not None:
+            setter(self, "aims", tuple(tuple(c) for c in self.aims) or None)
+            if self.aim is None and self.aims:
+                setter(self, "aim", self.aims[0])
         setter(self, "target", command_id(self.target))
         setter(self, "compel_target", command_id(self.compel_target))
         if self.others is not None:
@@ -546,6 +561,10 @@ class Command:
                 out[k] = R.from_cell(getattr(self, k), grid)
         if self.env is not None:
             out["env"] = sorted(self.env)
+        if self.targets is not None and any(t != self.target for t in self.targets):
+            out["targets"] = list(self.targets)  # "all on the target" is what an absent one says
+        if self.aims is not None and any(c != self.aim for c in self.aims):
+            out["aims"] = [R.from_cell(c, grid) for c in self.aims]
         return out
 
     @classmethod
@@ -562,4 +581,8 @@ class Command:
                 kw[k] = R.to_cell(rec[k], grid)
         if "env" in rec:
             kw["env"] = frozenset(rec["env"])
+        if "targets" in rec:
+            kw["targets"] = tuple(rec["targets"])
+        if "aims" in rec:
+            kw["aims"] = tuple(R.to_cell(c, grid) for c in rec["aims"])
         return cls(**kw)

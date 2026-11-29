@@ -257,6 +257,37 @@
       ]
     },
     {
+      "id": "flurry",
+      "name": "flurry of blows",
+      "description": "a quick run of punches, one after another, at whoever is closest",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "hits": 2,
+      "spread": true,
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI",
+        "to_hit": -1
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        }
+      ]
+    },
+    {
       "id": "haymaker",
       "name": "haymaker",
       "category": "strike",

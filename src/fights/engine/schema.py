@@ -104,6 +104,12 @@ def _at_least(n: int) -> BeforeValidator:
     return BeforeValidator(lambda v: v if type(v) is int and v >= n else fail(f"must be an integer >= {n}"))
 
 
+HITS_MIN, HITS_MAX = 2, 6  # an action's `hits`: absent is one
+_hits_count = BeforeValidator(
+    lambda v: v if type(v) is int and HITS_MIN <= v <= HITS_MAX else fail(f"must be {HITS_MIN} to {HITS_MAX}")
+)
+
+
 def _not_empty(v: object) -> object:
     return v or fail("must not be empty")
 
@@ -887,6 +893,16 @@ class Action(Strict):
     on_crit: list[Step] = []
     on_miss: list[Step] = []
     light: EffectLight = None  # how its fiery areas light the web map; an explicit null is an error
+    hits: Annotated[int, _hits_count] | None = Field(
+        None,
+        description="Several hits in one action (2 to 6): each its own attack, defense and damage, the cost and the "
+        "actor's own steps once. An area plays its whole area that many times (shells). Empty: one hit.",
+    )
+    spread: bool = Field(
+        False,  # noqa: FBT003  a field's default
+        description="With hits: each hit may go to a fighter of its own (an area: each shell to a cell of its own), "
+        "chosen when the action is taken; the ones not chosen go to the first.",
+    )
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -895,6 +911,8 @@ class Action(Strict):
         opp = self.target in ("opponent", "area")
         roll = self.roll
         if why := self._area_problem():
+            fail(why, whole=True)
+        if why := self._hits_problem():
             fail(why, whole=True)
         if roll is not None:
             if opp and roll.against != "target":
@@ -906,6 +924,14 @@ class Action(Strict):
         if problem := steps.action_problem(self.model_dump(exclude_defaults=False)):
             fail(problem, whole=True)
         return self
+
+    def _hits_problem(self) -> str | None:
+        """What several hits refuse: an action on oneself; `spread` needs them."""
+        if self.spread and self.hits is None:
+            return "spread needs hits"
+        if self.hits is not None and self.target == "self":
+            return "hits is for an action on an opponent or an area"
+        return None
 
     def _area_problem(self) -> str | None:
         """What an area action needs (an `area`, a roll) and refuses (a range, a requirement on one defender)."""

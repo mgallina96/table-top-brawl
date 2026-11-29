@@ -234,6 +234,49 @@
               "min_margin": 3
             }
           ]
+        },
+        {
+          "id": "barrage",
+          "name": "barrage",
+          "description": "drops three rounds down the tube one after another, walking them across the field",
+          "category": "improvised",
+          "target": "area",
+          "area": {
+            "shape": "burst",
+            "size": 1,
+            "aim_range": 40
+          },
+          "light": {
+            "brightness": 3
+          },
+          "cost": 4,
+          "hits": 3,
+          "spread": true,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "requires": {
+            "holding_tag": "mortar"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d8",
+              "type": "piercing"
+            },
+            {
+              "step": "condition",
+              "cond": "burning",
+              "min_margin": 3
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ]
         }
       ],
       "pack": [

@@ -100,6 +100,10 @@ hides it.
   through it, and what the action can't take (a draw whose swap wouldn't fit, something with no use) is dimmed.
   For **try the lock** and **put it in** it says "Container" and lists the containers in reach ("till (locked)");
   for **take from it** it says "Take" and lists what each open container in reach holds ("till: 80 dollars").
+- **The blows' lines** appear for an action of several hits that may spread them (the flurry): "Blow 2 ◂ Zoie Ross ▸"
+  and one more per hit, listing whom the blow may go to, the target first (its default). `y` steps the second blow's,
+  a click on a line steps it, and a click on a fighter on the map sends the next blow you haven't set to them
+  ([Actions](actions.md#several-hits)).
 
 ### Aiming an area
 
@@ -110,6 +114,10 @@ would catch yellow, and the details list everyone caught with their chance to be
 hit"). An aim the rules refuse says why ("too far to aim", "nobody in the area") and Act does nothing. A sweep (an
 `around`) needs no aim: its area shows as soon as it is highlighted. To move before an area action, pick the
 destination with another action highlighted first. The AI's pick (`i`) sets the aim it chose.
+
+An area of several hits that may spread them (the Mortar's barrage) takes one aim per shell: the first pick aims the
+first shell and the map keeps aiming, each pick the next shell's cell, until every shell has one. Act sends the shells
+you didn't aim onto the first aim; Esc clears them all.
 
 ## The details
 

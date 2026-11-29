@@ -1720,6 +1720,8 @@ HIT_FADE_STEP = 0.06  # seconds each fading frame shows
 FADE_BASE = "#121212"  # what a fading flash blends over on a cell with no background of its own
 HIT_BG = "#9b2226"  # a hit's flash on the target's cell
 CRIT_BG = "#ff7b54"  # ... a crit's, brighter
+MISS_BG = "#5c6370"  # ... a miss's, dim (one of several hits, a fighter an area caught who got clear)
+HIT_GAP = 0.12  # seconds between two hits of one action (multi-hit-actions), so they read one after another
 TRAP_BG = "#d4a017"  # a cell whose effect applied (a trap that sprang, glass stepped on)
 FALL_BG = "#c0603a"  # where a faller lands (a level below the open air they went over)
 SHOT_GLYPH = ("• ", "bold #ffe08a")  # what flies along a shot's line
@@ -1791,6 +1793,11 @@ def build_animation(
     the action and a throw's flight, so the motion (and the marks its end brings) waits for the flames. `gore`: the
     turn's gore bursts (marks.bursts(), gore-effects): the `act` ones go with the first ACT frame (the first frame
     without one), the `end` ones with the last frame.
+
+    An area, and an action of several hits (multi-hit-actions), play hit by hit (_strikes()): each its flight, its
+    fire, a flash on each fighter its rolls name by their own result (MISS_BG for a miss), its pushes, HIT_GAP before
+    the next; a lost hit has no frames, and an `act` gore burst goes with the first frame of the hit that flashed its
+    cell.
     """
     start = _start_cells(before)
     actor, target = ev.actor, ev.target
@@ -1804,23 +1811,27 @@ def build_animation(
     _walk(ev, cur, actor, add)
     phase[0] = ACT
     walked = bool(frames)
-    if flew := ev.first(EV.Flew):
-        glyph = _flight_glyph(ev, tileset, objects)
-        for cell in flew.cells:
-            add(FLY_STEP, glyphs={tuple(cell): glyph})
-    if fire:
-        add(FIRE_MS / MS_PER_S, fire=tuple(fire))
-    if target in cur and ev.result in ("hit", "crit"):
-        colour = CRIT_BG if ev.result == "crit" else HIT_BG
-        add(HIT_FLASH, flash={cur[target]: colour})
-        for share in HIT_FADE:  # a flash, not a blink: it fades back to the cell
-            add(HIT_FADE_STEP, flash={cur[target]: (colour, share)})
-    slides = _slides(ev)
-    if target in cur:
-        for a, b in slides:
-            for cell in straight(a, b):
-                cur[target] = cell
-                add(MOVE_STEP)
+    strikes: list = []
+    if ev.has(EV.HitBegins) or ev.has(EV.AreaStruck):
+        strikes = _strikes(ev, start, cur, add, frames, glyph=lambda: _flight_glyph(ev, tileset, objects), fire=fire)
+    else:
+        if flew := ev.first(EV.Flew):
+            glyph = _flight_glyph(ev, tileset, objects)
+            for cell in flew.cells:
+                add(FLY_STEP, glyphs={tuple(cell): glyph})
+        if fire:
+            add(FIRE_MS / MS_PER_S, fire=tuple(fire))
+        if target in cur and ev.result in ("hit", "crit"):
+            colour = CRIT_BG if ev.result == "crit" else HIT_BG
+            add(HIT_FLASH, flash={cur[target]: colour})
+            for share in HIT_FADE:  # a flash, not a blink: it fades back to the cell
+                add(HIT_FADE_STEP, flash={cur[target]: (colour, share)})
+        slides = _slides(ev)
+        if target in cur:
+            for a, b in slides:
+                for cell in straight(a, b):
+                    cur[target] = cell
+                    add(MOVE_STEP)
     _fall(ev, cur, add)
     then = ev.first(EV.Moved, phase="after")
     acted = any(f.phase == ACT for f in frames)
@@ -1831,17 +1842,104 @@ def build_animation(
     hits = {tuple(e.at) for e in ev.of(EV.TerrainEffect) if e.at}
     if hits:
         add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
-    return _with_bursts(frames, gore)
+    return _with_bursts(frames, gore, strikes)
 
 
-def _with_bursts(frames: Animation, gore: Sequence) -> Animation:
-    """build_animation()'s frames with the gore bursts on theirs: `act` on the first ACT frame, `end` on the last."""
+def hit_segments(ev: EV.Outcome) -> list[tuple]:
+    """The events of each hit of an action of several hits (cut at each `HitBegins`), all of them for one hit."""
+    events = list(ev.events)
+    begins = [i for i, e in enumerate(events) if isinstance(e, EV.HitBegins)]
+    if not begins:
+        return [tuple(events)]
+    return [tuple(events[i : (begins[k + 1] if k + 1 < len(begins) else len(events))]) for k, i in enumerate(begins)]
+
+
+def _strikes(
+    ev: EV.Outcome,
+    start: dict,
+    cur: dict,
+    add: Callable[..., None],
+    frames: Animation,
+    *,
+    glyph: Callable[[], tuple],
+    fire: Sequence,
+) -> list[tuple[int, set]]:
+    """build_animation()'s frames of an area or of several hits, hit by hit: (its first frame, the cells it flashed).
+
+    Per hit (hit_segments()): the flight of its `Flew`, its fiery area's frame (the `fire` areas in `AreaStruck`
+    order), a flash on each one its `Attacked` events name (or on its target, an automatic hit) by their result, then
+    its pushes and landings; HIT_GAP between two hits that show. A lost hit shows nothing.
+    """
+    out: list[tuple[int, set]] = []
+    shells = 0
+    for seg in hit_segments(ev):
+        if any(isinstance(e, EV.HitLost) for e in seg):
+            continue
+        if out:
+            add(HIT_GAP)
+        first = len(frames)
+        if flew := next((e for e in seg if isinstance(e, EV.Flew)), None):
+            look = glyph()
+            for cell in flew.cells:
+                add(FLY_STEP, glyphs={tuple(cell): look})
+        for _ in (e for e in seg if isinstance(e, EV.AreaStruck)):
+            if shells < len(fire):
+                add(FIRE_MS / MS_PER_S, fire=(fire[shells],))
+            shells += 1
+        flash = _hit_flashes(seg, start, cur)
+        if flash:
+            add(HIT_FLASH, flash=dict(flash))
+            for share in HIT_FADE:  # a flash, not a blink: it fades back to the cell
+                add(HIT_FADE_STEP, flash={c: (colour, share) for c, colour in flash.items()})
+        for who, a, b in _seg_slides(seg):
+            if who not in cur:
+                continue
+            for cell in straight(a, b):
+                cur[who] = cell
+                add(MOVE_STEP)
+        out.append((first, set(flash)))
+    return out
+
+
+def _hit_flashes(seg: Sequence, start: dict, cur: dict) -> dict:
+    """{cell: colour} of one hit's flashes: each one its rolls name by their result (a miss dim), else its target's."""
+    colours = {"crit": CRIT_BG, "hit": HIT_BG, "miss": MISS_BG}
+    named = [(e.target, e.result) for e in seg if isinstance(e, EV.Attacked)]
+    begin = next((e for e in seg if isinstance(e, EV.HitBegins)), None)
+    if not named and begin is not None and begin.target is not None:  # an automatic hit
+        named = [(begin.target, "hit")]
+    flash = {}
+    for who, result in named:
+        if who not in cur and who in start:
+            cur[who] = start[who]  # drawn where they stand while the blows come
+        if who in cur:
+            flash[cur[who]] = colours.get(result, HIT_BG)
+    return flash
+
+
+def _seg_slides(seg: Sequence) -> list[tuple]:
+    """One hit's slides: (who, from, to) of each push, then each landing."""
+    out = [(e.who, e.frm, e.to) for e in seg if isinstance(e, EV.Pushed) and e.frm and e.to]
+    return out + [(e.who, e.frm, e.to) for e in seg if isinstance(e, EV.Landed)]
+
+
+def _with_bursts(frames: Animation, gore: Sequence, strikes: Sequence[tuple] = ()) -> Animation:
+    """build_animation()'s frames with the gore bursts on theirs: `act` on the first ACT frame, `end` on the last.
+
+    With `strikes` (_strikes(): each hit's first frame and the cells it flashed), an `act` burst goes with the first
+    frame of the hit that flashed its cell.
+    """
     if not gore or not frames:
         return frames
     act = next((i for i, f in enumerate(frames) if f.phase == ACT), 0)
     on: dict[int, list] = {}
     for b in gore:
-        on.setdefault(act if b.phase == "act" else len(frames) - 1, []).append(b)
+        at = act if b.phase == "act" else len(frames) - 1
+        if b.phase == "act":
+            at = next(
+                (i for i, cells in strikes if tuple(b.cell[:2]) in {c[:2] for c in cells} and i < len(frames)), at
+            )
+        on.setdefault(at, []).append(b)
     for i, bs in on.items():
         frames[i] = frames[i]._replace(gore=(*frames[i].gore, *bs))
     return frames

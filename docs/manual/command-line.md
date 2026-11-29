@@ -90,6 +90,17 @@ uv run fights-resolve act "Aida Grassi" lob_firebomb --aim 5,5 --with "Zoie Ross
 uv run fights-resolve act "Aida Grassi" sweep --with "Zoie Ross"
 ```
 
+An action of several hits that may spread them ([Actions](actions.md#several-hits)) takes `--targets A,B,...`: each
+hit's target in order, by name or id, each in the scene (the defender, or `--with`); the hits left out go to the
+first. A spread area takes `--aims X,Y;X,Y;...`, each shell's cell (the ones left out fall on the first; `--aim` may
+be left out then). The outcome's `events` have a `HitBegins` before each hit, and a `HitLost` for one that found
+nobody:
+
+```bash
+uv run fights-resolve act "Aida Grassi" flurry "Zoie Ross" --targets "Zoie Ross,Marco Bianchi" --with "Marco Bianchi"
+uv run fights-resolve act "Mortar 1" barrage --aims "10,4;14,4" --with "Zoie Ross" --with "Marco Bianchi"
+```
+
 `options` lists the cells the actor can reach. `status --prose` says where everyone is, in words; `--actor NAME`
 keeps it to those within 6 cells of that fighter:
 
@@ -128,6 +139,8 @@ Options of `act`:
   pack, or the first one of that name (any case); for `take_off`, the worn piece (its index among what they wear). A
   name not there stops with what is.
 - `--compel-target NAME`: who a compulsion that lets the compeller choose sends the defender after.
+- `--targets A,B,...`: each hit's target of an action of several hits that spreads them (names or ids, in the
+  scene); the ones left out go to the first. `--aims X,Y;X,Y;...`: each shell's cell of a spread area.
 - `--seed N`: repeatable dice; `--dry-run`: print the outcome, save nothing; `--force`: skip the legality checks.
 
 Before the command: `--fight DIR`, `--map NAME` (or a file), `--common`, `--common-objects`, `--common-creatures` (other data
@@ -333,6 +346,18 @@ Fields: `by` (fighter id), `cells` (list of cell).
 `who` recovered `amount` HP.
 
 Fields: `who` (fighter id), `amount` (number).
+
+### `HitBegins`
+
+One hit of an action of several hits begins: the events up to the next one (or the end) are this hit's.
+
+Fields: `actor` (fighter id), `target` (fighter id, or none), `aim` (cell, or none), `hit` (number), `of` (number).
+
+### `HitLost`
+
+A hit after the first found nobody to strike, and rolled nothing.
+
+Fields: `actor` (fighter id), `target` (fighter id, or none), `hit` (number), `reason` (text).
 
 ### `HoldSqueezed`
 

@@ -92,6 +92,7 @@ class Undo:
         f.env_text = ",".join(sorted(state.env))
         f.over, f.next_up = False, True
         f.dest, f.away, f.away_mode, f.then, f.then_mode, f.aim = None, None, False, None, False, None
+        f.shells, f.hit_ids = [], {}
         f.summaries, f.summary_actor = [], None
         f.ai_note = f.auto_best = f.varied = f.stall_before = None
         f.auto_streak = 0

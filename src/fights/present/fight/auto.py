@@ -135,6 +135,8 @@ class AutoPlay:
             ref(r.get("compel_target")),
             obj.get("name") if obj is not None else None,
             *(tuple(r[k]) if r.get(k) else None for k in ("to", "away", "land", "then", "aim")),
+            tuple(R.fid(t) for t in r["targets"]) if r.get("targets") else None,
+            tuple(map(tuple, r["aims"])) if r.get("aims") else None,
         )
 
     def vary_pick(self, ranked: list[dict]) -> list[dict]:
@@ -182,6 +184,8 @@ class AutoPlay:
         self.fight.then = tuple(best["then"]) if best.get("then") else None
         self.fight.then_mode = False
         self.fight.aim = tuple(best["aim"]) if best.get("aim") else None
+        self.fight.shells = [tuple(c) for c in (best.get("aims") or ())[1:]]  # a spread area's later shells
+        self.fight.hit_ids = {k: R.fid(t) for k, t in enumerate((best.get("targets") or ())[1:], 2)}
         self.fight.last_action[R.fid(self.fight.actor)] = self.fight.action_id
         if best["compel_target"] is not None:
             self.fight.compel_id = R.fid(best["compel_target"])

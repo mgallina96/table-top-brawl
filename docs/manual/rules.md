@@ -81,6 +81,11 @@ dims it, fighters don't block it. The browser draws the light from the same mode
 above"), one at someone on a higher level -1 ("- 1 from below"). Cover counts across levels too: a railing next to
 someone on the mezzanine covers them from a bottle thrown up from the floor below.
 
+**Several hits**: an action with `hits` (a flurry, a barrage) rolls each hit on its own, one after another: its
+own attack and defense, margin and damage, so one blow may land and the next be parried. Its cost is paid once. A hit
+whose target is dead, gone or out of reach by then (pushed away by the blow before) is lost and rolls nothing; one
+on someone down still lands ([Actions](actions.md#several-hits)).
+
 **Flanking**: +1 to attack when an ally of yours who can act stands on the far side of the defender (opposite you, or
 one cell either way around them). **Charging**: a tackle or a lunge gets +1 attack and +1 damage after a run of 2 or
 more cells in a straight line that ends next to the defender.

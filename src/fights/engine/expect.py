@@ -35,6 +35,7 @@ STOPS = ("prone", "pinned", "unconscious")  # conditions that end a move (and th
 STEP_IN_DIST = 2  # a closing action from this far (cells) steps in before the roll
 _ABSENT = object()
 STOPPED = "stopped on the way"
+BLOW = "blow"  # an Expect's data key: which later hit of an action of several hits it is about (2 and up)
 MISS = "miss"
 HIT = "hit"
 CRIT = "crit"
@@ -87,10 +88,11 @@ class Expectation(NamedTuple):
             for e in c.events:
                 if e.p:
                     miss = not c.hit and e.event is EV.ConditionApplied  # only a condition is told apart by its list
-                    key = (e.event, e.on, e.what, (e.data or {}).get("terrain"), miss)
+                    data = e.data or {}
+                    key = (e.event, e.on, e.what, data.get("terrain"), miss, data.get(BLOW))
                     groups.setdefault(key, []).append((c.weight / scale * e.p, e))
         out = []
-        for (event, on, what, _, miss), items in groups.items():
+        for (event, on, what, _, miss, _), items in groups.items():
             p = sum(w for w, _ in items)
             mix: dict[int, float] = {}
             for w, e in items:
@@ -541,15 +543,53 @@ def expect_scene(
     land = tuple(land) if land is not None else None
     if own:
         return _self_classes(actor, a, obj, chars, grid)
+    first = R.one_hit(a)  # an action of several hits: the first, then the later ones (_later_hits())
     with at(actor, to, grid) if moving else _nothing():
-        exp = _classes(actor, a, target, obj, chars=chars, sides=sides, grid=grid, run_from=run_from, ct=ct)
+        exp = _classes(actor, first, target, obj, chars=chars, sides=sides, grid=grid, run_from=run_from, ct=ct)
         if target is not None:
-            exp = _shoved(exp, actor, target, a, chars=chars, grid=grid, land=land, drag_to=drag_to)
+            exp = _shoved(exp, actor, target, first, chars=chars, grid=grid, land=land, drag_to=drag_to)
+        if target is not None and Q.hits(a) > 1:
+            exp = _later_hits(exp, actor, a, target, obj, chars=chars, sides=sides, grid=grid, ct=ct)
     if moving and grid.get("hazards") and (p := stop_chance(actor, to, scene, sides, grid)):
         exp = Expectation(
             (Case(p, (), STOPPED, hit=False), *(c._replace(weight=c.weight * (1 - p)) for c in exp.cases)), exp.charged
         )
     return exp
+
+
+def _later_hits(
+    exp: Expectation,
+    actor: dict,
+    a: dict,
+    target: dict,
+    obj: dict | None,
+    *,
+    chars: Sequence[dict],
+    sides: dict | None,
+    grid: dict,
+    ct: dict | None,
+) -> Expectation:
+    """`exp` (the first hit's) with what each later hit of `a` adds, on the target as the earlier hits leave them.
+
+    Each later hit (R.later_hit(): no cost, no actor's steps, no charge) is valued on the target with the damage the
+    hits before it are expected to deal taken off their HP for a while, and its facts (tagged with their `blow`)
+    join every case that goes on to the action: the hits are taken as independent of each other.
+    """
+    later = R.later_hit(a)
+    s = R.st(target)
+    hp = s["hp"]
+    lost = exp.mean(EV.Damaged)
+    extra: list[Expect] = []
+    try:
+        for k in range(2, Q.hits(a) + 1):
+            s["hp"] = hp - round(lost)
+            e = _classes(actor, later, target, obj, chars=chars, sides=sides, grid=grid, run_from=None, ct=ct)
+            extra += [f._replace(data={**(f.data or {}), BLOW: k}) for f in e.facts()]
+            lost += e.mean(EV.Damaged)
+    finally:
+        s["hp"] = hp
+    cases = tuple(c if c.label == STOPPED else c._replace(events=(*c.events, *extra)) for c in exp.cases)
+    return exp._replace(cases=cases)
 
 
 def expect(state: FightState, command: Command) -> Expectation:
