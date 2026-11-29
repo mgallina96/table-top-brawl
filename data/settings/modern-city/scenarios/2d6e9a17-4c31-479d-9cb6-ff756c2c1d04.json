@@ -5,7 +5,7 @@
   "briefing": "The city stopped being a city some time ago. The last of the men hold the west road, the machines the east, and both keep sending more.",
   "fighters": [
     {
-      "creature": "woman",
+      "creature": "resistance_woman",
       "zone": [
         27,
         16,
@@ -28,7 +28,6 @@
     },
     {
       "creature": "android",
-      "count": 5,
       "zone": [
         34,
         16,
@@ -37,7 +36,17 @@
       ],
       "side": "androids",
       "lethality": "dead",
-      "attitude": "aggressive"
+      "attitude": "aggressive",
+      "holding": {
+        "name": "pistol",
+        "tags": [
+          "ranged"
+        ],
+        "damage": "4d10",
+        "bleeds": true,
+        "value": 250
+      },
+      "count": 10
     },
     {
       "creature": "siege_mech",
@@ -200,7 +209,7 @@
       "message": "Ten more people come up the west road.",
       "fighters": [
         {
-          "creature": "woman",
+          "creature": "resistance_woman",
           "zone": [
             2,
             16,
@@ -233,7 +242,6 @@
       "fighters": [
         {
           "creature": "android",
-          "count": 5,
           "zone": [
             56,
             16,
@@ -242,7 +250,17 @@
           ],
           "side": "androids",
           "lethality": "dead",
-          "attitude": "aggressive"
+          "attitude": "aggressive",
+          "holding": {
+            "name": "pistol",
+            "tags": [
+              "ranged"
+            ],
+            "damage": "4d10",
+            "bleeds": true,
+            "value": 250
+          },
+          "count": 10
         }
       ],
       "every": 10

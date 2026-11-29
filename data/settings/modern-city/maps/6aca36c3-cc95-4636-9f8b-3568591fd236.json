@@ -61,7 +61,7 @@
       "tags": [],
       "cost": 3,
       "tile": "lava",
-      "light": 4,
+      "light": 3,
       "light_color": "#ff5a1f",
       "effects": [
         {

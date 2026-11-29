@@ -673,6 +673,9 @@
                         "shape": "cone",
                         "size": 5
                     },
+                    "light": {
+                        "brightness": 3
+                    },
                     "cost": 6,
                     "roll": {
                         "attack": "END",
