@@ -31,8 +31,10 @@
       pushes, HIT_GAP; per shell its `Flew`, a flash on each one its `Attacked` events name, its pushes; lost hits no
       frames; one-hit frames unchanged
 - [x] 4.2 `marks.fire_areas()` / `fiery()` / `bursts()`: each shell's fire and gore at its aim and on its frames
-- [ ] 4.3 Web: check the replay and the fight in the browser show the shells in sequence (rebuild the bundle only if a
+- [x] 4.3 Web: check the replay and the fight in the browser show the shells in sequence (rebuild the bundle only if a
       new frame field was needed)
+      (done after the merge: a spread flurry's replay frames checked — a miss flash on the first target, a gap,
+      then a hit flash on the second; the canvas played it, too fast for screenshots to show; no bundle change)
 
 ## 5. Screen
 
