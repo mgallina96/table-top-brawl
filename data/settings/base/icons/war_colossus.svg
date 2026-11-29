@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-baseline="94">
+  <path class="body dots" d="M30 6 L70 6 L72 20 L28 20 Z"/>
+  <path class="body" d="M22 20 L78 20 L84 34 L80 56 L20 56 L16 34 Z"/>
+  <path class="body" d="M42 24 L58 24 L60 34 L40 34 Z"/>
+  <path class="body" d="M4 28 L20 26 L22 44 L6 46 Z M80 26 L96 28 L94 46 L78 44 Z"/>
+  <path class="body" d="M6 44 L20 44 L20 62 L6 62 Z M80 44 L94 44 L94 62 L80 62 Z"/>
+  <path class="body" d="M8 62 L12 62 L12 80 L8 80 Z M14 62 L18 62 L18 80 L14 80 Z M82 62 L86 62 L86 80 L82 80 Z M88 62 L92 62 L92 80 L88 80 Z"/>
+  <path class="body" d="M28 56 L72 56 L68 64 L32 64 Z"/>
+  <path class="body" d="M24 64 L46 64 L44 80 L26 80 Z M22 80 L46 80 L46 88 L22 88 Z M16 88 L48 88 L48 94 L16 94 Z"/>
+  <path class="body" d="M54 64 L76 64 L74 80 L56 80 Z M54 80 L78 80 L78 88 L54 88 Z M52 88 L84 88 L84 94 L52 94 Z"/>
+  <path class="shade" d="M20 46 L80 46 L80 56 L20 56 Z M4 28 L20 26 L21 33 L5 35 Z M80 26 L96 28 L95 35 L79 33 Z M6 56 L20 56 L20 62 L6 62 Z M80 56 L94 56 L94 62 L80 62 Z M16 91 L48 91 L48 94 L16 94 Z M52 91 L84 91 L84 94 L52 94 Z"/>
+  <path class="line" d="M50 36 L50 54 M30 40 L44 40 M56 40 L70 40 M24 72 L46 72 M54 72 L76 72"/>
+  <path class="cut" d="M43 27 L57 27 L56.5 30.5 L43.5 30.5 Z"/>
+  <circle class="cut" cx="36" cy="13" r="2.2"/>
+  <circle class="cut" cx="43" cy="13" r="2.2"/>
+  <circle class="cut" cx="50" cy="13" r="2.2"/>
+  <circle class="cut" cx="57" cy="13" r="2.2"/>
+  <circle class="cut" cx="64" cy="13" r="2.2"/>
+  <circle class="cut" cx="50" cy="48" r="3.6"/>
+</svg>

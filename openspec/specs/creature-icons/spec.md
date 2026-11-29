@@ -65,10 +65,11 @@ a `data-baseline` that isn't a number from 0 to 100 SHALL be an error naming the
 
 ### Requirement: The shipped icons
 
-The base setting SHALL ship `dragon`, `drake`, `cyclops` and `siege_mech`, and its Dragon, Drake, Cyclops and Siege
-mech templates SHALL name them. The dragon's two wings (their `body`, `shade` and `line` shapes), the cyclops's club
-and the siege mech's missile pod SHALL be marked `dots`. Their baselines SHALL be the bottoms of their standing feet:
-dragon 90, siege_mech 90, drake 85, cyclops 93. Every shipped icon SHALL load.
+The base setting SHALL ship `dragon`, `drake`, `cyclops`, `siege_mech` and `war_colossus`, and its Dragon, Drake,
+Cyclops, Siege mech and War colossus templates SHALL name them. The dragon's two wings (their `body`, `shade` and
+`line` shapes), the cyclops's club, the siege mech's missile pod and the war colossus's missile rack SHALL be marked
+`dots`. Their baselines SHALL be the bottoms of their standing feet: dragon 90, siege_mech 90, drake 85, cyclops 93,
+war_colossus 94. Every shipped icon SHALL load.
 
 #### Scenario: Shipped icons load
 
@@ -78,6 +79,6 @@ dragon 90, siege_mech 90, drake 85, cyclops 93. Every shipped icon SHALL load.
 #### Scenario: The dragon's wings in dots
 
 - **WHEN** the base `dragon` icon is loaded
-- **THEN** exactly four of its shapes have `dots` true, and the cyclops's and the siege mech's have one each; the four
-  icons' baselines are 90, 90, 85 and 93
+- **THEN** exactly four of its shapes have `dots` true, and the cyclops's, the siege mech's and the war colossus's have
+  one each; the five icons' baselines are 90, 90, 85, 93 and 94
 

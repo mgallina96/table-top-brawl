@@ -38,7 +38,7 @@ whatever the flag, so a fight replays the same either way; the terminal's map, t
 
 `icons/` holds the pictures the browser draws fighters as (a sheet's or creature's `icon` names one by its file name
 without `.svg`; [Characters](characters.md)). Like the tiles, a setting sees its parents' icons, and one of its own
-with the same name replaces theirs. The base setting ships `dragon`, `drake`, `cyclops` and `siege_mech`.
+with the same name replaces theirs. The base setting ships `dragon`, `drake`, `cyclops`, `siege_mech` and `war_colossus`.
 
 An icon is a small SVG on a 100 × 100 view box (`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`),
 made only of `path` (`d`), `circle` (`cx cy r`), `ellipse` (`cx cy rx ry`) and `rect` (`x y width height`, and `rx`)
@@ -53,7 +53,7 @@ drawn (the file never sets a colour):
 A class may be followed by `dots` (`class="body dots"`): that shape is drawn in braille dots instead of blocks (the
 dragon's wings, the cyclops's club, the mech's missile pod). The root may carry `data-baseline="90"`: the height, in
 view box units from the top, where the icon stands (the bottom of its feet; 100 when it names none). The shipped
-ones: dragon 90, siege mech 90, drake 85, cyclops 93.
+ones: dragon 90, siege mech 90, drake 85, cyclops 93, war colossus 94.
 
 Shapes are drawn in the file's order, so a `body` shape after a `cut` sits in it (the cyclops's pupil). Anything
 else (another element or attribute, a `style`, a `transform`, a script, a missing or unknown class, a second class

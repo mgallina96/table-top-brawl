@@ -148,7 +148,6 @@ def test_the_settings_lint_has_no_error():
     assert not errors, "\n".join(errors)
 
 
-
 def test_the_shipped_lighting_file():
     """Scenario "The shipped file": base's lighting.json is valid and equals the built-in defaults."""
     value, found = SET.read_lighting(paths.SHIPPED / "settings" / "base")
@@ -177,22 +176,29 @@ def test_shipped_icons_load(setting, monkeypatch):
         if t.get("icon"):
             assert I.find(t["icon"]) is not None, (t["id"], t["icon"])
     named = {t["id"]: t.get("icon") for t in R.common_creatures()}
-    for creature in ("dragon", "drake", "cyclops", "siege_mech"):
+    for creature in ("dragon", "drake", "cyclops", "siege_mech", "war_colossus"):
         if creature in named:
             assert named[creature] == creature
 
 
 def test_the_dragons_wings_in_dots(monkeypatch):
     """Scenario "The dragon's wings in dots": the base dragon has four shapes in dots (its two wings' body, shade
-    and line), the cyclops's club and the siege mech's missile pod one each; the drake none."""
+    and line), the cyclops's club, the siege mech's missile pod and the war colossus's missile rack one each; the drake
+    none."""
     from fights.engine import icons as I
 
     use_setting(monkeypatch, paths.SHIPPED, "base")
     dotted = {name: [i for i, shape in enumerate(I.load(name)) if shape[3]] for name in I.names()}
     assert dotted["dragon"] == [0, 1, 4, 5]
-    assert len(dotted["cyclops"]) == 1 and len(dotted["siege_mech"]) == 1
+    assert len(dotted["cyclops"]) == 1 and len(dotted["siege_mech"]) == 1 and len(dotted["war_colossus"]) == 1
     assert dotted["drake"] == []
-    assert {n: I.baseline(n) for n in dotted} == {"dragon": 90, "siege_mech": 90, "drake": 85, "cyclops": 93}
+    assert {n: I.baseline(n) for n in dotted} == {
+        "dragon": 90,
+        "siege_mech": 90,
+        "drake": 85,
+        "cyclops": 93,
+        "war_colossus": 94,
+    }
 
 
 @pytest.mark.parametrize("path", kind_files(SET.default_id(paths.SHIPPED) or "", "campaigns"), ids=lambda p: p.stem)
@@ -532,6 +538,36 @@ def test_the_siege_mech():
     assert acts["rocket_salvo"]["area"]["shape"] == "burst"
     assert acts["rocket_salvo"]["requires"]["self_not"] == ["winded"]
     assert acts["steam_vent"]["area"]["shape"] == "around"
+
+
+def test_the_war_colossus():
+    """The war colossus: a huge construct no shrapnel knocks down, built to take on an army (multi-hit guns)."""
+    colossus = R.creature_template("war_colossus")
+    assert (colossus["size"], colossus["creature_type"], colossus["willing_to_yield"]) == ("huge", "construct", False)
+    assert {"prone", "burning", "off_balance"} <= set(colossus["immune"])
+    assert colossus["hp"] > R.creature_template("siege_mech")["hp"]
+    acts = {a["id"]: a for a in colossus["actions"]}
+    assert (acts["twin_autocannons"]["hits"], acts["twin_autocannons"]["spread"]) == (6, True)
+    assert (acts["missile_storm"]["hits"], acts["missile_storm"]["area"]["shape"]) == (2, "burst")
+    for a in colossus["actions"]:
+        assert B.engine_errors(a) == [], a["id"]
+
+
+def test_the_battlefield_has_no_dry_crossing():
+    """The Battlefield's river has no bridge or ford: every cell of its middle columns is the river."""
+    m = shipped_map("Battlefield")
+    assert all(m["legend"][row[c]]["name"] == "the river" for row in m["rows"] for c in range(22, 26))
+
+
+def test_the_battlefield_scenario():
+    """The colossus alone on the east; the west's platoons, and a platoon every five rounds from round six."""
+    sc = next(
+        d for f in files("scenarios") if (d := json.loads(f.read_text(encoding="utf-8")))["name"] == "Battlefield"
+    )
+    east = [f for f in sc["fighters"] if f["side"] == "east"]
+    assert [(f["creature"], f.get("count", 1)) for f in east] == [("war_colossus", 1)]
+    (wave,) = sc["waves"]
+    assert (wave["when"], wave["every"], {f["side"] for f in wave["fighters"]}) == ({"round": 6}, 5, {"west"})
 
 
 SERVICE_CORRIDOR_TOP = 19  # the Foundry Floor rows from here down: the 2-wide service corridor

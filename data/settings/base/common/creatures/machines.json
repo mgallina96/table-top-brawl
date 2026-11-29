@@ -515,6 +515,268 @@
       "tags": [
         "machine"
       ]
+    },
+    {
+      "id": "war_colossus",
+      "icon": "war_colossus",
+      "name": "War colossus",
+      "creature_type": "construct",
+      "blood": "#1a4fd0",
+      "gore": "oil",
+      "description": "a walking fortress twice the siege mech's weight, slab armour scorched black, twin autocannons slung under its arms, a missile rack on its back and a furnace glow behind the slits of its cockpit",
+      "stats": {
+        "STR": 15,
+        "AGI": 4,
+        "END": 17,
+        "TEC": 9,
+        "WIT": 7,
+        "NRV": 15
+      },
+      "hp": 2000,
+      "stamina": 80,
+      "size": "huge",
+      "willing_to_yield": false,
+      "tags": [
+        "machine"
+      ],
+      "resistant": [
+        "piercing",
+        "slashing",
+        "blunt",
+        "fire"
+      ],
+      "immune": [
+        "poison",
+        "bleed",
+        "bleeding",
+        "burning",
+        "prone",
+        "off_balance",
+        "dazed",
+        "blinded"
+      ],
+      "actions": [
+        {
+          "id": "hammer_fist",
+          "name": "hammer fist",
+          "description": "brings down a fist the size of a car engine, the ground jumping under the blow",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "3d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "unconscious",
+              "turns": 2
+            }
+          ]
+        },
+        {
+          "id": "quake_stomp",
+          "name": "quake stomp",
+          "description": "rears up and slams both feet down, a shockwave throwing earth and bodies in a ring around it",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 2
+          },
+          "cost": 5,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d10",
+              "stat": "STR"
+            },
+            {
+              "step": "push",
+              "cells": 1
+            },
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "twin_autocannons",
+          "name": "twin autocannons",
+          "description": "both arm cannons hammer at once, the barrels swinging from one target to the next between bursts",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 6,
+          "hits": 6,
+          "spread": true,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "type": "piercing",
+              "dice": "3d8"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "sweeping_chaingun",
+          "name": "sweeping chaingun",
+          "description": "the chin turret spins up and hoses a wide arc of the field with fire",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "cone",
+            "size": 12
+          },
+          "cost": 6,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "type": "piercing",
+              "dice": "2d8"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ]
+        },
+        {
+          "id": "missile_storm",
+          "name": "missile storm",
+          "description": "the back rack opens and a ripple of missiles climbs, turns over and falls in a string of fireballs",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "burst",
+            "size": 1,
+            "aim_range": 45
+          },
+          "light": {
+            "brightness": 4
+          },
+          "cost": 10,
+          "hits": 2,
+          "spread": true,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "type": "fire",
+              "dice": "2d6"
+            },
+            {
+              "step": "condition",
+              "cond": "burning",
+              "min_margin": 4
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 4
+            }
+          ]
+        },
+        {
+          "id": "furnace_vent",
+          "name": "furnace vent",
+          "description": "blows the reactor's heat out of its leg vents, a roaring sheet of flame across everyone at its feet",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "cost": 3,
+          "roll": {
+            "attack": "END",
+            "defense": "END"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "type": "fire",
+              "dice": "2d6"
+            },
+            {
+              "step": "condition",
+              "cond": "burning",
+              "min_margin": 2
+            },
+            {
+              "step": "push",
+              "cells": 1
+            }
+          ]
+        },
+        {
+          "id": "fire_control",
+          "name": "fire control",
+          "description": "plants its feet while the cockpit's targeting lasers fan out and lock onto every figure in sight",
+          "category": "recovery",
+          "target": "self",
+          "cost": 1,
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "bolstered",
+              "on": "self",
+              "turns": 2
+            }
+          ]
+        }
+      ]
     }
   ]
 }
