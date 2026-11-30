@@ -119,6 +119,17 @@ An area of several hits that may spread them (the Mortar's barrage) takes one ai
 first shell and the map keeps aiming, each pick the next shell's cell, until every shell has one. Act sends the shells
 you didn't aim onto the first aim; Esc clears them all.
 
+### Aiming a jump
+
+A jump ([Actions](actions.md#the-jump)) is aimed the same way: with it highlighted, the cells it can land on from where
+it leaves (the destination of a move before it, else where the fighter stands) are shaded, Enter or a click sets the
+landing cell, and the details give the two chances for it ("a jump of 3: distance 40%, precision 90%"). An aim the
+rules refuse says why ("too far", "too far to jump", "a wall in the way") and Act does nothing. A move after the jump
+(`W`) starts from the landing cell, with the speed the jump left.
+
+In a course (a scenario with a `finish` objective, [Scenarios](scenarios.md#courses)) the sub-title counts the runners
+home ("Round 4 · Finished 1/3"); a runner who ends their own turn on the finish line leaves the map and the turn order.
+
 ## The details
 
 What the highlighted action is and does: its name, category, cost and whether it is common or the fighter's own; "Usable

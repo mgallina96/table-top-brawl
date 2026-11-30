@@ -401,6 +401,12 @@ Fields: `by` (fighter id), `on` (fighter id), `item` (text), `left` (number), `s
 
 Fields: `who` (fighter id), `item` (text).
 
+### `Jump`
+
+`actor` jumped from `origin` at `aim` (`length` cells) and came down on `landed`.
+
+Fields: `actor` (fighter id), `origin` (cell), `aim` (cell), `landed` (cell), `length` (number), `short` (number), `scattered` (yes / no), `fell` (yes / no), `distance` (object), `precision` (object).
+
 ### `KeptDown`
 
 `who` stays down: every opponent of `by` that beat their contest.

@@ -256,6 +256,32 @@ the tests check it).
 
 A character's own actions go in their sheet's `actions`; a creature's in its template.
 
+### The jump
+
+The common `jump` (a `jump` step on a self action) leaps in a straight line to a cell you aim at, on your level: over a
+gap of open air between two roofs, a table or a crate, a trap you know is there, an ally or someone on the ground. A
+wall, a diagonal squeeze between two walls, or an enemy standing in the line stops it. On the fight screen you aim it
+like an area action ([Aiming a jump](fight-screen.md#aiming-a-jump)); on the command line with `--aim X,Y`.
+
+- **It spends your movement.** The move before it, the jump's length (cells, counted like any move) and the move
+  after it share your speed: with speed 4, a step, a jump of 2 and a step. Next to an enemy who can act you move one
+  cell in the whole turn (a jump of 1 and nothing else); landing next to one leaves only a move that stays in their
+  reach.
+- **Two AGI checks**, d10 + AGI (and a wet fighter's footing): **distance** against 4 x length + 1 (5, 9, 13, 17,
+  21) and **precision** against 2 + 2 x length. A cell is in jumping reach only while the distance check can still
+  succeed on a 10: AGI 2 jumps 2 cells, AGI 3 to 6 jump 3, AGI 7 to 10 jump 4.
+- **Short.** A missed distance check comes down one cell short for every 2 points missed (rounded up), never less than
+  one cell out; a table or someone in the way puts you down on the cell before it (the table's `shoved` effects
+  apply).
+- **Off the mark.** A missed precision check lands you on a random free cell next to where you would have come down:
+  open air and trap cells count, walls, obstacles and taken cells don't.
+- **The landing** is entered like the last cell of a move: its `enter` effects apply (a chair can trip you, and that
+  ends the turn), and open air drops you to the level below as a fall does (damage per level, an AGI check against
+  prone), with no move after it. The cells flown over do nothing: a pressure plate you jump over stays hidden and armed.
+- A fighter larger than medium can't jump, nor one who can't move (on the ground, clinched, pinned, rooted).
+- The AI jumps when the expected landing pays: a gap on the way to its goal, a trap or a table between it and where it
+  wants to be. It weighs every way the jump can end (short, off the mark, a fall) before it leaps.
+
 ## Is it balanced?
 
 The editor's right panel, for the highlighted action: reach, hit and crit chance, damage per use and per stamina point,
@@ -554,6 +580,15 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 | Field | Kind | What it does |
 | --- | --- | --- |
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `jump`
+
+A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement.  On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing falls.
+
+Goes in `before`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
 
 ### `disarm`
 

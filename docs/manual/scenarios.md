@@ -208,7 +208,7 @@ A world's fight that starts at night gets the scene tag `dark` on top of the sce
 
 ## Objectives
 
-Each objective has a `type`, the `side` it is for, an optional `text` (how the outcome is told: "Players win: they
+Each objective has a `type`, the `side` it is for (a `finish` may leave it out), an optional `text` (how the outcome is told: "Players win: they
 held out until the wardens came") and the fields its type needs. They are checked after every turn and at the start of
 every round; the first one met, in the order listed, ends the fight.
 
@@ -221,9 +221,37 @@ every round; the first one met, in the order listed, ends the fight.
 | `reach` | wins when one of them ends a turn inside `zone` | `zone` |
 | `take` | wins when one of them ends a turn holding the object named `object` | `object` |
 | `protect` | **loses** when one of `who` is out of the fight | `who` |
+| `finish` | its runners race to `zone`: wins when `count` of them (default: every runner still running) have finished, loses when nobody did | `zone`, `count` (optional) |
 
 A scenario with no objectives ends like a free fight: the last side standing wins. After the outcome, `K` keeps
 playing with no more objectives.
+
+## Courses
+
+A `finish` objective makes a course: a route to a finish line over gaps, traps and obstacles, run alone, as a race or
+with someone in the way.
+
+- **The runners** are the fighters of its `side` who aren't traps (presets, slots and wave fighters alike); with no
+  `side`, everyone in the fight who isn't a trap races ("first across wins": `"count": 1`).
+- **Finishing.** A runner who ends their *own* turn inside `zone`, able to act, finishes: the round is recorded, they
+  leave the map and take no more turns. Being shoved into the zone on someone else's turn doesn't count; they finish if
+  they end their next turn there. Taking the turn back puts them back on the map.
+- **The outcome** lists the finish order with each runner's round ("Players win: they made it: Aida Grassi in round 4,
+  Zoie Ross in round 6"). With a `count`, it is met as soon as that many have finished; else when every runner has
+  finished or can't run any more (down, out cold, fled, dead): a win when one made it, a loss ("nobody made it") when
+  none did. Without a side, the winning side is the first finisher's.
+- **Mixed with a fight.** A runner who finished is not beaten: `last_side` and `survive` count them as standing,
+  `defeat` and `protect` as safe, `escape` not as fled. So runners can race for the line while guards try to stop them,
+  each side with its own objective, the first met in the list ending the fight.
+- **One runner is enough.** A scenario with a `finish` objective needs only one fighter who isn't a trap; a lone
+  runner's every turn is a new round, so the round they finish in is their score.
+- The sub-title shows how many runners have finished: "Finished 1/3".
+- The runners' AI heads for the line (their goal, below) and jumps where it pays ([the jump](actions.md#the-jump)).
+
+The shipped **Rooftop Run** (one to four runners, nobody in the way) and **Rooftop Chase** (the same with two guards
+out to stop them) are on **Rooftops**: the street on the ground level, the roofs of a block on level 1 with gaps of
+open air one to four cells wide between them, fire escapes from the street to the roofs, air conditioning units and
+crates to jump or climb over, loose tiles and broken skylights.
 
 ## Waves
 
@@ -253,8 +281,11 @@ shoot stays where it is and fires. A `goal` sends a fighter somewhere: a zone wr
 {"creature": "rifleman", "count": 8, "zone": [3, 2, 4, 21], "side": "west", "goal": [43, 2, 47, 21]}
 ```
 
-- A fighter with no `goal` of its own takes its side's first `reach` objective's zone, if the scenario has one (so a
-  side told to reach a place heads for it). Slots, which have no `goal`, take it the same way.
+- A fighter with no `goal` of its own takes its side's first `reach` or `finish` objective's zone, if the scenario has
+  one (so a side told to reach a place heads for it), else, unless it is a trap, the zone of a `finish` with no side.
+  Slots, which have no `goal`, take it the same way.
+- A gap the fighter can jump counts as a way across: its length, plus ten steps for each failed try a success takes on
+  average, for a jump at least 30% likely. A runner jumps the narrow gaps and goes round the wide ones.
 - On the way, every step a move gains towards the zone counts for a little, on any move: a step forward and a shot in
   the same turn beats the shot from where they stand, but a clearly better blow (finishing someone off) still wins.
   With nobody near, or only enemies they can shoot at from afar, they march on the goal instead of the nearest enemy.
@@ -341,7 +372,8 @@ The editor checks a scenario as you build it, and the fight screen refuses to st
 it). Errors: an unknown creature, object or sheet, a cell off the map or on a wall (for a big fighter, any cell of its
 square: "Cyclops 1: cell 4,4 blocks (the wall)"), two entries on one cell, a zone
 too small for its slots, a preset's zone off the map or with no room left for one placed in it ("Woman 7: zone 9,19 to
-10,21 has no room left", found by placing them as the fight will, so a big fighter stranded by the one before it counts), two zones for one side, two presets with one name, fewer than two fighters who aren't traps,
+10,21 has no room left", found by placing them as the fight will, so a big fighter stranded by the one before it counts), two zones for one side, two presets with one name, fewer than two fighters who aren't traps (one is enough
+with a `finish` objective), a `finish` without a `zone`,
 an objective or wave that names something that isn't there, a `goal` off the map or with no cell to stand on, an
 unknown `attitude` (naming the five), a digit in a wave's message, a `times` without an
 `every` (or the other way round), a sheet in a wave that comes more than once. Warnings: no slots, an

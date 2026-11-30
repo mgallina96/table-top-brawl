@@ -213,6 +213,15 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 | --- | --- | --- |
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 
+### `jump`
+
+A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement.  On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing falls.
+
+Goes in `before`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+
 ### `disarm`
 
 The defender drops what they hold (pair with requires.target_holding).

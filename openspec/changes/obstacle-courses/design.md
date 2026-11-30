@@ -132,3 +132,33 @@ None; the implementer decides gaps the design leaves and records them under "Wha
 
 - The distance DC was retuned to 4 × length + 1 at the user's request (2026-11-30), so AGI 2 jumps 2 cells
   (`JUMP_DISTANCE_BASE`).
+- **The goal field prices a jump by its risk, not its length.** A link costs its length plus `JUMP_RISK_STEPS` (10)
+  per expected failed try ((1 - p) / p, p the distance chance), and only jumps at least `JUMP_LINK_ODDS` (30%) likely
+  are links (`R.jump_costs()`). With the bare length, Zoie Ross (AGI 6) stood at the two-cell gap of Rooftop Run for
+  thirty rounds: the field said the 40% jump was the way, so every walk lost ground, while the jump's own expectation
+  (a 60% fall) was worth less than waiting. The fight-ai scenario "The far roof is near" now reads: a runner with AGI 10
+  (reach 4, 40% on a jump of 4) across a three-cell gap, the walk round about 30 steps, counts the gap as 19 steps.
+- **Prone:** the `jump` action has `allow_prone` so the refusal is `move_block()`'s, "can't move: on the ground" (the
+  scenario's "can't move: prone" is the same refusal in move_block()'s words).
+- **Where the legality lives:** the `jump` step has no `check()`; `R.jump_problem()` runs from `why_not_scene()`
+  (`_jump_command_problem()`), after `base_problem()`, because it needs the move before the jump and its cost.
+- **Precision is always rolled**, also when a short landing puts the jumper back on the take-off cell: the dice order
+  stays `jump_distance`, `jump_precision` (then `jump_scatter`).
+- **A `finish` with a `count`** is also met when every runner is home or out before the count is reached (a win when
+  one made it, else a loss), so a race can't hang on a count nobody can reach.
+- **A sideless `finish`'s words:** the win says the first finisher ("Pete Rammer wins: they made it: ..."), a loss
+  "Nobody wins: nobody made it" with no side.
+- **A finish objective's `text`** is used for both outcomes, as the spec says; the shipped courses leave it out so the
+  loss reads "nobody made it".
+- **The guards of Rooftop Chase are the base `thug` creature** on side `guards`: no security-guard creature exists,
+  and a new creature is content of its own.
+- **The AI's jumps** are listed only on maps with something to jump over (`R.jump_over()`), from where the actor stands
+  and up to `JUMP_TAKEOFFS` (3) cells next to it, the `JUMP_MOVES` (3) best by their expected landing; a clean landing
+  carries on towards the goal with the speed left. The frozen AI snapshots did not move (their fights are on open
+  ground), so nothing was refrozen.
+- **The fixtures' common pool has `jump` too** (tests/fixtures/data/common/actions/), so the tests' fighters jump as
+  the shipped ones do; the steps golden snapshot gained its entries.
+- **Test details:** the editor's finish-line scenarios run on the alley (no levels: zone 30,3 to 31,4); "Not a leap of
+  faith" is checked on a narrow map where the runner reaches the fire escape in its turn; the course fixture is
+  tests/fixtures/data/maps/course.json.
+- **The playout's record** of a runner who finished carries `finished` (the round) instead of `fled`.
