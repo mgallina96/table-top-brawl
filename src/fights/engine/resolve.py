@@ -5708,10 +5708,29 @@ def sight_problem(a: dict, actor: dict, target: dict, grid: dict) -> str | None:
 
 # --------------------------------------------------------------------------- jumps (obstacle-courses)
 
+PRECISION_BASE = 2  # a precision check's DC (a jump's, an aimed area's): this, ...
+PRECISION_PER_CELL = 2  # ... plus this per cell of the distance up to PRECISION_NEAR cells, ...
+PRECISION_NEAR = 4
+PRECISION_FAR_STEP = 6  # ... then one more per this many further cells
+SPREAD_BASE = 1  # how far a missed precision check lands from the aim: this many cells, ...
+SPREAD_FROM = 8  # ... up to this distance, ...
+SPREAD_STEP = 8  # ... then one more per this many further cells
+
+
+def precision_dc(d: int) -> int:
+    """The precision check's DC at a distance of `d` cells (a jump's length, an aimed area's distance)."""
+    return (
+        PRECISION_BASE + PRECISION_PER_CELL * min(d, PRECISION_NEAR) + max(0, d - PRECISION_NEAR) // PRECISION_FAR_STEP
+    )
+
+
+def precision_spread(d: int) -> int:
+    """How many cells from the aim a missed precision check may land, at a distance of `d` cells."""
+    return SPREAD_BASE + max(0, d - SPREAD_FROM) // SPREAD_STEP
+
+
 JUMP_DISTANCE_DC = 4  # the distance check's DC per cell of the jump's length, ...
 JUMP_DISTANCE_BASE = 1  # ... plus this
-JUMP_PRECISION_BASE = 2  # the precision check's DC: this, ...
-JUMP_PRECISION_DC = 2  # ... plus this per cell of the jump's length
 JUMP_SHORT_PER = 2  # a missed distance check comes down a cell short per this many points missed (rounded up)
 JUMP_DIE = 10  # the jump checks' die: a cell is in jumping reach while the distance check can still be met on it
 
@@ -5723,7 +5742,7 @@ def jump_terms(c: dict) -> list[list]:
 
 def jump_dcs(length: int) -> tuple[int, int]:
     """A jump of `length` cells: (the distance check's DC, the precision check's DC)."""
-    return JUMP_DISTANCE_BASE + JUMP_DISTANCE_DC * length, JUMP_PRECISION_BASE + JUMP_PRECISION_DC * length
+    return JUMP_DISTANCE_BASE + JUMP_DISTANCE_DC * length, precision_dc(length)
 
 
 def jump_reach(c: dict) -> int:
@@ -6141,6 +6160,75 @@ def _line_area(origin: tuple[int, int], aim: tuple[int, int], n: int, mine: set,
         if count >= n:
             break
     return out
+
+
+def aimed_area(a: dict) -> bool:
+    """`a` is an area aimed at a cell (a burst): the one kind that draws a precision check."""
+    spec = Q.area(a)
+    return spec is not None and spec["shape"] == "burst"
+
+
+def aim_distance(actor: dict, aim: Sequence[int]) -> int:
+    """The distance in cells from the actor's nearest cell to `aim` (0 when the actor isn't placed)."""
+    mine = cells_of(actor)
+    return min(cell_dist(x, tuple(aim)) for x in mine) if mine else 0
+
+
+def area_precision_terms(actor: dict, a: dict, held: dict | None) -> list[list]:
+    """The terms an aimed area's precision check adds to its d10: the attack stat, the action's and the weapon's.
+
+    `held`: the object the action is made with (the one held), whose `precision` counts too.
+    """
+    r = Roll().stat(actor, Q.attack(a)).add("precision", a.get("precision", 0))
+    if held is not None:
+        r.add(f"{held['name']} precision", held.get("precision", 0))
+    return r.parts
+
+
+def area_precision_odds(actor: dict, a: dict, aim: Sequence[int], held: dict | None) -> tuple[float, int, int]:
+    """An aimed area at `aim`: (the chance its precision check is met, the check's DC, the spread on a miss)."""
+    d = aim_distance(actor, aim)
+    dc = precision_dc(d)
+    bonus = sum(v for _, v in area_precision_terms(actor, a, held))
+    return d10_chance(bonus, dc), dc, precision_spread(d)
+
+
+def area_scatter_cells(aim: Sequence[int], n: int, grid: dict) -> list:
+    """Where an aimed area off the mark may land: the cells within `n` of `aim` (not it).
+
+    On the map, on its level, not blocking; in reading order (row, then column). Who stands there doesn't matter.
+    """
+    x0, y0 = aim = tuple(aim)
+    z = level_of(aim, grid)
+    return [
+        c
+        for y in range(y0 - n, y0 + n + 1)
+        for x in range(x0 - n, x0 + n + 1)
+        if (c := (x, y)) != aim and c in grid["cells"] and not blocking(grid, c) and level_of(c, grid) == z
+    ]
+
+
+def _area_land(ctx: S.StepCtx, aim: tuple | None) -> tuple[tuple | None, dict | None]:
+    """Where an area aimed at `aim` comes down: (the landing cell, the precision check's record or None).
+
+    A burst draws `area_precision` (area_precision_terms() against precision_dc() of the distance); met, it lands on
+    the aim; failed, `area_scatter` picks among area_scatter_cells() within precision_spread() (drawn only with two
+    or more; none: the aim stands). Any other shape, or no aim: the aim, no check.
+    """
+    if aim is None or not aimed_area(ctx.a) or not cells_of(ctx.actor):
+        return aim, None
+    actor, dice = ctx.actor, ctx.dice
+    _, dc, n = area_precision_odds(actor, ctx.a, aim, ctx.held)
+    pk = Roll().die(dice.roll("area_precision", actor)).extend(area_precision_terms(actor, ctx.a, ctx.held))
+    ok = pk.total >= dc
+    check = {"roll": pk.total, "need": dc, "ok": ok, "parts": pk.parts}
+    if ok:
+        return aim, check
+    cands = area_scatter_cells(aim, n, ctx.grid)
+    if not cands:
+        return aim, check
+    pick = dice.roll("area_scatter", actor, f"1d{len(cands)}") if len(cands) > 1 else 1
+    return cands[pick - 1], check
 
 
 def caught_in(actor: dict, cells: Iterable[tuple[int, int]], origin: tuple | None, scene: Sequence[dict]) -> list:
@@ -7994,7 +8082,7 @@ def _resolve_area(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
     """
     actor, ev = ctx.actor, ctx.ev
     ctx.held = ctx.sa.get("holding")
-    rolled = _area_strike(ctx, ctx.aim)
+    rolled, ctx.aim = _area_strike(ctx, ctx.aim)  # from here on, the area is where it landed
     hits = [r for r in rolled if r[1]]
     _area_result(ctx, rolled)
     S.run(ctx, 7, 8)  # what is thrown leaves the hand, hit or miss
@@ -8021,14 +8109,16 @@ def _area_result(ctx: S.StepCtx, rolled: Sequence[tuple]) -> None:
     ctx.ev.result = "crit" if ctx.crit else "hit" if ctx.hit else "miss"
 
 
-def _area_strike(ctx: S.StepCtx, aim: tuple | None) -> list[tuple]:
-    """An area coming down on `aim`: its attack die, its `AreaStruck`, a defense for each one caught, its flight.
+def _area_strike(ctx: S.StepCtx, aim: tuple | None) -> tuple[list[tuple], tuple | None]:
+    """An area aimed at `aim`: where it lands, its attack die, its `AreaStruck`, a defense for each one caught.
 
-    Each one caught as (them, hit, crit, margin), in the catch order; `ctx.extras["area"]` says where it came from
-    (the pushes read it).
+    Where it lands is _area_land()'s; its flight follows. (each one caught as (them, hit, crit, margin), in the catch
+    order; the cell it landed on). `ctx.extras["area"]`
+    says where it came from (the pushes read it).
     """
     actor, a, ev, grid, dice = ctx.actor, ctx.a, ctx.ev, ctx.grid, ctx.dice
     spec = Q.area(a)
+    aimed, (aim, check) = aim, _area_land(ctx, aim)
     origin = area_origin(actor, a, aim)
     cells = area_cells(actor, a, aim, grid)
     victims = caught_in(actor, cells, origin, ctx.scene)
@@ -8044,6 +8134,9 @@ def _area_strike(ctx: S.StepCtx, aim: tuple | None) -> list[tuple]:
             origin=tuple(origin),
             cells=tuple(tuple(c) for c in cells),
             caught=tuple(fid(t) for t in victims),
+            aim=tuple(aimed) if aimed is not None else None,
+            landed=tuple(aim) if aim is not None else None,
+            precision=check,
         )
     )
     rolled = []
@@ -8074,7 +8167,7 @@ def _area_strike(ctx: S.StepCtx, aim: tuple | None) -> list[tuple]:
     if Q.flies(a, ctx.held) and spec["shape"] == "burst" and origin != position(actor):
         cells_flown = flight_line(nearest_cell(actor, origin), origin, grid)
         ev.emit(EV.Flew(by=fid(actor), cells=tuple(tuple(x) for x in cells_flown)))
-    return rolled
+    return rolled, aim
 
 
 def _area_hits(ctx: S.StepCtx, hits: Sequence[tuple], aim: tuple | None) -> None:
@@ -8116,7 +8209,7 @@ def _resolve_shells(ctx: S.StepCtx, close: Callable[[], None], aims: Sequence[tu
             ev.emit(EV.HitLost(actor=fid(actor), target=None, hit=i, reason=HIT_LOST_NOBODY))
             continue
         ctx.extras.pop("area_damage", None)  # each shell rolls its own damage
-        shell = _area_strike(ctx, aim)
+        shell, aim = _area_strike(ctx, aim)  # from here on, the shell is where it landed
         rolled += shell
         if hits := [r for r in shell if r[1]]:
             _area_hits(ctx, hits, aim)

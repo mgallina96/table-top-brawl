@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from conftest import ScriptedDice, action, status, use_grid
+from conftest import ScriptedDice, action, always, status, use_grid
 from fights.engine import ai as AI
 from fights.engine import events as EV
 from fights.engine import expect as X
@@ -95,6 +95,8 @@ def put(fight, *placed):
 
 
 def act(fight, actor, a, dice, **kw):
+    if isinstance(a, dict) and R.aimed_area(a):
+        dice = {"area_precision": always(10)} | dice  # every shell on its mark, unless the test says
     return fight.act(R.Command(actor=actor, action=a, **kw), ScriptedDice(dice))
 
 

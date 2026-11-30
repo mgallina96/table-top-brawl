@@ -71,3 +71,25 @@ None: `precision` is optional and defaults to 0. Rollback is reverting the chang
 
 None: the scope (aimed areas only), the rule (DC and spread grow), and the check (attack stat + modifiers) were
 chosen before the change.
+
+## What changed in practice
+
+- **The frozen AI snapshots didn't move.** Their fights have no burst, so nothing there draws a precision check;
+  nothing to refreeze.
+- **Jumps longer than 4 cells.** The shared DC equals the old `2 + 2 x length` up to 4 cells; a jump of 5 (only an
+  AGI 11+ jumper could make one) now has DC 10 instead of 12. No sheet in the data or the fixtures reaches it.
+- **The held weapon is the one in hand.** The check adds the `precision` of the object held when the action is taken
+  (`ctx.held`, the AI's `obj` else the held one); the "object the action needs or uses" is that one for every
+  shipped burst (the bottle, the mortar tube).
+- **The action form shows `precision` with a burst** (beside `aim_range`, in the Area section), or on any action that
+  already has one; it changes no other action, so it isn't offered there. 0 removes the key (an `int` field with a
+  `default` drops a value equal to it, in the form's codec).
+- **A later shell's "finds nobody" check looks at its aim**, before any die (as before): a shell that would catch
+  someone where it is aimed rolls its precision and may land where it catches nobody (it rolls its attack, catches
+  no one and misses).
+- **The narration**: the summary says "Aida's mortar lands wide and catches ..." / "... lands wide and hits nobody";
+  the beat adds "aimed 30,10, precision 7 vs 13, lands 27,7" (or "on the mark"); the record's `area` gains `aim`,
+  `landed` and `precision` for a burst.
+- **The AI** values a landing that catches nobody at 0 (the cost counts with the first one caught), so a mostly
+  wild shot is overvalued by its cost; the sample is not cached beyond `value()`'s own memo, the AI tests' time
+  didn't move.

@@ -213,7 +213,7 @@ Ending the fight, or letting someone yield, is up to you.
 
 An area action came down: its shape, where it came from, its cells and whom it caught, in catch order.
 
-Fields: `actor` (fighter id), `shape` (text), `origin` (cell), `cells` (list of cell), `caught` (list of fighter id).
+Fields: `actor` (fighter id), `shape` (text), `origin` (cell), `cells` (list of cell), `caught` (list of fighter id), `aim` (cell, or none), `landed` (cell, or none), `precision` (object, or none).
 
 ### `Attacked`
 

@@ -86,6 +86,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_fight.py", frozenset({FIGHT})),
     ("tests/test_fight_adapter.py", frozenset({FIGHT})),  # the fight's screens under the adapter
     ("tests/test_jumping.py", frozenset({FIGHT})),  # aiming a jump on the fight screen
+    ("tests/test_area_precision.py", frozenset({FIGHT})),  # a burst's precision on the aiming line
     ("tests/test_obstacle_courses.py", frozenset({FIGHT})),  # finishing a course on the fight screen
     ("tests/test_manual.py", frozenset({FIGHT})),  # a screenshot recipe runs the fight screen
     ("tests/test_start_menu.py", frozenset({FIGHT})),

@@ -180,7 +180,9 @@ class TestSources:
         a = make_char("A", current={"holding": copy.deepcopy(MOLOTOV)})
         b, c = make_char("B"), make_char("C")
         put(fight, g, (a, (5, 5)), (b, (10, 5)), (c, (11, 5)))
-        dice = ScriptedDice({"attack": 6, "defense:B": 1, "defense:C": 9, "damage": 3}, otherwise=1)
+        dice = ScriptedDice(
+            {"area_precision": 10, "attack": 6, "defense:B": 1, "defense:C": 9, "damage": 3}, otherwise=1
+        )  # on the mark
         fight.act(R.Command(actor=a, action=common("lob_firebomb"), aim=(10, 5)), dice)
         burst = {(x, y) for x in (9, 10, 11) for y in (4, 5, 6)} - {(10, 4)}
         scorch = [m for m in fight.state.marks if m["kind"] == "scorch"]

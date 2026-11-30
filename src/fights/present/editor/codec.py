@@ -191,7 +191,8 @@ def from_parts(f: Field, parts: Parts, templates: list[dict] | None = None) -> o
     raw = str(vals.get(VALUE, ""))
     if k == "pack":
         return pack_value(raw, parts.own, templates)
-    return typed_value(k, raw)
+    v = typed_value(k, raw)
+    return None if k == "int" and f.default is not None and v == f.default else v  # the default: no key
 
 
 def hurt_value(vals: dict[str, object]) -> object:
@@ -277,7 +278,7 @@ def canon(f: Field, v: object) -> object:  # noqa: PLR0911  one per kind
         return list(v) or None  # type: ignore[call-overload]
     if k in {"text", "id", "dice"}:
         return v if str(v).strip() else None
-    return v
+    return None if k == "int" and f.default is not None and v == f.default else v
 
 
 def holding_choices(parts: Parts, templates: list[dict] | None = None) -> list[tuple[str, str]]:

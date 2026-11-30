@@ -24,6 +24,8 @@ from fights.present.keys import title_with_key
 from fights.present.map.draw import standing
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from fights.present.fight.owner import Fight
 
 
@@ -90,6 +92,15 @@ def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
 HIT_ROWS = 5  # the blows' selectors (hit2 .. hit6): an action has at most six hits (schema.HITS_MAX)
 AIM_NEEDED = "needs a cell to aim at: pick one on the map (m, then Enter)"  # an aimed action with no aim yet
 AREA_AIM_REASONS = ("too far to aim", "can't see where to aim", "can't aim off the map", "aim away from yourself")
+
+
+def precision_words(actor: dict, a: dict, aim: Sequence[int]) -> str:
+    """An aimed area's precision at `aim`, as the aiming line says it: "precision 40%, spread 5".
+
+    The rules' figures, with the weapon held.
+    """
+    chance, _, spread = R.area_precision_odds(actor, a, aim, R.st(actor).get("holding"))
+    return f"precision {chance:.0%}, spread {spread}"
 
 
 class TurnPanel:
@@ -619,6 +630,8 @@ class TurnPanel:
             if (why := self.check(a, real=True)) and why in AREA_AIM_REASONS:
                 out.append(f"  {why}\n", "red")
                 return
+            if R.aimed_area(a):
+                out.append(f"  {precision_words(actor, a, self.fight.aim)}\n")
         prev = self.fight.board.area_preview()
         if prev is None:
             return

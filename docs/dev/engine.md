@@ -110,6 +110,15 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
   outcome's `target` is the first target; readers that need a hit's own events cut the outcome at each `HitBegins`
   (`narration._hits_record()`, `draw.hit_segments()`). `R.one_hit()` / `R.later_hit()` are the expectations' (and
   the AI's) view of a hit, cached by identity like `one_target()`.
+- **An aimed area lands before it strikes** (area-precision). `_area_strike()` asks `_area_land()` first (a burst
+  only): `area_precision`, then `area_scatter` only with two or more cells to land on, then the area's own dice; the
+  rest of the strike, and everything after it, works from the landing (`_resolve_area()` sets `ctx.aim` to it, a
+  shell's loop variable is rebound), so pushes, `throw_held`, scorch marks and the map's frames need no change: they
+  read the event's origin and cells. A later shell's `HitLost` check still looks at the aim, before any die. One
+  distance rule serves jumps and areas (`precision_dc()`, `precision_spread()`): its first four cells are the jump's
+  old `2 + 2 x length`, so jumps (at most 4 cells for any sheet the fixtures or the data have) play as before and their
+  tests didn't move; a jump keeps its own one-cell scatter (`scatter_cells()`), not the spread. Tests that resolve a
+  burst script `area_precision` (a met check: `always(10)`) where they assume a sure landing.
 - **What an area may carry is the steps' own `targets`.** A step whose `targets` has `area` may sit in an area action;
   any other is refused by `_place_problem()` naming it. The requirements on one defender and `range` are refused in
   `schema.Action._area_problem()` (`AREA_REFUSED_REQUIRES`). `R.one_target()` (the same action on one defender) and

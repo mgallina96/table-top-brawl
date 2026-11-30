@@ -86,6 +86,11 @@ own attack and defense, margin and damage, so one blow may land and the next be 
 whose target is dead, gone or out of reach by then (pushed away by the blow before) is lost and rolls nothing; one
 on someone down still lands ([Actions](actions.md#several-hits)).
 
+**Precision**: a burst aimed at a cell (a thrown bottle, a mortar shell) first checks where it lands: d10 + the
+attack stat + the action's and the weapon's `precision` against a DC that grows with the distance, the same rule a
+jump's precision check uses; a miss lands it on a random cell near the aim, farther off the farther the shot
+([Actions](actions.md#area-actions)). The log reads "aimed 30,10, precision 7 vs 13, lands 27,7".
+
 **Flanking**: +1 to attack when an ally of yours who can act stands on the far side of the defender (opposite you, or
 one cell either way around them). **Charging**: a tackle or a lunge gets +1 attack and +1 damage after a run of 2 or
 more cells in a straight line that ends next to the defender.

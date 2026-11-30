@@ -125,6 +125,7 @@ SECTIONS = [
             ),
             Field("area.size", "int", "size", S.Area.model_fields["size"].description),
             Field("area.aim_range", "int", "aim_range", S.Area.model_fields["aim_range"].description),
+            Field("precision", "int", "precision", S.Action.model_fields["precision"].description, default=0),
         ],
     ),
     (
@@ -745,6 +746,7 @@ OBJECT_SECTIONS = [
                 + CONDS_HELP,
                 tuple(R.CONDITIONS),
             ),
+            Field("precision", "int", "precision", S.GameObject.model_fields["precision"].description, default=0),
             Field(
                 "range_mod",
                 "rangemod",

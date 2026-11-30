@@ -29,6 +29,8 @@ ready-made ones live in `data/settings/base/common/objects/`; `uv run fights-res
   (a torch burns on a hit by 2 or more, a bucket soaks, a poisoned dagger poisons on a hit by 2 or more); they come
   after the action's own.
 - `range_mod`: a ranged weapon's to-hit by distance, `{"striking": -2, "clinch": -5}`, with `far` for 6 cells or more.
+- `precision`: -5 to 5, added to the precision check of a burst made with it in hand (a scoped launcher +2, a crude
+  tube -1): where a shell aimed far off lands ([Actions](actions.md#area-actions)).
 
 The ready-made fire, water and poison objects are the **torch**, the **molotov** (tagged `molotov`: **throw a
 firebomb** hurls it, and it is used up when it hits; a miss leaves it whole on their cell), the **water bucket** and
@@ -303,6 +305,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `bleeds` | yes / no | Ticked: a hit makes the target bleed (sharp objects always do). |
 | `debris` | text | The colour of the bits a breakable one leaves on the floor when it breaks, '#rrggbb' (blank: grey-green glass). Drawn only in the browser, with gore on: it changes no rule. |
 | `inflicts` | condition rows | The conditions a hit with it gives, after the action's own (a torch burns, a bucket soaks). One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
+| `precision` | number | Added to the precision check of an area aimed at a cell made with it in hand (-5 to 5): a scoped rifle +2, a crude tube -1. Empty: 0. |
 | `range_mod` | to-hit per distance | A ranged object's to-hit change by distance, -10..3: apart, striking, clinch, and far for 6 cells or more; empty = none. |
 | `uses` | number | A consumable: how many times it can be used (empty = once); the last use leaves the hand empty. |
 | `weight` | number | How much it weighs in a pack (at least 1); a pack holds 2 x STR + 2. Empty: derived, shown in the box (light 1, heavy 8, else 1 + its STR requirement, at least 2). |

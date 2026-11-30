@@ -106,6 +106,14 @@ def _at_least(n: int) -> BeforeValidator:
 
 
 HITS_MIN, HITS_MAX = 2, 6  # an action's `hits`: absent is one
+PRECISION_MIN, PRECISION_MAX = -5, 5  # an action's or an object's `precision`: absent is 0
+_precision = BeforeValidator(
+    lambda v: (
+        v
+        if type(v) is int and PRECISION_MIN <= v <= PRECISION_MAX
+        else fail(f"must be an integer from {PRECISION_MIN} to {PRECISION_MAX}")
+    )
+)
 _hits_count = BeforeValidator(
     lambda v: v if type(v) is int and HITS_MIN <= v <= HITS_MAX else fail(f"must be {HITS_MIN} to {HITS_MAX}")
 )
@@ -916,6 +924,11 @@ class Action(Strict):
         description="With hits: each hit may go to a fighter of its own (an area: each shell to a cell of its own), "
         "chosen when the action is taken; the ones not chosen go to the first.",
     )
+    precision: Annotated[int, _precision] = Field(
+        0,
+        description="Added to the precision check of an area aimed at a cell (-5 to 5): d10 + the attack stat + this "
+        "+ the held weapon's precision, against a DC that grows with the distance. Empty: 0.",
+    )
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -1311,6 +1324,11 @@ class GameObject(Strict):
         None,
         description="What it is worth in the setting's currency, per unit of a stack (absent: worthless; it can be "
         "given, and on someone else's side it is not for sale). Money has none: it is the measure.",
+    )
+    precision: Annotated[int, _precision] = Field(
+        0,
+        description="Added to the precision check of an area aimed at a cell made with it in hand (-5 to 5): a "
+        "scoped rifle +2, a crude tube -1. Empty: 0.",
     )
     debris: LightColour | None = Field(
         None,

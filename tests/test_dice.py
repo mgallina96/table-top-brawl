@@ -74,6 +74,8 @@ class TestSeededDice:
             "jump_distance",
             "jump_precision",
             "jump_scatter",
+            "area_precision",
+            "area_scatter",
             "initiative",
             "spread",
             "use",

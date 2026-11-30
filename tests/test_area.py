@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from conftest import ScriptedDice, action, common, rec, status, use_grid
+from conftest import ScriptedDice, action, always, common, rec, status, use_grid
 from fights.engine import ai as AI
 from fights.engine import events as EV
 from fights.engine import narration as N
@@ -22,6 +22,7 @@ from fights.engine import schema as S
 WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
 TABLE = {"name": "a table", "tags": [], "blocks": True, "opaque": False, "cost": 2, "cover": 2}
 OPEN = ["." * 14] * 12
+MET = always(10)  # an aimed area's precision check met: it lands where it was aimed
 MOLOTOV = {"name": "molotov", "tags": ["light", "throwable", "breakable", "molotov"], "damage": "1d4",
            "inflicts": ["burning"]}  # fmt: skip
 
@@ -221,7 +222,7 @@ class TestRoll:
         g = room(tmp_path, ["".join(r) for r in rows], t=TABLE)
         a, b, c = make_char("A"), make_char("B"), make_char("C")
         put(fight, g, (a, (5, 10)), (b, (8, 5)), (c, (3, 5)))
-        dice = ScriptedDice({"attack": 5, "defense": [5, 5]})
+        dice = ScriptedDice({"area_precision": MET, "attack": 5, "defense": [5, 5]})
         out = fight.act(cmd(a, area_action("burst", 3, 6), (5, 5)), dice)
         by = {r.target: r for r in out.of(EV.Attacked)}
         assert by["B"].cover is not None and any(lbl == "behind a table" for lbl, _ in by["B"].defense.parts)
@@ -262,14 +263,14 @@ class TestSteps:
         a, b = make_char("A"), make_char("B")
         put(fight, open_room, (a, (1, 5)), (b, (6, 5)))
         blast = area_action("burst", 1, 6, on_hit=[{"step": "push", "cells": 1}])
-        fight.act(cmd(a, blast, (5, 5)), ScriptedDice({"attack": 9, "defense": 1}))
+        fight.act(cmd(a, blast, (5, 5)), ScriptedDice({"area_precision": MET, "attack": 9, "defense": 1}))
         assert R.position(b) == (7, 5)
 
     def test_a_firebomb_lobbed(self, make_char, fight, open_room):
         a = make_char("A", starting_status=status(holding=copy.deepcopy(MOLOTOV)))
         b, c = make_char("B"), make_char("C")
         put(fight, open_room, (a, (1, 5)), (b, (5, 5)), (c, (6, 5)))
-        dice = ScriptedDice({"attack": 6, "defense:B": 1, "defense:C": 9, "damage": 3})
+        dice = ScriptedDice({"area_precision": MET, "attack": 6, "defense:B": 1, "defense:C": 9, "damage": 3})
         out = fight.act(cmd(a, common("lob_firebomb"), (5, 5)), dice)
         assert R.st(b)["hp"] < 20 and R.has(b, "burning")
         assert R.st(c)["hp"] == 20 and not R.has(c, "burning")
@@ -281,7 +282,7 @@ class TestSteps:
         a = make_char("A", starting_status=status(holding=copy.deepcopy(MOLOTOV)))
         b = make_char("B")
         put(fight, open_room, (a, (1, 5)), (b, (6, 5)))
-        fight.act(cmd(a, common("lob_firebomb"), (5, 5)), ScriptedDice({"attack": 1, "defense": 9}))
+        fight.act(cmd(a, common("lob_firebomb"), (5, 5)), ScriptedDice({"area_precision": MET, "attack": 1, "defense": 9}))
         assert [tuple(o["at"]) for o in fight.state.ground if o["name"] == "molotov"] == [(5, 5)]
 
     def test_worn_gear_stops_the_fire(self, make_char, fight, open_room):
@@ -289,7 +290,8 @@ class TestSteps:
         a = make_char("A", starting_status=status(holding=copy.deepcopy(MOLOTOV)))
         b = make_char("B", starting_status=status(worn=[coat]))
         put(fight, open_room, (a, (1, 5)), (b, (5, 5)))
-        out = fight.act(cmd(a, common("lob_firebomb"), (5, 5)), ScriptedDice({"attack": 9, "defense": 1, "damage": 2}))
+        dice = ScriptedDice({"area_precision": MET, "attack": 9, "defense": 1, "damage": 2})
+        out = fight.act(cmd(a, common("lob_firebomb"), (5, 5)), dice)
         assert not R.has(b, "burning")
         assert out.has(EV.Resisted, who="B")
 
@@ -456,7 +458,8 @@ class TestWords:
         a = make_char("Aida", starting_status=status(holding=copy.deepcopy(MOLOTOV)))
         b = make_char("Bruno")
         put(fight, open_room, (a, (1, 5)), (b, (5, 5)))
-        out = fight.act(cmd(a, "lob_firebomb", (5, 5)), ScriptedDice({"attack": 9, "defense": 1, "damage": 2}))
+        dice = ScriptedDice({"area_precision": MET, "attack": 9, "defense": 1, "damage": 2})
+        out = fight.act(cmd(a, "lob_firebomb", (5, 5)), dice)
         assert "Aida's lob a firebomb catches Bruno, and the molotov bursts" in N.beat(out)
 
     def test_the_record_lists_the_caught(self, make_char, fight, open_room):

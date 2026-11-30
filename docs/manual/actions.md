@@ -174,6 +174,14 @@ The common sweep and a firebomb lob:
   `submission`, `break_holds`, `compel`, `disarm`, `flee`, `close_in`, `dash`, `disengage`, `pick_up`, `use_held`,
   `catch_breath`), a `range` (the area says where it reaches), and every requirement about one defender (`target_*`,
   `not_in_reach`, `clinched`). Requirements about you stay. An area action always rolls.
+- **Precision (a burst).** An area aimed at a cell draws a precision check before its attack: d10 + the action's attack
+  stat + its `precision` + the held weapon's `precision` (each -5 to 5, 0 when absent), against a DC that grows with
+  the distance from your nearest cell to the aim: 2 + 2 a cell up to 4 cells, then +1 for every further 6 (2 cells:
+  6, 12: 11, 24: 13, 40: 16). Met, it lands where you aimed. Missed, it lands on a random cell within its spread of
+  the aim: 1 cell up to 15 cells away, then one more for every further 8 (24 cells: 3, 40: 5); any cell on the map
+  and the aim's level that isn't a wall, whoever stands there, in sight or not, within `aim_range` or not. The area,
+  its pushes, a thrown bottle and its scorch are then where it landed. Lines, cones and sweeps never drift. A jump's
+  precision check uses the same distance rule ([The jump](#the-jump)). The narrator says when a shot lands wide.
 
 **Its light.** In the browser, a fiery area (one whose steps set someone `burning`, or thrown from a bottle that
 does) lights the dark map round its flames. An action can say how with `light`, an object of any of `brightness`,
@@ -196,7 +204,9 @@ the file (the form keeps it).
 
 On the fight screen you aim it with the map ([The fight screen](fight-screen.md#aiming-an-area)); on the command line
 with `--aim X,Y` ([Command line](command-line.md)). The AI weighs it as the sum of what the blow would do to each one
-caught, so it throws a firebomb into a crowd only when the foes outweigh the friends.
+caught, so it throws a firebomb into a crowd only when the foes outweigh the friends. A burst it may miss is weighed
+where it may land: its precision chance times its worth on the aim, plus the rest spread over up to eight cells of
+its spread, so a wild shot next to its own side is worth less than a sure one.
 
 ### Several hits
 
@@ -227,7 +237,8 @@ another, each by the rules of one hit, and pays its cost once. The common flurry
   no longer within the action's range (pushed away by the hit before, say), the hit rolls nothing and the narrator
   says the blow found nobody. Someone down or out cold is still hit.
 - **An area of several hits** drops its whole area that many times (shells): each its own attack, a defense for each
-  one it catches then, its own damage roll and pushes from where it fell. With `spread` each shell may fall on a cell
+  one it catches then, its own precision check, its own damage roll and pushes from where it fell. With `spread`
+  each shell may fall on a cell
   of its own; without it every shell falls on the one aim ("this action strikes one place"). A later shell whose area
   catches nobody (everyone there dead or pushed out) is lost.
 - **What several hits refuse**: an action on yourself, and the steps that change who holds what or where you are
@@ -268,7 +279,8 @@ like an area action ([Aiming a jump](fight-screen.md#aiming-a-jump)); on the com
   cell in the whole turn (a jump of 1 and nothing else); landing next to one leaves only a move that stays in their
   reach.
 - **Two AGI checks**, d10 + AGI (and a wet fighter's footing): **distance** against 4 x length + 1 (5, 9, 13, 17,
-  21) and **precision** against 2 + 2 x length. A cell is in jumping reach only while the distance check can still
+  21) and **precision** against 2 + 2 x length (the distance rule an aimed area's precision uses:
+  [Area actions](#area-actions)). A cell is in jumping reach only while the distance check can still
   succeed on a 10: AGI 2 jumps 2 cells, AGI 3 to 6 jump 3, AGI 7 to 10 jump 4.
 - **Short.** A missed distance check comes down one cell short for every 2 points missed (rounded up), never less than
   one cell out; a table or someone in the way puts you down on the cell before it (the table's `shoved` effects
@@ -332,6 +344,7 @@ with its help text.
 | `area.shape` | one of: burst, around, line, cone | burst: every cell within size of an aimed cell (thrown). around: every cell within size of the actor (no aim). line: size cells straight from the actor toward the aimed cell, stopped by a wall. cone: the cells within size of the actor in a quarter turn toward the aimed cell. |
 | `area.size` | number | How far the area reaches, in cells: the burst's radius, the ring around the actor, the line's length, the cone's depth. |
 | `area.aim_range` | number | A burst only (and needed there): how many cells from the actor the aimed cell may be. |
+| `precision` | number | Added to the precision check of an area aimed at a cell (-5 to 5): d10 + the attack stat + this + the held weapon's precision, against a DC that grows with the distance. Empty: 0. |
 
 ### Roll
 

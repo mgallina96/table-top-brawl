@@ -325,7 +325,10 @@ VISIBILITY_PATHS = ("target", "roll", "roll.against", "area.shape")  # an action
 
 
 def action_row_shown(a: dict, path: str) -> bool:
-    """Whether an action's field row is shown: a section's fields while it is on, range or aim_range by the area."""
+    """Whether an action's field row is shown: a section's fields while it is on, some rows by the area.
+
+    range, aim_range and precision by the area (precision: a burst's, or one the action has already).
+    """
     root = path.split(".", 1)[0]
     area = a.get("target") == "area"
     if root in TOGGLE_DEFAULTS and "." in path:
@@ -334,6 +337,8 @@ def action_row_shown(a: dict, path: str) -> bool:
         return not area
     if path == "area.aim_range":
         return area and get_path(a, "area.shape") == "burst"
+    if path == "precision":
+        return (area and get_path(a, "area.shape") == "burst") or bool(a.get("precision"))
     return True
 
 
