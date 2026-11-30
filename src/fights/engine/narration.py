@@ -274,10 +274,36 @@ def terrain_sentences(e: dict, say: Callable[..., str], during: str | None = Non
             continue
         if r.get("text"):
             out.append(f"{r['name']} {r['text']}")
-            continue
-        out += [f"{r['name']} {R.BEAT_COND[c]}" for c in r["conditions"]]
-        if r["damage"]:
-            out.append(f"{r['name']} is hurt by {say(r['feature'])}: {r.get('severity', 'a glancing blow')}")
+        else:
+            out += [f"{r['name']} {R.BEAT_COND[c]}" for c in r["conditions"]]
+            if r["damage"]:
+                out.append(f"{r['name']} is hurt by {say(r['feature'])}: {r.get('severity', 'a glancing blow')}")
+        out += _push_sentences(r, say)
+    return out
+
+
+PUSH_WORDS = {
+    "n": "north",
+    "ne": "north-east",
+    "e": "east",
+    "se": "south-east",
+    "s": "south",
+    "sw": "south-west",
+    "w": "west",
+    "nw": "north-west",
+}  # a cell effect's push direction, as the narrator says it
+
+
+def _push_sentences(r: dict, say: Callable[..., str]) -> list:
+    """terrain_sentences(): a cell effect's push (thrown which way, or nowhere to go) and the fall it ended in."""
+    p = r.get("push")
+    if not p:
+        return []
+    if not p["cells"]:
+        return [f"{r['name']} is jolted by {say(r['feature'])} but has nowhere to go"]
+    out = [f"{r['name']} is thrown {PUSH_WORDS[p['dir']]}" + (" over the edge" if p["fell"] else "")]
+    if f := p.get("fall"):
+        out.append(_fall_sentence(f, say))
     return out
 
 
@@ -332,7 +358,12 @@ def _condition_effects(e: dict, a: str, t: str | None, t_band: str | None, a_ban
         for c in e.get("target_conditions", [])
         if still_matters(c, t_band) and not (c == "cornered" and e.get("against"))
     ]  # the push sentence says where
-    effects += [f"{a} {R.BEAT_COND[c]}" for c in e.get("actor_conditions", []) if still_matters(c, a_band)]
+    heap = bool(((e.get("jump") or {}).get("fall") or {}).get("prone"))  # "landing in a heap" says it
+    effects += [
+        f"{a} {R.BEAT_COND[c]}"
+        for c in e.get("actor_conditions", [])
+        if still_matters(c, a_band) and not (heap and c == "prone")
+    ]
     for who, key, band_ in ((a, "removed_self_conditions", a_band), (t, "removed_target_conditions", t_band)):
         for c in e.get(key, []):
             if band_ != "dead":
@@ -365,8 +396,10 @@ def _scene_effects(e: dict, a: str, t: str | None, say: Callable[..., str], res:
 
 
 def _jump_sentences(j: dict, a: str, t: str | None, say: Callable[..., str]) -> list:
-    """summary(): the leap (clean, short or off the mark) and, for a self action, the fall it ended in."""
-    if j["short"]:
+    """summary(): the leap (clean, short, off the mark, or a drop) and, for a self action, the fall it ended in."""
+    if j.get("drop"):
+        out = [f"{a} jumps down off the edge"]
+    elif j["short"]:
         out = [f"{a} leaps for the far side and comes up short"]
     elif j["scattered"]:
         out = [f"{a} leaps and lands off balance beside the spot"]
@@ -427,7 +460,7 @@ def _ground_effects(e: dict, t: str | None, say: Callable[..., str], res: str, *
         out.append(f"{say(e['cushioned'])} takes the sting out of it for {t}")
     if e.get("dark") and res == "miss":
         out.append(f"{t} is hard to make out in the dark")
-    if f := e.get("fell"):  # over the edge: who, from what, down to where (no number)
+    if (f := e.get("fell")) and not f.get("trap"):  # over the edge: who, from what, down to where (no number)
         out.append(_fall_sentence(f, say))
     return out
 
@@ -743,6 +776,8 @@ def _beat_terrain(r: dict) -> str:
     if not chk or not chk["ok"]:
         bit += "".join(f", {R.BEAT_COND[c]}" for c in r["conditions"])
         bit += f", {r['damage']} damage" if r["damage"] else ""
+        if p := r.get("push"):
+            bit += f", pushed {p['cells']} {p['dir']}" + (f" ({p['blocked']} blocked)" if p["blocked"] else "")
     return bit
 
 
@@ -1123,10 +1158,14 @@ def _r_jump(e: EV.Jump, _out: Outcome, ev: dict) -> None:
         "distance": e.distance,
         "precision": e.precision,
     }
+    if e.drop:
+        ev["jump"]["drop"] = True
 
 
 def _jump_beat(e: EV.Jump, out: Outcome) -> str:
-    """beat(): the jump, its two checks and where it came down."""
+    """beat(): the jump, its two checks and where it came down (a drop: no checks)."""
+    if e.drop:
+        return f"{_n(out, e.actor)} drops {R.fmt_cell(e.origin)} -> {R.fmt_cell(e.landed)} (jumps down)"
     d, p = e.distance, e.precision
     how = f", {e.short} short" if e.short else ""
     how += ", off the mark" if e.scattered else ""
@@ -1155,7 +1194,11 @@ def _r_fell(e: EV.Fell, out: Outcome, ev: dict) -> None:
     if e.cushioned:
         fell["cushioned"] = e.cushioned
     ev["fell"] = fell
-    if "jump" in ev and ev["jump"]["fell"] and e.who == out.actor:
+    push = next((r.get("push") for r in reversed(ev.get("terrain", [])) if r.get("id") == e.who), None)
+    if push and push["fell"] and "fall" not in push:
+        fell["trap"] = True  # thrown over the edge by a cell: told with the cell's effect
+        push["fall"] = fell
+    elif "jump" in ev and ev["jump"]["fell"] and e.who == out.actor:
         ev["jump"]["fall"] = fell  # the jumper's own fall, told with the jump
 
 
@@ -1181,6 +1224,9 @@ def _r_terrain(e: EV.TerrainEffect, out: Outcome, ev: dict) -> None:
         rec["cushioned"] = True
     if e.during:
         rec["during"] = e.during
+    if e.push:
+        rec["id"] = e.who
+        rec["push"] = {"dir": e.push, "cells": e.pushed, "blocked": e.push_blocked, "fell": e.fell}
     ev.setdefault("terrain", []).append(rec)
 
 

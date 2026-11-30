@@ -100,6 +100,7 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     DARK,
     DIRECTIONS,
     PHYSICAL_DAMAGE,
+    PUSH_DIRS,
     RESIST_PREFIX,
     FOOTPRINT,
     GEAR_MOD_KEYS,
@@ -2202,6 +2203,7 @@ def _effect_index(cells: dict) -> dict:
         "hazards": any(e["effects"] for e in cells.values()),
         "enter_cells": frozenset(c for c, e in cells.items() if any(x["when"] == "enter" for x in e["effects"])),
         "shoved_cells": frozenset(c for c, e in cells.items() if any(x["when"] == "shoved" for x in e["effects"])),
+        "push_cells": frozenset(c for c, e in cells.items() if any(x.get("push") for x in e["effects"])),
         "opaque": frozenset(c for c, e in cells.items() if e["opaque"]),
         "solid": frozenset(c for c, e in cells.items() if e["blocks"]),
     }  # blocking cells (crossable ones too)
@@ -3754,6 +3756,7 @@ class PathField(Mapping):
         *,
         seeds: list[tuple[int, int]] | None = None,
         jump: tuple[int, ...] = (),
+        drop: bool = False,
     ) -> None:
         """A field to `goal` for an n x n footprint, with only its start cells (cost 0) known.
 
@@ -3764,9 +3767,11 @@ class PathField(Mapping):
             key: The field's key in _PATHS (None: not cached).
             seeds: The start cells in place of `goal`'s (a zone: zone_steps()).
             jump: What a jump across a gap costs, for each length from 2 (jump_costs(); a one-cell field only).
+            drop: Drops into open air count too (drop_links(); a one-cell field only).
         """
         self.grid, self.goal, self.n, self.key = grid, goal, n, key
         self.links = jump_links(grid, len(jump) + 1) if jump and n == 1 else {}
+        self.drops = drop_links(grid) if drop and n == 1 else {}
         self.jump_cost = jump
         if seeds is not None:
             seeds = list(seeds)
@@ -3841,13 +3846,18 @@ class PathField(Mapping):
                         buckets.append([])
                     buckets[step].append(n)
             for n, length in self.links.get(cur, ()):  # a jump across a gap that lands on `cur`
-                step = k + self.jump_cost[length - 2]
-                old = seen.get(n)
-                if old is None or step < old:
-                    seen[n] = step
-                    while len(buckets) <= step:
-                        buckets.append([])
-                    buckets[step].append(n)
+                self._reach(n, k + self.jump_cost[length - 2])
+            for n, cost in self.drops.get(cur, ()):  # a drop into open air whose fall lands on `cur`
+                self._reach(n, k + cost)
+
+    def _reach(self, n: tuple[int, int], step: int) -> None:
+        """`n` reached at cost `step`: kept (and bucketed) when it is cheaper than what was found so far."""
+        old = self.seen.get(n)
+        if old is None or step < old:
+            self.seen[n] = step
+            while len(self.buckets) <= step:
+                self.buckets.append([])
+            self.buckets[step].append(n)
 
     def _big_bucket(self, k: int) -> None:
         """Expand bucket k of a footprint field.
@@ -3988,7 +3998,7 @@ def jump_links(grid: dict, reach: int) -> dict:
                     continue
                 line = jump_line(s, t)
                 mid = line[1:-1]
-                if not any(x in gaps for x in mid) or any(_corner_cut(grid, p, q) for p, q in itertools.pairwise(line)):
+                if not any(x in gaps for x in mid) or any(_jump_cut(grid, p, q) for p, q in itertools.pairwise(line)):
                     continue
                 if all(x in cells and (not blocking(grid, x) or crossable(grid, x) or x in air) for x in mid):
                     links.setdefault(t, []).append((s, max(abs(dx), abs(dy))))
@@ -3996,6 +4006,57 @@ def jump_links(grid: dict, reach: int) -> dict:
     if len(_JUMP_LINKS) >= JUMP_LINKS:
         _JUMP_LINKS.clear()
     _JUMP_LINKS[id(grid), reach] = (grid, out)
+    return out
+
+
+DROP_STEPS = 12  # a drop's cost in a goal's field: this per level fallen (a fall's 1d6 and its likely prone turn)
+_DROP_LINKS: dict = {}  # id(grid) -> (grid, drop_links())
+
+
+def can_drop(c: dict) -> bool:
+    """Whether `c` can drop on purpose (a jump aimed at open air): a jump in their pool, no bigger than medium."""
+    return size_rank(c) <= SIZES.index("medium") and any(Q.jumps(a) for a in all_actions(c))
+
+
+def drop_cost(air: Sequence[int], grid: dict) -> tuple[tuple[int, int], int]:
+    """A drop into the open air on `air`: (where the fall lands, its cost in a goal's field).
+
+    DROP_STEPS per level fallen, and DROP_STEPS more when the cells the fall ends on have a known `shoved` effect
+    (spikes: a second blow). The landing is fall_landing()'s with nobody about.
+    """
+    below, n, obstacle, dest = fall_landing(tuple(air), None, (), grid)
+    hurts = any(
+        eff["when"] == "shoved"
+        for x in ((below, dest) if obstacle else (dest,))
+        for _, eff in live_effects(grid, x, known=True)
+    )
+    return dest, DROP_STEPS * (n + (1 if hurts else 0))
+
+
+def drop_links(grid: dict) -> dict:
+    """The drops of `grid`, by landing cell: {landing: ((take-off, cost), ...)}, the cheapest per take-off.
+
+    A take-off is a standable cell next to open air on its level with no squeeze between two blocking cells to it;
+    the landing and the cost are drop_cost()'s. Fighters don't count (they move). Cached per map.
+    """
+    hit = _DROP_LINKS.get(id(grid))
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    best: dict = {}
+    for a in sorted(grid.get("open_cells") or ()):
+        dest, cost = drop_cost(a, grid)
+        for s in _neighbours(a):
+            if s not in grid["cells"] or blocking(grid, s) or _jump_cut(grid, s, a):
+                continue
+            if (s, dest) not in best or cost < best[s, dest]:
+                best[s, dest] = cost
+    links: dict = {}
+    for (s, dest), cost in sorted(best.items()):
+        links.setdefault(dest, []).append((s, cost))
+    out = {t: tuple(v) for t, v in links.items()}
+    if len(_DROP_LINKS) >= JUMP_LINKS:
+        _DROP_LINKS.clear()
+    _DROP_LINKS[id(grid)] = (grid, out)
     return out
 
 
@@ -4015,16 +4076,20 @@ def path_steps(grid: dict, goal: tuple[int, int], n: int = 1) -> PathField:
     return _cached_field(grid, key, lambda: PathField(grid, goal, n, key))
 
 
-def zone_steps(grid: dict, rect: Sequence[int], n: int = 1, *, jump: tuple[int, ...] = ()) -> PathField:
+def zone_steps(
+    grid: dict, rect: Sequence[int], n: int = 1, *, jump: tuple[int, ...] = (), drop: bool = False
+) -> PathField:
     """path_steps() to the nearest cell of a zone: engine rect `rect` (x1, y1, x2, y2, corners in order).
 
     Its start cells are the zone's cells one can stand on (`n` > 1: the top-left cells of the squares that stand on
     the map and overlap the zone), so a cell's cost is that of the cheapest way into the zone; cached like path_steps().
-    `jump`: jumps across a gap count too, at these costs (jump_costs(), jump_links(); a goal's field only).
+    `jump`: jumps across a gap count too, at these costs (jump_costs(), jump_links(); a goal's field only); `drop`:
+    drops into open air too (drop_links(); a goal's field only).
     """
     x1, y1, x2, y2 = (int(v) for v in rect)
     jump = tuple(jump) if n == 1 else ()
-    key = (id(grid), "zone", x1, y1, x2, y2, n) + ((jump,) if jump else ())
+    drop = drop and n == 1 and bool(grid.get("open_cells"))
+    key = (id(grid), "zone", x1, y1, x2, y2, n) + ((jump,) if jump else ()) + (("drop",) if drop else ())
 
     def passable(x: tuple[int, int]) -> bool:
         e = grid["cells"].get(x)
@@ -4036,7 +4101,7 @@ def zone_steps(grid: dict, rect: Sequence[int], n: int = 1, *, jump: tuple[int, 
             seeds = [p for p in tops if all(passable(x) for x in square(p, n))]
         else:
             seeds = [(x, y) for y in range(y1, y2 + 1) for x in range(x1, x2 + 1) if not blocking(grid, (x, y))]
-        return PathField(grid, None, n, key, seeds=seeds, jump=jump)
+        return PathField(grid, None, n, key, seeds=seeds, jump=jump, drop=drop)
 
     return _cached_field(grid, key, make)
 
@@ -4734,6 +4799,14 @@ def _landing_order(cell: tuple[int, int], grid: dict) -> list:
 def _neighbours(cell: tuple[int, int]) -> list:
     """The 8 cells round `cell`."""
     return [(cell[0] + dx, cell[1] + dy) for dx, dy in _STEPS]
+
+
+def _jump_cut(grid: dict, a: tuple[int, int], b: tuple[int, int]) -> bool:
+    """A jump's diagonal step from `a` to `b` squeezes between two walls (open air is no wall to a leap)."""
+    if a[0] == b[0] or a[1] == b[1]:
+        return False
+    air = grid.get("open_cells") or ()
+    return all(x not in air and blocking(grid, x) for x in ((b[0], a[1]), (a[0], b[1])))
 
 
 def _corner_cut(grid: dict, a: tuple[int, int], b: tuple[int, int]) -> bool:
@@ -5749,7 +5822,7 @@ def _jump_length_problem(  # noqa: PLR0917  jump_problem()'s own values, passed 
 def _jump_aim_problem(
     actor: dict, aim: tuple[int, int], takeoff: tuple[int, int], scene: Sequence[dict], grid: dict
 ) -> str | None:
-    """jump_problem()'s landing cell: on the map, on the take-off's level, not take-off, standable and free."""
+    """jump_problem()'s landing cell: on the map, on the take-off's level, not take-off, standable and free (or air)."""
     if aim not in grid["cells"]:
         return "off the map"
     if level_of(aim, grid) != level_of(takeoff, grid):
@@ -5757,7 +5830,7 @@ def _jump_aim_problem(
     if aim == takeoff:
         return "the jump needs another cell to land on"
     if aim in (grid.get("open_cells") or ()):
-        return "open air"
+        return None  # a drop: down from there (jump())
     if blocking(grid, aim):
         return "blocked"
     o = occupant(aim, scene, actor)
@@ -5770,7 +5843,7 @@ def _jump_line_problem(
     """jump_problem()'s cells flown over: a wall, a squeeze between two blocking cells, a standing enemy."""
     air = grid.get("open_cells") or ()
     for p, q in itertools.pairwise(line):
-        if _corner_cut(grid, p, q):
+        if _jump_cut(grid, p, q):
             return f"{pre}: a wall in the way"
     for x in line[1:-1]:
         if x not in grid["cells"] or (blocking(grid, x) and not crossable(grid, x) and x not in air):
@@ -5865,8 +5938,10 @@ def jump_landings(actor: dict, aim: Sequence[int], scene: Sequence[dict], grid: 
     """Every way a jump of `actor` from where they stand to `aim` can end: (cell, chance, short, scattered).
 
     The expectation's view of jump(): each face of the distance die, then the precision check met or each scatter
-    cell. Draws no dice.
+    cell. A drop (open air aimed at) comes down there for sure. Draws no dice.
     """
+    if tuple(aim) in (grid.get("open_cells") or ()):
+        return [(tuple(aim), 1.0, 0, False)]
     takeoff = position(actor)
     line = jump_line(takeoff, aim)
     length = len(line) - 1
@@ -5890,8 +5965,9 @@ def jump(actor: dict, aim: Sequence[int] | None, ctx: S.StepCtx) -> None:
     """The jump step's play: the two checks, where they come down, a `Jump`, then the landing (entered, or a fall).
 
     Dice: `jump_distance`, `jump_precision`, then `jump_scatter` when the precision check fails with two or more
-    cells to land on. The cells flown over apply nothing. A landing in open air falls (fall(): its dice after the
-    jump's) and loses the move after it; a landing cell's `enter` effect that stops them ends the turn there.
+    cells to land on; none for a drop (aimed at open air: _jump_down()). The cells flown over apply nothing. A
+    landing in open air falls (fall(): its dice after the jump's) and loses the move after it; a landing cell's
+    `enter` effect that stops them ends the turn there.
     """
     grid, dice, ev, scene, trail = ctx.grid, ctx.dice, ctx.ev, ctx.scene, ctx.trail
     takeoff = position(actor)
@@ -5899,6 +5975,9 @@ def jump(actor: dict, aim: Sequence[int] | None, ctx: S.StepCtx) -> None:
         return
     line = jump_line(takeoff, aim)
     length = len(line) - 1
+    if tuple(aim) in (grid.get("open_cells") or ()):
+        _jump_down(actor, tuple(takeoff), tuple(aim), length, ctx)
+        return
     terms = jump_terms(actor)
     ddc, pdc = jump_dcs(length)
     dk = Roll().die(dice.roll("jump_distance", actor)).extend(terms)
@@ -5935,6 +6014,39 @@ def jump(actor: dict, aim: Sequence[int] | None, ctx: S.StepCtx) -> None:
         return
     if stop := enter_cell(actor, landed, grid, trail, dice=dice, ev=ev, during="action"):
         interrupt(ev, actor, stop)
+
+
+LEVEL_WORDS = ("no level", "one level", "two levels", "three levels", "four levels")
+
+
+def drop_words(cell: Sequence[int], c: dict, chars: Sequence[dict], grid: dict) -> str:
+    """A drop from the open air on `cell`, for the details: "drop: falls one level, 1d6, prone unless AGI against 8"."""
+    _, n, _, _ = fall_landing(cell, c, chars, grid)
+    levels = LEVEL_WORDS[n] if n < len(LEVEL_WORDS) else f"{n} levels"
+    return f"drop: falls {levels}, {n}d{FALL_DIE}, prone unless AGI against {fall_dc(n)}"
+
+
+def _jump_down(actor: dict, takeoff: tuple[int, int], aim: tuple[int, int], length: int, ctx: S.StepCtx) -> None:
+    """jump() aimed at open air: no checks, a `Jump` (drop), then the fall from the aim; no move after it."""
+    ctx.ev.scratch["jump_split"] = len(ctx.trail["enter"])
+    ctx.ev.emit(
+        EV.Jump(
+            actor=fid(actor),
+            origin=takeoff,
+            aim=aim,
+            landed=aim,
+            length=length,
+            short=0,
+            scattered=False,
+            fell=True,
+            distance=None,
+            precision=None,
+            drop=True,
+        )
+    )
+    move_to(actor, aim, ctx.grid)
+    fall(actor, scene=ctx.scene, grid=ctx.grid, trail=ctx.trail, dice=ctx.dice, ev=ctx.ev)
+    ctx.trail["then"] = None  # down into the pit: no move after it
 
 
 # --------------------------------------------------------------------------- areas (area-actions)
@@ -6954,15 +7066,20 @@ def apply_effect(
     cell: tuple[int, int] | None = None,
     i: int = 0,
     during: str | None = None,
+    trail: dict | None = None,
 ) -> EV.TerrainEffect:
     """One cell effect on `c`; the `TerrainEffect` it emits (and returns).
 
     One cell effect on `c`: the check d10 first (d10 + stat meeting dc avoids it), then the conditions and the
     damage dice (through hurt(), which may draw a nerve d10), less the cell's `soft` for a `shoved` one (soft_at();
-    `cushioned`, and no hurt at 0). A trap (`once`, or a hidden cell on `grid`) springs either way (spring()).
+    `cushioned`, and no hurt at 0), then the `push` (effect_push(): after the `TerrainEffect`, the fall from open air).
+    A trap (`once`, or a hidden cell on `grid`) springs either way (spring()). The cells a push puts them on go in
+    `trail` (their `shoved` effects at the end of the turn); without one (a `stay` push, upkeep) they apply at once.
     """
     sprung, avoid_text = spring(grid, cell, i, eff, c=c)
     check, conditions, damage, hurt_word, cushioned = None, [], 0, None, False
+    way: tuple = (0, 0, False)  # a push: (cells covered, cells not covered, ended in open air)
+    own = trail if trail is not None else new_trail()
     if chk := eff.get("check"):
         ck = Roll().die(dice.roll("cell_check", c)).stat(c, chk["stat"]).extend(wet_term(c, chk["stat"]))
         r = ck.total
@@ -6978,6 +7095,8 @@ def apply_effect(
             if parts := softened(rolled, soft):
                 damage = hurt(c, parts, dice, ev, cause="terrain")
                 hurt_word = severity(damage, st(c)["max_hp"]) if damage else None
+        if (spec := eff.get("push")) and grid is not None and not dead(c):
+            way = effect_push(c, spec, grid, own)
     rec = EV.TerrainEffect(
         who=fid(c),
         feature=feature,
@@ -6992,9 +7111,41 @@ def apply_effect(
         sprung=sprung,
         avoid_text=avoid_text,
         cushioned=cushioned,
+        push=eff["push"]["dir"] if eff.get("push") else None,
+        pushed=way[0],
+        push_blocked=way[1],
+        fell=way[2],
     )
     ev.emit(rec)
+    if way[2]:
+        fall(c, scene=home_of(c).fighters, grid=grid, trail=own, dice=dice, ev=ev)
+    if trail is None and way[0]:
+        shoved_now(c, own, grid, dice, ev, fresh=fresh)
     return rec
+
+
+def effect_push(c: dict, spec: dict, grid: dict, trail: dict) -> tuple[int, int, bool]:
+    """A cell effect's `push` on `c`: (cells covered, cells not covered, ended in open air).
+
+    push() from `c`'s own cells one step against the direction, so its snap gives exactly that direction: stopped
+    by walls, fighters and corners as a shove is, ended on the first open-air cell (the caller makes them fall).
+    The cells pushed onto go in `trail`; the grapples a push breaks go.
+    """
+    dx, dy = PUSH_DIRS[spec["dir"]]
+    frm = [(x - dx, y - dy) for x, y in cells_of(c)]
+    left = push(c, c, spec["cells"], home_of(c).fighters, grid, trail=trail, frm=frm)
+    covered = spec["cells"] - left
+    if covered:
+        prune_grapples(home_of(c), grid)
+    return covered, left, bool(covered) and position(c) in (grid.get("open_cells") or ())
+
+
+def shoved_now(c: dict, trail: dict, grid: dict, dice: D.Dice, ev: Events, *, fresh: list | None) -> None:
+    """The `shoved` effects of the cells `trail` says `c` was put on, at once (a push from a `stay` effect)."""
+    for _, cells in trail["shoved"].values():
+        for eff, feat, cell, i in cell_effects(grid, cells, "shoved", c):
+            if not dead(c):
+                apply_effect(c, eff, feat, "shoved", dice, ev=ev, fresh=fresh, grid=grid, cell=cell, i=i)
 
 
 def stopped(c: dict) -> bool:
@@ -7008,6 +7159,8 @@ def stop_text(rec: EV.TerrainEffect) -> str:
         return rec.text
     if rec.conditions:
         return ", ".join(BEAT_COND[c] for c in rec.conditions)
+    if rec.pushed and not rec.damage:
+        return f"is thrown by {rec.feature}"
     return f"is hurt by {rec.feature}"
 
 
@@ -7034,8 +7187,22 @@ def enter_cell(
             continue
         trail["seen"].add(id(eff))
         rec = apply_effect(
-            c, eff, feat, "enter", dice, ev=ev, fresh=trail["fresh"], grid=grid, cell=at_, i=i, during=during
+            c,
+            eff,
+            feat,
+            "enter",
+            dice,
+            ev=ev,
+            fresh=trail["fresh"],
+            grid=grid,
+            cell=at_,
+            i=i,
+            during=during,
+            trail=trail,
         )
+        if rec.pushed:  # off their way: the move ends, wherever the push left them (no step back)
+            ev.scratch.setdefault("pushed_at", {})[during] = cell  # where the move ended, for its words
+            return {"at": list(cell), "feature": feat, "text": stop_text(rec), "during": during, "pushed": True}
         if stop is None and stopped(c):
             stop = {"at": list(cell), "feature": feat, "text": stop_text(rec), "during": during}
     return stop
@@ -7208,6 +7375,9 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     split = mid["split"] if mid else len(path)
     leap = next(iter(ev.of(EV.Jump)), None)  # a jump: the move before it ends at its take-off (the `Jump` tells it)
     before_end = leap.origin if leap is not None else (mid["cell"] if mid else None)
+    pushed_at = ev.scratch.pop("pushed_at", {})  # a move a cell's push ended: told up to that cell, not the fall
+    if before_end is None:
+        before_end = pushed_at.get("move") or pushed_at.get("action")
     before_split = ev.scratch.pop("jump_split", split) if leap is not None else split
     scene = full_scene(actor, target, others)
     facts = {"charged": ev.has(EV.Charged), "dragged": ev.has(EV.Dragged), "crossed": ev.scratch.get("crossed")}
@@ -7248,6 +7418,7 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
                 obj=None,
                 ground=mid["ground"],
                 sides=sides,
+                end=pushed_at.get("then"),
             )
         finally:
             if token is not None:
@@ -7305,7 +7476,8 @@ def walk(
         if stop := enter_cell(
             c, cell, grid, trail, dice=dice or D.Dice(), ev=ev if ev is not None else Events(), during=during
         ):
-            step_back(c, cell, way, start, scene, grid=grid)
+            if not stop.get("pushed"):
+                step_back(c, cell, way, start, scene, grid=grid)
             return stop
     return None
 
