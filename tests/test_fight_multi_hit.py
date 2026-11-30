@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import copy
 
-from conftest import ScriptedDice
+from conftest import ScriptedDice, always
 from fight_harness import settled, until
 from fights.engine import resolve as R
 from test_fight import choose, drive, on_map
@@ -69,7 +69,9 @@ def test_two_shells_aimed(make_char):
         app.board.map_pick((8, 5))
         await settled(pilot)
         assert app.shell_aims(app.selected_action()) == ((5, 5), (8, 5))
-        app.dice = ScriptedDice({"attack": [1, 1, 1], "defense:B": [9, 9], "defense:C": [9]})
+        app.dice = ScriptedDice(
+            {"area_precision": always(10), "attack": [1, 1, 1], "defense:B": [9, 9], "defense:C": [9]}
+        )  # every shell on its mark
         app.do_action(dry=False)
         await until(pilot, lambda: any(e["op"] == "act" for e in app.session.entries))
         cmd = R.Command.from_record(sent(app), app.grid)
