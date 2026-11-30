@@ -32,7 +32,7 @@ MARKS_MAX = 400  # the most records a state keeps: past it, the oldest go
 HEAVY_SHARE = 4  # a hit that takes a quarter of the target's HP or more sprays: amount * HEAVY_SHARE >= max_hp
 FIRE = "burning"
 DIRECTED = ("drip", "spray", "lumps", "smear", "track", "splash", "smudge")  # the kinds that carry a `dir`
-LUMP_SHARE = 0.25  # a kill this share of max HP past zero (and LUMP_MIN HP) throws lumps
+LUMP_SHARE = 0.25  # a kill this share of max HP past the death line (and LUMP_MIN HP) throws lumps
 LUMP_MIN = 2
 TRACK_CELLS = 4  # the cells a walker tracks blood over after stepping in a pool
 SMUDGES_MAX = 3  # the smudges a cell keeps (the other kinds: one a cell)
