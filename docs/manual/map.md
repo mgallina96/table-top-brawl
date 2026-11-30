@@ -163,7 +163,8 @@ drawn; they change no rule.
 
 ## Marks on the ground
 
-A fight leaves its traces on the floor, and they stay until the fight ends:
+A fight leaves its traces on the floor, and they stay until the fight ends. They pile up: a second wound on a
+cell bleeds over the first, and no mark ever replaces or wipes another:
 
 - a bleeding fighter leaves drips along the cells they walk, and blood where they stand when they bleed;
 - a critical hit, or a hit that takes a quarter of the target's health or more, sprays blood on the cell behind them,
@@ -182,6 +183,10 @@ a table or the bar never gets a mark, nor does water or lava (a tile with a `liq
 the water in its own colour and fades in seven seconds, a fire's soot rises off it as steam, and blood sizzles on lava with a puff of
 steam; a mark there from before shows nothing. Marks are only drawn: they change no rule, and undo takes them back with the
 turn. A tileset can draw them fainter or not at all ([Maps](maps.md#tiles-and-tilesets)).
+
+In the browser every mark on a cell is drawn, the newest on top, and blood ages: a fresh mark dries to dark red in
+seven seconds, then darkens a little more every round, to a brown-black twelve rounds later, which it keeps (it never
+fades away). Oil, ichor, ash and bone, scorch and soot don't age. The terminal shows a cell's newest mark only.
 
 ### Gore
 

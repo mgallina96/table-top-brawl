@@ -101,3 +101,37 @@ evicts the oldest of the rest, as now.
 - [Old fights' marks have no round] → They read as round 0 and show fully aged in a fight that has rounds, which is
   right for marks of unknown age.
 - [Clients of an older bundle] → The bundle is committed with the server, so the server and client change together.
+
+## What changed in practice
+
+- **The ageing follows the drying.** Design 6 says the ageing applies once the mark has arrived. The ink mixes the
+  dried colour toward `AGED` by `age ÷ AGE_ROUNDS` times how far the 7 s drying has gone, so a mark still drying when
+  a new round starts darkens smoothly instead of jumping at 7.5 s. At both ends it is the spec's colour: the fresh
+  `rgb(150,14,22)`, then the age-0 `rgb(78,8,12)`, then the aged shade.
+- **Materials age by their `gore` field, flag on or off.** A mark whose `gore` is another material (oil, ichor, ash,
+  bone) never ages, even with the gore flag off, where it is drawn as plain blood. The spec says only blood ages, and
+  the material is the mark's whatever the flag. A `smudge` ages by its own round.
+- **The floor is also rebuilt when a settling shape meets one it holds.** Design 7 appends a settling mark to the
+  floor when every mark after it is young. Appending clusters the new shape on its own, but a rebuild from nothing (a
+  pan, a round) clusters overlapping shapes together, and that cluster's characters were never cached. A pan right
+  after a drop settled then rastered the whole floor again (`ground.test.ts`'s "a pan keeps the rest" caught it). So a
+  settling shape whose box (cells grown by `REACH`) meets a floor shape's rebuilds the floor from the cluster caches,
+  which costs blits plus the one new cluster's raster, as before this change. A shape away from the others is still
+  appended. "The head" is the list's longest all-settled prefix: young marks are normally at the end.
+- **The floor is two canvases and is laid with `copy`.** Under- and over-shapes are baked apart, because the over-image
+  is added (`lighter`). A plain `drawImage` of the floor onto the cleared image changed faint pixels' colour by
+  rounding. The GPU path needs nothing of its own: the floor is drawn from the clusters' images, which the GPU path
+  already makes, so it is a 2D canvas either way.
+- **`round` and `fresh_from` are held back with `ground` during a motion** (`HELD_LAYERS`), so they land in the same
+  patch as the marks they describe. A held `ground` op is dropped from the patch like the field's `set`. The
+  end-of-motion patch is diffed against the `ground` the client holds, so it is an op when that is a prefix.
+- **`Ground.update(ground, style, now, freshFrom = 0, round = 0)`.** A missing `freshFrom` means every entry may
+  arrive (the client tests' marks). The Map component passes the node's `fresh_from`, or the length of `ground` when
+  the field is missing.
+- **The bench row is server-side.** `tests/bench_ui.py --marks` times a mark added and a new round on a 3000-mark fight
+  (patch build, and its bytes: about 140 B for a mark, against the whole window's `ground` before). The client's
+  compose is covered by `web/client/test/stacking.test.ts`: one rebuild a round, and a turn's mark composing without
+  one. It isn't timed in Chromium.
+- **Pre-existing failures, not from this change.** `test_the_same_characters_as_the_canvas` expected 4 comparisons,
+  but `compareMosaics()` has made 6 since gore-effects: it now expects 6. The vitest "A skeleton's death" fails on main
+  as well, in this environment (a pixel's colour, @napi-rs/canvas): left as it is.

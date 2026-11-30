@@ -7,6 +7,7 @@
     uv run python tests/bench_ui.py -n 20 --fight      # the fight screen: start-up, keys, act, undo, an AI turn
     uv run python tests/bench_ui.py -n 10 --campaign-tournament  # the bracket, a match, the campaign screen
     uv run python tests/bench_ui.py -n 10 --world                # the world screen, its keys, a peaceful step
+    uv run python tests/bench_ui.py -n 20 --marks                # 3000 marks: a mark added, a new round
     uv run python tests/bench_ui.py --parity --shipped # the parity page (.scratch/web-spike/parity.html)
 
 On demand, like the other bench_*.py: no gate. The fight is tests/web_fight.py's (Dogs in the Alley, four entries),
@@ -49,6 +50,11 @@ presenter under the adapter, each step to its last write) against the web host (
 The map side's rows (web-editor-maps, `maps_*`): Night Alley opened (Textual and the host), the painter's cursor
 (`right` / `left`), a stroke (`space` after the cursor moved, `#` painted), an outline's presses (`o`, `o`) and the
 tileset form's tile list cursor (`down` / `up` on `dark`); in Chromium the same keys to the next paint.
+
+--marks (stacking-marks): the web host's fight on the Night Alley with MANY_MARKS marks on its floor, in a `layers`
+session: a mark added (the patch is a `ground` op of one entry, not the window's whole `ground`) and a new round (the
+node's `round` only), each from the state changed to its patch, with the patches' sizes. The client's side (the
+floor baked once a round, a turn's mark drawn over it) is `web/client/test/stacking.test.ts`'s.
 
 --parity runs the manual's `fight` screenshot recipe (the shipped data, as the manual does: --shipped), opens its
 fight folder in the viewer at 160x45 cells in Chromium, shoots it at the SVG's cell size (12.2 x 24.4 px), shoots the
@@ -1522,6 +1528,49 @@ mode('pair');
 """
 
 
+# --------------------------------------------------------------------------- many marks (--marks)
+
+MANY_MARKS = 3000  # the marks on the floor (stacking-marks: a long, bloody fight's)
+
+
+def bench_marks(runs: int, work: Path) -> dict:
+    """A fight with MANY_MARKS marks in a `layers` Session: a mark added and a new round, each to its patch."""
+    from fights.engine import resolve as R  # noqa: PLC0415
+    from fights.present.fight.screen import FightProgram  # noqa: PLC0415
+    from fights.web.host import Session  # noqa: PLC0415
+
+    s = Session(FightProgram(fight_setup(work, 7)), SIZE)
+    s.set_layers(on=True)
+    s.view_message()
+    fp = s.presenter
+    grid = fp.grid
+    floor = [c for c in grid["cells"] if not R.blocking(grid, c)]
+    marks = tuple(
+        {"at": floor[i % len(floor)], "kind": "drip", "seed": i, "dir": (1, 0), "round": 1} for i in range(MANY_MARKS)
+    )
+    fp.session.state = fp.session.state.replace(marks=marks, scenario={"round": 1})
+    fp.board.refresh_map()
+    s.frame()
+    out: dict[str, list[float]] = {"mark_added": [], "new_round": [], "mark_bytes": [], "round_bytes": []}
+    for i in range(runs):
+        cell = floor[(7 * i) % len(floor)]
+        spray = {"at": cell, "kind": "spray", "seed": 10_000 + i, "dir": (1, 0), "round": 1 + i}
+        fp.session.state = fp.session.state.replace(marks=(*fp.session.state.marks, spray))
+        t0 = time.perf_counter()
+        fp.board.refresh_map()
+        patch = s.frame()
+        out["mark_added"].append(1000 * (time.perf_counter() - t0))
+        out["mark_bytes"].append(len(json.dumps(patch)))
+        fp.session.state = fp.session.state.replace(scenario={"round": 2 + i})
+        t0 = time.perf_counter()
+        fp.board.refresh_map()
+        patch = s.frame()
+        out["new_round"].append(1000 * (time.perf_counter() - t0))
+        out["round_bytes"].append(len(json.dumps(patch)))
+    s.presenter.close()  # its log let go of (the scratch folder goes)
+    return {"marks_server": {k: summary(v) for k, v in out.items() if v}}
+
+
 # --------------------------------------------------------------------------- the command line
 
 
@@ -1540,6 +1589,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--world", action="store_true", help="the world screen's and a peaceful place's rows only")
     p.add_argument("--editor", action="store_true", help="the editor's rows only (Textual against the web)")
+    p.add_argument("--marks", action="store_true", help="the many-marks rows only (the web host, stacking-marks)")
     args = p.parse_args(argv)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     if args.parity:
@@ -1564,6 +1614,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.editor:
             results |= bench_editor(args.runs, work)
             args.only = "editor"
+        if args.marks:
+            results |= bench_marks(args.runs, work)
+            args.only = "marks"
         if args.only in (None, "textual"):
             results["textual"] = bench_textual(folder, args.runs, work)
         if args.only in (None, "server", "web"):
