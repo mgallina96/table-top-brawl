@@ -1133,6 +1133,7 @@ def test_maps_in_the_tree(data):
             "Course",
             "Dark Room",
             "Elemental Yard",
+            "Gauntlet Bits",
             "City Park",
             "The Pit",
             "Shove Hazards",
@@ -1218,6 +1219,7 @@ def test_map_round_trip(data, newline):
             "Ashford Region": "compact",
             "Ashford Town": "compact",
             "Course": "compact",
+            "Gauntlet Bits": "compact",
         }
         for d in app.maps:
             d.source.dirty = True

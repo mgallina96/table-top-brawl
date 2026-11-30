@@ -1,10 +1,12 @@
 """Jumping (obstacle-courses, the `jumping` spec): the common `jump`, aimed at the cell it lands on, the movement it
 spends, what it may fly over, the distance and precision checks, short and off-target landings, the landing's effects
-and falls, the `Jump` event and its words.
+and falls, the `Jump` event and its words; jumping down (hard-course): a jump aimed at open air.
 
 Maps: open rooms written to tmp_path (`room()`), the bar (tests/fixtures/data/maps/bar.json: a hidden plate on 20,1,
 chairs, broken glass) and the course (tests/fixtures/data/maps/course.json: the street under "the rooftops", whose
-gap of open air is x 5..6 on level 1). The dice are scripted by name.
+gap of open air is x 5..6 on level 1) and the gauntlet bits (tests/fixtures/data/maps/gauntlet_bits.json: "the
+walkway" on level 1 over "the pit", open air on 13,5,1 over plain floor and on 15,6,1 over spikes). The dice are
+scripted by name.
 """
 
 from __future__ import annotations
@@ -178,6 +180,64 @@ class TestWhatItCrosses:
         assert pos(fight, a) == up(course, 7, 3)
         assert not out.has(EV.Fell)
 
+    def test_aimed_at_the_air(self, make_char, fight, course):
+        a = make_char("A", SIX)
+        put(fight, course, (a, up(course, 4, 3)))
+        assert why(fight, jump(a, up(course, 5, 3))) is None
+
+
+@pytest.fixture
+def bits(fight):
+    g = R.load_map(str(paths.DATA / "maps" / "gauntlet_bits.json"))
+    use_grid(fight, g)
+    return g
+
+
+FALL = {"fall_check": 1, "fall_damage": 3}
+
+
+class TestJumpingDown:
+    def test_skipping_the_section(self, make_char, fight, bits):
+        a = make_char("A", {"AGI": 2})
+        put(fight, bits, (a, up(bits, 12, 5)))
+        dice = ScriptedDice(FALL)
+        out = fight.act(jump(a, up(bits, 13, 5)), dice)
+        assert [x.name for x in dice.asked] == ["fall_check", "fall_damage"]
+        assert pos(fight, a) == (13, 5)
+        leap = out.first(EV.Jump)
+        assert leap.drop and leap.fell and leap.distance is None
+
+    def test_onto_the_spikes(self, make_char, fight, bits):
+        a = make_char("A", {"AGI": 2})
+        put(fight, bits, (a, up(bits, 15, 5)))
+        hp = R.st(fight.state.view().by_id["A"])["hp"]
+        fight.act(jump(a, up(bits, 15, 6)), ScriptedDice({**FALL, "cell_damage": 4}))
+        assert pos(fight, a) == (15, 6)
+        assert R.st(fight.state.view().by_id["A"])["hp"] == hp - 3 - 4
+
+    def test_no_move_after_a_drop(self, make_char, fight, bits):
+        a = make_char("A", {"AGI": 6})
+        put(fight, bits, (a, up(bits, 12, 5)))
+        command = jump(a, up(bits, 13, 5), then=up(bits, 13, 4))
+        assert why(fight, command) is None
+        out = fight.act(command, ScriptedDice({"fall_check": 10, "fall_damage": 1}))
+        assert pos(fight, a) == (13, 5)
+        assert not any(m.phase == "after" for m in out.of(EV.Moved))
+
+    def test_told(self, make_char, fight, bits):
+        a = make_char("Aida", {"AGI": 2})
+        put(fight, bits, (a, up(bits, 12, 5)))
+        words = N.summary(fight.act(jump(a, up(bits, 13, 5)), ScriptedDice(FALL)))
+        assert "Aida jumps down off the edge" in words
+        assert "crashes down to the pit, landing in a heap" in words
+        assert not any(ch.isdigit() for ch in words)
+
+    def test_round_trip(self, make_char, fight, bits):
+        a = make_char("A", {"AGI": 2})
+        put(fight, bits, (a, up(bits, 12, 5)))
+        leap = fight.act(jump(a, up(bits, 13, 5)), ScriptedDice(FALL)).first(EV.Jump)
+        assert EV.event_from_json(json.loads(json.dumps(leap.to_json()))) == leap
+
 
 class TestDistance:
     def test_a_little_short(self, make_char, fight, open_room):
@@ -315,11 +375,29 @@ class TestAimingOnTheScreen:
             await choose(app, pilot, "jump")
             assert app.board.aiming()
             shaded = app.board.shade_cells()
-            assert up(g, 7, 3) in shaded and up(g, 5, 3) not in shaded and up(g, 8, 3) not in shaded
+            assert up(g, 7, 3) in shaded and up(g, 5, 3) in shaded and up(g, 8, 3) not in shaded  # 5,3: a drop
             app.board.map_pick(up(g, 7, 3))
             await settled(pilot)
             assert app.aim == up(g, 7, 3)
             assert "distance 40%, precision 90%" in details(app)
+
+        run_screen(chars, t)
+
+    def test_looking_down(self, make_char):
+        from fight_harness import settled  # noqa: PLC0415
+        from test_fight import choose, on_map_in  # noqa: PLC0415
+
+        g = R.load_map(str(paths.DATA / "maps" / "course.json"))
+        a = make_char("A", SIX)
+        chars = on_map_in(str(paths.DATA / "maps" / "course.json"), (a, *up(g, 4, 3)), (make_char("B"), 9, 5))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jump")
+            assert up(g, 5, 3) in app.board.shade_cells()
+            app.board.map_pick(up(g, 5, 3))
+            await settled(pilot)
+            assert app.aim == up(g, 5, 3)
+            assert "drop: falls one level, 1d6, prone unless AGI against 8" in details(app)
 
         run_screen(chars, t)
 

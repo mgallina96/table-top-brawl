@@ -12,8 +12,10 @@ import pytest
 
 from fights.engine import balance as B
 from fights.engine import rating as RT
+from fights.engine import schema as S
 from fights.present import events as EV
 from fights.present import kit as K
+from fights.present.editor import maps as MP
 from fights.present.editor import presenter as EP
 from fights.present.editor import records as PR
 from fights.present.editor import tree as TR
@@ -354,3 +356,32 @@ def test_a_shipped_tileset_isnt_deleted(data):
     h.highlight("ts-tiles", doc.data["floor"])
     h.click("ts-deltile")
     assert any("floor tile" in n for n, _ in h.notifications) and doc.data["floor"] in doc.tiles
+
+
+# ---------------------------------------------------------------------- a push in the effects dialog (hard-course)
+
+
+def push_dialog(when: str) -> Harness:
+    """The effects dialog of a new plate entry with one effect `when`, on the harness."""
+    return Harness(LegendDetail("P", {"name": "a spring plate", "tags": [], "effects": [{"when": when}]}), SIZE)
+
+
+def test_a_spring_plate():
+    h = push_dialog("enter")
+    h.pick("ef-0-stat", "AGI")
+    h.set_field("ef-0-dc", "7")
+    h.set_field("ef-0-pcells", "2")
+    h.pick("ef-0-pdir", "s")
+    dialog = h.presenter
+    assert dialog.problems() == []
+    assert dialog.result()["effects"] == [{"when": "enter", "check": {"stat": "AGI", "dc": 7}, "push": {"cells": 2, "dir": "s"}}]
+    assert MP.terrain_words(dialog.result()) == "enter: AGI 7 or pushed 2 s"
+
+
+def test_not_on_shoved():
+    h = push_dialog("shoved")
+    h.set_field("ef-0-pcells", "1")
+    h.pick("ef-0-pdir", "w")
+    assert S.NO_CHAINED_PUSH in h.text("ld-errors")
+    h.click("ld-apply")
+    assert isinstance(h.presenter, LegendDetail)  # refused: still open

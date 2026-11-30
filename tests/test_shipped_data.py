@@ -747,3 +747,89 @@ def test_somebody_makes_it(monkeypatch):
     out = PO.play(pl, D.Dice(7), max_rounds=30)
     assert out["outcome"] is not None and out["outcome"]["type"] == "finish", out
     assert out["outcome"]["result"] == "win", out["outcome"]
+
+
+THE_GAUNTLET = "settings/modern-city/scenarios/ebb5e97e-6747-4827-aa6a-cde18af31950.json"
+
+
+def gauntlet(monkeypatch) -> tuple[dict, dict]:
+    """The Gauntlet's scenario (the file) and its map (loaded), modern-city active."""
+    use_setting(monkeypatch, paths.SHIPPED, "modern-city")
+    sc = read(paths.SHIPPED / THE_GAUNTLET)
+    return sc, R.load_map(str(paths.SHIPPED / "settings/modern-city/maps" / sc["map"]))
+
+
+def walked(grid: dict, start: tuple) -> set:
+    """The cells of `start`'s level a walk reaches from it, stairs not taken (8 directions, no corner cut)."""
+    seen, todo = {start}, [start]
+    while todo:
+        x, y = todo.pop()
+        for dx, dy in R.DIRECTIONS.values():
+            n = (x + dx, y + dy)
+            corner = dx and dy and R.blocking(grid, (x + dx, y)) and R.blocking(grid, (x, y + dy))
+            if n not in seen and n in grid["cells"] and not R.blocking(grid, n) and not corner:
+                seen.add(n)
+                todo.append(n)
+    return seen
+
+
+def pit_rooms(grid: dict) -> dict:
+    """{the stair cell of a pit room: the cells of the room}, for every room a fall from the course lands in."""
+    rooms: dict = {}
+    for air in grid["open_cells"]:
+        landing = R.fall_landing(air, None, (), grid)[3]
+        if any(landing in cells for cells in rooms.values()):
+            continue
+        cells = walked(grid, landing)
+        stairs = [c for c in cells if grid["cells"][c].get("up")]
+        assert len(stairs) == 1, (R.fmt_cell(landing, grid), [R.fmt_cell(s, grid) for s in stairs])
+        rooms[stairs[0]] = cells
+    return rooms
+
+
+def test_the_gauntlet_is_shipped_and_clean(monkeypatch):
+    """obstacle-courses, "Shipped and clean": The Gauntlet's map and scenario lint with no errors and no warnings."""
+    sc, _ = gauntlet(monkeypatch)
+    path = paths.SHIPPED / THE_GAUNTLET
+    assert B.lint_scenario(sc, path) == ([], [])
+    m = read(paths.SHIPPED / "settings/modern-city/maps" / sc["map"])
+    assert B.lint_map(m) == ([], [])
+    assert [(o["type"], o["side"]) for o in sc["objectives"]] == [("finish", "players")] and not sc["fighters"]
+    assert 1 <= len(sc["slots"]) <= 4  # noqa: PLR2004  one to four runners
+    pushes = [e for e in m["legend"].values() for x in e.get("effects", []) if x.get("push")]
+    assert any(e.get("hidden") for e in pushes) and any(not e.get("hidden") for e in pushes)
+
+
+def test_every_fall_leads_back(monkeypatch):
+    """obstacle-courses, "Every fall leads back": each pit room's landings walk to its one stair, and nowhere else."""
+    _, g = gauntlet(monkeypatch)
+    rooms = pit_rooms(g)
+    assert len(rooms) == 4  # noqa: PLR2004  three sections and the finish stretch
+    for stair, cells in rooms.items():
+        field = R.path_steps(g, stair)
+        assert all(c in field for c in cells)
+        assert not any(cells & other for s, other in rooms.items() if s != stair)
+
+
+def test_a_fall_loses_the_section_not_the_course(monkeypatch):
+    """obstacle-courses: a fall among the pillars comes back up on the platform that ends them, before the finish."""
+    sc, g = gauntlet(monkeypatch)
+    landing = R.fall_landing(R.to_cell([36, 6, 1], g), None, (), g)[3]  # between the first two pillars
+    stair = next(s for s, cells in pit_rooms(g).items() if landing in cells)
+    top = next(c for c in g["links"][stair] if R.level_of(c, g) == 1)
+    x, _, z = R.from_cell(top, g)
+    assert z == 1 and 42 <= x <= 43  # noqa: PLR2004  the platform after the pillars
+    assert x < sc["objectives"][0]["zone"][0]  # short of the finish
+    assert R.to_cell([44, 7, 1], g) in g["open_cells"]  # the finish stretch's gap still ahead
+
+
+def test_somebody_gets_through(monkeypatch):
+    """obstacle-courses, "Somebody gets through": The Gauntlet auto-played with an AGI 8 runner, 40 rounds, a seed."""
+    from fights.engine import playout as PO  # noqa: PLC0415
+
+    use_setting(monkeypatch, paths.SHIPPED, "modern-city")
+    sc = R.load_scenario(paths.SHIPPED / THE_GAUNTLET)
+    runner = next(f for f in files("fighters") if read(f)["name"] == "Britney Rogers")
+    assert read(runner)["stats"]["AGI"] >= 7  # noqa: PLR2004
+    out = PO.play(PO.setup(sc, [R.load(str(runner))]), D.Dice(7), max_rounds=40)
+    assert out["outcome"] is not None and out["outcome"]["type"] == "finish", out
