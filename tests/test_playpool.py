@@ -19,8 +19,8 @@ from fights.engine import playpool
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import bench_grid  # noqa: E402
-from test_ai_cache import BIG, QUICK, picked  # noqa: E402
+import bench_grid  # noqa: E402  (tests/ on the path first: the big scene's builder)
+from test_ai_cache import BIG, QUICK, picked  # noqa: E402  (after the path, as above)
 
 pytestmark = pytest.mark.timeout(240)
 

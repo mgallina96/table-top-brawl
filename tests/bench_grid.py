@@ -151,7 +151,7 @@ def big_map(path: Path, w: int = BIG_W, h: int = BIG_H) -> dict:
         r = ""
         for x in range(w):
             edge = x in (0, w - 1) or y in (0, h - 1)
-            r += "#" if edge or (w // 3 < x < 2 * w // 3 and rng.random() < 0.05) else "."  # noqa: PLR2004
+            r += "#" if edge or (w // 3 < x < 2 * w // 3 and rng.random() < 0.05) else "."  # noqa: PLR2004  a few cover blocks
         rows.append(r)
     path.write_text(
         json.dumps(
@@ -200,7 +200,7 @@ def big_scene(n: int, grid: dict, seed: int = 5) -> list:
                 taken.update(cells)
                 break
     for c in chars:  # a few of them hurt already
-        if rng.random() < 0.3:  # noqa: PLR2004
+        if rng.random() < 0.3:  # noqa: PLR2004  about a third of them
             R.st(c)["hp"] -= rng.randint(1, 8)
     return chars
 

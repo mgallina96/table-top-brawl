@@ -21,7 +21,7 @@ from fights.engine import resolve as R
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import bench_grid  # noqa: E402
+import bench_grid  # noqa: E402  (tests/ on the path first: the big scene's builder)
 
 ENV = {"open"}
 QUICK = AI.FIGHT._replace(runs=4)  # a pruned FIGHT suggestion, fewer runs: the same code, a test's time
@@ -95,7 +95,7 @@ def test_a_foe_walking_into_reach_changes_it(make_char, fight, tmp_path):
     R.place_scene(foe, (4, 3), scene, g)
     now = through(cache, brawler, scene, g)
     assert cache.hits == 0
-    assert cache.misses == 2  # noqa: PLR2004
+    assert cache.misses == 2  # noqa: PLR2004  both scenes computed
     assert now > 0
     assert now == fresh(brawler, scene, g)
 
@@ -165,9 +165,9 @@ def test_a_hit_charges_what_the_potential_cost(make_char, fight, tmp_path):
         token = AI._WORK.set([0])  # noqa: SLF001  the count a suggestion keeps
         try:
             through(cache, a, scene, g)
-            counts.append(AI._WORK.get()[0])  # noqa: SLF001
+            counts.append(AI._WORK.get()[0])  # noqa: SLF001  the count a suggestion keeps
         finally:
-            AI._WORK.reset(token)  # noqa: SLF001
+            AI._WORK.reset(token)  # noqa: SLF001  the count a suggestion keeps
     assert cache.hits == 1
     assert counts[0] == counts[1] > 0
 
