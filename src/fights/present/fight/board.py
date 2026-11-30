@@ -645,13 +645,17 @@ class Board:
                 path = R.move_way(a, actor, self.fight.dest, self.fight.chars, self.fight.grid, sides=self.fight.sides)
         line: list = []
         line_from = line_to = arrow = None
+        more: list = []
         if a and t_ok and not is_self(a) and not Q.move(a) and not Q.drag(a):
             end = self.to_for(a) or start
             tp = R.position(t)
             if not Q.closing(a) and R.cell_dist(end, tp) >= APART_CELLS:
-                line = sight_line(end, tp, self.fight.grid)
-                # drawn to the target, or to where it stops at what blocks sight (web-path-lines)
-                line_from, line_to = end, tp if R.sees(end, tp, self.fight.grid) else (line[-1] if line else None)
+                line, line_from, line_to = self.shot_line(actor, end, t)
+                for other in self.other_targets(a, t):  # a spread action's other hits: a line to each
+                    cells, frm, to = self.shot_line(actor, end, other)
+                    if to is not None and R.cell_dist(frm, R.position(other)) >= APART_CELLS:
+                        line += cells
+                        more.append((frm, to))
             if Q.push(a) and end != tp:
                 others = [c for c in self.fight.chars if c is not actor] if end != start else self.fight.chars
                 cells = push_cells(end, t, others, self.fight.grid, Q.push(a))
@@ -670,7 +674,36 @@ class Board:
             line_from=line_from if line_to is not None else None,
             line_to=line_to,
             arrow=arrow,
+            more=tuple(more),
         )
+
+    def shot_line(self, actor: dict, end: tuple, t: dict) -> tuple[list, tuple | None, tuple | None]:
+        """The line of a shot or a throw from `end` (where `actor` acts) at `t`: (cells, from, to).
+
+        Between the cells the rules judge it on (R.sight_pair(): the nearest pair of the two footprints that see each
+        other, the actor's footprint taken at `end`), so a big fighter's line goes from and to the cells that see; the
+        cells strictly between (sight_line()), and drawn to `t`'s cell, or to where it stops at what blocks sight
+        (web-path-lines).
+        """
+        grid = self.fight.grid
+        n = R.foot(actor)
+        mine = (tuple(end),) if n == 1 else R.square(tuple(end), n)
+        pairs = sorted(((p, q) for p in mine for q in R.cells_of(t)), key=lambda pq: R.reach_dist(*pq, grid))
+        frm, to = next((pq for pq in pairs if R.sees(*pq, grid)), pairs[0])
+        cells = sight_line(frm, to, grid)
+        return cells, frm, (to if R.sees(frm, to, grid) else (cells[-1] if cells else None))
+
+    def other_targets(self, a: dict, t: dict) -> list[dict]:
+        """The fighters a spread action's later hits are set on (the fight's `hit_ids`), the selected `t` left out."""
+        if not Q.spread(a):
+            return []
+        by_id = {R.fid(c): c for c in self.fight.chars}
+        out = []
+        for fid in dict.fromkeys(self.fight.hit_ids.values()):
+            c = by_id.get(fid)
+            if c is not None and c is not t and R.on_grid(c):
+                out.append(c)
+        return out
 
     def aiming(self) -> bool:
         """The map picks an aim: an aimed area action is highlighted (no away cell or second destination picked)."""

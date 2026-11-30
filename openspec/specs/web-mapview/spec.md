@@ -156,7 +156,9 @@ client (`The map's light drawn in the browser`).
 When a presenter starts a motion on its map, the host SHALL send one `play` message holding the map region, its
 frames (each the cells it changes from the frame before and its duration in milliseconds, from `build_animation()`'s
 frames drawn as `map_text(frame=...)` draws them) and no cells to show after the last frame; the client SHALL paint
-the frames on the display's frames, each from the time the one before ran out, and keep the last one until the next
+the frames on the display's frames, each from the time the one before ran out counted from the motion's start (a
+display frame that comes late paints every frame already due, in order, so a long flight keeps the server's pace and
+isn't cut short by its end), and keep the last one until the next
 patch, which SHALL hold every cell that differs from it. A frame MAY carry `ops` (patch ops of other components that
 change with it: the roster's text with a hit's flash), which the client SHALL apply in the same paint as the frame's
 cells; the patch with the `play` SHALL then leave those fields out (the tree held for the client takes the last
@@ -694,7 +696,8 @@ SHALL get no `lying`, and the terminal SHALL draw lying fighters as before.
 A `layers` session's detail-view `Map` node SHALL carry `paths`: a list of `{kind, cells}`, one per preview the board
 shows: `move` (the cells from the mover's cell through each step of the path to the destination), `then` (from the
 action cell through the move after the action) and `line` (the cell the action is used from and the throw's or shot's
-line's last cell), in the node's own cells, a path sent whole even where it leaves the window; empty when the board
+line's last cell, between the cells the rules judge the shot on, R.sight_pair(), so a big fighter's line runs from and to
+cells that see each other; one `line` per fighter a spread action's hits are set on), in the node's own cells, a path sent whole even where it leaves the window; empty when the board
 previews nothing. `mark_style` SHALL carry `paths: {move: "#d0dce8", then: "#9fd8a8", line: "#e0b050"}`. The node's
 cells SHALL then hold none of those paths' `∙ ` marks; a push's arrow SHALL stay in the cells.
 

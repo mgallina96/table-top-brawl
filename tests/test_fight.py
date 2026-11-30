@@ -6047,6 +6047,40 @@ class TestOverlaysInTheApp:
 
         drive([a, b], t, init=(5, 5), tiles="ascii")
 
+    def test_a_spread_shot_draws_a_line_to_each_target(self, make_char):
+        volley = action(id="volley", name="volley", range=["apart", "striking"], hits=2, spread=True)
+        a = make_char("A", initiative=5, actions=[volley])
+        a, b, c = on_map((a, 2, 2), (make_char("B", initiative=1), 7, 2), (make_char("C", initiative=1), 7, 6))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "volley", "B")
+            app.hit_ids = {2: R.fid(c)}  # the second hit on C
+            lines = [cells for kind, cells in app.board.previews().paths() if kind == "line"]
+            assert sorted(cells[-1] for cells in lines) == [(7, 2), (7, 6)]
+
+        drive([a, b, c], t, init=(5, 5, 5), tiles="ascii")
+
+    def test_a_line_reaches_a_big_target_whose_corner_is_screened(self, make_char, tmp_path):
+        rows = ["." * 20 for _ in range(10)]
+        rows[4] = rows[4][:6] + "#" + rows[4][7:]  # screens B's top-left cell (8,4) from A's row
+        p = tmp_path / "screened.json"
+        p.write_text(json.dumps({"name": "screened", "rows": rows, "legend": {"#": {"name": "wall", "blocks": True}}}))
+        gun = action(id="gun", name="gun", range=["apart", "striking"])
+        a = make_char("A", initiative=5, actions=[gun])
+        a, b = on_map_in(p, (a, 2, 4), (make_char("B", initiative=1, size="huge"), 8, 4))
+
+        app = RecordingApp([a, b], "", None, map_path=p, tiles="ascii")
+        app.dice = ScriptedDice({"initiative": always(5)})
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot)
+                await choose(app, pilot, "gun", "B")
+                pv = app.board.previews()
+                assert pv.line_to in R.cells_of(app.chars[1]), pv  # to a cell of B's that A sees, not cut at the wall
+
+        asyncio.run(go())
+
     def test_r_rulers_and_a_click_under_them(self, make_char):
         me = make_char("Me", initiative=5)
         other = make_char("Other", initiative=1)
@@ -7242,7 +7276,12 @@ HELMET = {
     "weight": 2,
     "wear": {"slot": "head", "mods": {"defense": {"strike": 1}}},
 }
-JACKET = {"name": "leather jacket", "tags": ["equipment"], "weight": 3, "wear": {"slot": "body", "resistant": ["blunt"]}}
+JACKET = {
+    "name": "leather jacket",
+    "tags": ["equipment"],
+    "weight": 3,
+    "wear": {"slot": "body", "resistant": ["blunt"]},
+}
 KNUCKLES = {
     "name": "brass knuckles",
     "tags": ["light", "equipment"],

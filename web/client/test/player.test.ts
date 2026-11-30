@@ -51,21 +51,19 @@ describe("the motion player", () => {
     expect(d.waiting).toBe(0);
   });
 
-  it("never shows a frame for less than a display frame, even when its ms is shorter", () => {
+  it("keeps the server's pace on a slow display: a late display frame paints every frame already due, in order", () => {
+    // a long shot: ten 30 ms frames, on a display that only manages a frame every 50 ms (a busy map)
     const d = display();
     const painted: CellPatch[][] = [];
     const p = new Player((c) => painted.push(c), d.schedule);
-    p.play(
-      [
-        { ms: 1, cells: [cell(1)] },
-        { ms: 1, cells: [cell(2)] },
-      ],
-      [],
-    );
-    d.frame(0);
-    expect(painted.length).toBe(1);
-    d.frame(16);
-    expect(painted.length).toBe(2); // one a display frame
+    const flight: PlayFrame[] = Array.from({ length: 10 }, (_, i) => ({ ms: 30, cells: [cell(i)] }));
+    p.play(flight, [cell(99)]);
+    for (const t of [0, 50, 100, 150]) d.frame(t);
+    // due at 0, 30, 60, 90, 120 and 150: six frames by 150 ms, not one per display frame (four)
+    expect(painted).toEqual(flight.slice(0, 6).map((f) => f.cells));
+    for (const t of [200, 250, 300]) d.frame(t);
+    expect(painted).toEqual([...flight.map((f) => f.cells), [cell(99)]]); // all ten by 300 ms, then the after-cells
+    expect(p.playing).toBe(false);
   });
 
   it("drops what was left on finish(): the rest painted at once, in order, the after-cells last", () => {

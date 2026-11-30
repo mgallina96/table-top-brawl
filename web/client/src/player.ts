@@ -1,8 +1,10 @@
 // A map's motion played on the client (protocol 1.1 `play`): its frames painted on the display's frames, then the
 // cells after the last. The server keeps the clock (its timer ends the turn); only the look depends on this one.
 //
-// A frame is painted at the first display frame after the one before it has been shown for its `ms` (the first at
-// once), so a frame is never shorter than the display's; the after-cells once the last frame's `ms` ran out.
+// Each frame is due when the frames before it have run their `ms` from the motion's start (the first at once), and is
+// painted at the first display frame from then; a display frame that comes late paints every frame already due, in
+// order, so the motion keeps the server's pace (it ends the motion on its own clock). The after-cells once the last
+// frame's `ms` ran out.
 // `finish()` (a message touching the map's cells, a new view) paints what was left at once, in order, then the
 // after-cells: the grid ends as the server holds it. A frame's `ops` (other components changed with it: the roster's
 // flash) are applied in the same paint as its cells. A motion's effects (web-fire-areas: a fiery area's flames) start
@@ -19,7 +21,7 @@ export class Player {
   private frames: PlayFrame[] = [];
   private after: CellPatch[] = [];
   private next = 0; // the frame to paint next (frames.length: the after-cells next)
-  private shownAt = 0; // when the frame painted last was shown
+  private dueAt = 0; // when the next frame is due: the motion's start plus the ms of every frame before it
   private running = false;
   private effects: FireEffect[] = [];
   private startedAt = 0; // when the first frame was painted
@@ -74,23 +76,28 @@ export class Player {
 
   private tick(now: number): void {
     if (!this.running) return;
-    if (this.next === 0 || now - this.shownAt >= this.frames[this.next - 1].ms) {
-      if (this.next < this.frames.length) {
-        this.show(this.frames[this.next]);
-        if (this.next === 0) {
-          this.startedAt = now;
-          if (this.effects.length) this.onEffects(this.effects, now);
-        }
-        this.next++;
-        this.shownAt = now;
-        this.onFrame(now);
-      } else {
-        this.running = false;
-        this.paint(this.after);
-        this.onFrame(now);
-        return;
-      }
+    if (this.next === 0) {
+      this.startedAt = now;
+      this.dueAt = now;
+      if (this.effects.length) this.onEffects(this.effects, now);
     }
+    // every frame whose time has come, in order: each is due when the frames before it have run their ms from the
+    // motion's start, so a display that can't show each one (a long flight's 30 ms frames on a busy map) keeps the
+    // server's pace instead of falling behind and having the rest dropped at once by the server's end of the motion
+    let painted = false;
+    while (this.next < this.frames.length && now >= this.dueAt) {
+      this.show(this.frames[this.next]);
+      this.dueAt += this.frames[this.next].ms;
+      this.next++;
+      painted = true;
+    }
+    if (this.next >= this.frames.length && now >= this.dueAt) {
+      this.running = false;
+      this.paint(this.after);
+      this.onFrame(now);
+      return;
+    }
+    if (painted) this.onFrame(now);
     this.schedule((t) => this.tick(t));
   }
 }

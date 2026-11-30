@@ -1451,7 +1451,9 @@ class Previews(NamedTuple):
     `move`: the mover's cell then each cell of the move's path; `then`: the action cell then the move after the
     action; `line`: the cells a throw's or shot's line is drawn on (sight_line(), strictly between), from `line_from`;
     `line_to`: where it is drawn to (the target, or the line's last cell when it stops at what blocks sight; None: no
-    line); `arrow`: a push's (cells, (dx, dy)). Each is empty (or None) when there is no such preview.
+    line); `arrow`: a push's (cells, (dx, dy)); `more`: the (from, to) of a line to each other fighter a spread
+    action's later hits are set on (their cells are in `line` too). Each is empty (or None) when there is no such
+    preview.
     """
 
     move: tuple = ()
@@ -1460,6 +1462,7 @@ class Previews(NamedTuple):
     line_from: tuple | None = None
     line_to: tuple | None = None
     arrow: tuple | None = None
+    more: tuple = ()
 
     def marks(self, *, arrow_only: bool = False) -> dict:
         """preview_marks() of them (the paths' marks left out with `arrow_only`: a client draws those as lines)."""
@@ -1472,6 +1475,7 @@ class Previews(NamedTuple):
         out: list[tuple[str, list]] = []
         if self.line_from is not None and self.line_to is not None:
             out.append(("line", [tuple(self.line_from), tuple(self.line_to)]))
+        out += [("line", [tuple(frm), tuple(to)]) for frm, to in self.more]
         if len(self.then) > 1:
             out.append(("then", [tuple(c) for c in self.then]))
         if len(self.move) > 1:
