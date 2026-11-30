@@ -46,3 +46,19 @@ None: old fight states have no `stain` marks; entries without the material read 
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **The wire's look** is `"<material>:<colour>"` with either part possibly empty (`"bone:"`, `"blood:#22aa22"`), the
+  5th element of a `living` or `lying` entry, absent for plain blood with no colour (`layers.stain_look()`).
+- **One stain, on the cover cell itself or the one ahead:** the spray's own cell is checked first, then the cell ahead
+  along its `dir`; the first with `cover` gets the `stain`.
+- **A `stain` may lie on a blocking cell** (sandbags block): `_Marks.add()` lets only this kind through there.
+- **Ageing on a glyph is by rounds only:** the cover glyph is a cached bitmap, so it takes the settled colour mixed
+  toward AGED by the newest stain's `ageOf()`, in quarters; the seconds-long fresh-to-dried drying of a floor mark is
+  not replayed on it.
+- **Figures** get their stain as a separate image (the icon's marks as a mask, `destination-in`), sliced per cell
+  after the figure's parts, since the cells draw the mosaic straight on the map canvas. icons.ts takes the stain as a
+  function, avoiding an import cycle (bloodied → ground → gpu → icons).
+- **Block-character cover glyphs** (drawn as rectangles, not a font bitmap) are not stained; the tilesets' cover
+  glyphs are font characters.
