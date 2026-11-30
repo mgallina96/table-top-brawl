@@ -31,7 +31,7 @@ The AI SHALL add to every move of a fighter with a goal it is not in a part "adv
 per path step the move's end cell gains towards the zone's nearest cell (path steps on the map, the fighter's
 footprint for a big one), negative for steps lost. A move that ends in the zone SHALL get an arrival worth on top.
 The part SHALL apply to a pure move and to a move followed by an action alike, so a fighter can advance and attack
-in the same turn, and SHALL be scaled by the fighting style like the other advancing parts. A clearly better blow
+in the same turn; like the march's advancing part, it SHALL not be scaled by the fighting style. A clearly better blow
 (one worth more than a move's progress) SHALL still win.
 
 #### Scenario: A step and a shot
