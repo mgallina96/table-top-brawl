@@ -4,13 +4,15 @@
 The session calls it after every `act` and `upkeep`, on the play path and in its replay table alike, so a replayed,
 undone or forked fight has the same marks. The rules never read them.
 
-A mark is a record `{"at": cell, "kind": k, "seed": n}`, plus `"dir": (dx, dy)` for the DIRECTED kinds and
-`"origin": cell` for an area's `scorch`, and `"blood": "#rrggbb"` for a blood mark of a fighter whose sheet names their
-blood's colour (`blood_of()`; none: the tileset's). The gore kinds (gore-effects: GORE_KINDS) are made the same way,
-whatever the gore flag, and carry their gore fields (`cut`, `over`, `gore`, `left`, `tone`); only the web client
-draws them, and only with the flag on. `bursts()` gives a turn's brief effects (a crack, dust), which leave no mark.
-In a state the cells are the engine's (tuples, `R.to_cell()`); in `fight.state` they are as files write them
-(`record()`, `from_record()`). The list is in the order the marks were made, the newest last.
+A mark is a record `{"at": cell, "kind": k, "seed": n, "round": r}` (`r` the state's round, `round_of()`), plus
+`"dir": (dx, dy)` for the DIRECTED kinds and `"origin": cell` for an area's `scorch`, and `"blood": "#rrggbb"` for a
+blood mark of a fighter whose sheet names their blood's colour (`blood_of()`; none: the tileset's). The gore kinds
+(gore-effects: GORE_KINDS) are made the same way, whatever the gore flag, and carry their gore fields (`cut`, `over`,
+`gore`, `left`, `tone`); only the web client draws them, and only with the flag on. `bursts()` gives a turn's brief
+effects (a crack, dust), which leave no mark. In a state the cells are the engine's (tuples, `R.to_cell()`); in
+`fight.state` they are as files write them (`record()`, `from_record()`). The list is in the order the marks were made,
+the newest last. Marks only stack: a new one is appended whatever its cell holds and none is ever dropped, so the list
+only grows (the web sends it by appending, web-mapview).
 """
 
 from __future__ import annotations
@@ -28,14 +30,12 @@ if TYPE_CHECKING:
 
 GORE_KINDS = ("lumps", "smear", "track", "splash", "splat", "debris", "charred", "smudge")  # gore-effects
 KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe", *GORE_KINDS)
-MARKS_MAX = 400  # the most records a state keeps: past it, the oldest go
 HEAVY_SHARE = 4  # a hit that takes a quarter of the target's HP or more sprays: amount * HEAVY_SHARE >= max_hp
 FIRE = "burning"
 DIRECTED = ("drip", "spray", "lumps", "smear", "track", "splash", "smudge")  # the kinds that carry a `dir`
 LUMP_SHARE = 0.25  # a kill this share of max HP past the death line (and LUMP_MIN HP) throws lumps
 LUMP_MIN = 2
 TRACK_CELLS = 4  # the cells a walker tracks blood over after stepping in a pool
-SMUDGES_MAX = 3  # the smudges a cell keeps (the other kinds: one a cell)
 STEPS = ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1))  # a smudge's dir, by its seed
 BLOOD = "blood"  # the default material (vocab.GORE_MATERIALS)
 CUTS = {"slashing": "slash", "piercing": "stab"}  # a spray's `cut` by the hit's largest physical part
@@ -43,9 +43,25 @@ PHYSICAL = ("blunt", "slashing", "piercing")
 _STEP_KEYS = ("cond", "condition", "conditions", "inflicts")  # where an action's steps name a condition they give
 
 
-def seed_of(no: int, cell: Sequence[int], kind: str) -> int:
-    """A mark's seed: zlib.crc32 of "{no}:{x}:{y}:{kind}" (stable for a log, different from one turn to the next)."""
-    return zlib.crc32(f"{no}:{cell[0]}:{cell[1]}:{kind}".encode())
+def seed_of(no: int, cell: Sequence[int], kind: str, copy: int = 0) -> int:
+    """A mark's seed: zlib.crc32 of "{no}:{x}:{y}:{kind}" (stable for a log, different from one turn to the next).
+
+    `copy` k >= 1 is the k-th further mark of the kind on the cell in one stain() call: it hashes
+    "{no}:{x}:{y}:{kind}:{k}", so stacked copies draw differently.
+    """
+    key = f"{no}:{cell[0]}:{cell[1]}:{kind}"
+    return zlib.crc32((f"{key}:{copy}" if copy else key).encode())
+
+
+def _whole(n: object) -> bool:
+    return isinstance(n, int) and not isinstance(n, bool)
+
+
+def round_of(state: FightState) -> int:
+    """The state's round, as its marks are stamped: `scenario["round"]` when an int >= 1, else 0."""
+    sc = state.scenario
+    r = sc.get("round") if sc is not None and hasattr(sc, "get") else None
+    return r if _whole(r) and r >= 1 else 0
 
 
 def _sign(n: int) -> int:
@@ -207,6 +223,8 @@ class _Marks:
         self.before, self.after, self.outcome, self.command = before, after, outcome, command
         self.grid = after.defs.grid
         self.no = after.turns.no if after.turns is not None else 0
+        self.round = round_of(after)
+        self.copies: dict[tuple, int] = {}  # (file cell, kind): how many this turn has made (seed_of()'s `copy`)
         self.areas = [e for e in outcome.events if isinstance(e, EV.AreaStruck)]
         self.made: list[dict] = []
         self.crits: set[str] = set()  # the targets of this turn's crits (their damage sprays, _damaged())
@@ -216,17 +234,21 @@ class _Marks:
     def add(self, kind: str, cell: Sequence[int] | None, **extra: object) -> dict | None:
         """A mark of `kind` on `cell` with `extra` (none on a blocking cell, off the map or without a cell).
 
-        A `smudge` without a `dir` gets one of STEPS, picked by its seed.
+        A `smudge` without a `dir` gets one of STEPS, picked by its seed. A further mark of the kind on the cell in
+        this turn gets its own seed (seed_of()'s `copy`). Every mark carries the round (round_of()).
         """
         if cell is None:
             return None
         cell = (int(cell[0]), int(cell[1]))
         if R.blocking(self.grid, cell):
             return None
-        seed = seed_of(self.no, R.from_cell(cell, self.grid), kind)
+        at = tuple(R.from_cell(cell, self.grid))
+        copy = self.copies.get((at, kind), 0)
+        self.copies[at, kind] = copy + 1
+        seed = seed_of(self.no, at, kind, copy)
         if kind == "smudge" and "dir" not in extra:
             extra = {"dir": STEPS[seed % len(STEPS)], **extra}
-        mark = {"at": cell, "kind": kind, "seed": seed, **extra}
+        mark = {"at": cell, "kind": kind, "seed": seed, "round": self.round, **extra}
         self.made.append(mark)
         return mark
 
@@ -440,18 +462,8 @@ SOURCES: dict[type, Callable] = {  # the events that may leave a mark, and how
 
 
 def merged(marks: Iterable[dict], new: Iterable[dict]) -> tuple[dict, ...]:
-    """`marks` with `new` added in order: one of the same kind on a cell replaced (the new one last), then the cap.
-
-    A `smudge` stacks instead: a cell keeps its newest SMUDGES_MAX.
-    """
-    out = list(marks)
-    for mark in new:
-        same = [i for i, o in enumerate(out) if o["at"] == mark["at"] and o["kind"] == mark["kind"]]
-        keep = SMUDGES_MAX - 1 if mark["kind"] == "smudge" else 0
-        drop = set(same[: max(0, len(same) - keep)])
-        out = [o for i, o in enumerate(out) if i not in drop]
-        out.append(mark)
-    return tuple(out[-MARKS_MAX:])
+    """`marks` with `new` appended in order: marks stack, none is replaced or dropped, and there is no cap."""
+    return tuple(marks) + tuple(new)
 
 
 def stain(before: FightState, after: FightState, outcome: EV.Outcome, command: Command | None = None) -> tuple:
@@ -539,7 +551,10 @@ def record(marks: Iterable[dict], grid: dict) -> list[dict]:
 
 
 def from_record(recs: object, grid: dict) -> tuple[dict, ...]:
-    """The marks a `fight.state` record keeps (`record()` read back); anything but a list reads as none."""
+    """The marks a `fight.state` record keeps (`record()` read back); anything but a list reads as none.
+
+    A mark without a whole `round` (an older fight's) reads as round 0.
+    """
     if not isinstance(recs, list):
         return ()
     out = []
@@ -554,5 +569,7 @@ def from_record(recs: object, grid: dict) -> tuple[dict, ...]:
             mark["dir"] = tuple(rec["dir"])
         if not isinstance(mark.get("blood", ""), str):
             del mark["blood"]
+        r = mark.get("round")
+        mark["round"] = r if _whole(r) and r >= 0 else 0
         out.append(mark)
     return tuple(out)
