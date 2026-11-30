@@ -94,5 +94,5 @@ def test_threat_and_worth_are_remembered_per_sheet_inside_a_suggestion():
     with AI.situation():
         assert [AI.threat(c) for c in chars] == plain
         assert [AI.threat(R.copy_fighters([c])[0]) for c in chars] == plain  # a fork shares the actions and stats
-        assert AI._CACHE["threat"]
-    assert AI._CACHE is None
+        assert AI._CACHE.get()["threat"]
+    assert AI._CACHE.get() is None
