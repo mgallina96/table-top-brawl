@@ -350,13 +350,14 @@ def finish_outcome(o: dict, home: Sequence[str], state: ScenarioState) -> dict:
     side = o.get("side") or (state.seen.get(home[0]) if home else None)
     rounds = {f["id"]: f["round"] for f in state.finished}
     order = [{"id": i, "name": state.names.get(i, i), "round": rounds[i]} for i in home]
-    who = side_name(side) if side else "Everyone"
     if not home:
         text = o.get("text") or NOBODY
-        return {"side": side, "result": "lose", "type": "finish", "text": f"{who} lose: {text}", "finish": []}
+        said = f"{side_name(side)} lose: {text}" if side else f"Nobody wins: {text}"
+        return {"side": side, "result": "lose", "type": "finish", "text": said, "finish": []}
     said = ", ".join(f"{r['name']} in round {r['round']}" for r in order)
     text = o.get("text") or DEFAULT_TEXT["finish"]
-    return {"side": side, "result": "win", "type": "finish", "text": f"{who} win: {text}: {said}", "finish": order}
+    head = f"{side_name(side)} win" if side else f"{order[0]['name']} wins"  # a sideless race: the first one home
+    return {"side": side, "result": "win", "type": "finish", "text": f"{head}: {text}: {said}", "finish": order}
 
 
 def _met_reach_take(
@@ -411,9 +412,7 @@ def met(
         return outcome_of(o) if need and len(fled_of(side, state)) >= need else None
     if kind in ("reach", "take"):
         return _met_reach_take(o, kind, by_id, mine, ended_turn, grid=grid)
-    if kind == "protect":
-        return _met_protect(o, by_id, state)
-    return None
+    return _met_protect(o, by_id, state) if kind == "protect" else None
 
 
 def check_outcome(

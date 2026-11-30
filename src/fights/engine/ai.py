@@ -2828,6 +2828,7 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
 JUMP_MOVES = 3  # jump moves listed per turn: the best by their expected landing (jump_moves())
 JUMP_TAKEOFFS = 3  # take-off cells tried besides where they stand: the reachable ones next to a gap, best first
 JUMP_FALL = "falls"  # a jump's part: the expected cost of coming down in open air
+JUMP_LEFT = 2  # jump_moves(): a take-off other than where they stand keeps at least this much speed for the jump
 
 
 def jump_moves(
@@ -2855,15 +2856,17 @@ def jump_moves(
     nearby = [
         d
         for d in reach
-        if d != start and speed - reach[d] >= 2 and any((d[0] + dx, d[1] + dy) in over for dx, dy in R.DIRECTIONS.values())
-    ]  # fmt: skip
+        if d != start
+        and speed - reach[d] >= JUMP_LEFT
+        and any((d[0] + dx, d[1] + dy) in over for dx, dy in R.DIRECTIONS.values())
+    ]
     nearby.sort(key=lambda d: (reach[d], d[1], d[0]))
     found = []
     for takeoff in [start, *nearby[:JUMP_TAKEOFFS]]:
         to = None if takeoff == start else takeoff
         for aim in sorted(R.jump_cells(actor, scene, grid, sides, to=to, over=over), key=lambda c: (c[1], c[0])):
             then = _jump_then(a, actor, to, aim, scene, sides=sides, grid=grid, gv=gv)
-            parts = jump_parts(actor, takeoff, aim, scene, grid, gv, then=then)
+            parts = jump_parts(actor, takeoff, aim, scene=scene, grid=grid, gv=gv, then=then)
             found.append((sum(x for _, x in parts), -len(found), to, aim, then, parts))
     out = []
     for *_, to, aim, then, parts in sorted(found, reverse=True):
@@ -2898,10 +2901,10 @@ def jump_parts(
     actor: dict,
     takeoff: tuple[int, int],
     aim: tuple[int, int],
+    *,
     scene: Sequence[dict],
     grid: dict,
     gv: GoalView | None,
-    *,
     then: tuple[int, int] | None = None,
 ) -> tuple:
     """A jump's parts: the expectation over its landings (R.jump_landings()) of where it ends.

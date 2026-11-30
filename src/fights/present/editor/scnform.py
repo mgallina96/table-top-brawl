@@ -146,7 +146,7 @@ FIELD_TIPS = {
     "a word or a fight wakes them); ignored anywhere else",
     "ent-auto": "the AI plays this fighter (presets: on by default, slots: off)",
     "ob-type": "what the side must do; a change drops the fields the new type doesn't take",
-    "ob-side": "whose objective it is: a side of the scenario's presets, slots or waves (finish: empty, everyone races)",
+    "ob-side": "whose objective it is: a side of the scenario's presets, slots or waves (finish: empty, all race)",
     "ob-text": "how the outcome is said, after '<Side> win: ' (no digits)",
     "ob-rounds": "survive: the rounds to hold out (at least 1)",
     "ob-count": "escape: how many must flee; finish: how many must finish (empty: all)",

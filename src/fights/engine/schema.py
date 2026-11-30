@@ -549,9 +549,9 @@ class FleeStep(StepParams):
 class JumpStep(StepParams):
     """A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement.
 
-    On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision
-    against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing
-    falls.
+    On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1,
+    precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the
+    landing falls.
     """
 
     step: Literal["jump"]

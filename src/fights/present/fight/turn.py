@@ -88,6 +88,7 @@ def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
 
 
 HIT_ROWS = 5  # the blows' selectors (hit2 .. hit6): an action has at most six hits (schema.HITS_MAX)
+AIM_NEEDED = "needs a cell to aim at: pick one on the map (m, then Enter)"  # an aimed action with no aim yet
 AREA_AIM_REASONS = ("too far to aim", "can't see where to aim", "can't aim off the map", "aim away from yourself")
 
 
@@ -344,19 +345,19 @@ class TurnPanel:
             if real and item is None and R.item_entries(self.fight.actor, a):
                 where = "what they wear" if Q.item_list(a) == "worn" else "the pack"
                 return f"needs an item: pick one from {where} (o)"
-        aim = None
+        aim, why = None, None
         if Q.area(a):  # an area names nobody: its aim (or none, around) says where
             t, aim = None, self.aim_for(a, real=real)
             if Q.aims(a) and aim is None:
-                return "needs a cell to aim at: pick one on the map (m, then Enter)"
+                why = AIM_NEEDED
         else:
             t = None if is_self(a) else self.fight.selected_target()
-        if Q.jumps(a):  # a jump lands on its aim
-            aim = self.jump_aim(a, real=real)
-            if aim is None:
-                return "needs a cell to aim at: pick one on the map (m, then Enter)" if real else "nowhere to jump"
+        if Q.jumps(a) and (aim := self.jump_aim(a, real=real)) is None:  # a jump lands on its aim
+            why = AIM_NEEDED if real else "nowhere to jump"
         if not is_self(a) and not Q.area(a) and t is None:
-            return "needs a defender: select a target"
+            why = "needs a defender: select a target"
+        if why:
+            return why
         ct = self.chosen_compel_target() if real else None
         if real and self.needs_compel_target(a) and ct is None:
             return "needs a compel target: pick who they must go after (c)"
@@ -398,7 +399,7 @@ class TurnPanel:
         return None, self.fight.session.state.ground[int(i)], int(j) if j else None
 
     def jump_aim(self, a: dict, *, real: bool) -> tuple | None:
-        """The aim of jump `a`: the one picked on the map; for the list (not `real`) with none, any cell it can reach."""
+        """The aim of jump `a`: the one picked on the map; for the list (not `real`) with none, a cell it can reach."""
         if self.fight.aim is not None or real:
             return self.fight.aim
         f = self.fight

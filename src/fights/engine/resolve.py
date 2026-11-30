@@ -3751,6 +3751,7 @@ class PathField(Mapping):
         goal: tuple[int, int] | None,
         n: int = 1,
         key: tuple | None = None,
+        *,
         seeds: list[tuple[int, int]] | None = None,
         jump: tuple[int, ...] = (),
     ) -> None:
@@ -3975,9 +3976,7 @@ def jump_links(grid: dict, reach: int) -> dict:
     if hit is not None and hit[0] is grid:
         return hit[1]
     gaps, cells, air = jump_gaps(grid), grid["cells"], grid.get("open_cells") or ()
-    near = {
-        (g[0] + dx, g[1] + dy) for g in gaps for dx in range(1 - reach, reach) for dy in range(1 - reach, reach)
-    }
+    near = {(g[0] + dx, g[1] + dy) for g in gaps for dx in range(1 - reach, reach) for dy in range(1 - reach, reach)}
     links: dict = {}
     for s in sorted(near):
         if s not in cells or blocking(grid, s):
@@ -5434,7 +5433,7 @@ def why_not_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     )
 
 
-def _jump_command_problem(  # noqa: PLR0913, PLR0917  why_not_scene()'s arguments, passed on as they came
+def _jump_command_problem(  # noqa: PLR0917  why_not_scene()'s arguments, passed on as they came
     a: dict,
     actor: dict,
     target: dict | None,
@@ -5720,15 +5719,31 @@ def jump_problem(
     pre = f"can't jump to {fmt_cell(aim, grid)}"
     if why := _jump_aim_problem(actor, aim, takeoff, scene, grid):
         return f"{pre}: {why}"
+    if why := _jump_length_problem(actor, aim, takeoff, start, scene, grid, sides, to=to, left=left):
+        return f"{pre}: {why}"
+    return _jump_line_problem(actor, jump_line(takeoff, aim), scene, grid, sides, pre=pre)
+
+
+def _jump_length_problem(  # noqa: PLR0917  jump_problem()'s own values, passed on
+    actor: dict,
+    aim: tuple[int, int],
+    takeoff: tuple[int, int],
+    start: tuple[int, int],
+    scene: Sequence[dict],
+    grid: dict,
+    sides: dict | None,
+    *,
+    to: Sequence[int] | None,
+    left: int | None,
+) -> str | None:
+    """jump_problem()'s length: zone of control as a move, the speed left, agility's reach."""
     length = cell_dist(takeoff, aim)
     near = enemies_adjacent(actor, scene, sides)
     if near and (takeoff != start or length > 1):
-        return f"{pre}: next to {near[0]['name']}, one step only"
+        return f"next to {near[0]['name']}, one step only"
     if length > (jump_left(actor, to, scene, grid, sides) if left is None else left):
-        return f"{pre}: too far"
-    if length > jump_reach(actor):
-        return f"{pre}: too far to jump"
-    return _jump_line_problem(actor, jump_line(takeoff, aim), scene, grid, sides, pre=pre)
+        return "too far"
+    return "too far to jump" if length > jump_reach(actor) else None
 
 
 def _jump_aim_problem(
@@ -5745,9 +5760,8 @@ def _jump_aim_problem(
         return "open air"
     if blocking(grid, aim):
         return "blocked"
-    if o := occupant(aim, scene, actor):
-        return f"taken by {o['name']}"
-    return None
+    o = occupant(aim, scene, actor)
+    return f"taken by {o['name']}" if o else None
 
 
 def _jump_line_problem(

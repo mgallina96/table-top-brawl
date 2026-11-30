@@ -1664,26 +1664,32 @@ class FightLogic:
                 return None
             return self.begin_turn()
         if self.objectives is not None and OB.finishing(self.objectives, actor, self.sides, self.sc, self.grid):
-            self.cross_the_line(actor)
-            if self.scenario_tick(next_up=False):  # the turn already points at the next runner
-                return None
-            return self.begin_turn()
+            return self.cross_the_line(actor)
         self.refresh_status()
-        if self.scenario_tick(ended_turn=actor):
-            return None
-        if self.too_few():
-            return self.finish()
-        self.advance_turn()
-        self.begin_turn()
+        if not self.scenario_tick(ended_turn=actor):
+            self.next_turn()
         return None
 
+    def next_turn(self) -> None:
+        """after_turn() with no outcome: the fight ends with too few left, else the next fighter's turn begins."""
+        if self.too_few():
+            self.finish()
+            return
+        self.advance_turn()
+        self.begin_turn()
+
     def cross_the_line(self, c: dict) -> None:
-        """`c`, a runner, ended their own turn in the finish zone: recorded with the round, then off the map."""
+        """`c`, a runner, ended their own turn in the finish zone: recorded with the round, off the map, the next up.
+
+        The objectives are checked (the turn already points at the next runner), then the next turn begins.
+        """
         OB.finish_runner(self.sc, c, self.sides)
         self.notify(f"{c['name']} finished")
         self.log_line(f"*** {c['name']} crosses the finish line in round {self.round_no} ***", "bold green")
         self.remove_fighter(c, fled=False)
         self.update_subtitle()
+        if not self.scenario_tick(next_up=False):
+            self.begin_turn()
 
     def action_toggle_motion(self) -> None:
         """`Z`: animate turns on the map, or not (logged, in the sub-title; not saved)."""
