@@ -111,3 +111,73 @@ None: new optional fields and new content. Old maps load unchanged.
 ## Open Questions
 
 None; the implementer decides gaps and records them under "What changed in practice".
+
+## What changed in practice
+
+- **A push that covers no cell doesn't interrupt.** Only a push that moved the fighter ends their movement (they are
+  off their way); a plate pushing into a wall leaves them on it, the record says the cells not covered, and the move
+  and the action go on. The AI prices such a plate as harmless, as the spec's "A plate against a wall" says.
+- **The record.** `TerrainEffect` gained `push` (the direction), `pushed`, `push_blocked` and `fell`; the outcome's
+  `terrain` record carries `push: {dir, cells, blocked, fell}` and, when it ended in a fall, that fall (`fell["trap"]`
+  keeps the summary from telling it twice). `Jump` gained `drop`, its two checks None on a drop. `Event.to_json()`
+  writes every field, so the three step goldens moved by the new defaults only (checked with the fields left out,
+  then refreshed with `--snapshot-update`). The frozen AI snapshots did not move.
+- **The words.** A push is told after the effect's text: "is thrown south over the edge", then the fall; a push that
+  covered nothing: "is jolted by a spring plate but has nowhere to go". A drop: "jumps down off the edge", then the
+  fall. The move a push ended is told up to the plate (`ev.scratch["pushed_at"]`); without it the narrator said "goes
+  down a service stair" for a fall. A jump's own fall that lands prone no longer also says "is on the ground" (it
+  says "landing in a heap"); that double sentence was already there for short jumps.
+- **A `stay` push** has no turn trail to wait in, so the `shoved` effects of the cells it puts them on apply at once
+  (`shoved_now()`), at the end of the turn and in `upkeep()` alike.
+- **`DROP_STEPS` is 12, not 6**, and a drop whose landing has a known `shoved` effect costs it twice. At 6 the drop's
+  goal progress (3 points at `GOAL_STEP` 0.5) was below its fall (about 3.5 HP and a prone chance), so a runner who
+  couldn't jump stood at the edge, the same disagreement between field and move that `JUMP_RISK_STEPS` fixed for
+  jumps. 12 per level makes the drop pay for an AGI 2-3 runner and still lose to the pillar route for AGI 7-8 (task
+  5.4's auto-play).
+- **Drop listing** is "the take-off's path steps equal that drop's cost plus its landing's", which is "the take-off's
+  best way goes through this drop" with the drop links in the field. `jump_moves()` leaves open-air aims out: a long
+  leap into the air would otherwise be listed as an ordinary jump.
+- **Leaping from a pillar top.** `moves()` returned early when a fighter could walk nowhere (`reachable()` of one
+  cell), before the jump moves: a runner on a pillar caught its breath for forty rounds. The leaps (`_leaps()`) are now
+  added there too.
+- **A jump's diagonal squeeze ignores open air.** `_corner_cut()` counts open air as blocking, so every diagonal leap
+  between pillar tops was refused as "a wall in the way". Jumps (`jump_problem()`, `jump_links()`, `drop_links()`) use
+  `_jump_cut()`: a squeeze needs two walls. Walking and falls keep `_corner_cut()`.
+- **The AI prices a push it walks past.** Beyond `fall_events()` and push effects in `cells_events()` (`push_events()`),
+  `stop_chance()` counts a push as a stop, and `WayView` prices the known pushing cells a walk passes on its way (only
+  on a map with pushing cells, so no other map's scores move). Without it a walk over a plate to the cell beyond was
+  free, and "Round the plate" was never the jump.
+- **`fall_events()`** takes the landing's soft ground off the `shoved` effects there (obstacle included), as the rules
+  do.
+- **The map lint's reachability** (`map_regions()`) joins the walking groups by a jump across a gap up to `LINT_JUMP`
+  (4, an AGI 10 jumper's reach) and by a fall: The Gauntlet's pillar tops are reached by leaping only, and "Shipped
+  and clean" asks for no warnings. It can only remove warnings, never add one.
+- **The schema's message** for an effect that does nothing is "an effect needs conditions or damage (or a push)", so
+  the old text (in the data-validation spec and two tests) still matches; a push on `shoved` says
+  "a shoved effect can't push (pushes would chain)" (`schema.NO_CHAINED_PUSH`).
+- **The editor**: the effects dialog's push row is a cells field (empty: no push) and a direction choice; the
+  summary line says "pushed 2 s". `push` joined `EFFECT_ORDER`.
+- **The fight screen**: the details line is `R.drop_words()`; the jump's default aim for the action list prefers a
+  landing cell to open air.
+- **The CLI**: `act A jump --aim X,Y,Z` drops with no change. `options` lists no jump aims today, so it lists no drop
+  aims either (task 2.3's second half had nothing to extend).
+- **Tiles**: base's tilesets already have `pressure_plate` and `spike_pit`; the spring plates and the spikes use them.
+- **Tests**: "Round the plate" uses a plate of AGI against 9 and an AGI 6 runner: against 7, an AGI 6 runner (the one
+  whose jump of 2 is 80%) never fails the plate (d10 + 6 always meets 7), and no AGI gives both a risky plate at 7 and
+  an 80% jump. The fixture is `tests/fixtures/data/maps/gauntlet_bits.json` (compact, so the editor's fixture lists
+  name it). "The spring plate" walks a lane with mud (cost 2) under the plate's neighbour, else the way round the
+  known plate is as cheap and the walk avoids it.
+- **The Gauntlet as built** (52 by 16, `35be75cb-...json`, scenario `ebb5e97e-...json`):
+  - the pit floors are rubble (cost 2), so a fall or a drop costs rounds as well as damage, and the field's drop way
+    through a pit is long enough for the strong runners to keep jumping;
+  - section 1's visible plates are AGI against 7, the hidden ones against 9 (a plate you didn't see is harder to ride
+    out); a pair of visible plates across the two-wide walkway can be jumped, and the walkway dog-legs to a one-wide
+    run with another visible plate;
+  - section 2 is a floor cut by a trench one wide and one two wide (three in places), with lone holes; spikes under
+    every hole except along the pit's south wall, the spike-free way to the stair;
+  - section 3's pillars are 35,5, 37,7, 39,5 and 40,7 (one jump of three, then jumps of two), with a southern pair
+    (35,11, 37,10); spikes under some of the gaps;
+  - the finish stretch is a gap of two onto spring plates (AGI against 6) that push west, back into the gap; its pit's
+    stair comes up on the run-in after the gap, so a runner who can't jump three (AGI 2 can't at all) drops and
+    climbs out past it, as in the sections;
+  - an exit (`the way out`) on the start platform, since the lint warns about a map with none.

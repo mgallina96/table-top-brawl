@@ -277,9 +277,10 @@ a blocking cell, soft ground on a blocking cell with no `shoved` effect, and a d
 
 The panel's button before `remove` (`more…`, or `effects (2)`, or `light`) opens the feature's **effects and
 light**: each effect as a row (when, an optional check stat and DC, conditions, damage, the narrator's text, once,
-the text when the check is met), `+ add effect`, the name once spent, and the light's radius and colour (with a
-swatch). The dialog shows the checks for that feature as you type (an effect with no conditions and no damage, a
-digit in a text, a light colour with no light, a hidden feature with a light) and Apply waits until there are none.
+a push's cells and direction, the text when the check is met), `+ add effect`, the name once spent, and the light's
+radius and colour (with a swatch). The dialog shows the checks for that feature as you type (an effect with no
+conditions, damage or push, a push on a `shoved` effect, a digit in a text, a light colour with no light, a hidden
+feature with a light) and Apply waits until there are none.
 Apply is one undo step.
 
 ![The effects dialog](images/legend-effects.svg)

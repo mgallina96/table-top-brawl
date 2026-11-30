@@ -53,6 +53,26 @@ edge for thirty rounds. The two have to agree, so the field prices what the move
 links; `path_steps()` and every other distance stay geometric. The field's key carries the costs, so two fighters of
 one agility share it.
 
+**Drops** (hard-course). The field also counts a drop into open air (`R.drop_links()`: from a standable cell next to
+the air to where `R.fall_landing()` puts the faller, with nobody about), at `R.DROP_STEPS` a level fallen and as much
+again when the landing has a known `shoved` effect (`R.drop_cost()`), only for a fighter who can jump
+(`R.can_drop()`). The same rule as for jumps: what the field charges must agree with what the move is worth.
+`jump_parts()` values a drop as its fall (about 3.5 HP and a prone chance worth up to 3) against the goal steps it
+gains, at `GOAL_STEP` 0.5 a step: the design's 6 steps a level made a drop worth less than standing at the edge, so a
+runner who couldn't jump stood there; 12 makes the drop pay for a weak runner and still lose to a pillar route a
+strong one can jump. `drop_moves()` lists a drop only from a take-off whose field value is that drop's cost plus
+the landing's, so a fighter without a goal never drops, and `jump_moves()` leaves open-air aims out (a long leap
+into the air would otherwise be listed as a jump). `moves()` adds the leaps (`_leaps()`) even where there is
+nowhere to walk: on a pillar top `reachable()` has one cell, and the early return left a runner catching its
+breath there for good.
+
+**Falls and pushes are priced with where they end.** `X.fall_events()` adds the `shoved` effects of the landing cell
+(spikes under a ledge), as `R.fall()` records them. A cell effect with a `push` adds `X.push_events()`: the
+`shoved` facts of the cells `R.push_way()` puts the fighter on (a fall included), at the effect's chance.
+`X.stop_chance()` counts a push as a stop. A walk past a pushing cell is priced by `WayView` (the known pushing
+cells on `R.move_path()` to the destination, the destination left to `hazard()`), and only on a map that has one
+(`grid["push_cells"]`), so no other scores move: the frozen snapshots didn't.
+
 ## Budgets and the work limit
 
 `DUEL` looks at the whole scene (the CLI, small scenes, the rating). `FIGHT` looks at the fighters within the

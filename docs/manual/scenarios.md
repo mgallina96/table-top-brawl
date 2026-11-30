@@ -253,6 +253,22 @@ out to stop them) are on **Rooftops**: the street on the ground level, the roofs
 open air one to four cells wide between them, fire escapes from the street to the roofs, air conditioning units and
 crates to jump or climb over, loose tiles and broken skylights.
 
+**The Gauntlet** (one to four runners) is the hard one, on a map of its own: the course on level 1, west to east, and
+the pits on the ground level below it.
+
+- **Push plates:** a walkway one or two cells wide with a dog-leg and open air on both sides, and spring plates that
+  throw you two cells sideways into the air unless you pass an AGI check (7; the hidden ones 9). Jump the ones you
+  see, or chance them.
+- **Spiked pits:** a floor cut by trenches one to three cells wide, spikes at the bottom.
+- **Pillars:** one-cell pillar tops in a zigzag, gaps of one and two cells between them.
+- **The finish stretch:** a gap of two that lands on spring plates throwing you back into it, then the line.
+
+Each section has a walled pit room of its own under it, its floor strewn with rubble (slow going). A fall drops you
+into that section's pit, and its only stair comes up on the platform that ends the section: you lose the section,
+not the course, and you can't run along the bottom past the next one. A runner who can't make the jumps drops into
+the pit on purpose ([jumping down](actions.md#the-jump)) and climbs out at the end, paying in damage and rounds;
+the AI does the same when going down is the shorter way to the line.
+
 ## Waves
 
 A wave brings `fighters` (like presets, with an `at` cell, a `zone`, or neither to come in by an exit, and a `side`,
@@ -286,6 +302,8 @@ shoot stays where it is and fires. A `goal` sends a fighter somewhere: a zone wr
   Slots, which have no `goal`, take it the same way.
 - A gap the fighter can jump counts as a way across: its length, plus ten steps for each failed try a success takes on
   average, for a jump at least 30% likely. A runner jumps the narrow gaps and goes round the wide ones.
+- A drop into open air counts as a way down: twelve steps a level fallen (twice that onto spikes), so a runner who
+  can't jump a section drops into its pit when walking out of it is the shorter way.
 - On the way, every step a move gains towards the zone counts for a little, on any move: a step forward and a shot in
   the same turn beats the shot from where they stand, but a clearly better blow (finishing someone off) still wins.
   With nobody near, or only enemies they can shoot at from afar, they march on the goal instead of the nearest enemy.

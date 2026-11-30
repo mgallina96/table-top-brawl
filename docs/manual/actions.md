@@ -278,9 +278,14 @@ like an area action ([Aiming a jump](fight-screen.md#aiming-a-jump)); on the com
 - **The landing** is entered like the last cell of a move: its `enter` effects apply (a chair can trip you, and that
   ends the turn), and open air drops you to the level below as a fall does (damage per level, an AGI check against
   prone), with no move after it. The cells flown over do nothing: a pressure plate you jump over stays hidden and armed.
+- **Jumping down.** Aimed at open air on your level, the jump is a drop: the same length, speed and line rules, no
+  distance or precision check, and you fall from the aimed cell (1d6 a level, the AGI check against prone, the
+  `shoved` effects of where you land, spikes included), with no move after it. A runner who can't make a jump drops
+  into the pit under it and walks to the way back up, paying in damage and turns.
 - A fighter larger than medium can't jump, nor one who can't move (on the ground, clinched, pinned, rooted).
 - The AI jumps when the expected landing pays: a gap on the way to its goal, a trap or a table between it and where it
-  wants to be. It weighs every way the jump can end (short, off the mark, a fall) before it leaps.
+  wants to be. It weighs every way the jump can end (short, off the mark, a fall, and the spikes a fall lands on)
+  before it leaps. It drops on purpose only on the way to its goal, when going down is the shorter way there.
 
 ## Is it balanced?
 
@@ -583,7 +588,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 ### `jump`
 
-A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement.  On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing falls.
+A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement.  On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing falls. Aimed at open air it is a drop: no checks, a fall from there.
 
 Goes in `before`; self actions only; at most once.
 

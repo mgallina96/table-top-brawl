@@ -125,6 +125,19 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
   `Q.plan(a)` caches each action's first step of every type by identity (the AI asks millions of times): an action
   edited in place needs `Q.forget(a)` (`balance.lint()` and `scenario()` call it).
 - Cell effects and falls are map data applied by the turn, not steps.
+- **A cell's push reuses `push()`** (hard-course): `effect_push()` gives it a source one step against the
+  direction (the fighter's whole footprint shifted), so `snap()` returns exactly that direction and walls, fighters,
+  corners, slides and the first open-air cell work as for a shove; `apply_effect()` emits the `TerrainEffect` (with
+  `push`, `pushed`, `push_blocked`, `fell`) before the `Fell`, so the narration can hang the fall on the effect that
+  caused it (`fell["trap"]`, which keeps `_ground_effects()` from telling it twice). A `shoved` effect can't push
+  (the schema's `NO_CHAINED_PUSH`): `terrain_effects()` applies the cells a turn put someone on once, at the end, so a
+  push onto a pushing cell would either be lost or need a loop with no end on a ring of plates.
+- **A push on the way is an interruption, not a stop**: `enter_cell()` returns the stop at once with `pushed` (the
+  rest of the cell's effects are left: the fighter is gone from it), `walk()` then never calls `step_back()` (the
+  fighter isn't on the way any more), and `ev.scratch["pushed_at"]` ends the `Moved` on the plate, else
+  `describe_move()` would tell a fall as "goes down the stairs". A `stay` push has no turn trail to wait in
+  (`terrain_effects()` has applied the shoved cells already, `upkeep_scene()` has none), so `shoved_now()` applies
+  the cells it put them on at once.
 - **The jump is a step whose legality lives in `why_not_scene()`** (obstacle-courses): `R.jump_problem()` needs the
   move before it (`to`) and what it cost, which the step's `check()` never sees (the "own" stage runs on a copy already
   moved to `to`), so `_jump_command_problem()` asks it beside `then_problem()`, after `base_problem()`. A `jump` makes
@@ -138,6 +151,13 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
   crossable obstacle goes on the cell before it and records the obstacle in the trail's `shoved` cells (its `shoved`
   effects at the end of the turn, like a slam). A landing in open air is `move_to()` then `fall()`, and the trail's
   `then` is dropped: a fall is not an `Interrupted`, so nothing else would stop the move after it.
+- **A drop is a jump aimed at open air** (`_jump_down()`): `_jump_aim_problem()` lets open air through before
+  `blocking()` (which counts it as blocking), `jump()` hands it over before any die, and the `Jump` has `drop` true
+  and no checks (`distance` and `precision` None). A jump's diagonal step squeezes between two cells only when both
+  are walls (`_jump_cut()`): open air is blocking to `_corner_cut()`, which would refuse every diagonal leap between
+  pillar tops.
+- `Event.to_json()` writes every field, so the new `TerrainEffect` and `Jump` fields moved the step goldens
+  (`tests/__snapshots__/test_steps_golden/`) by their default values only: refreshed with `--snapshot-update`.
 - `resolve_scene()` tells the move before a jump only up to its take-off (`ev.scratch["jump_split"]`): the `Jump`
   event tells the leap, the narration its words (`_jump_sentences()`; a self action's fall is told there, since
   `_ground_effects()` tells one only with a defender).
@@ -157,7 +177,8 @@ legal: it places the pair, then lets the action's predicates and steps arrange t
 `test_scenarios_make_every_shipped_action_legal` fails when a new `requires` key or step isn't taught to it.
 Odds use the same modifiers `resolve()` rolls with; the rest comes from `simulate()`, which resolves the same state
 n times (resolve is pure). Object, tileset and map lints live beside it (`lint_object()`, `lint_tileset()`,
-`lint_map()`).
+`lint_map()`). `map_regions()` (the "can't be reached" warning) joins walking groups by a jump across a gap up to
+`LINT_JUMP` and by a fall (`R.jump_links()`, `R.drop_links()`): a course's pillar tops are reached by leaping only.
 
 ## Conditions and status keys
 

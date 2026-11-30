@@ -122,6 +122,19 @@ Each character's entry describes a feature:
   ground only takes off the physical ones.
 - `text`: what the narrator says it does ("steps on broken glass"); `avoid_text` when the check is met ("jumps clear").
 - `once`: `true` for a trap that springs once per cell, check met or not.
+- `push`: `{"cells": 2, "dir": "s"}` throws them that many cells one way, `dir` one of `n`, `ne`, `e`, `se`, `s`,
+  `sw`, `w`, `nw` (north is up the map). It pushes as a shove does: it stops before a wall, another fighter or a
+  squeeze between two walls (the cells it couldn't cover are in the turn's record), and ends on the first cell of open
+  air, where they fall. The cells it puts them on apply their `shoved` effects (spikes below a ledge). A push on
+  `enter` ends their movement there, as a trip does: the rest of the move is lost, and an action they hadn't taken yet
+  never comes; a push on `stay` comes at the end of their turn. An effect may push and do nothing else, but a
+  `shoved` effect can't push (pushes would chain). A spring plate:
+
+```json
+"n": {"name": "a spring plate", "tags": [], "tile": "pressure_plate",
+      "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 7}, "push": {"cells": 2, "dir": "n"},
+                   "text": "is caught by a spring plate", "avoid_text": "keeps their feet"}]}
+```
 
 Each effect works at most once per fighter per turn. Moving onto a risky cell is never forbidden: the details pane
 warns ("through the chairs: AGI 6 or prone") and the AI weighs it.
