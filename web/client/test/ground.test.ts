@@ -865,9 +865,9 @@ describe("bloodied labels (gore-effects)", () => {
       [[2, 3, "aida", 0.45], [8, 1, "bo", 0.9], [6, 6, "cy", 0.3]],
       [[10, 4, "dead", 1], [6, 6, "cy", -1]],
     );
-    expect(stains.get("10,4")).toBe(STEPS);
-    expect(stains.get("2,3")).toBe(stainLevel(0.45));
-    expect(stains.get("6,6")).toBe(stainLevel(0.3)); // knocked down, not dead
+    expect(stains.get("10,4")?.level).toBe(STEPS);
+    expect(stains.get("2,3")?.level).toBe(stainLevel(0.45));
+    expect(stains.get("6,6")?.level).toBe(stainLevel(0.3)); // knocked down, not dead
     expect(stains.has("8,1")).toBe(false);
   });
 

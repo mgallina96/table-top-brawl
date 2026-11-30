@@ -585,3 +585,64 @@ class TestBursts:
                        place={})  # fmt: skip
         out = EV.Outcome(actor="A", target="B", events=(EV.Knockdown(who="B"), fell))
         assert MK.bursts(fight.state, out) == (("dust", (3, 2), None, "act"), ("dust", (2, 3), None, "end"))
+
+
+# =========================================================================== blood on cover (gore-stains)
+
+SANDBAGS = {"name": "sandbags", "tags": [], "blocks": True, "opaque": False, "cover": 2}
+CRATE = {"name": "a low crate", "tags": [], "cover": 1}
+COVER_ROWS = ["..........", "....S.....", "..........", "....#.....", "..........", "....c....."]
+
+
+class TestBloodOnCover:
+    def hit(self, make_char, fight, tmp_path, at, **sheet):
+        """A west of `at` hits B (`sheet`) on `at` for 6 of their 20 HP (a heavy hit: a spray away from A)."""
+        g = room(tmp_path, COVER_ROWS, S=SANDBAGS, c=CRATE)
+        a = make_char("A")
+        b = make_char("B", **sheet)
+        put(fight, g, (a, (at[0] - 1, at[1])), (b, at))
+        self.a, self.b = a, b
+        fight.act(
+            R.Command(actor=a, action=action(damage="2d6"), target=b, others=()),
+            ScriptedDice({**HIT, "damage": 6}, otherwise=1),
+        )
+        return of_kind(fight, "spray"), of_kind(fight, "stain")
+
+    def test_shot_behind_the_sandbags(self, make_char, fight, tmp_path):
+        """Scenario "Shot behind the sandbags": B west of a sandbag cell (cover 2) takes a heavy hit spraying east: a
+        `stain` on the sandbag cell with B's blood and material, the round, kept in the record."""
+        (spray,), (stain,) = self.hit(make_char, fight, tmp_path, (3, 1), blood="#1a4fd0", gore="oil")
+        assert spray["dir"] == (1, 0)
+        assert stain["at"] == (4, 1) and stain["blood"] == "#1a4fd0" and stain["gore"] == "oil"
+        assert "dir" not in stain and stain["round"] == MK.round_of(fight.state)
+        recs = json.loads(json.dumps(MK.record(fight.state.marks, fight.state.defs.grid)))
+        assert MK.from_record(recs, fight.state.defs.grid) == fight.state.marks
+
+    def test_a_plain_wall(self, make_char, fight, tmp_path):
+        """Scenario "A plain wall": the same spray pointing at a wall with no `cover`: no `stain`."""
+        (spray,), stains = self.hit(make_char, fight, tmp_path, (3, 3))
+        assert spray["dir"] == (1, 0) and stains == []
+
+    def test_a_spray_on_low_cover(self, make_char, fight, tmp_path):
+        """A spray landing on a cover cell that doesn't block (a crate) stains that cell."""
+        (spray,), (stain,) = self.hit(make_char, fight, tmp_path, (3, 5))
+        assert spray["at"] == (4, 5) and stain["at"] == (4, 5)
+
+    def test_no_cover_no_stain(self, make_char, fight, open_room):
+        """A spray on an open floor stains nothing."""
+        a, b = make_char("A"), make_char("B")
+        put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
+        fight.act(
+            R.Command(actor=a, action=action(damage="2d6"), target=b, others=()),
+            ScriptedDice({**HIT, "damage": 6}, otherwise=1),
+        )
+        assert of_kind(fight, "spray") and not of_kind(fight, "stain")
+
+    def test_stains_stack(self, make_char, fight, tmp_path):
+        """A second heavy hit adds a second `stain` on the same sandbags (marks stack)."""
+        self.hit(make_char, fight, tmp_path, (3, 1))
+        fight.act(
+            R.Command(actor=self.a, action=action(damage="2d6"), target=self.b, others=()),
+            ScriptedDice({**HIT, "damage": 6}, otherwise=1),
+        )
+        assert kinds(fight, "stain") == [("stain", (4, 1)), ("stain", (4, 1))]
