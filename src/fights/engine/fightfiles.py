@@ -40,8 +40,9 @@ zone_rect = PO.zone_rect
 def load_settings(folder: str | Path) -> dict:
     """A fight folder's saved settings.
 
-    A fight folder's saved settings: {sheets (absolute paths), sides, lethal, attitude, env, auto, delay, map, zones,
-    scenario, scenario_name}. One without `attitude` has no attitude override. A file
+    A fight folder's saved settings: {sheets (absolute paths), sides, lethal, attitude, goal, env, auto, delay, map,
+    zones, scenario, scenario_name}. One without `attitude` has no attitude override, one without `goal` no goal
+    zones (goal-zones: {fighter id: zone as a scenario writes it}). A file
     from before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one
     from before `map` on the default arena (None), one from before `zones` with no deploy zones, one from before
     `scenario` with none (None), one from before scenario objectives with no `objectives` / `waves` /
@@ -67,6 +68,7 @@ def load_settings(folder: str | Path) -> dict:
         "sides": dict(data.get("sides", {})),
         "lethal": dict(data.get("lethal", {})),
         "attitude": dict(data.get("attitude") or {}),
+        "goal": {i: list(z) for i, z in (data.get("goal") or {}).items() if isinstance(z, list)},
         "env": str(data.get("env", "")),
         "auto": list(data.get("auto", [])),
         "delay": data.get("delay", DELAY),

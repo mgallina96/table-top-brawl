@@ -377,8 +377,8 @@ def lint_scenario(
     unknown creature or object; a cell off the map or on a blocking cell; two fighters or slots on one cell; a zone
     off the map, with no side, or with fewer free cells than its slots; a preset's zone off the map or with no room
     left for one placed in it; a side's slots with two zones; two presets with one name; fewer than two fighters who
-    aren't fixed; objectives and waves (objective_errors()); a loadout (loadout_problems()). Everything but the schema
-    reads the entries a `count` expands to (R.expand_counts()), so its messages say "Woman 7", and a message that
+    aren't fixed; objectives, waves and goals (objective_errors()); a loadout (loadout_problems()). Everything but the
+    schema reads the entries a `count` expands to (R.expand_counts()), so its messages say "Woman 7", and a message that
     comes out the same for several clones is reported once.
     Warnings: no slots, the map's own warnings ("map: ..."), an objective for a side with no slot and no preset
     that can act.
@@ -818,6 +818,16 @@ def zone_errors(label: str, zone: list[int], grid: dict | None) -> list[str]:
     return []
 
 
+def goal_errors(fighters: Sequence[dict], grid: dict | None, label: str = "fighters") -> list[str]:
+    """The presets' (or a wave's fighters') goals (goal-zones) off the map or with no cell to stand on."""
+    errors = []
+    for k, f in enumerate(fighters, 1):
+        if f.get("goal") is not None:
+            who = f.get("id") or f.get("creature") or (Path(f["sheet"]).stem if f.get("sheet") else f"fighter {k}")
+            errors += zone_errors(f"{label}: {who}: goal", f["goal"], grid)
+    return errors
+
+
 def peace_errors(data: dict, grid: dict | None) -> list[str]:
     """lint_scenario()'s checks of what only a peaceful place reads: the presets' greetings and the trigger zones.
 
@@ -864,7 +874,8 @@ def objective_errors(data: dict, grid: dict | None, who_is: WhoIs, known_objects
 
     Duplicate preset ids, an unknown `who` id, an unknown object in `take`, a zone off the map or with no cell to stand
     on, a side nobody is on, a wave fighter that doesn't resolve or whose cell is off the map or blocks, a sheet in a
-    repeating wave, a digit in a wave's message.
+    repeating wave, a digit in a wave's message, a preset's or a wave fighter's goal off the map or with no cell to
+    stand on (goal_errors()).
     """
     errors = []
     ids: dict = {}
@@ -877,7 +888,7 @@ def objective_errors(data: dict, grid: dict | None, who_is: WhoIs, known_objects
         errors += _objective_errors(o, sides, ids, known_objects, grid)
     for n, w in enumerate(data.get("waves", []), 1):
         errors += _wave_errors(f"wave {n}", w, sides, grid, who_is)
-    return errors
+    return errors + goal_errors(data.get("fighters", []), grid)
 
 
 def _objective_errors(
@@ -914,6 +925,8 @@ def _wave_errors(label: str, w: dict, sides: set[str], grid: dict | None, who_is
             errors.append(f"{label}: {name} is a sheet, who comes in once: a repeating wave brings creatures")
         if f.get("zone") is not None:
             errors += zone_errors(f"{label}: {name}", f["zone"], grid)
+        if f.get("goal") is not None:
+            errors += zone_errors(f"{label}: {name}: goal", f["goal"], grid)
         if f.get("at") is not None and grid is not None:
             n = getattr(who_is, "sizes", {}).get(name, 1)
             _standing_cell_errors([(f"{label}: {name}", tuple(f["at"]))], grid, errors, {f"{label}: {name}": n})

@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
 # how an outcome is said when the objective has no `text`
 DEFAULT_TEXT = {
@@ -210,6 +210,20 @@ def in_rect(cell: Sequence[int] | None, zone: Sequence[int], grid: dict | None =
     (x1, y1, x2, y2, corners in any order; a 5th number is its level, on `grid`: R.cell_in_zone()).
     """
     return R.cell_in_zone(cell, zone, grid)
+
+
+def goal_for(entry: dict | None, side: str | None, objectives: Iterable[dict] | None) -> list | None:
+    """A fighter's goal zone (goal-zones): its entry's `goal`, else its side's first `reach` objective's zone.
+
+    `entry` is its preset, wave fighter or slot (None: none), `side` its side in the fight, `objectives` the
+    fight's. The zone as the scenario writes it (a copy).
+    """
+    if entry and entry.get("goal"):
+        return list(entry["goal"])
+    if side is None:
+        return None
+    reach = next((o for o in objectives or () if o.get("type") == "reach" and o.get("side") == side), None)
+    return list(reach["zone"]) if reach and reach.get("zone") else None
 
 
 def outcome_of(o: dict, result: str = "win", name: str | None = None) -> dict:

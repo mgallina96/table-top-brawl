@@ -271,7 +271,8 @@ class Playout:
 
     `state` (map, presets, party, objects, sides, scene tags; the fighters not given a cell are placed at the
     start of play, in turn order, as the screen does), the scenario's objectives and waves, `sc` (the presets' refs),
-    the party's `side` and ids in party order, the fighters' `lethal` and `attitudes` overrides, the deploy `zones`,
+    the party's `side` and ids in party order, the fighters' `lethal` and `attitudes` overrides and `goals` (zones by
+    fighter id: OB.goal_for()), the deploy `zones`,
     `notes` (what was left empty or out, in words), `empty` ({side: slots left empty}), `left_out` (party names).
     """
 
@@ -286,6 +287,7 @@ class Playout:
     zones: dict
     names: list
     name: str = ""
+    goals: dict = field(default_factory=dict)
     notes: list = field(default_factory=list)
     empty: dict = field(default_factory=dict)
     left_out: list = field(default_factory=list)
@@ -436,11 +438,13 @@ def setup(
     tags = [*sc["tags"], *(t.strip() for t in env.split(",") if t.strip())]
     zones: dict = {}
     state = _placed_state(state.replace(sides=sides, env=frozenset(tags)), placed, grid, zones)
+    objectives = OB.defaults(sc)
+    goals = {R.fid(c): g for c, e in placed if (g := OB.goal_for(e, sides.get(R.fid(c)) or e.get("side"), objectives))}
     for o in sc["objects"]:
         state = R.spawn_object(state, o["name"], 1, o["at"], R.object_overrides(o))
     return Playout(
         state=state,
-        objectives=OB.defaults(sc),
+        objectives=objectives,
         waves=copy.deepcopy(sc["waves"]),
         sc=OB.ScenarioState(refs={f["id"]: R.fid(c) for c, f in presets if f.get("id")}),
         side=side,
@@ -453,6 +457,7 @@ def setup(
         notes=notes,
         empty=empty,
         left_out=left_out,
+        goals=goals,
     )
 
 
@@ -468,7 +473,7 @@ class _Run:
         self.state = pl.state
         self.sc = copy.deepcopy(pl.sc)
         self.waves = copy.deepcopy(pl.waves)
-        self.lethal, self.attitudes = dict(pl.lethal), dict(pl.attitudes)
+        self.lethal, self.attitudes, self.goals = dict(pl.lethal), dict(pl.attitudes), dict(pl.goals)
         self.taken = list(pl.names)
         self.order: list[str] = []
         self.keys: dict[str, tuple] = {}
@@ -559,6 +564,8 @@ class _Run:
                 self.lethal[fid] = entry["lethality"]
             if entry.get("attitude"):
                 self.attitudes[fid] = entry["attitude"]
+            if goal := OB.goal_for(entry, self.state.sides.get(fid), self.pl.objectives):
+                self.goals[fid] = goal
             live = self.state.view().by_id[fid]
             _, self.keys[fid] = roll_initiative(live, self.dice)
             self.order, self.turn = slot_in_order(self.order, self.keys, fid, self.turn)
@@ -621,7 +628,9 @@ class _Run:
         if R.dead(self.state.view().by_id[fid]):
             return False, False
         before = self.hp_now()
-        self.state, ev = AI.play_turn(self.state, fid, self.dice, self.lethal, picker=picker, attitudes=self.attitudes)
+        self.state, ev = AI.play_turn(
+            self.state, fid, self.dice, self.lethal, picker=picker, attitudes=self.attitudes, goals=self.goals
+        )
         self.note_hp(before, fid)
         if ev is not None and ev.action:
             self.record(fid)["used"][ev.action] += 1
