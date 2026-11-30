@@ -30,14 +30,16 @@ falls, goal progress) and, for a fall, the fall's damage and prone chance as a s
 
 The path steps that measure a fighter's progress towards their goal SHALL count a jump: on the fighter's level, from a
 standable cell across open air or effect cells to a standable cell up to the fighter's jumping reach away (agility's
-reach, not this turn's movement), at a cost of its length. The field SHALL be computed per goal and reach. Reach,
-range, adjacency, zones of control and every other path-step measure SHALL stay as they were.
+reach, not this turn's movement) whose distance check is at least 30% likely, at a cost of its length plus 10 steps for
+each failed try a success takes on average ((1 - p) / p, p the distance chance, rounded). The field SHALL be computed
+per goal and per those costs. Reach, range, adjacency, zones of control and every other path-step measure SHALL stay as
+they were.
 
 #### Scenario: The far roof is near
 
-- **WHEN** a runner with jumping reach 4 has a goal on a roof across a three-cell gap of open air (a jump of length 4),
-  the walk round being 25 steps
-- **THEN** the runner's path steps to the goal count the gap as 4 steps
+- **WHEN** a runner with AGI 10 (jumping reach 4, 40% on a jump of length 4) has a goal on a roof across a three-cell
+  gap of open air, the walk round being about 30 steps
+- **THEN** the runner's path steps to the goal count the gap as 19 steps (4, and 15 for the risk)
 
 #### Scenario: Too wide to count
 

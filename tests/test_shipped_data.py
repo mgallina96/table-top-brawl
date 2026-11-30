@@ -717,3 +717,33 @@ def test_flurry_in_the_pool():
     flurry = next(a for a in R.all_actions(state.view().by_id["ann"]) if a["id"] == "flurry")
     assert (flurry["hits"], flurry["spread"]) == (2, True)
     assert R.why_not(state, R.Command(actor="ann", action="flurry", target="ben")) is None
+
+
+ROOFTOP_RUN = "settings/modern-city/scenarios/36ccd55a-b195-4489-a46a-c8da676dc2ae.json"
+ROOFTOP_CHASE = "settings/modern-city/scenarios/e55a8931-a84a-44e7-9ef3-7b0eed3cfa0b.json"
+
+
+def test_the_courses_are_shipped_and_clean(monkeypatch):
+    """obstacle-courses, "Shipped and clean": Rooftop Run and Rooftop Chase lint with no errors and no warnings."""
+    use_setting(monkeypatch, paths.SHIPPED, "modern-city")
+    for rel in (ROOFTOP_RUN, ROOFTOP_CHASE):
+        path = paths.SHIPPED / rel
+        assert B.lint_scenario(read(path), path) == ([], []), rel
+    run, chase = (read(paths.SHIPPED / rel) for rel in (ROOFTOP_RUN, ROOFTOP_CHASE))
+    assert [o["type"] for o in run["objectives"]] == ["finish"] and not run["fighters"]
+    assert len(run["slots"]) == 4
+    assert [o["type"] for o in chase["objectives"]] == ["finish", "last_side"]
+    assert sum(f.get("side") == "guards" for f in chase["fighters"]) == 2
+
+
+def test_somebody_makes_it(monkeypatch):
+    """obstacle-courses, "Somebody makes it": Rooftop Run auto-played with one AI runner, 30 rounds, a fixed seed."""
+    from fights.engine import playout as PO  # noqa: PLC0415
+
+    use_setting(monkeypatch, paths.SHIPPED, "modern-city")
+    sc = R.load_scenario(paths.SHIPPED / ROOFTOP_RUN)
+    runner = next(f for f in files("fighters") if read(f)["name"] == "Zoie Ross")
+    pl = PO.setup(sc, [R.load(str(runner))])
+    out = PO.play(pl, D.Dice(7), max_rounds=30)
+    assert out["outcome"] is not None and out["outcome"]["type"] == "finish", out
+    assert out["outcome"]["result"] == "win", out["outcome"]

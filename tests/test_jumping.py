@@ -273,3 +273,71 @@ class TestRecord:
         put(fight, open_room, (a, (2, 2)))
         leap = fight.act(jump(a, (4, 2)), ScriptedDice(MET)).first(EV.Jump)
         assert EV.event_from_json(json.loads(json.dumps(leap.to_json()))) == leap
+
+
+# =========================================================================== on the fight screen (fight-screen)
+
+
+def details(app) -> str:
+    from textual.widgets import Static  # noqa: PLC0415  only the screen tests read the details
+
+    return str(app.query_one("#detail", Static).render())
+
+
+def run_screen(chars, test):
+    import asyncio  # noqa: PLC0415
+
+    from conftest import initiative  # noqa: PLC0415
+    from fight_harness import fight_app, start  # noqa: PLC0415
+
+    app = fight_app(chars, map_path=str(paths.DATA / "maps" / "course.json"))
+    app.dice = initiative(chars, (9, 1))
+
+    async def go():
+        async with app.run_test(size=(180, 60)) as pilot:
+            await start(app, pilot)
+            await test(app, pilot)
+
+    asyncio.run(go())
+
+
+class TestAimingOnTheScreen:
+    def test_aiming_across_the_gap(self, make_char):
+        from fight_harness import settled  # noqa: PLC0415
+        from test_fight import choose, on_map_in  # noqa: PLC0415
+
+        g = R.load_map(str(paths.DATA / "maps" / "course.json"))
+        a = make_char("A", SIX)
+        chars = on_map_in(str(paths.DATA / "maps" / "course.json"), (a, *up(g, 4, 3)), (make_char("B"), 9, 5))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jump")
+            assert app.board.aiming()
+            shaded = app.board.shade_cells()
+            assert up(g, 7, 3) in shaded and up(g, 5, 3) not in shaded and up(g, 8, 3) not in shaded
+            app.board.map_pick(up(g, 7, 3))
+            await settled(pilot)
+            assert app.aim == up(g, 7, 3)
+            assert "distance 40%, precision 90%" in details(app)
+
+        run_screen(chars, t)
+
+    def test_out_of_reach(self, make_char):
+        from fight_harness import settled  # noqa: PLC0415
+        from test_fight import choose, on_map_in  # noqa: PLC0415
+
+        g = R.load_map(str(paths.DATA / "maps" / "course.json"))
+        a = make_char("A", SIX)
+        chars = on_map_in(str(paths.DATA / "maps" / "course.json"), (a, *up(g, 4, 3)), (make_char("B"), 9, 5))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jump")
+            app.board.map_pick(up(g, 9, 3))  # five cells away
+            await settled(pilot)
+            assert "too far" in details(app)
+            before = app.session.state
+            app.do_action(dry=False)
+            await settled(pilot)
+            assert app.session.state is before
+
+        run_screen(chars, t)
