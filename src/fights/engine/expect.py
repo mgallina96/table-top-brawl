@@ -15,6 +15,7 @@ someone into). Only what a fighter can know counts: unrevealed hidden traps and 
 from __future__ import annotations
 
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, NamedTuple
 
 from fights.engine import dice as D
@@ -115,20 +116,18 @@ class Expectation(NamedTuple):
 
 # --------------------------------------------------------------------------- cache and positions
 
-_CACHE: dict | None = None  # inside memo(): per-suggestion memory of stop_chance()
+_CACHE: ContextVar[dict | None] = ContextVar("expect_memo", default=None)  # inside memo(): stop_chance()
 
 
 @contextmanager
 def memo() -> Iterator[None]:
     """One suggestion's scope: what only depends on the cells and where everyone stands is worked out once."""
-    global _CACHE  # noqa: PLW0603  the per-suggestion cache
-    outer = _CACHE
-    if outer is None:
-        _CACHE = {}
+    token = _CACHE.set({}) if _CACHE.get() is None else None
     try:
         yield
     finally:
-        _CACHE = outer
+        if token is not None:
+            _CACHE.reset(token)
 
 
 @contextmanager
@@ -310,14 +309,15 @@ def stop_chance(actor: dict, to: Sequence[int], scene: Sequence[dict], sides: di
     cell, the destination and everyone's cells.
     """
     key = None
-    if _CACHE is not None:
+    memo = _CACHE.get()
+    if memo is not None:
         key = (
             R.fid(actor),
             R.position(actor),
             tuple(to),
             tuple((R.fid(c), R.position(c), R.can_act(c)) for c in scene),
         )
-        hit = _CACHE.setdefault("stop", {})
+        hit = memo.setdefault("stop", {})
         if key in hit:
             return hit[key]
     chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
@@ -333,7 +333,7 @@ def stop_chance(actor: dict, to: Sequence[int], scene: Sequence[dict], sides: di
                 keep *= 1 - fail_chance(actor, eff)
     chance = 1 - keep
     if key is not None:
-        _CACHE["stop"][key] = chance
+        memo["stop"][key] = chance
     return chance
 
 

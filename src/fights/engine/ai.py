@@ -56,7 +56,9 @@ lookahead bought no strength in duels at 8x the cost).
 from __future__ import annotations
 
 import math
-from collections import namedtuple
+import os
+import uuid
+from collections import OrderedDict, namedtuple
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
@@ -74,6 +76,7 @@ if TYPE_CHECKING:
     import random
     from collections.abc import Callable, Collection, Iterator, Sequence
 
+    from fights.engine.playpool import PlayoutPool
     from fights.engine.state import FightState
 
 LETHALITY = R.LETHALITY
@@ -252,8 +255,11 @@ FIGHT = Budget(
     race_small=True,
     depth=SEARCH_DEPTH,
 )
-_WORK: list | None = None  # inside suggest(): [units], what value() and the playouts count
-_MARCH: tuple | None = None  # inside rank_moves() for a march: (the actor, the far enemies they walk to)
+# inside suggest(): [units], what value() and the playouts count; per context, so two suggestions in two threads
+# (or a pool worker and its caller) never share or reset each other's count
+_WORK: ContextVar[list[int] | None] = ContextVar("work", default=None)
+# inside rank_moves() for a march: (the actor, the far enemies they walk to)
+_MARCH: ContextVar[tuple | None] = ContextVar("march", default=None)
 
 # a legal move: the action, who it is aimed at, the object to pick up, who a "choose" compulsion names; `to` is the
 # cell the actor moves to first (for a dash or a disengage, where it takes them; for a drag, where it goes), `away`
@@ -801,7 +807,7 @@ def actions_for(c: dict, pool: list[dict]) -> list:
     return merged + list(own.values())
 
 
-_CACHE: dict | None = None  # inside situation(): per-suggestion memory of threat() and weapon_worth()
+_CACHE: ContextVar[dict | None] = ContextVar("situation", default=None)  # inside situation(): threat(), ...
 
 
 @contextmanager
@@ -811,15 +817,13 @@ def situation() -> Iterator[None]:
     One suggestion's scope: sheets' actions and stats don't change during it, so what only depends on them
     (all_actions(), threat(), weapon_worth()) is computed once per sheet. Reentrant.
     """
-    global _CACHE  # noqa: PLW0603  the per-suggestion cache
-    outer = _CACHE
-    if outer is None:
-        _CACHE = {}
+    token = _CACHE.set({}) if _CACHE.get() is None else None
     try:
         with X.memo():
             yield
     finally:
-        _CACHE = outer
+        if token is not None:
+            _CACHE.reset(token)
 
 
 def sheet_key(c: dict) -> tuple:
@@ -834,10 +838,11 @@ def weapon_worth(actor: dict, obj: dict, acts: list[dict] | None = None) -> floa
     way to use it is throwing it), more for a ranged weapon they can shoot (it works at any range). Nothing if
     none of their actions can use it.
     """
-    if _CACHE is None or acts is not None:
+    memo = _CACHE.get()
+    if memo is None or acts is not None:
         return worth_of(actor, obj, acts)
     key = (sheet_key(actor), tuple(sorted((k, repr(v)) for k, v in obj.items() if k != "at")))
-    worth = _CACHE.setdefault("worth", {})
+    worth = memo.setdefault("worth", {})
     if key not in worth:
         worth[key] = worth_of(actor, obj, None)
     return worth[key]
@@ -1327,8 +1332,8 @@ def value(
     the sum of its hits (split_parts()).
     """
     parts = why if why is not None else []
-    if _WORK is not None:
-        _WORK[0] += 1
+    if (w := _WORK.get()) is not None:
+        w[0] += 1
     style = style_for(actor, style)
     key = None
     if memo is not None:
@@ -1783,7 +1788,7 @@ STYLE_WEIGHTS = {
     "trickster": {"debuff": 1.4},
     "tank": {"defense": 1.5, "stamina": 0.7},
 }
-_NEUTRAL_STYLES = 0  # inside neutral_styles(): every fighter plays neutral (the strength rating)
+_NEUTRAL_STYLES: ContextVar[int] = ContextVar("neutral_styles", default=0)  # inside neutral_styles() (ratings)
 _PLAYING_AS: dict = {}  # id(sheet) -> style, inside playing_as() (suggest(..., style=))
 
 
@@ -1799,7 +1804,7 @@ def style_for(c: dict, style: str | None = None) -> str:
         return style
     if id(c) in _PLAYING_AS:
         return _PLAYING_AS[id(c)]
-    return NEUTRAL if _NEUTRAL_STYLES else style_of(c)
+    return NEUTRAL if _NEUTRAL_STYLES.get() else style_of(c)
 
 
 @contextmanager
@@ -1826,12 +1831,11 @@ def neutral_styles() -> Iterator[None]:
     Every fighter scored without a style while inside (rating duels: a rating measures the sheet, not the AI's
     taste). Reentrant.
     """
-    global _NEUTRAL_STYLES  # noqa: PLW0603  the neutral-styles nesting depth
-    _NEUTRAL_STYLES += 1
+    token = _NEUTRAL_STYLES.set(_NEUTRAL_STYLES.get() + 1)
     try:
         yield
     finally:
-        _NEUTRAL_STYLES -= 1
+        _NEUTRAL_STYLES.reset(token)
 
 
 def styled(x: float, knob: str | None, weights: dict | None) -> float:
@@ -1912,8 +1916,8 @@ def trap_worth(
     m = menace(fx, actor, scene, sides, grid, cell=run_from)
     turns = TRAP_TURNS
     foes = live_foes(actor, scene, sides, lethal)
-    if not foes and _MARCH is not None and _MARCH[0] is actor:
-        foes = _MARCH[1]
+    if not foes and (march := _MARCH.get()) is not None and march[0] is actor:
+        foes = march[1]
     if in_the_way(actor, foes, scene, grid, sides) is fx:  # it stands between them and the fight: it threatens
         m = max(m, threat(fx), shot_threat(fx))  # them for as many turns as breaking it takes
         turns = max(turns, ts["max_hp"] / max(p * per_hit, 0.1))
@@ -1943,19 +1947,20 @@ def in_the_way(
     if not fixtures:
         return None
     key = None
-    if _CACHE is not None:
+    memo = _CACHE.get()
+    if memo is not None:
         key = (
             R.fid(actor),
             start,
             tuple((R.fid(c), R.position(c), R.can_act(c)) for c in scene),
             tuple(R.fid(o) for o in foes),
         )
-        hit = _CACHE.setdefault("way", {})
-        if key in hit:
-            return hit[key]
+        hit = memo.setdefault("way", {})
+        if key in hit:  # the fixture of this scene: another working copy's would never be `is` one of these
+            return next((o for o in fixtures if R.fid(o) == hit[key]), None)
     found = _in_the_way(actor, foes, scene, grid or R.default_grid(), sides, fixtures=fixtures, start=start)
     if key is not None:
-        _CACHE["way"][key] = found
+        memo["way"][key] = None if found is None else R.fid(found)
     return found
 
 
@@ -2228,9 +2233,10 @@ def threat(o: dict) -> float:
     How much `o` can hurt someone in one blow, roughly: their hardest hitting action, discounted by a typical
     chance to land it.
     """
-    if _CACHE is None:
+    memo = _CACHE.get()
+    if memo is None:
         return threat_of(o)
-    table = _CACHE.setdefault("threat", {})
+    table = memo.setdefault("threat", {})
     key = sheet_key(o)
     if key not in table:
         table[key] = threat_of(o)
@@ -2552,8 +2558,9 @@ def pushers(foes: Sequence[dict], scene: Sequence[dict], grid: dict | None) -> l
         )
         for o in foes
     )
-    if _CACHE is not None and key in (hit := _CACHE.setdefault("pushers", {})):
-        return hit[key]
+    memo = _CACHE.get()
+    if memo is not None and key in (hit := memo.setdefault("pushers", {})):
+        return hit[key][0]
     out = []
     for o in foes:
         if not R.can_act(o) or R.position(o) is None:
@@ -2565,8 +2572,8 @@ def pushers(foes: Sequence[dict], scene: Sequence[dict], grid: dict | None) -> l
         ]
         if acts:
             out.append((o, acts))
-    if _CACHE is not None:
-        _CACHE["pushers"][key] = out
+    if memo is not None:  # the enemies kept alive with it: their id()s in the key name nobody else meanwhile
+        memo["pushers"][key] = (out, list(foes))
     return out
 
 
@@ -2583,7 +2590,8 @@ def shove_exposure(
     if not rows or not shoved_near(grid, cell, max(Q.push(a) for _, acts in rows for a in acts)):
         return 0.0, None
     key = None
-    if _CACHE is not None:
+    memo = _CACHE.get()
+    if memo is not None:
         key = (
             id(me),
             tuple(cell),
@@ -2592,8 +2600,8 @@ def shove_exposure(
             tuple((id(c), R.position(c)) for c in scene if c is not me),
             id(rows),
         )
-        if key in (hit := _CACHE.setdefault("shove_risk", {})):
-            return hit[key]
+        if key in (hit := memo.setdefault("shove_risk", {})):
+            return hit[key][:2]
     best, name = 0.0, None
     chars = list(scene) if any(c is me for c in scene) else [me, *scene]
     with placed(me, cell):
@@ -2615,8 +2623,8 @@ def shove_exposure(
                     h, _, where = push_harm(f, me, Q.push(a), chars, grid)
                     if (worth := share * hit_chance(a, o, me, chars, grid) * h) > best:
                         best, name = worth, where
-    if key is not None:
-        _CACHE["shove_risk"][key] = (best, name)
+    if key is not None:  # what the key names by id() kept alive with it, so no other fighter takes the id meanwhile
+        memo["shove_risk"][key] = (best, name, me, list(scene), rows)
     return best, name
 
 
@@ -4338,24 +4346,309 @@ def potential(
     return best
 
 
-class ChargedCache(dict):
-    """evaluate()'s `cache` shared by a suggestion's probes and its playouts (suggest_near()).
+POTENTIAL_CACHE_SIZE = 20_000  # PotentialCache: the potentials kept, the least recently used dropped past this
+POTENTIAL_MARGIN = 3  # potential_key(): cells added to a fighter's radius beyond its move, its jump and a throw
+FLANK_GAP = 2  # potential_key(): an ally this close to an enemy (beyond the footprints) is in the key, wherever
+CHECK_ENV = "FIGHTS_AI_CHECK_CACHE"  # set to 1: every potential cache hit is computed again and compared
 
-    It keeps what each potential cost in work units (`_WORK`) and charges them again on a hit, so a probe measuring
-    what a playout costs counts the same with the shared cache as it would alone: the work limit cuts alike.
+
+class StalePotentialError(RuntimeError):
+    """A potential cache hit that a fresh potential() contradicts (the check mode, FIGHTS_AI_CHECK_CACHE=1)."""
+
+
+def check_cache() -> bool:
+    """Whether the check mode is on (FIGHTS_AI_CHECK_CACHE set to anything but 0)."""
+    return os.environ.get(CHECK_ENV, "") not in {"", "0"}
+
+
+class PotentialCache:
+    """evaluate()'s potentials by potential_key(): bounded, least recently used dropped first, hits charged.
+
+    An entry is the potential and the work units (`_WORK`) computing it cost; a hit adds those units to the count in
+    force, so a suggestion's probes measure the same cost with a warm cache as with a cold one and the work limit
+    cuts in the same places. The fight screen keeps one for a whole fight (FightLogic.potentials); a suggestion with
+    none makes its own. `token` names it to the playout pool's workers, which keep one of their own per token. It
+    holds on to the objects whose id() is in its keys (the fight's definitions, the map), so no id is reused while it
+    lives. In check mode (check_cache()) every hit is computed again and a difference raises StalePotentialError.
     """
 
-    def __init__(self) -> None:
-        """An empty cache."""
-        super().__init__()
-        self.units: dict = {}
+    def __init__(self, size: int = POTENTIAL_CACHE_SIZE) -> None:
+        """An empty cache of at most `size` entries."""
+        self.size = size
+        self.data: OrderedDict = OrderedDict()  # key -> (potential, units, the scene as text: check mode only)
+        self.pins: dict[int, object] = {}
+        self.token = uuid.uuid4().hex
+        self.hits = self.misses = 0
+
+    def __len__(self) -> int:
+        """The entries held."""
+        return len(self.data)
+
+    def pin(self, obj: object) -> int:
+        """id(obj), the object kept alive as long as the cache (so its id names nothing else meanwhile)."""
+        i = id(obj)
+        if i not in self.pins:
+            self.pins[i] = obj
+        return i
+
+    def get(self, key: tuple) -> tuple | None:
+        """The entry under `key` (now the most recently used), or None."""
+        hit = self.data.get(key)
+        if hit is None:
+            self.misses += 1
+            return None
+        self.hits += 1
+        self.data.move_to_end(key)
+        return hit
+
+    def put(self, key: tuple, entry: tuple) -> None:
+        """Keep `entry` under `key`, dropping the least recently used past the size."""
+        self.data[key] = entry
+        self.data.move_to_end(key)
+        while len(self.data) > self.size:
+            self.data.popitem(last=False)
 
 
-def situation_key(scene: Sequence[dict]) -> str:
-    """Everything that decides what the fighters can do and how well (for caching potential())."""
-    ground = R.ground_of(scene[0]) if scene else ()
-    grips = scene[0].scene.grapples if scene else ()
-    return repr([(R.fid(c), R.st(c)) for c in scene]) + repr(sorted(o["name"] for o in ground)) + repr(list(grips))
+def _token(obj: object, cache: object) -> int | None:
+    """How a key names one of the fight's definitions (the sheets, the library, the map): its id(), pinned by `cache`.
+
+    A pool worker keeps one copy of each for good (playpool), so its ids hold from one task to the next too.
+    """
+    if obj is None:
+        return None
+    return cache.pin(obj) if isinstance(cache, PotentialCache) else id(obj)
+
+
+def _items(d: dict | None) -> tuple | None:
+    """A dict of plain values as a key part (None stays None)."""
+    return None if d is None else tuple(sorted((k, repr(v)) for k, v in d.items()))
+
+
+def _traps_part(traps: dict | None) -> tuple | None:
+    return None if traps is None else (frozenset(traps["spent"]), frozenset(traps["revealed"]))
+
+
+class KeyScene:
+    """potential_key()'s view of one evaluate() scene: what every fighter's key shares, worked out once.
+
+    The statuses as text (one repr per fighter), the arguments and overrides in force, the scene-wide facts of each
+    home scene (the definitions, the map, the ground, the grapples, the traps) and the fighters of the fight outside
+    `scene` (R.scene_statuses(): the rules see who stands next to someone through it).
+    """
+
+    def __init__(
+        self,
+        scene: Sequence[dict],
+        env: set[str] | None,
+        *,
+        sides: dict | None,
+        lethal: dict | None,
+        grid: dict | None,
+        cache: object,
+    ) -> None:
+        """The view of `scene` for these evaluate() arguments; `cache` pins what the keys name by id()."""
+        self.scene, self.sides, self.grid, self.cache = scene, sides, grid, cache
+        self.env = env or set()
+        self.members = tuple(R.fid(o) for o in scene)
+        self.args = (
+            frozenset(env or ()),
+            _items(sides),
+            _items(lethal),
+            _token(grid, cache),
+            _items(_ATTITUDES.get()),
+            _ALL_AGGRESSIVE.get(),
+            _items(_GOALS.get()),
+            _NEUTRAL_STYLES.get(),
+            _traps_part(R.trap_state()),
+            self.members,
+        )
+        self.texts: dict[str, str] = {}
+        self.homes: dict[int, tuple] = {}
+        self.outside: dict[int, list] = {}
+        self.whole = R.leveled(grid) or any(R.fixed(o) for o in scene)
+
+    def text(self, o: dict) -> str:
+        """The status of `o` as text."""
+        i = R.fid(o)
+        t = self.texts.get(i)
+        if t is None:
+            t = self.texts[i] = repr(R.st(o))
+        return t
+
+    def home(self, c: dict) -> tuple:
+        """The scene-wide facts of the scene `c` plays in."""
+        sc = c.scene
+        part = self.homes.get(id(sc))
+        if part is None:
+            state = sc.state
+            part = self.homes[id(sc)] = (
+                _token(state.defs, self.cache) if state is not None else None,
+                _token(sc.library, self.cache),
+                _token(sc.grid, self.cache),
+                _items(sc.sides),
+                frozenset(sc.env),
+                sc.hide_unrevealed,
+                _traps_part(sc.traps),
+                repr(sc.ground),
+                repr(sc.grapples),
+            )
+        return part
+
+    def others(self, c: dict) -> list:
+        """The fighters of `c`'s fight outside the scene: (id, cell, status as text) each."""
+        sc = c.scene
+        out = self.outside.get(id(sc))
+        if out is None:
+            have = set(self.members)
+            out = self.outside[id(sc)] = [
+                (i, tuple(s["position"][:2]) if s.get("position") else None, repr(s))
+                for i, s in R.scene_statuses(c).items()
+                if i not in have
+            ]
+        return out
+
+    def key(self, c: dict) -> tuple:
+        """potential_key() of `c` in this scene."""
+        return potential_key(c, self)
+
+    def situation(self) -> dict[str, str]:
+        """Every part of the scene as text, by name (the check mode's picture of what a key left out)."""
+        out = {f"status of {R.fid(o)} ({o['name']})": self.text(o) for o in self.scene}
+        for c in self.scene:
+            sc = c.scene
+            out.update(ground=repr(sc.ground), grapples=repr(sc.grapples), traps=repr(_traps_part(sc.traps)))
+            out.update({f"status of {i} (outside the scene)": t for i, _, t in self.others(c)})
+            break
+        return out
+
+
+def _reach_of_areas(c: dict, ks: KeyScene) -> int | None:
+    """How far the area actions `c` can use now catch (None with a spread action: its hits go anywhere).
+
+    Of the actions usable() now (as moves() asks): the farthest area's aim range, size and spread off the aim (from
+    where they stand: area_moves()), plus the footprint.
+    """
+    far = 0
+    for a in R.all_actions(c):
+        if a.get("target", "opponent") == "self" or not (Q.area(a) or Q.spread(a)):
+            continue
+        if not usable(a, c, ks.env, ks.scene, ks.grid):
+            continue
+        if Q.spread(a):
+            return None
+        spec = Q.area(a)
+        aim = int(spec.get("aim_range") or 0)
+        far = max(far, aim + int(spec.get("size") or 0) + R.precision_spread(aim) + R.foot(c))
+    return far
+
+
+def potential_radius(c: dict) -> int:
+    """potential_key()'s radius: a move, a jump and a throw away (and the footprint), plus POTENTIAL_MARGIN."""
+    return R.speed(c) + R.jump_reach(c) + R.foot(c) + R.THROW_RANGE + POTENTIAL_MARGIN
+
+
+def potential_key(c: dict, ks: KeyScene) -> tuple:
+    """What `c`'s potential() in the scene of `ks` can read: equal keys, equal potentials.
+
+    The audit behind it is in docs/dev/ai.md ("The potential's key"). The fighter's own status, style and sheet, the
+    evaluate() arguments and the overrides in force, the home scene's facts (the definitions, the map, the ground,
+    the grapples, the traps) and who is in the scene; every enemy's status (the common pool's words and any gun reach
+    whoever is in sight, and sight has no radius); an ally's status when it stands within potential_radius(), within
+    FLANK_GAP of an enemy or off the map, else only its cell and whether it is down or can act; every ally's status
+    with an area or spread action, a fixed enemy (or any fixture) or a map with levels; the fighters of the fight
+    outside the scene within the radius.
+    """
+    me = R.fid(c)
+    sheet = None if c.scene.state is not None else _token(c.sheet, ks.cache)
+    pos = R.position(c)
+    areas = _reach_of_areas(c, ks)
+    whole = ks.whole or pos is None or areas is None
+    rad = max(potential_radius(c), (areas or 0) + POTENTIAL_MARGIN)
+    foes = [o for o in ks.scene if o is not c and not allied(c, o, ks.sides)]
+    spots = [(R.position(f), R.foot(f)) for f in foes if R.position(f) is not None]
+    parts = []
+    for o in ks.scene:
+        if o is c:
+            continue
+        p = R.position(o)
+        if whole or p is None or any(o is f for f in foes):
+            parts.append((R.fid(o), ks.text(o)))
+            continue
+        k = R.foot(o)
+        if R.cell_dist(pos, p) <= rad + k or any(R.cell_dist(q, p) <= n + k + FLANK_GAP for q, n in spots):
+            parts.append((R.fid(o), ks.text(o)))
+        else:
+            parts.append((R.fid(o), p, R.dead(o), R.can_act(o)))
+    outside = tuple(
+        (i, t) for i, q, t in ks.others(c) if whole or q is None or R.cell_dist(pos, q) <= rad + POTENTIAL_MARGIN
+    )
+    return (me, style_for(c), sheet, ks.text(c), ks.args, ks.home(c), tuple(parts), outside)
+
+
+def cached_potential(
+    c: dict,
+    scene: Sequence[dict],
+    env: set[str] | None,
+    sides: dict | None,
+    lethal: dict | None,
+    *,
+    grid: dict | None,
+    cache: dict | PotentialCache,
+    ks: KeyScene,
+) -> float:
+    """potential() through `cache` (a PotentialCache: hits charged, check mode; a plain dict: a memo, as before)."""
+    k = ks.key(c)
+    if not isinstance(cache, PotentialCache):
+        if k not in cache:
+            cache[k] = potential(c, scene, env, sides, lethal, grid=grid)
+        return cache[k]
+    hit = cache.get(k)
+    outer = _WORK.get()
+    if hit is not None:
+        if check_cache():
+            _check_hit(c, scene, env, sides, lethal, grid=grid, hit=hit, ks=ks)
+        if outer is not None:
+            outer[0] += hit[1]
+        return hit[0]
+    token = _WORK.set([0])  # the units this one costs, kept with it (a hit charges them)
+    try:
+        p = potential(c, scene, env, sides, lethal, grid=grid)
+        units = _WORK.get()[0]
+    finally:
+        _WORK.reset(token)
+    if outer is not None:
+        outer[0] += units
+    cache.put(k, (p, units, ks.situation() if check_cache() else None))
+    return p
+
+
+def _check_hit(
+    c: dict,
+    scene: Sequence[dict],
+    env: set[str] | None,
+    sides: dict | None,
+    lethal: dict | None,
+    *,
+    grid: dict | None,
+    hit: tuple,
+    ks: KeyScene,
+) -> None:
+    """The check mode: a fresh potential() of `c` against the cached one; StalePotentialError naming what differs."""
+    token = _WORK.set([0])
+    try:
+        fresh = potential(c, scene, env, sides, lethal, grid=grid)
+        units = _WORK.get()[0]
+    finally:
+        _WORK.reset(token)
+    if fresh == hit[0] and units == hit[1]:
+        return
+    was, now = hit[2] or {}, ks.situation()
+    differ = sorted(k for k in was.keys() | now.keys() if was.get(k) != now.get(k))
+    msg = (
+        f"stale potential for {c['name']} ({R.fid(c)}): cached {hit[0]!r} ({hit[1]} units), fresh {fresh!r} "
+        f"({units} units); outside the key, these differ: {', '.join(differ) or 'nothing recorded'}"
+    )
+    raise StalePotentialError(msg)
 
 
 HP_SCALE = 20.0  # evaluate()'s "hp" control: a share of HP counts as this many HP (a fighter's worth, about)
@@ -4368,7 +4661,7 @@ def evaluate(
     lethal: dict | None = None,
     env: set[str] | None = None,
     *,
-    cache: dict | None = None,
+    cache: dict | PotentialCache | None = None,
     grid: dict | None = None,
     weight: float | None = None,
     score: str = "trouble",
@@ -4379,8 +4672,8 @@ def evaluate(
     allies are. An enemy the actor is done with (lethality) counts as just done, however much more they took;
     one killed when the actor's lethality stops short of that costs DONE_PENALTY. Plus the position term:
     `weight` (None: POSITION_WEIGHT) times the potential() of the actor's side minus the enemies' (with `env`;
-    `cache` keeps potentials by situation). `score` "hp" is the control: HP_SCALE times the actor's side's HP shares
-    (HP above 0 over the maximum) minus the enemies', nothing else.
+    `cache` keeps potentials by potential_key(): a PotentialCache, or a plain dict). `score` "hp" is the control:
+    HP_SCALE times the actor's side's HP shares (HP above 0 over the maximum) minus the enemies', nothing else.
     """
     if score == "hp":
         return HP_SCALE * sum(
@@ -4390,22 +4683,15 @@ def evaluate(
     level = lethality_of(actor, lethal)
     total = 0.0
     if env is not None and weight:
-        key = situation_key(scene)
+        if _AREA_SCENE.get() is not None or _MARCH.get() is not None:
+            cache = None  # what an area catches or a march walks to is past any key: computed every time
+        ks = KeyScene(scene, env, sides=sides, lethal=lethal, grid=grid, cache=cache) if cache is not None else None
         pos = 0.0
-        charged = isinstance(cache, ChargedCache) and _WORK is not None
         for c in scene:
-            k = (key, R.fid(c))
-            if cache is None or k not in cache:
-                spent = _WORK[0] if charged else 0
+            if ks is None:
                 p = potential(c, scene, env, sides, lethal, grid=grid)
-                if cache is not None:
-                    cache[k] = p
-                if charged:
-                    cache.units[k] = _WORK[0] - spent
             else:
-                p = cache[k]
-                if charged:
-                    _WORK[0] += cache.units.get(k, 0)
+                p = cached_potential(c, scene, env, sides, lethal, grid=grid, cache=cache, ks=ks)
             pos += p if allied(actor, c, sides) else -p
         total += weight * pos
     for c in scene:
@@ -4602,8 +4888,8 @@ def roll_on(
         if id(c) in gone or R.dead(c):
             continue
         played += 1
-        if _WORK is not None:
-            _WORK[0] += 1
+        if (w := _WORK.get()) is not None:
+            w[0] += 1
         ev = play_turn_scene(c, copies, dice, sides, lethal, env=env, grid=grid, acts=acts.get(R.fid(c)))
         if ev and ev.has(EV.Fled):
             if c is me:
@@ -4852,8 +5138,8 @@ def lookahead(
     out = []
     leaving = heads_out(actor, scene, sides)  # fleeing is what they want
     for i in range(first, runs):
-        if _WORK is not None:
-            _WORK[0] += 1
+        if (w := _WORK.get()) is not None:
+            w[0] += 1
         work = source.thaw(ids)  # a working copy per run: nothing to put back
         copies = work.fighters
         me = copies[where[id(actor)]]
@@ -4993,8 +5279,8 @@ def lookahead_exact(
             after = evaluate(me, work.fighters, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
         total += b.weight * (after - before)
     info["resolves"] = ctx["work"][0]
-    if _WORK is not None:
-        _WORK[0] += ctx["work"][0]
+    if (w := _WORK.get()) is not None:
+        w[0] += ctx["work"][0]
     return total, info
 
 
@@ -5252,14 +5538,14 @@ def rank_moves(
     stalled clinch gets looked at instead of a third cover up), and play_out() adds the part on to each of their
     runs.
     """
-    global _MARCH  # noqa: PLW0603  the marching actor's goal
-    outer, _MARCH = _MARCH, ((actor, march) if march is not None else _MARCH)
+    token = _MARCH.set((actor, march)) if march is not None else None
     try:
         return _rank_moves(
             actor, view, acts, env, sides, lethal=lethal, grid=grid, march=march, targets=targets, pressure=pressure
         )
     finally:
-        _MARCH = outer
+        if token is not None:
+            _MARCH.reset(token)
 
 
 def _rank_moves(
@@ -5475,7 +5761,8 @@ def play_out(
     order: Sequence[dict | str] | None = None,
     acts: list | None = None,
     repeats: Callable[[dict], float] | None = None,
-    cache: dict | None = None,
+    cache: dict | PotentialCache | None = None,
+    pool: PlayoutPool | None = None,
 ) -> None:
     """Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place.
 
@@ -5485,7 +5772,9 @@ def play_out(
     gives the evaluation switches and the rollout depth (`depth` overrides it: a cut one), `order` the turn order
     the rollouts follow, `acts` the actor's actions in them. `repeats` (the fight's repeat penalty of an entry):
     when it sinks every played-out move, the move promoted() names is played out too, right after them. `cache`:
-    evaluate()'s potentials, when the caller has some already (None: a new one).
+    evaluate()'s potentials, when the caller has some already (None: a new one). `pool` (playpool.PlayoutPool):
+    each stage's moves are played out on its workers, one task a move, the values back in the same order (None,
+    or a pool that fails: in this process); the scores are the same either way.
     """
     depth = budget.depth if depth is None else depth
     if budget.exact:
@@ -5516,34 +5805,16 @@ def play_out(
                 actor, sc, sides, lethal, env, cache=cache, grid=grid, weight=budget.weight, score=budget.score
             )
         r["_scene"] = (sc, scenes[key])
-        runs[r["_i"]] = [
-            x + later[r["_i"]]
-            for x in lookahead(
-                r, actor, sc, sides, lethal, runs=stage, env=env, cache=cache, grid=grid, before=scenes[key], **kw
-            )
-        ]
+    common = {"sides": sides, "lethal": lethal, "env": env, "grid": grid, **kw}
+    got = _lookaheads(actor, [(r, 0, stage) for r in top], common, cache=cache, pool=pool)
+    for r, values in zip(top, got, strict=True):
+        runs[r["_i"]] = [x + later[r["_i"]] for x in values]
     if stage < runs_n:
         lead = max(top, key=lambda r: (sum(runs[r["_i"]]) / len(runs[r["_i"]]), -r["_i"]))
-        for r in top:
-            if r is lead or not apart(runs[r["_i"]], runs[lead["_i"]]):
-                sc, before = r["_scene"]
-                runs[r["_i"]] += [
-                    x + later[r["_i"]]
-                    for x in lookahead(
-                        r,
-                        actor,
-                        sc,
-                        sides,
-                        lethal,
-                        runs=runs_n,
-                        env=env,
-                        cache=cache,
-                        grid=grid,
-                        first=stage,
-                        before=before,
-                        **kw,
-                    )
-                ]
+        rest = [r for r in top if r is lead or not apart(runs[r["_i"]], runs[lead["_i"]])]
+        got = _lookaheads(actor, [(r, stage, runs_n) for r in rest], common, cache=cache, pool=pool)
+        for r, values in zip(rest, got, strict=True):
+            runs[r["_i"]] += [x + later[r["_i"]] for x in values]
     for r in top:
         r["score"] = sum(runs[r["_i"]]) / len(runs[r["_i"]]) + r.get("style_delta", 0.0)
         del r["_scene"]
@@ -5570,7 +5841,77 @@ def play_out(
             order=order,
             acts=acts,
             cache=cache,
+            pool=pool,
         )
+
+
+def _lookaheads(
+    actor: dict,
+    jobs: list[tuple[dict, int, int]],
+    common: dict,
+    *,
+    cache: dict | PotentialCache,
+    pool: PlayoutPool | None,
+) -> list[list[float]]:
+    """lookahead() of each (move, first run, runs) of `jobs`, in order: on `pool`'s workers, else here.
+
+    Each move plays in its scene (`r["_scene"]`: the scene and evaluate() of it before), with `common` (sides,
+    lethal, env, grid and the rest of lookahead()'s arguments). A pool that fails (None back) leaves it to this
+    process: the values are the same.
+    """
+    if pool is not None and jobs:
+        tasks = [
+            (r, sc, {**common, "first": first, "runs": n, "before": before})
+            for r, first, n in jobs
+            for sc, before in (r["_scene"],)
+        ]
+        got = pool.lookaheads(actor, tasks, playout_context(actor, cache))
+        if got is not None:
+            return got
+    out = []
+    for r, first, n in jobs:
+        sc, before = r["_scene"]
+        out.append(lookahead(r, actor, sc, cache=cache, first=first, runs=n, before=before, **common))
+    return out
+
+
+LOOKAHEAD_KEYS = ("action", "target", "object", "compel_target", "to", "away", "land", "then", "aim", "targets", "aims")
+
+
+def playout_context(actor: dict, cache: dict | PotentialCache) -> dict:
+    """What a pool worker must set again to play `actor`'s moves out as this process would (playpool.run_task()).
+
+    The overrides in force (attitudes, goals, the area scene, all-aggressive, neutral styles, the actor's style)
+    and the token of `cache` (the worker keeps a lasting PotentialCache of its own for each; None: a new one).
+    """
+    return {
+        "attitudes": _ATTITUDES.get(),
+        "all_aggressive": _ALL_AGGRESSIVE.get(),
+        "goals": _GOALS.get(),
+        "area_scene": _AREA_SCENE.get(),
+        "neutral": _NEUTRAL_STYLES.get(),
+        "style": _PLAYING_AS.get(id(actor)),
+        "cache": cache.token if isinstance(cache, PotentialCache) else None,
+    }
+
+
+@contextmanager
+def played_as_context(actor: dict, ctx: dict) -> Iterator[None]:
+    """Inside a pool worker: the context playout_context() described, set again around `actor`'s playouts."""
+    tok = (_ALL_AGGRESSIVE.set(ctx["all_aggressive"]), _NEUTRAL_STYLES.set(ctx["neutral"]))
+    try:
+        with (
+            situation(),
+            R.ai_view(actor),
+            playing_as(actor, ctx["style"]),
+            attitudes_in(ctx["attitudes"]),
+            goals_in(ctx["goals"]),
+            area_scene_in(ctx["area_scene"]),
+        ):
+            yield
+    finally:
+        _NEUTRAL_STYLES.reset(tok[1])
+        _ALL_AGGRESSIVE.reset(tok[0])
 
 
 def _mark_ties(top: list[dict], runs: dict[int, list[float]]) -> list[dict]:
@@ -5661,6 +6002,8 @@ def suggest(
     repeats: Callable[[dict], float] | None = None,
     attitudes: dict | None = None,
     goals: dict | None = None,
+    cache: PotentialCache | None = None,
+    pool: PlayoutPool | None = None,
 ) -> list[dict]:
     """Every legal move for `actor`, best first, the best ones played out.
 
@@ -5691,8 +6034,11 @@ def suggest(
     `attitudes` are the fight's attitude overrides by fighter id (None: the ones in force, attitudes_in()): every
     fighter, the actor and everyone in the playouts, plays at their own attitude. `goals` are the fight's goal zones
     by fighter id (None: the ones in force, goals_in()), read the same way (goal-zones).
+
+    `cache` is the potentials evaluate() keeps (a PotentialCache: the fight screen keeps one for the whole fight;
+    None: a new one per suggestion); `pool` the workers a pruned FIGHT suggestion plays its playouts on
+    (playpool.shared(); None: in this process). Neither changes the ranking: the same moves, scores and cut marks.
     """
-    global _WORK  # noqa: PLW0603  the work counter of a suggestion
     pressure = stall_pressure(stall)
     with situation(), R.ai_view(actor), playing_as(actor, style), attitudes_in(attitudes), goals_in(goals):
         acts = R.all_actions(actor) if acts is None else acts
@@ -5716,9 +6062,10 @@ def suggest(
                     order=order,
                     acts=acts,
                     repeats=repeats,
+                    cache=cache,
                 )
             return no_friendly_fire(actor, ranked, sides)
-        outer, _WORK = _WORK, [0]
+        token = _WORK.set([0])
         try:
             ranked = suggest_near(
                 actor,
@@ -5733,9 +6080,11 @@ def suggest(
                 order=order,
                 pressure=pressure,
                 repeats=repeats,
+                cache=cache,
+                pool=pool,
             )
         finally:
-            _WORK = outer
+            _WORK.reset(token)
         # a fixture's shots at its own side count as none before the check
         ranked = no_friendly_fire(actor, ranked, sides)
         if not ranked:  # nothing legal among the few: look at everyone (a compulsion, a rule the view cut off)
@@ -5779,9 +6128,10 @@ def _near_exact(
     cut = False
     top_n = SEARCH_TOP if budget.top is None else budget.top
     depth, branches = budget.depth, budget.branches or MAX_BRANCHES
-    spent = _WORK[0]
+    work = _WORK.get()
+    spent = work[0]
     lookahead_exact(ranked[0], actor, view, sides, lethal, env=env, grid=grid, depth=0)  # one playout, flat
-    per0 = max(1, _WORK[0] - spent)
+    per0 = max(1, work[0] - spent)
     # the work limit binds where the scene is pruned (more than SMALL near): small scenes play as DUEL does
     limit = budget.max_units if pruned else None
     if limit is not None and spent + per0 * depth_cost(depth) * top_n > limit:
@@ -5824,26 +6174,30 @@ def _near_sampled(
     repeats: Callable[[dict], float] | None,
     pruned: bool,
     last: bool,
+    cache: PotentialCache | None = None,
+    pool: PlayoutPool | None = None,
 ) -> tuple[bool, bool]:
     """The sampled playouts of suggest_near(): the best moves out run by run, racing, within the work limit.
 
     Returns (whether the moves were played out, whether the work limit cut them): False, True means "look at fewer
-    fighters" (a cut that isn't the last level's).
+    fighters" (a cut that isn't the last level's). `cache`: the potentials (None: a new PotentialCache), shared by
+    the probes and the playouts (hits charged: the probes count alike); `pool`: the playouts' workers (play_out()).
     """
     cut = False
     top_n, runs_n = playouts(budget)
-    spent = _WORK[0]
-    cache = ChargedCache()  # the potentials, shared by the probes and the playouts (charged: the probes count alike)
+    work = _WORK.get()
+    spent = work[0]
+    cache = PotentialCache() if cache is None else cache
     lookahead(ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid, cache=cache)  # one playout's cost
-    per0 = per_run = max(1, _WORK[0] - spent)
+    per0 = per_run = max(1, work[0] - spent)
     depth = budget.depth
     if depth:  # ... and one rolled out: a shallower rollout costs in proportion, roughly
-        mark = _WORK[0]
+        mark = work[0]
         lookahead(
             ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid, depth=depth, order=order, acts=acts,
             cache=cache,
         )  # fmt: skip
-        per_run = max(per0, _WORK[0] - mark)
+        per_run = max(per0, work[0] - mark)
         spent += per_run
     full = per_run
     limit = budget.max_units if pruned else None  # the work limit binds where the scene is pruned
@@ -5888,6 +6242,7 @@ def _near_sampled(
         acts=acts,
         repeats=repeats,
         cache=cache,
+        pool=pool,
     )
     return True, cut
 
@@ -5906,8 +6261,13 @@ def suggest_near(
     order: Sequence[dict | str] | None = None,
     pressure: float = 0.0,
     repeats: Callable[[dict], float] | None = None,
+    cache: PotentialCache | None = None,
+    pool: PlayoutPool | None = None,
 ) -> list[dict]:
-    """suggest() with a FIGHT-like budget: the neighbourhood, the march, racing and the work limit."""
+    """suggest() with a FIGHT-like budget: the neighbourhood, the march, racing and the work limit.
+
+    `cache` and `pool` go to the sampled playouts (_near_sampled()); the pool only where the scene is pruned.
+    """
     levels = [(budget.k_enemies, budget.k_allies)]
     levels += [x for x in ((max(1, budget.k_enemies - 2), max(1, budget.k_allies - 1)), (2, 1)) if x != levels[0]]
     cut = False
@@ -5915,7 +6275,7 @@ def suggest_near(
     to_goal = gv is not None and not gv.inside  # a goal to walk to: a march even with no enemy anywhere
     for li, (ke, ka) in enumerate(levels):
         last = li + 1 == len(levels)
-        _WORK[0] = 0
+        _WORK.get()[0] = 0
         view, local, pruned, beyond, wide = neighbourhood(actor, scene, sides, grid, budget, ke=ke, ka=ka)
         level = lethality_of(actor, lethal)
         enemies_near = bool(live_foes(actor, view, sides, lethal))  # a body nearby doesn't count
@@ -5945,9 +6305,10 @@ def suggest_near(
         if not deep or not ranked or only_far(actor, view, sides, lethal=lethal, grid=grid, budget=budget):
             break  # a shot from afar at enemies none of whom is within a walk: no lookahead, as a march has none
         play = _near_exact if budget.exact else _near_sampled
+        more = {} if budget.exact else {"cache": cache, "pool": pool if pruned else None}
         played, was_cut = play(
             ranked, actor, view, env=env, sides=sides, lethal=lethal, grid=grid, budget=budget, wide=wide,
-            order=order, acts=acts, repeats=repeats, pruned=pruned, last=last,
+            order=order, acts=acts, repeats=repeats, pruned=pruned, last=last, **more,
         )  # fmt: skip
         cut = cut or was_cut
         if not played:

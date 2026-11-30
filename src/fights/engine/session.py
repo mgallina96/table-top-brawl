@@ -159,6 +159,10 @@ class LiveFighter(Fighter):
         """A read-only look at the session's current state, this fighter's view in it."""
         return self.session.view_scene()
 
+    def __reduce__(self) -> tuple:
+        """Pickled as a plain Fighter of the state as it is now (the AI's playout workers: playpool)."""
+        return Fighter, (self.sheet, self.status, self.scene)
+
 
 # --------------------------------------------------------------------------- the state file
 
