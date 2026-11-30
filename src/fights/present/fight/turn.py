@@ -351,6 +351,10 @@ class TurnPanel:
                 return "needs a cell to aim at: pick one on the map (m, then Enter)"
         else:
             t = None if is_self(a) else self.fight.selected_target()
+        if Q.jumps(a):  # a jump lands on its aim
+            aim = self.jump_aim(a, real=real)
+            if aim is None:
+                return "needs a cell to aim at: pick one on the map (m, then Enter)" if real else "nowhere to jump"
         if not is_self(a) and not Q.area(a) and t is None:
             return "needs a defender: select a target"
         ct = self.chosen_compel_target() if real else None
@@ -392,6 +396,14 @@ class TurnPanel:
             return "needs a container within reach", None, None
         i, _, j = items[0][0][1:].partition(":")
         return None, self.fight.session.state.ground[int(i)], int(j) if j else None
+
+    def jump_aim(self, a: dict, *, real: bool) -> tuple | None:
+        """The aim of jump `a`: the one picked on the map; for the list (not `real`) with none, any cell it can reach."""
+        if self.fight.aim is not None or real:
+            return self.fight.aim
+        f = self.fight
+        cells = R.jump_cells(f.actor, f.chars, f.grid, f.sides, to=f.board.to_for(a))
+        return min(cells, key=lambda c: (c[1], c[0])) if cells else None
 
     def aim_for(self, a: dict, *, real: bool) -> tuple | None:
         """The aim of area action `a`: the one picked on the map.
@@ -566,12 +578,28 @@ class TurnPanel:
         out.append("\n")
         if Q.area(a):
             self._detail_area(out, a, actor)
+        if Q.jumps(a):
+            self._detail_jump(out, a, actor)
         _detail_contest(out, a, actor, None if Q.area(a) else t)
         for line in ST.describe(a, actor, t):
             out.append(line + "\n")
         self._detail_tail(out, a, actor)
         d.update(out)
         return None
+
+    def _detail_jump(self, out: Text, a: dict, actor: dict) -> None:
+        """update_detail() of a jump: the aim, and its two chances or why it can't be made."""
+        aim = self.fight.aim
+        if aim is None:
+            out.append("Aim: pick a cell to land on (m, then Enter)\n", "yellow")
+            return
+        out.append(f"Aim: {R.fmt_cell(aim)}\n")
+        if why := self.check(a, real=True):
+            out.append(f"  {why}\n", "red")
+            return
+        length = R.cell_dist(R.jump_takeoff(actor, self.fight.board.to_for(a)), aim)
+        distance, precision = R.jump_chances(actor, length)
+        out.append(f"  a jump of {length}: distance {distance:.0%}, precision {precision:.0%}\n")
 
     def _detail_area(self, out: Text, a: dict, actor: dict) -> None:
         """update_detail() of an area action: its shape, the aim (and why it can't be), whom it catches, the odds."""

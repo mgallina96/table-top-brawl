@@ -129,7 +129,14 @@ class Board:
             return set()
         t = None if is_self(a) else self.fight.selected_target()
         return R.then_reach(
-            a, self.fight.actor, t, self.to_for(a), self.fight.chars, sides=self.fight.sides, grid=self.fight.grid
+            a,
+            self.fight.actor,
+            t,
+            self.to_for(a),
+            self.fight.chars,
+            sides=self.fight.sides,
+            grid=self.fight.grid,
+            aim=self.fight.aim if Q.jumps(a) else None,
         )
 
     def action_cell(self, a: dict | None) -> tuple | None:
@@ -143,11 +150,14 @@ class Board:
         actor's copy, the speed left, why the move isn't open now (R.then_block(), None when it is)).
         """
         to = self.to_for(a)
-        left, caught, moved = R.then_budget(self.fight.actor, to, self.fight.chars, self.fight.grid, self.fight.sides)
+        jump_to = self.fight.aim if Q.jumps(a) else None
+        left, caught, moved = R.then_budget(
+            self.fight.actor, to, self.fight.chars, self.fight.grid, self.fight.sides, jump_to=jump_to
+        )
         copies = R.copy_fighters(self.fight.chars)
         me = next(c for c in copies if R.fid(c) == R.fid(self.fight.actor))
-        if to is not None:
-            R.move_to(me, to)
+        if jump_to is not None or to is not None:
+            R.move_to(me, jump_to if jump_to is not None else to)
         why = R.then_block(
             me, self.fight.then, copies, self.fight.grid, self.fight.sides, budget=left, caught=caught, moved=moved
         )
@@ -194,10 +204,12 @@ class Board:
         """Where the cursor may aim area action `a`, from the action's cell (the actor's own cells left out).
 
         A burst within its aim_range and a size beyond (so "too far to aim" can be seen), a line or a cone the cells
-        within its size, on the actor's level.
+        within its size, on the actor's level. A jump: the cells it can land on from its take-off (R.jump_cells()).
         """
-        spec = Q.area(a)
         actor, grid = self.fight.actor, self.fight.grid
+        if Q.jumps(a):
+            return R.jump_cells(actor, self.fight.chars, grid, self.fight.sides, to=self.to_for(a))
+        spec = Q.area(a)
         me = R.ghost(actor, self.to_for(a)) if self.to_for(a) else actor
         mine = set(R.cells_of(me))
         if not mine:

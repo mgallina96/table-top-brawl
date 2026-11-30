@@ -2507,6 +2507,9 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     if sc["container"] is not None:
         obj = _container_next_to(actor, grid, notes, **sc["container"])
     aim = R.position(target) if Q.aims(a) else None  # an area aimed at the defender's cell (an around needs none)
+    if Q.jumps(a):  # a jump: the first cell two away it can land on
+        aim = _jump_aim(actor, [actor, target, third], grid)
+        notes.append("jumping two cells")
     if Q.area(a):
         notes.append("the defender alone in the area")
     compel_target = third if sc["choose"] else None
@@ -2530,6 +2533,19 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         "aim": aim,
         "content": 0 if (sc["container"] or {}).get("content") else None,
     }
+
+
+JUMP_ARRANGED = 2  # scenario(): the length of the jump it arranges
+
+
+def _jump_aim(actor: dict, scene: Sequence[dict], grid: dict) -> tuple[int, int] | None:
+    """scenario()'s aim for a jump: the first cell JUMP_ARRANGED away (the 8 directions in order) it can land on."""
+    x, y = R.position(actor)
+    for dx, dy in R.DIRECTIONS.values():
+        cell = (x + JUMP_ARRANGED * dx, y + JUMP_ARRANGED * dy)
+        if R.jump_problem(actor, cell, scene, grid) is None:
+            return cell
+    return None
 
 
 def scenario_command(a: dict, sc: dict) -> R.Command:

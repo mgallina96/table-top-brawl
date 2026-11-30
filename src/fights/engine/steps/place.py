@@ -530,6 +530,7 @@ class Jump(Step):
     """
 
     kind = "jump"
+    arranged = False  # balance.scenario() aims it itself (_jump_aim())
     lists = ("before",)
     targets = ("self",)
     uses = ("aim",)
@@ -546,7 +547,3 @@ class Jump(Step):
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
         """`Jump` (where it lands is the AI's to weigh: R.jump_landings())."""
         return [Expect(EV.Jump, 1.0 if ctx.aim is not None else 0.0, on="self")]
-
-    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
-        """The attacker aims at the free cell two cells to their left, or right (`aim` in the scenario)."""
-        sc["jump"] = True

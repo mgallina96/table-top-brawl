@@ -3752,6 +3752,7 @@ class PathField(Mapping):
         n: int = 1,
         key: tuple | None = None,
         seeds: list[tuple[int, int]] | None = None,
+        jump: tuple[int, ...] = (),
     ) -> None:
         """A field to `goal` for an n x n footprint, with only its start cells (cost 0) known.
 
@@ -3761,8 +3762,11 @@ class PathField(Mapping):
             n: The footprint's side; > 1 searches top-left cells of squares that cover `goal`.
             key: The field's key in _PATHS (None: not cached).
             seeds: The start cells in place of `goal`'s (a zone: zone_steps()).
+            jump: What a jump across a gap costs, for each length from 2 (jump_costs(); a one-cell field only).
         """
         self.grid, self.goal, self.n, self.key = grid, goal, n, key
+        self.links = jump_links(grid, len(jump) + 1) if jump and n == 1 else {}
+        self.jump_cost = jump
         if seeds is not None:
             seeds = list(seeds)
         elif n > 1:
@@ -3829,6 +3833,14 @@ class PathField(Mapping):
                     and cells.get((x, y + dy), {"blocks": True})["blocks"]
                 ):
                     continue  # no cutting the corner between two walls
+                old = seen.get(n)
+                if old is None or step < old:
+                    seen[n] = step
+                    while len(buckets) <= step:
+                        buckets.append([])
+                    buckets[step].append(n)
+            for n, length in self.links.get(cur, ()):  # a jump across a gap that lands on `cur`
+                step = k + self.jump_cost[length - 2]
                 old = seen.get(n)
                 if old is None or step < old:
                     seen[n] = step
@@ -3919,6 +3931,75 @@ class PathField(Mapping):
         return f"PathField({dict(self)!r})"
 
 
+JUMP_LINK_ODDS = 0.3  # a jump counts in a goal's field only while its distance check is at least this likely
+JUMP_LINKS = 16  # the maps x lengths whose jump links are kept (jump_links()); emptied when full
+_JUMP_LINKS: dict = {}  # (id(grid), length) -> (grid, {landing: ((take-off, length), ...)})
+
+
+JUMP_RISK_STEPS = 10  # a jump's cost in a goal's field: its length plus this per expected failed try
+
+
+def jump_costs(c: dict) -> tuple[int, ...]:
+    """What a jump across a gap costs `c` in a goal's field, for each length from 2: () for none.
+
+    Its length plus JUMP_RISK_STEPS for each failed try a success takes on average ((1 - p) / p, p the distance
+    check's chance), for the lengths whose distance check is at least JUMP_LINK_ODDS likely (within jump_reach()).
+    None for a fighter bigger than medium or without a jump in their pool.
+    """
+    if size_rank(c) > SIZES.index("medium") or not any(Q.jumps(a) for a in all_actions(c)):
+        return ()
+    out = []
+    for length in range(2, jump_reach(c) + 1):
+        p = jump_chances(c, length)[0]
+        if p < JUMP_LINK_ODDS:
+            break
+        out.append(length + round(JUMP_RISK_STEPS * (1 - p) / p))
+    return tuple(out)
+
+
+def jump_gaps(grid: dict) -> frozenset:
+    """The cells a jump is worth making over: open air and cells with `enter` effects one can see (not hidden)."""
+    return frozenset(grid.get("open_cells") or ()) | (
+        frozenset(grid.get("enter_cells") or ()) - frozenset(grid.get("hidden_cells") or ())
+    )
+
+
+def jump_links(grid: dict, reach: int) -> dict:
+    """The jumps across a gap of `grid` up to `reach` long, by landing cell: {landing: ((take-off, length), ...)}.
+
+    Both ends standable, on one level, 2 or more apart; the cells between, as jump_problem() walks them, with no wall
+    and no squeeze between two blocking cells, and at least one gap cell (jump_gaps()) among them. Fighters don't
+    count (they move). Cached per map and length.
+    """
+    hit = _JUMP_LINKS.get((id(grid), reach))
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    gaps, cells, air = jump_gaps(grid), grid["cells"], grid.get("open_cells") or ()
+    near = {
+        (g[0] + dx, g[1] + dy) for g in gaps for dx in range(1 - reach, reach) for dy in range(1 - reach, reach)
+    }
+    links: dict = {}
+    for s in sorted(near):
+        if s not in cells or blocking(grid, s):
+            continue
+        for dx in range(-reach, reach + 1):
+            for dy in range(-reach, reach + 1):
+                t = (s[0] + dx, s[1] + dy)
+                if max(abs(dx), abs(dy)) < 2 or t not in cells or blocking(grid, t):  # noqa: PLR2004  a jump, not a step
+                    continue
+                line = jump_line(s, t)
+                mid = line[1:-1]
+                if not any(x in gaps for x in mid) or any(_corner_cut(grid, p, q) for p, q in itertools.pairwise(line)):
+                    continue
+                if all(x in cells and (not blocking(grid, x) or crossable(grid, x) or x in air) for x in mid):
+                    links.setdefault(t, []).append((s, max(abs(dx), abs(dy))))
+    out = {t: tuple(v) for t, v in links.items()}
+    if len(_JUMP_LINKS) >= JUMP_LINKS:
+        _JUMP_LINKS.clear()
+    _JUMP_LINKS[id(grid), reach] = (grid, out)
+    return out
+
+
 def path_steps(grid: dict, goal: tuple[int, int], n: int = 1) -> PathField:
     """The cheapest cost from every cell to `goal` over the cells a fighter may walk or cross.
 
@@ -3935,14 +4016,16 @@ def path_steps(grid: dict, goal: tuple[int, int], n: int = 1) -> PathField:
     return _cached_field(grid, key, lambda: PathField(grid, goal, n, key))
 
 
-def zone_steps(grid: dict, rect: Sequence[int], n: int = 1) -> PathField:
+def zone_steps(grid: dict, rect: Sequence[int], n: int = 1, *, jump: tuple[int, ...] = ()) -> PathField:
     """path_steps() to the nearest cell of a zone: engine rect `rect` (x1, y1, x2, y2, corners in order).
 
     Its start cells are the zone's cells one can stand on (`n` > 1: the top-left cells of the squares that stand on
     the map and overlap the zone), so a cell's cost is that of the cheapest way into the zone; cached like path_steps().
+    `jump`: jumps across a gap count too, at these costs (jump_costs(), jump_links(); a goal's field only).
     """
     x1, y1, x2, y2 = (int(v) for v in rect)
-    key = (id(grid), "zone", x1, y1, x2, y2, n)
+    jump = tuple(jump) if n == 1 else ()
+    key = (id(grid), "zone", x1, y1, x2, y2, n) + ((jump,) if jump else ())
 
     def passable(x: tuple[int, int]) -> bool:
         e = grid["cells"].get(x)
@@ -3954,7 +4037,7 @@ def zone_steps(grid: dict, rect: Sequence[int], n: int = 1) -> PathField:
             seeds = [p for p in tops if all(passable(x) for x in square(p, n))]
         else:
             seeds = [(x, y) for y in range(y1, y2 + 1) for x in range(x1, x2 + 1) if not blocking(grid, (x, y))]
-        return PathField(grid, None, n, key, seeds=seeds)
+        return PathField(grid, None, n, key, seeds=seeds, jump=jump)
 
     return _cached_field(grid, key, make)
 
@@ -5616,13 +5699,14 @@ def jump_problem(
     sides: dict | None = None,
     *,
     to: Sequence[int] | None = None,
+    left: int | None = None,
 ) -> str | None:
     """Why `actor` can't jump to `aim` (after the move before it to `to`), or None.
 
     The aim, the actor's size and whether they can move (move_block()), then the landing cell (on the map, on the
     take-off's level, one a move can end on, free), zone of control as a move (caught at the start: one cell in the
     whole turn), the speed left after the move before, agility's reach, and the cells flown over (no wall, no
-    diagonal squeeze between two blocking cells, no standing enemy).
+    diagonal squeeze between two blocking cells, no standing enemy). `left`: jump_left(), when the caller has it.
     """
     grid = grid or default_grid()
     if aim is None:
@@ -5640,7 +5724,7 @@ def jump_problem(
     near = enemies_adjacent(actor, scene, sides)
     if near and (takeoff != start or length > 1):
         return f"{pre}: next to {near[0]['name']}, one step only"
-    if length > jump_left(actor, to, scene, grid, sides):
+    if length > (jump_left(actor, to, scene, grid, sides) if left is None else left):
         return f"{pre}: too far"
     if length > jump_reach(actor):
         return f"{pre}: too far to jump"
@@ -5690,13 +5774,18 @@ def jump_cells(
     sides: dict | None = None,
     *,
     to: Sequence[int] | None = None,
+    over: Collection[tuple[int, int]] | None = None,
 ) -> set:
-    """The cells `actor` can jump to (after the move before it to `to`): jump_problem() accepts each."""
+    """The cells `actor` can jump to (after the move before it to `to`): jump_problem() accepts each.
+
+    `over`: only the jumps that fly over one of these cells (the AI's: jump_over()).
+    """
     grid = grid or default_grid()
     takeoff = jump_takeoff(actor, to)
     if takeoff is None or move_block(actor, scene) or size_rank(actor) > SIZES.index("medium"):
         return set()
-    n = min(jump_reach(actor), jump_left(actor, to, scene, grid, sides))
+    left = jump_left(actor, to, scene, grid, sides)
+    n = min(jump_reach(actor), left)
     x0, y0 = takeoff
     return {
         cell
@@ -5704,8 +5793,24 @@ def jump_cells(
         for dy in range(-n, n + 1)
         if (dx or dy)
         and (cell := (x0 + dx, y0 + dy)) in grid["cells"]
-        and not jump_problem(actor, cell, scene, grid, sides, to=to)
+        and (over is None or any(x in over for x in line_cells(takeoff, cell)))
+        and not jump_problem(actor, cell, scene, grid, sides, to=to, left=left)
     }
+
+
+_JUMP_OVER: dict = {}  # id(grid) -> (grid, jump_over())
+
+
+def jump_over(grid: dict) -> frozenset:
+    """The cells a jump is worth making over, for the AI: jump_gaps() and the crossable obstacles (cached per map)."""
+    hit = _JUMP_OVER.get(id(grid))
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    out = jump_gaps(grid) | frozenset(c for c, e in grid["cells"].items() if e["cross"])
+    if len(_JUMP_OVER) >= JUMP_LINKS:
+        _JUMP_OVER.clear()
+    _JUMP_OVER[id(grid)] = (grid, out)
+    return out
 
 
 def _short_cell(line: Sequence[tuple], k: int, actor: dict, scene: Sequence[dict], grid: dict) -> tuple:
@@ -8851,7 +8956,7 @@ def cmd_act(args: argparse.Namespace) -> int:
         return 1
     land = parse_cell(args.land, grid) if args.land else None
     aim = parse_cell(args.aim, grid) if args.aim else None
-    if aim is not None and not Q.aims(a):
+    if aim is not None and not Q.area(a) and not Q.jumps(a):
         msg = f"--aim: {a['id']} takes no aim (only an area action or a jump is aimed)"
         raise SystemExit(msg)
     targets = parse_targets_arg(args.targets, scene)
