@@ -4545,7 +4545,9 @@ def neighbourhood(
     ka = budget.k_allies if ka is None else ka
     # a fixture never moves, so it never marches: anyone it can shoot from its cell is near, however far
     h = R.UNREACHABLE if R.fixed(actor) else horizon(actor, budget)
-    near, beyond, loose = _split_by_horizon(actor, scene, start, h, sides, grid=grid)
+    # a shooter's enemies in sight and range are near too: shot at from here, not marched on
+    far = 0 if R.fixed(actor) else far_reach(actor, scene, grid)
+    near, beyond, loose = _split_by_horizon(actor, scene, start, h, sides, grid=grid, far=far)
     must = _must_targets(actor, scene)
     if len(near) + 1 <= budget.small:
         keep = {id(c) for c in near} | {id(c) for c in loose} | {id(actor)} | must
@@ -4566,19 +4568,67 @@ def neighbourhood(
 
 
 def _split_by_horizon(
-    actor: dict, scene: Sequence[dict], start: tuple[int, int], h: int, sides: dict | None, *, grid: dict | None
+    actor: dict,
+    scene: Sequence[dict],
+    start: tuple[int, int],
+    h: int,
+    sides: dict | None,
+    *,
+    grid: dict | None,
+    far: int = 0,
 ) -> tuple[list[dict], list[dict], list[dict]]:
+    """(near, beyond, loose): within the horizon `h`; enemies outside it; alive but off the map.
+
+    An enemy past `h` but within `far` (far_reach()) and in the actor's sight is near too: they can be hit from here.
+    """
     near, beyond, loose = [], [], []
     for c in scene:
         if c is actor or R.dead(c):
             continue
         if not R.on_grid(c):
             loose.append(c)  # alive but not on the map: acts from wherever its sheet says
-        elif R.shot_dist(R.position(c), start, grid) <= h:  # across levels: horizontal, plus 1 per level
+            continue
+        d = R.shot_dist(R.position(c), start, grid)  # across levels: horizontal, plus 1 per level
+        foe = not allied(actor, c, sides)
+        if d <= h or (foe and d <= far and R.sees(start, R.position(c), grid)):
             near.append(c)
-        elif not allied(actor, c, sides):
+        elif foe:
             beyond.append(c)
     return near, beyond, loose
+
+
+def only_far(
+    actor: dict, view: Sequence[dict], sides: dict | None, *, lethal: dict | None, grid: dict | None, budget: Budget
+) -> bool:
+    """Whether every live enemy of `view` is past the walking horizon (there only by far_reach()); never a fixture's."""
+    if R.fixed(actor) or (start := R.position(actor)) is None:
+        return False
+    h = horizon(actor, budget)
+    foes = live_foes(actor, view, sides, lethal)
+    return bool(foes) and all(R.shot_dist(R.position(c), start, grid) > h for c in foes)
+
+
+def far_reach(actor: dict, scene: Sequence[dict], grid: dict | None) -> int:
+    """How far `actor` can hurt someone from where they stand, in cells (0: no farther than the horizon says).
+
+    A ranged weapon in hand (shoots()) or a usable own action that does damage from apart (not a closing move, a
+    throw or a move: those the horizon covers) reaches anyone in sight, R.UNREACHABLE; an area's reach is its aim
+    range (the actor's cell when none) plus its size.
+    """
+    if shoots(actor):
+        return R.UNREACHABLE
+    best = 0
+    for a in R.all_actions(actor):
+        if a.get("target", "opponent") == "self" or Q.closing(a) or Q.thrown(a) or Q.move(a):
+            continue
+        if not blow(actor, a) or not usable(a, actor, set(), scene, grid):
+            continue
+        if Q.area(a):
+            area = a.get("area") or {}
+            best = max(best, int(area.get("aim_range") or 0) + int(area.get("size") or 0))
+        elif "apart" in a.get("range", R.RANGES):
+            return R.UNREACHABLE
+    return best
 
 
 def _must_targets(actor: dict, scene: Sequence[dict]) -> set[int]:
@@ -5344,8 +5394,8 @@ def suggest_near(
                 pressure=pressure,
             )
         ranked = rank_moves(actor, local, acts, env, sides, lethal=lethal, grid=grid, targets=view, pressure=pressure)
-        if not deep or not ranked:
-            break
+        if not deep or not ranked or only_far(actor, view, sides, lethal=lethal, grid=grid, budget=budget):
+            break  # a shot from afar at enemies none of whom is within a walk: no lookahead, as a march has none
         play = _near_exact if budget.exact else _near_sampled
         played, was_cut = play(
             ranked, actor, view, env=env, sides=sides, lethal=lethal, grid=grid, budget=budget, wide=wide,

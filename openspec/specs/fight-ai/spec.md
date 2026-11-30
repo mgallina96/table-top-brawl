@@ -386,7 +386,10 @@ ally down, whoever holds, is held by or is clinched with any of those, and whoev
 after; and SHALL score, play out and evaluate that
 neighbourhood only. An actor with no enemy within the horizon SHALL take the advance move without moves
 enumeration or lookahead. A fixed actor (`fixed: true`) never moves, so it SHALL have no horizon: every fighter on the
-map is within it. When the neighbourhood leaves no move (a fixture's shots at its own side counting as none), the
+map is within it. A moving actor who can hurt from afar (a ranged weapon in hand, or a usable own action that does
+damage from apart, not a closing move or a throw) SHALL count every enemy in their sight as within the horizon, and
+an own area action SHALL reach its aim range plus its size: they are shot at from where the actor stands, not
+marched on, and while none of their enemies is within the walking horizon their moves SHALL be ranked without a lookahead (as a march has none); an enemy out of sight stays beyond. When the neighbourhood leaves no move (a fixture's shots at its own side counting as none), the
 suggestion SHALL look at everyone.
 
 #### Scenario: Small scenes are unchanged
@@ -409,6 +412,12 @@ suggestion SHALL look at everyone.
 
 - **WHEN** a crossbow turret, with an allied turret near it, sees its only enemy 34 cells away in the `FIGHT` profile
 - **THEN** the suggestion is a bolt at that enemy
+
+#### Scenario: A far shooter shoots what it sees
+
+- **WHEN** an actor with an own action that does damage from apart sees its only enemy 45 cells away in the `FIGHT`
+  profile
+- **THEN** a shot at that enemy is among the moves; with a wall between them, the actor marches instead
 
 #### Scenario: The holder of an ally stays a candidate
 

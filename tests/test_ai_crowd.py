@@ -8,7 +8,7 @@ from collections import Counter
 
 import pytest
 
-from conftest import Dice, ground_slot, spawn_creature, use_grid, rec, clinch, put
+from conftest import Dice, action, clinch, ground_slot, put, rec, spawn_creature, use_grid
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from invariants import SHEETS, check_chars, fresh
@@ -115,7 +115,7 @@ def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
                 return log
             if not R.can_act(actor) or R.compel_stuck(actor, ENV, chars):
                 if not R.dead(actor):
-                    ev = rec(R.upkeep_scene(actor, rng))
+                    ev = rec(R.upkeep_scene(actor, rng, grid, chars))  # the scene: its neighbours are named
                     actor.session.cleanup()
                     if check:
                         check_chars(chars, ev, grid)
@@ -286,6 +286,26 @@ class TestNeighbourhood:
         assert best["action"]["id"] == "wait" and best["to"] is not None and R.cell_dist(best["to"], (47, 25)) < 45
         assert not any(r.get("simulated") for r in ranked)  # nothing was played out
         assert all(r["target"] is None for r in ranked)  # and nobody was a target
+
+    @pytest.mark.parametrize("wall", [False, True])
+    def test_a_far_shooter_shoots_what_it_sees(self, make_char, tmp_path, wall):
+        """An own action that hurts from apart reaches anyone in sight: no march then; a wall in between, a march."""
+        rows = ["." * 50 for _ in range(50)]
+        if wall:
+            rows = [r[:25] + "#" + r[26:] for r in rows]
+        p = tmp_path / "wide.json"
+        p.write_text(json.dumps({"name": "wide", "rows": rows, "legend": {"#": {"name": "wall", "blocks": True}}}))
+        grid = R.load_map(str(p))
+        gun = action(id="gun", name="gun", range=["apart", "striking"], roll={"attack": "TEC", "defense": "AGI"},
+                     on_hit=[{"step": "damage", "dice": "2d6"}])  # fmt: skip
+        a, b = make_char("A", side="red", actions=[gun]), make_char("B", side="blue")
+        R.place_scene(a, (2, 25), [b], grid)
+        R.place_scene(b, (47, 25), [a], grid)
+        assert AI.far_reach(a, [a, b], grid) == R.UNREACHABLE
+        ranked = AI.suggest(a, [a, b], ENV, grid=grid, budget=AI.FIGHT)
+        shot = any(r["action"]["id"] == "gun" and r["target"] is b for r in ranked)
+        assert shot is not wall
+        assert not any(r.get("simulated") for r in ranked)  # from afar, as on a march: no lookahead
 
 
 class TestTheLookahead:
