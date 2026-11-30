@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import zlib
 
 import pytest
 
@@ -79,7 +80,7 @@ class TestKept:
         assert last_moves[-3:] == drips
 
     def test_standing_and_bleeding(self, make_char, fight, open_room):
-        """Scenario "Standing and bleeding": two upkeeps, one blood record at 4,4, the second upkeep's."""
+        """Scenario "Standing and bleeding": two upkeeps: two blood records at 4,4, different seeds, the second last."""
         a = make_char("A", current={"conditions": {"bleeding": [5], "down": None}, "hp": 0})
         put(fight, open_room, (a, (4, 4)))
         fight.upkeep(a, ScriptedDice(otherwise=1))
@@ -87,9 +88,10 @@ class TestKept:
         fight.turn(no=7)
         fight.upkeep(a, ScriptedDice(otherwise=1))
         blood = [m for m in fight.state.marks if m["kind"] == "blood"]
-        assert len(first) == 1 and len(blood) == 1
-        assert blood[0]["at"] == (4, 4) and blood[0]["seed"] == MK.seed_of(7, (4, 4), "blood")
-        assert fight.state.marks[-1] == blood[0]
+        assert len(first) == 1 and len(blood) == 2  # noqa: PLR2004  the two upkeeps' records
+        assert blood[0] == first[0] and all(m["at"] == (4, 4) for m in blood)
+        assert blood[1]["seed"] == MK.seed_of(7, (4, 4), "blood") and blood[0]["seed"] != blood[1]["seed"]
+        assert fight.state.marks[-1] == blood[1]
 
     def test_not_on_the_bar(self, make_char, fight, tmp_path):
         """Scenario "Not on the bar": the spray would land on the counter at 6,3: it is on the fighter's own cell."""
@@ -103,13 +105,60 @@ class TestKept:
         assert [tuple(m["at"]) for m in sprays] == [(5, 3)]
         assert all(tuple(m["at"]) != (6, 3) for m in fight.state.marks)
 
-    def test_the_cap(self, open_room):
-        """Scenario "The cap": a state holding 400 marks gets one more: 400, the first gone, the new one last."""
-        old = tuple({"at": (i % 14, i // 14 % 12), "kind": MK.KINDS[i // 168], "seed": i} for i in range(MK.MARKS_MAX))
+    def test_no_cap(self, open_room):
+        """Scenario "No cap": a state holding 400 marks gets one more: 401, the first still first, the new one last."""
+        old = tuple({"at": (i % 14, i // 14 % 12), "kind": MK.KINDS[i // 168], "seed": i} for i in range(400))
         new = {"at": (0, 0), "kind": "singe", "seed": -1}
         got = MK.merged(old, [new])
-        assert len(got) == MK.MARKS_MAX
-        assert got[0] == old[1] and got[-1] == new
+        assert len(got) == 401  # noqa: PLR2004  the scenario's count
+        assert got[0] == old[0] and got[-1] == new
+
+    def test_two_of_a_kind_in_one_turn(self, make_char, fight, open_room):
+        """Scenario "Two of a kind in one turn": one stain() call adds two sprays on 4,5 in turn 7: the first seeded
+        from "7:4:5:spray", the second from "7:4:5:spray:1"."""
+        a, b = make_char("A"), make_char("B")
+        put(fight, open_room, (a, (2, 5)), (b, (3, 5)))
+        heavy = EV.Damaged(who="B", amount=10, cause="hit", max_hp=20)
+        marks = stained(fight, lambda f: f.turn(no=7), heavy, heavy, target="B")
+        sprays = made(marks, "spray")
+        assert [m["at"] for m in sprays] == [(4, 5), (4, 5)]
+        assert [m["seed"] for m in sprays] == [zlib.crc32(b"7:4:5:spray"), zlib.crc32(b"7:4:5:spray:1")]
+
+    def test_stamped_with_the_round(self, make_char, fight, open_room):
+        """Scenario "Stamped with the round": a fight in round 3 plays a turn that makes a pool: it carries round 3,
+        and still does once fight.state is written and read back."""
+        a = make_char("A", lethality="dead")
+        b = make_char("B", current={"hp": 1})
+        put(fight, open_room, (a, (6, 7)), (b, (7, 7)))
+        fight.turn(no=1, scenario={"round": 3})
+        fight.act(R.Command(actor=a, action=action(**KILLER), target=b, others=()), ScriptedDice(KILL, otherwise=1))
+        (pool,) = of_kind(fight, "pool")
+        assert pool["round"] == 3  # noqa: PLR2004  the scenario's round
+        saved = json.loads((fight.folder / R.STATE).read_text(encoding="utf-8"))
+        assert {m["round"] for m in saved["marks"] if m["kind"] == "pool"} == {3}
+        (back,) = [m for m in R.open_fight(fight.folder).state.marks if m["kind"] == "pool"]
+        assert back["round"] == 3  # noqa: PLR2004
+
+    def test_no_rounds(self, make_char, fight, open_room):
+        """Scenario "No rounds": a state with no scenario progress gets a mark: it carries round 0."""
+        a = make_char("A", current=BLEEDING)
+        put(fight, open_room, (a, (2, 2)))
+        assert fight.state.scenario is None
+        fight.act(walk(a, (3, 2)), ScriptedDice(otherwise=1))
+        assert fight.state.marks and {m["round"] for m in fight.state.marks} == {0}
+
+    def test_marks_without_a_round(self, make_char, fight, open_room):
+        """Scenario "An older fight" (map-effects): a fight.state whose marks carry no `round` reads each as round 0."""
+        a = make_char("A", current=BLEEDING)
+        put(fight, open_room, (a, (2, 2)))
+        fight.turn(no=1, scenario={"round": 4})
+        fight.act(walk(a, (5, 2)), ScriptedDice(otherwise=1))
+        assert {m["round"] for m in fight.state.marks} == {4}
+        recs = MK.record(fight.state.marks, open_room)
+        for r in recs:
+            del r["round"]
+        back = MK.from_record(json.loads(json.dumps(recs)), open_room)
+        assert len(back) == len(recs) and {m["round"] for m in back} == {0}
 
     def test_never_read_by_the_ai(self, make_char, fight, open_room):
         a = make_char("A", current=BLEEDING)
@@ -318,15 +367,15 @@ def made(marks, kind) -> list[dict]:
 
 class TestKeptGore:
     def test_smudges_stack(self):
-        """Scenario "Smudges stack": a cell holding three smudges gets a fourth: three, the first gone, the new last."""
+        """Scenario "Smudges stack": a cell holding three smudges gets a fourth: four, the new one last."""
         old = tuple({"at": (3, 2), "kind": "smudge", "seed": i, "dir": (1, 0)} for i in range(3))
         new = {"at": (3, 2), "kind": "smudge", "seed": 9, "dir": (0, 1)}
-        assert MK.merged(old, [new]) == (old[1], old[2], new)
+        assert MK.merged(old, [new]) == (*old, new)
 
-    def test_other_kinds_still_replace(self):
+    def test_other_kinds_stack_too(self):
         old = ({"at": (3, 2), "kind": "track", "seed": 1, "dir": (1, 0), "left": 4},)
         new = {"at": (3, 2), "kind": "track", "seed": 2, "dir": (1, 0), "left": 2}
-        assert MK.merged(old, [new]) == (new,)
+        assert MK.merged(old, [new]) == (*old, new)
 
     def test_kept_in_the_record(self, open_room):
         marks = (
@@ -334,6 +383,7 @@ class TestKeptGore:
             {"at": (4, 2), "kind": "track", "seed": 2, "dir": (1, 0), "left": 3},
             {"at": (5, 2), "kind": "debris", "seed": 3, "tone": "#88aa99"},
         )
+        marks = tuple({**m, "round": 2} for m in marks)
         recs = json.loads(json.dumps(MK.record(marks, open_room)))
         assert MK.from_record(recs, open_room) == marks
 

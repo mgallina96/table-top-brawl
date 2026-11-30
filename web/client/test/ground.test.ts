@@ -20,8 +20,9 @@ const place = { w: CELL, h: CELL, ox: 0, oy: 0 };
 const rect: CellRect = (c, r) => [c * CELL, r * CELL, (c + 1) * CELL, (r + 1) * CELL];
 const STYLE = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 
-const pool = (col = 10, row = 11, seed = 4242, fresh = 1): GroundMark => [col, row, "pool", seed, 0, 0, -1, -1, fresh];
-const scorch = (col = 10, row = 11, seed = 99, fresh = 1): GroundMark => [col, row, "scorch", seed, 0, 0, col, row, fresh];
+// the 9th element is the mark's round (stacking-marks); whether it is fresh is update()'s `freshFrom` (0: all may be)
+const pool = (col = 10, row = 11, seed = 4242, round = 1): GroundMark => [col, row, "pool", seed, 0, 0, -1, -1, round];
+const scorch = (col = 10, row = 11, seed = 99, round = 1): GroundMark => [col, row, "scorch", seed, 0, 0, col, row, round];
 const EVERY: GroundMark[] = [
   [3, 3, "drip", 11, 1, 0, -1, -1, 1],
   [4, 3, "drip", 12, 1, 0, -1, -1, 1],
@@ -246,7 +247,7 @@ describe("new marks arrive animated", () => {
   it("Not fresh: a key the node never drew, made earlier off-screen, is there as it is", () => {
     const g = new Ground();
     g.update([], STYLE, 0);
-    g.update([pool(5, 5, 7, 0), scorch(8, 8, 9, 0)], STYLE, 1000);
+    g.update([pool(5, 5, 7, 0), scorch(8, 8, 9, 0)], STYLE, 1000, 2); // fresh_from past them both
     expect(g.young(1000)).toBe(false);
     expect(g.glows(1100)).toEqual([]); // the scorch's glow doesn't light the fog either
   });
@@ -254,7 +255,7 @@ describe("new marks arrive animated", () => {
   it("Fresh: a fresh key the node never drew arrives animated, its glow lighting the fog", () => {
     const g = new Ground();
     g.update([pool(2, 2, 3, 0)], STYLE, 0);
-    g.update([pool(2, 2, 3, 0), scorch(8, 8, 9, 1)], STYLE, 1000);
+    g.update([pool(2, 2, 3, 0), scorch(8, 8, 9, 1)], STYLE, 1000, 1); // fresh_from: the scorch
     expect(g.young(1000)).toBe(true);
     expect(g.glows(1100).length).toBe(1);
   });
@@ -634,7 +635,7 @@ describe("marks meet liquids (liquid-surfaces)", () => {
     const g = new Ground();
     g.setLiquid({ water: lake(3, 1, 7, 5) });
     g.update([], STYLE, 0);
-    g.update([pool(5, 3, 4242, 0)], STYLE, 1000);
+    g.update([pool(5, 3, 4242, 0)], STYLE, 1000, 1); // fresh_from past it
     expect(g.treatments).toHaveLength(0);
     expect(inked(at(g, 1500).under, cellBox(5, 3))).toBe(0);
   });
