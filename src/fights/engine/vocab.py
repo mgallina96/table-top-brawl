@@ -98,6 +98,7 @@ DIRECTIONS = {
     "NW": (-1, -1),
 }
 COND_LISTS = ("on_hit", "on_crit", "on_miss_self", "self_conditions")  # entries: name or {cond, min_margin, turns}
+PUSH_DIRS = {k.lower(): v for k, v in DIRECTIONS.items()}  # a cell effect's `push` direction: n, ne, ... nw
 EFFECT_WHEN = ("enter", "stay", "shoved")  # when a map cell's effect applies (grid-movement: cell effects)
 SIZES = ("small", "medium", "large", "huge")  # a sheet's `size`, smallest first (absent: medium)
 FOOTPRINT = {"small": 1, "medium": 1, "large": 2, "huge": 3}  # the side of the square of cells a size takes

@@ -127,6 +127,9 @@ landing cell, and the details give the two chances for it ("a jump of 3: distanc
 rules refuse says why ("too far", "too far to jump", "a wall in the way") and Act does nothing. A move after the jump
 (`W`) starts from the landing cell, with the speed the jump left.
 
+The open air a drop can reach is shaded too ([jumping down](actions.md#the-jump)). With the cursor on it the details
+say what the fall costs instead of the two chances: "drop: falls one level, 1d6, prone unless AGI against 8".
+
 In a course (a scenario with a `finish` objective, [Scenarios](scenarios.md#courses)) the sub-title counts the runners
 home ("Round 4 · Finished 1/3"); a runner who ends their own turn on the finish line leaves the map and the turn order.
 

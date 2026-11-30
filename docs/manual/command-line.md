@@ -405,7 +405,7 @@ Fields: `who` (fighter id), `item` (text).
 
 `actor` jumped from `origin` at `aim` (`length` cells) and came down on `landed`.
 
-Fields: `actor` (fighter id), `origin` (cell), `aim` (cell), `landed` (cell), `length` (number), `short` (number), `scattered` (yes / no), `fell` (yes / no), `distance` (object), `precision` (object).
+Fields: `actor` (fighter id), `origin` (cell), `aim` (cell), `landed` (cell), `length` (number), `short` (number), `scattered` (yes / no), `fell` (yes / no), `distance` (object, or none), `precision` (object, or none), `drop` (yes / no).
 
 ### `KeptDown`
 
@@ -561,7 +561,7 @@ Fields: `who` (fighter id), `by` (fighter id), `progress` (number).
 
 A cell effect on `who`: what it did (`conditions`, `damage`), its `check`, when and in which part of the turn.
 
-Fields: `who` (fighter id), `feature` (text), `at` (cell, or none), `when` (text), `during` (text, or none), `check` (object, or none), `conditions` (list of text), `damage` (number), `severity` (text, or none), `text` (text, or none), `sprung` (yes / no), `avoid_text` (text, or none), `cushioned` (yes / no).
+Fields: `who` (fighter id), `feature` (text), `at` (cell, or none), `when` (text), `during` (text, or none), `check` (object, or none), `conditions` (list of text), `damage` (number), `severity` (text, or none), `text` (text, or none), `sprung` (yes / no), `avoid_text` (text, or none), `cushioned` (yes / no), `push` (text, or none), `pushed` (number), `push_blocked` (number), `fell` (yes / no).
 
 ### `ThenBlocked`
 

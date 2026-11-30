@@ -55,6 +55,7 @@ from fights.engine.vocab import (
     CREATURE_TYPES,
     DAMAGE_TYPES,
     EFFECT_WHEN,
+    PUSH_DIRS,
     GEAR_MOD_KEYS,
     GORE_MATERIALS,
     GEAR_UNSTOPPABLE,
@@ -551,7 +552,7 @@ class JumpStep(StepParams):
 
     On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1,
     precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the
-    landing falls.
+    landing falls. Aimed at open air it is a drop: no checks, a fall from there.
     """
 
     step: Literal["jump"]
@@ -1588,13 +1589,24 @@ class EffectCheck(Strict):
     dc: int
 
 
+class PushSpec(Strict):
+    """A cell effect's `push`: `cells` (1 or more) in the fixed direction `dir` (n, ne, e, se, s, sw, w, nw)."""
+
+    cells: Annotated[int, _at_least(1)]
+    dir: Literal[tuple(PUSH_DIRS)]
+
+
+NO_CHAINED_PUSH = "a shoved effect can't push (pushes would chain)"
+
+
 class CellEffect(Strict):
     """What a cell does to a fighter (a legend entry's `effects`).
 
     `when` they enter it on their own turn, `stay` on it at the end of their own turn, or are `shoved` onto it; an
-    optional `check` (d10 + stat meeting dc avoids it); `conditions` (on_hit's entries) and/or `damage`; `text` for the
-    narrator. `once`: a trap, spent on a cell the first time it triggers there (check met or not); `avoid_text`: what
-    the narrator hears when the check is met on a trap ("jumps clear").
+    optional `check` (d10 + stat meeting dc avoids it); `conditions` (on_hit's entries) and/or `damage`, and/or `push`
+    (a fixed direction; not on a `shoved` effect); `text` for the narrator. `once`: a trap, spent on a cell the first
+    time it triggers there (check met or not); `avoid_text`: what the narrator hears when the check is met on a trap
+    ("jumps clear").
     """
 
     when: Literal[EFFECT_WHEN]
@@ -1606,11 +1618,14 @@ class CellEffect(Strict):
     text: Annotated[str, PlainValidator(_effect_text)] = None
     once: bool = False
     avoid_text: Annotated[str, PlainValidator(_effect_text)] = None
+    push: PushSpec | None = None
 
     @model_validator(mode="after")
     def _does_something(self) -> Self:
-        if not self.conditions and not self.damage:
-            fail("an effect needs conditions or damage")
+        if not self.conditions and not self.damage and not self.push:
+            fail("an effect needs conditions or damage (or a push)")
+        if self.push and self.when == "shoved":
+            fail(NO_CHAINED_PUSH)
         return self
 
 

@@ -223,7 +223,8 @@ def source_dist(c: dict, src: dict, *, soft: int = 0) -> Dist | None:
 def fall_events(c: dict, cell: Sequence[int], grid: dict) -> list[Expect]:
     """The facts of a fall from the open air on `cell` (R.fall()): the damage less the soft ground, maybe prone.
 
-    Plus the `shoved` effects of an obstacle that stops the fall (R.fall_landing(), the engine's own landing).
+    Plus the `shoved` effects of an obstacle that stops the fall and those of the cell it lands on (spikes in a pit),
+    as R.fall() records them (R.fall_landing(), the engine's own landing).
     """
     below, n, obstacle, dest = R.fall_landing(cell, c, (), grid)
     dist = defended_dist(c, [("blunt", shifted(dice_dist(f"{n}d{R.FALL_DIE}"), -R.soft_at(dest, grid), floor=0))])
@@ -231,11 +232,31 @@ def fall_events(c: dict, cell: Sequence[int], grid: dict) -> list[Expect]:
     out.append(
         Expect(EV.ConditionApplied, fail_chance(c, {"check": {"stat": "AGI", "dc": R.fall_dc(n)}}), what="prone")
     )
-    if obstacle:
-        for _, eff in R.live_effects(grid, below, known=True):
-            if eff["when"] == "shoved":
-                out += effect_events(c, eff)
+    seen: set[int] = set()
+    for spot in (below, dest) if obstacle else (dest,):
+        for _, eff in R.live_effects(grid, spot, known=True):
+            if eff["when"] == "shoved" and id(eff) not in seen:
+                seen.add(id(eff))
+                out += effect_events(c, eff, soft=R.soft_at(spot, grid))
     return out
+
+
+def push_events(c: dict, eff: dict, cell: Sequence[int], grid: dict) -> list[Expect]:
+    """The facts of a cell effect's `push` on `c` standing on `cell`: the `shoved` effects along the push's way.
+
+    R.push_way() from the cell one step against the direction (as R.effect_push() pushes), with nobody else in the
+    way; the cells it puts them on and the wall it ends against, a fall from open air included (cells_events()),
+    each at the chance the effect applies (fail_chance()).
+    """
+    p = fail_chance(c, eff)
+    if not p or R.foot(c) > 1:
+        return []
+    dx, dy = R.PUSH_DIRS[eff["push"]["dir"]]
+    cell = tuple(cell)
+    with placed(c, cell):
+        way = R.push_way((cell[0] - dx, cell[1] - dy), c, eff["push"]["cells"], (c,), grid)
+    cells = [*way.cells, way.slam] if way.slam is not None else way.cells
+    return [e._replace(p=e.p * p) for e in cells_events(c, cells, "shoved", grid)]
 
 
 def cells_events(c: dict, cells: Iterable[Sequence[int]], when: str, grid: dict | None) -> list[Expect]:
@@ -256,6 +277,8 @@ def cells_events(c: dict, cells: Iterable[Sequence[int]], when: str, grid: dict 
             if eff["when"] == when and id(eff) not in seen:
                 seen.add(id(eff))
                 here += effect_events(c, eff, soft=R.soft_at(cell, grid) if when == "shoved" else 0)
+                if eff.get("push"):
+                    here += push_events(c, eff, cell, grid)
         if cell in air:
             here += fall_events(c, cell, grid)
         if here:
@@ -306,7 +329,7 @@ def stop_chance(actor: dict, to: Sequence[int], scene: Sequence[dict], sides: di
             if eff["when"] != "enter" or id(eff) in seen:
                 continue
             seen.add(id(eff))
-            if any(c in STOPS for c, _ in R.cond_entries(eff.get("conditions", []))):
+            if eff.get("push") or any(c in STOPS for c, _ in R.cond_entries(eff.get("conditions", []))):
                 keep *= 1 - fail_chance(actor, eff)
     chance = 1 - keep
     if key is not None:

@@ -1,0 +1,235 @@
+{
+  "name": "The Gauntlet",
+  "ground_name": "the pits",
+  "rows": [
+    "####################################################",
+    "####################################################",
+    "#####,,,,,,,,,,,,,,,#,,^,,^^,,,,#,,,,,,,,,,#########",
+    "#####,,,,,,,,,,,,,,,#,,^,,^^,^,,#,,,,,,,,,,#########",
+    "#####,,,,,,,,,,,,,,,#,,^,,^^,,,,#,,,^,,,,,,#########",
+    "#####,,,,,,,,,,,,,,,#,,^^,^^^,,,#,,,,,,,,,,#########",
+    "#####,,,,,,,,,,,,,,,#,,^,,^^^,,,#,,,^,^^,,,#,,,,####",
+    "#####,,,,,,,,,,,,,,,#,,^,,^^,,,S#,,,,,,,,,S#,,,S####",
+    "#####,,,,,,,,,,,,,,,#,,^,,^^,^,,#,,,,,,,,,,#,,,,####",
+    "#####,,,,,,,,,,,,,,,#,,^,^^^,,,,#,,,^,^,,,,#########",
+    "#####,,,,,,,,,,,,,,,#,,^,,^^^,,,#,,,,,,,^,,#########",
+    "#####,,,,,,,,,,,,,,S#,,^,,^^^,,,#,,,,,,,,,,#########",
+    "#####,,,,,,,,,,,,,,,#,^^,,^^,,,,#,,,,,^,,,,#########",
+    "#####,,,,,,,,,,,,,,,#,,,,,,,,,,,#,,,,,,,,,,#########",
+    "####################################################",
+    "####################################################"
+  ],
+  "levels": [
+    {
+      "name": "the course",
+      "rows": [
+        "####################################################",
+        "####################################################",
+        "#E...ooooooooooooo.....o..oo.....ooooooooo..########",
+        "#....ooooooooooooo.....o..oo.o...ooooooooo..########",
+        "#....ooooooooooooo.....o..oo.....ooooooooo..########",
+        "#....ooooooooooooo.....oo.ooo....ooioooioo..########",
+        "#....ooooooooooooo.....o..ooo....ooooooooo..oow....#",
+        "#......n....oooooo.....o..oo.....ooooiooio..oow....#",
+        "#......s.H..oooooo.....o..oo.o...ooooooooo..oow....#",
+        "#....ooooo.Koooooo.....o.ooo.....ooooooooo..########",
+        "#....ooooo..oooooo.....o..ooo....ooooioooo..########",
+        "#....ooooo....n.J......o..ooo....ooioooooo..########",
+        "#....ooooooooooooo....oo..oo.....ooooooooo..########",
+        "#....ooooooooooooo.....o..oo.....ooooooooo..########",
+        "####################################################",
+        "####################################################"
+      ]
+    }
+  ],
+  "legend": {
+    "#": {
+      "name": "a concrete wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "stone_wall"
+    },
+    ".": {
+      "name": "the course",
+      "tags": [],
+      "tile": "court_floor"
+    },
+    "E": {
+      "name": "the way out",
+      "tags": [
+        "exit"
+      ],
+      "tile": "doorway"
+    },
+    "i": {
+      "name": "a pillar top",
+      "tags": [],
+      "tile": "court_floor"
+    },
+    "o": {
+      "name": "the drop",
+      "tags": [],
+      "open": true
+    },
+    ",": {
+      "name": "the rubble",
+      "tags": [],
+      "cost": 2,
+      "tile": "gravel"
+    },
+    "S": {
+      "name": "a service stair",
+      "tags": [],
+      "up": true,
+      "tile": "stairwell"
+    },
+    "^": {
+      "name": "the spikes",
+      "tags": [],
+      "tile": "spike_pit",
+      "effects": [
+        {
+          "when": "shoved",
+          "damage": "1d6",
+          "damage_type": "piercing",
+          "text": "lands on the spikes"
+        },
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 7
+          },
+          "damage": "1d4",
+          "damage_type": "piercing",
+          "text": "steps on a spike"
+        }
+      ]
+    },
+    "n": {
+      "name": "a spring plate",
+      "tags": [],
+      "tile": "pressure_plate",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 7
+          },
+          "push": {
+            "cells": 2,
+            "dir": "n"
+          },
+          "text": "is caught by a spring plate",
+          "avoid_text": "keeps their feet"
+        }
+      ]
+    },
+    "s": {
+      "name": "a spring plate",
+      "tags": [],
+      "tile": "pressure_plate",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 7
+          },
+          "push": {
+            "cells": 2,
+            "dir": "s"
+          },
+          "text": "is caught by a spring plate",
+          "avoid_text": "keeps their feet"
+        }
+      ]
+    },
+    "H": {
+      "name": "a hidden spring plate",
+      "tags": [],
+      "tile": "pressure_plate",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 9
+          },
+          "push": {
+            "cells": 2,
+            "dir": "s"
+          },
+          "text": "is caught by a spring plate",
+          "avoid_text": "keeps their feet"
+        }
+      ],
+      "hidden": true
+    },
+    "K": {
+      "name": "a hidden spring plate",
+      "tags": [],
+      "tile": "pressure_plate",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 9
+          },
+          "push": {
+            "cells": 2,
+            "dir": "e"
+          },
+          "text": "is caught by a spring plate",
+          "avoid_text": "keeps their feet"
+        }
+      ],
+      "hidden": true
+    },
+    "J": {
+      "name": "a hidden spring plate",
+      "tags": [],
+      "tile": "pressure_plate",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 9
+          },
+          "push": {
+            "cells": 2,
+            "dir": "n"
+          },
+          "text": "is caught by a spring plate",
+          "avoid_text": "keeps their feet"
+        }
+      ],
+      "hidden": true
+    },
+    "w": {
+      "name": "a spring plate",
+      "tags": [],
+      "tile": "pressure_plate",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 6
+          },
+          "push": {
+            "cells": 2,
+            "dir": "w"
+          },
+          "text": "is caught by a spring plate",
+          "avoid_text": "keeps their feet"
+        }
+      ]
+    }
+  }
+}

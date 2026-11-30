@@ -215,7 +215,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 ### `jump`
 
-A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement.  On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing falls.
+A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement.  On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing falls. Aimed at open air it is a drop: no checks, a fall from there.
 
 Goes in `before`; self actions only; at most once.
 

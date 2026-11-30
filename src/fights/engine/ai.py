@@ -486,7 +486,9 @@ class GoalView:
     def __init__(self, actor: dict, rect: tuple[int, int, int, int], grid: dict, start: tuple[int, int]) -> None:
         """The goal `rect` (engine cells) of `actor`, who stands on `start` on `grid`."""
         self.n, self.rect, self.start = R.foot(actor), rect, start
-        self.field = R.zone_steps(grid, rect, self.n, jump=R.jump_costs(actor))  # a gap it can jump is a way across
+        self.field = R.zone_steps(
+            grid, rect, self.n, jump=R.jump_costs(actor), drop=R.can_drop(actor)
+        )  # a gap it can jump is a way across, a pit it can drop into a way down
         self.inside = in_goal(start, self.n, rect)
         self.here = self.field.get(start, R.UNREACHABLE)
 
@@ -2700,7 +2702,8 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
     grid = grid or R.default_grid()
     scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
     reach = R.reachable(actor, scene, grid, sides)
-    if len(reach) <= 1:
+    if len(reach) <= 1:  # nowhere to walk (a pillar top): only a leap leaves
+        out += _leaps(actor, acts, env, scene, sides=sides, grid=grid, start=start, reach=reach, gv=None)
         return shove_cells_chosen(out, actor, scene, sides, grid)
     foes, level, alive = _moves_foes(actor, scene, grid, sides, lethal=lethal, march=march)
     threats, engaged, rows, e_here = _foe_view(foes, start, grid)
@@ -2709,12 +2712,14 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
     na = R.foot(actor)
     shoves = ShoveView(actor, acts, foes, scene, grid)
     gv = goal_view(actor, grid, start)
+    ways = WayView(actor, scene, sides, grid)
 
     def rough(d: tuple[int, int]) -> float:
         """What a cell is worth whatever the action: a flank, a run-up, a wall behind the target, exposure, the goal."""
         score = (
             -exposure(d, foes, threats, engaged, rows, grid=grid)
             - hazard(actor, d, grid, entering=d != start)
+            - ways.harm(d)
             - STEP_TIE * reach.get(d, R.cell_dist(start, d))
         )
         if gv is not None:
@@ -2748,7 +2753,7 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
     def exposed(d: tuple[int, int]) -> tuple:
         delta = e_here - exposure(d, foes, threats, engaged, rows, grid=grid)
         parts = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
-        if h := hazard(actor, d, grid):  # this turn's: the playouts see it happen (no LATER)
+        if h := hazard(actor, d, grid) + ways.harm(d):  # this turn's: the playouts see it happen (no LATER)
             parts += (("terrain", -h),)
         return parts + shoves.risk_part(d, start)
 
@@ -2845,10 +2850,30 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
             exit_part=exit_part,
             gv=gv,
         )
-    jumps = [a for a in acts if Q.jumps(a)]
-    if jumps and not free:
-        out += jump_moves(actor, jumps[0], env, scene, sides=sides, grid=grid, start=start, reach=reach, gv=gv)
+    if not free:
+        out += _leaps(actor, acts, env, scene, sides=sides, grid=grid, start=start, reach=reach, gv=gv)
     return out
+
+
+def _leaps(
+    actor: dict,
+    acts: list[dict],
+    env: set,
+    scene: Sequence[dict],
+    *,
+    sides: dict | None,
+    grid: dict,
+    start: tuple[int, int],
+    reach: dict[tuple[int, int], int],
+    gv: GoalView | None,
+) -> list[Move]:
+    """The jump moves and the drop moves of the actor's first jump action (none without one); `gv` None: its own."""
+    jumps = [a for a in acts if Q.jumps(a)]
+    if not jumps or not R.jump_over(grid):
+        return []
+    gv = gv if gv is not None else goal_view(actor, grid, start)
+    out = jump_moves(actor, jumps[0], env, scene, sides=sides, grid=grid, start=start, reach=reach, gv=gv)
+    return out + drop_moves(actor, jumps[0], env, scene, sides=sides, grid=grid, start=start, reach=reach, gv=gv)
 
 
 JUMP_MOVES = 3  # jump moves listed per turn: the best by their expected landing (jump_moves())
@@ -2888,9 +2913,12 @@ def jump_moves(
     ]
     nearby.sort(key=lambda d: (reach[d], d[1], d[0]))
     found = []
+    air = grid.get("open_cells") or ()
     for takeoff in [start, *nearby[:JUMP_TAKEOFFS]]:
         to = None if takeoff == start else takeoff
         for aim in sorted(R.jump_cells(actor, scene, grid, sides, to=to, over=over), key=lambda c: (c[1], c[0])):
+            if aim in air:  # a drop: only when the goal's way goes down there (drop_moves())
+                continue
             then = _jump_then(a, actor, to, aim, scene, sides=sides, grid=grid, gv=gv)
             parts = jump_parts(actor, takeoff, aim, scene=scene, grid=grid, gv=gv, then=then)
             found.append((sum(x for _, x in parts), -len(found), to, aim, then, parts))
@@ -2902,6 +2930,61 @@ def jump_moves(
             continue
         out.append(Move(a, None, None, None, to, extra=parts, then=then, aim=aim))
     return out
+
+
+DROP_MOVES = 2  # drop moves listed per turn, the best by their worth (drop_moves())
+
+
+def drop_moves(
+    actor: dict,
+    a: dict,
+    env: set,
+    scene: Sequence[dict],
+    *,
+    sides: dict | None,
+    grid: dict,
+    start: tuple[int, int],
+    reach: dict[tuple[int, int], int],
+    gv: GoalView | None,
+) -> list[Move]:
+    """The drops worth listing (hard-course): jumps aimed at adjacent open air, only on the goal's way down.
+
+    A drop from a take-off (where the actor stands, or a reachable cell next to open air with speed left for it) is
+    listed only when the take-off's path steps to the goal are those of that drop: its cost (R.drop_cost()) plus the
+    landing's steps, so the field's best way from there goes down. Valued by jump_parts() (one sure landing: the fall,
+    then the goal's parts of the landing cell); the DROP_MOVES best kept. None without a goal.
+    """
+    air = grid.get("open_cells") or ()
+    if gv is None or gv.inside or not air or not R.can_drop(actor):
+        return []
+    speed = R.speed(actor)
+
+    def edge(d: tuple[int, int]) -> list:
+        return [x for dx, dy in R.DIRECTIONS.values() if (x := (d[0] + dx, d[1] + dy)) in air]
+
+    takeoffs = [
+        start,
+        *sorted(
+            (d for d in reach if d != start and speed - reach[d] >= 1 and edge(d)), key=lambda d: (reach[d], d[1], d[0])
+        ),
+    ]
+    found = []
+    for takeoff in takeoffs:
+        here = gv.steps(takeoff)
+        if here >= R.UNREACHABLE:
+            continue
+        for aim in edge(takeoff):
+            dest, cost = R.drop_cost(aim, grid)
+            if gv.steps(dest) + cost != here:
+                continue
+            to = None if takeoff == start else takeoff
+            if R.why_not_scene(a, actor, None, env, None, scene, None, to=to, sides=sides, grid=grid, aim=aim):
+                continue
+            parts = jump_parts(actor, takeoff, aim, scene=scene, grid=grid, gv=gv)
+            found.append((sum(x for _, x in parts), -len(found), to, aim, parts))
+    return [Move(a, None, None, None, to, extra=parts, aim=aim) for *_, to, aim, parts in sorted(found, reverse=True)][
+        :DROP_MOVES
+    ]
 
 
 def _jump_then(
@@ -2953,6 +3036,32 @@ def jump_parts(
         for lab, x in gv.parts(end) if gv is not None else ():
             acc[lab] = acc.get(lab, 0.0) + p * x
     return tuple((k, v) for k, v in acc.items() if abs(v) > EPS)
+
+
+class WayView:
+    """moves()'s view of the pushing cells a move passes on its way (hard-course), each destination worked out once.
+
+    `harm(d)`: cells_harm() of the known `enter` effects with a `push` on R.move_path() to `d`, `d` itself left out
+    (hazard() has it): a spring plate passed throws the mover off their way, a fall included. 0 on a map without
+    pushing cells, so no other map's scores move.
+    """
+
+    def __init__(self, actor: dict, scene: Sequence[dict], sides: dict | None, grid: dict) -> None:
+        """The actor's ways on `grid`."""
+        self.actor, self.scene, self.sides, self.grid = actor, scene, sides, grid
+        self.on = bool(grid.get("push_cells"))
+        self.seen: dict = {}
+
+    def harm(self, d: tuple[int, int]) -> float:
+        """The expected harm of the pushing cells passed on the way to `d` (see the class)."""
+        if not self.on:
+            return 0.0
+        d = tuple(d)
+        if d not in self.seen:
+            way = R.move_path(self.actor, d, self.scene, self.grid, self.sides) or []
+            passed = [x for x in way[:-1] if x in self.grid["push_cells"]]
+            self.seen[d] = cells_harm(self.actor, passed, "enter", self.grid)[0] if passed else 0.0
+        return self.seen[d]
 
 
 class ShoveView:

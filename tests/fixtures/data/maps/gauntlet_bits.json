@@ -1,0 +1,41 @@
+{
+  "name": "Gauntlet Bits",
+  "rows": [
+    "####################",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#.............^^...#",
+    "#..................#",
+    "#..................#",
+    "####################"
+  ],
+  "ground_name": "the pit",
+  "levels": [
+    {
+      "name": "the walkway",
+      "rows": [
+        "####################",
+        "#..................#",
+        "#..................#",
+        "#..................#",
+        "#..................#",
+        "#.........P..oQ....#",
+        "#........oooooooo..#",
+        "#..................#",
+        "#..................#",
+        "####################"
+      ]
+    }
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the floor", "tags": []},
+    "o": {"name": "the drop", "tags": [], "open": true},
+    "P": {"name": "a spring plate", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 7}, "push": {"cells": 2, "dir": "s"}, "text": "is flung off by a spring plate"}]},
+    "Q": {"name": "a spring plate", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 7}, "push": {"cells": 2, "dir": "s"}}]},
+    "^": {"name": "the spikes", "tags": [], "effects": [{"when": "shoved", "damage": "1d6", "damage_type": "piercing", "text": "lands on the spikes"}, {"when": "enter", "check": {"stat": "AGI", "dc": 7}, "damage": "1d4", "damage_type": "piercing"}]}
+  }
+}

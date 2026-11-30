@@ -753,7 +753,8 @@ class Jump(Event):
 
     `short` the cells they came down short of the aim (0: the distance check met), `scattered` whether a missed
     precision check put them beside where they would have landed, `fell` whether they came down in open air (a `Fell`
-    follows); `distance` and `precision` the two AGI checks ({roll, need, ok, parts}).
+    follows); `distance` and `precision` the two AGI checks ({roll, need, ok, parts}). `drop`: aimed at open air, a
+    jump down with no checks (both None).
     """
 
     actor: FighterId
@@ -764,13 +765,18 @@ class Jump(Event):
     short: int
     scattered: bool
     fell: bool
-    distance: dict
-    precision: dict
+    distance: dict | None
+    precision: dict | None
+    drop: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TerrainEffect(Event):
-    """A cell effect on `who`: what it did (`conditions`, `damage`), its `check`, when and in which part of the turn."""
+    """A cell effect on `who`: what it did (`conditions`, `damage`), its `check`, when and in which part of the turn.
+
+    A push: `push` its direction, `pushed` the cells covered, `push_blocked` the cells a wall or a fighter kept them
+    from, `fell` whether it ended in open air (a `Fell` follows).
+    """
 
     who: FighterId
     feature: str
@@ -785,6 +791,10 @@ class TerrainEffect(Event):
     sprung: bool = False
     avoid_text: str | None = None
     cushioned: bool = False
+    push: str | None = None
+    pushed: int = 0
+    push_blocked: int = 0
+    fell: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

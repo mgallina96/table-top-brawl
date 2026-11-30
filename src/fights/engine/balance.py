@@ -153,21 +153,50 @@ def asked_tags(actions: Iterable[object]) -> tuple[set, set]:
     return feats, scene
 
 
-def map_regions(grid: dict) -> list[list]:
-    """The groups of standable cells connected by walking, largest first.
+LINT_JUMP = 4  # map_regions(): a jump across a gap this long joins two groups (an AGI 10 jumper's reach)
 
-    The groups of cells a fighter can stand on that are connected by walking (R.path_steps()), largest first (ties: the
-    one with the first cell in reading order); each a list of cells in reading order (y, then x).
+
+def map_regions(grid: dict) -> list[list]:
+    """The groups of standable cells connected by walking, jumping across a gap or falling, largest first.
+
+    The groups of cells a fighter can stand on that are connected by walking (R.path_steps()), by a jump across a gap
+    up to LINT_JUMP long (R.jump_links(): a course's pillars) or by a fall from open air (R.drop_links()), largest
+    first (ties: the one with the first cell in reading order); each a list of cells in reading order (y, then x).
     """
     left = {c for c, e in grid["cells"].items() if not e["blocks"]}
-    out = []
+    walked = []
     while left:
         start = min(left, key=lambda c: (c[1], c[0]))
         group = set(R.path_steps(grid, start)) & left
         left -= group
-        out.append(sorted(group, key=lambda c: (c[1], c[0])))
+        walked.append(group)
+    if grid.get("open_cells") and len(walked) > 1:
+        walked = _joined(walked, grid)
+    out = [sorted(g, key=lambda c: (c[1], c[0])) for g in walked]
     out.sort(key=lambda g: (-len(g), g[0][1], g[0][0]))
     return out
+
+
+def _joined(groups: list[set], grid: dict) -> list[set]:
+    """map_regions()'s walking groups merged where a jump across a gap or a fall leads from one to another."""
+    of = {c: i for i, g in enumerate(groups) for c in g}
+    parent = list(range(len(groups)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    links = [*R.jump_links(grid, LINT_JUMP).items(), *R.drop_links(grid).items()]
+    for landing, ways in links:
+        for s, _ in ways:
+            if landing in of and s in of:
+                parent[root(of[landing])] = root(of[s])
+    merged: dict[int, set] = {}
+    for i, g in enumerate(groups):
+        merged.setdefault(root(i), set()).update(g)
+    return list(merged.values())
 
 
 def map_name_errors(data: object) -> list[str]:
