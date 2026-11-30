@@ -721,11 +721,11 @@ class EditorPresenter(Presenter):
         self.scenario_area.zone()
 
     def action_scn_goal(self) -> None:
-        """G on the placer."""
+        """A on the placer (the goal: g is the Glyphs panel)."""
         self.scenario_area.goal_zone()
 
     def action_scn_clear_goal(self) -> None:
-        """Shift+G on the placer."""
+        """Shift+A on the placer."""
         self.scenario_area.clear_goal()
 
     def action_scn_party_zone(self) -> None:

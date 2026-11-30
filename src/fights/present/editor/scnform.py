@@ -59,8 +59,8 @@ PLACER_BINDINGS = (
     KY.Binding("enter", "map.pick", "Move here"),
     KY.Binding("escape", "map.clear", "Cancel zone", show=False),
     KY.Binding("z", "scn_zone", "Zone"),
-    KY.Binding("g", "scn_goal", "Goal"),
-    KY.Binding("G", "scn_clear_goal", "Clear goal", show=False),
+    KY.Binding("a", "scn_goal", "Goal"),
+    KY.Binding("A", "scn_clear_goal", "Clear goal", show=False),
     KY.Binding("y", "scn_party_zone", "Party zone"),
     KY.Binding("Y", "scn_clear_party_zone", "Clear party zone", show=False),
     KY.Binding("x", "scn_trigger_zone", "Trigger zone", show=False),
@@ -140,7 +140,7 @@ FIELD_TIPS = {
     "ent-label": "what the slot screen asks the player to fill",
     "ent-lethal": "how far the AI takes an enemy for them (empty: the sheet's own)",
     "ent-attitude": "how the AI plays them: aggressive, defensive, passive, avoiding, follow (empty: the sheet's own)",
-    "ent-goal": "where the AI walks them to and holds (goal-zones): g on the placer marks it, G clears it; none: "
+    "ent-goal": "where the AI walks them to and holds (goal-zones): a on the placer marks it, A clears it; none: "
     "their side's first reach objective's zone",
     "ent-night": "where they are when a peaceful place opens at night: present, absent (gone home) or asleep (prone; "
     "a word or a fight wakes them); ignored anywhere else",
@@ -189,7 +189,7 @@ class ScenarioArea:
         self.zoning = False  # z, y or x was pressed: Enter (or a drag) takes the corners
         self.party = False  # the zone being marked is the scenario's party_zone (y)
         self.trigger = False  # ... a new trigger zone (x)
-        self.goal = False  # ... the selected preset's or wave fighter's goal (g)
+        self.goal = False  # ... the selected preset's or wave fighter's goal (a)
         self.colors: dict = {}  # the side colours the placer gave (kept per map, as MapView's)
         self.briefing_version = 0
         self.rating: dict = {}  # what the difficulty panel shows (ScenarioRating.shown)
@@ -1352,7 +1352,7 @@ class ScenarioArea:
         self.zoning, self.placer.anchor, self.goal = True, None, False
 
     def goal_zone(self) -> None:
-        """`g`: mark the selected preset's or wave fighter's goal (goal-zones): Enter on two corners, or a drag."""
+        """`a`: mark the selected preset's or wave fighter's goal (goal-zones): Enter on two corners, or a drag."""
         if not self.usable():
             return
         if self.entry is None or self.entry[0] not in GOAL_KINDS or self.selected_entry() is None:
@@ -1361,7 +1361,7 @@ class ScenarioArea:
         self.zoning, self.placer.anchor, self.goal = True, None, True
 
     def clear_goal(self) -> None:
-        """`G`: the selected preset or wave fighter loses its goal (the key goes)."""
+        """`A`: the selected preset or wave fighter loses its goal (the key goes)."""
         sel, e = self.entry, self.selected_entry()
         if e is None or sel is None or sel[0] not in GOAL_KINDS:
             self.ed.notify("Select a preset or a wave's fighter to clear its goal", WARNING)

@@ -57,8 +57,8 @@ SCENARIO_HELP = (
     "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
     "click moves the selected entry there; z marks the zone of the selected slot, preset, reach objective, "
     "wave trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
-    "fighter's cell and zone; g marks the selected preset's or wave fighter's goal (where the AI walks them to), "
-    "G clears it; y marks the party zone (where a random encounter places the party), Y clears it; "
+    "fighter's cell and zone; a marks the selected preset's or wave fighter's goal (where the AI walks them to), "
+    "A clears it; y marks the party zone (where a random encounter places the party), Y clears it; "
     "Delete removes the entry; ctrl+z / ctrl+y undo and redo."
 )
 
@@ -77,9 +77,9 @@ OBJECTIVE_HELP = {
 }
 
 NO_ENTRY = "No entry: f adds a fighter, s a slot, o an object, w a wave on the placer's cursor."
-PLACER_KEYS = "f fighter, s slot, o object, w wave, Enter move, z zone, g goal, c clear, Del remove"
+PLACER_KEYS = "f fighter, s slot, o object, w wave, Enter move, z zone, a goal, c clear, Del remove"
 ZONE_HINT = "none: z on the placer marks it"
-GOAL_HINT = "none (their side's reach objective, if any): g on the placer marks it"
+GOAL_HINT = "none (their side's reach objective, if any): a on the placer marks it"
 GOAL_BG = "on #6b5a1e"  # the selected preset's or wave fighter's goal on the placer
 
 # the difficulty panel (ScenarioRating)
@@ -188,7 +188,7 @@ def zone_line(zone: object) -> str:
 def goal_line(zone: object) -> str:
     """A preset's or wave fighter's goal field (goal-zones): the zone in words and how to mark it, or how to."""
     z = zone_of({"zone": zone})
-    return where_text({"zone": list(z)})[5:] + "  (g marks it, G clears it)" if z else GOAL_HINT
+    return where_text({"zone": list(z)})[5:] + "  (a marks it, A clears it)" if z else GOAL_HINT
 
 
 def answers_text(choices: object) -> str:
