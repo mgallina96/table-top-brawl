@@ -254,6 +254,7 @@ def up(x, y):
     return R.to_cell([x, y, 1], R.load_map(COURSE))
 
 
+@pytest.mark.tui_fight
 class TestOnTheScreen:
     def test_over_the_line_and_pushed_in_doesnt_count(self, make_char, tmp_path):
         b = make_char("B", initiative=5)

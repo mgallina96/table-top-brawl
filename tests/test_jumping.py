@@ -301,6 +301,7 @@ def run_screen(chars, test):
     asyncio.run(go())
 
 
+@pytest.mark.tui_fight
 class TestAimingOnTheScreen:
     def test_aiming_across_the_gap(self, make_char):
         from fight_harness import settled  # noqa: PLC0415

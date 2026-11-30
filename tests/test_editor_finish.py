@@ -6,10 +6,15 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from editor_harness import editor_app
 from fight_harness import click, press, until
 from test_editor import data, drive, open_scenario, placer_at  # noqa: F401  (fixtures)
 from test_editor_rules import field, problems_text
+
+
+pytestmark = pytest.mark.tui_editor
 
 
 def saved(d) -> dict:
