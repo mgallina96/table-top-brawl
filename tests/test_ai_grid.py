@@ -458,9 +458,13 @@ class TestPotential:
     def test_the_cache_key_has_positions(self, make_char, ground):
         a, b = make_char("A"), make_char("B")
         put([a, b], (2, 4), (5, 4))
-        one = AI.situation_key([a, b])
+
+        def key() -> tuple:
+            return AI.KeyScene([a, b], ENV, sides=None, lethal=None, grid=None, cache=None).key(a)
+
+        one = key()
         put([a, b], (3, 4), (5, 4))
-        assert AI.situation_key([a, b]) != one
+        assert key() != one
 
 
 # =========================================================================== terrain

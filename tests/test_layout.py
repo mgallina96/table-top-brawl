@@ -40,9 +40,8 @@ ENGINE = (
 )
 # the only module state the engine keeps: caches and counters (a fight's state lives in a FightState, not here)
 GLOBALS = {
-    "ai.py": {"_CACHE", "_NEUTRAL_STYLES", "_MARCH", "_WORK"},
     "balance.py": {"_BUILDER", "_FEATURE_TAGS"},
-    "expect.py": {"_CACHE"},
+    "playpool.py": {"_SHARED", "_FAILED"},
     "resolve.py": {"path_searches", "path_cells"},
 }
 PACKAGE = paths.ROOT / "src" / "fights"

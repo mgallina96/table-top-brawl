@@ -14,6 +14,9 @@ from pathlib import Path
 # once), and inherited by every subprocess the tests start. Only test_shipped_data.py reads data/, via paths.SHIPPED.
 FIXTURE_DATA = Path(__file__).resolve().parent / "fixtures" / "data"
 os.environ.setdefault("FIGHTS_DATA", str(FIXTURE_DATA))
+# No playout pool (ai-speed) unless a test makes its own (test_playpool.py): a fight screen with a big fight would
+# otherwise spawn workers in every test that opens one.
+os.environ.setdefault("FIGHTS_AI_JOBS", "1")
 
 import pytest  # noqa: E402
 from hypothesis import settings  # noqa: E402
