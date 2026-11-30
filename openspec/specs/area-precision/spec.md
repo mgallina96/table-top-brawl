@@ -1,10 +1,14 @@
-## ADDED Requirements
+# area-precision Specification
 
+## Purpose
+TBD - created by archiving change area-precision. Update Purpose after archive.
+## Requirements
 ### Requirement: The distance rule
 
 The system SHALL compute a precision DC and a spread radius from a distance `d` in cells: the DC is
 2 + 2 × min(d, 4) + ⌊max(0, d − 4) ÷ 6⌋ and the spread is 1 + ⌊max(0, d − 8) ÷ 8⌋. A jump's precision check SHALL
-use this DC with its length as `d`, and its one-cell error SHALL stay as it is, so a jump plays exactly as before.
+use this DC with its length as `d`, and its one-cell error SHALL stay as it is, so a jump of up to 4 cells plays exactly as before (a longer one, which no sheet can
+make today, gets the gentler DC of the rule).
 
 #### Scenario: Near and far
 
@@ -83,3 +87,4 @@ the area where it landed.
 
 - **WHEN** a mortar shell lands two cells from where it was aimed
 - **THEN** the event's `landed` differs from its `aim` and the summary says the shell lands wide
+

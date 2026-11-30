@@ -2643,3 +2643,13 @@ and not act. The web front end SHALL show the same through the shared presenter.
 - **WHEN** the cursor is 5 cells away for that fighter
 - **THEN** the details give the refusal ("too far") and the act button does nothing
 
+### Requirement: Aiming shows the precision
+
+While an area aimed at a cell is being aimed, the fight screen SHALL show the precision chance and the spread radius
+for the cell under the cursor, from the rules' own figures.
+
+#### Scenario: A long shot
+
+- **WHEN** an actor (TEC 9) aims a burst at a cell 40 cells away
+- **THEN** the aiming line says "precision 40%, spread 5"
+

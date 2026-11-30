@@ -2,7 +2,8 @@
 
 ### Requirement: Precision in the action and object forms
 
-The action form and the object form SHALL edit `precision` as an integer from −5 to 5; 0 SHALL remove the key.
+The object form SHALL edit `precision` as an integer from −5 to 5, and the action form SHALL for a burst (beside its
+`aim_range`) or an action that already has one; 0 SHALL remove the key.
 
 #### Scenario: A precise rifle
 
