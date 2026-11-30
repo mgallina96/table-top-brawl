@@ -720,6 +720,14 @@ class EditorPresenter(Presenter):
         """Z on the placer."""
         self.scenario_area.zone()
 
+    def action_scn_goal(self) -> None:
+        """G on the placer."""
+        self.scenario_area.goal_zone()
+
+    def action_scn_clear_goal(self) -> None:
+        """Shift+G on the placer."""
+        self.scenario_area.clear_goal()
+
     def action_scn_party_zone(self) -> None:
         """Y on the placer."""
         self.scenario_area.party_zone()

@@ -233,6 +233,20 @@ def scenario_attitudes(sc: dict, chars: Sequence[dict], attitude: dict | None = 
     return out
 
 
+def scenario_goals(sc: dict, chars: Sequence[dict], sides: dict | None = None) -> dict:
+    """The fight's goal zones of a scenario (goal-zones), by fighter id: OB.goal_for() of each preset and slot.
+
+    `chars` as scenario_setup() returns them (the presets first, in file order, then the slots'), `sides` the fight's
+    sides by fighter id (a fighter not in it: its entry's side).
+    """
+    objectives = OB.defaults(sc)
+    out = {}
+    for c, e in zip(chars, [*sc["fighters"], *sc["slots"]], strict=False):
+        if goal := OB.goal_for(e, (sides or {}).get(R.fid(c)) or e.get("side"), objectives):
+            out[R.fid(c)] = goal
+    return out
+
+
 def _setup_chars(sc: dict, slot_chars: list[dict], creature_dir: str | Path, taken: list) -> tuple[list, list, dict]:
     """The presets then the slots, for scenario_setup().
 
@@ -563,6 +577,7 @@ class FightSetup:
     sides: dict | None = None
     lethal: dict | None = None
     attitudes: dict | None = None
+    goals: dict | None = None
     auto: Iterable[str] | None = None
     delay: float | None = None
     map_path: str | None = None
@@ -598,6 +613,7 @@ def default_settings() -> dict:
         "sides": {},
         "lethal": {},
         "attitude": {},
+        "goal": {},
         "env": "",
         "auto": [],
         "delay": None,
@@ -628,6 +644,7 @@ def fight_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSe
     log_path = None if args.no_log else fight_log_path(creature_dir)
     sides, lethal, attitudes = _main_pairs(p, args, saved, chars)
     ids = {R.fid(c) for c in chars}
+    goals = {i: z for i, z in saved.get("goal", {}).items() if i in ids}  # a scenario's, kept by the fight
     for name in args.auto:
         if R.find_fighter(chars, name) is None:
             p.error(f"--auto {name!r}: not the name of a fighter in this fight")
@@ -644,6 +661,7 @@ def fight_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSe
         sides=sides,
         lethal=lethal,
         attitudes=attitudes,
+        goals=goals,
         auto=auto,
         delay=saved["delay"] if args.delay is None else args.delay,
         map_path=map_path,
@@ -721,6 +739,7 @@ def scenario_fight_setup(
         if R.find_fighter(chars, name) is None:
             p.error(f"{name!r}: not the name of a fighter in this fight")
     attitudes = scenario_attitudes(sc, chars, pairs["attitude"])
+    goals = scenario_goals(sc, chars, sides)
     log_path = None if args.no_log else creature_dir / LOG_FILE
     return FightSetup(
         chars,
@@ -731,6 +750,7 @@ def scenario_fight_setup(
         sides=sides,
         lethal=lethal,
         attitudes=attitudes,
+        goals=goals,
         auto=auto,
         delay=args.delay,
         map_path=map_path,

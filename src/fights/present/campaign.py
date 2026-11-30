@@ -615,6 +615,7 @@ def fight_setup(
         sides=sides,
         lethal=lethal,
         attitudes=FS.scenario_attitudes(sc, chars),
+        goals=FS.scenario_goals(sc, chars, sides),
         auto=(auto - set(m["names"])) | m["auto"],  # the campaign says who the AI plays, not the slots
         zones=zones,
         map_path=map_path,
@@ -644,6 +645,7 @@ def resumed_setup(folder: Path, names: list[str], control: dict[str, str], args:
         sides=dict(session.state.sides),
         lethal=saved["lethal"],
         attitudes=saved["attitude"],
+        goals=saved["goal"],
         auto=auto,
         zones={s: r for s, w in saved["zones"].items() if (r := FS.zone_on(w, grid)) is not None},
         map_path=saved["map"],
