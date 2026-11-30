@@ -89,6 +89,14 @@ horizon and, with more than `SMALL` near, at the nearest enemies, allies and who
 `DUEL` does. Past the cap, `suggest_near()` cuts the playout depth, then the branches. Raising a constant moves the
 benchmarks: run `tests/bench_grid.py --check`.
 
+The count is `_WORK`, a `ContextVar` (ai-speed): `suggest()` sets a fresh `[0]` with a token and resets it, readers
+add to `_WORK.get()`. As a module global, a suggestion in one thread while the fight screen's worker thought in
+another reset the worker's count (`TypeError: 'NoneType' object is not subscriptable`). The other per-suggestion
+state went the same way for the same reason: `situation()`'s memo (`_CACHE`, and `expect.memo()`'s), `_MARCH` and
+`neutral_styles()`. A potential cache hit charges the units the potential cost when it was stored
+(`cached_potential()`), so the probes in `_near_sampled()` measure the same cost with a warm cache and the work limit
+cuts in the same places. Nothing reads `_WORK` once `play_out()` starts: the playouts on the pool add nothing to it.
+
 Path distances (`R.path_steps()`) are searched as far as asked and cached within a cells budget (`R.PATH_CELLS`), so a
 big map costs what the fighters' distances cost, not its area: read a field with `get`, `in` or `[]`, and never
 iterate it or take its length in the AI (that finishes the search over the whole map). See `docs/dev/grid.md`.
@@ -102,6 +110,53 @@ the `v2-ai-from-rules` checkpoint: it tied the sampled playouts at 2.2 times the
 `EPS` only, so it stays off. Its trade-offs, if you turn it on: the exact chance of a long shot counts (a 1% escape
 from a bear hug is taken), and two lone fighters at the edge of each other's reach wait (the stall clock breaks it).
 `bench_search.py` has `D...` (sampled) and `E...` (exact) candidates.
+
+## Speed without moving a pick (ai-speed)
+
+**The potential's key.** `evaluate()` sums `potential()` (a `moves()` and `value()` pass per fighter) over the scene,
+and in a big fight that is most of a playout's cost. A potential is cached under `potential_key()`: what it can
+read, so an equal key is an equal potential. The rule of the audit (the list is in the ai-speed change's design.md,
+Decision 1): every read of the scene, the state and the map is either within the fighter's radius
+(`potential_radius()`: its speed, jump, footprint and `THROW_RANGE`, plus `POTENTIAL_MARGIN`; an area action's aim
+range, size and spread when farther) or in the key. What reaches the whole map is in the key whole:
+
+- **every enemy's status.** The common pool's `taunt` and `fear` reach anyone in sight, and so does any gun, and
+  sight has no radius: an enemy's HP is read wherever they stand. So a potential misses whenever an enemy of the
+  fighter changed; the cache's gain is in the allies far off, in scenes that come back (the same pick asked again,
+  the next pick's untouched corners) and in the probes.
+- an ally's status within the radius or within `FLANK_GAP` of an enemy (flanks, a held ally), off the map, or with
+  a fixture in the scene, levels on the map or a spread action the fighter can use (`in_the_way()`,
+  `trap_worth()` and a barrage read allies anywhere); else only its cell, whether it is down and whether it can act
+  (`leader_of()`, occupancy). Who is in the scene, in order, is in the key too.
+- the home scene's ground, grapples, traps, sides, env and hidden-trap view; the definitions, library and map by
+  `id()` (pinned by the cache, so no id is reused while it lives); the overrides in force (attitudes, goals,
+  all-aggressive, neutral styles, the actor's style); the fighters of the fight outside the scene within the radius
+  (`R.scene_statuses()`: `reach_of()` sees them). With `area_scene_in()` or a march in force nothing is cached.
+
+`FIGHTS_AI_CHECK_CACHE=1` (`check_cache()`) computes every hit again and raises `StalePotentialError` naming the
+fighter and the parts of the scene that differ from when it was stored, units included. The cache tests, the pool
+tests and `bench_grid.py --big` run in it. It found two memos of `situation()` that weren't pure: `in_the_way()` kept
+the fixture of another working copy (now its id, looked up in the scene asked about), and `pushers()` /
+`shove_exposure()` keyed on `id()`s of fighters that a later working copy could reuse (the objects are now kept with
+the entry).
+
+**The lasting cache.** `PotentialCache`: LRU, `POTENTIAL_CACHE_SIZE` entries. The fight screen owns one per fight
+(`FightLogic.potentials`, made in `_init_ai_state()`: a new fight, a reset, a resume) and passes it from `think()`
+and `action_ai_suggest()`; one suggestion at a time uses it (`thinking`). Undo needs nothing: the key is the
+situation, not the turn. Everything else (duels, ratings, the CLI) passes none and gets a fresh one per call.
+
+**The pool** (`src/fights/engine/playpool.py`). Only a pruned `FIGHT` suggestion with a pool uses it: `play_out()`
+sends each stage's moves (the race stage, the leaders' rest, a promoted move) as one task a move, and the values come
+back in task order, so the scores are the in-process ones (each run is its own `Dice(seed + i)` on its own working
+copy). Moves, not runs, are the unit: chunks of runs were measured no faster (they lose the worker's caches the runs
+of one move share). The fight's definitions travel by name (`persistent_id`): pickled once here, unpickled once per
+worker and kept, so a worker's caches keyed on the map (paths, sight, cover) and its own lasting `PotentialCache`
+(one per caller's cache token) stay warm. A `LiveFighter` pickles as a plain `Fighter` of the current state. A pool
+that breaks (`BrokenProcessPool`) is dropped by `shared()` and the call plays in-process; a task that fails plays
+this call in-process. Workers are `spawn`ed (no fork of a Textual process) and never write to the terminal; the
+tracker starts in `fight.py`'s `main()` before an app owns stderr (`start_tracker()`), the pool on a big fight's
+`start()` in a thread (`warm_up()`); `action_ai_suggest()` on the main thread takes `ready()` and never waits.
+The tests set `FIGHTS_AI_JOBS=1` (conftest): only `tests/test_playpool.py` makes a pool, one per module.
 
 ## Determinism
 

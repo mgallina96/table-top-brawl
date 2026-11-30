@@ -64,6 +64,32 @@ Alternatives: keeping the whole-scene key and only making the cache last longer 
 changes some HP); a key of the fighter's own status only (fast, wrong: a foe walking into reach changes the
 potential).
 
+**The audit (task 2.1).** `potential(c, scene, env, sides, lethal, grid)` reads, through `moves(cells=POTENTIAL_CELLS,
+intents=False, movers=False)` and a shallow, neutral `value()` per targeted move:
+
+| Read | Where | Within the radius, or in the key |
+| --- | --- | --- |
+| `c`'s status, sheet, style | everywhere | key: its status as text, `style_for(c)` (the actor's `playing_as()`, `neutral_styles()`), the definitions by id |
+| who is a foe | `real_foe()`, `allied()`: sides, sheets | key: `sides`, the home scene's sides, the definitions |
+| **every foe's status, wherever** | `options()` over every foe: `taunt` and `fear` (the common pool, `apart`, any distance in sight), any gun (`shoot`); `_done_and_focus()` (HP), `harmless_last()`, `by_attitude()` (who fights back), `exposure()` / `foe_rows()` (a shooter within `THROW_RANGE` of any cell), `in_the_way()` (a path search with no limit) | **key: every non-ally's whole status, wherever it stands.** Sight has no radius, and testing it from every cell the fighter could reach costs more than the potential: no foe is left out |
+| allies next to a target | `R.flank_ally()`, a held ally (`_holds_ally()`) | key: an ally within `FLANK_GAP` (2) of any foe, footprints added |
+| allies in the way | `R.reachable()` (occupied cells), `then_cells()`, a throw's landing | key: an ally within `potential_radius()`: speed + `R.jump_reach()` + footprint + `THROW_RANGE` + `POTENTIAL_MARGIN` (3) |
+| allies an area catches | `area_moves()` / `area_parts()` from where `c` stands | key: the radius grows to the farthest usable area's aim range + size + `R.precision_spread()` + footprint |
+| allies a barrage's wild shells catch | `with_splits()`, `share_hits()` (targets anywhere) | key: every ally whole when `c` can use a spread action |
+| allies anywhere | `leader_of()` (cell, down, attitude), `trap_worth()` / `menace()` (a fixture's threat to the side), `in_the_way()` (paths past everyone) | key: a far ally's cell, whether it is down, whether it can act; every ally whole with a fixture in the scene or levels on the map |
+| the scene's members | the foes list, the targets' order, the "someone fights back" test | key: the members' ids, in order |
+| the fight beyond the scene | `R.reach_of()` through `R.scene_statuses()` (the origin state's fighters) | key: those within the radius, whole |
+| ground, grapples, traps | `R.ground_of()`, clinch and hold relations, `cells_harm()` with the hidden-trap view | key: the home scene's ground, grapples and traps as text, `hide_unrevealed`, `R.trap_state()` |
+| env, lethality, attitudes, goals, the map | `usable()`, `done_with()`, `by_attitude()`, `goal_view()` / zone fields, sight, cover, paths | key: env, lethal, the overrides in force (`_ATTITUDES`, `_GOALS`, `_ALL_AGGRESSIVE`), the map by id |
+| `area_scene_in()`, a march (`_MARCH`) | `catchable()`, `trap_worth()` | not cached while in force (computed every time) |
+
+The wider key than the design expected: every enemy, wherever. The design's measurement (394 distinct of 852 calls)
+bounded the radius of a melee fighter by its blows and forgot the words, which every humanoid has and which reach
+anyone in sight; and the 852 calls held only 426 distinct whole scenes (the same scene asked twice). Measured again
+with the key as built: 404 distinct keys for those 426 scenes, so within one pick the key saves little; the hits
+come from scenes that come back (the next fighter's pick, the same pick asked again) and from the allies left out
+(see Results).
+
 ### 2. A safety net: the check mode
 
 `FIGHTS_AI_CHECK_CACHE=1` makes every hit recompute the potential and raise if the value differs, naming the fighter
@@ -150,3 +176,52 @@ Alternatives: threads (no gain under the GIL); free-threaded 3.14t (shared memor
   suggestion and the rest of the program; the pick is the same.
 - [A test spawning processes is slow] → one test with a 2-worker pool, the pool shared by the module's tests and
   closed at the end; the rest of the tests stay in-process.
+
+## What changed in practice
+
+- **The key holds every enemy** (Decision 1's audit): the words and the guns reach anyone in sight. The locality is
+  the allies': a far ally counts by its cell and whether it is down or can act. An area action the fighter can use
+  widens the radius to what it catches; a spread action, a fixture in the scene or levels on the map put every ally
+  in whole.
+- **The check mode compares the units too**, and it found two per-suggestion memos of `situation()` that weren't
+  pure, which a lasting cache would have turned into picks that depend on what was asked before:
+  `in_the_way()`'s memo returned the fixture of an earlier working copy (never `is` one of the scene asked about: the
+  trap wasn't left out of the foes); it now keeps the fixture's id and gives back the scene's own. `pushers()` and
+  `shove_exposure()` keyed on `id()`s of working-copy fighters that a later copy could reuse; the objects are now kept
+  with the entry. Neither moved the frozen snapshots (no fixture in them).
+- **`_CACHE`, `expect._CACHE`, `_MARCH` and `_NEUTRAL_STYLES` are `ContextVar`s too**, not only `_WORK`: two
+  suggestions in two threads shared them the same way (the first to finish emptied the other's memo).
+- **The fight's definitions travel by name to the workers** (`pickle`'s `persistent_id`): the map, the library and
+  the sheets are pickled once in the caller and unpickled once per worker. Unpickling them for every task left each
+  worker's map caches (paths, sight, cover) cold on every task and held every copy alive in them.
+- **`LiveFighter` pickles as a plain `Fighter`** of the session's current state: `action_ai_suggest()` (and the
+  tests' fighters) pass the session's live views, which had no pickling, so every task failed and the call fell
+  back to in-process, silently. The pool tests count the tasks whose values came back (`PlayoutPool.played`).
+- **Moves stay the unit of work.** Splitting a move's runs into chunks (four tasks a worker) was tried: no faster on
+  the Battlefield (2.09 / 1.63 s for the first two picks by move, 1.93 / 1.78 s by chunk), since the chunks lose the
+  potentials the runs of one move share.
+- **The tests' big scene** is `bench_grid.big_scene()` (the fixture roster in two lines, every fourth fighter with a
+  pistol, a cyclops behind each line) on `big_map()`, 30 fighters, with `FIGHT._replace(runs=4)` (the pruned path, a
+  test's time). The conftest sets `FIGHTS_AI_JOBS=1`, so no fight screen of the suite starts a pool.
+
+## Results
+
+The user's Battlefield (82 fighters, a copy of the fight folder; FIGHT, the turn's actor Rifleman 64, then the next
+five fighters in the turn order), this machine (8 cores, 4 workers):
+
+| | Rifleman 64 | the next five picks |
+| --- | --- | --- |
+| before (main) | 4.48 s | 4.15, 4.01, 2.94, 3.89, 1.94 s |
+| in-process, a new cache per pick | 4.51 s | 4.18, 4.03, 2.99, 3.95, 1.98 s |
+| in-process, one lasting cache (the fight screen) | 4.68 s | 4.26, 4.17, 3.10, 4.01, 2.05 s |
+| the same picks again, the cache warm | 1.13 s | 1.90, 1.40, 0.99, 1.69, 0.17 s |
+| the pool, new workers | 2.20 s | 1.68, 2.31, 1.32, 1.56, 1.21 s |
+| the pool, the same picks again | 1.78 s | 1.44, 1.92, 1.10, 1.54, 0.88 s |
+
+Every pick identical to main's (moves, order, scores as `repr`, `cut` marks), in-process and on the pool, the
+in-process ones in check mode. The lasting cache's hit rate over the six picks: 40% (1,157 of 2,919 lookups; 23% in
+the first pick, about half in the second). The goal of 1.5 s on the pool isn't met (1.8 to 2.2 s): a pick on the pool
+waits for its slowest move's ten runs, and the probes and the ranking stay in the caller (about 0.3 s).
+
+`tests/bench_grid.py --big` (80 fixture fighters, check mode first): in-process 10.0 s (8.8 s on another run), the
+same pick with the cache warm 6.8 s (72% hits), on the pool 3.8 s, the next fighter's pick on the warm pool 3.7 s.
