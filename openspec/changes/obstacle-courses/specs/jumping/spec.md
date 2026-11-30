@@ -62,19 +62,19 @@ reach.
 ### Requirement: Jumping reach comes from agility
 
 A cell SHALL be in a fighter's jumping reach only when the distance check could still succeed: the jump's distance
-DC (4 × length) SHALL be at most 10 + the actor's AGI with the same modifiers a terrain check gets. A jump beyond it
+DC (4 × length + 1) SHALL be at most 10 + the actor's AGI with the same modifiers a terrain check gets. A jump beyond it
 SHALL be refused with "can't jump to X,Y: too far to jump". The fight's jumping reach SHALL be the smaller of this and
 the speed left.
 
 #### Scenario: Agility six
 
 - **WHEN** A has AGI 6 and speed 5 (from the sheet)
-- **THEN** a jump of length 4 is legal and one of length 5 is refused with "too far to jump"
+- **THEN** a jump of length 3 is legal and one of length 4 is refused with "too far to jump"
 
 #### Scenario: Agility two
 
 - **WHEN** A has AGI 2 and speed 4 (from the sheet)
-- **THEN** a jump of length 3 is legal and one of length 4 is refused with "too far to jump"
+- **THEN** a jump of length 2 is legal and one of length 3 is refused with "too far to jump"
 
 ### Requirement: What a jump may cross
 
@@ -108,7 +108,7 @@ trigger, spend or reveal a trap.
 
 ### Requirement: The distance check
 
-A jump SHALL draw `jump_distance`, a d10 added to AGI (with a terrain check's modifiers), against 4 × length. When it
+A jump SHALL draw `jump_distance`, a d10 added to AGI (with a terrain check's modifiers), against 4 × length + 1. When it
 falls short of the DC by `miss` points, the actor SHALL come down `ceil(miss / 2)` cells short along the line, never
 less than one cell from take-off. When that cell is taken or a crossable obstacle, they SHALL come down on the cell
 before it on the line (a crossable obstacle's `shoved` effects applying to them), or stay on take-off when that is the
@@ -116,19 +116,19 @@ cell before.
 
 #### Scenario: A little short
 
-- **WHEN** A (AGI 6) on 2,2 jumps aimed at 5,2 (DC 12) and `jump_distance` rolls 5 (11, one point under: one cell short)
+- **WHEN** A (AGI 6) on 2,2 jumps aimed at 5,2 (DC 13) and `jump_distance` rolls 5 (11, two points under: one cell short)
 - **THEN** A comes down on 4,2
 
 #### Scenario: Far short
 
-- **WHEN** A (AGI 6) on 2,2 jumps aimed at 5,2 and `jump_distance` rolls 1 (7, five points under: three cells short, held to one out)
+- **WHEN** A (AGI 6) on 2,2 jumps aimed at 5,2 and `jump_distance` rolls 1 (7, six points under: three cells short, held to one out)
 - **THEN** A comes down on 3,2, one cell out
 
 #### Scenario: Short into the gap
 
 - **WHEN** A (AGI 6) on level 1 at 4,3 jumps aimed at 7,3 over open air on 5,3 and 6,3, and `jump_distance` rolls 4
-  (10, two points under: one cell short)
-- **THEN** A comes down in the open air on 6,3 and falls to the ground level, taking the fall's 1d6 and its prone
+  (10, three points under: two cells short)
+- **THEN** A comes down in the open air on 5,3 and falls to the ground level, taking the fall's 1d6 and its prone
   check
 
 ### Requirement: The precision check
@@ -141,7 +141,7 @@ or more; with none, the reached cell SHALL stand.
 
 #### Scenario: Off target
 
-- **WHEN** A (AGI 3) on 2,2 of open floor jumps aimed at 5,2, `jump_distance` meets 12 and `jump_precision` rolls 4
+- **WHEN** A (AGI 3) on 2,2 of open floor jumps aimed at 5,2, `jump_distance` meets 13 and `jump_precision` rolls 4
   (7 against 8)
 - **THEN** `jump_scatter` picks among the free neighbours of 5,2 and A lands on the cell it picks
 

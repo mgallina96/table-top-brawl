@@ -12,13 +12,13 @@ falls, goal progress) and, for a fall, the fall's damage and prone chance as a s
 #### Scenario: Over the gap to the finish
 
 - **WHEN** a runner (AGI 6, speed 4) with a goal across a one-cell gap of open air on level 1 stands at its edge (a jump of
-  length 2, 90% on distance), and the only walking way round is 20 steps through the street
+  length 2, 80% on distance), and the only walking way round is 20 steps through the street
 - **THEN** the AI's pick is the jump across the gap
 
 #### Scenario: Not a leap of faith
 
-- **WHEN** a runner (AGI 2, speed 4 from the sheet) stands at a two-cell gap of open air, the jump of length 3 having a 10% distance chance,
-  and a fire escape leads round in 8 steps
+- **WHEN** a runner (AGI 3, speed 3) stands at a two-cell gap of open air, the jump of length 3 having a 10% distance
+  chance (DC 13), and a fire escape leads round in 8 steps
 - **THEN** the AI's pick walks towards the fire escape
 
 #### Scenario: Over the plate

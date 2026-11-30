@@ -56,7 +56,8 @@ the way", "… taken by Zoie Ross", "… blocked", "… open air", "can't jump: 
 
 **The two checks and where they land.** Dice by purpose, in this order: `jump_distance` (d10), `jump_precision`
 (d10), then `jump_scatter` only when precision fails and there are two or more candidates. Distance DC = `4 ×
-length`; precision DC = `2 + 2 × length` (constants `JUMP_DISTANCE_DC`, `JUMP_PRECISION_BASE`, `JUMP_PRECISION_DC`,
+length + 1`; precision DC = `2 + 2 × length` (constants `JUMP_DISTANCE_DC`, `JUMP_DISTANCE_BASE`,
+`JUMP_PRECISION_BASE`, `JUMP_PRECISION_DC`,
 `JUMP_SHORT_PER`). On a failed distance check the actor comes down `ceil(miss / 2)` cells short along the line, at
 least one cell out from take-off. If that cell is taken or a crossable obstacle, they come down on the cell before it
 on the line (a crossable obstacle's `shoved` effects apply, as for a fall onto one); if that is take-off, they stay.
@@ -113,7 +114,7 @@ objective (one runner); a `finish` without a zone, or whose zone has no standabl
   The test budget is watched: the new tests use small fixture maps.
 - [The AI jumps in brawls in odd ways] → expected value prices falls and short landings; odd play is fixed as it
   shows up (house rule). The frozen snapshots are refrozen.
-- [Speed caps jumps below AGI's reach for most sheets (AGI 6: speed 4, reach 4)] → accepted by the user; AGI still
+- [Speed caps jumps below AGI's reach for most sheets (AGI 6: speed 4, reach 3)] → accepted by the user; AGI still
   sets the odds of every length. The constants are tunable in one place.
 - [Lone-runner fights: one fighter means every turn wraps the round] → rounds count per turn then, which is right for
   a lone runner's score.
@@ -126,3 +127,8 @@ option). Old fight folders lack `finished` in the scenario state: read as empty.
 ## Open Questions
 
 None; the implementer decides gaps the design leaves and records them under "What changed in practice".
+
+## What changed in practice
+
+- The distance DC was retuned to 4 × length + 1 at the user's request (2026-11-30), so AGI 2 jumps 2 cells
+  (`JUMP_DISTANCE_BASE`).

@@ -12,7 +12,7 @@ and not act. The web front end SHALL show the same through the shared presenter.
 
 - **WHEN** jump is highlighted for a fighter with AGI 6 and speed 4 at the edge of a two-cell gap and the cursor is on
   the cell beyond it (a jump of length 3)
-- **THEN** the cells in jumping reach are shaded and the details show a distance chance of 50% and a precision chance
+- **THEN** the cells in jumping reach are shaded and the details show a distance chance of 40% and a precision chance
   of 90%
 
 #### Scenario: Out of reach

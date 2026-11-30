@@ -14,11 +14,11 @@ has to be stepped on or avoided.
   it, the jump's length and the move after it share the actor's speed. Cells flown over set nothing off (traps,
   glass, open air); the landing cell is entered as usual (its `enter` effects, a fall through open air). Low
   obstacles (crossable cells: tables, crates) can be jumped over, walls can't, and neither can a standing enemy.
-- **Two AGI rolls.** A distance check (d10 + AGI against 4 × length) and a precision check (d10 + AGI against
+- **Two AGI rolls.** A distance check (d10 + AGI against 4 × length + 1) and a precision check (d10 + AGI against
   2 + 2 × length). A failed distance check lands the actor short, one cell for every 2 points the roll missed by
   (and never less than one cell out); a failed precision check lands them on a random free neighbour of the cell they
   would have reached. A cell is in jumping reach only when the distance check can still succeed, so AGI sets how
-  far a fighter can jump (AGI 6: 4 cells; AGI 2: 3 cells, on a 10) while speed limits it like any move.
+  far a fighter can jump (AGI 6: 3 cells; AGI 2: 2 cells) while speed limits it like any move.
 - **Falling short of a ledge.** A jump that comes down in open air falls, as a push off a mezzanine does: damage per
   level, prone unless an AGI check, landing on the level below. Courses use the existing terrain: platforms on an
   upper level with open air between them, traps (`enter` effects, hidden plates), and low obstacles.
