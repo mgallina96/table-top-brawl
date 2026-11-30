@@ -1986,6 +1986,8 @@ class _ScenarioEntry(Strict):
     """A sheet (a path) or a common creature (an id), with its side, AI (default true) and lethality.
 
     `count`: that many clones of a creature, written as one entry (R.expand_counts() turns it into plain entries).
+    `goal`: the zone the AI walks them to and holds (goal-zones), written like `zone`; none: their side's first
+    `reach` objective's zone, if any.
     `holding`, `pack` and `worn`: what it holds, carries and wears in this scenario (object records), each in place of
     that part of its sheet's or creature's start (R.preset_status()); one left out keeps that part.
     """
@@ -1997,6 +1999,7 @@ class _ScenarioEntry(Strict):
     lethality: Lethality = None
     attitude: Attitude = None
     count: Annotated[int, _at_least(1)] | None = None
+    goal: Zone = None
     holding: Annotated[dict, PlainValidator(_holding)] = None
     pack: Annotated[list, PlainValidator(_pack)] | None = None
     worn: Annotated[list, PlainValidator(_pack)] | None = None

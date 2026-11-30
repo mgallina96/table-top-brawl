@@ -104,6 +104,29 @@ moves any pick moves `tests/test_frozen_ai.py`.
   (`suggest()`, `moves()`, `choose()`, `play_turn()`, `play_turn_scene()`, each taking `attitudes=`) through
   `attitudes_in()`, and read by `attitude_of()`. A worker thread sets its own (the fight screen's `think()`), so
   there is no shared state; `None` keeps the ones in force, so nested entry points don't reset them.
+- **Goals are place parts, added on to the playouts** (goal-zones). A fighter's goal zone (`goal_of()`, the fight's
+  `goals` through `goals_in()`, a `ContextVar` set by the same entry points as the attitudes, so the playouts play
+  everyone with their own) gives every move's end cell the parts of `GoalView.parts()`: "advancing on the goal",
+  `GOAL_STEP` per path step (cost, so wading counts) gained towards the zone (`R.zone_steps()`, a field seeded on the
+  zone's cells, cached with the others), "reaches the goal" (`GOAL_ARRIVE`) and, for a fighter already in it, "leaves
+  the goal" (`-GOAL_LEAVE`). They ride `Move.extra` like the exit's part (`onward()` in `_moves()`) and also go into
+  `rough()` and the kept destinations' score, else a cell on the way never beats standing still and a move-then-shot
+  is never listed; `_goal_cells()` adds the cells nearest the goal to the candidates. evaluate() can't see a goal, so
+  `play_out()` / `play_out_exact()` add `goal_sum()` to every run, whatever `budget.later` says (the parts aren't
+  LATER: they are this turn's ground). The march: `_add_intents()` drops advance()'s walk when it is a march (no blow
+  possible this turn) and the fighter has a goal, and `_goal_walk()` walks to the zone instead (netting at least
+  `ADVANCE_FLOOR`, as a march does); `suggest_near()` marches on a goal even with no enemy beyond the horizon. A move
+  gaining ground on the goal is not idle (`idle()`) and is allowed to a defensive fighter (`_defensive_ok()`).
+  Only aggressive and defensive fighters have a goal: `goal_of()` reads none for the others, so their moves are
+  untouched. No style scales the parts: there is no advancing knob, and the advance's own parts aren't styled either.
+- **The goal's constants were tuned on the Battlefield** (scratch runs of its west platoons, FIGHT budget, no
+  waves): with `GOAL_STEP` 0.5 a rifleman in the trench's mud (speed 3, cells of cost 2 and 3) gains half a point to
+  a point and a half a turn by moving before he shoots, so he steps forward and fires every turn; the platoon is at
+  the river's edge in six to eight rounds, and the colossus has taken about the damage it takes from a platoon that
+  holds the trench. A pure step is worth less than a shot, so nobody walks past a target in reach; a finishing blow
+  (`FINISH_WORTH`) beats a whole move of progress. `GOAL_LEAVE` (5) is above a full move's progress for a speed below
+  ten, so a fighter in its zone steps out only for a much better blow. The proposed 1.5 a step made the riflemen walk
+  instead of shoot (by round six the colossus had taken less than half the damage).
 - **Ratings ignore attitudes** (`all_aggressive()` in `rating.duel()`), as they ignore styles: a rating measures the
   sheet. Aggressive is the default and `by_attitude()` returns the list untouched when nobody holds back, so the
   frozen snapshots don't move.

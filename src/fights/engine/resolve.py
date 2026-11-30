@@ -3744,17 +3744,27 @@ class PathField(Mapping):
     of the whole map. Iterating, len() and so == finish the search first.
     """
 
-    def __init__(self, grid: dict, goal: tuple[int, int], n: int = 1, key: tuple | None = None) -> None:
+    def __init__(
+        self,
+        grid: dict,
+        goal: tuple[int, int] | None,
+        n: int = 1,
+        key: tuple | None = None,
+        seeds: list[tuple[int, int]] | None = None,
+    ) -> None:
         """A field to `goal` for an n x n footprint, with only its start cells (cost 0) known.
 
         Args:
             grid: The map.
-            goal: The goal cell.
+            goal: The goal cell (None with `seeds`).
             n: The footprint's side; > 1 searches top-left cells of squares that cover `goal`.
             key: The field's key in _PATHS (None: not cached).
+            seeds: The start cells in place of `goal`'s (a zone: zone_steps()).
         """
         self.grid, self.goal, self.n, self.key = grid, goal, n, key
-        if n > 1:
+        if seeds is not None:
+            seeds = list(seeds)
+        elif n > 1:
             seeds = [p for p in square((goal[0] - n + 1, goal[1] - n + 1), n) if self._stands(p)]
         else:
             seeds = [] if blocking(grid, goal) else [goal]
@@ -3919,9 +3929,38 @@ def path_steps(grid: dict, goal: tuple[int, int], n: int = 1) -> PathField:
     cells. `n` > 1: the same for an n x n footprint, over its top-left cells, to any top-left whose square covers
     `goal`.
     """
-    global path_searches, path_cells  # noqa: PLW0603  the cache's counters (the tests read them)
     goal = tuple(goal)
     key = (id(grid), goal) if n == 1 else (id(grid), goal, n)
+    return _cached_field(grid, key, lambda: PathField(grid, goal, n, key))
+
+
+def zone_steps(grid: dict, rect: Sequence[int], n: int = 1) -> PathField:
+    """path_steps() to the nearest cell of a zone: engine rect `rect` (x1, y1, x2, y2, corners in order).
+
+    Its start cells are the zone's cells one can stand on (`n` > 1: the top-left cells of the squares that stand on
+    the map and overlap the zone), so a cell's cost is that of the cheapest way into the zone; cached like path_steps().
+    """
+    x1, y1, x2, y2 = (int(v) for v in rect)
+    key = (id(grid), "zone", x1, y1, x2, y2, n)
+
+    def passable(x: tuple[int, int]) -> bool:
+        e = grid["cells"].get(x)
+        return e is not None and (not e["blocks"] or e["cross"])
+
+    def make() -> PathField:
+        if n > 1:
+            tops = [(x, y) for y in range(y1 - n + 1, y2 + 1) for x in range(x1 - n + 1, x2 + 1)]
+            seeds = [p for p in tops if all(passable(x) for x in square(p, n))]
+        else:
+            seeds = [(x, y) for y in range(y1, y2 + 1) for x in range(x1, x2 + 1) if not blocking(grid, (x, y))]
+        return PathField(grid, None, n, key, seeds=seeds)
+
+    return _cached_field(grid, key, make)
+
+
+def _cached_field(grid: dict, key: tuple, make: Callable[[], PathField]) -> PathField:
+    """The field cached under `key` for `grid`, else `make()`'s, cached (the least recently used ones trimmed)."""
+    global path_searches, path_cells  # noqa: PLW0603  the cache's counters (the tests read them)
     with _PATH_LOCK:
         hit = _PATHS.pop(key, None)
         if hit is not None and hit[0] is grid:
@@ -3930,7 +3969,7 @@ def path_steps(grid: dict, goal: tuple[int, int], n: int = 1) -> PathField:
         if hit is not None:  # another map that got the same id: its field goes
             path_cells -= len(hit[1].seen)
         path_searches += 1
-        field = PathField(grid, goal, n, key)
+        field = make()
         _PATHS[key] = (grid, field)
         path_cells += len(field.seen)
         _path_trim()

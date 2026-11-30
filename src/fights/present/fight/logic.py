@@ -77,6 +77,7 @@ class FightLogic:
         sides: dict | None = None,
         lethal: dict | None = None,
         attitudes: dict | None = None,
+        goals: dict | None = None,
         auto: Iterable[str] | None = None,
         delay: float = DELAY,
         map_path: str | None = None,
@@ -132,6 +133,8 @@ class FightLogic:
             self.session.set_sides(sides)
         # ... and the AI's attitude per fighter, over the sheets' `attitude` (ai.attitude_of())
         self.lethal, self.attitudes = dict(lethal or {}), dict(attitudes or {})
+        # ... and the goal zones the AI walks them to and holds (goal-zones; ai.goal_of()), a scenario's
+        self.goals: dict = {i: list(z) for i, z in (goals or {}).items()}
         self.auto: set[str] = set(auto or ())  # fighters the AI plays (by id): their turns play themselves
         self.delay: float = delay  # seconds before an auto turn is played
         self._init_ai_state()
@@ -270,6 +273,7 @@ class FightLogic:
             "sheets": [os.path.abspath(c["_path"]) for c in self.chars],  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
             "lethal": dict(self.lethal),
             **({"attitude": dict(self.attitudes)} if self.attitudes else {}),
+            **({"goal": {i: list(z) for i, z in self.goals.items()}} if self.goals else {}),
             "auto": sorted(self.auto),
             "delay": self.delay,
             "map": self.map_path,
@@ -1026,6 +1030,8 @@ class FightLogic:
                     self.lethal[R.fid(c)] = entry["lethality"]
                 if entry.get("attitude"):
                     self.attitudes[R.fid(c)] = entry["attitude"]
+                if goal := OB.goal_for(entry, self.sides.get(R.fid(c)), self.objectives):
+                    self.goals[R.fid(c)] = goal
                 if entry.get("auto", True):
                     self.auto.add(R.fid(c))
                 return self.wave_cell(entry, c)
@@ -1155,6 +1161,7 @@ class FightLogic:
             stall=self.stall.quiet,
             repeats=self.autoplay.repeat_penalty(),
             attitudes=self.attitudes,
+            goals=self.goals,
         )
         return self.autoplay.take_pick(ranked, quiet=quiet)
 

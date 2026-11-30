@@ -57,7 +57,8 @@ SCENARIO_HELP = (
     "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
     "click moves the selected entry there; z marks the zone of the selected slot, preset, reach objective, "
     "wave trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
-    "fighter's cell and zone; y marks the party zone (where a random encounter places the party), Y clears it; "
+    "fighter's cell and zone; a marks the selected preset's or wave fighter's goal (where the AI walks them to), "
+    "A clears it; y marks the party zone (where a random encounter places the party), Y clears it; "
     "Delete removes the entry; ctrl+z / ctrl+y undo and redo."
 )
 
@@ -76,8 +77,10 @@ OBJECTIVE_HELP = {
 }
 
 NO_ENTRY = "No entry: f adds a fighter, s a slot, o an object, w a wave on the placer's cursor."
-PLACER_KEYS = "f fighter, s slot, o object, w wave, Enter move, z zone, c clear, Del remove"
+PLACER_KEYS = "f fighter, s slot, o object, w wave, Enter move, z zone, a goal, c clear, Del remove"
 ZONE_HINT = "none: z on the placer marks it"
+GOAL_HINT = "none (their side's reach objective, if any): a on the placer marks it"
+GOAL_BG = "on #6b5a1e"  # the selected preset's or wave fighter's goal on the placer
 
 # the difficulty panel (ScenarioRating)
 DELAY = 0.6  # seconds after the last edit
@@ -182,6 +185,12 @@ def zone_line(zone: object) -> str:
     return where_text({"zone": list(z)})[5:] + "  (z marks it)" if z else ZONE_HINT
 
 
+def goal_line(zone: object) -> str:
+    """A preset's or wave fighter's goal field (goal-zones): the zone in words and how to mark it, or how to."""
+    z = zone_of({"zone": zone})
+    return where_text({"zone": list(z)})[5:] + "  (a marks it, A clears it)" if z else GOAL_HINT
+
+
 def answers_text(choices: object) -> str:
     """A greeting's choices as the editor's line: "Just a beer; Make me > fight" (`end` is not written)."""
     if not isinstance(choices, list):
@@ -225,6 +234,7 @@ def entry_lines(e: dict | None, kind: str | None, *, people: bool) -> tuple[dict
         "ent-greet-line": kind == "fighters",
         "ent-answers-line": kind == "fighters",
         "ent-night-line": kind == "fighters",
+        "ent-goal-line": kind in ("fighters", "wave_fighters"),
     }
     otype = e.get("type") if kind == "objectives" else None
     takes = R.schema.OBJECTIVE_TAKES.get(otype, ())
@@ -519,6 +529,7 @@ class Layers:
     objects: list = field(default_factory=list)
     zones: set = field(default_factory=set)
     selected: set = field(default_factory=set)
+    goal: set = field(default_factory=set)
 
 
 def placer_layers(m: EditorModel, doc: ScenarioDoc, sel: tuple | None, grid: dict | None) -> Layers:
@@ -578,6 +589,8 @@ def placer_layers(m: EditorModel, doc: ScenarioDoc, sel: tuple | None, grid: dic
     if sel is not None and sel[0] in ("objectives", "waves"):
         out.zones |= cells(entry_zone(doc, sel, grid))  # a reach objective's or an entered trigger's, while selected
     e = doc.entry(sel)
+    if e is not None and sel is not None and sel[0] in ("fighters", "wave_fighters"):
+        out.goal = cells(zone_of({"zone": e.get("goal")}, grid))  # the selected one's goal, with its own mark
     out.selected = (
         set()
         if e is None or (sel and sel[0] in ("objectives", "waves"))
@@ -618,7 +631,9 @@ def placer_text(
         window=window,
         rows=rows,
         tileset=tileset,
-        overlay=lambda c: SELECT_BG if c in sel else WAVE_BG if c in layers.waves else None,
+        overlay=lambda c: (
+            SELECT_BG if c in sel else WAVE_BG if c in layers.waves else GOAL_BG if c in layers.goal else None
+        ),
     )
 
 

@@ -79,6 +79,34 @@ shape or with no free cell is an error (the same checks a `zone` has).
 
 None: `goal` is optional, a settings file without it has no goals. Rollback is reverting the change.
 
+## What changed in practice
+
+- **Goals stay in file form.** The context, `Playout.goals`, the fight's `goals` and `fight.settings` keep a goal as
+  the scenario writes it (`[x1, y1, x2, y2]`, a fifth number its level), like a `reach` objective's zone, so the
+  settings stay readable; `ai.goal_rect()` turns it into engine cells where the AI needs them.
+- **A zone's steps field is `R.zone_steps()`**, a `PathField` seeded on the zone's cells (a big fighter: the top-left
+  cells of squares overlapping the zone), cached in the path cache with the others rather than per suggestion.
+- **No style knob.** There is no "advance" knob among the style weights, and the advancing parts aren't styled
+  either, so the goal's parts aren't scaled by the style.
+- **The constants:** `GOAL_STEP` 0.5 (not 1.5: on the Battlefield's mud 1.5 made the riflemen walk instead of shoot),
+  `GOAL_ARRIVE` 2, `GOAL_LEAVE` 5; the reasons in `docs/dev/ai.md`.
+- **The playouts add the goal's parts on.** evaluate() can't see a goal, so the parts of a played-out move are added to
+  every run (as the stall pressure is), or the lookahead would undo the pull; the progress also goes into the cells'
+  `rough()` and the kept destinations' score, and the cells nearest the goal are candidates, else a move-then-shot
+  towards the goal would never be listed.
+- **The march** with a goal replaces advance()'s walk only when it is a march (no blow possible this turn); a walk to
+  an enemy one can hit next turn stays. `suggest_near()` marches on a goal even with no enemy anywhere on the map. A
+  move gaining ground on the goal is not idle (the stall clock) and passes the defensive filter.
+- **Slots** have no `goal` field, but their fighters take their side's `reach` zone like the presets.
+- **`rank_moves()`** takes no `goals`: it never took `attitudes` either; the context set by `suggest()` covers it.
+- **The lint**: a badly shaped goal is the schema's error (the `Zone` type); off the map or with no cell to stand on is
+  `balance.goal_errors()` (presets) and `_wave_errors()` (wave fighters). There is no generated field reference for
+  scenario entries, so the manual's scenarios page describes `goal` by hand.
+- **The keys are `a` and `A`**, not `g` and `G`: `g` is the editor's Glyphs panel key (`tests/test_panel_keys.py`
+  refuses a placer key that is also a panel's), and `a` is free in the editor.
+- **The editor** draws the selected entry's goal with its own background (`GOAL_BG`), only while it is selected, and
+  shows it in a `goal` line of the entry's fields.
+
 ## Open Questions
 
 None open: the goal source (entry, then `reach`), holding on arrival, and the weight (advance while fighting) were

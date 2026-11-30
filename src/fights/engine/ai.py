@@ -389,6 +389,128 @@ def attitude_of(c: dict, attitudes: dict | None = None) -> str:
     return v if v in ATTITUDES else DEFAULT_ATTITUDE
 
 
+# --------------------------------------------------------------------------- goals (goal-zones)
+
+_GOALS: ContextVar[dict | None] = ContextVar("goals", default=None)  # the fight's goal zones (goals_in())
+GOAL_STEP = 0.5  # "advancing on the goal": per path step (cost) gained towards the goal zone (negative: lost)
+GOAL_ARRIVE = 2.0  # "reaches the goal": a move that ends in the zone, on top of its steps
+GOAL_LEAVE = 5.0  # "leaves the goal": a move out of the zone the fighter is in (more than a full move's progress)
+GOAL_ADVANCE = "advancing on the goal"  # the goal's parts (Move.extra), added on to every playout run too
+GOAL_REACHED = "reaches the goal"
+GOAL_LEFT = "leaves the goal"
+GOAL_LABELS = frozenset((GOAL_ADVANCE, GOAL_REACHED, GOAL_LEFT))
+
+
+@contextmanager
+def goals_in(goals: dict | None) -> Iterator[None]:
+    """The fight's goal zones (by fighter id) for everything the AI does inside; None keeps the ones in force.
+
+    A goal is a zone as a scenario writes it ([x1, y1, x2, y2] or with a 5th number, its level). The entry points
+    take them as `goals` next to `attitudes` and set them here, as attitudes_in() does.
+    """
+    if goals is None:
+        yield
+        return
+    token = _GOALS.set(goals)
+    try:
+        yield
+    finally:
+        _GOALS.reset(token)
+
+
+def goal_of(c: dict, goals: dict | None = None) -> list | None:
+    """`c`'s goal zone as the scenario writes it: the fight's (by fighter id), None for none.
+
+    Only an aggressive or defensive fighter has one (a passive, avoiding or follow fighter plays their attitude); none
+    inside all_aggressive() (a rating). `goals` None reads the ones in force (goals_in()).
+    """
+    if _ALL_AGGRESSIVE.get():
+        return None
+    over = _GOALS.get() if goals is None else goals
+    zone = over.get(R.fid(c)) if over else None
+    if not zone or attitude_of(c) not in LEADS:
+        return None
+    return list(zone)
+
+
+def goal_rect(zone: Sequence[int], grid: dict) -> tuple[int, int, int, int] | None:
+    """A goal zone as engine cells of `grid` (x1, y1, x2, y2, corners in order); None when the map has no such level."""
+    try:
+        x1, y1, x2, y2 = R.zone_to_cells(zone, grid)
+    except ValueError:
+        return None
+    return min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)
+
+
+def in_goal(cell: Sequence[int] | None, n: int, rect: Sequence[int]) -> bool:
+    """Whether an n x n footprint with top-left `cell` overlaps the engine rect `rect` (a 1-cell fighter: is in it)."""
+    if cell is None:
+        return False
+    x, y = int(cell[0]), int(cell[1])
+    return x <= rect[2] and x + n - 1 >= rect[0] and y <= rect[3] and y + n - 1 >= rect[1]
+
+
+class GoalView:
+    """moves()'s view of the actor's goal: where it is, how far they are from it, the parts of a move's end cell.
+
+    `parts(d)`: "advancing on the goal" (GOAL_STEP per path step gained, negative for steps lost) and "reaches the
+    goal" (GOAL_ARRIVE) for a fighter not in the zone, "leaves the goal" (-GOAL_LEAVE) for one in it whose move ends
+    out of it; () for staying put. `worth(d)` is their sum.
+    """
+
+    def __init__(self, actor: dict, rect: tuple[int, int, int, int], grid: dict, start: tuple[int, int]) -> None:
+        """The goal `rect` (engine cells) of `actor`, who stands on `start` on `grid`."""
+        self.n, self.rect, self.start = R.foot(actor), rect, start
+        self.field = R.zone_steps(grid, rect, self.n)
+        self.inside = in_goal(start, self.n, rect)
+        self.here = self.field.get(start, R.UNREACHABLE)
+
+    def steps(self, d: tuple[int, int]) -> int:
+        """Path steps (cost) from `d` to the zone, R.UNREACHABLE for no way."""
+        return self.field.get(tuple(d), R.UNREACHABLE)
+
+    def parts(self, d: tuple[int, int]) -> tuple:
+        """The goal's parts of a move that ends on `d` (see the class)."""
+        d = tuple(d)
+        if d == self.start:
+            return ()
+        if self.inside:
+            return () if in_goal(d, self.n, self.rect) else ((GOAL_LEFT, -GOAL_LEAVE),)
+        after = self.steps(d)
+        if after >= R.UNREACHABLE or self.here >= R.UNREACHABLE:
+            return ()
+        out: tuple = ()
+        if after != self.here:
+            out += ((GOAL_ADVANCE, GOAL_STEP * (self.here - after)),)
+        if in_goal(d, self.n, self.rect):
+            out += ((GOAL_REACHED, GOAL_ARRIVE),)
+        return out
+
+    def worth(self, d: tuple[int, int]) -> float:
+        """The sum of parts(d)."""
+        return sum(x for _, x in self.parts(d))
+
+
+def goal_view(actor: dict, grid: dict, start: tuple[int, int] | None) -> GoalView | None:
+    """The actor's GoalView on `grid`, None with no goal (goal_of()), no cell, or a zone the map hasn't got."""
+    zone = goal_of(actor)
+    if zone is None or start is None:
+        return None
+    rect = goal_rect(zone, grid)
+    return None if rect is None else GoalView(actor, rect, grid, tuple(start))
+
+
+def goal_sum(parts: Sequence[tuple[str, float]] | None) -> float:
+    """What the goal's parts of a move add up to (the playouts add it on: evaluate() doesn't see where a goal is)."""
+    return sum(x for label, x in parts or () if label in GOAL_LABELS)
+
+
+def heads_for_goal(m: Move | dict) -> bool:
+    """The move gains ground towards its fighter's goal (a positive "advancing on the goal" part)."""
+    parts = m.get("parts") if isinstance(m, dict) else m.extra
+    return any(label == GOAL_ADVANCE and x > 0 for label, x in parts or ())
+
+
 def harmless_last(foes: list) -> list:
     """`foes` without those who never attack (passive, avoiding, follow) while anyone else is among them."""
     fighting = [o for o in foes if attitude_of(o) not in HARMLESS]
@@ -530,7 +652,7 @@ def _defensive_ok(m: Move, hit: list, actor: dict, foes: list, grid: dict | None
     if closes and t is not None and t in foes and R.fid(t) not in grudge and not _in_reach(actor, t, grid):
         return False  # closing in on someone who never attacked them
     end = tuple(m.then or m.to or start)
-    if end == tuple(start):
+    if end == tuple(start) or heads_for_goal(m):  # a defensive fighter with a goal marches on it (goal-zones)
         return True
     return all(R.fid(o) in grudge or R.dist_to_cell(o, end) >= R.dist_to_cell(o, start) for o in foes if R.position(o))
 
@@ -589,8 +711,10 @@ def idle(
         if not words_only(a):
             return False
         to = (m.get("then") if isinstance(m, dict) else m.then) or to
-    # walking up to an enemy (marches()) is progress, even one beyond the scene this move was scored in
-    if marches(m) or any(f(a) for f in (Q.move, Q.flee, Q.picks_up, Q.heal, Q.uses_held, Q.draws, Q.wears)):
+    # walking up to an enemy (marches()) or towards the goal is progress, even one beyond the scene this move was
+    # scored in
+    moving = (Q.move, Q.flee, Q.picks_up, Q.heal, Q.uses_held, Q.draws, Q.wears)
+    if marches(m) or heads_for_goal(m) or any(f(a) for f in moving):
         return False
     if any(harm_of(c) > 0 for c in Q.removes(a, "self")):
         return False
@@ -2488,12 +2612,14 @@ def moves(
     march: list | None = None,
     lethal: dict | None = None,
     attitudes: dict | None = None,
+    goals: dict | None = None,
 ) -> list[Move]:
     """Every legal Move for the actor (_moves()) that their attitude allows (by_attitude()).
 
-    `attitudes`: the fight's attitude overrides by fighter id (None: the ones in force, attitudes_in()).
+    `attitudes`: the fight's attitude overrides by fighter id (None: the ones in force, attitudes_in()); `goals` the
+    fight's goal zones by fighter id (None: the ones in force, goals_in()).
     """
-    with attitudes_in(attitudes):
+    with attitudes_in(attitudes), goals_in(goals):
         out = _moves(
             actor, targets, acts, env, scene, free=free, sides=sides, grid=grid, cells=cells, intents=intents,
             movers=movers, march=march, lethal=lethal,
@@ -2556,14 +2682,17 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
     tfeet = [R.cells_of(t) for t in live]
     na = R.foot(actor)
     shoves = ShoveView(actor, acts, foes, scene, grid)
+    gv = goal_view(actor, grid, start)
 
     def rough(d: tuple[int, int]) -> float:
-        """What a cell is worth whatever the action: a flank, a run-up, a wall behind the target, exposure."""
+        """What a cell is worth whatever the action: a flank, a run-up, a wall behind the target, exposure, the goal."""
         score = (
             -exposure(d, foes, threats, engaged, rows, grid=grid)
             - hazard(actor, d, grid, entering=d != start)
             - STEP_TIE * reach.get(d, R.cell_dist(start, d))
         )
+        if gv is not None:
+            score += gv.worth(d)
         for t, tp, tf in zip(live, tcells, tfeet, strict=True):
             if foot_gap(d, na, tf) == 1:
                 with placed(actor, d):
@@ -2579,6 +2708,8 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
 
     near = _near_cells(reach, start, tfeet, loose, exits, grid=grid, rough=rough, n=na)[:cells]
     near += [d for d in _shooting_cells(actor, reach, start, tcells, grid=grid, rough=rough) if d not in near]
+    if gv is not None and not gv.inside:  # on the way to the goal: the cells nearest it are candidates too
+        near += [d for d in _goal_cells(gv, reach, start, rough) if d not in near]
     idx = {id(c): i for i, c in enumerate(scene)}
     plain = _plain_acts(acts)
 
@@ -2594,6 +2725,10 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
         if h := hazard(actor, d, grid):  # this turn's: the playouts see it happen (no LATER)
             parts += (("terrain", -h),)
         return parts + shoves.risk_part(d, start)
+
+    def onward(d: tuple[int, int]) -> tuple:
+        """The parts of where a move ends that the playouts can't see the worth of: the exit, the goal."""
+        return exit_part(d) + (gv.parts(d) if gv is not None else ())
 
     here_score = _here_scores(
         out, actor, scene, sides, grid, start=start, foes=foes, threats=threats, engaged=engaged, rows=rows
@@ -2615,8 +2750,9 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
         threats=threats,
         engaged=engaged,
         rows=rows,
+        goal=gv,
     )
-    _add_kept(out, found, here_score, exposed, exit_part)
+    _add_kept(out, found, here_score, exposed, onward)
     out = shove_cells_chosen(out, actor, scene, sides, grid)
     if THEN_PER_ACTION:
         out += then_moves(
@@ -2632,7 +2768,7 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
             engaged=engaged,
             rows=rows,
             e_here=e_here,
-            exit_part=exit_part,
+            exit_part=onward,
         )
 
     if movers:
@@ -2652,7 +2788,7 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
             exits=exits,
             rough=rough,
             exposed=exposed,
-            exit_part=exit_part,
+            exit_part=onward,
         )
     wait = next((a for a in acts if a["id"] == "wait"), None)
     if intents and wait is not None:
@@ -2681,6 +2817,7 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
             loose=loose,
             exposed=exposed,
             exit_part=exit_part,
+            gv=gv,
         )
     return out
 
@@ -2897,6 +3034,19 @@ def _shooting_cells(
     return spots[:SHOT_CELLS]
 
 
+GOAL_CELLS = 2  # moves(): the reachable cells nearest the actor's goal tried as places to act from
+
+
+def _goal_cells(
+    gv: GoalView, reach: dict[tuple[int, int], int], start: tuple[int, int], rough: Callable[[tuple[int, int]], float]
+) -> list[tuple[int, int]]:
+    """The GOAL_CELLS reachable cells with the fewest path steps to the goal (fewer than from `start`), best first."""
+    here = gv.steps(start)
+    cells = [d for d in reach if d != start and gv.steps(d) < here]
+    cells.sort(key=lambda d: (gv.steps(d), -rough(d), reach[d], d[1], d[0]))
+    return cells[:GOAL_CELLS]
+
+
 def _plain_acts(acts: list[dict]) -> list[dict]:
     return [
         a for a in acts if not Q.move(a) and not Q.drag(a) and (a.get("target", "opponent") != "self" or Q.picks_up(a))
@@ -2955,6 +3105,7 @@ def _found_from_cells(
     threats: dict[int, float],
     engaged: Collection[int],
     rows: list[tuple],
+    goal: GoalView | None = None,
 ) -> dict[tuple, list[tuple]]:
     found: dict = {}
     for d in cells:
@@ -2984,6 +3135,8 @@ def _found_from_cells(
                     engaged=engaged,
                     rows=rows,
                 )
+                if goal is not None:  # a cell on the way to the goal beats standing still by what it gains
+                    score += goal.worth(d)
                 found.setdefault(key, []).append((score, reach[d], d, a, t, obj, ct))
     return found
 
@@ -3134,7 +3287,9 @@ def _add_intents(
     loose: list[tuple[int, int]],
     exposed: Callable[[tuple[int, int]], tuple],
     exit_part: Callable[[tuple[int, int]], tuple],
+    gv: GoalView | None = None,
 ) -> None:
+    """moves()'s pure moves (a `wait` that goes somewhere), each with the parts of where it ends (and the goal's)."""
     goals: dict = {}
 
     def goal(d: tuple[int, int], extra: Sequence[tuple[str, float]]) -> None:
@@ -3164,6 +3319,11 @@ def _add_intents(
         grudge = set(R.provoked_by(actor))
         marched = [o for o in marched if R.fid(o) in grudge]
     walker = advance(actor, marched, threats, reach, start, grid=grid, scene=scene, sides=sides)
+    if walker is not None and gv is not None and walker[3]:
+        walker = None  # a march with a goal is to the goal (or, in it, no march: they hold it)
+    if gv is not None and not gv.inside:
+        _goal_walk(goal, gv, foes, threats, start=start, reach=reach, engaged=engaged, grid=grid, exposed=exposed,
+                   marching=march is not None or walker is None)  # fmt: skip
     if walker is not None:
         _perch_goal(goal, walker, actor, foes, threats, out=out, scene=scene, start=start, reach=reach,
                     engaged=engaged, grid=grid, exposed=exposed)  # fmt: skip
@@ -3174,7 +3334,45 @@ def _add_intents(
         _rescue_goal(goal, actor, scene, sides, start=start, reach=reach, grid=grid, exposed=exposed)
     for d, extra in goals.items():
         if legal(wait, actor, None, env, None, scene=scene, ct=None, free=free, sides=sides, grid=grid, to=d):
-            out.append(Move(wait, None, None, None, d, extra=extra))
+            more = gv.parts(d) if gv is not None and not any(lab in GOAL_LABELS for lab, _ in extra) else ()
+            out.append(Move(wait, None, None, None, d, extra=(*extra, *more)))
+
+
+def _goal_walk(
+    goal: Callable[[tuple[int, int], tuple], None],
+    gv: GoalView,
+    foes: list[dict],
+    threats: dict[int, float],
+    *,
+    start: tuple[int, int],
+    reach: dict[tuple[int, int], int],
+    engaged: Collection[int],
+    grid: dict,
+    exposed: Callable[[tuple[int, int]], tuple],
+    marching: bool,
+) -> None:
+    """The walk to the goal (goal-zones): the reachable cell with the fewest path steps to the zone.
+
+    Ties on the fewest steps taken, then row and column. Its parts: the goal's (GoalView.parts()) and the risk of the
+    cell (exposed()); while `marching` (no blow possible this turn) the risk is the change in exposure and the cell's
+    terrain, and the walk nets at least ADVANCE_FLOOR after it, as advance()'s march does (_walker_goal()).
+    """
+    here = gv.steps(start)
+    d = min(reach, key=lambda d: (gv.steps(d), reach[d], d[1], d[0]))
+    if gv.steps(d) >= here:
+        return
+    parts = gv.parts(d)
+    if not marching:
+        goal(d, (*exposed(d), *parts))
+        return
+    delta = exposure(start, foes, threats, engaged, foe_rows(foes, threats, engaged), grid=grid) - exposure(
+        d, foes, threats, engaged, foe_rows(foes, threats, engaged), grid=grid
+    )
+    risk = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
+    risk += tuple(p for p in exposed(d) if p[0] == "terrain")
+    short = ADVANCE_FLOOR - sum(x for _, x in (*risk, *parts))
+    floor = ((f"{LATER}marching on the goal", short),) if short > EPS else ()
+    goal(d, (*risk, *parts, *floor))
 
 
 def _attitude_goals(
@@ -3669,14 +3867,16 @@ def choose(
     grid: dict | None = None,
     style: str | None = None,
     attitudes: dict | None = None,
+    goals: dict | None = None,
 ) -> Move:
     """The duel AI: the best-valued move, ties by the order of `opts`.
 
     The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
     a Move. `_dice` is not used (kept for the callers): the pick never depends on it. `attitudes`: the fight's
-    attitude overrides (None: the ones in force); the attitude itself filters moves(), not this.
+    attitude overrides (None: the ones in force); the attitude itself filters moves(), not this. `goals`: the
+    fight's goal zones (None: the ones in force).
     """
-    with attitudes_in(attitudes):
+    with attitudes_in(attitudes), goals_in(goals):
         return _choose(opts, actor, scene, sides, lethal=lethal, grid=grid, style=style)
 
 
@@ -3900,6 +4100,7 @@ def play_turn_scene(
     picker: Callable[..., Move] | None = None,
     targets: dict | Sequence[dict] | None = None,
     attitudes: dict | None = None,
+    goals: dict | None = None,
 ) -> EV.Outcome | None:
     """One fighter's turn by the AI, the step rating duels and rollouts share.
 
@@ -3907,9 +4108,10 @@ def play_turn_scene(
     by a compulsion (or has no legal move) gets upkeep(), anyone else the move `picker(actor, targets, acts, scene,
     grid, dice)` picks (default: choose() over moves(), aimed at `targets`, default everyone in the scene), resolved;
     then cleanup(). Returns resolve()'s outcome, or None for a skipped turn. `acts`: the actor's actions (default
-    R.all_actions()). `attitudes`: the fight's attitude overrides (None: the ones in force, attitudes_in()).
+    R.all_actions()). `attitudes`: the fight's attitude overrides (None: the ones in force, attitudes_in()), `goals`
+    its goal zones (None: the ones in force, goals_in()).
     """
-    with attitudes_in(attitudes):
+    with attitudes_in(attitudes), goals_in(goals):
         return _play_turn_scene(
             actor, scene, dice, sides, lethal, env=env, grid=grid, acts=acts, picker=picker, targets=targets
         )
@@ -3976,6 +4178,7 @@ def play_turn(
     picker: Callable[..., Move] | None = None,
     targets: Sequence[str] | None = None,
     attitudes: dict | None = None,
+    goals: dict | None = None,
 ) -> tuple[FightState, EV.Outcome | None]:
     """One fighter's turn by the AI on `state`: the new state and the outcome (None for a skipped turn).
 
@@ -3998,6 +4201,7 @@ def play_turn(
             picker=picker,
             targets=aim,
             attitudes=attitudes,
+            goals=goals,
         )
     return scene.freeze(), ev
 
@@ -4880,6 +5084,7 @@ def play_out_exact(
         _style_delta(r, actor, view, sides, lethal, grid=grid)
         later = sum(x for label, x in r["parts"] if label.startswith(LATER)) if keep_later else 0.0
         later -= r.get("stalling", 0.0)  # the stall pressure, after the playout
+        later += goal_sum(r["parts"])  # the goal: evaluate() doesn't see where it is
         sc = play_view(actor, r, view, wide)
         key = tuple(id(c) for c in sc)
         if key not in scenes:
@@ -4969,6 +5174,7 @@ def play_out(
         # the playout sees this turn; what value() says about the turns after it is added on
         later[r["_i"]] = sum(x for label, x in r["parts"] if label.startswith(LATER)) if keep_later else 0.0
         later[r["_i"]] -= r.get("stalling", 0.0)  # the stall pressure, after the playout: on every run alike
+        later[r["_i"]] += goal_sum(r["parts"])  # the goal's parts, on every run alike: evaluate() doesn't see goals
         sc = play_view(actor, r, view, wide)
         key = tuple(id(c) for c in sc)
         if key not in scenes:
@@ -5120,6 +5326,7 @@ def suggest(
     style: str | None = None,
     repeats: Callable[[dict], float] | None = None,
     attitudes: dict | None = None,
+    goals: dict | None = None,
 ) -> list[dict]:
     """Every legal move for `actor`, best first, the best ones played out.
 
@@ -5148,11 +5355,12 @@ def suggest(
     (promoted(), play_out()), so the fight screen's Repeats.rank() can choose it.
 
     `attitudes` are the fight's attitude overrides by fighter id (None: the ones in force, attitudes_in()): every
-    fighter, the actor and everyone in the playouts, plays at their own attitude.
+    fighter, the actor and everyone in the playouts, plays at their own attitude. `goals` are the fight's goal zones
+    by fighter id (None: the ones in force, goals_in()), read the same way (goal-zones).
     """
     global _WORK  # noqa: PLW0603  the work counter of a suggestion
     pressure = stall_pressure(stall)
-    with situation(), R.ai_view(actor), playing_as(actor, style), attitudes_in(attitudes):
+    with situation(), R.ai_view(actor), playing_as(actor, style), attitudes_in(attitudes), goals_in(goals):
         acts = R.all_actions(actor) if acts is None else acts
         scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
         if budget.k_enemies is None:
@@ -5369,6 +5577,8 @@ def suggest_near(
     levels = [(budget.k_enemies, budget.k_allies)]
     levels += [x for x in ((max(1, budget.k_enemies - 2), max(1, budget.k_allies - 1)), (2, 1)) if x != levels[0]]
     cut = False
+    gv = goal_view(actor, grid or R.default_grid(), R.position(actor))
+    to_goal = gv is not None and not gv.inside  # a goal to walk to: a march even with no enemy anywhere
     for li, (ke, ka) in enumerate(levels):
         last = li + 1 == len(levels)
         _WORK[0] = 0
@@ -5376,7 +5586,8 @@ def suggest_near(
         level = lethality_of(actor, lethal)
         enemies_near = bool(live_foes(actor, view, sides, lethal))  # a body nearby doesn't count
         beyond = [c for c in beyond if real_foe(actor, c, sides) and not done_with(c, level)]
-        if not enemies_near and beyond and R.position(actor) is not None and not R.move_block(actor, scene):
+        walks = R.position(actor) is not None and not R.move_block(actor, scene)
+        if not enemies_near and (beyond or to_goal) and walks:
             # nobody near: march, don't think (one who can't walk, clinched with someone who can, thinks: breaking
             # free; a clinch with a body holds nobody);
             # a trap in the way is the one target

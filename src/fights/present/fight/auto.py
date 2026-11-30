@@ -247,7 +247,7 @@ class AutoPlay:
         scene = R.copy_fighters(self.fight.chars, private=False)
         actor = next(c for c in scene if R.fid(c) == R.fid(self.fight.actor))
         env, sides, lethal = (set(self.fight.env), dict(self.fight.sides), dict(self.fight.lethal))
-        attitudes = dict(self.fight.attitudes)
+        attitudes, goals = dict(self.fight.attitudes), dict(self.fight.goals)
         grid, order, stall = self.fight.grid, list(self.fight.order), self.fight.stall.quiet
         repeats = self.repeat_penalty()
 
@@ -265,6 +265,7 @@ class AutoPlay:
                     stall=stall,
                     repeats=repeats,
                     attitudes=attitudes,
+                    goals=goals,
                 )
             except Exception as e:  # noqa: BLE001  a worker's safety net: reported on the main thread
                 return e

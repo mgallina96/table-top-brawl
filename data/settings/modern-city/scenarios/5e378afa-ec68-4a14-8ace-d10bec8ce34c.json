@@ -15,6 +15,12 @@
       "side": "west",
       "lethality": "dead",
       "attitude": "aggressive",
+      "goal": [
+        43,
+        2,
+        47,
+        21
+      ],
       "count": 8,
       "holding": {
         "name": "rifle",
@@ -57,6 +63,12 @@
       "side": "west",
       "lethality": "dead",
       "attitude": "aggressive",
+      "goal": [
+        43,
+        2,
+        47,
+        21
+      ],
       "holding": {
         "name": "sniper rifle",
         "tags": [
@@ -100,6 +112,12 @@
       "side": "west",
       "lethality": "dead",
       "attitude": "aggressive",
+      "goal": [
+        43,
+        2,
+        47,
+        21
+      ],
       "holding": {
         "name": "mortar tube",
         "tags": [
@@ -139,6 +157,12 @@
       "side": "west",
       "lethality": "dead",
       "attitude": "aggressive",
+      "goal": [
+        43,
+        2,
+        47,
+        21
+      ],
       "count": 8,
       "holding": {
         "name": "rifle",
@@ -181,6 +205,12 @@
       "side": "west",
       "lethality": "dead",
       "attitude": "aggressive",
+      "goal": [
+        43,
+        2,
+        47,
+        21
+      ],
       "holding": {
         "name": "sniper rifle",
         "tags": [
@@ -224,6 +254,12 @@
       "side": "west",
       "lethality": "dead",
       "attitude": "aggressive",
+      "goal": [
+        43,
+        2,
+        47,
+        21
+      ],
       "holding": {
         "name": "mortar tube",
         "tags": [
@@ -302,6 +338,12 @@
           "side": "west",
           "lethality": "dead",
           "attitude": "aggressive",
+          "goal": [
+            43,
+            2,
+            47,
+            21
+          ],
           "count": 8,
           "holding": {
             "name": "rifle",
@@ -344,6 +386,12 @@
           "side": "west",
           "lethality": "dead",
           "attitude": "aggressive",
+          "goal": [
+            43,
+            2,
+            47,
+            21
+          ],
           "holding": {
             "name": "sniper rifle",
             "tags": [
@@ -387,6 +435,12 @@
           "side": "west",
           "lethality": "dead",
           "attitude": "aggressive",
+          "goal": [
+            43,
+            2,
+            47,
+            21
+          ],
           "holding": {
             "name": "mortar tube",
             "tags": [

@@ -1726,6 +1726,7 @@ class TestSettings:
                     "sheets": [os.path.abspath(c["_path"]) for c in duo],
                     "lethal": {},
                     "attitude": {},
+                    "goal": {},
                     "auto": [],
                     "delay": F.DELAY,
                     "map": None,
