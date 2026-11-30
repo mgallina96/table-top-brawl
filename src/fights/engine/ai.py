@@ -367,6 +367,31 @@ def attitudes_in(attitudes: dict | None) -> Iterator[None]:
         _ATTITUDES.reset(token)
 
 
+_AREA_SCENE: ContextVar[Sequence[dict] | None] = ContextVar("area_scene", default=None)  # inside area_scene_in()
+
+
+@contextmanager
+def area_scene_in(scene: Sequence[dict] | None) -> Iterator[None]:
+    """Everyone an area may catch, for the actor's own ranking inside (None: the scene each call is given).
+
+    A FIGHT suggestion scores its moves among the neighbourhood only (neighbourhood()); an area aimed into a crowd
+    would then count the few members it catches and none of the rest. suggest_near() sets the whole scene here
+    around the actor's ranking (never around the playouts: they play copies of the members only), so area_moves()
+    aims and area_parts() counts as the blast would land.
+    """
+    token = _AREA_SCENE.set(scene)
+    try:
+        yield
+    finally:
+        _AREA_SCENE.reset(token)
+
+
+def catchable(scene: Sequence[dict]) -> Sequence[dict]:
+    """Whom an area may catch: the scene area_scene_in() set, else `scene`."""
+    wide = _AREA_SCENE.get()
+    return scene if wide is None else wide
+
+
 @contextmanager
 def all_aggressive() -> Iterator[None]:
     """Every fighter plays aggressive while inside, whatever the sheets and the overrides say (the strength rating)."""
@@ -1359,7 +1384,7 @@ def area_parts(
     """
     grid = grid or R.default_grid()
     cells = R.area_cells(actor, a, aim, grid)
-    caught = R.caught_in(actor, cells, R.area_origin(actor, a, aim), scene)
+    caught = R.caught_in(actor, cells, R.area_origin(actor, a, aim), catchable(scene))
     parts: list = []
     for i, t in enumerate(caught):
         one = R.one_target(a) if i == 0 else R.bare_target(a)
@@ -1581,7 +1606,8 @@ def area_moves(
     mine = R.cells_of(actor)
     if not mine:
         return []
-    foes = [o for o in scene if o is not actor and R.on_grid(o) and not R.dead(o) and real_foe(actor, o, sides)]
+    everyone = catchable(scene)
+    foes = [o for o in everyone if o is not actor and R.on_grid(o) and not R.dead(o) and real_foe(actor, o, sides)]
     if not foes:
         return []
     foe_ids = {id(o) for o in foes}
@@ -1593,7 +1619,7 @@ def area_moves(
         found: dict[frozenset, tuple] = {}
         for aim in _area_aims(actor, spec, foes, grid):
             cells = R.area_cells(actor, a, aim, grid)
-            caught = R.caught_in(actor, cells, R.area_origin(actor, a, aim), scene)
+            caught = R.caught_in(actor, cells, R.area_origin(actor, a, aim), everyone)
             key = frozenset(R.fid(c) for c in caught)
             if key in found or not any(id(c) in foe_ids for c in caught):
                 continue
@@ -5604,7 +5630,10 @@ def suggest_near(
                 targets=[fx] if fx is not None else [],
                 pressure=pressure,
             )
-        ranked = rank_moves(actor, local, acts, env, sides, lethal=lethal, grid=grid, targets=view, pressure=pressure)
+        with area_scene_in(scene):  # an area counts everyone it would catch, not only the neighbourhood
+            ranked = rank_moves(
+                actor, local, acts, env, sides, lethal=lethal, grid=grid, targets=view, pressure=pressure
+            )
         if not deep or not ranked or only_far(actor, view, sides, lethal=lethal, grid=grid, budget=budget):
             break  # a shot from afar at enemies none of whom is within a walk: no lookahead, as a march has none
         play = _near_exact if budget.exact else _near_sampled

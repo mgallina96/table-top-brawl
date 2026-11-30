@@ -287,6 +287,29 @@ class TestNeighbourhood:
         assert not any(r.get("simulated") for r in ranked)  # nothing was played out
         assert all(r["target"] is None for r in ranked)  # and nobody was a target
 
+    def test_an_area_counts_everyone_it_catches_in_a_crowd(self, make_char, tmp_path):
+        """A blast into a pack scores everyone it catches, not only the few the neighbourhood keeps."""
+        p = tmp_path / "wide.json"
+        p.write_text(json.dumps({"name": "wide", "rows": ["." * 50 for _ in range(50)], "legend": {}}))
+        grid = R.load_map(str(p))
+        shell = action(
+            id="shell", name="shell", target="area", area={"shape": "burst", "size": 1, "aim_range": 45},
+            range=["apart", "striking", "clinch"], roll={"attack": "TEC", "defense": "AGI"},
+            on_hit=[{"step": "damage", "dice": "2d6"}],
+        )  # fmt: skip
+        a = make_char("A", side="red", actions=[shell])
+        pack = [make_char(f"E{i}", side="blue", file=f"e{i}.json") for i in range(9)]
+        chars = [a, *pack]
+        R.place_scene(a, (2, 25), chars, grid)
+        for c, cell in zip(pack, [(x, y) for x in (40, 41, 42) for y in (24, 25, 26)], strict=True):
+            R.place_scene(c, cell, chars, grid)
+        members, *_ = AI.neighbourhood(a, chars, None, grid, AI.FIGHT)
+        assert len([c for c in members if c in pack]) < len(pack)  # the neighbourhood keeps only some of the pack
+        ranked = AI.suggest(a, chars, ENV, grid=grid, budget=AI.FIGHT, deep=False)
+        blast = next(r for r in ranked if r["action"]["id"] == "shell" and r.get("aim") == (41, 25))
+        caught = {label.split(":")[0] for label, _ in blast["parts"]}
+        assert caught >= {c["name"] for c in pack}  # all nine, members or not
+
     @pytest.mark.parametrize("wall", [False, True])
     def test_a_far_shooter_shoots_what_it_sees(self, make_char, tmp_path, wall):
         """An own action that hurts from apart reaches anyone in sight: no march then; a wall in between, a march."""

@@ -1312,7 +1312,9 @@ estimated value, only when no foe is within reach, and SHALL give `take_off` no 
 The system SHALL list an area action's moves per candidate aim (a burst at the cells within its `aim_range` that
 catch a foe, a line or a cone toward each foe and the eight directions, an around once) and value each as the sum over
 the fighters caught of the action's one-target worth against that fighter, a foe's counting for the AI's side and an
-ally's against it, each computed as for an opponent action with that one defender.
+ally's against it, each computed as for an opponent action with that one defender. In the `FIGHT` profile the
+actor's own ranking SHALL aim and count an area among everyone in the scene, not only the neighbourhood (the
+playouts still play the neighbourhood only).
 
 #### Scenario: Into the crowd
 
@@ -1323,6 +1325,11 @@ ally's against it, each computed as for an opponent action with that one defende
 
 - **WHEN** the only aims that catch a foe also catch an ally who is worth more to its side than the foe's harm
 - **THEN** it doesn't lob the firebomb
+
+#### Scenario: A blast into a pack
+
+- **WHEN** an actor with a burst of size 1 sees a pack of nine foes 3 by 3, 39 cells away, in the `FIGHT` profile
+- **THEN** its blast at the pack's middle counts all nine, though the neighbourhood keeps fewer
 
 #### Scenario: Two for one
 
