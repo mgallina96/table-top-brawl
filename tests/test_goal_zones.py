@@ -106,7 +106,9 @@ class TestWhereTheGoalComesFrom:
         a, b = put(grid, [make_char("A", side="red"), make_char("B", side="blue")], (2, 5), (8, 5))
 
         def ranked(**kw):
-            return [(r["action"]["id"], r["to"], round(r["score"], 6)) for r in AI.suggest(a, [a, b], ENV, grid=grid, **kw)]
+            return [
+                (r["action"]["id"], r["to"], round(r["score"], 6)) for r in AI.suggest(a, [a, b], ENV, grid=grid, **kw)
+            ]
 
         assert ranked(goals={}) == ranked() == ranked(goals={"Z": [40, 0, 43, 10]})  # nobody here's goal
 
@@ -172,7 +174,10 @@ class TestAttitudesOverGoals:
         scene = put(grid, [w, hero, thug], (2, 2), (6, 2), (12, 8))
 
         def listed(**kw):
-            return [(m.action["id"], m.to, m.extra) for m in AI.moves(w, scene, R.all_actions(w), ENV, scene, grid=grid, **kw)]
+            return [
+                (m.action["id"], m.to, m.extra)
+                for m in AI.moves(w, scene, R.all_actions(w), ENV, scene, grid=grid, **kw)
+            ]
 
         goals = {"W": [32, 0, 35, 10]}
         assert AI.goal_of(w, goals) is None
@@ -245,6 +250,15 @@ class TestTheMarchOnAGoal:
         ranked = AI.suggest(r, [r, e], ENV, grid=grid, budget=AI.FIGHT, goals={"R": goal})
         best = ranked[0]
         assert to_zone(grid, r, goal, end_of(best, r)) < to_zone(grid, r, goal, (2, 5)), AI.explain(best)
+
+    def test_straight_in_not_up_the_edge(self, make_char, tmp_path):
+        """A zone across every row: many cells are as near it, and the march keeps the walker's row (no row-order
+        tie drawing everyone to the map's top edge)."""
+        grid = wide(tmp_path)
+        r, e = make_char("R", side="west"), make_char("E", side="east")
+        put(grid, [r, e], (2, 5), (43, 10))
+        best = AI.suggest(r, [r, e], ENV, grid=grid, budget=AI.FIGHT, goals={"R": [40, 0, 43, 10]})[0]
+        assert best["to"] is not None and best["to"][1] == 5, AI.explain(best)  # noqa: PLR2004
 
     def test_in_the_zone_with_nobody_near_they_wait(self, make_char, tmp_path):
         grid = wide(tmp_path, w=60)

@@ -496,6 +496,17 @@ class GoalView:
         """Path steps (cost) from `d` to the zone, R.UNREACHABLE for no way."""
         return self.field.get(tuple(d), R.UNREACHABLE)
 
+    def line(self, d: tuple[int, int]) -> int:
+        """How far `d` strays from the straight way in: its squared distance to the zone's cell nearest `start`.
+
+        The walks' tie-break among cells as many path steps from the zone (moving diagonally costs a step, so there
+        are many): each fighter goes in straight from where they stand, instead of a row-order tie drawing everyone
+        to the map's top edge.
+        """
+        x1, y1, x2, y2 = self.rect
+        gx, gy = min(max(self.start[0], x1), x2), min(max(self.start[1], y1), y2)
+        return (d[0] - gx) ** 2 + (d[1] - gy) ** 2
+
     def parts(self, d: tuple[int, int]) -> tuple:
         """The goal's parts of a move that ends on `d` (see the class)."""
         d = tuple(d)
@@ -3285,7 +3296,7 @@ def _goal_cells(
     """The GOAL_CELLS reachable cells with the fewest path steps to the goal (fewer than from `start`), best first."""
     here = gv.steps(start)
     cells = [d for d in reach if d != start and gv.steps(d) < here]
-    cells.sort(key=lambda d: (gv.steps(d), -rough(d), reach[d], d[1], d[0]))
+    cells.sort(key=lambda d: (gv.steps(d), -rough(d), gv.line(d), reach[d], d[1], d[0]))
     return cells[:GOAL_CELLS]
 
 
@@ -3595,12 +3606,13 @@ def _goal_walk(
 ) -> None:
     """The walk to the goal (goal-zones): the reachable cell with the fewest path steps to the zone.
 
-    Ties on the fewest steps taken, then row and column. Its parts: the goal's (GoalView.parts()) and the risk of the
-    cell (exposed()); while `marching` (no blow possible this turn) the risk is the change in exposure and the cell's
-    terrain, and the walk nets at least ADVANCE_FLOOR after it, as advance()'s march does (_walker_goal()).
+    Ties on the straight way in (GoalView.line()), the fewest steps taken, then row and column. Its parts: the
+    goal's (GoalView.parts()) and the risk of the cell (exposed()); while `marching` (no blow possible this turn)
+    the risk is the change in exposure and the cell's terrain, and the walk nets at least ADVANCE_FLOOR after it, as
+    advance()'s march does (_walker_goal()).
     """
     here = gv.steps(start)
-    d = min(reach, key=lambda d: (gv.steps(d), reach[d], d[1], d[0]))
+    d = min(reach, key=lambda d: (gv.steps(d), gv.line(d), reach[d], d[1], d[0]))
     if gv.steps(d) >= here:
         return
     parts = gv.parts(d)
@@ -5036,7 +5048,8 @@ def _split_by_horizon(
             continue
         d = R.shot_dist(R.position(c), start, grid)  # across levels: horizontal, plus 1 per level
         foe = not allied(actor, c, sides)
-        if d <= h or (foe and d <= far and R.sees(start, R.position(c), grid)):
+        # in sight as the rules judge a shot: the nearest pair of the two footprints' cells that see each other
+        if d <= h or (foe and d <= far and R.sees(*R.sight_pair(actor, c, grid), grid)):
             near.append(c)
         elif foe:
             beyond.append(c)

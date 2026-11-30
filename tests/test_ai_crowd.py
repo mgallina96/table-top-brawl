@@ -287,6 +287,24 @@ class TestNeighbourhood:
         assert not any(r.get("simulated") for r in ranked)  # nothing was played out
         assert all(r["target"] is None for r in ranked)  # and nobody was a target
 
+    def test_a_big_shooter_sees_from_any_of_its_cells(self, make_char, tmp_path):
+        """A 3x3 shooter whose top-left cell is screened still has in sight whom another of its cells sees, as the
+        rules' sight_pair() judges a shot."""
+        rows = ["." * 50 for _ in range(20)]
+        for y in (10, 11):  # a screen across the line from the top-left cell, row 12 left open
+            rows[y] = rows[y][:30] + "#" + rows[y][31:]
+        p = tmp_path / "screen.json"
+        p.write_text(json.dumps({"name": "screen", "rows": rows, "legend": {"#": {"name": "wall", "blocks": True}}}))
+        grid = R.load_map(str(p))
+        gun = action(id="gun", name="gun", range=["apart", "striking"], roll={"attack": "TEC", "defense": "AGI"},
+                     on_hit=[{"step": "damage", "dice": "2d6"}])  # fmt: skip
+        big, foe = make_char("Big", side="red", actions=[gun], size="huge"), make_char("Foe", side="blue")
+        R.place_scene(big, (40, 10), [foe], grid)
+        R.place_scene(foe, (10, 12), [big], grid)
+        assert not R.sees(R.position(big), R.position(foe), grid)  # the top-left cell alone doesn't see them
+        members, *_ = AI.neighbourhood(big, [big, foe], None, grid, AI.FIGHT)
+        assert foe in members
+
     def test_an_area_counts_everyone_it_catches_in_a_crowd(self, make_char, tmp_path):
         """A blast into a pack scores everyone it catches, not only the few the neighbourhood keeps."""
         p = tmp_path / "wide.json"
