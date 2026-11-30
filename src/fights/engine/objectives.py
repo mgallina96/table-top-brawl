@@ -11,7 +11,12 @@ as plain dicts.
   `survive` (round `rounds` + 1 has begun and one of the side is able), `escape` (`count`, default everyone of
   the side at the start, of the side have fled), `reach` (the fighter whose turn just ended is of the side, able,
   in `zone`), `take` (that fighter is of the side and holds an object named `object`), `protect` (the side
-  **loses** when one of `who` is not able).
+  **loses** when one of `who` is not able), `finish` (obstacle-courses: `count` runners, else every runner, have
+  finished or are out; a win when one finished, else a loss).
+- Runners of a `finish` (the side's fighters who aren't fixed, every one without a side) who end their own turn in its
+  zone able *finish* (`finishing()`, `finish_runner()`): recorded with the round in `ScenarioState.finished` and taken
+  off the map like one who flees, but not fled. A finished runner counts as standing and safe for every other
+  objective.
 - `preset_fates(state, statuses)`: what became of each preset at the outcome (a campaign's flags read it).
 - Triggers: `round` (at the start of that round), `entered` + `side` (one of the side ends a turn in the zone),
   `down` + `count` (that many of the side are not able).
@@ -35,7 +40,9 @@ DEFAULT_TEXT = {
     "escape": "they got away",
     "reach": "the job is done",
     "take": "the job is done",
+    "finish": "they made it",
 }
+NOBODY = "nobody made it"  # a `finish` with no runner home
 
 
 @dataclass
@@ -51,7 +58,8 @@ class ScenarioState:
     outcome, the fighters still to take their turn in it (None: no extra round, or none yet); `aftermath_cycle`: the
     full turn order of an extra round, set at the outcome (each further extra round starts from it again);
     `aftermath_left`: the extra rounds still to start after the current one. `peace`: a peaceful place's fight is in
-    its peace state (peace-mode: no turn order, nobody fights).
+    its peace state (peace-mode: no turn order, nobody fights). `finished`: the runners of a `finish` objective who
+    made it, in finishing order, as {id, round} (obstacle-courses).
     """
 
     round: int = 1
@@ -68,6 +76,7 @@ class ScenarioState:
     aftermath_cycle: list | None = None
     aftermath_left: int = 0
     peace: bool = False
+    finished: list = field(default_factory=list)
 
     def to_json(self) -> dict:
         """The state as plain JSON values (from_json() reads it back)."""
@@ -86,6 +95,7 @@ class ScenarioState:
             "aftermath_cycle": list(self.aftermath_cycle) if self.aftermath_cycle is not None else None,
             "aftermath_left": self.aftermath_left,
             **({"peace": True} if self.peace else {}),
+            **({"finished": [dict(f) for f in self.finished]} if self.finished else {}),
         }
 
     @classmethod
@@ -123,6 +133,11 @@ class ScenarioState:
         left = data.get("aftermath_left")
         out.aftermath_left = left if isinstance(left, int) and not isinstance(left, bool) and left > 0 else 0
         out.peace = data.get("peace") is True
+        out.finished = [
+            {"id": str(f["id"]), "round": int(f.get("round", 1))}
+            for f in data.get("finished") or []
+            if isinstance(f, dict) and f.get("id") is not None
+        ]
         return out
 
     def note(self, chars: Sequence[dict], sides: dict | None = None) -> None:
@@ -141,6 +156,10 @@ class ScenarioState:
             side = R.side_of(c, sides)
             if side is not None and not R.fixed(c):
                 self.started.setdefault(side, []).append(R.fid(c))
+
+    def finished_ids(self) -> list[str]:
+        """The runners who finished, in finishing order."""
+        return [f["id"] for f in self.finished]
 
     def flee(self, c: dict, sides: dict | None = None) -> None:
         """`c` left the fight (fled, or left through the roster): counts for `escape` and `defeat`."""
@@ -212,18 +231,62 @@ def in_rect(cell: Sequence[int] | None, zone: Sequence[int], grid: dict | None =
     return R.cell_in_zone(cell, zone, grid)
 
 
-def goal_for(entry: dict | None, side: str | None, objectives: Iterable[dict] | None) -> list | None:
-    """A fighter's goal zone (goal-zones): its entry's `goal`, else its side's first `reach` objective's zone.
+def goal_for(
+    entry: dict | None, side: str | None, objectives: Iterable[dict] | None, *, fixed: bool = False
+) -> list | None:
+    """A fighter's goal zone (goal-zones): its entry's `goal`, else its side's first `reach` or `finish` zone.
 
+    Else, for a fighter who isn't `fixed`, the zone of the first `finish` objective with no side (everyone races).
     `entry` is its preset, wave fighter or slot (None: none), `side` its side in the fight, `objectives` the
     fight's. The zone as the scenario writes it (a copy).
     """
     if entry and entry.get("goal"):
         return list(entry["goal"])
-    if side is None:
+    objectives = list(objectives or ())
+    own = (
+        next((o for o in objectives if o.get("type") in ("reach", "finish") and o.get("side") == side), None)
+        if side is not None
+        else None
+    )
+    if own is None and not fixed:
+        own = next((o for o in objectives if o.get("type") == "finish" and not o.get("side")), None)
+    return list(own["zone"]) if own and own.get("zone") else None
+
+
+def runner_of(o: dict, side: str | None, *, fixed: bool = False) -> bool:
+    """Whether a fighter of `side` (`fixed` or not) races in the `finish` objective `o`."""
+    return not fixed and (not o.get("side") or side == o["side"])
+
+
+def finishing(
+    objectives: Iterable[dict], c: dict, sides: dict | None, state: ScenarioState, grid: dict | None = None
+) -> dict | None:
+    """The `finish` objective `c` finishes now, ending their own turn (able, in its zone, not finished yet), or None."""
+    if state.done or not able(c) or R.fid(c) in state.finished_ids():
         return None
-    reach = next((o for o in objectives or () if o.get("type") == "reach" and o.get("side") == side), None)
-    return list(reach["zone"]) if reach and reach.get("zone") else None
+    side = R.side_of(c, sides)
+    return next(
+        (
+            o
+            for o in objectives
+            if o.get("type") == "finish"
+            and runner_of(o, side, fixed=R.fixed(c))
+            and in_rect(R.position(c), o["zone"], grid)
+        ),
+        None,
+    )
+
+
+def finish_runner(state: ScenarioState, c: dict, sides: dict | None = None) -> None:
+    """`c` finished: recorded with the round, in finishing order (the caller takes them off the map, not as fled)."""
+    state.note([c], sides)
+    if R.fid(c) not in state.finished_ids():
+        state.finished.append({"id": R.fid(c), "round": state.round})
+
+
+def runners(o: dict, state: ScenarioState) -> list[str]:
+    """The runners of the `finish` objective `o`: everyone ever in the fight (not fixed) of its side, or everyone."""
+    return [i for i, side in state.seen.items() if runner_of(o, side)]
 
 
 def outcome_of(o: dict, result: str = "win", name: str | None = None) -> dict:
@@ -244,10 +307,13 @@ def fled_of(side: str, state: ScenarioState) -> list[str]:
 def _met_able(
     o: dict, kind: str, chars: Sequence[dict], mine: Callable[[dict], bool], state: ScenarioState
 ) -> dict | None:
+    home = [state.seen.get(i) for i in state.finished_ids()]  # finished: standing for their side
     if kind == "last_side":
         up = [c for c in chars if able(c)]
-        return outcome_of(o) if up and all(mine(c) for c in up) else None
-    return outcome_of(o) if state.round > o["rounds"] and any(able(c) and mine(c) for c in chars) else None
+        ours = all(mine(c) for c in up) and all(h == o["side"] for h in home)
+        return outcome_of(o) if (up or home) and ours else None
+    alive = any(able(c) and mine(c) for c in chars) or o["side"] in home
+    return outcome_of(o) if state.round > o["rounds"] and alive else None
 
 
 def _met_defeat(o: dict, side: str, by_id: dict[str, dict], state: ScenarioState) -> dict | None:
@@ -259,8 +325,39 @@ def _met_defeat(o: dict, side: str, by_id: dict[str, dict], state: ScenarioState
         ids = [n for n, s in state.seen.items() if s != side]
     if not ids:
         return None
-    beaten = all(n in state.fled or n not in by_id or not able(by_id[n]) for n in ids)
+    home = state.finished_ids()  # finished is not beaten
+    beaten = all(n not in home and (n in state.fled or n not in by_id or not able(by_id[n])) for n in ids)
     return outcome_of(o) if beaten else None
+
+
+def _met_finish(o: dict, by_id: dict[str, dict], state: ScenarioState) -> dict | None:
+    """A `finish`: `count` runners home, else (or when that can't come any more) every runner home or out."""
+    field_ = runners(o, state)
+    home = [i for i in state.finished_ids() if i in field_]
+    if not field_:
+        return None
+    if o.get("count") and len(home) >= o["count"]:
+        return finish_outcome(o, home, state)
+    out = all(i in home or i in state.fled or i not in by_id or not able(by_id[i]) for i in field_)
+    return finish_outcome(o, home, state) if out else None
+
+
+def finish_outcome(o: dict, home: Sequence[str], state: ScenarioState) -> dict:
+    """A `finish` objective's outcome: a win listing who made it, in order, with their rounds; else a loss.
+
+    With no `side` the side is the first finisher's (None when nobody made it).
+    """
+    side = o.get("side") or (state.seen.get(home[0]) if home else None)
+    rounds = {f["id"]: f["round"] for f in state.finished}
+    order = [{"id": i, "name": state.names.get(i, i), "round": rounds[i]} for i in home]
+    if not home:
+        text = o.get("text") or NOBODY
+        said = f"{side_name(side)} lose: {text}" if side else f"Nobody wins: {text}"
+        return {"side": side, "result": "lose", "type": "finish", "text": said, "finish": []}
+    said = ", ".join(f"{r['name']} in round {r['round']}" for r in order)
+    text = o.get("text") or DEFAULT_TEXT["finish"]
+    head = f"{side_name(side)} win" if side else f"{order[0]['name']} wins"  # a sideless race: the first one home
+    return {"side": side, "result": "win", "type": "finish", "text": f"{head}: {text}: {said}", "finish": order}
 
 
 def _met_reach_take(
@@ -301,9 +398,11 @@ def met(
     grid: dict | None = None,
 ) -> dict | None:
     """Objective `o`'s outcome when it holds now, else None (`grid`: the map a zone's level is on)."""
-    side, kind = o["side"], o["type"]
+    side, kind = o.get("side"), o["type"]
     by_id = {R.fid(c): c for c in chars}
     mine = lambda c: R.side_of(c, sides) == side  # noqa: E731
+    if kind == "finish":
+        return _met_finish(o, by_id, state)
     if kind in ("last_side", "survive"):
         return _met_able(o, kind, chars, mine, state)
     if kind == "defeat":
@@ -313,9 +412,7 @@ def met(
         return outcome_of(o) if need and len(fled_of(side, state)) >= need else None
     if kind in ("reach", "take"):
         return _met_reach_take(o, kind, by_id, mine, ended_turn, grid=grid)
-    if kind == "protect":
-        return _met_protect(o, by_id, state)
-    return None
+    return _met_protect(o, by_id, state) if kind == "protect" else None
 
 
 def check_outcome(
@@ -404,6 +501,10 @@ def hint(objectives: list[dict], _chars: Sequence[dict], _sides: dict | None, st
     for o in objectives:
         if o["type"] == "survive":
             return f"survive to round {o['rounds']}"
+        if o["type"] == "finish":
+            field_ = runners(o, state)
+            home = [i for i in state.finished_ids() if i in field_]
+            return f"Finished {len(home)}/{len(field_)}"
         if o["type"] == "escape":
             need = o.get("count") or len(state.started.get(o["side"], ()))
             return f"{len(fled_of(o['side'], state))} of {need} out"

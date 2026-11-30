@@ -439,7 +439,11 @@ def setup(
     zones: dict = {}
     state = _placed_state(state.replace(sides=sides, env=frozenset(tags)), placed, grid, zones)
     objectives = OB.defaults(sc)
-    goals = {R.fid(c): g for c, e in placed if (g := OB.goal_for(e, sides.get(R.fid(c)) or e.get("side"), objectives))}
+    goals = {
+        R.fid(c): g
+        for c, e in placed
+        if (g := OB.goal_for(e, sides.get(R.fid(c)) or e.get("side"), objectives, fixed=R.fixed(c)))
+    }
     for o in sc["objects"]:
         state = R.spawn_object(state, o["name"], 1, o["at"], R.object_overrides(o))
     return Playout(
@@ -501,6 +505,7 @@ class _Run:
                 "dead": False,
                 "out_cold": False,
                 "fled": False,
+                "finished": None,  # the round a runner finished in (obstacle-courses)
                 "hp": 0,
                 "max_hp": 1,
                 "knockdowns": 0,
@@ -564,7 +569,7 @@ class _Run:
                 self.lethal[fid] = entry["lethality"]
             if entry.get("attitude"):
                 self.attitudes[fid] = entry["attitude"]
-            if goal := OB.goal_for(entry, self.state.sides.get(fid), self.pl.objectives):
+            if goal := OB.goal_for(entry, self.state.sides.get(fid), self.pl.objectives, fixed=R.fixed(c)):
                 self.goals[fid] = goal
             live = self.state.view().by_id[fid]
             _, self.keys[fid] = roll_initiative(live, self.dice)
@@ -596,11 +601,17 @@ class _Run:
         self.outcome = OB.check_outcome(self.pl.objectives, chars, grid, self.state.sides, self.sc, ended_turn=ended)
         return self.outcome is not None
 
-    def leave(self, fid: str) -> None:
-        """`fid` fled: off the map, out of the scene and the turn order (the screen's remove_fighter())."""
+    def leave(self, fid: str, *, fled: bool = True) -> None:
+        """`fid` fled: off the map, out of the scene and the turn order (the screen's remove_fighter()).
+
+        `fled` False: a runner who finished (obstacle-courses) leaves the same way, not counted as fled.
+        """
         c = self.state.view().by_id[fid]
-        self.sc.flee(c, self.state.sides)
-        self.record(fid)["fled"] = True
+        if fled:
+            self.sc.flee(c, self.state.sides)
+            self.record(fid)["fled"] = True
+        else:
+            self.record(fid)["finished"] = self.sc.round
         scene = self.state.thaw()
         R.leave_grid(scene.by_id[fid])
         for o in scene.fighters:
@@ -637,6 +648,11 @@ class _Run:
         if ev is not None and ev.has(EV.Fled):
             self.leave(fid)
             return self.tick(), True
+        me = self.state.view().by_id.get(fid)
+        if me is not None and OB.finishing(self.pl.objectives, me, self.state.sides, self.sc, self.state.defs.grid):
+            OB.finish_runner(self.sc, me, self.state.sides)  # over the line: off the map, the next one up
+            self.leave(fid, fled=False)
+            return self.tick(), True
         return self.tick(ended_turn=fid), False
 
     def advance(self) -> None:
@@ -646,9 +662,14 @@ class _Run:
             self.round_due = True
 
     def stalled(self) -> bool:
-        """The screen's end with no outcome: one fighter or none left alive, or nobody able to act ever again."""
+        """The screen's end with no outcome: one fighter or none left alive, or nobody able to act ever again.
+
+        A course (a `finish` objective) goes on with one runner (the screen's too_few()).
+        """
         alive = [c for c in self.chars if not R.dead(c) and not R.fixed(c)]
-        return len(alive) <= 1 or not any(R.st(c)["hp"] > 0 for c in self.chars if not R.fixed(c))
+        course = any(o.get("type") == "finish" for o in self.pl.objectives)
+        few = not alive or (len(alive) == 1 and not course)
+        return few or not any(R.st(c)["hp"] > 0 for c in self.chars if not R.fixed(c))
 
 
 def play(

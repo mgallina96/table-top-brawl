@@ -824,7 +824,7 @@ class FightLogic:
         self.autoplay.note_stall(before)
         if self.scenario_tick(ended_turn=c):
             return True, None
-        if len(self.alive_chars()) <= 1:
+        if self.too_few():
             return True, self.finish()
         return False, None
 
@@ -870,7 +870,7 @@ class FightLogic:
             return self.finish_scenario(self.sc.outcome, again=True)  # a resumed fight that had ended
         if self.round_due and self.start_round():
             return None
-        if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
+        if self.too_few() or self.nobody_left_to_act():
             return self.finish()
         done, value = self._skip_turns()
         if done:
@@ -920,6 +920,15 @@ class FightLogic:
         Fixed creatures (traps) don't count.
         """
         return not any(R.st(c)["hp"] > 0 for c in self.chars if not R.fixed(c))
+
+    def too_few(self) -> bool:
+        """Too few left for the fight to go on: one or nobody alive (a course runs with one runner, not with none)."""
+        n = len(self.alive_chars())
+        return n == 0 or (n == 1 and not self.course())
+
+    def course(self) -> bool:
+        """The scenario has a `finish` objective (obstacle-courses): one runner alone keeps the fight going."""
+        return any(o.get("type") == "finish" for o in self.objectives or ())
 
     def alive_chars(self) -> list[dict]:
         """Everyone not dead and not fixed.
@@ -1030,7 +1039,7 @@ class FightLogic:
                     self.lethal[R.fid(c)] = entry["lethality"]
                 if entry.get("attitude"):
                     self.attitudes[R.fid(c)] = entry["attitude"]
-                if goal := OB.goal_for(entry, self.sides.get(R.fid(c)), self.objectives):
+                if goal := OB.goal_for(entry, self.sides.get(R.fid(c)), self.objectives, fixed=R.fixed(c)):
                     self.goals[R.fid(c)] = goal
                 if entry.get("auto", True):
                     self.auto.add(R.fid(c))
@@ -1349,10 +1358,11 @@ class FightLogic:
             dirs.add(os.path.abspath(self.creature_dir))  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         return sorted(dirs)
 
-    def remove_fighter(self, c: dict) -> bool:
+    def remove_fighter(self, c: dict, *, fled: bool = True) -> bool:
         """Take `c` out of the scene and the turn order (roster leave, or a successful flee), without any check.
 
-        True if it was the actor's turn (self.turn then already points at the next fighter).
+        True if it was the actor's turn (self.turn then already points at the next fighter). `fled`: they count as
+        gone for `escape` and `defeat` (not a runner who finished, obstacle-courses).
         """
         name, i = c["name"], R.fid(c)
         forgot = []
@@ -1364,7 +1374,7 @@ class FightLogic:
         self.session.update(go)
         for other in forgot:
             self.log_line(f"{other} is no longer compelled to go after {name}", "dim")
-        if self.objectives is not None:
+        if self.objectives is not None and fled:
             self.sc.flee(c, self.sides)  # fled, or left through the roster: both count as getting away
         idx = self.order.index(i)
         self.order.pop(idx)
@@ -1653,14 +1663,33 @@ class FightLogic:
             if self.scenario_tick(next_up=False):  # the turn already points at the next fighter
                 return None
             return self.begin_turn()
+        if self.objectives is not None and OB.finishing(self.objectives, actor, self.sides, self.sc, self.grid):
+            return self.cross_the_line(actor)
         self.refresh_status()
-        if self.scenario_tick(ended_turn=actor):
-            return None
-        if len(self.alive_chars()) <= 1:
-            return self.finish()
+        if not self.scenario_tick(ended_turn=actor):
+            self.next_turn()
+        return None
+
+    def next_turn(self) -> None:
+        """after_turn() with no outcome: the fight ends with too few left, else the next fighter's turn begins."""
+        if self.too_few():
+            self.finish()
+            return
         self.advance_turn()
         self.begin_turn()
-        return None
+
+    def cross_the_line(self, c: dict) -> None:
+        """`c`, a runner, ended their own turn in the finish zone: recorded with the round, off the map, the next up.
+
+        The objectives are checked (the turn already points at the next runner), then the next turn begins.
+        """
+        OB.finish_runner(self.sc, c, self.sides)
+        self.notify(f"{c['name']} finished")
+        self.log_line(f"*** {c['name']} crosses the finish line in round {self.round_no} ***", "bold green")
+        self.remove_fighter(c, fled=False)
+        self.update_subtitle()
+        if not self.scenario_tick(next_up=False):
+            self.begin_turn()
 
     def action_toggle_motion(self) -> None:
         """`Z`: animate turns on the map, or not (logged, in the sub-title; not saved)."""

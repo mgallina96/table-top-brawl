@@ -486,7 +486,7 @@ class GoalView:
     def __init__(self, actor: dict, rect: tuple[int, int, int, int], grid: dict, start: tuple[int, int]) -> None:
         """The goal `rect` (engine cells) of `actor`, who stands on `start` on `grid`."""
         self.n, self.rect, self.start = R.foot(actor), rect, start
-        self.field = R.zone_steps(grid, rect, self.n)
+        self.field = R.zone_steps(grid, rect, self.n, jump=R.jump_costs(actor))  # a gap it can jump is a way across
         self.inside = in_goal(start, self.n, rect)
         self.here = self.field.get(start, R.UNREACHABLE)
 
@@ -2845,7 +2845,114 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
             exit_part=exit_part,
             gv=gv,
         )
+    jumps = [a for a in acts if Q.jumps(a)]
+    if jumps and not free:
+        out += jump_moves(actor, jumps[0], env, scene, sides=sides, grid=grid, start=start, reach=reach, gv=gv)
     return out
+
+
+JUMP_MOVES = 3  # jump moves listed per turn: the best by their expected landing (jump_moves())
+JUMP_TAKEOFFS = 3  # take-off cells tried besides where they stand: the reachable ones next to a gap, best first
+JUMP_FALL = "falls"  # a jump's part: the expected cost of coming down in open air
+JUMP_LEFT = 2  # jump_moves(): a take-off other than where they stand keeps at least this much speed for the jump
+
+
+def jump_moves(
+    actor: dict,
+    a: dict,
+    env: set,
+    scene: Sequence[dict],
+    *,
+    sides: dict | None,
+    grid: dict,
+    start: tuple[int, int],
+    reach: dict[tuple[int, int], int],
+    gv: GoalView | None,
+) -> list[Move]:
+    """The jumps worth listing (obstacle-courses): over a gap, a cell with effects or an obstacle (R.jump_over()).
+
+    From where the actor stands and from the JUMP_TAKEOFFS reachable cells next to such a cell with the most speed
+    left; each valued by jump_parts() (its expected landing, with the move after it towards the goal on a clean one),
+    the JUMP_MOVES best kept. Nothing on a map with nothing to jump over.
+    """
+    over = R.jump_over(grid)
+    if not over or R.size_rank(actor) > R.SIZES.index("medium"):
+        return []
+    speed = R.speed(actor)
+    nearby = [
+        d
+        for d in reach
+        if d != start
+        and speed - reach[d] >= JUMP_LEFT
+        and any((d[0] + dx, d[1] + dy) in over for dx, dy in R.DIRECTIONS.values())
+    ]
+    nearby.sort(key=lambda d: (reach[d], d[1], d[0]))
+    found = []
+    for takeoff in [start, *nearby[:JUMP_TAKEOFFS]]:
+        to = None if takeoff == start else takeoff
+        for aim in sorted(R.jump_cells(actor, scene, grid, sides, to=to, over=over), key=lambda c: (c[1], c[0])):
+            then = _jump_then(a, actor, to, aim, scene, sides=sides, grid=grid, gv=gv)
+            parts = jump_parts(actor, takeoff, aim, scene=scene, grid=grid, gv=gv, then=then)
+            found.append((sum(x for _, x in parts), -len(found), to, aim, then, parts))
+    out = []
+    for *_, to, aim, then, parts in sorted(found, reverse=True):
+        if len(out) >= JUMP_MOVES:
+            break
+        if R.why_not_scene(a, actor, None, env, None, scene, None, to=to, then=then, sides=sides, grid=grid, aim=aim):
+            continue
+        out.append(Move(a, None, None, None, to, extra=parts, then=then, aim=aim))
+    return out
+
+
+def _jump_then(
+    a: dict,
+    actor: dict,
+    to: tuple[int, int] | None,
+    aim: tuple[int, int],
+    scene: Sequence[dict],
+    *,
+    sides: dict | None,
+    grid: dict,
+    gv: GoalView | None,
+) -> tuple[int, int] | None:
+    """The move after a jump to `aim`: the cell nearest the goal the speed left reaches (None: no goal, or no gain)."""
+    if gv is None:
+        return None
+    cells = R.then_reach(a, actor, None, to, [o for o in scene if o is not actor], sides=sides, grid=grid, aim=aim)
+    best = min(cells, key=lambda d: (gv.steps(d), R.cell_dist(d, aim), d[1], d[0]), default=None)
+    return best if best is not None and gv.steps(best) < gv.steps(aim) else None
+
+
+def jump_parts(
+    actor: dict,
+    takeoff: tuple[int, int],
+    aim: tuple[int, int],
+    *,
+    scene: Sequence[dict],
+    grid: dict,
+    gv: GoalView | None,
+    then: tuple[int, int] | None = None,
+) -> tuple:
+    """A jump's parts: the expectation over its landings (R.jump_landings()) of where it ends.
+
+    Each landing's terrain (hazard()), or for open air the fall (cells_harm() of a shove off the ledge: JUMP_FALL) and
+    the cell it lands on below; the goal's parts of where they end (`then` after a clean landing).
+    """
+    with placed(actor, takeoff):
+        landings = R.jump_landings(actor, aim, scene, grid)
+    air = grid.get("open_cells") or ()
+    acc: dict[str, float] = {}
+    for cell, p, short, scattered in landings:
+        if cell in air:
+            label, harm = JUMP_FALL, cells_harm(actor, [cell], "shoved", grid)[0]
+            end = R.fall_landing(cell, actor, scene, grid)[3]
+        else:
+            label, harm = "terrain", hazard(actor, cell, grid)
+            end = then if then is not None and cell == tuple(aim) and not short and not scattered else cell
+        acc[label] = acc.get(label, 0.0) - p * harm
+        for lab, x in gv.parts(end) if gv is not None else ():
+            acc[lab] = acc.get(lab, 0.0) + p * x
+    return tuple((k, v) for k, v in acc.items() if abs(v) > EPS)
 
 
 class ShoveView:

@@ -356,7 +356,8 @@ preset or a wave fighter what it starts with: **holding**
 (a common object; a personal object already in the file stays as its own choice), **pack** and **worn** (common objects
 by name, comma separated; a personal object stays by its name), each left blank or empty for the sheet's or creature's
 own; a name that isn't an object yet writes nothing; an objective's type,
-side, text and the fields its type takes; a wave's trigger, message, how often it comes (`times`, `every`) and
+side, text and the fields its type takes (a `finish`, a course's finish line: its zone marked with `z` on the placer,
+an optional count, and a side you may leave empty for a race everyone runs); a wave's trigger, message, how often it comes (`times`, `every`) and
 fighters. `+ objective` and `+ wave` add
 them, the arrows move the selected objective or wave, `x` removes the selected entry. [Scenarios](scenarios.md) walks
 through making one.

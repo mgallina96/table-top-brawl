@@ -34,6 +34,25 @@ What it misses: the cover and the dark are judged from the actor, not the area's
 shows use `R.area_opposed()`, which is exact); the playouts resolve the area for real. A move that walks first and
 then sweeps is not offered (the destinations of `moves()` are for one-defender actions).
 
+## Jumps
+
+`jump_moves()` lists a few jumps (obstacle-courses), never on a map with nothing to jump over (`R.jump_over()`: open
+air, cells with known `enter` effects, crossable obstacles), which is why the frozen snapshots didn't move: the
+fixtures' duels are on open ground. Take-offs are where the actor stands and the reachable cells next to such a cell
+with two or more speed left; aims are the legal cells whose line crosses one (`R.jump_cells(over=)`). Each is valued by
+`jump_parts()`, the expectation over `R.jump_landings()` (every distance face, then precision met or each scatter cell)
+of the end cell's terrain, or the fall priced as a shove off a ledge (`cells_harm(..., "shoved")`) and the goal parts
+of where the fall lands; a clean landing carries on to `_jump_then()`'s cell nearest the goal. Their parts are not
+`LATER`: the playouts resolve the jump for real, and `goal_sum()` adds the expected goal parts on top.
+
+The goal's field counts a jump across a gap (`R.jump_links()`, `PathField.links`), but at its **risk-priced** cost
+(`R.jump_costs()`: length plus `JUMP_RISK_STEPS` per expected failed try, only for jumps at least `JUMP_LINK_ODDS`
+likely). At a cost of the bare length the field told a runner the gap was the way while the move's own expectation
+(a 60% fall) said no: every walk then lost ground, the jump was worth less than waiting, and the runner stood at the
+edge for thirty rounds. The two have to agree, so the field prices what the move prices. Only goal progress uses the
+links; `path_steps()` and every other distance stay geometric. The field's key carries the costs, so two fighters of
+one agility share it.
+
 ## Budgets and the work limit
 
 `DUEL` looks at the whole scene (the CLI, small scenes, the rating). `FIGHT` looks at the fighters within the

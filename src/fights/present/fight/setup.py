@@ -242,7 +242,7 @@ def scenario_goals(sc: dict, chars: Sequence[dict], sides: dict | None = None) -
     objectives = OB.defaults(sc)
     out = {}
     for c, e in zip(chars, [*sc["fighters"], *sc["slots"]], strict=False):
-        if goal := OB.goal_for(e, (sides or {}).get(R.fid(c)) or e.get("side"), objectives):
+        if goal := OB.goal_for(e, (sides or {}).get(R.fid(c)) or e.get("side"), objectives, fixed=R.fixed(c)):
             out[R.fid(c)] = goal
     return out
 

@@ -125,6 +125,22 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
   `Q.plan(a)` caches each action's first step of every type by identity (the AI asks millions of times): an action
   edited in place needs `Q.forget(a)` (`balance.lint()` and `scenario()` call it).
 - Cell effects and falls are map data applied by the turn, not steps.
+- **The jump is a step whose legality lives in `why_not_scene()`** (obstacle-courses): `R.jump_problem()` needs the
+  move before it (`to`) and what it cost, which the step's `check()` never sees (the "own" stage runs on a copy already
+  moved to `to`), so `_jump_command_problem()` asks it beside `then_problem()`, after `base_problem()`. A `jump` makes
+  the action aimed (`Q.aims()`), so `aim` travels through the command, the CLI and the AI's moves with no new field;
+  the code that means "an area's aim" asks `Q.area()`, not `Q.aims()`. The move after it is judged from the aim, with
+  the speed less the jump's length (`then_budget(jump_to=)`, `_then_from()`), and `moved` is always true: a fighter
+  caught at the start moves one cell in the whole turn.
+- **The jump's order:** `jump_distance`, `jump_precision`, then `jump_scatter` only with two or more cells to scatter
+  to, then the landing's own dice (the cell's `enter` check, or the fall's). The cells flown over are never entered:
+  no trail entry, no `enter_cell()`, so no trap springs or is revealed and nothing is spent; a short landing on a
+  crossable obstacle goes on the cell before it and records the obstacle in the trail's `shoved` cells (its `shoved`
+  effects at the end of the turn, like a slam). A landing in open air is `move_to()` then `fall()`, and the trail's
+  `then` is dropped: a fall is not an `Interrupted`, so nothing else would stop the move after it.
+- `resolve_scene()` tells the move before a jump only up to its take-off (`ev.scratch["jump_split"]`): the `Jump`
+  event tells the leap, the narration its words (`_jump_sentences()`; a self action's fall is told there, since
+  `_ground_effects()` tells one only with a defender).
 - **Old actions** load through `steps/migrate.py` (`migrate_action()`: pure, idempotent, stdlib only; the skill keeps a
   byte-equal copy, a test checks it; `fights-migrate-actions` rewrites files keeping indent and newlines). It runs
   in every loader and in the editor.

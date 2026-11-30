@@ -62,6 +62,21 @@
       ]
     },
     {
+      "id": "jump",
+      "name": "jump",
+      "description": "leaps for a spot a few strides off: over a gap, a table or a trap, the run-up and the landing taken out of the move",
+      "narration": "leaps",
+      "category": "movement",
+      "target": "self",
+      "cost": 1,
+      "allow_prone": true,
+      "before": [
+        {
+          "step": "jump"
+        }
+      ]
+    },
+    {
       "id": "flee",
       "name": "run for it",
       "description": "turns and runs: out the door, over the fence, gone",

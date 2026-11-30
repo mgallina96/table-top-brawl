@@ -1,0 +1,36 @@
+{
+  "name": "Course",
+  "rows": [
+    "############",
+    "#..........#",
+    "#..........#",
+    "#..........#",
+    "#..........#",
+    "#S........S#",
+    "############"
+  ],
+  "ground_name": "the street",
+  "levels": [
+    {
+      "name": "the rooftops",
+      "rows": [
+        "############",
+        "#.T..oo..g.#",
+        "#....oo....#",
+        "#....oo..h.#",
+        "#....oo....#",
+        "#....oo....#",
+        "############"
+      ]
+    }
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the roof", "tags": []},
+    "S": {"name": "the fire escape", "tags": [], "up": true},
+    "o": {"name": "the gap", "tags": [], "open": true},
+    "T": {"name": "an air vent", "tags": [], "blocks": true, "cost": 2, "opaque": false},
+    "g": {"name": "a broken skylight", "tags": [], "effects": [{"when": "enter", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "cuts themselves on the broken glass"}]},
+    "h": {"name": "loose tiles", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "slips on the loose tiles"}]}
+  }
+}

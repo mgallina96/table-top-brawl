@@ -104,8 +104,9 @@ def objective_words(o: object) -> str:
         "reach": f"reach {o.get('zone')}",
         "take": f"take the {o.get('object')}",
         "protect": "protect " + ", ".join(map(str, o.get("who") or [])) + " (or lose)",
+        "finish": f"finish at {o.get('zone')}" + (f", first {o['count']}" if o.get("count") else ""),
     }.get(kind, repr(kind))
-    return f"{side}: {what}" + (f'  "{o["text"]}"' if isinstance(o.get("text"), str) else "")
+    return f"{side or 'everyone'}: {what}" + (f'  "{o["text"]}"' if isinstance(o.get("text"), str) else "")
 
 
 def objective_lines(data: dict) -> list[str]:

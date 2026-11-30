@@ -264,9 +264,14 @@ def area(a: dict) -> dict | None:
 
 
 def aims(a: dict) -> bool:
-    """Whether the action is aimed at a cell (an area action other than `around`): its command carries `aim`."""
+    """Whether the action is aimed at a cell (an area action other than `around`, a jump): its command carries `aim`."""
     spec = area(a)
-    return spec is not None and spec["shape"] != "around"
+    return (spec is not None and spec["shape"] != "around") or jumps(a)
+
+
+def jumps(a: dict) -> bool:
+    """Whether the action is a jump (a `jump` step): aimed at the cell it lands on, spending the turn's movement."""
+    return has(a, "jump")
 
 
 def hits(a: dict) -> int:

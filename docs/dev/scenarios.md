@@ -56,6 +56,19 @@ module docstrings say what each function does; this file keeps the reasons and t
 
 ## Objectives and waves
 
+- **Finishing lives in the scenario layer** (obstacle-courses): the rules know nothing of a finish line. After a played
+  turn the screen (`after_turn()`, `cross_the_line()`) and the playout (`_Run.take_turn()`) ask `OB.finishing()`,
+  record the runner (`finish_runner()`), then take them off the map through the same path as a fleer
+  (`remove_fighter(fled=False)`, `_Run.leave(fled=False)`), before the objectives are checked. Only the actor's own
+  turn counts: a skipped turn never finishes anyone, and a shove into the zone doesn't either.
+- **Finished is not beaten.** The finished are gone from `chars`, so every objective that reads who is standing reads
+  `ScenarioState.finished` too: `last_side` and `survive` count them for their side, `defeat` never counts them out,
+  `protect` finds nobody down, `escape` never sees them in `fled`. Without it the guards' `last_side` of a chase was
+  met the moment the runners got home.
+- **A course runs with one fighter.** `too_few()` (screen) and `stalled()` (playout) don't end a fight with one
+  fighter left when an objective is a `finish`; `finished` is written only when someone finished, so the states saved
+  before courses are byte for byte what they were.
+
 - `able()` is who counts: in the fight, alive, able to act, not fixed. A fighter who fled is not able but is in
   `seen`; `defeat` and `escape` need `seen` and `fled`, which is why `note()` runs on every join, not once at the
   start.
