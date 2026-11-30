@@ -1,0 +1,155 @@
+{
+  "name": "Rooftops",
+  "ground_name": "the street",
+  "rows": [
+    "##################################",
+    "########.######..######...########",
+    "########.######..######...########",
+    "########.######..######...########",
+    "########.######..######...########",
+    "########.######..#####.d..########",
+    "########.######..#####....########",
+    "########.######..#####....########",
+    "########.######.t#####....########",
+    "########.######..#####....########",
+    "##S#####.###S##..##S##....##S#####",
+    "#E...............................#",
+    "#...............................E#",
+    "##################################"
+  ],
+  "levels": [
+    {
+      "name": "the rooftops",
+      "rows": [
+        "##################################",
+        "#rrrrrrrorrrrrroorrrrrrooorrrrrrr#",
+        "#rrrrrrrorrllrroorrrrrrooorrrrkrr#",
+        "#rrrAArrorrrrrroorrcrrrooorrrrrrr#",
+        "#rrrrrrrorrrrrroorrrrrrooorrAArrr#",
+        "#rrrrrrrorrrrAroorrrrroooorrrrrrr#",
+        "#rrrrrrrorrrrrroorrrrroooorrrrrrr#",
+        "#rrrrrrrorkrrrroorrrlroooorrrrrrr#",
+        "#rrcrrrrorrrrrroorrrrroooorlrrrrr#",
+        "#rrrrrrrorrrrrroorkrrroooorrrrrrr#",
+        "#rrrrrrrorrrrrroorrrrroooorrrrrrr#",
+        "#vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv#",
+        "#vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv#",
+        "##################################"
+      ]
+    }
+  ],
+  "legend": {
+    "#": {
+      "name": "a brick wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "brick_wall"
+    },
+    ".": {
+      "name": "the street",
+      "tags": [],
+      "tile": "asphalt"
+    },
+    "E": {
+      "name": "the street corner",
+      "tags": [
+        "exit"
+      ],
+      "tile": "asphalt"
+    },
+    "S": {
+      "name": "a fire escape",
+      "tags": [],
+      "up": true,
+      "tile": "stairwell"
+    },
+    "d": {
+      "name": "a dumpster",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "dumpster"
+    },
+    "t": {
+      "name": "the bins",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "trash"
+    },
+    "r": {
+      "name": "the roof",
+      "tags": [],
+      "tile": "gravel"
+    },
+    "o": {
+      "name": "the gap between the roofs",
+      "tags": [],
+      "open": true
+    },
+    "v": {
+      "name": "the edge of the roof",
+      "tags": [],
+      "open": true
+    },
+    "A": {
+      "name": "an air conditioning unit",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "obstacle"
+    },
+    "c": {
+      "name": "a stack of crates",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "crate"
+    },
+    "l": {
+      "name": "loose tiles",
+      "tags": [],
+      "tile": "trash",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 6
+          },
+          "conditions": [
+            "prone"
+          ],
+          "text": "slips on loose tiles"
+        }
+      ]
+    },
+    "k": {
+      "name": "a broken skylight",
+      "tags": [],
+      "tile": "broken_glass",
+      "effects": [
+        {
+          "when": "enter",
+          "conditions": [
+            {
+              "cond": "bleeding",
+              "turns": 2
+            }
+          ],
+          "text": "cuts a leg on the broken skylight"
+        }
+      ]
+    }
+  }
+}

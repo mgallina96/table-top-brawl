@@ -1,0 +1,68 @@
+{
+  "name": "Rooftop Run",
+  "briefing": "Across the rooftops to the far end of the block: jump the narrow gaps, take the fire escapes round the wide ones, and mind the loose tiles and the broken skylights. Finish in as few rounds as you can.",
+  "map": "8c5b526e-7048-405b-899f-9c2929b60149.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [],
+  "slots": [
+    {
+      "label": "Runner 1",
+      "side": "players",
+      "zone": [
+        1,
+        2,
+        3,
+        9,
+        1
+      ]
+    },
+    {
+      "label": "Runner 2",
+      "side": "players",
+      "zone": [
+        1,
+        2,
+        3,
+        9,
+        1
+      ]
+    },
+    {
+      "label": "Runner 3",
+      "side": "players",
+      "zone": [
+        1,
+        2,
+        3,
+        9,
+        1
+      ]
+    },
+    {
+      "label": "Runner 4",
+      "side": "players",
+      "zone": [
+        1,
+        2,
+        3,
+        9,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "finish",
+      "side": "players",
+      "zone": [
+        31,
+        1,
+        32,
+        10,
+        1
+      ]
+    }
+  ],
+  "waves": []
+}
