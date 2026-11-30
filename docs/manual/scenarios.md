@@ -80,6 +80,8 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
    on 38,11 and 38,12 to add its two wolves. Its fighters show in the list ("Wave 1: Wolf 4 (pack, AI) 38,11") and on
    the placer while the wave is selected; select one to give it a side or a zone (`z`), or `c` to bring it in by an
    exit.
+   To send a preset or a wave's fighter somewhere, select it and press `a`, then Enter on two opposite corners: that
+   is its [goal](#goals) (drawn on the placer while it is selected, and said in its fields); `A` clears it.
 8. ctrl+s saves it, in a new uuid file of `data/settings/modern-city/scenarios/`. The right panel's checks must show no errors first.
 
 ![The scenario placer on Dogs in the Alley](images/scenario-placer.svg)
@@ -105,8 +107,9 @@ take (ctrl+z brings them back).
   look at every cell of it) or a `zone` `[x1, y1, x2, y2]`, and optionally a `count` (see
   [A count of creatures](#a-count-of-creatures)), a `side`, `lethality`, `attitude` (how the AI plays them: aggressive,
   defensive, passive, avoiding or follow, [The AI](ai.md#attitudes)), `auto` (whether the AI plays them; default
-  yes), an `id` that objectives can refer to, a `greeting` (see [Greetings and triggers](#greetings-and-triggers)),
-  and what it starts with (see [A fighter's loadout](#a-fighters-loadout)).
+  yes), an `id` that objectives can refer to, a `goal` zone the AI walks them to and holds (see [Goals](#goals)), a
+  `greeting` (see [Greetings and triggers](#greetings-and-triggers)), and what it starts with (see
+  [A fighter's loadout](#a-fighters-loadout)).
 - `objects`: a common object's `name` and an `at` cell.
 - `slots`: the player's fighters. A `label`, optionally a `side`, `lethality`, `auto` (default no), and either an
   `at` cell or a `zone` `[x1, y1, x2, y2]` (two opposite corners, both included). A slot with neither goes through
@@ -225,7 +228,8 @@ playing with no more objectives.
 ## Waves
 
 A wave brings `fighters` (like presets, with an `at` cell, a `zone`, or neither to come in by an exit, and a `side`,
-`lethality`, `attitude`, `auto` and [`count`](#a-count-of-creatures) of their own) once, when its `when` holds:
+`lethality`, `attitude`, [`goal`](#goals), `auto` and [`count`](#a-count-of-creatures) of their own) once, when
+its `when` holds:
 
 - `{"round": 4}`: at the start of round 4;
 - `{"entered": [x1, y1, x2, y2], "side": "players"}`: when one of that side ends a turn in the zone;
@@ -238,6 +242,31 @@ A wave can come again: `"times": 10, "every": 2` brings the same fighters ten ti
 holds and then at the start of every second round after that ("every two rounds a new thug arrives, ten times"). Its
 fighters are creatures (a sheet is one person, who comes in once), each arrival spawning new ones, and every arrival
 says the same message. In the editor, a wave's `times` and `every` fields set them.
+
+## Goals
+
+Without one, the AI goes after the enemies: a fighter with nobody near walks up to the nearest one, and one who can
+shoot stays where it is and fires. A `goal` sends a fighter somewhere: a zone written like `zone`
+(`[x1, y1, x2, y2]`, a fifth number for a level), on a preset or a wave's fighter.
+
+```json
+{"creature": "rifleman", "count": 8, "zone": [3, 2, 4, 21], "side": "west", "goal": [43, 2, 47, 21]}
+```
+
+- A fighter with no `goal` of its own takes its side's first `reach` objective's zone, if the scenario has one (so a
+  side told to reach a place heads for it). Slots, which have no `goal`, take it the same way.
+- On the way, every step a move gains towards the zone counts for a little, on any move: a step forward and a shot in
+  the same turn beats the shot from where they stand, but a clearly better blow (finishing someone off) still wins.
+  With nobody near, or only enemies they can shoot at from afar, they march on the goal instead of the nearest enemy.
+- Once there, they hold it: a move out of the zone costs more than any step forward is worth, so they stay and fight
+  from there; with nobody near, they wait in it.
+- Attitudes come first: an aggressive or defensive fighter heads for its goal (a defensive one even though nobody has
+  attacked it yet); a passive, avoiding or follow one ignores it and plays its attitude.
+- The fight keeps everyone's goal in its settings, so a resumed fight keeps them; a wave's fighters bring theirs in
+  when they arrive. The goal never changes what the rules allow, only what the AI picks.
+
+The shipped **Battlefield** sends the west platoons, and every platoon that comes up after them, across the river:
+their goal is the colossus's trench and the field behind it (43,2 to 47,21).
 
 ## A rescue
 
@@ -313,7 +342,8 @@ it). Errors: an unknown creature, object or sheet, a cell off the map or on a wa
 square: "Cyclops 1: cell 4,4 blocks (the wall)"), two entries on one cell, a zone
 too small for its slots, a preset's zone off the map or with no room left for one placed in it ("Woman 7: zone 9,19 to
 10,21 has no room left", found by placing them as the fight will, so a big fighter stranded by the one before it counts), two zones for one side, two presets with one name, fewer than two fighters who aren't traps,
-an objective or wave that names something that isn't there, an unknown `attitude` (naming the five), a digit in a wave's message, a `times` without an
+an objective or wave that names something that isn't there, a `goal` off the map or with no cell to stand on, an
+unknown `attitude` (naming the five), a digit in a wave's message, a `times` without an
 `every` (or the other way round), a sheet in a wave that comes more than once. Warnings: no slots, an
 objective for a side with nobody able to fight, a large or huge preset whose square can walk to nobody from where it
 starts (a room whose only door is one cell wide), and the map's own warnings. A big wave fighter whose cell is taken

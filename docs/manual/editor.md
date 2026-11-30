@@ -336,6 +336,7 @@ level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 | `w` | add a wave (round 1; write its message and add its fighters) |
 | Enter, a click | move the selected fighter, slot or object there |
 | `z` | mark the zone of the selected slot (every slot of its side), reach objective, wave trigger or wave fighter: Enter on two corners |
+| `a`, `A` | mark the [goal](scenarios.md#goals) of the selected preset or wave fighter (where the AI walks them to and holds: Enter on two corners), clear it |
 | `c` | clear a slot's or a wave fighter's cell and zone |
 | `y`, `Y` | mark the party zone (where a world's random encounter places the party: Enter on two corners), clear it |
 | `x`, `X` | mark a trigger zone (a peaceful place's fight starts when the party walks in: Enter on two corners), clear them all |
@@ -343,7 +344,7 @@ level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 | `<`, `>` | the level on the left, on the right (a map with levels) |
 | `v` | the overview |
 
-While a zone is being marked (`z`, `y`, `x`), a mouse drag marks it too: press the button on one corner and release it
+While a zone is being marked (`z`, `a`, `y`, `x`), a mouse drag marks it too: press the button on one corner and release it
 on the opposite one, exactly as Enter on each. Releasing on the cell you pressed is a click.
 
 A wall or a taken cell is refused with the reason. Select an entry and its fields show under the list: a preset's

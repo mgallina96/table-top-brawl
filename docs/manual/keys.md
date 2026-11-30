@@ -494,6 +494,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `⏎` | Move here |
 | `esc` | Cancel zone |
 | `z` | Zone |
+| `a` | Goal |
+| `A` | Clear goal |
 | `y` | Party zone |
 | `Y` | Clear party zone |
 | `x` | Trigger zone |

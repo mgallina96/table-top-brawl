@@ -47,6 +47,13 @@ module docstrings say what each function does; this file keeps the reasons and t
   side. Placement is centre-first and greedy, so two 2x2 in a 4x2 zone strand the second: the lint places them by the
   same rule and reports it (`balance` reaches `playout` by a local import: `playout` imports `balance`).
 
+- **A goal's fallback is resolved at setup, never in the AI** (goal-zones). `OB.goal_for()` (the entry's `goal`,
+  else the side's first `reach` zone) runs where a fighter enters a scenario fight: `FS.scenario_goals()` (presets and
+  slots, zipped with `sc["fighters"] + sc["slots"]` as `scenario_attitudes()` zips the presets), `playout.setup()`, and
+  both `bring_wave()`s. The fight's `goals` (`fight.settings` `"goal"`, zones as the file writes them, by fighter id)
+  are then the one source: a resume reads them, never the scenario, and the AI never reads objectives. A goal is kept
+  in file form (a fifth number its level) so the settings stay readable; `ai.goal_rect()` turns it into engine cells.
+
 ## Objectives and waves
 
 - `able()` is who counts: in the fight, alive, able to act, not fixed. A fighter who fled is not able but is in
