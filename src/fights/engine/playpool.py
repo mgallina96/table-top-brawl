@@ -106,8 +106,8 @@ class PlayoutPool:
         if defs is not None and id(defs) not in self.kept:
             name = ("defs", uuid.uuid4().hex)
             self.kept[id(defs)] = (defs, name, None)
-            for fid, sheet in defs.sheets.items():
-                self.kept.setdefault(id(sheet), (sheet, ("sheet", name[1], fid), b""))
+            for fid, sheet in defs.sheets.items():  # by the newest definitions (a join shares the others' sheets)
+                self.kept[id(sheet)] = (sheet, ("sheet", name[1], fid), b"")
         named = {i: e[1] for i, e in self.kept.items()}
         consts = []
         for obj in [*parts, *([defs] if defs is not None else [])]:
