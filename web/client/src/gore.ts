@@ -28,7 +28,8 @@ export type RGB = [number, number, number];
 type G = CanvasRenderingContext2D;
 type Pt = [number, number];
 
-export const GORE_KINDS = new Set(["lumps", "smear", "track", "splash", "splat", "debris", "charred", "smudge"]);
+// `stain` (map-effects: blood on a partial cover) is never drawn on the floor, only as the cover glyph's (bloodied.ts)
+export const GORE_KINDS = new Set(["lumps", "smear", "track", "splash", "splat", "debris", "charred", "smudge", "stain"]);
 export const HEAT_RATE = 6; // blood by a fire dries this many times faster ...
 export const CHAR: RGB = [0x24, 0x0e, 0x0a]; // ... toward this
 export const COLD_RATE = 0.1; // and on a cold cell this many times as fast

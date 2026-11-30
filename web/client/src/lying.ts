@@ -6,10 +6,11 @@
 // prefers-reduced-motion is never read: the user wants the effects whatever the system says.
 
 /** A lying fighter on the wire: their label's column and row in the node's cells, their key, the side (1: to the
- * right, clockwise; -1: to the left). */
-export type LyingEntry = [number, number, string, number];
+ * right, clockwise; -1: to the left), and their material and colour ("oil:#1a4fd0", gore-effects; none: plain blood
+ * in the tileset's colour). */
+export type LyingEntry = [number, number, string, number, string?];
 /** A living fighter on the wire: their cell in the node's cells and their key (an old server's has none). */
-export type LivingEntry = [number, number, string?, number?]; // the 4th: their HP share (gore-effects)
+export type LivingEntry = [number, number, string?, number?, string?]; // 4th: HP share, 5th: material (gore-effects)
 
 export const TIP_S = 0.3; // a label tipping over or getting up
 export const PEAK = 0.75; // the share of TIP_S the label takes to swing past its rest, before it settles back
