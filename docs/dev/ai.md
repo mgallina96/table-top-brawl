@@ -34,6 +34,14 @@ What it misses: the cover and the dark are judged from the actor, not the area's
 shows use `R.area_opposed()`, which is exact); the playouts resolve the area for real. A move that walks first and
 then sweeps is not offered (the destinations of `moves()` are for one-defender actions).
 
+A burst may land off its aim (area-precision): `area_parts()` is `p x area_parts_at(aim) + (1 - p) x mean(area_parts_at(x))`
+over `landing_sample()`, at most `PRECISION_SAMPLE` cells of `R.area_scatter_cells()` spaced evenly in reading order,
+so the cost per aim is bounded whatever the distance and the same aim always gets the same sample (the frozen
+snapshots stay deterministic). `p` is `R.area_precision_odds()`, the rules' own figure; a sure burst (`p` 1) costs what
+it did. The `lost` dict of a spread barrage's shells is weighed the same way, so `share_hits()` sees a wild shell's
+damage spread thin. A landing that catches nobody is worth 0, not minus the cost: the cost is counted only with the
+first one caught, so a mostly-wild shot is a little overvalued by its cost; cheap next to what a shell does.
+
 ## Jumps
 
 `jump_moves()` lists a few jumps (obstacle-courses), never on a map with nothing to jump over (`R.jump_over()`: open
