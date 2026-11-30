@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 
 from fights.engine import ai as AI
+from fights.engine import marks as MK
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
@@ -373,6 +374,7 @@ class Board:
             ruler=view.ruler,
             anim=view.anim if view.playing else (),
             before=self.fight.session.marks_before(),
+            round_no=MK.round_of(self.fight.session.state),
             sides=self.lying_sides(chars),
             paths=() if view.playing else self.previews().paths(),
             turn_paths=self.turn_paths if view.playing else (),

@@ -737,9 +737,11 @@ class Map(Component):
     A focused map takes its keys first (`fights.present.behave.map_key()`).
 
     `ground` (web-ground-layers: a host that draws the marks and the fog as layers of its own, None otherwise): the
-    marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow, fresh, blood, gore]` in the
-    text's own cells, the newest last (`fresh` 1: made by the change shown; `blood`: the bleeder's own colour, "":
-    the style's; `gore`: the mark's gore fields, {} without any, gore-effects); then `raised` (the blocking cells),
+    marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow, round, blood, gore]` in the
+    text's own cells, the newest last (`round`: the round the mark was made in; `blood`: the bleeder's own colour, "":
+    the style's; `gore`: the mark's gore fields, {} without any, gore-effects); `round` (stacking-marks: the state's
+    round) and `fresh_from` (the index in `ground` of the first mark the change shown made, its length when none);
+    then `raised` (the blocking cells),
     `living` (the living fighters' cells, `[col, row, key, share]` with their fighter id as the key and their HP
     share), `lying` (web-lying-labels: the label cells of the fighters lying down in the window
     and one cell round it, `[col, row, key, side]`, `side` 1 to the right, -1 to the left), `fog` ({density, color}
@@ -774,6 +776,8 @@ class Map(Component):
     bindings: tuple = ()  # keys.Binding rows tried before MAP_BINDINGS while it has the focus (a MapView subclass's)
     fit: bool = False  # its window fitted to its content size (FittedMap.fit()), refitted when that changes
     ground: tuple | None = None  # the ground layers' marks (None: the text holds the marks and the fog)
+    round: int = 0  # stacking-marks: the state's round (the marks' age is measured against it)
+    fresh_from: int = 0  # stacking-marks: the index in `ground` of the first mark the change shown made
     raised: tuple = ()
     living: tuple = ()
     lying: tuple = ()

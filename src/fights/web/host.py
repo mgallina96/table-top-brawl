@@ -50,7 +50,7 @@ MIN_SIZE = (20, 6)
 MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
 MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "zoom", "leave"})
-HELD_LAYERS = frozenset({"ground", "lying"})  # a map's fields held back while its motion plays (hold_ground())
+HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying"})  # held back while its motion plays (hold_ground())
 # the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
 # the GIL for the whole interval each time the loop's thread gave it up for a system call, so a frame of a few
 # hundred path lookups took seconds (a click opening a choice on the scenario form: 13 s)
@@ -795,10 +795,16 @@ class Session:
 
         The marks a turn left land in the patch the motion's end brings, after the walk, and a fighter it laid tips
         over then, after the blow (web-lying-labels): the tree held for the client keeps the fields it has, so that
-        patch holds the change.
+        patch holds the change. A `ground` op (marks appended, tree.ground_op()) is held like the field: that patch is
+        diffed against the `ground` the client holds, so it brings the op when that is a prefix, else a `set`. The
+        node's `round` and `fresh_from` (stacking-marks) are held with it, so they land with the marks they describe.
         """
         for name in HELD_LAYERS:
-            node[name] = held.get(name)
+            if name in held:
+                node[name] = held[name]
+            else:
+                node.pop(name, None)
+        ops[:] = [op for op in ops if not (op["op"] == "ground" and op["id"] == cid)]
         for op in [op for op in ops if op["op"] == "set" and op["id"] == cid and HELD_LAYERS & set(op["f"])]:
             for name in HELD_LAYERS & set(op["f"]):
                 del op["f"][name]
