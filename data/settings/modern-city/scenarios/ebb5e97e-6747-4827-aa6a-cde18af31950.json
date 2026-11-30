@@ -1,0 +1,68 @@
+{
+  "name": "The Gauntlet",
+  "briefing": "A course built to throw you off it. Ride or jump the spring plates on the walkway, leap the spiked trenches, hop the pillars, then make the last jump onto the plates before the finish. Fall and you land in that section's pit, with a long climb back to its end. Can't make a jump? Drop into the pit on purpose and pay for it.",
+  "map": "35be75cb-f122-4572-8033-12201e00225e.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [],
+  "slots": [
+    {
+      "label": "Runner 1",
+      "side": "players",
+      "zone": [
+        1,
+        3,
+        3,
+        12,
+        1
+      ]
+    },
+    {
+      "label": "Runner 2",
+      "side": "players",
+      "zone": [
+        1,
+        3,
+        3,
+        12,
+        1
+      ]
+    },
+    {
+      "label": "Runner 3",
+      "side": "players",
+      "zone": [
+        1,
+        3,
+        3,
+        12,
+        1
+      ]
+    },
+    {
+      "label": "Runner 4",
+      "side": "players",
+      "zone": [
+        1,
+        3,
+        3,
+        12,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "finish",
+      "side": "players",
+      "zone": [
+        49,
+        6,
+        50,
+        8,
+        1
+      ]
+    }
+  ],
+  "waves": []
+}
