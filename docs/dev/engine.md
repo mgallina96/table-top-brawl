@@ -50,7 +50,12 @@ Reasons, invariants, pitfalls and recipes for the rules. Behaviour is in the spe
   doubled on replay. `resolve()` never writes them, so the AI's playouts don't carry display data and the frozen
   snapshots never see them; `ai_view()` strips them besides. `Scene.freeze()` copies the origin's marks through, like
   `turns`. A map change (`_moved()`) and a reset clear them: their cells mean nothing on another map. The record's
-  shape (`at`, `kind`, `seed`, `dir`, `origin`) is read by the web's drawing too, so change it with both.
+  shape (`at`, `kind`, `seed`, `round`, `dir`, `origin`) is read by the web's drawing too, so change it with both.
+- **Marks only stack (stacking-marks).** `marks.merged()` appends: no replacement on a cell, no cap. The web relies
+  on it (it appends a turn's entries instead of resending the window's, and `fresh_from` is a count). A second mark
+  of a kind on a cell in one `stain()` call gets its own seed (`seed_of()`'s `copy`), so stacked copies differ and
+  the client's `kind:seed` keys don't collide. Every mark carries the round it was made in (`round_of()`, from the
+  state's scenario progress after the change; 0 without one; `from_record()` reads a missing one as 0).
 
 ## Dice
 

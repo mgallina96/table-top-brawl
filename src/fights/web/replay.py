@@ -422,6 +422,7 @@ class Replay(Presenter):
                 tileset=TILESET,
                 anim=m.anim if m.playing else (),
                 before=self.data.states[self.entry - 1].marks if self.entry else None,  # fresh: the step's marks
+                round_no=M.round_of(state),
                 sides=self.lying_sides(chars),
                 look=(state.sides, self.colors, palette_of(TILESET)),
             )

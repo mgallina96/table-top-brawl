@@ -90,7 +90,7 @@ SHALL show them flying out and landing within 0.4 s; one that isn't fresh SHALL 
 - **WHEN** a `lumps` mark has `over` 0.25 and its seed gives u = 0
 - **THEN** 3 lumps are drawn
 
-#### Scenario: Far past zero
+#### Scenario: Far past the death line
 
 - **WHEN** a `lumps` mark has `over` 1.2 and its seed gives u = −1
 - **THEN** 7 lumps are drawn (8 − 1.5, rounded)

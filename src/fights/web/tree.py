@@ -9,8 +9,8 @@ resolved through MONOKAI; `b`, `i`, `u`, `s`, `d` dim, `r` reverse), the rest th
 
 `diff(old, new)` gives the ops from the tree a client holds to the next: `set` (a node's changed fields, `del` those
 gone), `replace` (a node whose children changed in number, kind or key, sent whole), `log` (a log's lines: how
-many dropped from the front, the lines written since), `cells` (a map's cells that changed, `[x, y, glyph, fg, bg,
-flags]`). An unchanged node sends nothing.
+many dropped from the front, the lines written since), `ground` (a map's marks appended, ground_op()), `cells` (a
+map's cells that changed, `[x, y, glyph, fg, bg, flags]`). An unchanged node sends nothing.
 
 The footer's keys are worked out here (`footer_bindings()`): the bindings Textual's Footer shows, in its order.
 """
@@ -341,6 +341,8 @@ class Serializer:
         if c.ground is not None:  # web-ground-layers: the marks and the fog, for the client to draw
             out |= {
                 "ground": [list(m) for m in c.ground],
+                "round": int(c.round),  # stacking-marks: the marks' age is measured against it
+                "fresh_from": int(c.fresh_from),  # the first entry the change shown made (its arrival animates)
                 "raised": [list(x) for x in c.raised],
                 "living": [list(x) for x in c.living],
                 "lying": [list(x) for x in c.lying],
@@ -469,6 +471,8 @@ def _diff(old: dict, new: dict, ops: list[dict], screen: int) -> None:
     gone = [k for k in old if k != "c" and k not in new]
     if new["k"] == "Log" and "lines" in changed:
         log_op(old, new, changed, ops, screen)
+    if new["k"] == "Map" and "ground" in changed:
+        ground_op(old, new, changed, ops, screen)
     if new["k"] == "Map" and "cells" in changed and (cells := cell_diff(old["cells"], new["cells"])):
         del changed["cells"]
         ops.append({"op": "cells", "s": screen, "id": new["id"], "cells": cells})
@@ -496,6 +500,22 @@ def log_op(old: dict, new: dict, changed: dict, ops: list[dict], screen: int) ->
     kept = sum(new["counts"][:keep_texts])
     ops.append({"op": "log", "s": screen, "id": new["id"], "drop": drop, "add": new["lines"][kept:]})
     del changed["lines"]
+
+
+def ground_op(old: dict, new: dict, changed: dict, ops: list[dict], screen: int) -> None:
+    """A map's new marks as a `ground` op (web-mapview: marks sent by appending), as log_op() does for a log.
+
+    A ground entry never changes once sent while the window and the level stay, and the marks only grow
+    (stacking-marks), so when the old `ground` is a prefix of the new one only the entries past it are sent. Anything
+    else (a pan, a level shown, an undo) keeps the whole `ground` in the `set`.
+    """
+    have, want = old.get("ground"), new["ground"]
+    if not isinstance(have, list) or not isinstance(want, list) or len(want) <= len(have):
+        return
+    if want[: len(have)] != have:
+        return
+    ops.append({"op": "ground", "s": screen, "id": new["id"], "add": want[len(have) :]})
+    del changed["ground"]
 
 
 def cell_diff(a: list, b: list) -> list[list] | None:
@@ -537,6 +557,8 @@ def apply(tree: dict, ops: list[dict]) -> dict:
                 node.pop(k, None)
         elif op["op"] == "log":
             node["lines"] = node["lines"][op["drop"] :] + op["add"]
+        elif op["op"] == "ground":
+            node["ground"] = list(node.get("ground") or []) + op["add"]
         elif op["op"] == "cells":
             for x, y, *cell in op["cells"]:
                 node["cells"][y][x] = cell

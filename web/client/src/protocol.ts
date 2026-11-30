@@ -66,6 +66,7 @@ export type Op =
   | { op: "set"; s: number; id: string; f: Record<string, unknown>; del?: string[] }
   | { op: "replace"; s: number; id: string; node: Node }
   | { op: "log"; s: number; id: string; drop: number; add: Line[] }
+  | { op: "ground"; s: number; id: string; add: unknown[][] } // a map's marks appended (stacking-marks)
   | { op: "cells"; s: number; id: string; cells: CellPatch[] };
 
 export interface PatchMessage {

@@ -13,6 +13,7 @@ import json
 
 import pytest
 
+from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.present import events as EV
 from fights.present.map import draw as MD
@@ -325,7 +326,7 @@ def test_the_same_characters_as_the_canvas(chromium, data):
         compared = page.evaluate("window.__fights.compareMosaics()")
     if compared is None:
         pytest.skip("no WebGL2 path in this Chromium")
-    assert len(compared) == 4
+    assert len(compared) == 6  # noqa: PLR2004  fire, a pool and settled gore marks (gore-effects), at two zooms
     for c in compared:
         assert c["chars"] > 0, c["what"]
         assert c["sameKind"] >= 0.98, c["what"]
@@ -445,6 +446,7 @@ def test_the_fields(tmp_path):
     n = map_node(s)
     assert (m.window.x0, m.window.y0) == (2, 1) and m.ruler == (0, 0)
     assert n["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, "", {}]]  # gore-effects: no gore fields
+    assert n["round"] == MK.round_of(fp.session.state) and n["fresh_from"] == 1  # stacking-marks: no change made it
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0), "blood": "#0d5a0d"})
     assert map_node(s)["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, "#0d5a0d", {}]]  # "Their own colour on the wire"
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
@@ -479,7 +481,8 @@ def test_an_old_client(tmp_path):
 
 def test_the_walk_plays_first(tmp_path):
     """Scenario "The walk plays first": a bleeding fighter's move in a `layers` session: the patch with the `play`
-    holds no `ground` change; the patch the motion's end brings holds the new drips."""
+    holds no `ground` change or `ground` op; the patch the motion's end brings appends the new drips (a `ground` op:
+    the ground before is a prefix of the new one)."""
     s = layered_fight(tmp_path, "--callouts", "off")
     s.view_message()
     fp = s.presenter
@@ -492,17 +495,18 @@ def test_the_walk_plays_first(tmp_path):
     fp.actions.rebuild_actions()
     patch = key(s, "x")
     assert [p["id"] for p in s.take_plays() if p["type"] == "play"] == ["map"]
-    assert not any("ground" in op.get("f", {}) for op in ops_of(patch, "map"))
+    assert not any("ground" in op.get("f", {}) or op["op"] == "ground" for op in ops_of(patch, "map"))
     assert any(m["kind"] == "drip" for m in fp.session.state.marks)  # the state has them already
     fp.maps["map"].on_timer("motion")  # the motion's end
     fp.drain_maps()
     end = s.frame()
-    grounds = [op["f"]["ground"] for op in ops_of(end, "map") if "ground" in op.get("f", {})]
-    assert grounds and any(g[2] == "drip" for g in grounds[0])
+    assert not any("ground" in op.get("f", {}) for op in ops_of(end, "map"))
+    added = [op["add"] for op in ops_of(end, "map") if op["op"] == "ground"]
+    assert added and any(g[2] == "drip" for g in added[0])
 
 
-def bleeding_back_off(s: H.Session, *, bleeding: bool = True) -> list[list]:
-    """The actor (bleeding, unless not) backs off: the `ground` the motion's end sends (the node's, when none)."""
+def bleeding_back_off(s: H.Session, *, bleeding: bool = True) -> dict:
+    """The actor (bleeding, unless not) backs off: the map node the client holds after the motion's end."""
     fp = s.presenter
     actor = R.fid(fp.actor)
     if bleeding:
@@ -516,38 +520,111 @@ def bleeding_back_off(s: H.Session, *, bleeding: bool = True) -> list[list]:
     s.take_plays()
     fp.maps["map"].on_timer("motion")  # the motion's end
     fp.drain_maps()
-    grounds = [op["f"]["ground"] for op in ops_of(s.frame(), "map") if "ground" in op.get("f", {})]
-    return grounds[-1] if grounds else map_node(s)["ground"]
+    s.frame()  # the motion's end: its marks sent
+    return node(s.resend(), "map")  # what the client holds now
 
 
 def test_fresh_marks(tmp_path):
-    """Scenario "Fresh marks": a fight with a pool on the ground plays a bleeding fighter's move: the drips it made
-    carry `fresh` 1, the pool `fresh` 0."""
+    """Scenario "Fresh marks": a fight with a pool on the ground plays a bleeding fighter's move whose drips land in
+    the window: the pool first, the new marks last, `fresh_from` the index of the first new one."""
     s = layered_fight(tmp_path, "--callouts", "off")
     s.view_message()
     with_marks(s, {"at": (12, 8), "kind": "pool", "seed": 5})
-    ground = bleeding_back_off(s)
-    fresh = {(g[2], g[8]) for g in ground}
-    assert ("pool", 0) in fresh and ("drip", 1) in fresh
-    assert {g[8] for g in ground if g[2] == "drip"} == {1}
+    n = bleeding_back_off(s)
+    ground, start = n["ground"], n["fresh_from"]
+    assert [g[2] for g in ground[:start]] == ["pool"]
+    assert len(ground) > start and "drip" in {g[2] for g in ground[start:]}  # the walk's (and the bleed's blood)
 
 
 def test_a_pan_is_no_change(tmp_path):
     """Scenario "A pan is no change": after a turn that made no marks, the window pans twice over a fight's pools:
-    every mark of each `ground` has `fresh` 0."""
+    each node's `fresh_from` is the length of its `ground`."""
     s = layered_fight(tmp_path, "--callouts", "off")
     s.view_message()
     pools = [{"at": (x, 2), "kind": "pool", "seed": 5 + x} for x in range(2, 14, 2)]  # off the back-off's way
     with_marks(s, *pools)
-    assert {g[8] for g in bleeding_back_off(s, bleeding=False)} == {0}
+    n = bleeding_back_off(s, bleeding=False)
+    assert n["fresh_from"] == len(n["ground"])
     fp = s.presenter
     m = fp.maps["map"]
     m.follow = False
     for x0 in (2, 4):
         m.window = MD.Viewport(x0, 1, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
         fp.board.refresh_map()
-        ground = map_node(s)["ground"]
-        assert ground and {g[8] for g in ground} == {0}
+        n = map_node(s)
+        assert n["ground"] and n["fresh_from"] == len(n["ground"])
+
+
+def test_the_round_on_the_wire(tmp_path):
+    """Scenario "The round on the wire": a fight in round 4 whose pool was made in round 2: the node's `round` is 4
+    and the pool's entry carries 2 as its 9th element."""
+    s = layered_fight(tmp_path)
+    fp = s.presenter
+    fp.session.state = fp.session.state.replace(scenario={"round": 4})
+    with_marks(s, {"at": (7, 7), "kind": "pool", "seed": 5, "round": 2})
+    n = map_node(s)
+    assert n["round"] == 4  # noqa: PLR2004  the scenario's round
+    assert [g[8] for g in n["ground"]] == [2]
+
+
+def windowed(tmp_path, count: int) -> tuple[H.Session, MD.Viewport]:
+    """A `layers` session whose fixed window (from map cell 2,1, 12 x 8) holds `count` drips, the view sent."""
+    s = layered_fight(tmp_path)
+    fp = s.presenter
+    m = fp.maps["map"]
+    m.follow = False
+    m.window = MD.Viewport(2, 1, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
+    floor = [c for c in fp.grid["cells"] if m.window.x0 <= c[0] < m.window.x0 + 12 and 1 <= c[1] < 9]  # noqa: PLR2004
+    floor = [c for c in floor if not R.blocking(fp.grid, c)]
+    with_marks(s, *({"at": floor[i % len(floor)], "kind": "drip", "seed": i, "dir": (1, 0)} for i in range(count)))
+    s.view_message()
+    return s, m.window
+
+
+def test_a_turn_appends(tmp_path):
+    """Scenario "A turn appends": a window holding 300 marks gets a `spray` in it: the patch holds a `ground` op
+    adding one entry, and no `set` of `ground`."""
+    s, win = windowed(tmp_path, 300)
+    fp = s.presenter
+    assert len(map_node(s)["ground"]) >= 300  # noqa: PLR2004  the scenario's marks (and the spill round them)
+    s.view_message()
+    spray = {"at": (win.x0 + 3, win.y0 + 3), "kind": "spray", "seed": 999, "dir": (1, 0), "round": 0}
+    fp.session.state = fp.session.state.replace(marks=(*fp.session.state.marks, spray))
+    fp.board.refresh_map()
+    ops = ops_of(s.frame(), "map")
+    assert not any("ground" in op.get("f", {}) for op in ops)
+    (op,) = [op for op in ops if op["op"] == "ground"]
+    assert len(op["add"]) == 1 and op["add"][0][2] == "spray"
+
+
+def test_a_pan_sends_it_whole(tmp_path):
+    """Scenario "A pan sends it whole": the window pans one cell: the patch sets the node's `ground` whole."""
+    s, win = windowed(tmp_path, 40)
+    fp = s.presenter
+    s.view_message()
+    fp.maps["map"].window = MD.Viewport(win.x0 + 1, win.y0, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
+    fp.board.refresh_map()
+    ops = ops_of(s.frame(), "map")
+    assert not any(op["op"] == "ground" for op in ops)
+    sets = [op["f"]["ground"] for op in ops if "ground" in op.get("f", {})]
+    assert sets and sets[0] == map_node(s)["ground"]
+
+
+def test_an_undo_sends_it_whole(tmp_path):
+    """Scenario "An undo sends it whole": a turn that made marks is undone: the patch sets the node's `ground` whole,
+    without them."""
+    s = layered_fight(tmp_path, "--callouts", "off")
+    s.view_message()
+    with_marks(s, {"at": (12, 8), "kind": "pool", "seed": 5})
+    n = bleeding_back_off(s)
+    assert any(g[2] == "drip" for g in n["ground"])
+    s.view_message()
+    s.presenter.action_undo()
+    s.presenter.drain_maps()
+    ops = ops_of(s.frame(), "map")
+    assert not any(op["op"] == "ground" for op in ops)
+    sets = [op["f"]["ground"] for op in ops if "ground" in op.get("f", {})]
+    assert sets and [g[2] for g in sets[-1]] == ["pool"]
 
 
 def test_the_replay_map_carries_its_ground(data, loop):
@@ -756,8 +833,8 @@ def test_the_scorch_waits_for_the_flames(tmp_path):
     fp.maps["map"].on_timer("motion")
     fp.drain_maps()
     end = s.frame()
-    grounds = [op["f"]["ground"] for op in ops_of(end, "map") if "ground" in op.get("f", {})]
-    assert grounds and any(g[2] == "scorch" for g in grounds[0])
+    added = [op["add"] for op in ops_of(end, "map") if op["op"] == "ground"]  # appended (stacking-marks)
+    assert added and any(g[2] == "scorch" for g in added[0])
 
 
 def test_a_firebombs_burst(tmp_path):

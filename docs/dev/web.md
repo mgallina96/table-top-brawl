@@ -185,8 +185,36 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   from it (the box resized, a zoom) used to bring back the cells from before the motion. A canvas not sized yet composes no marks
   (drawImage() of a 0 x 0 image throws, and the effect that threw left the map blank).
 - **`ground` held back during a motion.** While a map's `frames` play, `Session.hold_ground()` takes `ground` out of
-  the patch and keeps the client's in the tree held for it, so the patch the motion's end brings holds the change:
-  the walk plays, then the drips land (the state has them as soon as the turn resolves).
+  the patch (its `set` and its `ground` op) and keeps the client's in the tree held for it, with the node's `round`
+  and `fresh_from` (`HELD_LAYERS`), so the patch the motion's end brings holds the change, diffed against what the
+  client holds: the walk plays, then the drips land (the state has them as soon as the turn resolves).
+- **A ground entry never changes once sent (stacking-marks).** The engine only appends marks (no replacement, no
+  cap), and an entry depends only on its mark, the window and the level: its ninth element is the mark's round, not
+  a per-change `fresh` flag (which flipped back to 0 on the next change and made every entry change). So when the
+  old `ground` is a prefix of the new one, `tree.ground_op()` sends `{"op": "ground", "add": [...]}` with the new
+  entries only (as `log_op()` does for a log), and a turn costs the wire its own marks, not the fight's length. A
+  pan, a level shown and an undo change the prefix, and `ground` goes whole in the `set`. The prefix check is a list
+  comparison on the server, O(window marks), cheap next to building the entries.
+- **`fresh_from` instead of a fresh flag.** The node carries the index in `ground` of the first entry the change
+  shown made (`layers.ground_layers()`: the marks past `len(Session.marks_before())`, exact now that the list only
+  grows; the replay viewer's entry before), the length of `ground` when none. The client animates an entry at or past it that
+  it never drew.
+- **Ageing is the client's (mark-ageing).** The node carries `round` (`marks.round_of()`: the scenario progress's
+  round, 0 without one) and each entry its mark's round; `ground.ts`'s ageOf() mixes a blood mark's settled colour
+  toward AGED by the rounds between them over AGE_ROUNDS (12), after the 7 s drying (the mix is scaled by how far it
+  has dried). The server sending each mark's age would change every entry every round and defeat the append op. A
+  round-0 mark on a node of round 1 or more is an older fight's and shows fully aged. Only blood ages: another
+  material (`gore`), scorch, singe, charred and debris keep their look; the age is in a shape's signature, so its
+  cached characters change with it.
+- **The baked floor (stacking-marks).** `Ground.compose()` lays a per-node floor first: the head of the list whose
+  shapes are all settled (under- and over-parts), drawn once onto two canvases of the map's size and laid with
+  `copy` (a plain draw rounds faint pixels' colour), then the rest of the list over it as before. A shape settling
+  at the floor's end is added to it; one whose box (cells grown by REACH) meets a shape the floor holds bakes it
+  again from nothing, as does a new key (its size, place, look, gore flag, round, raised or liquid cells) or a head
+  that no longer matches (a pan, a level, an undo): baked together, overlapping shapes are one cluster, as a pan's
+  or a round's rebuild clusters them, so their cached characters are found again (adding them apart left a pan
+  rastering a cluster nobody had cached). A round costs one rebuild; between rebuilds a compose is a blit and the
+  young marks. `floorBuilds` and `floorHolds` are the tests' hooks.
 - **Per-run layers, newest on top** (`ground.ts`): the shapes are built per mark from mulberry32 of its seed, in cell
   units; an area's scorch (consecutive scorch marks with one origin) is one stain over the run's own cells (web-fire-areas),
   darker toward the origin, clipped to the cells feathered by a quarter cell: a round burst round a cone's origin
@@ -219,10 +247,10 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   instead.
 - **Arrivals** are keyed `kind:seed` (counted, for two copies): the seed hashes the map cell, so panning shifts every
   column and the window's place isn't needed. Only the window's marks are sent, so a `Ground` remembers every key it
-  has drawn for the component's life (SEEN_MAX keys, the oldest not shown dropped first), not just the last list: a
-  mark scrolled out and back, or a level shown again, keeps its first arrival. And a key arrives (born now) only when
-  its mark is `fresh`, the `ground` entry's ninth element: `layers.fresh_flags()` sets it for the marks beyond the
-  ones before the change shown (`Session.marks_before()`: the state before the newest entry that isn't a `say` or a
+  has drawn for the component's life (SEEN_MAX keys past every key in the window, the oldest not shown dropped
+  first), not just the last list: a mark scrolled out and back, or a level shown again, keeps its first arrival. And
+  a key arrives (born now) only when its entry is at or past the node's `fresh_from` (the marks beyond the ones
+  before the change shown, `Session.marks_before()`: the state before the newest entry that isn't a `say` or a
   `turn`; the replay viewer's entry before), so a mark made off-screen turns ago is there as it is when first scrolled
   to. The marks at a component's first draw are there from the start (born at -Infinity). While one is younger than
   YOUNG_S (10 s) the component repaints when the young marks' characters step (YOUNG_FRAME_MS), and on every display

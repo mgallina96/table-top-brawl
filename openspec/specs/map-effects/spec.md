@@ -297,9 +297,9 @@ The drift SHALL run whatever the operating system's reduced-motion setting is.
 with the gore flag on or off:
 
 - **`lumps`:** for a `Died` whose killing `Damaged` (cause `hit`) went at least `LUMP_SHARE` (0.25) of `max_hp` and
-  at least `LUMP_MIN` (2) HP past zero.
+  at least `LUMP_MIN` (2) HP past the death line, −max_hp ÷ 2 (`R.dead()`), not past zero.
   - **Where:** on the `died_at` cell, with `dir` away from the attacker, as the spray's.
-  - **`over`:** (amount − HP before) ÷ max_hp, rounded to 2 decimals.
+  - **`over`:** the HP past the death line (−max_hp ÷ 2 − HP after the hit) ÷ max_hp, rounded to 2 decimals.
 - **`smear`:** on the `to` of a `Dragged`, with `dir` from the dragged fighter's cell in `before`; and on each cell
   of a `Moved.path` walked by someone `prone` in `before`, with `dir` the step.
 - **`track`:** on the cells of a `Moved.path` that follow a cell holding a `pool` in `before`, at most
@@ -325,12 +325,12 @@ The gore fields of the existing kinds SHALL be:
 
 #### Scenario: Crushed
 
-- **WHEN** A on 3,5 hits B (max HP 20, 3 HP left) on 4,5 for 9, and B dies
+- **WHEN** A on 3,5 hits B (max HP 20, 3 HP left) on 4,5 for 19, and B dies, 6 HP past the death line (−10)
 - **THEN** the marks gain a `spray` with `"over": 0.3` and a `lumps` at 4,5 with `"dir": [1, 0]` and `"over": 0.3`
 
 #### Scenario: Only just dead
 
-- **WHEN** A hits B (max HP 20, 3 HP left) for 5, and B dies
+- **WHEN** A hits B (max HP 20, 3 HP left) for 14, and B dies, 1 HP past the death line
 - **THEN** the marks gain a `pool` and no `lumps`
 
 #### Scenario: A knockout

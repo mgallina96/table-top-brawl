@@ -75,6 +75,9 @@
   // the ground layers: each field one raw value, swapped by a `set` (a motion's patch holds `ground` back)
   const layered = $derived(Array.isArray(n.ground));
   const marks = $derived((n.ground as GroundMark[] | undefined) ?? EMPTY);
+  // stacking-marks: the node's round (the blood's age is measured against it) and the first mark the change shown made
+  const roundNow = $derived(typeof n.round === "number" ? n.round : 0);
+  const freshFrom = $derived(typeof n.fresh_from === "number" ? n.fresh_from : marks.length);
   const raised = $derived((n.raised as [number, number][] | undefined) ?? EMPTY);
   const living = $derived((n.living as LivingEntry[] | undefined) ?? EMPTY);
   const lyingList = $derived((n.lying as LyingEntry[] | undefined) ?? EMPTY);
@@ -502,6 +505,8 @@
   // the marks: a new list (a fresh mark the node never drew is an arrival, animated), the raised cells, the tileset's look
   $effect(() => {
     const list = marks;
+    const from = freshFrom;
+    const round = roundNow;
     const style = markStyle;
     const wetCells = liquidField;
     const scene = sceneOf(layered && goreOn, raised, flameCells, coldCells, wetCells?.water ?? []); // gore-effects
@@ -509,7 +514,7 @@
     untrack(() => {
       ground.setLiquid(layered ? wetCells : null); // no mark settles on a liquid (liquid-surfaces)
       ground.setGore(scene);
-      timings.arrivals += ground.update(list, style, performance.now());
+      timings.arrivals += ground.update(list, style, performance.now(), from, round);
       invalidate(ground.dirty()); // the marks added or gone (a pan, a new style: the whole map)
       animate();
     });

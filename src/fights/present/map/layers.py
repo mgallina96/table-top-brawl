@@ -8,7 +8,6 @@ client never needs the map's coordinates.
 
 from __future__ import annotations
 
-from collections import Counter
 from typing import TYPE_CHECKING
 
 from fights.engine import events as EV
@@ -40,7 +39,6 @@ if TYPE_CHECKING:
     from fights.present.map.draw import Frame, Viewport
 
 NO_ORIGIN = -1  # a mark's `ocol`, `orow` when it has no origin (its `dx`, `dy` are 0 without a direction)
-MARK_FIELDS = ("kind", "seed", "at", "dir", "origin")  # what tells marks apart (fresh_flags())
 SPILL = 1  # the cells round the window whose marks are sent too: their shapes spill over its edge
 FIRE = "fire"  # a fiery area's effect kind (web-fire-areas)
 GORE_FIELDS = ("cut", "over", "gore", "left", "tone")  # a mark's gore fields, its ground entry's 11th element
@@ -67,13 +65,18 @@ def ground_layers(
     paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
     look: tuple | None = None,
     turn_paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
+    round_no: int = 0,
 ) -> dict:
     """The ground layers' `kit.Map` fields: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`...
 
-    `marks`: a state's marks (engine cells, the newest last); `window`: the cells drawn (None: the whole map, its
-    first level's rows when it has levels); `ruler`: the characters and lines the rulers take before the first cell;
-    `anim`: the motion playing (its frames' fiery areas become `effects`, fire_effects()); `before`: the marks before
-    the change shown (a mark beyond them is `fresh`, 1, and the client animates it; None: none is, fresh_flags());
+    `marks`: a state's marks (engine cells, the newest last; they only grow, stacking-marks); `window`: the cells
+    drawn (None: the whole map, its first level's rows when it has levels); `ruler`: the characters and lines the
+    rulers take before the first cell; `anim`: the motion playing (its frames' fiery areas become `effects`,
+    fire_effects()); `before`: the marks before the change shown (the marks past their count are the ones it made:
+    `fresh_from` is the index of the first of them in `ground`, its length when none; None: none is fresh);
+    `round_no`: the state's round (marks.round_of()), the node's `round`. A ground entry's 9th element is its mark's
+    round (mark_round()), so an entry depends only on its mark, the window and the level (the web appends it, never
+    changes it);
     `sides`: the side each lying fighter falls to (remember_sides(); one missing falls RIGHT); `paths`: the turn's
     previews ((kind, engine cells), draw.Previews.paths()), each sent whole even where it leaves the window (the client
     clips it, and a line leaving the window still points the right way; web-path-lines); `look`: (sides, colors,
@@ -97,11 +100,15 @@ def ground_layers(
         return win_x - SPILL <= cell[0] < win_x + cols + SPILL and win_y - SPILL <= cell[1] < win_y + rows + SPILL
 
     marks = tuple(marks)
+    made = len(tuple(before)) if before is not None else len(marks)  # the marks past these, the change shown made
     ground = []
-    for m, fresh in zip(marks, fresh_flags(marks, before), strict=True):
+    fresh_from = None
+    for i, m in enumerate(marks):
         at = m.get("at")
         if at is None or not near(at):
             continue
+        if i >= made and fresh_from is None:
+            fresh_from = len(ground)
         d = (m.get("dir") or (0, 0)) if m["kind"] in MK.DIRECTED else (0, 0)
         origin = m.get("origin")
         ox, oy = (origin[0] + dx0, origin[1] + dy0) if origin is not None else (NO_ORIGIN, NO_ORIGIN)
@@ -115,7 +122,7 @@ def ground_layers(
                 int(d[1]),
                 ox,
                 oy,
-                fresh,
+                mark_round(m),
                 m.get("blood") or "",
                 {k: m[k] for k in GORE_FIELDS if m.get(k) is not None},
             )
@@ -153,6 +160,8 @@ def ground_layers(
         "baselines": {n: IC.baseline(n) for n in names},
         "effects": (*fire_effects(anim, (dx0, dy0), near), *gore_effects(anim, (dx0, dy0), near)),
         "ground": tuple(ground),
+        "round": int(round_no),
+        "fresh_from": fresh_from if fresh_from is not None else len(ground),
         "raised": raised,
         "living": living,
         "lying": lying,
@@ -429,25 +438,10 @@ def _column(c: dict | None) -> int | None:
     return int(p[0]) if p else None
 
 
-def _mark_key(m: Mapping) -> tuple:
-    """What tells a mark from another: its kind, seed, cell, direction and origin."""
-    return tuple(tuple(v) if isinstance(v, (list, tuple)) else v for v in map(m.get, MARK_FIELDS))
-
-
-def fresh_flags(marks: Sequence[Mapping], before: Iterable[Mapping] | None) -> list[int]:
-    """Per mark, 1 when the change shown made it (it is beyond `before`, copies counted), else 0; None: all 0.
-
-    The marks only grow at the end (the oldest dropped past MARKS_MAX), so a key's first copies are the old ones.
-    """
-    if before is None:
-        return [0] * len(marks)
-    old = Counter(_mark_key(m) for m in before)
-    out = []
-    for m in marks:
-        k = _mark_key(m)
-        out.append(0 if old[k] > 0 else 1)
-        old[k] -= 1
-    return out
+def mark_round(m: Mapping) -> int:
+    """A mark's round (map-effects): its `round` when a whole number >= 0, else 0 (an older fight's)."""
+    r = m.get("round")
+    return r if isinstance(r, int) and not isinstance(r, bool) and r >= 0 else 0
 
 
 def flame_cells(
