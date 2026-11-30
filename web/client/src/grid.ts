@@ -1,5 +1,5 @@
 // The map on a canvas, cell by cell: the grid of cells the server sent, patches applied cell by cell, a glyph cache.
-import { stainGlyph } from "./bloodied";
+import { lookKey, stainGlyph, type Stain } from "./bloodied";
 import { inkHex } from "./colour";
 import { baselineY, paintFigureCell, type FigureEntry, type FigureLayer } from "./icons";
 import { liquidOf, type LiquidKind } from "./liquid";
@@ -225,7 +225,8 @@ export class MapCanvas {
   tilts: Map<string, number> = new Map();
   pathStarts: Set<string> = new Set(); // "col,row" of each path's first cell: the active fighter's label is over it
   underPaths: Set<string> = new Set(); // "col,row" of a figure's footprint a path starts in: the figure is over it
-  stains: Map<string, number> = new Map(); // "col,row" of a bloodied label (gore-effects): its stain level (bloodied.ts)
+  stains: Map<string, Stain> = new Map(); // "col,row" of a bloodied label (gore-effects): its stain (bloodied.ts)
+  coverStains: Map<string, Stain> = new Map(); // "col,row" of a stained partial cover (gore-effects): its glyph's stain
   private glyphs = new Map<string, HTMLCanvasElement>();
   private patterns = new Map<string, CanvasPattern | null>();
   private ctx: CanvasRenderingContext2D;
@@ -301,7 +302,8 @@ export class MapCanvas {
     const ground = this.ground;
     const label = (flags & LABEL) !== 0;
     const tilt = label ? (this.tilts.get(`${x},${y}`) ?? 0) : 0; // a callout or a frame's other glyph never turns
-    const stain = label ? (this.stains.get(`${x},${y}`) ?? 0) : 0; // a bloodied label (gore-effects)
+    // a bloodied label, a stained cover (gore-effects)
+    const stain = (label ? this.stains : this.coverStains).get(`${x},${y}`);
     if (!ground) {
       this.drawLabel(x, x0, y0, x1, y1, cell, tilt, stain);
       return;
@@ -327,6 +329,7 @@ export class MapCanvas {
       const parts = ground.fallen.cells.get(at);
       // a body under a living figure's cell keeps its own colour: that cell's look is the living one's
       if (parts) this.paintFigure(parts, figure && !standing ? cell : null, x0, y0, x1, y1);
+      if (parts && ground.fallen.stains) slice(ground.fallen.stains); // a body's stain over its shape (gore-effects)
     }
     if (solid) {
       // the floor's layers end here: a living fighter's background is opaque over the marks, their light, a body
@@ -340,6 +343,7 @@ export class MapCanvas {
     if (ground.figures) {
       slice(ground.figures.image);
       if (standing) this.paintFigure(standing, figure ? cell : null, x0, y0, x1, y1);
+      if (standing && ground.figures.stains) slice(ground.figures.stains); // a bloodied figure (gore-effects)
     }
     if (!solid) light();
     if (!under && ground.paths) slice(ground.paths); // over the light (added, it would wash out the lines' dark outline)
@@ -368,7 +372,7 @@ export class MapCanvas {
   }
 
   /** drawGlyph() turned by `tilt` radians about the box's centre, scaled so the turned box fits in it (0: as it is). */
-  private drawLabel(x: number, x0: number, y0: number, x1: number, y1: number, cell: Cell, tilt: number, stain = 0): void {
+  private drawLabel(x: number, x0: number, y0: number, x1: number, y1: number, cell: Cell, tilt: number, stain?: Stain): void {
     if (!tilt) {
       this.drawGlyph(x, x0, y0, x1, y1, cell, stain);
       return;
@@ -393,7 +397,7 @@ export class MapCanvas {
 
   /** Column `x`'s glyph over the box from (x0, y0) to (x1, y1): blocks, shades and lines as shapes, the rest the font's
    * (stained at `stain`, a bloodied label's level: bloodied.ts). */
-  private drawGlyph(x: number, x0: number, y0: number, x1: number, y1: number, cell: Cell, stain = 0): void {
+  private drawGlyph(x: number, x0: number, y0: number, x1: number, y1: number, cell: Cell, stain?: Stain): void {
     const m = this.m!;
     const [glyph, fg, bg, all] = cell;
     const flags = all & LOOK;
@@ -469,9 +473,9 @@ export class MapCanvas {
 
   /** The pre-rendered bitmap of `glyph` in `fg` with `flags` (transparent around it), stained at `stain` (a bloodied
    * label's, bloodied.ts), made once. */
-  private glyph(glyph: string, fg: string, flags: number, stain = 0): HTMLCanvasElement {
+  private glyph(glyph: string, fg: string, flags: number, stain?: Stain): HTMLCanvasElement {
     const key = `${glyph}\u0000${fg}\u0000${flags}`;
-    const cached = stain ? `${key}|stain${stain}` : key;
+    const cached = stain?.level ? `${key}|stain${stain.level}|${lookKey(stain.look)}` : key;
     let bmp = this.glyphs.get(cached);
     if (bmp) return bmp;
     const m = this.m!;
@@ -491,7 +495,7 @@ export class MapCanvas {
     g.fillText(glyph, 0, m.ascent);
     if (flags & UNDERLINE) g.fillRect(0, m.ascent + 1, this.width * m.cw, 1);
     if (flags & STRIKE) g.fillRect(0, Math.round(m.lh / 2), this.width * m.cw, 1);
-    stainGlyph(g, bmp.width, bmp.height, glyph, stain);
+    if (stain) stainGlyph(g, bmp.width, bmp.height, glyph, stain.level, stain.look);
     this.glyphs.set(cached, bmp);
     return bmp;
   }

@@ -1789,6 +1789,32 @@ def test_below_half_and_healthy(tmp_path):
     assert shares[R.fid(a)] == 0.45 and shares[R.fid(b)] == 0.7
 
 
+def test_a_machine_leaking_oil_on_the_wire(tmp_path, make_char, fight):
+    """Scenario "A machine leaking oil": the war colossus (`gore: oil`, `blood: #1a4fd0`) below half its HP: its
+    `living` entry carries "oil:#1a4fd0" after the share; a fighter of plain blood carries nothing more (as a lying
+    entry: the dead keep their material)."""
+    from conftest import use_grid
+
+    grid = flame_grid(tmp_path)
+    colossus = make_char("Colossus", gore="oil", blood="#1a4fd0", current={"hp": 9, "max_hp": 20})
+    plain = make_char("Plain")
+    use_grid(fight, grid)
+    fight.place(colossus, (0, 0))
+    fight.place(plain, (3, 0))
+    fields = LY.ground_layers(grid, [colossus, plain], (), None, fog=None, tileset=None)
+    entries = {e[2]: e for e in fields["living"]}
+    assert entries["Colossus"][3:] == (0.45, "oil:#1a4fd0")
+    assert len(entries["Plain"]) == 4
+    assert LY.stain_look({"gore": "bone"}) == ("bone:",)
+    assert LY.stain_look({"blood": "#22aa22"}) == ("blood:#22aa22",)
+    fight.set_status(plain, {**plain.status, "conditions": {"prone": True}})
+    fields = LY.ground_layers(grid, [colossus, plain], (), None, fog=None, tileset=None)
+    assert [len(e) for e in fields["lying"]] == [4]  # plain blood: no material
+    fight.set_status(colossus, {**colossus.status, "conditions": {"prone": True}})
+    fields = LY.ground_layers(grid, [colossus, plain], (), None, fog=None, tileset=None)
+    assert {e[2]: e[4:] for e in fields["lying"]} == {"Colossus": ("oil:#1a4fd0",), "Plain": ()}
+
+
 def test_the_textual_map_draws_no_gore(tmp_path):
     """Scenario "The Textual map": a floor cell holding a pool and then a charred draws the pool's colour and glyph."""
     s = layered_fight(tmp_path, layers=False)

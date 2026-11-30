@@ -8,7 +8,9 @@ A mark is a record `{"at": cell, "kind": k, "seed": n, "round": r}` (`r` the sta
 `"dir": (dx, dy)` for the DIRECTED kinds and `"origin": cell` for an area's `scorch`, and `"blood": "#rrggbb"` for a
 blood mark of a fighter whose sheet names their blood's colour (`blood_of()`; none: the tileset's). The gore kinds
 (gore-effects: GORE_KINDS) are made the same way, whatever the gore flag, and carry their gore fields (`cut`, `over`,
-`gore`, `left`, `tone`); only the web client draws them, and only with the flag on. `bursts()` gives a turn's brief
+`gore`, `left`, `tone`); only the web client draws them, and only with the flag on. A `stain` (STAINING) lies on a
+partial cover a spray or lumps reached, even a blocking one, and is drawn only as that cover glyph's stain, never on
+the floor. `bursts()` gives a turn's brief
 effects (a crack, dust), which leave no mark. In a state the cells are the engine's (tuples, `R.to_cell()`); in
 `fight.state` they are as files write them (`record()`, `from_record()`). The list is in the order the marks were made,
 the newest last. Marks only stack: a new one is appended whatever its cell holds and none is ever dropped, so the list
@@ -28,7 +30,8 @@ if TYPE_CHECKING:
 
     from fights.engine.state import Command, FightState
 
-GORE_KINDS = ("lumps", "smear", "track", "splash", "splat", "debris", "charred", "smudge")  # gore-effects
+GORE_KINDS = ("lumps", "smear", "track", "splash", "splat", "debris", "charred", "smudge", "stain")  # gore-effects
+STAINING = ("spray", "lumps")  # the kinds that stain a partial cover they land on or point at (a `stain` mark)
 KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe", *GORE_KINDS)
 HEAVY_SHARE = 4  # a hit that takes a quarter of the target's HP or more sprays: amount * HEAVY_SHARE >= max_hp
 FIRE = "burning"
@@ -235,12 +238,14 @@ class _Marks:
         """A mark of `kind` on `cell` with `extra` (none on a blocking cell, off the map or without a cell).
 
         A `smudge` without a `dir` gets one of STEPS, picked by its seed. A further mark of the kind on the cell in
-        this turn gets its own seed (seed_of()'s `copy`). Every mark carries the round (round_of()).
+        this turn gets its own seed (seed_of()'s `copy`). Every mark carries the round (round_of()). A spray or lumps
+        (STAINING) also stains the partial cover it lands on or points at (cover()). A `stain` may lie on a blocking
+        cell (sandbags block and give cover), never off the map.
         """
         if cell is None:
             return None
         cell = (int(cell[0]), int(cell[1]))
-        if R.blocking(self.grid, cell):
+        if cell not in self.grid["cells"] or (kind != "stain" and R.blocking(self.grid, cell)):
             return None
         at = tuple(R.from_cell(cell, self.grid))
         copy = self.copies.get((at, kind), 0)
@@ -250,7 +255,21 @@ class _Marks:
             extra = {"dir": STEPS[seed % len(STEPS)], **extra}
         mark = {"at": cell, "kind": kind, "seed": seed, "round": self.round, **extra}
         self.made.append(mark)
+        if kind in STAINING:
+            self.cover(mark)
         return mark
+
+    def cover(self, mark: dict) -> None:
+        """A `stain` on the partial cover (map-effects) `mark` lies on, else the one the cell ahead along its `dir` is.
+
+        It carries the mark's `blood` and `gore`; a wall without `cover` gets none.
+        """
+        covers = self.grid.get("cover_cells") or {}
+        at, d = mark["at"], mark.get("dir") or (0, 0)
+        for cell in (at, (at[0] + d[0], at[1] + d[1])):
+            if covers.get(cell):
+                self.add("stain", cell, **{k: mark[k] for k in ("blood", "gore") if k in mark})
+                return
 
     def where(self, fid: str) -> tuple | None:
         return _where(self.before, self.after, fid)

@@ -207,8 +207,14 @@ a mark on the floor.
   dust.
 - **A struggle** on a bleeding fighter pushes the blood under them outward.
 - **Someone who dies burning** leaves a black-brown char instead of a pool, its embers dying out.
-- **Bloodied labels:** a fighter below half their health has their label stained with blood, more as it falls, and the
-  dead keep it in full (not a fighter drawn as an icon).
+- **Bloodied labels:** a fighter below half their health has their label stained, more as it falls, and the dead keep
+  it in full. The stain is in the look of what they are made of: blood in their own `blood` colour (dark red by
+  default), ichor green with darker clots, a machine's oil dark and glossy, bones as pale chips, ash as grey smudges.
+  A fighter drawn as an icon is stained the same way over the icon's shape.
+- **Stained cover:** a spray (or lumps) that lands on a partial cover (sandbags, a crate: a cell with `cover`), or
+  points at it, stains the cover's glyph in the blood's colour and look, more with every spray (one light, three or
+  more in full), darkening with the rounds as blood on the floor does. A wall with no `cover` only gets the drops
+  along its edge.
 - **Heat and cold:** blood by a fire dries black in a second or two; on a cold tile (snow, ice:
   [Maps](maps.md#tiles-and-tilesets)) it stays bright.
 - **By the water:** a body's pool next to water keeps feeding clouds of blood into it for as long as it lies there.

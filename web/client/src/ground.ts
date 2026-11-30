@@ -94,7 +94,7 @@ const DRIED: RGB = [78, 8, 12];
 export const AGED: RGB = [42, 24, 16]; // mark-ageing: blood's settled colour is mixed toward this ...
 export const AGE_ROUNDS = 12; // ... by the rounds since it was made over this (all the way from then on)
 // the kinds a blood mark can be (mark-ageing), when its material is blood
-const AGEING = new Set(["drip", "blood", "spray", "pool", "lumps", "smear", "track", "splash", "splat", "smudge"]);
+const AGEING = new Set(["drip", "blood", "spray", "pool", "lumps", "smear", "track", "splash", "splat", "smudge", "stain"]);
 // a sheet's own blood: fresh and dried are that colour scaled by these (the prototype's FRESH and DRIED over its base,
 // in brightness), so black oil stays black and green blood green
 const OWN_FRESH = 1.41;
@@ -595,6 +595,8 @@ function goreShape(
       return { ...stain, under: GO.splash(r, c, blood) };
     case "splat":
       return { ...stain, under: GO.splat(r, c, blood) };
+    case "stain":
+      return null; // a cover's stain: drawn on its glyph (bloodied.ts), never on the floor
     case "debris":
       return { layer: "grit", ...base, under: GO.debris(r, c, f.tone) };
     case "charred":

@@ -19,6 +19,10 @@
 
 import type { MakeCanvas, Place } from "./ground";
 
+/** A figure's stain (gore-effects): given its mask (its marks drawn opaque), the stain alone over that shape
+ * (bloodied.stainShape()). */
+export type FigureStain = (mask: HTMLCanvasElement) => HTMLCanvasElement;
+
 /** One shape on the wire: its class, its tag, its attributes (`d` path data, the rest numbers), drawn in dots. */
 export type ShapeClass = "body" | "shade" | "line" | "cut";
 export type IconShape = [ShapeClass, "path" | "circle" | "ellipse" | "rect", Record<string, number | string>, boolean?];
@@ -306,10 +310,12 @@ export interface CellPart {
   bottom: boolean; // the cell is on the footprint's bottom row (the underline's)
 }
 
-/** A layer of figures: the image every cell slices (the rims, the lying figures whole) and each cell's parts. */
+/** A layer of figures: the image every cell slices (the rims, the lying figures whole), each cell's parts, and the
+ * upright figures' stains (gore-effects: an image each cell slices over its parts; null: none stained). */
 export interface FigureLayer {
   image: HTMLCanvasElement;
   cells: Map<string, CellPart[]>;
+  stains?: HTMLCanvasElement | null;
 }
 
 /** The centre a figure turns about: its footprint's, in device pixels. */
@@ -328,7 +334,9 @@ export interface FigurePlace {
 /**
  * Lay out `figures` on `canvas` (cleared first), each its `icons` shapes as a mosaic: the rims on the image, the
  * upright figures' characters per cell, a figure turned by `tilts` (key to radians, clockwise) drawn whole on the
- * image in `inkAt(col, row)` of its top-left cell (null there: its colour). Returns the layer (null: nothing drawn).
+ * image in `inkAt(col, row)` of its top-left cell (null there: its colour). `stains` (key to its FigureStain,
+ * gore-effects): a figure's stain over its shape, on the turned image or on the layer's `stains` image. Returns the
+ * layer (null: nothing drawn).
  */
 export function drawFigures(
   canvas: HTMLCanvasElement,
@@ -338,6 +346,7 @@ export function drawFigures(
   tilts: Map<string, number>,
   inkAt: (col: number, row: number) => string | null,
   make: MakeCanvas,
+  stains?: Map<string, FigureStain>,
 ): FigureLayer | null {
   const { at, ascent, baselines } = where;
   const g = canvas.getContext("2d")!;
@@ -346,6 +355,7 @@ export function drawFigures(
   if (!at.w || !at.h) return null;
   const cells = new Map<string, CellPart[]>();
   let drawn = false;
+  let stained: HTMLCanvasElement | null = null; // the upright figures' stains, made with the first
   const rim = RIM * at.w;
   const pad = Math.ceil(2 * rim) + 1;
   const [cw, lh] = [at.w / ACROSS, at.h / DOWN];
@@ -366,8 +376,16 @@ export function drawFigures(
     u.drawImage(own, 0, 0);
     u.globalAlpha = 1;
     const [x0, y0] = [at.ox + col * at.w, at.oy + row * at.h];
+    const stain = stains?.get(key);
+    let over: HTMLCanvasElement | null = null; // the figure's stain alone, over its shape (gore-effects)
+    if (stain) {
+      const mask = make(fw, fh);
+      drawMarks(mask.getContext("2d")!, mo.marks, pad, pad, cw, lh, "#ffffff", 0);
+      over = stain(mask);
+    }
     if (tilt) {
       drawMarks(u, mo.marks, pad, pad, cw, lh, inkAt(col, row) ?? colour, rim);
+      if (over) u.drawImage(over, 0, 0);
       const { cx, cy } = figureCentre(at, fig);
       g.save();
       g.beginPath();
@@ -385,6 +403,16 @@ export function drawFigures(
       g.clip();
       g.drawImage(one, ox, oy);
       g.restore();
+      if (over) {
+        stained ??= make(canvas.width, canvas.height);
+        const s = stained.getContext("2d")!;
+        s.save();
+        s.beginPath();
+        s.rect(x0 - pad, y0 - pad, size * at.w + 2 * pad, size * at.h + pad);
+        s.clip();
+        s.drawImage(over, ox, oy);
+        s.restore();
+      }
       const parts = new Map<string, CellPart>();
       const partOf = (c: number, r: number) => {
         const k = `${c},${r}`;
@@ -403,7 +431,7 @@ export function drawFigures(
     }
     drawn = true;
   }
-  return drawn ? { image: canvas, cells } : null;
+  return drawn ? { image: canvas, cells, stains: stained } : null;
 }
 
 /** Draw a cell's `parts` of the figures in `ink` (null: each figure's colour) clipped to its `box`; `underline` (the

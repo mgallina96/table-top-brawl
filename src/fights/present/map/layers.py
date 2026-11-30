@@ -88,7 +88,8 @@ def ground_layers(
     (standing-flames): likewise those whose tile has `flames` (flame_cells()). `light` (web-dynamic-lighting): the
     map's walls, cover and lights for the client's light pass (light_field()). Gore-effects: each ground entry's 11th
     element is the mark's gore fields (GORE_FIELDS, {} without any), each living entry's 4th its HP share (rounded to
-    HP_STEP), `cold` the cells whose tile is cold (as `flames`), `gore` the data root's flag (settings.gore()); a
+    HP_STEP) and its 5th, like a lying entry's, the fighter's material and colour when not plain blood (stain_look()),
+    `cold` the cells whose tile is cold (as `flames`), `gore` the data root's flag (settings.gore()); a
     motion's gore bursts are `effects` too (gore_effects()).
     """
     win_x, win_y, cols, rows = (
@@ -135,14 +136,15 @@ def ground_layers(
     )
     chars = tuple(chars)
     living = tuple(
-        (p[0] + dx0, p[1] + dy0, R.fid(c), hp_share(c))
+        (p[0] + dx0, p[1] + dy0, R.fid(c), hp_share(c), *stain_look(c))
         for c in chars
         if R.on_grid(c) and (p := R.position(c)) is not None and win_y <= p[1] < win_y + rows
     )
     sides = sides or {}
     figured = {R.fid(c) for c in chars if has_figure(c)} if look is not None else set()
+    by_id = {R.fid(c): c for c in chars}
     lying = tuple(
-        (x + dx0, y + dy0, f, sides.get(f, RIGHT))
+        (x + dx0, y + dy0, f, sides.get(f, RIGHT), *stain_look(by_id.get(f) or {}))
         for f, (x, y) in lying_cells(grid, chars, figured).items()
         if near((x, y))
     )
@@ -462,6 +464,17 @@ def flame_cells(
         for x in range(x0 - SPILL, x0 + cols + SPILL)
         if (x, y) in grid["cells"] and flames_of(tile_of(grid, (x, y), ts, shown[y][x])[1])
     )
+
+
+def stain_look(c: Mapping) -> tuple[str, ...]:
+    """A living or lying entry's last element (gore-effects): `("material:colour",)`, `()` for plain blood.
+
+    The material is the sheet's `gore` (blood when none), the colour its `blood` (empty when none): a fighter of plain
+    blood in the tileset's colour carries nothing, so the client stains them in the default dark reds.
+    """
+    gore = c.get("gore") if isinstance(c.get("gore"), str) and c.get("gore") else MK.BLOOD
+    blood = c.get("blood") if isinstance(c.get("blood"), str) else ""
+    return () if gore == MK.BLOOD and not blood else (f"{gore}:{blood}",)
 
 
 def hp_share(c: dict) -> float:

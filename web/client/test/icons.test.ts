@@ -9,6 +9,7 @@ import { drawFigures, figureCentre, markOf, raster, startCells, type FigureEntry
 import { Lying, TIP_S, type LivingEntry, type LyingEntry } from "../src/lying";
 import type { Cell } from "../src/protocol";
 import mapSource from "../src/kit/Map.svelte?raw";
+import { BLOOD, STEPS, stainShape } from "../src/bloodied";
 
 const CELL = 40; // device pixels a cell: square, so a mosaic character is 5 x 10
 const ASCENT = 30; // the baseline, from a line's top
@@ -143,5 +144,43 @@ describe("figures as a mosaic", () => {
     expect(mapSource).toContain("lying.keyAngles(now)");
     expect(mapSource).toContain("lying.angles(now, new Set(figureList.map");
     expect(mapSource).toContain("n.baselines");
+  });
+});
+
+describe("a bloodied figure (gore-effects)", () => {
+  /** The map of `map()` with the figure stained (or not) through drawFigures()'s `stains`: its pixels. */
+  function drawn(stain: boolean, tilt = 0): number[] {
+    const fig: FigureEntry = [1, 1, 3, "wyrm", "sq", "#00ff00"];
+    const img = make(COLS * CELL, ROWS * CELL);
+    const ink = (c: number, r: number) => (c >= 1 && c <= 3 && r >= 1 && r <= 3 ? RED : null);
+    const stains = stain ? new Map([["wyrm", (mask: HTMLCanvasElement) => stainShape(mask, "wyrm", STEPS, BLOOD, make)]]) : undefined;
+    const tilts = new Map(tilt ? [["wyrm", tilt]] : []);
+    const layer = drawFigures(img, { at: place, ascent: ASCENT, baselines: BASELINES }, [fig], { sq: square() }, tilts, ink, make, stains);
+    const c = make(COLS * CELL, ROWS * CELL);
+    const mc = new MapCanvas(c);
+    mc.setup({ cw: CELL / 2, lh: CELL, ascent: ASCENT, dpr: 1, font: "sans-serif", fontSize: 30 }, 2 * COLS, ROWS, [0, 0], "#000000");
+    mc.ground = { under: make(COLS * CELL, ROWS * CELL), over: null, figures: layer };
+    for (let r = 0; r < ROWS; r++)
+      for (let col = 0; col < COLS; col++) {
+        const inside = col >= 1 && col <= 3 && r >= 1 && r <= 3;
+        mc.drawCell(col, r, inside ? ["  ", RED, FLOOR, FIGURE] : ["  ", "#808080", FLOOR, 0]);
+      }
+    return Array.from(c.getContext("2d")!.getImageData(0, 0, COLS * CELL, ROWS * CELL).data);
+  }
+
+  it("An icon bleeds too: stained over its shape, the cells around it as they were", () => {
+    for (const tilt of [0, Math.PI / 2]) {
+      const [plain, bled] = [drawn(false, tilt), drawn(true, tilt)];
+      let inside = 0;
+      for (let y = 0; y < ROWS * CELL; y++)
+        for (let x = 0; x < COLS * CELL; x++) {
+          const i = (y * COLS * CELL + x) * 4;
+          const differs = [0, 1, 2].some((k) => plain[i + k] !== bled[i + k]);
+          const foot = x >= CELL && x < 4 * CELL && y >= CELL && y < 4 * CELL;
+          if (!foot) expect(differs).toBe(false);
+          else if (differs) inside++;
+        }
+      expect(inside).toBeGreaterThan(0);
+    }
   });
 });

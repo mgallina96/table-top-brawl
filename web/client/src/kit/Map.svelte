@@ -29,7 +29,7 @@
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { BurstLayer, type BurstEffect } from "../bursts";
-  import { labelStains } from "../bloodied";
+  import { coverStains, figureStains, labelStains, stainShape } from "../bloodied";
   import { sceneOf } from "../gore";
   import { LightLayer, type LightData } from "../light";
   import { boxCells, changedBoxes, figureBox, pathBox } from "../dirty";
@@ -118,6 +118,7 @@
   const ground = new Ground();
   ground.useGpu();
   const lying = new Lying();
+  let coverSig = "[]"; // the cover stains drawn (gore-effects), to draw the map again when they change
   const liquid = new LiquidLayer();
   liquid.onReady = () => invalidate(null); // a loop arrived: its cells drawn as it
   let wet: HTMLCanvasElement | null = null; // the liquids' characters at the frame shown
@@ -185,8 +186,11 @@
       const cell = grid.at(c, r);
       return cell && cell[3] & FIGURE ? inkHex(cell[1], cell[2]) : null;
     };
-    const drewDown = measure("figures", () => drawFigures(fallen!, where, down, iconShapes, turns, inkAt, make));
-    const drewUp = measure("figures", () => drawFigures(standing!, where, up, iconShapes, turns, inkAt, make));
+    // gore-effects: a figure below half its HP, or dead, stained over its shape as a label is
+    const bled = goreOn && figureList.length ? figureStains(living, lyingList) : new Map();
+    const stainers = new Map([...bled].map(([k, s]) => [k, (mask: HTMLCanvasElement) => stainShape(mask, k, s.level, s.look, make)]));
+    const drewDown = measure("figures", () => drawFigures(fallen!, where, down, iconShapes, turns, inkAt, make, stainers));
+    const drewUp = measure("figures", () => drawFigures(standing!, where, up, iconShapes, turns, inkAt, make, stainers));
     const liquidImage = wetNow && wet ? { image: wet, ready: liquid.ready } : null;
     canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown, figures: drewUp, liquid: liquidImage };
     canvas.pathStarts = new Set(pathList.filter((p) => p.cells.length).map((p) => `${p.cells[0][0]},${p.cells[0][1]}`));
@@ -199,6 +203,8 @@
     canvas.tilts = layered ? lying.angles(now, new Set(figureList.map((f) => f[3]))) : new Map();
     // gore-effects: the living below half their HP and the dead, their labels stained
     canvas.stains = layered && goreOn ? labelStains(living, lyingList) : new Map();
+    // and the partial covers a spray reached, from their `stain` marks (map-effects)
+    canvas.coverStains = layered && goreOn ? coverStains(marks, roundNow) : new Map();
   }
 
   /** Every cell painted again with the marks and the lying labels as they are now. */
@@ -516,6 +522,12 @@
       ground.setGore(scene);
       timings.arrivals += ground.update(list, style, performance.now(), from, round);
       invalidate(ground.dirty()); // the marks added or gone (a pan, a new style: the whole map)
+      // a cover's stain changed (a new `stain` mark, a round aging it, the flag): its glyph drawn again
+      const covers = JSON.stringify(layered && goreOn ? [...coverStains(list, round)] : []);
+      if (covers !== coverSig) {
+        coverSig = covers;
+        invalidate(null);
+      }
       animate();
     });
   });
