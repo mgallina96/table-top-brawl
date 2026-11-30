@@ -89,6 +89,10 @@ export function applyOps(ops: Op[]): void {
     } else if (op.op === "log") {
       const lines = (box.n.lines as unknown[]) ?? [];
       box.n = { ...box.n, lines: [...lines.slice(op.drop), ...op.add] };
+    } else if (op.op === "ground") {
+      // stacking-marks: the marks appended (a new list, so the map draws them; the old entries are the same values)
+      const ground = (box.n.ground as unknown[]) ?? [];
+      box.n = { ...box.n, ground: [...ground, ...op.add] };
     } else if (op.op === "cells") {
       keepCells(box, op.cells);
       box.onCells?.(op.cells);

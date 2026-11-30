@@ -1,9 +1,13 @@
 // The ground marks as shapes (web-ground-layers): a map node's `ground` drawn as seeded shapes in cell units, a run
 // of marks of one layer (blood or soot) into one offscreen image, cut away on the raised cells, laid on the map's
 // under-image at the tileset's opacity in list order (the newest on top); the glow and the sheen on an over-image.
-// A mark the server calls fresh (made by the change shown) whose key the node has never drawn arrives animated on the
-// client's clock (`Ground.update()`); the marks there at the first draw, a mark scrolled back into the window or shown
-// again on another level, and one made earlier off-screen show as they are. The shapes are the prototype's
+// A mark at or past the node's `fresh_from` (made by the change shown) whose key the node has never drawn arrives
+// animated on the client's clock (`Ground.update()`); the marks there at the first draw, a mark scrolled back into the
+// window or shown again on another level, and one made earlier off-screen show as they are.
+// Blood ages by rounds (mark-ageing): a blood mark's settled colour is mixed toward AGED by the rounds since it was
+// made (the node's `round` less the mark's) over AGE_ROUNDS; the client works it out, so an entry never changes on
+// the wire (stacking-marks: the server appends marks, it never resends them). The settled marks at the head of the
+// list are baked into one floor image per node (`Ground.compose()`), rebuilt at a new round, a pan, a zoom, a level. The shapes are the prototype's
 // (openspec/changes/archive/2026-11-05-web-ground-layers/prototype.html).
 // Drawn as a mosaic of characters (mosaic-effects): the shapes rastered at the mosaic's resolution and turned into
 // block, shade and braille characters (mosaic.ts), as the creature figures are.
@@ -20,9 +24,9 @@ import * as GO from "./gore";
 import { Field, Gpu, MosaicPass, QUAD_VS, bind, glsl, maskTexture } from "./gpu";
 import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
 
-/** A mark on the wire: its column and row in the node's cells, kind, seed, direction, origin (-1: none), `fresh`
- * (1: made by the state change shown, 0: older; an old server's eight-element mark counts as fresh) and `blood` (a
- * blood mark's own colour, the bleeder's sheet's: lighter fresh, darker dried; "" or missing: the style's). */
+/** A mark on the wire: its column and row in the node's cells, kind, seed, direction, origin (-1: none), `round`
+ * (the round it was made in, mark-ageing) and `blood` (a blood mark's own colour, the bleeder's sheet's: lighter
+ * fresh, darker dried; "" or missing: the style's). Whether it is fresh is the node's `fresh_from`. */
 export type GroundMark = [number, number, string, number, number, number, number, number, number, string?, GO.GoreFields?];
 /** The tileset's look of the marks: the layers' opacity and the colours the blood and the soot shift toward. */
 export interface MarkStyle {
@@ -49,7 +53,7 @@ type Layer = "blood" | "soot" | "grit";
 interface Shape {
   layer: Layer;
   keys: string[];
-  fresh: boolean[]; // per key: the server calls that mark fresh
+  fresh: boolean[]; // per key: that mark is at or past the node's `fresh_from`
   under(g: G, age: number): void;
   over?(g: G, age: number): void;
   light?: [number, number, number]; // a burst's centre and glow radius, which lights the fog while it glows
@@ -65,6 +69,7 @@ interface Located extends Shape {
 }
 interface Placed extends Located {
   born: number; // ms on the client's clock; -Infinity: there at the first draw
+  id: string; // its keys, cells and signature: what the floor compares (Ground.compose())
 }
 
 /** A node's liquid cells (its `liquid` field): by liquid, [col, row] in its own cells. */
@@ -73,7 +78,7 @@ export interface LiquidCells {
   lava?: [number, number][];
 }
 
-export const SEEN_MAX = 4096; // the mark keys a node remembers having drawn (the state keeps 400 marks at most)
+export const SEEN_MAX = 4096; // the mark keys a node remembers having drawn, past every key in the window
 export const YOUNG_S = 10; // a map repaints on every display frame while a mark is younger than this
 export const GLOW_S = 4; // a glow's last second
 export const BLOOD_OPACITY = 0.92; // blood's layer over the tileset's opacity
@@ -86,6 +91,10 @@ const BLOOD_BASE: RGB = [0x6a, 0x0d, 0x0d];
 const SCORCH_BASE: RGB = [0x06, 0x04, 0x03];
 const FRESH: RGB = [150, 14, 22];
 const DRIED: RGB = [78, 8, 12];
+export const AGED: RGB = [42, 24, 16]; // mark-ageing: blood's settled colour is mixed toward this ...
+export const AGE_ROUNDS = 12; // ... by the rounds since it was made over this (all the way from then on)
+// the kinds a blood mark can be (mark-ageing), when its material is blood
+const AGEING = new Set(["drip", "blood", "spray", "pool", "lumps", "smear", "track", "splash", "splat", "smudge"]);
 // a sheet's own blood: fresh and dried are that colour scaled by these (the prototype's FRESH and DRIED over its base,
 // in brightness), so black oil stays black and green blood green
 const OWN_FRESH = 1.41;
@@ -126,6 +135,24 @@ function between(a: RGB, b: RGB, k: number): RGB {
   return a.map((v, i) => Math.round(v + (b[i] - v) * k)) as RGB;
 }
 
+/** The share of the way toward AGED blood mark `m` is on a node of round `round` (mark-ageing): its rounds since it
+ * was made over AGE_ROUNDS (a mark of round 0 on a node of round 1 or more: an older fight's, all the way); 0 for a
+ * mark that isn't blood (another kind, another material). */
+export function ageOf(m: GroundMark, round: number): number {
+  const f = GO.fieldsOf(m);
+  if (!AGEING.has(m[2]) || (f.gore && f.gore !== "blood")) return 0;
+  const made = typeof m[8] === "number" ? m[8] : 0;
+  const rounds = made === 0 && round >= 1 ? AGE_ROUNDS : Math.max(0, Math.min(AGE_ROUNDS, round - made));
+  return rounds / AGE_ROUNDS;
+}
+
+/** Blood's colour `d` of the way dried from `fresh` to `dried`, then aged `k` of the way toward AGED: the ageing
+ * follows the drying, so a mark still arriving is aged only as far as it has dried. */
+function dryAged(fresh: RGB, dried: RGB, d: number, k: number): string {
+  const c = between(fresh, dried, d);
+  return rgb(k > 0 ? between(c, AGED, k * d) : c);
+}
+
 /** The colours of one style: blood, fresh to dried, and the soot's. */
 interface Inks {
   blood(age: number): string;
@@ -135,8 +162,9 @@ interface Inks {
 /** The inks of a blood mark with the gore flag on: `mat` (a sheet's `gore`) gives its colours (ichor and oil take
  * `own`, a sheet's blood colour, when there is one); by a fire (`env` heat) it dries HEAT_RATE times faster toward
  * CHAR, on the ice COLD_RATE times as fast. `rate` is how fast it dries. */
-export function goreInks(style: MarkStyle, own: string | undefined, mat: string, env: string): Inks & { rate: number } {
-  const base = inks(style, mat === "bone" || mat === "ash" ? undefined : own);
+export function goreInks(style: MarkStyle, own: string | undefined, mat: string, env: string, aged = 0): Inks & { rate: number } {
+  const k = mat ? 0 : aged; // only blood ages (mark-ageing)
+  const base = inks(style, mat === "bone" || mat === "ash" ? undefined : own, k);
   let [fresh, dried]: (RGB | null)[] = GO.MATERIALS[mat] && !(own && (mat === "ichor" || mat === "oil")) ? GO.MATERIALS[mat] : [null, null];
   if (!fresh && own && mat !== "bone" && mat !== "ash") {
     const o = rgbOf(own);
@@ -151,18 +179,19 @@ export function goreInks(style: MarkStyle, own: string | undefined, mat: string,
   if (env === "heat") dried = GO.CHAR;
   const [f, d] = [fresh, dried!];
   const dry = (age: number) => clamp01((age * rate - DRY_FROM_S) / DRY_S);
-  return { blood: (age) => rgb(between(f, d, dry(age))), soot: base.soot, rate };
+  return { blood: (age) => dryAged(f, d, dry(age), k), soot: base.soot, rate };
 }
 
-/** The inks of `style`; with `own` (a sheet's blood colour) the blood is that colour, lighter fresh, darker dried. */
-function inks(style: MarkStyle, own?: string): Inks {
+/** The inks of `style`; with `own` (a sheet's blood colour) the blood is that colour, lighter fresh, darker dried;
+ * `aged`: the share of the way the dried colour goes toward AGED (ageOf()). */
+function inks(style: MarkStyle, own?: string, aged = 0): Inks {
   const b = rgbOf(style.blood).map((v, i) => v - BLOOD_BASE[i]) as RGB;
   const s = rgbOf(style.scorch).map((v, i) => v - SCORCH_BASE[i]) as RGB;
   const scaled = (k: number) => rgbOf(own!).map((v) => Math.min(255, Math.round(v * k))) as RGB;
   const [fresh, dried] = own ? [scaled(OWN_FRESH), scaled(OWN_DRIED)] : [FRESH, DRIED].map((c) => shifted(c, b));
   const dry = (age: number) => clamp01((age - DRY_FROM_S) / DRY_S);
   return {
-    blood: (age) => rgb(between(fresh, dried, dry(age))),
+    blood: (age) => dryAged(fresh, dried, dry(age), aged),
     soot: shifted([8, 5, 3], s),
   };
 }
@@ -521,6 +550,7 @@ function goreShape(
   scene: GO.GoreScene,
   charredAt: Set<string>,
   base: { keys: string[]; fresh: boolean[]; own?: string },
+  aged = 0,
 ): Shape | null | undefined {
   const [col, row, kind, seed, dx, dy] = m;
   const f = GO.fieldsOf(m);
@@ -529,7 +559,7 @@ function goreShape(
   const r = rng(seed);
   const c: [number, number] = [col + 0.5, row + 0.5];
   const dir: [number, number] = GORE_DIRECTED.has(kind) ? [dx, dy] : [0, 0];
-  const ink = goreInks(style, m[9] || undefined, mat, env);
+  const ink = goreInks(style, m[9] || undefined, mat, env, aged);
   const blood = (a: number) => ink.blood(a);
   const settle = ink.rate !== 1 ? (DRY_FROM_S + DRY_S) / ink.rate : undefined;
   const stain = { layer: "blood" as const, ...base, settle };
@@ -577,7 +607,7 @@ function goreShape(
         .find((o) => o[0] === col && o[1] === row && (o[2] === "pool" || o[2] === "blood"));
       if (!under) return null;
       const uf = GO.fieldsOf(under);
-      const uink = goreInks(style, under[9] || undefined, uf.gore && uf.gore !== "blood" ? uf.gore : "", env);
+      const uink = goreInks(style, under[9] || undefined, uf.gore && uf.gore !== "blood" ? uf.gore : "", env, aged);
       const o = under[2] === "pool" ? GO.poolCentre(c) : c;
       return { ...stain, own: under[9], under: GO.smudge(r, o, dir, (a) => uink.blood(a)) };
     }
@@ -611,18 +641,18 @@ const FEATHER = 0.25; // an area's scorch reaches this far (cells) past its cell
 const LONE_SCORCH_RAD = 0.9; // a scorch with no origin (a bottle's landing)
 
 const keyOf = (m: GroundMark) => `${m[2]}:${m[3]}`;
-const freshOf = (m: GroundMark) => m[8] !== 0;
 
-/** The shapes of a node's `ground`, in its order: one per mark, one stain over its cells per run of an area's scorch. */
-export function shapes(ground: GroundMark[], style: MarkStyle, scene: GO.GoreScene = GO.NO_GORE): Located[] {
-  const base = inks(style);
-  const own = new Map<string, Inks>(); // the inks of each sheet's own blood colour
-  const inkOf = (blood?: string) => {
-    if (!blood) return base;
-    let k = own.get(blood);
-    if (!k) own.set(blood, (k = inks(style, blood)));
+/** The shapes of a node's `ground`, in its order: one per mark, one stain over its cells per run of an area's scorch.
+ * The entries from `freshFrom` on are fresh (the node's `fresh_from`); `round` is the node's, which ages the blood. */
+export function shapes(ground: GroundMark[], style: MarkStyle, scene: GO.GoreScene = GO.NO_GORE, freshFrom = 0, round = 0): Located[] {
+  const own = new Map<string, Inks>(); // the inks of each colour (a sheet's own blood, "": the style's) and age
+  const inkOf = (blood: string | undefined, aged: number) => {
+    const key = `${blood ?? ""}|${aged}`;
+    let k = own.get(key);
+    if (!k) own.set(key, (k = inks(style, blood || undefined, aged)));
     return k;
   };
+  const ages = ground.map((m) => ageOf(m, round));
   const charredAt = new Set(scene.on ? ground.filter((m) => m[2] === "charred").map((m) => `${m[0]},${m[1]}`) : []);
   const out: Shape[] = [];
   const where: { cells: [number, number][]; sig: string }[] = [];
@@ -630,30 +660,32 @@ export function shapes(ground: GroundMark[], style: MarkStyle, scene: GO.GoreSce
     const [c0, r0] = [run[0][0], run[0][1]];
     const rel = (m: GroundMark) => {
       const none = m[6] === NO_ORIGIN && m[7] === NO_ORIGIN;
-      return [m[0] - c0, m[1] - r0, m[2], m[3], m[4], m[5], none ? NO_ORIGIN : m[6] - c0, none ? NO_ORIGIN : m[7] - r0, ...m.slice(9)];
+      return [m[0] - c0, m[1] - r0, m[2], m[3], m[4], m[5], none ? NO_ORIGIN : m[6] - c0, none ? NO_ORIGIN : m[7] - r0, ageOf(m, round), ...m.slice(9)];
     };
     while (where.length < out.length) where.push({ cells: run.map(([x, y]) => [x, y]), sig: JSON.stringify(run.map(rel)) });
   };
   for (let i = 0; i < ground.length; i++) {
     const m = ground[i];
     const [col, row, kind, seed, dx, dy, ocol, orow] = m;
-    const ink = inkOf(m[9]);
+    const ink = inkOf(m[9], ages[i]);
+    const freshAt = (j: number) => j >= freshFrom;
     const r = rng(seed);
     const c: [number, number] = [col + 0.5, row + 0.5];
     const dir: [number, number] = DIRECTED.has(kind) ? [dx, dy] : [0, 0];
     if (kind === "scorch" && (ocol !== NO_ORIGIN || orow !== NO_ORIGIN)) {
       const run = [m]; // the area's cells, together in the list: one stain over them, darkest at the origin
+      const first = i;
       while (i + 1 < ground.length && ground[i + 1][2] === "scorch" && ground[i + 1][6] === ocol && ground[i + 1][7] === orow) run.push(ground[++i]);
       const cells = run.map(([x, y]) => [x, y] as [number, number]);
-      out.push({ ...areaScorch(r, cells, [ocol, orow], ink), keys: run.map(keyOf), fresh: run.map(freshOf) });
+      out.push({ ...areaScorch(r, cells, [ocol, orow], ink), keys: run.map(keyOf), fresh: run.map((_, j) => freshAt(first + j)) });
       locate(run);
       continue;
     }
     const keys = [keyOf(m)];
-    const fresh = [freshOf(m)];
+    const fresh = [freshAt(i)];
     const stain = { layer: "blood" as const, own: m[9], keys, fresh };
     if (scene.on) {
-      const made = goreShape(m, i, ground, style, scene, charredAt, { keys, fresh, own: m[9] });
+      const made = goreShape(m, i, ground, style, scene, charredAt, { keys, fresh, own: m[9] }, ages[i]);
       if (made !== undefined) {
         if (made) out.push(made);
         locate([m]);
@@ -715,6 +747,9 @@ export class Ground {
   private sources: GO.Source[] = []; // the pools by the water feeding clouds into it (gore on)
   private sourceBorn = new Map<string, number>(); // when each pool's source started, by its mark key
   private cloudStep: { at: number; marks: [GO.Source, Inked[]][] } | null = null; // the clouds' last characters
+  private round = 0; // the node's round (mark-ageing)
+  private floor: Floor | null = null; // the settled head of the list, baked (compose())
+  private builds = 0; // how many times the floor was baked from nothing (for the tests)
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 
   /** The map's gore flag and its raised, burning, cold and water cells (gore-effects), read at the next update(). */
@@ -777,12 +812,14 @@ export class Ground {
   }
 
   /**
-   * Take the node's `ground` at `now` (ms): a fresh mark whose key (its copy of it) the node never drew arrives now;
-   * one it drew keeps its arrival; a mark not fresh, or any at the first draw, is there as it is. Returns how many
-   * marks arrived now.
+   * Take the node's `ground` at `now` (ms): a fresh mark (at or past `freshFrom`, the node's `fresh_from`; 0: every
+   * one may be) whose key (its copy of it) the node never drew arrives now; one it drew keeps its arrival; a mark not
+   * fresh, or any at the first draw, is there as it is. `round` is the node's, which ages the blood (mark-ageing).
+   * Returns how many marks arrived now.
    */
-  update(ground: GroundMark[], style: MarkStyle, now: number): number {
+  update(ground: GroundMark[], style: MarkStyle, now: number, freshFrom = 0, round = 0): number {
     this.style = style;
+    this.round = round;
     let arrived = 0;
     const copies = new Map<string, number>();
     const bornOf = (key: string, fresh: boolean) => {
@@ -798,10 +835,14 @@ export class Ground {
       return list[n];
     };
     const before = this.placed;
-    this.placed = shapes(ground, style, this.gore).map((s) => ({ ...s, born: Math.max(...s.keys.map((k, i) => bornOf(k, s.fresh[i]))) }));
+    this.placed = shapes(ground, style, this.gore, freshFrom, round).map((s) => ({
+      ...s,
+      born: Math.max(...s.keys.map((k, i) => bornOf(k, s.fresh[i]))),
+      id: `${s.keys.join(" ")}@${s.cells.map((c) => c.join(",")).join(";")}|${s.sig}`,
+    }));
     this.lastDirty = this.dirtyFrom(before, style);
     this.treat(now);
-    this.feed(ground, now);
+    this.feed(ground, now, freshFrom);
     for (const key of this.born.keys()) {
       if (this.born.size <= SEEN_MAX) break;
       if (!copies.has(key)) this.born.delete(key); // the oldest keys not shown now go first
@@ -844,15 +885,16 @@ export class Ground {
 
   /** The pools by the water feeding clouds into it (gore on): one source a `pool` 8-adjacent to a water cell, from
    * when it was first seen (a pool there at the first draw feeds at once). */
-  private feed(ground: GroundMark[], now: number): void {
+  private feed(ground: GroundMark[], now: number, freshFrom: number): void {
     const water = this.gore.on ? this.gore.water : new Set<string>();
     const out: GO.Source[] = [];
     const seen = new Set<string>();
-    for (const m of ground) {
+    for (let i = 0; i < ground.length; i++) {
+      const m = ground[i];
       if (m[2] !== "pool" || !water.size) continue;
       const key = `${keyOf(m)}@${m[0]},${m[1]}`;
       seen.add(key);
-      if (!this.sourceBorn.has(key)) this.sourceBorn.set(key, freshOf(m) && !this.first ? now + POOL_FEEDS_MS : now);
+      if (!this.sourceBorn.has(key)) this.sourceBorn.set(key, i >= freshFrom && !this.first ? now + POOL_FEEDS_MS : now);
       const own = m[9] ? cloudOf(m[9]) : TREATMENTS.blood.water[0][1];
       const s = GO.sourceOf(key, m[0], m[1], m[3], rgbOf(own), this.sourceBorn.get(key)!, water);
       if (s) out.push(s);
@@ -910,6 +952,16 @@ export class Ground {
     return [...this.wereYoung, ...this.youngBoxes];
   }
 
+  /** How many times the floor was baked from nothing (a new round, a pan, a zoom, a level; for the tests). */
+  get floorBuilds(): number {
+    return this.builds;
+  }
+
+  /** How many shapes the floor holds now (the settled head of the list; for the tests). */
+  get floorHolds(): number {
+    return this.floor?.n ?? 0;
+  }
+
   /** Whether there is anything to draw. */
   get empty(): boolean {
     return !this.placed.length || this.style.opacity <= 0;
@@ -928,6 +980,11 @@ export class Ground {
    * and a repaint blits it. A young cluster is rastered again at most every YOUNG_FRAME_MS. On the GPU path
    * (gpu-mosaic) the raster is uploaded instead of read back, the characters are a shader's on an offscreen canvas,
    * and they reach the images by a copy in the same task (no preserveDrawingBuffer).
+   *
+   * The baked floor (stacking-marks): the head of the list whose shapes are all settled is drawn once onto the
+   * node's floor images, which a compose lays first; the rest of the list is drawn over them as above. A shape that
+   * settles at the floor's end is added to it; anything else that changes its head (a new round ageing the blood, a
+   * pan, a zoom, a level, the gore flag, the raised or the liquid cells) bakes it again from nothing, once.
    */
   compose(under: HTMLCanvasElement, over: HTMLCanvasElement, at: Place, raised: [number, number][], rect: CellRect, now: number, make: MakeCanvas): boolean {
     const [w, h] = [under.width, under.height];
@@ -946,11 +1003,76 @@ export class Ground {
     const gpuNow = () => (gl === undefined ? (gl = this.onGpu(w, h, make)) : gl);
     this.wereYoung = this.youngBoxes;
     this.youngBoxes = [];
+    const pass: Pass = { at, grid, style, where, raised, rect, now, make, gpuNow, fresh };
+    const head = this.settledHead(now);
+    const floor = this.bake(head, w, h, pass);
+    for (const [g, image] of [[u, floor.under], [o, floor.over]] as const) {
+      g.globalCompositeOperation = "copy"; // the floor's pixels as they are (the images are cleared, the same size)
+      g.drawImage(image, 0, 0);
+      g.globalCompositeOperation = "source-over";
+    }
+    const any = this.drawList(this.placed.slice(head), u, o, pass) || floor.any;
+    this.fresh = fresh; // only the young clusters drawn now are kept
+    this.drawTreatments(u, at, rect, now, make, where, gpuNow);
+    this.drawClouds(u, rect, now, make);
+    return any;
+  }
+
+  /** How many shapes at the head of the list are settled at `now`, their under- and over-shapes both. */
+  private settledHead(now: number): number {
+    const n = this.placed.findIndex((p) => {
+      const [underS, overS] = SETTLE[p.layer];
+      const age = (now - p.born) / 1000;
+      return age < (p.settle ?? underS) || (!!p.over && age < overS);
+    });
+    return n < 0 ? this.placed.length : n;
+  }
+
+  /** The floor holding the first `head` shapes: the one kept, with the shapes that settled at its end added, or one
+   * baked from nothing when its look, its place or its head changed, or when a shape settling at its end reaches one
+   * it holds (they would be one cluster: a floor baked from nothing draws them so, and its characters are cached so,
+   * which a pan or a round then finds). */
+  private bake(head: number, w: number, h: number, pass: Pass): Floor {
+    const key = `${w}x${h}|${pass.where}|${pass.style}|${this.round}|${pass.raised.join(";")}|${this.wetCells.join(";")}`;
+    let f = this.floor;
+    let kept = !!f && f.key === key && f.n <= head && f.ids.every((id, i) => this.placed[i]?.id === id);
+    if (kept && f!.n < head) {
+      const boxes = f!.boxes;
+      kept = this.placed.slice(f!.n, head).every((p) => {
+        const b = reach(p.cells);
+        return !boxes.some((o) => o[0] <= b[2] && b[0] <= o[2] && o[1] <= b[3] && b[1] <= o[3]);
+      });
+    }
+    if (!f || !kept) {
+      const fit = (c?: HTMLCanvasElement) => (c && c.width === w && c.height === h ? c : pass.make(w, h));
+      f = { key, ids: [], boxes: [], n: 0, under: fit(f?.under), over: fit(f?.over), any: false };
+      for (const c of [f.under, f.over]) {
+        const g = c.getContext("2d")!;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, w, h);
+      }
+      this.builds++;
+      this.floor = f;
+    }
+    if (f.n < head) {
+      const adding = this.placed.slice(f.n, head);
+      if (this.drawList(adding, f.under.getContext("2d")!, f.over.getContext("2d")!, pass)) f.any = true;
+      f.ids.push(...adding.map((p) => p.id));
+      f.boxes.push(...adding.filter((p) => p.cells.length).map((p) => reach(p.cells)));
+      f.n = head;
+    }
+    return f;
+  }
+
+  /** `list`'s shapes drawn onto `u` (their under-shapes) and `o` (their over-shapes), a run of one layer at a time,
+   * each run's settled clusters and then its young ones (compose()). Returns whether `o` got anything. */
+  private drawList(list: Placed[], u: G, o: G, pass: Pass): boolean {
+    const { grid, style, where, raised, rect, now, make, gpuNow, fresh } = pass;
     let any = false;
-    for (let i = 0; i < this.placed.length; ) {
-      const layer = this.placed[i].layer;
+    for (let i = 0; i < list.length; ) {
+      const layer = list[i].layer;
       const run: Placed[] = [];
-      for (; i < this.placed.length && this.placed[i].layer === layer; i++) run.push(this.placed[i]);
+      for (; i < list.length && list[i].layer === layer; i++) run.push(list[i]);
       const scale = layer === "blood" ? BLOOD_OPACITY : 1;
       const [underS, overS] = SETTLE[layer];
       for (const part of ["under", "over"] as const) {
@@ -975,7 +1097,7 @@ export class Ground {
               const due = !had || now - had.at >= YOUNG_FRAME_MS || now < had.at;
               const on = due || had?.place !== undefined ? gpuNow() : null;
               if (on) {
-                if (due || had?.place !== where) had = { at: now, marks: [], place: where, drawn: this.throughGpu(on, members, box, inBox, part, scale, alpha, at, rect, now, make, true, had?.drawn) };
+                if (due || had?.place !== where) had = { at: now, marks: [], place: where, drawn: this.throughGpu(on, members, box, inBox, part, scale, alpha, pass.at, rect, now, make, true, had?.drawn) };
                 if (had!.drawn) g.drawImage(had!.drawn.image, had!.drawn.x, had!.drawn.y);
               } else {
                 if (due || had?.place !== undefined) had = { at: now, marks: this.raster(members, box, inBox, part, scale, now, make, true) };
@@ -988,7 +1110,7 @@ export class Ground {
               let drawn = this.images.get(placed);
               if (drawn === undefined) {
                 const on = gpuNow();
-                if (on) drawn = this.throughGpu(on, members, box, inBox, part, scale, alpha, at, rect, now, make, false);
+                if (on) drawn = this.throughGpu(on, members, box, inBox, part, scale, alpha, pass.at, rect, now, make, false);
                 else {
                   let got = this.cache.get(key); // the characters: kept on the canvas path only
                   if (!got) {
@@ -1009,9 +1131,6 @@ export class Ground {
         }
       }
     }
-    this.fresh = fresh; // only the young clusters drawn now are kept
-    this.drawTreatments(u, at, rect, now, make, where, gpuNow);
-    this.drawClouds(u, rect, now, make);
     return any;
   }
 
@@ -1211,6 +1330,32 @@ export class Ground {
   }
 }
 
+/** What one compose draws with (compose(), drawList()): the canvas's place and cells, the look's key, the clock. */
+interface Pass {
+  at: Place;
+  grid: Box;
+  style: string;
+  where: string;
+  raised: [number, number][];
+  rect: CellRect;
+  now: number;
+  make: MakeCanvas;
+  gpuNow: () => { gpu: Gpu; pass: MosaicPass } | null;
+  fresh: Map<string, YoungStep>;
+}
+
+/** A node's baked floor (stacking-marks): the settled head of its list drawn once, the under- and over-shapes apart;
+ * `key` its look and place, `ids` the shapes it holds (Placed.id), `n` how many, `any`: the over-image holds some. */
+interface Floor {
+  key: string;
+  ids: string[];
+  boxes: Box[]; // its shapes' cells grown by REACH (reach())
+  n: number;
+  under: HTMLCanvasElement;
+  over: HTMLCanvasElement;
+  any: boolean;
+}
+
 /** A young cluster's last step: when, its characters (canvas path) or its drawing and the place it was drawn at (GPU). */
 interface YoungStep {
   at: number;
@@ -1266,6 +1411,13 @@ function drawnOf(marks: Inked[], box: Box, rect: CellRect, alpha: number, lighte
 
 export const REACH = 2; // a shape's box: its cells grown by this many cells (a spray's drops, a burst's streaks)
 export const POOL_FEEDS_MS = 1600; // a fresh pool by the water starts feeding clouds into it this long after it lands
+
+/** The box of a shape's `cells` grown by REACH (unclipped; empty cells: a box that meets nothing). */
+function reach(cells: [number, number][]): Box {
+  if (!cells.length) return [Infinity, Infinity, -Infinity, -Infinity];
+  const b = boxOf(cells);
+  return [b[0] - REACH, b[1] - REACH, b[2] + REACH, b[3] + REACH];
+}
 
 /** The box of `cells`. */
 function boxOf(cells: [number, number][]): Box {
