@@ -441,7 +441,7 @@ class TestAI:
 
     def test_a_split_considered(self, make_char, fight, grid):
         a = make_char("A", actions=[copy.deepcopy(FLURRY)], side="red")
-        b, c = make_char("B", side="blue"), make_char("C", side="blue")
+        b, c = make_char("B", side="blue", current={"hp": 1}), make_char("C", side="blue", current={"hp": 1})
         put(fight, (a, (5, 5)), (b, (6, 5)), (c, (5, 6)))
         scene = fight.state.view()
         me = scene.by_id["A"]
@@ -450,7 +450,8 @@ class TestAI:
         split = [m for m in opts if m.targets]
         assert split and {R.fid(t) for t in split[0].targets} == {"B", "C"}
 
-    def test_six_hits_shared_over_weak_foes(self, make_char, fight, grid):
+    def guns_on_three(self, make_char, fight, grid, lethal=None):
+        """A with six 2d6 blows (spread) next to B, C and D at 2 HP each: the candidates that share the blows."""
         guns = blows(6, spread=True, range=["striking", "clinch"], on_hit=[{"step": "damage", "dice": "2d6"}])
         a = make_char("A", actions=[guns], side="red")
         foes = [make_char(n, side="blue", current={"hp": 2}) for n in "BCD"]
@@ -458,22 +459,44 @@ class TestAI:
         scene = fight.state.view()
         me = scene.by_id["A"]
         g = next(x for x in R.all_actions(me) if x["id"] == "blows")
-        opts = AI.moves(me, scene.fighters, [g], set(), scene.fighters, sides=scene.sides, grid=grid)
-        shared = [m for m in opts if m.targets and {R.fid(t) for t in m.targets} == {"B", "C", "D"}]
-        assert shared and len(shared[0].targets) == 6  # noqa: PLR2004  one per hit
+        opts = AI.moves(me, scene.fighters, [g], set(), scene.fighters, sides=scene.sides, grid=grid, lethal=lethal)
+        return scene, me, opts
+
+    def test_six_hits_shared_over_weak_foes(self, make_char, fight, grid):
+        scene, me, opts = self.guns_on_three(make_char, fight, grid)
+        shared = [m for m in opts if m.targets]
+        assert len(shared) == 1
+        assert {R.fid(t) for t in shared[0].targets} == {"B", "C", "D"}
+        assert len(shared[0].targets) == 6  # noqa: PLR2004  one per hit
 
         def worth(m) -> float:
             return AI.value(m.action, me, m.target, m.object, scene.fighters, sides=scene.sides, grid=grid,
                             targets=m.targets)  # fmt: skip
 
-        two = next(m for m in opts if m.targets and len({R.fid(t) for t in m.targets}) == 2)  # noqa: PLR2004
-        assert worth(shared[0]) > worth(two)  # five blows on a 2-HP foe are mostly wasted
+        one = next(m for m in opts if m.targets is None and m.target is shared[0].target and m.to == shared[0].to)
+        assert worth(shared[0]) > worth(one)  # five blows on a 2-HP foe are mostly wasted
+
+    def test_a_killer_stays_longer_on_each(self, make_char, fight, grid):
+        _, _, down = self.guns_on_three(make_char, fight, grid)
+        _, _, dead = self.guns_on_three(make_char, fight, grid, lethal={"A": "dead"})
+        (down,), (dead,) = [m for m in down if m.targets], [m for m in dead if m.targets]
+        assert len({R.fid(t) for t in down.targets[:3]}) == 3  # noqa: PLR2004  down at 0 HP: one blow each
+        assert dead.targets[0] is dead.targets[1]  # dead is past -max_hp/2: more than one blow on the first
 
     def test_a_split_barrage_considered(self, make_char, fight, grid):
         a = make_char("A", side="red")
-        b, c = make_char("B", side="blue"), make_char("C", side="blue")
+        b, c = make_char("B", side="blue", current={"hp": 2}), make_char("C", side="blue", current={"hp": 2})
         put(fight, (a, (2, 4)), (b, (10, 4)), (c, (14, 4)))
         scene = fight.state.view()
         me = scene.by_id["A"]
         opts = AI.moves(me, scene.fighters, [barrage()], set(), scene.fighters, sides=scene.sides, grid=grid)
-        assert any(m.aims and len(set(m.aims)) == 2 for m in opts)
+        assert any(m.aims and len(set(m.aims)) == 2 for m in opts)  # noqa: PLR2004
+
+    def test_three_shells_on_three_aims(self, make_char, fight, grid):
+        a = make_char("A", side="red")
+        foes = [make_char(n, side="blue", current={"hp": 2}) for n in "BCD"]
+        put(fight, (a, (2, 4)), (foes[0], (10, 4)), (foes[1], (14, 4)), (foes[2], (18, 4)))
+        scene = fight.state.view()
+        me = scene.by_id["A"]
+        opts = AI.moves(me, scene.fighters, [barrage()], set(), scene.fighters, sides=scene.sides, grid=grid)
+        assert any(m.aims and len(set(m.aims)) == 3 for m in opts)  # noqa: PLR2004

@@ -36,6 +36,7 @@ STEP_IN_DIST = 2  # a closing action from this far (cells) steps in before the r
 _ABSENT = object()
 STOPPED = "stopped on the way"
 BLOW = "blow"  # an Expect's data key: which later hit of an action of several hits it is about (2 and up)
+HP_THEN = "hp_then"  # ... and the target's HP that hit was judged at (the earlier hits' expected damage off)
 MISS = "miss"
 HIT = "hit"
 CRIT = "crit"
@@ -572,7 +573,8 @@ def _later_hits(
     """`exp` (the first hit's) with what each later hit of `a` adds, on the target as the earlier hits leave them.
 
     Each later hit (R.later_hit(): no cost, no actor's steps, no charge) is valued on the target with the damage the
-    hits before it are expected to deal taken off their HP for a while, and its facts (tagged with their `blow`)
+    hits before it are expected to deal taken off their HP for a while, and its facts (tagged with their `blow` and
+    the HP they were judged at, `hp_then`)
     join every case that goes on to the action: the hits are taken as independent of each other.
     """
     later = R.later_hit(a)
@@ -584,7 +586,7 @@ def _later_hits(
         for k in range(2, Q.hits(a) + 1):
             s["hp"] = hp - round(lost)
             e = _classes(actor, later, target, obj, chars=chars, sides=sides, grid=grid, run_from=None, ct=ct)
-            extra += [f._replace(data={**(f.data or {}), BLOW: k}) for f in e.facts()]
+            extra += [f._replace(data={**(f.data or {}), BLOW: k, HP_THEN: s["hp"]}) for f in e.facts()]
             lost += e.mean(EV.Damaged)
     finally:
         s["hp"] = hp

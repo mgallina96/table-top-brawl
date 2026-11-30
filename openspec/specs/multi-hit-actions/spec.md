@@ -221,12 +221,14 @@ turn, the confirm key sending the remaining shells onto the first aim. `fights-r
 
 ### Requirement: The AI and multi-hit actions
 
-`expect()` SHALL value a multi-hit action as its hits taken in order on the target as the earlier hits leave them,
-and the AI SHALL consider for a `spread` action every hit on one foe, a split of the hits over two foes in reach, and
-the hits shared out one at a time among up to six foes in reach (each on the foe it adds the most to, as the earlier
-hits leave them); a split SHALL be valued hit by hit on each foe as the earlier hits leave them, so a blow on a foe
-already expected down counts little. For a `spread` area action it SHALL consider every shell on its best aim and the
-shells split over its two best aims.
+`expect()` SHALL value a multi-hit action as its hits taken in order on the target as the earlier hits leave them.
+For a `spread` action the AI SHALL consider every hit on one foe (every shell on one aim) and one share: the hits
+given out one at a time, each to the foe (an area's: the aim, among its six best) it adds the most to as the earlier
+hits leave everyone, among up to six foes in reach; a share that puts every hit on one is not added. A hit SHALL be
+valued on everyone it reaches as the earlier hits of the action leave them, and a hit on a foe those are expected to
+have taken as far as the actor's lethality goes (down at 0 HP; dead below -max_hp/2; out of the fight for
+unconscious) SHALL be worth nothing, on one defender or shared out alike; a foe who was that far gone before the
+action is still not worth attacking.
 
 #### Scenario: Two hits are worth more
 
@@ -235,14 +237,29 @@ shells split over its two best aims.
 
 #### Scenario: A split considered
 
-- **WHEN** the AI's candidates are listed for an actor with `flurry` and two foes next to them
+- **WHEN** the AI's candidates are listed for an actor with `flurry` and two foes of 1 HP next to them
 - **THEN** one candidate is `flurry` with `targets` naming both foes
 
 #### Scenario: Six hits shared over weak foes
 
 - **WHEN** the AI's candidates are listed for an actor with a 6-hit `spread` strike (2d6 a hit) and three foes of
   2 HP next to them
-- **THEN** one candidate's `targets` name all three foes, one per hit, and it is worth more than the two-foe split
+- **THEN** the one share's `targets` name all three foes, one per hit, and it is worth more than every hit on one
+
+#### Scenario: A killer stays longer on each
+
+- **WHEN** the same actor's lethality is down, then dead
+- **THEN** at down the first three hits go to three foes, at dead the first two go to the same foe
+
+#### Scenario: A split barrage considered
+
+- **WHEN** the AI's candidates are listed for an actor with `barrage` and two foes of 2 HP far apart
+- **THEN** one candidate's `aims` name two cells
+
+#### Scenario: Three shells on three aims
+
+- **WHEN** the AI's candidates are listed for an actor with `barrage` and three foes of 2 HP far apart
+- **THEN** one candidate's `aims` name three cells
 
 ### Requirement: The Mortar's barrage
 
