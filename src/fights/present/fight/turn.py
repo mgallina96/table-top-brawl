@@ -404,7 +404,8 @@ class TurnPanel:
             return self.fight.aim
         f = self.fight
         cells = R.jump_cells(f.actor, f.chars, f.grid, f.sides, to=f.board.to_for(a))
-        return min(cells, key=lambda c: (c[1], c[0])) if cells else None
+        air = f.grid.get("open_cells") or ()
+        return min(cells, key=lambda c: (c in air, c[1], c[0])) if cells else None  # a landing before a drop
 
     def aim_for(self, a: dict, *, real: bool) -> tuple | None:
         """The aim of area action `a`: the one picked on the map.
@@ -597,6 +598,9 @@ class TurnPanel:
         out.append(f"Aim: {R.fmt_cell(aim)}\n")
         if why := self.check(a, real=True):
             out.append(f"  {why}\n", "red")
+            return
+        if tuple(aim) in (self.fight.grid.get("open_cells") or ()):
+            out.append(f"  {R.drop_words(aim, actor, self.fight.chars, self.fight.grid)}\n")
             return
         length = R.cell_dist(R.jump_takeoff(actor, self.fight.board.to_for(a)), aim)
         distance, precision = R.jump_chances(actor, length)

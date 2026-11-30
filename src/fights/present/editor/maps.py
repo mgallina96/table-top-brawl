@@ -337,6 +337,8 @@ def terrain_words(e: dict) -> str:
             if isinstance(c, (str, dict))
         ]
         what += [Q.source_damage(x)] if x.get("damage") else []
+        if isinstance(p := x.get("push"), dict):
+            what.append(f"pushed {p.get('cells')} {p.get('dir')}")
         chk = x.get("check") if isinstance(x.get("check"), dict) else None
         body = (f"{chk.get('stat')} {chk.get('dc')} or " if chk else "") + ", ".join(map(str, what))
         out.append(
@@ -418,7 +420,18 @@ def lost_cells(data: dict, w: int, h: int) -> int:
 
 STAT_SPECS = list(STATS) + [f"{a}|{b}" for i, a in enumerate(STATS) for b in STATS[i + 1 :]]
 DETAIL_KEYS = ("effects", "spent_name", "light", "light_color")  # what the dialog edits
-EFFECT_ORDER = ("when", "check", "conditions", "damage", "damage_type", "damage_also", "text", "once", "avoid_text")
+EFFECT_ORDER = (
+    "when",
+    "check",
+    "conditions",
+    "damage",
+    "damage_type",
+    "damage_also",
+    "text",
+    "once",
+    "avoid_text",
+    "push",
+)
 
 
 def effect_canon(x: object) -> dict | object:

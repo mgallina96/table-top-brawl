@@ -12,7 +12,7 @@ import copy
 from rich.text import Text
 
 from fights.engine import schema as S
-from fights.engine.vocab import CONDITIONS, DAMAGE_TYPES, EFFECT_WHEN
+from fights.engine.vocab import CONDITIONS, DAMAGE_TYPES, EFFECT_WHEN, PUSH_DIRS
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
@@ -43,6 +43,8 @@ EDTYPE = {"width": "14", "margin": "0 0 0 1"}
 EALSO = {"width": "22", "margin": "0 0 0 1"}
 ETEXT = {"width": "1fr", "margin": "0 0 0 1"}
 EAVOID = {"width": "1fr"}
+EPUSH = {"width": "10"}
+EPDIR = {"width": "12", "margin": "0 0 0 1"}
 LDLINE = {"height": "auto", "margin": "1 0 0 0"}
 LDLABEL = {"width": "13", "color": "$text-muted"}
 LDINPUT = {"width": "1fr"}
@@ -63,6 +65,7 @@ def effect_values(e: dict | None) -> dict:
     e = e if isinstance(e, dict) else {}
     chk = e.get("check") if isinstance(e.get("check"), dict) else {}
     conds = e.get("conditions") if isinstance(e.get("conditions"), list) else []
+    push = e.get("push") if isinstance(e.get("push"), dict) else {}
     return {
         "effect": e,
         "when": str(e.get("when") or EFFECT_WHEN[0]),
@@ -75,6 +78,8 @@ def effect_values(e: dict | None) -> dict:
         "text": str(e.get("text", "") or ""),
         "once": bool(e.get("once")),
         "avoid": str(e.get("avoid_text", "") or ""),
+        "pcells": str(push.get("cells", "")),
+        "pdir": str(push.get("dir") or K.BLANK),
     }
 
 
@@ -108,8 +113,19 @@ def effect_read(row: dict) -> dict:
         out["once"] = True
     if row["avoid"].strip():
         out["avoid_text"] = row["avoid"].strip()
+    if row["pcells"].strip():
+        out["push"] = push_read(row)
     out.update({k: v for k, v in row["effect"].items() if k not in MP.EFFECT_ORDER})
     return out
+
+
+def push_read(row: dict) -> dict:
+    """A row's push in file terms: its cells (as typed when they aren't a number: the schema says so) and direction."""
+    try:
+        cells: object = int(row["pcells"])
+    except ValueError:
+        cells = row["pcells"]  # half typed: the schema's message says so and Apply waits
+    return {"cells": cells, "dir": None if row["pdir"] == K.BLANK else row["pdir"]}
 
 
 class LegendDetail(Presenter):
@@ -245,7 +261,7 @@ class LegendDetail(Presenter):
         return K.Root(box, style={"align": "center middle"})
 
     def effect_row(self, i: int, r: dict) -> K.Column:
-        """One effect (EffectRow): when, check and once; damage and text; conditions; avoid text."""
+        """One effect (EffectRow): when, check and once; damage and text; conditions; push; avoid text."""
         stat_opts = [(s, s) for s in MP.STAT_SPECS]
         if r["stat"] != K.BLANK and r["stat"] not in MP.STAT_SPECS:
             stat_opts.append((r["stat"], r["stat"]))
@@ -385,6 +401,31 @@ class LegendDetail(Presenter):
                 style=ELINE,
             ),
             K.Row(
+                K.Static("push", style=ELABEL),
+                inp(
+                    "pcells",
+                    r["pcells"],
+                    "no push",
+                    EPUSH,
+                    "pushes them this many cells (as a shove: stopped by walls and fighters, over an edge they fall); "
+                    "not on a shoved effect",
+                    type=K.INTEGER,
+                ),
+                K.Select(
+                    id=p + "pdir",
+                    expanded=self.opened.get(p + "pdir", False),
+                    options=[(d, d) for d in PUSH_DIRS],
+                    value=r["pdir"],
+                    prompt="direction",
+                    compact=True,
+                    parts=FM.CHOICE,
+                    style=EPDIR,
+                    tooltip="which way: n is up the map",
+                ),
+                classes="eline",
+                style=ELINE,
+            ),
+            K.Row(
                 K.Static("avoided", style=ELABEL),
                 inp(
                     "avoid",
@@ -427,7 +468,7 @@ class LegendDetail(Presenter):
                 j, _, part = key[1:].partition("-")
                 if j.isdigit() and int(j) < len(row["conds"]):
                     row["conds"][int(j)][part] = value
-            elif key in ("when", "stat", "dc", "damage", "dtype", "also", "text", "avoid"):
+            elif key in ("when", "stat", "dc", "damage", "dtype", "also", "text", "avoid", "pcells", "pdir"):
                 row[key] = value
 
     def on_toggled(self, event: EV.Toggled) -> None:
