@@ -404,19 +404,19 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   cell's background. The dead are added on the client (`bloodied.ts`): a lying label whose fighter isn't among the
   living is stained in full. The look rides on the `living` and `lying` entries' 5th element (`layers.stain_look()`:
   `"oil:#1a4fd0"`, absent for plain blood in the tileset's colour, so old entries and plain fighters read as blood);
-  `paletteOf()` turns it into the painter's inks and form (runs, bone's chips, ash's smudges, oil's gloss), and the
-  glyph cache key carries `lookKey()` beside the level. The tests read the painter's pixels, so a change of palette
+  `paletteOf` turns it into the painter's inks and form (runs, bone's chips, ash's smudges, oil's gloss), and the
+  glyph cache key carries `lookKey` beside the level. The tests read the painter's pixels, so a change of palette
   shows there (`test/bloodied.test.ts`).
 - **A figure's stain is a separate image.** A figure's cells draw their mosaic straight on the map canvas, so a
   `source-atop` on a bitmap isn't possible: drawFigures() draws the figure's marks opaque on a mask and
-  `stainShape()` keeps the stain `destination-in` that mask. An upright figure's stain goes on the layer's `stains`
+  `stainShape` keeps the stain `destination-in` that mask. An upright figure's stain goes on the layer's `stains`
   image (each cell slices it after its parts); a turned one's is drawn on its own image before the turn. icons.ts
-  takes the stain as a function (Map.svelte builds it from `figureStains()`), so it never imports bloodied.ts:
+  takes the stain as a function (Map.svelte builds it from `figureStains`), so it never imports bloodied.ts:
   bloodied → ground → gpu → icons would be an import cycle, and gpu reads icons' constants at load.
 - **The `stain` mark.** The engine adds it on a partial cover (`cover_cells`) a spray or lumps lands on or points at
   (`marks._Marks.cover()`), even on a blocking cell (the only kind allowed there). It is a gore kind for the floor:
   goreShape() returns null, so it never draws there, and with the flag off it is skipped as the others. The cover's
-  glyph is stained from `coverStains()` (count → COVER_LEVELS, the newest's material, ageOf() in quarters); Map.svelte
+  glyph is stained from `coverStains` (count → COVER_LEVELS, the newest's material, ageOf() in quarters); Map.svelte
   repaints the whole map when that set changes, since the mark has no floor shape to mark its cell dirty.
 
 ## Liquids (liquid-surfaces)
