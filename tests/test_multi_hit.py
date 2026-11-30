@@ -219,7 +219,9 @@ class TestContests:
         assert a.status["stamina"] == 5 + 1 - 2
 
     def test_the_actors_own_step_once(self, make_char, fight, grid):
-        two = blows(2, on_hit=[{"step": "damage", "dice": "1d4"}, {"step": "condition", "cond": "off_balance", "on": "self"}])
+        two = blows(
+            2, on_hit=[{"step": "damage", "dice": "1d4"}, {"step": "condition", "cond": "off_balance", "on": "self"}]
+        )
         a, b = make_char("A"), make_char("B")
         put(fight, (a, (5, 5)), (b, (6, 5)))
         out = act(fight, a, two, {"attack": [5, 5], "defense": [1, 1], "damage": [1, 1]}, target=b)
@@ -302,7 +304,13 @@ class TestLostHits:
     def test_dead_on_the_first_blow(self, make_char, fight, grid):
         a, b = make_char("A"), make_char("B", current={"hp": 1})
         put(fight, (a, (5, 5)), (b, (6, 5)))
-        out = act(fight, a, blows(2, on_hit=[{"step": "damage", "dice": "2d8"}]), {"attack": [9], "defense": [1], "damage": [16]}, target=b)
+        out = act(
+            fight,
+            a,
+            blows(2, on_hit=[{"step": "damage", "dice": "2d8"}]),
+            {"attack": [9], "defense": [1], "damage": [16]},
+            target=b,
+        )
         assert R.dead(b) and [(e.hit, e.reason) for e in out.of(EV.HitLost)] == [(2, "dead")]
 
     def test_down_but_still_a_target(self, make_char, fight, grid):
@@ -441,6 +449,25 @@ class TestAI:
         opts = AI.moves(me, scene.fighters, [flurry], set(), scene.fighters, sides=scene.sides, grid=grid)
         split = [m for m in opts if m.targets]
         assert split and {R.fid(t) for t in split[0].targets} == {"B", "C"}
+
+    def test_six_hits_shared_over_weak_foes(self, make_char, fight, grid):
+        guns = blows(6, spread=True, range=["striking", "clinch"], on_hit=[{"step": "damage", "dice": "2d6"}])
+        a = make_char("A", actions=[guns], side="red")
+        foes = [make_char(n, side="blue", current={"hp": 2}) for n in "BCD"]
+        put(fight, (a, (5, 5)), (foes[0], (6, 5)), (foes[1], (5, 6)), (foes[2], (4, 5)))
+        scene = fight.state.view()
+        me = scene.by_id["A"]
+        g = next(x for x in R.all_actions(me) if x["id"] == "blows")
+        opts = AI.moves(me, scene.fighters, [g], set(), scene.fighters, sides=scene.sides, grid=grid)
+        shared = [m for m in opts if m.targets and {R.fid(t) for t in m.targets} == {"B", "C", "D"}]
+        assert shared and len(shared[0].targets) == 6  # noqa: PLR2004  one per hit
+
+        def worth(m) -> float:
+            return AI.value(m.action, me, m.target, m.object, scene.fighters, sides=scene.sides, grid=grid,
+                            targets=m.targets)  # fmt: skip
+
+        two = next(m for m in opts if m.targets and len({R.fid(t) for t in m.targets}) == 2)  # noqa: PLR2004
+        assert worth(shared[0]) > worth(two)  # five blows on a 2-HP foe are mostly wasted
 
     def test_a_split_barrage_considered(self, make_char, fight, grid):
         a = make_char("A", side="red")

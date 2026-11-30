@@ -1040,15 +1040,18 @@ def _rules_parts(
     grid: dict | None,
     land: Sequence[int] | None,
     weights: dict | None,
+    seen: list | None = None,
 ) -> list:
     """value()'s parts for `a` from what the rules expect of it (R.expect()), in the actor's view of the room.
 
     The facts of every outcome class, each worth() to the actor, with the chance the way stops the actor (MAY_NOT:
     the parts count for the chance they get to act) and the strategy parts of the whole move on top (done-with,
-    focus, a trap's threat).
+    focus, a trap's threat). `seen`, if a list, gets the expectation the parts come from.
     """
     start = R.position(actor)
     exp = X.expect_scene(actor, a, target, obj, scene, sides=sides, grid=grid, to=to, land=land, ct=ct, run_from=start)
+    if seen is not None:
+        seen.append(exp)
     moving = to is not None and start is not None and tuple(to) != start and not Q.move(a) and not Q.drag(a)
     parts: list = []
 
@@ -1187,7 +1190,7 @@ def value(
     if (targets or aims) and Q.spread(a):
         own = split_parts(
             a, actor, target, obj, scene, aim=aim, targets=targets, aims=aims, sides=sides, lethal=lethal, grid=grid,
-            weights=weights,
+            weights=weights, to=to,
         )  # fmt: skip
     elif Q.area(a):
         own = area_parts(a, actor, obj, scene, aim=aim, sides=sides, lethal=lethal, grid=grid, weights=weights)
@@ -1252,29 +1255,72 @@ def split_parts(
     lethal: dict | None,
     grid: dict | None,
     weights: dict | None,
+    to: Sequence[int] | None = None,
 ) -> list:
     """value()'s parts for an action of several hits spread over fighters (`targets`) or an area's over cells (`aims`).
 
     Hit by hit: the first with the cost and the actor's own steps (R.one_hit()), each later one what it adds
-    (R.later_hit()), each on its own target or at its own aim; each part is named for its blow.
+    (R.later_hit()), each on its own target or at its own aim, from `to` (the cell the actor moves to first); each
+    part is named for its blow. A hit on a fighter is valued on them as the earlier hits leave them (the damage those
+    are expected to deal taken off their HP for a while, as X.expect_scene() does for the hits on one defender), so a
+    blow on someone already down is worth what it is: little, or less than nothing.
     """
     n = Q.hits(a)
     order = R.hit_order(n, aims if Q.area(a) else targets, aim if Q.area(a) else target)
     parts: list = []
+    lost: dict[int, float] = {}
     for i, x in enumerate(order, 1):
         one = R.one_hit(a) if i == 1 else R.later_hit(a)
         if Q.area(a):
             sub = area_parts(one, actor, obj, scene, aim=x, sides=sides, lethal=lethal, grid=grid, weights=weights)
         else:
-            sub = _rules_parts(
-                one, actor, x, obj, scene, sides=sides, lethal=lethal, ct=None, shallow=False, to=None, grid=grid,
-                land=None, weights=weights,
+            sub, dealt = hit_parts(
+                one, actor, x, obj, scene, lost=lost.get(id(x), 0.0), sides=sides, lethal=lethal, to=to, grid=grid,
+                weights=weights,
             )  # fmt: skip
+            lost[id(x)] = lost.get(id(x), 0.0) + dealt
         parts += [(f"blow {i}: {label}", v) for label, v in sub]
     return parts
 
 
-SPLIT_FOES = 2  # with_splits(): a spread action's hits shared between the two foes (or aims) it values most
+@contextmanager
+def hp_less(c: dict, lost: float) -> Iterator[None]:
+    """`c` with `lost` (rounded) HP taken off for the while: a later hit judged on them as earlier ones leave them."""
+    s = R.st(c)
+    hp = s["hp"]
+    s["hp"] = hp - round(lost)
+    try:
+        yield
+    finally:
+        s["hp"] = hp
+
+
+def hit_parts(
+    one: dict,
+    actor: dict,
+    target: dict,
+    obj: dict | None,
+    scene: Sequence[dict],
+    *,
+    lost: float,
+    sides: dict | None,
+    lethal: dict | None,
+    to: Sequence[int] | None,
+    grid: dict | None,
+    weights: dict | None,
+) -> tuple[list, float]:
+    """One hit `one` of a spread action on `target`, `lost` HP already taken off them: its parts, its mean damage."""
+    seen: list = []
+    with hp_less(target, lost):
+        sub = _rules_parts(
+            one, actor, target, obj, scene, sides=sides, lethal=lethal, ct=None, shallow=False, to=to, grid=grid,
+            land=None, weights=weights, seen=seen,
+        )  # fmt: skip
+    return sub, seen[0].mean(EV.Damaged)
+
+
+SPLIT_FOES = 2  # with_splits(): an area's shells shared between the two aims catching the most foes
+SPLIT_POOL = 6  # with_splits(): the foes, best first, a spread action's hits on fighters may be shared among
 
 
 def with_splits(
@@ -1282,15 +1328,19 @@ def with_splits(
 ) -> list[Move]:
     """`out` with, for each action of several hits that spreads them, the move that shares them out.
 
-    For an action on one defender: of its moves from one cell (`to`, `then`) on foes, the two whose own move is worth
-    the most, the first hit on the best and the second on the next (the rest on the best). For an area: its two first
-    aims (area_moves() keeps the ones catching the most foes first), the same way. The moves of every hit on one stay.
+    For an action on one defender, of its moves from one cell (`to`, `then`) on foes: the two whose own move is worth
+    the most, the first hit on the best and the second on the next (the rest on the best); and the SPLIT_POOL best
+    sharing the hits (share_hits(): each hit on the foe it adds the most to, as the earlier ones leave them), when
+    that is another split. For an area: its two first aims (area_moves() keeps the ones
+    catching the most foes first), the first shell on the first and the second on the next (the rest on the first).
+    The moves of every hit on one stay.
     """
     groups: dict[tuple, list[Move]] = {}
     for m in out:
         if Q.spread(m.action) and m.targets is None and m.aims is None and (m.target is not None or m.aim is not None):
             groups.setdefault((id(m.action), m.to, m.then, m.away, m.land), []).append(m)
     extra: list[Move] = []
+    memo: dict = {}
     for ms in groups.values():
         if Q.area(ms[0].action):
             aims = list(dict.fromkeys(m.aim for m in ms if m.aim is not None))[:SPLIT_FOES]
@@ -1298,9 +1348,8 @@ def with_splits(
                 extra.append(ms[0]._replace(aim=aims[0], aims=tuple(aims)))
             continue
         foes = [m for m in ms if real_foe(actor, m.target, sides)]
-        if len({id(m.target) for m in foes}) < SPLIT_FOES:
+        if len({id(m.target) for m in foes}) < 2:  # noqa: PLR2004  a share needs two foes
             continue
-        memo: dict = {}
         best = sorted(
             foes,
             key=lambda m: (
@@ -1318,9 +1367,49 @@ def with_splits(
                 )
             ),
         )
-        pick = [best[0], next(m for m in best if m.target is not best[0].target)]
-        extra.append(pick[0]._replace(targets=tuple(m.target for m in pick)))
+        pool = list({id(m.target): m.target for m in best}.values())[:SPLIT_POOL]
+        pair = tuple(pool[:2])
+        extra.append(best[0]._replace(targets=pair))
+        order = tuple(share_hits(best[0], pool, actor, scene, sides=sides, lethal=lethal, grid=grid))
+        if len({id(t) for t in order}) > 1 and [id(t) for t in R.hit_order(len(order), pair, None)] != [
+            id(t) for t in order
+        ]:
+            extra.append(best[0]._replace(target=order[0], targets=order))
     return out + extra
+
+
+def share_hits(
+    m: Move, pool: Sequence[dict], actor: dict, scene: Sequence[dict], *, sides: dict | None, lethal: dict | None,
+    grid: dict | None,
+) -> list[dict]:  # fmt: skip
+    """Each hit's foe of `m`'s spread action, one hit at a time: the one of `pool` it adds the most to.
+
+    A hit is valued on each foe as the hits before it leave them (hit_parts(): their expected damage off the HP), so
+    the hits stay on one foe while they still count there and move on once that foe is expected to be down. The
+    first hit carries the cost (R.one_hit()), the same whoever takes it.
+    """
+    a, weights = m.action, STYLE_WEIGHTS.get(style_for(actor, None))
+    lost: dict[int, float] = {}
+    worth: dict[tuple, tuple[float, float]] = {}  # (hit, foe, HP off them) -> (the hit's worth, its mean damage)
+    first, later = R.one_hit(a), R.later_hit(a)
+    order: list[dict] = []
+
+    def gain(one: dict, t: dict) -> tuple[float, float]:
+        key = (id(one), id(t), round(lost.get(id(t), 0.0)))
+        if key not in worth:
+            sub, dealt = hit_parts(
+                one, actor, t, m.object, scene, lost=lost.get(id(t), 0.0), sides=sides, lethal=lethal, to=m.to,
+                grid=grid, weights=weights,
+            )  # fmt: skip
+            worth[key] = (sum(x for _, x in sub), dealt)
+        return worth[key]
+
+    for i in range(Q.hits(a)):
+        one = first if i == 0 else later
+        t = max(pool, key=lambda t: gain(one, t)[0])  # ties: the earlier in pool, the better single move
+        order.append(t)
+        lost[id(t)] = lost.get(id(t), 0.0) + gain(one, t)[1]
+    return order
 
 
 AREA_AIMS = 6  # area_moves(): the aims kept per area action, those catching the most foes and the fewest friends first

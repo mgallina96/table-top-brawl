@@ -222,8 +222,11 @@ turn, the confirm key sending the remaining shells onto the first aim. `fights-r
 ### Requirement: The AI and multi-hit actions
 
 `expect()` SHALL value a multi-hit action as its hits taken in order on the target as the earlier hits leave them,
-and the AI SHALL consider for a `spread` action both every hit on one foe and a split of the hits over two foes in
-reach, and for a `spread` area action both every shell on its best aim and the shells split over its two best aims.
+and the AI SHALL consider for a `spread` action every hit on one foe, a split of the hits over two foes in reach, and
+the hits shared out one at a time among up to six foes in reach (each on the foe it adds the most to, as the earlier
+hits leave them); a split SHALL be valued hit by hit on each foe as the earlier hits leave them, so a blow on a foe
+already expected down counts little. For a `spread` area action it SHALL consider every shell on its best aim and the
+shells split over its two best aims.
 
 #### Scenario: Two hits are worth more
 
@@ -234,6 +237,12 @@ reach, and for a `spread` area action both every shell on its best aim and the s
 
 - **WHEN** the AI's candidates are listed for an actor with `flurry` and two foes next to them
 - **THEN** one candidate is `flurry` with `targets` naming both foes
+
+#### Scenario: Six hits shared over weak foes
+
+- **WHEN** the AI's candidates are listed for an actor with a 6-hit `spread` strike (2d6 a hit) and three foes of
+  2 HP next to them
+- **THEN** one candidate's `targets` name all three foes, one per hit, and it is worth more than the two-foe split
 
 ### Requirement: The Mortar's barrage
 
