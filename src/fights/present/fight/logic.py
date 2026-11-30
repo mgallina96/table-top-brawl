@@ -23,6 +23,7 @@ from fights.engine import events as EV
 from fights.engine import marks as M
 from fights.engine import narration as N
 from fights.engine import objectives as OB
+from fights.engine import playpool
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import settings as SET
@@ -187,6 +188,8 @@ class FightLogic:
         self.history: dict[tuple, int] = self.memory.history
         # the stall clock: quiet rounds in a row, passed to every suggestion (idle moves cost more; not saved)
         self.stall = AI.Stall()
+        # the potentials every suggestion of this fight shares (ai-speed): new with the fight (a reset, a resume)
+        self.potentials = AI.PotentialCache()
         self.stall_before: dict | None = None  # the scene as the turn being played found it (Stall.view())
         self.ai_note: dict | None = None  # the last suggestion, shown in the details while it's still the pick
 
@@ -376,6 +379,8 @@ class FightLogic:
             self.open_placement(unplaced, lambda: self.after_placement(unplaced))
         else:
             self.after_placement(unplaced)
+        if len(self.chars) > AI.SMALL:  # a big fight: the playout workers start now, not on the first pick
+            playpool.warm_up()
         self.ready = True
 
     def roll_order(self) -> None:
@@ -1171,6 +1176,8 @@ class FightLogic:
             repeats=self.autoplay.repeat_penalty(),
             attitudes=self.attitudes,
             goals=self.goals,
+            cache=self.potentials,
+            pool=playpool.ready(),  # never starts one here: the main thread doesn't wait for the workers
         )
         return self.autoplay.take_pick(ranked, quiet=quiet)
 

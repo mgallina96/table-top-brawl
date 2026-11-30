@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fights.engine import ai as AI
+from fights.engine import playpool
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.present.fight.text import SELF
@@ -250,6 +251,7 @@ class AutoPlay:
         attitudes, goals = dict(self.fight.attitudes), dict(self.fight.goals)
         grid, order, stall = self.fight.grid, list(self.fight.order), self.fight.stall.quiet
         repeats = self.repeat_penalty()
+        potentials = self.fight.potentials  # read and added to by one suggestion at a time (`thinking`)
 
         def job() -> list[dict] | Exception:
             try:
@@ -266,6 +268,8 @@ class AutoPlay:
                     repeats=repeats,
                     attitudes=attitudes,
                     goals=goals,
+                    cache=potentials,
+                    pool=playpool.shared(),  # the worker thread may wait for the workers to start
                 )
             except Exception as e:  # noqa: BLE001  a worker's safety net: reported on the main thread
                 return e
