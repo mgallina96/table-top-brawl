@@ -1386,7 +1386,87 @@ def area_parts(
     weights: dict | None,
     lost: dict[int, float] | None = None,
 ) -> list:
-    """value()'s parts for an area action aimed at `aim`: the one-target worth of it on each one it catches.
+    """value()'s parts for an area action aimed at `aim`: its worth where it may land (area_precision).
+
+    An area aimed at a cell (a burst) is worth its precision chance times its worth on the aim, plus the rest times
+    the mean of its worth on the cells of landing_sample() (the parts off the mark named so); any other area, or a
+    sure one, its worth on the aim (area_parts_at()). `lost` (an earlier shell's) is judged and added to the same way:
+    the damage expected on the aim and on each landing, weighed alike.
+    """
+    grid = grid or R.default_grid()
+    kw = {"sides": sides, "lethal": lethal, "grid": grid, "weights": weights}
+    p, wide = landing_odds(a, actor, obj, aim, grid)
+    if not wide:
+        return area_parts_at(a, actor, obj, scene, aim=aim, lost=lost, **kw)
+    base = dict(lost or {})
+    parts: list = []
+    added: dict[int, float] = {}
+    off: dict[str, float] = {}
+    for i, (cell, w) in enumerate(((aim, p), *((x, (1 - p) / len(wide)) for x in wide))):
+        if w <= 0:
+            continue
+        after = dict(base)
+        sub = area_parts_at(a, actor, obj, scene, aim=cell, lost=after, **kw)
+        for k, v in after.items():
+            added[k] = added.get(k, 0.0) + w * (v - base.get(k, 0.0))
+        if i == 0:
+            parts += [(label, w * x) for label, x in sub]
+            continue
+        for label, x in sub:
+            off[label] = off.get(label, 0.0) + w * x
+    parts += [(f"off the mark: {label}", x) for label, x in off.items()]
+    if lost is not None:
+        for k, v in added.items():
+            lost[k] = lost.get(k, 0.0) + v
+    return parts
+
+
+PRECISION_SAMPLE = 8  # landing_sample(): at most this many cells an aimed area off the mark is judged on
+
+
+def landing_sample(aim: Sequence[int], n: int, grid: dict) -> list:
+    """Where an aimed area off the mark is judged to land: a fixed sample of its spread.
+
+    R.area_scatter_cells() within `n`, at most PRECISION_SAMPLE of them spaced evenly in reading order (the same for
+    the same aim).
+    """
+    cands = R.area_scatter_cells(aim, n, grid)
+    if len(cands) <= PRECISION_SAMPLE:
+        return cands
+    step = len(cands) / PRECISION_SAMPLE
+    return [cands[int(i * step + step / 2)] for i in range(PRECISION_SAMPLE)]
+
+
+def landing_odds(a: dict, actor: dict, obj: dict | None, aim: Sequence[int] | None, grid: dict) -> tuple[float, list]:
+    """An area aimed at `aim`: (its precision chance, the cells it is judged to land on off the mark).
+
+    (1.0, []) for an area that draws no precision check, a sure one, or one with nowhere else to land. The weapon is
+    `obj`, else the one held.
+    """
+    if aim is None or not R.aimed_area(a) or not R.cells_of(actor):
+        return 1.0, []
+    held = obj if obj is not None else R.st(actor).get("holding")
+    p, _, n = R.area_precision_odds(actor, a, aim, held)
+    if p >= 1:
+        return 1.0, []
+    wide = landing_sample(aim, n, grid)
+    return (p, wide) if wide else (1.0, [])
+
+
+def area_parts_at(
+    a: dict,
+    actor: dict,
+    obj: dict | None,
+    scene: Sequence[dict],
+    *,
+    aim: Sequence[int] | None,
+    sides: dict | None,
+    lethal: dict | None,
+    grid: dict,
+    weights: dict | None,
+    lost: dict[int, float] | None = None,
+) -> list:
+    """area_parts() for an area that lands on `aim`: the one-target worth of it on each one it catches.
 
     The first one caught counts the whole action (R.one_target(): the cost, the actor's own steps, the thrown
     object); each one after only what it does to them (R.bare_target()). A foe's harm counts for the actor and an
@@ -1395,7 +1475,6 @@ def area_parts(
     `lost`, if given (an earlier shell's: id -> HP), has each one caught judged with that HP off them, and gets the
     damage this shell is expected to deal added.
     """
-    grid = grid or R.default_grid()
     cells = R.area_cells(actor, a, aim, grid)
     caught = R.caught_in(actor, cells, R.area_origin(actor, a, aim), catchable(scene))
     parts: list = []

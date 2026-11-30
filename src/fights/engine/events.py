@@ -219,7 +219,9 @@ class Attacked(Event):
 class AreaStruck(Event):
     """An area action came down: its shape, where it came from, its cells and whom it caught, in catch order.
 
-    Emitted after the attack die and before each one caught's `Attacked`.
+    Emitted after the attack die and before each one caught's `Attacked`. An area aimed at a cell (a burst): `aim`
+    where it was aimed, `landed` where it came down (the aim when its precision check was met) and `precision` the
+    check ({roll, need, ok, parts}); any other shape: all three None.
     """
 
     actor: FighterId
@@ -227,6 +229,9 @@ class AreaStruck(Event):
     origin: Cell
     cells: tuple[Cell, ...]
     caught: tuple[FighterId, ...]
+    aim: Cell | None = None
+    landed: Cell | None = None
+    precision: dict | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

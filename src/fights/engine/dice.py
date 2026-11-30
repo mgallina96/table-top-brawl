@@ -49,6 +49,13 @@ ROLLS: dict[str, str] = {
     "jump_distance": "a jump's distance check (d10 + AGI against 4 x its length + 1), on the one jumping",
     "jump_precision": "a jump's precision check (d10 + AGI against 2 + 2 x its length), on the one jumping",
     "jump_scatter": "where a jump off target lands, among the free cells round the mark (1d<cells>), on the jumper",
+    "area_precision": (
+        "an aimed area's precision check (d10 + its attack stat and precision against 2 + 2 x the distance up to 4, "
+        "+1 per further 6 cells), on the actor"
+    ),
+    "area_scatter": (
+        "where an aimed area off the mark lands, among the cells within its spread (1d<cells>), on the actor"
+    ),
     "initiative": "a fighter's initiative d10 (and its tie-break)",
     "mend_check": "a mend step's check (d10 + the actor's stat), on the one mending",
     "encounter": "a chronicle's d100 for an encounter (a sleep, a long turn), about nobody",

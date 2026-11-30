@@ -687,12 +687,17 @@ def _area_split(e: dict) -> tuple[list[dict], list[dict]]:
 
 
 def _area_line(e: dict, a: str) -> str:
-    """An area in one line: "Aida's sweep catches Bruno and Zoie; Marco gets clear", or "... hits nobody"."""
+    """An area in one line: "Aida's sweep catches Bruno and Zoie; Marco gets clear", or "... hits nobody".
+
+    An aimed area that came down off the mark says so: "Aida's mortar lands wide and hits nobody".
+    """
     hit, clear = _area_split(e)
     name = e["action_name"]
+    area = e["area"]
+    wide = " lands wide and" if area.get("landed") is not None and area["landed"] != area.get("aim") else ""
     if not hit:
-        return f"{a}'s {name} hits nobody"
-    line = f"{a}'s {name} catches {names_list(r['name'] for r in hit)}"
+        return f"{a}'s {name}{wide} hits nobody"
+    line = f"{a}'s {name}{wide} catches {names_list(r['name'] for r in hit)}"
     if clear:
         line += f"; {names_list(r['name'] for r in clear)} {'gets' if len(clear) == 1 else 'get'} clear"
     if burst := e["area"].get("burst"):
@@ -712,8 +717,15 @@ def _area_sentences(e: dict, a: str) -> list:
 
 
 def _beat_area(e: dict, a: str) -> list:
-    """beat() of an area action: the area's line, then each one hit's damage and conditions in catch order."""
+    """beat() of an area action: the area's line, an aimed one's precision, each one hit's damage and conditions.
+
+    The ones hit in catch order.
+    """
     parts = [_area_line(e, a)]
+    if p := e["area"].get("precision"):
+        area = e["area"]
+        where = "on the mark" if area["landed"] == area["aim"] else f"lands {R.fmt_cell(area['landed'])}"
+        parts.append(f"aimed {R.fmt_cell(area['aim'])}, precision {p['roll']} vs {p['need']}, {where}")
     for r in _area_split(e)[0]:
         if r["damage"]:
             parts.append(f"{r['name']} {r['damage']} damage")
@@ -1510,6 +1522,8 @@ def _area_record(out: Outcome, ev: dict) -> None:
         "caught": rows,
         "burst": broke.item if broke and out.has(EV.ObjectThrown) else None,
     }
+    if struck.precision is not None:
+        ev["area"] |= {"aim": list(struck.aim), "landed": list(struck.landed), "precision": struck.precision}
     ev["target_conditions"] = []
 
 
