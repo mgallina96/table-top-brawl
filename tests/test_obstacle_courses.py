@@ -220,12 +220,7 @@ class TestALoneRunner:
 
 def course_app(chars, tmp_path, objectives, init, sides):
     app = fight_app(
-        chars,
-        creature_dir=tmp_path / "fight",
-        sides=dict(sides),
-        objectives=objectives,
-        waves=[],
-        map_path=COURSE,
+        chars, creature_dir=tmp_path / "fight", sides=dict(sides), objectives=objectives, waves=[], map_path=COURSE
     )
     app.dice = initiative(chars, init)
     return app
@@ -310,3 +305,26 @@ class TestOnTheScreen:
             assert app.sc.outcome["text"] == "Players win: they made it: A in round 1"
 
         run(course_app(chars, tmp_path, [FINISH], (5,), {"A": "players"}), t)
+
+
+# =========================================================================== goals (goal-zones, scenarios)
+
+
+class TestRunnersHeadForTheFinish:
+    def test_the_sides_finish_line(self):
+        assert OB.goal_for({"creature": "wolf"}, "players", [{"type": "last_side", "side": "dogs"}, FINISH]) == ZONE
+
+    def test_no_goal(self):
+        objectives = [{"type": "last_side", "side": "players"}, {**FINISH, "side": "dogs"}]
+        assert OB.goal_for({"creature": "wolf"}, "players", objectives) is None
+
+    def test_runners_head_for_the_finish(self, tmp_path):
+        import json  # noqa: PLC0415
+
+        from fights.engine import playout as PO  # noqa: PLC0415
+
+        data = TestALoneRunner().scenario()
+        path = tmp_path / "course_run.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        pl = PO.setup(R.load_scenario(path), [B.baseline(1, "Hero")])
+        assert pl.goals == {"hero": ZONE}
