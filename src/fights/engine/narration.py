@@ -359,7 +359,32 @@ def _scene_effects(e: dict, a: str, t: str | None, say: Callable[..., str], res:
         effects.append(f"{a} recovers a little")
     if e.get("stamina_gained"):
         effects.append(f"{a} catches their breath")
+    if j := e.get("jump"):
+        effects += _jump_sentences(j, a, t, say)
     return effects + _object_effects(e, a)
+
+
+def _jump_sentences(j: dict, a: str, t: str | None, say: Callable[..., str]) -> list:
+    """summary(): the leap (clean, short or off the mark) and, for a self action, the fall it ended in."""
+    if j["short"]:
+        out = [f"{a} leaps for the far side and comes up short"]
+    elif j["scattered"]:
+        out = [f"{a} leaps and lands off balance beside the spot"]
+    else:
+        out = [f"{a} leaps clear and lands where they meant to"]
+    if not t and (f := j.get("fall")):  # _ground_effects() tells a fall only with a defender
+        out.append(_fall_sentence(f, say))
+    return out
+
+
+def _fall_sentence(f: dict, say: Callable[..., str]) -> str:
+    """A fall in words: who, from what, down to where (no number)."""
+    return (
+        f"{f['name']} goes over {say(f['edge'])} and crashes down"
+        + (f" onto {say(f['onto'])}" if f.get("onto") else "")
+        + f" to {f['level']}"
+        + (", landing in a heap" if f["prone"] else ", landing on their feet")
+    )
 
 
 def _object_effects(e: dict, a: str) -> list:
@@ -403,12 +428,7 @@ def _ground_effects(e: dict, t: str | None, say: Callable[..., str], res: str, *
     if e.get("dark") and res == "miss":
         out.append(f"{t} is hard to make out in the dark")
     if f := e.get("fell"):  # over the edge: who, from what, down to where (no number)
-        out.append(
-            f"{f['name']} goes over {say(f['edge'])} and crashes down"
-            + (f" onto {say(f['onto'])}" if f.get("onto") else "")
-            + f" to {f['level']}"
-            + (", landing in a heap" if f["prone"] else ", landing on their feet")
-        )
+        out.append(_fall_sentence(f, say))
     return out
 
 
@@ -1091,6 +1111,31 @@ def _r_landed(e: EV.Landed, _out: Outcome, ev: dict) -> None:
     ev["landed_from"], ev["landed"], ev["landed_place"] = list(e.frm), list(e.to), e.place
 
 
+def _r_jump(e: EV.Jump, _out: Outcome, ev: dict) -> None:
+    ev["jump"] = {
+        "from": list(e.origin),
+        "aim": list(e.aim),
+        "to": list(e.landed),
+        "length": e.length,
+        "short": e.short,
+        "scattered": e.scattered,
+        "fell": e.fell,
+        "distance": e.distance,
+        "precision": e.precision,
+    }
+
+
+def _jump_beat(e: EV.Jump, out: Outcome) -> str:
+    """beat(): the jump, its two checks and where it came down."""
+    d, p = e.distance, e.precision
+    how = f", {e.short} short" if e.short else ""
+    how += ", off the mark" if e.scattered else ""
+    return (
+        f"{_n(out, e.actor)} jumps {R.fmt_cell(e.origin)} -> {R.fmt_cell(e.landed)} "
+        f"(aimed {R.fmt_cell(e.aim)}, distance {d['roll']} vs {d['need']}, precision {p['roll']} vs {p['need']}{how})"
+    )
+
+
 def _r_fell(e: EV.Fell, out: Outcome, ev: dict) -> None:
     fell = {
         "name": _n(out, e.who),
@@ -1110,6 +1155,8 @@ def _r_fell(e: EV.Fell, out: Outcome, ev: dict) -> None:
     if e.cushioned:
         fell["cushioned"] = e.cushioned
     ev["fell"] = fell
+    if "jump" in ev and ev["jump"]["fell"] and e.who == out.actor:
+        ev["jump"]["fall"] = fell  # the jumper's own fall, told with the jump
 
 
 def _r_terrain(e: EV.TerrainEffect, out: Outcome, ev: dict) -> None:
@@ -1309,6 +1356,7 @@ TELL: dict[type[Event], Tell] = {
     EV.Landed: Tell(record=_r_landed),
     EV.Dragged: Tell(record=_set("dragged", lambda e: {"to": list(e.to), "place": e.place})),
     EV.Fell: Tell(record=_r_fell),
+    EV.Jump: Tell(beat=_jump_beat, record=_r_jump),
     EV.TerrainEffect: Tell(record=_r_terrain),
     EV.Note: Tell(flag=lambda e, _out: e.text),
 }

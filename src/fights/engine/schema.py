@@ -546,6 +546,17 @@ class FleeStep(StepParams):
     step: Literal["flee"]
 
 
+class JumpStep(StepParams):
+    """A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement.
+
+    On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision
+    against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing
+    falls.
+    """
+
+    step: Literal["jump"]
+
+
 class DisarmStep(StepParams):
     """The defender drops what they hold (pair with requires.target_holding)."""
 
@@ -728,6 +739,7 @@ STEP_MODELS: dict[str, type[StepParams]] = {
         PushStep,
         DragStep,
         FleeStep,
+        JumpStep,
         DisarmStep,
         PickUpStep,
         StowStep,
@@ -2084,7 +2096,7 @@ class WaveFighter(_ScenarioEntry):
         return self
 
 
-OBJECTIVE_TYPES = ("last_side", "defeat", "survive", "escape", "reach", "take", "protect")
+OBJECTIVE_TYPES = ("last_side", "defeat", "survive", "escape", "reach", "take", "protect", "finish")
 OBJECTIVE_KEYS = ("who", "rounds", "count", "zone", "object")  # the fields some types take
 OBJECTIVE_TAKES = {
     "last_side": (),
@@ -2094,19 +2106,28 @@ OBJECTIVE_TAKES = {
     "reach": ("zone",),
     "take": ("object",),
     "protect": ("who",),
+    "finish": ("zone", "count"),
 }
-OBJECTIVE_NEEDS = {"survive": ("rounds",), "reach": ("zone",), "take": ("object",), "protect": ("who",)}
+OBJECTIVE_NEEDS = {
+    "survive": ("rounds",),
+    "reach": ("zone",),
+    "take": ("object",),
+    "protect": ("who",),
+    "finish": ("zone",),
+}
+SIDELESS_OBJECTIVES = ("finish",)  # the types whose `side` may be left out (every fighter who isn't fixed)
 
 
 class Objective(Strict):
     """What a side must do to end a scenario (objectives.py).
 
     `type`, the `side`, optional `text` (how the outcome is said) and the fields the type takes: `who` (preset ids;
-    defeat, protect), `rounds` (survive), `count` (escape), `zone` (reach), `object` (a common object's name; take).
+    defeat, protect), `rounds` (survive), `count` (escape, finish), `zone` (reach, finish), `object` (a common
+    object's name; take). A `finish` may leave out `side`: every fighter who isn't fixed races.
     """
 
     type: Literal[OBJECTIVE_TYPES]
-    side: Side
+    side: Side = None
     text: Text | None = None
     who: Annotated[list[Snake], AfterValidator(_not_empty)] | None = None
     rounds: Annotated[int, _at_least(1)] | None = None
@@ -2121,6 +2142,8 @@ class Objective(Strict):
         if extra:
             fail(f"objectives: {self.type} takes no {', '.join(repr(k) for k in extra)}", whole=True)
         missing = [k for k in OBJECTIVE_NEEDS.get(self.type, ()) if k not in given]
+        if self.side is None and self.type not in SIDELESS_OBJECTIVES:
+            missing.insert(0, "side")
         if missing:
             fail(f"objectives: {self.type} needs {', '.join(repr(k) for k in missing)}", whole=True)
         return self

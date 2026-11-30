@@ -443,8 +443,8 @@ def lint_scenario(
     e, w = _loadouts(data, source)
     errors += e
     warnings += w
-    if movable < MIN_FIGHTERS:
-        errors.append(TOO_FEW)
+    if movable < (1 if any(o.get("type") == "finish" for o in data.get("objectives") or ()) else MIN_FIGHTERS):
+        errors.append(TOO_FEW)  # a course (a `finish` objective) runs with one
     if not slots:
         warnings.append(NO_SLOTS)
     errors += objective_errors(data, grid, who_is, known_objects)
@@ -452,7 +452,7 @@ def lint_scenario(
         warnings += stuck_warnings(standing, data, grid, sizes)
     acting_sides |= {s["side"] for s in slots if s.get("side")}
     for o in data.get("objectives", []):
-        if o["side"] in known_sides(data) and o["side"] not in acting_sides:
+        if o.get("side") in known_sides(data) and o["side"] not in acting_sides:
             warnings.append(f"objectives: side {o['side']!r} has no slot and no preset that can act")
     return list(dict.fromkeys(errors)), list(dict.fromkeys(warnings))  # a clone's problem is said once
 
@@ -896,8 +896,8 @@ def _objective_errors(
 ) -> list[str]:
     """objective_errors() for one objective: a side nobody is on, an unknown id or object, its zone's errors."""
     errors = []
-    label = f"objectives: {o['type']} for {o['side']}"
-    if o["side"] not in sides:
+    label = f"objectives: {o['type']} for {o['side']}" if o.get("side") else f"objectives: {o['type']} for everyone"
+    if o.get("side") and o["side"] not in sides:
         errors.append(f"{label}: no preset, slot or wave is on side {o['side']!r}")
     errors += [f"{label}: unknown id {i!r}" for i in o.get("who") or [] if i not in ids]
     if o.get("object") is not None and o["object"].lower() not in known_objects:
@@ -1058,9 +1058,9 @@ def _objective_side_problems(data: dict, sides: set[str]) -> list[str]:
     """scenario_tournament_problems(): objectives for a third side, and a slot side that can never win."""
     objectives = OB.defaults(data)
     out = [
-        f"objective {i}: side {o['side']!r} isn't a slot side"
+        f"objective {i}: side {o.get('side')!r} isn't a slot side"
         for i, o in enumerate(objectives, 1)
-        if o["side"] not in sides
+        if o.get("side") not in sides
     ]
     for s in sorted(sides):
         wins = any(o["side"] == s and o["type"] != "protect" for o in objectives)

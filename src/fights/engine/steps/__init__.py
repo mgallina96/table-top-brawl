@@ -32,7 +32,19 @@ from fights.engine.steps.objects import (
     UseHeld,
     Wear,
 )
-from fights.engine.steps.place import Clinch, CloseIn, Dash, Disengage, Drag, Flee, Push, SlipAway, Throw, Unclinch
+from fights.engine.steps.place import (
+    Clinch,
+    CloseIn,
+    Dash,
+    Disengage,
+    Drag,
+    Flee,
+    Jump,
+    Push,
+    SlipAway,
+    Throw,
+    Unclinch,
+)
 from fights.engine.steps.requires import (
     Clinched,
     EnvTag,
@@ -82,6 +94,7 @@ STEP_CLASSES: tuple[type[Step], ...] = (
     Push,
     Drag,
     Flee,
+    Jump,
     Disarm,
     PickUp,
     Stow,

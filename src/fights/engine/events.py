@@ -748,6 +748,27 @@ class Fell(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Jump(Event):
+    """`actor` jumped from `origin` at `aim` (`length` cells) and came down on `landed`.
+
+    `short` the cells they came down short of the aim (0: the distance check met), `scattered` whether a missed
+    precision check put them beside where they would have landed, `fell` whether they came down in open air (a `Fell`
+    follows); `distance` and `precision` the two AGI checks ({roll, need, ok, parts}).
+    """
+
+    actor: FighterId
+    origin: Cell
+    aim: Cell
+    landed: Cell
+    length: int
+    short: int
+    scattered: bool
+    fell: bool
+    distance: dict
+    precision: dict
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TerrainEffect(Event):
     """A cell effect on `who`: what it did (`conditions`, `damage`), its `check`, when and in which part of the turn."""
 

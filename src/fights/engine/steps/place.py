@@ -1,6 +1,6 @@
 """Steps that move people and change who holds whom.
 
-`clinch`, `unclinch`, `slip_away`, `throw`, `close_in`, `dash`, `disengage`, `push`, `drag`, `flee`.
+`clinch`, `unclinch`, `slip_away`, `throw`, `close_in`, `dash`, `disengage`, `push`, `drag`, `flee`, `jump`.
 """
 
 from __future__ import annotations
@@ -519,3 +519,34 @@ class Flee(Step):
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
         """`Fled`."""
         return [Expect(EV.Fled, 1.0)]
+
+
+class Jump(Step):
+    """A self action: the actor leaps in a straight line to the aimed cell, spending the turn's movement.
+
+    Two AGI checks (distance, precision) say where they come down; the cells flown over apply nothing; the landing
+    cell is entered (its `enter` effects), open air falls. Its legality is R.jump_problem(), asked by why_not_scene()
+    where the move before it is known.
+    """
+
+    kind = "jump"
+    lists = ("before",)
+    targets = ("self",)
+    uses = ("aim",)
+    SLOT = 14.9
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """Jump to `aim` (R.jump())."""
+        R.jump(ctx.actor, ctx.aim, ctx)
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
+        """Words."""
+        return ["Jumps to the aimed cell: AGI against 4 per cell + 1 to get there, 2 + 2 per cell to land on the mark"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """`Jump` (where it lands is the AI's to weigh: R.jump_landings())."""
+        return [Expect(EV.Jump, 1.0 if ctx.aim is not None else 0.0, on="self")]
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
+        """The attacker aims at the free cell two cells to their left, or right (`aim` in the scenario)."""
+        sc["jump"] = True

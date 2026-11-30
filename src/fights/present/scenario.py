@@ -149,6 +149,9 @@ def scenario_map(
     return text, True
 
 
+EVERYONE = "everyone"  # who a sideless objective (a race's `finish`) is for
+
+
 def goal_text(o: dict, names: dict) -> str:
     """What an objective asks of its side, in words.
 
@@ -172,6 +175,9 @@ def _goal_rest_text(o: dict, who: str, kind: str) -> str:
         return f"reach {zone_words(o['zone'])}"
     if kind == "take":
         return f"take the {o['object']}"
+    if kind == "finish":
+        first = f"first {o['count']} " if o.get("count") else ""
+        return f"{first}finish at {zone_words(o['zone'])}"
     if kind == "protect":
         return f"protect {who}"
     return "be the last side standing"
@@ -237,10 +243,11 @@ def scenario_briefing(sc: dict, colors: dict | None = None, creatures: list[dict
     goals = OB.defaults(sc)
     if goals:
         head("Goals")
-        width = max(len(o["side"]) for o in goals)
+        width = max(len(o.get("side") or EVERYONE) for o in goals)
         for o in goals:
             out.append("\n  ")
-            out.append_text(side(o["side"], width))
+            who = side(o["side"], width) if o.get("side") else Text(EVERYONE.ljust(width), style="bold")
+            out.append_text(who)
             out.append(f"  {goal_text(o, names)}")
             if o.get("text"):
                 out.append(f" · {o['text']}", style="italic dim")
