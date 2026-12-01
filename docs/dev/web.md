@@ -188,6 +188,16 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   the patch (its `set` and its `ground` op) and keeps the client's in the tree held for it, with the node's `round`
   and `fresh_from` (`HELD_LAYERS`), so the patch the motion's end brings holds the change, diffed against what the
   client holds: the walk plays, then the drips land (the state has them as soon as the turn resolves).
+- **Marks laid hit by hit (web-hit-by-hit).** An area's or a multi-hit action's marks are the exception:
+  `marks.mark_hits()` tells which hit each new mark belongs to (counting `HitBegins`), `build_animation(mark_hits=)`
+  puts a `release` (how many of the turn's marks are laid by then) on each hit's flash frame, `layers.ground_frames()`
+  turns that into the node's entry count per frame, and `Session.laying_ground()` (after `hold_ground()`) puts a
+  `ground` op in those frames (a `set` of `fresh_from` and `round` before the first), so a shell's scorch lands with
+  its flash and flames. What no frame released still comes with the motion's end.
+- **The motion's clock starts when its frames are drawn.** `FightPresenter.motion_frames()` draws every frame for the
+  `play` (a map redraw each), which takes a while on a big map; a clock started at `MapView.play()` ended the motion
+  while the client was still playing it, and the client then painted the rest at once (a long shot cut short, the
+  flames dropped). `MapView.clock_from_now()` starts it again once they are drawn.
 - **A ground entry never changes once sent (stacking-marks).** The engine only appends marks (no replacement, no
   cap), and an entry depends only on its mark, the window and the level: its ninth element is the mark's round, not
   a per-change `fresh` flag (which flipped back to 0 on the next change and made every entry change). So when the
@@ -266,8 +276,9 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   has animation effects off and they still want these. `ground.test.ts` checks the sources never call it.
 - **Fire effects (web-fire-areas).** A turn's fiery areas (`marks.fire_areas()`: each `AreaStruck` whose action
   `marks.fiery()` calls fiery, its aim from the command) go into `build_animation()` (its `fire`) only for a layers session:
-  a Frame of FIRE_MS carrying them follows the move before the action and a throw's flight, so the server's motion
-  clock, and the `ground` held back until its end, wait for the flames. `layers.fire_effects()` turns the frames into
+  a Frame of FIRE_MS carrying them follows the move before the action and a throw's flight (an area's: each hit's
+  flames start with its flash, held to FIRE_MS before the next hit), so the server's motion clock waits for the
+  flames. `layers.fire_effects()` turns the frames into
   the `kit.Map`'s `effects` (`at` the ms of the frames before, cells in the node's grid, one cell round the window
   kept) and the host puts them on the `play`. The TUI and an old client get neither the effects nor the hold: a hold
   for flames nobody draws only slowed the turn.
@@ -388,8 +399,14 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   the spray's `over`. A share from HP past 0 would make every one-hit kill a crushing one.
 - **Bursts ride with the motion's effects.** `marks.bursts()` → `build_animation(gore=)` puts each on a frame (the first
   ACT frame, or the last) → `layers.gore_effects()` turns them into `effects` beside the flames, with their `at`.
-  The client hands every effect to both the fire layer and the burst layer (`bursts.ts`); each keeps its own kinds.
-  A key cutting the motion short drops both (the player's `onDrop`).
+  The client hands every effect to the fire layer, the burst layer (`bursts.ts`) and the shot layer (`shots.ts`);
+  each keeps its own kinds. A key cutting the motion short drops them all (the player's `onDrop`).
+- **Flights along the line (web-shot-lines).** For a layers session `build_animation(fly=True)` makes a flight one
+  Frame of the cells' flight time carrying its two ends (`shot`: the thrower's cell next to the first cell flown over,
+  the target's cell or the shell's origin, or where it stopped), no glyph on the cells; `layers.shot_effects()` sends
+  it as a `shot` effect and `shots.ts` flies the glyph along the straight line between the centres, the line the
+  preview draws. The terminal still steps it cell by cell: a straight line can't be drawn there. One frame instead of
+  one per cell also spares the server a map redraw per cell.
 - **The cache key carries the scene.** A cluster's characters are cached by the style and the shapes' signatures;
   with gore on, the heat and cold cells change how a mark dries, so Ground.goreKey() joins the style's part of the
   key and the dirty check: flipping the flag or a fire starting redraws, never reuses a stale cluster.

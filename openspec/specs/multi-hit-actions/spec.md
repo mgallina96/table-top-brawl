@@ -181,6 +181,12 @@ one after another: for each hit a flash on that hit's target (the hit or crit co
 a miss), then that hit's pushes, then a gap before the next hit; a lost hit SHALL have no frames. A one-hit action's
 frames SHALL be unchanged.
 
+Each hit SHALL be shown whole before the next: a fiery shell's flames SHALL start with that shell's flash and burn
+`FIRE_MS` before the next shell flies, and in the browser the marks each hit leaves (its scorch, the blood it draws)
+SHALL land with its flash, not all with the motion's end. Every fighter the turn's rolls name SHALL get a callout of
+their own (as the target's: what happened to them, else their best roll), shown from their own flash, not only the
+first target.
+
 #### Scenario: Two flashes in order
 
 - **WHEN** a 2-hit `spread` action hits B and then misses C
@@ -190,6 +196,23 @@ frames SHALL be unchanged.
 
 - **WHEN** a `barrage` hits B at 10,4 with its first shell and C at 14,4 with its second
 - **THEN** the frames show the first shell's flight and B's flash before the second shell's flight and C's flash
+
+#### Scenario: Each shell burns with its flash
+
+- **WHEN** a fiery `barrage` hits B, then C, then B
+- **THEN** each shell's flash frame starts that shell's flames, and the next shell's flash comes at least `FIRE_MS`
+  later
+
+#### Scenario: Each shell's marks land with it
+
+- **WHEN** a `barrage`'s shells leave marks in a layers session
+- **THEN** the frame of each shell's flash lays the marks of the shells up to it, and the motion's end brings none of
+  those again
+
+#### Scenario: Every one struck called out
+
+- **WHEN** a `barrage` hits B at 10,4 and C at 14,4
+- **THEN** both get a target callout, C's from the frame that flashes C's cell
 
 #### Scenario: One hit unchanged
 

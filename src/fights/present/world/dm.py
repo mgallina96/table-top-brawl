@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from fights.engine import arcs as AR
 from fights.engine import dm as DM
+from fights.engine import fightfiles as FF
 from fights.engine import npcs as NP
 from fights.engine import resolve as R
 from fights.engine import schema as S
@@ -123,7 +124,9 @@ def options(chron: W.Chronicle, kind: str) -> list[tuple[str, object]]:
         "entry": lambda: [(f"{e['name']} ({m})", eid) for eid, (m, e) in world["entries"].items()],
         "setclear": lambda: [("set", "set"), ("clear", "clear")],
         "scenario": lambda: [
-            (c["scenario"]["name"], c["path"]) for c in R.scenario_catalog(R.SCENARIOS_PATH) if c["scenario"]
+            (c["scenario"]["name"], c["path"])
+            for c in sorted(R.scenario_catalog(R.SCENARIOS_PATH), key=FF.scenario_sort_key)
+            if c["scenario"]
         ],
         "history": lambda: [
             (f"{k + 1}. {h['name']}: {'won' if h['result'] == W.WIN else 'lost'}", k)

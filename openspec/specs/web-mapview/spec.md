@@ -163,7 +163,9 @@ patch, which SHALL hold every cell that differs from it. A frame MAY carry `ops`
 change with it: the roster's text with a hit's flash), which the client SHALL apply in the same paint as the frame's
 cells; the patch with the `play` SHALL then leave those fields out (the tree held for the client takes the last
 frame's). The server SHALL
-end the motion when the frames' total time has passed on the session's clock, then give the presenter `MotionDone`. A
+end the motion when the frames' total time has passed on the session's clock, counted from when it drew the frames
+for the `play` (drawing them takes time, and the client starts once they arrive), then give the presenter
+`MotionDone`. A
 key or a mouse press during a motion SHALL end it at once, before the input is answered, and the client SHALL drop
 the frames it had left. The turn's callouts SHALL then be held for `CALLOUT_HOLD` seconds and cleared, or cleared by
 the next key or mouse press.
@@ -196,6 +198,11 @@ the next key or mouse press.
 - **WHEN** a jab that hits is played on the fight screen in a web session
 - **THEN** each frame of the `play` that flashes the target's cell carries a `set` of the roster's text, and the patch
   with the `play` sets no roster text
+
+#### Scenario: A long flight plays whole
+
+- **WHEN** drawing a motion's frames for the `play` takes a while
+- **THEN** the motion ends its whole length after they were drawn, not after it started
 
 #### Scenario: Callouts held, then gone
 
@@ -537,8 +544,9 @@ ground layers: for each `AreaStruck` whose action is fiery (as `marks` decides i
 - `aim` SHALL be null for a burst;
 - `at` SHALL be the time in the motion when the action happens, after the actor's move before it.
 
-The motion SHALL hold for `FIRE_MS` (900 ms) after that point, so the motion's end, and the scorch marks it brings,
-come after the flames.
+The motion SHALL hold for `FIRE_MS` (900 ms) after that point, so the motion's end comes after the flames. The
+marks the area leaves (its scorch, the blood it draws) SHALL land with its flames, in the frame that starts them, not
+with the motion's end; an area of several shells lays each shell's with that shell (multi-hit-actions).
 
 The client SHALL draw the flames on a canvas over the map that takes no mouse events, as a mosaic of characters as
 the ground marks are, every display frame while they burn, over a faint soft glow (the flames at 35% alpha, blurred
@@ -588,6 +596,28 @@ A session without ground layers SHALL get no `effects`.
 - **WHEN** the client plays a `fire` effect and a cell next to the origin is burning
 - **THEN** that cell's flame pixels over the soft glow lie in character boxes (blocks or braille dots), and the
   glow is no brighter than 35% of the flames' brightest
+
+### Requirement: Flights flown along their line in the browser
+
+For a session whose client draws ground layers, a throw's or a shot's flight SHALL be one frame of the motion (as long
+as its cell by cell flight, `FLY_STEP` a cell) whose `play` holds a `shot` effect
+`{at, kind: "shot", from, to, ms, glyph, colour}`: `from` the thrower's cell it leaves from and `to` the cell it
+ends on (the target's, an area's origin, or where what blocks sight stopped it), in the node's cells; no frame SHALL
+draw the flying glyph on a cell. The client SHALL draw the glyph moving along the straight line between the two
+cells' centres (the line the move preview draws) from `at` for `ms`, with a short fading streak behind it, on a
+canvas over the map that takes no mouse events, clear once it has landed; a key cutting the motion short drops it. A
+session without ground layers, and the terminal, SHALL keep the flight drawn cell by cell.
+
+#### Scenario: A shot along its line
+
+- **WHEN** A throws a bottle from 2,2 at B on 7,4 in a layers session
+- **THEN** the `play` holds one `shot` effect from 2,2 to 7,4 lasting five `FLY_STEP`s, and no frame draws the bottle
+  on a cell
+
+#### Scenario: Along the line, not from cell to cell
+
+- **WHEN** the client draws a `shot` from 1,1 to 9,4 at any moment of its flight
+- **THEN** the glyph is on the straight line between the two cells' centres, and nothing is drawn once it landed
 
 ### Requirement: Burning tiles flicker with flames in the browser
 

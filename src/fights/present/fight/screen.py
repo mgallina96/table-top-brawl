@@ -538,6 +538,7 @@ class FightPresenter(FightLogic, Presenter):
                 self.board.refresh_map()  # the real state again (its title, shading and cursor too; the roster)
             kept = (m.motion, tuple(drawn), tuple(roster))
             m.drawn_frames = kept
+            m.clock_from_now()  # the motion's end waits for the client, who starts once these are sent
         return kept[1], kept[2]
 
     def strip(self) -> K.Pane:

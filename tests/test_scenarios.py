@@ -675,6 +675,26 @@ class TestHelpers:
         assert found[0]["error"] is None and found[0]["scenario"] is not None
         assert found[1]["error"] == "objects: unknown object 'laser'"
 
+    def test_entries_are_alphabetical(self, tmp_path):
+        """Scenarios spec: the list is alphabetical (by name, any case; a file that doesn't load by its file name)."""
+        write(tmp_path / "a.json", dogs(name="zoo run"))
+        write(tmp_path / "b.json", dogs(name="Market"))
+        write(tmp_path / "c.json", dogs(name="Alley"))
+        write(tmp_path / "d.json", "not json")
+        found = F.scenario_entries(tmp_path)
+        assert [(e["scenario"] or {}).get("name") or Path(e["path"]).name for e in found] == [
+            "Alley",
+            "d.json",
+            "Market",
+            "zoo run",
+        ]
+
+    def test_entries_lint_errors_only(self, tmp_path, monkeypatch):
+        """The list asks the lint for errors only: the map's slow warnings (its regions) aren't looked for."""
+        write(tmp_path / "a.json", dogs())
+        monkeypatch.setattr(B, "map_regions", lambda grid: pytest.fail("the list walked the map's regions"))
+        assert F.scenario_entries(tmp_path)[0]["error"] is None
+
     def test_sheet_options(self, tmp_path):
         sheet_file(tmp_path / "f", "Zed")
         sheet_file(tmp_path / "f" / "sub", "Amy")

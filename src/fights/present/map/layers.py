@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 NO_ORIGIN = -1  # a mark's `ocol`, `orow` when it has no origin (its `dx`, `dy` are 0 without a direction)
 SPILL = 1  # the cells round the window whose marks are sent too: their shapes spill over its edge
 FIRE = "fire"  # a fiery area's effect kind (web-fire-areas)
+SHOT = "shot"  # a flight's effect kind (web-shot-lines)
 GORE_FIELDS = ("cut", "over", "gore", "left", "tone")  # a mark's gore fields, its ground entry's 11th element
 HP_STEP = 0.05  # a living entry's HP share is rounded to this (gore-effects: the bloodied labels)
 RIGHT, LEFT = 1, -1  # the side a lying fighter's label falls to (web-lying-labels): clockwise, anticlockwise
@@ -103,6 +104,7 @@ def ground_layers(
     marks = tuple(marks)
     made = len(tuple(before)) if before is not None else len(marks)  # the marks past these, the change shown made
     ground = []
+    indices = []  # each entry's mark's index in `marks`
     fresh_from = None
     for i, m in enumerate(marks):
         at = m.get("at")
@@ -110,6 +112,7 @@ def ground_layers(
             continue
         if i >= made and fresh_from is None:
             fresh_from = len(ground)
+        indices.append(i)
         d = (m.get("dir") or (0, 0)) if m["kind"] in MK.DIRECTED else (0, 0)
         origin = m.get("origin")
         ox, oy = (origin[0] + dx0, origin[1] + dy0) if origin is not None else (NO_ORIGIN, NO_ORIGIN)
@@ -160,7 +163,12 @@ def ground_layers(
         "figure_frames": frames,
         "icons": {n: tuple((cls, tag, dict(attrs), dots) for cls, tag, attrs, dots in IC.load(n)) for n in names},
         "baselines": {n: IC.baseline(n) for n in names},
-        "effects": (*fire_effects(anim, (dx0, dy0), near), *gore_effects(anim, (dx0, dy0), near)),
+        "effects": (
+            *fire_effects(anim, (dx0, dy0), near),
+            *gore_effects(anim, (dx0, dy0), near),
+            *shot_effects(anim, (dx0, dy0)),
+        ),
+        "ground_frames": ground_frames(anim, indices, made),
         "ground": tuple(ground),
         "round": int(round_no),
         "fresh_from": fresh_from if fresh_from is not None else len(ground),
@@ -520,6 +528,54 @@ def gore_effects(
                 d = list(b.dir) if b.dir is not None else None
                 out.append({"at": at, "kind": b.kind, "cell": [b.cell[0] + dx, b.cell[1] + dy], "dir": d})
         at += round(frame.duration * MS_PER_S)
+    return tuple(out)
+
+
+def shot_effects(anim: Sequence[Frame], shift: Sequence[int]) -> tuple[dict, ...]:
+    """The flights of a motion a host flies itself (web-shot-lines), each `{at, kind, from, to, ms, glyph, colour}`.
+
+    `at` the milliseconds of the frames before the one that carries it (as fire_effects()), `ms` that frame's own;
+    `from` and `to` the cells it flies between (their centres) in the node's cells, never cut to the window (the
+    client clips the line); `glyph` the characters that fly and `colour` their colour (the style's), "" for the
+    client's own.
+    """
+    out: list[dict] = []
+    at = 0
+    dx, dy = int(shift[0]), int(shift[1])
+    for frame in anim:
+        ms = round(frame.duration * MS_PER_S)
+        if frame.shot:
+            frm, to, text, style = frame.shot
+            colour = next((w for w in str(style).split() if w.startswith("#")), "")
+            out.append(
+                {
+                    "at": at,
+                    "kind": SHOT,
+                    "from": [frm[0] + dx, frm[1] + dy],
+                    "to": [to[0] + dx, to[1] + dy],
+                    "ms": ms,
+                    "glyph": str(text).strip() or "•",
+                    "colour": colour,
+                }
+            )
+        at += ms
+    return tuple(out)
+
+
+def ground_frames(anim: Sequence[Frame], indices: Sequence[int], made: int) -> tuple[int, ...]:
+    """How many of the `ground` entries each frame of a motion shows (web-hit-by-hit); () when it lays none early.
+
+    `indices`: each entry's mark's index in the state's marks, `made` the count of the marks before the turn: an entry
+    of an earlier mark always shows, one of the turn's once a frame (or one before it) has `release` past it. The
+    entries left over land with the motion's end, as before.
+    """
+    if not any(f.release for f in anim):
+        return ()
+    out = []
+    laid = 0
+    for frame in anim:
+        laid = max(laid, frame.release)
+        out.append(sum(1 for i in indices if i < made + laid))
     return tuple(out)
 
 

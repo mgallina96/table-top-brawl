@@ -792,6 +792,7 @@ class Map(Component):
     figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`
     figure_frames: tuple = ()  # the figures at each of `frames` (a host paints them with the frame)
     path_frames: tuple = ()  # web-path-lines: the turn's previews at each of `frames` (a host paints them with it)
+    ground_frames: tuple = ()  # web-hit-by-hit: how many `ground` entries each of `frames` shows (() : at the end)
     icons: dict | None = None  # {name: ((class, tag, attrs, dots), ...)}: the shapes of the icons `figures` name
     baselines: dict | None = None  # {name: its baseline in view box units}: the icons' (glyph-icons)
     guides: bool = False  # icon-preview: the cell grid and each figure's baseline drawn over it (sent only when on)

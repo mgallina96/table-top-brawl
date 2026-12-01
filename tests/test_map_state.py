@@ -370,3 +370,20 @@ def test_no_fog_no_timer(tmp_path, make_char):
         assert app.part("map").fog_phase == 0
 
     run_fight(app, test)
+
+
+def test_a_long_flight_plays_whole(alley):
+    """Scenario "A long flight plays whole": the motion's clock started again once its frames are drawn (the web's
+    host draws them before sending): the motion ends its whole length after that, not after play().
+    """
+    grid, chars = alley
+    h, p = harness(grid, chars)
+    p.state.whole_motion = True
+    p.state.play([MD.Frame(duration=0.05) for _ in range(3)])
+    h.advance(0.1)  # drawing the frames took this long
+    p.state.clock_from_now()
+    h.advance(0.1)
+    p.drain_maps()
+    assert events_of(p, EV.MotionDone) == [] and p.state.playing
+    h.advance(0.06)
+    assert events_of(p, EV.MotionDone) == [EV.MotionDone("map")]

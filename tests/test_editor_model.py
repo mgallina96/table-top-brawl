@@ -526,6 +526,23 @@ def test_what_new_copy_and_delete_act_on():
     assert m.target_kind() == "tileset"
 
 
+def test_scenarios_are_listed_by_name(tmp_path):
+    """Editor spec, Scenarios by name: the model and the tree list the scenarios by name, any case."""
+    for stem, name in (("a", "zoo run"), ("b", "Market"), ("c", "Alley")):
+        (tmp_path / f"{stem}.json").write_text(json.dumps({"name": name, "map": "x.json"}), encoding="utf-8")
+    docs, _ = PD.load_scenarios(tmp_path)
+    assert [d.name for d in docs] == ["Alley", "Market", "zoo run"]
+
+    class Model:  # what the tree reads: a new scenario appended last
+        scenarios = [docs[2], docs[0], docs[1]]
+        scenarios_root = tmp_path
+        lint_hooks: dict = {}
+
+    builder = PT.TreeBuilder(Model(), dirs={}, expanded=set())  # type: ignore[arg-type]
+    assert [d.name for d in builder.records("scenario")] == ["Alley", "Market", "zoo run"]
+    assert [d.name for d in sorted(Model.scenarios, key=PD.scenario_order)] == ["Alley", "Market", "zoo run"]
+
+
 def test_the_confirmations_words_about_scenarios():
     assert PM.EditorModel.used_by([], "this sheet") == ""
     assert PM.EditorModel.used_by(["Dock"], "this sheet") == " Dock names this sheet: its lint will show the error."

@@ -880,7 +880,8 @@ class Board:
             return R.position(c) or (tuple(R.st(c)["died_at"]) if R.st(c).get("died_at") else None)
 
         colour = side_color(actor, self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset))
-        return callout_specs(ev, cell(R.fid(actor)), cell(ev.target), colour, a)
+        cells = {R.fid(c): cell(R.fid(c)) for c in self.fight.chars}  # every other one the turn struck
+        return callout_specs(ev, cell(R.fid(actor)), cell(ev.target), colour, a, cells=cells)
 
     def animates(self) -> bool:
         """A played turn is animated: motion on (Z, --motion) and the map pane showing."""

@@ -58,6 +58,7 @@ from fights.present.editor.docs import (
     load_tilesets,
     load_tournaments,
     load_worlds,
+    scenario_order,
     map_json_compact,
     mark_file,
     mark_pool,

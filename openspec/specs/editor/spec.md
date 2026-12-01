@@ -1040,7 +1040,8 @@ With a fighter, map, scenario, tournament or tileset open or highlighted, Export
 
 The editor SHALL load fighters, maps, scenarios, tournaments and tilesets from their folder and every subfolder
 (hidden ones skipped), and SHALL show each subfolder as a folder node under its kind's group, nested as on disk,
-folders first (by name, any case) and then the records. A folder node SHALL show its name and how many records it
+folders first (by name, any case) and then the records (the scenarios by name, any case, as in the scenario pickers
+of the campaign, tournament and world forms). A folder node SHALL show its name and how many records it
 holds, its subfolders included. An empty folder on disk SHALL be shown. Common actions, objects and creatures (files
 holding lists) SHALL keep their tree as it is.
 
@@ -1048,6 +1049,11 @@ holding lists) SHALL keep their tree as it is.
 
 - **WHEN** `data/fighters/act_one/<uuid>.json` holds Aida Grassi
 - **THEN** the Fighters group has a folder "act_one" with Aida Grassi in it, and her form edits and saves that file
+
+#### Scenario: Scenarios by name
+
+- **WHEN** the scenarios folder holds "zoo run", "Alley" and "Market" in files whose order on disk is different
+- **THEN** the Scenarios group lists Alley, Market and zoo run, in that order
 
 #### Scenario: Nested folders
 

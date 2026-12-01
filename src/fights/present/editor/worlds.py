@@ -17,6 +17,7 @@ from rich.text import Text
 
 from fights.engine import balance as B
 from fights.present.editor import scenarios as SC
+from fights.present.editor.docs import scenario_order
 from fights.present.editor.mappick import Mark
 
 if TYPE_CHECKING:
@@ -236,7 +237,7 @@ def unplaced(doc: WorldDoc) -> list[tuple[str, str]]:
 def scenario_rows(m: EditorModel) -> list[tuple[Text | str, str, bool]]:
     """The editor's scenarios for a picker: (label, file stem, pickable), one with lint errors dimmed."""
     rows: list[tuple[Text | str, str, bool]] = []
-    for d in m.scenarios:
+    for d in sorted(m.scenarios, key=scenario_order):
         errors = SC.scenario_problems(m, d)[0]
         label = Text(d.name, "dim" if errors else "bold")
         if errors:

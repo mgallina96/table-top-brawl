@@ -127,7 +127,8 @@ frame: a header (`Brawl` and the screen's purpose), rounded titled panes whose b
 with the screen's keys.
 
 The picker SHALL show a `Scenarios` pane filling the height of the screen, two lines per scenario (the name, then the
-presets' sides and the slot count), broken files dimmed and refused; a map pane titled with the map's name and size,
+presets' sides and the slot count), in alphabetical order by name (any case; a file that doesn't load by its file
+name), broken files dimmed and refused; a map pane titled with the map's name and size,
 drawing the map with the fight screen's tiles when it fits (else its overview), the presets as fight markers and the
 slots' cells and zones lit in their side's colour; and a `Briefing` pane with the briefing, the objectives by side, the
 waves (when, and what arrives), who is in the scene (name, side, AI or player) and the slots.
@@ -160,6 +161,11 @@ slot first".
 - **THEN** the map pane is titled "City Park  40×24" and lights the slots' zone (16,1 to 21,3), and the Briefing pane
   shows the briefing, the scenario's objectives with their sides, the wave that brings two more wolves when the players
   enter 2,14 to 15,22, the four wolves of side pack (AI), and the slots Lead, Second and Third
+
+#### Scenario: The list is alphabetical
+
+- **WHEN** the scenarios folder holds "zoo run", "Alley" and "Market" in files whose order on disk is different
+- **THEN** the picker lists Alley, Market and zoo run, in that order
 
 #### Scenario: The list fills its pane
 

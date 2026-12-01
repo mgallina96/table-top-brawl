@@ -692,7 +692,7 @@ def scenario_file(p: argparse.ArgumentParser, args: argparse.Namespace) -> str:
         R.load_scenario(path)
     except SystemExit as e:
         p.error(f"--scenario: {e}")
-    errors, _ = lint_scenario_file(path)
+    errors, _ = lint_scenario_file(path, warn=False)
     if errors:
         p.error(f"--scenario {args.scenario!r}:" + "".join(f"\n  {e}" for e in errors))
     return path

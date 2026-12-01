@@ -15,6 +15,7 @@ from rich.text import Text
 from fights.engine import balance as B
 from fights.engine import schema as S
 from fights.present.editor import scenarios as SC
+from fights.present.editor.docs import scenario_order
 
 if TYPE_CHECKING:
     from fights.present.editor.docs import Owner, ScenarioDoc, TournamentDoc
@@ -261,7 +262,7 @@ def round_options(m: EditorModel, doc: TournamentDoc) -> list[tuple[Text | str, 
     """The scenario picker's rows: the eligible scenarios first, then the others with their first problem."""
     good, bad = [], []
     size = team_size(doc)
-    for d in m.scenarios:
+    for d in sorted(m.scenarios, key=scenario_order):
         why = eligibility(m, d, size)
         label = Text(d.name, "bold" if not why else "dim")
         if why:

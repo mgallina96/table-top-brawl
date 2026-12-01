@@ -490,13 +490,33 @@ def stain(before: FightState, after: FightState, outcome: EV.Outcome, command: C
 
     `command` is the turn's (None for an upkeep): an area action's scorch needs its action.
     """
+    made, _ = _made(before, after, outcome, command)
+    if not made:
+        return after.marks
+    return merged(after.marks, made)
+
+
+def mark_hits(before: FightState, after: FightState, outcome: EV.Outcome, command: Command | None = None) -> tuple:
+    """The hit each mark stain() appends for the turn belongs to, in its order (web-hit-by-hit).
+
+    1 for the marks of the outcome's first `HitBegins` on, 2 from its second, ...; 0 for those before the first (an
+    action of one hit: all of them). Never decreasing, so the marks of hits 1 to k are a prefix of the turn's.
+    """
+    return _made(before, after, outcome, command)[1]
+
+
+def _made(before: FightState, after: FightState, outcome: EV.Outcome, command: Command | None) -> tuple:
+    """stain()'s new marks in order, and mark_hits()'s hit of each."""
     m = _Marks(before, after, outcome, command)
+    hits: list[int] = []
+    hit = 0
     for e in outcome.events:
+        if isinstance(e, EV.HitBegins):
+            hit += 1
         if (source := SOURCES.get(type(e))) is not None:
             source(m, e)
-    if not m.made:
-        return after.marks
-    return merged(after.marks, m.made)
+            hits += [hit] * (len(m.made) - len(hits))
+    return m.made, tuple(hits)
 
 
 class Burst(NamedTuple):

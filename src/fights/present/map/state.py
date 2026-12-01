@@ -283,6 +283,17 @@ class MapState:
             return
         self.next_frame()
 
+    def clock_from_now(self) -> None:
+        """With `whole_motion`, the running motion's timer started again for its whole (web-shot-lines).
+
+        The host calls it once it has drawn the frames to send: drawing a long motion takes a while, and a clock
+        started at play() ended the motion while the client was still playing it (a long shot cut short).
+        """
+        if not (self.playing and self.whole_motion):
+            return
+        self.stop(self.anim_timer)
+        self.anim_timer = self.timer(self.duration, MOTION)
+
     def next_frame(self) -> None:
         """The animation's timer: draw the next frame, or finish after the last one."""
         self.anim_timer = None

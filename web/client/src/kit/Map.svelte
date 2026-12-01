@@ -29,6 +29,7 @@
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { BurstLayer, type BurstEffect } from "../bursts";
+  import { ShotLayer, type ShotEffect } from "../shots";
   import { coverStains, figureStains, labelStains, stainShape } from "../bloodied";
   import { sceneOf } from "../gore";
   import { LightLayer, type LightData } from "../light";
@@ -112,6 +113,8 @@
   let fire: FireLayer | null = null;
   let burstEl: HTMLCanvasElement | undefined = $state();
   let bursts: BurstLayer | null = null;
+  let shotEl: HTMLCanvasElement | undefined = $state();
+  let shots: ShotLayer | null = null; // web-shot-lines: a flight along the straight line
   let lightMulEl: HTMLCanvasElement | undefined = $state();
   let lightScrEl: HTMLCanvasElement | undefined = $state();
   let light: LightLayer | null = null;
@@ -328,6 +331,10 @@
       overlay(burstEl, canvas.size);
       bursts.setPlace((c, r) => canvas!.cellRect(c, r));
     }
+    if (shots && shotEl && canvas) {
+      overlay(shotEl, canvas.size);
+      shots.setPlace(() => canvas!.place(), () => canvas!.glyphFont);
+    }
     if (!fire || !fireEl || !fireGlEl || !canvasEl || !canvas) return;
     overlay(fireEl, canvas.size);
     overlay(fireGlEl, canvas.size);
@@ -406,10 +413,12 @@
         placeFire();
         fire?.start(effects, start);
         bursts?.start(effects as unknown as BurstEffect[], start); // gore-effects: a crack, dust
+        shots?.start(effects as unknown as ShotEffect[], start); // web-shot-lines: what flies
       },
       () => {
         fire?.drop();
         bursts?.drop();
+        shots?.drop();
       },
     );
     const mine = id;
@@ -441,6 +450,18 @@
       layer.drop();
       layer.release();
       fire = null;
+    };
+  });
+
+  // the flights (web-shot-lines): a canvas of their own over the map's, cleared when the map goes
+  $effect(() => {
+    if (!shotEl) return;
+    const layer = new ShotLayer(shotEl);
+    shots = layer;
+    untrack(placeFire);
+    return () => {
+      layer.drop();
+      shots = null;
     };
   });
 
@@ -682,6 +703,7 @@
   <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={fireGlEl} class="effects-gl" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen; display: none"></canvas>
   <canvas bind:this={burstEl} class="bursts" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
+  <canvas bind:this={shotEl} class="shots" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={lightMulEl} class="light-dark" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: multiply"></canvas>
   <canvas bind:this={lightScrEl} class="light-glow" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>

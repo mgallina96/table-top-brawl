@@ -543,8 +543,24 @@ class Replay(Presenter):
             else ()
         )
         gore = M.bursts(self.data.states[self.entry - 1], out) if self.layers and SET.gore() else ()
+        hits = (
+            M.mark_hits(
+                self.data.states[self.entry - 1], self.state(), out, Command.from_record(entry["command"], grid)
+            )
+            if self.layers
+            else ()
+        )
         anim = build_animation(
-            out, before, chars, grid, tileset=TILESET, objects=self.state().ground, fire=fire, gore=gore
+            out,
+            before,
+            chars,
+            grid,
+            tileset=TILESET,
+            objects=self.state().ground,
+            fire=fire,
+            gore=gore,
+            fly=self.layers,
+            mark_hits=hits,
         )
         self.calls = self.turn_callouts(out, before, chars)
         self.entry -= 1  # the shading the entry before showed: the frames keep it, so each changes the movers only
@@ -575,7 +591,8 @@ class Replay(Presenter):
         except KeyError, ValueError:
             action = None
         colour = side_color(actor, self.state().sides, self.colors, palette_of(TILESET))
-        return callout_specs(out, cell(actor_id), cell(getattr(out, "target", None)), colour, action)  # type: ignore[arg-type]
+        cells = {R.fid(c): cell(R.fid(c)) for c in chars}
+        return callout_specs(out, cell(actor_id), cell(getattr(out, "target", None)), colour, action, cells=cells)  # type: ignore[arg-type]
 
     def on_map(self, event: EV.MapEvent) -> None:
         """The map's events: a hovered cell's words, Esc giving the keys back, the held callouts after a motion."""

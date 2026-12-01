@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 from fights.present import kit as K
 from fights.present.editor import folders as FO
-from fights.present.editor.docs import sorted_actions
+from fights.present.editor.docs import scenario_order, sorted_actions
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -184,10 +184,11 @@ class TreeBuilder:
         return self.node(f"object:{d.source.path}:{d.name}", self.record_label(d), leaf=True)
 
     def records(self, kind: str) -> list:
-        """The live records of a one-file kind."""
+        """The live records of a one-file kind (the scenarios by name, a new one too)."""
         if kind == "fighter":
             return self.model.sheet_owners()
-        return list(getattr(self.model, FO.RECORD_LISTS[kind]))
+        recs = list(getattr(self.model, FO.RECORD_LISTS[kind]))
+        return sorted(recs, key=scenario_order) if kind == "scenario" else recs
 
     def root(self, kind: str) -> object:
         """The kind's folder (None: the editor has none)."""

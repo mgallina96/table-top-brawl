@@ -9,6 +9,7 @@ B's defense die only).
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 
 import pytest
@@ -399,6 +400,99 @@ class TestAnimation:
         want = [MD.Frame(MD.HIT_FLASH, cur, flash={(6, 5): MD.HIT_BG}, phase=MD.ACT)]
         want += [MD.Frame(MD.HIT_FADE_STEP, cur, flash={(6, 5): (MD.HIT_BG, s)}, phase=MD.ACT) for s in MD.HIT_FADE]
         assert list(anim) == want
+
+
+class TestHitByHit:
+    """web-hit-by-hit: each shell's flash, flames and marks together, and every one struck called out."""
+
+    @pytest.fixture
+    def shelled(self, make_char, fight, grid):
+        """A's barrage: B at 10,4 hit by the first and third shells, C at 14,4 by the second, every hit by 4 or more
+        (burning, prone). Returns (before state, outcome, before sheets, after sheets, fire areas).
+        """
+        from fights.engine import marks as MK
+
+        a = make_char("A", {"TEC": 4})
+        b, c = make_char("B"), make_char("C")
+        put(fight, (a, (2, 4)), (b, (10, 4)), (c, (14, 4)))
+        state, before = fight.state, fight.state.view().fighters
+        aims = ((10, 4), (14, 4), (10, 4))
+        dice = {"attack": [8, 8, 8], "defense": [2, 2, 2], "damage": [3, 3, 3], "nerve": always(10)}
+        out = act(fight, a, barrage(), dice, aims=aims)
+        command = R.Command(actor="A", action=barrage(), aims=aims)
+        fire = MK.fire_areas(state, out, command)
+        return state, out, before, fight.state.view().fighters, fire, (command, fight.state)
+
+    def test_flames_start_with_the_flash(self, shelled, grid):
+        """Scenario "Each shell burns with its flash": every flash frame starts that shell's flames, and the next
+        shell waits for them.
+        """
+        _, out, before, after, fire, _ = shelled
+        anim = MD.build_animation(out, before, after, grid, fire=fire)
+        lit = [i for i, f in enumerate(anim) if any(isinstance(v, str) for v in f.flash.values())]
+        assert len(lit) == len(fire) == 3
+        assert all(anim[i].fire == (area,) for i, area in zip(lit, fire, strict=True))
+        assert not any(f.fire for i, f in enumerate(anim) if i not in lit)
+        for i, j in itertools.pairwise(lit):
+            assert sum(f.duration for f in anim[i:j]) >= MD.FIRE_MS / MD.MS_PER_S
+
+    def test_each_shells_marks(self, shelled):
+        """marks.mark_hits(): the hit each new mark belongs to, never decreasing, one per mark the turn made."""
+        from fights.engine import marks as MK
+
+        state, out, _, _, _, (command, after) = shelled
+        hits = MK.mark_hits(state, after, out, command)
+        assert len(hits) == len(after.marks) - len(state.marks)
+        assert hits == tuple(sorted(hits)) and set(hits) <= {0, 1, 2, 3}
+        assert {1, 2, 3} <= set(hits)  # each shell's scorch
+
+    def test_each_shell_releases_its_marks(self, shelled, grid):
+        """Scenario "Each shell's marks land with it": the flash of hit k releases the marks of hits up to k."""
+        _, out, before, after, fire, _ = shelled
+        hits = (0, 1, 1, 2, 3, 3)
+        anim = MD.build_animation(out, before, after, grid, fire=fire, mark_hits=hits)
+        released = [f.release for f in anim if f.release]
+        assert released == [3, 4, 6]
+        lit = [f for f in anim if any(isinstance(v, str) for v in f.flash.values())]
+        assert [f.release for f in lit] == [3, 4, 6]
+
+    def test_every_one_struck_called_out(self, shelled, grid):
+        """Scenario "Every one struck called out": B and C both get a target callout, C's from its own flash."""
+        _, out, before, after, _, _ = shelled
+        cells = {"A": (2, 4), "B": (10, 4), "C": (14, 4)}
+        specs = MD.callout_specs(out, (2, 4), cells.get(out.target), "#fff", barrage(), cells=cells)
+        targets = [s for s in specs if s[0] == "target"]
+        assert {tuple(s[1]) for s in targets} == {(10, 4), (14, 4)}
+        anim = MD.build_animation(out, before, after, grid)
+        MD.callout_frames(anim, specs, out.actor, out.target)
+        c_flash = next(i for i, f in enumerate(anim) if isinstance(f.flash.get((14, 4)), str))
+        shows = [i for i, f in enumerate(anim) if any(tuple(s[1]) == (14, 4) and s[0] == "target" for s in f.calls)]
+        assert shows and shows[0] == c_flash
+
+
+class TestFlights:
+    """web-shot-lines: a host that flies the shots gets one frame per flight, with its two ends."""
+
+    def test_a_shot_flies_whole(self, make_char, fight, grid):
+        """Scenario "A shot along its line": one frame carrying the flight's ends and no glyph on the cells."""
+        tube = {"name": "launcher", "tags": ["ranged"], "damage": "1d6"}
+        a = make_char("A", {"TEC": 4}, starting_status=status(holding=tube))
+        b = make_char("B")
+        put(fight, (a, (2, 2)), (b, (9, 5)))
+        shot = {
+            k: v for k, v in barrage(on_hit=[{"step": "damage", "held": True}]).items() if k not in ("hits", "spread")
+        }
+        before = fight.state.view().fighters
+        out = act(fight, a, shot, {"attack": [8], "defense": [2], "damage": [3]}, aim=(9, 5))
+        flew = out.first(EV.Flew)
+        assert flew is not None
+        anim = MD.build_animation(out, before, fight.state.view().fighters, grid, fly=True)
+        (frame,) = [f for f in anim if f.shot]
+        assert frame.shot[:2] == ((2, 2), (9, 5))
+        assert frame.duration == pytest.approx(MD.FLY_STEP * (len(flew.cells) + 1))
+        assert not any(f.glyphs for f in anim)
+        cells = MD.build_animation(out, before, fight.state.view().fighters, grid)
+        assert [f for f in cells if f.glyphs] and not any(f.shot for f in cells)  # the terminal's, as before
 
 
 # =========================================================================== the command line

@@ -1,6 +1,6 @@
 # Creatures
 
-Wolves, guard dogs, rats, a bear, a cyclops, a drake, a dragon, a devil, a succubus, an android, a siege mech, a war colossus, a thug, an ordinary man and woman, a man and a woman of the resistance, a vixen, a hooker, a shinobi and a kunoichi, and traps that strike: creatures are templates in
+Wolves, guard dogs, rats, a bear, ghouls and their alpha, a cyclops, a drake, a dragon, a devil, a succubus, an android, a siege mech, a war colossus, a thug, an ordinary man and woman, a man and a woman of the resistance, a vixen, a hooker, a shinobi and a kunoichi, and traps that strike: creatures are templates in
 `data/settings/base/common/creatures/`, and each one you bring into a fight becomes a fighter of its own, numbered from 1 ("Wolf 1",
 "Wolf 2"...; a lone one is "Wolf 1" too). `uv run fights-resolve creatures` lists them with their stats and actions.
 
@@ -50,7 +50,7 @@ browser they are drawn as that picture over their footprint, with no label ([The
 The shipped dragon, drake, cyclops, siege mech and war colossus have one.
 
 A template's `gore` (`blood`, `ichor`, `oil`, `bone` or `ash`; [The map](map.md#gore)) goes onto every instance too:
-the shipped machines and traps are `oil`.
+the shipped machines and traps are `oil`, the ghouls `ichor`.
 
 A template's `attitude` (aggressive, defensive, passive, avoiding or follow; [The AI](ai.md#attitudes)) is how the AI
 plays every instance spawned from it; a scenario or the sides screen can change it for one fight. The shipped rats and the swarm bot are small, the cyclops, the
@@ -63,7 +63,7 @@ common moves open to every type. A creature's own action can't reuse the id of a
 needs a description.
 
 Every `.json` file in `data/settings/base/common/creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
-split into `creatures.json` (wolves, dogs, rats; the **plague rat**'s dirty bite poisons), `monsters.json` (the ghoul, the cyclops, the **drake**, a small dragon whose bite draws blood and whose fire breath
+split into `creatures.json` (wolves, dogs, rats; the **plague rat**'s dirty bite poisons), `monsters.json` (the ghoul, the **ghoul alpha**, the pack leader: tougher and heavier-handed, hard to hurt with blows, with no thought of yielding, a rending sweep that claws everyone crowding it and a grave shriek that sends someone backing away or running, the cyclops, the **drake**, a small dragon whose bite draws blood and whose fire breath
 sweeps a cone three cells deep, setting everyone it hits alight, then leaves it winded and unable to breathe fire again
 until it recovers, the **dragon**, a huge ancient beast (3×3) that won't yield, with a bleeding bite, a claw rake that knocks people off balance, a stomp only the huge can do, a tail sweep that knocks down and scatters everyone around it, a dreadful roar that sends people backing away or running, and a dragonfire cone five cells deep that sets everyone in it alight and leaves it winded, the **devil**, a horned brute with hellfire claws that set people alight, a goring charge up close and an infernal dread that sends people backing away or running, and the **succubus**, quick talons, a beckon that draws someone in from a distance and an enthrall that turns her victim on someone of her choosing until a solid hit snaps them out of it), `machines.json` (the android, the swarm bot and the **siege mech**, a huge construct (3×3) that won't yield, with a piston fist, a crusher claw that grabs and roots, a stomp only the huge can do, a chaingun burst along a line eight cells long, a rocket salvo that bursts anywhere within ten cells, setting people alight, and leaves it winded until it recovers, and a steam vent that scalds and pushes back everyone round its legs, and the **war colossus**, the siege mech's far heavier cousin (3×3), built to take on an army: hard to hurt with blades, blows, bullets or fire, never knocked down, set alight or thrown off balance, with a hammer fist, a quake stomp that throws down and back everyone within two cells, twin autocannons firing six shots it may spread over several people, a chaingun sweeping a cone twelve cells deep, a missile storm of two bursts anywhere within forty-five cells, each aimed where it likes, a furnace vent that burns everyone at its feet, and a fire control that steadies its aim), `people.json` (generic human enemies: the **thug**, a
 heavy bruiser with a sucker punch who looms over people to rattle them, and the **vixen**, quick and dirty, raking

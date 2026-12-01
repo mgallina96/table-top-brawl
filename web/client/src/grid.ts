@@ -366,6 +366,11 @@ export class MapCanvas {
     paintFigureCell(this.ctx, parts, ink, [x0, y0, x1, y1], underline);
   }
 
+  /** The CSS font the cells' characters are drawn in, at device pixels (a flight's glyph: shots.ts). */
+  get glyphFont(): string {
+    return this.m ? `700 ${this.m.fontSize * this.m.dpr}px ${this.m.font}` : "16px monospace";
+  }
+
   /** The device pixels from a line's top to its baseline (a figure stands on the bottom row's: icons.ts). */
   get ascent(): number {
     return this.m ? this.m.ascent * this.m.dpr : 0;

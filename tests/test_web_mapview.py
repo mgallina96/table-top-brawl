@@ -824,17 +824,27 @@ def test_the_dragon_breathes(tmp_path):
     assert sum(f["ms"] for f in play["frames"]) - fx["at"] >= MD.FIRE_MS
 
 
-def test_the_scorch_waits_for_the_flames(tmp_path):
-    """The marks the breath leaves are held back while its flames play: they come with the motion's end."""
-    s, _plays = breathe(tmp_path)
+def test_the_scorch_lands_with_the_flames(tmp_path):
+    """web-hit-by-hit: the marks the breath leaves land with its flames, in the frame that starts them (a `ground`
+    op there), not with the motion's end.
+    """
+    s, plays = breathe(tmp_path)
     fp = s.presenter
     assert any(m["kind"] == "scorch" for m in fp.session.state.marks)
-    assert not any(m[2] == "scorch" for m in node(s.sent.screens[-1], "map")["ground"])
+    (play,) = [p for p in plays if p.get("effects")]
+    fx = next(e for e in play["effects"] if e["kind"] == "fire")
+    at, laid = 0, None
+    for f in play["frames"]:
+        if any(op["op"] == "ground" for op in f.get("ops", [])):
+            laid = (at, [g for op in f["ops"] if op["op"] == "ground" for g in op["add"]])
+            break
+        at += f["ms"]
+    assert laid is not None and laid[0] == fx["at"] and any(g[2] == "scorch" for g in laid[1])
     fp.maps["map"].on_timer("motion")
     fp.drain_maps()
     end = s.frame()
-    added = [op["add"] for op in ops_of(end, "map") if op["op"] == "ground"]  # appended (stacking-marks)
-    assert added and any(g[2] == "scorch" for g in added[0])
+    added = [g for op in ops_of(end, "map") if op["op"] == "ground" for g in op["add"]]
+    assert not any(g[2] == "scorch" for g in added)  # laid already
 
 
 def test_a_firebombs_burst(tmp_path):
@@ -854,7 +864,7 @@ def test_a_firebombs_burst(tmp_path):
     fp.board.refresh_map()
     s.frame()
     plays = act(s, "lob_firebomb", (10, 5))
-    effects = [e for p in plays for e in p.get("effects", [])]
+    effects = [e for p in plays for e in p.get("effects", []) if e["kind"] == "fire"]  # (and its flight: a `shot`)
     assert len(effects) == 1
     (fx,) = effects
     burst = {(x, y) for x in (9, 10, 11) for y in (4, 5, 6)}
@@ -910,7 +920,7 @@ def test_a_plain_firebomb_sent(tmp_path, monkeypatch):
     )
     fp.board.refresh_map()
     s.frame()
-    (fx,) = [e for p in act(s, "lob_firebomb", (10, 5)) for e in p.get("effects", [])]
+    (fx,) = [e for p in act(s, "lob_firebomb", (10, 5)) for e in p.get("effects", []) if e["kind"] == "fire"]
     assert fx["light"] == {"brightness": 3, "color": "#00ff00", "radius": 2.5}
 
 
@@ -1857,3 +1867,75 @@ def test_the_cold_cells_are_sent(tmp_path):
     """gore-effects: the cells whose tile is `cold`, shifted, in the window and one cell round it."""
     assert LY.cold_cells(flame_grid(tmp_path), cold_set(cold=True), (0, 0, 4, 3), (2, 5)) == ((3, 6), (4, 6))
     assert LY.cold_cells(flame_grid(tmp_path), cold_set(cold=False), (0, 0, 4, 3), (0, 0)) == ()
+
+
+# =========================================================================== web-shot-lines, web-hit-by-hit
+
+
+def test_a_throw_flies_along_its_line(tmp_path):
+    """Scenario "A shot along its line": a bottle thrown from 2,2 at Zoie at 7,4 in a layers session: the `play`
+    carries one `shot` effect from 2,2 to 7,4 (the node's cells), at the action's start, as long as the cells' flight
+    took (four cells between: five steps), and no frame draws the bottle on a cell.
+    """
+    s, _n = previewing(
+        tmp_path, (bottle_sheet(tmp_path), (2, 2)), ("Zoie Ross", (7, 4)), action_id="throw_object", target_id=B_ID
+    )
+    key(s, "x")
+    plays = [p for p in s.take_plays() if p["type"] == "play"]
+    shots = [e for p in plays for e in p.get("effects", []) if e["kind"] == "shot"]
+    assert len(shots) == 1
+    (fx,) = shots
+    assert fx["from"] == node_cell(s, (2, 2)) and fx["to"] == node_cell(s, (7, 4))
+    assert fx["ms"] == round(MD.FLY_STEP * 1000 * 5) and fx["at"] == 0
+    assert not any(f.glyphs for f in s.presenter.maps["map"].anim)
+
+
+def test_an_old_client_sees_the_bottle_fly(tmp_path):
+    """Without layers the flight is drawn on the cells as before (the terminal's way) and no `shot` is sent."""
+    s, _n = previewing(
+        tmp_path,
+        (bottle_sheet(tmp_path), (2, 2)),
+        ("Zoie Ross", (7, 4)),
+        layers=False,
+        action_id="throw_object",
+        target_id=B_ID,
+    )
+    key(s, "x")
+    assert any(f.glyphs for f in s.presenter.maps["map"].anim)
+    assert not [e for p in s.take_plays() for e in p.get("effects", []) if e["kind"] == "shot"]
+
+
+def test_shot_effects_in_the_nodes_cells():
+    """layers.shot_effects(): each flight's `at`, ends shifted into the node's cells, `ms`, glyph and colour."""
+    anim = [MD.Frame(0.1), MD.Frame(0.21, shot=((1, 1), (6, 3), "• ", "bold #ffe08a")), MD.Frame(0.1)]
+    assert LY.shot_effects(anim, (2, 1)) == (
+        {"at": 100, "kind": "shot", "from": [3, 2], "to": [8, 4], "ms": 210, "glyph": "•", "colour": "#ffe08a"},
+    )
+
+
+def test_ground_frames_lay_each_hit():
+    """layers.ground_frames(): the entries shown at each frame, the earlier marks always, the turn's as released."""
+    anim = [MD.Frame(0.1), MD.Frame(0.1, release=2), MD.Frame(0.1), MD.Frame(0.1, release=3)]
+    assert LY.ground_frames(anim, [0, 1, 2, 3, 5], 2) == (2, 4, 4, 4)
+    assert LY.ground_frames([MD.Frame(0.1)], [0, 1], 1) == ()
+
+
+def test_each_shells_marks_land_with_it():
+    """Scenario "Each shell's marks land with it": the host puts a `ground` op of each hit's entries in the frame
+    that releases them (a `set` of `fresh_from` and `round` before the first) and holds the rest for the end.
+    """
+    from fights.present import kit as K
+
+    entries = tuple((x, 0, "scorch", x, 0, 0, -1, -1, 4, "", {}) for x in range(5))
+    comp = K.Map(text=None, id="map", ground=entries, fresh_from=1, round=4, ground_frames=(1, 3, 3, 4))
+    node = {"ground": [list(entries[0])], "fresh_from": 1, "round": 3}
+    out = [{"ms": 50, "cells": []} for _ in range(4)]
+    fake = type("S", (), {"sent": None})()
+    H.Session.laying_ground(fake, comp, node, out)
+    assert "ops" not in out[0] and "ops" not in out[2]
+    assert out[1]["ops"] == [
+        {"op": "set", "s": 0, "id": "map", "f": {"fresh_from": 1, "round": 4}},
+        {"op": "ground", "s": 0, "id": "map", "add": [list(entries[1]), list(entries[2])]},
+    ]
+    assert out[3]["ops"] == [{"op": "ground", "s": 0, "id": "map", "add": [list(entries[3])]}]
+    assert node["ground"] == [list(e) for e in entries[:4]] and node["round"] == 4

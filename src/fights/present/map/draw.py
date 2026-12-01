@@ -1752,6 +1752,10 @@ class Frame(NamedTuple):
     phase: str = ""  # MOVE (the move before the action), ACT (the action and its effects) or AFTER (what follows)
     fire: tuple = ()  # the fiery areas (marks.FireArea) whose flames start with this frame (a host that draws them)
     gore: tuple = ()  # the gore bursts (marks.Burst) that start with this frame (gore-effects: a host that draws them)
+    # web-shot-lines: a flight a host flies itself, along the straight line: (from, to, text, style), engine cells
+    shot: tuple = ()
+    # web-hit-by-hit: how many of the turn's new marks a host lays by this frame (0: none yet; the rest at the end)
+    release: int = 0
 
 
 class Animation(list):
@@ -1771,13 +1775,15 @@ def straight(a: Sequence[int], b: Sequence[int]) -> list:
 def build_animation(
     ev: EV.Outcome,
     before: dict | Iterable[dict],
-    after: list[dict],  # noqa: ARG001  public signature: fight.py and the tests pass it
+    after: list[dict],
     grid: dict,  # noqa: ARG001  public signature: fight.py and the tests pass it
     *,
     tileset: str | dict | None = None,
     objects: Iterable[dict] = (),
     fire: Sequence = (),
     gore: Sequence = (),
+    fly: bool = False,
+    mark_hits: Sequence[int] = (),
 ) -> Animation:
     """The frames of a resolved turn (`ev`, resolve()'s outcome), from `before` to `after`.
 
@@ -1796,33 +1802,48 @@ def build_animation(
     (marks.fire_areas()) for a host that draws their flames: a frame of FIRE_MS carrying them follows the move before
     the action and a throw's flight, so the motion (and the marks its end brings) waits for the flames. `gore`: the
     turn's gore bursts (marks.bursts(), gore-effects): the `act` ones go with the first ACT frame (the first frame
-    without one), the `end` ones with the last frame.
+    without one), the `end` ones with the last frame. `fly` (web-shot-lines: a host that flies them itself): a flight
+    is one frame of the same length carrying its two ends (`shot`), the glyph drawn by the host along the straight line
+    between their centres, never on the cells.
 
-    An area, and an action of several hits (multi-hit-actions), play hit by hit (_strikes()): each its flight, its
-    fire, a flash on each fighter its rolls name by their own result (MISS_BG for a miss), its pushes, HIT_GAP before
-    the next; a lost hit has no frames, and an `act` gore burst goes with the first frame of the hit that flashed its
-    cell.
+    An area, and an action of several hits (multi-hit-actions), play hit by hit (_strikes()): each its flight, then its
+    flash on each fighter its rolls name by their own result (MISS_BG for a miss) with its fire starting there (the
+    flames held to FIRE_MS), its pushes, HIT_GAP before the next; a lost hit has no frames, and an `act` gore burst goes
+    with the first frame of the hit that flashed its cell. `mark_hits` (marks.mark_hits(), web-hit-by-hit): the hit
+    each of the turn's new marks belongs to; each hit's flash (or its fire) carries `release`, how many of them a host
+    lays by then, so a hit's scorch and blood land with it.
     """
     start = _start_cells(before)
     actor, target = ev.actor, ev.target
     cur = {n: start[n] for n in (actor, target) if n in start}
+    feet = {R.fid(c): R.foot(c) for c in after if isinstance(c, dict)}
     frames = Animation()
     phase = [MOVE]
 
     def add(duration: float, **kw: dict) -> None:
         frames.append(Frame(duration, dict(cur), phase=phase[0], **kw))
 
+    def flight(flew: EV.Flew, aims: Sequence[tuple]) -> None:
+        look = _flight_glyph(ev, tileset, objects)
+        cells = [tuple(c) for c in flew.cells]
+        frm, to = _flight_ends(cells, _footprint(actor, cur, feet), aims)
+        if fly and frm is not None and to is not None:
+            add(FLY_STEP * (len(cells) + 1), shot=(frm, to, *look))
+            return
+        for cell in cells:
+            add(FLY_STEP, glyphs={cell: look})
+
     _walk(ev, cur, actor, add)
     phase[0] = ACT
     walked = bool(frames)
     strikes: list = []
     if ev.has(EV.HitBegins) or ev.has(EV.AreaStruck):
-        strikes = _strikes(ev, start, cur, add, frames, glyph=lambda: _flight_glyph(ev, tileset, objects), fire=fire)
+        strikes = _strikes(ev, start, cur, add, frames, fly=flight, fire=fire, feet=feet, mark_hits=mark_hits)
     else:
         if flew := ev.first(EV.Flew):
-            glyph = _flight_glyph(ev, tileset, objects)
-            for cell in flew.cells:
-                add(FLY_STEP, glyphs={tuple(cell): glyph})
+            thrown = ev.first(EV.ObjectThrown)
+            aims = _footprint(target, cur, feet) or ([tuple(thrown.to)] if thrown is not None and thrown.to else [])
+            flight(flew, aims)
         if fire:
             add(FIRE_MS / MS_PER_S, fire=tuple(fire))
         if target in cur and ev.result in ("hit", "crit"):
@@ -1865,36 +1886,45 @@ def _strikes(
     add: Callable[..., None],
     frames: Animation,
     *,
-    glyph: Callable[[], tuple],
+    fly: Callable[[EV.Flew, Sequence[tuple]], None],
     fire: Sequence,
+    feet: Mapping[str, int],
+    mark_hits: Sequence[int] = (),
 ) -> list[tuple[int, set]]:
     """build_animation()'s frames of an area or of several hits, hit by hit: (its first frame, the cells it flashed).
 
-    Per hit (hit_segments()): the flight of its `Flew`, its fiery area's frame (the `fire` areas in `AreaStruck`
-    order), a flash on each one its `Attacked` events name (or on its target, an automatic hit) by their result, then
-    its pushes and landings; HIT_GAP between two hits that show. A lost hit shows nothing.
+    Per hit (hit_segments()): the flight of its `Flew` (`fly`, at its area's origin, else at whom it strikes), a flash
+    on each one its `Attacked` events name (or on its target, an automatic hit) by their result with its fiery areas'
+    flames (the `fire` areas in `AreaStruck` order) starting there and held to FIRE_MS, then its pushes and landings;
+    HIT_GAP between two hits that show. A lost hit shows nothing. The hit's first frame of flash or flames carries the
+    `release` of the marks up to its own (`mark_hits`, build_animation()).
     """
     out: list[tuple[int, set]] = []
     shells = 0
-    for seg in hit_segments(ev):
+    for k, seg in enumerate(hit_segments(ev)):
         if any(isinstance(e, EV.HitLost) for e in seg):
             continue
         if out:
             add(HIT_GAP)
         first = len(frames)
+        struck = [e for e in seg if isinstance(e, EV.AreaStruck)]
         if flew := next((e for e in seg if isinstance(e, EV.Flew)), None):
-            look = glyph()
-            for cell in flew.cells:
-                add(FLY_STEP, glyphs={tuple(cell): look})
-        for _ in (e for e in seg if isinstance(e, EV.AreaStruck)):
-            if shells < len(fire):
-                add(FIRE_MS / MS_PER_S, fire=(fire[shells],))
-            shells += 1
+            fly(flew, _seg_aims(seg, struck, {**start, **cur}, feet))
+        fires = tuple(fire[i] for i in range(shells, min(shells + len(struck), len(fire))))
+        shells += len(struck)
+        n = sum(1 for h in mark_hits if h <= k + 1)
+        release = {"release": n} if n else {}
         flash = _hit_flashes(seg, start, cur)
         if flash:
-            add(HIT_FLASH, flash=dict(flash))
+            add(HIT_FLASH, flash=dict(flash), fire=fires, **release)
             for share in HIT_FADE:  # a flash, not a blink: it fades back to the cell
                 add(HIT_FADE_STEP, flash={c: (colour, share) for c, colour in flash.items()})
+            if fires:  # the flames, started with the flash, burn on before the next hit
+                add(max(FRAME_MIN, FIRE_MS / MS_PER_S - HIT_FLASH - len(HIT_FADE) * HIT_FADE_STEP))
+        elif fires:
+            add(FIRE_MS / MS_PER_S, fire=fires, **release)
+        elif release and len(frames) > first:
+            frames[-1] = frames[-1]._replace(**release)
         for who, a, b in _seg_slides(seg):
             if who not in cur:
                 continue
@@ -1903,6 +1933,54 @@ def _strikes(
                 add(MOVE_STEP)
         out.append((first, set(flash)))
     return out
+
+
+def _seg_aims(seg: Sequence, struck: Sequence, cur: Mapping, feet: Mapping[str, int]) -> list[tuple]:
+    """Where one hit's flight goes: its area's origin, else the cells of whom it strikes."""
+    if struck:
+        return [tuple(struck[0].origin)]
+    return [c for who in _seg_targets(seg) for c in _footprint(who, cur, feet)]
+
+
+def _seg_targets(seg: Sequence) -> list[str]:
+    """The fighters one hit strikes: those its rolls name, else its target (an automatic hit), in order."""
+    named = [e.target for e in seg if isinstance(e, EV.Attacked)]
+    begin = next((e for e in seg if isinstance(e, EV.HitBegins)), None)
+    if not named and begin is not None and begin.target is not None:
+        named = [begin.target]
+    return list(dict.fromkeys(named))
+
+
+def _footprint(fid: str | None, cur: Mapping, feet: Mapping[str, int]) -> list[tuple]:
+    """The cells `fid` covers where `cur` draws them (their footprint from `feet`), [] when not drawn."""
+    if fid is None or (cell := cur.get(fid)) is None:
+        return []
+    n = feet.get(fid, 1)
+    return [tuple(cell)] if n <= 1 else list(R.square(tuple(cell), n))
+
+
+def _cheb(a: Sequence[int], b: Sequence[int]) -> int:
+    """The cells between `a` and `b` counted as a king moves."""
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+
+
+def _flight_ends(cells: Sequence[tuple], mine: Sequence[tuple], aims: Sequence[tuple]) -> tuple:
+    """A flight's two ends (web-shot-lines): the thrower's cell it leaves from, the one it ends on.
+
+    From the cell of `mine` (the thrower's footprint) next to its first cell (`cells`: the cells strictly between,
+    resolve.flight_line()), to the cell of `aims` (the target's footprint, an area's origin, a thrown-at cell) next to
+    its last; when it stopped short of them (what blocks sight), its last cell. (None, None) with no thrower or no
+    cell to fly to.
+    """
+    head = cells[0] if cells else (aims[0] if aims else None)
+    if not mine or head is None:
+        return None, None
+    frm = min(mine, key=lambda c: _cheb(c, head))
+    last = cells[-1] if cells else frm
+    if not aims:
+        return (frm, last) if cells else (None, None)
+    to = min(aims, key=lambda c: _cheb(c, last))
+    return frm, (last if cells and _cheb(to, last) > 1 else to)
 
 
 def _hit_flashes(seg: Sequence, start: dict, cur: dict) -> dict:
@@ -2077,6 +2155,8 @@ def callout_specs(
     target_cell: Sequence[int] | None,
     hit_color: str | None = None,
     action: dict | None = None,
+    *,
+    cells: Mapping[str, Sequence[int] | None] | None = None,
 ) -> list:
     """What a resolved turn (`ev`, resolve()'s outcome) calls out, not yet placed.
 
@@ -2087,29 +2167,28 @@ def callout_specs(
     that gave nothing. "trap!" on each cell of a terrain effect that sprang (revealed by then: an unrevealed plate is
     never named), "falls" on the open-air cell a fighter went over (`Fell`). No numbers; a skipped turn (no action)
     calls out nothing but its traps and a fall.
+
+    Every other fighter the turn's rolls name (an area, a spread action's other targets; web-hit-by-hit) is called
+    out as the target is, from their own rolls (their best: a crit, else a hit, else a miss), on their cell in
+    `cells` ({id: cell}; one without a cell is left out): ("target", cell, text, style, their id).
     """
     out = []
     target = ev.target
-    conds = [
-        e.condition
-        for e in ev.of(EV.ConditionApplied, who=target, cause="action")
-        if e.condition not in ("down", "wounded", "unconscious")
-    ]
     if ev.action and not pure_move(ev, action) and ev.result != "interrupted":  # not one never taken
         if actor_cell is not None:
             out.append(("actor", tuple(actor_cell), cut(ev.action_name or ev.action), CALLOUT_ACTOR))
         if target and target_cell is not None:
-            said = next(((w, CALLOUT_OUT) for kind, w in OUT_EVENTS if ev.has(kind, who=target)), None)
-            if said is None and len(conds) == 1:
-                said = (cut(COND_WORDS.get(conds[0], conds[0].replace("_", " "))), CALLOUT_COND)
-            if said is None:
-                said = {
-                    "crit": ("crit!", CALLOUT_CRIT),
-                    "hit": ("hit", f"bold {hit_color or CALLOUT_ACTOR}"),
-                    "miss": ("miss", CALLOUT_MISS),
-                }.get(ev.result)
+            said = _target_word(ev, target, ev.result, hit_color)
             if said is not None:
                 out.append(("target", tuple(target_cell), said[0], said[1]))
+        for who in dict.fromkeys(e.target for e in ev.of(EV.Attacked)):
+            if who in (target, ev.actor) or (cell := (cells or {}).get(who)) is None:
+                continue
+            results = {e.result for e in ev.of(EV.Attacked, target=who)}
+            best = next((r for r in ("crit", "hit", "miss") if r in results), None)
+            said = _target_word(ev, who, best, hit_color)
+            if said is not None:
+                out.append(("target", tuple(cell), said[0], said[1], who))
     if f := ev.first(EV.Fell):
         out.append(("fall", tuple(f.frm), CALLOUT_FALL, CALLOUT_OUT))
     seen = set()
@@ -2118,6 +2197,25 @@ def callout_specs(
             seen.add(tuple(r.at))
             out.append(("trap", tuple(r.at), "trap!", CALLOUT_TRAP))
     return out
+
+
+def _target_word(ev: EV.Outcome, who: str, result: str | None, hit_color: str | None) -> tuple | None:
+    """callout_specs()'s (text, style) for one the turn struck, `result` their roll's; None: nothing to say."""
+    said = next(((w, CALLOUT_OUT) for kind, w in OUT_EVENTS if ev.has(kind, who=who)), None)
+    conds = [
+        e.condition
+        for e in ev.of(EV.ConditionApplied, who=who, cause="action")
+        if e.condition not in ("down", "wounded", "unconscious")
+    ]
+    if said is None and len(conds) == 1:
+        said = (cut(COND_WORDS.get(conds[0], conds[0].replace("_", " "))), CALLOUT_COND)
+    if said is None:
+        said = {
+            "crit": ("crit!", CALLOUT_CRIT),
+            "hit": ("hit", f"bold {hit_color or CALLOUT_ACTOR}"),
+            "miss": ("miss", CALLOUT_MISS),
+        }.get(result or "")
+    return said
 
 
 def place_callouts(specs: Sequence[tuple], grid: dict, window: Viewport | None = None) -> list[Callout]:
@@ -2136,7 +2234,7 @@ def place_callouts(specs: Sequence[tuple], grid: dict, window: Viewport | None =
     anchors = {tuple(s[1]) for s in specs}
     taken: set = set()
     out = []
-    for kind, (ax, ay), text, style in specs:
+    for kind, (ax, ay), text, style, *_ in specs:
         if not (x0 <= ax < x0 + cols and y0 <= ay < y0 + rows):
             continue
         n = (len(text) + 1) // 2
@@ -2217,28 +2315,42 @@ def callout_frames(
         return list(specs)
     last = len(anim) - 1
     acts = [i for i, f in enumerate(anim) if f.phase == ACT]
-    landed = [i for i in acts if not anim[i].glyphs]  # the action's frames once nothing flies
+    landed = [i for i in acts if not anim[i].glyphs and not anim[i].shot]  # the action's frames once nothing flies
     hit = next((i for i, f in enumerate(anim) if set(f.flash.values()) & {HIT_BG, CRIT_BG}), None)
     if hit is None:
         hit = landed[0] if landed else acts[-1] if acts else last
     fall = next((i for i, f in enumerate(anim) if FALL_BG in f.flash.values()), last)
-    start = {"actor": acts[0] if acts else 0, "target": hit, "fall": fall, "trap": last}
+    kinds = {"actor": acts[0] if acts else 0, "target": hit, "fall": fall, "trap": last}
     who = {"actor": actor, "target": target}
+
+    def struck(fid: str) -> int:  # another one struck (callout_specs()): from the first flash on their cell
+        return next(
+            (
+                i
+                for i, f in enumerate(anim)
+                if fid in f.fighters and isinstance(f.flash.get(tuple(f.fighters[fid])), str)
+            ),
+            hit,
+        )
+
+    def start(s: tuple) -> int:
+        return struck(s[4]) if len(s) > 4 else kinds[s[0]]  # noqa: PLR2004  a spec's 5th element: whose it is
+
     for i, f in enumerate(anim):
 
         def placed(s: tuple, f: Frame = f) -> tuple:
-            fid = who.get(s[0])
+            fid = s[4] if len(s) > 4 else who.get(s[0])  # noqa: PLR2004  a spec's 5th element: whose it is
             return (s[0], tuple(f.fighters[fid]), *s[2:]) if fid is not None and fid in f.fighters else s
 
-        anim[i] = f._replace(calls=tuple(placed(s) for s in specs if start[s[0]] <= i))
+        anim[i] = f._replace(calls=tuple(placed(s) for s in specs if start(s) <= i))
     walk = [i for i, f in enumerate(anim) if f.phase == AFTER and not f.flash]  # the move after the action
     if not walk or not specs or walk[0] == 0:
         return list(specs)
     beat = walk[0] - 1
     anim[beat] = anim[beat]._replace(duration=max(anim[beat].duration, CALLOUT_HOLD))
     for i in range(walk[0], len(anim)):
-        anim[i] = anim[i]._replace(calls=tuple(s for s in anim[i].calls if start[s[0]] >= walk[0]))
-    return [s for s in specs if start[s[0]] >= walk[0]]
+        anim[i] = anim[i]._replace(calls=tuple(s for s in anim[i].calls if start(s) >= walk[0]))
+    return [s for s in specs if start(s) >= walk[0]]
 
 
 MARGIN = 2  # the cursor keeps this many cells between itself and the window's edges (while the map allows)

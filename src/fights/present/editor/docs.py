@@ -817,10 +817,16 @@ class ScenarioDoc(_WholeDocUndo):
 def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
     """Every scenario file under `root`, read raw; the files that aren't a JSON object are skipped.
 
-    Every scenario file under `root` (R.data_files(), the order R.scenario_catalog() lists), read raw: a file the
-    schema rejects still opens when it is a JSON object (its lint shows why); the others are skipped.
+    Every scenario file under `root`, read raw and sorted by name (scenario_order()): a file the schema rejects still
+    opens when it is a JSON object (its lint shows why); the others are skipped.
     """
-    return _load_docs(root, R.data_files, Source.read_scenario, ScenarioDoc)
+    docs, skipped = _load_docs(root, R.data_files, Source.read_scenario, ScenarioDoc)
+    return sorted(docs, key=scenario_order), skipped
+
+
+def scenario_order(doc: ScenarioDoc) -> tuple[str, str]:
+    """A scenario's place in the editor's lists (the tree, the pickers): by name, any case, then by file."""
+    return (doc.name.casefold(), doc.source.path.name)
 
 
 @dataclass

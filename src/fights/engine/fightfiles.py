@@ -111,30 +111,40 @@ def scenario_raw(path: str | Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def lint_scenario_file(path: str | Path) -> tuple[list[str], list[str]]:
-    """balance.lint_scenario() of a file on disk (its own errors when it can't be read)."""
+def lint_scenario_file(path: str | Path, *, warn: bool = True) -> tuple[list[str], list[str]]:
+    """balance.lint_scenario() of a file on disk (its own errors when it can't be read); `warn` False: errors only."""
     try:
         data = scenario_raw(path)
     except (OSError, ValueError) as e:
         return [f"can't read the scenario ({e})"], []
-    return B.lint_scenario(data, path)
+    return B.lint_scenario(data, path, warn=warn)
+
+
+def scenario_sort_key(entry: dict) -> tuple[str, str]:
+    """A catalog entry's place in a scenario list: by the scenario's name (any case), else its file name."""
+    sc = entry.get("scenario")
+    name = sc.get("name") if isinstance(sc, dict) else None
+    file = Path(entry["path"]).name
+    return (str(name or file).casefold(), file)
 
 
 def scenario_entries(folder: str | Path) -> list[dict]:
-    """The scenarios of `folder` (R.scenario_catalog()), each loaded one linted.
+    """The scenarios of `folder` (R.scenario_catalog()), each loaded one linted, in alphabetical order.
 
-    R.scenario_catalog(folder) with each loaded scenario linted: one with lint errors gets `error` (its first
-    message) and stays listed, unusable. A missing folder raises SystemExit.
+    R.scenario_catalog(folder) with each loaded scenario linted for errors only (lint_scenario_file(), warn False: a
+    map's warnings are slow and the list never shows them): one with lint errors gets `error` (its first message) and
+    stays listed, unusable. Sorted by name, any case (scenario_sort_key(): one that doesn't load by its file name). A
+    missing folder raises SystemExit.
     """
     out = []
     for e in R.scenario_catalog(folder):
         entry = e
         if e["scenario"] is not None:
-            errors, _ = lint_scenario_file(e["path"])
+            errors, _ = lint_scenario_file(e["path"], warn=False)
             if errors:
                 entry = {**e, "error": errors[0]}
         out.append(entry)
-    return out
+    return sorted(out, key=scenario_sort_key)
 
 
 def sheet_options(folder: str | Path) -> list[tuple[str, str]]:

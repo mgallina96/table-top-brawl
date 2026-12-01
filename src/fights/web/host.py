@@ -754,6 +754,7 @@ class Session:
             node = T.find(new, cid)
             if node is None:
                 continue
+            laying: list[dict] = []  # a new motion's frames, to lay its marks hit by hit in (web-hit-by-hit)
             if motion and motion != self.motions.get(cid) and comp.frames and cid in held and ops is not None:
                 frames = [[ms, T.map_cells(text, comp.cell_width)] for text, ms in comp.frames]
                 out, before = [], held[cid]["cells"]
@@ -767,6 +768,7 @@ class Session:
                 if comp.effects:  # web-fire-areas: a layers client's flames, on the motion's own clock
                     play["effects"] = [dict(e) for e in comp.effects]
                 self.plays.append(play)
+                laying = out
                 node["cells"] = [list(row) for row in before]  # what the client holds once the frames are painted
                 self.played[cid] = {(x, y) for f in out for x, y, *_ in f["cells"]}
                 ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
@@ -786,6 +788,8 @@ class Session:
                     ops.remove(have)
             if comp.frames and comp.ground is not None and cid in held and ops is not None:
                 self.hold_ground(cid, node, held[cid], ops)
+                if laying:
+                    self.laying_ground(comp, node, laying)
             self.motions[cid] = motion
         self.cut_short = False
 
@@ -810,6 +814,33 @@ class Session:
                 del op["f"][name]
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
+
+    def laying_ground(self, comp: K.Map, node: dict, out: list[dict]) -> None:
+        """A motion's marks laid hit by hit (web-hit-by-hit: `comp.ground_frames`) in its frames, held back no more.
+
+        A `ground` op in each frame where more of the node's entries show (with a `set` of its `fresh_from` and
+        `round` before the first), so a hit's scorch and blood land with its flash; the tree held for the client
+        takes what the frames laid, and the patch the motion's end brings the rest. Nothing when the held marks aren't
+        the start of the new ones (a pan, a level).
+        """
+        entries = [list(m) for m in comp.ground or ()]
+        have = node.get("ground") or []
+        if not comp.ground_frames or len(comp.ground_frames) != len(out) or entries[: len(have)] != have:
+            return
+        s = len(self.sent.screens) - 1 if self.sent else 0
+        shown, first = len(have), True
+        for frame, n in zip(out, comp.ground_frames, strict=True):
+            if n <= shown:
+                continue
+            laid = frame.setdefault("ops", [])
+            if first:
+                look = {"fresh_from": int(comp.fresh_from), "round": int(comp.round)}
+                laid.append({"op": "set", "s": s, "id": comp.id, "f": look})
+                node.update(look)
+                first = False
+            laid.append({"op": "ground", "s": s, "id": comp.id, "add": entries[shown:n]})
+            shown = n
+        node["ground"] = entries[:shown]
 
     def beside(self, comp: K.Map, new: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
         """A motion's other texts (`comp.beside`) into its frames: a `set` of each where it changes, in `ops` there.

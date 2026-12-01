@@ -3,7 +3,7 @@
 A scenario is a fight set up in a file: a map, the opponents already standing on it (**presets**), objects lying
 around, **slots** for the player's fighters, **objectives** that decide how it ends and **waves** of reinforcements.
 Scenarios are JSON files in `data/settings/modern-city/scenarios/`; the fight screen's scenario picker (the start menu's New scenario)
-lists them, and you play one with
+lists them by name, and you play one with
 
 ```bash
 uv run fight --scenario "Wolves in the Park"

@@ -220,6 +220,8 @@ def lint_map(
     others: Iterable[object] = (),
     asked: Iterable[object] | None = None,
     tileset: dict | str | None = None,
+    *,
+    warn: bool = True,
 ) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a map record.
 
@@ -228,7 +230,8 @@ def lint_map(
     cells link regions), a legend glyph no row uses (`.` aside), a `.` entry that blocks, terrain that can't work
     (terrain_warnings()), a feature or scene tag no action in `asked` (a list of actions) asks for, and a `name` one of
     `others` (other maps' names, or map records) also has; with a `tileset` (a loaded one, or a name:
-    mapview.load_tileset()), a legend `tile` it lacks (drawn as its default).
+    mapview.load_tileset()), a legend `tile` it lacks (drawn as its default). `warn` False: the errors only (no
+    warnings looked for: the regions' walk is the slow part of a map's lint).
     """
     if not isinstance(data, dict):
         return ["a map must be a JSON object"], []
@@ -237,7 +240,7 @@ def lint_map(
     names = {o.get("name") if isinstance(o, dict) else o for o in others}
     if isinstance(data.get("name"), str) and data["name"] in names:
         warnings.append(f"another map is also named {data['name']!r}")
-    if errors:
+    if errors or not warn:
         return errors, warnings
     grid = R.grid_of(data)
     used = _map_layout_warnings(data, grid, warnings)
@@ -390,9 +393,12 @@ def lint_scenario(
     sheet_bases: Iterable[Path | str | None] | None = None,
     map_root: Path | str | None = None,
     sheet_root: Path | str | None = None,
+    warn: bool = True,
 ) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a scenario record (schema.Scenario).
 
+    `warn` False: the errors only, the costly warnings (the map's lint_map() warnings, stuck_warnings()) not looked
+    for, so a list that only asks whether each scenario is usable (fightfiles.scenario_entries()) is quick.
     `path`: its file (paths in it are relative to its folder). Hooks, so a caller can lint what it holds in memory:
     `grid_for(path)` the map record (the JSON) for a candidate path, None when there is none (default: the file);
     `sheet_for(path)` the loaded sheet, None when there is none, SystemExit when it is refused (default: R.load());
@@ -422,7 +428,7 @@ def lint_scenario(
     objects = R.common_objects() if objects is None else objects
     folder = Path(path).resolve().parent if path is not None else None
     warnings = []
-    grid = _scenario_map(data, map_bases, grid_for, errors=errors, warnings=warnings, root=map_root)
+    grid = _scenario_map(data, map_bases, grid_for, errors=errors, warnings=warnings, root=map_root, warn=warn)
     by_id = {t.get("id"): t for t in creatures if isinstance(t, dict)}
     known_objects = {o.get("name", "").lower() for o in objects if isinstance(o, dict)}
     fighters = data.get("fighters", [])
@@ -477,7 +483,7 @@ def lint_scenario(
     if not slots:
         warnings.append(NO_SLOTS)
     errors += objective_errors(data, grid, who_is, known_objects)
-    if grid is not None and not errors:
+    if warn and grid is not None and not errors:
         warnings += stuck_warnings(standing, data, grid, sizes)
     acting_sides |= {s["side"] for s in slots if s.get("side")}
     for o in data.get("objectives", []):
@@ -552,6 +558,7 @@ def _scenario_map(
     errors: list[str],
     warnings: list[str],
     root: Path | str | None = None,
+    warn: bool = True,
 ) -> dict | None:
     """lint_scenario()'s map: the grid, None when the map is missing or has errors.
 
@@ -566,7 +573,7 @@ def _scenario_map(
     elif isinstance(mdata, str):
         errors.append(f"map: {mdata}")
     else:
-        m_err, m_warn = lint_map(mdata)
+        m_err, m_warn = lint_map(mdata, warn=warn)
         errors += [f"map: {e}" for e in m_err]
         warnings += [f"map: {w}" for w in m_warn]
         if not m_err:
@@ -1058,7 +1065,7 @@ def scenario_tournament_problems(
     side able to win (an objective of its own, or a `protect` of the other side); every preset and wave fighter on
     one of the two sides, or fixed.
     """
-    errors = lint_scenario(data, path)[0] if lint_errors is None else lint_errors
+    errors = lint_scenario(data, path, warn=False)[0] if lint_errors is None else lint_errors
     if errors:
         return list(errors)
     sides = [s.get("side") for s in data.get("slots", [])]
@@ -1171,7 +1178,7 @@ def read_scenario_file(path: str | Path) -> tuple[dict | None, list[str]]:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return None, [f"can't read the scenario ({e})"]
-    return data, lint_scenario(data, path)[0]
+    return data, lint_scenario(data, path, warn=False)[0]
 
 
 def campaign_lint(
@@ -3047,7 +3054,7 @@ def _scenario_library_errors() -> list[str]:
     """library_errors(): every scenario lints, and loads."""
     out = []
     for f in _files(R.SCENARIOS_PATH):
-        errors, _ = lint_scenario(_read(f), f, creatures=R.common_creatures(), objects=R.common_objects())
+        errors, _ = lint_scenario(_read(f), f, creatures=R.common_creatures(), objects=R.common_objects(), warn=False)
         out += [f"{f.name}: {m}" for m in errors]
         if not errors:
             try:
@@ -3083,7 +3090,7 @@ def _tournament_library_errors() -> list[str]:
 
     def problems(path: str, team_size: int = 1) -> list[str]:
         data = _read(Path(path))
-        errors, _ = lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects())
+        errors, _ = lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects(), warn=False)
         return scenario_tournament_problems(data, path, lint_errors=errors, team_size=team_size)
 
     for f in _files(R.TOURNAMENTS_PATH):

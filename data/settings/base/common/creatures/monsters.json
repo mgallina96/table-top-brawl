@@ -4,6 +4,7 @@
             "id": "ghoul",
             "name": "Ghoul",
             "creature_type": "humanoid",
+            "gore": "ichor",
             "description": "a humanoid corpse, its skin mottled and its eyes sunken",
             "stats": {
                 "STR": 5,
@@ -80,6 +81,180 @@
                         {
                             "step": "condition",
                             "cond": "bleeding"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "ghoul_alpha",
+            "name": "Ghoul Alpha",
+            "creature_type": "humanoid",
+            "gore": "ichor",
+            "description": "a hulking ghoul a head taller than the rest, its grey hide split over swollen muscle, the pack's leader and the first to feed",
+            "stats": {
+                "STR": 9,
+                "AGI": 8,
+                "END": 10,
+                "TEC": 3,
+                "WIT": 4,
+                "NRV": 10
+            },
+            "hp": 75,
+            "stamina": 24,
+            "willing_to_yield": false,
+            "resistant": [
+                "blunt",
+                "poison"
+            ],
+            "actions": [
+                {
+                    "id": "dirty_claw",
+                    "name": "dirty claw",
+                    "description": "a quick slash with its filthy claws, leaving a nasty wound",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
+                },
+                {
+                    "id": "savage_maul",
+                    "name": "savage maul",
+                    "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "clinch"
+                    ],
+                    "cost": 8,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "3d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
+                },
+                {
+                    "id": "rending_sweep",
+                    "name": "rending sweep",
+                    "description": "spins with both arms out, its long claws raking everyone crowding it",
+                    "category": "strike",
+                    "target": "area",
+                    "area": {
+                        "shape": "around",
+                        "size": 1
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI",
+                        "to_hit": -1
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding",
+                            "min_margin": 2
+                        },
+                        {
+                            "step": "push",
+                            "cells": 1,
+                            "min_margin": 4
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "prone"
+                        }
+                    ]
+                },
+                {
+                    "id": "grave_shriek",
+                    "name": "grave shriek",
+                    "description": "opens its ruined jaws and shrieks like a thing dug up, and the sound of it turns the bravest stomach",
+                    "category": "dirty",
+                    "target": "opponent",
+                    "range": [
+                        "apart",
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "roll": {
+                        "attack": "WIT",
+                        "defense": "NRV"
+                    },
+                    "requires": {
+                        "target_type": [
+                            "humanoid"
+                        ],
+                        "target_not": [
+                            "compelled"
+                        ]
+                    },
+                    "on_hit": [
+                        {
+                            "step": "compel",
+                            "actions": [
+                                "back_off",
+                                "flee"
+                            ],
+                            "target": "actor",
+                            "turns": 2,
+                            "fallback": "free",
+                            "resist": {
+                                "stat": "NRV",
+                                "dc": 11
+                            }
                         }
                     ]
                 }

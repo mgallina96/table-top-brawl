@@ -15,6 +15,7 @@ from rich.text import Text
 from fights.engine import balance as B
 from fights.engine import schema as S
 from fights.present.editor import scenarios as SC
+from fights.present.editor.docs import scenario_order
 
 if TYPE_CHECKING:
     from fights.present.editor.docs import CampaignDoc, Owner, ScenarioDoc
@@ -197,7 +198,7 @@ def entry_for(m: EditorModel, doc: CampaignDoc, oid: object) -> dict | None:
 def step_scenario_rows(m: EditorModel) -> list[tuple[Text | str, str, bool]]:
     """The step scenario picker's rows: the editor's scenarios, one with lint errors dimmed and not pickable."""
     rows: list[tuple[Text | str, str, bool]] = []
-    for d in m.scenarios:
+    for d in sorted(m.scenarios, key=scenario_order):
         errors = SC.scenario_problems(m, d)[0]
         label = Text(d.name, "dim" if errors else "bold")
         if errors:
