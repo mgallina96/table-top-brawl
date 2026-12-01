@@ -431,11 +431,12 @@ def tree_node(n: K.TreeNode) -> list:
 
 
 def wet_json(wet: dict | None) -> dict:
-    """A map's shallow wet floors on the wire (wet-surfaces, layers.wet_cells()): cells as lists, `fg`, `shift`."""
+    """A map's shallow wet floors on the wire (wet-surfaces, layers.wet_cells()): its cells as lists, the rest."""
     wet = wet or {}
     out: dict = {k: [list(x) for x in wet.get(k, ())] for k in ("water", "oil")}
     out["fg"] = dict(wet.get("fg") or {})
     out["shift"] = list(wet.get("shift") or (0, 0))
+    out["light"] = bool(wet.get("light"))
     return out
 
 

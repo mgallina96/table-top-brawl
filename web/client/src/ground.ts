@@ -19,10 +19,14 @@
 // flag on (setGore()) a mark's gore fields shape it (a spray's cut, its overkill, the stuff it is made of), the gore
 // kinds are drawn, heat and cold change how fast blood dries, a raised cell stops a spray's drops at its edge, and a
 // pool by the water feeds clouds into it; with the flag off every mark is drawn as before and a gore kind is not.
+// Marks meet the shallow wet floors (wet-surfaces, wet.ts): a shape is cut along the film's soft edge (not its
+// cells), and its part on the puddle is drawn again treated (WetFx: blooming in water, beading on oil), stepped while
+// young and then kept as any settled mark (in the floor, its characters cached); the film is laid over them last.
 
 import * as GO from "./gore";
 import { Field, Gpu, MosaicPass, QUAD_VS, bind, glsl, maskTexture } from "./gpu";
 import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
+import { FILM, WET_KINDS, WetSurface, vnoise, type WetField, type WetKind } from "./wet";
 
 /** A mark on the wire: its column and row in the node's cells, kind, seed, direction, origin (-1: none), `round`
  * (the round it was made in, mark-ageing) and `blood` (a blood mark's own colour, the bleeder's sheet's: lighter
@@ -752,6 +756,11 @@ export class Ground {
   private round = 0; // the node's round (mark-ageing)
   private floor: Floor | null = null; // the settled head of the list, baked (compose())
   private builds = 0; // how many times the floor was baked from nothing (for the tests)
+  private surface = new WetSurface(null); // the node's shallow wet floors (wet-surfaces)
+  private wetFx = new Map<string, WetFx>(); // the shapes' parts on the film, by their shape's id and liquid
+  private wetLife = new Map<string, number>(); // a shape's longest treatment on the film (s), by its id
+  private wetDone = new Map<string, Inked[]>(); // the settled treated characters, by their key (CACHE_MAX)
+  private filmDrawn: { key: string; drawn: Drawn | null } | null = null; // the film's drawing at the place
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 
   /** The map's gore flag and its raised, burning, cold and water cells (gore-effects), read at the next update(). */
@@ -808,6 +817,57 @@ export class Ground {
     this.wetCells = [...this.wet.keys()].map((k) => k.split(",").map(Number) as [number, number]);
   }
 
+  /** The node's shallow wet floors (its `wet` field, wet-surfaces; null: none) and its raised cells: the film drawn
+   * over the marks, the marks cut along its edge and treated on it. Returns whether they changed (the whole map is
+   * drawn again then); the same field keeps the surface, its film and its masks. */
+  setWet(wet: WetField | null | undefined, raised: [number, number][] = []): boolean {
+    if (WetSurface.keyFor(wet, raised) === this.surface.key) return false;
+    this.surface = new WetSurface(wet, raised); // the floor's key holds its key: baked anew, cut and treated so
+    this.wetFx = new Map();
+    this.filmDrawn = null;
+    this.wetTreat();
+    return true;
+  }
+
+  /** The node's wet surface (for the tests). */
+  get wetSurface(): WetSurface {
+    return this.surface;
+  }
+
+  /** Whether the node has a film to draw (wet cells), marks or none. */
+  get filmed(): boolean {
+    return this.surface.any;
+  }
+
+  /** The shapes' parts on the film: their liquid, box and characters now (the last step, or the settled ones; for
+   * the tests). */
+  get wetTreatments(): readonly { kind: WetKind; box: Box; born: number; marks: Inked[] }[] {
+    return [...this.wetFx.values()].map((e) => ({ kind: e.kind, box: e.box, born: e.born, marks: e.final ?? e.last?.marks ?? [] }));
+  }
+
+  /** Each shape whose box reaches the film gets a WetFx per liquid it reaches (kept while its shape is). */
+  private wetTreat(): void {
+    const s = this.surface;
+    const out = new Map<string, WetFx>();
+    this.wetLife = new Map();
+    if (s.any)
+      for (const p of this.placed) {
+        if (p.layer === "grit" || !p.cells.length) continue;
+        const box = reach(p.cells);
+        for (const kind of WET_KINDS) {
+          if (!s.reaches(box, kind)) continue;
+          const key = `${p.id}|${kind}`;
+          const had = this.wetFx.get(key);
+          const xs = p.cells.map((c) => c[0]);
+          const ys = p.cells.map((c) => c[1]);
+          const pivot: [number, number] = [xs.reduce((a, b) => a + b, 0) / xs.length + 0.5, ys.reduce((a, b) => a + b, 0) / ys.length + 0.5];
+          out.set(key, had && had.born === p.born ? { ...had, shape: p } : { key, kind, shape: p, born: p.born, box, pivot, seed: seedOf(p.keys) });
+          this.wetLife.set(p.id, Math.max(this.wetLife.get(p.id) ?? 0, WET_LIFE[kind] / 1000));
+        }
+      }
+    this.wetFx = out;
+  }
+
   /** The liquid treatments under way (cloud, steam, sizzle), with their last characters (for the tests). */
   get treatments(): readonly { fx: Fx; kind: LiquidKind; box: Box; marks: Inked[] }[] {
     return this.fx.map((e) => ({ fx: e.fx, kind: e.kind, box: e.box, marks: e.last?.marks ?? [] }));
@@ -844,6 +904,7 @@ export class Ground {
     }));
     this.lastDirty = this.dirtyFrom(before, style);
     this.treat(now);
+    this.wetTreat();
     this.feed(ground, now, freshFrom);
     for (const key of this.born.keys()) {
       if (this.born.size <= SEEN_MAX) break;
@@ -934,6 +995,7 @@ export class Ground {
     return (
       this.placed.some((p) => (now - p.born) / 1000 < Math.max(YOUNG_S, p.settle ?? 0)) ||
       this.fx.some((e) => now - e.born < e.life) ||
+      [...this.wetFx.values()].some((e) => now - e.born < WET_LIFE[e.kind]) ||
       this.sources.length > 0
     );
   }
@@ -996,10 +1058,14 @@ export class Ground {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, w, h);
     }
-    if (this.empty || !w || !h || !at.w || !at.h) return false; // a canvas not sized yet: nothing to draw
+    if (!w || !h || !at.w || !at.h) return false; // a canvas not sized yet: nothing to draw
+    const where = `${at.w},${at.h},${at.ox},${at.oy}`;
+    if (this.empty) {
+      this.drawFilm(u, rect, where, make); // no marks: the puddles' film alone
+      return false;
+    }
     const grid: Box = [Math.floor(-at.ox / at.w), Math.floor(-at.oy / at.h), Math.ceil((w - at.ox) / at.w) - 1, Math.ceil((h - at.oy) / at.h) - 1];
     const style = JSON.stringify(this.style) + this.goreKey();
-    const where = `${at.w},${at.h},${at.ox},${at.oy}`;
     const fresh = new Map<string, YoungStep>();
     let gl: { gpu: Gpu; pass: MosaicPass } | null | undefined; // asked once a compose, when a cluster needs it
     const gpuNow = () => (gl === undefined ? (gl = this.onGpu(w, h, make)) : gl);
@@ -1014,10 +1080,154 @@ export class Ground {
       g.globalCompositeOperation = "source-over";
     }
     const any = this.drawList(this.placed.slice(head), u, o, pass) || floor.any;
+    this.drawWet(this.placed.slice(head), u, pass);
     this.fresh = fresh; // only the young clusters drawn now are kept
     this.drawTreatments(u, at, rect, now, make, where, gpuNow);
     this.drawClouds(u, rect, now, make);
+    this.drawFilm(u, rect, where, make);
     return any;
+  }
+
+  /** The puddles' film (wet-surfaces) over the under-image at FILM: its characters made once (WetSurface.film()),
+   * drawn once at the place and blitted after; nothing on it moves. */
+  private drawFilm(u: G, rect: CellRect, where: string, make: MakeCanvas): void {
+    const s = this.surface;
+    if (!s.box) return;
+    const key = `${s.key}|${where}`;
+    if (this.filmDrawn?.key !== key) this.filmDrawn = { key, drawn: drawnOf(s.film(), s.box, rect, 1, false, make) };
+    const d = this.filmDrawn.drawn;
+    if (!d) return;
+    u.globalAlpha = FILM;
+    u.drawImage(d.image, d.x, d.y);
+    u.globalAlpha = 1;
+  }
+
+  /** The parts on the film of `list`'s shapes (WetFx), treated, on `u`: stepped every YOUNG_FRAME_MS while young
+   * (their boxes painted again), then settled: their characters cached (by the shape, the liquid and where the film
+   * lies round it in the map's cells: a pan or a reload finds them) and their drawing at the place. */
+  private drawWet(list: Placed[], u: G, pass: Pass): void {
+    if (!this.wetFx.size) return;
+    const { now, make, rect, where, style } = pass;
+    for (const p of list)
+      for (const kind of WET_KINDS) {
+        const e = this.wetFx.get(`${p.id}|${kind}`);
+        if (!e) continue;
+        const k = clamp01((now - e.born) / WET_LIFE[kind]);
+        let drawn: Drawn | null | undefined;
+        if (k >= 1) {
+          const ck = `${kind}|${style}|${p.sig}|${this.surface.keyOf(e.box)}`;
+          let marks = this.wetDone.get(ck);
+          if (!marks) {
+            marks = this.wetRaster(e, 1, make);
+            if (this.wetDone.size >= CACHE_MAX) this.wetDone.clear();
+            this.wetDone.set(ck, marks);
+          }
+          e.final = marks;
+          const placed = `wet|${ck}|${where}|${e.box}`;
+          drawn = this.images.get(placed);
+          if (drawn === undefined) {
+            drawn = drawnOf(marks, e.box, rect, WET_DOTS, false, make);
+            if (this.images.size >= CACHE_MAX) this.images.clear();
+            this.images.set(placed, drawn);
+          }
+        } else {
+          if (!e.last || now - e.last.at >= YOUNG_FRAME_MS || now < e.last.at) e.last = { at: now, marks: this.wetRaster(e, k, make) };
+          drawn = drawnOf(e.last.marks, e.box, rect, WET_DOTS, false, make);
+          this.youngBoxes.push(e.box);
+        }
+        if (!drawn) continue;
+        u.globalAlpha = Math.min(1, this.style.opacity * WET_LIFT);
+        u.drawImage(drawn.image, drawn.x, drawn.y);
+        u.globalAlpha = 1;
+      }
+  }
+
+  /** WetFx `e`'s characters `k` (0..1) through its life (the prototype's stains.ts): its source (its shape's part on
+   * its liquid, read once at a quarter of the samples) grown or shrunk about its pivot, blurred, kept on the liquid,
+   * pulled into drops (oil), tinted toward its diluted ink, doubled back to the half samples. The drops' noise is by
+   * the map's cells and the marks' seed: the same marks give the same characters on every load. */
+  private wetRaster(e: WetFx, k: number, make: MakeCanvas): Inked[] {
+    const src = (e.src ??= this.wetSource(e, make));
+    const { w, h, a, mask, out, tmp } = src;
+    const [pcx, pcy] = [(e.pivot[0] - e.box[0]) * QX, (e.pivot[1] - e.box[1]) * QY];
+    let [scale, blur, tint, alpha, beads] = [1, 0, 0, 1, 0];
+    if (e.kind === "water") {
+      const g = 1 - (1 - k) ** 2;
+      [scale, blur, tint, alpha] = [1 + 0.8 * g, (0.03 + 0.18 * g) * QX, 0.7 * sstep(0, 0.5, k), 1 - 0.45 * sstep(0, 1, k)];
+    } else [scale, tint, alpha, beads] = [1 - 0.12 * k, 0.35 * k, 1, sstep(0, 0.6, k)];
+    const inv = 1 / scale;
+    const at = (x: number, y: number) => (x >= 0 && x < w && y >= 0 && y < h ? a[y * w + x] : 0);
+    for (let y = 0; y < h; y++) {
+      const sy = (y + 0.5 - pcy) * inv + pcy - 0.5;
+      const y0 = Math.floor(sy);
+      const fy = sy - y0;
+      for (let x = 0; x < w; x++) {
+        const sx = (x + 0.5 - pcx) * inv + pcx - 0.5;
+        const x0 = Math.floor(sx);
+        const fx = sx - x0;
+        out[y * w + x] = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+      }
+    }
+    const r = Math.round(blur);
+    if (r > 0) blurBox(out, tmp, w, [0, 0, w - 1, h - 1], r);
+    const inks = DILUTE[this.surface.light ? "light" : "dark"][e.kind];
+    const ink = mixRgb(src.mean, rgbOf(e.shape.layer === "blood" ? inks.blood : inks.soot), tint);
+    const [W, H] = [w * 2, h * 2];
+    const rgba = new Uint8ClampedArray(W * H * 4);
+    const [sx0, sy0] = [e.box[0] - this.surface.shift[0], e.box[1] - this.surface.shift[1]]; // the map's cells
+    const seed = BEAD_SEED + (e.seed % 1000);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let v = out[y * w + x] * mask[y * w + x];
+        if (beads) {
+          const b = sstep(0.52, 0.64, vnoise((sx0 + x / QX) * 4.5, (sy0 + y / QY) * 4.5, seed));
+          v = v * (1 - beads) + beads * Math.min(1, v * 3) * b; // pulled together into drops
+        }
+        if (v < 0.01) continue;
+        for (const [ox, oy] of QUAD) {
+          const i = ((2 * y + oy) * W + 2 * x + ox) * 4;
+          rgba[i] = ink[0];
+          rgba[i + 1] = ink[1];
+          rgba[i + 2] = ink[2];
+          rgba[i + 3] = Math.min(1, v) * 255;
+        }
+      }
+    return mosaicOfImage({ width: W, height: H, data: rgba }, alpha, true);
+  }
+
+  /** WetFx `e`'s source: its shape as it lands (LANDING_S) at half the samples over its box, averaged 2 x 2, kept
+   * on its liquid's soft mask (the film's samples), and the mean colour there. */
+  private wetSource(e: WetFx, make: MakeCanvas): WetSrc {
+    const [bx, by] = [e.box[0], e.box[1]];
+    const [hx, hy] = [RX / 2, RY / 2];
+    const [W, H] = [(e.box[2] - bx + 1) * hx, (e.box[3] - by + 1) * hy];
+    const canvas = make(W, H);
+    const s = canvas.getContext("2d", { willReadFrequently: true }) as G;
+    s.setTransform(hx, 0, 0, hy, -bx * hx, -by * hy);
+    e.shape.under(s, LANDING_S[e.shape.layer]);
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.globalAlpha = 1;
+    const d = s.getImageData(0, 0, W, H).data;
+    const [w, h] = [W / 2, H / 2];
+    const a = new Float32Array(w * h);
+    const mask = new Float32Array(w * h);
+    let [rr, gg, bb, ww] = [0, 0, 0, 0];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const p = this.surface.at(bx + (x + 0.5) / QX, by + (y + 0.5) / QY);
+        const m = p.kind === e.kind ? p.m : 0;
+        mask[y * w + x] = m;
+        let v = 0;
+        for (const [ox, oy] of QUAD) {
+          const i = ((2 * y + oy) * W + 2 * x + ox) * 4;
+          const al = d[i + 3] / 255;
+          v += al;
+          if (m > 0) [rr, gg, bb, ww] = [rr + d[i] * al, gg + d[i + 1] * al, bb + d[i + 2] * al, ww + al];
+        }
+        a[y * w + x] = (v / 4) * m;
+      }
+    const mean: RGB = ww ? [rr / ww, gg / ww, bb / ww] : [0, 0, 0];
+    return { w, h, a, mask, mean, out: new Float32Array(w * h), tmp: new Float32Array(w * h) };
   }
 
   /** How many shapes at the head of the list are settled at `now`, their under- and over-shapes both. */
@@ -1025,7 +1235,7 @@ export class Ground {
     const n = this.placed.findIndex((p) => {
       const [underS, overS] = SETTLE[p.layer];
       const age = (now - p.born) / 1000;
-      return age < (p.settle ?? underS) || (!!p.over && age < overS);
+      return age < (p.settle ?? underS) || (!!p.over && age < overS) || age < (this.wetLife.get(p.id) ?? 0);
     });
     return n < 0 ? this.placed.length : n;
   }
@@ -1035,7 +1245,7 @@ export class Ground {
    * it holds (they would be one cluster: a floor baked from nothing draws them so, and its characters are cached so,
    * which a pan or a round then finds). */
   private bake(head: number, w: number, h: number, pass: Pass): Floor {
-    const key = `${w}x${h}|${pass.where}|${pass.style}|${this.round}|${pass.raised.join(";")}|${this.wetCells.join(";")}`;
+    const key = `${w}x${h}|${pass.where}|${pass.style}|${this.round}|${pass.raised.join(";")}|${this.wetCells.join(";")}|${this.surface.key}`;
     let f = this.floor;
     let kept = !!f && f.key === key && f.n <= head && f.ids.every((id, i) => this.placed[i]?.id === id);
     if (kept && f!.n < head) {
@@ -1059,6 +1269,7 @@ export class Ground {
     if (f.n < head) {
       const adding = this.placed.slice(f.n, head);
       if (this.drawList(adding, f.under.getContext("2d")!, f.over.getContext("2d")!, pass)) f.any = true;
+      this.drawWet(adding, f.under.getContext("2d")!, pass); // settled: their treated parts at rest
       f.ids.push(...adding.map((p) => p.id));
       f.boxes.push(...adding.filter((p) => p.cells.length).map((p) => reach(p.cells)));
       f.n = head;
@@ -1092,7 +1303,8 @@ export class Ground {
             // differently by the window's edge changes its size, and so its key)
             const [bx, by] = [box[0], box[1]];
             const inside = members.map((p) => `${p.cells[0][0] - bx},${p.cells[0][1] - by}:${p.sig}`).join("|");
-            const key = `${part}|${style}|${box[2] - bx},${box[3] - by}|${inBox.map(([c, r]) => `${c - bx},${r - by}`).join(";")}|${inside}`;
+            const wet = layer === "grit" ? "" : this.surface.keyOf(box); // the film's cut (wet-surfaces)
+            const key = `${part}|${style}|${box[2] - bx},${box[3] - by}|${inBox.map(([c, r]) => `${c - bx},${r - by}`).join(";")}|${inside}${wet}`;
             if (part === "over") g.globalCompositeOperation = "lighter";
             if (young) {
               let had = this.fresh.get(key);
@@ -1292,7 +1504,7 @@ export class Ground {
     if (x1 <= x || y1 <= y) return null;
     const [W, H] = half ? [(box[2] - box[0] + 1) * (RX / 2), (box[3] - box[1] + 1) * (RY / 2)] : [(box[2] - box[0] + 1) * RX, (box[3] - box[1] + 1) * RY];
     if (!this.scratchGl || this.scratchGl.width !== W || this.scratchGl.height !== H) this.scratchGl = make(W, H);
-    this.drawShapes(this.scratchGl.getContext("2d") as G, W, H, shapes, box, raised, part, now, half);
+    this.drawShapes(this.scratchGl.getContext("2d") as G, W, H, shapes, box, raised, part, now, half, make);
     const field = gpu.field(W, H, half ? HALF_LEVELS : FULL_LEVELS);
     field.upload(this.scratchGl);
     const [cols, rows] = [box[2] - box[0] + 1, box[3] - box[1] + 1];
@@ -1307,12 +1519,12 @@ export class Ground {
     const [W, H] = [(box[2] - box[0] + 1) * rx, (box[3] - box[1] + 1) * ry];
     if (!this.scratch || this.scratch.width !== W || this.scratch.height !== H) this.scratch = make(W, H);
     const g = this.scratch.getContext("2d", { willReadFrequently: true }) as G;
-    this.drawShapes(g, W, H, shapes, box, raised, part, now, half);
+    this.drawShapes(g, W, H, shapes, box, raised, part, now, half, make);
     return mosaicOfImage(g.getImageData(0, 0, W, H), part === "under" ? scale : 1, half);
   }
 
   /** `shapes`' `part` over `box` on `g` (W x H samples), cut on `raised`. */
-  private drawShapes(g: G, W: number, H: number, shapes: Placed[], box: Box, raised: [number, number][], part: "under" | "over", now: number, half: boolean): void {
+  private drawShapes(g: G, W: number, H: number, shapes: Placed[], box: Box, raised: [number, number][], part: "under" | "over", now: number, half: boolean, make: MakeCanvas): void {
     const [rx, ry] = half ? [RX / 2, RY / 2] : [RX, RY];
     const age = (p: Placed) => (now - p.born) / 1000;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1326,9 +1538,13 @@ export class Ground {
     g.globalCompositeOperation = "destination-out"; // a mark under the bar is hidden by it, one on a liquid gone
     g.fillStyle = "#000";
     for (const [col, row] of raised) g.fillRect(col, row, 1, 1);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    // wet-surfaces: cut along the film's soft edge (its part on the puddle is drawn again, treated: drawWet()); the
+    // grit (glass, debris) lies on under the water as it is
+    const film = shapes[0]?.layer !== "grit" ? this.surface.maskOf(box, make) : null;
+    if (film) g.drawImage(film, 0, 0, W, H);
     g.globalCompositeOperation = "source-over";
     g.globalAlpha = 1;
-    g.setTransform(1, 0, 0, 1, 0, 0);
   }
 }
 
@@ -1708,6 +1924,52 @@ function stepTreatment(e: Treatment, ageS: number): Inked[] {
     }
   }
   return mosaicOfImage({ width: W, height: src.H, data: rgba }, alpha, true);
+}
+
+// ------------------------------------------------------------------------------------------- marks on a wet floor
+
+/** How long a stain's part on a puddle is treated (ms): it blooms in water, beads on oil (wet-surfaces). */
+export const WET_LIFE: Record<WetKind, number> = { water: 3000, oil: 700 };
+const WET_DOTS = 1.6; // a treated part's braille drawn at this times its level ...
+const WET_LIFT = 1.25; // ... and the part at the marks' opacity times this
+const BEAD_SEED = 41; // the drops' noise, plus the marks' seed
+/** What blood and soot turn toward on each liquid, per tileset tone: diluted in water, darkened on oil. */
+export const DILUTE: Record<"dark" | "light", Record<WetKind, { blood: string; soot: string }>> = {
+  dark: { water: { blood: "#a8404a", soot: "#4a4e52" }, oil: { blood: "#4a0a0a", soot: "#1a1814" } },
+  light: { water: { blood: "#d0606a", soot: "#8a8e92" }, oil: { blood: "#5a0a0a", soot: "#2a2620" } },
+};
+
+/** A shape's part on a liquid's film: its box (its cells grown by REACH), pivot, the seed of its marks, when it
+ * arrived; its source (read once), its last young step and its settled characters. */
+interface WetFx {
+  key: string;
+  kind: WetKind;
+  shape: Placed;
+  born: number;
+  box: Box;
+  pivot: [number, number];
+  seed: number;
+  src?: WetSrc;
+  last?: { at: number; marks: Inked[] };
+  final?: Inked[];
+}
+/** A WetFx's source at a quarter of the samples: the alpha of its shape on the liquid, the liquid's soft mask, the
+ * mean colour, and the work arrays. */
+interface WetSrc {
+  w: number;
+  h: number;
+  a: Float32Array;
+  mask: Float32Array;
+  mean: RGB;
+  out: Float32Array;
+  tmp: Float32Array;
+}
+
+/** A stable number from a shape's mark keys ("kind:seed"): the treatment's randomness, never the clock's. */
+function seedOf(keys: string[]): number {
+  let h = 2166136261;
+  for (const ch of keys.join(" ")) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
 }
 
 /** A box blur of radius `r` of `out` (`w` samples a line) over `box`, horizontal then vertical, through `tmp`. */

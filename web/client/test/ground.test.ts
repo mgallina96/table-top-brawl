@@ -899,3 +899,122 @@ describe("bloodied labels (gore-effects)", () => {
     })())).toBe(true);
   });
 });
+
+// ------------------------------------------------------------------------------------------- marks on a wet floor
+
+describe("stains on a wet surface (wet-surfaces)", () => {
+  const block = (c0: number, r0: number, c1: number, r1: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push([c, r]);
+    return out;
+  };
+  const MELT = { water: block(5, 4, 9, 8), fg: { water: "#5a8ab0" } }; // a puddle of meltwater, 5 x 5
+  const OIL = { oil: block(4, 4, 8, 8), fg: { oil: "#c09040" } };
+  const cellBox = (c: number, r: number): [number, number, number, number] => [c * CELL, r * CELL, (c + 1) * CELL, (r + 1) * CELL];
+  const cellData = (c: HTMLCanvasElement, col: number, row: number) => data(c, col * CELL, row * CELL, CELL, CELL);
+  const spray = (col: number, row: number, seed = 77): GroundMark => [col, row, "spray", seed, 1, 0, -1, -1, 1];
+
+  /** A Ground over the `wet` field whose `list` arrives at `born`, or is there at the first draw (born undefined). */
+  function wetGround(list: GroundMark[], wet: object, born?: number): Ground {
+    const g = new Ground();
+    g.setWet(wet);
+    if (born !== undefined) g.update([], STYLE, 0);
+    g.update(list, STYLE, born ?? 0);
+    return g;
+  }
+  const at = (g: Ground, now: number) => images([], now, { g });
+  /** Composed every step from `from` to `to` (the map's clock while a mark is young). */
+  const steps = (g: Ground, from: number, to: number, step = YOUNG_FRAME_MS) => {
+    let last = at(g, from);
+    for (let t = from + step; t <= to; t += step) last = at(g, t);
+    return last;
+  };
+  const rgb = (ink: string) => [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+  const onFilm = (g: Ground, box: number[], m: { col: number; row: number }) => {
+    const [x, y] = [box[0] + (m.col + 0.5) / 8, box[1] + (m.row + 0.5) / 4];
+    return [-0.07, 0, 0.07].some((dx) => [-0.13, 0, 0.13].some((dy) => g.wetSurface.at(x + dx, y + dy).m > 0));
+  };
+
+  it("Blood blooms in the meltwater: three seconds on it covers more of the puddle, diluted, on the film only, and stays", () => {
+    const g = wetGround([pool(7, 6, 4242)], MELT, 1000);
+    at(g, 1001);
+    const [landing] = g.wetTreatments;
+    expect(landing.kind).toBe("water");
+    expect(g.treatments).toHaveLength(0); // none of the deep water's (a cloud)
+    expect(g.poolSources).toHaveLength(0);
+    const before = landing.marks.length;
+    expect(before).toBeGreaterThan(0);
+    steps(g, 1001, 4000);
+    const bloomed = g.wetTreatments[0].marks;
+    expect(bloomed.length).toBeGreaterThan(before); // it spread
+    const diluted = rgb(GS.DILUTE.dark.water.blood);
+    const fresh = rgb("#960e16"); // the fresh blood's ink
+    const far = (a: number[], b: number[]) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0);
+    for (const m of bloomed) {
+      expect(far(rgb(m.ink), diluted)).toBeLessThan(far(rgb(m.ink), fresh)); // toward the diluted blood
+      expect(onFilm(g, g.wetTreatments[0].box, m)).toBe(true); // kept inside the puddle
+    }
+    const later = at(g, 14_000);
+    expect(g.wetTreatments[0].marks).toEqual(bloomed); // still there, settled
+    expect(g.young(14_000)).toBe(false);
+    expect(inked(later.under, cellBox(7, 6))).toBeGreaterThan(0);
+  });
+
+  it("Blood beads on the oil: a second on its part on the oil is fewer, separate drops; off it, as on any floor", () => {
+    const g = wetGround([spray(8, 6, 31)], OIL, 1000);
+    at(g, 1001);
+    const [landing] = g.wetTreatments;
+    expect(landing.kind).toBe("oil");
+    const before = landing.marks.length;
+    expect(before).toBeGreaterThan(0);
+    steps(g, 1001, 2000);
+    const beaded = g.wetTreatments[0].marks;
+    expect(beaded.length).toBeGreaterThan(0);
+    expect(beaded.length).toBeLessThan(before); // pulled into drops
+    // its part on the dry floor (the spray flies east, past the oil's edge) is drawn as on any floor
+    const both = at(g, 20_000).under;
+    const plain = images([spray(8, 6, 31)], 20_000, { born: 1000 }).under;
+    const [b, p] = [data(both), data(plain)];
+    const s = g.wetSurface;
+    let compared = 0;
+    for (let y = 4 * CELL; y < 9 * CELL; y++)
+      for (let x = 8 * CELL; x < 11 * CELL; x++) {
+        const [cx, cy] = [(x + 0.5) / CELL, (y + 0.5) / CELL];
+        if ([-0.2, 0, 0.2].some((dx) => [-0.3, 0, 0.3].some((dy) => s.at(cx + dx, cy + dy).m > 0))) continue; // by the oil
+        const i = (y * COLS * CELL + x) * 4;
+        expect(Math.abs(b[i + 3] - p[i + 3])).toBeLessThanOrEqual(2); // an antialiased film edge at most
+        if (p[i + 3] > 2) expect([b[i], b[i + 1], b[i + 2]]).toEqual([p[i], p[i + 1], p[i + 2]]);
+        if (p[i + 3]) compared++;
+      }
+    expect(compared).toBeGreaterThan(0); // some of the spray lies off the oil
+  });
+
+  it("The same after a reload: a stain that bloomed is drawn settled at once, the same characters", () => {
+    const live = wetGround([pool(7, 6, 4242)], MELT, 1000);
+    steps(live, 1001, 4100);
+    at(live, 20_000);
+    const lived = live.wetTreatments.map((t) => t.marks);
+    const reloaded = wetGround([pool(7, 6, 4242)], MELT); // there at the first draw
+    at(reloaded, 5);
+    expect(reloaded.young(5)).toBe(false); // at once
+    expect(reloaded.wetTreatments.map((t) => t.marks)).toEqual(lived);
+    expect(same(data(at(live, 30_000).under), data(at(reloaded, 30_000).under))).toBe(true);
+  });
+
+  it("Cut along the edge: a pool straddling the puddle's edge is cut along the film, not the cell's side", () => {
+    const puddle = { water: [[8, 6]] as [number, number][], fg: { water: "#5a8ab0" } };
+    const g = wetGround([pool(7, 6, 99)], puddle); // the pool's lobes reach east onto the puddle
+    const plain = images([pool(7, 6, 99)], 50_000).under;
+    const cut = at(g, 50_000).under;
+    expect(inked(cut, cellBox(7, 6))).toBeGreaterThan(0); // its part off the film: the pool's own characters
+    expect(same(cellData(cut, 6, 6), cellData(plain, 6, 6))).toBe(true); // away from the film: untouched
+    expect(g.wetTreatments.map((t) => t.kind)).toEqual(["water"]); // its part on the film treated
+    const mask = g.wetSurface.maskOf([7, 5, 9, 7], make)!; // 3 x 3 cells, the puddle in the middle
+    const m = mask.getContext("2d")!.getImageData(0, 0, mask.width, mask.height).data;
+    const alpha = (x: number, y: number) => m[(y * mask.width + x) * 4 + 3];
+    const inside = Array.from({ length: 32 }, (_, y) => alpha(33, 32 + y)); // just inside the wet cell's west side
+    expect(inside.some((a) => a < 255)).toBe(true); // not a square cut along the side
+    expect(Math.max(...Array.from({ length: 96 }, (_, y) => alpha(2, y)))).toBe(0); // a cell away: never cut
+    expect(alpha(48, 48)).toBe(255); // the drop's middle: all on the film
+  });
+});

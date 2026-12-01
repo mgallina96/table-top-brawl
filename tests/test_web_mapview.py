@@ -1817,6 +1817,10 @@ def test_the_grocery_stores_puddles_on_the_wire(tmp_path):
     assert wet["fg"] == {"water": "#5a8ab0", "oil": "#c09040"}  # the fixture's puddle and oil_spill
     m = s.presenter.maps["map"]
     assert wet["shift"] == [m.ruler[0] // 2 - m.window.x0, m.ruler[1] - m.window.y0]
+    assert wet["light"] is False  # the dark tileset's floor: the stains on the film take its inks
+    from fights.engine.tilesets import load_tileset
+
+    assert LY.light_floor(load_tileset("light")) is True
 
 
 def test_not_for_an_old_client_wet(tmp_path):
