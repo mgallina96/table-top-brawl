@@ -355,6 +355,24 @@ class TestDrawing:
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
         assert anim and all(f.phase == M.MOVE and f.duration != M.ACT_BEAT for f in anim)
 
+    def test_a_beat_between_the_sections(self, make_char, ground):
+        """Scenario "A beat between the sections": a walk up and a jab hold ACT_BEAT between the last step and the
+        flash, where the walk left them; a jab from beside the foe is its own frames only."""
+        a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (6, 4)])
+        before = R.copy_fighters([a, b])
+        cmd = R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(5, 4))
+        ev = rec(a.session.resolve(cmd, ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
+        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        steps = [i for i, f in enumerate(anim) if f.phase == M.MOVE]
+        beat = anim[steps[-1]]
+        assert beat.duration == M.ACT_BEAT and beat.fighters[R.fid(a)] == (5, 4) and not beat.flash
+        assert anim[steps[-1] + 1].phase == M.ACT and anim[steps[-1] + 1].flash
+        before = R.copy_fighters([a, b])
+        cmd = R.Command(actor=a, action=common("jab"), target=b, others=[a, b])  # beside them now: no move
+        ev = rec(a.session.resolve(cmd, ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
+        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        assert [f.duration for f in anim] == [M.HIT_FLASH] + [M.HIT_FADE_STEP] * len(M.HIT_FADE)
+
     def test_timed_with_the_frames(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (6, 4)])
         before = R.copy_fighters([a, b])

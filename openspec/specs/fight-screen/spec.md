@@ -1308,8 +1308,17 @@ thrown defender sliding to their
 end cell, a move after the action, and a flash on each cell whose terrain effect applied; the final frame SHALL be the
 real state. Before a move after the action the action's moment SHALL hold `ACT_BEAT` with the fighters in place, its
 effects (the flight, the flash) over, so it reads before the actor moves on; a move before an action with no frame of
-its own (a miss) SHALL get that beat too, a pure move never. Dry runs
+its own (a miss) SHALL get that beat too, a pure move never. A move before an action that has frames SHALL be
+followed by an `ACT_BEAT` with the fighters where the move left them before the action plays, so a turn reads move,
+beat, action, beat, move; a beat SHALL only separate two sections, so an action with no move before or after it takes
+no longer than its own frames. Dry runs
 SHALL NOT be animated.
+
+#### Scenario: A beat between the sections
+
+- **WHEN** a fighter walks up to a foe and hits them, and the same fighter hits a foe already beside them
+- **THEN** the first turn holds `ACT_BEAT` between the last step and the hit's flash, and the second turn's frames
+  are only the hit's own
 
 #### Scenario: Watching an AI turn
 

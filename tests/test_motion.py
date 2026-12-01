@@ -130,7 +130,7 @@ class TestRecord:
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
         fades = len(M.HIT_FADE)
-        assert [f.fighters["A"] for f in anim] == [*path, *[(5, 4)] * (1 + fades)]
+        assert [f.fighters["A"] for f in anim] == [*path, *[(5, 4)] * (2 + fades)]  # arrived: ACT_BEAT, the hit
         hit = anim[-1 - fades]
         assert hit.flash == {(6, 4): M.CRIT_BG} and hit.duration == M.HIT_FLASH  # bright for a crit
         assert [f.flash for f in anim[-fades:]] == [{(6, 4): (M.CRIT_BG, s)} for s in M.HIT_FADE]  # then it fades

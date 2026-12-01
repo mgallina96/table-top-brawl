@@ -1778,7 +1778,7 @@ HIT_GAP = 0.12  # seconds between two hits of one action (multi-hit-actions), so
 TRAP_BG = "#d4a017"  # a cell whose effect applied (a trap that sprang, glass stepped on)
 FALL_BG = "#c0603a"  # where a faller lands (a level below the open air they went over)
 SHOT_GLYPH = ("• ", "bold #ffe08a")  # what flies along a shot's line
-ACT_BEAT = 0.3  # seconds the action's moment holds before the move after it (its effects and callouts read first)
+ACT_BEAT = 0.3  # seconds a turn holds between its sections: the move before, the action, the move after it
 MOVE, ACT, AFTER = "move", "act", "after"  # a frame's phase: the move before the action, the action, what follows
 FRAME_MIN = 0.001  # Textual timers can't take 0
 MS_PER_S = 1000
@@ -1846,7 +1846,8 @@ def build_animation(
     after the action, then a flash on every cell whose effect applied (`TerrainEffect.at`). A move a cell stopped ends
     on that cell (the path ends there). The action's moment holds ACT_BEAT before a move after it (its effects and
     callouts read first, the fighter in position), and marks the action after a move before it that has no frame of
-    its own (a miss). Each frame carries its phase (MOVE, ACT, AFTER). Only the outcome and the two states are read,
+    its own (a miss); a move before an action that has frames holds ACT_BEAT too, between the two. A turn without a
+    move takes no beat. Each frame carries its phase (MOVE, ACT, AFTER). Only the outcome and the two states are read,
     never the live scene beyond `after`; an empty Animation when nothing shows. `fire`: the turn's fiery areas
     (marks.fire_areas()) for a host that draws their flames: a frame of FIRE_MS carrying them follows the move before
     the action and a throw's flight, so the motion (and the marks its end brings) waits for the flames. `gore`: the
@@ -1911,6 +1912,8 @@ def build_animation(
     _fall(ev, cur, add)
     then = ev.first(EV.Moved, phase="after")
     acted = any(f.phase == ACT for f in frames)
+    if walked and acted and ev.action and not pure_move(ev):  # arrived, a beat, then the action
+        strikes = _beat_before_action(frames, strikes)
     if ev.action and not pure_move(ev) and ((then and then.path and actor in cur) or (walked and not acted)):
         add(ACT_BEAT)  # in position, the action done: its moment before moving on (or after the move, a miss's)
     phase[0] = AFTER
@@ -1919,6 +1922,16 @@ def build_animation(
     if hits:
         add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
     return _with_bursts(frames, gore, strikes)
+
+
+def _beat_before_action(frames: Animation, strikes: Sequence[tuple]) -> list[tuple]:
+    """build_animation()'s ACT_BEAT between the move before the action and the action, in place.
+
+    The fighters stand where the move left them; returns `strikes` (_strikes()) with their first frames past it.
+    """
+    moved = sum(1 for f in frames if f.phase == MOVE)
+    frames.insert(moved, Frame(ACT_BEAT, dict(frames[moved - 1].fighters), phase=MOVE))
+    return [(i + 1, cells) for i, cells in strikes]
 
 
 def hit_segments(ev: EV.Outcome) -> list[tuple]:
