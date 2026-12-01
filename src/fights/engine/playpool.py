@@ -21,6 +21,7 @@ import logging
 import multiprocessing
 import os
 import pickle
+import signal
 import threading
 import uuid
 from concurrent.futures import ProcessPoolExecutor
@@ -84,7 +85,9 @@ class PlayoutPool:
         self.sent = self.played = 0  # tasks sent, and tasks whose values came back (the tests read them)
         self.broken = False
         self.kept: dict[int, tuple] = {}  # id(definition) -> (it, its name, its pickle): kept alive while named
-        self.executor = ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn"))
+        self.executor = ProcessPoolExecutor(
+            n, mp_context=multiprocessing.get_context("spawn"), initializer=quiet_worker
+        )
         try:
             for f in [self.executor.submit(ping) for _ in range(n)]:
                 f.result()
@@ -182,6 +185,15 @@ class _Unpickler(pickle.Unpickler):
 
 def _loads(blob: bytes) -> object:
     return _Unpickler(io.BytesIO(blob)).load()
+
+
+def quiet_worker() -> None:
+    """A worker's start: Ctrl+C is the parent's to answer (it closes the pool at exit), not each worker's.
+
+    The console sends Ctrl+C to every process attached to it: without this, each idle worker printed a
+    KeyboardInterrupt traceback when the server was stopped.
+    """
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
 def ping() -> int:

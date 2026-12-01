@@ -79,7 +79,7 @@ def test_a_broken_pool_falls_back(big, monkeypatch):
     """A pool whose worker died: the suggestion plays in-process (the same), and shared() never hands it out again."""
     chars, grid = big
     dead = playpool.PlayoutPool(1)
-    os.kill(dead.executor.submit(playpool.ping).result(), signal.SIGKILL)
+    os.kill(dead.executor.submit(playpool.ping).result(), getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows has no SIGKILL: SIGTERM ends it there
     try:
         assert picked(chars[0], chars, grid, pool=dead) == picked(chars[0], chars, grid)
         assert dead.broken
@@ -90,3 +90,13 @@ def test_a_broken_pool_falls_back(big, monkeypatch):
         assert playpool.shared() is None  # and none started in its place
     finally:
         dead.close()
+
+
+def sigint_handler() -> object:
+    """In a worker: what it does on Ctrl+C."""
+    return signal.getsignal(signal.SIGINT)
+
+
+def test_a_worker_leaves_ctrl_c_to_the_parent(pool):
+    """Stopping the server with Ctrl+C prints no KeyboardInterrupt from the workers: they ignore SIGINT."""
+    assert pool.executor.submit(sigint_handler).result() == signal.SIG_IGN
