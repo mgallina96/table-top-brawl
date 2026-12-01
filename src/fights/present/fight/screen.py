@@ -100,6 +100,8 @@ class FightPresenter(FightLogic, Presenter):
         args = dict(**setup)
         if args["delay"] is None:
             args["delay"] = DELAY
+        if args["motion_speed"] is None:
+            args["motion_speed"] = 1.0
         self.size = size
         self.sub_title = ""
         self.sizes: dict = {}

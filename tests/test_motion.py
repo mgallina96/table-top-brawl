@@ -319,7 +319,8 @@ class TestRecord:
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("guard"), others=[a, b]), ScriptedDice()))
         assert M.build_animation(ev.out, before, [a, b], R.default_grid()) == []
 
-    def test_move_max_caps_a_long_path(self):
+    def test_a_long_move_at_the_same_speed(self):
+        """Scenario "A long move at the same speed": 24 cells take 24 x MOVE_STEP, each step MOVE_STEP; 6 cells too."""
         ev = {
             "actor": "A",
             "target": None,
@@ -327,10 +328,49 @@ class TestRecord:
             "moved": {"from": [0, 1], "to": [24, 1], "path": [[x, 1] for x in range(1, 25)]},
         }
         anim = M.build_animation(made(**ev), {"A": (0, 1)}, [], R.default_grid())
-        assert len(anim) == 24 and anim.duration == pytest.approx(M.MOVE_MAX)
-        assert anim[0].duration == pytest.approx(M.MOVE_MAX / 24) and anim[0].duration < M.MOVE_STEP
-        short = {**ev, "moved": {**ev["moved"], "path": [[1, 1], [2, 1]]}}
-        assert M.build_animation(made(**short), {"A": (0, 1)}, [], R.default_grid()).duration == 2 * M.MOVE_STEP
+        assert len(anim) == 24 and anim.duration == pytest.approx(24 * M.MOVE_STEP) == pytest.approx(1.2)
+        assert {f.duration for f in anim} == {M.MOVE_STEP}
+        six = {**ev, "moved": {**ev["moved"], "path": [[x, 1] for x in range(1, 7)]}}
+        assert {f.duration for f in M.build_animation(made(**six), {"A": (0, 1)}, [], R.default_grid())} == {
+            M.MOVE_STEP
+        }
+
+    def test_a_long_shot_takes_longer(self):
+        """Scenario "A long shot takes longer": a 12-cell flight takes FLY_STEP x 8 longer than a 4-cell one."""
+
+        def flight(n: int) -> float:
+            cells = tuple((x, 1) for x in range(1, n + 1))
+            out = EV.Outcome(actor="A", action="throw", target=None, result="miss", events=(EV.Flew(by="A", cells=cells),))
+            return M.build_animation(out, {"A": (0, 1)}, [], R.default_grid()).duration
+
+        assert flight(12) - flight(4) == pytest.approx(8 * M.FLY_STEP)
+
+    def test_twice_as_fast(self):
+        """Scenario "Twice as fast": at motion speed 2 each step of a 4-cell walk lasts MOVE_STEP / 2 (25 ms)."""
+        ev = {
+            "actor": "A",
+            "target": None,
+            "result": "auto",
+            "moved": {"from": [0, 1], "to": [4, 1], "path": [[x, 1] for x in range(1, 5)]},
+        }
+        anim = M.build_animation(made(**ev), {"A": (0, 1)}, [], R.default_grid(), speed=2)
+        assert len(anim) == 4 and [f.duration for f in anim] == pytest.approx([M.MOVE_STEP / 2] * 4)
+        assert anim[0].duration == pytest.approx(0.025) and anim.speed == 2
+
+    def test_the_speed_divides_every_duration(self, make_char, ground):
+        """Every duration build_animation() lays is divided by the speed: the beat, the flash and its fade too."""
+        ev = {
+            "actor": "A",
+            "target": "B",
+            "action": "jab",
+            "result": "hit",
+            "moved": {"from": [0, 1], "to": [3, 1], "path": [[1, 1], [2, 1], [3, 1]]},
+        }
+        cells = {"A": (0, 1), "B": (4, 1)}
+        slow = M.build_animation(made(**ev), cells, [], R.default_grid())
+        fast = M.build_animation(made(**ev), cells, [], R.default_grid(), speed=1.5)
+        assert len(slow) == len(fast) and any(f.duration == M.ACT_BEAT for f in slow)
+        assert [f.duration for f in fast] == pytest.approx([f.duration / 1.5 for f in slow])
 
 
 # =========================================================================== drawing a frame
@@ -490,7 +530,6 @@ def slow(monkeypatch):
     """An animation that doesn't end on its own during the test."""
     for name in ("MOVE_STEP", "FLY_STEP", "FLASH", "HIT_FLASH", "HIT_FADE_STEP"):
         monkeypatch.setattr(MD, name, 30)
-    monkeypatch.setattr(MD, "MOVE_MAX", 300)
 
 
 @pytest.fixture

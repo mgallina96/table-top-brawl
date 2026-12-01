@@ -739,6 +739,7 @@ def screen_options(args: argparse.Namespace) -> dict:
     """The fight screen's options of the command line, for a match."""
     return {
         "delay": DELAY if args.delay is None else args.delay,
+        "motion_speed": getattr(args, "motion_speed", None),
         "placement": not args.auto_place,
         "tiles": args.tiles,
         "motion": args.motion == "on",

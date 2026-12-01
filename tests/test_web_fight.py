@@ -155,8 +155,9 @@ print(sorted(m for m in sys.modules if m == "textual" or m.startswith("textual."
 
 
 def test_a_turn_plays_on_the_client(tmp_path):
-    """web-mapview, "play": a played turn's motion goes to the client as one `play` of the fight's map, and the map
-    node carries no motion of its own (a `set` on it would end the frames)."""
+    """web-mapview, "A played turn on the fight screen": a played turn's motion goes to the client as one `play` of
+    the fight's map with the map's motion number, and the map node carries no motion of its own (a `set` on it would
+    end the frames)."""
     session = WH.Session(FightProgram(setup_of(tmp_path, "--callouts", "off")), SIZE)
     session.view_message()
     fp = session.presenter
@@ -166,8 +167,27 @@ def test_a_turn_plays_on_the_client(tmp_path):
     plays = [p for p in session.take_plays() if p["type"] == "play"]  # (the roster's `scroll` to the next actor too)
     assert [(p["type"], p["id"]) for p in plays] == [("play", "map")]
     assert len(plays[0]["frames"]) > 1
+    assert plays[0]["motion"] == fp.maps["map"].motion >= 1 and "speed" not in plays[0]  # speed 1: no `speed`
     assert all("motion" not in op.get("f", {}) for op in patch["ops"] if op["id"] == "map")
     assert not any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])
+
+
+def test_a_played_turn_at_motion_speed_two(tmp_path):
+    """fight-screen "Motion speed" in the browser: `}` steps it, and the next turn's `play` carries frames made at
+    that speed, and the speed (the client scales the effects' own durations by it)."""
+    from fights.present.map import draw as MD
+
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--callouts", "off", "--motion-speed", "1.5")), SIZE)
+    session.view_message()
+    fp = session.presenter
+    session.handle({"type": "key", "key": "right_curly_bracket"})
+    assert fp.motion_speed == 2
+    fp.action_id = "back_off"
+    fp.actions.rebuild_actions()
+    session.handle({"type": "key", "key": "x"})
+    ((play,),) = [[p for p in session.take_plays() if p["type"] == "play"]]
+    assert play["speed"] == 2
+    assert {f["ms"] for f in play["frames"]} >= {round(MD.MOVE_STEP * 1000 / 2)}
 
 
 def test_the_rosters_flash_plays_with_the_maps(tmp_path):
@@ -190,6 +210,30 @@ def test_the_rosters_flash_plays_with_the_maps(tmp_path):
     sets = [i for i, f in enumerate(play["frames"]) if any(op["id"] == "status" for op in f.get("ops", ()))]
     assert set(lit) <= set(sets)  # each frame of the flash, with the map's
     assert not any(op["id"] == "status" and "text" in op.get("f", {}) for op in patch["ops"])
+
+
+def test_a_workers_post_mid_motion(tmp_path):
+    """web-mapview, "A worker's post mid-motion": the AI turn stream posts while a hit plays; its patch neither ends
+    the client's frames (a `cells` op) nor paints the roster's end early; the motion's end brings them."""
+    from conftest import ScriptedDice
+
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--callouts", "off")), SIZE)
+    session.view_message()
+    fp = session.presenter
+    fp.action_id = "jab"
+    fp.actions.rebuild_actions()
+    fp.dice = ScriptedDice({"attack": 9, "defense": 1, "damage": 2})
+    session.handle({"type": "key", "key": "x"})
+    assert [p for p in session.take_plays() if p["type"] == "play"]
+    assert fp.maps["map"].playing
+    fp.handle(EV.WorkerProgress("stream", None))  # a post of a stale stream: ignored, but the screen is drawn again
+    mid = session.frame()
+    assert not any(
+        op["id"] in ("map", "status") and (op["op"] == "cells" or "text" in op.get("f", {})) for op in mid["ops"]
+    )
+    fp.maps["map"].on_timer("motion")
+    end = session.frame()
+    assert any(op["op"] == "cells" and op["id"] == "map" for op in end["ops"])
 
 
 def test_a_new_turn_scrolls_the_roster_to_the_actor(tmp_path):

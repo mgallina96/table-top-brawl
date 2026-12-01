@@ -43,6 +43,8 @@ if TYPE_CHECKING:
     from concurrent.futures import ThreadPoolExecutor
     from pathlib import Path
 
+    from fights.present.map.state import MapState
+
 PROTOCOL = "2.0"  # the component tree and its patches (v1: regions of cells)
 IDLE_SECONDS = 3600.0  # a session nobody has used for an hour is dropped
 DEFAULT_SIZE = (160, 45)
@@ -496,6 +498,8 @@ class Session:
             self.presenter.handle(EV.TextSelected(msg["id"], msg["text"]))  # what the browser selected in a log
         elif kind == "resize":
             self.resize(msg.get("cols", self.size[0]), msg.get("rows", self.size[1]))
+        elif kind == "played" and isinstance(msg.get("id"), str):
+            changed = self.motion_played(msg["id"], msg.get("motion"))
         elif kind in ("edit", "focus") and isinstance(msg.get("id"), str):
             changed = self.code_message(msg)
         else:
@@ -764,7 +768,7 @@ class Session:
                 self.beside(comp, new, held, out, ops)
                 self.moving_figures(comp, node, held[cid], out, ops)
                 self.moving_paths(comp, node, held[cid], out, ops)
-                play: dict = {"type": "play", "id": cid, "frames": out, "after": []}
+                play = self.play_message(cid, motion, out)
                 if comp.effects:  # web-fire-areas: a layers client's flames, on the motion's own clock
                     play["effects"] = [dict(e) for e in comp.effects]
                 self.plays.append(play)
@@ -772,6 +776,8 @@ class Session:
                 node["cells"] = [list(row) for row in before]  # what the client holds once the frames are painted
                 self.played[cid] = {(x, y) for f in out for x, y, *_ in f["cells"]}
                 ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
+            elif motion and motion == self.motions.get(cid) and cid in held and ops is not None:
+                self.hold_playing(comp, new, node, held, ops)
             elif not motion and (touched := self.played.pop(cid, None)) and self.cut_short and ops is not None:
                 have = next((op for op in ops if op["op"] == "cells" and op["id"] == cid), None)
                 if have is None:
@@ -792,6 +798,66 @@ class Session:
                     self.laying_ground(comp, node, laying)
             self.motions[cid] = motion
         self.cut_short = False
+
+    def play_message(self, cid: str, motion: int, frames: list[dict]) -> dict:
+        """Map `cid`'s `play` of motion number `motion`: its frames, the speed they were made at (when not 1).
+
+        The client ends the motion (client_paced()); the speed scales the effects' own durations on the client.
+        """
+        play: dict = {"type": "play", "id": cid, "motion": motion, "frames": frames, "after": []}
+        if (state := self.presenter.maps.get(cid)) is not None:
+            self.client_paced(state)
+            if state.anim_speed != 1:
+                play["speed"] = state.anim_speed
+        return play
+
+    def client_paced(self, state: MapState) -> None:
+        """A map whose motion goes to a client: the client ends it (`played`), the clock only a fallback from now.
+
+        Only with a client to send to (`send`): a session with none (a test's) keeps the clock's end.
+        """
+        if self.send is None:
+            return
+        state.host_paced = True
+        state.clock_from_now()  # the fallback counted from the frames sent (MOTION_SLACK past their total)
+
+    def motion_played(self, cid: str, motion: object) -> bool:
+        """The client's `played`: map `cid` painted motion number `motion` to its end; the motion ends if it plays."""
+        state = self.presenter.maps.get(cid)
+        if state is None or not isinstance(motion, int) or isinstance(motion, bool):
+            return False
+        if not state.motion_played(motion):
+            return False
+        self.presenter.drain_maps()  # MotionDone: the turn goes on
+        return True
+
+    @staticmethod
+    def hold_playing(comp: K.Map, new: dict, node: dict, held: dict, ops: list[dict]) -> None:
+        """A frame drawn while a motion already sent plays: what its `play` paints held back, as at its start.
+
+        Its cells, figures, paths and beside texts (the roster's) stay the last frame's in the tree held for the
+        client, their ops out: a `cells` op ends the client's frames at once, and a patch made mid-motion (a worker's
+        post: the AI turn stream's picks, computed while turns animate) cut the motion short. The patch the motion's
+        end brings holds them all.
+        """
+        cid = comp.id
+        mine = held[cid]
+        node["cells"] = mine["cells"]
+        ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
+        fields = [f for f, frames in (("figures", comp.figure_frames), ("paths", comp.path_frames)) if frames]
+        for name in fields:
+            if name in mine:
+                node[name] = mine[name]
+        texts = {oid for oid, _ in comp.beside if oid in held}
+        for oid in texts:
+            if (other := T.find(new, oid)) is not None and "text" in held[oid]:
+                other["text"] = held[oid]["text"]
+        for op in [op for op in ops if op["op"] == "set"]:
+            drop = fields if op["id"] == cid else ["text"] if op["id"] in texts else []
+            for name in drop:
+                op["f"].pop(name, None)
+            if drop and not op["f"] and not op.get("del"):
+                ops.remove(op)
 
     @staticmethod
     def hold_ground(cid: str, node: dict, held: dict, ops: list[dict]) -> None:

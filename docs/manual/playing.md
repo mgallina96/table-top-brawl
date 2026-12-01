@@ -32,7 +32,7 @@ read again (the fight you just left is at the top). Something that can't start (
 says why on the menu's last line.
 
 The command-line options are shortcuts: they skip the menu, and the program ends with the fight. The options the menu
-doesn't set (`--tiles`, `--delay`, `--motion`, `--callouts`, `--seed`, `--auto`, `--env`, the folders) apply to
+doesn't set (`--tiles`, `--delay`, `--motion`, `--motion-speed`, `--callouts`, `--seed`, `--auto`, `--env`, the folders) apply to
 whatever it starts.
 
 ## Starting a scenario

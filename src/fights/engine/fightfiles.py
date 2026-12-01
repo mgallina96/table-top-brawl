@@ -9,6 +9,7 @@ the others keep working.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 from rich.text import Text
@@ -40,10 +41,11 @@ zone_rect = PO.zone_rect
 def load_settings(folder: str | Path) -> dict:
     """A fight folder's saved settings.
 
-    A fight folder's saved settings: {sheets (absolute paths), sides, lethal, attitude, goal, env, auto, delay, map,
-    zones, scenario, scenario_name}. One without `attitude` has no attitude override, one without `goal` no goal
-    zones (goal-zones: {fighter id: zone as a scenario writes it}). A file
+    A fight folder's saved settings: {sheets (absolute paths), sides, lethal, attitude, goal, env, auto, delay,
+    motion_speed, map, zones, scenario, scenario_name}. One without `attitude` has no attitude override, one without
+    `goal` no goal zones (goal-zones: {fighter id: zone as a scenario writes it}). A file
     from before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one
+    without `motion_speed` (or with a value that isn't a positive number) at motion speed 1, one
     from before `map` on the default arena (None), one from before `zones` with no deploy zones, one from before
     `scenario` with none (None), one from before scenario objectives with no `objectives` / `waves` /
     `scenario_state` (None: the fight ends as one without a scenario), one from before `round` in round 1. One
@@ -72,6 +74,7 @@ def load_settings(folder: str | Path) -> dict:
         "env": str(data.get("env", "")),
         "auto": list(data.get("auto", [])),
         "delay": data.get("delay", DELAY),
+        "motion_speed": _motion_speed(data.get("motion_speed")),
         "map": data.get("map"),
         "scenario": data.get("scenario"),
         "scenario_name": data.get("scenario_name"),
@@ -85,6 +88,13 @@ def load_settings(folder: str | Path) -> dict:
             if isinstance(r, list) and len(r) in {ZONE_NUMS, ZONE_NUMS + 1} and all(isinstance(v, int) for v in r)
         },
     }
+
+
+def _motion_speed(value: object) -> float:
+    """A saved `motion_speed`: a positive finite number, else 1 (the default)."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0:
+        return float(value)
+    return 1.0
 
 
 def _settings_ids(data: dict, index: dict[str, str]) -> dict:

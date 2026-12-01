@@ -118,7 +118,9 @@ isn't cut short by its end), and keep the last one until the next
 patch, which SHALL hold every cell that differs from it. A frame MAY carry `ops` (patch ops of other components that
 change with it: the roster's text with a hit's flash), which the client SHALL apply in the same paint as the frame's
 cells; the patch with the `play` SHALL then leave those fields out (the tree held for the client takes the last
-frame's). The server SHALL
+frame's). A patch made while the motion plays (a worker's post, a timer) SHALL leave out the map's cells and the
+fields its frames paint (figures, paths, the frames' `ops`), so it doesn't end the frames: the patch the motion's end
+brings holds them. The server SHALL
 end the motion when the frames' total time has passed on the session's clock, counted from when it drew the frames
 for the `play` (drawing them takes time, and the client starts once they arrive), then give the presenter
 `MotionDone`. A
@@ -154,6 +156,12 @@ the next key or mouse press.
 - **WHEN** a jab that hits is played on the fight screen in a web session
 - **THEN** each frame of the `play` that flashes the target's cell carries a `set` of the roster's text, and the patch
   with the `play` sets no roster text
+
+#### Scenario: A worker's post mid-motion
+
+- **WHEN** a worker posts to the fight screen (the AI turn stream's pick) while a played turn's frames are playing
+- **THEN** the patch it brings holds no cells of the map and no roster text, and the patch the motion's end brings
+  holds every cell that differs from the last frame
 
 #### Scenario: A long flight plays whole
 

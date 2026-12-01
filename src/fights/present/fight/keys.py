@@ -92,6 +92,8 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
             KY.Binding(
                 "Z", "toggle_motion", "Motion", tooltip="Animate turns on the map (any key finishes one)", show=False
             ),
+            KY.Binding("right_curly_bracket", "motion_faster", "Motion faster", show=False),
+            KY.Binding("left_curly_bracket", "motion_slower", "Motion slower", show=False),
         ],
     ),
     (

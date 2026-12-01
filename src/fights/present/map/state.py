@@ -32,6 +32,7 @@ MOTION, FRAME, HOLD = "motion", "frame", "hold"  # the timers a map asks for: th
 FOG = "fog"  # ... and the fog's clock
 FOG_STEP = 0.4  # how far the fog drifts (cells of the noise) at each tick ...
 FOG_TICK_S = 1.0  # ... every this many seconds, while a map with fog shows (whatever the OS says of reduced motion)
+MOTION_SLACK = 3.0  # seconds a host-paced motion waits past its frames' total for the client's `played` (a silent tab)
 ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)  # a zoomable map's zooms (ctrl+wheel on the web), 1 the terminal's
 
 # MapView's keys (Textual's names and descriptions): the keys screen's Map group and the manual's key reference read
@@ -82,7 +83,8 @@ class MapState:
     off), and centring on a cell goes to its level. `keep_cursor`: the cursor stays where it was on blur (the
     editor's maps); `drags`: a press on one cell and its release on another mark a zone (both corners).
     `whole_motion`: a motion runs on one timer for its total (a host that plays the frames itself, the web's client)
-    instead of a timer per frame.
+    instead of a timer per frame. `host_paced`: the host's client reports the motion's end (`motion_played()`), and
+    the timer is only a fallback, MOTION_SLACK past the frames' total.
     """
 
     def __init__(self, target: str = "map") -> None:
@@ -109,7 +111,7 @@ class MapState:
         self.playing = False  # an Animation is running (play()); `frame_now` is the Frame to draw
         self.frame_now: MD.Frame | None = None
         self.anim: list = []
-        self.anim_i = 0
+        self.anim_i, self.anim_speed = 0, 1.0  # the frame playing; the speed it was built at (MD.Animation.speed)
         self.anim_timer: object | None = None
         self.anim_done: Callable[[], None] | None = None
         self.motion = 0  # how many motions were started (a host sees a new one by it)
@@ -123,7 +125,8 @@ class MapState:
         self.anchor: tuple | None = None  # where a shape or a zone being drawn starts (dropped on a level change)
         self.pressed: tuple | None = None  # the cell the mouse went down on, while a drag marks a zone
         self.dragged = False  # a drag was just applied: the click after its release is swallowed
-        self.whole_motion = False
+        # whole_motion: one timer for a motion; host_paced: the client ends it (motion_played()), the timer a fallback
+        self.whole_motion = self.host_paced = False
         self.zoom = 1.0  # how big a host that can scale draws the cells (ZOOMS; the owner fits the window to it)
         self.zoomable = False  # its owner fits the window to `zoom` (MapZoomed): ctrl+wheel zooms it
         self.fitted = False  # the zoom is the owner's fit of the whole map (or level) to the pane, kept on a resize
@@ -276,9 +279,10 @@ class MapState:
             self.emit(EV.MotionDone(self.id))
             return
         self.anim, self.anim_i, self.anim_done, self.playing = list(anim), -1, done, True
+        self.anim_speed = float(getattr(anim, "speed", 1.0))  # build_animation()'s speed (a host's own effects)
         self.motion += 1
         if self.whole_motion:
-            self.anim_timer = self.timer(self.duration, MOTION)
+            self.anim_timer = self.timer(self.motion_time, MOTION)
             self.redraw()
             return
         self.next_frame()
@@ -292,7 +296,21 @@ class MapState:
         if not (self.playing and self.whole_motion):
             return
         self.stop(self.anim_timer)
-        self.anim_timer = self.timer(self.duration, MOTION)
+        self.anim_timer = self.timer(self.motion_time, MOTION)
+
+    @property
+    def motion_time(self) -> float:
+        """How long the whole-motion timer runs: the frames' total, plus MOTION_SLACK when the client ends it."""
+        return self.duration + (MOTION_SLACK if self.host_paced else 0.0)
+
+    def motion_played(self, motion: int) -> bool:
+        """The client reports motion number `motion` played to its end: finish it if it is the one playing.
+
+        A stale report (a motion a key already finished, an older one) does nothing. False: nothing finished.
+        """
+        if not self.playing or motion != self.motion:
+            return False
+        return self.finish_motion()
 
     def next_frame(self) -> None:
         """The animation's timer: draw the next frame, or finish after the last one."""

@@ -15,7 +15,8 @@ and narration.txt keeps only the narrator lines, one paragraph per round (--no-l
 who is in it, sides, lethality, scene tags, AI-played fighters, the round) and its state (fight.state: everyone's
 status and the ground; sheet files are never written), so `--resume data/logs/<date>_<time>` goes on with the
 same fight (an older fight's data/logs/<date>_<time>.txt is moved into it as log.txt). Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
---delay SECONDS sets the pause before an AI turn is played (+ faster, - slower).
+--delay SECONDS sets the pause before an AI turn is played (+ faster, - slower); --motion-speed X how fast turns are
+animated on the map (} faster, { slower).
 The map pane (m) shows the room through a window: with it focused, arrows/hjkl move the cursor over the cells the
 actor can reach (the window follows), Enter (or a click) sets where they move before acting, Esc stays; w picks where
 a slipping-away action ends. H J K L / shift+arrows, PgUp/PgDn and the wheel pan, c recentres on the actor, [ and ]
@@ -299,6 +300,7 @@ from fights.present.fight.setup import (  # re-exported: F.scenario_setup, F.mis
     _setup_zones,
     _scenario_pairs,
     delay_arg,
+    motion_speed_arg,
     unknown_entries,
     sheet_files,
     _resume_settings,
@@ -674,6 +676,7 @@ class FightApp(PresenterApp):
         goals: dict | None = None,
         auto: Iterable[str] | None = None,
         delay: float | None = None,
+        motion_speed: float | None = None,
         map_path: str | None = None,
         placement: bool = False,
         zones: dict | None = None,
@@ -714,6 +717,7 @@ class FightApp(PresenterApp):
             goals=goals,
             auto=auto,
             delay=DELAY if delay is None else delay,
+            motion_speed=1.0 if motion_speed is None else motion_speed,
             map_path=map_path,
             placement=placement,
             zones=zones,
@@ -1182,6 +1186,13 @@ def parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help=f"seconds before an AI-played turn is played (default {DELAY:g}; 0 = as fast as the screen "
         "can go); + and - change it during the fight",
+    )
+    p.add_argument(
+        "--motion-speed",
+        type=motion_speed_arg,
+        metavar="X",
+        help="how fast turns are animated on the map: every duration divided by X (default 1; 2 = twice as fast); "
+        "{ and } change it during the fight",
     )
     p.add_argument(
         "--reset",

@@ -39,7 +39,15 @@ from fights.present.fight.setup import misfits, zone_problem
 from fights.present.fight.stream import Stream
 from fights.present.fight.text import SELF, SUMMARY_STYLE, fmt_initiative, fmt_roll, is_self, out_label
 from fights.present.fight.turn import TurnPanel
-from fights.present.map.draw import NARROW, build_animation, callout_frames, fighter_flash, load_tileset, standing
+from fights.present.map.draw import (
+    MOTION_SPEEDS,
+    NARROW,
+    build_animation,
+    callout_frames,
+    fighter_flash,
+    load_tileset,
+    standing,
+)
 from fights.present.map.layers import walked_paths
 
 if TYPE_CHECKING:
@@ -85,6 +93,7 @@ class FightLogic:
         goals: dict | None = None,
         auto: Iterable[str] | None = None,
         delay: float = DELAY,
+        motion_speed: float = 1.0,
         map_path: str | None = None,
         placement: bool = False,
         zones: dict | None = None,
@@ -142,6 +151,7 @@ class FightLogic:
         self.goals: dict = {i: list(z) for i, z in (goals or {}).items()}
         self.auto: set[str] = set(auto or ())  # fighters the AI plays (by id): their turns play themselves
         self.delay: float = delay  # seconds before an auto turn is played
+        self.motion_speed: float = motion_speed  # every duration of a turn's animation divided by it (MOTION_SPEEDS)
         self._init_ai_state()
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
@@ -286,6 +296,7 @@ class FightLogic:
             **({"goal": {i: list(z) for i, z in self.goals.items()}} if self.goals else {}),
             "auto": sorted(self.auto),
             "delay": self.delay,
+            "motion_speed": self.motion_speed,
             "map": self.map_path,
             "zones": {s: R.zone_from_cells(r, self.grid) for s, r in sorted(self.zones.items())},
             "scenario": self.scenario,
@@ -618,7 +629,7 @@ class FightLogic:
         self.log_strip.redraw_strip()
 
     def update_subtitle(self) -> None:
-        """The ground objects, plus the auto-play delay while the AI plays anyone."""
+        """The ground objects, plus the auto-play delay while the AI plays anyone, and the motion speed when not 1."""
         text = "On the ground: " + (", ".join(o["name"] for o in self.session.state.ground) or "nothing")
         if self.objectives is not None:  # "Round 3 · survive to round 8"
             hint = OB.hint(self.objectives, self.chars, self.sides, self.sc)
@@ -633,6 +644,8 @@ class FightLogic:
             text += "  |  " + " + ".join(self.overlays)
         if self.motion_said and not self.motion:
             text += "  |  motion off"
+        if self.motion_speed != 1:
+            text += f"  |  motion ×{self.motion_speed:g}"
         self.show_sub_title(text)
 
     # ------------------------------------------------------------------ the map: destination and away cell
@@ -1221,6 +1234,36 @@ class FightLogic:
         """`-`: a longer pause before each AI turn."""
         self.autoplay.step_delay(faster=False)
 
+    def action_motion_faster(self) -> None:
+        """`}`: turns animated faster (the next rung of MOTION_SPEEDS)."""
+        self.step_motion_speed(faster=True)
+
+    def action_motion_slower(self) -> None:
+        """`{`: turns animated slower (the rung below on MOTION_SPEEDS)."""
+        self.step_motion_speed(faster=False)
+
+    def step_motion_speed(self, *, faster: bool) -> None:
+        """Move the motion speed one rung along MOTION_SPEEDS (the nearest rung that way from an off-ladder value).
+
+        Applies from the next motion: logged, notified, the sub-title and the fight's settings updated; a warning
+        at either end of the ladder.
+        """
+        speed = self.motion_speed
+        if faster:
+            new = min((s for s in MOTION_SPEEDS if s > speed), default=None)
+        else:
+            new = max((s for s in MOTION_SPEEDS if s < speed), default=None)
+        if new is None:
+            self.notify(
+                f"Motion is already as {'fast' if faster else 'slow'} as it goes (×{speed:g})", severity="warning"
+            )
+            return
+        self.motion_speed = new
+        self.log_line(f"Motion speed: ×{new:g}", "magenta")
+        self.notify(f"Motion ×{new:g}")
+        self.update_subtitle()
+        self.save_settings()
+
     def action_pause_auto(self) -> None:
         """`p`: pause auto-play, or resume it."""
         if self.auto_paused:
@@ -1638,6 +1681,7 @@ class FightLogic:
                 gore=gore,
                 fly=self.board.layers(),
                 mark_hits=hits,
+                speed=self.motion_speed,
             )
             if before is not None
             else []

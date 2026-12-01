@@ -49,6 +49,8 @@ export class ShotLayer {
   private running = false;
   private place: () => Place = () => ({ w: 0, h: 0, ox: 0, oy: 0 });
   private font: () => string = () => "16px monospace";
+  /** The clock its effects run on, from the wall clock's ms (the motion's player's effect clock, Player.clock()). */
+  clock: (now: number) => number = (now) => now;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -61,7 +63,7 @@ export class ShotLayer {
     this.font = font;
   }
 
-  /** Fly the `shot` effects of `effects` (the others are another layer's), each from `t0 + at`. */
+  /** Fly the `shot` effects of `effects` (the others are another layer's), each from `t0 + at` (on `clock`). */
   start(effects: ShotEffect[], t0: number): void {
     const mine = effects.filter((e) => e.kind === "shot" && Array.isArray(e.from) && Array.isArray(e.to));
     if (!mine.length) return;
@@ -69,7 +71,7 @@ export class ShotLayer {
     if (this.running) return;
     this.running = true;
     const tick = (now: number) => {
-      if (!this.draw(now)) {
+      if (!this.draw(this.clock(now))) {
         this.running = false;
         return;
       }

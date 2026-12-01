@@ -392,6 +392,8 @@ export class FireLayer {
   private rect: CellRect = (c, r) => [c, r, c + 1, r + 1];
   /** Told of each motion's fire effects as they start (the light layer: the flames light the map, light.ts). */
   onBurn: (effects: FireEffect[], t0: number) => void = () => {};
+  /** The clock its flames burn on (draw()'s; active(), glows() and setStanding() take the wall clock's), from the wall clock's ms (the motion's player's effect clock, Player.clock()). */
+  clock: (now: number) => number = (now) => now;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -430,7 +432,7 @@ export class FireLayer {
     this.rect = rect;
   }
 
-  /** Burn `effects`, each from `t0 + at` (ms on the client's clock), the clock running while one burns. */
+  /** Burn `effects`, each from `t0 + at` (ms on `clock`), the clock running while one burns. */
   start(effects: FireEffect[], t0: number): void {
     const fires = effects.filter((e) => e.kind === "fire" && e.cells.length);
     if (!fires.length) return;
@@ -444,7 +446,7 @@ export class FireLayer {
     const key = JSON.stringify(cells);
     if (key === this.standingKey) return;
     this.standingKey = key;
-    this.standing = cells.length ? planStanding(cells, now) : null;
+    this.standing = cells.length ? planStanding(cells, this.clock(now)) : null;
     this.standingDrawn = null;
     this.run();
   }
@@ -454,7 +456,7 @@ export class FireLayer {
     if (this.running) return;
     this.running = true;
     const tick = (now: number) => {
-      if (!measure("flames", () => this.draw(now))) {
+      if (!measure("flames", () => this.draw(this.clock(now)))) {
         this.running = false;
         return;
       }
@@ -476,15 +478,17 @@ export class FireLayer {
 
   /** Whether an effect is still to burn or burning at `now`. */
   active(now: number): boolean {
-    return this.burning.some((b) => now < b.start + lasts(b.effect));
+    const t = this.clock(now);
+    return this.burning.some((b) => t < b.start + lasts(b.effect));
   }
 
   /** The burning cells' light at `now`, for the fog over them: their centres, a radius and their heat. */
   glows(now: number): Glow[] {
     const out: Glow[] = [];
+    const t = this.clock(now);
     for (const b of this.burning)
       for (const c of b.cells) {
-        const h = heat(now - b.start - c.d * b.step);
+        const h = heat(t - b.start - c.d * b.step);
         if (h > 0.05) out.push([c.at[0] + 0.5, c.at[1] + 0.5, 1.3, 0.5 * h]);
       }
     return out;

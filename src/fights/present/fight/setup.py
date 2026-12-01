@@ -322,6 +322,19 @@ def delay_arg(text: str) -> float:
     return value
 
 
+def motion_speed_arg(text: str) -> float:
+    """--motion-speed: a positive finite number (the motion speed, MOTION_SPEEDS' rungs or any other)."""
+    try:
+        value = float(text)
+    except ValueError as err:
+        msg = f"{text!r} is not a number"
+        raise argparse.ArgumentTypeError(msg) from err
+    if not math.isfinite(value) or value <= 0:
+        msg = "must be a positive finite number"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
 def unknown_entries(session: R.Session, chars: list[dict], folder: str | Path) -> list[str]:
     """The ids the open fight's state records that match no sheet.
 
@@ -566,7 +579,7 @@ class FightSetup:
 
     A mapping too, so `FightApp(**setup)` builds the app: the first five are FightApp's positional arguments, given
     by keyword. `delay` None is the fight screen's default (`DELAY`, read where the screen is built, so a test that
-    patches it is heard).
+    patches it is heard); `motion_speed` None is 1.
     """
 
     chars: list[dict]
@@ -580,6 +593,7 @@ class FightSetup:
     goals: dict | None = None
     auto: Iterable[str] | None = None
     delay: float | None = None
+    motion_speed: float | None = None
     map_path: str | None = None
     placement: bool = False
     zones: dict | None = None
@@ -617,6 +631,7 @@ def default_settings() -> dict:
         "env": "",
         "auto": [],
         "delay": None,
+        "motion_speed": None,
         "map": None,
         "zones": {},
         "scenario": None,
@@ -664,6 +679,7 @@ def fight_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSe
         goals=goals,
         auto=auto,
         delay=saved["delay"] if args.delay is None else args.delay,
+        motion_speed=saved["motion_speed"] if getattr(args, "motion_speed", None) is None else args.motion_speed,
         map_path=map_path,
         placement=not args.auto_place,
         zones=zones,
@@ -753,6 +769,7 @@ def scenario_fight_setup(
         goals=goals,
         auto=auto,
         delay=args.delay,
+        motion_speed=getattr(args, "motion_speed", None),  # a command line built by hand may have none
         map_path=map_path,
         placement=not args.auto_place,
         zones=zones,

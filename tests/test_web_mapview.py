@@ -17,6 +17,7 @@ from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.present import events as EV
 from fights.present.map import draw as MD
+from fights.present.map import state as MS
 from fights.web import host as H
 from fights.web import replay as RP
 from map_fixture import MapFixture, MapProgram, fixture_map
@@ -168,6 +169,72 @@ def test_a_key_cuts_it_short(data, loop):
     patch = key(s, "x")
     assert any(isinstance(e, EV.MotionDone) for e in seen_before_key)
     assert touched <= {(x, y) for op in ops_of(patch, MAP) for x, y, *_ in op.get("cells", ())}
+
+
+def client_session(data, loop, monkeypatch) -> tuple[H.Session, list, list]:
+    """A session with a client to send to, entry 1's walk made a 780 ms motion: (session, sent, map events)."""
+    monkeypatch.setattr(MD, "MOVE_STEP", 0.39)  # two steps: 780 ms
+    s = session(data, loop, 1)
+    sent: list = []
+    s.send = sent.append
+    return s, sent, spy(s)
+
+
+def test_the_client_ends_the_motion(data, loop, monkeypatch):
+    """Scenario "The client ends the motion": past the frames' 780 ms with no `played` the motion still plays; the
+    client's `played` with its number ends it (MotionDone), and the patch after holds the real cells."""
+    s, _, got = client_session(data, loop, monkeypatch)
+    key(s, "right")
+    [play] = s.take_plays()
+    m = s.presenter.maps[MAP]
+    assert play["motion"] == m.motion and sum(f["ms"] for f in play["frames"]) == 780
+    assert m.host_paced
+    wait(loop, 0.85)
+    assert m.playing and not any(isinstance(e, EV.MotionDone) for e in got)
+    held = [list(row) for row in node(s.view_message()["screens"][-1]["root"], MAP)["cells"]]
+    patch = s.handle({"type": "played", "id": MAP, "motion": play["motion"]})
+    assert [e for e in got if isinstance(e, EV.MotionDone)] and not m.playing
+    for op in ops_of(patch, MAP):
+        for x, y, *cell in op.get("cells", ()):
+            held[y][x] = cell
+    assert held == node(s.view_message()["screens"][-1]["root"], MAP)["cells"]
+
+
+def test_a_stale_report(data, loop, monkeypatch):
+    """Scenario "A stale report": `played` for a motion a key already ended does nothing; the one playing goes on."""
+    s, _, got = client_session(data, loop, monkeypatch)
+    key(s, "right")
+    [first] = s.take_plays()
+    key(s, "x")  # a key ends the first motion (MotionDone)
+    key(s, "right")  # entry 3: no motion
+    key(s, "right")  # entry 4: the next motion plays
+    m = s.presenter.maps[MAP]
+    done = sum(isinstance(e, EV.MotionDone) for e in got)
+    assert done >= 1 and m.playing and m.motion != first["motion"]
+    s.handle({"type": "played", "id": MAP, "motion": first["motion"]})
+    assert sum(isinstance(e, EV.MotionDone) for e in got) == done and m.playing
+    s.handle({"type": "played", "id": MAP, "motion": m.motion})
+    assert sum(isinstance(e, EV.MotionDone) for e in got) == done + 1 and not m.playing
+
+
+def test_the_fallback_for_a_silent_tab(data, loop, monkeypatch):
+    """Scenario "The fallback for a silent tab": a motion never reported ends at the frames' total plus
+    MOTION_SLACK, counted from when the frames were drawn."""
+    s, _, got = client_session(data, loop, monkeypatch)
+    times: list[float] = []
+    real = s.presenter.maps[MAP].set_timer
+
+    def timer(seconds, kind):
+        times.append(seconds)
+        return real(seconds, kind)
+
+    s.presenter.maps[MAP].set_timer = timer
+    key(s, "right")
+    assert times[-1] == pytest.approx(0.78 + MS.MOTION_SLACK)  # the fallback, started again as the frames go out
+    wait(loop, 0.78 + MS.MOTION_SLACK - 0.2)
+    assert s.presenter.maps[MAP].playing
+    wait(loop, 0.3)
+    assert any(isinstance(e, EV.MotionDone) for e in got) and not s.presenter.maps[MAP].playing
 
 
 def test_callouts_held_then_gone(data, loop):
@@ -2103,3 +2170,4 @@ def test_each_shells_marks_land_with_it():
     ]
     assert out[3]["ops"] == [{"op": "ground", "s": 0, "id": "map", "add": [list(entries[3])]}]
     assert node["ground"] == [list(e) for e in entries[:4]] and node["round"] == 4
+

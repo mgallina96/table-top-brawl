@@ -711,8 +711,8 @@ tab; ctrl+q on the world screen brings the menu back. Every choice of the menu p
 - **A fight in the browser.** Given something to play, `fight --web` plays that fight in the tab instead of opening
   the menu: the sheets and `--creature`s given, `--resume` of a fight's folder, or `--scenario` (its slot screen first
   for the slots the sheets given don't fill), with `fight`'s other options (`--map`, `--place`, `--zone`,
-  `--auto-place`, `--seed`, `--auto`, `--delay`, `--motion`, `--callouts`, `--env`, `--tiles`, `--no-log`). The fight
-  screen and its screens (the map picker, placement, the roster, sides, add-object, target list, scene tags and keys
+  `--auto-place`, `--seed`, `--auto`, `--delay`, `--motion`, `--motion-speed`, `--callouts`, `--env`, `--tiles`,
+  `--no-log`). The fight screen and its screens (the map picker, placement, the roster, sides, add-object, target list, scene tags and keys
   screens) are the terminal's, cell for cell, with their keys and the mouse (a click on the map, the selectors'
   halves, the log's text selected and copied with ctrl+c; `s` copies the summary to the browser's clipboard); ctrl+q
   ends it. Each new tab starts a fight of its own (a new fight folder).

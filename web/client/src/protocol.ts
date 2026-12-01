@@ -86,6 +86,8 @@ export interface PlayFrame {
 export interface PlayMessage {
   type: "play";
   id: string;
+  motion?: number; // the map's motion number: the client sends it back in `played` once the frames have played
+  speed?: number; // the motion speed the frames were made at (absent: 1): the effects' own durations scale with it
   frames: PlayFrame[];
   after: CellPatch[];
   effects?: FireEffect[]; // web-fire-areas: a layers client's flames, each at its ms from the first frame's paint
@@ -126,6 +128,13 @@ export type ServerMessage =
   | ScrollMessage
   | ExitMessage
   | ErrorMessage;
+
+/** A map's motion played to its end on the client (the last frame's ms ran out): the server ends it then. */
+export interface PlayedMessage {
+  type: "played";
+  id: string;
+  motion: number;
+}
 
 export const LAYERS = 1; // the hello's `layers`: this client draws the ground marks and the fog itself
 export const BAD_TOKEN = 4401; // the server closes a hello without the LAN token with this code

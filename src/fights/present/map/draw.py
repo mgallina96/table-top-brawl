@@ -1764,7 +1764,6 @@ def _join_lines(lines: list, max_lines: int | None) -> Text:
 # ---------------------------------------------------------------------------- motion
 
 MOVE_STEP = 0.05  # seconds per cell of a move, a push or a landing
-MOVE_MAX = 0.6  # a whole move takes at most this long (a long path steps faster)
 FLY_STEP = 0.03  # seconds per cell of a thrown object's or a shot's flight
 FLASH = 0.15  # seconds a cell effect's flash lasts (a trap, a landing)
 HIT_FLASH = 0.1  # seconds a hit's flash shows at full colour ...
@@ -1783,6 +1782,7 @@ MOVE, ACT, AFTER = "move", "act", "after"  # a frame's phase: the move before th
 FRAME_MIN = 0.001  # Textual timers can't take 0
 MS_PER_S = 1000
 FIRE_MS = 900  # milliseconds a fiery area's flames hold the motion (web-fire-areas: a host that draws them)
+MOTION_SPEEDS = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)  # the motion speeds `{` / `}` step through (1: the durations above)
 
 
 class Frame(NamedTuple):
@@ -1808,7 +1808,15 @@ class Frame(NamedTuple):
 
 
 class Animation(list):
-    """A resolved turn as Frames, in order (build_animation()); the real state is drawn after the last."""
+    """A resolved turn as Frames, in order (build_animation()); the real state is drawn after the last.
+
+    `speed`: the motion speed its durations were divided by (a host that draws effects of its own scales them too).
+    """
+
+    def __init__(self, frames: Iterable[Frame] = (), *, speed: float = 1.0) -> None:
+        """The frames `frames`, made at motion speed `speed`."""
+        super().__init__(frames)
+        self.speed = speed
 
     @property
     def duration(self) -> float:
@@ -1833,13 +1841,14 @@ def build_animation(
     gore: Sequence = (),
     fly: bool = False,
     mark_hits: Sequence[int] = (),
+    speed: float = 1.0,
 ) -> Animation:
     """The frames of a resolved turn (`ev`, resolve()'s outcome), from `before` to `after`.
 
     The frames of a resolved turn (`ev`, resolve()'s outcome) from `before` (the scene's sheets, or {name: cell}, just
     before resolve(): a fork() is enough) to `after` (the real sheets, as the map draws them), in order: the actor
-    stepping along the `Moved` path (a dragged defender one cell behind them; MOVE_STEP per cell, faster when the path
-    would take more than MOVE_MAX), a throw's or a shot's flight along a `Flew` (FLY_STEP per cell: the object's glyph
+    stepping along the `Moved` path (a dragged defender one cell behind them; MOVE_STEP per cell, whatever its
+    length), a throw's or a shot's flight along a `Flew` (FLY_STEP per cell: the object's glyph
     from the tileset's object rules, SHOT_GLYPH for a shot), a flash on the target for a hit or a crit (none for a
     miss), a pushed or thrown defender sliding to their end cell, a fall (`Fell`: the faller on the open-air cell, then
     on the cell they landed on, a level or more below, with a FALL_BG flash there), the actor stepping along the move
@@ -1863,16 +1872,19 @@ def build_animation(
     each of the turn's new marks belongs to; each hit's flash (or its fire) carries `release`, how many of them a host
     lays by then, so a hit's scorch and blood land with it; an action of one hit's flash carries the marks of its
     strike (mark_hits() 0 and 1), what lands after a push, a fall or a move after it still waits for the end.
+
+    `speed` (the motion speed, fight-screen): every duration laid is divided by it (never under FRAME_MIN), so the
+    effects a host derives from the frames (their `at` and `ms`) follow; the Animation keeps it as its `speed`.
     """
     start = _start_cells(before)
     actor, target = ev.actor, ev.target
     cur = {n: start[n] for n in (actor, target) if n in start}
     feet = {R.fid(c): R.foot(c) for c in after if isinstance(c, dict)}
-    frames = Animation()
+    frames = Animation(speed=speed)
     phase = [MOVE]
 
     def add(duration: float, **kw: dict) -> None:
-        frames.append(Frame(duration, dict(cur), phase=phase[0], **kw))
+        frames.append(Frame(max(FRAME_MIN, duration / speed), dict(cur), phase=phase[0], **kw))
 
     def flight(flew: EV.Flew, aims: Sequence[tuple]) -> None:
         look = _flight_glyph(ev, tileset, objects)
@@ -1913,7 +1925,7 @@ def build_animation(
     then = ev.first(EV.Moved, phase="after")
     acted = any(f.phase == ACT for f in frames)
     if walked and acted and ev.action and not pure_move(ev):  # arrived, a beat, then the action
-        strikes = _beat_before_action(frames, strikes)
+        strikes = _beat_before_action(frames, strikes, max(FRAME_MIN, ACT_BEAT / speed))
     if ev.action and not pure_move(ev) and ((then and then.path and actor in cur) or (walked and not acted)):
         add(ACT_BEAT)  # in position, the action done: its moment before moving on (or after the move, a miss's)
     phase[0] = AFTER
@@ -1924,13 +1936,14 @@ def build_animation(
     return _with_bursts(frames, gore, strikes)
 
 
-def _beat_before_action(frames: Animation, strikes: Sequence[tuple]) -> list[tuple]:
-    """build_animation()'s ACT_BEAT between the move before the action and the action, in place.
+def _beat_before_action(frames: Animation, strikes: Sequence[tuple], beat: float = ACT_BEAT) -> list[tuple]:
+    """build_animation()'s ACT_BEAT (`beat`: scaled by the speed) between the move before the action and the action.
 
-    The fighters stand where the move left them; returns `strikes` (_strikes()) with their first frames past it.
+    In place. The fighters stand where the move left them; returns `strikes` (_strikes()) with their first frames past
+    it.
     """
     moved = sum(1 for f in frames if f.phase == MOVE)
-    frames.insert(moved, Frame(ACT_BEAT, dict(frames[moved - 1].fighters), phase=MOVE))
+    frames.insert(moved, Frame(beat, dict(frames[moved - 1].fighters), phase=MOVE))
     return [(i + 1, cells) for i, cells in strikes]
 
 
@@ -2105,13 +2118,12 @@ def _walk(ev: EV.Outcome, cur: dict, actor: str | None, add: Callable[[float], N
     mv, fled = ev.first(EV.Moved, phase="before"), ev.first(EV.Fled)
     path = [tuple(c) for c in ((mv and mv.path) or (fled and fled.path) or ())]
     if path and actor in cur:
-        step = min(MOVE_STEP, MOVE_MAX / len(path))
         dragging = mv.dragging if mv and mv.dragging in cur else None
         for cell in path:
             if dragging:
                 cur[dragging] = cur[actor]  # the defender follows into the cell the actor left
             cur[actor] = cell
-            add(step)
+            add(MOVE_STEP)
 
 
 def _flight_glyph(ev: EV.Outcome, tileset: str | dict | None, objects: Iterable[dict]) -> tuple:
@@ -2154,10 +2166,9 @@ def _walk_after(ev: EV.Outcome, cur: dict, actor: str | None, add: Callable[[flo
     mv = ev.first(EV.Moved, phase="after")
     if mv and mv.path and actor in cur:  # the move after the action, from where the action left them
         cur[actor] = tuple(mv.frm)
-        step = min(MOVE_STEP, MOVE_MAX / len(mv.path))
         for cell in mv.path:
             cur[actor] = tuple(cell)
-            add(step)
+            add(MOVE_STEP)
 
 
 # ---------------------------------------------------------------------------- callouts
