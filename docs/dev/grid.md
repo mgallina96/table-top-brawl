@@ -103,6 +103,12 @@ The orderings and edge cases the spec states and the code spreads out. Behaviour
   draws the same model from `light.model`, so its numbers change in one place only, and both traversals step x on a
   tie: an exact diagonal grazes the corner cells, and one on the x side that is opaque leaves the cell dark (the
   dark_room fixture's 5,4 behind the chimney).
+- **Where lights come from.** The rules' lights are `grid["light_cells"]` only: a legend entry's `light` and each
+  ceiling light (ceiling-lights, `R.ceiling_lights()`, joined in grid_of(): the larger N where a cell has both, so a
+  lamp over a lit cell isn't counted twice). A tileset's light never counts. The ceiling changes nothing else of the
+  grid (no entry, `solid`, `opaque` or cover), so no other rule can see it; `grid["ceiling_lights"]` keeps the kind
+  and colour for the picture only. A blinking lamp is in `light_cells` like any lamp: the rules stay deterministic and
+  the picture's blink never reaches them.
 - Map-keyed caches are dropped with `R.forget_map()`; a cache keyed by a situation must include the grapples and the
   trap state, or a stale entry moves the frozen AI snapshots (it did).
 

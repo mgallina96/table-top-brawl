@@ -22,6 +22,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.engine import tilesets as T
+from fights.present.editor import layers as LY
 from fights.present.editor import maps as MP
 from fights.present.editor.docs import (
     load_campaigns,
@@ -295,6 +296,7 @@ class EditorModel:
         """save(): the unsaved maps, scenarios, tournaments, campaigns, worlds and tilesets written, into `saved`."""
         for d in self.maps:
             if d.source.dirty:
+                LY.prune_ceiling(d.data)  # no ceiling light left: no `ceiling` (ceiling-lights)
                 self.save_source(d.source)
                 d.source.dirty, d.new = False, False
                 saved.append(d.source.rel)

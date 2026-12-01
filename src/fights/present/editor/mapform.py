@@ -21,6 +21,7 @@ from rich.text import Text
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
+from fights.engine import schema as S
 from fights.engine import tilesets as T
 from fights.present import events as EV
 from fights.present import keys as KY
@@ -100,6 +101,9 @@ LAYER_TIPS = {
     LY.RISK: "an overworld map's risk: the digits 0-9 paint a cell's chance of an encounter (ten times the digit, in "
     "percent)",
     LY.AREAS: "an overworld map's areas, each with its own encounter table",
+    LY.CEILING: "lights over the cells of the level shown (a lamp, a torch, candles), blocking nothing: painted "
+    "with the ceiling's lights (each one's kind, radius, colour and blink under the palette); never drawn in a fight, "
+    "only their light",
 }
 # the legend panel's fields (LegendPanel's widgets): id -> its tooltip
 LEGEND_TIPS = {
@@ -141,6 +145,13 @@ FIELD_TIPS = {
     "area-name": "the selected area's name",
     "area-table": MP.TABLE_HELP,
     "area-add": "a new area named as the name field says (its glyph: the name's last word's letter)",
+    "cl-kind": "a fire flickers (a torch, candles); a lamp is steady, or blinks",
+    "cl-light": f"its radius: it lights the cells it sees within about this many cells (1-{S.LIGHT_MAX}), in the rules "
+    "too (a dark map's lit cells)",
+    "cl-color": "its colour, #rrggbb (empty: the default warm light)",
+    "cl-blink": "a lamp that goes dark at random moments in the browser (for the rules it is always on)",
+    "cl-add": "a new ceiling light (a lamp), its glyph the first free letter; painted next",
+    "cl-remove": "remove this light: every cell it hangs over loses it",
     "legend-add": "a new legend entry with an unused glyph",
     "lv-add": "add a level on top: all open air, the map's size",
     "lv-edit": "rename the level painted, move it up or down, remove it",
@@ -165,6 +176,7 @@ class MapArea:
         self.layer = LY.CELLS
         self.risk = "0"
         self.area = LY.EMPTY
+        self.light = LY.EMPTY  # the ceiling light painted (its glyph; `.` erases)
         self.tool: str | None = None
         self.saved: dict[int, dict] = {}  # each map's data as on disk (an undone edit isn't unsaved)
         self.size_pending = False
@@ -470,6 +482,12 @@ class MapArea:
                 self.area = LY.EMPTY
             names = {g: (a.get("name") if isinstance(a, dict) else "?") for g, a in legend.items()}
             return tuple(K.Option(g, Text(f"{g}  {names.get(g, 'no area')}")) for g in ids), ids.index(self.area)
+        if self.layer == LY.CEILING:
+            legend = LY.ceiling_legend(self.doc.data if self.doc is not None else None)
+            ids = [LY.EMPTY, *legend]
+            if self.light not in ids:
+                self.light = LY.EMPTY
+            return tuple(K.Option(g, Text(LY.ceiling_label(g, legend.get(g)))) for g in ids), ids.index(self.light)
         lg = self.legend()
         glyphs = ["."] + [g for g in lg if g != "."]
         if self.glyph not in glyphs:
@@ -523,8 +541,78 @@ class MapArea:
                 tooltip=FIELD_TIPS["legend-add"],
             ),
             area_panel,
+            self.ceiling_panel(),
             id="palette-box",
             style=PALETTE_BOX,
+        )
+
+    def ceiling_panel(self) -> K.Column:
+        """The ceiling layer's panel: the selected light's kind, radius, colour and blink (a lamp's), + add, remove."""
+        light = LY.ceiling_legend(self.doc.data if self.doc is not None else None).get(self.light)
+        v = self.ed.values
+        fields: list[K.Component] = []
+        if isinstance(light, dict):
+            fire = light.get("kind") == "fire"
+            fields = [
+                K.Row(
+                    K.Static("kind", style=LLABEL),
+                    K.Select(
+                        id="cl-kind",
+                        expanded=self.ed.opened.get("cl-kind", False),
+                        options=LY.CEILING_KIND_CHOICES,
+                        value=str(light.get("kind", "lamp")),
+                        prompt="kind",
+                        allow_blank=False,
+                        compact=True,
+                        parts=FM.CHOICE,
+                        style=LSELECT,
+                        tooltip=FIELD_TIPS["cl-kind"],
+                    ),
+                    style=LLINE,
+                ),
+                K.Row(
+                    K.Static("radius", style=LLABEL),
+                    K.Input(
+                        id="cl-light",
+                        value=v.get("cl-light", str(light.get("light", ""))),
+                        type=K.INTEGER,
+                        compact=True,
+                        style=LCOST,
+                        tooltip=FIELD_TIPS["cl-light"],
+                    ),
+                    K.Static("colour", style=LGAP),
+                    K.Input(
+                        id="cl-color",
+                        value=v.get("cl-color", str(light.get("color") or "")),
+                        placeholder=PM.LIGHT_COLOR,
+                        compact=True,
+                        parts=FM.PLACEHOLDER,
+                        style=LINPUT,
+                        tooltip=FIELD_TIPS["cl-color"],
+                    ),
+                    style=LLINE,
+                ),
+                K.Row(
+                    K.Checkbox(
+                        id="cl-blink",
+                        label="blinks",
+                        value=light.get("blink") is True,
+                        compact=True,
+                        parts=FM.TICK,
+                        style=LTICK | (HIDE if fire else {}),  # a fire flickers of itself: no blink
+                        tooltip=FIELD_TIPS["cl-blink"],
+                    ),
+                    K.Button(
+                        id="cl-remove", label="remove", compact=True, style=LBUTTON, tooltip=FIELD_TIPS["cl-remove"]
+                    ),
+                    style=LLINE,
+                ),
+            ]
+        return K.Column(
+            *fields,
+            K.Button(id="cl-add", label="+ add light", compact=True, tooltip=FIELD_TIPS["cl-add"]),
+            id="ceiling-panel",
+            style=AUTO | ({} if self.layer == LY.CEILING else HIDE),
         )
 
     def legend_panel(self, *, shown: bool) -> K.Column:
@@ -657,6 +745,10 @@ class MapArea:
                 t.append(f"risk {int(ch) * 10 if ch.isdigit() else 0}%   ", "magenta")
                 t.append("painting risk ", "dim").append(self.risk, "bold")
                 t.append("   0-9 paint, r fill, o outline, - line, e pick", "dim")
+            elif self.layer == LY.CEILING:
+                legend = LY.ceiling_legend(self.doc.data if self.doc is not None else None)
+                t.append(f"{LY.ceiling_label(ch, legend.get(ch)).split('  ', 1)[1]}   ", "magenta")
+                t.append("painting light ", "dim").append(self.light, "bold")
             else:
                 area = self.area_legend().get(ch)
                 t.append(f"{area.get('name') if isinstance(area, dict) else 'no area'}   ", "magenta")
@@ -775,7 +867,7 @@ class MapArea:
     IDS = frozenset(
         {
             "map-name", "map-tags", "map-w", "map-h", "map-dark", "map-fog", "map-fog-color", "map-encounters",
-            "area-name", "area-table",
+            "area-name", "area-table", "cl-kind", "cl-light", "cl-color", "cl-blink", "cl-add", "cl-remove",
             "area-add", "legend-add", PALETTE, PAINTER, "lv-add", "lv-edit", *LEGEND_TIPS,
             *(f"layer-{x}" for x in LY.LAYERS), "lg-more",
         }
@@ -797,6 +889,8 @@ class MapArea:
             self.fog_changed(cid, value)
         elif cid == "area-name":
             self.area_name_changed(value)
+        elif cid.startswith("cl-"):
+            self.ceiling_changed(cid, value)
         elif cid.startswith("lg-"):
             self.legend_changed(cid, value)
 
@@ -806,6 +900,8 @@ class MapArea:
             self.dark_changed(dark=on)
         elif cid.startswith("lg-"):
             self.legend_changed(cid, on)
+        elif cid == "cl-blink":
+            self.ceiling_changed(cid, on)
         self.ed.selected.pop(cid, None)  # the view says the tick from the data
 
     def on_submitted(self, cid: str) -> bool:
@@ -828,6 +924,9 @@ class MapArea:
             self.area = option
             for k in ("area-name", "area-table"):
                 self.ed.values.pop(k, None)
+        elif self.layer == LY.CEILING:
+            self.light = option
+            self.drop_ceiling_values()
         else:
             if option != self.glyph:
                 self.drop_entry_values()
@@ -840,6 +939,10 @@ class MapArea:
             self.set_layer(cid.removeprefix("layer-"))
         elif cid == "area-add":
             self.add_area()
+        elif cid == "cl-add":
+            self.add_ceiling_light()
+        elif cid == "cl-remove":
+            self.remove_ceiling_light()
         elif cid == "legend-add":
             self.add_legend()
         elif cid == "lg-remove":
@@ -900,6 +1003,9 @@ class MapArea:
             ch = rows[y][x] if y < len(rows) else LY.EMPTY
             if self.layer == LY.RISK:
                 self.risk = "0" if ch == LY.EMPTY else ch
+            elif self.layer == LY.CEILING:
+                self.light = ch
+                self.drop_ceiling_values()
             else:
                 self.area = ch
             return
@@ -929,6 +1035,13 @@ class MapArea:
         """A stroke on the risk or area layer: the digit or area glyph on `cells` (made on the first paint)."""
         p, doc = self.painter, self.doc
         w, h = p.grid["w"], p.grid["h"]  # type: ignore[index]
+        if self.layer == LY.CEILING:  # every level's: the cells are on the level shown
+            trial = copy.deepcopy(doc.data)  # type: ignore[union-attr]
+            if LY.paint_ceiling(trial, cells, self.light, w, h):
+                doc.snapshot()  # type: ignore[union-attr]
+                LY.paint_ceiling(doc.data, cells, self.light, w, h)  # type: ignore[union-attr]
+                self.after_edit()
+            return
         cells = [(x, y) for x, y in cells if 0 <= y < h]
         if self.layer == LY.RISK:
             ch = LY.EMPTY if self.risk == "0" else self.risk
@@ -973,6 +1086,77 @@ class MapArea:
         self.painter.anchor = self.tool = None
         for k in ("area-name", "area-table"):
             self.ed.values.pop(k, None)
+        self.drop_ceiling_values()
+
+    # ------------------------------------------------------------------ the ceiling (ceiling-lights)
+
+    def drop_ceiling_values(self) -> None:
+        """The ceiling panel's typed values forgotten: it shows the selected light as it is now."""
+        for k in ("cl-light", "cl-color"):
+            self.ed.values.pop(k, None)
+
+    def add_ceiling_light(self) -> None:
+        """+ add light: a new lamp preset, its glyph the first free letter; painted next."""
+        doc = self.doc
+        if doc is None or self.painter.grid is None:
+            return
+        legend = LY.ceiling_legend(doc.data)
+        g = LY.new_ceiling_glyph(legend)
+        if g is None:
+            self.ed.notify("No glyph left for another ceiling light", ERROR)
+            return
+        w, h = self.painter.grid["w"], self.painter.grid["h"]
+        doc.snapshot()
+        rows = LY.fitted(LY.ceiling_of(doc.data).get("rows"), w, h)
+        doc.data["ceiling"] = {"rows": rows, "legend": {**legend, g: dict(LY.NEW_CEILING_LIGHT)}}
+        self.light = g
+        self.drop_ceiling_values()
+        self.after_edit(rows=False)
+
+    def remove_ceiling_light(self) -> None:
+        """The selected ceiling light removed: its preset and every cell it hangs over."""
+        doc = self.doc
+        legend = LY.ceiling_legend(doc.data if doc is not None else None)
+        if doc is None or self.light not in legend:
+            return
+        doc.snapshot()
+        LY.erase_ceiling_glyph(doc.data, self.light)
+        del legend[self.light]
+        self.light = LY.EMPTY
+        self.drop_ceiling_values()
+        self.after_edit()
+
+    def ceiling_changed(self, cid: str, value: object) -> None:
+        """The ceiling panel's kind, radius, colour or blink: written into the selected light (one undo step)."""
+        doc = self.doc
+        light = LY.ceiling_legend(doc.data if doc is not None else None).get(self.light)
+        if doc is None or not isinstance(light, dict):
+            return
+        new = dict(light)
+        if cid == "cl-kind" and value in ("fire", "lamp"):
+            new["kind"] = value
+            if value == "fire":
+                new.pop("blink", None)  # a fire flickers of itself
+        elif cid == "cl-light":
+            text = str(value).strip()
+            if not text.isdigit() or not 1 <= int(text) <= S.LIGHT_MAX:
+                return  # half typed: wait for a radius
+            new["light"] = int(text)
+        elif cid == "cl-color":
+            text = str(value).strip()
+            if text and not S.COLOUR.fullmatch(text):
+                return  # half typed: wait for #rrggbb
+            new.pop("color", None)
+            new |= {"color": text} if text else {}
+        elif cid == "cl-blink":
+            new.pop("blink", None)
+            new |= {"blink": True} if value and new.get("kind") == "lamp" else {}
+        if new == light:
+            return
+        doc.snapshot()
+        light.clear()
+        light.update(new)
+        self.after_edit(rows=False)
 
     def add_area(self) -> None:
         """+ add area: a new area named as the name field says, its glyph picked from the name; painted next."""
@@ -1217,6 +1401,7 @@ class MapArea:
                 return
             doc.snapshot()
             MP.each_rows(doc.data, lambda rows: MP.resize_rows(rows, w, h))
+            LY.resize_ceiling(doc.data, w, h)
             self.after_edit()
 
         if lost := MP.lost_cells(data, w, h):

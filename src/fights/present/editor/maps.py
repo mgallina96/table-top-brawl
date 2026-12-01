@@ -42,7 +42,8 @@ PAINTER_HELP = (
     "it); e takes the glyph under the cursor; < / > paint the level on the left / right (the level bar too); "
     "ctrl+z / ctrl+y undo and redo. An overworld map's layers (the buttons above the painter): risk, where the digits "
     "0-9 paint a cell's chance of an encounter (ten times the digit, in percent) over a heat overlay; areas, painted "
-    "with the area legend (each area's name and encounter table under the palette)."
+    "with the area legend (each area's name and encounter table under the palette). Any map's ceiling: lights over "
+    "the cells of the level shown, blocking nothing (each light's kind, radius, colour and blink under the palette)."
 )
 AREA_TINT = "on #2e4a6b"  # an area's cells on the areas layer
 TABLE_HELP = (
@@ -559,9 +560,11 @@ def preview_text(data: dict) -> Text:
 
 
 def layer_rows(data: dict | None, grid: dict | None, layer: str) -> list[str]:
-    """The rows of the layer painted (risk or areas), fitted to the map; [] on the cells layer."""
+    """The rows of the layer painted (risk or areas, the ceiling's of every level stacked), fitted; [] for cells."""
     if layer == LY.CELLS or data is None or grid is None:
         return []
+    if layer == LY.CEILING:
+        return LY.ceiling_stack(data, grid["w"], grid["h"])
     raw = data.get("risk") if layer == LY.RISK else (data.get("areas") or {}).get("rows")
     return LY.fitted(raw, grid["w"], grid["h"])
 
@@ -573,6 +576,19 @@ def layer_overlay(grid: dict, rows: list[str], layer: str) -> object:
     if layer == LY.AREAS:
         return lambda c: AREA_TINT if 0 <= c[1] < len(rows) and rows[c[1]][c[0]] != LY.EMPTY else None
     return None
+
+
+def ceiling_marks(data: dict | None, rows: list[str]) -> dict:
+    """{cell: (text, style)}: each ceiling light's glyph over its cell in its colour (the ceiling layer's marks)."""
+    legend = LY.ceiling_legend(data)
+    out = {}
+    for y, row in enumerate(rows):
+        for x, g in enumerate(row):
+            light = legend.get(g)
+            if isinstance(light, dict):
+                colour = light.get("color") if colour_ok(light.get("color")) else PM.LIGHT_COLOR
+                out[(x, y)] = (f"{g} ", f"bold {colour}")
+    return out
 
 
 def shape_preview(tool: str | None, anchor: tuple | None, cursor: tuple | None) -> list:
@@ -599,8 +615,8 @@ def paint_text(
 ) -> Text:
     """The painter's detail view (MapPainter.draw()): the map, the pending shape shaded, the anchor and the cursor.
 
-    Every cell is a cursor cell; on the risk or areas layer its heat or tint over the cells. A grid that can't be
-    made says so.
+    Every cell is a cursor cell; on the risk or areas layer its heat or tint over the cells; on the ceiling layer
+    (only there) each ceiling light's glyph over its cell, in its colour. A grid that can't be made says so.
     """
     if grid is None:
         return Text(BROKEN, "yellow")
@@ -614,4 +630,5 @@ def paint_text(
         rows=rows,
         tileset=tileset,
         overlay=layer_overlay(grid, layer_rows(data, grid, layer), layer),
+        marks=ceiling_marks(data, layer_rows(data, grid, layer)) if layer == LY.CEILING else None,
     )

@@ -639,6 +639,30 @@ def effects_of(d: dict, glyph: str) -> list[dict]:
     return d["legend"][glyph]["effects"]
 
 
+GROCERY_STORE = "settings/modern-city/maps/8bee649b-61ad-46f4-98e3-576a92efa81d.json"
+GROCERY_SCENARIO = "settings/modern-city/scenarios/2b3ad9c7-f637-4a55-858b-c80d79ed4775.json"
+
+
+def test_the_aisle_is_open(monkeypatch):
+    """ceiling-lights, "The aisle is open": the Grocery Store's (5, 4) is walkable floor under a ceiling lamp of
+    `light: 6` (#f4f8ff), no legend entry is "a hanging light", the eight lamps hang from the ceiling, and the map and
+    its scenario lint clean."""
+    use_setting(monkeypatch, paths.SHIPPED, "modern-city")
+    path = paths.SHIPPED / GROCERY_STORE
+    m = read(path)
+    assert all(e["name"] != "a hanging light" for e in m["legend"].values())
+    grid = R.load_map(path)
+    assert not grid["cells"][(5, 4)]["blocks"] and grid["cells"][(5, 4)]["name"] == "the tiled floor"
+    lamps = {cell: (n, colour, kind) for cell, n, colour, kind in grid["ceiling_lights"]}
+    assert lamps[(5, 4)] == (6, "#f4f8ff", "steady") and len(lamps) == 8  # noqa: PLR2004  the eight hanging lights
+    assert any(e.get("light") for e in m["legend"].values())  # the end-cap lights stay legend lights
+    assert B.lint_map(m) == ([], [])
+    sc_path = paths.SHIPPED / GROCERY_SCENARIO
+    assert sc_path.is_file()
+    errors, _warnings = B.lint_scenario(read(sc_path), sc_path)
+    assert errors == []
+
+
 def test_fire_and_water_on_the_shipped_maps():
     warehouse = shipped_map("Warehouse")
     oil = warehouse["legend"]["O"]

@@ -2027,6 +2027,13 @@ def grid_of(data: dict, path: str | Path | None = None) -> dict:
         for y, row in enumerate(rows)
         for x, g in enumerate(row)
     }
+    index = _cell_index(cells)
+    ceiling = ceiling_lights(data)
+    if ceiling:  # a ceiling light lights as an entry's `light` on its cell does; both on one cell: the larger, once
+        lights = dict(index["light_cells"])
+        for cell, n, _colour, _kind in ceiling:
+            lights[cell] = max(n, lights.get(cell, 0))
+        index["light_cells"] = lights
     return {
         "name": data["name"],
         "w": len(data["rows"][0]),
@@ -2042,9 +2049,36 @@ def grid_of(data: dict, path: str | Path | None = None) -> dict:
         "risk": data.get("risk"),  # an overworld map's layers (rest.py reads them; a fight never does)
         "areas": data.get("areas"),
         "encounters": data.get("encounters") or [],
-        **(index := _cell_index(cells)),
+        "ceiling_lights": ceiling,  # the picture's (light_map(), light_field()); the rules read `light_cells` only
+        **index,
         **_level_index(data, cells, index),
     }
+
+
+CEILING_KINDS = {"fire": "fire", "lamp": "steady"}  # a ceiling light's kind -> how the browser flickers it
+
+
+def ceiling_lights(data: dict) -> list:
+    """The ceiling lights of a map record (ceiling-lights): [(engine cell, N, colour or None, kind)], row by row.
+
+    The ground's `ceiling.rows` and each level's `ceiling` (on its band of the stacked grid), each glyph a preset of
+    the map's `ceiling.legend`; `kind` is `fire`, `blink` (a blinking lamp) or `steady` (any other lamp).
+    """
+    ceiling = data.get("ceiling")
+    if not isinstance(ceiling, dict):
+        return []
+    legend, h = ceiling.get("legend") or {}, len(data["rows"])
+    stack = [ceiling.get("rows"), *(lv.get("ceiling") for lv in data.get("levels") or [])]
+    out = []
+    for z, rows in enumerate(stack):  # lenient: the editor draws maps being edited (a broken preset lights nothing)
+        for y, row in enumerate(rows if isinstance(rows, list) else []):
+            for x, g in enumerate(row if isinstance(row, str) else ""):
+                p = legend.get(g) if isinstance(legend, dict) else None
+                if not isinstance(p, dict) or not isinstance(p.get("light"), int) or p["light"] < 1:
+                    continue
+                kind = "blink" if p.get("blink") else CEILING_KINDS.get(p.get("kind"), "steady")
+                out.append(((x, y + z * (h + 1)), p["light"], p.get("color"), kind))
+    return out
 
 
 DEFAULT_GROUND_NAME = "the ground floor"  # a map with levels whose file names no `ground_name`

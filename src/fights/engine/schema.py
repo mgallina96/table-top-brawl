@@ -1755,6 +1755,7 @@ class Level(Strict):
 
     name: Text
     rows: Annotated[list[str], AfterValidator(_not_empty)]
+    ceiling: list[str] | None = None  # its ceiling lights (ceiling-lights): the map's ceiling legend's glyphs, or `.`
 
 
 def _level_errors(m: Map) -> None:
@@ -1837,6 +1838,53 @@ def _overworld_layers(m: Map) -> None:
         _layer_rows("areas", m.areas.rows, w, h)
 
 
+CEILING_KINDS = ("fire", "lamp")  # a ceiling light's kind: a flame (it flickers in the browser) or a lamp
+
+
+class CeilingLight(Strict):
+    """A ceiling light (ceiling-lights): its kind, its radius, its colour and, for a lamp, whether it blinks."""
+
+    kind: Literal["fire", "lamp"]
+    light: LightRadius
+    color: LightColour | None = None  # default mapview.LIGHT_COLOR
+    blink: bool = False  # a lamp that fails at random in the browser (always on for the rules)
+
+    @model_validator(mode="after")
+    def _blink_on_a_lamp(self) -> Self:
+        if self.blink and self.kind != "lamp":
+            fail("blink is a lamp's only (a fire flickers of itself)", whole=True)
+        return self
+
+
+class MapCeiling(Strict):
+    """A map's ceiling lights: `rows` of the map's size (`.` for none) and a `legend` of glyph -> CeilingLight."""
+
+    rows: Annotated[list[str], AfterValidator(_not_empty)]
+    legend: dict[str, CeilingLight] = {}
+
+    @model_validator(mode="after")
+    def _glyphs(self) -> Self:
+        if bad := next((k for k in self.legend if len(k) != 1 or k == RISK_EMPTY), None):
+            fail(f"ceiling.legend: {bad!r} must be one character other than '.'", whole=True)
+        return self
+
+
+def _ceiling_errors(m: Map) -> None:
+    """Map._grid()'s rules for `ceiling`: each layer the map's size, of the ceiling legend's glyphs or `.`."""
+    h, w = len(m.rows), len(m.rows[0])
+    layers = [("ceiling", m.ceiling.rows if m.ceiling is not None else None)]
+    layers += [(f"levels[{z}] ({lv.name}) ceiling", lv.ceiling) for z, lv in enumerate(m.levels)]
+    for name, rows in layers:
+        if rows is None:
+            continue
+        if m.ceiling is None:
+            fail(f"{name}: a level's ceiling needs the map's ceiling (its legend)", whole=True)
+        _layer_rows(name, rows, w, h)
+        for y, r in enumerate(rows):
+            if bad := next((g for g in r if g != RISK_EMPTY and g not in m.ceiling.legend), None):  # type: ignore[union-attr]
+                fail(f"{name} row {y}: unknown glyph {bad!r} (not in the ceiling legend)", whole=True)
+
+
 class Map(Strict):
     """A map: `rows` of ASCII cells, every glyph named in `legend`.
 
@@ -1855,6 +1903,7 @@ class Map(Strict):
     areas: MapAreas | None = None  # an overworld map's painted areas, each with its encounter table
     encounters: list[EncounterEntry] = []  # an overworld map's default encounter table
     fog: Fog | None = None  # drawn over the map, drifting (map-effects); no rule reads it
+    ceiling: MapCeiling | None = None  # lights over the cells, blocking nothing (ceiling-lights)
 
     @model_validator(mode="after")
     def _grid(self) -> Self:
@@ -1869,6 +1918,7 @@ class Map(Strict):
             fail("the map has no cell to stand on", whole=True)
         _level_errors(self)
         _overworld_layers(self)
+        _ceiling_errors(self)
         floor_tags = set(self.legend.get(".", {}).get("tags", []))
         for g, e in self.legend.items():
             if e.get("hidden") and set(e.get("tags", [])) != floor_tags:  # near() reads tags: others would show

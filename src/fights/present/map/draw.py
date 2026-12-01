@@ -1335,7 +1335,8 @@ def light_map(grid: dict, tileset: str | dict | None = None) -> dict:
     """{cell: (colour, share)}: what the map's lights do to each cell.
 
     A cell gives light when its entry as the fight sees it (R.shown_entry(): an unrevealed hidden cell never does) or
-    else its tile has `light: N`; it brightens the cells it sees (R.sees()) within N by (1 - d / (N + 1)) x LIGHT_SHARE
+    else its tile has `light: N`, and so does each ceiling light (the grid's `ceiling_lights`, ceiling-lights: drawn
+    as no glyph, only its light); it brightens the cells it sees (R.sees()) within N by (1 - d / (N + 1)) x LIGHT_SHARE
     in its `light_color` (LIGHT_COLOR), the brightest light winning a cell, on its own level only. Drawn only. Cached
     per map, tileset and trap state.
     """
@@ -1346,15 +1347,18 @@ def light_map(grid: dict, tileset: str | dict | None = None) -> dict:
         return hit[1]
     cells = grid["cells"]
     out: dict = {}
+    sources = []
     for cell in cells:
         e = R.shown_entry(grid, cell) or {}
         n, col = e.get("light"), e.get("light_color")
         if not n:
             tile = tile_of(grid, cell, ts)[1]
             n, col = tile.get("light"), tile.get("light_color")
-        if not n:
-            continue
-        col = col or LIGHT_COLOR
+        if n:
+            sources.append((cell, n, col))
+    sources += [(cell, n, col) for cell, n, col, _kind in grid.get("ceiling_lights") or ()]  # no glyph: only light
+    for cell, n, own in sources:
+        col = own or LIGHT_COLOR
         x0, y0 = cell
         z = R.level_of(cell, grid)
         for y in range(y0 - n, y0 + n + 1):

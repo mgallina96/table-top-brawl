@@ -448,6 +448,7 @@ UNDO_KEYS = (
     "risk",
     "areas",
     "encounters",
+    "ceiling",
 )  # what a map's undo step keeps (MapDoc.state())
 
 XYZ = 3  # a cell with its level: [x, y, z]
@@ -473,7 +474,8 @@ def map_json_compact(data: dict, indent: int = 2) -> str:
         if not isinstance(lv, dict) or not lv:
             return f"{pad * 2}{dump(lv)}"
         keys = [
-            f"{pad * 3}{dump(k)}: " + (rows(v, 3) if k == "rows" and isinstance(v, list) and v else dump(v))
+            f"{pad * 3}{dump(k)}: "
+            + (rows(v, 3) if k in ("rows", "ceiling") and isinstance(v, list) and v else dump(v))
             for k, v in lv.items()
         ]
         return f"{pad * 2}{{\n" + ",\n".join(keys) + f"\n{pad * 2}}}"
@@ -488,6 +490,11 @@ def map_json_compact(data: dict, indent: int = 2) -> str:
         elif k == "legend" and isinstance(v, dict) and v:
             body = ",\n".join(f"{pad * 2}{dump(g)}: {dump(e)}" for g, e in v.items())
             parts.append(f"{pad}{dump(k)}: {{\n{body}\n{pad}}}")
+        elif k == "ceiling" and isinstance(v, dict) and isinstance(v.get("rows"), list) and v["rows"]:
+            keys = [
+                f"{pad * 2}{dump(ck)}: " + (rows(cv, 2) if ck == "rows" else dump(cv)) for ck, cv in v.items()
+            ]  # its rows one per line, as the map's
+            parts.append(f"{pad}{dump(k)}: {{\n" + ",\n".join(keys) + f"\n{pad}}}")
         else:
             parts.append(f"{pad}{dump(k)}: {dump(v)}")
     return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
