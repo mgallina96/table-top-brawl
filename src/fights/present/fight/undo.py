@@ -77,6 +77,7 @@ class Undo:
             f.notify("Nothing to undo", severity="warning")
             return
         f.autoplay.cancel_auto()
+        f.autoplay.drop_stream()  # the picks ahead were computed from the turns taken back
         try:
             undone = f.session.undo_turn()
         except ReplayError as e:
