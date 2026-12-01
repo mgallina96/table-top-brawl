@@ -20,21 +20,25 @@ ground layers SHALL carry no `wet`. `wet` is display only: no rule, no AI and no
 
 ### Requirement: The floor under a wet cell
 
-For a client with ground layers, a cell whose tile has `wet` SHALL be drawn with the look of the floor under it: the
-most common tile among its eight neighbours that does not block and has neither `wet` nor `liquid` (a tie: the first
-in reading order), else the tileset's `floor` tile; with that tile's background, checker and variant glyph as any cell
-of that tile gets there, and the FLOOR flag when nothing stands on it. A client without ground layers SHALL get the
-wet tile's own look.
+For a client with ground layers, a cell whose tile has `wet` SHALL be drawn with the look of the floor its legend
+entry names in `under`, else the tileset's `floor` tile: that tile's background, checker and variant glyph as any cell
+of that tile gets there, and the FLOOR flag when nothing stands on it. Every cell of one legend entry SHALL get the
+same floor, whatever its neighbours are. A client without ground layers SHALL get the wet tile's own look.
 
 #### Scenario: A puddle on asphalt
 
-- **WHEN** a layers session draws a map where a `puddle` cell's neighbours are five asphalt cells and three walls
-- **THEN** the puddle cell has the asphalt tile's background and one of its variant glyphs, and the FLOOR flag
+- **WHEN** a layers session draws a map whose `~` entry is `{"tile": "puddle", "under": "asphalt"}`
+- **THEN** every `~` cell has the asphalt tile's background and one of its variant glyphs, and the FLOOR flag
 
-#### Scenario: A lone puddle among puddles
+#### Scenario: Across two floors, one surface
 
-- **WHEN** every walkable neighbour of a wet cell is wet too
-- **THEN** the cell is drawn as the tileset's `floor` tile
+- **WHEN** a puddle entry with `"under": "asphalt"` has cells next to asphalt on one side and gravel on the other
+- **THEN** every one of its cells is drawn as asphalt
+
+#### Scenario: No floor named
+
+- **WHEN** a wet entry has no `under`
+- **THEN** its cells are drawn as the tileset's `floor` tile
 
 ### Requirement: Wet surfaces drawn as a still film in the browser
 

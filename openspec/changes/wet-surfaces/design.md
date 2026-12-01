@@ -41,13 +41,17 @@ with `liquid` (a tile with both is rejected). Alternative: `liquid: "puddle"` ov
 `puddle` cell is oil by its name (the grocery store's `s`, the slicks named "oil") switch to it. A legend entry naming
 its own look stays the map's business; no rule reads the tile.
 
-**The floor under a wet cell is its neighbours'.** Puddles lie on tiled floor, asphalt, gravel, planks. For a layers
-client (`map_text(floor_flag=)`), a wet cell is drawn with the look of the most common tile among its eight
-neighbours that is walkable, not wet, not a liquid and not blocking (ties: the first in reading order), else the
-tileset's `floor`: its background, checker and variant glyph as on any floor cell, and the FLOOR flag when bare, so
-the client's marks pass treats it as floor. The `~` glyph is gone for that client; the film says it is wet.
-Alternative: a `floor` key on the legend entry: every map would need editing, and a drawn neighbour is right nearly
-always.
+**The floor under a wet cell is named by its legend entry.** Puddles lie on tiled floor, asphalt, gravel, planks.
+A wet legend entry MAY say what it lies on: `under`, a tile name (absent: the tileset's `floor`). For a layers client
+(`map_text(floor_flag=)`), a wet cell is drawn with that tile's look: its background, checker and variant glyph as on
+any cell of that tile, and the FLOOR flag when bare, so the client's marks pass treats it as floor. The `~` glyph is
+gone for that client; the film says it is wet. Every cell of an entry gets the same floor, so a puddle never changes
+surface from cell to cell; a puddle that lies across two floors is two entries, one per floor (the grocery store's
+meltwater: `~` outside the freezer `"under": "floor"`, a new entry in the freezer `"under": "court_floor"`).
+Alternative rejected: the most common floor among a cell's neighbours: a puddle across two floor areas would show a
+different surface cell by cell, decided by what happens to be next to it. `under` is checked as `tile` is: a name the
+tileset lacks is a lint warning (the fallback is drawn), and `under` on an entry whose tile has no `wet`, or naming a
+tile that is wet, a liquid or blocks, is a lint warning too.
 
 **The wet cells travel as a node field `wet`,** `{water: cells, oil: cells}` in the node's cells, the window and SPILL
 round it, made by `layers.wet_cells()` as `liquid_cells()` is (same tile lookup, same shift), cached with the layers.
@@ -96,8 +100,9 @@ over them), the glyphs, the over-images. The light pass lights it all as it ligh
 
 - [The film's raster costs ~20 ms for the grocery store's puddles (100k half samples)] → once per window and tileset,
   cached; only the treated stains step while young.
-- [The floor picked from the neighbours is wrong where a puddle lies on a floor none of its neighbours has] → rare in
-  the shipped maps; the tileset's `floor` as the fallback; a later `floor` key on the legend entry if needed.
+- [A map's wet entry without `under` on a floor that isn't the tileset's `floor` shows the wrong floor] → the shipped
+  maps all name theirs; a map author sees the fallback at once in the browser, and the editor's legend form offers
+  `under` beside `tile`.
 - [A ragged edge spills a third of a cell onto the dry neighbour] → by design (it doesn't read as squares); the rules
   are the cells', and the hover tooltip still names the cell's own entry.
 - [Treated characters in the cluster caches grow the caches] → they live under CACHE_MAX as any cluster's do.

@@ -11,10 +11,12 @@ the look: a still, see-through film over the floor, and stains that bloom in wat
 - A tile MAY say it is a shallow wet surface: `"wet": "water"` or `"wet": "oil"` (validated as `liquid` is). The base
   tilesets' `puddle` tile becomes `"wet": "water"`, and a new `oil_spill` tile (`"wet": "oil"`) joins the light and
   dark tilesets; the shipped maps' oil slicks and spills (the grocery store's, the others named "oil") use it.
+- A wet legend entry MAY name the floor under it: `"under": "<tile>"` (absent: the tileset's `floor`). The shipped
+  maps' puddles and spills name theirs (asphalt, gravel, planks, tiled floor); a puddle that lies on two floors is two
+  entries (the grocery store's meltwater: one in the freezer on its frozen floor, one outside on the tiles).
 - The server sends a layers client the map's wet cells by liquid (a node field `wet`, as `liquid` is) and draws a wet
-  cell's glyph and background as the floor under it (the most common walkable, dry, non-wet tile among its eight
-  neighbours, else the tileset's `floor`), so the floor shows through the film. The terminal and an old client keep
-  the `~` glyph.
+  cell's glyph and background as that floor, so the floor shows through the film, the same on every cell of the
+  entry. The terminal and an old client keep the `~` glyph.
 - The client draws the wet cells as a **still film** in the marks' mosaic: one puddle over adjacent wet cells, a ragged
   edge that never reads as the cells' squares, stronger toward the middle with a darker wet rim, composited at a third
   of its strength so the floor's glyphs show. Water is tinted from its tile's colour; oil is a dark amber gloss with
@@ -33,15 +35,15 @@ the look: a still, see-through film over the floor, and stains that bloom in wat
   them, the still film, and stains treated where they land on it.
 
 ### Modified Capabilities
-- `data-validation`: a tile's new optional `wet` field (`water` or `oil`), and the shipped tilesets' `puddle` and
-  `oil_spill` tiles.
+- `data-validation`: a tile's new optional `wet` field (`water` or `oil`), a legend entry's new optional `under`
+  (the floor under a wet entry), and the shipped tilesets' `puddle` and `oil_spill` tiles.
 
 ## Impact
 
 - Data: `data/settings/base/tiles/*.json` (the light and dark tilesets: `puddle` gains `wet`, a new `oil_spill`
-  tile), the shipped maps whose oil uses `puddle` (the grocery store and the other oil slicks), the editor's tile form
-  (the new field, as `liquid` is).
-- Server: `src/fights/engine/schema.py` or the tileset validation (the field), `src/fights/present/map/layers.py`
+  tile), the shipped maps with a `puddle` (each wet entry names its `under`; the oil slicks use `oil_spill`; the
+  grocery store's meltwater split in two), the editor's tile form (`wet`, as `liquid` is) and legend form (`under`).
+- Server: `src/fights/engine/schema.py` (the tile's `wet`, the legend entry's `under`), the map lint (`under`), `src/fights/present/map/layers.py`
   (`wet_cells()`, the node field), the cell drawing for a layers client (the floor under a wet cell),
   `src/fights/present/kit.py` and `src/fights/web/tree.py` (the field on the wire).
 - Client: a new `web/client/src/wet.ts` (the film), `web/client/src/ground.ts` (the cut along the film's edge and
