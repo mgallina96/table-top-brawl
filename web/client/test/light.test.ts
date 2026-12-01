@@ -20,6 +20,7 @@ import {
   envelope,
   exposureTarget,
   flicker,
+  flickers,
   meterByte,
   meterLevel,
   meterMean,
@@ -58,6 +59,39 @@ describe("the flicker", () => {
   it("pulses a strobe three times a second", () => {
     const high = Array.from({ length: 1000 }, (_, i) => flicker("strobe", 1, i / 1000)[0] > 1).filter((h, i, a) => h && !a[i - 1]);
     expect(high.length).toBe(3);
+  });
+});
+
+/** A blinking lamp's reads every 50 ms for 30 s (the spec's), and its dark spells (runs of dark reads). */
+function blinkReads(seed: number): { reads: number[]; dark: number; spells: number } {
+  const reads = Array.from({ length: 600 }, (_, k) => flicker("blink", seed, k * 0.05)[0]);
+  const isDark = reads.map((i) => i <= 0.05);
+  const spells = isDark.filter((d, k) => d && !isDark[k - 1]).length;
+  return { reads, dark: isDark.filter(Boolean).length, spells };
+}
+
+describe("a blinking lamp (ceiling-lights)", () => {
+  it("is dark now and then, else on", () => {
+    // Scenario "Dark now and then": 5% to 35% of the reads dark, in four spells or more, every other read on
+    for (const seed of [0, 1, 7, 42, 131 * 5 + 17 * 4, 131 * 8 + 17 * 4, 9999]) {
+      const { reads, dark, spells } = blinkReads(seed);
+      expect(dark, `seed ${seed}`).toBeGreaterThanOrEqual(0.05 * reads.length);
+      expect(dark, `seed ${seed}`).toBeLessThanOrEqual(0.35 * reads.length);
+      expect(spells, `seed ${seed}`).toBeGreaterThanOrEqual(4);
+      for (const i of reads.filter((i) => i > 0.05)) {
+        expect(i).toBeGreaterThanOrEqual(0.98);
+        expect(i).toBeLessThanOrEqual(1.02);
+      }
+      expect(flicker("blink", seed, 1.3)[1]).toBe(0); // its reach stays
+    }
+    expect(flickers("blink")).toBe(true);
+  });
+
+  it("blinks on its own rhythm, the same every time", () => {
+    // Scenario "Each lamp its own": two seeds' dark reads differ; one seed read again gives the same values
+    const darkOf = (seed: number) => blinkReads(seed).reads.map((i) => i <= 0.05);
+    expect(darkOf(3)).not.toEqual(darkOf(4));
+    expect(blinkReads(3).reads).toEqual(blinkReads(3).reads);
   });
 });
 
