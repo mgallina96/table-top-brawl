@@ -98,6 +98,17 @@ asks, a list's page; otherwise `BH.DEFAULT_PAGE`). `ctx.scroll_to()` is recorded
 editor's Textual-shaped test views (`tests/fight_harness.py`, `tests/editor_harness.py`) read a pane's size from its
 style's explicit cells (the presenters give their panes `screen_layout()`'s), never from a layout.
 
+### A long-running progress worker: the AI turn stream
+
+The fight's AI turn stream (ai-turn-stream, `docs/dev/ai.md`) is the context's progress worker `stream`, through
+`FightLogic.in_stream()`: its posts (each pick) reach the presenter in order as `WorkerProgress`, its end as
+`WorkerDone`. Unlike a one-shot worker, a newer one starts while the last may still run (a dropped stream ends at its
+next cancel point), so `FightPresenter` keeps its sinks for every stream (`stream_sinks`, not popped like
+`pending_jobs`) and each post carries its stream's generation: a stale one is ignored on the presenter's side. On the
+web host the worker runs on the server's pool for as long as the stream plays ahead; a frame waits for a worker only
+within `WORKER_GRACE` of its start. In the harness `run_workers()` runs a whole stream at once, its posts delivered
+as it goes.
+
 ## Moving a screen (the recipe)
 
 1. List its bindings, messages, results and the CSS of each widget; note what `on_mount` sets.

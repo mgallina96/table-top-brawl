@@ -182,6 +182,15 @@ the slot screen's open list. The start menu's fights run on the web's play loop 
 (`test_start_menu.py::play_loop()`); the parity tests (`test_fight_parity.py`) now cover the dialogs and the scenario
 screens too.
 
+The AI turn stream (ai-turn-stream) runs in the harness too, as one worker played to its end by `run_workers()`.
+conftest's `_short_stream` sets `STREAM_AHEAD` to 1 for every test, since an all-AI fight would otherwise compute a
+full stream of picks it mostly never plays (a tournament match ends where the stream can't see it): the round-robin
+test went from 17 s to 49 s with the real 8. `tests/test_ai_stream.py` sets 8 back and holds the stream's own
+scenarios; it counts suggest() calls through a spy (`deep=False` there: the mechanics don't need playouts), and its
+identity test (`fight.commands` with the stream and without) plays out with a cheaper `AI.FIGHT`. A dice script
+(`D.Scripted`) can't be copied, so a fight on scripted dice keeps the stream off (the old worker `ai`): the stream's
+tests use plain seeded dice and initiative bonuses ten apart for the order.
+
 ### The runs' tests on the harness (web-campaign-tournament)
 
 The tournament's and the campaign's `tui_fight` tests moved to the harness one for one (2026-11-04).

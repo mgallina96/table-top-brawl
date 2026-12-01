@@ -200,3 +200,52 @@ None. No file format changes. A resumed fight starts the stream from where it is
    through a queue) is the fallback; the `Head`/`Pick` split is chosen so it can move without changing the screen's
    side. The implementer decides from the measurement and records it in `docs/dev/ai.md`.
 2. Should `STREAM_AHEAD` grow with the number of AI fighters (a round's worth)? 8 for now, a constant to tune.
+
+## What changed in practice
+
+- **The key is a generation, not `session.seq`.** The screen logs bookkeeping of its own every turn (`turn` entries,
+  `say` lines, cleanups), so a key of `(session.seq, ai_version)` taken when the stream starts would stale it after
+  its first pick. `Stream` keeps a generation instead (bumped by every start and drop; a post or an end of an older
+  one is ignored) and the version of `ai_version` it started from; the drops of decision 5 are explicit
+  (`AutoPlay.drop_stream()`, `FightLogic.ai_changed()`). Correctness rests on `Inputs` alone, as decision 4 says:
+  the scene is the state compared field by field (`same_scene()`: fighters in join order, ground, grapples, traps,
+  sides, tags, marks; the definitions by identity), without `turns` and `scenario`, which the AI doesn't read.
+- **`Head` is `Ahead`.** The stream's copy is one object (`Ahead`) taken on the main thread (`Ahead.of()`), with the
+  methods of the screen's turn flow it mirrors. It writes the turn bookkeeping too (`Ahead.sync()`, as
+  `Undo.sync_turns()`): a ground mark is stamped with the state's turn number and round, so without the `turn` entries
+  every turn after the first blood mark was a misprediction (seen in the identity test: 7 restarts in 40 turns, none
+  after).
+- **Bounded by a tail, not by waiting.** A worker that blocked until the screen caught up would hang the presenter
+  harness, which runs a worker to its end in one `run_workers()`. A stream computes its pick for the turn now and up
+  to `STREAM_AHEAD` more, then ends with its `Tail` (the `Ahead` it stopped at); each time the screen takes a pick it
+  starts a continuation from the tail for what is missing to `STREAM_AHEAD` beyond the turn now (`Stream.top_up()`).
+- **Waiting for a pick being computed** needs to know which one: the stream posts a `Computing` (turn, actor, inputs)
+  before each suggest(), and `Stream.verdict()` answers TAKE, WAIT or RESTART from the picks, the one in progress
+  and the latest turn posted. A stream started from the turn waiting for it always posts that turn's pick first (with
+  the screen's own inputs), so a wait always ends.
+- **The worker** is the context's progress worker `stream` (`FightLogic.in_stream()`, `STREAM_WORKER`), not `ai`:
+  `FightPresenter` keeps its sinks across streams instead of popping them per job. `Stream.lock` (an RLock) keeps a
+  dropped worker and its successor off `potentials` together; reentrant because a host without a running loop runs a
+  worker inline, from inside a post.
+- **What the stream won't guess.** Where the screen's panes choose for the pick (a loot's content, a container, a pack
+  item or a compel target the pick doesn't name) the stream stops (`Ahead.command_of()` returns None). A fight on
+  scripted dice (`D.Scripted`, the tests') can't be copied: `think()` uses the old worker there.
+- **The delay's timer starts with the turn.** The contexts have no clock, so `turn_began` arithmetic became a timer:
+  `start_auto()` starts the delay's timer when the turn begins; if it runs out before the pick (`delay_over`), the pick
+  plays after `MIN_DELAY` when it lands, else the timer plays it. This is the presenter hosts' only (`streams`): the
+  Textual app is frozen (`tui-last`) and its tests time the delay from the pick, so it keeps the old delay. Two
+  harness tests that waited for `auto_timer` as "the pick is in" wait for `auto_best` now, and the web fight's test
+  of a result after a pause names the worker `stream`.
+- **`FightApp` is a `PresenterApp` over a `FightPresenter`**, so "FightApp leaves it False" is `FightApp.streams`
+  (False) set on the presenter it adopts.
+- **The pick pipeline** is `pick_order()` (the repeat penalty, then `varied_order()`: recency and the varied draw);
+  `AutoPlay.rank_with_repeats()` and `vary_pick()` stay as the tests' entry points to its halves. `move_key()` and the
+  auto-play stop rule (`stop_reason()`) moved to module functions the stream shares.
+- **Thread or process** (open question 1): a thread. Act to `play` on the Battlefield in a web Session: median 954 ms
+  without the stream, 1035 ms with it (+8%; the worst, 1574 ms, on the first act while the stream computed its first
+  eight picks); numbers and the script in `docs/dev/ai.md`.
+- **Tests and the budget.** In the harness a stream computes all its picks at once, which made an all-AI tournament
+  test three times slower (17 s to 49 s); conftest sets `STREAM_AHEAD` to 1 for every test but
+  `tests/test_ai_stream.py`, which sets 8 back. Its identity test plays out with a cheaper `AI.FIGHT` (2 runs of the
+  2 best) to stay near 10 s, and checks that no turn after the first had to restart the stream.
+- `STREAM_AHEAD` stays 8 (open question 2): nothing measured asked for more.

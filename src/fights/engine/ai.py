@@ -74,6 +74,7 @@ from fights.engine.steps.objects import fail_chance, use_facts
 
 if TYPE_CHECKING:
     import random
+    import threading
     from collections.abc import Callable, Collection, Iterator, Sequence
 
     from fights.engine.playpool import PlayoutPool
@@ -258,6 +259,8 @@ FIGHT = Budget(
 # inside suggest(): [units], what value() and the playouts count; per context, so two suggestions in two threads
 # (or a pool worker and its caller) never share or reset each other's count
 _WORK: ContextVar[list[int] | None] = ContextVar("work", default=None)
+# inside suggest(..., cancel=): the flag a caller sets to stop it (checked where the work is counted: Cancelled)
+_CANCEL: ContextVar[threading.Event | None] = ContextVar("cancel", default=None)
 # inside rank_moves() for a march: (the actor, the far enemies they walk to)
 _MARCH: ContextVar[tuple | None] = ContextVar("march", default=None)
 
@@ -1334,6 +1337,8 @@ def value(
     parts = why if why is not None else []
     if (w := _WORK.get()) is not None:
         w[0] += 1
+    if (cancel := _CANCEL.get()) is not None and cancel.is_set():
+        raise Cancelled
     style = style_for(actor, style)
     key = None
     if memo is not None:
@@ -4352,6 +4357,10 @@ FLANK_GAP = 2  # potential_key(): an ally this close to an enemy (beyond the foo
 CHECK_ENV = "FIGHTS_AI_CHECK_CACHE"  # set to 1: every potential cache hit is computed again and compared
 
 
+class Cancelled(Exception):  # noqa: N818  not an error: the caller asked suggest() to stop
+    """suggest() stopped because its cancel flag was set (ai-turn-stream): no ranking."""
+
+
 class StalePotentialError(RuntimeError):
     """A potential cache hit that a fresh potential() contradicts (the check mode, FIGHTS_AI_CHECK_CACHE=1)."""
 
@@ -5870,6 +5879,8 @@ def _lookaheads(
             return got
     out = []
     for r, first, n in jobs:
+        if (cancel := _CANCEL.get()) is not None and cancel.is_set():
+            raise Cancelled
         sc, before = r["_scene"]
         out.append(lookahead(r, actor, sc, cache=cache, first=first, runs=n, before=before, **common))
     return out
@@ -6004,6 +6015,7 @@ def suggest(
     goals: dict | None = None,
     cache: PotentialCache | None = None,
     pool: PlayoutPool | None = None,
+    cancel: threading.Event | None = None,
 ) -> list[dict]:
     """Every legal move for `actor`, best first, the best ones played out.
 
@@ -6038,7 +6050,60 @@ def suggest(
     `cache` is the potentials evaluate() keeps (a PotentialCache: the fight screen keeps one for the whole fight;
     None: a new one per suggestion); `pool` the workers a pruned FIGHT suggestion plays its playouts on
     (playpool.shared(); None: in this process). Neither changes the ranking: the same moves, scores and cut marks.
+
+    `cancel` (a threading.Event, the fight screen's AI turn stream) stops the suggestion once it is set: Cancelled is
+    raised where the work is counted (value()) and between the playout jobs run here, never a ranking. A flag never
+    set changes nothing.
     """
+    if cancel is not None and cancel.is_set():
+        raise Cancelled
+    token = _CANCEL.set(cancel) if cancel is not None else None  # None keeps a caller's flag in force
+    try:
+        return _suggest(
+            actor,
+            scene,
+            env,
+            sides,
+            lethal,
+            acts=acts,
+            deep=deep,
+            grid=grid,
+            budget=budget,
+            order=order,
+            stall=stall,
+            style=style,
+            repeats=repeats,
+            attitudes=attitudes,
+            goals=goals,
+            cache=cache,
+            pool=pool,
+        )
+    finally:
+        if token is not None:
+            _CANCEL.reset(token)
+
+
+def _suggest(
+    actor: dict,
+    scene: list,
+    env: set,
+    sides: dict | None,
+    lethal: dict | None,
+    *,
+    acts: list[dict] | None,
+    deep: bool,
+    grid: dict | None,
+    budget: Budget,
+    order: Sequence[dict | str] | None,
+    stall: int,
+    style: str | None,
+    repeats: Callable[[dict], float] | None,
+    attitudes: dict | None,
+    goals: dict | None,
+    cache: PotentialCache | None,
+    pool: PlayoutPool | None,
+) -> list[dict]:
+    """suggest()'s body (see there), with the cancel flag in force."""
     pressure = stall_pressure(stall)
     with situation(), R.ai_view(actor), playing_as(actor, style), attitudes_in(attitudes), goals_in(goals):
         acts = R.all_actions(actor) if acts is None else acts

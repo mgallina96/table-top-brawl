@@ -326,7 +326,7 @@ def auto_fight(tmp_path, *extra: str) -> tuple[Harness, FightPresenter]:
 def test_a_result_that_lands_after_a_pause(tmp_path):
     """web-fight, "A result that lands after a pause": nothing played, no "AI (" line, auto-play paused."""
     h, fp = auto_fight(tmp_path)
-    assert fp.thinking and [w.name for w in h.workers] == ["ai"]
+    assert fp.thinking and [w.name for w in h.workers] == ["stream"]  # the AI turn stream computes the pick
     before = list(fp.parts["log"].buffer.plain)
     h.press("p")
     h.run_workers()

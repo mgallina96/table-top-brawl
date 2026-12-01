@@ -27,6 +27,7 @@ from fights.present.fight.layout import DETAIL_STACKED
 from fights.present.fight.log import STRIP_KEEP
 from fights.present.fight.logic import FightLogic
 from fights.present.fight.parts import ButtonPart, ListPart, LogPart, MapPart, SelectorPart, StaticPart
+from fights.present.fight.stream import STREAM_WORKER
 from fights.present.fight.turn import HIT_ROWS
 from fights.present.map.state import MAP_BINDINGS, MapState
 from fights.present.map.view import MS
@@ -91,6 +92,7 @@ class FightPresenter(FightLogic, Presenter):
     ]
     PANELS = FK.FIGHT_PANELS
     HELP_GROUP = None
+    streams = True  # the AI turn stream runs here (ai-turn-stream), as it doesn't in the Textual app
 
     def __init__(self, setup: FightSetup, size: tuple[int, int] = SIZE) -> None:
         """The fight of `setup` (FightSetup), laid out for `size` until the host says otherwise."""
@@ -105,6 +107,7 @@ class FightPresenter(FightLogic, Presenter):
         self.is_running = True
         self.pending_timers: dict[str, Callable[[], None]] = {}
         self.pending_jobs: dict[str, Callable[[object], None]] = {}
+        self.stream_sinks: tuple[Callable[[object], None], Callable[[object], None]] | None = None
         self.tooltip: str | None = None
         state = self.add_map("map", MapState("map"))
         state.zoomable = True  # the window is fitted to its zoom (Board.fit_window(), MapZoomed)
@@ -176,6 +179,20 @@ class FightPresenter(FightLogic, Presenter):
         self.pending_jobs[name] = done
         if self.ctx is not None:
             self.ctx.run_worker(job, name)
+
+    def in_stream(
+        self,
+        job: Callable[[Callable[[object], None], Callable[[], bool]], object],
+        post: Callable[[object], None],
+        done: Callable[[object], None],
+    ) -> None:
+        """The AI turn stream's worker: the context's progress worker `stream` (its posts to `post`, then `done`).
+
+        The sinks stay for every stream: a post or an end carries its stream's generation, a stale one is ignored.
+        """
+        self.stream_sinks = (post, done)
+        if self.ctx is not None:
+            self.ctx.run_worker(job, STREAM_WORKER, progress=True)
 
     def dark_theme(self) -> bool:
         """The hosts draw textual-dark."""
@@ -252,6 +269,7 @@ class FightPresenter(FightLogic, Presenter):
             self.log_file = None
         for name in list(self.pending_timers):
             _Timer(self, name).stop()
+        self.autoplay.drop_stream()
         self.is_running = False
 
     def action_close_fight(self) -> None:
@@ -347,8 +365,17 @@ class FightPresenter(FightLogic, Presenter):
         if fn is not None:
             fn()
 
+    def on_worker_progress(self, event: EV.WorkerProgress) -> None:
+        """The AI turn stream posted (a pick, the turn it computes): to its sink."""
+        if event.name == STREAM_WORKER and self.stream_sinks is not None:
+            self.stream_sinks[0](event.value)
+
     def on_worker_done(self, event: EV.WorkerDone) -> None:
         """A worker ended: its `done()` with the result (an error as the result: the AI's job reports its own)."""
+        if event.name == STREAM_WORKER:
+            if self.stream_sinks is not None:
+                self.stream_sinks[1](event.error if event.error is not None else event.result)
+            return
         done = self.pending_jobs.pop(event.name, None)
         if done is not None:
             done(event.error if event.error is not None else event.result)

@@ -30,12 +30,13 @@ from fights.engine import settings as SET
 from fights.engine.fightfiles import DELAY, MIN_FIGHTERS, SETTINGS, SETTINGS_VERSION
 from fights.engine.state import copy_status
 from fights.engine.steps import query as Q
-from fights.present.fight.auto import AutoPlay
+from fights.present.fight.auto import TAKE, AutoPlay
 from fights.present.fight.board import Board
 from fights.present.fight.layout import screen_layout
 from fights.present.fight.log import STRIP_SIZES, LogStrip
 from fights.present.fight.roster import RosterPanel, side_words
 from fights.present.fight.setup import misfits, zone_problem
+from fights.present.fight.stream import Stream
 from fights.present.fight.text import SELF, SUMMARY_STYLE, fmt_initiative, fmt_roll, is_self, out_label
 from fights.present.fight.turn import TurnPanel
 from fights.present.map.draw import NARROW, build_animation, callout_frames, fighter_flash, load_tileset, standing
@@ -51,8 +52,8 @@ MAP_MIN_ROWS = 30  # under this many rows (or NARROW columns) the map starts hid
 
 
 def new_dice(seed: int | None) -> D.Dice:
-    """A fight's dice on `seed` (None: unseeded)."""
-    return D.Dice(seed)
+    """A fight's dice on `seed` (None: unseeded, on a generator of their own whose state the AI turn stream copies)."""
+    return D.Dice(seed if seed is not None else random.Random())
 
 
 class FightLogic:
@@ -66,6 +67,9 @@ class FightLogic:
     """
 
     OUTCOME_HINT = "K keeps going."  # said after a scenario's outcome (a tournament match says how to go back)
+    # the AI turn stream (ai-turn-stream): the AI's picks computed ahead while turns animate; a presenter host's
+    # (FightPresenter sets it), never the Textual app's
+    streams = False
 
     def setup_fight(
         self,
@@ -190,6 +194,9 @@ class FightLogic:
         self.stall = AI.Stall()
         # the potentials every suggestion of this fight shares (ai-speed): new with the fight (a reset, a resume)
         self.potentials = AI.PotentialCache()
+        self.stream = Stream()  # the AI turn stream: the picks computed ahead (`streams`)
+        self.ai_version = 0  # bumped by every change of an AI setting kept beside the state (ai_changed())
+        self.delay_over: int | None = None  # the turn whose delay ran out before its pick landed (streams)
         self.stall_before: dict | None = None  # the scene as the turn being played found it (Stall.view())
         self.ai_note: dict | None = None  # the last suggestion, shown in the details while it's still the pick
 
@@ -337,6 +344,7 @@ class FightLogic:
         self.zones = {
             s: r for s, r in self.zones.items() if zone_problem(s, r, self.grid, self.chars, self.sides) is None
         }
+        self.ai_changed()
 
     def drop_misfits(self) -> None:
         """Fighters whose recorded cell doesn't fit this map are taken off it and placed again.
@@ -947,6 +955,7 @@ class FightLogic:
         """The fight is over: the outcome logged, notified and saved; the round so far into the narration log."""
         self.over = True
         self.next_up = True
+        self.autoplay.drop_stream()
         self.save_settings()
         self.log_strip.narration.write()
         left = self.alive_chars()
@@ -1077,6 +1086,7 @@ class FightLogic:
         """
         self.sc.outcome = outcome
         self.over = True
+        self.autoplay.drop_stream()
         self.log_strip.narration.write()
         self.next_up = next_up and not again  # resumed: the order was rolled again, its first fighter is up
         msg = f"{outcome['text']}. {self.OUTCOME_HINT if hint is None else hint}"
@@ -1127,6 +1137,7 @@ class FightLogic:
                 return
             self.env_text = tags
             self.session.set_env(self.env)
+            self.ai_changed()
             self.log_line(f"Scene tags: {tags.replace(',', ', ') or 'none'}")
             self.save_settings()
             if not self.over:
@@ -1163,23 +1174,25 @@ class FightLogic:
             if not quiet:
                 self.notify("The AI is still thinking", severity="warning")
             return None
-        ranked = AI.suggest(
-            self.actor,
-            self.chars,
-            self.env,
-            self.sides,
-            self.lethal,
-            grid=self.grid,
-            budget=AI.FIGHT,
-            order=list(self.order),
-            stall=self.stall.quiet,
-            repeats=self.autoplay.repeat_penalty(),
-            attitudes=self.attitudes,
-            goals=self.goals,
-            cache=self.potentials,
-            pool=playpool.ready(),  # never starts one here: the main thread doesn't wait for the workers
-        )
+        inputs = self.autoplay.inputs()
+        if self.streams and self.stream.verdict(self.turn_no, inputs.actor, inputs) == TAKE:
+            ranked = self.stream.relink(self.stream.pick_for(self.turn_no), self.session.state.ground)
+            if not isinstance(ranked, Exception):
+                return self.autoplay.take_pick(ranked, quiet=quiet)
+        # the stream's thread owns the fight's potentials while it may run: a throwaway cache here
+        cache = AI.PotentialCache() if self.streams else self.potentials
+        scene = R.copy_fighters(self.chars, private=False)
+        # never starts a pool here: the main thread doesn't wait for the workers
+        ranked = inputs.suggest(scene, cache=cache, pool=playpool.ready())
         return self.autoplay.take_pick(ranked, quiet=quiet)
+
+    def ai_changed(self) -> None:
+        """An AI setting kept beside the state changed: `ai_version` moves on, the AI turn stream is dropped.
+
+        The settings: sides, lethality, attitudes, goals, who is AI-played, the scene tags, the map.
+        """
+        self.ai_version += 1
+        self.autoplay.drop_stream()
 
     # ------------------------------------------------------------------ auto-play (AI-played fighters)
     def action_toggle_auto(self) -> None:
@@ -1187,6 +1200,7 @@ class FightLogic:
         if self.over:
             return
         name, i = self.actor["name"], R.fid(self.actor)
+        self.ai_changed()
         if i in self.auto:
             self.auto.discard(i)
             self.autoplay.cancel_auto()
@@ -1235,7 +1249,8 @@ class FightLogic:
         self.open_sides(self.after_sides)
 
     def after_sides(self) -> None:
-        """The sides screen closed: saved, drawn again and logged."""
+        """The sides screen closed: saved, drawn again and logged (the AI turn stream dropped)."""
+        self.ai_changed()
         self.save_settings()
         self.refresh_status()
         self.log_line(
@@ -1373,6 +1388,7 @@ class FightLogic:
         """
         name, i = c["name"], R.fid(c)
         forgot = []
+        self.autoplay.drop_stream()
 
         def go(scene: R.Scene) -> None:
             R.leave_grid(scene.by_id[i])  # off the map, in no grapple
@@ -1435,6 +1451,7 @@ class FightLogic:
             return f"can't read {path}: {e}"
         if reason := self.join_blocker(c, reset=reset):
             return reason
+        self.autoplay.drop_stream()
         self.sheet_dirs.add(os.path.dirname(os.path.abspath(path)))  # noqa: PTH100, PTH120  abspath: the user's spelling, `..` collapsed, no symlink followed
         if self.over and self.next_up:  # the last actor already acted; the next in line is up once it resumes
             self.advance_turn()
@@ -1807,6 +1824,19 @@ class FightLogic:
 
     def in_worker(self, name: str, job: Callable[[], object], done: Callable[[object], None]) -> None:
         """`job()` off the screen's thread; `done(result)` back on it once it ends."""
+        raise NotImplementedError
+
+    def in_stream(
+        self,
+        job: Callable[[Callable[[object], None], Callable[[], bool]], object],
+        post: Callable[[object], None],
+        done: Callable[[object], None],
+    ) -> None:
+        """The AI turn stream's worker: `job(send, stopped)` off the screen's thread (`streams` hosts only).
+
+        Each `send(value)` reaches `post(value)` on the screen's thread, in order, then `done(result)`; `stopped()` is
+        true once another stream worker started or the screen is gone.
+        """
         raise NotImplementedError
 
     def dark_theme(self) -> bool:

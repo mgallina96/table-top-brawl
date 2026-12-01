@@ -2497,7 +2497,7 @@ class TestAutoplay:
         monkeypatch.setattr(F, "DELAY", 60)
 
         async def t(app, pilot):
-            await until(pilot, lambda: app.auto_timer is not None)  # A's pick is in and scheduled
+            await until(pilot, lambda: app.auto_best is not None)  # A's pick is in and scheduled
             turn = app.turn_no
             app.auto_paused = True  # paused after it was scheduled (without cancelling the timer)
             app.autoplay.auto_fire(turn)
@@ -2676,8 +2676,8 @@ class TestAutoplay:
         async def t(app, pilot):
             await press(pilot, "p", workers=False)
             await press(pilot, "p", workers=False)  # paused and resumed before the pick came in
-            await until(pilot, lambda: app.auto_timer is not None, timeout=30)
-            assert not app.auto_paused and not app.thinking
+            await until(pilot, lambda: app.auto_best is not None, timeout=30)  # the pick is in
+            assert not app.auto_paused and not app.thinking and app.auto_timer is not None
 
         self.run(duo, t, auto={"A"})
 

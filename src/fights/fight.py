@@ -656,6 +656,7 @@ class FightApp(PresenterApp):
     PANELS = FIGHT_PANELS  # the panel keys (ui/fight/keys.py); the bindings are in KEY_GROUPS
     CSS = FIGHT_CSS
     PRESENTER: ClassVar[type[FightPresenter]] = FightPresenter  # the presenter class an app builds (MatchFight ...)
+    streams: ClassVar[bool] = False  # the AI turn stream stays off here (ai-turn-stream: a presenter host's only)
     # declare a new key in KEY_GROUPS
     BINDINGS: ClassVar[list[BindingType]] = [b for _, group in KEY_GROUPS for b in group]
 
@@ -736,6 +737,7 @@ class FightApp(PresenterApp):
         """The app drawing `fight`: its motions frame by frame on the app's timers, its titles read as markup."""
         fight.maps["map"].whole_motion = False  # a motion's frames drawn one by one, on the app's timers, as before
         fight.markup_titles = True  # Textual reads the border titles' markup, as it did
+        fight.streams = self.streams  # each pick computed when its turn begins, as before
         super().__init__(_OneFight(fight))
         self.fight = fight
 
