@@ -18,6 +18,7 @@ from fights.present.editor.maps import (  # re-exported: moved to the model (web
     BROKEN,
     layer_overlay,
     layer_rows,
+    ceiling_marks,
     paint_text,
     shape_preview,
     FIGHT_SETTINGS,
