@@ -121,6 +121,8 @@ LEGEND_TIPS = {
     "lg-soft": "soft ground (a mat 2, padded ropes 1): a hit that throws, drags or pushes someone onto it, or knocks "
     "them down on it, deals this much less damage; its own shoved effects too",
     "lg-tile": "how it is drawn (display only): a tile of the tileset, or the default its tags pick",
+    "lg-under": "a wet tile's floor (a puddle, an oil spill): the tile the browser draws under its film (display only; "
+    "unset: the tileset's floor)",
     "lg-remove": "remove this entry (its cells become floor)",
     "lg-between": "between levels: open air (nothing to stand on: whoever is put there falls to the level below; never "
     "on the ground level, and nothing else: no blocks, cost, effects, cover, slide, soft or hidden) or a stair up "
@@ -607,6 +609,8 @@ class MapArea:
             lline(
                 K.Static("tile", style=LLABEL),
                 choice("lg-tile", tile_opts, own if isinstance(own, str) else None, f"(default: {default})"),
+                K.Static("under", style=LGAP),
+                choice("lg-under", MP.under_options(self.tileset, e.get("under")), e.get("under"), "the floor"),
             ),
             lline(
                 K.Button(
@@ -1292,6 +1296,8 @@ class MapArea:
             changed = redraw = MP._set_legend_key(doc, e, "cost", new_cost)  # noqa: SLF001
         elif cid == "lg-tile":
             changed = redraw = MP._set_legend_key(doc, e, "tile", pick)  # noqa: SLF001
+        elif cid == "lg-under":
+            changed = redraw = MP._set_legend_key(doc, e, "under", pick)  # noqa: SLF001
         elif cid == "lg-opaque":
             changed = MP._set_legend_key(doc, e, "opaque", None if pick is None else pick == "opaque")  # noqa: SLF001
         elif cid == "lg-cover":

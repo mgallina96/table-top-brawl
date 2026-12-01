@@ -127,7 +127,8 @@
           "text": "skids on the oil"
         }
       ],
-      "tile": "puddle"
+      "tile": "oil_spill",
+      "under": "sand"
     },
     "F": {
       "name": "burning oil",
@@ -181,7 +182,8 @@
           ]
         }
       ],
-      "tile": "puddle"
+      "tile": "puddle",
+      "under": "sand"
     },
     "x": {
       "name": "a loose flagstone",

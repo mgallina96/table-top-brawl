@@ -225,6 +225,14 @@ def tile_options(tileset: dict, own: object) -> list:
     return opts
 
 
+def under_options(tileset: dict, own: object) -> list:
+    """The `under` picker's options (wet-surfaces): the tileset's dry tiles (a named one it lacks too, marked)."""
+    opts = [(t, t) for t, v in tileset["tiles"].items() if not (v.get("wet") or v.get("liquid"))]
+    if isinstance(own, str) and own not in {x for _, x in opts}:
+        opts.append((f"{own} (not a dry tile of {tileset['name']})", own))
+    return opts
+
+
 FLOOR_NOTE = "plain floor: walkable, no tags (add a `.` entry in the JSON tab to name or tag it)"
 
 PALETTE_TEXT = 38  # a palette line's width: the 44-column box less its border, the list's padding and scrollbar
@@ -464,10 +472,12 @@ TILE_KEYS = (
     "light",
     "light_color",
     "liquid",
+    "wet",
     "flames",
 )  # its fields
 LINES_CHOICES = [("double", "double"), ("single", "single"), ("heavy", "heavy")]  # a joined tile's lines
 LIQUID_CHOICES = [("water", "water"), ("lava", "lava")]  # a liquid tile's look in the browser (liquid-surfaces)
+WET_CHOICES = [("water", "water"), ("oil", "oil")]  # a shallow wet floor's film in the browser (wet-surfaces)
 FLAMES_CHOICES = [("fire", "fire")]  # flames over a tile in the browser (standing-flames)
 TILE_HELP = {
     "glyph": "2 characters, each single-width in a terminal (empty: the map's glyph doubled, the ascii look)",
@@ -481,6 +491,8 @@ TILE_HELP = {
     "light": f"a cell drawn with it lights what it sees within this many cells (1-{S.LIGHT_MAX}); empty: none",
     "light_color": "the light's colour (#rrggbb; empty: the default warm light)",
     "liquid": "the browser draws its cells as moving water or lava, and no mark settles on them (unset: solid ground)",
+    "wet": "a shallow puddle or spill: the browser draws a still film of water or oil over the floor its legend entry "
+    "names in `under` (unset: dry; not with liquid)",
     "flames": "the browser draws flames licking over its cells (unset: none)",
 }
 

@@ -28,7 +28,9 @@ from fights.present.map.draw import (
     figure_colour,
     has_figure,
     flames_of,
+    WETS,
     liquid_of,
+    wet_of,
     shown_rows,
     tile_of,
 )
@@ -183,6 +185,7 @@ def ground_layers(
             "paths": dict(PATH_COLORS),
         },
         "liquid": liquid_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
+        "wet": wet_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "flames": flame_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "cold": cold_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "gore": SET.gore(),
@@ -296,6 +299,30 @@ def liquid_cells(
             if kind:
                 out[kind].append((x + shift[0], y + shift[1]))
     return {kind: tuple(cells) for kind, cells in out.items()}
+
+
+def wet_cells(grid: dict, tileset: str | dict | None, window: Sequence[int], shift: Sequence[int]) -> dict:
+    """The shallow wet floors (wet-surfaces) of the `window` (x, y, cols, rows) and SPILL cells round it.
+
+    `{"water": cells, "oil": cells, "fg": {liquid: colour}, "shift": [dx, dy]}`: the cells whose tile (the one
+    map_text() draws, as liquid_cells() finds it) has that `wet`, shifted by `shift` into the text's own cells; `fg`
+    the colour the film is inked from (the first wet tile of that liquid with one); `shift` itself, so the client
+    seeds the puddle's ragged edge by the map's cells and a pan keeps it.
+    """
+    ts = load_tileset(tileset)
+    fg = {}
+    for t in ts["tiles"].values():
+        if (kind := wet_of(t)) and kind not in fg and t.get("fg") not in {None, "default"}:
+            fg[kind] = t["fg"]
+    out: dict[str, list] = {kind: [] for kind in WETS}
+    if any(wet_of(t) for t in ts["tiles"].values()):
+        x0, y0, cols, rows = window
+        shown = shown_rows(grid)
+        for y in range(y0 - SPILL, y0 + rows + SPILL):
+            for x in range(x0 - SPILL, x0 + cols + SPILL):
+                if (x, y) in grid["cells"] and (kind := wet_of(tile_of(grid, (x, y), ts, shown[y][x])[1])):
+                    out[kind].append((x + shift[0], y + shift[1]))
+    return {**{kind: tuple(cells) for kind, cells in out.items()}, "fg": fg, "shift": (int(shift[0]), int(shift[1]))}
 
 
 def walked_paths(

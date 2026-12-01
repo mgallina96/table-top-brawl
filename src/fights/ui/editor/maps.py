@@ -53,6 +53,7 @@ from fights.present.editor.maps import (  # re-exported: moved to the model (web
     default_tile,
     resolved_tile,
     tile_options,
+    under_options,
     FLOOR_NOTE,
     PALETTE_TEXT,
     more_label,

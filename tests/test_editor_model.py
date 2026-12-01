@@ -635,6 +635,21 @@ def test_a_tiles_liquid_field():
     assert TF.tile_field_value("liquid", K.BLANK) is None
 
 
+def test_a_tiles_wet_field_and_the_legends_under():
+    """A tile's `wet` is a choice of the form (unset removes it), and the legend's `under` picker offers the
+    tileset's dry tiles only (wet-surfaces)."""
+    from fights.present import kit as K
+    from fights.present.editor import maps as MP
+    from fights.present.editor import tileform as TF
+
+    assert "wet" in MP.TILE_KEYS and MP.TILE_HELP["wet"]
+    assert TF.tile_field_value("wet", "oil") == "oil"
+    assert TF.tile_field_value("wet", K.BLANK) is None
+    ts = {"name": "t", "tiles": {"floor": {}, "asphalt": {}, "puddle": {"wet": "water"}, "pond": {"liquid": "water"}}}
+    assert MP.under_options(ts, None) == [("floor", "floor"), ("asphalt", "asphalt")]
+    assert MP.under_options(ts, "marble")[-1] == ("marble (not a dry tile of t)", "marble")
+
+
 def test_extra_damage_parts_as_text():
     """A `parts` field reads "1d4 fire, 1d6 poison"; a part with no damage type yet is half typed."""
     f = next(x for x in PS.step_fields("damage") if x.path == "also")

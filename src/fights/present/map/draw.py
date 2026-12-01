@@ -373,7 +373,9 @@ def map_text(
     web client turns a lying one and draws the paths under it); a cell showing its tile's own floor glyph with no
     content gets FLOOR_META in its
     style, which the web host sends as the cell's FLOOR flag; a cell whose tile has a `liquid` with no content and no
-    stair gets LIQUID_META (its liquid) instead, the WATER or LAVA flag; and a fighter with an icon (has_figure();
+    stair gets LIQUID_META (its liquid) instead, the WATER or LAVA flag; a cell whose tile is `wet` (wet-surfaces) is
+    drawn as the floor its legend entry names in `under` (under_tile()), FLOOR_META when bare, the client drawing the
+    puddle's film over it; and a fighter with an icon (has_figure();
     creature-icons) is drawn as blank cells on their whole footprint in their label's look (glyph-icons: the client
     draws their figure there in each cell's ink): the label's style (reversed for the actor, underlined when the AI
     plays them, faded, dimmed) and the label cell's background effects spread to the footprint (a marker, a flash on
@@ -402,15 +404,8 @@ def map_text(
     lit = R.lit_cells(grid) if grid.get("dark") and baked else grid["cells"]  # a dark map: the rest is dimmer
     marks = marks or {}
     over = callout_cells(callouts) if callouts else {}
-    tiles: dict = {}  # cell -> its tile (None off the map), as the joins look them up
-
-    def tile_at(cell: tuple[int, int]) -> dict | None:
-        if cell not in tiles:
-            tiles[cell] = (
-                tile_of(grid, cell, ts, rows[cell[1]][cell[0]], shown=not author)[1] if cell in grid["cells"] else None
-            )
-        return tiles[cell]
-
+    wets: set | None = set() if floor_flag else None  # wet-surfaces: the cells drawn as the floor under them
+    tile_at = _tile_lookup(grid, ts, rows, author=author, wets=wets)
     out = Text(no_wrap=True, end="")
     xs, ys = (range(grid["w"]), range(R.tall(grid))) if window is None else window.spans()
     look = (sides, colors, palette, moved, actor, auto, names)
@@ -445,6 +440,7 @@ def map_text(
         figure_cells=set() if floor_flag else None,
         solids=set() if floor_flag else None,
         liquids={} if floor_flag else None,
+        wets=wets,
     )
     tops: dict = {}  # a reversed figure's label cell: its style (_one_ink())
     for y in ys:
@@ -462,6 +458,30 @@ def map_text(
             text, style = _cell_look(ctx, cell)
             out.append(text, style=_flagged(ctx, cell, style, tops))
     return out
+
+
+def _tile_lookup(
+    grid: dict, ts: dict, rows: list, *, author: bool, wets: set | None
+) -> Callable[[tuple[int, int]], dict | None]:
+    """map_text()'s cell -> its tile (None off the map), cached, as the joins look them up.
+
+    With `wets` (a layers client, wet-surfaces) a cell whose tile is wet gets the floor its entry names in `under`
+    (under_tile()) and is added to `wets`.
+    """
+    tiles: dict = {}
+
+    def tile_at(cell: tuple[int, int]) -> dict | None:
+        if cell not in tiles:
+            tile = (
+                tile_of(grid, cell, ts, rows[cell[1]][cell[0]], shown=not author)[1] if cell in grid["cells"] else None
+            )
+            if wets is not None and wet_of(tile):
+                wets.add(cell)
+                tile = under_tile(ts, R.shown_entry(grid, cell) if not author else grid["cells"][cell])
+            tiles[cell] = tile
+        return tiles[cell]
+
+    return tile_at
 
 
 NO_PICKS = (frozenset(), frozenset(), None, frozenset(), frozenset(), frozenset())  # _selection()'s, nothing selected
@@ -554,6 +574,28 @@ def liquid_of(tile: Mapping | None) -> str | None:
     return v if v in LIQUIDS else None
 
 
+WETS = ("water", "oil")  # a tile's `wet` values (wet-surfaces)
+
+
+def wet_of(tile: Mapping | None) -> str | None:
+    """A tile's shallow wet surface (`water`, `oil`: wet-surfaces), or None."""
+    v = tile.get("wet") if tile else None
+    return v if v in WETS else None
+
+
+def under_tile(tileset: Mapping, entry: Mapping) -> dict:
+    """The tile a wet legend `entry`'s cells are drawn on for a layers client: its `under`, else the tileset's floor.
+
+    An `under` the tileset lacks, or one that is itself wet or a liquid, falls back to the floor too (the map lint
+    warns about both). Every cell of the entry gets the same floor, whatever lies next to it (wet-surfaces).
+    """
+    tiles = tileset["tiles"]
+    tile = tiles.get(entry.get("under") or "")
+    if tile is None or wet_of(tile) or liquid_of(tile):
+        tile = tiles[tileset["floor"]]
+    return tile
+
+
 def flames_of(tile: Mapping | None) -> bool:
     """Whether a tile burns in the browser (its `flames`: standing-flames)."""
     return bool(tile and tile.get("flames"))
@@ -637,6 +679,7 @@ class _Cells(NamedTuple):
     figure_cells: set | None = None  # the cells drawn so far in a figure's look, while map_text(floor_flag=) asks
     solids: set | None = None  # the cells drawn so far a living fighter stands on, while map_text(floor_flag=) asks
     liquids: dict | None = None  # {cell: its liquid} of the bare liquid cells drawn so far (map_text(floor_flag=))
+    wets: Collection | None = None  # the wet cells drawn as their floor (wet-surfaces, map_text(floor_flag=))
 
 
 FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours
@@ -683,8 +726,10 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
         return _through(ctx, below, sel)
     stair = stair_below(cell, ctx.grid, ctx.rows) if ctx.leveled else None
     shown = stair or cell
-    bare = content is None and ctx.rows[shown[1]][shown[0]] == FLOOR_GLYPH
     liquid = liquid_of(ctx.tile_at(shown))  # liquid-surfaces: no mark settles on it
+    # wet-surfaces: a wet cell is drawn as the floor under it (tile_at()), bare floor for the web client
+    floorish = ctx.rows[shown[1]][shown[0]] == FLOOR_GLYPH or (ctx.wets is not None and shown in ctx.wets)
+    bare = content is None and floorish
     if ctx.liquids is not None and liquid and content is None and stair is None:
         ctx.liquids[cell] = liquid  # bare liquid: the web client draws its loop in the place of the glyph
     elif bare and ctx.floors is not None and stair is None:

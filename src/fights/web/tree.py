@@ -349,6 +349,7 @@ class Serializer:
                 "fog": dict(c.fog) if c.fog else None,
                 "mark_style": dict(c.mark_style or {}),
                 "liquid": {k: [list(x) for x in cells] for k, cells in (c.liquid or {}).items()},  # liquid-surfaces
+                "wet": wet_json(c.wet),  # wet-surfaces
                 "flames": [list(x) for x in c.flames],  # standing-flames
                 "cold": [list(x) for x in c.cold],  # gore-effects
                 "gore": bool(c.gore),  # gore-effects: the client draws the gore effects
@@ -427,6 +428,15 @@ def option(o: K.Option) -> list:
 def tree_node(n: K.TreeNode) -> list:
     """A tree node on the wire: `[id, lines, children, expanded, can expand]`."""
     return [n.id, text(n.label), [tree_node(x) for x in n.children], 1 if n.expanded else 0, 1 if n.can_expand else 0]
+
+
+def wet_json(wet: dict | None) -> dict:
+    """A map's shallow wet floors on the wire (wet-surfaces, layers.wet_cells()): cells as lists, `fg`, `shift`."""
+    wet = wet or {}
+    out: dict = {k: [list(x) for x in wet.get(k, ())] for k in ("water", "oil")}
+    out["fg"] = dict(wet.get("fg") or {})
+    out["shift"] = list(wet.get("shift") or (0, 0))
+    return out
 
 
 def light_json(light: dict) -> dict:

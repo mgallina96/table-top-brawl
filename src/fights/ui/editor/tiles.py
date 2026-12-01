@@ -10,6 +10,7 @@ from fights.present.editor.maps import (  # re-exported: moved to the model (web
     LINES_CHOICES,
     FLAMES_CHOICES,
     LIQUID_CHOICES,
+    WET_CHOICES,
     TILE_HELP,
     live,
     colour_ok,

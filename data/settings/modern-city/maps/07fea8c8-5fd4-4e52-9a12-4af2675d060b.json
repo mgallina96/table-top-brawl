@@ -50,7 +50,7 @@
     "b": {"name": "the bed", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 1, "tile": "sofa"},
     "w": {"name": "a wardrobe", "tags": ["wall"], "blocks": true, "tile": "obstacle"},
     "u": {"name": "the bathtub", "tags": [], "cost": 2, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in the bathtub"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}, {"when": "shoved", "conditions": ["prone", {"cond": "wet", "turns": 3}]}], "tile": "water"},
-    "~": {"name": "a puddle of bathwater", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle"},
+    "~": {"name": "a puddle of bathwater", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle", "under": "floor"},
     "x": {"name": "the sink", "tags": ["wall"], "blocks": true, "opaque": false, "cover": 1, "tile": "pool_table"},
     "o": {"name": "the stair well", "tags": [], "open": true}
   }
