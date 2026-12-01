@@ -289,8 +289,8 @@ Apply is one undo step.
 
 ### Overworld layers
 
-Above the painter, three buttons pick what it paints: **cells** (the map's glyphs, as always), **risk** and **areas**,
-beside the map's default **encounters** table.
+Above the painter, four buttons pick what it paints: **cells** (the map's glyphs, as always), **risk** and **areas**
+(an overworld map's) and **ceiling** (any map's lights, below), beside the map's default **encounters** table.
 
 - On the **risk** layer, the digits `0`-`9` paint that risk on the cursor's cell (the shapes paint the digit last
   pressed, or the one picked in the palette); the painter tints the cells with risk, warmer for higher digits, and the
@@ -302,6 +302,16 @@ beside the map's default **encounters** table.
   for when it comes: `Dogs in the Alley x2 night; Road Ambush`. It is saved by scenario file.
 
 Undo covers both layers, and a layer never painted isn't written to the file.
+
+### The ceiling layer
+
+The **ceiling** layer paints [ceiling lights](maps.md#ceiling-lights): lights over the cells that block nothing. The
+palette lists the map's ceiling lights (`.` erases); **+ add light** makes a new one, a lamp of radius 4 whose glyph is
+the first free letter, and selects it. Under the palette, the selected light's **kind** (a fire, which flickers, or a
+lamp), **radius**, **colour** (`#rrggbb`, empty for the default warm light) and, for a lamp, **blinks**; **remove**
+takes it off every cell it hangs over. It paints the level shown, with the same keys and shapes as the cells. Only on
+this layer does the painter draw each light's glyph over its cell, in its colour; on the other layers and in a fight
+nothing marks them, only their light shows. A map saved with no ceiling light left has no `ceiling` in its file.
 
 ### Levels
 

@@ -515,6 +515,17 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   fog and the flames are lit and darkened like the floor (a fog over the darkness showed its pale area as a box in
   the dark, in the prototype), and the guides never are. The map's text holds no light for a `layers` session
   (`map_text(floor_flag=True)` bakes neither light_map() nor the unlit shade); the terminal keeps both.
+- **Where lights come from.** layers.light_field() sends three sources in one `lights` list: a cell's legend
+  entry (as the fight shows it), else its tile, then the ceiling lights of the level shown (ceiling-lights,
+  `grid["ceiling_lights"]`, kind `fire`, `steady` or `blink`). The cache key needs nothing new: the ceiling is part
+  of the grid. The terminal's light_map() takes the same three. A ceiling light has no glyph anywhere in a fight;
+  only the editor's ceiling layer marks it (maps.ceiling_marks()).
+- **The blink is spread, not drawn per slot.** flicker() picks, for a `blink` light, one failing slot in every
+  BLINK.every (6) of 0.5 s, rather than odds of one in six for each slot: independent odds gave a lamp in a few
+  hundred a near-steady half-minute or one dark half the time (the spec's 5% to 35% dark failed for about one seed in
+  150); one per run keeps every seed's dark share between about 8% and 31%. A failure reaches back up to three slots (1.2 s), so
+  blinkDark() looks at the slots since then. The flashes of a stutter are 70 ms, longer than the flicker's 50 ms
+  step, so each one is drawn.
 - **The UI is in the dark too.** The selection's shading, the cursor, the paths and the callouts lie under the
   darkness on purpose (the user's choice): a pitch-black area is as hard to read for the player as for the fighter.
 - **The eye shuts fast, opens slowly** (`eye.close_s` 0.15 s, `eye.open_s` 0.8 s): a flash reads as a flash.

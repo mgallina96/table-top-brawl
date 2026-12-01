@@ -56,6 +56,7 @@ The arena:
 - `legend`: what each character means. `.` is floor when the legend doesn't say otherwise.
 - `name`: what the screens call it. `tags` (optional): scene tags the whole map has, added to the fight's own (`--env`).
 - `dark` (optional): `true` for a dark map, where only the legend's lights light anything ([Darkness](#darkness)).
+- `ceiling` (optional): lights hung over the cells, blocking nothing ([Ceiling lights](#ceiling-lights)).
 - `fog` (optional): fog drawn over the map, `{"density": 0.4}` (over 0, at most 1) with an optional `"color"`
   (`#rrggbb`, default a cold grey `#b8c2ca`). It drifts slowly while the map shows and is only drawn: it hides nobody
   and changes no rule ([Fog](map.md#fog)). A scenario can give its own or none. The editor's map form has the
@@ -171,9 +172,47 @@ pulses), a firebomb's or a dragon's flames light the room while they burn, and o
 light it sees, so a few lava pools can light a whole cave and a flash closes it down for a moment. A browser without
 WebGL2 only shades the unlit cells. The terminal draws each light as a square of brighter cells within N.
 
+### Ceiling lights
+
+A legend light spends its cell: the lamp is whatever its entry is. A `ceiling` hangs lights over the map instead,
+on a layer of their own: a lamp over the middle of an aisle, candles on a table, a torch over a wall. A ceiling light
+is only a light: its cell keeps its entry (floor stays walkable, a wall stays a wall), nothing stands on it, picks it
+up or breaks it, and it stops no movement, no sight and no other light. It is never drawn in a fight, only its light.
+
+```json
+"ceiling": {
+  "rows": [
+    "..........",
+    "..L....L..",
+    "..........",
+    "....f.....",
+    ".........."
+  ],
+  "legend": {
+    "L": {"kind": "lamp", "light": 6, "color": "#f4f8ff"},
+    "f": {"kind": "fire", "light": 2, "color": "#ff9a3c"}
+  }
+}
+```
+
+- `rows`: rows of the map's size, `.` for no light, a glyph of the ceiling's own legend elsewhere.
+- `legend`: one character (not `.`) to a light: `kind` `fire` (it flickers in the browser, as a fire tile does) or
+  `lamp` (steady); `light` its radius, as a legend entry's (1 to 20); `color` (optional, `#rrggbb`) its tint; `blink`
+  (optional, a lamp's only) `true` for a lamp that fails at random moments: dark for a spell of a tenth of a second to
+  over a second, often stuttering back with a few short flashes, each lamp on its own rhythm.
+- On a map with [levels](#levels), each level can have its own `ceiling` rows (only rows), drawn from the map's
+  ceiling legend; a level without them has no ceiling lights.
+
+A ceiling light lights exactly as a legend entry's `light: N` on its cell would, on its own level, from the cell's
+centre (so a lamp over a wall lights both sides of it); where a cell has both, the larger counts, once. On a dark map
+it counts for the rules like any light ([Darkness](#darkness)), and a blinking lamp counts as always on: the blink is
+only how the browser draws it, so a fight plays the same whatever the picture shows. The Grocery Store's eight
+hanging lamps are ceiling lights over its aisles; its shelf end-cap lights stay legend lights. The editor paints the
+layer with the map form's `ceiling` button ([Editor](editor.md)).
+
 ### Darkness
 
-A map with `"dark": true` is lit only by its legend's lights: a cell is lit when the light reaching it, all its lights
+A map with `"dark": true` is lit only by its legend's and its ceiling's lights: a cell is lit when the light reaching it, all its lights
 added up, is at least a tenth of a light's full brightness (a lone `light: 3` lights about 4 cells straight out, and
 the corners of the square 3 cells round it). A wall or a chimney in the way leaves a cell dark; high cover between
 can too; fighters never do. A tileset's lights never count. On a dark

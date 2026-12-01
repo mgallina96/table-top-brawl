@@ -90,3 +90,22 @@ were never stood on, so no placement breaks).
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **One failure per six slots, not odds of one in six per slot.** With independent odds per 0.5 s slot, about one
+  lamp seed in 150 broke the spec's "Dark now and then" numbers over 30 s (under 5% dark, over 35%, or fewer than
+  four spells). `flicker("blink")` now picks one failing slot in each run of six (still "about one slot in six"),
+  which keeps every seed between about 8% and 31% dark with eight spells or more (checked over 6000 windows). A
+  stutter's flashes are 70 ms (longer than the flicker's 50 ms step, so each is drawn); about two failures in three
+  stutter; a short failure gets fewer flashes so they fit.
+- **The ceiling joins the grid in `grid_of()`, not only `load_map()`.** `grid_of()` is what builds a map's grid
+  (load_map() caches it; the editor and the lint use it directly), so `R.ceiling_lights()` is read there and the
+  editor's and the lint's grids light alike (a dark map lit only by the ceiling gets no "no light" warning).
+- **"Blink disabled for a fire" is the blink tick hidden for a fire.** The presenter's kit has no disabled tick
+  box; switching a light to a fire also drops its `blink`.
+- **The ceiling is pruned at save, not at the stroke.** Erasing the last ceiling glyph keeps the presets while the
+  map is open (paint again without remaking them); saving a map with no ceiling glyph drops `ceiling` and the
+  levels' `ceiling` (`layers.prune_ceiling()`). Resizing a map resizes its ceiling rows too.
+- **The compact map file writes the ceiling's rows one per line** (`map_json_compact()`), as the map's rows, so the
+  Grocery Store's file stays readable and still round-trips in the editor.
