@@ -772,6 +772,8 @@ class Session:
                 node["cells"] = [list(row) for row in before]  # what the client holds once the frames are painted
                 self.played[cid] = {(x, y) for f in out for x, y, *_ in f["cells"]}
                 ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
+            elif motion and motion == self.motions.get(cid) and cid in held and ops is not None:
+                self.hold_playing(comp, new, node, held, ops)
             elif not motion and (touched := self.played.pop(cid, None)) and self.cut_short and ops is not None:
                 have = next((op for op in ops if op["op"] == "cells" and op["id"] == cid), None)
                 if have is None:
@@ -792,6 +794,34 @@ class Session:
                     self.laying_ground(comp, node, laying)
             self.motions[cid] = motion
         self.cut_short = False
+
+    @staticmethod
+    def hold_playing(comp: K.Map, new: dict, node: dict, held: dict, ops: list[dict]) -> None:
+        """A frame drawn while a motion already sent plays: what its `play` paints held back, as at its start.
+
+        Its cells, figures, paths and beside texts (the roster's) stay the last frame's in the tree held for the
+        client, their ops out: a `cells` op ends the client's frames at once, and a patch made mid-motion (a worker's
+        post: the AI turn stream's picks, computed while turns animate) cut the motion short. The patch the motion's
+        end brings holds them all.
+        """
+        cid = comp.id
+        mine = held[cid]
+        node["cells"] = mine["cells"]
+        ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
+        fields = [f for f, frames in (("figures", comp.figure_frames), ("paths", comp.path_frames)) if frames]
+        for name in fields:
+            if name in mine:
+                node[name] = mine[name]
+        texts = {oid for oid, _ in comp.beside if oid in held}
+        for oid in texts:
+            if (other := T.find(new, oid)) is not None and "text" in held[oid]:
+                other["text"] = held[oid]["text"]
+        for op in [op for op in ops if op["op"] == "set"]:
+            drop = fields if op["id"] == cid else ["text"] if op["id"] in texts else []
+            for name in drop:
+                op["f"].pop(name, None)
+            if drop and not op["f"] and not op.get("del"):
+                ops.remove(op)
 
     @staticmethod
     def hold_ground(cid: str, node: dict, held: dict, ops: list[dict]) -> None:

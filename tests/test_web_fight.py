@@ -192,6 +192,30 @@ def test_the_rosters_flash_plays_with_the_maps(tmp_path):
     assert not any(op["id"] == "status" and "text" in op.get("f", {}) for op in patch["ops"])
 
 
+def test_a_workers_post_mid_motion(tmp_path):
+    """web-mapview, "A worker's post mid-motion": the AI turn stream posts while a hit plays; its patch neither ends
+    the client's frames (a `cells` op) nor paints the roster's end early; the motion's end brings them."""
+    from conftest import ScriptedDice
+
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--callouts", "off")), SIZE)
+    session.view_message()
+    fp = session.presenter
+    fp.action_id = "jab"
+    fp.actions.rebuild_actions()
+    fp.dice = ScriptedDice({"attack": 9, "defense": 1, "damage": 2})
+    session.handle({"type": "key", "key": "x"})
+    assert [p for p in session.take_plays() if p["type"] == "play"]
+    assert fp.maps["map"].playing
+    fp.handle(EV.WorkerProgress("stream", None))  # a post of a stale stream: ignored, but the screen is drawn again
+    mid = session.frame()
+    assert not any(
+        op["id"] in ("map", "status") and (op["op"] == "cells" or "text" in op.get("f", {})) for op in mid["ops"]
+    )
+    fp.maps["map"].on_timer("motion")
+    end = session.frame()
+    assert any(op["op"] == "cells" and op["id"] == "map" for op in end["ops"])
+
+
 def test_a_new_turn_scrolls_the_roster_to_the_actor(tmp_path):
     """A new turn on the web: a `scroll` of the roster with the actor's lines ([first, count]), for the client to
     bring into view the least way."""
