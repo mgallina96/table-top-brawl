@@ -237,6 +237,16 @@ def _app_marker_guard(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _short_stream(monkeypatch):
+    """The AI turn stream plays one AI turn ahead (STREAM_AHEAD 1): a harness runs a worker to its end at once, so a
+    fight on auto-play would compute every pick of the full stream, most never played (an all-AI match ends where the
+    stream can't see it). tests/test_ai_stream.py sets the real one back."""
+    from fights.present.fight import stream as ST
+
+    monkeypatch.setattr(ST, "STREAM_AHEAD", 1)
+
+
+@pytest.fixture(autouse=True)
 def _clean_globals(monkeypatch):
     """main(['--common', ...]) and fight.main set the app's library (R.use_library()); what it loads is cached.
 

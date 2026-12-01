@@ -111,6 +111,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_shipped_data.py", frozenset({FIGHT})),  # the start menu's shots drawn again (test_the_same_pictures)
     # the presenters (the start menu so far), the Textual adapter that draws them, the harness that runs them
     ("src/fights/present/*", frozenset({FIGHT})),
+    ("src/fights/present/fight/stream.py", frozenset({FIGHT})),  # the AI turn stream: the web fight's auto-play
+    ("tests/test_ai_stream.py", frozenset()),  # the stream on the harness: core tests, no app
     (
         "src/fights/present/editor/*",
         frozenset({EDITOR}),
