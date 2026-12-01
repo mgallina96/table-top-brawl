@@ -142,7 +142,7 @@ the entry).
 
 **The lasting cache.** `PotentialCache`: LRU, `POTENTIAL_CACHE_SIZE` entries. The fight screen owns one per fight
 (`FightLogic.potentials`, made in `_init_ai_state()`: a new fight, a reset, a resume) and passes it from `think()`
-and `action_ai_suggest()`; one suggestion at a time uses it (`thinking`). Undo needs nothing: the key is the
+and `action_ai_suggest()`, or the AI turn stream's worker in a presenter host (below); one suggestion at a time uses it. Undo needs nothing: the key is the
 situation, not the turn. Everything else (duels, ratings, the CLI) passes none and gets a fresh one per call.
 
 **The pool** (`src/fights/engine/playpool.py`). Only a pruned `FIGHT` suggestion with a pool uses it: `play_out()`
@@ -157,6 +157,48 @@ this call in-process. Workers are `spawn`ed (no fork of a Textual process) and n
 tracker starts in `fight.py`'s `main()` before an app owns stderr (`start_tracker()`), the pool on a big fight's
 `start()` in a thread (`warm_up()`); `action_ai_suggest()` on the main thread takes `ready()` and never waits.
 The tests set `FIGHTS_AI_JOBS=1` (conftest): only `tests/test_playpool.py` makes a pool, one per module.
+
+## The AI turn stream (ai-turn-stream)
+
+In a presenter host (`FightLogic.streams`: `FightPresenter` sets it, `FightApp` clears it) the AI's picks for the
+turns ahead are computed while the current turn animates and waits: `src/fights/present/fight/stream.py`, driven by
+`AutoPlay.stream_think()` and friends in `auto.py`.
+
+- **Picks, not turns.** The stream keeps suggest()'s ranking per turn with the `Inputs` it was computed from; the
+  screen still resolves, saves and animates every turn itself. Committing turns ahead would mean the screen's whole
+  turn loop (skips, rounds, scenario ticks, narration, logs, saves) in two places that must agree; keyed picks can
+  only cost time when the stream guesses wrong.
+- **The exact-match rule.** A pick is taken only when `Inputs` built from the screen now equal the pick's (`==`: the
+  state compared by `same_scene()`, the rest by value, the map by identity). That is the only thing correctness rests
+  on, so anything suggest() reads must be in `Inputs`: a new argument of suggest(), or a new global or cache that
+  changes its result, goes there too, or the stream could hand over a ranking a live call wouldn't give.
+  `test_identical_with_and_without()` (`tests/test_ai_stream.py`) plays one seeded fight with and without the stream and
+  compares `fight.commands` byte for byte; it is the tripwire.
+- **The model of the turn flow** (`Ahead.begin()`, `Ahead.play()`, `Ahead.command_of()`) only decides how often the
+  stream hits. It mirrors begin_turn() / do_action() / after_turn() as the screen plays an auto turn, the turn
+  bookkeeping included (`Ahead.sync()`): ground marks are stamped with the state's turn number and round, and without
+  the `turn` entries every turn after a blood mark missed. It stops where the screen must act itself (a wave, an
+  objective, a flight, a user-played fighter, a pause) and where the screen's panes would choose something the pick
+  doesn't name (a loot's content, a container). A presenter subclass with its own turn flow (a tournament match, a
+  campaign step) gets the stream too; where its flow differs, picks are wasted, never wrong.
+- **Who owns `potentials`.** The stream's worker is the fight's only user of `FightLogic.potentials` while it runs;
+  `Stream.lock` (an RLock: a host without a loop runs a worker inline, from a post) keeps a dropped worker and its
+  successor off it together. The suggest key (`i`) takes the stream's pick when it matches, else runs suggest() with a
+  throwaway `PotentialCache`.
+- **Cancelling.** `suggest(cancel=)` raises `Cancelled` where `value()` counts its work and between the in-process
+  playout jobs (`_lookaheads()`); a batch already on the pool finishes there. `value()` checks a `ContextVar`
+  (`_CANCEL`), set only inside a cancellable suggestion: measured, it costs nothing visible (the twenty-wolves test
+  11.9 s with it, 12.2 s without). A dropped stream bumps `Stream.gen`; its posts and its end carry the old one and
+  are ignored.
+- **Thread, not process** (the design's open question). Measured with a throwaway script (the shipped Battlefield,
+  every fighter AI-played, motion on, delay 0.8 s, a web Session with a running loop and the server's pool of four
+  threads, 15 acts each): act to `play` took a median of 954 ms (max 1066) without the stream and
+  1035 ms (max 1574, the first act, while the stream computed its first eight picks) with it, about 8% more;
+  nearly all of it is drawing the motion's frames on the host. The turn-to-turn gap was 3.6 s either way (the motion
+  and the delay dominate there). Not a noticeable slowdown, so the stream stays a thread; a spawned process (fed an
+  `Ahead`, returning `Pick`s) remains the fallback if a bigger fight shows otherwise.
+- **The delay counts from the turn's start** in a presenter host: `start_auto()` starts the delay's timer, and a pick
+  landing after it ran out plays at once (`delay_over`). The Textual app keeps the delay after the pick.
 
 ## Determinism
 

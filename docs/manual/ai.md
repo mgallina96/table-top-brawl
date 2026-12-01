@@ -29,17 +29,25 @@ In a scenario, the creatures it brings are AI-played already, and your slots are
 An AI-played fighter is marked `AI` in the roster and underlined on the map. Before each of its turns the log says
 what it picked and why. While it thinks, the screen keeps answering your keys; Act and Dry run wait.
 
+In the browser (`fight --web`) the AI also works ahead while auto-play runs: it picks the next fighters' moves
+while the current turn is shown and animated, so in a fight the AI plays alone a turn rarely waits for its pick.
+That changes nothing about the fight itself: with the same seed it plays exactly as it would without working ahead.
+Pausing, taking a turn back or changing a fighter's settings throws that work away, and nothing waits for it.
+
 ### Speed, pause and step
 
 The AI waits a moment before each of its turns so you can follow: 0.8 seconds unless you say otherwise.
 
 - `+` (or `=`) makes it faster and `-` slower, through 0, 0.2, 0.4, 0.8, 1.5, 3 and 6 seconds. The title bar shows
   "AI delay 0.8 s" while anyone is AI-played. The change applies from the next AI turn.
+- In the browser the delay counts from the start of the AI's turn, and the time the AI takes to pick counts toward
+  it: a turn plays once its pick is in and the delay has passed, so a pick slower than the delay plays as soon as it
+  lands. In the terminal the delay starts once the pick is in.
 - `--delay SECONDS` sets it at the start (0 plays as fast as the screen can).
 - `p` pauses the AI and resumes it.
 - `.` plays exactly one AI turn, also while paused.
 
-With motion on, the delay starts after the turn's animation.
+With motion on, the delay starts after the turn's animation (the next turn begins when it ends).
 
 ### When the AI stops by itself
 
