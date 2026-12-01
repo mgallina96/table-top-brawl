@@ -1700,6 +1700,7 @@ class LegendEntry(Strict):
     hidden: bool = False  # drawn and named as the floor until one of its effects triggers on the cell
     spent_name: Text | None = None  # the cell's name once every `once` effect of it is spent ("a sprung trap")
     tile: Annotated[str, AfterValidator(_snake)] | None = None  # how it is drawn (a tileset's tile; display only)
+    under: Annotated[str, AfterValidator(_snake)] | None = None  # a wet tile's floor (wet-surfaces; display only)
     light: LightRadius | None = None  # it lights the cells it sees within this many cells (drawn only, no rule)
     light_color: LightColour | None = None  # the light's colour (default mapview.LIGHT_COLOR)
     cover: Literal[1, 2] | None = None  # low (1) or high (2) cover: + to the defense against a shot or throw over it
@@ -1910,7 +1911,9 @@ class Tile(Strict):
     `lava`, liquid-surfaces) is display only, never read by the rules: the web client draws the cells as a looping
     mosaic of that liquid, and no ground mark is drawn on them. `flames` (`fire`, standing-flames) is display only too:
     the web client draws flames licking over the tile's cells. `cold` (gore-effects, display only): snow or ice, where
-    the web client's blood dries ten times slower with gore on.
+    the web client's blood dries ten times slower with gore on. `wet` (`water` or `oil`, wet-surfaces, display only):
+    a shallow wet floor, drawn by the web client as a still film over the floor its legend entry names in `under`;
+    a tile is not both `liquid` and `wet`.
     """
 
     glyph: CellGlyph | None = None
@@ -1925,11 +1928,14 @@ class Tile(Strict):
     liquid: Literal["water", "lava"] | None = None  # display only: the web client's moving water or lava, no marks
     flames: Literal["fire"] | None = None  # display only: the web client's flames over the cell
     cold: bool | None = None  # display only: snow or ice, where the web client's blood dries slowly (gore-effects)
+    wet: Literal["water", "oil"] | None = None  # display only: a shallow puddle's still film (wet-surfaces)
 
     @model_validator(mode="after")
     def _light(self) -> Self:
         if self.light_color and not self.light:
             fail("light_color needs a light", whole=True)
+        if self.liquid and self.wet:
+            fail("a tile is a deep liquid or a shallow wet floor, not both (liquid or wet)", whole=True)
         return self
 
 

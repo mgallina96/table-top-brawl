@@ -605,6 +605,28 @@ def test_the_shipped_liquids(tileset):
         assert next(e for e in legend.values() if e["name"] == entry)["tile"] == "lava"
 
 
+@pytest.mark.parametrize("tileset", ["dark", "light"])
+def test_the_shipped_wet_tiles(tileset):
+    """Scenario "The shipped wet tiles": `puddle` is wet water, `oil_spill` wet oil, the Grocery Store's cooking oil
+    draws as `oil_spill`, and every shipped legend entry whose tile is wet names an `under` the tileset has (a dry
+    one); the grocery store's meltwater lies on two floors, so it is two entries (wet-surfaces)."""
+    ts = next(t for f in files("tiles") if (t := json.loads(f.read_text(encoding="utf-8"))).get("name") == tileset)
+    assert ts["tiles"]["puddle"]["wet"] == "water"
+    assert ts["tiles"]["oil_spill"]["wet"] == "oil"
+    legend = shipped_map("Grocery Store")["legend"]
+    assert next(e for e in legend.values() if e["name"] == "a spill of cooking oil")["tile"] == "oil_spill"
+    melt = sorted(e["under"] for e in legend.values() if e["name"] == "a puddle of meltwater")
+    assert melt == ["court_floor", "floor"]
+    wet = 0
+    for f in files("maps"):
+        for g, entry in json.loads(f.read_text(encoding="utf-8"))["legend"].items():
+            if entry.get("tile") in ts["tiles"] and ts["tiles"][entry["tile"]].get("wet"):
+                wet += 1
+                under = ts["tiles"].get(entry.get("under") or "")
+                assert under is not None and not under.get("wet") and not under.get("liquid"), (f.stem, g)
+    assert wet >= 12  # noqa: PLR2004  the twelve maps' puddles and spills
+
+
 def shipped_map(name: str) -> dict:
     for f in files("maps"):
         d = json.loads(f.read_text(encoding="utf-8"))

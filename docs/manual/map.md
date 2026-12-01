@@ -181,7 +181,12 @@ a body, an object, a path or the cursor is drawn over it, and a bleeding or burn
 a table or the bar never gets a mark, nor does water or lava (a tile with a `liquid`,
 [Maps](maps.md#tiles-and-tilesets)). In the browser, a fresh mark landing on a liquid dissolves instead: blood clouds
 the water in its own colour and fades in seven seconds, a fire's soot rises off it as steam, and blood sizzles on lava with a puff of
-steam; a mark there from before shows nothing. Marks are only drawn: they change no rule, and undo takes them back with the
+steam; a mark there from before shows nothing. A shallow puddle or an oil spill (a tile with `wet`) is drawn in the
+browser as a still film over its floor, the floor's dots showing through, one puddle with a ragged edge however many
+cells it covers; oil is darker, with faint rainbow bands. A stain on it stays, under the film: in water blood blooms,
+spreading paler and softer over three seconds, kept inside the puddle; on oil it won't mix and pulls into separate
+darker drops; the part of a stain off the puddle is drawn as on any floor, and a stain there from before shows its
+settled look at once. Marks are only drawn: they change no rule, and undo takes them back with the
 turn. A tileset can draw them fainter or not at all ([Maps](maps.md#tiles-and-tilesets)).
 
 In the browser every mark on a cell is drawn, the newest on top, and blood ages: a fresh mark dries to dark red in

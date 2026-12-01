@@ -264,7 +264,9 @@ Pick the glyph to paint in the palette (a click, the arrows, or `e` on the map).
 glyph, its name and, dimmed, what it does (blocks, slow or crossable and its cost, sight, cover, its effects, hidden),
 cut to the width. The **legend panel** under the palette edits the feature you picked: its glyph (changing it rewrites
 its cells), name, tags, cost, sight (as blocks, opaque, see-through), cover, ground (hard, soft 1, soft 2), blocks,
-hidden, slide, its tile and, on the last line, its place **between levels**: none, open air or stair up
+hidden, slide, its tile and the floor `under` it (a wet tile's: the dry tile the browser draws beneath a puddle's
+film; unset, the tileset's floor; [Maps](maps.md#tiles-and-tilesets)) and, on the last line, its place **between
+levels**: none, open air or stair up
 ([Maps](maps.md#legend-entries), [Levels](maps.md#levels)). The panel refuses what a map file can't hold, saying why:
 open air with blocks, a cost, effects, cover, slide, soft or hidden ("open air can't give cover"), or with cells on the
 ground level; a stair up that blocks or is hidden, or with cells on the top level. With the
@@ -462,8 +464,9 @@ which you can still type in. [Worlds](worlds.md#making-one) says what the checks
 Select a tileset under Tilesets (dark, light, ascii, and any you make). The form has its name, the floor tile, how
 the legend shows a side, whether a big map's overview may use braille, a preview strip (the floor, every tile and the
 object rules, each in its own look), the **tile list** and the selected tile's fields: glyph (two single-width
-characters), fg, bg, variants, checker, join, lines, light, light colour and liquid (water or lava: the browser draws
-the cells moving, and no mark settles on them), with swatches. Below, folded: the
+characters), fg, bg, variants, checker, join, lines, light, light colour, liquid (water or lava: the browser draws
+the cells moving, and no mark settles on them) and wet (water or oil: a shallow puddle or spill, a still film over the
+floor its legend entry names in `under`), with swatches. Below, folded: the
 default rules (legend tags to a tile, the first that matches wins, the last one catches everything), the object rules
 (object tags to a glyph) and the side and overview colours. Every edit is one undo step.
 

@@ -119,7 +119,8 @@
           ]
         }
       ],
-      "tile": "puddle"
+      "tile": "puddle",
+      "under": "court_floor"
     },
     "L": {
       "name": "a floodlight",

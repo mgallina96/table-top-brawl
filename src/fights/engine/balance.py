@@ -41,7 +41,7 @@ from fights.engine import resolve as R
 from fights.engine import rest as RS
 from fights.engine import steps as ST
 from fights.engine.steps import query as Q
-from fights.engine.tilesets import load_tileset
+from fights.engine.tilesets import load_tileset, tile_name
 from fights.engine import paths
 from fights.engine import peace as PC
 from fights.engine import schema as S
@@ -300,13 +300,29 @@ def _level_warnings(grid: dict) -> list[str]:
 
 
 def _tileset_warnings(data: dict, tileset: dict | str) -> list[str]:
-    """lint_map()'s warnings for legend tiles the tileset lacks."""
+    """lint_map()'s warnings for legend tiles the tileset lacks, and for a wet entry's `under` (wet-surfaces).
+
+    `under` names the floor a wet tile's cells are drawn on in the browser: a name the tileset lacks (its `floor` is
+    drawn), `under` on an entry whose tile isn't wet, and an `under` that is itself wet or a liquid.
+    """
     ts = load_tileset(tileset)
-    return [
+    out = [
         f"legend {g!r}: tile {e['tile']!r} isn't in the {ts['name']} tileset: drawn as its default"
         for g, e in data["legend"].items()
         if e.get("tile") and e["tile"] not in ts["tiles"]
     ]
+    for g, e in data["legend"].items():
+        under = e.get("under")
+        if not under:
+            continue
+        tile = ts["tiles"].get(tile_name(ts, e, floor=g == "."))
+        if not (tile and tile.get("wet")):
+            out.append(f"legend {g!r}: under {under!r} is only for a wet tile (wet water or oil): ignored")
+        elif under not in ts["tiles"]:
+            out.append(f"legend {g!r}: under {under!r} isn't in the {ts['name']} tileset: drawn on its floor")
+        elif ts["tiles"][under].get("wet") or ts["tiles"][under].get("liquid"):
+            out.append(f"legend {g!r}: under {under!r} is wet or a liquid itself: drawn on the tileset's floor")
+    return out
 
 
 def _asked_warnings(data: dict, used: set[str], asked: Iterable[object]) -> list[str]:

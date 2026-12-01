@@ -230,6 +230,38 @@ def test_a_tile_the_tileset_lacks_warns():
     assert B.lint_map(data, tileset=MV.load_tileset("light")) == B.lint_map(data, tileset="light")
 
 
+def puddled(entry: dict) -> dict:
+    """The arena with a `~` entry (`entry`) on cell 2,2 (wet-surfaces)."""
+    data = arena()
+    data["legend"]["~"] = {"name": "a puddle", "tags": [], **entry}
+    return paint(data, (2, 2), "~")
+
+
+def test_a_floor_that_isnt_there():
+    """Scenario "A floor that isn't there": a puddle under "marble", which the tileset lacks: a warning naming
+    `under` and `marble`, and the map loads."""
+    data = puddled({"tile": "puddle", "under": "marble"})
+    errors, warnings = B.lint_map(data, tileset="dark")
+    assert errors == []
+    assert any("under 'marble'" in w and "isn't in the dark tileset" in w for w in warnings), warnings
+    assert R.grid_of(data)["cells"][(2, 2)]["under"] == "marble"
+    data["legend"]["~"]["under"] = "asphalt"
+    assert not any("under" in w for w in B.lint_map(data, tileset="dark")[1])
+    data["legend"]["~"]["under"] = "puddle"  # wet itself
+    assert any("under 'puddle'" in w for w in B.lint_map(data, tileset="dark")[1])
+    data["legend"]["~"]["under"] = "water"  # a liquid
+    assert any("under 'water'" in w for w in B.lint_map(data, tileset="dark")[1])
+
+
+def test_a_floor_under_a_dry_entry():
+    """Scenario "A floor under a dry entry": an entry whose tile is `floor` naming `"under": "asphalt"` warns that
+    `under` is only for a wet tile."""
+    data = puddled({"tile": "floor", "under": "asphalt"})
+    errors, warnings = B.lint_map(data, tileset="dark")
+    assert errors == []
+    assert "legend '~': under 'asphalt' is only for a wet tile (wet water or oil): ignored" in warnings
+
+
 def test_map_text_from_rows_in_memory_with_tiles():
     data = arena()
     paint(data, (2, 2), "#")  # a lone wall in the room: a cap

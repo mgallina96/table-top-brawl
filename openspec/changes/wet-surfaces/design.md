@@ -117,3 +117,26 @@ Data only gains fields; a client without ground layers (an old one, the terminal
 ## Open Questions
 
 None: the user picked the look and the treatments on the prototype.
+
+## What changed in practice
+
+- **The `wet` field carries more than the cells** (task 3.2): `{water, oil, fg, shift, light}`. `fg` is the first wet
+  tile of each liquid's colour (the film's ink). `shift` is the node's cells' shift from the map's: the node's cells
+  move with a pan, so the ragged edge and the oil's bands are seeded by the map's cells (node less `shift`) to keep
+  "the same edge in every window"; the clusters' cache keys use the map's cells too. `light` says whether the
+  tileset's floor is light (its background's luminance over a half, `layers.light_floor()`): the client had no way to
+  tell the light tileset's diluted inks from the dark one's (both send the same `mark_style`).
+- **`under` reaches the grid.** `R.cell_kind()` dropped unknown legend keys, so it now copies `under` as it copies
+  `tile`; the lint's "`under` naming a tile that blocks" is not checked (a tile never blocks; blocking is the entry's).
+- **The film lies over the floor's glyph.** A cell paints its FLOOR glyph before the marks' under-image, so the film
+  (in the under-image) is over the floor's dots at 0.32 and they show through it, as in the prototype; "under the
+  cells' glyphs" holds for the other glyphs (labels, objects).
+- **A shape settles only once its treatment has.** settledHead() waits for a shape's wet treatment (3 s, 0.7 s) as for
+  its drying, so the baked floor always holds the treated part at `k = 1`; the treated parts are drawn after each
+  list's clusters (bake and compose), on the canvas path even when the clusters use the GPU.
+- **The grit is neither cut nor treated** (glass and debris lie under the water as they are); blood and soot are.
+- **The beads' noise** is `vnoise` at the map's cells times 4.5, seeded by 41 plus the marks' seed (a hash of the
+  shape's mark keys): never the clock, the same drops on every load.
+- **Tests on test-owned data.** The server's grocery scenarios run on a copy of its layout in `tmp_path` with the
+  fixture tileset, which has no `court_floor`: its freezer meltwater lies `under` sand there. The older scenario
+  "Layers leave the marks out of the cells" compares the cells but the alley's puddle, now drawn as its floor.

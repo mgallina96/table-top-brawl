@@ -20,10 +20,10 @@
     "#": {"name": "the retaining wall", "tags": ["wall"], "blocks": true, "tile": "stone_wall"},
     ".": {"name": "the asphalt", "tags": [], "tile": "asphalt"},
     "C": {"name": "a parked car", "tags": [], "blocks": true, "cost": 3, "opaque": false, "cover": 2, "effects": [{"when": "shoved", "damage": "1d4", "text": "is slammed into a parked car"}], "tile": "dumpster"},
-    "O": {"name": "an oil slick", "tags": [], "slide": true, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "skids on the oil"}], "tile": "puddle"},
+    "O": {"name": "an oil slick", "tags": [], "slide": true, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "skids on the oil"}], "tile": "oil_spill", "under": "asphalt"},
     "F": {"name": "burning oil", "tags": [], "light": 3, "light_color": "#ff9a3c", "effects": [{"when": "enter", "conditions": [{"cond": "burning", "turns": 3}]}, {"when": "stay", "conditions": [{"cond": "burning", "turns": 3}]}], "tile": "fire"},
     "g": {"name": "a storm drain", "tags": [], "tile": "manhole"},
-    "~": {"name": "a puddle", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle"},
+    "~": {"name": "a puddle", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle", "under": "asphalt"},
     "L": {"name": "a lamp post", "tags": [], "blocks": true, "opaque": false, "light": 4, "light_color": "#ffe9a8", "tile": "lamp_post"},
     "I": {"name": "a concrete pillar", "tags": ["wall"], "blocks": true, "tile": "pillar"},
     "D": {"name": "the car ramp", "tags": ["exit"], "tile": "doorway"}

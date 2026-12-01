@@ -406,6 +406,32 @@ def test_an_unknown_liquid():
     assert err is not None and "liquid" in err and "water" in err and "lava" in err, err
 
 
+def test_a_wet_tile():
+    """Scenario "A wet tile": `{"glyph": "~ ", "fg": "#5a8ab0", "wet": "water"}` is accepted (wet-surfaces), oil too."""
+    t = tileset()
+    t["tiles"]["puddle"] = {"glyph": "~ ", "fg": "#5a8ab0", "wet": "water"}
+    assert S.tileset_error(t) is None
+    t["tiles"]["puddle"]["wet"] = "oil"
+    assert S.tileset_error(t) is None
+    assert "wet" in S.TILE_FIELDS
+
+
+def test_an_unknown_wet_surface():
+    """Scenario "An unknown wet surface": `"wet": "lava"` is rejected, naming `wet` and the values it may take."""
+    t = tileset()
+    t["tiles"]["thing"]["wet"] = "lava"
+    err = S.tileset_error(t)
+    assert err is not None and "wet" in err and "water" in err and "oil" in err, err
+
+
+def test_wet_and_liquid_at_once():
+    """Scenario "Wet and liquid at once": a tile with `"liquid": "water"` and `"wet": "water"` is rejected."""
+    t = tileset()
+    t["tiles"]["thing"].update(liquid="water", wet="water")
+    err = S.tileset_error(t)
+    assert err is not None and "wet" in err and "liquid" in err, err
+
+
 # --------------------------------------------------------------------------- lighting-config
 
 

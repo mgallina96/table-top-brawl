@@ -425,7 +425,11 @@ def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
     fp.board.refresh_map()
     plain = map_node(s)
     assert "ground" not in plain
-    assert looks(layered["cells"]) == looks(plain["cells"])
+    # wet-surfaces: a layers client gets the alley's puddle drawn as the floor under it, the film its own
+    wet = {tuple(c) for k in ("water", "oil") for c in layered["wet"][k]}
+    assert wet
+    dry = lambda cells: [[c for x, c in enumerate(row) if (x, y) not in wet] for y, row in enumerate(cells)]  # noqa: E731
+    assert looks(dry(layered["cells"])) == looks(dry(plain["cells"]))
 
 
 def test_the_fields(tmp_path):
@@ -1726,6 +1730,166 @@ def test_a_body_in_the_water(tmp_path):
     flags = cell_flags(s, (3, 2))
     assert not flags & SP.WATER and flags & SP.LABEL
     assert node_cell(s, (3, 2)) in map_node(s)["liquid"]["water"]
+
+
+# =========================================================================== shallow wet floors (wet-surfaces)
+
+# the Grocery Store's layout, test-owned (the fixture's dark tileset: sand stands in for the freezer's frozen floor)
+GROCERY_ROWS = [
+    "##########################",
+    "#.......WFFFFFFFFW.......#",
+    "#.......WiiiiiiiiW.......#",
+    "#.......WiiimmiiiW.......#",
+    "#.L..L..WWWW..WWWW..L..L.#",
+    "#..H..H....s~~s....H..H..#",
+    "#..H..H..H.ssss.H..H..H..#",
+    "#..H..H..H.ssss.H..H..H..#",
+    "#..H.....H.ssss.H.....H..#",
+    "#..H.....HlsssslH.....H..#",
+    "#..H..H..H.ssss.H..H..H..#",
+    "#..H..H..H.ssss.H..H..H..#",
+    "#L.....L..KK..KK..L.....L#",
+    "############DD############",
+]
+_MELT = {"name": "a puddle of meltwater", "tags": [], "tile": "puddle"}
+GROCERY_LEGEND = {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": True, "tile": "brick_wall"},
+    ".": {"name": "the tiled floor", "tags": [], "tile": "floor"},
+    "W": {"name": "the freezer wall", "tags": ["wall"], "blocks": True, "tile": "stone_wall"},
+    "F": {"name": "a freezer cabinet", "tags": ["wall"], "blocks": True, "tile": "bar_counter"},
+    "i": {"name": "the frozen floor", "tags": [], "tile": "sand"},
+    "H": {"name": "a shelf unit", "tags": ["wall"], "blocks": True, "tile": "crate"},
+    "s": {"name": "a spill of cooking oil", "tags": [], "tile": "oil_spill", "under": "floor"},
+    "~": {**_MELT, "under": "floor"},
+    "m": {**_MELT, "under": "sand"},
+    "K": {"name": "a checkout counter", "tags": [], "blocks": True, "tile": "bar_counter"},
+    "L": {"name": "a hanging light", "tags": [], "blocks": True, "tile": "lamp_post"},
+    "l": {"name": "an end-cap light", "tags": [], "blocks": True, "tile": "lamp_post"},
+    "D": {"name": "the entrance", "tags": ["exit"], "tile": "door"},
+}
+
+
+def wet_fight(tmp_path, rows: list[str], legend: dict, places: tuple[str, str], *, layers: bool = True) -> H.Session:
+    """A web fight on a test-owned map (`rows`, `legend`), Aida and Zoie on `places`, the fixture's dark tileset."""
+    import json
+
+    from fights import fight as F
+    from fights.present.fight import setup as FS
+    from fights.present.fight.screen import FightProgram
+
+    room = tmp_path / "wet.json"
+    room.write_text(json.dumps({"name": "Wet", "rows": rows, "legend": legend}), encoding="utf-8")
+    p = F.parser()
+    at = ["--place", f"Aida Grassi={places[0]}", "--place", f"Zoie Ross={places[1]}"]
+    args = p.parse_args(
+        ["Aida Grassi", "Zoie Ross", "--map", str(room), *at, "--logs", str(tmp_path / "logs"), "--seed", FIRST]
+    )
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    s = H.Session(FightProgram(FS.fight_setup(p, args)), SIZE)
+    s.set_layers(on=layers)
+    s.presenter.board.refresh_map()
+    s.view_message()
+    return s
+
+
+def grocery(tmp_path, *, layers: bool = True) -> H.Session:
+    """A web fight on the test-owned grocery store, shown whole."""
+    s = wet_fight(tmp_path, GROCERY_ROWS, GROCERY_LEGEND, ("1,1", "3,1"), layers=layers)
+    m = s.presenter.maps["map"]
+    assert (m.window.cols, m.window.rows) == (26, 14) and (m.window.x0, m.window.y0) == (0, 0)  # whole
+    return s
+
+
+def glyph_cells(glyph: str) -> list[tuple[int, int]]:
+    """The test grocery store's cells drawn with `glyph`."""
+    return [(x, y) for y, row in enumerate(GROCERY_ROWS) for x, g in enumerate(row) if g == glyph]
+
+
+def test_the_grocery_stores_puddles_on_the_wire(tmp_path):
+    """Scenario "The grocery store's puddles on the wire": `wet.water` holds the meltwater's cells (12,3), (13,3),
+    (12,5), (13,5) in the node's cells and `wet.oil` the cooking oil's, no cell in both."""
+    s = grocery(tmp_path)
+    wet = map_node(s)["wet"]
+    assert sorted(wet["water"]) == sorted(node_cell(s, c) for c in [(12, 3), (13, 3), (12, 5), (13, 5)])
+    assert sorted(wet["oil"]) == sorted(node_cell(s, c) for c in glyph_cells("s"))
+    assert not {tuple(c) for c in wet["water"]} & {tuple(c) for c in wet["oil"]}
+    assert wet["fg"] == {"water": "#5a8ab0", "oil": "#c09040"}  # the fixture's puddle and oil_spill
+    m = s.presenter.maps["map"]
+    assert wet["shift"] == [m.ruler[0] // 2 - m.window.x0, m.ruler[1] - m.window.y0]
+    assert wet["light"] is False  # the dark tileset's floor: the stains on the film take its inks
+    from fights.engine.tilesets import load_tileset
+
+    assert LY.light_floor(load_tileset("light")) is True
+
+
+def test_not_for_an_old_client_wet(tmp_path):
+    """Scenario "Not for an old client": a session without ground layers gets no `wet` and the meltwater's `~ `."""
+    s = grocery(tmp_path, layers=False)
+    n = map_node(s)
+    assert "wet" not in n
+    for c in [(12, 3), (13, 3), (12, 5), (13, 5)]:
+        x, y = node_cell(s, c)
+        assert n["cells"][y][x][0] == "~ "
+
+
+def floor_look(s: H.Session, tile: str, cell: tuple[int, int]) -> tuple[str, str]:
+    """(glyph, background) the fixture's dark `tile` has on `cell`, as map_text() draws it."""
+    from fights.engine.tilesets import load_tileset
+
+    t = load_tileset("dark")["tiles"][tile]
+    text, _, bg = MD.tile_look(s.presenter.grid, cell, t, ".", lambda _c: t)
+    return text, bg
+
+
+def assert_drawn_as(s: H.Session, cells: list[tuple[int, int]], tile: str, *, floor: bool = True) -> None:
+    """Every cell of `cells` has `tile`'s glyph and background in the node, and (`floor`) the FLOOR flag."""
+    from fights.engine.tilesets import load_tileset
+    from fights.web import spans as SP
+
+    t = load_tileset("dark")["tiles"][tile]
+    n = map_node(s)
+    for c in cells:
+        x, y = node_cell(s, c)
+        glyph, _fg, bg, flags = n["cells"][y][x]
+        want_glyph, want_bg = floor_look(s, tile, c)
+        assert glyph == want_glyph and glyph in (t.get("variants") or [t["glyph"]]), (c, glyph)
+        assert bg == want_bg, (c, bg)
+        assert not floor or flags & SP.FLOOR, c
+
+
+PUDDLE_ROWS = ["." * 12] + ["aaaa~~~~gggg"] * 3 + ["." * 12] * 3
+PUDDLE_LEGEND = {
+    "a": {"name": "the asphalt", "tags": [], "tile": "asphalt"},
+    "g": {"name": "the gravel", "tags": [], "tile": "gravel"},
+    "~": {"name": "a puddle", "tags": [], "tile": "puddle", "under": "asphalt"},
+}
+
+
+def test_a_puddle_on_asphalt(tmp_path):
+    """Scenario "A puddle on asphalt": every `~` cell of `{"tile": "puddle", "under": "asphalt"}` has the asphalt's
+    background and one of its variant glyphs, and FLOOR."""
+    s = wet_fight(tmp_path, PUDDLE_ROWS, PUDDLE_LEGEND, ("0,6", "11,6"))
+    puddle = [(x, y) for y, row in enumerate(PUDDLE_ROWS) for x, g in enumerate(row) if g == "~"]
+    assert_drawn_as(s, puddle, "asphalt")
+
+
+def test_across_two_floors_one_surface(tmp_path):
+    """Scenario "Across two floors, one surface": the puddle between asphalt and gravel is asphalt on every cell,
+    the ones next to the gravel too."""
+    s = wet_fight(tmp_path, PUDDLE_ROWS, PUDDLE_LEGEND, ("0,6", "11,6"))
+    by_gravel = [(7, y) for y in (1, 2, 3)]
+    assert_drawn_as(s, by_gravel, "asphalt")
+    assert_drawn_as(s, [(8, 1)], "gravel", floor=False)  # the gravel itself stays gravel (not a `.`: no FLOOR)
+
+
+def test_no_floor_named(tmp_path):
+    """Scenario "No floor named": a wet entry with no `under` is drawn as the tileset's `floor` tile, the asphalt
+    round it notwithstanding."""
+    legend = {**PUDDLE_LEGEND, "~": {"name": "a puddle", "tags": [], "tile": "puddle"}}
+    s = wet_fight(tmp_path, PUDDLE_ROWS, legend, ("0,6", "11,6"))
+    puddle = [(x, y) for y, row in enumerate(PUDDLE_ROWS) for x, g in enumerate(row) if g == "~"]
+    assert_drawn_as(s, puddle, "floor")
 
 
 # =========================================================================== standing flames (standing-flames)

@@ -19,7 +19,8 @@
   // row's baseline, lying as their labels would (icons.ts, glyph-icons). With `guides` (icon-preview) the cell grid
   // and each figure's baseline are drawn on a canvas over it; with `fixed_zoom` the wheel never zooms it. Its WATER
   // and LAVA cells (liquid-surfaces) are their liquid's loop, stepped on a clock of its own (liquid.ts), and its
-  // `liquid` cells are where no mark settles (ground.ts). Its `light` (web-dynamic-lighting) is drawn by a light
+  // `liquid` cells are where no mark settles (ground.ts). Its `wet` cells (wet-surfaces) are a still film over the
+  // floor, drawn with the marks on their under-image, the marks cut along it and treated on it (wet.ts, ground.ts). Its `light` (web-dynamic-lighting) is drawn by a light
   // layer on two canvases over the fog and under the guides, so the fog and the flames are lit and darkened like the
   // floor (a fog drawn over the darkness showed its pale area as a box in the dark), and the guides never are
   // (light.ts); the fire layer hands it each motion's fire effects.
@@ -37,6 +38,7 @@
   import { measure, motionStarted } from "../perf";
   import { Ground, YOUNG_FRAME_MS, type Box, type GroundMark, type LiquidCells, type MakeCanvas, type MarkStyle } from "../ground";
   import { LiquidClock, LiquidLayer, frameAt } from "../liquid";
+  import type { WetField } from "../wet";
   import { Lying, type LivingEntry, type LyingEntry } from "../lying";
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
@@ -94,6 +96,7 @@
   const flameCells = $derived((n.flames as [number, number][] | undefined) ?? EMPTY);
   const liquidField = $derived((n.liquid as LiquidCells | undefined) ?? null);
   const waterCells = $derived(new Set((liquidField?.water ?? []).map(([c, r]) => `${c},${r}`)));
+  const wetField = $derived((n.wet as WetField | undefined) ?? null); // wet-surfaces: the puddles' still film
   const lightData = $derived((n.light as LightData | undefined) ?? null);
   // gore-effects: the flag (missing, an old server: off) and the cells where blood dries slowly
   const goreOn = $derived(n.gore === true);
@@ -171,7 +174,7 @@
     const wetNow = paintLiquid(frameAt(now));
     // a canvas not sized yet (its box not measured): no slices, a 0 x 0 image in drawImage() throws and the effect
     // that threw leaves the map blank
-    if (!layered || (ground.empty && !pathList.length && !figureList.length && !wetNow) || !w || !h) {
+    if (!layered || (ground.empty && !ground.filmed && !pathList.length && !figureList.length && !wetNow) || !w || !h) {
       canvas.ground = null;
       return;
     }
@@ -536,10 +539,13 @@
     const round = roundNow;
     const style = markStyle;
     const wetCells = liquidField;
+    const puddles = wetField;
     const scene = sceneOf(layered && goreOn, raised, flameCells, coldCells, wetCells?.water ?? []); // gore-effects
     void [raised, layered];
     untrack(() => {
       ground.setLiquid(layered ? wetCells : null); // no mark settles on a liquid (liquid-surfaces)
+      // wet-surfaces: the puddles' film, the marks cut along it and treated on it (a new one: the whole map again)
+      if (ground.setWet(layered ? puddles : null, raised)) invalidate(null);
       ground.setGore(scene);
       timings.arrivals += ground.update(list, style, performance.now(), from, round);
       invalidate(ground.dirty()); // the marks added or gone (a pan, a new style: the whole map)

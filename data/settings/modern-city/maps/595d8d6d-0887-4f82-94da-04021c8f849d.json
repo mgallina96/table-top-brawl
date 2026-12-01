@@ -113,7 +113,8 @@
           "text": "slips in spilled beer"
         }
       ],
-      "tile": "puddle"
+      "tile": "puddle",
+      "under": "floor"
     },
     "g": {
       "name": "broken glass",

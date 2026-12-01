@@ -302,7 +302,7 @@ editor's legend panel lists every tile of the tileset. A tile the tileset doesn'
 
 A tileset is a JSON file too: `--tiles NAME` loads your own by its `name`, `--tiles PATH` by its file. It has a `name`, `tiles` (each with a two-character
 `glyph`, `fg` and `bg` colours, and optional `variants`, a `checker` background, `join` for walls that connect, a
-`light`, and `liquid`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
+`light`, `liquid` and `wet`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
 objects are drawn, by tag), and optional side colours. The `dark` tileset is the reference.
 
 A tile's `liquid` (`water` or `lava`) says its cells are a liquid: in the browser they are drawn moving, as ripples or
@@ -311,6 +311,19 @@ mark settles on them, in the browser or the terminal. It changes no rule; a cell
 says. `dark` and `light` mark their `water` and have a `lava` tile: Dragon's Lair's lava fissure and Foundry Floor's
 slag channel use it, while burning oil stays `fire`, which isn't a liquid. A tileset of your own stays still until its
 tiles say `liquid`.
+
+A tile's `wet` (`water` or `oil`) says its cells are a shallow wet floor: a puddle, meltwater, spilled beer, an oil
+slick. In the browser they are drawn as the floor they lie on, under a still, see-through film of water (inked from
+the tile's `fg`) or of dark amber oil with faint rainbow bands, and a stain that lands there blooms in the water or
+beads on the oil ([The map](map.md#marks-on-the-ground)). A tile is `liquid` or `wet`, never both. `dark` and `light`
+mark their `puddle` tile `"wet": "water"` and have an `oil_spill` tile (`"wet": "oil"`) that the shipped oil slicks
+use. The terminal keeps the `~` glyph, and no rule reads `wet`: a puddle's slip is its legend entry's effects.
+
+Which floor a wet cell lies on is its legend entry's `under`, a tile name (`"under": "asphalt"`); without one it is the
+tileset's `floor`. Every cell of the entry gets that floor, so a puddle that lies across two floors is two entries,
+each naming its own (the Grocery Store's meltwater: `"under": "court_floor"` in the freezer, `"under": "floor"` in the
+shop). The lint warns about an `under` the tileset lacks (its floor is drawn), one on an entry whose tile isn't wet,
+and one that names a wet or liquid tile.
 
 A tile's `flames` (`fire`) draws flames licking over its cells in the browser, for as long as the map shows them, under
 the fog and over whoever stands there. Like `liquid` it changes no rule, and a terminal draws the tile as it always

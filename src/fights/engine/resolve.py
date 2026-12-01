@@ -2005,7 +2005,7 @@ def cell_kind(e: dict) -> dict:
         **({"open": True} if is_open else {}),  # only when set: a map without levels has the same cells as before
         **({"up": True} if e.get("up") else {}),
         **({"tile": e["tile"]} if e.get("tile") else {}),
-        **{k: e[k] for k in ("light", "light_color") if e.get(k)},
+        **{k: e[k] for k in ("light", "light_color", "under") if e.get(k)},  # under: a wet tile's floor (display)
     }
 
 
