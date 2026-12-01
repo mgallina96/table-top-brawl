@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Wet surfaces</title>
+    <style>
+      body { background: #111214; color: #ddd; font: 13px system-ui, sans-serif; margin: 16px; }
+      .row { display: flex; gap: 24px; flex-wrap: wrap; }
+      .panel h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: #aaa; }
+      canvas { display: block; }
+      .bar { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+      .bar b { color: #8ab; font-weight: 600; }
+      label { color: #aaa; }
+      select { background: #26282c; color: #ddd; border: 1px solid #3a3d42; border-radius: 4px; padding: 3px 6px; }
+      button { background: #26282c; color: #ddd; border: 1px solid #3a3d42; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+      #stats { font: 12px ui-monospace, Menlo, monospace; color: #9ab; margin-top: 10px; white-space: pre; }
+      .note { color: #889; max-width: 900px; line-height: 1.45; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <b>surface</b>
+      <label>look
+        <select id="look">
+          <option value="film" selected>A · film (tint + wet edge, still) — chosen</option>
+          <option value="glints">B · film + drifting glints</option>
+          <option value="sheen">C · film + the lamp's reflection, rippling</option>
+          <option value="all">D · film + reflection + glints</option>
+        </select>
+      </label>
+      <label>drawn as
+        <select id="render">
+          <option value="mosaic" selected>mosaic characters (as the marks)</option>
+          <option value="smooth">smooth (no characters)</option>
+        </select>
+      </label>
+      <label>oil
+        <select id="oil">
+          <option value="rainbow" selected>iridescent film (rainbow bands)</option>
+          <option value="gloss">dark gloss (amber, no rainbow)</option>
+        </select>
+      </label>
+      <label>edge
+        <select id="edge">
+          <option value="ragged" selected>ragged (noise over the cells)</option>
+          <option value="round">rounded cells</option>
+        </select>
+      </label>
+      <label>film
+        <select id="opacity"><option value="0.2">light</option><option value="0.32" selected>medium</option><option value="0.45">strong</option></select>
+      </label>
+    </div>
+    <div class="bar">
+      <b>stains on it</b>
+      <label>on water
+        <select id="treatWater">
+          <option value="none">0 · none (as on the floor)</option>
+          <option value="feather">1 · feathered (soft edge, diluted)</option>
+          <option value="bloom" selected>2 · bloom (spreads, dilutes, stays)</option>
+          <option value="swirl">3 · swirl (marbles in the water, stays)</option>
+        </select>
+      </label>
+      <label>on oil
+        <select id="treatOil">
+          <option value="none">0 · none (as on the floor)</option>
+          <option value="feather">1 · feathered</option>
+          <option value="bead" selected>4 · beads (oil won't mix: droplets)</option>
+          <option value="swirl">3 · swirl</option>
+        </select>
+      </label>
+      <label>tileset <select id="tileset"><option value="dark" selected>dark</option><option value="light">light</option></select></label>
+      <label>zoom <select id="zoom"><option>1</option><option selected>1.5</option><option>2</option><option>3</option></select></label>
+      <label>speed <select id="speed"><option value="1" selected>1x</option><option value="0.25">1/4</option><option value="0">paused</option></select></label>
+    </div>
+    <div class="bar">
+      marks:
+      <button data-scene="water">hit in the meltwater</button>
+      <button data-scene="oil">hit on the oil</button>
+      <button data-scene="edge">pool at a puddle's edge</button>
+      <button data-scene="fire">scorch across the oil</button>
+      <button data-scene="floor">blood on the floor (control)</button>
+      <button data-scene="clear">clear</button>
+      <label>(or click a cell of either map)</label>
+    </div>
+    <div class="row">
+      <div class="panel"><h2>Now (the puddle tile's glyph)</h2><canvas id="now"></canvas></div>
+      <div class="panel"><h2>Wet surface (prototype)</h2><canvas id="live"></canvas></div>
+    </div>
+    <div id="stats"></div>
+    <p class="note">
+      The left map is today's look: the puddle tile is a <code>~</code> on the floor and a stain lands as on dry floor.
+      The right map draws the wet cells as a shallow film over the floor (the floor's glyphs show through), its edge
+      not the cells' squares; a stain that lands on it gets the treatment picked for that liquid, then stays. The marks
+      are the client's own (ground.ts), with gore on. Settings change what new stains get: press clear and mark again.
+    </p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

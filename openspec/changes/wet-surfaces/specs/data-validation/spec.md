@@ -1,0 +1,66 @@
+## MODIFIED Requirements
+
+### Requirement: Tileset records
+
+A tileset SHALL have a non-empty `name`, `tiles` (name → `{glyph?, fg?, bg?, variants?, checker?, join?, lines?,
+light?, light_color?, liquid?, wet?}`, `glyph` (absent: the map's glyph doubled) and each variant exactly two single-width characters,
+colours `#rrggbb` or `default`, `lines` `double`, `single` or `heavy`, `light` and `light_color` as on a legend entry,
+`light_color` without `light` rejected, `liquid` `water` or `lava`, `wet` `water` or `oil` (wet-surfaces: a shallow
+wet floor, display only), a tile with both `liquid` and `wet` rejected), `defaults` (ordered rules `{tags?, blocks?, tile}`, the last without
+conditions), a `floor` tile name, `objects` (ordered rules `{tags?, glyph, fg?}`, the last without tags) and the
+optional `sides` palette, `side_sample` (`label` or `square`), `braille` (a boolean) and `overview` colours (`floor`,
+`block`, `feature`); every tile a rule names SHALL exist. A legend entry MAY name a
+`tile`; a name the active tileset lacks SHALL be a map lint warning, not an error. The shipped tilesets SHALL validate
+and every shipped map's features SHALL resolve to a tile (`tests/test_data.py`).
+
+#### Scenario: A double-width glyph
+
+- **WHEN** a tile's glyph is "🧱 "
+- **THEN** the tileset is rejected with "glyph '🧱' is not single-width"
+
+#### Scenario: No catch-all
+
+- **WHEN** a tileset's last default rule has tags
+- **THEN** it is rejected because some feature might get no tile
+
+#### Scenario: A tile without a glyph
+
+- **WHEN** a tile is `{"fg": "#888888"}`
+- **THEN** the tileset is accepted and the tile draws the map's glyph doubled
+
+#### Scenario: A liquid tile
+
+- **WHEN** a tile is `{"glyph": "≈≈", "fg": "#5ab0e0", "bg": "#10263a", "liquid": "water"}`
+- **THEN** the tileset is accepted
+
+#### Scenario: An unknown liquid
+
+- **WHEN** a tile's `liquid` is "oil"
+- **THEN** the tileset is rejected, naming `liquid` and the values `water` and `lava`
+
+#### Scenario: The shipped liquids
+
+- **WHEN** the shipped `dark` and `light` tilesets are loaded
+- **THEN** their `water` tile has `"liquid": "water"`, they have a `lava` tile with `"liquid": "lava"`, and Dragon's
+  Lair's lava fissure and Foundry Floor's slag channel name `"tile": "lava"`
+
+#### Scenario: A wet tile
+
+- **WHEN** a tile is `{"glyph": "~ ", "fg": "#5a8ab0", "wet": "water"}`
+- **THEN** the tileset is accepted
+
+#### Scenario: An unknown wet surface
+
+- **WHEN** a tile's `wet` is "lava"
+- **THEN** the tileset is rejected, naming `wet` and the values `water` and `oil`
+
+#### Scenario: Wet and liquid at once
+
+- **WHEN** a tile has `"liquid": "water"` and `"wet": "water"`
+- **THEN** the tileset is rejected
+
+#### Scenario: The shipped wet tiles
+
+- **WHEN** the shipped `dark` and `light` tilesets are loaded
+- **THEN** their `puddle` tile has `"wet": "water"`, they have an `oil_spill` tile with `"wet": "oil"`, and the
+  Grocery Store's "a spill of cooking oil" names `"tile": "oil_spill"`
