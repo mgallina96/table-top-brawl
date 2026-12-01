@@ -3,9 +3,7 @@
 ## Purpose
 The browser replay viewer (`fights-web --replay DIR`), wave 0 of the web roadmap: a fight folder drawn as the fight
 screen draws it, stepped through entry by entry, never written to; the server, protocol v0 and the client that draw it.
-
 ## Requirements
-
 ### Requirement: Starting the replay viewer
 
 `uv run fights-web --replay DIR` SHALL start a local web server for the fight in `DIR`, bound to 127.0.0.1 on `--port`
@@ -95,18 +93,6 @@ the last entry.
 - **WHEN** a tab steps to entry 2 and the page is reloaded
 - **THEN** the view after the reload shows entry 2
 
-### Requirement: The client draws it in the browser
-
-The client SHALL draw the panes in HTML in the bundled Fira Code, sized and placed in cells (one cell: one
-character wide, one line high), with the one theme's tokens (Textual's `textual-dark`) as CSS variables and borders and border titles as the
-fight screen draws them; the map SHALL be drawn on a canvas, cell by cell. It SHALL send the window's size in cells
-on load and on every resize, and every key press that isn't the browser's own.
-
-#### Scenario: A key in the browser
-
-- **WHEN** the viewer is open in Chromium (Playwright) on a fight with four entries and `ArrowLeft` is pressed
-- **THEN** the next paint's header reads "entry 3 of 4"
-
 ### Requirement: Served by the web host
 
 The replay viewer SHALL be a presenter program served by the web host over protocol v1, its panes regions and its map
@@ -116,18 +102,6 @@ a region of cells; what it shows and how it steps SHALL be as before.
 
 - **WHEN** a fight with four entries is opened with `fights-web --replay` and `left`, `home`, `right` are pressed
 - **THEN** the header reads "entry 3 of 4", "entry 0 of 4", then "entry 1 of 4", as on the spike's viewer
-
-### Requirement: The roster's bars as the terminal draws them
-
-The text written over a roster's HP and stamina bars SHALL be drawn in the bars' cells exactly as Textual draws it:
-the same characters at the same cells, the same weight and colours, the same vertical place in the cell as the text
-around it, with no ligature or kerning joining two of its cells.
-
-#### Scenario: Twelve of twenty
-
-- **WHEN** a fighter at 12 of 20 HP is in the viewer's roster
-- **THEN** the bar's cells hold "12/20" centred as `meter()` makes it, each character in its own cell, bold on the
-  filled part and regular on the rest, as on the Textual roster
 
 ### Requirement: The viewer's map takes the keys
 
@@ -167,3 +141,27 @@ motion SHALL finish it before it is answered.
 
 - **WHEN** the viewer is at entry 4 of 4 and `left` is pressed
 - **THEN** no `play` is sent and the patch moves Aida Grassi back one cell
+
+### Requirement: The viewer in the DOM client
+
+The replay viewer SHALL be drawn by the DOM client (`web-client`) in the bundled Fira Code and the one theme, its map
+on a canvas; the client SHALL send the window's size in cells on load and on every resize, and every key press that
+isn't the browser's own.
+
+#### Scenario: A key in the browser
+
+- **WHEN** the viewer is open in Chromium (Playwright) on a fight with four entries and `ArrowLeft` is pressed
+- **THEN** the header's element reads "entry 3 of 4"
+
+### Requirement: The roster's bars in their characters
+
+The text written over a roster's HP and stamina bars SHALL be drawn in the characters `meter()` makes, in Fira Code
+with ligatures and contextual alternates off, bold on the filled part and regular on the rest, as on the Textual
+roster.
+
+#### Scenario: Twelve of twenty
+
+- **WHEN** a fighter at 12 of 20 HP is in the viewer's roster
+- **THEN** the bar's element reads "12/20" centred as `meter()` makes it, the filled part's span bold, with
+  `font-variant-ligatures: none`
+

@@ -64,19 +64,20 @@ SHALL go on to the presenter.
 
 ### Requirement: The mouse on the map
 
-A mouse cell over a map region SHALL become a map cell as `MapView.cell_at()` makes it: the region's offset (padding
-and rulers) taken off, two characters a cell in the detail view, `overview_cell()` in the overview (below the level
-names' line on a map with levels), nothing outside the map's cells. A click on a shaded cell SHALL move the cursor
-there and pick it (`MapPicked`); a click on another cell SHALL give the presenter `FighterClicked` with it; a click in
-the overview SHALL centre the detail view there. A wheel turn SHALL pan the window `WHEEL` rows (with shift, columns),
-following off. A move onto a new cell SHALL give the presenter `CellHovered` with it once, and the text the presenter
-sets as the map's tooltip SHALL be drawn as Textual's tooltip; leaving the map SHALL clear the hovered cell and the
-tooltip.
+The client SHALL send a press, a release, a move and a wheel turn over a map as the place on the map's text (the
+column and row in characters from the text's corner) with the modifiers, and the web host SHALL turn it into a map
+cell as `MapView.cell_at()` makes it: the map's offset (padding and rulers) taken off, two characters a cell in the
+detail view, `overview_cell()` in the overview (below the level names' line on a map with levels), nothing outside
+the map's cells. A click on a shaded cell SHALL move the cursor there and pick it (`MapPicked`); a click on another
+cell SHALL give the presenter `FighterClicked` with it; a click in the overview SHALL centre the detail view there. A
+wheel turn SHALL pan the window `WHEEL` rows (with shift, columns), following off, and SHALL NOT scroll the page. A
+move onto a new cell SHALL give the presenter `CellHovered` with it once, and the text the presenter sets as the map's
+tooltip SHALL be drawn as Textual's tooltip; leaving the map SHALL clear the hovered cell and the tooltip.
 
 #### Scenario: A click two characters a cell
 
-- **WHEN** the map region's offset is (4, 1), its window's corner is (10, 0), and a click lands at column 9, row 3 of
-  the region's content
+- **WHEN** the map's offset is (4, 1), its window's corner is (10, 0), and a click lands at column 9, row 3 of the
+  map's text
 - **THEN** the cell clicked is (12, 2)
 
 #### Scenario: The wheel with shift
@@ -105,51 +106,6 @@ on the same cell SHALL be a click.
 
 - **WHEN** drags mark a zone and the mouse goes down and up on the shaded cell (3, 3)
 - **THEN** the presenter receives `MapPicked` with (3, 3) and no `ZoneMarked`
-
-### Requirement: The map drawn in the browser as Textual draws it
-
-The web host SHALL send a `Map` component as a map region: its cells (two characters a cell in the detail view, one
-in the overview) for the client's canvas, inside its pane's border, title and subtitle, and after any event a patch
-holding only the map cells that changed. The renderer's cells for a pane holding a map SHALL equal those of Textual's
-`MapView` showing the same map, cell for cell (character, colours, bold, italic, underline, strike): the detail view
-with shading and the cursor, the overview, the upper level of a map with two, a held callout, and a hovered cell's
-tooltip. For a session whose client draws ground layers, the detail view's cells SHALL equal Textual's drawn with no
-marks, no fog and no light (no light's brightening and no dark map's unlit shade), the light being drawn by the
-client (`The map's light drawn in the browser`).
-
-#### Scenario: Shading and the cursor
-
-- **WHEN** a pane holding the map of `alley.json` with two fighters, the actor's free move shaded and the cursor on a
-  shaded cell, is drawn at 160×45 by the renderer and by Textual
-- **THEN** every cell of the pane is equal
-
-#### Scenario: The overview, a level, a callout, a tooltip
-
-- **WHEN** the same comparison is made for the overview of `alley.json`, the mezzanine of `two_level_loft.json`, a
-  held "hit" callout over a fighter, and the tooltip of a hovered fighter's cell
-- **THEN** every cell is equal in each
-
-#### Scenario: One cell moved
-
-- **WHEN** the cursor moves one cell on a focused map in the browser
-- **THEN** the patch's map part holds the two cells whose look changed, and the subtitle's row
-
-#### Scenario: A map sized by its cells
-
-- **WHEN** a map whose width and height are `auto` (the placement dialog's) is drawn in the browser
-- **THEN** its canvas is as big as its cells, not an empty box
-
-#### Scenario: Layers leave the marks out of the cells
-
-- **WHEN** a fight on `alley.json` with fog of density 0.5 and a `pool` at 7,7 is drawn for a session whose hello has
-  `layers: 1`
-- **THEN** the map's cells equal Textual's drawing of the same map with no marks and no fog
-
-#### Scenario: Layers leave the light out of the cells
-
-- **WHEN** a fight on a dark map with a legend light is drawn for a session whose hello has `layers: 1`
-- **THEN** the map's cells equal Textual's drawing of the same map with no marks, no fog and no light: a cell next to
-  the light has its tile's own background, and a cell no light reaches isn't shaded darker
 
 ### Requirement: Animation played on the client
 
@@ -245,19 +201,6 @@ SHALL leave the zoom at 100% and say that it works in the browser.
 - **WHEN** ctrl+wheel reaches a map whose owner doesn't fit it to a zoom
 - **THEN** its zoom stays 100%
 
-### Requirement: The map's speed measured
-
-`tests/bench_ui.py` SHALL measure the map on the fixture fight at 160×45, the web against the Textual fight screen,
-median and p95: key to paint for a cursor move and for a pan, the overview's toggle, and an animation's frame
-intervals in the browser; it SHALL print them beside the roadmap's budget (one frame at p95 for a key, 60 frames a
-second for an animation). No test SHALL assert the timings.
-
-#### Scenario: The map's rows
-
-- **WHEN** `uv run python tests/bench_ui.py --map` runs with Chromium available
-- **THEN** it prints a row each for the cursor move, the pan, the overview and the animation's frames, for Textual
-  and for the web where each applies
-
 ### Requirement: The client draws ground layers
 
 The client SHALL send `layers: 1` in its `hello`, and the server SHALL keep it on the session. For such a session:
@@ -265,10 +208,13 @@ The client SHALL send `layers: 1` in its `hello`, and the server SHALL keep it o
 - **The node's fields:** a detail-view `Map` node SHALL carry, in its own cell grid (the window's first cell at 0,0,
   the offset aside):
   - `ground`: the marks in the window and one cell round it, each `[col, row, kind, seed, dx, dy, ocol, orow,
-    fresh, blood]`, newest last. `fresh` SHALL be 1 for a mark the state change shown made (the fight's last change,
-    its `say` and `turn` entries aside; the replay viewer's last step) and 0 for every other; `blood` SHALL be the
-    mark's own colour (`map-effects`: the bleeder's sheet's) or "" for none, and the client SHALL draw a mark that
-    has one with it in the place of `mark_style.blood`;
+    round, blood, gore]`, in the state's order (newest last). `round` SHALL be the mark's round (`map-effects`);
+    `blood` SHALL be the mark's own colour (`map-effects`: the bleeder's sheet's) or "" for none, and the client
+    SHALL draw a mark that has one with it in the place of `mark_style.blood`. An entry SHALL depend only on its mark,
+    the window and the level, so a mark's entry never changes while they stay;
+  - `round`: the state's round, as a mark's is stamped (`map-effects`);
+  - `fresh_from`: the index in `ground` of the first entry the state change shown made (the fight's last change, its
+    `say` and `turn` entries aside; the replay viewer's last step), or the length of `ground` when it made none;
   - `raised`: the window's blocking cells;
   - `living`: the cells of the living fighters on the shown level;
   - `fog`: `{density, color}` or null;
@@ -293,24 +239,25 @@ the fog as `map-effects` draws them.
 
 - **WHEN** a session with `layers: 1` shows a fight whose state has a `drip` at 4,3 with `dir` [1, 0], and the window
   starts at map cell 2,1
-- **THEN** the map node's `ground` holds `[2, 2, "drip", seed, 1, 0, -1, -1, 0, ""]`, and its cells at column 2,
+- **THEN** the map node's `ground` holds `[2, 2, "drip", seed, 1, 0, -1, -1, 0, "", {}]`, and its cells at column 2,
   row 2 hold no mark's tint
 
 #### Scenario: Their own colour on the wire
 
 - **WHEN** that drip carries `"blood": "#0d5a0d"`
-- **THEN** the map node's `ground` holds `[2, 2, "drip", seed, 1, 0, -1, -1, 0, "#0d5a0d"]`, and the client draws a
+- **THEN** the map node's `ground` holds `[2, 2, "drip", seed, 1, 0, -1, -1, 0, "#0d5a0d", {}]`, and the client draws a
   pool with it greener than red where one without is redder than green
 
 #### Scenario: Fresh marks
 
-- **WHEN** a fight with a `pool` on the ground plays a turn whose blow makes new marks
-- **THEN** the map node's `ground` holds the new marks with `fresh` 1 and the pool with `fresh` 0
+- **WHEN** a fight with a `pool` on the ground plays a turn whose blow makes two new marks in the window
+- **THEN** the map node's `ground` holds the pool first and the new marks last, and `fresh_from` is the index of the
+  first new one
 
 #### Scenario: A pan is no change
 
 - **WHEN** the window of a fight whose state has marks pans with no turn played
-- **THEN** every mark of the map node's `ground` has `fresh` 0
+- **THEN** the map node's `fresh_from` is the length of its `ground`
 
 #### Scenario: An old client
 
@@ -320,8 +267,8 @@ the fog as `map-effects` draws them.
 #### Scenario: The walk plays first
 
 - **WHEN** a bleeding fighter's move is played in a `layers` session
-- **THEN** the patch with the `play` holds no `ground` change, and the patch the motion's end brings holds the new
-  drips
+- **THEN** the patch with the `play` holds no `ground` change or `ground` op, and the patch the motion's end brings
+  appends the new drips
 
 #### Scenario: The blood lands with the hit
 
@@ -349,6 +296,11 @@ the fog as `map-effects` draws them.
 
 - **WHEN** a session whose hello has no `layers` shows the pond
 - **THEN** the map node has no `liquid` field and no cell carries flag 512 or 1024
+
+#### Scenario: The round on the wire
+
+- **WHEN** a session with `layers: 1` shows a fight in round 4 whose `pool` was made in round 2
+- **THEN** the node's `round` is 4 and the pool's entry carries 2 as its 9th element
 
 ### Requirement: Marks drawn as shapes in the browser
 
@@ -474,9 +426,11 @@ map drawn again from its node's cells SHALL show what its motion's frames left.
 
 ### Requirement: New marks arrive animated
 
-The client SHALL animate a mark only when it is `fresh` and the node has never drawn it (a node remembers every mark
+The client SHALL animate a mark only when its entry is at or past the node's `fresh_from` and the node has never
+drawn it (a node remembers every mark
 it has drawn, for its life in the tab):
-- blood spreads, and dries from `rgb(150,14,22)` to `rgb(78,8,12)` over 7 seconds;
+- blood spreads, and dries from `rgb(150,14,22)` to `rgb(78,8,12)` over 7 seconds (then ages by rounds,
+  `mark-ageing`);
 - a pool grows over 2.4 seconds;
 - a scorch with an origin flashes a glow, with sparks for up to 2.8 seconds, which also lights the fog over it.
 
@@ -507,13 +461,18 @@ says.
 
 #### Scenario: Made earlier, off-screen
 
-- **WHEN** a `ground` adds a mark the node never drew with `fresh` 0
+- **WHEN** a `ground` adds a mark the node never drew before its `fresh_from`
 - **THEN** it is drawn fully arrived, and a scorch's glow doesn't light the fog
 
 #### Scenario: Reduced motion
 
 - **WHEN** the browser reports `prefers-reduced-motion: reduce` and a patch adds a `scorch`
 - **THEN** its glow and sparks play
+
+#### Scenario: Two on one cell
+
+- **WHEN** a patch adds a second `blood` on a cell that already holds one
+- **THEN** the new one arrives animated over the old one, and the old one stays drawn under it
 
 ### Requirement: Fog drawn as a drifting layer in the browser
 
@@ -1384,4 +1343,51 @@ A node or an effect without these fields SHALL be drawn with the shipped default
 - **WHEN** on a dark map 44 cells wide an effect with radius 4 and brightness 9 burns at one end, the eye held still
 - **THEN** the darkness at a cell 35 cells away rises above the ambient while it burns, where the same effect at
   brightness 1 leaves it at the ambient
+
+### Requirement: The map on a canvas in its pane
+
+The client SHALL draw a `Map` component as a canvas placed by the DOM inside its pane, its cells cut from the map's
+text by the host (two characters a cell in the detail view, one in the overview) with their characters and colours as
+`map_text()` draws them, and after an event the host SHALL send only the map cells that changed. The pane's border,
+title and subtitle SHALL be the pane component's.
+
+#### Scenario: One cell moved
+
+- **WHEN** the cursor moves one cell on a focused map in the browser
+- **THEN** the patch holds the map's two cells whose look changed and the pane's subtitle, and nothing else of the map
+
+#### Scenario: The canvas in the pane
+
+- **WHEN** the fight screen is open in Chromium at 160×45
+- **THEN** the map's canvas is inside the map pane's element, and its size is the map window's cells times the cell's
+  size
+
+### Requirement: Marks sent by appending
+
+When a `layers` map node's `ground` changes and its old `ground` is a prefix of the new one, the server SHALL send
+`{"op": "ground", "s": screen, "id": node, "add": [entries]}` with the entries past the old length, and SHALL leave
+`ground` out of the node's `set` (its `round` and `fresh_from` go in the `set` as other fields do). Any other change
+of `ground` (a pan, a level shown, an undo) SHALL be sent whole in the `set`, as before. A `ground` held back during a
+motion SHALL be sent at its end against the `ground` the client holds, as an op when that is a prefix. The client
+SHALL append an op's entries to the node's `ground`.
+
+#### Scenario: A turn appends
+
+- **WHEN** a `layers` session shows a fight whose window holds 300 marks, and a turn adds a `spray` in the window
+- **THEN** the patch holds a `ground` op adding one entry, and no `set` of `ground`
+
+#### Scenario: A pan sends it whole
+
+- **WHEN** the window pans one cell
+- **THEN** the patch sets the node's `ground` whole
+
+#### Scenario: An undo sends it whole
+
+- **WHEN** a turn that made marks is undone
+- **THEN** the patch sets the node's `ground` whole, without those marks
+
+#### Scenario: The client's copy
+
+- **WHEN** a client holding a node's `ground` of 300 entries applies a `ground` op adding 2
+- **THEN** its `ground` holds 302 entries, the old 300 first and unchanged
 

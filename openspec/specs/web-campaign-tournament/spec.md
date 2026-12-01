@@ -140,33 +140,6 @@ SHALL be a presenter's (a match's `MatchFight`, a step's `StepFight`, a world's 
 - **THEN** `PlaceFight.record_step()` is the one called, and the chronicle records the place with the people of the
   place
 
-### Requirement: The runs drawn as Textual draws them
-
-The runs' screens SHALL be drawn as Textual draws them: for the bracket, the party picker, the campaign screen and a
-match's and a step's fight, the layout engine's rectangles SHALL equal the regions Textual gives their widgets under
-the adapter, and the renderer's cells SHALL equal
-Textual's screen cell for cell (character, colours, bold, italic, underline, reverse, strike): the Back Alley Cup's
-bracket after its first match at 160×45, 120×40 and 100×30, and with its countdown line; the Round Robin Cup's table
-and matchday 2; a knockout of 32 participants (five stages) at 100×30, its row cut at the pane's edge; Fixture
-Night's party picker with one fighter picked and a message; its campaign screen after the first step with a dead
-fighter struck through, and after the ending; a match's fight with its sub-title, and its sides screen after a locked
-side was refused; a step's fight at its outcome.
-
-#### Scenario: The bracket at three sizes
-
-- **WHEN** the Back Alley Cup's bracket after its first match is drawn at 160×45, 120×40 and 100×30
-- **THEN** at each size every component's rectangle and every cell of the screen equal Textual's
-
-#### Scenario: A bracket wider than its pane
-
-- **WHEN** a knockout of 32 participants (five stages) is drawn at 100×30
-- **THEN** the stages that fit are drawn and the next is cut at the pane's border, every cell equal to Textual's
-
-#### Scenario: The dead struck through
-
-- **WHEN** Fixture Night's campaign screen is drawn at 160×45 after a first step in which Wolf died
-- **THEN** Wolf's line is struck through and dim with "dead", and every cell equals Textual's
-
 ### Requirement: The runs' loop helpers
 
 The loop helpers the world's tests import from `test_campaign_screens` SHALL keep working.
@@ -175,34 +148,4 @@ The loop helpers the world's tests import from `test_campaign_screens` SHALL kee
 
 - **WHEN** `tests/test_world_screens.py` is collected and run
 - **THEN** `from test_campaign_screens import argv, pick, scripted, text_of, win_step` succeeds and its tests pass
-
-### Requirement: Tournaments and campaigns at parity
-
-The bracket, a match, the party picker, the campaign screen and a step SHALL be at parity in the browser: their cells
-equal Textual's (the parity test), their behaviour that of their harness tests, browser smoke tests driving them with
-keys, a side-by-side page of the manual's `bracket`, `bracket-round-robin` and `campaign-screen` recipes signed off by
-the user, and their speed within the roadmap's budget against Textual's. `tests/bench_ui.py --campaign-tournament`
-SHALL measure, median and p95, start-up to the bracket's first paint, key to paint for `a` on the bracket and `right`
-on a round robin's matchday, Enter on the bracket to the match's first paint, start-up to the campaign screen's first
-paint and Enter there to the slot screen's, printed beside the budget for Textual and the web. No test SHALL assert
-the timings.
-
-#### Scenario: A cup in Chromium
-
-- **WHEN** the Back Alley Cup is open in Chromium (Playwright), and `a`, `down`, then Enter are pressed on the bracket
-- **THEN** the paints show the first fighter's "AI" in the Still in list, the highlight on the second, then the first
-  semifinal's fight screen
-
-#### Scenario: A campaign in Chromium
-
-- **WHEN** Fixture Night is started in Chromium, `space`, `down`, `space` and Enter are pressed on the party picker,
-  then Enter on the campaign screen and Enter on the slot screen
-- **THEN** the paints show the party filling "1 of 2" then "2 of 2", the campaign screen, the slot screen titled "Dogs
-  in the Alley: fill the slots", then the step's fight
-
-#### Scenario: The runs' rows
-
-- **WHEN** `uv run python tests/bench_ui.py --campaign-tournament` runs with Chromium available
-- **THEN** it prints a row each for the bracket's start-up, `a`, `right`, the match's start, the campaign screen's
-  start-up and the slot screen, for Textual and for the web
 

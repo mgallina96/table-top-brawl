@@ -1962,3 +1962,65 @@ The object form SHALL edit `precision` as an integer from −5 to 5, and the act
 - **WHEN** the author sets an action's precision to 0 and saves
 - **THEN** the action has no `precision` key
 
+### Requirement: A loadout in the scenario form
+
+The scenario form SHALL show `holding`, `pack` and `worn` fields for a preset or a wave fighter, and not for a slot or an
+object. `holding` SHALL be a choice of the common objects with a blank that means the sheet's or creature's own; `pack`
+and `worn` SHALL take common objects by name, comma separated, and empty SHALL mean the sheet's or creature's own. A
+field's value SHALL be written as the entry's key as the object records, blank or empty SHALL remove the key, each change
+SHALL be one undo step, a name that isn't an object SHALL write nothing, and a personal object already in the file SHALL
+be kept by its name.
+
+#### Scenario: Arming a wave
+
+- **WHEN** a wave fighter is selected and "kitchen knife" is chosen in its `holding` field
+- **THEN** the entry's `holding` is the common kitchen knife's record
+
+#### Scenario: A pack by names
+
+- **WHEN** a preset is selected and "bandage, painkillers" is typed in its `pack` field
+- **THEN** the entry's `pack` is those two common objects' records
+
+#### Scenario: Back to their own
+
+- **WHEN** the `pack` field of that entry is emptied
+- **THEN** the entry has no `pack` key
+
+#### Scenario: Not an object yet
+
+- **WHEN** "bandag" is typed in an entry's `worn` field
+- **THEN** the entry's `worn` doesn't change
+
+#### Scenario: One undo
+
+- **WHEN** a `holding` is chosen and undo is pressed
+- **THEN** the entry has no `holding` key
+
+#### Scenario: A personal object kept
+
+- **WHEN** a preset whose file gives it a `holding` that isn't a common object is opened, and saved with no change
+- **THEN** the file's `holding` is unchanged, and the field shows the object's name
+
+#### Scenario: Not for a slot
+
+- **WHEN** a slot is selected
+- **THEN** the `holding`, `pack` and `worn` fields are hidden
+
+### Requirement: A push in the effects dialog
+
+The legend entry's effects dialog SHALL edit each effect's `push`: a number of cells (empty for no push) and a
+direction chosen among `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`. The schema's messages (a push on a `shoved` effect,
+an effect with nothing to do) SHALL show in the dialog and block applying it, as the dialog's other messages do. The
+summary's line for the entry SHALL mention the push.
+
+#### Scenario: A spring plate
+
+- **WHEN** an `enter` effect is given a check of AGI against 7, push cells 2 and direction `s`, and the map is saved
+- **THEN** the legend entry has `"effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 7}, "push": {"cells": 2,
+  "dir": "s"}}]`
+
+#### Scenario: Not on shoved
+
+- **WHEN** an effect's `when` is `shoved` and push cells is set to 1
+- **THEN** the dialog shows the schema's message and can't be applied
+

@@ -222,49 +222,6 @@ is not in a text the client edits.
 - **WHEN** Dogs in the Alley is open, its `name` field has the focus, and Esc, `e`, `down` are pressed in the browser
 - **THEN** the entry list has the focus with its highlight one row down, and the scenario's name is unchanged
 
-### Requirement: The record half drawn as Textual draws it
-
-For an action, a sheet, a creature and an object open, at 200×50, 160×50 and 120×40, every component's rectangle SHALL
-equal the region the Textual editor gives the widget of the same id. At 200×50 the renderer's cells SHALL equal the
-Textual editor's screen cell for cell for: the haymaker (Basics, Roll and Area open, its On success list), Pete
-Rammer's sheet with a fixed rating, a creature, the katana, the tree with folders as the `editor-folders` shot has
-it, the New fighter dialog, a delete's question, the attacker choice open and a warning toast. On the JSON tab every
-cell but the text's SHALL be equal, and in the browser each character of the text SHALL sit on its cell of the
-region.
-
-#### Scenario: The haymaker cell for cell
-
-- **WHEN** the haymaker is open at 200×50 with its figures done, drawn by the renderer and by the Textual editor
-- **THEN** every cell is equal (character, colours, bold, italic, underline, strike)
-
-#### Scenario: The JSON on the grid
-
-- **WHEN** the jab's JSON is shown in Chromium at 200×50
-- **THEN** the region's border, tab and Apply bar equal Textual's cells, and the first character of each of the text's
-  first ten lines is at the left edge of the region's cell for that row
-
-### Requirement: The editor's records at parity
-
-The editor's record half SHALL be at parity in the browser: its cells equal Textual's (the requirement above), its
-behaviour that of its tests on the presenter harness (at least as many as its `tui_editor` tests before this change,
-counted per file), a browser smoke test driving it with keys and the mouse, a side-by-side page of its screens signed
-off by the user, and its speed within the roadmap's budget against the Textual editor. `tests/bench_ui.py --editor`
-SHALL print, median and p95, for Textual and the web: start-up to the first form painted, the tree's cursor to the
-next record's form, a character typed in a field, a section opened, the largest sheet opened, the Form tab to the
-JSON tab. No test SHALL assert the timings.
-
-#### Scenario: Keys and a click in Chromium
-
-- **WHEN** the web editor is open in Chromium (Playwright), `down` is pressed in the tree, the Roll section's title is
-  clicked and `t` is pressed
-- **THEN** the next paints show the next action's form, its Roll section closed, and the tree focused
-
-#### Scenario: The editor's rows
-
-- **WHEN** `uv run python tests/bench_ui.py --editor` runs with Chromium available
-- **THEN** it prints a row each for the start-up, the tree's cursor, a typed character, a section, the largest sheet
-  and the tab switch, for Textual and for the web
-
 ### Requirement: No Textual in the web editor
 
 The web editor SHALL load no `textual` module: not when the web host and the editor's presenters are imported, the
@@ -413,58 +370,6 @@ does (the scenarios and saved fights on a map).
 - **THEN** the question "Delete the map 'Night Alley' (alley.json)? Dogs in the Alley names it: its lint will show
   the error. (Nothing is deleted until ctrl+s.)" is shown with the buttons Delete and Cancel, and after Cancel Night Alley is still in the tree
 
-### Requirement: The map side drawn as Textual draws it
-
-Every component's rectangle SHALL equal the region the Textual editor gives the widget of the same id, at 200×50,
-160×50 and 120×40, for the map form (Night Alley; the Two Level Loft on its mezzanine), the tileset form (`dark` with
-`wood_table` selected), the scenario form (Dogs in the Alley with a slot selected; Wolves in the Park with an
-objective selected), the tournament form (the Back Alley Cup), the campaign form (Fixture Night on its second step)
-and the world form (Ashford on its region map). At 200×50 the renderer's cells SHALL equal the Textual editor's
-screen cell for cell for each of those forms, the legend dialog of The Bar's pressure plate, the New map dialog, a
-picker with a dimmed option, the map picker in zone mode with an anchor, and the scenario form with its difficulty
-fixed (the worker's result set); the briefing's text aside, as the JSON tab's is.
-
-#### Scenario: Night Alley cell for cell
-
-- **WHEN** Night Alley is open at 200×50 with `#` selected and an outline's anchor on (2, 2) and the cursor on (4, 4),
-  drawn by the renderer and by the Textual editor
-- **THEN** every cell is equal (character, colours, bold, italic, underline, strike), the outline's preview included
-
-#### Scenario: The tileset at three sizes
-
-- **WHEN** `dark` is open with `wood_table` selected and is laid out at 200×50, 160×50 and 120×40
-- **THEN** at each size the tile list's, the tile's fields' and the preview strip's rectangles equal the regions the
-  Textual editor gives `ts-tiles`, its tile fields and its preview
-
-#### Scenario: The scenario beside or above
-
-- **WHEN** Dogs in the Alley is laid out at 200×50 and at 120×40
-- **THEN** the placer's and the entry list's rectangles equal Textual's at each size: beside each other at 200×50 and
-  stacked at 120×40 if Textual stacks them there
-
-### Requirement: Maps and tilesets at parity
-
-The editor's maps and tilesets SHALL be at parity in the browser, as wave 6's record half is: their cells equal
-Textual's (the requirement above), their behaviour that of their tests on the presenter harness (at least as many as
-their `tui_editor` tests before this change, counted per file: 76 of them move), a browser smoke test driving the
-painter with keys and the mouse, a side-by-side page of the four shots `map-painter`, `map-levels`, `legend-effects`
-and `tileset-editor` signed off by the user, and their speed within the roadmap's budget against the Textual editor.
-`tests/bench_ui.py --editor` SHALL print, median and p95, for Textual and the web, beside wave 6's rows: the
-painter's cursor, a stroke, an outline's second press, opening Night Alley and the tile list's cursor. No test SHALL
-assert the timings.
-
-#### Scenario: The painter in Chromium
-
-- **WHEN** the web editor is open in Chromium (Playwright), Night Alley is opened from the tree, `M` is pressed, then
-  `right` and `space`, then the painter's cell (6, 4) is clicked
-- **THEN** the next paints show both painted cells and the alley's node marked unsaved
-
-#### Scenario: The painter's rows
-
-- **WHEN** `uv run python tests/bench_ui.py --editor` runs with Chromium available
-- **THEN** it prints, beside the record half's rows, a row each for the painter's cursor, a stroke, an outline,
-  opening Night Alley and the tile list's cursor, for Textual and for the web
-
 ### Requirement: Scenarios in the browser
 
 Opening a scenario SHALL show the Textual editor's scenario form: its fields, the briefing, the status line, the
@@ -610,31 +515,6 @@ Textual's does (the tournaments and campaigns naming a scenario).
 - **THEN** the question began "Delete the scenario 'Death Match'", Death Match is gone from the tree, its file counts
   as unsaved, and after ctrl+s `scenarios/death_match.json` doesn't exist
 
-### Requirement: The whole editor at parity
-
-The editor's scenarios, tournaments, campaigns and worlds SHALL be at parity in the browser, as wave 6's record half
-and `web-editor-maps`' maps and tilesets are: their cells equal Textual's (the requirement above), their behaviour that
-of their tests on the presenter harness (at least as many as their `tui_editor` tests before this change, counted per
-file: 119 of them move, `tests/test_select.py`'s marker test stays), a browser smoke test driving the placer with keys
-and the mouse, a side-by-side page of the six shots `scenario-placer`, `scenario-objectives`, `scenario-difficulty`,
-`editor-tournament`, `editor-campaign` and `editor-world` signed off by the user, and their speed within the roadmap's
-budget against the Textual editor. `tests/bench_ui.py --editor` SHALL print, median and p95, for Textual and the web,
-beside the rows of wave 6 and of `web-editor-maps`: the placer's cursor and opening Ashford's world form. No test SHALL
-assert the timings. Once the user signs off the pages of the fourteen editor shots (wave 6's four, `web-editor-maps`'
-four and these six), the parity table's two editor rows SHALL be one "editor" row with every column ticked.
-
-#### Scenario: The placer in Chromium
-
-- **WHEN** the web editor is open in Chromium (Playwright), Dogs in the Alley is opened from the tree, "First in" is
-  selected, `z` is pressed and the mouse drags over the placer from (4, 1) to (6, 3)
-- **THEN** the next paints show the two slots' zone shaded on the placer and the scenario's node marked unsaved
-
-#### Scenario: The placer's rows
-
-- **WHEN** `uv run python tests/bench_ui.py --editor` runs with Chromium available
-- **THEN** it prints, beside the rows of the record half and of the maps and tilesets, a row each for the placer's
-  cursor and opening Ashford, for Textual and for the web
-
 ### Requirement: A choice's list in the browser
 
 An open choice's list SHALL be drawn over everything on the screen (the browser's top layer), under its value and as
@@ -658,3 +538,4 @@ overlay losing the focus does in Textual, and still land there.
 
 - **WHEN** the jab's category is open and the tree is clicked
 - **THEN** the category's list is closed and the tree has the focus
+

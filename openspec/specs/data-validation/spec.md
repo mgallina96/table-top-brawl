@@ -473,13 +473,16 @@ must look like floor (no blocks, cost or opaque)", and unless its tags are the f
 ### Requirement: Tileset records
 
 A tileset SHALL have a non-empty `name`, `tiles` (name → `{glyph?, fg?, bg?, variants?, checker?, join?, lines?,
-light?, light_color?, liquid?}`, `glyph` (absent: the map's glyph doubled) and each variant exactly two single-width characters,
+light?, light_color?, liquid?, wet?}`, `glyph` (absent: the map's glyph doubled) and each variant exactly two single-width characters,
 colours `#rrggbb` or `default`, `lines` `double`, `single` or `heavy`, `light` and `light_color` as on a legend entry,
-`light_color` without `light` rejected, `liquid` `water` or `lava`), `defaults` (ordered rules `{tags?, blocks?, tile}`, the last without
+`light_color` without `light` rejected, `liquid` `water` or `lava`, `wet` `water` or `oil` (wet-surfaces: a shallow
+wet floor, display only), a tile with both `liquid` and `wet` rejected), `defaults` (ordered rules `{tags?, blocks?, tile}`, the last without
 conditions), a `floor` tile name, `objects` (ordered rules `{tags?, glyph, fg?}`, the last without tags) and the
 optional `sides` palette, `side_sample` (`label` or `square`), `braille` (a boolean) and `overview` colours (`floor`,
 `block`, `feature`); every tile a rule names SHALL exist. A legend entry MAY name a
-`tile`; a name the active tileset lacks SHALL be a map lint warning, not an error. The shipped tilesets SHALL validate
+`tile`; a name the active tileset lacks SHALL be a map lint warning, not an error. A legend entry MAY name `under`
+(wet-surfaces: the floor under a wet entry, a tile name); a name the active tileset lacks, `under` on an entry whose
+tile has no `wet`, and `under` naming a tile that has `wet` or `liquid` SHALL be map lint warnings, not errors. The shipped tilesets SHALL validate
 and every shipped map's features SHALL resolve to a tile (`tests/test_data.py`).
 
 #### Scenario: A double-width glyph
@@ -512,6 +515,38 @@ and every shipped map's features SHALL resolve to a tile (`tests/test_data.py`).
 - **WHEN** the shipped `dark` and `light` tilesets are loaded
 - **THEN** their `water` tile has `"liquid": "water"`, they have a `lava` tile with `"liquid": "lava"`, and Dragon's
   Lair's lava fissure and Foundry Floor's slag channel name `"tile": "lava"`
+
+#### Scenario: A wet tile
+
+- **WHEN** a tile is `{"glyph": "~ ", "fg": "#5a8ab0", "wet": "water"}`
+- **THEN** the tileset is accepted
+
+#### Scenario: An unknown wet surface
+
+- **WHEN** a tile's `wet` is "lava"
+- **THEN** the tileset is rejected, naming `wet` and the values `water` and `oil`
+
+#### Scenario: Wet and liquid at once
+
+- **WHEN** a tile has `"liquid": "water"` and `"wet": "water"`
+- **THEN** the tileset is rejected
+
+#### Scenario: The shipped wet tiles
+
+- **WHEN** the shipped `dark` and `light` tilesets are loaded
+- **THEN** their `puddle` tile has `"wet": "water"`, they have an `oil_spill` tile with `"wet": "oil"`, the Grocery
+  Store's "a spill of cooking oil" names `"tile": "oil_spill"`, and every shipped legend entry whose tile is wet names
+  an `under` the tileset has
+
+#### Scenario: A floor that isn't there
+
+- **WHEN** a puddle entry names `"under": "marble"` and the tileset has no `marble` tile
+- **THEN** the map lints with a warning naming `under` and `marble`, and loads
+
+#### Scenario: A floor under a dry entry
+
+- **WHEN** an entry whose tile is `floor` names `"under": "asphalt"`
+- **THEN** the map lints with a warning that `under` is only for a wet tile
 
 ### Requirement: Tournament files are validated
 
