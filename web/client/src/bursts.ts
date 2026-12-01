@@ -94,6 +94,8 @@ export class BurstLayer {
   private playing: Planned[] = [];
   private running = false;
   private rect: CellRect = (c, r) => [c, r, c + 1, r + 1];
+  /** The clock its effects run on, from the wall clock's ms (the motion's player's effect clock, Player.clock()). */
+  clock: (now: number) => number = (now) => now;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -105,7 +107,7 @@ export class BurstLayer {
     this.rect = rect;
   }
 
-  /** Play the crack and dust of `effects` (the others are another layer's), each from `t0 + at`. */
+  /** Play the crack and dust of `effects` (the others are another layer's), each from `t0 + at` (on `clock`). */
   start(effects: BurstEffect[], t0: number): void {
     const mine = effects.filter((e) => (e.kind === "crack" || e.kind === "dust") && Array.isArray(e.cell));
     if (!mine.length) return;
@@ -113,7 +115,7 @@ export class BurstLayer {
     if (this.running) return;
     this.running = true;
     const tick = (now: number) => {
-      if (!this.draw(now)) {
+      if (!this.draw(this.clock(now))) {
         this.running = false;
         return;
       }

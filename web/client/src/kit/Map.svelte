@@ -23,7 +23,8 @@
   // floor, drawn with the marks on their under-image, the marks cut along it and treated on it (wet.ts, ground.ts). Its `light` (web-dynamic-lighting) is drawn by a light
   // layer on two canvases over the fog and under the guides, so the fog and the flames are lit and darkened like the
   // floor (a fog drawn over the darkness showed its pale area as a box in the dark), and the guides never are
-  // (light.ts); the fire layer hands it each motion's fire effects.
+  // (light.ts); the fire layer hands it each motion's fire effects. A motion played to its end sends `played` with its
+  // number (the server ends it then, animation-pace), and the effect layers run on the player's effect clock.
   import { untrack } from "svelte";
   import { modifiers, wheelMessage } from "../input";
   import { CellGrid, FIGURE, MapCanvas, SOLID, drawGuides } from "../grid";
@@ -44,7 +45,7 @@
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
   import { metrics, send } from "../net";
   import { Player } from "../player";
-  import type { Cell, CellPatch, PlayFrame } from "../protocol";
+  import type { Cell, CellPatch, PlayedMessage, PlayFrame } from "../protocol";
   import { cellsOf } from "../sizes";
   import { applyOps, keepCells, ui } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
@@ -108,6 +109,8 @@
   const grid = new CellGrid();
   let canvas: MapCanvas | null = null;
   let player: Player | null = null;
+  /** The motion's effect clock (Player.clock()): the flames, bursts, shots and the flames' light keep to the frames. */
+  const effectClock = (now: number): number => (player ? player.clock(now) : now);
   let fogEl: HTMLCanvasElement | undefined = $state();
   let fog: FogLayer | null = null;
   let fireEl: HTMLCanvasElement | undefined = $state();
@@ -423,12 +426,20 @@
         bursts?.drop();
         shots?.drop();
       },
+      () => performance.now(),
+      () => {
+        // the frames played to their end: the server ends the motion now (animation-pace)
+        if (playing !== null) send({ type: "played", id: mine, motion: playing } satisfies PlayedMessage);
+        playing = null;
+      },
     );
     const mine = id;
+    let playing: number | null = null; // the motion number of the `play` the player plays
     maps.set(mine, {
-      play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[]) => {
+      play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[], motion?: number, speed?: number) => {
         motionStarted(`${mine}: ${frames.length} frames${effects?.length ? `, ${effects.length} fire` : ""}`, frames.reduce((s, f) => s + f.ms, 0));
-        player?.play(frames, after, layered ? (effects ?? []) : []);
+        player?.play(frames, after, layered ? (effects ?? []) : [], speed ?? 1);
+        playing = motion ?? null;
       },
       settle: () => player?.finish(),
     });
@@ -446,6 +457,7 @@
   $effect(() => {
     if (!fireEl || !fireGlEl) return;
     const layer = new FireLayer(fireEl, make, undefined, fireGlEl);
+    layer.clock = effectClock;
     layer.onBurn = (effects, t0) => light?.addEffects(effects, t0); // the flames light the map while they burn
     fire = layer;
     return () => {
@@ -460,6 +472,7 @@
   $effect(() => {
     if (!shotEl) return;
     const layer = new ShotLayer(shotEl);
+    layer.clock = effectClock;
     shots = layer;
     untrack(placeFire);
     return () => {
@@ -472,6 +485,7 @@
   $effect(() => {
     if (!burstEl) return;
     const layer = new BurstLayer(burstEl);
+    layer.clock = effectClock;
     bursts = layer;
     untrack(placeFire);
     return () => {
@@ -484,6 +498,7 @@
   $effect(() => {
     if (!lightMulEl || !lightScrEl) return;
     const layer = new LightLayer(lightMulEl, lightScrEl);
+    layer.effectClock = effectClock;
     light = layer;
     untrack(placeLight);
     return () => {

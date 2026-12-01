@@ -594,6 +594,8 @@ export class LightLayer {
   private lastMeter = -Infinity;
   private running = false;
   private litSet: Set<string> | null = null;
+  /** The clock the fire effects' light runs on, from the wall clock's ms (the motion's player's, Player.clock()). */
+  effectClock: (now: number) => number = (now) => now;
 
   constructor(
     private mul: HTMLCanvasElement,
@@ -617,7 +619,7 @@ export class LightLayer {
     this.poke();
   }
 
-  /** A fire effect burning from `t0 + at` (ms on the client's clock): its cells light the map as the front reaches them. */
+  /** A fire effect burning from `t0 + at` (ms on `effectClock`): its cells light the map as the front reaches them. */
   addEffects(effects: FireEffect[], t0: number): void {
     for (const e of effects) this.transients.push(...transientsOf(e, t0));
     this.poke();
@@ -679,7 +681,8 @@ export class LightLayer {
       return false;
     }
     if (this.hidden()) return true; // drawn again when the tab shows (the clock keeps asking)
-    this.transients = this.transients.filter((t) => now - t.start < t.life);
+    const te = this.effectClock(now); // the flames' light keeps to the flames
+    this.transients = this.transients.filter((t) => te - t.start < t.life);
     const pass = this.onGpu();
     if (!pass) {
       this.flat(data, view);
@@ -696,7 +699,7 @@ export class LightLayer {
       L.set([x, y, r, i, c[0], c[1], c[2], 0], count * 8);
       count++;
     };
-    for (const tr of this.transients) push(tr.x, tr.y, tr.r, envelope(tr, now), tr.color);
+    for (const tr of this.transients) push(tr.x, tr.y, tr.r, envelope(tr, te), tr.color);
     for (const [x, y, r, colour, kind] of data.lights) {
       const [i, dr] = flicker(kind, x * 131 + y * 17, tq / 1000);
       if (flickers(kind)) moving = true;

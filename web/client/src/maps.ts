@@ -3,7 +3,8 @@ import type { FireEffect } from "./fire";
 import type { CellPatch, PlayFrame } from "./protocol";
 
 export interface MapHandle {
-  play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[]) => void;
+  // `motion`: the map's motion number, sent back in `played`; `speed`: the motion speed the frames were made at
+  play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[], motion?: number, speed?: number) => void;
   settle: () => void;
 }
 
