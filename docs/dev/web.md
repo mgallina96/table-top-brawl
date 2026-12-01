@@ -464,6 +464,41 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   most READS_A_STEP sources are read in one compose, so a turn with many marks doesn't stall a frame. The `treatments` getter
   shows them to the tests.
 
+## Shallow wet floors (wet-surfaces)
+
+- **`wet`, not `liquid`.** A tile's `wet` (`water`, `oil`) is a puddle that keeps its floor and its stains; `liquid`
+  is deep (marks cut and dissolved, a looping glyph, pools feeding clouds). Nothing that reads `liquid` reads `wet`,
+  and a tile is never both. Display only: no rule reads it.
+- **The floor under it is the legend's, never the neighbours'.** For a layers client `map_text(floor_flag=)` draws a
+  wet cell with the tile its entry names in `under` (`draw.under_tile()`, else the tileset's `floor`), FLOOR when bare,
+  through the cached `tile_at()` (so joins see the floor too). A puddle across two floors is two entries. The user
+  rejected guessing the floor from the neighbours: a puddle would change surface cell by cell. `under` has to reach the
+  grid: `R.cell_kind()` copies it, like `tile`.
+- **The field on the wire.** `layers.wet_cells()` sends `{water, oil, fg, shift, light}`: the cells (window and SPILL),
+  the inks of the film, the node's shift from the map's cells, and whether the floor is light (`light_floor()`: the
+  stains' diluted inks are the light or the dark tileset's). The client seeds the ragged edge and the oil's bands by
+  the map's cells (node less `shift`), so a pan keeps the edge; the clusters' cache keys add WetSurface.keyOf() (the
+  box's corner in map cells and the wet cells round it), so a pan still finds their characters.
+- **A still film, paid once.** `wet.ts`'s WetSurface rasters the field over the wet cells' box (one cell round) at the
+  mosaic's half samples, cell by cell and only for the liquids within two cells (about 13 ms for the grocery store),
+  and its film's characters once; Ground blits its drawing at FILM over the under-image after the marks, the clouds and
+  the treatments (drawFilm()). It never asks for a frame: young() doesn't look at it. Map.svelte calls setWet()
+  with every marks update; the same key keeps the surface, a new one repaints the whole map.
+- **The film goes over the floor glyph.** A cell paints its FLOOR glyph before the under-image, so the film lies over
+  the floor's dots at 0.32 and they show through, as in the prototype (the design's "under the glyphs" is the other
+  cells' glyphs: labels, objects).
+- **Stains: cut along the film, treated, then settled.** drawShapes() cuts every layer but the grit with the film's
+  soft mask (maskOf(), cached per box), not the cells. A shape whose box reaches a liquid gets a WetFx per liquid
+  (wetTreat(), on every update and setWet()): its shape at LANDING_S read once at quarter samples, masked by that
+  liquid, then bloomed (water, WET_LIFE 3 s) or beaded (oil, 0.7 s), stepped every YOUNG_FRAME_MS while young. A shape
+  is not settled (settledHead()) until its treatment is done, so the floor bakes it with its treated part at `k = 1`
+  (drawWet() after drawList() in bake() and compose()); the settled characters are cached in `wetDone` by the
+  shape's sig, the liquid, the look and keyOf(), under CACHE_MAX. The beads' noise is by the map's cells and the
+  marks' seed (seedOf()), never the clock: a reload draws the same drops. The treatments are drawn on the canvas path
+  even when the clusters go through the GPU.
+- **Test hooks.** Ground.wetSurface (its `rasters` count, `at()`, maskOf()), `wetTreatments` (each part's liquid,
+  box and characters), `filmed`.
+
 ## Light (web-dynamic-lighting)
 
 - **One model, two traversals.** The engine's `fights.engine.light` is the rules (`R.lit_cells()`); the client's
