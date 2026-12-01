@@ -456,6 +456,28 @@ class TestHitByHit:
         lit = [f for f in anim if any(isinstance(v, str) for v in f.flash.values())]
         assert [f.release for f in lit] == [3, 4, 6]
 
+    def test_one_hit_lays_its_blood_with_its_flash(self, make_char, fight, grid):
+        """Scenario "The blood lands with the hit": a single heavy hit's spray is released by its flash frame, and
+        the pool where the pushed target dies waits for the motion's end.
+        """
+        from fights.engine import marks as MK
+
+        a, b = make_char("A"), make_char("B")
+        put(fight, (a, (5, 5)), (b, (6, 5)))
+        state, before = fight.state, fight.state.view().fighters
+        slam = action(on_hit=[{"step": "damage", "dice": "10d10"}, {"step": "push", "cells": 2}])
+        out = act(fight, a, slam, {"attack": 10, "defense": 1, "damage": 100, "nerve": always(10)}, target=b)
+        command = R.Command(actor="A", action=slam, target="B")
+        hits = MK.mark_hits(state, fight.state, out, command)
+        made = fight.state.marks[len(state.marks) :]
+        kinds = [m["kind"] for m in made]
+        assert "spray" in kinds and "pool" in kinds
+        assert hits == tuple(sorted(hits)) and hits[kinds.index("spray")] <= 1 and hits[kinds.index("pool")] == 2
+        anim = MD.build_animation(out, before, fight.state.view().fighters, grid, mark_hits=hits)
+        flash = next(f for f in anim if f.flash and not isinstance(next(iter(f.flash.values())), tuple))
+        assert flash.release == sum(1 for h in hits if h <= 1)
+        assert [f.release for f in anim if f.release] == [flash.release]
+
     def test_every_one_struck_called_out(self, shelled, grid):
         """Scenario "Every one struck called out": B and C both get a target callout, C's from its own flash."""
         _, out, before, after, _, _ = shelled

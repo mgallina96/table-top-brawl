@@ -1860,7 +1860,8 @@ def build_animation(
     flames held to FIRE_MS), its pushes, HIT_GAP before the next; a lost hit has no frames, and an `act` gore burst goes
     with the first frame of the hit that flashed its cell. `mark_hits` (marks.mark_hits(), web-hit-by-hit): the hit
     each of the turn's new marks belongs to; each hit's flash (or its fire) carries `release`, how many of them a host
-    lays by then, so a hit's scorch and blood land with it.
+    lays by then, so a hit's scorch and blood land with it; an action of one hit's flash carries the marks of its
+    strike (mark_hits() 0 and 1), what lands after a push, a fall or a move after it still waits for the end.
     """
     start = _start_cells(before)
     actor, target = ev.actor, ev.target
@@ -1897,7 +1898,8 @@ def build_animation(
             add(FIRE_MS / MS_PER_S, fire=tuple(fire))
         if target in cur and ev.result in ("hit", "crit"):
             colour = CRIT_BG if ev.result == "crit" else HIT_BG
-            add(HIT_FLASH, flash={cur[target]: colour})
+            laid = sum(1 for h in mark_hits if h <= 1)  # the strike's blood lands with its flash (mark_hits())
+            add(HIT_FLASH, flash={cur[target]: colour}, **({"release": laid} if laid else {}))
             for share in HIT_FADE:  # a flash, not a blink: it fades back to the cell
                 add(HIT_FADE_STEP, flash={cur[target]: (colour, share)})
         slides = _slides(ev)

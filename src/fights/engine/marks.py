@@ -499,10 +499,26 @@ def stain(before: FightState, after: FightState, outcome: EV.Outcome, command: C
 def mark_hits(before: FightState, after: FightState, outcome: EV.Outcome, command: Command | None = None) -> tuple:
     """The hit each mark stain() appends for the turn belongs to, in its order (web-hit-by-hit).
 
-    1 for the marks of the outcome's first `HitBegins` on, 2 from its second, ...; 0 for those before the first (an
-    action of one hit: all of them). Never decreasing, so the marks of hits 1 to k are a prefix of the turn's.
+    1 for the marks of the outcome's first `HitBegins` on, 2 from its second, ...; 0 for those before the first. An
+    action of one hit (no `HitBegins`, no `AreaStruck`) has 0 up to its strike's last mark and 2 from what moves
+    after it (_after_strike(): a move, a fall, a drag, a trap, a death where a push or a throw lands them),
+    so its flash lays the marks of hit 1 and before (build_animation()) and what lands with a later move waits for
+    it. Never decreasing, so
+    the marks of hits 1 to k are a prefix of the turn's.
     """
     return _made(before, after, outcome, command)[1]
+
+
+def _after_strike(outcome: EV.Outcome) -> Callable[[object], bool]:
+    """mark_hits()'s test of an action of one hit: whether an event, after its strike, is drawn after its flash."""
+    moved = {e.who for e in outcome.events if isinstance(e, EV.Pushed | EV.Landed | EV.Fell)}
+
+    def later(e: object) -> bool:
+        if isinstance(e, EV.Moved | EV.Fell | EV.Dragged | EV.TerrainEffect):  # a push is no mark: it may come first
+            return True
+        return isinstance(e, EV.Died) and e.who in moved  # a pool where they land, not where they were struck
+
+    return later
 
 
 def _made(before: FightState, after: FightState, outcome: EV.Outcome, command: Command | None) -> tuple:
@@ -510,9 +526,16 @@ def _made(before: FightState, after: FightState, outcome: EV.Outcome, command: C
     m = _Marks(before, after, outcome, command)
     hits: list[int] = []
     hit = 0
+    single = not outcome.has(EV.HitBegins) and not outcome.has(EV.AreaStruck)
+    later = _after_strike(outcome) if single else None
+    struck = False
     for e in outcome.events:
         if isinstance(e, EV.HitBegins):
             hit += 1
+        if later is not None:
+            struck = struck or isinstance(e, EV.Attacked) or (isinstance(e, EV.Damaged) and e.cause == "hit")
+            if struck and later(e):
+                hit = 2
         if (source := SOURCES.get(type(e))) is not None:
             source(m, e)
             hits += [hit] * (len(m.made) - len(hits))

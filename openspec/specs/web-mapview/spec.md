@@ -282,7 +282,9 @@ The client SHALL send `layers: 1` in its `hello`, and the server SHALL keep it o
   flag 512 (WATER) for `"liquid": "water"` or 1024 (LAVA) for `"liquid": "lava"`.
 - **No fog clock:** the map's fog clock SHALL NOT run.
 - **Held back during a motion:** a change of `ground` while a motion plays SHALL be held back and sent in the patch
-  the motion's end brings.
+  the motion's end brings, but for the marks a hit's flash lays: an action of one hit SHALL lay the marks of its
+  strike (and any before it) in the frame of its hit flash, while what lands with a push, a landing, a fall, a drag or
+  the move after it waits for the motion's end.
 
 A session without `layers` SHALL get none of these fields and no liquid flag, and its cells SHALL hold the marks and
 the fog as `map-effects` draws them.
@@ -320,6 +322,11 @@ the fog as `map-effects` draws them.
 - **WHEN** a bleeding fighter's move is played in a `layers` session
 - **THEN** the patch with the `play` holds no `ground` change, and the patch the motion's end brings holds the new
   drips
+
+#### Scenario: The blood lands with the hit
+
+- **WHEN** a single heavy hit sprays blood and pushes its target away in a `layers` session
+- **THEN** the hit's flash frame lays the spray, and a mark made where the target lands waits for the motion's end
 
 #### Scenario: Water on the wire
 

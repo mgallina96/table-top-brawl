@@ -188,7 +188,8 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   the patch (its `set` and its `ground` op) and keeps the client's in the tree held for it, with the node's `round`
   and `fresh_from` (`HELD_LAYERS`), so the patch the motion's end brings holds the change, diffed against what the
   client holds: the walk plays, then the drips land (the state has them as soon as the turn resolves).
-- **Marks laid hit by hit (web-hit-by-hit).** An area's or a multi-hit action's marks are the exception:
+- **Marks laid hit by hit (web-hit-by-hit).** A hit's marks are the exception (an area's, a multi-hit action's, and
+  a single hit's strike: its spray and blood land on its flash, not after the push, the beat and the step after it):
   `marks.mark_hits()` tells which hit each new mark belongs to (counting `HitBegins`), `build_animation(mark_hits=)`
   puts a `release` (how many of the turn's marks are laid by then) on each hit's flash frame, `layers.ground_frames()`
   turns that into the node's entry count per frame, and `Session.laying_ground()` (after `hold_ground()`) puts a
