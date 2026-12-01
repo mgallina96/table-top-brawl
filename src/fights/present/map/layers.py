@@ -215,7 +215,8 @@ def light_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
     `bounds` [x, y, w, h]: the level shown (the whole map without levels) and one cell round it; `opaque`: the cells
     there that stop light (R.opaque(), so off the map too); `cover` [x, y, cover]; `lights` [x, y, N, colour, kind]
     for each cell of the level giving light, through its entry as the fight shows it, else its tile (light_map()'s
-    reading), `colour` its `light_color` else LIGHT_COLOR, `kind` light_kind()'s; `dark`; `lit`: on a dark map the
+    reading), `colour` its `light_color` else LIGHT_COLOR, `kind` light_kind()'s, then each ceiling light of the level
+    (the grid's `ceiling_lights`, ceiling-lights: `kind` fire, blink or steady); `dark`; `lit`: on a dark map the
     rules' lit cells (R.lit_cells()) in the window and one cell round it, else None; `model`: the engine's numbers
     (light.MODEL); `look` (lighting-config): the active setting's lighting (settings.lighting()) without its
     `effects`, every key filled. Cached per map, tileset, trap state, window, shift and look, so an unchanged map
@@ -252,6 +253,9 @@ def light_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
                 n, colour = tile.get("light"), tile.get("light_color")
             if n:
                 lights.append((x + sx, y + sy, n, colour or LIGHT_COLOR, light_kind(name, tile)))
+    for (x, y), n, colour, kind in grid.get("ceiling_lights") or ():  # the level shown's: no glyph, only light
+        if band <= y < band + grid["h"]:
+            lights.append((x + sx, y + sy, n, colour or LIGHT_COLOR, kind))
     lit = None
     if grid.get("dark"):
         lit = tuple(

@@ -29,7 +29,7 @@ import { Gpu, QUAD_VS, bind, glsl, type Program } from "./gpu";
 import type { CellRect, Place } from "./ground";
 import { measure } from "./perf";
 
-export type LightKind = "fire" | "lava" | "water" | "neon_sign" | "strobe" | "steady";
+export type LightKind = "fire" | "lava" | "water" | "neon_sign" | "strobe" | "blink" | "steady";
 /** A light: its cell (the node's), its radius N, its colour, how it flickers. */
 export type LightEntry = [number, number, number, string, LightKind];
 
@@ -134,8 +134,54 @@ export function noise(seed: number, t: number): number {
   return (a + (b - a) * u) * 2 - 1;
 }
 
+/** A blinking lamp (ceiling-lights): time cut in slots, one slot of every `every` (a random one) starting a failure
+ * at a random moment of it, dark (`dark`) for `min_s` to `min_s + span_s`, most failures ending in one to three short
+ * flashes (`flash_s` on, `gap_s` dark) before the lamp holds; on, it hums by `hum`. One failure per `every` slots,
+ * rather than odds of one in `every` for each, keeps every lamp's dark share near its mean: no lamp goes a minute
+ * without blinking, nor blinks half the time. */
+export const BLINK = {
+  slot_s: 0.5,
+  every: 6,
+  min_s: 0.1,
+  span_s: 1.1,
+  dark: 0.03,
+  hum: 0.02,
+  stutter: 0.65, // the share of failures that stutter back
+  flash_s: 0.07,
+  gap_s: 0.08,
+};
+const BLINK_BACK = Math.ceil((BLINK.min_s + BLINK.span_s) / BLINK.slot_s); // the slots a failure can reach across
+
+/** A draw in [0, 1) for slot `slot` of the lamp `seed`, the `k`th of that slot. */
+const blinkDraw = (seed: number, slot: number, k: number) => hash(seed * 104729 + slot * 8 + k + 0x5bd1e995);
+
+/** Whether slot `s` of the lamp `seed` starts a failure: the one slot its run of BLINK.every drew. */
+const failing = (seed: number, s: number) => {
+  const run = Math.floor(s / BLINK.every);
+  return s === run * BLINK.every + Math.floor(blinkDraw(seed, run * BLINK.every, 5) * BLINK.every);
+};
+
+/** Whether the blinking lamp `seed` is dark at `t` seconds: inside a failure, and not in one of its flashes. */
+export function blinkDark(seed: number, t: number): boolean {
+  const now = Math.floor(t / BLINK.slot_s);
+  for (let s = now - BLINK_BACK; s <= now; s++) {
+    if (!failing(seed, s)) continue;
+    const len = BLINK.min_s + blinkDraw(seed, s, 2) * BLINK.span_s;
+    const u = t - (s + blinkDraw(seed, s, 1)) * BLINK.slot_s;
+    if (u < 0 || u >= len) continue;
+    const unit = BLINK.flash_s + BLINK.gap_s;
+    const wanted = blinkDraw(seed, s, 3) < BLINK.stutter ? 1 + Math.floor(blinkDraw(seed, s, 4) * 3) : 0;
+    const flashes = Math.min(wanted, Math.floor((len - BLINK.min_s / 2) / unit)); // a short failure: fewer
+    const tail = len - flashes * unit;
+    if (u >= tail && (u - tail) % unit < BLINK.flash_s) continue; // a flash: on, unless another failure is dark
+    return true;
+  }
+  return false;
+}
+
 /** A light's intensity and radius change at `t` seconds: fire, lava and water vary their brightness on a smooth
- * noise (fire and lava their reach too), neon buzzes off now and then, a strobe pulses three times a second. */
+ * noise (fire and lava their reach too), neon buzzes off now and then, a strobe pulses three times a second, a
+ * blinking lamp fails at random (blinkDark()), dark for a spell, often stuttering back. */
 export function flicker(kind: LightKind, seed: number, t: number): [number, number] {
   let i = 1;
   let dr = 0;
@@ -152,6 +198,8 @@ export function flicker(kind: LightKind, seed: number, t: number): [number, numb
     i = buzz > 0.82 ? 1 - 0.6 * (0.5 + 0.5 * noise(seed + 5, t * 40)) : 1 + 0.03 * noise(seed + 1, t * 30);
   } else if (kind === "strobe") {
     i = 1 + (Math.sin(t * Math.PI * 2 * 3) > 0.6 ? 0.5 : -0.4);
+  } else if (kind === "blink") {
+    i = blinkDark(seed, t) ? BLINK.dark : 1 + BLINK.hum * noise(seed + 3, t * 3);
   }
   return [Math.max(0, i), dr];
 }
