@@ -1203,6 +1203,10 @@ fire effects and the fog, and under the guides, on two canvases that take no mou
   sent in `model`. A light can reach well past its `N`: up to `reach × N`.
 - **Shadows:** walls stop the light; cover lets `cover_pass` of it through; a living fighter's cell lets half
   through. Exactly through a corner, the clearer of the corner's two cells counts (the engine's traversal).
+- **Soft edges:** a light is a disc of radius 0.4 of a cell round its centre, not a point: each sample's light is
+  the mean of the traces to nine points of it (its centre and two rings, every one inside the light's own cell), so
+  a shadow's edge is a short penumbra instead of a step at the samples' spacing (which drew a staircase along a
+  diagonal edge). The rules' lit cells are the engine's, unchanged.
 - **Smooth:** the samples are blended smoothly between their centres. A wall's own cell gets no light.
 - **The tone:** `lt = 1 − exp(−level × 1.6 × exposure)`. `hue` is the lights' colours weighted by their share, scaled
   so its brightest channel is 1.
@@ -1241,6 +1245,11 @@ It SHALL NOT be drawn while the tab is hidden.
 
 - **WHEN** a dark map's only light is on one side of a wall and a floor cell is right behind the wall
 - **THEN** that cell's darkness is the ambient (0.12 of white)
+
+#### Scenario: A soft edge
+
+- **WHEN** the light's points are laid out for a light at a cell's centre
+- **THEN** there are nine, the centre first, none farther than 0.4 of a cell from it, all inside the light's cell
 
 #### Scenario: Walls stay dark
 

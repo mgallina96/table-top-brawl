@@ -84,6 +84,13 @@ export const GAIN = 1.6; // the tone curve: lt = 1 - exp(-level x GAIN x exposur
 export const GLOW = 0.35; // the glow: hue x lt x this
 export const TINT = 0.5; // how much the light's hue tints the darkness
 export const VIS_CUTOFF = 0.01; // a traced light dimmer than this is none (the engine's VIS_CUTOFF)
+export const SOFT = 0.4; // a light is a disc this many cells across its radius, not a point: soft shadow edges
+/** The points of a light's disc a sample is traced to (its centre and two rings), in units of SOFT. */
+export const SOFT_TAPS: [number, number][] = [
+  [0, 0],
+  ...[0, 1, 2, 3].map((k): [number, number] => [0.5 * Math.cos((k * Math.PI) / 2 + Math.PI / 4), 0.5 * Math.sin((k * Math.PI) / 2 + Math.PI / 4)]),
+  ...[0, 1, 2, 3].map((k): [number, number] => [Math.cos((k * Math.PI) / 2), Math.sin((k * Math.PI) / 2)]),
+];
 export const STEP_MS = 50; // the flicker's step (20 a second)
 export const MAX_LIGHTS = 256; // lights a pass takes (a 2 x MAX_LIGHTS RGBA32F texture), the transients first
 export const KEY = 0.6; // the eye: the mean light it adapts to show (after the tone curve)
@@ -302,6 +309,15 @@ float trace(vec2 p, vec2 l) {
   return vis;
 }
 
+// the light reaching p from a light at l as a disc of radius SOFT (its centre and two rings of points), so a
+// shadow's edge is a penumbra a few samples wide, not a hard step at the samples' spacing (jagged along a diagonal)
+const vec2 TAPS[${SOFT_TAPS.length}] = vec2[](${SOFT_TAPS.map(([x, y]) => `vec2(${glsl(x * SOFT)}, ${glsl(y * SOFT)})`).join(", ")});
+float softTrace(vec2 p, vec2 l) {
+  float v = 0.0;
+  for (int k = 0; k < ${SOFT_TAPS.length}; k++) v += trace(p, l + TAPS[k]);
+  return v / ${glsl(SOFT_TAPS.length)};
+}
+
 // the light at p: its hue and its level (before the tone curve)
 vec4 lightAt(vec2 p) {
   float lum = 0.0;
@@ -317,7 +333,7 @@ vec4 lightAt(vec2 p) {
     float c = max(L.z * uCore, 0.5);
     float a = (1.0 - q * q) * (1.0 - q * q) / (1.0 + (d / c) * (d / c));
     if (a * L.w < 1e-4) continue;
-    float w = a * L.w * trace(p, L.xy);
+    float w = a * L.w * softTrace(p, L.xy);
     lum += w;
     col += w * C;
   }

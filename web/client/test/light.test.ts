@@ -14,6 +14,8 @@ import {
   KEY,
   MAX_EXPOSURE,
   MIN_EXPOSURE,
+  SOFT,
+  SOFT_TAPS,
   adapt,
   envelope,
   exposureTarget,
@@ -185,5 +187,17 @@ describe("a blast's reach", () => {
     expect(t.peak).toBeCloseTo(Math.min(1.2, 3) * 9);
     const [plain] = transientsOf({ ...blast, light: { radius: 4 } }, 0);
     expect(plain.r).toBe(4); // brightness 1: as before
+  });
+});
+
+describe("a light's disc (soft shadows)", () => {
+  it("A soft edge: nine points, the centre first, within SOFT of it and inside the light's own cell", () => {
+    expect(SOFT_TAPS).toHaveLength(9);
+    expect(SOFT_TAPS[0]).toEqual([0, 0]);
+    for (const [x, y] of SOFT_TAPS) {
+      expect(Math.hypot(x, y) * SOFT).toBeLessThanOrEqual(SOFT + 1e-9);
+      const [px, py] = [7.5 + x * SOFT, 3.5 + y * SOFT]; // a light at the centre of cell (7, 3)
+      expect([Math.floor(px), Math.floor(py)]).toEqual([7, 3]);
+    }
   });
 });

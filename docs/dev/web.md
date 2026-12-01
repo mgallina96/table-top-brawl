@@ -506,6 +506,11 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   (layers.light_field()). Change a number in `light.py` only. The shader's trace and `light.between()` skip the
   two end cells, and a ray exactly through a corner passes as well as the clearer of the corner's two cells lets it
   (the shader: `tMax.x` and `tMax.y` within 1e-5); keep them alike, or the rules and the picture disagree there.
+- **Soft shadows: a light is a disc.** One ray per sample to the light's centre made every shadow edge a hard step
+  at the samples' spacing (a quarter of a cell), so a diagonal edge was a staircase and overlapping lamps stacked
+  their steps (the Grocery Store's shelves). The shader's soft trace averages the traces to SOFT_TAPS (the centre and two
+  rings, SOFT = 0.4 of a cell): every tap stays in the light's own cell, so the traversal's end cell (skipped, as the
+  engine's) is the same for all of them. The rules still trace the centre; only the picture is soft.
 - **Where it sits.** The darkness (`multiply`) and glow (`screen`) canvases come after `fog` and before `guides`: the
   fog and the flames are lit and darkened like the floor (a fog over the darkness showed its pale area as a box in
   the dark, in the prototype), and the guides never are. The map's text holds no light for a `layers` session
