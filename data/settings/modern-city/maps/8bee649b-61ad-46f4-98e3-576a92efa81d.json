@@ -6,7 +6,7 @@
     "#.......WFFFFFFFFW.......#",
     "#.......WiiiiiiiiW.......#",
     "#.......WiiimmiiiW.......#",
-    "#.L..L..WWWW..WWWW..L..L.#",
+    "#.......WWWW..WWWW.......#",
     "#..H..H....s~~s....H..H..#",
     "#..H..H..H.ssss.H..H..H..#",
     "#..H..H..H.ssss.H..H..H..#",
@@ -14,7 +14,7 @@
     "#..H.....HlsssslH.....H..#",
     "#..H..H..H.ssss.H..H..H..#",
     "#..H..H..H.ssss.H..H..H..#",
-    "#L.....L..KK..KK..L.....L#",
+    "#.........KK..KK.........#",
     "############DD############"
   ],
   "legend": {
@@ -28,8 +28,26 @@
     "~": {"name": "a puddle of meltwater", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle", "under": "floor"},
     "m": {"name": "a puddle of meltwater", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle", "under": "court_floor"},
     "K": {"name": "a checkout counter", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 2, "tile": "bar_counter"},
-    "L": {"name": "a hanging light", "tags": [], "blocks": true, "opaque": false, "light": 6, "light_color": "#f4f8ff", "tile": "lamp_post"},
     "l": {"name": "an end-cap light", "tags": [], "blocks": true, "opaque": false, "light": 4, "light_color": "#f4f8ff", "tile": "lamp_post"},
     "D": {"name": "the entrance", "tags": ["exit"], "tile": "door"}
+  },
+  "ceiling": {
+    "rows": [
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..L..L..............L..L..",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      ".L.....L..........L.....L.",
+      ".........................."
+    ],
+    "legend": {"L": {"kind": "lamp", "light": 6, "color": "#f4f8ff"}}
   }
 }
