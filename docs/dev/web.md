@@ -145,16 +145,27 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **The mouse on a map** is its place on the map's text (characters, lines from the content's corner), press, release,
   move, leave and the wheel (with shift, ctrl, alt); the host turns it into a map cell as `MapView.cell_at()` does, so
   the presenters get the map events they got before.
-- **`play`: the client plays, the server keeps the clock.** A map's new motion goes as one `play` (each frame the
-  cells it changes from the one before, its ms; `after` empty) before the patch, and its cells are taken out of that
+- **`play`: the client plays and ends the motion (animation-pace).** A map's new motion goes as one `play` (its
+  `motion` number, each frame the cells it changes from the one before, its ms; `after` empty; `speed` when not 1)
+  before the patch, and its cells are taken out of that
   patch. The client keeps the last frame until the patch the motion's end brings: the cells drawn when the motion
   started still hold the turn just played's selection, and painted at the end they showed it again for a moment
   before the next turn's. The tree held for the client takes the last frame's cells, so that patch holds every cell
-  that differs. A key or a press ends every motion first; the next patch then holds every cell the frames touched. The client (`player.ts`) paints a frame at the first display frame
-  after its predecessor's ms, and on any message touching that map paints the rest at once. A frame's `ops` (the
-  kit Map's `beside`: the roster's text per frame, so its hit flash shows with the map's) are applied in that same
-  paint; `Session.beside()` takes them out of the patch and holds the last frame's, as for the cells. Never sync
-  another component to a motion with server timers: the client's display frames drift from them.
+  that differs. A key or a press ends every motion first; the next patch then holds every cell the frames touched.
+  The client (`player.ts`) paints every frame, one per display frame at most, the next at the first display frame
+  once the one before has shown its ms counted from its own paint: a late display frame delays the rest, never two at
+  once. A catch-up (painting the frames already due together, to keep the server's pace) read as a stutter, and a
+  server's clock that ended the motion cut its tail. On any message touching that map it paints the rest at once. A
+  frame's `ops` (the kit Map's `beside`: the roster's text per frame, so its hit flash shows with the map's) are
+  applied in that same paint; `Session.beside()` takes them out of the patch and holds the last frame's, as for the
+  cells. Never sync another component to a motion with server timers: the client's display frames drift from them.
+- **Who ends a motion.** The client: once the last frame's ms ran out, `Player`'s `onPlayed` and the Map component
+  sends `{"type": "played", "id", "motion"}`; `Session.motion_played()` hands it to `MapState.motion_played()`,
+  which ends that motion if it still plays (a stale number, a motion a key already ended, does nothing). The host
+  marks a map whose `play` it sends to a client `host_paced` (`Session.client_paced()`, only with a `send`): its timer
+  is then a fallback, the frames' total plus MOTION_SLACK (3 s) from when the frames went out, for a hidden tab (no
+  display frames) or one gone. A session with no client (the tests' `Session`s, the presenter harness) is never
+  `host_paced`: the clock ends the motion at the frames' total, as before, so their timings hold.
 - **The replay viewer's map** (`Replay`, `MAP_ID`): `m` focuses it, Esc gives the focus back; a step forward's frames
   keep the shading the entry before showed (`frame_shade`).
 
@@ -196,9 +207,16 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   `ground` op in those frames (a `set` of `fresh_from` and `round` before the first), so a shell's scorch lands with
   its flash and flames. What no frame released still comes with the motion's end.
 - **The motion's clock starts when its frames are drawn.** `FightPresenter.motion_frames()` draws every frame for the
-  `play` (a map redraw each), which takes a while on a big map; a clock started at `MapView.play()` ended the motion
-  while the client was still playing it, and the client then painted the rest at once (a long shot cut short, the
-  flames dropped). `MapView.clock_from_now()` starts it again once they are drawn.
+  `play` (a map redraw each), which takes a while on a big map; a clock started at `MapView.play()` would count that
+  time against the client. `MapState.clock_from_now()` starts it again once they are drawn, and again when the `play`
+  goes out (`Session.client_paced()`), now with MOTION_SLACK.
+- **The effects keep to the frames.** The flames, the gore bursts, the shots and the flames' light run on the
+  player's effect clock (`Player.clock()`, each layer's `clock`, the light's `effectClock`), not on `now - t0`: the
+  wall clock, stopped while a frame waits past its ms for a late display frame, so a shot never lands before the frame
+  that shows the hit. While a motion plays it runs `speed` times as fast (the `play`'s `speed`, the motion speed), and
+  the player scales the effects' `at` and `ms` by it: the frames come divided by the speed from `build_animation()`,
+  but a flame's own FIRE_MS, a crack's CRACK_MS and dust's DUST_MS are the client's, so the clock scales them instead.
+  Between motions it runs at 1 (the standing flames' pulse).
 - **A ground entry never changes once sent (stacking-marks).** The engine only appends marks (no replacement, no
   cap), and an entry depends only on its mark, the window and the level: its ninth element is the mark's round, not
   a per-change `fresh` flag (which flipped back to 0 on the next change and made every entry change). So when the
@@ -278,8 +296,7 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **Fire effects (web-fire-areas).** A turn's fiery areas (`marks.fire_areas()`: each `AreaStruck` whose action
   `marks.fiery()` calls fiery, its aim from the command) go into `build_animation()` (its `fire`) only for a layers session:
   a Frame of FIRE_MS carrying them follows the move before the action and a throw's flight (an area's: each hit's
-  flames start with its flash, held to FIRE_MS before the next hit), so the server's motion clock waits for the
-  flames. `layers.fire_effects()` turns the frames into
+  flames start with its flash, held to FIRE_MS before the next hit), so the motion waits for the flames. `layers.fire_effects()` turns the frames into
   the `kit.Map`'s `effects` (`at` the ms of the frames before, cells in the node's grid, one cell round the window
   kept) and the host puts them on the `play`. The TUI and an old client get neither the effects nor the hold: a hold
   for flames nobody draws only slowed the turn.

@@ -276,6 +276,15 @@ in order: the move before the action, the action and its effects (with a short p
 it. Any key or click finishes the animation at once and then
 does what it does. `Z` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
 
+Motion keeps fixed speeds: a fighter walks a cell in a twentieth of a second, however far they go, so a long dash
+takes longer than a step (a 24-cell run is over a second), and a long throw flies longer than a short one. The turn
+goes on only once its animation has finished; in the browser, once the page has shown every frame of it. The
+**motion speed** makes every animation faster or slower at once (the walk, the flight, the flash, the pauses, the
+flames): `}` steps it up and `{` down through ×0.5, ×0.75, ×1, ×1.5, ×2 and ×3, from the next turn. Each change is
+written in the log ("Motion speed: ×1.5") and the title bar shows it while it isn't ×1 ("motion ×1.5").
+`--motion-speed X` starts at X (any positive number: `--motion-speed 2` is twice as fast), and the fight's folder
+keeps it, so `--resume` goes on at the same speed (`--motion-speed` given with `--resume` wins).
+
 Callouts are short labels after each turn: the action's name next to the actor, and what happened over the target
 ("hit", "miss", "crit!", "down!", "out cold", "dead", a condition, "trap!"). They are the action's own moment: when
 the fighter moves on after the action, the callouts show with them still in place, go, and only then do they move.

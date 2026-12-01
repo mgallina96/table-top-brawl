@@ -74,6 +74,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `b` | Big map's log strip: 4, 8 lines, hidden |
 | `B` | Big map's log strip: narrator's lines or the whole log |
 | `Z` | Animate turns on the map (any key finishes one) |
+| `}` | Motion faster |
+| `{` | Motion slower |
 | | *on the focused map:* |
 | `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |

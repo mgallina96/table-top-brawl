@@ -72,3 +72,24 @@ web-shot-lines) carry `at` and `ms` in the motion's milliseconds and run on the 
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **The effects' own durations and the speed.** Dividing the frames by the speed scales the effects' `at` and `ms`,
+  but not the client's own durations of an effect (a flame's burn, FIRE_MS; a crack's CRACK_MS, dust's DUST_MS; the
+  flames' light). So the `play` carries `speed` (when not 1, from `Animation.speed`, kept on `MapState.anim_speed`),
+  and the player's effect clock (`Player.clock()`) runs `speed` times as fast while the motion plays, the effects'
+  `at` and `ms` multiplied by it: a flame at speed 2 burns in half the time, as its hold frame does. Between motions
+  the clock runs at 1.
+- **The motion clock is one clock for every effect layer.** Rather than `motionTime()` per layer, each layer (fire,
+  bursts, shots, and the light layer's transients) takes a `clock` from wall ms to the player's effect clock: the
+  wall clock stopped while a frame waits past its ms. It goes on across motions, so effects still dying down from the
+  last motion keep their times. `motionTime(now)` is there too (the cut test in `finish()` reads it).
+- **`host_paced` is set when the `play` goes out.** The presenter's own `clock_from_now()` runs while the frames are
+  drawn, before the host knows it will send them; `Session.client_paced()` sets `host_paced` (only with a client to
+  send to, `send`) and starts the fallback again from then. A `played` drains the presenter's map events at once
+  (MotionDone), as a key does.
+- **`build_animation()` scales in its `add()`**, so every duration it lays goes through one place (never under
+  FRAME_MIN); `_beat_before_action()` takes the scaled beat.
+- **One screenshot reran after all**: the keys screen (`keys`) lists the two new keys, which moves its scrollbar's
+  thumb; `test_the_same_pictures` caught it.

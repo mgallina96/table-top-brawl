@@ -6,7 +6,7 @@ From the top:
 
 - **The title bar** shows the scenario, the round and the first objective with a count ("Round 4 · 0 of 1 out"),
   what lies on the ground, and the toggles that are on: the AI's delay while someone is AI-played, an overlay, "with
-  positions", "motion off".
+  positions", "motion off", the motion speed when it isn't ×1 ("motion ×2", [Motion and callouts](map.md#motion-and-callouts)).
 - **The roster** (left, "Fighters (F)") lists every fighter.
 - **The map pane** (top right, titled with the map's name and "(m)") shows the room.
 - **The turn panel** ("Action (a)") and **the details** ("Details (D)", under the map) are where you choose and read
