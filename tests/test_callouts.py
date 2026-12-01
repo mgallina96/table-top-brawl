@@ -601,7 +601,6 @@ class TestScreen:
         hold(30)
         for name in ("MOVE_STEP", "FLY_STEP", "FLASH", "HIT_FLASH", "HIT_FADE_STEP"):
             monkeypatch.setattr(MD, name, 30)
-        monkeypatch.setattr(MD, "MOVE_MAX", 300)
         chars = put([make_char("A", initiative=5), make_char("B", initiative=1)], [(2, 4), (6, 4)])
 
         async def t(app, pilot):

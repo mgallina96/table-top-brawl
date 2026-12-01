@@ -155,8 +155,9 @@ print(sorted(m for m in sys.modules if m == "textual" or m.startswith("textual."
 
 
 def test_a_turn_plays_on_the_client(tmp_path):
-    """web-mapview, "play": a played turn's motion goes to the client as one `play` of the fight's map, and the map
-    node carries no motion of its own (a `set` on it would end the frames)."""
+    """web-mapview, "A played turn on the fight screen": a played turn's motion goes to the client as one `play` of
+    the fight's map with the map's motion number, and the map node carries no motion of its own (a `set` on it would
+    end the frames)."""
     session = WH.Session(FightProgram(setup_of(tmp_path, "--callouts", "off")), SIZE)
     session.view_message()
     fp = session.presenter
@@ -166,8 +167,27 @@ def test_a_turn_plays_on_the_client(tmp_path):
     plays = [p for p in session.take_plays() if p["type"] == "play"]  # (the roster's `scroll` to the next actor too)
     assert [(p["type"], p["id"]) for p in plays] == [("play", "map")]
     assert len(plays[0]["frames"]) > 1
+    assert plays[0]["motion"] == fp.maps["map"].motion >= 1 and "speed" not in plays[0]  # speed 1: no `speed`
     assert all("motion" not in op.get("f", {}) for op in patch["ops"] if op["id"] == "map")
     assert not any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])
+
+
+def test_a_played_turn_at_motion_speed_two(tmp_path):
+    """fight-screen "Motion speed" in the browser: `}` steps it, and the next turn's `play` carries frames made at
+    that speed, and the speed (the client scales the effects' own durations by it)."""
+    from fights.present.map import draw as MD
+
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--callouts", "off", "--motion-speed", "1.5")), SIZE)
+    session.view_message()
+    fp = session.presenter
+    session.handle({"type": "key", "key": "right_curly_bracket"})
+    assert fp.motion_speed == 2
+    fp.action_id = "back_off"
+    fp.actions.rebuild_actions()
+    session.handle({"type": "key", "key": "x"})
+    ((play,),) = [[p for p in session.take_plays() if p["type"] == "play"]]
+    assert play["speed"] == 2
+    assert {f["ms"] for f in play["frames"]} >= {round(MD.MOVE_STEP * 1000 / 2)}
 
 
 def test_the_rosters_flash_plays_with_the_maps(tmp_path):

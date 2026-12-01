@@ -1729,6 +1729,7 @@ class TestSettings:
                     "goal": {},
                     "auto": [],
                     "delay": F.DELAY,
+                    "motion_speed": 1.0,
                     "map": None,
                     "zones": {},
                     "scenario": None,
@@ -3069,6 +3070,162 @@ class TestDelayOption:
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         assert ran[0].delay == 0.8
+
+
+class TestMotionSpeed:
+    """fight-screen "Motion speed": `}` / `{` step MOTION_SPEEDS, --motion-speed sets it, fight.settings keeps it."""
+
+    def run(self, chars, test, *, motion_speed=None, creature_dir=None):
+        app = RecordingApp(chars, "", None, creature_dir=creature_dir, motion_speed=motion_speed)
+        app.dice = initiative(chars, (1, 1), otherwise=Dice(1))
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot)
+                await test(app, pilot)
+
+        asyncio.run(go())
+        return app
+
+    def test_faster(self, duo, tmp_path):
+        """Scenario "Faster": from 1, `}` twice: 1.5, then 2, each logged, the sub-title says `motion ×2`; saved."""
+        folder = tmp_path / "logs" / "fight"
+
+        async def t(app, pilot):
+            assert app.motion_speed == 1 and "motion ×" not in app.sub_title
+            await press(pilot, "right_curly_bracket")
+            assert app.motion_speed == 1.5 and "motion ×1.5" in app.sub_title
+            await press(pilot, "right_curly_bracket")
+            assert app.motion_speed == 2
+            assert [x for x in app.logged if x.startswith("Motion speed")] == ["Motion speed: ×1.5", "Motion speed: ×2"]
+            assert "motion ×2" in app.sub_title and app.notes[-1][0] == "Motion ×2"
+            assert F.load_settings(folder)["motion_speed"] == 2
+            await press(pilot, "left_curly_bracket")
+            await press(pilot, "left_curly_bracket")
+            assert app.motion_speed == 1 and "motion ×" not in app.sub_title
+
+        self.run(duo, t, creature_dir=folder)
+
+    def test_slower_at_the_end_of_the_ladder(self, duo):
+        """Scenario "Slower at the end of the ladder": at 0.5, `{` leaves it and warns."""
+
+        async def t(app, pilot):
+            await press(pilot, "left_curly_bracket")
+            await press(pilot, "left_curly_bracket")
+            assert app.motion_speed == 0.5
+            n = len(app.logged)
+            await press(pilot, "left_curly_bracket")
+            assert app.motion_speed == 0.5 and len(app.logged) == n
+            assert "already as slow as it goes" in app.notes[-1][0] and app.notes[-1][1] == "warning"
+            app.motion_speed = 3.0  # MOTION_SPEEDS[-1]
+            await press(pilot, "right_curly_bracket")
+            assert app.motion_speed == 3 and "already as fast as it goes" in app.notes[-1][0]
+
+        self.run(duo, t)
+
+    def test_off_the_ladder(self, duo):
+        """Scenario "Off the ladder": started at 1.2, `}` goes to 1.5 (and `{` from 1.2 to 1)."""
+
+        async def t(app, pilot):
+            assert app.motion_speed == 1.2 and "motion ×1.2" in app.sub_title
+            await press(pilot, "right_curly_bracket")
+            assert app.motion_speed == 1.5
+            app.motion_speed = 1.2
+            await press(pilot, "left_curly_bracket")
+            assert app.motion_speed == 1
+
+        self.run(duo, t, motion_speed=1.2)
+
+    def test_the_turns_frames_take_the_speed(self, duo):
+        """The speed reaches build_animation(): a played move's steps last MOVE_STEP / the speed."""
+        from fights.present.map import draw as MD  # noqa: PLC0415
+
+        async def t(app, pilot):
+            app.motion = True
+            m = app.board.map_view()
+            seen = []
+            real = m.play
+            m.play = lambda anim, done=None: (seen.append(list(anim)), real(anim, done))
+            a = app.actor
+            cell = R.position(a)
+            app.board.map_pick((cell[0], cell[1] + 1))
+            await settled(pilot)
+            app.action_act()
+            await settled(pilot)
+            steps = [f for f in seen[0] if f.phase == MD.MOVE]
+            assert steps and all(f.duration == pytest.approx(MD.MOVE_STEP / 2) for f in steps)
+
+        self.run(duo, t, motion_speed=2)
+
+
+class TestMotionSpeedOption:
+    @pytest.fixture
+    def ran(self, monkeypatch):
+        apps = []
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        return apps
+
+    def argv(self, monkeypatch, duo, *extra):
+        monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], *extra])
+
+    def test_option(self, monkeypatch, ran, duo):
+        self.argv(monkeypatch, duo, "--motion-speed", "1.2")
+        assert F.main() == 0
+        assert ran[0].motion_speed == 1.2
+        self.argv(monkeypatch, duo)
+        assert F.main() == 0
+        assert ran[1].motion_speed == 1
+
+    @pytest.mark.parametrize("bad", ["0", "-1", "fast", "nan", "inf"])
+    def test_a_bad_value(self, monkeypatch, ran, duo, capsys, bad):
+        """Scenario "A bad value": --motion-speed 0 (or any non-positive, non-finite value) is a usage error."""
+        self.argv(monkeypatch, duo, "--motion-speed", bad)
+        with pytest.raises(SystemExit) as e:
+            F.main()
+        assert e.value.code == 2 and "--motion-speed" in capsys.readouterr().err
+        assert ran == []
+
+    def resumable(self, duo, tmp_path, **settings) -> Path:
+        folder = tmp_path / "logs" / "2026-10-15_120000"
+        folder.mkdir(parents=True)
+        data = {"sheets": [c["_path"] for c in duo], **settings}
+        (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
+        return folder
+
+    def test_resume_keeps_it(self, monkeypatch, ran, duo, tmp_path):
+        """Scenario "Resume keeps it": a fight saved at 1.5 resumes at 1.5; --motion-speed given wins."""
+        folder = self.resumable(duo, tmp_path, motion_speed=1.5)
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert ran[0].motion_speed == 1.5
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--motion-speed", "3"])
+        assert F.main() == 0
+        assert ran[1].motion_speed == 3
+
+    def test_older_settings_default(self, monkeypatch, ran, duo, tmp_path):
+        """Scenario "Resume keeps it": a fight.settings without `motion_speed` resumes at 1."""
+        folder = self.resumable(duo, tmp_path)
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert ran[0].motion_speed == 1
+
+    def test_played_closed_and_resumed(self, duo, tmp_path, monkeypatch, ran):
+        """Scenario "Resume keeps it": played at 1.5 (the key), closed, resumed without the flag: 1.5."""
+        folder = tmp_path / "logs" / "fight"
+        app = RecordingApp(duo, "", None, creature_dir=folder)
+        app.dice = initiative(duo, (1, 1), otherwise=Dice(1))
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot)
+                await press(pilot, "right_curly_bracket")
+
+        asyncio.run(go())
+        assert json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))["motion_speed"] == 1.5
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert ran[0].motion_speed == 1.5
 
 
 # =========================================================================== the grid
@@ -5158,7 +5315,7 @@ class TestKeys:
         steps = [disp(b) for b in F.MapView.BINDINGS if b.action.startswith("step(")]
         assert len(steps) == 8 and (" ".join(steps), "Move the cursor (overview: move the window)") in rows["Map"]
         assert ("", F.MAP_SUBLINE) in rows["Map"]
-        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 9  # after m, M, 0, v, O, R, b, B, Z
+        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 11  # after m, M, 0, v, O, R, b, B, Z, }, {
         assert ("O", "Overlays: threat, sight") in rows["Map"] and ("R", "Rulers") in rows["Map"]
         assert any(disp(F.Binding("shift+left", "pan(-1,0)", "")) in keys for keys, _ in rows["Map"])
 
