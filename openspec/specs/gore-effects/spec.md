@@ -101,7 +101,8 @@ and SHALL drop them when a key cuts the motion short.
 ### Requirement: Overkill lumps drawn in the browser
 
 With the flag on, the client SHALL draw a `lumps` mark as `n` lumps thrown away from the cell along `dir`, landing
-0.3 to 1 cell out. `n` = clamp(round(3 + 5·k + 1.5·u), 2, 10), where k = clamp01((over − 0.25) ÷ 0.75) and `u` is a
+0.55 to 1.3 cells out (past the pool's edge), each twice the prototype's size with a core big enough to keep a paler
+character of its own (drawn as characters, the prototype's lumps were a few specks on the pool's rim). `n` = clamp(round(3 + 5·k + 1.5·u), 2, 10), where k = clamp01((over − 0.25) ÷ 0.75) and `u` is a
 value in [−1, 1] drawn from the mark's seed. Each lump SHALL be a clot (a dark lobe, a paler core, a little blood) or
 a splat (a skid along its throw, spikes, a ragged chunk), picked from the seed with even odds. A fresh `lumps` mark
 SHALL show them flying out and landing within 0.4 s; one that isn't fresh SHALL be drawn landed.
@@ -115,6 +116,11 @@ SHALL show them flying out and landing within 0.4 s; one that isn't fresh SHALL 
 
 - **WHEN** a `lumps` mark has `over` 1.2 and its seed gives u = −1
 - **THEN** 7 lumps are drawn (8 − 1.5, rounded)
+
+#### Scenario: Lumps show beside the pool
+
+- **WHEN** the client draws a kill's `pool` and its `lumps` (`over` 0.59) on one cell, as characters
+- **THEN** they ink at least one and a half times the pool's pixels alone
 
 #### Scenario: The same every time
 

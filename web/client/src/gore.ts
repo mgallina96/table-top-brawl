@@ -128,13 +128,17 @@ export interface Lump {
 }
 
 /** A `lumps` mark's lumps: `u` first from the seed, then each lump thrown away from `c` along `dir`, 0.3 to 1 cell. */
+export const LUMP_FAT = 2; // a lump, this many times the prototype's: smaller, the mosaic left a few specks
+export const LUMP_NEAR = 0.55; // a lump lands this far from the body at least (past the pool's edge) ...
+export const LUMP_FAR = 1.3; // ... and this far at most, in cells
+
 export function lumpPlan(r: () => number, c: Pt, dir: Pt, over: number): { u: number; lumps: Lump[] } {
   const u = r() * 2 - 1;
   const base = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
   const lumps = Array.from({ length: lumpCount(over, u) }, (): Lump => {
     const ang = base + (r() - 0.5) * 1.6;
-    const dist = 0.3 + r() * 0.7;
-    return { x: c[0] + Math.cos(ang) * dist, y: c[1] + Math.sin(ang) * dist, r: 0.11 + r() * 0.07, ang, style: r() < 0.5 ? "splat" : "clot" };
+    const dist = LUMP_NEAR + r() * (LUMP_FAR - LUMP_NEAR);
+    return { x: c[0] + Math.cos(ang) * dist, y: c[1] + Math.sin(ang) * dist, r: (0.11 + r() * 0.07) * LUMP_FAT, ang, style: r() < 0.5 ? "splat" : "clot" };
   });
   return { u, lumps };
 }
@@ -187,8 +191,8 @@ function drawLump(g: G, l: Lump, x: number, y: number, k: number, ink: string, m
   circ(g, x + (r() - 0.5) * l.r * 2, y + l.r * 0.9, l.r * 0.5 * k);
   g.fillStyle = dark;
   for (let i = 0; i < 3; i++) circ(g, x + (r() - 0.5) * l.r, y + (r() - 0.5) * l.r * 0.7, l.r * (0.6 + r() * 0.4) * k);
-  g.fillStyle = core;
-  circ(g, x - l.r * 0.15, y - l.r * 0.15, l.r * 0.38 * k);
+  g.fillStyle = core; // big enough to keep a paler character of its own in the mosaic, not averaged into the dark
+  circ(g, x - l.r * 0.15, y - l.r * 0.15, l.r * 0.5 * k);
 }
 
 /** A `lumps` mark: its lumps flying out from `c` and landing within LUMP_FLIGHT_S when fresh, landed otherwise. */

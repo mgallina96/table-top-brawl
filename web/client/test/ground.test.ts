@@ -691,8 +691,8 @@ describe("gore effects (gore-effects)", () => {
       expect(plan.lumps).toHaveLength(GO.lumpCount(0.6, plan.u));
       for (const l of plan.lumps) {
         const d = Math.hypot(l.x - 5.5, l.y - 5.5);
-        expect(d).toBeGreaterThanOrEqual(0.3 - 1e-9);
-        expect(d).toBeLessThanOrEqual(1 + 1e-9);
+        expect(d).toBeGreaterThanOrEqual(GO.LUMP_NEAR - 1e-9);
+        expect(d).toBeLessThanOrEqual(GO.LUMP_FAR + 1e-9);
         expect(l.x).toBeGreaterThan(5.5); // thrown away from the blow, along dir
       }
     }
@@ -756,6 +756,15 @@ describe("gore effects (gore-effects)", () => {
       const stab = GO.stabPlan(rng(seed), [5.5, 5.5], [1, 0], GO.HEAVY_MAX);
       expect(GO.stabPlan(rng(seed), [5.5, 5.5], [1, 0], 1)).toEqual(GO.stabPlan(rng(seed), [5.5, 5.5], [1, 0]));
       expect(stab.spurts.flat().length).toBeGreaterThan(GO.stabPlan(rng(seed), [5.5, 5.5], [1, 0]).spurts.flat().length);
+    }
+  });
+
+  it("Lumps show beside the pool: a kill's lumps add at least half again the pool's ink, drawn as characters", () => {
+    for (const seed of [11, 12, 13, 14]) {
+      const pool = mark(6, 6, "pool", seed);
+      const alone = inked(goreImage([pool], scene()).under);
+      const both = inked(goreImage([pool, mark(6, 6, "lumps", seed + 100, [-1, -1], { over: 0.59 })], scene()).under);
+      expect(both).toBeGreaterThanOrEqual(1.5 * alone);
     }
   });
 
