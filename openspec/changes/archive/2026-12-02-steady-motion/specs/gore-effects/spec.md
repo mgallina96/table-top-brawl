@@ -14,7 +14,8 @@ With the flag on, the fight presenter and the replay viewer SHALL send them with
 areas. With the flag off they SHALL send none. An `act` burst SHALL ride the frame that shows the blow land on its
 cell, and never a frame before it:
 
-- an action of several hits or an area: the first frame of the hit that flashed its cell (as now);
+- an action of several hits or an area: the flash (or flames) frame of the hit that flashed its cell, after its
+  flight;
 - an action of one hit: its flash on the target (the first frame after the flight, and after a fire hold);
 - with no flash (a miss, a knockdown without a hit): the first frame of phase `act` after the flight and the fire hold,
   or the motion's last frame when there is none.
