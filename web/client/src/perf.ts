@@ -5,7 +5,8 @@
 // end, flames dying down, fresh marks' first steps), so the work right after a turn counts too. During it a display
 // frame clock records every gap between two frames (60 Hz: ~16.7 ms; a gap over BUDGET_MS is a dropped frame), the
 // time each named piece of work took (its total, its worst single run, how many runs), and the browser's long tasks
-// (over 50 ms, where PerformanceObserver supports them). Its summary goes to the overlay (the last few, newest on
+// (over 50 ms, where PerformanceObserver supports them), and the motion's pace (steady-motion): its frames painted
+// more than half a display frame past their due time, its stalls, its cuts by reason. Its summary goes to the overlay (the last few, newest on
 // top; a click copies them all as JSON), to the console, and to window.__fights.perf.
 
 export const BUDGET_MS = 20; // a gap longer than this between two display frames: at least one frame dropped
@@ -28,6 +29,16 @@ export interface Episode {
   median: number; // the median gap, ms
   work: Record<string, Work>;
   longTasks: number[]; // their durations, ms
+  late: number; // motion frames painted more than half a display frame past their due time
+  stalls: number; // display-frame gaps over the player's STALL_MS while a motion played
+  cuts: string[]; // the reasons of the motions ended early
+}
+
+/** The motion's pace in an episode: what notePace() counted. */
+export interface Pace {
+  late: number;
+  stalls: number;
+  cuts: string[];
 }
 
 
@@ -51,6 +62,7 @@ interface Live {
   gaps: number[];
   work: Record<string, Work>;
   longTasks: number[];
+  pace: Pace;
 }
 
 let live: Live | null = null;
@@ -87,7 +99,7 @@ export function motionStarted(label: string, ms: number): void {
     live.label += ` + ${label}`;
     return;
   }
-  live = { label, start: now, until: now + ms + TAIL_MS, last: now, gaps: [], work: {}, longTasks: [] };
+  live = { label, start: now, until: now + ms + TAIL_MS, last: now, gaps: [], work: {}, longTasks: [], pace: { late: 0, stalls: 0, cuts: [] } };
   watchLongTasks();
   const tick = (t: number) => {
     if (!live) return;
@@ -97,6 +109,14 @@ export function motionStarted(label: string, ms: number): void {
     else finish(t);
   };
   frame(tick);
+}
+
+/** The motion's pace in the episode recording (none: nothing): a late frame, a stall, or a cut (`cut <reason>`). */
+export function notePace(kind: string): void {
+  if (!live) return;
+  if (kind === "late") live.pace.late++;
+  else if (kind === "stall") live.pace.stalls++;
+  else if (kind.startsWith("cut ")) live.pace.cuts.push(kind.slice(4));
 }
 
 /** Something animating on past the motion (flames, a fresh mark): the episode keeps recording until `ms` from now. */
@@ -117,7 +137,14 @@ function watchLongTasks(): void {
 }
 
 /** The episode's summary from its gaps and work. */
-export function summarise(label: string, ms: number, gaps: number[], work: Record<string, Work>, longTasks: number[]): Episode {
+export function summarise(
+  label: string,
+  ms: number,
+  gaps: number[],
+  work: Record<string, Work>,
+  longTasks: number[],
+  pace: Pace = { late: 0, stalls: 0, cuts: [] },
+): Episode {
   const sorted = [...gaps].sort((a, b) => a - b);
   const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
   const round = (v: number) => Math.round(v * 10) / 10;
@@ -130,6 +157,9 @@ export function summarise(label: string, ms: number, gaps: number[], work: Recor
     median: round(median),
     work: Object.fromEntries(Object.entries(work).map(([k, w]) => [k, { total: round(w.total), max: round(w.max), n: w.n }])),
     longTasks,
+    late: pace.late,
+    stalls: pace.stalls,
+    cuts: [...pace.cuts],
   };
 }
 
@@ -140,7 +170,7 @@ export function episodes(): Episode[] {
 
 function finish(now: number): void {
   if (!live) return;
-  const ep = summarise(live.label, now - live.start, live.gaps, live.work, live.longTasks);
+  const ep = summarise(live.label, now - live.start, live.gaps, live.work, live.longTasks, live.pace);
   live = null;
   history.unshift(ep);
   history.length = Math.min(history.length, KEEP);
@@ -155,8 +185,10 @@ export function lines(ep: Episode): string[] {
     .sort((a, b) => b[1].total - a[1].total)
     .map(([k, w]) => `  ${k.padEnd(9)} ${w.total.toFixed(1).padStart(6)} ms  worst ${w.max.toFixed(1).padStart(5)}  ×${w.n}`);
   const long = ep.longTasks.length ? `  long tasks: ${ep.longTasks.join(", ")} ms` : "  long tasks: none";
+  const cuts = ep.cuts?.length ? ep.cuts.join(", ") : "none";
   return [
     `${ep.label} · ${ep.ms} ms`,
+    `  pace: ${ep.late ?? 0} late (> half a frame), ${ep.stalls ?? 0} stalls, cuts: ${cuts}`,
     `  ${ep.frames} frames, ${ep.dropped} dropped (> ${BUDGET_MS} ms), median ${ep.median} ms, worst ${ep.worst.join(" ")}`,
     ...work,
     long,

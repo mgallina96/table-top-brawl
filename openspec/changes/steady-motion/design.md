@@ -153,3 +153,46 @@ Client-only, the bundle is committed with the server. No message changes; `playe
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **The catch-up rule (decision 2).** The cap `t <= start[k+1] - half - ε` alone left the effect clock ahead of the
+  frame painted on a slow display (ten 30 ms frames on a 50 ms display: the clock read 35, 85, ... at the paints, not
+  30, 60, ...), against the scenario "Short frames on a slow display". The player instead sets `t` back to the start
+  of the frame it paints when that frame is late by more than half a display frame, or when its own end is reached too
+  (the frame after it due as well, or `played` for the last). On-time frames are never late by more than half, so
+  they still never move the frames after them; a hitch, a slow display and a frame shorter than a display frame wait
+  with their effects. The upshot is the same: one frame a display frame, no catch-up.
+- **The display interval** is the median of the last nine gaps within 4..50 ms (a stall's gap is not the display's
+  interval: one 120 ms gap made half 25 ms and painted the next frame a display frame early).
+- **One clock** is a pure function: `settle(now)` is what the display frame at `now` would make of `t`, and
+  `clock(now)` reads it without committing; the tick commits it once per display frame. A layer reading before or
+  after the player's callback gets the same value, and a read at `performance.now()` between display frames gets the
+  time in between.
+- **What ends a motion (task 2.2).** The callers found: `App.svelte`'s `view` (kept, reason `view`); the Map's
+  `box.onCells` (now a defer); the Map's redraw `$effect` (now a redraw, `motion.ts`'s `MapMotion`); the
+  device-pixel-ratio handler (now a redraw); `Player.play()` replacing a running motion (kept, reason `stale`). A
+  key or a press used to reach the player only through the server's patch (its `cells` op): with the op deferred,
+  the client now ends the motions itself before sending a key (`App.svelte`'s keydown and a footer key's click,
+  `key`) or a press on a map (the Map's mousedown, `press`), through `settleMaps()` in `maps.ts`. A typed character
+  (`text`) and a click on a component don't end a motion on the server, so they don't on the client either.
+- **Whole cells of another shape** (another map in the same node) can't wait for the frames: `MapMotion` ends the
+  motion as `stale` (reported `played`) and takes them. Whole cells of the same shape are deferred as a patch of every
+  cell.
+- **The map torn down mid-motion** (a `replace` of an ancestor) ends its player as `stale` in the component's teardown,
+  which sends `played` for its number. A `view` already ended it (`settleMaps("view")`), so nothing is sent twice.
+- **Cuts on record.** Every `finish()` of a running motion is a cut (`{reason, left}`), including one within
+  CUT_SLACK_MS of the end; CUT_SLACK_MS now only decides whether a key's or a press's cut drops the effects.
+- **The resize scenario's test (task 4.2)** runs on `motion.ts`, the plain module `Map.svelte` drives.
+- **The server (task 2.4).** The measurement found no server path sending map changes mid-motion; nothing to close.
+- **The audit (task 5.2).** One-hit `act` bursts rode the flight (fixed: they ride the flash, past the flight and
+  the fire hold; with no flash the action's first frame past them, else the last frame). The same mistake was in
+  areas and actions of several hits: a hit's "first frame" was its flight's, so a burst of shots' knockdown dust left
+  with the shot. Fixed in `_strikes()`: a hit's blow frame is its first past the flight (its flash or its flames),
+  which keeps the spec's "the frame that shows the blow land, never a frame before it". The rest hold: the flames
+  start on the flash (several hits) or on the hold frame after the flight (one hit); shots are the flight itself;
+  `release` (the hit's blood and sprays) rides the flash or the flames' frame, else the hit's last frame; the
+  roster's flash `ops` are made per frame from the frames' flashes; the figures follow the frames' fighters; the
+  target's callout starts on the hit's flash (a miss: the first action frame once nothing flies), another struck
+  fighter's on the first flash on their cell, the actor's with the action's first frame (the throw itself).
+- **No manual page or screenshot changes (task 6.2):** nothing a player sees changes but the smoothness.

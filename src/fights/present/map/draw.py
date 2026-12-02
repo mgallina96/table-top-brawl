@@ -1860,18 +1860,19 @@ def build_animation(
     never the live scene beyond `after`; an empty Animation when nothing shows. `fire`: the turn's fiery areas
     (marks.fire_areas()) for a host that draws their flames: a frame of FIRE_MS carrying them follows the move before
     the action and a throw's flight, so the motion (and the marks its end brings) waits for the flames. `gore`: the
-    turn's gore bursts (marks.bursts(), gore-effects): the `act` ones go with the first ACT frame (the first frame
-    without one), the `end` ones with the last frame. `fly` (web-shot-lines: a host that flies them itself): a flight
+    turn's gore bursts (marks.bursts(), gore-effects): the `act` ones go with the frame that shows the blow land (the
+    flash, past a flight and a fire hold; without one the action's next frame, else the last), the `end` ones with the
+    last frame. `fly` (web-shot-lines: a host that flies them itself): a flight
     is one frame of the same length carrying its two ends (`shot`), the glyph drawn by the host along the straight line
     between their centres, never on the cells.
 
     An area, and an action of several hits (multi-hit-actions), play hit by hit (_strikes()): each its flight, then its
     flash on each fighter its rolls name by their own result (MISS_BG for a miss) with its fire starting there (the
     flames held to FIRE_MS), its pushes, HIT_GAP before the next; a lost hit has no frames, and an `act` gore burst goes
-    with the first frame of the hit that flashed its cell. `mark_hits` (marks.mark_hits(), web-hit-by-hit): the hit
-    each of the turn's new marks belongs to; each hit's flash (or its fire) carries `release`, how many of them a host
-    lays by then, so a hit's scorch and blood land with it; an action of one hit's flash carries the marks of its
-    strike (mark_hits() 0 and 1), what lands after a push, a fall or a move after it still waits for the end.
+    with the flash of the hit that flashed its cell (past its flight). `mark_hits` (marks.mark_hits(), web-hit-by-hit):
+    the hit each of the turn's new marks belongs to; each hit's flash (or its fire) carries `release`, how many of them
+    a host lays by then, so a hit's scorch and blood land with it; an action of one hit's flash carries the marks of
+    its strike (mark_hits() 0 and 1), what lands after a push, a fall or a move after it still waits for the end.
 
     `speed` (the motion speed, fight-screen): every duration laid is divided by it (never under FRAME_MIN), so the
     effects a host derives from the frames (their `at` and `ms`) follow; the Animation keeps it as its `speed`.
@@ -1899,7 +1900,6 @@ def build_animation(
     _walk(ev, cur, actor, add)
     phase[0] = ACT
     walked = bool(frames)
-    strikes: list = []
     if ev.has(EV.HitBegins) or ev.has(EV.AreaStruck):
         strikes = _strikes(ev, start, cur, add, frames, fly=flight, fire=fire, feet=feet, mark_hits=mark_hits)
     else:
@@ -1909,18 +1909,8 @@ def build_animation(
             flight(flew, aims)
         if fire:
             add(FIRE_MS / MS_PER_S, fire=tuple(fire))
-        if target in cur and ev.result in ("hit", "crit"):
-            colour = CRIT_BG if ev.result == "crit" else HIT_BG
-            laid = sum(1 for h in mark_hits if h <= 1)  # the strike's blood lands with its flash (mark_hits())
-            add(HIT_FLASH, flash={cur[target]: colour}, **({"release": laid} if laid else {}))
-            for share in HIT_FADE:  # a flash, not a blink: it fades back to the cell
-                add(HIT_FADE_STEP, flash={cur[target]: (colour, share)})
-        slides = _slides(ev)
-        if target in cur:
-            for a, b in slides:
-                for cell in straight(a, b):
-                    cur[target] = cell
-                    add(MOVE_STEP)
+        strikes = [(len(frames), None)]  # the blow: past the flight and the flames' hold (its flash, if it hits)
+        _one_hit(ev, cur, add, mark_hits)
     _fall(ev, cur, add)
     then = ev.first(EV.Moved, phase="after")
     acted = any(f.phase == ACT for f in frames)
@@ -1934,6 +1924,22 @@ def build_animation(
     if hits:
         add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
     return _with_bursts(frames, gore, strikes)
+
+
+def _one_hit(ev: EV.Outcome, cur: dict, add: Callable[..., None], mark_hits: Sequence[int]) -> None:
+    """build_animation()'s frames of an action of one hit past its flight: the flash on a hit, its fade, the slides."""
+    target = ev.target
+    if target in cur and ev.result in ("hit", "crit"):
+        colour = CRIT_BG if ev.result == "crit" else HIT_BG
+        laid = sum(1 for h in mark_hits if h <= 1)  # the strike's blood lands with its flash (mark_hits())
+        add(HIT_FLASH, flash={cur[target]: colour}, **({"release": laid} if laid else {}))
+        for share in HIT_FADE:  # a flash, not a blink: it fades back to the cell
+            add(HIT_FADE_STEP, flash={cur[target]: (colour, share)})
+    if target in cur:
+        for a, b in _slides(ev):
+            for cell in straight(a, b):
+                cur[target] = cell
+                add(MOVE_STEP)
 
 
 def _beat_before_action(frames: Animation, strikes: Sequence[tuple], beat: float = ACT_BEAT) -> list[tuple]:
@@ -1968,13 +1974,14 @@ def _strikes(
     feet: Mapping[str, int],
     mark_hits: Sequence[int] = (),
 ) -> list[tuple[int, set]]:
-    """build_animation()'s frames of an area or of several hits, hit by hit: (its first frame, the cells it flashed).
+    """build_animation()'s frames of an area or of several hits, hit by hit: (its blow's frame, the cells it flashed).
 
     Per hit (hit_segments()): the flight of its `Flew` (`fly`, at its area's origin, else at whom it strikes), a flash
     on each one its `Attacked` events name (or on its target, an automatic hit) by their result with its fiery areas'
     flames (the `fire` areas in `AreaStruck` order) starting there and held to FIRE_MS, then its pushes and landings;
     HIT_GAP between two hits that show. A lost hit shows nothing. The hit's first frame of flash or flames carries the
-    `release` of the marks up to its own (`mark_hits`, build_animation()).
+    `release` of the marks up to its own (`mark_hits`, build_animation()). A hit's blow's frame is its first past
+    its flight (its flash or its flames): what lands with the blow (an `act` gore burst) never leaves with the flight.
     """
     out: list[tuple[int, set]] = []
     shells = 0
@@ -1987,6 +1994,7 @@ def _strikes(
         struck = [e for e in seg if isinstance(e, EV.AreaStruck)]
         if flew := next((e for e in seg if isinstance(e, EV.Flew)), None):
             fly(flew, _seg_aims(seg, struck, {**start, **cur}, feet))
+        landed = len(frames)  # the blow: the first frame past the flight
         fires = tuple(fire[i] for i in range(shells, min(shells + len(struck), len(fire))))
         shells += len(struck)
         n = sum(1 for h in mark_hits if h <= k + 1)
@@ -2008,7 +2016,7 @@ def _strikes(
             for cell in straight(a, b):
                 cur[who] = cell
                 add(MOVE_STEP)
-        out.append((first, set(flash)))
+        out.append((min(landed, len(frames) - 1) if len(frames) > first else first, set(flash)))
     return out
 
 
@@ -2083,21 +2091,26 @@ def _seg_slides(seg: Sequence) -> list[tuple]:
 
 
 def _with_bursts(frames: Animation, gore: Sequence, strikes: Sequence[tuple] = ()) -> Animation:
-    """build_animation()'s frames with the gore bursts on theirs: `act` on the first ACT frame, `end` on the last.
+    """build_animation()'s frames with the gore bursts on theirs: `act` on the frame the blow lands, `end` on the last.
 
-    With `strikes` (_strikes(): each hit's first frame and the cells it flashed), an `act` burst goes with the first
-    frame of the hit that flashed its cell.
+    An `act` burst rides the frame that shows the blow land, never one before it (a knockdown's dust never leaves with
+    the shot). `strikes`: (frame, cells) per hit; for an area or several hits (_strikes()) each hit's flash frame and
+    the cells it flashed, the burst going with the hit that flashed its cell (else the first ACT frame); for an action
+    of one hit, one (frame, None): its blow past the flight and the flames' hold, or the motion's last frame when no
+    frame of the action comes after them.
     """
     if not gore or not frames:
         return frames
     act = next((i for i, f in enumerate(frames) if f.phase == ACT), 0)
+    one = [i for i, cells in strikes if cells is None]
+    if one:
+        act = one[0] if one[0] < len(frames) and frames[one[0]].phase == ACT else len(frames) - 1
+    hits = [(i, {c[:2] for c in cells}) for i, cells in strikes if cells is not None and i < len(frames)]
     on: dict[int, list] = {}
     for b in gore:
         at = act if b.phase == "act" else len(frames) - 1
         if b.phase == "act":
-            at = next(
-                (i for i, cells in strikes if tuple(b.cell[:2]) in {c[:2] for c in cells} and i < len(frames)), at
-            )
+            at = next((i for i, cells in hits if tuple(b.cell[:2]) in cells), at)
         on.setdefault(at, []).append(b)
     for i, bs in on.items():
         frames[i] = frames[i]._replace(gore=(*frames[i].gore, *bs))

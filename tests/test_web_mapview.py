@@ -9,6 +9,7 @@ no Chromium starts (tests/web_browser.py).
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 
 import pytest
@@ -2087,6 +2088,51 @@ def test_not_sent_when_off(tmp_path):
     """Scenario "Not sent when off": the flag off and a turn that knocks B down: the motion carries no bursts."""
     _s, plays = tripped(tmp_path)
     assert not [e for p in plays for e in p.get("effects", []) if e["kind"] in {"dust", "crack"}]
+
+
+def ranged_knockdown(action: str, cells: int, **header: object) -> tuple:
+    """A at 0,1 lets fly at B (`cells` cells between them, on row 1) and the hit knocks B down, with its `act` dust."""
+    from conftest import made
+    from fights.engine import events as EE
+
+    out = made(actor="A", target="B", action=action, result="hit", **header)
+    line = tuple((x, 1) for x in range(1, cells + 1))
+    out = dataclasses.replace(out, events=(*out.events, EE.Flew(by="A", cells=line), EE.Knockdown(who="B")))
+    dust = MK.Burst("dust", (cells + 1, 1), None, "act")
+    return out, {"A": (0, 1), "B": (cells + 1, 1)}, dust
+
+
+def test_a_shots_knockdown_lands_with_the_shot():
+    """Scenario "A shot's knockdown lands with the shot": with `fly` on, the dust rides the hit's flash frame, the one
+    after the shot's flight frame, and its `at` is the shot effect's `at` plus its `ms`."""
+    out, cells, dust = ranged_knockdown("shoot", 3, range_mod=0)
+    anim = MD.build_animation(out, cells, [], R.default_grid(), gore=(dust,), fly=True)
+    assert anim[0].shot and not anim[0].gore  # the flight: the dust doesn't leave with the shot
+    assert anim[1].flash.get((4, 1)) == MD.HIT_BG and anim[1].gore == (dust,)
+    (shot,) = LY.shot_effects(anim, (0, 0))
+    (burst,) = LY.gore_effects(anim, (0, 0), lambda _c: True)
+    assert burst["at"] == shot["at"] + shot["ms"]
+
+
+def test_a_thrown_objects_knockdown_cell_by_cell():
+    """Scenario "A thrown object's knockdown, cell by cell": no `fly`, three FLY_STEP frames of flight, then the hit's
+    flash carrying the dust."""
+    out, cells, dust = ranged_knockdown("throw", 3, object="bottle")
+    anim = MD.build_animation(out, cells, [], R.default_grid(), gore=(dust,))
+    flying = [i for i, f in enumerate(anim) if f.glyphs]
+    assert flying == [0, 1, 2] and all(anim[i].duration == pytest.approx(MD.FLY_STEP) for i in flying)
+    carried = [i for i, f in enumerate(anim) if f.gore]
+    assert carried == [3] and anim[3].flash.get((4, 1)) == MD.HIT_BG
+
+
+def test_a_missed_shots_knockdown_waits_past_the_flight():
+    """No flash (a miss that still knocks down): the `act` dust rides the action's first frame past the flight, else
+    the motion's last frame."""
+    out, cells, dust = ranged_knockdown("shoot", 3, range_mod=0)
+    out = dataclasses.replace(out, result="miss")
+    anim = MD.build_animation(out, cells, [], R.default_grid(), gore=(dust,), fly=True)
+    assert [i for i, f in enumerate(anim) if f.gore] == [len(anim) - 1]
+    assert not anim[0].gore or len(anim) == 1
 
 
 def cold_set(*, cold: bool):

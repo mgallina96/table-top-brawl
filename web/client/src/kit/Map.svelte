@@ -24,7 +24,9 @@
   // layer on two canvases over the fog and under the guides, so the fog and the flames are lit and darkened like the
   // floor (a fog drawn over the darkness showed its pale area as a box in the dark), and the guides never are
   // (light.ts); the fire layer hands it each motion's fire effects. A motion played to its end sends `played` with its
-  // number (the server ends it then, animation-pace), and the effect layers run on the player's effect clock.
+  // number (the server ends it then, animation-pace), and the effect layers run on the player's effect clock. Only
+  // this client's key or press and a new view end a motion early: cells that arrive meanwhile wait for the frames'
+  // end, and a resize draws the frame on show again (motion.ts, steady-motion).
   import { untrack } from "svelte";
   import { modifiers, wheelMessage } from "../input";
   import { CellGrid, FIGURE, MapCanvas, SOLID, drawGuides } from "../grid";
@@ -44,14 +46,15 @@
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
   import { metrics, send } from "../net";
+  import { MapMotion } from "../motion";
   import { Player } from "../player";
   import type { Cell, CellPatch, PlayedMessage, PlayFrame } from "../protocol";
   import { cellsOf } from "../sizes";
   import { applyOps, keepCells, ui } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
   import { hex, inkHex } from "../colour";
-  import { framePainted, timings } from "../timing";
-  import { maps } from "../maps";
+  import { framePainted, frameLate, motionCut, stalled, timings } from "../timing";
+  import { maps, settleMaps } from "../maps";
   import Frame from "./Frame.svelte";
   import type { KitProps } from "./props";
 
@@ -111,6 +114,16 @@
   let player: Player | null = null;
   /** The motion's effect clock (Player.clock()): the flames, bursts, shots and the flames' light keep to the frames. */
   const effectClock = (now: number): number => (player ? player.clock(now) : now);
+  // what reaches the map while a motion plays: deferred or drawn again, never a cut (steady-motion)
+  const mapMotion = new MapMotion(
+    () => player,
+    grid,
+    () => drawAll(),
+    (cells) => {
+      measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
+      light?.poke();
+    },
+  );
   let fogEl: HTMLCanvasElement | undefined = $state();
   let fog: FogLayer | null = null;
   let fireEl: HTMLCanvasElement | undefined = $state();
@@ -428,10 +441,11 @@
       },
       () => performance.now(),
       () => {
-        // the frames played to their end: the server ends the motion now (animation-pace)
+        // the frames played to their end, or ended by a view, a new play, the map gone: the server ends the motion now
         if (playing !== null) send({ type: "played", id: mine, motion: playing } satisfies PlayedMessage);
         playing = null;
       },
+      { late: frameLate, stall: stalled, cut: motionCut },
     );
     const mine = id;
     let playing: number | null = null; // the motion number of the `play` the player plays
@@ -441,16 +455,14 @@
         player?.play(frames, after, layered ? (effects ?? []) : [], speed ?? 1);
         playing = motion ?? null;
       },
-      settle: () => player?.finish(),
+      settle: (reason) => player?.finish(reason),
     });
-    box.onCells = (cells) => {
-      player?.finish();
-      measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
-      light?.poke();
-    };
+    box.onCells = (cells) => mapMotion.cells(cells);
+    const own = player;
     return () => {
       if (maps.get(mine)?.settle) maps.delete(mine);
       box.onCells = null;
+      own.finish("stale"); // the map gone mid-motion (a `replace`): reported played, never waited out
     };
   });
 
@@ -538,13 +550,11 @@
     };
   });
 
-  // the cells whole (a view, a new shape) and the frame's size: drawn again
+  // the cells whole (a view, a new shape) and the frame's size: drawn again; a motion playing goes on (motion.ts)
   $effect(() => {
     const whole = cells;
     void [offX, offY, cw, bg, frame, autoW, autoH, zoom];
-    player?.finish();
-    grid.set(whole);
-    drawAll();
+    mapMotion.whole(whole);
   });
 
   // the marks: a new list (a fresh mark the node never drew is an arrival, animated), the raised cells, the tileset's look
@@ -645,8 +655,7 @@
       if (now === ratio) return;
       ratio = now;
       metrics.dpr = now;
-      player?.finish();
-      drawAll();
+      drawAll(); // the frame on show drawn again: a motion playing goes on
     };
     window.addEventListener("resize", zoomed);
     return () => window.removeEventListener("resize", zoomed);
@@ -708,6 +717,7 @@
     data-map={n.id}
     onmousedown={(ev) => {
       ev.stopPropagation();
+      settleMaps("press"); // the server ends the motions before it answers a press
       mouse("down", ev);
     }}
     onmouseup={(ev) => {

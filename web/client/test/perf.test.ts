@@ -1,6 +1,6 @@
 // The frame-time readout (perf.ts): its summary of an episode, and measure() as a plain call while it's off.
 import { describe, expect, it } from "vitest";
-import { BUDGET_MS, TAIL_MS, add, episodes, lines, measure, motionStarted, perfOn, setPerf, summarise } from "../src/perf";
+import { BUDGET_MS, TAIL_MS, add, episodes, lines, measure, motionStarted, notePace, perfOn, setPerf, summarise } from "../src/perf";
 
 describe("the frame-time readout", () => {
   it("is off without ?perf, and measure() then only runs its function", () => {
@@ -47,5 +47,40 @@ describe("the frame-time readout", () => {
     } finally {
       setPerf(false);
     }
+  });
+});
+
+describe("the motion's pace on record (steady-motion)", () => {
+  it("counts late frames, stalls and cuts in an episode", () => {
+    let now = 0;
+    const queue: ((t: number) => void)[] = [];
+    setPerf(true, (fn) => queue.push(fn), () => now);
+    try {
+      motionStarted("map: 4 frames", 50);
+      notePace("late");
+      notePace("stall");
+      notePace("cut key");
+      while (queue.length) {
+        now += 16;
+        queue.shift()!(now);
+      }
+      const [ep] = episodes();
+      expect([ep.late, ep.stalls, ep.cuts]).toEqual([1, 1, ["key"]]);
+      expect(lines(ep).join("\n")).toContain("1 late (> half a frame), 1 stalls, cuts: key");
+    } finally {
+      setPerf(false);
+    }
+  });
+
+  it("puts each cut on window.__fights with its reason and the ms left (scenario: A key's cut on record)", async () => {
+    (globalThis as { window?: unknown }).window ??= {};
+    const { motionCut, frameLate, stalled, timings } = await import("../src/timing");
+    motionCut("key", 300);
+    frameLate(12, 8.3);
+    stalled(200);
+    const fights = (globalThis as unknown as { window: { __fights: typeof timings } }).window.__fights;
+    expect(fights.cuts).toEqual([{ reason: "key", left: 300 }]);
+    expect(fights.late).toEqual([12]);
+    expect(fights.stalls).toEqual([200]);
   });
 });

@@ -10,7 +10,7 @@
   import { fieldKeeps } from "./keys";
   import Node from "./kit/Node.svelte";
   import Text from "./kit/Text.svelte";
-  import { maps } from "./maps";
+  import { maps, settleMaps } from "./maps";
   import { metrics, setSender } from "./net";
   import { BAD_TOKEN, LAYERS, type Op, type ServerMessage } from "./protocol";
   import { reveal, scrollerOf } from "./reveal";
@@ -128,7 +128,7 @@
       return;
     }
     if (msg.type === "view") {
-      for (const m of maps.values()) m.settle();
+      settleMaps("view"); // a new screen: the motions end, each reported played
       if (msg.session) sessionStorage.setItem(SESSION_KEY, msg.session);
       setView(msg.screens, msg.focus, msg.toasts);
       await tick();
@@ -218,6 +218,7 @@
     ev.preventDefault(); // every key sent is the app's: no reload, no address bar, no browser undo (GUARDED)
     keySent();
     pointerMoved = false;
+    if (msg.type === "key") settleMaps("key"); // the server ends the motions before it answers a key
     send(msg);
   }
 
@@ -286,6 +287,7 @@
     pressed = null;
     if (!hit || !same(was, hit)) return;
     if (hit.key) {
+      settleMaps("key");
       send({ type: "key", key: hit.key });
       return;
     }
