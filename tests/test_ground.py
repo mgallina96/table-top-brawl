@@ -290,6 +290,17 @@ class TestLightModel:
         assert LT.light_levels(g)[(8, 5)] == pytest.approx(level, abs=5e-4)
         assert ((8, 5) in R.lit_cells(g)) is lit
 
+    def test_an_object_doesnt_shade_itself(self, tmp_path):
+        """Scenario "An object doesn't shade itself": a row of shelves (cover 2) on row 4 from 4,4 to 11,4 and a light
+        on 12,5: the far shelf sees the light whole (its ray runs along the row), a floor cell behind the row doesn't,
+        and a crate against the row's end is an object of its own, which the shelves shade."""
+        g = lit_room(tmp_path, (12, 5), cover={(3, 4): 1, **{(x, 4): 2 for x in range(4, 12)}})
+        groups = g["cover_groups"]
+        assert len({groups[(x, 4)] for x in range(4, 12)}) == 1 and groups[(3, 4)] != groups[(4, 4)]
+        assert LT.visibility(g, (4, 4), (12, 5)) == 1.0
+        assert LT.visibility(g, (8, 3), (12, 5)) == pytest.approx(LT.COVER_PASS[2] ** 3)  # through three shelves
+        assert LT.visibility(g, (3, 4), (12, 5)) < LT.COVER_PASS[2]
+
     def test_fighters_cast_no_shadow(self, tmp_path, make_char):
         """Scenario "Fighters cast no shadow for the rules": a fighter on 6,5 between the light and B on 8,5: B's
         cell is lit, and a bottle thrown at B from 4 cells away has no darkness part."""

@@ -2222,10 +2222,36 @@ def _ground_index(cells: dict) -> dict:
     """_cell_index()'s ground: cover, sliding and soft cells, lights."""
     return {
         "cover_cells": {c: e["cover"] for c, e in cells.items() if e["cover"]},  # cover_at()
+        "cover_groups": cover_groups(cells),  # light.visibility(): an object doesn't shade itself
         "slide_cells": frozenset(c for c, e in cells.items() if e["slide"]),  # push_way()
         "soft_cells": {c: e["soft"] for c, e in cells.items() if e["soft"]},  # soft_at()
         "light_cells": {c: e["light"] for c, e in cells.items() if e.get("light")},  # lit_cells()
     }
+
+
+def cover_groups(cells: dict) -> dict[tuple[int, int], int]:
+    """{cover cell: its object's number (1, 2, ...)}: side by side cover cells of one entry (a row of freezers) are one.
+
+    An object is a run of cover cells joined edge to edge with the same name and cover; numbered in the order of
+    their first cell (row by row), so the numbers are the same every time the map is read.
+    """
+    out: dict[tuple[int, int], int] = {}
+    n = 0
+    for start in sorted((c for c, e in cells.items() if e["cover"]), key=lambda c: (c[1], c[0])):
+        if start in out:
+            continue
+        n += 1
+        kind = (cells[start]["name"], cells[start]["cover"])
+        todo = [start]
+        out[start] = n
+        while todo:
+            x, y = todo.pop()
+            for c in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                e = cells.get(c)
+                if e is not None and e["cover"] and c not in out and (e["name"], e["cover"]) == kind:
+                    out[c] = n
+                    todo.append(c)
+    return out
 
 
 def _effect_index(cells: dict) -> dict:

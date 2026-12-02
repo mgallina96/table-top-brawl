@@ -547,6 +547,11 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   (layers.light_field()). Change a number in `light.py` only. The shader's trace and `light.between()` skip the
   two end cells, and a ray exactly through a corner passes as well as the clearer of the corner's two cells lets it
   (the shader: `tMax.x` and `tMax.y` within 1e-5); keep them alike, or the rules and the picture disagree there.
+- **An object doesn't shade itself.** `resolve.cover_groups()` numbers the objects (edge-joined cover cells of one name
+  and cover: a row of freezers is one); `visibility()` and the shader (`light.ts`, its passAt) let a cover cell of the
+  traced cell's own object pass all of the light. The number goes out as the fourth field of `light.cover` and into the
+  grid texture's alpha (1..255, wrapping). Without it a shallow ray along a row of cover cells was dimmed once per
+  neighbour, in bands where it dropped out of the row (the Grocery Store's freezers under the red lamp).
 - **Soft shadows: a light is a disc.** One ray per sample to the light's centre made every shadow edge a hard step
   at the samples' spacing (a quarter of a cell), so a diagonal edge was a staircase and overlapping lamps stacked
   their steps (the Grocery Store's shelves). The shader's soft trace averages the traces to SOFT_TAPS (the centre and two

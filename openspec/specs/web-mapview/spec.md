@@ -1357,6 +1357,12 @@ It SHALL NOT be drawn while the tab is hidden.
   other behind a `cover: 2` cell
 - **THEN** the covered cell's darkness is lower (darker) than the open one's
 
+#### Scenario: An object doesn't shade itself
+
+- **WHEN** a dark map has a row of shelves (`cover: 2`) from (4, 4) to (11, 4) and a lantern (`light: 3`) on (12, 5)
+- **THEN** the far shelf (4, 4) is drawn within a few levels of the floor cell (4, 6) mirrored across the lantern's
+  row: the shelves' own cells cast no shadow on the row
+
 #### Scenario: Lit fog
 
 - **WHEN** a dark, foggy map is drawn

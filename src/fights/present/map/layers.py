@@ -213,7 +213,8 @@ def light_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
     """The map's light for the client's light pass (web-dynamic-lighting), in the text's cells (`shift` added).
 
     `bounds` [x, y, w, h]: the level shown (the whole map without levels) and one cell round it; `opaque`: the cells
-    there that stop light (R.opaque(), so off the map too); `cover` [x, y, cover]; `lights` [x, y, N, colour, kind]
+    there that stop light (R.opaque(), so off the map too); `cover` [x, y, cover, object]
+    (resolve.cover_groups()'s number: an object doesn't shade itself); `lights` [x, y, N, colour, kind]
     for each cell of the level giving light, through its entry as the fight shows it, else its tile (light_map()'s
     reading), `colour` its `light_color` else LIGHT_COLOR, `kind` light_kind()'s, then each ceiling light of the level
     (the grid's `ceiling_lights`, ceiling-lights: `kind` fire, blink or steady); `dark`; `lit`: on a dark map the
@@ -237,6 +238,7 @@ def light_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
     shown = shown_rows(grid)
     opaque, cover, lights = [], [], []
     covers = grid.get("cover_cells") or {}
+    groups = grid.get("cover_groups") or {}
     for y in range(by0, by0 + bh):
         for x in range(bx0, bx0 + bw):
             cell = (x, y)
@@ -245,7 +247,7 @@ def light_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
             if cell not in cells:
                 continue
             if cell in covers:
-                cover.append((x + sx, y + sy, int(covers[cell])))
+                cover.append((x + sx, y + sy, int(covers[cell]), groups.get(cell, 0)))
             e = R.shown_entry(grid, cell) or {}
             n, colour = e.get("light"), e.get("light_color")
             name, tile = tile_of(grid, cell, ts, shown[y][x])

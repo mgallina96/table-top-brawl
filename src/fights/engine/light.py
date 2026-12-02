@@ -5,7 +5,8 @@ cells, the terminal's unlit shade) is built on light_levels(), and the web clien
 from the server (`layers.light_field()`), so tuning a number here moves both. The traversal from a cell to a light is
 the shader's (`web/client/src/light.ts`, `trace()`): the two end cells skipped, ties stepping x first.
 
-The module reads only the grid's own fields (`cells`, `opaque`, `cover_cells`, `light_cells`, `levels`, `h`), so
+The module reads only the grid's own fields (`cells`, `opaque`, `cover_cells`, `cover_groups`, `light_cells`,
+`levels`, `h`), so
 resolve.py imports it without a cycle.
 """
 
@@ -77,11 +78,17 @@ def between(a: tuple[int, int], b: tuple[int, int]) -> Iterator[tuple[tuple[int,
             yield ((x, y),)
 
 
-def _pass(grid: dict, c: tuple[int, int], cover: dict) -> float:
-    """How much of a light `c` lets through: 0 opaque or off the map, COVER_PASS for a cover cell, else 1."""
+def _pass(grid: dict, c: tuple[int, int], cover: dict, own: int | None = None) -> float:
+    """How much of a light `c` lets through: 0 opaque or off the map, COVER_PASS for a cover cell, else 1.
+
+    A cover cell of object `own` (the lit cell's own, `cover_groups`) lets it all through: an object doesn't shade
+    itself.
+    """
     if c in grid["opaque"] or c not in grid["cells"]:
         return 0.0
     k = cover.get(c)
+    if k and own is not None and (grid.get("cover_groups") or {}).get(c) == own:
+        return 1.0
     return COVER_PASS.get(k, COVER_PASS[max(COVER_PASS)]) if k else 1.0
 
 
@@ -90,12 +97,14 @@ def visibility(grid: dict, cell: tuple[int, int], light: tuple[int, int]) -> flo
 
     An opaque cell, or one off the map, stops it; a cover cell lets COVER_PASS of it through; through a corner, the
     clearer of its two sides counts (two walls meeting at a corner stop it). Fighters and objects never block it.
-    Under VIS_CUTOFF it is 0.
+    The cover cells of `cell`'s own object (a row of freezers, `cover_groups`) don't dim it: an object doesn't shade
+    itself. Under VIS_CUTOFF it is 0.
     """
     cover = grid.get("cover_cells") or {}
+    own = (grid.get("cover_groups") or {}).get(cell)
     vis = 1.0
     for group in between(cell, light):
-        vis *= max(_pass(grid, c, cover) for c in group)
+        vis *= max(_pass(grid, c, cover, own) for c in group)
         if vis < VIS_CUTOFF:
             return 0.0
     return vis

@@ -69,7 +69,7 @@ export interface EffectLight {
 export interface LightData {
   bounds: [number, number, number, number];
   opaque: [number, number][];
-  cover: [number, number, number][];
+  cover: [number, number, number, number][]; // x, y, cover, its object's number (0: none): no self-shadowing
   lights: LightEntry[];
   dark: boolean;
   lit: [number, number][] | null;
@@ -308,7 +308,7 @@ export function meterMean(buf: Uint8Array): number {
 const COMMON = `
 precision highp float;
 precision highp int;
-uniform sampler2D uGrid; // r opaque, g a living fighter, b how much the cell's cover blocks
+uniform sampler2D uGrid; // r opaque, g a living fighter, b how much the cell's cover blocks, a its cover object
 uniform highp sampler2D uLights; // 2 x ${MAX_LIGHTS}: (x, y, radius, intensity), (r, g, b, -)
 uniform sampler2D uLightTex;
 uniform ivec2 uGridSize, uGridOrigin, uCells;
@@ -322,11 +322,13 @@ vec4 cellAt(ivec2 c) {
   return texelFetch(uGrid, t, 0);
 }
 
-// how much of a light the cell lets through: 0 a wall, a living fighter's and a cover cell part of it
-float passAt(ivec2 c) {
+// how much of a light the cell lets through: 0 a wall, a living fighter's and a cover cell part of it; a cover cell
+// of object \`own\` (the traced point's own, 0: none) all of it: an object (a row of freezers) doesn't shade itself
+float passAt(ivec2 c, float own) {
   vec4 g = cellAt(c);
   if (g.r > 0.5) return 0.0;
-  return (1.0 - g.g * ${glsl(1 - FIGHTER_PASS)}) * (1.0 - g.b);
+  float cover = own > 0.0 && abs(g.a - own) < 0.5 / 255.0 ? 0.0 : g.b;
+  return (1.0 - g.g * ${glsl(1 - FIGHTER_PASS)}) * (1.0 - cover);
 }
 
 // the light reaching p from l through the grid (light.between()'s traversal: exactly through a corner, the clearer
@@ -340,18 +342,19 @@ float trace(vec2 p, vec2 l) {
   vec2 tMax = vec2(st.x > 0 ? (float(c.x) + 1.0 - p.x) : (p.x - float(c.x)), st.y > 0 ? (float(c.y) + 1.0 - p.y) : (p.y - float(c.y))) * inv;
   if (st.x == 0) tMax.x = 1e9;
   if (st.y == 0) tMax.y = 1e9;
+  float own = cellAt(c).a;
   float vis = 1.0;
   for (int i = 0; i < 400; i++) {
     if (c == end) break;
     if (st.x != 0 && st.y != 0 && abs(tMax.x - tMax.y) < 1e-5) {
       ivec2 a = c + ivec2(st.x, 0);
       ivec2 b = c + ivec2(0, st.y);
-      if (a != end && b != end) vis *= max(passAt(a), passAt(b));
+      if (a != end && b != end) vis *= max(passAt(a, own), passAt(b, own));
       c += st;
       tMax += inv;
     } else if (tMax.x < tMax.y) { c.x += st.x; tMax.x += inv.x; } else { c.y += st.y; tMax.y += inv.y; }
     if (c == end) break;
-    vis *= passAt(c);
+    vis *= passAt(c, own);
     if (vis < ${glsl(VIS_CUTOFF)}) return 0.0;
   }
   return vis;
@@ -733,7 +736,10 @@ export class LightLayer {
     return moving;
   }
 
-  /** The grid texture over the map's bounds: r opaque, g a living fighter, b how much the cell's cover blocks. */
+  /**
+   * The grid texture over the map's bounds: r opaque, g a living fighter, b how much the cell's cover blocks, a its
+   * cover object's number (1..255, wrapping: two objects sharing one are far apart on any real map).
+   */
   private grid(data: LightData, fighters: [number, number][]): Uint8Array {
     const [gx, gy, gw, gh] = data.bounds;
     const grid = new Uint8Array(gw * gh * 4);
@@ -742,10 +748,12 @@ export class LightLayer {
       const k = at(x, y);
       if (k >= 0) grid[k] = 255;
     }
-    for (const [x, y, v] of data.cover) {
+    for (const [x, y, v, obj] of data.cover) {
       const k = at(x, y);
       const through = data.model.cover_pass[String(v)] ?? 1;
-      if (k >= 0) grid[k + 2] = Math.round(255 * (1 - through));
+      if (k < 0) continue;
+      grid[k + 2] = Math.round(255 * (1 - through));
+      grid[k + 3] = obj ? ((obj - 1) % 255) + 1 : 0;
     }
     for (const [x, y] of fighters) {
       const k = at(x, y);

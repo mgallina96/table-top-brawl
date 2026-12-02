@@ -901,6 +901,14 @@ the web client's drawing takes them from the server.
 - **WHEN** a dark map has one light with `light: 3` at (5, 5), and (6, 5) has `cover: 2`
 - **THEN** (8, 5) is unlit (about 0.223 × 0.3 = 0.067)
 
+#### Scenario: An object doesn't shade itself
+
+- **WHEN** a dark map has a row of shelves (`cover: 2`, one entry) from (4, 4) to (11, 4), a crate (`cover: 1`) on
+  (3, 4) and a light on (12, 5)
+- **THEN** the shelves are one object (edge-joined cover cells of one name and cover) and the crate another; the
+  light reaches (4, 4) whole (the shelves it passes are its own), (8, 3) behind three shelves at 0.3³ of it, and the
+  crate less than 0.3 of it
+
 #### Scenario: Through a corner
 
 - **WHEN** a light is on 5,5, 6,5 is opaque and 5,6 isn't

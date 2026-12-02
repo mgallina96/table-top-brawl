@@ -139,7 +139,7 @@ def test_the_lights_fields(tmp_path):
     walls = {(x + ox, y + oy) for y, row in enumerate(ROWS) for x, ch in enumerate(row) if ch == "#"}
     assert walls <= {tuple(c) for c in light["opaque"]}
     assert [ox - 1, oy - 1] in light["opaque"]  # off the map: opaque
-    assert light["cover"] == [[8 + ox, 5 + oy, 1]]
+    assert light["cover"] == [[8 + ox, 5 + oy, 1, 1]]  # its object's number last (resolve.cover_groups())
     assert light["lights"] == [[LAMP[0] + ox, LAMP[1] + oy, 3, "#ff8800", "steady"]]
     assert light["dark"] is True
     win = m.window
@@ -297,6 +297,23 @@ def test_the_light_in_the_cave_in_chromium(chromium, tmp_path):
         renders = hook(page, "renders")  # "A steady light rests"
         page.wait_for_timeout(1000)
         assert hook(page, "renders") == renders
+        assert not errors
+
+
+@pytest.mark.web
+def test_an_object_doesnt_shade_itself_in_chromium(chromium, tmp_path):
+    """Scenario "An object doesn't shade itself": a row of shelves (cover 2) from 4,4 to 11,4 and a lantern on 12,5:
+    the far shelf is drawn as bright as the floor cell mirrored across the lantern's row (4,6, nothing between), not
+    in the bands its neighbours' shadows cut."""
+    rows = with_light(["#" * 20] + ["#" + "." * 18 + "#"] * 10 + ["#" * 20], (12, 5))
+    rows[4] = rows[4][:4] + "s" * 8 + rows[4][12:]
+    legend = {**CAVE_LEGEND, "L": {"name": "a lantern", "tags": [], "light": 3}}
+    made = light_room(tmp_path, *FAR, rows=rows, legend=legend, name="shelves")
+    with lit_page(chromium, made) as (page, s, errors):
+        assert hook(page, "mode") == "gl"
+        settled_eye(page)
+        shelf, floor = pixel(page, s, (4, 4))[0], pixel(page, s, (4, 6))[0]
+        assert floor > AMBIENT + 10 and abs(shelf - floor) <= 3  # noqa: PLR2004  lit, and within a few levels
         assert not errors
 
 
