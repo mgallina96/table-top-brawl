@@ -227,6 +227,10 @@ moves any pick moves `tests/test_frozen_ai.py`.
   threat it removes (`TRAP_PART`). A hidden trap the fighter can't see doesn't count (`cells_harm()`).
 - **Control is a threat.** `threat_of()` counts the `HARM` of `CONTROL` conditions an action gives, plus a snare's
   clinch; without it, a grapple-only fighter looks harmless and nobody stands off it.
+- **Next turn's blows are the ones they can pay for.** `threat()` is cached per sheet and ignores stamina: right for
+  an enemy's exposure, wrong for what a move makes possible next turn. Closing in and advancing use `ready_threat()`
+  (the opening actions affordable then), and `breath_worth()` values catching breath by what it unlocks; with
+  `threat()` there, a Ghoul Omega on 1 stamina (every claw costing 2 or more) walked about for ten turns.
 - **Words are idle.** `idle()` counts an action that only gives `WORDS` conditions (rattled, compelled) like waiting.
 - **Stalls.** `Stall` (kept by the fight screen) counts quiet rounds, where only harm and a new low `gap()` count;
   from `QUIET_ROUNDS`, `stall_pressure()` taxes idle moves. Duels and ratings use no clock.

@@ -325,6 +325,31 @@ use next turn, marked `LATER`.
 - **WHEN** an ally stands next to the target and the actor can reach the opposite cell or a side cell
 - **THEN** the opposite cell scores higher for an opposed attack
 
+### Requirement: A spent fighter rests
+
+What a move makes possible next turn SHALL count only the blows the actor can pay for then (`ready_threat()`: their
+opening actions costing no more than their stamina now, less the move's cost, plus the turn start's 1 unless winded):
+the worth of closing in with a dash and of advancing on an enemy SHALL use it, so a fighter too spent for their blows
+gains little by walking up. Catching breath when low SHALL be worth at least `LOW_BREATH` (5), and `NEXT_TURN` (0.8)
+times what it raises that next-turn threat by when that is more, so a spent fighter rests rather than walks about.
+
+#### Scenario: The threat they can pay for
+
+- **WHEN** a fighter whose hardest blow costs 6 has 1 stamina
+- **THEN** their `ready_threat()` is below their `threat()`, equal to it with 10 more stamina to come, and equal to it
+  at full stamina
+
+#### Scenario: Closing in spent
+
+- **WHEN** that fighter stands 7 cells from an enemy, once on 1 stamina and once on 20
+- **THEN** their best "closer for the next turn" part on 1 stamina is smaller than on 20
+
+#### Scenario: Resting to strike again
+
+- **WHEN** that fighter on 1 stamina stands 7 cells from an enemy
+- **THEN** catching breath (6 back) is worth more than `LOW_BREATH`, a 1-stamina breath that unlocks nothing is worth
+  `LOW_BREATH`, and their best suggestion (no playouts) is to catch their breath
+
 ### Requirement: Fighters far from everyone advance
 
 The system SHALL offer, for an actor who can move, a pure movement move towards the nearest enemy (by path steps):
@@ -1117,7 +1142,7 @@ happens to (HP, the `HARM` of conditions, 6 for a pin, 8 for a hold, `STAMINA_WE
 weapon's worth), added for an enemy and subtracted for the actor and allies, except for a closed list of strategy
 overrides that replace it: a submission hit's share of the payoff (8 for the lock, plus 10 when it can choke them
 out), a compulsion's worth (the compel step's gain times the expected obeyed turns, `TURNED` per turn for a named
-character), a pick-up's full `weapon_worth()`, getting up (8), catching breath when low (5, else 0.3), off balance in
+character), a pick-up's full `weapon_worth()`, getting up (8), catching breath when low (5, or more when it unlocks blows: see "A spent fighter rests"; else 0.3), off balance in
 reach (−1), the range intents (into a clinch 0.5, out of their grip, backing off −2, going to help 2) and fleeing (6
 for one who wants out, −20 otherwise). The lethality parts, "can finish them" (6 times the chance the damage reaches
 the goal HP), focus, rescue, ally readiness, the `LATER` parts and the style knobs SHALL be added as before.

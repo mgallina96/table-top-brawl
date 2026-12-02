@@ -831,6 +831,52 @@ class TestHiddenTraps:
         assert trap_dict(fight) == {"spent": set(), "revealed": {(3, 1)}}
 
 
+class TestSpent:
+    """A fighter too spent to pay for their blows: moving closer gains them nothing, catching breath what it unlocks
+    (the Ghoul Omega that walked about on 1 stamina for ten turns, its claws all costing more)."""
+
+    MAUL = {
+        "id": "maul",
+        "name": "maul",
+        "category": "strike",
+        "target": "opponent",
+        "range": ["striking", "clinch"],
+        "cost": 6,
+        "roll": {"attack": "STR", "defense": "AGI"},
+        "on_hit": [{"step": "damage", "dice": "4d8", "stat": "STR"}],
+    }
+
+    def brute(self, make_char, stamina):
+        return make_char("A", {"STR": 9}, actions=[self.MAUL], current={"stamina": stamina})
+
+    def test_the_threat_they_can_pay_for(self, make_char, ground):
+        a = self.brute(make_char, 1)
+        assert AI.ready_threat(a) < AI.threat(a)  # the maul isn't theirs next turn
+        assert AI.ready_threat(a, -10) == AI.threat(a)  # with ten more it is
+        R.st(a)["stamina"] = R.st(a)["max_stamina"]
+        assert AI.ready_threat(a) == AI.threat(a)
+
+    def test_closing_in_spent_is_worth_less(self, make_char, ground):
+        def closing(stamina):
+            a, b = self.brute(make_char, stamina), make_char("B")
+            put([a, b], (1, 4), (8, 4))
+            ranked = AI.suggest(a, [a, b], ENV, deep=False)
+            got = [x for r in ranked for label, x in r["parts"] if "closer for the next turn" in label]
+            R.leave_grid(a)
+            R.leave_grid(b)
+            return max(got)
+
+        assert closing(1) < closing(20)
+
+    def test_catching_breath_is_worth_what_it_unlocks(self, make_char, ground):
+        a, b = self.brute(make_char, 1), make_char("B")
+        put([a, b], (1, 4), (8, 4))
+        assert AI.breath_worth(a, 6) > AI.LOW_BREATH  # the maul back within reach
+        assert AI.breath_worth(a, 1) == AI.LOW_BREATH  # a breath that unlocks nothing: the floor
+        best = AI.suggest(a, [a, b], ENV, deep=False)[0]
+        assert best["action"]["id"] == "catch_breath"
+
+
 class TestLiveFoes:
     """ai-breaks-standoffs: enemies the actor is done with are no goals (no dash towards them, no march to them),
     and a body within the horizon doesn't stop the march to a live enemy."""

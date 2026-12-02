@@ -972,7 +972,9 @@ def _worth_self(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911, PLR0912 
     if ev is EV.CaughtBreath:
         s = R.st(c)
         low = s["stamina"] <= LOW_STAMINA or s["stamina"] < s["max_stamina"] / 3
-        return [Part("catching breath" if low else "not winded", LOW_BREATH if low else SPARE_BREATH)]
+        if not low:
+            return [Part("not winded", SPARE_BREATH)]
+        return [Part("catching breath", breath_worth(c, mean, look.a.get("cost", 0)))]
     if ev == "picked":
         if (e.data or {}).get("into") == "pack":
             return [Part(f"stashes {e.what}", e.p * stash_worth(c, look.obj, look))] if e.what else []
@@ -2014,6 +2016,17 @@ def spare(c: dict, stamina: int) -> bool:
     return held(c) and stamina >= R.st(c)["max_stamina"] / 2
 
 
+def breath_worth(c: dict, gain: float, cost: float = 0) -> float:
+    """What catching `gain` stamina (by an action costing `cost`) is worth to `c`, low on stamina.
+
+    LOW_BREATH, or more when it unlocks their blows: what their next turn's threat gains by it (ready_threat() with
+    and without the gain), weighed as a blow a move makes possible next turn (NEXT_TURN), so a fighter too spent to hit
+    hard rests rather than walks about.
+    """
+    unlocked = ready_threat(c, cost - gain) - ready_threat(c, cost)
+    return max(LOW_BREATH, NEXT_TURN * unlocked)
+
+
 def stamina_gain_worth(c: dict, gain: float) -> float:
     """What `gain` stamina back is worth to `c`: catching breath's worth per point of BREATH when low, else its points.
 
@@ -2253,11 +2266,40 @@ def blow(o: dict, a: dict) -> float:
     return sum(dist_mean(e.dist) for e in X.hit_events(o, a) if e.event is EV.Damaged and e.on == "target")
 
 
-def threat_of(o: dict) -> float:
-    """threat() without the cache: the best of their opening actions' damage and control (control_of())."""
+def ready_threat(o: dict, spend: float = 0) -> float:
+    """threat() of `o` on their next turn: only the opening actions they can pay for then.
+
+    Their stamina then is what they have now, less `spend` (this turn's cost), plus the turn start's 1 unless winded
+    (resolve.start_turn()); an action costing more than that isn't a threat yet. threat() itself when they can pay
+    for everything (the common case, cached).
+    """
+    s = R.st(o)
+    by_then = min(s["max_stamina"], s["stamina"] - spend + (0 if R.has(o, "winded") else 1))
+    memo = _CACHE.get()
+    key = sheet_key(o)
+    table = memo.setdefault("dearest", {}) if memo is not None else {}
+    if key not in table:
+        table[key] = max((a.get("cost", 0) for a in R.all_actions(o)), default=0)
+    if by_then >= table[key]:
+        return threat(o)
+    if memo is None:
+        return threat_of(o, by_then)
+    ready = memo.setdefault("ready", {})
+    if (key, by_then) not in ready:
+        ready[key, by_then] = threat_of(o, by_then)
+    return ready[key, by_then]
+
+
+def threat_of(o: dict, budget: float | None = None) -> float:
+    """threat() without the cache: the best of their opening actions' damage and control (control_of()).
+
+    `budget`: only the actions costing at most that much stamina (ready_threat()); None: every one.
+    """
     best = 0.0
     for a in R.all_actions(o):
         req = a.get("requires", {})
+        if budget is not None and a.get("cost", 0) > budget:
+            continue
         if (
             a.get("target", "opponent") == "self"
             or Q.has(a, "submission")
@@ -3549,7 +3591,7 @@ def _add_movers(
             for d in kept:
                 gain = ()
                 if Q.move(a) == "dash" and real_foe(actor, t, sides) and not done_with(t, level):
-                    gain = _closing_gain(actor, t, far, field.get(d, R.UNREACHABLE), threats)
+                    gain = _closing_gain(actor, t, far, field.get(d, R.UNREACHABLE), threats, cost=a.get("cost", 0))
                 out.append(Move(a, t, None, None, d, extra=gain + exposed(d) + exit_part(d)))
 
 
@@ -3597,11 +3639,15 @@ def _distinct_dests(
 
 
 def _closing_gain(
-    actor: dict, t: dict, far: int, after: int, threats: dict[int, float]
+    actor: dict, t: dict, far: int, after: int, threats: dict[int, float], *, cost: int = 0
 ) -> tuple[tuple[str, float], ...]:
+    """What a dash closing in on `t` makes possible next turn, for the share of the way it covers.
+
+    The actor's blow then (one they can pay for after the dash's `cost`: ready_threat()) beyond `t`'s reply.
+    """
     before, in_reach = far, R.speed(actor) + 1
     share = 1.0 if after <= in_reach else (before - after) / max(1, before - in_reach)
-    mine, theirs = threat(actor), threats.get(id(t), 0.0)
+    mine, theirs = ready_threat(actor, cost), threats.get(id(t), 0.0)
     worth = NEXT_TURN * max(mine - theirs, CLOSE_FLOOR * mine) * share  # beyond their reply
     return ((f"{LATER}closer for the next turn", worth),)
 
@@ -4141,7 +4187,7 @@ def advance(
         return None
     in_reach = R.speed(actor) + 1
     share = 1.0 if after <= in_reach else (before - after) / max(1, before - in_reach)
-    me = threat(actor)
+    me = ready_threat(actor)
     worth = ADVANCE_WORTH * NEXT_TURN * max(me - threats.get(id(e), 0.0), CLOSE_FLOOR * me) * share
     marching = before > in_reach
     if marching:

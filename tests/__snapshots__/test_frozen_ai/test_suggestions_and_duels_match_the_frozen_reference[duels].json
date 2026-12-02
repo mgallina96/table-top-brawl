@@ -85,10 +85,10 @@
   ],
   "aria_calder-britney_rogers-11": [
     0,
-    "down",
-    48,
-    33,
-    18,
+    "fled",
+    37,
+    27,
+    10,
     [
       [
         "camp_gossip",
@@ -96,11 +96,11 @@
       ],
       [
         "catch_breath",
-        4
+        2
       ],
       [
         "compel_duel",
-        2
+        1
       ],
       [
         "low_blow",
@@ -112,10 +112,18 @@
       ],
       [
         "slap",
-        12
+        7
       ],
       [
         "taunt",
+        1
+      ],
+      [
+        "throw_object",
+        1
+      ],
+      [
+        "wait",
         1
       ]
     ]
