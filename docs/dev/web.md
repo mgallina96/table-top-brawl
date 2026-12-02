@@ -145,21 +145,41 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **The mouse on a map** is its place on the map's text (characters, lines from the content's corner), press, release,
   move, leave and the wheel (with shift, ctrl, alt); the host turns it into a map cell as `MapView.cell_at()` does, so
   the presenters get the map events they got before.
-- **`play`: the client plays and ends the motion (animation-pace).** A map's new motion goes as one `play` (its
-  `motion` number, each frame the cells it changes from the one before, its ms; `after` empty; `speed` when not 1)
-  before the patch, and its cells are taken out of that
-  patch. The client keeps the last frame until the patch the motion's end brings: the cells drawn when the motion
-  started still hold the turn just played's selection, and painted at the end they showed it again for a moment
-  before the next turn's. The tree held for the client takes the last frame's cells, so that patch holds every cell
-  that differs. A key or a press ends every motion first; the next patch then holds every cell the frames touched.
-  The client (`player.ts`) paints every frame, one per display frame at most, the next at the first display frame
-  once the one before has shown its ms counted from its own paint: a late display frame delays the rest, never two at
-  once. A catch-up (painting the frames already due together, to keep the server's pace) read as a stutter, and a
-  server's clock that ended the motion cut its tail. On any message touching that map it paints the rest at once. A
-  frame's `ops` (the kit Map's `beside`: the roster's text per frame, so its hit flash shows with the map's) are
-  applied in that same paint; `Session.beside()` takes them out of the patch and holds the last frame's, as for the
-  cells. Never sync another component to a motion with server timers: the client's display frames drift from them.
-- **Who ends a motion.** The client: once the last frame's ms ran out, `Player`'s `onPlayed` and the Map component
+- **`play`: the client plays and ends the motion (animation-pace).** A map's new motion goes as one `play` (its `motion`
+  number, each frame the cells it changes from the one before, its ms; `after` empty; `speed` when not 1) before the
+  patch, and its cells are taken out of that patch. The client keeps the last frame until the patch the motion's end
+  brings: the cells drawn when the motion started still hold the turn just played's selection, and painted at the end
+  they showed it again for a moment before the next turn's. The tree held for the client takes the last frame's cells,
+  so that patch holds every cell that differs. A key or a press ends every motion first; the next patch then holds every
+  cell the frames touched. The client (`player.ts`) plays the frames on a motion timeline (steady-motion): the motion
+  time `t` starts at 0 on the display frame that paints the first frame and moves by each display frame's gap, at most
+  STALL_MS (50 ms); frame *k* is painted on the first display frame where `t` plus half the display's interval (the
+  median of its recent gaps within 4..50 ms, 60 Hz's before any) reaches the frames' ms before it, so a duration is
+  rounded to the nearest display frame and an on-time frame never moves the ones after it. One frame a display frame: a
+  frame painted more than half a display frame late, or with its own end reached too (the frame after it due as well),
+  sets `t` back to its start, so the motion waits for its frames (a slow display, a hitch) and never catches up;
+  `played` goes out on the first display frame where `t + half` reaches the total. Pitfall: never time a frame from its
+  own paint (`dueAt = now + ms`, animation-pace's): each frame then grows by up to a display frame, by how the vsync
+  times' sub-millisecond jitter falls (50 ms flipped between three and four 60 Hz frames), and the motion drifts. A
+  catch-up (painting the frames already due together, to keep the server's pace) read as a stutter, and a server's clock
+  that ended the motion cut its tail. A frame's `ops` (the kit Map's `beside`: the roster's text per frame, so its hit
+  flash shows with the map's) are applied in that same paint; `Session.beside()` takes them out of the patch and holds
+  the last frame's, as for the cells. Never sync another component to a motion with server timers: the client's display
+  frames drift from them.
+- **What may end a motion early: only this client's input and a new view.** settleMaps() (`web/client/src/maps.ts`) ends
+  every map's motion on a key this client sends (App.svelte's keydown and a footer key's click: reason `key`), a press
+  on a map (`press`, the Map's mousedown) and a `view` (`view`), before the message goes: the server ends its motions
+  before it answers a key or a press, and its patch's `cells` must find the frames ended. Anything else that reaches a
+  playing map waits or redraws (MapMotion, `web/client/src/motion.ts`): a `cells` op and a new whole `cells` of the same
+  shape are appended to the after-cells (Player.defer()); a change of the offset, `cw`, `bg`, the measured box,
+  `autoW`/`autoH`, the zoom or the device-pixel ratio draws the frame on show again from the grid (it holds the frames
+  painted so far) and the motion plays on. Why a redraw must not end it: a pane's sub-title changing the map's box, a
+  focus change's `bg`, a ResizeObserver tick each cut motions (a turn rushed, its shots and gore gone), and each new
+  field was another way in; `hold_playing()` and `hold_ground()` stay on the server, a second line of defence and the
+  end patch's diff. Only whole cells of another shape (another map) end it, as `stale`. A motion ended by anything but
+  this client's key or press (a view, a new `play`, the Map torn down by a `replace`) still sends `played`, or the
+  server would wait out MOTION_SLACK.
+- **Who ends a motion.** The client: once the last frame's time ran out, `Player`'s `onPlayed` and the Map component
   sends `{"type": "played", "id", "motion"}`; `Session.motion_played()` hands it to `MapState.motion_played()`,
   which ends that motion if it still plays (a stale number, a motion a key already ended, does nothing). The host
   marks a map whose `play` it sends to a client `host_paced` (`Session.client_paced()`, only with a `send`): its timer
@@ -210,13 +230,16 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   `play` (a map redraw each), which takes a while on a big map; a clock started at `MapView.play()` would count that
   time against the client. `MapState.clock_from_now()` starts it again once they are drawn, and again when the `play`
   goes out (`Session.client_paced()`), now with MOTION_SLACK.
-- **The effects keep to the frames.** The flames, the gore bursts, the shots and the flames' light run on the
-  player's effect clock (`Player.clock()`, each layer's `clock`, the light's `effectClock`), not on `now - t0`: the
-  wall clock, stopped while a frame waits past its ms for a late display frame, so a shot never lands before the frame
-  that shows the hit. While a motion plays it runs `speed` times as fast (the `play`'s `speed`, the motion speed), and
-  the player scales the effects' `at` and `ms` by it: the frames come divided by the speed from `build_animation()`,
-  but a flame's own FIRE_MS, a crack's CRACK_MS and dust's DUST_MS are the client's, so the clock scales them instead.
-  Between motions it runs at 1 (the standing flames' pulse).
+- **The effects keep to the frames: one clock.** The flames, the gore bursts, the shots and the flames' light run on the
+  player's effect clock (`Player.clock()`, each layer's `clock`, the light's `effectClock`), not on `now - t0`: while a
+  motion plays it is `startedAt + speed * t`, the motion time, continuous between display frames and paused only where
+  the timeline pauses, so a shot never lands before the frame that shows the hit. `t` for a wall time is what the
+  display frame at that time settles it to (a pure function of the frames seen, `settle()`), committed once per display
+  frame by the player's tick: a layer whose requestAnimationFrame callback runs before the player's reads the same value
+  as one after it. While a motion plays it runs `speed` times as fast (the `play`'s `speed`, the motion speed), and the
+  player scales the effects' `at` and `ms` by it: the frames come divided by the speed from `build_animation()`, but a
+  flame's own FIRE_MS, a crack's CRACK_MS and dust's DUST_MS are the client's, so the clock scales them instead. Between
+  motions it runs at 1 (the standing flames' pulse).
 - **A ground entry never changes once sent (stacking-marks).** The engine only appends marks (no replacement, no
   cap), and an entry depends only on its mark, the window and the level: its ninth element is the mark's round, not
   a per-change `fresh` flag (which flipped back to 0 on the next change and made every entry change). So when the
@@ -680,14 +703,17 @@ key for its action. The client's `KEPT` and `GUARDED` lists are held equal to th
 ## The timing hooks
 
 The client keeps window.__fights (`web/client/src/timing.ts`): `firstPaint`, `keys`, `keyFrames`, `resizes`,
-`views`, `patches`, `frames`. They are kept for measuring later, on demand; nothing asserts them (no benchmarks while
+`views`, `patches`, `frames`, and the motion's pace (steady-motion): `late` (each painted frame's paint time minus
+its due time on the timeline, ms), `stalls` (display-frame gaps over STALL_MS during a motion) and `cuts` (`{reason,
+left}` for each motion ended early: `key`, `press`, `view`, `stale`, with its frames' ms left). They are kept for measuring later, on demand; nothing asserts them (no benchmarks while
 the client is rebuilt). `?cols=&rows=` in the address fixes the size in cells.
 
 `?perf` in the address turns on the frame-time readout (`web/client/src/perf.ts`): each map `play` starts an
 episode that runs to TAIL_MS (1.5 s) past the motion and records every gap between display frames (over BUDGET_MS,
 20 ms, counts as dropped), the browser's long tasks, and the time of each piece of work wrapped in measure():
 `marks`, `paths`, `figures` (the map's layers), `redraw` (a whole map's cells), `cells` (a frame's or a patch's),
-`frame ops`, `flames`, `fog`, `patch` and `render <section>`: with `?perf` a patch's ops are applied by section
+`frame ops`, `flames`, `fog`, `patch` and `render <section>`, and the pace: frames late by more than half a display
+frame, stalls and the cuts by reason (a `pace:` line); with `?perf` a patch's ops are applied by section
 (the nearest Pane holding each op's node, else its top-level node) and each flushed at once (flushSync), so
 Svelte's update is timed per section; `render` alone is what is left for the awaited tick. The overlay in the
 corner shows the newest episodes; a click copies them all as JSON (also in window.__fights and the console).
