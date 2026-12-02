@@ -736,6 +736,38 @@ describe("gore effects (gore-effects)", () => {
     }
   });
 
+  it("A heavy blow: a blow of a quarter of max HP draws today's cast-off; a harder one more, longer, fatter", () => {
+    expect(GO.heavyScale(undefined)).toBe(1);
+    expect(GO.heavyScale(0.25)).toBe(1);
+    expect(GO.heavyScale(GO.HEAVY_FULL)).toBe(GO.HEAVY_MAX);
+    expect(GO.heavyScale(4)).toBe(GO.HEAVY_MAX);
+    for (const seed of [3, 4, 5, 6]) {
+      expect(GO.castoffPlan(rng(seed), [5.5, 5.5], [1, 0], 1)).toEqual(GO.castoffPlan(rng(seed), [5.5, 5.5], [1, 0]));
+      const light = GO.castoffPlan(rng(seed), [5.5, 5.5], [1, 0]);
+      const heavy = GO.castoffPlan(rng(seed), [5.5, 5.5], [1, 0], GO.HEAVY_MAX);
+      expect(heavy.swooshes).toHaveLength(6);
+      expect(heavy.splats.length).toBeGreaterThanOrEqual(light.splats.length + 6);
+      const count = (p: typeof light) => p.swooshes.flat().length;
+      const far = (p: typeof light) => Math.max(...p.swooshes.flat().map((d) => Math.hypot(d.x - 5.5, d.y - 5.5)));
+      const size = (p: typeof light) => Math.max(...p.swooshes.flat().map((d) => d.r));
+      expect(count(heavy)).toBeGreaterThan(2 * count(light));
+      expect(far(heavy)).toBeGreaterThan(far(light));
+      expect(size(heavy)).toBeGreaterThan(size(light));
+      const stab = GO.stabPlan(rng(seed), [5.5, 5.5], [1, 0], GO.HEAVY_MAX);
+      expect(GO.stabPlan(rng(seed), [5.5, 5.5], [1, 0], 1)).toEqual(GO.stabPlan(rng(seed), [5.5, 5.5], [1, 0]));
+      expect(stab.spurts.flat().length).toBeGreaterThan(GO.stabPlan(rng(seed), [5.5, 5.5], [1, 0]).spurts.flat().length);
+    }
+  });
+
+  it("A heavy blow drawn: a slash for its whole max HP, and one past the death line, ink more than a light one", () => {
+    const at = (gore: GO.GoreFields) => inked(goreImage([mark(6, 6, "spray", 51, [1, 0], { cut: "slash", ...gore })], scene()).under);
+    const light = at({ share: 0.25 });
+    const heavy = at({ share: 1.5 });
+    const overkill = at({ share: 1.5, over: 0.8 });
+    expect(heavy).toBeGreaterThan(2 * light);
+    expect(overkill).toBeGreaterThan(heavy);
+  });
+
   it("Blood against the wall: drops stop along the raised cell's edge with gore on, none near it with gore off", () => {
     const raised = new Set(["7,5"]);
     const edge = 7; // the shared edge's x

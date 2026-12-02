@@ -12,6 +12,7 @@
 export interface GoreFields {
   cut?: string;
   over?: number;
+  share?: number; // a spray's: the hit's damage over the target's max HP (a harder blow draws more blood)
   gore?: string;
   left?: number;
   tone?: string;
@@ -222,16 +223,27 @@ export interface Drop {
   t: number; // when along its run it shows (0 to 1)
 }
 
-/** A blade's cast-off: three small splats on the target, two swooshes of drops from its edge bending to one side. */
-export function castoffPlan(r: () => number, target: Pt, dir: Pt): { splats: [number, number, number][]; swooshes: Drop[][] } {
+/** How much bigger a spray's blood is for a blow taking `share` of the target's max HP: 1 up to a quarter (the
+ * prototype's look), then growing to HEAVY_MAX at a blow of HEAVY_FULL times their max HP. */
+export const HEAVY_FULL = 1.5;
+export const HEAVY_MAX = 3;
+export const heavyScale = (share: number | undefined) =>
+  1 + (HEAVY_MAX - 1) * clamp01(((share ?? 0) - 0.25) / (HEAVY_FULL - 0.25));
+
+/** A blade's cast-off: three small splats on the target, two swooshes of drops from its edge bending to one side.
+ * `big` (heavyScale()) adds swooshes and splats, lengthens the swooshes and fattens the drops; at 1 it is exactly the
+ * prototype's (the extra ones are drawn from the seed after it). */
+export function castoffPlan(r: () => number, target: Pt, dir: Pt, big = 1): { splats: [number, number, number][]; swooshes: Drop[][] } {
   const base = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
   const side = r() < 0.5 ? 1 : -1;
-  const splats = Array.from({ length: 3 }, (): [number, number, number] => [target[0] + (r() - 0.5) * 0.18, target[1] + (r() - 0.5) * 0.18, 0.05 + r() * 0.04]);
-  const swooshes = Array.from({ length: 2 }, (_, k) => {
-    const a0 = base + (r() - 0.5) * 0.4 + side * k * 0.3;
+  const fat = Math.sqrt(big);
+  const splat = (spread: number): [number, number, number] => [target[0] + (r() - 0.5) * spread, target[1] + (r() - 0.5) * spread, (0.05 + r() * 0.04) * fat];
+  const splats = Array.from({ length: 3 }, () => splat(0.18));
+  const swoosh = (k: number, wide: number) => {
+    const a0 = base + (r() - 0.5) * wide + side * k * 0.3;
     const bend = side * (1.3 + r() * 1.1);
-    const len = 0.5 + r() * 0.35;
-    const n = 6 + Math.floor(r() * 3);
+    const len = (0.5 + r() * 0.35) * (1 + 0.45 * (big - 1));
+    const n = Math.round((6 + Math.floor(r() * 3)) * (1 + 0.5 * (big - 1)));
     let [x, y] = [target[0] + Math.cos(a0) * 0.18, target[1] + Math.sin(a0) * 0.18];
     const drops: Drop[] = [];
     for (let i = 0; i < n; i++) {
@@ -240,22 +252,26 @@ export function castoffPlan(r: () => number, target: Pt, dir: Pt): { splats: [nu
       x += Math.cos(h) * (len / n);
       y += Math.sin(h) * (len / n);
       const skip = r() < 0.18;
-      const rr = 0.05 * (1 - t * 0.6) + r() * 0.012;
+      const rr = (0.05 * (1 - t * 0.6) + r() * 0.012) * fat;
       if (!skip) drops.push({ x, y, r: rr, h, t });
     }
     return drops;
-  });
+  };
+  const swooshes = Array.from({ length: 2 }, (_, k) => swoosh(k, 0.4));
+  const more = Math.round(2 * (big - 1)); // a heavier blow: up to four more swooshes, fanned wider, and more splats
+  for (let k = 0; k < more; k++) swooshes.push(swoosh(k + 2, 1.6));
+  for (let k = 0; k < Math.round(3 * (big - 1)); k++) splats.push(splat(0.5));
   return { splats, swooshes };
 }
 
-export function castoff(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string) {
-  const plan = castoffPlan(r, target, dir);
+export function castoff(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string, big = 1) {
+  const plan = castoffPlan(r, target, dir, big);
   return (g: G, age: number) => {
     g.fillStyle = ink(age);
     for (const [x, y, rr] of plan.splats) circ(g, x, y, rr * ease(clamp01(age / 0.1)));
     plan.swooshes.forEach((drops, k) => {
       for (const d of drops) {
-        const show = ease(clamp01((age - k * 0.05 - d.t * (SWOOSH_S - 0.06)) / 0.05));
+        const show = ease(clamp01((age - (k % 2) * 0.05 - d.t * (SWOOSH_S - 0.06)) / 0.05));
         if (show > 0) oval(g, d.x, d.y, d.r * 1.7 * show, d.r * show, d.h);
       }
     });
@@ -263,23 +279,26 @@ export function castoff(r: () => number, target: Pt, dir: Pt, ink: (age: number)
 }
 
 /** A stab's fountain: a small splat on the target, then three spurts SPURT_GAP_S apart whose drops land 0.35 to 0.7
- * cell ahead along `dir`, in a narrow band. */
-export function stabPlan(r: () => number, target: Pt, dir: Pt): { splat: [number, number, number][]; spurts: Drop[][] } {
+ * cell ahead along `dir`, in a narrow band. `big` (heavyScale()) adds drops to each spurt, carries them farther and
+ * fattens them; at 1 it is exactly the prototype's. */
+export function stabPlan(r: () => number, target: Pt, dir: Pt, big = 1): { splat: [number, number, number][]; spurts: Drop[][] } {
   const base = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
   const [ux, uy] = [Math.cos(base), Math.sin(base)];
-  const splat = Array.from({ length: 3 }, (): [number, number, number] => [target[0] + ux * 0.1 + (r() - 0.5) * 0.12, target[1] + uy * 0.1 + (r() - 0.5) * 0.12, 0.05 + r() * 0.05]);
+  const fat = Math.sqrt(big);
+  const reach = 1 + 0.4 * (big - 1);
+  const splat = Array.from({ length: 3 }, (): [number, number, number] => [target[0] + ux * 0.1 + (r() - 0.5) * 0.12, target[1] + uy * 0.1 + (r() - 0.5) * 0.12, (0.05 + r() * 0.05) * fat]);
   const spurts = Array.from({ length: 3 }, (_, pulse) =>
-    Array.from({ length: 5 }, (): Drop => {
+    Array.from({ length: Math.round(5 * (1 + 0.6 * (big - 1))) }, (): Drop => {
       const h = base + (r() - 0.5) * 0.35;
-      const dist = Math.max(0.35, 0.4 + r() * 0.3 - pulse * 0.04);
-      return { x: target[0] + Math.cos(h) * dist, y: target[1] + Math.sin(h) * dist, r: 0.025 + r() * 0.022, h, t: pulse * SPURT_GAP_S };
+      const dist = Math.max(0.35, 0.4 + r() * 0.3 - pulse * 0.04) * reach;
+      return { x: target[0] + Math.cos(h) * dist, y: target[1] + Math.sin(h) * dist, r: (0.025 + r() * 0.022) * fat, h, t: pulse * SPURT_GAP_S };
     }),
   );
   return { splat, spurts };
 }
 
-export function fountain(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string) {
-  const plan = stabPlan(r, target, dir);
+export function fountain(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string, big = 1) {
+  const plan = stabPlan(r, target, dir, big);
   const from: Pt = [target[0] + Math.cos(Math.atan2(dir[1], dir[0])) * 0.12, target[1] + Math.sin(Math.atan2(dir[1], dir[0])) * 0.12];
   return (g: G, age: number) => {
     g.fillStyle = ink(age);

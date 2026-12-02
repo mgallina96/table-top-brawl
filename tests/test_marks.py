@@ -409,6 +409,7 @@ class TestGoreSources:
         self.kill(make_char, fight, open_room, 19)
         (spray,) = of_kind(fight, "spray")
         assert spray["over"] == 0.3
+        assert spray["share"] == 0.95  # "A heavy blow's share": 19 damage over 20 max HP
         (lumps,) = of_kind(fight, "lumps")
         assert lumps["at"] == (4, 5) and lumps["dir"] == (1, 0) and lumps["over"] == 0.3
 

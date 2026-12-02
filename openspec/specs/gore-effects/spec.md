@@ -31,7 +31,7 @@ of a kind it draws.
 ### Requirement: Gore fields on the wire
 
 Each entry of the map's `ground` SHALL carry an 11th element, an object holding the mark's gore fields (`cut`,
-`over`, `gore`, `left`, `tone`), and `{}` when it has none. `dx, dy` SHALL carry `dir` for every kind that has one.
+`over`, `share`, `gore`, `left`, `tone`), and `{}` when it has none. `dx, dy` SHALL carry `dir` for every kind that has one.
 A ten-element entry (an old server's) SHALL read as having no gore fields.
 
 #### Scenario: A slash on the wire
@@ -131,7 +131,14 @@ With the flag on, the client SHALL draw a `spray` according to its gore fields:
 - **`cut: stab`:** a small splat on the target's cell and three spurts 0.17 s apart. Their drops arc up and land
   0.35 to 0.7 cells ahead along `dir`, in a band no wider than 0.4 cell. Settled, the spurts are the drops where they
   landed.
-- **`over`:** today's cone with its drop count and reach multiplied by 1 + min(1.6, 2.5 × over).
+- **`over`:** today's cone with its drop count and reach multiplied by 1 + min(1.6, 2.5 × over); under a `slash`
+  or a `stab`, that cone too, beneath the cut's own drops.
+- **`share`:** a blow's weight, `heavy` = 1 + 2 × clamp01((share − 0.25) ÷ 1.25) (1 up to a quarter of max HP, 3 at
+  one and a half times it). A `slash` gets round(2 × (heavy − 1)) more swooshes fanned wider, round(3 × (heavy − 1))
+  more splats, swooshes 1 + 0.45 × (heavy − 1) times as long with 1 + 0.5 × (heavy − 1) times the drops, and drops
+  √heavy times as big; a `stab` 1 + 0.6 × (heavy − 1) times the drops a spurt, carried 1 + 0.4 × (heavy − 1) times
+  as far, √heavy times as big; a plain cone its count and reach times 1 + 0.5 × (heavy − 1). At `heavy` 1 every
+  shape is the one above, drop for drop.
 - **At a wall:** a drop whose path from the spray's origin crosses a raised cell SHALL stop at that cell's edge,
   drawn wider along the edge, instead of being cut off.
 
@@ -139,6 +146,13 @@ With the flag on, the client SHALL draw a `spray` according to its gore fields:
 
 - **WHEN** the client draws a settled `spray` with `"cut": "slash"`
 - **THEN** no drop lies farther than 1.1 cells from the target's centre, and the drops form two curved runs
+
+#### Scenario: A heavy blow
+
+- **WHEN** the client draws a settled `slash` spray with `share` 1.5, and one with `share` 0.25
+- **THEN** the heavy one has six swooshes, at least six more splats, more than twice the drops, reaching farther and
+  bigger; the light one is the cast-off above, drop for drop; drawn, the heavy one inks more than twice the light
+  one's pixels, and with `over` 0.8 more still
 
 #### Scenario: A stab
 

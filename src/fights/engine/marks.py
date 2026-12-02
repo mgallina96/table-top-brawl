@@ -34,6 +34,7 @@ GORE_KINDS = ("lumps", "smear", "track", "splash", "splat", "debris", "charred",
 STAINING = ("spray", "lumps")  # the kinds that stain a partial cover they land on or point at (a `stain` mark)
 KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe", *GORE_KINDS)
 HEAVY_SHARE = 4  # a hit that takes a quarter of the target's HP or more sprays: amount * HEAVY_SHARE >= max_hp
+MAX_SHARE = 4.0  # a spray's `share` (the hit's damage over the target's max HP) is capped here: past it, all alike
 FIRE = "burning"
 DIRECTED = ("drip", "spray", "lumps", "smear", "track", "splash", "smudge")  # the kinds that carry a `dir`
 LUMP_SHARE = 0.25  # a kill this share of max HP past the death line (and LUMP_MIN HP) throws lumps
@@ -347,6 +348,9 @@ def _moved(m: _Marks, e: EV.Moved) -> None:
 def _damaged(m: _Marks, e: EV.Damaged) -> None:
     """Bleeding: blood; burning: a singe; a heavy hit, or a crit's hit that does damage: a spray (with its `cut`).
 
+    The spray carries `share`, the hit's damage over the target's max HP (at most MAX_SHARE, two decimals): the
+    browser draws a harder blow's blood bigger.
+
     The hit that takes them past the death line (R.dead(): -max_hp / 2) is kept with its overkill, the HP past that
     line, which _died() turns into lumps and the spray's `over`.
     """
@@ -358,7 +362,8 @@ def _damaged(m: _Marks, e: EV.Damaged) -> None:
     elif e.cause == "hit" and e.amount > 0:
         spray = None
         if e.who in m.crits or e.amount * HEAVY_SHARE >= e.max_hp > 0:
-            spray = m.spray(e.who, **_cut(e.parts, crit=e.who in m.crits))
+            share = round(min(MAX_SHARE, e.amount / e.max_hp), 2) if e.max_hp > 0 else 0.0
+            spray = m.spray(e.who, share=share, **_cut(e.parts, crit=e.who in m.crits))
         line = -e.max_hp / 2  # R.dead(): dead below it
         if hp is not None and hp >= line > hp - e.amount:  # the hit that kills: the HP past the line is the overkill
             m.kills[e.who] = (line - (hp - e.amount), e.max_hp, spray)
