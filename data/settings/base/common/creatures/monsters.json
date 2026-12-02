@@ -486,6 +486,58 @@
                             "min_margin": 3
                         }
                     ]
+                },
+                {
+                    "id": "disembowel",
+                    "name": "disembowel",
+                    "description": "rears back and drives every hooked claw it has into the gut, then tears them out sideways",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 12,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI",
+                        "to_hit": -2
+                    },
+                    "requires": {
+                        "self_not": [
+                            "winded"
+                        ]
+                    },
+                    "on_hit": [
+                        {
+                            "step": "condition",
+                            "cond": "prone"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "winded",
+                            "on": "self"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "damage",
+                            "dice": "5d12",
+                            "stat": "STR",
+                            "type": "slashing"
+                        }
+                    ],
+                    "on_miss": [
+                        {
+                            "step": "condition",
+                            "cond": "winded",
+                            "on": "self"
+                        }
+                    ]
                 }
             ]
         },
