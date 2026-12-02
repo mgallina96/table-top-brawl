@@ -7,7 +7,12 @@
 // - resizes: a resize to the full relayout drawn;
 // - views / patches: how many of each arrived;
 // - frames: a motion's frames painted, as the intervals between two (the first of a motion starts none);
-// - arrivals: the ground marks the maps started animating (Ground.update(): fresh, never drawn by their node).
+// - arrivals: the ground marks the maps started animating (Ground.update(): fresh, never drawn by their node);
+// - late: per painted motion frame, its paint time minus its due time on the motion timeline (player.ts), ms;
+// - stalls: each display-frame gap over STALL_MS while a motion played, ms;
+// - cuts: each motion ended before its natural end, with its reason and the frames' ms left (steady-motion).
+import type { CutReason } from "./player";
+import { notePace } from "./perf";
 
 export interface Timings {
   firstPaint: number | null;
@@ -19,6 +24,9 @@ export interface Timings {
   entry: number | null;
   frames: number[];
   arrivals: number;
+  late: number[];
+  stalls: number[];
+  cuts: { reason: CutReason; left: number }[];
   perf?: unknown[]; // perf.ts's episodes, with `?perf` in the address
 }
 
@@ -38,6 +46,9 @@ export const timings: Timings = {
   entry: null,
   frames: [],
   arrivals: 0,
+  late: [],
+  stalls: [],
+  cuts: [],
 };
 
 let lastFrame: number | null = null;
@@ -48,6 +59,24 @@ export function framePainted(now: number): void {
   lastFrame = now;
 }
 window.__fights = timings;
+
+/** A motion's frame was painted `ms` after its due time on the timeline (`half`: half the display's interval). */
+export function frameLate(ms: number, half: number): void {
+  timings.late.push(Math.round(ms * 10) / 10);
+  if (ms > half) notePace("late");
+}
+
+/** A display frame came `gap` ms after the one before while a motion played (over STALL_MS: the motion paused). */
+export function stalled(gap: number): void {
+  timings.stalls.push(Math.round(gap));
+  notePace("stall");
+}
+
+/** A motion ended early for `reason`, with `left` ms of its frames left. */
+export function motionCut(reason: CutReason, left: number): void {
+  timings.cuts.push({ reason, left });
+  notePace(`cut ${reason}`);
+}
 
 let pendingKey: number | null = null;
 let pendingResize: number | null = null;
