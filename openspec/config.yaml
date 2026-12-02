@@ -30,6 +30,9 @@ context: |
     test-owned snapshot. New tests use make_char or the fixtures (a new kind of fixture goes in
     tests/fixtures/data/ under a name that says what it's for). Only tests/test_shipped_data.py reads the real
     data/ (paths.SHIPPED), and only for validity: loads, lint errors, the skill mirror, actions usable, smoke fights.
+  - Shipped content is never a requirement: a change that edits data/ (a map's cells, a creature's numbers, a new
+    scenario) does it as a task, not as a spec Requirement or Scenario, so no test pins it and a later content edit
+    can't fail the suite. Specify the behaviour; show it on a fixture.
   - The narrator summary has no digits and no "turn" (the simulation test checks it).
   - Results stay deterministic for a given seed (ratings, suggestions, simulations).
   - The test budget: a change's selection (`tests/select.py --run`) finishes in five minutes of wall clock (it is

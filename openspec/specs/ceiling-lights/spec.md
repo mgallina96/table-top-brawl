@@ -137,16 +137,3 @@ they SHALL NOT be. A map saved with no ceiling glyph left SHALL have no `ceiling
 
 - **WHEN** every ceiling glyph is erased and the map saved
 - **THEN** the file has no `ceiling` key
-
-### Requirement: The grocery store's lamps hang from the ceiling
-
-The shipped Grocery Store SHALL have no blocking hanging lights: its eight former `L` cells SHALL be tiled floor, each
-under a ceiling lamp of `light: 6` and colour `#f4f8ff`; its shelf end-cap lights (`l`) stay legend lights. Its
-scenarios SHALL lint clean.
-
-#### Scenario: The aisle is open
-
-- **WHEN** the shipped Grocery Store is loaded
-- **THEN** the cell (5, 4) is walkable floor with a ceiling lamp of `light: 6` over it, and no legend entry has the
-  name "a hanging light"
-
