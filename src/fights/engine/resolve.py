@@ -8296,16 +8296,27 @@ def hit_order(n: int, given: Sequence | None, first: object) -> list:
 HIT_LOST_DEAD, HIT_LOST_FLED, HIT_LOST_REACH, HIT_LOST_NOBODY = "dead", "fled", "out_of_reach", "nobody"
 
 
-def hit_lost(actor: dict, a: dict, target: dict, grid: dict) -> str | None:
+def hit_lost(actor: dict, a: dict, target: dict, grid: dict, *, killed: frozenset[str] = frozenset()) -> str | None:
     """Why a later hit of `a` on `target` finds nobody (dead, fled, out of the action's range), None when it can land.
 
-    Only these: the cost is paid and the actor's state may have changed since why_not(). The down are still hit.
+    Only these: the cost is paid and the actor's state may have changed since why_not(). The down are still hit, and
+    so is the body of one this very action killed (`killed`: their ids), where it lies (a blow on the body).
     """
-    if dead(target):
+    if dead(target) and fid(target) not in killed:
         return HIT_LOST_DEAD
     if position(target) is None:
         return HIT_LOST_FLED
-    if position(actor) is not None and band_between(actor, target, grid) not in a.get("range", RANGES):
+    if position(actor) is None:
+        return None
+    ranges = a.get("range", RANGES)
+    if dead(target):  # the body: next to the actor is within a close blow's reach (a clinch ends with a death)
+        near = foot_dist(cells_of(actor), cells_of(target), grid) == 1
+        return (
+            None
+            if (near and {"striking", "clinch"} & set(ranges)) or (not near and "apart" in ranges)
+            else HIT_LOST_REACH
+        )
+    if band_between(actor, target, grid) not in ranges:
         return HIT_LOST_REACH
     return None
 
@@ -8315,16 +8326,20 @@ def _resolve_multi(ctx: S.StepCtx, close: Callable[[], None], targets: Sequence[
 
     Each hit is a `HitBegins`, then (when its target is still there to be hit: hit_lost()) the roll as for one
     defender (a charge counts for the first only) and, on a hit, the slots a hit plays on its defender, or on a miss
-    that hit's `on_miss`. The actor's own steps play once after the last, those of `on_hit` when any landed and of
-    `on_crit` when any was a crit; the result is the best of the hits'.
+    that hit's `on_miss`. A hit on the body of one an earlier hit of this action killed rolls as ever and, on a hit,
+    deals only its damage (body_blow()): the overkill grows, nothing else happens to a corpse. The actor's own steps
+    play once after the last, those of `on_hit` when any landed and of `on_crit` when any was a crit; the result is
+    the best of the hits'.
     """
     actor, a, ev = ctx.actor, ctx.a, ctx.ev
     order = hit_order(Q.hits(a), targets, ctx.target)
     ctx.held = ctx.sa.get("holding")
+    alive = {fid(t) for t in order if not dead(t)}  # who this action may kill (and then go on hitting)
     results: list[tuple[bool, bool, int | None]] = []
     for i, t in enumerate(order, 1):
         ev.emit(EV.HitBegins(actor=fid(actor), target=fid(t), aim=None, hit=i, of=len(order)))
-        if i > 1 and (why := hit_lost(actor, a, t, ctx.grid)):
+        killed = frozenset(fid(x) for x in order if fid(x) in alive and dead(x))
+        if i > 1 and (why := hit_lost(actor, a, t, ctx.grid, killed=killed)):
             ev.emit(EV.HitLost(actor=fid(actor), target=fid(t), hit=i, reason=why))
             continue
         one = dataclasses.replace(
@@ -8341,8 +8356,12 @@ def _resolve_multi(ctx: S.StepCtx, close: Callable[[], None], targets: Sequence[
             actor, a, t, sa=ctx.sa, charged=one.charged, scene=ctx.scene, sides=ctx.sides, grid=ctx.grid,
             dice=ctx.dice, ev=ev,
         )  # fmt: skip
-        _fly(one)
         results.append((one.hit, one.crit, one.margin))
+        if fid(t) in killed:
+            if one.hit:
+                body_blow(one)
+            continue
+        _fly(one)
         if one.hit:
             _hit_lands(one, own=None)
         else:
@@ -8358,6 +8377,17 @@ def _resolve_multi(ctx: S.StepCtx, close: Callable[[], None], targets: Sequence[
     close()
     ev.scratch["actor_state"], ev.scratch["target_state"] = band(actor), band(ctx.target)
     return ev
+
+
+def body_blow(ctx: S.StepCtx) -> None:
+    """A hit of several on the body of one an earlier hit of the action killed: its damage only, past the death line.
+
+    The damage slots roll it (the crit's +2 counted) and hurt() deals it through the body's resistances: a `Damaged`,
+    no second `Died`, no nerve. Nothing else of the hit (moves, conditions, a hold, a heal) is played on a corpse.
+    """
+    S.run(ctx, 9, 10)
+    if ctx.dmg:
+        hurt(ctx.target, ctx.dmg, ctx.dice, ctx.ev)
 
 
 def area_opposed(actor: dict, a: dict, target: dict, aim: Sequence[int] | None, grid: dict | None = None) -> Opposed:

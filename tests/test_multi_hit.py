@@ -304,17 +304,41 @@ class TestLostHits:
         assert [(e.hit, e.reason) for e in out.of(EV.HitLost)] == [(2, "out_of_reach")]
         assert len(out.of(EV.Attacked)) == 1  # no second attack die (the script has one)
 
-    def test_dead_on_the_first_blow(self, make_char, fight, grid):
-        a, b = make_char("A"), make_char("B", current={"hp": 1})
+    def test_blows_on_the_body(self, make_char, fight, grid):
+        """Scenario "Blows on the body": B (max HP 20) down at 0 takes 4 hits of 6: dead at -12 on the second, the
+        last two still land on the body (-18, -24), each its damage only; one death; the lumps for 14 past the line."""
+        a = make_char("A")
+        b = make_char("B", current={"hp": 0, "conditions": {"down": None}})
         put(fight, (a, (5, 5)), (b, (6, 5)))
         out = act(
             fight,
             a,
-            blows(2, on_hit=[{"step": "damage", "dice": "2d8"}]),
-            {"attack": [9], "defense": [1], "damage": [16]},
+            blows(4, on_hit=[{"step": "damage", "dice": "1d6"}, {"step": "condition", "cond": "dazed"}]),
+            {"attack": [9] * 4, "defense": [1] * 4, "damage": [4] * 4},  # a crit on the down: +2, 6 a hit
             target=b,
         )
-        assert R.dead(b) and [(e.hit, e.reason) for e in out.of(EV.HitLost)] == [(2, "dead")]
+        assert not out.has(EV.HitLost) and len(out.of(EV.Died)) == 1
+        assert [e.amount for e in out.of(EV.Damaged, who="B", cause="hit")] == [6, 6, 6, 6] and hp(b) == -24  # noqa: PLR2004
+        third = next(i for i, e in enumerate(out.events) if isinstance(e, EV.HitBegins) and e.hit == 3)  # noqa: PLR2004
+        assert not any(isinstance(e, EV.ConditionApplied) for e in out.events[third:])  # the body: its damage only
+        (lumps,) = [m for m in fight.state.marks if m["kind"] == "lumps"]
+        assert lumps["over"] == 0.7  # noqa: PLR2004  14 past the death line (-10) of 20 max HP
+        sprays = [m for m in fight.state.marks if m["kind"] == "spray"]
+        assert [m.get("over") for m in sprays] == [None, 0.1, 0.4, 0.7]
+
+    def test_dead_before_another_blow_lands_elsewhere(self, make_char, fight, grid):
+        """A spread action's hit on someone else still goes there after its first target died."""
+        a, b, c = make_char("A"), make_char("B", current={"hp": 1}), make_char("C")
+        put(fight, (a, (5, 5)), (b, (6, 5)), (c, (5, 6)))
+        out = act(
+            fight,
+            a,
+            blows(2, spread=True, on_hit=[{"step": "damage", "dice": "2d8"}]),
+            {"attack": [9, 9], "defense": [1, 1], "damage": [16, 3]},
+            target=b,
+            targets=(R.fid(b), R.fid(c)),
+        )
+        assert R.dead(b) and not out.has(EV.HitLost) and hp(c) == R.st(c)["max_hp"] - 5  # noqa: PLR2004  3, +2 for the crit
 
     def test_down_but_still_a_target(self, make_char, fight, grid):
         a, b = make_char("A"), make_char("B", current={"hp": 2})
@@ -339,10 +363,10 @@ class TestNarration:
         assert "lands one of two" in words and not any(ch.isdigit() for ch in words)
 
     def test_a_blow_lost(self, make_char, fight, grid):
-        a, b = make_char("A"), make_char("B", current={"hp": 1})
+        a, b = make_char("A"), make_char("B")
         put(fight, (a, (5, 5)), (b, (6, 5)))
-        killing = blows(2, on_hit=[{"step": "damage", "dice": "2d8"}])
-        out = act(fight, a, killing, {"attack": [9], "defense": [1], "damage": [16]}, target=b)
+        pushing = blows(2, on_hit=[{"step": "push", "cells": 2}])
+        out = act(fight, a, pushing, {"attack": [9], "defense": [1]}, target=b)
         assert "blow 2/2: blow finds nobody" in N.beat(out)
         assert "The next blow finds nobody" in N.summary(out)
 

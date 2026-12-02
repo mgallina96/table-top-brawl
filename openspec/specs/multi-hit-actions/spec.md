@@ -140,19 +140,23 @@ unchanged.
 
 ### Requirement: Lost hits
 
-Before each hit after the first, the hit's target SHALL be checked again: when they are dead, have fled, or are no
-longer within the action's range, the hit SHALL be lost, with no dice and a `HitLost` event (actor, target, the hit's
-number, the reason `dead`, `fled` or `out_of_reach`). A down or unconscious target SHALL still be hit.
+Before each hit after the first, the hit's target SHALL be checked again: when they were dead before the action,
+have fled, or are no longer within the action's range, the hit SHALL be lost, with no dice and a `HitLost` event
+(actor, target, the hit's number, the reason `dead`, `fled` or `out_of_reach`). A down or unconscious target SHALL
+still be hit. So SHALL the body of one an earlier hit of this action killed: the hit rolls as ever and, on a hit,
+deals only its damage (the crit's +2 counted, through the body's resistances), with none of its other steps, and no
+second `Died`: the HP goes further past the death line, and the overkill with it (map-effects: the lumps).
 
 #### Scenario: Pushed out of reach
 
 - **WHEN** a 2-hit striking action with `push` 2 on a hit lands its first hit on B
 - **THEN** the second hit is lost (`out_of_reach`) and no second `attack` die is drawn
 
-#### Scenario: Dead on the first blow
+#### Scenario: Blows on the body
 
-- **WHEN** the first hit of a 2-hit action kills B
-- **THEN** the second hit is lost (`dead`)
+- **WHEN** B (max HP 20) is down at 0 and a 4-hit action deals 6 a hit, each also dazing
+- **THEN** B dies at −12 on the second hit, the third and fourth land on the body (−18, −24) with their damage only
+  (no condition on the body), B dies once, and the lumps carry `over` 0.7 (14 past the death line, −10)
 
 #### Scenario: Down but still a target
 

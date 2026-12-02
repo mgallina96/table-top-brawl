@@ -341,7 +341,9 @@ The gore fields of the existing kinds SHALL be:
 
 - **`cut` on a `spray`:** `"slash"` when the hit's largest physical part (`Damaged.parts`) is `slashing`;
   `"stab"` when it is `piercing` and the hit is a crit's; else none.
-- **`over` on a `spray`:** made by a killing hit, the overkill share as for `lumps`.
+- **`over` on a `spray`:** made by a killing hit, the overkill share as for `lumps`; made by a later blow of the
+  action on the body (multi-hit-actions), the overkill share so far, that blow's included. The `lumps` are thrown
+  once the turn's events are done, for the whole overkill.
 - **`share` on a `spray`:** the hit's damage over the target's max HP, at most 4, rounded to two decimals.
 - **`gore` on a blood mark:** a `drip`, `blood`, `spray`, `pool`, `lumps`, `smear`, `track`, `splash`, `splat` or
   `smudge` of a fighter whose material isn't `blood` SHALL carry `"gore": material`.

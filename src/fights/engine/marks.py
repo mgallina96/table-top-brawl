@@ -234,6 +234,7 @@ class _Marks:
         self.crits: set[str] = set()  # the targets of this turn's crits (their damage sprays, _damaged())
         self.hp: dict[str, int] = {}  # each fighter's HP as the turn's hits take it (from `before`)
         self.kills: dict[str, tuple[float, int, dict | None]] = {}  # a killing hit: (overkill, max HP, its spray)
+        self.bodies: dict[str, dict] = {}  # who died this turn: their overkill so far, max HP, cell (lumps at the end)
 
     def add(self, kind: str, cell: Sequence[int] | None, **extra: object) -> dict | None:
         """A mark of `kind` on `cell` with `extra` (none on a blocking cell, off the map or without a cell).
@@ -360,10 +361,14 @@ def _damaged(m: _Marks, e: EV.Damaged) -> None:
     elif e.cause == FIRE:
         m.add("singe", m.where(e.who))
     elif e.cause == "hit" and e.amount > 0:
+        body = m.bodies.get(e.who)  # a later blow of the action on the body of one it killed: the overkill grows
+        if body is not None:
+            body["over"] += e.amount
         spray = None
         if e.who in m.crits or e.amount * HEAVY_SHARE >= e.max_hp > 0:
             share = round(min(MAX_SHARE, e.amount / e.max_hp), 2) if e.max_hp > 0 else 0.0
-            spray = m.spray(e.who, share=share, **_cut(e.parts, crit=e.who in m.crits))
+            over = {"over": round(body["over"] / e.max_hp, 2)} if body is not None and e.max_hp > 0 else {}
+            spray = m.spray(e.who, share=share, **over, **_cut(e.parts, crit=e.who in m.crits))
         line = -e.max_hp / 2  # R.dead(): dead below it
         if hp is not None and hp >= line > hp - e.amount:  # the hit that kills: the HP past the line is the overkill
             m.kills[e.who] = (line - (hp - e.amount), e.max_hp, spray)
@@ -378,7 +383,11 @@ def _attacked(m: _Marks, e: EV.Attacked) -> None:
 
 
 def _died(m: _Marks, e: EV.Died) -> None:
-    """A pool where they died; an overkill's lumps (and `over` on its spray); a char when they burned to death."""
+    """A pool where they died, `over` on the killing spray, a char when they burned to death; the lumps wait.
+
+    The killing hit's overkill is kept (`bodies`): the action's later blows on the body add to it, and lumps() throws
+    the lumps for the whole of it once the turn's events are done.
+    """
     died = _status(m.after, e.who).get("died_at")
     at = died if died else m.where(e.who)
     m.add("pool", at, **m.blood(e.who))
@@ -387,10 +396,21 @@ def _died(m: _Marks, e: EV.Died) -> None:
         share = round(over / max_hp, 2) if max_hp > 0 else 0.0
         if spray is not None and share > 0:
             spray["over"] = share
-        if over >= LUMP_MIN and over >= LUMP_SHARE * max_hp:
-            m.add("lumps", at, dir=m.away(e.who, at), over=share, **m.blood(e.who))
+        m.bodies[e.who] = {"over": over, "max_hp": max_hp, "at": at}
     if _burning(_status(m.before, e.who)):
         m.add("charred", at)
+
+
+def lumps(m: _Marks) -> None:
+    """The lumps of every kill of the turn far enough past the death line (LUMP_MIN HP and LUMP_SHARE of max HP).
+
+    For its whole overkill: the killing hit's and the later blows' on the body.
+    """
+    for who, body in m.bodies.items():
+        over, max_hp, at = body["over"], body["max_hp"], body["at"]
+        if over >= LUMP_MIN and over >= LUMP_SHARE * max_hp:
+            share = round(over / max_hp, 2) if max_hp > 0 else 0.0
+            m.add("lumps", at, dir=m.away(who, at), over=share, **m.blood(who))
 
 
 def _dragged(m: _Marks, e: EV.Dragged) -> None:
@@ -544,6 +564,8 @@ def _made(before: FightState, after: FightState, outcome: EV.Outcome, command: C
         if (source := SOURCES.get(type(e))) is not None:
             source(m, e)
             hits += [hit] * (len(m.made) - len(hits))
+    lumps(m)  # with the turn's last marks: the overkill is the whole action's
+    hits += [hits[-1] if hits else hit] * (len(m.made) - len(hits))
     return m.made, tuple(hits)
 
 

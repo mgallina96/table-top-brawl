@@ -233,9 +233,11 @@ another, each by the rules of one hit, and pays its cost once. The common flurry
 - **`spread`** lets each hit go to a fighter of its own (one the action could be taken against); the hits you don't
   send anywhere go to the first target. Without it every hit goes to the one target ("this action strikes one
   target" for a second one).
-- **A hit that finds nobody is lost.** Before each hit after the first, its target is looked at again: dead, fled, or
-  no longer within the action's range (pushed away by the hit before, say), the hit rolls nothing and the narrator
-  says the blow found nobody. Someone down or out cold is still hit.
+- **A hit that finds nobody is lost.** Before each hit after the first, its target is looked at again: fled, or no
+  longer within the action's range (pushed away by the hit before, say), the hit rolls nothing and the narrator says
+  the blow found nobody. Someone down or out cold is still hit, and so is the body of someone an earlier hit of the
+  same action killed: the blow rolls as usual and deals only its damage (nothing else happens to a corpse), driving
+  them further past the death line. That counts toward the overkill, so a flurry that kills early leaves more gore.
 - **An area of several hits** drops its whole area that many times (shells): each its own attack, a defense for each
   one it catches then, its own precision check, its own damage roll and pushes from where it fell. With `spread`
   each shell may fall on a cell
