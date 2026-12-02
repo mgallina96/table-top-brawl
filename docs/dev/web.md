@@ -438,11 +438,13 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **Overkill is past the death line.** The engine kills below `-max_hp / 2` (`R.dead()`), so "past zero" in the
   design means past that line: `_damaged()` keeps the hit that crosses it, `_died()` turns its overkill into lumps and
   the spray's `over`. A share from HP past 0 would make every one-hit kill a crushing one.
-- **A blow's blood grows with its weight.** A spray carries `share` (damage over max HP): the client's heavy scale (`gore.ts`) keeps a
-  quarter of max HP and less at the prototype's look and scales a cast-off's swooshes, splats and drops, a stab's
-  spurts and a plain cone up from there. The extra swooshes and splats are drawn from the seed after the prototype's,
-  so a light blow stays drop for drop what it was. An overkill's cone goes under a cut's drops on a seed of its own:
-  before, a slashing or stabbing kill drew only the thin cast-off, so the bloodiest blows looked the cleanest.
+- **A blow's blood grows with its weight.** A spray carries `share` (damage over max HP): the client's heavy scale
+  (`gore.ts`) keeps a quarter of max HP and less at the base look and scales a cast-off's swooshes, splats and drops, a
+  stab's spurts and every cone up from there. The extra swooshes and splats are drawn from the seed after the base ones,
+  so a light blow stays drop for drop what it was. A cut (slash, stab) lies over a cone of its own seed, and its drops
+  are CUT_FAT (2) times the prototype's: alone at the prototype's size, a light slash inked a quarter of a blunt hit's
+  pixels once rastered into the mosaic and a stab a seventh, most of their drops under a braille dot's threshold, so the
+  bloodiest blows looked the cleanest (invisible, in fact).
 - **Bursts ride with the motion's effects.** `marks.bursts()` → `build_animation(gore=)` puts each on a frame (the first
   ACT frame, or the last) → `layers.gore_effects()` turns them into `effects` beside the flames, with their `at`.
   The client hands every effect to the fire layer, the burst layer (`bursts.ts`) and the shot layer (`shots.ts`);

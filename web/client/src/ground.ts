@@ -570,16 +570,16 @@ function goreShape(
   const plain = !mat && env === "";
   switch (kind) {
     case "spray": {
-      // a harder blow (share: its damage over the target's max HP) draws more blood; a kill past the death line
-      // (over) also throws the full cone, under a blade's cast-off or a stab's spurts (its own seed: theirs unchanged)
+      // a harder blow (share: its damage over the target's max HP) draws more blood, a kill past the death line (over)
+      // a bigger cone; a blade's cast-off or a stab's spurts lie over a cone of their own (its own seed): alone, their
+      // thin drops mostly fell through the mosaic (a braille dot or nothing), the bloodiest blows the cleanest
       const target = GO.targetOf(c, dir, scene.raised);
       const heavy = GO.heavyScale(f.share);
       const burst = f.over ? GO.sprayScale(f.over) : 1;
       const cut = f.cut === "slash" ? GO.castoff : f.cut === "stab" ? GO.fountain : null;
       if (cut && mat !== "bone") {
         const blade = cut(r, target, dir, blood, heavy);
-        if (!f.over) return { ...stain, under: blade };
-        const cone = spray(rng(seed ^ 0x5bd1), c, dir, ink, burst, scene.raised, mat).under;
+        const cone = spray(rng(seed ^ 0x5bd1), c, dir, ink, burst * (1 + 0.5 * (heavy - 1)), scene.raised, mat).under;
         return { ...stain, under: (g, a) => (cone(g, a), blade(g, a)) };
       }
       return { ...stain, ...spray(r, c, dir, ink, burst * (1 + 0.5 * (heavy - 1)), scene.raised, mat) };

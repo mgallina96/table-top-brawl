@@ -227,6 +227,7 @@ export interface Drop {
  * prototype's look), then growing to HEAVY_MAX at a blow of HEAVY_FULL times their max HP. */
 export const HEAVY_FULL = 1.5;
 export const HEAVY_MAX = 3;
+export const CUT_FAT = 2; // a cut's drops and splats, this many times the prototype's: thinner, the mosaic drops them
 export const heavyScale = (share: number | undefined) =>
   1 + (HEAVY_MAX - 1) * clamp01(((share ?? 0) - 0.25) / (HEAVY_FULL - 0.25));
 
@@ -236,7 +237,7 @@ export const heavyScale = (share: number | undefined) =>
 export function castoffPlan(r: () => number, target: Pt, dir: Pt, big = 1): { splats: [number, number, number][]; swooshes: Drop[][] } {
   const base = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
   const side = r() < 0.5 ? 1 : -1;
-  const fat = Math.sqrt(big);
+  const fat = Math.sqrt(big) * CUT_FAT;
   const splat = (spread: number): [number, number, number] => [target[0] + (r() - 0.5) * spread, target[1] + (r() - 0.5) * spread, (0.05 + r() * 0.04) * fat];
   const splats = Array.from({ length: 3 }, () => splat(0.18));
   const swoosh = (k: number, wide: number) => {
@@ -284,7 +285,7 @@ export function castoff(r: () => number, target: Pt, dir: Pt, ink: (age: number)
 export function stabPlan(r: () => number, target: Pt, dir: Pt, big = 1): { splat: [number, number, number][]; spurts: Drop[][] } {
   const base = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
   const [ux, uy] = [Math.cos(base), Math.sin(base)];
-  const fat = Math.sqrt(big);
+  const fat = Math.sqrt(big) * CUT_FAT;
   const reach = 1 + 0.4 * (big - 1);
   const splat = Array.from({ length: 3 }, (): [number, number, number] => [target[0] + ux * 0.1 + (r() - 0.5) * 0.12, target[1] + uy * 0.1 + (r() - 0.5) * 0.12, (0.05 + r() * 0.05) * fat]);
   const spurts = Array.from({ length: 3 }, (_, pulse) =>

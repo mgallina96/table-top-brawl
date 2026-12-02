@@ -125,19 +125,19 @@ SHALL show them flying out and landing within 0.4 s; one that isn't fresh SHALL 
 
 With the flag on, the client SHALL draw a `spray` according to its gore fields:
 
-- **`cut: slash`:** in the place of today's cone, two short swooshes of separate drops. Each starts at the target's
-  edge and bends to one side, the same side for both, picked from the seed. The drops shrink along a swoosh, with
-  gaps, and sweep in over 0.2 s when fresh.
-- **`cut: stab`:** a small splat on the target's cell and three spurts 0.17 s apart. Their drops arc up and land
-  0.35 to 0.7 cells ahead along `dir`, in a band no wider than 0.4 cell. Settled, the spurts are the drops where they
-  landed.
-- **`over`:** today's cone with its drop count and reach multiplied by 1 + min(1.6, 2.5 × over); under a `slash`
-  or a `stab`, that cone too, beneath the cut's own drops.
+- **`cut: slash`:** over today's cone (on a seed of its own), two short swooshes of separate drops. Each starts at
+  the target's edge and bends to one side, the same side for both, picked from the seed. The drops shrink along a
+  swoosh, with gaps, and sweep in over 0.2 s when fresh. Its drops and splats are twice the prototype's size: drawn
+  as characters, the prototype's mostly vanished.
+- **`cut: stab`:** over today's cone, a small splat on the target's cell and three spurts 0.17 s apart. Their drops
+  arc up and land 0.35 to 0.7 cells ahead along `dir`, in a band no wider than 0.4 cell, twice the prototype's size.
+  Settled, the spurts are the drops where they landed.
+- **`over`:** today's cone (under a cut too) with its drop count and reach multiplied by 1 + min(1.6, 2.5 × over).
 - **`share`:** a blow's weight, `heavy` = 1 + 2 × clamp01((share − 0.25) ÷ 1.25) (1 up to a quarter of max HP, 3 at
   one and a half times it). A `slash` gets round(2 × (heavy − 1)) more swooshes fanned wider, round(3 × (heavy − 1))
   more splats, swooshes 1 + 0.45 × (heavy − 1) times as long with 1 + 0.5 × (heavy − 1) times the drops, and drops
   √heavy times as big; a `stab` 1 + 0.6 × (heavy − 1) times the drops a spurt, carried 1 + 0.4 × (heavy − 1) times
-  as far, √heavy times as big; a plain cone its count and reach times 1 + 0.5 × (heavy − 1). At `heavy` 1 every
+  as far, √heavy times as big; every cone (a cut's too) its count and reach times 1 + 0.5 × (heavy − 1). At `heavy` 1 every
   shape is the one above, drop for drop.
 - **At a wall:** a drop whose path from the spray's origin crosses a raised cell SHALL stop at that cell's edge,
   drawn wider along the edge, instead of being cut off.
@@ -146,6 +146,11 @@ With the flag on, the client SHALL draw a `spray` according to its gore fields:
 
 - **WHEN** the client draws a settled `spray` with `"cut": "slash"`
 - **THEN** no drop lies farther than 1.1 cells from the target's centre, and the drops form two curved runs
+
+#### Scenario: A cut shows
+
+- **WHEN** the client draws a settled `slash`, and a `stab`, with `share` 0.25, as characters
+- **THEN** each inks at least as many pixels as a plain `spray` of the same seed
 
 #### Scenario: A heavy blow
 

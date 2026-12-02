@@ -759,6 +759,16 @@ describe("gore effects (gore-effects)", () => {
     }
   });
 
+  it("A cut shows: a light slash, and a stab, ink at least as much as a plain spray once drawn as characters", () => {
+    for (const seed of [51, 52, 53, 54]) {
+      const plain = inked(goreImage([mark(6, 6, "spray", seed, [1, 0])], scene()).under);
+      for (const cut of ["slash", "stab"]) {
+        const drawn = inked(goreImage([mark(6, 6, "spray", seed, [1, 0], { cut, share: 0.25 })], scene()).under);
+        expect(drawn).toBeGreaterThanOrEqual(plain);
+      }
+    }
+  });
+
   it("A heavy blow drawn: a slash for its whole max HP, and one past the death line, ink more than a light one", () => {
     const at = (gore: GO.GoreFields) => inked(goreImage([mark(6, 6, "spray", 51, [1, 0], { cut: "slash", ...gore })], scene()).under);
     const light = at({ share: 0.25 });
