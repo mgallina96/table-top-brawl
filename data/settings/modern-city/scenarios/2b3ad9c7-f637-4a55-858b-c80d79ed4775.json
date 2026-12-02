@@ -160,6 +160,56 @@
       "side": "women",
       "lethality": "dead",
       "attitude": "aggressive"
+    },
+    {
+      "creature": "ghoul",
+      "at": [
+        10,
+        3
+      ],
+      "side": "ghoul",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "creature": "ghoul",
+      "at": [
+        11,
+        3
+      ],
+      "side": "ghoul",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "creature": "ghoul_alpha",
+      "at": [
+        15,
+        2
+      ],
+      "side": "ghoul",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "creature": "ghoul",
+      "at": [
+        15,
+        3
+      ],
+      "attitude": "aggressive",
+      "lethality": "dead",
+      "side": "ghoul"
+    },
+    {
+      "creature": "ghoul",
+      "at": [
+        14,
+        3
+      ],
+      "side": "ghoul",
+      "lethality": "dead",
+      "attitude": "aggressive"
     }
   ],
   "objects": [
@@ -202,17 +252,14 @@
   "slots": [],
   "objectives": [
     {
-      "type": "defeat",
+      "type": "last_side",
       "side": "women",
-      "who": [
-        "alpha"
-      ],
-      "text": "the women bring the alpha down among the tins"
+      "text": "the women bring the ghouls down among the tins"
     },
     {
       "type": "last_side",
       "side": "ghoul",
-      "text": "the alpha feeds alone in the aisles"
+      "text": "the ghouls feed in the aisles"
     }
   ]
 }
