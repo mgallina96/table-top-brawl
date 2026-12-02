@@ -577,6 +577,8 @@ export interface LightView {
   size: [number, number];
   /** The living fighters' cells (a cell flagged SOLID), read at each render. */
   fighters: () => [number, number][];
+  /** The cells the light leaves alone (a callout's, flagged TOP: readable in the dark), read at each render. */
+  unshaded?: () => [number, number][];
 }
 
 /** A map's light: its two canvases, its clock, its eye. */
@@ -709,6 +711,7 @@ export class LightLayer {
       push(x + 0.5, y + 0.5, r + dr, i, rgb(colour));
     }
     const fighters = view.fighters();
+    const unshaded = view.unshaded?.() ?? [];
     const grid = this.grid(data, fighters);
     const look = lookOf(data);
     // the eye: toward the exposure that shows the last meter's mean at its key (a map that isn't dark: 1)
@@ -721,7 +724,7 @@ export class LightLayer {
       if (Math.abs(this.exposure - target) > SETTLED * target || Number.isNaN(pass.metered)) moving = true;
     } else this.exposure = 1;
     const p = view.place;
-    const key = [p.w, p.h, p.ox, p.oy, ...view.size, view.cols, view.rows, this.version, fighters.join(";"), moving ? tq : "", this.exposure.toFixed(3)].join("|");
+    const key = [p.w, p.h, p.ox, p.oy, ...view.size, view.cols, view.rows, this.version, fighters.join(";"), unshaded.join(";"), moving ? tq : "", this.exposure.toFixed(3)].join("|");
     if (key === this.lastKey && !this.transients.length) return moving;
     this.lastKey = key;
     const meter = data.dark && now - this.lastMeter >= METER_MS;
@@ -731,6 +734,7 @@ export class LightLayer {
       this.scr.getContext("2d")!,
     );
     if (meter) this.lastMeter = now;
+    this.uncover(view, unshaded);
     this.renders++;
     this.hooks(view, "gl");
     return moving;
@@ -765,7 +769,8 @@ export class LightLayer {
   /** No WebGL2: a dark map's cells outside `lit` shaded at the ambient level; nothing on a map that isn't dark. */
   private flat(data: LightData, view: LightView): void {
     const p = view.place;
-    const key = ["flat", p.w, p.h, p.ox, p.oy, ...view.size, view.cols, view.rows, this.version].join("|");
+    const unshaded = view.unshaded?.() ?? [];
+    const key = ["flat", p.w, p.h, p.ox, p.oy, ...view.size, view.cols, view.rows, this.version, unshaded.join(";")].join("|");
     if (key === this.lastKey) return;
     this.lastKey = key;
     const mul = this.mul.getContext("2d");
@@ -785,8 +790,23 @@ export class LightLayer {
           mul.fillRect(x0, y0, x1 - x0, y1 - y0);
         }
     }
+    this.uncover(view, unshaded);
     this.renders++;
     this.hooks(view, "flat");
+  }
+
+  /** `cells` cut out of the light: white on the darkness (multiplied: unchanged), nothing on the glow. */
+  private uncover(view: LightView, cells: [number, number][]): void {
+    if (!cells.length) return;
+    const mul = this.mul.getContext("2d");
+    const scr = this.scr.getContext("2d");
+    if (!mul || !scr) return;
+    mul.fillStyle = "#ffffff";
+    for (const [c, r] of cells) {
+      const [x0, y0, x1, y1] = view.rect(c, r);
+      mul.fillRect(x0, y0, x1 - x0, y1 - y0);
+      scr.clearRect(x0, y0, x1 - x0, y1 - y0);
+    }
   }
 
   /** The test hooks on the darkness canvas's dataset. */

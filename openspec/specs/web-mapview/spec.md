@@ -1363,6 +1363,12 @@ It SHALL NOT be drawn while the tab is hidden.
 - **THEN** the far shelf (4, 4) is drawn within a few levels of the floor cell (4, 6) mirrored across the lantern's
   row: the shelves' own cells cast no shadow on the row
 
+#### Scenario: Callouts ignore the light
+
+- **WHEN** a callout is held over a dark part of a dark map
+- **THEN** the darkness over its cells (the cells flagged TOP) is white and the glow there black: the callout is an
+  overlay the light neither shades nor tints, while the dark cells beside it are shaded as ever
+
 #### Scenario: Lit fog
 
 - **WHEN** a dark, foggy map is drawn

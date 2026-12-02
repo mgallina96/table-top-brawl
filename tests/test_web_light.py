@@ -317,6 +317,35 @@ def test_an_object_doesnt_shade_itself_in_chromium(chromium, tmp_path):
         assert not errors
 
 
+@pytest.mark.web
+def test_callouts_ignore_the_light_in_chromium(chromium, tmp_path):
+    """Scenario "Callouts ignore the light": a callout held over a dark corner of the cave: the darkness over its
+    cells is white (no shade) and the glow there is black, while the dark floor beside it stays at the ambient."""
+    made = light_room(tmp_path, *FAR, rows=CAVE, legend=CAVE_LEGEND, name="callouts")
+    with lit_page(chromium, made) as (page, s, errors):
+        assert hook(page, "mode") == "gl"
+        settled_eye(page)
+        fp = s.presenter
+        zoie = R.position(fp.by_name("Zoie Ross"))
+        m = fp.maps["map"]
+
+        def hold() -> None:
+            m.hold_callouts([("target", zoie, "hit", "bold #ff6b6b")], seconds=60)
+            s.changed()
+
+        s.running_loop().call_soon_threadsafe(hold)
+        page.wait_for_timeout(300)
+        rows = map_node(s)["cells"]
+        top = [(c, r) for r, row in enumerate(rows) for c, cell in enumerate(row) if cell[3] & SP.TOP]
+        assert top
+        col, row = top[len(top) // 2]
+        page.wait_for_function(f"({PIXEL_JS})(['light-dark', {col}, {row}])[0] === 255", timeout=10000)
+        assert page.evaluate(PIXEL_JS, ["light-dark", col, row])[:3] == [255, 255, 255]
+        assert page.evaluate(PIXEL_JS, ["light-glow", col, row])[:3] == [0, 0, 0]
+        assert abs(pixel(page, s, (14, 10))[0] - AMBIENT) <= 1  # the dark floor beside it: shaded as ever
+        assert not errors
+
+
 OPEN = ["#" * 20] + ["#" + "." * 18 + "#"] * 10 + ["#" * 20]
 
 

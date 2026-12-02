@@ -29,7 +29,7 @@
   // end, and a resize draws the frame on show again (motion.ts, steady-motion).
   import { untrack } from "svelte";
   import { modifiers, wheelMessage } from "../input";
-  import { CellGrid, FIGURE, MapCanvas, SOLID, drawGuides } from "../grid";
+  import { CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { BurstLayer, type BurstEffect } from "../bursts";
@@ -367,6 +367,13 @@
     return out;
   }
 
+  /** The callouts' cells (flagged TOP): an overlay the light leaves alone, readable however dark the map. */
+  function calloutCells(): [number, number][] {
+    const out: [number, number][] = [];
+    grid.rows.forEach((row, r) => row.forEach((cell, c) => cell && cell[3] & TOP && out.push([c, r])));
+    return out;
+  }
+
   /** The light's canvases over the map's (their size and place), showing the node's light. */
   function placeLight(): void {
     if (!light || !lightMulEl || !lightScrEl || !canvasEl || !canvas) return;
@@ -380,6 +387,7 @@
       rect: (c, r) => canvas!.cellRect(c, r),
       size: canvas.size,
       fighters: fighterCells,
+      unshaded: calloutCells,
     });
   }
 

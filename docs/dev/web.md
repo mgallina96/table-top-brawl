@@ -572,8 +572,10 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   150); one per run keeps every seed's dark share between about 8% and 31%. A failure reaches back up to three slots (1.2 s), so
   blinkDark() looks at the slots since then. The flashes of a stutter are 70 ms, longer than the flicker's 50 ms
   step, so each one is drawn.
-- **The UI is in the dark too.** The selection's shading, the cursor, the paths and the callouts lie under the
-  darkness on purpose (the user's choice): a pitch-black area is as hard to read for the player as for the fighter.
+- **The UI is in the dark too, but not the callouts.** The selection's shading, the cursor and the paths lie under the
+  darkness on purpose (the user's choice): a pitch-black area is as hard to read for the player as for the fighter. The
+  callouts (the cells flagged TOP, the light view's unshaded cells in `light.ts`) are cut out of both light canvases
+  after each render (white on the darkness, nothing on the glow): shaded, they were often unreadable.
 - **The eye shuts fast, opens slowly** (`eye.close_s` 0.15 s, `eye.open_s` 0.8 s): a flash reads as a flash.
 - **The look is data, the model is code (lighting-config).** A setting's `lighting.json` (settings.lighting(), merged
   key by key up the chain over `DEFAULT_LIGHTING`) reaches the client as `light.look` (the eye, the ambient, the glow,
