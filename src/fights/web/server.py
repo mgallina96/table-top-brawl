@@ -139,6 +139,7 @@ class Server:
             return
         sid, session = self.session_for(hello)
         session.loop = asyncio.get_running_loop()
+        quiet_resets(session.loop)
         self.watch.start()
         out: asyncio.Queue[dict] = asyncio.Queue()
         session.send = out.put_nowait
@@ -169,10 +170,13 @@ class Server:
 
     @staticmethod
     async def forward(ws: WebSocket, out: asyncio.Queue[dict]) -> None:
-        """Send what the session puts out, in order."""
+        """Send what the session puts out, in order; a tab gone mid-send ends it (socket()'s loop sees it go too)."""
         while True:
             msg = await out.get()
-            await ws.send_text(json.dumps(msg, separators=WIRE))
+            try:
+                await ws.send_text(json.dumps(msg, separators=WIRE))
+            except WebSocketDisconnect:
+                return
 
     def app(self) -> Starlette:
         """The Starlette app: `/`, `/ws` and the bundle's files."""
@@ -180,6 +184,31 @@ class Server:
         if STATIC.is_dir():
             routes.append(Mount("/", FreshFiles(directory=STATIC)))
         return Starlette(routes=routes)
+
+
+def quiet_resets(loop: asyncio.AbstractEventLoop) -> None:
+    """`loop` stops logging a tab's socket reset as it closes (Windows' proactor: WinError 10054); the rest as ever.
+
+    A tab closed while its socket is open makes the proactor's `_call_connection_lost()` raise ConnectionResetError
+    on its shutdown, which the loop logs with a traceback: harmless (the socket is gone either way), only noise. Set
+    once per loop; any other error goes to the handler there was (or the default).
+    """
+    before = loop.get_exception_handler()
+    if getattr(before, "quiet_resets", False):
+        return
+
+    def handler(lp: asyncio.AbstractEventLoop, context: dict) -> None:
+        if isinstance(context.get("exception"), ConnectionResetError) and "_call_connection_lost" in repr(
+            context.get("handle")
+        ):
+            return
+        if before is not None:
+            before(lp, context)
+        else:
+            lp.default_exception_handler(context)
+
+    handler.quiet_resets = True  # type: ignore[attr-defined]
+    loop.set_exception_handler(handler)
 
 
 def create_app(folder: str | Path, token: str | None = None) -> Starlette:
