@@ -345,8 +345,8 @@ screen stays responsive (in a presenter host, the AI turn stream's pick for the 
 computing auto turn SHALL do nothing if, by the time it lands, the fight is over, auto-play is paused, the turn has
 changed or the app is closing. While the current turn's AI pick is missing Act and Dry run SHALL stay disabled (picks
 computed ahead for later turns SHALL NOT disable them), and for an auto
-fighter the panes SHALL show no selection (the selection is still the last turn's): the map shades no reach, the
-action list highlights no action and the details say the AI is choosing; the pick shows, all of it, once it lands, and
+fighter the panes SHALL show no selection (the selection is still the last turn's): the map shades no reach and
+previews no path or line, the action list highlights no action and the details say the AI is choosing; the pick shows, all of it, once it lands, and
 a pick that won't play (paused, failed) gives the panes their own selection back.
 
 #### Scenario: The auto fighter answers
@@ -374,6 +374,12 @@ a pick that won't play (paused, failed) gives the panes their own selection back
 - **WHEN** an auto fighter's turn begins and the AI is still picking
 - **THEN** the map shades no cells, no action is highlighted and the details read "<name>: the AI is choosing a
   move..."; once the pick lands, its action is highlighted, its details shown and its reach shaded
+
+#### Scenario: No path or line until the pick
+
+- **WHEN** the AI is still picking an auto fighter's move and the panes' selection (the last turn's) holds a
+  destination and a ranged action at a target 2+ cells away
+- **THEN** the map previews no path and no line; once the pick lands, the previews are the pick's
 
 #### Scenario: Work ahead leaves the controls alone
 

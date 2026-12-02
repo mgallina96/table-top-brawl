@@ -410,6 +410,27 @@ def test_no_selection_shown_until_the_ai_picks(tmp_path):
     assert fp.parts["detail"].text.plain.startswith(best["name"])
 
 
+def test_no_path_or_line_until_the_ai_picks(tmp_path):
+    """fight-screen, "No path or line until the pick": the last turn's selection (a destination, a taunt at a target
+    2+ cells away) previews nothing while the AI picks; the pick's own previews once it lands."""
+    from fights.present.map.draw import Previews  # noqa: PLC0415  only here
+
+    h, fp = auto_fight(tmp_path, "--delay", "0.8")
+    assert fp.thinking
+    aida = fp.by_name("Aida Grassi")
+    fp.action_id, fp.target_id = "taunt", R.fid(aida)  # what the panes would hold from another fighter's turn
+    fp.dest = next(c for c in sorted(fp.move_reach()) if R.cell_dist(c, R.position(aida)) >= 2)  # noqa: PLR2004
+    assert fp.board.previews() == Previews()
+    fp.thinking = False  # the same selection, the AI not picking: a path and a line
+    shown = fp.board.previews()
+    assert shown.move and shown.line
+    fp.thinking = True
+    h.run_workers()
+    best = fp.auto_best[0]
+    assert not fp.thinking and fp.action_id == best["action"]["id"]
+    assert bool(fp.board.previews().move) == bool(best.get("to"))  # the pick's own path (if it moves)
+
+
 def test_the_delay_on_the_clock(tmp_path):
     """web-fight, "The delay on the clock": the pick lands with the delay at 0.8 s; 0.7 s plays nothing, 0.1 more does."""
     h, fp = auto_fight(tmp_path, "--delay", "0.8")

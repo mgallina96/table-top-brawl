@@ -627,9 +627,12 @@ class Board:
         free move's, a movement action's or a drag's, the way the engine walks it), the line to
         the target of an action used from 2+ cells away (not a move or a closing step, which go there), stopping at
         what blocks sight, and a push's arrow on the cells it drives the defender over (on the cell beyond them
-        when it can't move them: into the wall).
+        when it can't move them: into the wall). None while the AI is still picking an AI-played actor's move (as
+        shade_cells()): the panes' selection then is the last turn's, and its path or line would show for a moment,
+        from the new actor, before the pick's.
         """
-        if self.fight.over or not self.fight.order or not self.fight.turn_no or not R.on_grid(self.fight.actor):
+        f = self.fight
+        if f.over or not f.order or not f.turn_no or not R.on_grid(f.actor) or f.ai_choosing():
             return Previews()
         actor, a, t = self.fight.actor, self.fight.selected_action(), self.fight.selected_target()
         start = R.position(actor)
