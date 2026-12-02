@@ -8,7 +8,8 @@ inputs for that turn are equal (`AutoPlay.stream_think()`), then resolves, saves
 wrong guess costs time, never a different fight. Nothing is saved or logged ahead.
 
 `Stream` is the screen's side: the picks posted, the generation (a dropped stream's posts are ignored), the cancel
-flag (`ai.suggest(cancel=)`), the tail a stream stopped at after `STREAM_AHEAD` picks (where the next one goes on)
+flag (`ai.suggest(cancel=)`), the tail a stream stopped at `STREAM_AHEAD` picks beyond the screen's turn (where the
+next one goes on)
 and the lock that keeps one stream at a time on the fight's `PotentialCache`. Free of Textual, `fights.ui` and
 `fights.web` (`tests/test_layout.py`).
 """
@@ -36,7 +37,7 @@ from fights.present.map.draw import standing
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-STREAM_AHEAD = 8  # picks the stream holds beyond the turn now, at most (a 4-on-4 round)
+STREAM_AHEAD = 8  # picks the stream holds beyond the screen's turn, at most (a 4-on-4 round)
 STREAM_WORKER = "stream"  # the stream's worker, as the context names it
 
 
@@ -375,6 +376,8 @@ def play_ahead(  # noqa: PLR0911  one return per stop of the stream
     gen: int,
     fresh: bool,
     limit: int,
+    now: Callable[[], int],
+    held: list[int],
     inputs: Inputs | None,
     cache: AI.PotentialCache,
     cancel: threading.Event,
@@ -384,24 +387,26 @@ def play_ahead(  # noqa: PLR0911  one return per stop of the stream
 ) -> Tail:
     """The stream's worker: the turns ahead played on `ahead`, a Pick posted for each AI-played turn.
 
-    `fresh`: `ahead` is at the start of the turn now, whose pick (for `inputs`, the screen's) comes first and doesn't
-    count; then up to `limit` picks. A stream that went on from a tail (not `fresh`) begins the next turn first.
-    Returns the Tail: `ahead` when it stopped at the limit (it can go on), None at any other stop.
+    `fresh`: `ahead` is at the start of the turn now, whose pick (for `inputs`, the screen's) comes first. It stops
+    when it holds `limit` picks beyond the screen's turn (`now()`, read as it goes: a screen close behind never stops
+    it); `held` are the turns of the picks held already (a stream going on from a tail). A stream that went on from a
+    tail (not `fresh`) begins the next turn first. Returns the Tail: `ahead` when it stopped at the limit (it can go
+    on), None at any other stop.
     """
     with lock:  # one stream at a time on the fight's PotentialCache: a dropped one ends first
-        n = 0
+        posted = list(held)
         first = fresh
         try:
             while True:
                 if cancel.is_set() or stopped():
                     return Tail(gen, None)
                 if not first:
-                    if n >= limit:
+                    screen = now()
+                    if sum(1 for t in posted if t > screen) >= limit:
                         return Tail(gen, ahead)
                     if not ahead.begin() or not ahead.can_auto():
                         return Tail(gen, None)
                     inputs = Inputs(ahead)
-                    n += 1
                 first = False
                 turn, fid, ground = ahead.turn_no, inputs.actor, tuple(ahead.session.state.ground)
                 post(Computing(gen, turn, fid, inputs))
@@ -414,6 +419,7 @@ def play_ahead(  # noqa: PLR0911  one return per stop of the stream
                     post(Pick(gen, turn, fid, inputs, e, ground))
                     return Tail(gen, None)
                 post(Pick(gen, turn, fid, inputs, [dict(r) for r in ranked], ground))
+                posted.append(turn)
                 if not ahead.play(ranked):
                     return Tail(gen, None)
         except AI.Cancelled:
@@ -462,28 +468,17 @@ class Stream:
         """Drop the stream and start it again from the turn now of fight `f` (`inputs`: the turn's)."""
         self.drop()
         self.version = f.ai_version
-        self._run(
-            f, Ahead.of(f), fresh=True, limit=STREAM_AHEAD, inputs=inputs, last=f.turn_no - 1, post=post, done=done
-        )
+        self._run(f, Ahead.of(f), fresh=True, held=[], inputs=inputs, last=f.turn_no - 1, post=post, done=done)
 
     def top_up(self, f: object, *, post: Callable, done: Callable) -> None:
         """Go on from the tail (where the last stream stopped at its limit), back to STREAM_AHEAD picks beyond now."""
         if self.running or self.tail is None or self.version != f.ai_version:
             return
-        beyond = sum(1 for t in self.picks if t > f.turn_no)
-        if beyond >= STREAM_AHEAD:
+        held = sorted(t for t in self.picks if t > f.turn_no)
+        if len(held) >= STREAM_AHEAD:
             return
         tail, self.tail = self.tail, None
-        self._run(
-            f,
-            Ahead.going_on(tail),
-            fresh=False,
-            limit=STREAM_AHEAD - beyond,
-            inputs=None,
-            last=tail.turn_no,
-            post=post,
-            done=done,
-        )
+        self._run(f, Ahead.going_on(tail), fresh=False, held=held, inputs=None, last=tail.turn_no, post=post, done=done)
 
     def _run(
         self,
@@ -491,7 +486,7 @@ class Stream:
         ahead: Ahead,
         *,
         fresh: bool,
-        limit: int,
+        held: list[int],
         inputs: Inputs | None,
         last: int,
         post: Callable,
@@ -507,12 +502,17 @@ class Stream:
         self.origin = last + 1 if fresh else None
         cache, lock = f.potentials, self.lock
 
+        def now() -> int:  # the screen's turn, read from the worker's thread (an int: no lock needed)
+            return f.turn_no
+
         def job(send: Callable[[object], None], stopped: Callable[[], bool]) -> Tail:
             return play_ahead(
                 ahead,
                 gen=gen,
                 fresh=fresh,
-                limit=limit,
+                limit=STREAM_AHEAD,
+                now=now,
+                held=held,
                 inputs=inputs,
                 cache=cache,
                 cancel=cancel,

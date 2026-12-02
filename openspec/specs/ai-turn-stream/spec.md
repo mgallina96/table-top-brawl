@@ -10,7 +10,8 @@ while auto-play runs and is not paused, compute the AI's ranking (`ai.suggest()`
 the current one in a background worker, playing the fight on a private copy (its state, the dice's generator, the AI's
 generator, the repeat memory, the recent actions, the stall clock and the variety draw), and keep, for each such turn,
 the ranking and the exact inputs it was computed from. It SHALL play skipped turns (upkeep) and the start of a round
-ahead as the screen would. It SHALL keep at most `STREAM_AHEAD` (8) picks beyond the current turn, and SHALL stop at
+ahead as the screen would. It SHALL keep at most `STREAM_AHEAD` (8) picks beyond the screen's current turn (counted
+as the screen moves on: a screen close behind never stops it), and SHALL stop at
 the first turn of a user-played fighter, at the fight's end, at a wave due, at an objective met, at a fighter who
 fled, at the auto-round cap, at a fixture passing its turn and at a pick that would pause auto-play. Nothing SHALL be
 saved or logged by the work done ahead. The Textual fight screen SHALL NOT compute ahead.
@@ -31,6 +32,12 @@ saved or logged by the work done ahead. The Textual fight screen SHALL NOT compu
 
 - **WHEN** ten AI-played fighters fight and auto-play runs
 - **THEN** the stream never holds more than `STREAM_AHEAD` picks beyond the current turn
+
+#### Scenario: A screen close behind never stops it
+
+- **WHEN** with `STREAM_AHEAD` at 2, three AI-played wolves fight and the screen plays each turn while the stream
+  computes the next pick
+- **THEN** one stream computes all eight picks, and auto-play doesn't pause
 
 #### Scenario: A skipped turn played ahead
 

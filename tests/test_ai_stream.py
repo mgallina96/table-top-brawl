@@ -159,6 +159,22 @@ def test_bounded(make_char, spy):
     assert app.turn_no > 10  # it played on all the while
 
 
+def test_a_screen_close_behind_never_stops_it(make_char, spy, monkeypatch):
+    """The limit counts the picks beyond the screen's turn: a screen right behind the stream keeps it going."""
+    monkeypatch.setattr(ST, "STREAM_AHEAD", 2)
+    chars = wolves(make_char, "Wolf 1", "Wolf 2", "Wolf 3")
+    app, h = start(chars, auto={"Wolf 1", "Wolf 2", "Wolf 3"})
+    gens = []
+    real = app.stream.posted
+    monkeypatch.setattr(app.stream, "posted", lambda v: (gens.append(v.gen), real(v))[1])
+    for n in range(2, 9):  # while the stream computes each next pick, the screen plays the one before
+        spy.hooks[n] = lambda: h.advance(DELAY)
+    spy.hooks[9] = app.action_pause_auto
+    h.run_workers()
+    assert len(acts(app)) == 7 and not app.notes[-1][0].startswith("Auto-play paused: the AI")
+    assert len(set(gens)) == 1 and len(gens) >= 16  # one stream all along: 8 picks and their Computing posts
+
+
 def test_a_skipped_turn_played_ahead(make_char, spy):
     chars = wolves(make_char, "Wolf 1", "Wolf 2", "Wolf 3", **{"Wolf 2": {"current": {"hp": 0}}})
     app, h = start(chars, auto={"Wolf 1", "Wolf 2", "Wolf 3"})

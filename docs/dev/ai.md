@@ -197,6 +197,13 @@ turns ahead are computed while the current turn animates and waits: `src/fights/
   nearly all of it is drawing the motion's frames on the host. The turn-to-turn gap was 3.6 s either way (the motion
   and the delay dominate there). Not a noticeable slowdown, so the stream stays a thread; a spawned process (fed an
   `Ahead`, returning `Pick`s) remains the fallback if a bigger fight shows otherwise.
+- **The limit and its end.** `STREAM_AHEAD` counts the picks beyond the *screen's* turn, read by the worker as it
+  goes (`play_ahead(now=)`): when the AI is the bottleneck (a big fight, picks slower than the delay) the screen
+  stays right behind and one stream runs all fight long; ahead of it, the stream stops with its `Tail` and the next
+  landed pick tops it up. A turn waiting for a stream that ends without its pick starts it again from that turn;
+  only a stream that started from that very turn (`Stream.origin`) and ended without it pauses auto-play, naming the
+  `Tail`'s error when there is one. (Counting from where the stream started made a caught-up screen race the
+  stream's end at every limit, and the race read as a broken stream.)
 - **The delay counts from the turn's start** in a presenter host: `start_auto()` starts the delay's timer, and a pick
   landing after it ran out plays at once (`delay_over`). The Textual app keeps the delay after the pick.
 
