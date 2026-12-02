@@ -376,7 +376,7 @@
                     "on_hit": [
                         {
                             "step": "damage",
-                            "dice": "1d8",
+                            "dice": "1d6",
                             "stat": "STR"
                         },
                         {
@@ -497,16 +497,11 @@
                         "striking",
                         "clinch"
                     ],
-                    "cost": 12,
+                    "cost": 10,
                     "roll": {
                         "attack": "AGI",
                         "defense": "AGI",
-                        "to_hit": -2
-                    },
-                    "requires": {
-                        "self_not": [
-                            "winded"
-                        ]
+                        "to_hit": 3
                     },
                     "on_hit": [
                         {
@@ -516,11 +511,6 @@
                         {
                             "step": "condition",
                             "cond": "bleeding"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "winded",
-                            "on": "self"
                         }
                     ],
                     "on_crit": [
@@ -529,13 +519,6 @@
                             "dice": "5d12",
                             "stat": "STR",
                             "type": "slashing"
-                        }
-                    ],
-                    "on_miss": [
-                        {
-                            "step": "condition",
-                            "cond": "winded",
-                            "on": "self"
                         }
                     ]
                 }
