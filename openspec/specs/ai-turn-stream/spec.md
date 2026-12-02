@@ -49,8 +49,21 @@ itself, and SHALL take the stream's ranking for that turn only when the stream s
 (the session's last entry and the AI settings kept beside the state unchanged) and the turn number, the actor and the
 inputs are all equal; it SHALL then put that ranking through the same pick, explanation and checks as a ranking it
 computed. Otherwise it SHALL drop the stream and start it again from the current turn, whose first pick is the one
-the turn needs. A fight SHALL be the same with the stream as without it: for a given seed, the same `fight.commands`
-(commands and rolls) and the same log lines.
+the turn needs. A turn waiting for the stream when the stream ends without its pick SHALL start it again from that
+turn, unless the stream had started from that very turn: only then SHALL auto-play pause (the stream broke, its error
+named when it has one). A fight SHALL be the same with the stream as without it: for a given seed, the same
+`fight.commands` (commands and rolls) and the same log lines.
+
+#### Scenario: A stop ahead while the next turn waits restarts it
+
+- **WHEN** the stream, started from Wolf 1's turn, stops after Wolf 1's pick (as at a loot or a wave) just as Wolf
+  2's turn has begun waiting for it
+- **THEN** auto-play doesn't pause: the stream starts again from Wolf 2's turn and Wolf 2 plays
+
+#### Scenario: A stream broken on its own turn pauses
+
+- **WHEN** the stream started from Wolf 1's turn ends without Wolf 1's pick
+- **THEN** auto-play pauses, saying the stream stopped before Wolf 1's pick
 
 #### Scenario: Identical with and without
 

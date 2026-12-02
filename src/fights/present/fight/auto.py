@@ -568,8 +568,10 @@ class AutoPlay:
         if verdict == TAKE:
             return self.stream_landed(s.pick_for(turn))
         if verdict == RESTART:
-            if ended and s.fresh:  # a stream from this very turn ended without its pick: something broke
-                return self.pause_auto(f"the AI's stream stopped before {f.actor['name']}'s pick")
+            if ended and s.origin == turn:  # a stream started from this very turn ended without its pick: it broke
+                why = f": {type(s.error).__name__}: {s.error}" if s.error is not None else ""
+                return self.pause_auto(f"the AI's stream stopped before {f.actor['name']}'s pick{why}")
+            # else it stopped before this turn where the screen acts itself (a loot, a wave...): again from here
             s.start(f, inputs, post=self.stream_post, done=self.stream_done)
             s.wait = (turn, fid, inputs)
         return None

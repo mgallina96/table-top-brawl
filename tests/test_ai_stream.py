@@ -218,6 +218,36 @@ def test_identical_with_and_without(tmp_path, make_char, monkeypatch):
     assert restarts == []  # every pick after the first came from the stream (no misprediction on the way)
 
 
+def test_a_stop_ahead_while_the_next_turn_waits_restarts_it(make_char, spy, monkeypatch):
+    """The stream stops on purpose after the first pick, just as the screen's next turn has begun waiting for it."""
+    chars = wolves(make_char, "Wolf 1", "Wolf 2")
+    app, h = start(chars, auto={"Wolf 1", "Wolf 2"})
+    real, seen = ST.Ahead.play, []
+
+    def play_and_stop(ahead, ranked):  # the screen plays Wolf 1 meanwhile; the stream then stops (a loot, a wave...)
+        if seen:
+            return real(ahead, ranked)
+        h.advance(DELAY)
+        seen.append((app.actor["name"], app.thinking))
+        return False
+
+    monkeypatch.setattr(ST.Ahead, "play", play_and_stop)
+    h.run_workers()
+    assert seen == [("Wolf 2", True)]  # Wolf 2's turn was waiting when the stream ended
+    assert not app.auto_paused  # not a broken stream: started again from Wolf 2's turn
+    h.run_workers()
+    h.advance(DELAY)
+    assert len(acts(app)) == 2 and not app.auto_paused
+
+
+def test_a_stream_broken_on_its_own_turn_pauses(make_char, spy, monkeypatch):
+    chars = wolves(make_char, "Wolf 1", "Wolf 2")
+    app, h = start(chars, auto={"Wolf 1", "Wolf 2"})
+    monkeypatch.setattr(ST.Inputs, "suggest", lambda *a, **k: (_ for _ in ()).throw(AI.Cancelled()))
+    h.run_workers()  # Wolf 1's stream ended with no pick, the flag never set
+    assert app.auto_paused and "stream stopped before Wolf 1's pick" in "".join(app.logged)
+
+
 def test_a_change_of_setting_drops_it(make_char, spy):
     chars = wolves(make_char, "Wolf 1", "Wolf 2")
     app, h = start(chars, auto={"Wolf 1", "Wolf 2"})

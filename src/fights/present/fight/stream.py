@@ -437,7 +437,8 @@ class Stream:
         self.computing: Computing | None = None
         self.last = -1  # the latest turn the running stream posted about (or the one before it started)
         self.running = False
-        self.fresh = False  # the running stream started from the turn waiting for it
+        self.origin: int | None = None  # the turn the running stream started from (None: it went on from a tail)
+        self.error: Exception | None = None  # what broke the last stream that ended (its Tail's error)
         self.tail: Ahead | None = None
         self.version = 0
         self.wait: tuple | None = None
@@ -455,7 +456,7 @@ class Stream:
         self.gen += 1
         self.picks.clear()
         self.computing, self.tail, self.wait = None, None, None
-        self.running = self.fresh = False
+        self.running, self.origin, self.error = False, None, None
 
     def start(self, f: object, inputs: Inputs, *, post: Callable, done: Callable) -> None:
         """Drop the stream and start it again from the turn now of fight `f` (`inputs`: the turn's)."""
@@ -502,7 +503,8 @@ class Stream:
         self.gen += 1
         gen, cancel = self.gen, threading.Event()
         self.cancel = cancel
-        self.running, self.fresh, self.computing, self.last = True, fresh, None, last
+        self.running, self.computing, self.last, self.error = True, None, last, None
+        self.origin = last + 1 if fresh else None
         cache, lock = f.potentials, self.lock
 
         def job(send: Callable[[object], None], stopped: Callable[[], bool]) -> Tail:
@@ -539,7 +541,7 @@ class Stream:
             return False
         self.running = False
         self.computing = None
-        self.tail = result.ahead
+        self.tail, self.error = result.ahead, result.error
         return True
 
     def verdict(self, turn: int, fid: str, inputs: Inputs) -> str:
