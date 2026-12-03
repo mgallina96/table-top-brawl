@@ -719,7 +719,7 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
     if ctx.figure_cells is not None and cell not in ctx.flying and figure_look:
         ctx.figure_cells.add(cell)  # blank in a figure's look: the web client draws the figure in its ink
     if ctx.solids is not None and c is not None:
-        ctx.solids.add(cell)  # a living fighter's: the web client paints its background over the floor's marks
+        ctx.solids.add(cell)  # a living fighter's: the web client draws them over the floor's marks and their light
     if cell in ctx.flying:
         content = ctx.flying[cell]
     if ctx.leveled and content is None and not figure and (below := seen_below(cell, ctx.grid)) is not None:

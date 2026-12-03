@@ -169,7 +169,7 @@ describe("the paint passes", () => {
     expect(log).toEqual(["fill", "glyph"]);
   });
 
-  it("A fighter over the floor's marks: a SOLID cell's background painted again after the marks, then its label, no light", () => {
+  it("A fighter over the floor's marks: a SOLID cell's marks, then their light, then its label: never a cleared cell", () => {
     const { log, ctx } = recorder();
     (globalThis as { document?: unknown }).document = { createElement: () => ({ getContext: () => ctx, width: 0, height: 0 }) };
     const canvas = { getContext: () => ctx, style: {}, width: 0, height: 0 } as unknown as HTMLCanvasElement;
@@ -180,7 +180,7 @@ describe("the paint passes", () => {
     const body: Cell = ["x ", "#9e9e9e", "#1d1d1d", 0];
     log.length = 0;
     mc.drawCell(1, 0, fighter);
-    expect(log).toEqual(["fill", "marks", "fill", "glyph"]);
+    expect(log).toEqual(["fill", "marks", "light", "glyph"]);
     log.length = 0;
     mc.drawCell(2, 0, body); // a body, an object: on the floor, the light over them as before
     expect(log).toEqual(["fill", "marks", "glyph", "light"]);

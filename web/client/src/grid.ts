@@ -210,8 +210,8 @@ export interface GroundImages {
  *
  * A cell is painted in passes: its background; a FLOOR glyph, or on a WATER or LAVA cell whose loop has arrived its
  * slice of the liquids' characters (liquid-surfaces: its glyph then isn't drawn); its slice of the marks (`ground`); its slice of the
- * bodies' figures (creature-icons); on a SOLID cell (a living fighter's) its background again, opaque, so the
- * fighter stands over everything on the floor, the marks' light included; any other glyph; its slice of the
+ * bodies' figures (creature-icons); on a SOLID cell (a living fighter's) the marks' light, so the fighter is
+ * drawn over the floor as it shows (surfaces, gore, their glow), never over a cleared cell; any other glyph; its slice of the
  * living figures; elsewhere its slice of the marks' light; on a TOP cell (a callout's) its glyph waits for the end;
  * its slice of the paths' lines (on a LABEL cell in `pathStarts`, the mover's, or a cell of `underPaths`, the moving
  * figure's footprint, before its glyph and figure: the paths start under the active fighter and run over everything
@@ -331,11 +331,8 @@ export class MapCanvas {
       if (parts) this.paintFigure(parts, figure && !standing ? cell : null, x0, y0, x1, y1);
       if (parts && ground.fallen.stains) slice(ground.fallen.stains); // a body's stain over its shape (gore-effects)
     }
-    if (solid) {
-      // the floor's layers end here: a living fighter's background is opaque over the marks, their light, a body
-      this.ctx.fillStyle = bg;
-      this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    }
+    // the floor's layers end here: a living fighter is drawn over them, the marks' light on the floor under them
+    if (solid) light();
     const under = (label && this.pathStarts.has(at)) || this.underPaths.has(at); // the mover: the paths start under it
     if (under && ground.paths) slice(ground.paths);
     const top = (flags & TOP) !== 0;

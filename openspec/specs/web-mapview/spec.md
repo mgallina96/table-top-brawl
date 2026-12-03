@@ -442,9 +442,9 @@ quadrant is over half covered, a quadrant block on a clean edge (each quadrant o
 character in the mean colour of the shapes under it. The glow, the sparks and the sheen over the marks SHALL be a
 mosaic the same way, added over the map. The mosaic SHALL be the same characters at every zoom, scaled. A cell a
 living fighter stands on (their label's, every cell of their footprint) SHALL carry the SOLID flag (128), and the
-client SHALL paint its background again after the marks and before the fighter, opaque, with none of the marks'
-light: the layers are the floor, its marks, the fighter's background, the fighter, then the flames and the fog. A
-body's cell has no SOLID flag. A callout's cells SHALL carry the TOP flag (256) and none of the figure's flags, and
+client SHALL draw the fighter over the floor as it shows, never over a cleared cell: the layers are the floor, its
+marks (surfaces and gore), the marks' light, the fighter, then the flames and the fog. A body's cell has no SOLID
+flag. A callout's cells SHALL carry the TOP flag (256) and none of the figure's flags, and
 the client SHALL paint their background and glyph last, over the marks, the figures, the light and the paths. A canvas not sized yet SHALL draw no marks (and not fail), and a
 map drawn again from its node's cells SHALL show what its motion's frames left.
 
@@ -492,8 +492,8 @@ map drawn again from its node's cells SHALL show what its motion's frames left.
 #### Scenario: A fighter over the floor's marks
 
 - **WHEN** a cell with flags LABEL and SOLID holds a `blood` mark and the marks' light covers it
-- **THEN** the cell's background is painted, then the marks' slice, then the background again, then the label, and
-  the light isn't painted on it; a body's cell there gets the marks, its glyph, then the light, as before
+- **THEN** the cell's background is painted, then the marks' slice, then the light, then the label over them (the
+  background isn't painted again); a body's cell there gets the marks, its glyph, then the light, as before
 
 #### Scenario: A callout over a figure
 

@@ -504,7 +504,7 @@ def test_the_fields(tmp_path):
     """Scenario "The fields": a `layers` session showing a drip at 4,3 with dir [1, 0], the window starting at map
     cell 2,1: `ground` holds [2, 2, "drip", seed, 1, 0, -1, -1, 0, "", {}] (not fresh: no turn made it) and the cell at column 2, row 2 holds no tint; bare
     floor cells carry FLOOR, the fighters' don't; the living fighters' cells, and only theirs, carry SOLID (their
-    background is opaque over the floor's marks)."""
+    figures are drawn over the floor's marks)."""
     from fights.web import spans as SP
 
     s = layered_fight(tmp_path)
