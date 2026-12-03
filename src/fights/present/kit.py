@@ -742,8 +742,10 @@ class Map(Component):
     the style's; `gore`: the mark's gore fields, {} without any, gore-effects); `round` (stacking-marks: the state's
     round) and `fresh_from` (the index in `ground` of the first mark the change shown made, its length when none);
     then `raised` (the blocking cells),
-    `living` (the living fighters' cells, `[col, row, key, share]` with their fighter id as the key and their HP
-    share), `lying` (web-lying-labels: the label cells of the fighters lying down in the window
+    `living` (the living fighters' cells, `[col, row, key, soil, material, colour, label]` with their fighter id as
+    the key, their soil, their material ("" plain blood), their side's colour and their label; side-overlay),
+    `side_overlay` (the client draws the side overlay), `lying` (web-lying-labels: the label cells of the fighters
+    lying down in the window
     and one cell round it, `[col, row, key, side]`, `side` 1 to the right, -1 to the left), `fog` ({density, color}
     or None), `mark_style` ({opacity, blood, scorch, paths}: `paths` the colour of each kind of path), `liquid`
     (liquid-surfaces: `{"water": cells, "lava": cells}`, the cells whose tile has a `liquid`), `wet` (wet-surfaces:
@@ -785,6 +787,7 @@ class Map(Component):
     raised: tuple = ()
     living: tuple = ()
     lying: tuple = ()
+    side_overlay: bool = False  # side-overlay: the client draws every living fighter's side above every layer
     fog: dict | None = None
     mark_style: dict | None = None
     liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the window's and one cell round)

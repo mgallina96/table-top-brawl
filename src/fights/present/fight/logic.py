@@ -218,6 +218,8 @@ class FightLogic:
         self.summary_actor: str | None = None  # who played that turn (the positions line's horizon)
         self.with_positions = False  # `P`: `s` copies the positions line first (not saved)
         self.overlays: tuple = ()  # `O`: the map's overlays, OVERLAYS in turn (not saved)
+        self.side_overlay = False  # `S`: every fighter's side drawn above the map's layers (side-overlay; not saved)
+        self.target_list_open = False  # `T`'s list is up: a pick under way (the side overlay shows)
         self.rulers = False  # `R`: coordinate rulers on the map pane (when it has room; not saved)
         # `Z` / --motion: a turn is animated on the map before the next one starts (off in library use and tests)
         self.motion = motion
@@ -642,6 +644,8 @@ class FightLogic:
             text += "  |  with positions"
         if self.overlays:
             text += "  |  " + " + ".join(self.overlays)
+        if self.side_overlay:
+            text += "  |  sides"
         if self.motion_said and not self.motion:
             text += "  |  motion off"
         if self.motion_speed != 1:
@@ -652,6 +656,14 @@ class FightLogic:
     def action_overlay_cycle(self) -> None:
         """`O`: the map's overlays, in turn: none, threat, sight, threat and sight (the sub-title says which)."""
         self.board.cycle_overlays()
+
+    def action_side_overlay(self) -> None:
+        """`S`: the side overlay on or off (side-overlay; the sub-title says when it is on)."""
+        self.side_overlay = not self.side_overlay
+        self.notify("Sides " + ("shown" if self.side_overlay else "hidden"))
+        self.update_subtitle()
+        if self.panes_up():
+            self.board.refresh_map()
 
     def action_rulers(self) -> None:
         """`R`: coordinate rulers on the map's top and left edges, or not (shown only when the pane has room)."""
@@ -1171,7 +1183,18 @@ class FightLogic:
         """T: the target from a filterable list."""
         if self.over or not self.panes_up():
             return
-        self.open_target_pick(lambda name: name is not None and self.actions.set_target(name))
+        self.target_list_open = True  # a pick under way: the side overlay shows (side-overlay)
+        if self.panes_up():
+            self.board.refresh_map()
+
+        def done(name: str | None) -> None:
+            self.target_list_open = False
+            if name is not None:
+                self.actions.set_target(name)
+            if self.panes_up():
+                self.board.refresh_map()
+
+        self.open_target_pick(done)
 
     # ------------------------------------------------------------------ detail
     # ------------------------------------------------------------------ AI
