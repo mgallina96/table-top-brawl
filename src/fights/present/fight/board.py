@@ -392,7 +392,37 @@ class Board:
             paths=() if view.playing else self.previews().paths(),
             turn_paths=self.turn_paths if view.playing else (),
             look=(self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset)),
+            side_overlay=self.side_overlay_shown(),
         )
+
+    def side_overlay_shown(self) -> bool:
+        """The side overlay shows (side-overlay): `S` turned it on, or the player picks a target (picking())."""
+        return self.fight.side_overlay or self.picking()
+
+    def picking(self) -> bool:
+        """A pick under way on a turn the player plays (side-overlay).
+
+        An aim (aiming()), the target list open, or the highlighted action taking an opponent. Never on a turn the AI
+        plays (the actor in the fight's `auto`).
+        """
+        f = self.fight
+        if f.over or not f.order or not f.turn_no or not R.on_grid(f.actor) or R.fid(f.actor) in f.auto:
+            return False
+        if f.target_list_open or self.aiming():
+            return True
+        a = f.selected_action()
+        return bool(a and a.get("target", "opponent") == "opponent")
+
+    def aim_controls(self, chars: list) -> tuple:
+        """The highlighted area's cells (area_preview()) but the other fighters' (side-overlay: drawn on top).
+
+        A fighter caught keeps their side overlay's label: only the actor's cells are a control among the fighters'.
+        """
+        prev = self.area_preview()
+        if prev is None:
+            return ()
+        taken = {x for c in chars if c is not self.fight.actor and R.on_grid(c) for x in R.cells_of(c)}
+        return tuple(x for x in prev[0] if x not in taken)
 
     def lying_sides(self, chars: list) -> dict[str, int]:
         """The side each lying fighter falls to (layers.remember_sides()), kept for as long as the screen shows.
@@ -480,6 +510,7 @@ class Board:
             fog_phase=view.fog_phase,
             floor_flag=self.layers(),
             foot=R.foot(actor) if actor is not None and not self.aiming() else 1,  # where a big mover lands, whole
+            controls=self.aim_controls(chars) if scene is None and actor is not None and self.layers() else (),
         )
         if view.ruler != (0, 0) and win is not None:
             text = ruled(text, win)

@@ -7,7 +7,7 @@ the entry shown and the side colours given out (as FightApp gives them: the rost
 session), and its view is the fight screen's panes as kit components with explicit sizes in cells (the layout engine
 only places them): the header, the roster, the map (a `kit.Map` the client draws on its canvas), the turn panel's
 border, the details, the log and the footer. `left` / `right` step one entry, `home` / `end` go to the opening and
-the last one.
+the last one; `S` turns the side overlay on and off (side-overlay).
 
 The map is interactive: `m` or a click focuses it, and its MapState then takes the map's keys (the cursor over the
 actor's free move, the pans, `z` the overview, `<` / `>` the levels), the pane's subtitle says the cursor's cell
@@ -152,6 +152,7 @@ class Replay(Presenter):
         KY.Binding("home", "opening", "Opening"),
         KY.Binding("end", "last", "Last"),
         KY.Binding("m", f"focus_panel({MAP_ID!r})", "Map", show=False),
+        KY.Binding("S", "side_overlay", "Sides", tooltip="Every fighter's side, above everything", show=False),
     )
 
     def __init__(self, data: ReplayData, entry: int = -1, size: tuple[int, int] = DEFAULT_SIZE) -> None:
@@ -167,6 +168,7 @@ class Replay(Presenter):
         self.frame_shade: set = set()  # the shading the client shows when a motion starts (its frames keep it)
         self.map_at: tuple | None = None  # the entry and size the map's state was set for
         self.sides: dict[str, int] = {}  # web-lying-labels: {fighter id: the side they fell to}, while they lie
+        self.side_overlay = False  # `S` (side-overlay): every fighter's side drawn above the map's layers
         self.add_map(MAP_ID, MapState())
         self.give_colours()
 
@@ -226,8 +228,9 @@ class Replay(Presenter):
         return win
 
     def subtitle(self) -> str:
-        """The header's sub-title: the folder's name and the entry shown ("fight · entry 3 of 4")."""
-        return f"{self.data.folder.name} · entry {self.entry} of {self.data.count}"
+        """The header's sub-title: the folder's name and the entry shown ("fight · entry 3 of 4"), "sides" with `S`."""
+        sides = " · sides" if self.side_overlay else ""
+        return f"{self.data.folder.name} · entry {self.entry} of {self.data.count}{sides}"
 
     def roster(self, chars: list, actor: dict | None, width: int) -> Text:
         """The roster's text: roster_text() for the fight at the entry shown (no selection: a replay has none)."""
@@ -426,6 +429,7 @@ class Replay(Presenter):
                 round_no=M.round_of(state),
                 sides=self.lying_sides(chars),
                 look=(state.sides, self.colors, palette_of(TILESET)),
+                side_overlay=self.side_overlay,
             )
             if self.layers
             else None
@@ -612,6 +616,10 @@ class Replay(Presenter):
         elif isinstance(event, EV.MotionDone) and self.calls:
             calls, self.calls = self.calls, []
             m.hold_callouts(calls)
+
+    def action_side_overlay(self) -> None:
+        """S: the side overlay on or off (side-overlay; no pick happens here, so the key alone decides)."""
+        self.side_overlay = not self.side_overlay
 
     def action_opening(self) -> None:
         """Home: the opening."""

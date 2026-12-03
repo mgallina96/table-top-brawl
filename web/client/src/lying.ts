@@ -11,8 +11,9 @@ export type SoilShares = Record<string, number>;
  * right, clockwise; -1: to the left), their soil (fighter-soil) and their material and colour ("oil:#1a4fd0",
  * gore-effects; none: plain blood in the tileset's colour). */
 export type LyingEntry = [number, number, string, number, SoilShares?, string?]; // 5th: soil, 6th: material (gore-effects)
-/** A living fighter on the wire: their cell in the node's cells and their key (an old server's has none). */
-export type LivingEntry = [number, number, string?, SoilShares?, string?]; // 4th: soil (fighter-soil), 5th: material (gore-effects)
+/** A living fighter on the wire: their cell in the node's cells and their key (an old server's has none), their soil
+ * (fighter-soil), their material ("" plain blood, gore-effects), their side colour and their label (side-overlay). */
+export type LivingEntry = [number, number, string?, SoilShares?, string?, string?, string?];
 
 export const TIP_S = 0.3; // a label tipping over or getting up
 export const PEAK = 0.75; // the share of TIP_S the label takes to swing past its rest, before it settles back

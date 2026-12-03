@@ -47,6 +47,7 @@
   import { Lying, type LivingEntry, type LyingEntry } from "../lying";
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
+  import { SideOverlay } from "../sideoverlay";
   import { metrics, send } from "../net";
   import { MapMotion } from "../motion";
   import { Player } from "../player";
@@ -107,6 +108,8 @@
   const lightData = $derived((n.light as LightData | undefined) ?? null);
   // gore-effects: the flag (missing, an old server: off) and the cells where blood dries slowly
   const goreOn = $derived(n.gore === true);
+  // side-overlay: every living fighter's side drawn above every layer (the key, or a pick under way)
+  const sideOn = $derived(n.side_overlay === true);
   const coldCells = $derived((n.cold as [number, number][] | undefined) ?? EMPTY);
 
   let inner: HTMLElement | undefined = $state();
@@ -142,6 +145,9 @@
   let lightMulEl: HTMLCanvasElement | undefined = $state();
   let lightScrEl: HTMLCanvasElement | undefined = $state();
   let light: LightLayer | null = null;
+  let sideEl: HTMLCanvasElement | undefined = $state();
+  let side: SideOverlay | null = null; // side-overlay: the sides and the controls, above everything
+  let sideQueued = false;
   const ground = new Ground();
   ground.useGpu();
   const lying = new Lying();
@@ -411,6 +417,40 @@
     fog.set(layered ? fogData : null, around, { ...canvas.place(), cols, rows: grid.rows.length });
   }
 
+  /** The side overlay's canvas over every other (its size and place), drawn from the cells just painted: the sides
+   * when the node says so, the controls and the paths' lines always (side-overlay). */
+  function drawSide(): void {
+    if (!side || !sideEl || !canvasEl || !canvas) return;
+    overlay(sideEl, canvas.size);
+    if (!canvas.size[0] || !canvas.size[1]) return; // not sized yet: a 0 x 0 source in drawImage() throws
+    const mc = canvas;
+    side.draw(
+      {
+        on: layered && sideOn,
+        living,
+        figures: figureList,
+        icons: iconShapes,
+        baselines,
+        grid,
+        tilts: mc.tilts,
+        turns: lying.keyAngles(performance.now()),
+        source: layered ? canvasEl : null,
+        paths: layered ? (mc.ground?.paths ?? null) : null,
+      },
+      { at: mc.place(), rect: (c, r) => mc.cellRect(c, r), font: mc.glyphFont, ascent: mc.ascent, dpr: metrics.dpr },
+    );
+  }
+
+  /** drawSide() once the paint under way is done (every draw of the map's canvas asks: a frame, a young mark). */
+  function sideSoon(): void {
+    if (sideQueued) return;
+    sideQueued = true;
+    queueMicrotask(() => {
+      sideQueued = false;
+      if (!gone) measure("sides", drawSide);
+    });
+  }
+
   /** The page's metrics at the map's zoom (a character's box and the font, `zoom` times bigger). */
   function zoomed(): typeof metrics {
     if (zoom === 1) return metrics;
@@ -436,6 +476,7 @@
   $effect(() => {
     if (!canvasEl) return;
     canvas = new MapCanvas(canvasEl);
+    canvas.onDrawn = sideSoon; // side-overlay: the overlay follows every paint (a frame, a young mark, a patch)
     player = new Player(
       (cells) => {
         keepCells(box, cells); // the node's cells follow the frames: drawn again from them (a resize), the same
@@ -549,6 +590,22 @@
       layer.release();
       light = null;
     };
+  });
+
+  // the side overlay (side-overlay): its canvas over every other, cleared when the map goes
+  $effect(() => {
+    if (!sideEl) return;
+    side = new SideOverlay(sideEl, make);
+    untrack(sideSoon);
+    return () => {
+      side = null;
+    };
+  });
+
+  // the overlay's own inputs: drawn again when the flag, the fighters or the mode change
+  $effect(() => {
+    void [sideOn, living, figureList, iconShapes, baselines, layered];
+    untrack(sideSoon);
   });
 
   // the node's light and the mode: shown again
@@ -774,5 +831,6 @@
   <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={lightMulEl} class="light-dark" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: multiply"></canvas>
   <canvas bind:this={lightScrEl} class="light-glow" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
+  <canvas bind:this={sideEl} class="sides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={guidesEl} class="guides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
 </Frame>

@@ -70,6 +70,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `0` | The whole map in the pane (the browser only); 0 again: 100% |
 | `v` | Order fighters |
 | `O` | Overlays: threat, sight |
+| `S` | Every fighter's side, above everything |
 | `R` | Rulers |
 | `b` | Big map's log strip: 4, 8 lines, hidden |
 | `B` | Big map's log strip: narrator's lines or the whole log |

@@ -346,6 +346,7 @@ class Serializer:
                 "raised": [list(x) for x in c.raised],
                 "living": [list(x) for x in c.living],
                 "lying": [list(x) for x in c.lying],
+                "side_overlay": bool(c.side_overlay),  # side-overlay: every side drawn above every layer
                 "fog": dict(c.fog) if c.fog else None,
                 "mark_style": dict(c.mark_style or {}),
                 "liquid": {k: [list(x) for x in cells] for k, cells in (c.liquid or {}).items()},  # liquid-surfaces

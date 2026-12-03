@@ -155,6 +155,21 @@ on from the fit. The terminal has no zoom: its overview (`z`) shows a big map wh
 
 ![The threat overlay on the bar](images/threat-overlay.svg)
 
+### Sides (in the browser)
+
+In the browser the map tells the fight's story: blood, acid and soot soil the fighters' labels, shade darkens them,
+fog and flames drift over them, and a green side on acid or a red one in blood can be hard to make out, as it would be
+in a real brawl. `S` shows every living fighter's side anyway, above all of that: each label again in its side's
+colour, clean, with a dark outline and a soft glow, and each fighter drawn as an icon outlined in it. `S` again hides
+them; the line at the top says "sides" while they are on. The bodies on the floor get none.
+
+The sides also show by themselves while you pick a target for a fighter you play (not one the AI plays): an attack or
+another action aimed at someone highlighted, an area being aimed, or the target list (`T`) open. Once the pick is
+over the map goes back to what `S` says. The replay viewer (`fights-web --replay`) has `S` too.
+
+Whatever `S` says, what you are choosing stays on top of the fog and the flames: the highlighted fighter whose turn it
+is, the cursor, the destination, the aimed area and the move and target lines.
+
 `R` shows coordinate rulers along the top and left edges (when the pane has room), so you can read a cell's x and y:
 useful with `--place` and `--zone`.
 

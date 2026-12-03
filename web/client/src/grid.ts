@@ -227,6 +227,7 @@ export class MapCanvas {
   underPaths: Set<string> = new Set(); // "col,row" of a figure's footprint a path starts in: the figure is over it
   stains: Map<string, Stain> = new Map(); // "col,row" of a bloodied label (gore-effects): its stain (bloodied.ts)
   coverStains: Map<string, Stain> = new Map(); // "col,row" of a stained partial cover (gore-effects): its glyph's stain
+  onDrawn: (() => void) | null = null; // called after every drawAll() and drawCells() (side-overlay: the overlay follows)
   private glyphs = new Map<string, HTMLCanvasElement>();
   private patterns = new Map<string, CanvasPattern | null>();
   private ctx: CanvasRenderingContext2D;
@@ -258,6 +259,7 @@ export class MapCanvas {
     this.ctx.fillStyle = this.bg;
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     grid.rows.forEach((row, y) => row.forEach((cell, x) => this.drawCell(x, y, cell)));
+    this.onDrawn?.();
   }
 
   /** Draw the cells a patch changed. */
@@ -266,6 +268,7 @@ export class MapCanvas {
       const cell = grid.at(x, y);
       if (cell) this.drawCell(x, y, cell);
     }
+    this.onDrawn?.();
   }
 
   /** Cell (`x`, `y`)'s box in device pixels [x0, y0, x1, y1], its edges rounded so neighbours meet with no seam. */

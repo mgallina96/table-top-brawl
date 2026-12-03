@@ -314,6 +314,21 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **The fog** is `fog.ts`'s FogLayer on a second canvas absolutely placed over the map's (`pointer-events: none`),
   sized to it and clipped to the cells; it draws on display frames while there is fog and skips frames while
   document.visibilityState is `hidden`. A fresh burst's glow (Ground.glows()) lights it.
+- **The side overlay (side-overlay)** is the topmost canvas (`canvas.sides`, `sideoverlay.ts`): the map's, the
+  effects', the bursts', the acid's, the shots', the fog's, the light's two, then it (the icon preview's guides
+  above). The principle it serves: diegetic layers may hide a side, the player's knowledge on demand must not. It is
+  drawn whole after every paint of the map's canvas (MapCanvas.onDrawn, coalesced in a microtask), never on a clock
+  of its own: the controls are copies of the map canvas's pixels, so they must follow every frame and young-mark step.
+  Why the controls are drawn twice: the map's canvas still draws them below (the motion, the marks' slices and the
+  stains all live there), and the copy on top is identical in place, so it shows only where the fog, a flame or the
+  dark covered it; a bare floor control (the aim) is copied at CONTROL_FLOOR_ALPHA, so a fogged aim shows through
+  without wiping the fog off it. A control cell holding a fighter (CONTROL and SOLID: the actor, the cursor's target)
+  gets no overlay label: the reversed label's background is the side colour, and a glowing label on it was unreadable;
+  for the same reason `aim_controls()` leaves the caught fighters out of the aim's controls. Labels follow a motion by
+  their two characters (labelCell()), since `living` is only sent with the motion's end. A figure's overlay is the
+  icon's smooth silhouette (its body shapes), not the mosaic's mask: dilated round braille dots, the mosaic gave every
+  dot a ring. Its edge and keyline are grown by whole pixels, or the 1 px keyline came out half transparent. Pitfall:
+  the Skia canvas the Vitest tests draw on showed no shadow for the glow, so the glow is judged in a browser.
 - **No reduced motion on purpose.** The client never reads `prefers-reduced-motion` (`matchMedia`): the user's Windows
   has animation effects off and they still want these. `ground.test.ts` checks the sources never call it.
 - **Fire effects (web-fire-areas).** A turn's fiery areas (`marks.fire_areas()`: each `AreaStruck` whose action

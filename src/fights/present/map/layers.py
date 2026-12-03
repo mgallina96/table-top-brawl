@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from rich.color import Color
+
 from fights.engine import events as EV
 from fights.engine import icons as IC
 from fights.engine import light as LT
@@ -25,10 +27,14 @@ from fights.present.map.draw import (
     LIQUIDS,
     MS_PER_S,
     PATH_COLORS,
+    SLEEP_GLYPH,
     bodies,
     figure_colour,
     has_figure,
     flames_of,
+    label_of,
+    palette_of,
+    side_color,
     WETS,
     liquid_of,
     wet_of,
@@ -72,6 +78,7 @@ def ground_layers(
     turn_paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
     round_no: int = 0,
     spills: Iterable[Mapping] = (),
+    side_overlay: bool = False,
 ) -> dict:
     """The ground layers' `kit.Map` fields: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`...
 
@@ -99,6 +106,9 @@ def ground_layers(
     `cold` the cells whose tile is cold (as `flames`), `gore` the data root's flag (settings.gore()); a
     motion's gore bursts are `effects` too (gore_effects()). `spills` (spills): the state's spills, sent as
     `spills` (spill_cells()); a motion's sprays and burns are `effects` (spray_effects()).
+    Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the
+    fighter's side colour as a hex (side_hex()) and its 7th their label (overlay_label()); `side_overlay`, the node's
+    field, is whether the client draws the side overlay.
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -145,8 +155,17 @@ def ground_layers(
         if (x, y) in grid["cells"] and R.blocking(grid, (x, y))
     )
     chars = tuple(chars)
+    names = [c["name"] for c in chars]
     living = tuple(
-        (p[0] + dx0, p[1] + dy0, R.fid(c), soil_shares(c), *stain_look(c))
+        (
+            p[0] + dx0,
+            p[1] + dy0,
+            R.fid(c),
+            soil_shares(c),
+            (stain_look(c) or ("",))[0],
+            side_hex(c, look, tileset),
+            overlay_label(c, names),
+        )
         for c in chars
         if R.on_grid(c) and (p := R.position(c)) is not None and win_y <= p[1] < win_y + rows
     )
@@ -163,13 +182,13 @@ def ground_layers(
     if look is not None and figured:
         figures = figures_of(grid, chars, look, (dx0, dy0), near)
         frames = tuple(figures_of(grid, chars, look, (dx0, dy0), near, moved=frame.fighters) for frame in anim)
-    names = sorted({f[4] for f in (*figures, *(f for fr in frames for f in fr))})
+    icon_names = sorted({f[4] for f in (*figures, *(f for fr in frames for f in fr))})
     style = marks_of(load_tileset(tileset))
     return {
         "figures": figures,
         "figure_frames": frames,
-        "icons": {n: tuple((cls, tag, dict(attrs), dots) for cls, tag, attrs, dots in IC.load(n)) for n in names},
-        "baselines": {n: IC.baseline(n) for n in names},
+        "icons": {n: tuple((cls, tag, dict(attrs), dots) for cls, tag, attrs, dots in IC.load(n)) for n in icon_names},
+        "baselines": {n: IC.baseline(n) for n in icon_names},
         "effects": (
             *fire_effects(anim, (dx0, dy0), near),
             *gore_effects(anim, (dx0, dy0), near),
@@ -184,6 +203,7 @@ def ground_layers(
         "raised": raised,
         "living": living,
         "lying": lying,
+        "side_overlay": bool(side_overlay),
         "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
         "mark_style": {
             "opacity": style["opacity"],
@@ -200,6 +220,22 @@ def ground_layers(
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
         "light": light_field(grid, tileset, window, (dx0, dy0)),
     }
+
+
+def side_hex(c: dict, look: tuple | None, tileset: str | dict | None) -> str:
+    """`c`'s side colour as `#rrggbb` (side-overlay): their label's, unfaded (draw.side_color(), `look`'s sides).
+
+    `look` = (sides, colors, palette, ...), map_text()'s; None: the fighter's own side, colours given out afresh.
+    """
+    sides, colors, palette = look[:3] if look is not None else (None, {}, palette_of(tileset))
+    col = side_color(c, sides, colors, palette)
+    return col if col.startswith("#") else Color.parse(col).get_truecolor().hex
+
+
+def overlay_label(c: dict, names: Sequence[str]) -> str:
+    """The label map_text() draws for `c` (label_of(); a sleeper's initial and SLEEP_GLYPH), for the side overlay."""
+    label = label_of(c["name"], names)
+    return label[0] + SLEEP_GLYPH if R.st(c).get("asleep") else label
 
 
 def light_kind(tile_name: str, tile: Mapping) -> str:
