@@ -3187,13 +3187,24 @@ def near_problem(c: dict, tags: Iterable[str], who: str, grid: dict) -> str | No
 
 def on_grid(c: dict) -> bool:
     """Occupies a cell: placed and not dead (the fled have no position)."""
-    return position(c) is not None and not dead(c)
+    s = st(c)
+    return bool(s.get("position")) and not dead_status(s)
 
 
 def occupant(cell: tuple[int, int], chars: Sequence[dict], besides: dict | None = None) -> dict | None:
     """Who stands on `cell` among `chars` (`besides` left out): whose footprint covers it, or None."""
-    cell = (cell[0], cell[1])
-    return next((c for c in chars if c is not besides and on_grid(c) and cell in cells_of(c)), None)
+    x, y = cell[0], cell[1]
+    for c in chars:  # the AI's hottest scan: the status read once, a 1-cell footprint compared without a tuple
+        if c is besides:
+            continue
+        s = st(c)
+        p = s.get("position")
+        if not p or dead_status(s):
+            continue
+        n = FOOTPRINT.get(c.get("size") or "medium", 1)
+        if (p[0] == x and p[1] == y) if n == 1 else (x, y) in square((p[0], p[1]), n):
+            return c
+    return None
 
 
 def needs_cell(c: dict) -> bool:
@@ -5607,9 +5618,10 @@ def _jump_command_problem(  # noqa: PLR0917  why_not_scene()'s arguments, passed
 
 def full_scene(actor: dict, target: dict | None, others: Sequence[dict]) -> list:
     """Everyone in the scene once: the others, the target, the actor."""
-    out = []
+    out, seen = [], set()
     for c in (*others, target, actor):
-        if c is not None and all(c is not x for x in out):
+        if c is not None and id(c) not in seen:  # by identity, like `is`: a big scene stays linear
+            seen.add(id(c))
             out.append(c)
     return out
 
@@ -6047,12 +6059,16 @@ def jump_landings(actor: dict, aim: Sequence[int], scene: Sequence[dict], grid: 
     ddc, pdc = jump_dcs(length)
     p_prec = d10_chance(bonus, pdc)
     out: dict[tuple, float] = {}
+    standing = [c for c in scene if on_grid(c)]  # occupant() looks at no one else: the faces share the scan
+    scatters: dict[tuple, list] = {}  # scatter_cells() by the cell reached: most faces reach the same few
     for face in range(1, JUMP_DIE + 1):
         short = _short_by(face + bonus, ddc, length)
-        reached, _ = _short_cell(line, length - short, actor, scene, grid)
+        reached, _ = _short_cell(line, length - short, actor, standing, grid)
         gone = length - line.index(reached)
         out[reached, gone, False] = out.get((reached, gone, False), 0.0) + p_prec / JUMP_DIE
-        cands = scatter_cells(reached, takeoff, actor, scene, grid)
+        if reached not in scatters:
+            scatters[reached] = scatter_cells(reached, takeoff, actor, standing, grid)
+        cands = scatters[reached]
         for x in cands or [reached]:
             key = (x, gone, bool(cands))
             out[key] = out.get(key, 0.0) + (1 - p_prec) / JUMP_DIE / max(1, len(cands))
@@ -7580,11 +7596,21 @@ def stay_effects(c: dict, grid: dict | None, dice: D.Dice, ev: Events, fresh: li
 
 def spill_hot(c: dict) -> frozenset:
     """The spill cells `c` would rather not step in: those whose damage gets through their immunities."""
+    spills = spills_of(c)
+    if not spills:
+        return frozenset()
+    immune: dict[str, bool] = {}  # immune_to() once a damage type: a floor holds many spills of a few kinds
+
+    def resisted(kind: str) -> bool:
+        if kind not in immune:
+            immune[kind] = immune_to(c, kind) is not None
+        return immune[kind]
+
     return frozenset(
         tuple(x["at"])
-        for x in spills_of(c)
+        for x in spills
         if not all(
-            immune_to(c, kind)
+            resisted(kind)
             for kind in (
                 x["effect"].get("damage_type") or "blunt",
                 *(p["type"] for p in x["effect"].get("damage_also") or ()),

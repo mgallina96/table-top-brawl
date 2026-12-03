@@ -75,7 +75,7 @@ from fights.engine.steps.objects import fail_chance, use_facts
 if TYPE_CHECKING:
     import random
     import threading
-    from collections.abc import Callable, Collection, Iterator, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 
     from fights.engine.playpool import PlayoutPool
     from fights.engine.state import FightState
@@ -2669,10 +2669,15 @@ def shove_exposure(
                     if not R.blocking(grid, (cell[0] + dx, cell[1] + dy))
                     and not R.occupant((cell[0] + dx, cell[1] + dy), chars, o)
                 ]
+            chances: dict[int, float] = {}  # hit_chance() per push: `o` isn't moved to the cell pushed from
             for f in froms or ():
-                for a in acts:
+                for k, a in enumerate(acts):
                     h, _, where = push_harm(f, me, Q.push(a), chars, grid)
-                    if (worth := share * hit_chance(a, o, me, chars, grid) * h) > best:
+                    if h <= 0:  # no harm: worth 0, never more than `best`
+                        continue
+                    if k not in chances:
+                        chances[k] = hit_chance(a, o, me, chars, grid)
+                    if (worth := share * chances[k] * h) > best:
                         best, name = worth, where
     if key is not None:  # what the key names by id() kept alive with it, so no other fighter takes the id meanwhile
         memo["shove_risk"][key] = (best, name, me, list(scene), rows)
@@ -6529,6 +6534,13 @@ class Repeats:
     def __init__(self) -> None:
         """Set up an empty memory."""
         self.history: dict[tuple, int] = {}
+
+    @classmethod
+    def counted(cls, actor: str, fingerprint: tuple, played: Iterable[tuple[str, int]]) -> Callable[[dict], float]:
+        """The repeat penalty of `actor` in the situation `fingerprint` from its counts `played` ((action id, n))."""
+        memory = cls()
+        memory.history = {(actor, aid, fingerprint): n for aid, n in played}
+        return memory.penalty(actor, fingerprint)
 
     @staticmethod
     def fingerprint(actor: dict | None, scene: list, sides: dict | None = None, grid: dict | None = None) -> tuple:

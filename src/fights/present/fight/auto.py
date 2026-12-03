@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fights.engine import ai as AI
-from fights.engine import playpool
+from fights.engine import pickproc, playpool
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.present.fight.text import SELF
@@ -24,6 +24,8 @@ if TYPE_CHECKING:
     import threading
     from collections.abc import Callable
 
+    from fights.engine.pickproc import PickProcess
+    from fights.engine.playpool import PlayoutPool
     from fights.engine.state import FightState
     from fights.present.fight.owner import Fight
 
@@ -129,35 +131,52 @@ class Inputs:
 
     def repeats(self) -> Callable[[dict], float]:
         """The repeat penalty of these inputs (ai.Repeats.penalty() on the counts they hold)."""
-        memory = AI.Repeats()
-        memory.history = {(self.actor, aid, self.fingerprint): n for aid, n in self.played}
-        return memory.penalty(self.actor, self.fingerprint)
+        return AI.Repeats.counted(self.actor, self.fingerprint, self.played)
+
+    def arguments(self) -> dict:
+        """suggest()'s arguments from these inputs, as values (all but the actor, the scene and the repeat penalty)."""
+        return {
+            "env": set(self.env),
+            "sides": dict(self.sides),
+            "lethal": dict(self.lethal),
+            "grid": self.grid,
+            "budget": AI.FIGHT,
+            "order": list(self.order),
+            "stall": self.stall,
+            "attitudes": dict(self.attitudes),
+            "goals": dict(self.goals),
+        }
 
     def suggest(
         self,
         scene: list[dict],
         *,
         cache: AI.PotentialCache | None,
-        pool: object = None,
+        picker: PickProcess | None = None,
+        pool: Callable[[], PlayoutPool | None] | None = None,
         cancel: threading.Event | None = None,
     ) -> list[dict]:
-        """The AI's ranking for these inputs on `scene` (copies of the fighters: R.copy_fighters(private=False))."""
+        """The AI's ranking for these inputs on `scene` (copies of the fighters: R.copy_fighters(private=False)).
+
+        With `picker` (the pick process: pickproc.shared() or ready()) it is computed there and this thread only
+        waits; without one, or when it can't, here, with the playout pool `pool()` gives (playpool.shared() or
+        ready(); asked only then, so the screen's process starts no pool while the pick process works).
+        """
+        args = self.arguments()
+        if picker is not None:
+            ranked = picker.suggest(
+                self.actor, scene, args, (self.played, self.fingerprint), cache=cache, cancel=cancel
+            )
+            if ranked is not None:
+                return ranked
         actor = next(c for c in scene if R.fid(c) == self.actor)
         return AI.suggest(
             actor,
             scene,
-            set(self.env),
-            dict(self.sides),
-            dict(self.lethal),
-            grid=self.grid,
-            budget=AI.FIGHT,
-            order=list(self.order),
-            stall=self.stall,
+            **args,
             repeats=self.repeats(),
-            attitudes=dict(self.attitudes),
-            goals=dict(self.goals),
             cache=cache,
-            pool=pool,
+            pool=pool() if pool is not None else None,
             cancel=cancel,
         )
 
@@ -441,8 +460,8 @@ class AutoPlay:
 
         def job() -> list[dict] | Exception:
             try:
-                # the worker thread may wait for the workers to start
-                return inputs.suggest(scene, cache=potentials, pool=playpool.shared())
+                # the worker thread may wait for the pick process (or, in-process, the playout pool) to start
+                return inputs.suggest(scene, cache=potentials, picker=pickproc.shared(), pool=playpool.shared)
             except Exception as e:  # noqa: BLE001  a worker's safety net: reported on the main thread
                 return e
 

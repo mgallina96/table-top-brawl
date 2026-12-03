@@ -18,16 +18,20 @@ FIGHTS_SETTING=base uv run fight --creature wolf --creature wolf
 uv run fights-balance --lint          # the settings and every setting's library: errors and warnings
 ```
 
-Two more environment variables tune the AI of the fight screen (they change its speed, never its picks):
+Three more environment variables tune the AI of the fight screen (they change its speed, never its picks):
 
 - `FIGHTS_AI_JOBS`: how many worker processes play out the AI's moves in a big fight (more than six fighters near
   the one whose turn it is), side by side. The default is one less than your computer's cores, at most 4; `1` (or
   `0`) keeps all the thinking in the fight screen's own process. The workers start when a big fight opens.
+- `FIGHTS_AI_PROCESS`: `0` (or `false`, `off`) makes the fight screen think in its own process. By default the AI's
+  picks are computed in a process of their own (which holds the `FIGHTS_AI_JOBS` workers), so the screen stays quick
+  to answer your keys while the AI thinks in a crowded fight.
 - `FIGHTS_AI_CHECK_CACHE`: `1` makes the AI check every value it takes from its memory of the fight against a fresh
   one, and stop with an error naming the fighter when they differ. A debugging switch: it makes the AI slower.
 
 ```bash
-FIGHTS_AI_JOBS=1 uv run fight --resume <saves>/<folder>   # the AI thinks in one process
+FIGHTS_AI_JOBS=1 uv run fight --resume <saves>/<folder>   # the AI's playouts in one process
+FIGHTS_AI_PROCESS=0 FIGHTS_AI_JOBS=1 uv run fight --resume <saves>/<folder>   # all the thinking in the screen's
 ```
 
 Where the fights are saved: `FIGHTS_SAVES`, the saves root (the default of every `--logs` and of `fights-resolve`'s

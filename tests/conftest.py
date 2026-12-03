@@ -17,6 +17,8 @@ os.environ.setdefault("FIGHTS_DATA", str(FIXTURE_DATA))
 # No playout pool (ai-speed) unless a test makes its own (test_playpool.py): a fight screen with a big fight would
 # otherwise spawn workers in every test that opens one.
 os.environ.setdefault("FIGHTS_AI_JOBS", "1")
+# No pick process (ai-pick-process) either: every pick in-process unless a test makes one (test_pickproc.py).
+os.environ.setdefault("FIGHTS_AI_PROCESS", "0")
 
 import pytest  # noqa: E402
 from hypothesis import settings  # noqa: E402

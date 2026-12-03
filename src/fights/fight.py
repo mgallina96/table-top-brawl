@@ -92,7 +92,7 @@ from fights.engine import npcs as NP
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import playout as PO
-from fights.engine import playpool
+from fights.engine import pickproc, playpool
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.engine.steps import query as Q
@@ -1411,6 +1411,7 @@ def main() -> int:
     apply_setting(p, args)
     _apply_paths(p, args)
     playpool.start_tracker()  # the playout workers' tracker, before an app owns stderr
+    pickproc.start_tracker()  # the pick process's (and its playout pool's)
     if args.web:
         return run_web(p, args)
     if not has_target(args):

@@ -3,8 +3,9 @@
 A pruned FIGHT suggestion (ai.suggest() -> suggest_near() -> _near_sampled() -> play_out()) hands each move's runs
 to a worker as one task: the move, the actor, the scene it is played in and lookahead()'s arguments, with the
 context the worker must set again (ai.playout_context()). The worker plays `lookahead()` with the same seeded dice and
-returns the same run values, so a suggestion with the pool is the one without it. Only the fight screen passes the
-pool (shared()); duels, ratings, skirmishes, the CLI and the tests stay in their own process.
+returns the same run values, so a suggestion with the pool is the one without it. Only the fight screen's picks use
+the pool (shared()): inside the pick process (pickproc), or in the screen's process when they fall back there; duels,
+ratings, skirmishes, the CLI and the tests stay in their own process.
 
 The fight's definitions (the sheets, the library, the map) travel by name: each task carries them pickled once (the
 bytes kept here) and a worker unpickles each only the first time, then keeps it, so its caches keyed on the map
@@ -70,32 +71,26 @@ class _Pickler(pickle.Pickler):
         return self.named.get(id(obj))
 
 
-def _dumps(obj: object, named: dict[int, tuple], skip: object = None) -> bytes:
+def dumps(obj: object, named: dict[int, tuple], skip: object = None) -> bytes:
+    """`obj` pickled with the definitions in `named` (id() -> name) by name, `skip` itself pickled whole."""
     f = io.BytesIO()
     _Pickler(f, named, skip).dump(obj)
     return f.getvalue()
 
 
-class PlayoutPool:
-    """A pool of `n` worker processes (spawned, warmed on creation) that play out moves (lookaheads())."""
+class Names:
+    """The fight's definitions by name (the maps, the libraries, the `Defs` and their sheets), each pickled once.
 
-    def __init__(self, n: int) -> None:
-        """Start `n` workers and wait until each has imported the engine."""
-        self.n = n
-        self.sent = self.played = 0  # tasks sent, and tasks whose values came back (the tests read them)
-        self.broken = False
+    Shared by the playout pool and the pick process (pickproc): `of()` names a fighter's fight and gives the pickle of
+    each definition, kept here (with the object, so no id() is reused while it is named) for the next task. A worker
+    unpickles each name once (keep_consts()) and keeps it.
+    """
+
+    def __init__(self) -> None:
+        """No definition named yet."""
         self.kept: dict[int, tuple] = {}  # id(definition) -> (it, its name, its pickle): kept alive while named
-        self.executor = ProcessPoolExecutor(
-            n, mp_context=multiprocessing.get_context("spawn"), initializer=quiet_worker
-        )
-        try:
-            for f in [self.executor.submit(ping) for _ in range(n)]:
-                f.result()
-        except BaseException:
-            self.executor.shutdown(wait=False, cancel_futures=True)
-            raise
 
-    def _named(self, actor: dict, grid: dict | None) -> tuple[dict[int, tuple], list[tuple[tuple, bytes]]]:
+    def of(self, actor: dict, grid: dict | None) -> tuple[dict[int, tuple], list[tuple[tuple, bytes]]]:
         """The definitions of `actor`'s fight by name, and the (name, pickle) of each, maps first, the sheets last."""
         sc = actor.scene
         defs = sc.state.defs if sc.state is not None else None
@@ -116,15 +111,43 @@ class PlayoutPool:
         for obj in [*parts, *([defs] if defs is not None else [])]:
             entry = self.kept[id(obj)]
             if entry[2] is None:
-                blob = _dumps(obj, named, skip=obj) if obj is not defs else _dumps_defs(defs, named)
+                blob = dumps(obj, named, skip=obj) if obj is not defs else _dumps_defs(defs, named)
                 entry = self.kept[id(obj)] = (obj, entry[1], blob)
             if entry[1] not in (c[0] for c in consts):
                 consts.append((entry[1], entry[2]))
         return named, consts
 
+    def objects(self) -> dict[tuple, object]:
+        """Every named definition by its name (what a worker's answer names comes back as these)."""
+        return {e[1]: e[0] for e in self.kept.values()}
+
     def defs_kept(self) -> int:
         """How many fights' definitions are kept."""
         return sum(1 for e in self.kept.values() if e[1][0] == "defs")
+
+
+class PlayoutPool:
+    """A pool of `n` worker processes (spawned, warmed on creation) that play out moves (lookaheads())."""
+
+    def __init__(self, n: int) -> None:
+        """Start `n` workers and wait until each has imported the engine."""
+        self.n = n
+        self.sent = self.played = 0  # tasks sent, and tasks whose values came back (the tests read them)
+        self.broken = False
+        self.names = Names()  # the fight's definitions by name, pickled once
+        self.executor = ProcessPoolExecutor(
+            n, mp_context=multiprocessing.get_context("spawn"), initializer=quiet_worker
+        )
+        try:
+            for f in [self.executor.submit(ping) for _ in range(n)]:
+                f.result()
+        except BaseException:
+            self.executor.shutdown(wait=False, cancel_futures=True)
+            raise
+
+    def defs_kept(self) -> int:
+        """How many fights' definitions are kept."""
+        return self.names.defs_kept()
 
     def lookaheads(self, actor: dict, tasks: Sequence[tuple[dict, list, dict]], context: dict) -> list | None:
         """ai.lookahead() of each (move, scene, keyword arguments) for `actor`, on the workers, in task order.
@@ -136,9 +159,9 @@ class PlayoutPool:
         if self.broken:
             return None
         try:
-            named, consts = self._named(actor, next((kw.get("grid") for _, _, kw in tasks), None))
+            named, consts = self.names.of(actor, next((kw.get("grid") for _, _, kw in tasks), None))
             blobs = [
-                _dumps(({k: r[k] for k in AI.LOOKAHEAD_KEYS if k in r}, actor, sc, kw, context), named)
+                dumps(({k: r[k] for k in AI.LOOKAHEAD_KEYS if k in r}, actor, sc, kw, context), named)
                 for r, sc, kw in tasks
             ]
             futures = [self.executor.submit(run_task, consts, b) for b in blobs]
@@ -167,7 +190,7 @@ class PlayoutPool:
 def _dumps_defs(defs: object, named: dict[int, tuple]) -> bytes:
     """The definitions pickled whole, their sheets included (named elsewhere), the maps and libraries by name."""
     inner = {i: n for i, n in named.items() if n[0] != "sheet"}
-    return _dumps(defs, inner, skip=defs)
+    return dumps(defs, inner, skip=defs)
 
 
 # --------------------------------------------------------------------------- the worker's side
@@ -178,13 +201,40 @@ _CACHES: dict[str, AI.PotentialCache] = {}  # the caller's cache token -> this w
 
 class _Unpickler(pickle.Unpickler):
     def persistent_load(self, pid: tuple) -> object:
-        if pid[0] == "sheet":
-            return _CONSTS["defs", pid[1]].sheets[pid[2]]
-        return _CONSTS[pid]
+        return kept_const(pid)
 
 
-def _loads(blob: bytes) -> object:
+def loads(blob: bytes) -> object:
+    """In a worker: `blob` unpickled, the definitions it names from those keep_consts() keeps."""
     return _Unpickler(io.BytesIO(blob)).load()
+
+
+def keep_consts(consts: list[tuple[tuple, bytes]]) -> None:
+    """In a worker: the definitions `consts` unpickled, each only the first time its name comes (then kept)."""
+    if len(_CONSTS) > WORKER_CONSTS:
+        _CONSTS.clear()
+    for name, data in consts:
+        if name not in _CONSTS:
+            _CONSTS[name] = loads(data)
+
+
+def worker_cache(token: str | None) -> AI.PotentialCache:
+    """In a worker: its lasting potential cache for the caller's cache `token` (None: a new one, not kept)."""
+    if token is None:
+        return AI.PotentialCache()
+    cache = _CACHES.get(token)
+    if cache is None:
+        while len(_CACHES) >= WORKER_CACHES:
+            del _CACHES[next(iter(_CACHES))]
+        cache = _CACHES[token] = AI.PotentialCache()
+    return cache
+
+
+def kept_const(name: tuple) -> object:
+    """In a worker: the definition kept under `name` (a sheet by its definitions' name and its id)."""
+    if name[0] == "sheet":
+        return _CONSTS["defs", name[1]].sheets[name[2]]
+    return _CONSTS[name]
 
 
 def quiet_worker() -> None:
@@ -203,21 +253,10 @@ def ping() -> int:
 
 def run_task(consts: list[tuple[tuple, bytes]], blob: bytes) -> list[float]:
     """In a worker: one move's lookahead(), the definitions `consts` unpickled only the first time."""
-    if len(_CONSTS) > WORKER_CONSTS:
-        _CONSTS.clear()
-    for name, data in consts:
-        if name not in _CONSTS:
-            _CONSTS[name] = _loads(data)
-    r, actor, sc, kw, ctx = _loads(blob)
-    cache = None
-    if ctx["cache"] is not None:
-        cache = _CACHES.get(ctx["cache"])
-        if cache is None:
-            while len(_CACHES) >= WORKER_CACHES:
-                del _CACHES[next(iter(_CACHES))]
-            cache = _CACHES[ctx["cache"]] = AI.PotentialCache()
+    keep_consts(consts)
+    r, actor, sc, kw, ctx = loads(blob)
+    cache = worker_cache(ctx["cache"])
     with AI.played_as_context(actor, ctx):
-        cache = AI.PotentialCache() if cache is None else cache
         return AI.lookahead(r, actor, sc, cache=cache, **kw)
 
 
