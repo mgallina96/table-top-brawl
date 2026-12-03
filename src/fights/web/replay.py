@@ -421,6 +421,7 @@ class Replay(Presenter):
                 fog=fog_of(state.defs.grid),
                 tileset=TILESET,
                 anim=m.anim if m.playing else (),
+                spills=state.spills,
                 before=self.data.states[self.entry - 1].marks if self.entry else None,  # fresh: the step's marks
                 round_no=M.round_of(state),
                 sides=self.lying_sides(chars),
@@ -542,6 +543,11 @@ class Replay(Presenter):
             if self.layers
             else ()
         )
+        spray = (
+            M.spill_areas(self.data.states[self.entry - 1], out, Command.from_record(entry["command"], grid))
+            if self.layers
+            else ()
+        )
         gore = M.bursts(self.data.states[self.entry - 1], out) if self.layers and SET.gore() else ()
         hits = (
             M.mark_hits(
@@ -561,6 +567,7 @@ class Replay(Presenter):
             gore=gore,
             fly=self.layers,
             mark_hits=hits,
+            spray=spray,
         )
         self.calls = self.turn_callouts(out, before, chars)
         self.entry -= 1  # the shading the entry before showed: the frames keep it, so each changes the movers only

@@ -385,6 +385,7 @@ class Board:
             tileset=self.fight.tileset,
             ruler=view.ruler,
             anim=view.anim if view.playing else (),
+            spills=self.fight.session.state.spills,
             before=self.fight.session.marks_before(),
             round_no=MK.round_of(self.fight.session.state),
             sides=self.lying_sides(chars),

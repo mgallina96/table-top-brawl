@@ -27,6 +27,7 @@ import * as GO from "./gore";
 import { Field, Gpu, MosaicPass, QUAD_VS, bind, glsl, maskTexture } from "./gpu";
 import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
 import { FILM, WET_KINDS, WetSurface, vnoise, type WetField, type WetKind } from "./wet";
+import { ACID_FILM, AcidSurface, FADE_IN_MS, FADE_OUT_MS, drawBubbles, fizzAt, type SpillsField } from "./acid";
 
 /** A mark on the wire: its column and row in the node's cells, kind, seed, direction, origin (-1: none), `round`
  * (the round it was made in, mark-ageing) and `blood` (a blood mark's own colour, the bleeder's sheet's: lighter
@@ -660,6 +661,42 @@ function heap(r: () => number, c: [number, number], mat: string, ink: Inks): Sha
   };
 }
 
+// an etch's inks (acid-splash), shifted as the soot is by the tileset's scorch: the bleached floor, a pock's pale
+// bottom and its corroded rim
+const ETCH_BLEACH: RGB = [138, 136, 104];
+const ETCH_PALE: RGB = [196, 190, 138];
+const ETCH_RIM: RGB = [34, 30, 12];
+const ETCH_S = 0.6; // an etch eats in over this (s)
+
+/** An etch (acid-splash): where acid dried, a pitted, bleached patch on its cell: a few soft pale blots, then
+ * irregular pocks, each a pale bottom in a dark corroded rim, their places and sizes from the mark's seed. */
+function etch(r: () => number, cell: [number, number], style: MarkStyle): Shape {
+  const s = rgbOf(style.scorch).map((v, i) => v - SCORCH_BASE[i]) as RGB;
+  const [bleach, pale, rim] = [shifted(ETCH_BLEACH, s), shifted(ETCH_PALE, s), shifted(ETCH_RIM, s)];
+  const c: [number, number] = [cell[0] + (r() - 0.5) * 0.16, cell[1] + (r() - 0.5) * 0.16];
+  // the bleach reaches past the cell, so the etches of a puddle's cells make one stain
+  const blots = Array.from({ length: 6 }, () => [(r() - 0.5) * 0.8, (r() - 0.5) * 0.8, 0.22 + r() * 0.16]);
+  const pocks = Array.from({ length: 8 + Math.floor(r() * 5) }, () => {
+    const [ang, d] = [r() * TAU, Math.sqrt(r()) * 0.42];
+    return [Math.cos(ang) * d, Math.sin(ang) * d * 0.9, 0.045 + r() * 0.045, r() * TAU];
+  });
+  return {
+    layer: "soot",
+    keys: [],
+    fresh: [],
+    under(g, a) {
+      const p = ease(clamp01(a / ETCH_S));
+      for (const [x, y, rr] of blots) softBlob(g, c[0] + x, c[1] + y, rr * 1.3 * p, 0.3 * p, bleach);
+      for (const [x, y, rr, rot] of pocks) {
+        g.fillStyle = rgb(rim, 0.75 * p);
+        oval(g, c[0] + x, c[1] + y, rr * 1.6 * p, rr * 1.35 * p, rot);
+        g.fillStyle = rgb(pale, 0.7 * p);
+        oval(g, c[0] + x - rr * 0.15, c[1] + y - rr * 0.15, rr * 0.75 * p, rr * 0.6 * p, rot);
+      }
+    },
+  };
+}
+
 const FEATHER = 0.25; // an area's scorch reaches this far (cells) past its cells, no farther
 const LONE_SCORCH_RAD = 0.9; // a scorch with no origin (a bottle's landing)
 
@@ -717,6 +754,7 @@ export function shapes(ground: GroundMark[], style: MarkStyle, scene: GO.GoreSce
     } else if (GO.GORE_KINDS.has(kind)) continue; // the flag off: today's look, no gore kind
     if (kind === "scorch") out.push({ ...burst(r, c, LONE_SCORCH_RAD, ink, false, 0.7), keys, fresh });
     else if (kind === "singe") out.push({ ...singe(r, c, ink), keys, fresh });
+    else if (kind === "etch") out.push({ ...etch(r, c, style), keys, fresh });
     else if (kind === "drip") out.push({ ...stain, under: drip(r, c, dir, ink) });
     else if (kind === "spray") out.push({ ...stain, ...spray(r, c, dir, ink) });
     else if (kind === "pool") {
@@ -778,6 +816,10 @@ export class Ground {
   private wetLife = new Map<string, number>(); // a shape's longest treatment on the film (s), by its id
   private wetDone = new Map<string, Inked[]>(); // the settled treated characters, by their key (CACHE_MAX)
   private filmDrawn: { key: string; drawn: Drawn | null } | null = null; // the film's drawing at the place
+  private acid = new AcidSurface(null); // the node's acid spills (acid-splash)
+  private acidBorn = -Infinity; // when the acid's film last changed (it fades in from then)
+  private acidGone: { s: AcidSurface; from: number; ms: number } | null = null; // the film before, fading out
+  private acidDrawn = new Map<string, Drawn | null>(); // the acid films' drawings at the place, by key
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 
   /** The map's gore flag and its raised, burning, cold and water cells (gore-effects), read at the next update(). */
@@ -851,9 +893,33 @@ export class Ground {
     return this.surface;
   }
 
-  /** Whether the node has a film to draw (wet cells), marks or none. */
+  /** Whether the node has a film to draw (wet cells, acid), marks or none. */
   get filmed(): boolean {
-    return this.surface.any;
+    return this.surface.any || this.acid.any || this.acidGone !== null;
+  }
+
+  /** The node's acid spills (its `spills`, acid-splash; null: none), the floor's tone and shift taken from its `wet`
+   * field, and its raised cells: a film like the wet floors', fizzing. A change crossfades: the film before fades out
+   * over FADE_OUT_MS when a cell dried (its etch shows through), else over FADE_IN_MS as the new one comes in.
+   * Returns whether it changed (the whole map is drawn again). */
+  setAcid(spills: SpillsField | null | undefined, wet: WetField | null | undefined, raised: [number, number][], now: number): boolean {
+    const shift: [number, number] = [wet?.shift?.[0] ?? 0, wet?.shift?.[1] ?? 0];
+    const light = !!wet?.light;
+    if (AcidSurface.keyFor(spills, shift, light, raised) === this.acid.key) return false;
+    const next = new AcidSurface(spills, shift, light, raised);
+    if (this.acid.any) {
+      const kept = new Set(next.cells);
+      const dried = this.acid.cells.some((c) => !kept.has(c));
+      this.acidGone = { s: this.acid, from: now, ms: dried ? FADE_OUT_MS : FADE_IN_MS };
+    }
+    this.acid = next;
+    this.acidBorn = now;
+    return true;
+  }
+
+  /** The node's acid surface (for the tests). */
+  get acidSurface(): AcidSurface {
+    return this.acid;
   }
 
   /** The shapes' parts on the film: their liquid, box and characters now (the last step, or the settled ones; for
@@ -1009,6 +1075,8 @@ export class Ground {
       this.placed.some((p) => (now - p.born) / 1000 < Math.max(YOUNG_S, p.settle ?? 0)) ||
       this.fx.some((e) => now - e.born < e.life) ||
       [...this.wetFx.values()].some((e) => now - e.born < WET_LIFE[e.kind]) ||
+      this.acid.any || // it fizzes (the bubbles step every FIZZ_MS)
+      (this.acidGone !== null && now - this.acidGone.from < this.acidGone.ms) ||
       this.sources.length > 0
     );
   }
@@ -1074,7 +1142,10 @@ export class Ground {
     if (!w || !h || !at.w || !at.h) return false; // a canvas not sized yet: nothing to draw
     const where = `${at.w},${at.h},${at.ox},${at.oy}`;
     if (this.empty) {
+      this.wereYoung = this.youngBoxes;
+      this.youngBoxes = [];
       this.drawFilm(u, rect, where, make); // no marks: the puddles' film alone
+      this.drawAcid(u, rect, where, make, now);
       return false;
     }
     const grid: Box = [Math.floor(-at.ox / at.w), Math.floor(-at.oy / at.h), Math.ceil((w - at.ox) / at.w) - 1, Math.ceil((h - at.oy) / at.h) - 1];
@@ -1098,7 +1169,36 @@ export class Ground {
     this.drawTreatments(u, at, rect, now, make, where, gpuNow);
     this.drawClouds(u, rect, now, make);
     this.drawFilm(u, rect, where, make);
+    this.drawAcid(u, rect, where, make, now);
     return any;
+  }
+
+  /** The acid (acid-splash) over the under-image at ACID_FILM: its film made once (AcidSurface.film()) and drawn once
+   * at the place, fading in from its last change; the film before it fading out; then its bubbles at the fizz's step
+   * (fizzAt(): every FIZZ_MS). Its box is painted again while it shows (Ground.changed()). */
+  private drawAcid(u: G, rect: CellRect, where: string, make: MakeCanvas, now: number): void {
+    if (this.acidGone && now - this.acidGone.from >= this.acidGone.ms) this.acidGone = null;
+    const drawn = (s: AcidSurface) => {
+      const key = `${s.key}|${where}`;
+      if (!this.acidDrawn.has(key)) {
+        if (this.acidDrawn.size >= 4) this.acidDrawn.clear();
+        this.acidDrawn.set(key, s.box ? drawnOf(s.film(), s.box, rect, 1, false, make) : null);
+      }
+      return this.acidDrawn.get(key) ?? null;
+    };
+    const lay = (s: AcidSurface, k: number) => {
+      const d = drawn(s);
+      if (!d || k <= 0) return;
+      u.globalAlpha = ACID_FILM * Math.min(1, k);
+      u.drawImage(d.image, d.x, d.y);
+      u.globalAlpha = 1;
+      this.youngBoxes.push(s.box!);
+    };
+    const kin = Math.max(0, Math.min(1, (now - this.acidBorn) / FADE_IN_MS));
+    if (this.acidGone) lay(this.acidGone.s, 1 - (now - this.acidGone.from) / this.acidGone.ms);
+    if (!this.acid.any) return;
+    lay(this.acid, kin);
+    drawBubbles(u, this.acid.bubbles(fizzAt(now)), rect, kin);
   }
 
   /** The puddles' film (wet-surfaces) over the under-image at FILM: its characters made once (WetSurface.film()),

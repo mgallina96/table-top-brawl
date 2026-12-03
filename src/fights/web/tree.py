@@ -350,6 +350,7 @@ class Serializer:
                 "mark_style": dict(c.mark_style or {}),
                 "liquid": {k: [list(x) for x in cells] for k, cells in (c.liquid or {}).items()},  # liquid-surfaces
                 "wet": wet_json(c.wet),  # wet-surfaces
+                "spills": {k: [list(x) for x in cells] for k, cells in (c.spills or {}).items()},  # spills
                 "flames": [list(x) for x in c.flames],  # standing-flames
                 "cold": [list(x) for x in c.cold],  # gore-effects
                 "gore": bool(c.gore),  # gore-effects: the client draws the gore effects

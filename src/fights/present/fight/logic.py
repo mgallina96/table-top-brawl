@@ -1609,10 +1609,11 @@ class FightLogic:
         self.board.turn_paths = walked_paths(ev, previewed, R.position(actor))  # web-path-lines: played with the turn
         before = None if not self.board.animates() else state.view().fighters
         fire = M.fire_areas(state, ev, command) if before is not None and self.board.layers() else ()
+        spray = M.spill_areas(state, ev, command) if before is not None and self.board.layers() else ()
         gore = M.bursts(state, ev) if before is not None and self.board.layers() and SET.gore() else ()
         hits = M.mark_hits(state, self.session.state, ev, command) if before is not None and self.board.layers() else ()
         self._log_action(ev, actor, dry=False)
-        return self._finish_action(ev, actor, a, fp, before, fire=fire, gore=gore, hits=hits)
+        return self._finish_action(ev, actor, a, fp, before, fire=fire, gore=gore, hits=hits, spray=spray)
 
     def _log_action(self, ev: Outcome, actor: dict, *, dry: bool) -> None:
         """do_action(): the turn in the log: the beat, the moves, the rolls, the checks and the flags."""
@@ -1653,13 +1654,15 @@ class FightLogic:
         fire: tuple = (),
         gore: tuple = (),
         hits: tuple = (),
+        spray: tuple = (),
     ) -> None:
         """do_action(), a real act: the turn recorded and saved, then animated (when it is) before after_turn().
 
         `fire`: the turn's fiery areas (marks.fire_areas()) for a host that draws their flames (web-fire-areas);
         `gore`: its gore bursts (marks.bursts()) for one that draws them with the flag on (gore-effects); `hits`: the
         hit each of its new marks belongs to (marks.mark_hits()) for one that lays them hit by hit (web-hit-by-hit).
-        A host that draws the layers flies the shots itself (web-shot-lines).
+        A host that draws the layers flies the shots itself (web-shot-lines). `spray`: the areas that lay a spill
+        (marks.spill_areas()) for a host that draws their spray (spills).
         """
         self.memory.record(R.fid(actor), a["id"], fp)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
@@ -1682,6 +1685,7 @@ class FightLogic:
                 fly=self.board.layers(),
                 mark_hits=hits,
                 speed=self.motion_speed,
+                spray=spray,
             )
             if before is not None
             else []
