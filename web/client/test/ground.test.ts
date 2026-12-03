@@ -6,7 +6,7 @@ import { FLOOR, MapCanvas, SOLID, TOP } from "../src/grid";
 import { Ground, POOL_S, SETTLE, YOUNG_FRAME_MS, YOUNG_S, rng, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
 import * as GS from "../src/ground";
 import * as GO from "../src/gore";
-import { STEPS, labelStains, stainGlyph, stainLevel } from "../src/bloodied";
+import { STEPS, bloodStain, coatLevel, labelStains, stainGlyph } from "../src/bloodied";
 import type { Cell } from "../src/protocol";
 import groundSource from "../src/ground.ts?raw";
 import fogSource from "../src/fog.ts?raw";
@@ -902,24 +902,26 @@ describe("gore effects (gore-effects)", () => {
   });
 });
 
-describe("bloodied labels (gore-effects)", () => {
-  it("Below half: 9 HP of 20 (0.45) stains the label; Healthy: 14 of 20 (0.7) leaves it as today", () => {
-    expect(stainLevel(0.45)).toBeGreaterThan(0);
-    expect(stainLevel(0.7)).toBe(0);
-    expect(stainLevel(0.5)).toBe(0);
-    expect(stainLevel(undefined)).toBe(0);
-    expect(stainLevel(0.05)).toBeGreaterThan(stainLevel(0.45)); // more the lower the share
+describe("soiled labels (gore-effects, fighter-soil)", () => {
+  it("a look's coat: none below 0.05, more the higher its share, full at 0.5", () => {
+    expect(coatLevel(0.04)).toBe(0);
+    expect(coatLevel(undefined)).toBe(0);
+    expect(coatLevel(0.05)).toBeGreaterThan(0);
+    expect(coatLevel(0.45)).toBeGreaterThan(coatLevel(0.1));
+    expect(coatLevel(0.5)).toBe(STEPS);
+    expect(coatLevel(0.9)).toBe(STEPS);
   });
 
-  it("Dead: a lying label no longer among the living is stained in full; a living one lying down keeps its share's", () => {
+  it("the dead keep their soil; a living one lying down keeps theirs; the clean are left alone", () => {
     const stains = labelStains(
-      [[2, 3, "aida", 0.45], [8, 1, "bo", 0.9], [6, 6, "cy", 0.3]],
-      [[10, 4, "dead", 1], [6, 6, "cy", -1]],
+      [[2, 3, "aida", { blood: 0.45 }], [8, 1, "bo", {}], [6, 6, "cy", { burnt: 0.3 }]],
+      [[10, 4, "dead", 1, { blood: 0.6 }], [6, 6, "cy", -1, { burnt: 0.3 }], [1, 1, "clean", 1, {}]],
     );
-    expect(stains.get("10,4")?.level).toBe(STEPS);
-    expect(stains.get("2,3")?.level).toBe(stainLevel(0.45));
-    expect(stains.get("6,6")?.level).toBe(stainLevel(0.3)); // knocked down, not dead
+    expect(stains.get("10,4")?.coats).toEqual([{ soil: "blood", level: STEPS }]);
+    expect(stains.get("2,3")?.coats).toEqual([{ soil: "blood", level: coatLevel(0.45) }]);
+    expect(stains.get("6,6")?.coats).toEqual([{ soil: "burnt", level: coatLevel(0.3) }]); // knocked down, not dead
     expect(stains.has("8,1")).toBe(false);
+    expect(stains.has("1,1")).toBe(false);
   });
 
   it("The stain lies only over the label's glyphs, the same every time", () => {
@@ -928,10 +930,10 @@ describe("bloodied labels (gore-effects)", () => {
       const g = c.getContext("2d")!;
       g.fillStyle = "#e9bf5a";
       g.fillRect(0, 0, 20, 24); // the glyphs' stand-in: the left half
-      stainGlyph(g, 40, 24, "AG", level);
+      stainGlyph(g, 40, 24, "AG", bloodStain(level));
       return data(c);
     };
-    const d = draw(stainLevel(0.1));
+    const d = draw(coatLevel(0.4));
     let stained = 0;
     for (let y = 0; y < 24; y++)
       for (let x = 0; x < 40; x++) {
@@ -940,7 +942,7 @@ describe("bloodied labels (gore-effects)", () => {
         else if (d[i + 1] < 100) stained++;
       }
     expect(stained).toBeGreaterThan(0);
-    expect(same(d, draw(stainLevel(0.1)))).toBe(true);
+    expect(same(d, draw(coatLevel(0.4)))).toBe(true);
     expect(same(draw(0), (() => {
       const c = make(40, 24);
       const g = c.getContext("2d")!;

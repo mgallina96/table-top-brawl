@@ -9,7 +9,7 @@ import { drawFigures, figureCentre, markOf, raster, startCells, type FigureEntry
 import { Lying, TIP_S, type LivingEntry, type LyingEntry } from "../src/lying";
 import type { Cell } from "../src/protocol";
 import mapSource from "../src/kit/Map.svelte?raw";
-import { BLOOD, STEPS, stainShape } from "../src/bloodied";
+import { STEPS, bloodStain, stainShape } from "../src/bloodied";
 
 const CELL = 40; // device pixels a cell: square, so a mosaic character is 5 x 10
 const ASCENT = 30; // the baseline, from a line's top
@@ -153,7 +153,7 @@ describe("a bloodied figure (gore-effects)", () => {
     const fig: FigureEntry = [1, 1, 3, "wyrm", "sq", "#00ff00"];
     const img = make(COLS * CELL, ROWS * CELL);
     const ink = (c: number, r: number) => (c >= 1 && c <= 3 && r >= 1 && r <= 3 ? RED : null);
-    const stains = stain ? new Map([["wyrm", (mask: HTMLCanvasElement) => stainShape(mask, "wyrm", STEPS, BLOOD, make)]]) : undefined;
+    const stains = stain ? new Map([["wyrm", (mask: HTMLCanvasElement) => stainShape(mask, "wyrm", bloodStain(STEPS), make)]]) : undefined;
     const tilts = new Map(tilt ? [["wyrm", tilt]] : []);
     const layer = drawFigures(img, { at: place, ascent: ASCENT, baselines: BASELINES }, [fig], { sq: square() }, tilts, ink, make, stains);
     const c = make(COLS * CELL, ROWS * CELL);

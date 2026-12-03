@@ -69,6 +69,7 @@ from fights.engine import events as EV
 from fights.engine import light as LT
 from fights.engine import paths, schema
 from fights.engine import settings as ST
+from fights.engine import soil as SOIL
 from fights.engine.events import Events
 from fights.engine import steps as S
 from fights.engine.steps import query as Q
@@ -5328,10 +5329,12 @@ def restore_hp(c: dict, amount: int, ev: Events) -> None:
     """`amount` HP back for `c`, capped at the maximum (`Healed`); `BackUp` when it lifts a downed fighter over 0.
 
     Back in action, but `wounded` and the knockdown count stay. The `heal` step and a consumable's `use` share it.
+    Each HP it gives back cleans a point of soil (soil.clean()).
     """
     s = st(c)
-    was_down = s["hp"] <= 0
+    was_down, before = s["hp"] <= 0, s["hp"]
     s["hp"] = min(s["max_hp"], s["hp"] + amount)
+    SOIL.clean(s, s["hp"] - before, fid(c))  # fighter-soil: every HP back takes a point of soil off, never the dice
     ev.emit(EV.Healed(who=fid(c), amount=amount))
     if was_down and s["hp"] > 0:
         s["conditions"].pop("down", None)
@@ -6768,6 +6771,7 @@ def _damage_instances(c: dict, s: dict, ev: Events) -> None:
                 continue
             was_down = s["hp"] <= 0
             s["hp"] -= n
+            SOIL.soil(s, ((kind, n),))
             ev.emit(EV.Damaged(who=fid(c), amount=n, cause=cond, max_hp=s["max_hp"], parts=((kind, n),)))
             settle(c, ev, was_down=was_down, was_dead=False)
 
@@ -7033,7 +7037,8 @@ def hurt(t: dict, parts: list[tuple[str, int]], dice: D.Dice, ev: Events, *, cau
     """`parts`, (damage type, amount) pairs, through `t`'s defenses; the HP they cost.
 
     The one place immunity and halving happen (defended()): a `DamageResisted` per type that lost something, one
-    `Damaged` of this `cause` unless nothing got through, then the low-HP nerve check (a `Checked` for a hit's).
+    `Damaged` of this `cause` unless nothing got through (its parts soil `t`: soil.soil()), then the low-HP nerve
+    check (a `Checked` for a hit's).
     """
     dealt, stopped = defended(t, parts)
     for e in stopped:
@@ -7044,6 +7049,7 @@ def hurt(t: dict, parts: list[tuple[str, int]], dice: D.Dice, ev: Events, *, cau
     s = st(t)
     was_down, was_dead = s["hp"] <= 0, dead(t)
     s["hp"] -= dmg
+    SOIL.soil(s, dealt)  # fighter-soil: what was actually taken, by look
     ev.emit(EV.Damaged(who=fid(t), amount=dmg, cause=cause, max_hp=s["max_hp"], parts=tuple(dealt)))
     settle(t, ev, was_down=was_down, was_dead=was_dead)
     comp = compulsion(t)

@@ -51,3 +51,36 @@ cleaning soil) — a later idea; the terminal (frozen); the AI (it never reads s
 - [A fighter that starts hurt looks clean] → accepted; a scenario can't set soil (it could later: an optional
   starting `soil` on a scenario's fighter).
 - [Many small heals] → each is a handful of picks; negligible.
+
+## What changed in practice
+
+- **`soil.py`**, a small engine module (`soil()`, `clean()`, `soil_of()`), so `resolve.py`, `rest.py` and
+  `tournament.py` share one writer and one cleaner. The seed is a string (`"{id}|{sorted soil}|{amount}"`), which
+  `random.Random` hashes the same on every run and platform.
+- **Cleaning counts the HP really given back**, not the amount rolled: a heal of 7 on a fighter 2 HP short cleans 2
+  (the spec's "Every HP a fighter gets back"); a downed fighter healed from -3 to 4 gets 7 back.
+- **A short rest cleans too** (`rest.short_rest()`), as a heal of the HP it gives back; the design named only
+  `slept()` and `recover()`, the proposal "a rest ... cleans in proportion".
+- **A campaign's carry cleans**: `campaign.carry()` is `tournament.recover()`, so a fighter carried into the next step
+  arrives cleaned by the HP recovery gave back; "Into the next fight" checks that the next fight opens with the soil
+  the campaign carried (`state.status`), not the soil of the fight before. `recover()` gained an optional `who` (the
+  tournament passes the fighter's id) for the seed; the campaign seeds by the soil and the amount alone.
+- **The lying entry** is `[x, y, key, side, soil, material?]`: the soil after the side, the material last as before,
+  so the client reads the material at index 5 of a lying entry and 4 of a living one.
+- **`HP_STEP` and `hp_share()` are gone** from `layers.py` (nothing else read them); `SOIL_STEP` and `soil_shares()`
+  replace them. The client's `stainLevel()`/`HALF` became `coatLevel()`/`FULL`/`LEAST`, and `Stain` is
+  `{coats, look, light}` (a cover's stain is one blood coat, `bloodStain()`).
+- **The acid ink by tone**: the client takes the floor's tone from the `wet` field's `light` (always sent) and uses
+  `acid.ts`'s own INK, RIM and GLOW (as acid-splash shipped them: `#9ccc2c`/`#6a9a10`, rims `#4f5f12`/`#38480a`, glow
+  `#c4f040`/`#8cc018`) for the tint, the brighter patches and the pits' rims; the pits are `#d8e6a0`.
+- **Tuned by eye (task 2.4)**, on Chromium screenshots of the arena at 2x and 6x, dark and light tilesets, six
+  fighters (blood, burnt, acid, clean, mixed, poison) and the cyclops as an icon, then a heal of a quarter of their HP,
+  then full coats:
+  - burnt: the first try (grey soot halo, square embers) read as mud on a light glyph. Now each patch is char
+    `#1e1712` in soot `#3a332c` in a singed brown halo `#6b3a1a` at 0.5, more patches (0.8 x BLOTS at full), and
+    round ember flecks `#a8461a` (the design's `#8a3a12` vanished at label size);
+  - poison: with a wide sickly rim it read olive at label size; the rim is now thin (1.12x) and half the veins are a
+    darker purple (`#3a1446`), so it reads livid purple first;
+  - acid: the tint (0.25 to 0.65 alpha), glow patches and rimmed pale pits read at a glance on both tones as designed;
+  - blood: unchanged (the material palettes).
+- **A pre-existing client failure**: `ground.test.ts` "A skeleton's death" fails on main too (not touched here).

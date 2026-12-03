@@ -433,8 +433,9 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   path (goreShape() returns undefined), so the off look and most of the on look share one code path.
 - **The wire.** The ground entry's 11th element is an object of the gore fields (`layers.GORE_FIELDS`), `{}` without
   any: a positional slot per field would shift the format again for every new one. An old server's ten-element
-  entry reads as `{}` (gore.fieldsOf()). The `living` entries' 4th element is the HP share; a test matching a
-  living entry by its first three elements must slice it.
+  entry reads as `{}` (gore.fieldsOf()). The `living` entries' 4th element is the fighter's soil (fighter-soil:
+  `{look: share}`, `layers.soil_shares()`), the `lying` entries' 5th, after the side; a test matching an entry by
+  its first three (four) elements must slice it.
 - **Overkill is past the death line.** The engine kills below `-max_hp / 2` (`R.dead()`), so "past zero" in the
   design means past that line: `_damaged()` keeps the hit that crosses it, `_died()` turns its overkill into lumps and
   the spray's `over`. A share from HP past 0 would make every one-hit kill a crushing one.
@@ -464,13 +465,16 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   a step at any time draws the same; while one exists young() is true and the map repaints every frame, rastering
   the clouds at most every YOUNG_FRAME_MS. The mask fill must be opaque: a `destination-in` fill in the last cloud's
   faint ink wiped the clouds out.
-- **Bloodied labels are glyph bitmaps.** `MapCanvas.stains` names the label cells and their level; the stain is drawn
-  `source-atop` on the glyph's own cached bitmap (`bloodied.ts`), keyed by its level, so it can never touch the
-  cell's background. The dead are added on the client (`bloodied.ts`): a lying label whose fighter isn't among the
-  living is stained in full. The look rides on the `living` and `lying` entries' 5th element (`layers.stain_look()`:
-  `"oil:#1a4fd0"`, absent for plain blood in the tileset's colour, so old entries and plain fighters read as blood);
-  `paletteOf` turns it into the painter's inks and form (runs, bone's chips, ash's smudges, oil's gloss), and the
-  glyph cache key carries `lookKey` beside the level. The tests read the painter's pixels, so a change of palette
+- **Soiled labels are glyph bitmaps.** `MapCanvas.stains` names the label cells and their stain (a coat per look of
+  soil, each its level, in SOILS order); the stain is drawn `source-atop` on the glyph's own cached bitmap
+  (`bloodied.ts`), keyed by its stain key (the coats, the blood look, the floor's tone), so it can never touch the
+  cell's background. The dead are drawn from their `lying` entry's soil (a living entry of the same fighter wins).
+  Each coat is seeded by the fighter's key and its look, so a heal that takes a look down thins that coat's own
+  blotches and leaves the others as they were. The acid coat takes the floor's tone from the `wet` field's `light`
+  (always sent) and the puddles' inks (`acid.ts`'s INK, RIM, GLOW). The material rides on the entries' last element
+  (`layers.stain_look()`: `"oil:#1a4fd0"`, absent for plain blood in the tileset's colour, so old entries and plain
+  fighters read as blood); `paletteOf` turns it into the blood coat's inks and form (runs, bone's chips, ash's
+  smudges, oil's gloss). The tests read the painter's pixels, so a change of palette
   shows there (`test/bloodied.test.ts`).
 - **A figure's stain is a separate image.** A figure's cells draw their mosaic straight on the map canvas, so a
   `source-atop` on a bitmap isn't possible: drawFigures() draws the figure's marks opaque on a mask and

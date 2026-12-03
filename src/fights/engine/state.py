@@ -105,8 +105,8 @@ STATUS_SCALARS = (str, int, float, bool, type(None))  # values copy_status() sha
 def copy_status(s: Mapping) -> dict:
     """A copy of a fighter's status that the rules can change freely.
 
-    The known nested keys by hand (`conditions`, whose values may be lists, `position`, `died_at`), the rest of the
-    nested values (`holding`, `compelled`, anything a later change adds) through `copy.deepcopy`. About ten times
+    The known nested keys by hand (`conditions`, whose values may be lists, `position`, `died_at`, `soil`), the rest
+    of the nested values (`holding`, `compelled`, anything a later change adds) through `copy.deepcopy`. About ten times
     cheaper than deep-copying the whole dict.
     """
     out = {}
@@ -117,6 +117,8 @@ def copy_status(s: Mapping) -> dict:
             out[k] = {c: (list(t) if isinstance(t, list) else t) for c, t in v.items()}
         elif k in ("position", "died_at"):
             out[k] = list(v)
+        elif k == "soil":  # fighter-soil: {look: amount}
+            out[k] = dict(v)
         else:
             out[k] = copy.deepcopy(v)
     return out

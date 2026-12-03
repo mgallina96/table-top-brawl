@@ -213,9 +213,9 @@
       const cell = grid.at(c, r);
       return cell && cell[3] & FIGURE ? inkHex(cell[1], cell[2]) : null;
     };
-    // gore-effects: a figure below half its HP, or dead, stained over its shape as a label is
-    const bled = goreOn && figureList.length ? figureStains(living, lyingList) : new Map();
-    const stainers = new Map([...bled].map(([k, s]) => [k, (mask: HTMLCanvasElement) => stainShape(mask, k, s.level, s.look, make)]));
+    // gore-effects, fighter-soil: a soiled figure, living or dead, stained over its shape as a label is
+    const bled = goreOn && figureList.length ? figureStains(living, lyingList, !!wetField?.light) : new Map();
+    const stainers = new Map([...bled].map(([k, s]) => [k, (mask: HTMLCanvasElement) => stainShape(mask, k, s, make)]));
     const drewDown = measure("figures", () => drawFigures(fallen!, where, down, iconShapes, turns, inkAt, make, stainers));
     const drewUp = measure("figures", () => drawFigures(standing!, where, up, iconShapes, turns, inkAt, make, stainers));
     const liquidImage = wetNow && wet ? { image: wet, ready: liquid.ready } : null;
@@ -228,8 +228,8 @@
   function tilt(now: number): void {
     if (!canvas) return;
     canvas.tilts = layered ? lying.angles(now, new Set(figureList.map((f) => f[3]))) : new Map();
-    // gore-effects: the living below half their HP and the dead, their labels stained
-    canvas.stains = layered && goreOn ? labelStains(living, lyingList) : new Map();
+    // gore-effects, fighter-soil: the soiled fighters' labels, living or dead
+    canvas.stains = layered && goreOn ? labelStains(living, lyingList, !!wetField?.light) : new Map();
     // and the partial covers a spray reached, from their `stain` marks (map-effects)
     canvas.coverStains = layered && goreOn ? coverStains(marks, roundNow) : new Map();
   }

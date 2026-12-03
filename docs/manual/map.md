@@ -212,10 +212,16 @@ a mark on the floor.
   dust.
 - **A struggle** on a bleeding fighter pushes the blood under them outward.
 - **Someone who dies burning** leaves a black-brown char instead of a pool, its embers dying out.
-- **Bloodied labels:** a fighter below half their health has their label stained, more as it falls, and the dead keep
-  it in full. The stain is in the look of what they are made of: blood in their own `blood` colour (dark red by
-  default), ichor green with darker clots, a machine's oil dark and glossy, bones as pale chips, ash as grey smudges.
-  A fighter drawn as an icon is stained the same way over the icon's shape.
+- **Soiled labels:** a fighter's label shows the damage they have taken, by its kind, more of each the more of their
+  health it cost (a look is at its fullest at half their health): blows, cuts, punctures and bleeding stain it in
+  blood, fire chars it black-brown with dull embers, acid tints it the acid's yellow-green with pale pits, poison
+  leaves livid purple blotches with sickly green veins. The blood is in the look of what they are made of: their own
+  `blood` colour (dark red by default), ichor green with darker clots, a machine's oil dark and glossy, bones as pale
+  chips, ash as grey smudges. Healing cleans some of it off at random, as much as the health it gives back; a night's
+  sleep leaves them clean, and the dirt goes with them into the next fight of a campaign, a tournament or a world as
+  their health does. A fighter hurt by something with no kind (paying for a move with their own health, an object
+  that hurts) gets no dirt from it, and the dead keep the dirt they died with. A fighter drawn as an icon is soiled
+  the same way over the icon's shape.
 - **Stained cover:** a spray (or lumps) that lands on a partial cover (sandbags, a crate: a cell with `cover`), or
   points at it, stains the cover's glyph in the blood's colour and look, more with every spray (one light, three or
   more in full), darkening with the rounds as blood on the floor does. A wall with no `cover` only gets the drops

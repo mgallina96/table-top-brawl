@@ -1,5 +1,5 @@
 // The map on a canvas, cell by cell: the grid of cells the server sent, patches applied cell by cell, a glyph cache.
-import { lookKey, stainGlyph, type Stain } from "./bloodied";
+import { stainGlyph, stainKey, stained, type Stain } from "./bloodied";
 import { inkHex } from "./colour";
 import { baselineY, paintFigureCell, type FigureEntry, type FigureLayer } from "./icons";
 import { liquidOf, type LiquidKind } from "./liquid";
@@ -477,7 +477,7 @@ export class MapCanvas {
    * label's, bloodied.ts), made once. */
   private glyph(glyph: string, fg: string, flags: number, stain?: Stain): HTMLCanvasElement {
     const key = `${glyph}\u0000${fg}\u0000${flags}`;
-    const cached = stain?.level ? `${key}|stain${stain.level}|${lookKey(stain.look)}` : key;
+    const cached = stained(stain) ? `${key}|stain:${stainKey(stain)}` : key;
     let bmp = this.glyphs.get(cached);
     if (bmp) return bmp;
     const m = this.m!;
@@ -497,7 +497,7 @@ export class MapCanvas {
     g.fillText(glyph, 0, m.ascent);
     if (flags & UNDERLINE) g.fillRect(0, m.ascent + 1, this.width * m.cw, 1);
     if (flags & STRIKE) g.fillRect(0, Math.round(m.lh / 2), this.width * m.cw, 1);
-    if (stain) stainGlyph(g, bmp.width, bmp.height, glyph, stain.level, stain.look);
+    if (stain) stainGlyph(g, bmp.width, bmp.height, glyph, stain);
     this.glyphs.set(cached, bmp);
     return bmp;
   }
