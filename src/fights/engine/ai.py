@@ -75,7 +75,7 @@ from fights.engine.steps.objects import fail_chance, use_facts
 if TYPE_CHECKING:
     import random
     import threading
-    from collections.abc import Callable, Collection, Iterator, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 
     from fights.engine.playpool import PlayoutPool
     from fights.engine.state import FightState
@@ -6534,6 +6534,13 @@ class Repeats:
     def __init__(self) -> None:
         """Set up an empty memory."""
         self.history: dict[tuple, int] = {}
+
+    @classmethod
+    def counted(cls, actor: str, fingerprint: tuple, played: Iterable[tuple[str, int]]) -> Callable[[dict], float]:
+        """The repeat penalty of `actor` in the situation `fingerprint` from its counts `played` ((action id, n))."""
+        memory = cls()
+        memory.history = {(actor, aid, fingerprint): n for aid, n in played}
+        return memory.penalty(actor, fingerprint)
 
     @staticmethod
     def fingerprint(actor: dict | None, scene: list, sides: dict | None = None, grid: dict | None = None) -> tuple:
