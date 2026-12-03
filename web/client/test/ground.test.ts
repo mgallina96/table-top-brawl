@@ -189,7 +189,7 @@ describe("the paint passes", () => {
     expect(log).toEqual(["fill", "marks", "glyph", "light"]);
   });
 
-  it("The actor over the floor: an ACTOR cell's highlight painted again after the marks and their light, its glyph keylined", () => {
+  it("The actor over the floor: an ACTOR cell's highlight painted again after the marks and their light, its glyph clean", () => {
     const { log, ctx } = recorder();
     (globalThis as { document?: unknown }).document = { createElement: () => ({ getContext: () => ctx, width: 0, height: 0 }) };
     const canvas = { getContext: () => ctx, style: {}, width: 0, height: 0 } as unknown as HTMLCanvasElement;
@@ -198,9 +198,11 @@ describe("the paint passes", () => {
     mc.ground = { under: { tag: "marks" } as unknown as CanvasImageSource, over: { tag: "light" } as unknown as CanvasImageSource };
     const actor: Cell = ["Ai", "#1d1d1d", "#56b4e9", 1 | SOLID | ACTOR]; // reversed: the side's colour behind
     log.length = 0;
+    mc.stains.set("1,0", { coats: [{ soil: "blood", level: 8 }], look: { mat: "blood" } }); // soiled: drawn clean while acting
     mc.drawCell(1, 0, actor);
-    expect(log).toEqual(["fill", "marks", "light", "fill", "keyline", "glyph"]);
-    const other: Cell = ["Zo", "#e8743b", "#1d1d1d", 1 | SOLID]; // anyone else: no second fill, no keyline
+    expect(log).toEqual(["fill", "marks", "light", "fill", "glyph"]);
+    expect([...(mc as unknown as { glyphs: Map<string, unknown> }).glyphs.keys()].some((k) => k.includes("stain"))).toBe(false);
+    const other: Cell = ["Zo", "#e8743b", "#1d1d1d", 1 | SOLID]; // anyone else: no second fill
     log.length = 0;
     mc.drawCell(2, 0, other);
     expect(log).toEqual(["fill", "marks", "light", "glyph"]);

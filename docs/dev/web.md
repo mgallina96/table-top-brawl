@@ -325,7 +325,8 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   without wiping the fog off it. The actor (ACTOR cells) is copied only while the overlay shows: with it off the
   actor is the world's, shaded and fogged (only an AI's turn: the player's picks turn the overlay on); on the map's
   canvas drawCell() paints an ACTOR cell's background again after the floor's layers and their light, so the highlight
-  is over the marks, and keylines its glyph (a glyph-cache flag, LOOK) or darkens its figure's rim (ACTOR_RIM_ALPHA).
+  is over the marks, and draws its glyph or figure without its stain. A keyline round the glyph was tried and
+  dropped: stroked under the fill it broke the font's shapes at the map's size.
   A control cell holding a fighter (CONTROL and SOLID: the actor, the cursor's target)
   gets no overlay label: the reversed label's background is the side colour, and a glowing label on it was unreadable;
   for the same reason `aim_controls()` leaves the caught fighters out of the aim's controls. Labels follow a motion by

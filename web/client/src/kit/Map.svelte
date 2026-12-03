@@ -223,7 +223,7 @@
     const bled = goreOn && figureList.length ? figureStains(living, lyingList, !!wetField?.light) : new Map();
     const stainers = new Map([...bled].map(([k, s]) => [k, (mask: HTMLCanvasElement) => stainShape(mask, k, s, make)]));
     const drewDown = measure("figures", () => drawFigures(fallen!, where, down, iconShapes, turns, inkAt, make, stainers));
-    const actorAt = (c: number, r: number) => !!((grid.at(c, r)?.[3] ?? 0) & ACTOR); // its rim drawn as a keyline
+    const actorAt = (c: number, r: number) => !!((grid.at(c, r)?.[3] ?? 0) & ACTOR); // drawn clean, no stain
     const drewUp = measure("figures", () => drawFigures(standing!, where, up, iconShapes, turns, inkAt, make, stainers, actorAt));
     const liquidImage = wetNow && wet ? { image: wet, ready: liquid.ready } : null;
     canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown, figures: drewUp, liquid: liquidImage };

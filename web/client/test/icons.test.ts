@@ -149,13 +149,14 @@ describe("figures as a mosaic", () => {
 
 describe("a bloodied figure (gore-effects)", () => {
   /** The map of `map()` with the figure stained (or not) through drawFigures()'s `stains`: its pixels. */
-  function drawn(stain: boolean, tilt = 0): number[] {
+  function drawn(stain: boolean, tilt = 0, acting = false): number[] {
     const fig: FigureEntry = [1, 1, 3, "wyrm", "sq", "#00ff00"];
     const img = make(COLS * CELL, ROWS * CELL);
     const ink = (c: number, r: number) => (c >= 1 && c <= 3 && r >= 1 && r <= 3 ? RED : null);
     const stains = stain ? new Map([["wyrm", (mask: HTMLCanvasElement) => stainShape(mask, "wyrm", bloodStain(STEPS), make)]]) : undefined;
     const tilts = new Map(tilt ? [["wyrm", tilt]] : []);
-    const layer = drawFigures(img, { at: place, ascent: ASCENT, baselines: BASELINES }, [fig], { sq: square() }, tilts, ink, make, stains);
+    const actorAt = acting ? (c: number, r: number) => c === 1 && r === 1 : undefined; // its top-left cell flagged ACTOR
+    const layer = drawFigures(img, { at: place, ascent: ASCENT, baselines: BASELINES }, [fig], { sq: square() }, tilts, ink, make, stains, actorAt);
     const c = make(COLS * CELL, ROWS * CELL);
     const mc = new MapCanvas(c);
     mc.setup({ cw: CELL / 2, lh: CELL, ascent: ASCENT, dpr: 1, font: "sans-serif", fontSize: 30 }, 2 * COLS, ROWS, [0, 0], "#000000");
@@ -182,5 +183,9 @@ describe("a bloodied figure (gore-effects)", () => {
         }
       expect(inside).toBeGreaterThan(0);
     }
+  });
+
+  it("The actor is drawn clean: a soiled figure acting shows no stain", () => {
+    expect(drawn(true, 0, true)).toEqual(drawn(false));
   });
 });

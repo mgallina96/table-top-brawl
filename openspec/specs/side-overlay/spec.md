@@ -107,19 +107,24 @@ world's, shaded and fogged as everyone (only an AI-played turn, since the overla
 
 The server SHALL flag the acting fighter's cells ACTOR (4096) for a client with ground layers. The client SHALL paint
 an ACTOR cell's background (the highlight) again after the floor's layers (the marks, the films and spills, the
-bodies, their glow), so the highlight is over them; draw its label with the overlay's dark keyline round the
-characters, or its figure's rim as dark as that keyline; and leave it on the map's canvas, under the light and the
+bodies, their glow), so the highlight is over them; draw its label or its figure without the fighter's soil (clean
+while they act, the soil back once their turn is over); and leave it on the map's canvas, under the light and the
 fog, so it is shaded as everything is.
 
 #### Scenario: Over the blood
 
 - **WHEN** the acting fighter stands on a blood pool
-- **THEN** their cell is painted with the marks, then the marks' light, then their highlight, then their keylined label
+- **THEN** their cell is painted with the marks, then the marks' light, then their highlight, then their label
+
+#### Scenario: Clean while acting
+
+- **WHEN** a fighter soiled with blood, drawn as a label or as a figure, is the acting fighter
+- **THEN** their label or figure is drawn without the stain
 
 #### Scenario: Only the actor
 
 - **WHEN** another fighter stands on a blood pool
-- **THEN** their cell gets no second background and no keyline
+- **THEN** their cell gets no second background
 
 #### Scenario: On the wire
 

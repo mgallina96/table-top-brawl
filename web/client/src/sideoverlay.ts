@@ -7,7 +7,7 @@
 //
 // The controls (the CONTROL cells: the cursor, the destination, the aim) and the move previews' lines are drawn there
 // too, whatever the overlay says; the actor's cells (ACTOR) only while it shows: off, the actor belongs to the world,
-// shaded and fogged as everyone (on the map its highlight is over the floor's layers, its glyph keylined: grid.ts).
+// shaded and fogged as everyone (on the map its highlight is over the floor's layers, its glyph clean: grid.ts).
 // A control cell is copied from the map's canvas as it was just drawn (identical in place, so it only shows where the
 // fog, a flame or the dark covered it), a bare floor one at CONTROL_FLOOR_ALPHA (the aim's tint shows through the fog
 // without wiping it off), and the paths' own image whole. A fighter on a control cell (the actor, the one the cursor
@@ -17,14 +17,15 @@
 // says, else on the SOLID label cell holding the same two characters; a figure follows its `figures` entry.
 // prefers-reduced-motion is never read.
 
-import { ACTOR, CellGrid, FLOOR, KEYLINE, KEYLINE_PX, LABEL, SOLID } from "./grid";
+import { ACTOR, CellGrid, FLOOR, LABEL, SOLID } from "./grid";
 import type { MakeCanvas, Place } from "./ground";
 import { DOWN, SH, VIEW, BASELINE, shapePath, shiftOf, figureCentre, type FigureEntry, type IconShape } from "./icons";
 import { LAVA, WATER } from "./liquid";
 import type { LivingEntry } from "./lying";
 
 export const CONTROL = 2048; // a map cell's flag: a control, drawn again on the overlay whatever it shows
-export { KEYLINE, KEYLINE_PX }; // the dark line round a label's strokes and a figure's outline (grid.ts: the actor's too)
+export const KEYLINE = "rgba(10, 10, 10, 0.85)"; // the dark line round a label's strokes and a figure's outline
+export const KEYLINE_PX = 1; // its width outside the strokes, in CSS pixels
 export const GLOW_ALPHA = 0.5; // the glow: the side colour at this much ...
 export const GLOW_BLUR = 1 / 3; // ... blurred by this much of a cell's height
 export const FIGURE_FILL = 0.35; // a figure's silhouette filled in the side colour at this much
