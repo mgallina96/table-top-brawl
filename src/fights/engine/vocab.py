@@ -28,6 +28,16 @@ DAMAGE_WORDS = {
 }
 DAMAGE_TYPES = tuple(DAMAGE_WORDS)
 PHYSICAL_DAMAGE = ("blunt", "slashing", "piercing")  # what soft ground takes the sting out of
+# fighter-soil: the look each damage type leaves on a fighter (the browser draws it); a new damage type adds its look
+SOIL_LOOKS = {
+    "blunt": "blood",
+    "slashing": "blood",
+    "piercing": "blood",
+    "bleed": "blood",
+    "fire": "burnt",
+    "acid": "acid",
+    "poison": "poison",
+}
 RESIST_PREFIX = "resist_"  # resist_<type>: the condition that makes its bearer resistant to that damage type
 RESIST_TURNS = 3
 

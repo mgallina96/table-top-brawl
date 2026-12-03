@@ -75,6 +75,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/events.py", frozenset({FIGHT})),  # the typed events the fight screen's log and animation read
     ("src/fights/engine/narration.py", frozenset({FIGHT})),  # the summary, the beat and the narration line
     ("src/fights/engine/state.py", frozenset({FIGHT})),
+    ("src/fights/engine/soil.py", frozenset({FIGHT})),  # fighter-soil: written by the rules, drawn on the fight map
     ("src/fights/engine/session.py", frozenset({FIGHT})),
     ("src/fights/engine/ai.py", frozenset({FIGHT})),
     ("src/fights/engine/expect.py", frozenset({FIGHT})),  # what a move would do: the AI's quick score

@@ -33,6 +33,7 @@ from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.engine import rest as RS
 from fights.engine import settings as SET
+from fights.engine import soil as SOIL
 from fights.engine import schema as S
 
 if TYPE_CHECKING:
@@ -325,7 +326,7 @@ def wounds_after(start: int, end: int) -> int:
     return max(start - 1, 0) + max(end - start, 0)
 
 
-def recover(status: dict, *, start: int | None = None) -> dict:
+def recover(status: dict, *, start: int | None = None, who: str = "") -> dict:
     """A fighter's status going into their next match, without full recovery.
 
     Half their max HP back (rounded down) on top of the HP they ended with, below 0 included, at least 1 and never above
@@ -333,10 +334,13 @@ def recover(status: dict, *, start: int | None = None) -> dict:
     no condition, held object, position or `died_at` (a status holds no grapple). Their knockdowns are
     wounds_after(`start`, their knockdowns now): `start` is what they carried into the match they just played (None:
     they played none, a bye or a walkover); `wounded` stays while any is left. Action charges come back and they can
-    be mended again (RECHARGED).
+    be mended again (RECHARGED). The HP it gives back clean them as a heal does (soil.clean(), seeded by `who`, the
+    fighter's id).
     """
     s = copy.deepcopy(status)
+    before = s["hp"]
     s["hp"] = min(s["max_hp"], max(s["hp"] + s["max_hp"] // 2, 1))
+    SOIL.clean(s, s["hp"] - before, who)
     s["stamina"] = s["max_stamina"]
     end = s.get("knockdowns", 0)
     knockdowns = wounds_after(end if start is None else start, end)
@@ -886,7 +890,7 @@ class TournamentState(RunState):
                 s = self.status.get(n)
                 if s is None or is_dead(s):
                     continue
-                self.status[n] = recover(s, start=start.get(n))
+                self.status[n] = recover(s, start=start.get(n), who=n)
 
     def stage_kind(self, si: int) -> str:
         """The kind of stage `si`, drawn or not."""

@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
+from fights.engine import soil as SOIL
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -59,10 +60,11 @@ def slept(status: dict) -> dict:
     """A fighter's status after a full night: HP and stamina in full, no condition but `wounded`, knockdowns kept.
 
     Action charges come back and the `mended` mark goes (RECHARGED); no position, nothing transient (RESET_KEYS), no
-    grapple.
+    grapple; clean (no `soil`: HP in full takes all of it off).
     """
     s = copy.deepcopy(status)
     s["hp"] = s["max_hp"]
+    s.pop(SOIL.SOIL, None)
     s["stamina"] = s.get("max_stamina", s.get("stamina", 0))
     wounded = s.get("conditions", {}).get(KEPT_WOUND, "-")
     s["conditions"] = {} if wounded == "-" else {KEPT_WOUND: wounded}
@@ -73,9 +75,14 @@ def slept(status: dict) -> dict:
 
 
 def short_rest(status: dict) -> dict:
-    """A fighter's status after a short rest: half their max HP (rounded down) on top of their HP, never above it."""
+    """A fighter's status after a short rest: half their max HP (rounded down) on top of their HP, never above it.
+
+    The HP it gives back clean them as a heal does (soil.clean()).
+    """
     s = copy.deepcopy(status)
+    before = s["hp"]
     s["hp"] = min(s["max_hp"], s["hp"] + s["max_hp"] // 2)
+    SOIL.clean(s, s["hp"] - before)
     return s
 
 
