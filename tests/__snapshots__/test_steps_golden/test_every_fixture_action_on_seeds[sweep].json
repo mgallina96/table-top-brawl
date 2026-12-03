@@ -3542,6 +3542,60 @@
       "11419f6b81ff"
     ]
   },
+  "creature blob: slam": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "37e823b40322",
+      "5ea78b5d9673",
+      "495761c58ac4",
+      "bab791a6f5a1",
+      "a86f77278efd",
+      "0a9f9e1519c8",
+      "756955ec015d",
+      "b463cd3b70cf",
+      "6ecc988ca427",
+      "06039bce43e8",
+      "4bd4c305e564",
+      "583bf5806609",
+      "2d3888f3fcea",
+      "98c6c99ef9be",
+      "c3d087708373",
+      "ad31f66c187e",
+      "5f612d5f51d6",
+      "33f714e3336b",
+      "9d856d0e4894",
+      "1be236df8974"
+    ]
+  },
+  "creature blobling: slam": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "dcdeaa726045",
+      "4fc5183cf29c",
+      "0d0cca069f51",
+      "7992c423b8a0",
+      "e50002b63d1f",
+      "f4843672b296",
+      "b5a37f133439",
+      "fc7332a6d1be",
+      "2a261747d627",
+      "3cf4b9820ed5",
+      "95b901b4aad4",
+      "316ed19e9383",
+      "1cc22d087d44",
+      "428d3dd2fd9d",
+      "459a2326c427",
+      "e4ec71231309",
+      "e46cae80912f",
+      "67ebc309799b",
+      "ad53fa3bcb35",
+      "de99a582b1b0"
+    ]
+  },
   "creature crossbow_turret: bolt": {
     "events of seed 0": [
       "Attacked"
@@ -3652,6 +3706,33 @@
       "a0d2055d4594"
     ]
   },
+  "creature droplet: slam": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "1f40477a6639",
+      "9a62f37865cf",
+      "9f976072aa75",
+      "98a617c986fc",
+      "70c5af40a80f",
+      "8e3583697846",
+      "6f2bf9fe9e35",
+      "3331bd77fa6d",
+      "ebf92daaa854",
+      "51b3233f1e04",
+      "e4034e025845",
+      "e631daf49e7e",
+      "f1993fcaa00d",
+      "1803d4dcb033",
+      "79a2d3ec360e",
+      "9d932146148e",
+      "444b345dbe4d",
+      "199a144441f0",
+      "9ec74c107c01",
+      "325c50a093b6"
+    ]
+  },
   "creature ghoul: dirty_claw": {
     "events of seed 0": [
       "Attacked"
@@ -3704,6 +3785,33 @@
       "8a84f35faa99",
       "f6d4caebd410",
       "924949bf9261"
+    ]
+  },
+  "creature goo: slam": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "8edd3e9e3b74",
+      "9fc71fad40ab",
+      "936bc1b69127",
+      "019be54ed8e2",
+      "18f8ea0a9499",
+      "4957c1fc9bea",
+      "3adeff9e9838",
+      "ae38a9f2e8c7",
+      "b387d2b4ece8",
+      "1c2a84c9d88b",
+      "e23cd6fc651a",
+      "99f33190651b",
+      "8a0cce7a2f0b",
+      "80aafd5161a6",
+      "fd3787b4a1e4",
+      "7cb7060a997f",
+      "651f200c811f",
+      "7c0a0ddce71a",
+      "342683cfdccd",
+      "c13d9ea64001"
     ]
   },
   "creature guard_dog: bark": {
@@ -3785,6 +3893,60 @@
       "d0944d5fb99b",
       "90a48690e1f3",
       "42eecfbf3ce2"
+    ]
+  },
+  "creature lump: slam": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "6d866e25a5f7",
+      "e9d0aaa49ae0",
+      "a780c190bec0",
+      "5c236f2f4df7",
+      "1702559ca1d2",
+      "4959c45e7fe2",
+      "c602095d1c68",
+      "69253e07116f",
+      "3123ab802a70",
+      "7fa38a533114",
+      "af6f4332cd55",
+      "4e2e57dd5db7",
+      "1ca6cf6c86d6",
+      "694756f0715b",
+      "237f5213afea",
+      "f4ff0c219a27",
+      "a63d7a950da1",
+      "0f1fc5b5a8ec",
+      "f5ad3c6e07c8",
+      "2faf60eb5715"
+    ]
+  },
+  "creature mother_blob: slam": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "4edd90714995",
+      "bb068f3c01cc",
+      "6cc77e1fca2e",
+      "4a9de74ccd81",
+      "6337b69f48e3",
+      "285ec09b648d",
+      "658aa9cd3b77",
+      "913bd8a4f11f",
+      "33a04346e898",
+      "9f71319f26eb",
+      "faa944fd1a9f",
+      "81f23b80e6a7",
+      "4680a8fdd236",
+      "bf1b864e14d6",
+      "d6b80cbf09c5",
+      "2799e3662240",
+      "e961ca571811",
+      "1511d986119e",
+      "c6178ae12077",
+      "5b943577f073"
     ]
   },
   "creature plague_rat: dirty_bite": {
