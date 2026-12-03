@@ -130,3 +130,39 @@ The action, copied on the three ghouls (numbers are the implementer's starting p
 
 `"immune": ["acid"]` on `ghoul`, `ghoul_alpha`, `ghoul_ravager` and `ghoul_omega` (kept with their other defenses).
 If the cone's `size` semantics or a field name differ from this sketch, follow the schema.
+
+## What changed in practice
+
+- **The step's slot.** `spill` is SLOT 19.5 in `always`, area actions only (`targets` area), run once per area (in
+  both branches of `_resolve_area()`) and once per shell of several hits (`_resolve_shells()`, at the shell's aim),
+  after everyone's hits. It lays on the cells of the last `AreaStruck`, less blocking cells and open air. An area-only
+  step put on another action gets "only in an area action" (engine and the skill's builder). It needs no setup
+  (`arranged` False), so `balance.scenario()` builds its action as it is; `balance.lint()` is clean.
+- **The record carries `turns`** (`{at, kind, by, left, turns, effect}`): the browser thins the film by `left / turns`,
+  which `left` alone can't give.
+- **No new field on `TerrainEffect`:** its `feature` is the spill's kind ("acid") and its `when` "start" for a
+  start-of-turn burn (with `during` "start", told first in the summary).
+- **A start burn that leaves the fighter unable to act ends the turn there**, as an `enter` trip does.
+- **Path tie-breaks avoid a puddle.** Spill cells that would hurt the mover (`R.spill_hot()`) count as cells with
+  `enter` effects in `move_path()`'s searches, so a player's move and the AI's walk round a puddle at equal cost; a
+  ghoul walks straight through. `expect.cells_events()` includes spills for every `when`; every `hazards` short-cut
+  asks `R.hazardous(c, grid)`.
+- **The details pane** lists a puddle on the way ("through the acid: END 11 or 1d4 acid").
+- **The step editor** knows the spill's fields (`kind`, `damage`, `damage_type`, `damage_also`) and a new spill's
+  defaults (`acid`, 3 turns, 1d4).
+- **`acid_splash` has a `narration`** ("spits a spray of burning bile"): its description is over lint's 100
+  characters.
+- **The browser (task 5.4, tuned by eye on screenshots of a replayed fight):**
+  - the spray is a frame of its own (SPRAY_MS 450) before the hit's flash; the burns' puffs go on the existing frames
+    (the one showing the fighter on the cell; a start burn: the first);
+  - the film appears when the motion ends (`spills` is in `HELD_LAYERS`) and fades in over 400 ms; the spray's splats
+    linger SPLAT_MS (450 ms) so there is no gap between them;
+  - ACID_FILM is 0.55, not 0.45: at 0.45 the film read as a dull stain on the dark tileset;
+  - the film has glow swirls and a little froth, a bitten edge (BITE 0.6) and stray drops past it, so it reads as a
+    corrosive splash rather than a flat tile;
+  - the bubbles are rings with a darker middle and a glint (two a cell, one when thin), popping as four specks;
+  - a dried cell crossfades out over 800 ms over its etch;
+  - the etch is drawn on the soot layer, its inks shifted by the tileset's scorch, and doesn't age (as scorch); its
+    first try, a few big pale blots, read as blocky khaki squares, so it is now a faint bleach that reaches past the
+    cell (so a puddle's etches merge into one stain) with many small pits, each a dark rim round a fainter pale
+    centre.

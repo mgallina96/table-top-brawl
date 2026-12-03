@@ -21,6 +21,22 @@ Reasons, invariants, pitfalls and recipes for the rules. Behaviour is in the spe
   the traps (`seen_traps()`, a `ContextVar`): both are display. The rules reach the ground and traps through
   `c.scene`. `turns` and `scenario` are carried by the state and read by no rule (the AI's and the rating's states
   leave them None).
+- **Spills are rule state, not marks** (acid-splash). `FightState.spills` is a tuple of records `{at, kind, by, left,
+  turns, effect}`, one a cell (a new one replaces it): the rules read them (`R.spills_of(c)` through `c.scene`), so
+  they are in the state, the record and the AI's view, and undo, replay and fork take them along. The marks only get
+  the `etch` a dried one leaves (`marks.stain()` from `SpillDried`). A spill's `effect` is a copy of the step's at the
+  time it was laid: editing the action later changes no puddle already on the floor.
+- **A spill checks through the cell-effect path** (`R.spill_check()` builds the cell's effect and calls
+  `apply_effect()`, rolls `cell_check` and `cell_damage`), so it emits a `TerrainEffect` whose `feature` is the kind
+  ("acid") and whose `when` is enter, shoved or start. The once-per-cell-per-turn rule is the `seen` set of `(id,
+  cell)` in the turn's scratch, shared by the start check, the moves and the shoves. The start check runs before the
+  turn's stance reset (and on a skipped turn); a burn that leaves them unable to act ends the turn there.
+- **Drying is at the end of a turn** (`R.dry_spills()`): the actor's spills count down, except the ones laid this
+  turn (remembered in the scratch); an orphan's (its spitter dead, gone or out of the fight) counts down on everyone's
+  turn, so a puddle never outlives its spitter for good.
+- **Hazards short-cuts look at spills too.** Many readers skip work when `grid["hazards"]` is empty; for a spill they
+  must ask `R.hazardous(c, grid)` instead (hazards, or a spill that would hurt `c`), and the path searches take
+  `R.spill_hot(c)` so a non-immune mover's tie-break avoids a puddle. A new reader of cell effects does the same.
 - **`present` may hold ids with no sheet** (kept in the file, `ids()` returns only those with one), so "no sheet for
   X, its entry is kept" works.
 - **`Library`** is keyed by folder paths (`R.library()`, `R.reload_library()`); `fight.py`, the editor and

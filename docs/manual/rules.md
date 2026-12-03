@@ -26,7 +26,8 @@ Stats run from 1 to 10 for people (5 is an average adult, 8 trained, 10 world cl
 A turn is one action, with a free move before it and another after it if you like (the two together within your
 speed):
 
-1. Your stances from last turn end (see [Stances](#stances)) and you get 1 stamina back (not while winded).
+1. Your stances from last turn end (see [Stances](#stances)) and you get 1 stamina back (not while winded). Standing
+   in a spill (a ghoul's acid) burns you now, before anything else (see [Spills](maps.md#spills)).
 2. You move, if you picked a destination. A cell does what it does the moment you walk into it (broken glass makes
    you bleed, a chair may trip you). If it puts you on the ground, pins you or knocks you out, you stop there and your
    turn ends: the action is not taken, and you don't pay for it.
@@ -104,10 +105,12 @@ HP can go below 0 (see [Down and dead](#down-and-dead)).
 
 ### Damage types
 
-Damage has a type: `blunt`, `slashing`, `piercing`, `fire`, `poison` or `bleed`. A hit that names none is `piercing`
-with a ranged weapon in hand, `slashing` with a sharp or bleeding one (or when the action makes them bleed), else
-`blunt`; a hold, a cell and a fall are `blunt` unless they say otherwise. Bleeding deals `bleed`, burning `fire` and
-poison `poison`. What an action costs you (`self_damage`) and a drink's `hurt` have no type and nothing stops them.
+Damage has a type: `blunt`, `slashing`, `piercing`, `fire`, `poison`, `bleed` or `acid`. A hit that names none is
+`piercing` with a ranged weapon in hand, `slashing` with a sharp or bleeding one (or when the action makes them
+bleed), else `blunt`; a hold, a cell and a fall are `blunt` unless they say otherwise. Bleeding deals `bleed`, burning
+`fire` and poison `poison`; a ghoul's spit and the puddle it leaves deal `acid`, which isn't physical (soft ground
+doesn't take it off). What an action costs you (`self_damage`) and a drink's `hurt` have no type and nothing stops
+them.
 
 A source can deal **several parts** of different types: a flaming sword's slashing and its fire. The stat bonus, the
 crit and the charge go on the first part; the others are their plain dice. Every die is rolled whoever is hit.
@@ -153,7 +156,7 @@ doesn't stop a condition. Down, wounded, pinned and compelled can't be made immu
 | slowed | | | 2 turns | speed ×0.5: a leg kick |
 | rooted | | | 1 turn | speed ×0: can't move of their own accord, can still act and be shoved: a stamp on the foot |
 | hastened | | | 2 turns | speed ×1.5: a sprint |
-| resist_blunt, resist_slashing, resist_piercing, resist_fire, resist_poison, resist_bleed | | | 3 turns | resistant to that damage type |
+| resist_blunt, resist_slashing, resist_piercing, resist_fire, resist_poison, resist_bleed, resist_acid | | | 3 turns | resistant to that damage type |
 
 Modifiers add up, and speed factors multiply: slowed and hastened together are ×0.75. Speed is rounded half up and
 never drops below 1, except when rooted. "Lasts" counts the owner's own turns; the number in brackets in the roster is

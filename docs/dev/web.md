@@ -547,6 +547,23 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **Test hooks.** Ground.wetSurface (its `rasters` count, `at()`, maskOf()), `wetTreatments` (each part's liquid,
   box and characters), `filmed`.
 
+## Acid (acid-splash)
+
+- **The field on the wire.** `layers.spill_cells()` sends `spills` `{kind: [[col, row, left, turns]]}` inside the
+  ground block; `host.HELD_LAYERS` holds it back until the motion ends, so the puddle appears when the spray lands, not
+  before the ghoul spits. An old client ignores the field.
+- **The spray is a frame of its own.** `draw._strikes()` adds a SPRAY_MS frame carrying `Frame.spray` before the hit's
+  flash; `layers.spray_effects()` turns it (and `Frame.puffs`, the burns, put on the frame showing the fighter on the
+  cell) into `{kind: "acid"}` and `{kind: "acid_puff"}` effects. `acid.ts`'s AcidLayer draws them on its own canvas;
+  the splats linger SPLAT_MS so the film's fade-in (400 ms) takes over from them without a gap.
+- **The film is a WetSurface with its own ink** (AcidSurface), drawn by Ground after the water's film, at
+  ACID_FILM times its strength (`0.5 + 0.5 * left / turns`: it thins as it dries). It is made once per field; only the
+  bubbles move, stepped every FIZZ_MS (120 ms) from fizzAt(now) and seeded by the cell, so young() asks for frames
+  while any acid is shown but changed() repaints only its box. A cell that dries crossfades out over FADE_OUT_MS over
+  the etch the same update brings.
+- **The etch** is a mark (`marks.ETCHES`), drawn on the soot layer like scorch and shifted by the tileset's scorch;
+  it doesn't age. Test hooks: Ground.acidSurface (its rasters), planAcid(), dropAt(), AcidLayer.active().
+
 ## Light (web-dynamic-lighting)
 
 - **One model, two traversals.** The engine's `fights.engine.light` is the rules (`R.lit_cells()`); the client's

@@ -299,7 +299,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `tags` | comma-separated words | What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue), equipment (worn: needs a Wear), stackable (a count of them: money, bolts), container (holds Contents, lies on the ground: a till, a locker), money (what the purse counts). Actions ask for them (requires.holding_tag). |
 | `requires` | stat minimums | Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing. |
 | `damage` | dice (NdS) | Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6). |
-| `damage_type` | one of: blunt, slashing, piercing, fire, poison, bleed | Its damage type (empty: piercing if ranged, slashing if sharp or it bleeds, else blunt). |
+| `damage_type` | one of: blunt, slashing, piercing, fire, poison, bleed, acid | Its damage type (empty: piercing if ranged, slashing if sharp or it bleeds, else blunt). |
 | `damage_also` | parts | Extra parts of other types, plain dice each (1d4 fire, 1d6 poison); bonuses go on the first. |
 | `damage_stat` | a stat, or `A\\|B` for the better of two | The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A\|B' for the better of two. |
 | `bleeds` | yes / no | Ticked: a hit makes the target bleed (sharp objects always do). |
@@ -338,7 +338,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | --- | --- | --- |
 | `wear.slot` | one of: head, body, hands, feet, accessory | A piece of equipment (tag equipment): where it is worn, head, body, hands, feet (one piece each) or accessory (two). Empty removes the whole Wear. The other rows are what wearing it does (one at least). |
 | `wear.stats` | a number per: STR, AGI, END, TEC, WIT, NRV | Bonuses or penalties to the wearer's stats, -3 to +3 (a kevlar vest: AGI -1); every rule reads them. |
-| `wear.resistant` | any of: blunt, slashing, piercing, fire, poison, bleed | Damage types halved, rounded down and at least 1; more than one source doesn't halve twice. A kevlar vest: piercing. |
+| `wear.resistant` | any of: blunt, slashing, piercing, fire, poison, bleed, acid | Damage types halved, rounded down and at least 1; more than one source doesn't halve twice. A kevlar vest: piercing. |
 | `wear.mods.attack` | a number per: strike, grapple, movement, defense, dirty, improvised, recovery, shot, all | To-hit terms by the action's category, shot (from 2 or more cells) or all, -3 to +3, named after the piece in the roll (brass knuckles: strike +1). |
 | `wear.mods.defense` | a number per: strike, grapple, movement, defense, dirty, improvised, recovery, shot, all | Defense terms against an action of the category, shot or all, -3 to +3, named after the piece. |
 | `wear.immune` | any of the conditions | Conditions it stops outright (a gas mask: poisoned, blinded), the log naming the piece, and damage types it reduces to nothing (fire also stops burning). |
