@@ -266,6 +266,9 @@ def terrain_sentences(e: dict, say: Callable[..., str], during: str | None = Non
     for r in e.get("terrain", []):
         if r.get("during") != during:
             continue
+        if r["feature"] in R.SPILL_KINDS:
+            out += [s for s in _spill_sentences(r) if s not in out]  # crossing a puddle: once, not cell by cell
+            continue
         avoided = bool(r["check"] and r["check"]["ok"])
         if r.get("sprung"):
             off = f"{r['name']} sets off {say(r['feature'])}"
@@ -280,6 +283,20 @@ def terrain_sentences(e: dict, say: Callable[..., str], during: str | None = Non
                 out.append(f"{r['name']} is hurt by {say(r['feature'])}: {r.get('severity', 'a glancing blow')}")
         out += _push_sentences(r, say)
     return out
+
+
+def _spill_sentences(r: dict) -> list:
+    """terrain_sentences() of a spill's check (spills): through it, in it, or a way picked through it."""
+    n, what = r["name"], f"the {r['feature']}"
+    if r["check"] and r["check"]["ok"]:
+        return [f"{n} picks a way {'out of' if r['when'] == 'start' else 'through'} {what}"]
+    if not r["damage"]:
+        return [f"{n} {'stands in' if r['when'] == 'start' else 'splashes through'} {what} unharmed"]
+    if r["when"] == "start":
+        return [f"{n} burns in {what} under them"]
+    if r["when"] == "shoved":
+        return [f"{n} lands in {what}, and it eats at them"]
+    return [f"{n} splashes through {what}, and it eats at them"]
 
 
 PUSH_WORDS = {
@@ -568,6 +585,7 @@ def _summary_sentences(out: Outcome, *, acted: bool) -> list[str]:
     a, t = e["actor"], e.get("target")
     lines = []
     say = Namer()  # feature names: "a pillar", then "the pillar"
+    lines += terrain_sentences(e, say, "start")  # a spill under them as the turn began (spills)
     if mv := e.get("moved"):  # the move before the action comes first, in words: no cells
         lines.append(move_sentence(mv, a, t, say))
     lines += terrain_sentences(e, say, "move")  # what the way did to them, as it happened
@@ -696,12 +714,14 @@ def _area_line(e: dict, a: str) -> str:
     area = e["area"]
     wide = " lands wide and" if area.get("landed") is not None and area["landed"] != area.get("aim") else ""
     if not hit:
-        return f"{a}'s {name}{wide} hits nobody"
+        return f"{a}'s {name}{wide} hits nobody" + (", and the floor hisses with it" if area.get("spill") else "")
     line = f"{a}'s {name}{wide} catches {names_list(r['name'] for r in hit)}"
     if clear:
         line += f"; {names_list(r['name'] for r in clear)} {'gets' if len(clear) == 1 else 'get'} clear"
     if burst := e["area"].get("burst"):
         line += f", and the {burst} bursts"
+    if e["area"].get("spill"):
+        line += ", and the floor hisses with it"
     return line
 
 
@@ -1416,6 +1436,10 @@ TELL: dict[type[Event], Tell] = {
     EV.Fell: Tell(record=_r_fell),
     EV.Jump: Tell(beat=_jump_beat, record=_r_jump),
     EV.TerrainEffect: Tell(record=_r_terrain),
+    EV.SpillLaid: Tell(),  # said by the area's line (_area_line()), from the record _area_record() fills
+    EV.SpillDried: Tell(
+        notice=lambda e, _out: f"the {e.kind} fizzles away", beat=lambda e, _out: f"the {e.kind} fizzles away"
+    ),
     EV.Note: Tell(flag=lambda e, _out: e.text),
 }
 
@@ -1522,6 +1546,8 @@ def _area_record(out: Outcome, ev: dict) -> None:
         "caught": rows,
         "burst": broke.item if broke and out.has(EV.ObjectThrown) else None,
     }
+    if laid := out.first(EV.SpillLaid):
+        ev["area"]["spill"] = laid.kind  # the floor it coated (spills): told with the area's line
     if struck.precision is not None:
         ev["area"] |= {"aim": list(struck.aim), "landed": list(struck.landed), "precision": struck.precision}
     ev["target_conditions"] = []

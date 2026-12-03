@@ -233,8 +233,9 @@ class Scene:
     Made by `FightState.thaw()` (statuses, ground and traps copied) or `FightState.view()` (the state's own, to be
     read only), and turned back into a state by `freeze()`. It holds what the engine used to reach through module
     globals: `ground` (the objects on the ground), `traps` (`{"spent": set, "revealed": set}`), `hide_unrevealed`
-    (the AI's view), the `sides`, the scene tags `env`, the map `grid`, the `library` and the `grapples` (the clinch,
-    pin and hold relations of everyone in the fight, not only of the fighters in this scene).
+    (the AI's view), the `sides`, the scene tags `env`, the map `grid`, the `library`, the `grapples` (the clinch,
+    pin and hold relations of everyone in the fight, not only of the fighters in this scene) and the `spills` (the
+    puddles the steps laid on the floor, spills: one record a cell, in the order laid).
     """
 
     def __init__(self, *, ground: list | None = None, traps: dict | None = None) -> None:
@@ -244,6 +245,7 @@ class Scene:
         self.ground: list[dict] = [] if ground is None else ground
         self.grapples: list[dict] = []
         self.traps: dict = {"spent": set(), "revealed": set()} if traps is None else traps
+        self.spills: list[dict] = []
         self.hide_unrevealed = False
         self.sides: dict[str, str] = {}
         self.env: set[str] = set()
@@ -273,6 +275,7 @@ class Scene:
             ground=tuple(self.ground),
             grapples=tuple(self.grapples),
             traps=Traps(frozenset(self.traps["spent"]), frozenset(self.traps["revealed"])),
+            spills=tuple(self.spills),
             sides=origin.sides,
             env=origin.env,
             hide_unrevealed=origin.hide_unrevealed,
@@ -361,7 +364,9 @@ class FightState:
     (unrevealed hidden cells don't fire). `defs` is what it is played with (`Defs`). `turns` and
     `scenario` (the fight screen's `ScenarioState.to_json()`, the round included) are carried for the screen and
     never read by the rules; None outside it. `marks` is the ground's marks (blood, scorch: marks.py), the newest last,
-    written by the session after a turn and never read by the rules either (the AI's view carries none).
+    written by the session after a turn and never read by the rules either (the AI's view carries none). `spills` are
+    rule state (spills): the puddles a `spill` step laid, `{at, kind, by, left, turns, effect}` each, one a cell, in the
+    order laid.
     """
 
     defs: Defs
@@ -376,6 +381,7 @@ class FightState:
     turns: Turns | None = None
     scenario: Mapping | None = None
     marks: tuple[dict, ...] = ()
+    spills: tuple[dict, ...] = ()
 
     def _fields(self) -> tuple:
         return (
@@ -390,6 +396,7 @@ class FightState:
             self.turns,
             self.scenario,
             self.marks,
+            self.spills,
         )
 
     def __eq__(self, other: object) -> bool:
@@ -417,6 +424,7 @@ class FightState:
             self.turns,
             copy.deepcopy(self.scenario),
             copy.deepcopy(self.marks),
+            copy.deepcopy(self.spills),
         )
 
     def ids(self) -> list[str]:
@@ -451,10 +459,12 @@ class FightState:
             scene.ground = copy_ground(self.ground)
             scene.grapples = copy_grapples(self.grapples)
             scene.traps = {"spent": set(self.traps.spent), "revealed": set(self.traps.revealed)}
+            scene.spills = [dict(x) for x in self.spills]  # a record is replaced whole, never changed in place
         else:
             scene.ground = list(self.ground)
             scene.grapples = list(self.grapples)
             scene.traps = {"spent": self.traps.spent, "revealed": self.traps.revealed}
+            scene.spills = list(self.spills)
         for i in self.ids() if ids is None else list(ids):
             status = self.fighters[i]
             scene.add(self.defs.sheets[i], copy_status(status) if copy_it else status)

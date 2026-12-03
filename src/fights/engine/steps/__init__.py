@@ -45,6 +45,7 @@ from fights.engine.steps.place import (
     Throw,
     Unclinch,
 )
+from fights.engine.steps.spills import Spill
 from fights.engine.steps.requires import (
     Clinched,
     EnvTag,
@@ -110,6 +111,7 @@ STEP_CLASSES: tuple[type[Step], ...] = (
     Submission,
     BreakHolds,
     Compel,
+    Spill,
 )
 STEPS: dict[str, Step] = {c.kind: c() for c in STEP_CLASSES}
 
@@ -384,14 +386,21 @@ def action_problem(a: dict) -> str | None:
     return None
 
 
+def _target_problem(step: Step, target: str) -> str:
+    """Why this step can't go on an action of `target` (one its `targets` doesn't name)."""
+    if step.targets == ("area",):
+        return "only in an area action"
+    if target == "area":
+        return "can't be in an area action (it needs one defender)"
+    return "only on a self action" if step.targets == ("self",) else "only on an opponent action"
+
+
 def _place_problem(step: Step, p: dict, a: dict, name: str) -> str | None:
     """Whether this step may go in this list of this action."""
     if name not in step.lists:
         return f"can't go in {name}"
     if a["target"] not in step.targets:
-        if a["target"] == "area":
-            return "can't be in an area action (it needs one defender)"
-        return "only on a self action" if step.targets == ("self",) else "only on an opponent action"
+        return _target_problem(step, a["target"])
     if p.get("min_margin") and name not in query.HIT_LISTS:
         return f"min_margin has no effect in {name} (nothing is rolled there)"
     if name == "on_miss" and p.get("on", "target") != "self":

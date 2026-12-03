@@ -75,8 +75,9 @@ CONDITIONS = (
     "resist_fire",
     "resist_poison",
     "resist_bleed",
+    "resist_acid",
 )
-DAMAGE_TYPES = ("blunt", "slashing", "piercing", "fire", "poison", "bleed")
+DAMAGE_TYPES = ("blunt", "slashing", "piercing", "fire", "poison", "bleed", "acid")
 # down / wounded / compelled are states the engine applies (from HP, a `compel`); actions may require or forbid
 # them (target_has, target_not, self_has, self_not) but never inflict them. `unconscious` and `compelled` may
 # also be removed from the target (remove_target_conditions).
@@ -170,7 +171,10 @@ STEPS = {
     "submission": (SUBMISSION_KEYS, HIT, OPP, True),
     "break_holds": ({"range"}, HIT, OPP, True),
     "compel": (COMPEL_KEYS, HIT, OPP, True),
+    "spill": ({"kind", "turns", "check", "damage", "damage_type", "damage_also"}, ("always",), ("area",), True),
 }
+SPILL_KINDS = ("acid",)
+SPILL_TURNS_MAX = 20
 MOVERS = ("dash", "disengage", "drag")
 RELATIONS = ("clinch", "unclinch", "slip_away", "throw")
 CONFLICTS = {  # step types that can't share an action
@@ -371,7 +375,9 @@ def _check_placement(name: str, kind: str, s: dict, w: str, errors: list, *, tgt
     if name not in lists:
         errors.append(f"{w}: can't go in {name}")
     if tgt not in targets:
-        if tgt == "area":
+        if targets == ("area",):
+            errors.append(f"{w}: only in an area action")
+        elif tgt == "area":
             errors.append(f"{w}: can't be in an area action (it needs one defender)")
         else:
             errors.append(f"{w}: only on {'a self' if targets == ('self',) else 'an opponent'} action")
@@ -507,6 +513,17 @@ def _check_condition_step(c: Ctx) -> None:
             c.errors.append(f"{c.w}: unknown condition '{cond}' (allowed: {', '.join(CONDITIONS)})")
 
 
+def _check_spill(c: Ctx) -> None:
+    """A spill step: its kind, its turns (1-20) and its damage dice."""
+    if c.s.get("kind") not in SPILL_KINDS:
+        c.errors.append(f"{c.w}: kind is one of {', '.join(SPILL_KINDS)}")
+    turns = c.s.get("turns")
+    if type(turns) is not int or not 1 <= turns <= SPILL_TURNS_MAX:
+        c.errors.append(f"{c.w}: turns must be an int 1-{SPILL_TURNS_MAX}")
+    if not (isinstance(c.s.get("damage"), str) and DICE.match(c.s["damage"])):
+        c.errors.append(f"{c.w}: damage must be dice like 1d4")
+
+
 STEP_CHECKS = {
     "damage": _check_damage,
     "heal": _check_heal,
@@ -526,6 +543,7 @@ STEP_CHECKS = {
     "break_holds": _check_break_holds,
     "submission": _check_submission,
     "compel": _check_compel_step,
+    "spill": _check_spill,
 }
 
 

@@ -14,6 +14,9 @@
                 "WIT": 3,
                 "NRV": 7
             },
+            "immune": [
+                "acid"
+            ],
             "actions": [
                 {
                     "id": "dirty_claw",
@@ -83,6 +86,48 @@
                             "cond": "bleeding"
                         }
                     ]
+                },
+                {
+                    "id": "acid_splash",
+                    "name": "acid splash",
+                    "category": "dirty",
+                    "target": "area",
+                    "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
+                    "narration": "spits a spray of burning bile",
+                    "area": {
+                        "shape": "cone",
+                        "size": 2
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "type": "acid"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "blinded"
+                        }
+                    ],
+                    "always": [
+                        {
+                            "step": "spill",
+                            "kind": "acid",
+                            "turns": 3,
+                            "check": {
+                                "stat": "END",
+                                "dc": 11
+                            },
+                            "damage": "1d4"
+                        }
+                    ]
                 }
             ]
         },
@@ -106,6 +151,9 @@
             "resistant": [
                 "blunt",
                 "poison"
+            ],
+            "immune": [
+                "acid"
             ],
             "actions": [
                 {
@@ -257,6 +305,48 @@
                             }
                         }
                     ]
+                },
+                {
+                    "id": "acid_splash",
+                    "name": "acid splash",
+                    "category": "dirty",
+                    "target": "area",
+                    "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
+                    "narration": "spits a spray of burning bile",
+                    "area": {
+                        "shape": "cone",
+                        "size": 2
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "type": "acid"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "blinded"
+                        }
+                    ],
+                    "always": [
+                        {
+                            "step": "spill",
+                            "kind": "acid",
+                            "turns": 3,
+                            "check": {
+                                "stat": "END",
+                                "dc": 11
+                            },
+                            "damage": "1d4"
+                        }
+                    ]
                 }
             ]
         },
@@ -284,7 +374,8 @@
                 "bleed"
             ],
             "immune": [
-                "rattled"
+                "rattled",
+                "acid"
             ],
             "actions": [
                 {
@@ -548,7 +639,8 @@
                 "bleed"
             ],
             "immune": [
-                "rattled"
+                "rattled",
+                "acid"
             ],
             "actions": [
                 {
@@ -802,6 +894,48 @@
                             "step": "condition",
                             "on": "self",
                             "cond": "dazed"
+                        }
+                    ]
+                },
+                {
+                    "id": "acid_splash",
+                    "name": "acid splash",
+                    "category": "dirty",
+                    "target": "area",
+                    "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
+                    "narration": "spits a spray of burning bile",
+                    "area": {
+                        "shape": "cone",
+                        "size": 2
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "type": "acid"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "blinded"
+                        }
+                    ],
+                    "always": [
+                        {
+                            "step": "spill",
+                            "kind": "acid",
+                            "turns": 3,
+                            "check": {
+                                "stat": "END",
+                                "dc": 11
+                            },
+                            "damage": "1d4"
                         }
                     ]
                 }

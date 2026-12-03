@@ -24,6 +24,7 @@ DAMAGE_WORDS = {
     "fire": "fire",
     "poison": "poison",
     "bleed": "bleeding",
+    "acid": "acid",
 }
 DAMAGE_TYPES = tuple(DAMAGE_WORDS)
 PHYSICAL_DAMAGE = ("blunt", "slashing", "piercing")  # what soft ground takes the sting out of
@@ -100,6 +101,9 @@ DIRECTIONS = {
 COND_LISTS = ("on_hit", "on_crit", "on_miss_self", "self_conditions")  # entries: name or {cond, min_margin, turns}
 PUSH_DIRS = {k.lower(): v for k, v in DIRECTIONS.items()}  # a cell effect's `push` direction: n, ne, ... nw
 EFFECT_WHEN = ("enter", "stay", "shoved")  # when a map cell's effect applies (grid-movement: cell effects)
+TERRAIN_WHEN = (*EFFECT_WHEN, "start")  # a TerrainEffect's `when`: "start" only for a spill under them (spills)
+SPILL_KINDS = ("acid",)  # what a `spill` step lays on the floor (spills); a kind is also its TerrainEffect feature
+SPILL_TURNS_MAX = 20  # a spill lasts 1 to this many of its layer's turns
 SIZES = ("small", "medium", "large", "huge")  # a sheet's `size`, smallest first (absent: medium)
 FOOTPRINT = {"small": 1, "medium": 1, "large": 2, "huge": 3}  # the side of the square of cells a size takes
 TARGET_VS_SELF = ("smaller", "not_larger", "same", "not_smaller", "larger")  # requires.target_vs_self
