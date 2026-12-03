@@ -1,0 +1,107 @@
+# side-overlay Specification
+
+## Purpose
+TBD - created by archiving change side-overlay. Update Purpose after archive.
+## Requirements
+### Requirement: The side overlay on the wire
+
+For a client with ground layers, each `living` entry of the map node SHALL carry the fighter's side colour (as the
+label is coloured) and their label's text, and the node SHALL carry `side_overlay`, true while the overlay shows. A
+node for a client without ground layers SHALL carry neither.
+
+#### Scenario: On the wire
+
+- **WHEN** a layers session's fight has the overlay on, with a fighter of the first side labelled "Ai"
+- **THEN** the map node has `side_overlay` true and that fighter's `living` entry carries the first side's colour and
+  "Ai"
+
+#### Scenario: Not for an old client
+
+- **WHEN** a session without ground layers turns the overlay on
+- **THEN** its map node has no `side_overlay`
+
+### Requirement: The side overlay drawn above everything
+
+With `side_overlay` true, the client SHALL draw every `living` fighter's label again on a canvas above every other of
+the map (the fog's included): its text in the side colour, bold, with a dark keyline and a glow of that colour; a
+fighter drawn as a figure SHALL get its figure's shape filled faintly in the side colour, with the keyline and the
+glow along its outline. The overlay SHALL draw no soil, no shade and no fog, and nothing for bodies lying on the
+floor. With `side_overlay` false the overlay SHALL draw no label and no figure.
+
+#### Scenario: Through the dirt
+
+- **WHEN** a fighter whose label is fully coated in blood stands on a blood pool and the overlay is on
+- **THEN** the overlay canvas holds their label's characters in their side colour, with a keyline, over the stains
+
+#### Scenario: Through fog and shade
+
+- **WHEN** a fighter stands in shade under fog and the overlay is on
+- **THEN** their label on the overlay canvas is in their full side colour
+
+#### Scenario: A figure
+
+- **WHEN** the cyclops, drawn as an icon, is in a fight with the overlay on
+- **THEN** the overlay canvas holds its figure's outline in its side colour, and nothing in the cells around it
+
+#### Scenario: The dead get none
+
+- **WHEN** a fighter lies dead on the map and the overlay is on
+- **THEN** the overlay draws nothing on their body's cells
+
+#### Scenario: Off
+
+- **WHEN** the overlay is off
+- **THEN** the overlay canvas holds no label and no figure
+
+### Requirement: The key
+
+In the fight and in the replay viewer, `S` SHALL turn the side overlay on and off, and the sub-title SHALL say when
+it is on. The state SHALL not be saved with the fight.
+
+#### Scenario: Toggled
+
+- **WHEN** the player presses `S` in a fight, and again
+- **THEN** the overlay shows, then doesn't, and the sub-title says so in between
+
+#### Scenario: In the replay
+
+- **WHEN** the replay viewer's user presses `S`
+- **THEN** the overlay shows on its map
+
+### Requirement: On while the player picks a target
+
+The overlay SHALL show, whatever the key says, while the fighter whose turn it is is not played by the AI and a pick
+is under way: an aimed area action is highlighted (`aiming()`), the target list is open, or the highlighted action
+takes an opponent. Once no pick is under way it SHALL show only if the key says so. During a turn the AI plays it
+SHALL show only if the key says so.
+
+#### Scenario: Aiming
+
+- **WHEN** the player's fighter highlights acid splash (an aimed cone), the overlay being off
+- **THEN** the overlay shows; and when they highlight a self action instead, it doesn't
+
+#### Scenario: Not for the AI
+
+- **WHEN** an AI-played fighter's turn picks an area action, the overlay being off
+- **THEN** the overlay doesn't show
+
+#### Scenario: The key wins after the pick
+
+- **WHEN** the overlay is on by the key and the player picks a target and acts
+- **THEN** the overlay is still on afterwards
+
+### Requirement: Controls stay on top
+
+Whether the overlay shows or not, the client SHALL draw the acting fighter's highlighted label and the move, path,
+target and aim previews on the overlay canvas too, so fog, flames and stains never cover them.
+
+#### Scenario: The actor in the fog
+
+- **WHEN** the acting fighter stands under fog with the overlay off
+- **THEN** the overlay canvas holds their reversed label and nobody else's
+
+#### Scenario: An aim through flames
+
+- **WHEN** an aim preview's cells are under a fire effect
+- **THEN** the aim's cells are drawn on the overlay canvas
+
