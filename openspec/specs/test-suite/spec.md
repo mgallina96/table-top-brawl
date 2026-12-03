@@ -75,7 +75,7 @@ they are valid.
 
 - **WHEN** `fight` runs outside the tests, with `FIGHTS_DATA` unset
 - **THEN** every default location is in the default setting's chain under the project's `data/settings/`, and the
-  logs are in `data/logs/`
+  logs are in the saves root (`FIGHTS_SAVES`, else the per-user data folder's `saves`)
 
 ### Requirement: The shipped data is checked for validity only
 

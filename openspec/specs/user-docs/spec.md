@@ -34,7 +34,7 @@ The players' pages SHALL explain, in plain second person and with no internal fu
 
 #### Scenario: Resuming a fight
 - **WHEN** a player reads `playing.md` to go on with yesterday's fight
-- **THEN** it tells them that every fight has a folder in `data/logs/` and that `uv run fight --resume data/logs/<date>_<time>` goes on with it, and `--reset` starts it over
+- **THEN** it tells them that every fight has a folder in the saves root, `<saves>/`, and that `uv run fight --resume <saves>/<date>_<time>` goes on with it, and `--reset` starts it over
 
 #### Scenario: Letting the AI play a side
 - **WHEN** a player reads `ai.md`

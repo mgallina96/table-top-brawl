@@ -11,7 +11,7 @@ sides and lethality, the AI's suggestion, and saves its settings so a fight can 
 
 The system SHALL start from sheet files and common creatures (`--creature ID`, repeatable, spawned into the fight's
 folder), with optional scene tags (`--env`), seed, and alternative common actions and creatures paths, and SHALL open
-the fight's folder (`data/logs/<date>_<time>/`, or the `--resume` folder) as the fight whose state is read and saved, with
+the fight's folder (`<saves>/<date>_<time>/`, or the `--resume` folder) as the fight whose state is read and saved, with
 `--no-log` too. A new fight SHALL start every fighter on their starting status with an empty ground. It SHALL refuse
 to start with fewer than two characters, with two characters of the same name, or when fewer than two are alive or
 nobody is standing. `--reset` with `--resume` SHALL first put every fighter back on their starting status and empty
@@ -113,7 +113,7 @@ damage, conditions, submission, compulsion, and its requirements in words.
 
 ### Requirement: Log, narrator lines and copying
 
-The system SHALL append every log line to the fight folder's `log.txt` (`data/logs/<date>_<time>/log.txt`, or
+The system SHALL append every log line to the fight folder's `log.txt` (`<saves>/<date>_<time>/log.txt`, or
 `DIR/log.txt` with `--resume DIR`) unless `--no-log`, show the narrator line of every played or skipped turn in a
 colour nothing else uses, copy the mouse selection with ctrl+c (which never quits; ctrl+q quits), and copy with `s`
 the last played turn's narrator line plus those of the turns skipped after it. While the "with positions" toggle is
@@ -123,7 +123,7 @@ actor as the actor) first, then those narrator lines, one per line.
 #### Scenario: The log is in the fight's folder
 
 - **WHEN** a new fight starts at 2026-10-21 14:49:43 with logging on
-- **THEN** its log is `data/logs/2026-10-21_144943/log.txt`, and no `data/logs/2026-10-21_144943.txt` is written
+- **THEN** its log is `<saves>/2026-10-21_144943/log.txt`, and no `<saves>/2026-10-21_144943.txt` is written
 
 #### Scenario: ctrl+c without a selection
 
@@ -296,8 +296,8 @@ dropped and placed again.
 
 #### Scenario: Two fights, one fighter
 
-- **WHEN** Marco is down in the fight in `data/logs/a/` and a new fight with Marco is started
-- **THEN** Marco is fresh in the new fight, and resuming `data/logs/a/` still finds him down
+- **WHEN** Marco is down in the fight in `<saves>/a/` and a new fight with Marco is started
+- **THEN** Marco is fresh in the new fight, and resuming `<saves>/a/` still finds him down
 
 #### Scenario: A fight recorded before the move
 
@@ -955,7 +955,7 @@ the default arena as `null`.
 
 #### Scenario: Resume keeps its map
 
-- **WHEN** `fight.py --resume data/logs/2026-10-16_201500` starts a fight saved on Warehouse
+- **WHEN** `fight.py --resume <saves>/2026-10-16_201500` starts a fight saved on Warehouse
 - **THEN** no picker is shown and the fight goes on on Warehouse
 
 #### Scenario: Cells on the command line mean the arena
@@ -1749,8 +1749,8 @@ append to `DIR/log.txt`, and say so once in the log.
 
 #### Scenario: Resuming an old fight
 
-- **WHEN** `fight --resume data/logs/2026-10-15_140442` runs, and only `data/logs/2026-10-15_140442.txt` exists
-- **THEN** that file is now `data/logs/2026-10-15_140442/log.txt`, with its old lines first, and the resumed fight's
+- **WHEN** `fight --resume <saves>/2026-10-15_140442` runs, and only `<saves>/2026-10-15_140442.txt` exists
+- **THEN** that file is now `<saves>/2026-10-15_140442/log.txt`, with its old lines first, and the resumed fight's
   lines are appended to it
 
 ### Requirement: A narration-only log
@@ -1984,7 +1984,7 @@ SHALL skip the menu and behave as before.
 
 ### Requirement: Resuming from the start menu
 
-The start menu's Resume list SHALL hold the runs of the logs folder (`--logs`, default `data/logs/`) that can be
+The start menu's Resume list SHALL hold the runs of the logs folder (`--logs`, default the saves root, `<saves>/`) that can be
 resumed, newest first, whatever their setting: each top-level folder holding a fight (`fight.settings`) or a
 tournament (`tournament.json`), except the `fights-resolve` CLI's `cli` folder. Each entry SHALL show its kind (fight,
 scenario or tournament), its name (the tournament's or scenario's name, else the fighters' names), its setting's name,

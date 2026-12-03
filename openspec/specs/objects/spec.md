@@ -81,8 +81,8 @@ never block movement.
 
 #### Scenario: Each fight its own ground
 
-- **WHEN** a bottle is dropped in a fight in `data/logs/a/` and a fight in `data/logs/b/` is opened
-- **THEN** the ground of `data/logs/b/` has no bottle
+- **WHEN** a bottle is dropped in a fight in `<saves>/a/` and a fight in `<saves>/b/` is opened
+- **THEN** the ground of `<saves>/b/` has no bottle
 
 ### Requirement: Picking up
 

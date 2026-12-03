@@ -50,8 +50,8 @@ entry past `seq` (the state was not rewritten after the entry was appended), the
 
 #### Scenario: Two fighters, one file
 
-- **WHEN** Marco and Dario act in a session opened on `data/logs/x/`
-- **THEN** `data/logs/x/fight.state` has both ids under `fighters`, the ground under `ground` and the traps' state
+- **WHEN** Marco and Dario act in a session opened on `<saves>/x/`
+- **THEN** `<saves>/x/fight.state` has both ids under `fighters`, the ground under `ground` and the traps' state
   under `terrain`
 
 #### Scenario: A fighter who left
@@ -78,8 +78,8 @@ entry past `seq` (the state was not rewritten after the entry was appended), the
 
 #### Scenario: Marks are kept
 
-- **WHEN** B dies on 7,7 in a session opened on `data/logs/x/` and the session is opened again
-- **THEN** `data/logs/x/fight.state` has `"marks"` ending with `{"at": [7, 7], "kind": "pool", ...}`, and the reopened
+- **WHEN** B dies on 7,7 in a session opened on `<saves>/x/` and the session is opened again
+- **THEN** `<saves>/x/fight.state` has `"marks"` ending with `{"at": [7, 7], "kind": "pool", ...}`, and the reopened
   state holds the same marks
 
 ### Requirement: Nothing is saved without a fight
@@ -173,7 +173,7 @@ leftover `current_status` in a folder from before fight states SHALL be translat
 
 #### Scenario: An old CLI fight
 
-- **WHEN** `data/logs/cli/fight.state` has no `version` and records `"Aida Grassi": {"hp": 6, "range": {"Zoie Ross":
+- **WHEN** `<saves>/cli/fight.state` has no `version` and records `"Aida Grassi": {"hp": 6, "range": {"Zoie Ross":
   "clinch"}, ...}`, and `act "Aida Grassi" jab "Zoie Ross"` is run
 - **THEN** Aida starts the action at hp 6 in a clinch with Zoie, and the saved file has `"version": 2` and both
   fighters under their sheets' ids
@@ -230,8 +230,8 @@ the command log and rewrites `fight.state`. Two sessions SHALL never share state
 
 #### Scenario: An act is one entry
 
-- **WHEN** a session in `data/logs/x/` acts a jab of A on B
-- **THEN** `data/logs/x/fight.commands` has one more line with `"op": "act"`, the command and the dice drawn, and
+- **WHEN** a session in `<saves>/x/` acts a jab of A on B
+- **THEN** `<saves>/x/fight.commands` has one more line with `"op": "act"`, the command and the dice drawn, and
   `fight.state` records B's lower hp
 
 #### Scenario: Nothing outside the methods
@@ -358,7 +358,7 @@ fighter id, see grappling) and SHALL restore them when the fight is opened. A fi
 
 #### Scenario: A pin survives a resume
 
-- **WHEN** A pins B in a fight on `data/logs/x/` and the fight is reopened
+- **WHEN** A pins B in a fight on `<saves>/x/` and the fight is reopened
 - **THEN** the reopened state's `grapples` hold the clinch and the pin between A and B, and B is pinned
 
 ### Requirement: Older range maps and grapple keys migrate on read
