@@ -475,10 +475,13 @@ def map_node(s: H.Session) -> dict:
 
 
 def looks(cells: list) -> list:
-    """Map cells without the FLOOR, LABEL and SOLID flags (which Textual has no use for)."""
+    """Map cells without the FLOOR, LABEL, SOLID and CONTROL flags (which Textual has no use for)."""
     from fights.web import spans as SP
 
-    return [[[g, fg, bg, flags & ~(SP.FLOOR | SP.LABEL | SP.SOLID)] for g, fg, bg, flags in row] for row in cells]
+    return [
+        [[g, fg, bg, flags & ~(SP.FLOOR | SP.LABEL | SP.SOLID | SP.CONTROL)] for g, fg, bg, flags in row]
+        for row in cells
+    ]
 
 
 def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
@@ -2054,8 +2057,8 @@ def test_the_dead_keep_their_soil_on_the_wire(tmp_path, make_char, fight):
 
 def test_a_machine_leaking_oil_on_the_wire(tmp_path, make_char, fight):
     """Scenario "A machine leaking oil": the war colossus (`gore: oil`, `blood: #1a4fd0`) with blood soil: its
-    `living` entry carries "oil:#1a4fd0" after the soil; a fighter of plain blood carries nothing more (as a lying
-    entry: the dead keep their material)."""
+    `living` entry carries "oil:#1a4fd0" after the soil; a fighter of plain blood carries "" there (side-overlay: the
+    side colour and the label follow; as a lying entry: the dead keep their material)."""
     from conftest import use_grid
 
     grid = flame_grid(tmp_path)
@@ -2066,8 +2069,8 @@ def test_a_machine_leaking_oil_on_the_wire(tmp_path, make_char, fight):
     fight.place(plain, (3, 0))
     fields = LY.ground_layers(grid, [colossus, plain], (), None, fog=None, tileset=None)
     entries = {e[2]: e for e in fields["living"]}
-    assert entries["Colossus"][3:] == ({"blood": 0.45}, "oil:#1a4fd0")
-    assert entries["Plain"][3:] == ({},)
+    assert entries["Colossus"][3:5] == ({"blood": 0.45}, "oil:#1a4fd0")
+    assert entries["Plain"][3:5] == ({}, "")
     assert LY.stain_look({"gore": "bone"}) == ("bone:",)
     assert LY.stain_look({"blood": "#22aa22"}) == ("blood:#22aa22",)
     fight.set_status(plain, {**plain.status, "conditions": {"prone": True}})
