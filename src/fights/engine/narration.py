@@ -1307,6 +1307,13 @@ def _damaged_notice(e: EV.Damaged, out: Outcome) -> str | None:
     return words[1].format(n=_n(out, e.who)) if words else None
 
 
+def _trait_words(e: EV.TraitFired, out: Outcome) -> str:
+    """A trait that fired, in words: "Ghoul 2 loses heart as Ghoul Alpha 1 falls" (its `text`, else the condition's)."""
+    words = e.text or R.BEAT_COND.get(e.condition, f"is {e.condition.replace('_', ' ')}")
+    happened = "falls" if e.on == "died" else "goes down"
+    return f"{_n(out, e.who)} {words} as {_n(out, e.subject)} {happened}"
+
+
 def _caught_flag(e: EV.ConditionApplied, _out: Outcome) -> str | None:
     """A condition a clinch partner caught from a burning fighter: `<id>:caught_fire` (the others say nothing)."""
     return f"{e.who}:caught_fire" if e.cause == "spread" else None
@@ -1403,6 +1410,11 @@ TELL: dict[type[Event], Tell] = {
         flag=lambda e, _out: f"{e.who}:unconscious",
         notice=_passed_out_notice,
         beat=lambda e, out: f"{_n(out, e.who)} passes out",
+    ),
+    EV.TraitFired: Tell(
+        flag=lambda e, _out: f"{e.who}:trait:{e.trait}",
+        notice=lambda e, out: _plain(_trait_words(e, out), out),
+        beat=_trait_words,
     ),
     EV.WokeUp: _tagged("woke_up", "comes to, groggy"),
     EV.Checked: Tell(notice=lambda e, out: _plain(_shrugged(e, out), out), beat=_shrugged, record=_r_checked),

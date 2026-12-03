@@ -63,6 +63,8 @@ CONDITIONS = {
     "slowed": (0, 0, 2),  # hobbled (a leg kick): speed x0.5 (SPEED)
     "rooted": (0, 0, 1),  # held to the spot (a stamp on the foot): speed x0, no movement of one's own (SPEED)
     "hastened": (0, 0, 2),  # a burst of speed (a sprint): speed x1.5 (SPEED)
+    "bloodlust": (3, 1, 3),  # a stronger bolstered: seized by the kill (a trait, traits)
+    "demoralized": (-2, 0, 3),  # lost heart: the pack's leader fell (a trait, traits)
     **{f"{RESIST_PREFIX}{kind}": (0, 0, RESIST_TURNS) for kind in DAMAGE_TYPES},
 }
 # a condition's speed factor: a fighter's speed is multiplied by the factors of their conditions (none = x1);
@@ -79,6 +81,10 @@ SLIPPERY = {
     "grip": 1,
 }  # a wet defender: against a trip or a shove / against a grab (resolve.slippery_term())
 CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised", "recovery")
+# traits: what a trait listens to, the sides its `who` may ask for, and how far it hears (cells; default and most)
+TRAIT_ON = ("died", "down")
+TRAIT_SIDES = ("ally", "foe", "any")
+TRAIT_WITHIN, TRAIT_WITHIN_MAX = 5, 30
 LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
 # how the AI plays a fighter (ai.attitude_of()): aggressive is the default, the others hold back (ai-attitudes)
 ATTITUDES = ("aggressive", "defensive", "passive", "avoiding", "follow")

@@ -153,6 +153,8 @@ doesn't stop a condition. Down, wounded, pinned and compelled can't be made immu
 | compelled | | | the action says | must use a given kind of action |
 | guarding, bracing | | | one attack | stances |
 | bolstered | +2 | +1 | 2 turns | egged on by the pack |
+| bloodlust | +3 | +1 | 3 turns | a stronger bolstered: seized by a kill nearby ([traits](creatures.md#traits)) |
+| demoralized | −2 | | 3 turns | lost heart: the leader fell ([traits](creatures.md#traits)) |
 | slowed | | | 2 turns | speed ×0.5: a leg kick |
 | rooted | | | 1 turn | speed ×0: can't move of their own accord, can still act and be shoved: a stamp on the foot |
 | hastened | | | 2 turns | speed ×1.5: a sprint |

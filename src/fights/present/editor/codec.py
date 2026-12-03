@@ -14,6 +14,7 @@ what `from_parts(to_parts(v))` gives, so equal to the read value means nothing c
 from __future__ import annotations
 
 import copy
+import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -27,7 +28,7 @@ VALUE = "value"  # the component of a kind that has one
 BLANK = ""  # a choice with nothing picked (kit.BLANK)
 MEDIUM = "medium"  # the size that is never written (the default)
 TICKS = frozenset({"bool", "toggle", "flag"})
-TEXTS = frozenset({"text", "id", "dice", "csv", "anygroups", "pack", "parts"})
+TEXTS = frozenset({"text", "id", "dice", "csv", "anygroups", "pack", "parts", "json"})
 CHOICES = frozenset({"enum", "stat"})
 SMALL = frozenset({"minstat", "rangemod", "keyed"})
 CONDS = frozenset({"conds", "gives"})
@@ -37,6 +38,7 @@ PLACEHOLDERS = {
     "anygroups": "none (e.g. prone+dazed, unconscious)",
     "pack": "nothing (e.g. bandage, pocket knife)",
     "parts": "none (e.g. 1d4 fire)",
+    "json": "none (a JSON list of records)",
 }
 HURT_STAT = "stat"  # a hurt's check: the stat (its HP and dc are `hp` and `dc`)
 SPAN_ENDS = ("min", "max")
@@ -118,6 +120,8 @@ def text_of(k: str, v: object) -> str:
         return ", ".join(g if isinstance(g, str) else "+".join(g) for g in v or [])  # type: ignore[union-attr]
     if k == "parts":
         return ", ".join(f"{x.get('dice', '')} {x.get('type', '')}".strip() for x in v or [])  # type: ignore[union-attr]
+    if k == "json":
+        return json.dumps(v, ensure_ascii=False) if v else ""
     return "" if v is None else str(v)
 
 
@@ -234,7 +238,20 @@ def typed_value(k: str, raw: str) -> object:
         return groups or None
     if k == "parts":
         return parts_value(raw)
+    if k == "json":
+        return json_list(raw)
     return raw if raw.strip() else None
+
+
+def json_list(raw: str) -> list | None:
+    """A list of records typed as JSON (traits): None when empty, ValueError while it isn't a JSON list (yet)."""
+    if not raw.strip():
+        return None
+    v = json.loads(raw)  # a json.JSONDecodeError is a ValueError: half typed
+    if not isinstance(v, list):
+        msg = "not a list"
+        raise ValueError(msg)
+    return v or None
 
 
 def parts_value(raw: str) -> list | None:
@@ -274,7 +291,7 @@ def canon(f: Field, v: object) -> object:  # noqa: PLR0911  one per kind
         return out or None
     if k == "anygroups":
         return [g[0] if isinstance(g, list) and len(g) == 1 else g for g in v] or None  # type: ignore[attr-defined]
-    if k in {"pack", "parts"}:
+    if k in {"pack", "parts", "json"}:
         return list(v) or None  # type: ignore[call-overload]
     if k in {"text", "id", "dice"}:
         return v if str(v).strip() else None

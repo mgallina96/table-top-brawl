@@ -582,6 +582,22 @@ class PassedOut(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class TraitFired(Event):
+    """`who`'s trait `trait` reacted to `subject` (traits): `on` is "died" or "down", `condition` what it gave them.
+
+    `text`: the trait's own words for the narrator (None: the condition's). Its `ConditionApplied` (cause "trait")
+    follows it.
+    """
+
+    who: FighterId
+    trait: str
+    subject: FighterId
+    on: str
+    condition: str
+    text: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class WokeUp(Event):
     """`who` came to, groggy."""
 

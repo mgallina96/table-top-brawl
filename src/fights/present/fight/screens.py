@@ -530,6 +530,8 @@ def creature_summary(fight: FightLogic, tpl: dict) -> Text:
     b = R.band(c)
     out.append(f"HP {b['max_hp']}, stamina {b['max_stamina']}\n")
     out.append("Own moves: " + (", ".join(a["name"] for a in tpl.get("actions", [])) or "-") + "\n")
+    for t in tpl.get("traits") or ():
+        out.append(f"Trait: {t['name']}: {t['description']}\n")
     out.append(f"{len(R.all_actions(c))} actions in all (common ones its type allows)\n\n")
     if fight.creature_dir:
         out.append("Spawns a new one (its own sheet, a unique name) that joins apart from everyone", "green")

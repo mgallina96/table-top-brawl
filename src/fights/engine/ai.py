@@ -114,6 +114,8 @@ HARM = {
     "slowed": 1.5,
     "rooted": 2.0,
     "hastened": -1.0,  # a gain: a sprint's burst of speed
+    "bloodlust": -3.0,  # a gain: a stronger bolstered (a trait)
+    "demoralized": 2.0,  # a loss: -2 to attack (a trait)
     **{f"{R.RESIST_PREFIX}{kind}": -1.5 for kind in R.DAMAGE_TYPES},  # a gain: a ward against one damage type
 }
 STAMINA_WEIGHT = 0.2  # value of one stamina point spent

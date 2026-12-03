@@ -44,3 +44,32 @@ alpha first because it demoralizes the pack) — later, in the AI's goals; a tra
 - [A wipe of a pack cascades: many ghouls get conditions at once, many beats] → one beat per bearer per trait per
   turn, the condition's own beat merged into it.
 - [`within` without line of sight: a ghoul behind a wall reacts] → accepted for now (the pack hears it).
+
+## What changed in practice
+
+- **The pass runs after `end_turn()`, not before its timers.** `fire_traits()` is called at the end of `_resolve()`'s
+  `close()` (after `close_turn()`: the move after the action, the cell effects, `end_turn()`, the spills drying) and
+  at the end of `upkeep_scene()`. The actor's timers have ticked by then, so a condition their own trait gives lasts
+  its full turns without a `fresh` list (decision 2's intent), and the deaths `end_turn()` causes (bleeding, a hold's
+  damage) are heard too.
+- **`down` hears `Down`, `PassedOut` and `WantsToYield`**: the proposal's "goes down without dying: passes out, or
+  yields" (the spec named only `Down`). A fighter who goes down and dies in the turn counts as `died` only.
+- **`TraitFired` carries more than (who, trait, subject)**: also `on`, `condition` and `text`, so the narrator says it
+  without the sheets. Its beat (and summary notice, dropped like every notice when a third party's name has a digit)
+  is "<bearer> <text or the condition's beat words> as <subject> falls" ("goes down" for a down). It is emitted only
+  when `apply()` gave the condition (an immune bearer, or one whose gear kept it off, gets nothing told), and the
+  `ConditionApplied` (cause `trait`, `by` the subject) follows it; that cause has no beat of its own.
+- **Only the command's scene reacts**: a command with `others=()` (tests, balance) has no bystanders.
+- **The fighter details**: there is no fighter-details view in the fight; the action details (the `D` pane) list the
+  selected target's traits with their descriptions under the action's lines, the roster lists every fighter's traits
+  by name ("traits: leader falls, bloodlust"), and the spawn dialog's creature summary lists a template's.
+- **The editor's `traits` field is a JSON text field** (a new field kind, `json`), on the sheet's and the creature's
+  identity sections: the forms have no editor for nested records, and the JSON tab already edits the whole record. A
+  half-typed or non-list text writes nothing; an untouched field keeps the traits as they were.
+- `BEAT_COND` lives in `resolve.py` (not `vocab.py`); the trait constants (`TRAIT_ON`, `TRAIT_SIDES`, `TRAIT_WITHIN`,
+  `TRAIT_WITHIN_MAX`) are in `vocab.py`. The lint needs nothing of its own: the schema's `Trait` model (on `LoadSheet`
+  and `CreatureTemplate`) rejects an unknown trigger, condition or key and duplicate ids, and `lint_sheet()` and
+  `check_creature()` run it.
+- The ghouls' `bloodlust` trait has the `text` "howls, mad with bloodlust"; `leader_falls` uses the condition's words
+  ("loses heart"). The Ghoul Ravager got the tags and traits, and no acid splash (as asked).
+- The skill's builder accepts `traits` (checked as the schema does) and knows the two new conditions.

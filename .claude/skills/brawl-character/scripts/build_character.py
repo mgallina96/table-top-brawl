@@ -68,6 +68,8 @@ CONDITIONS = (
     "slowed",  # speed x0.5
     "rooted",  # speed x0: no movement of their own
     "hastened",  # speed x1.5
+    "bloodlust",  # attack +3, defense +1: a stronger bolstered (3 turns), usually from a trait
+    "demoralized",  # attack -2 (3 turns), usually from a trait
     "unconscious",  # a knockout blow: works like a submission's pass_out (`turns` = how long they're out)
     "resist_blunt",  # halves that damage type while it lasts (3 turns)
     "resist_slashing",
@@ -738,6 +740,7 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
     initiative = _initiative(draft, stats, errors, warnings)
     holding = _starting_holding(draft, errors, warnings)
     tags, kind = _check_extras(draft, errors)
+    traits = _check_traits(draft.get("traits", []), errors)
     status = _starting_status(stats, holding)
     if pack := _starting_pack(draft, stats, errors, warnings):
         status["pack"] = pack
@@ -757,6 +760,7 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         **({"side": draft["side"]} if draft.get("side") else {}),
         **({"lethality": draft["lethality"]} if draft.get("lethality") else {}),
         **({"ai_style": draft["ai_style"]} if draft.get("ai_style") else {}),
+        **({"traits": traits} if traits else {}),
         "stats": stats,
         "reasons": reasons,
         "initiative": initiative,
@@ -954,6 +958,51 @@ def _check_extras(draft: dict, errors: list) -> tuple:
     if any(t in SIZES for t in tags):
         errors.append("a size is not a tag: give it as `size` (small, large, huge; medium is the default)")
     return tags, kind
+
+
+TRAIT_KEYS = {"id", "name", "description", "on", "who", "within", "gives", "text"}
+TRAIT_WHO_KEYS = {"side", "tags", "not_tags", "creature_type"}
+TRAIT_ON = ("died", "down")
+TRAIT_WITHIN_MAX = 30
+
+
+def _check_traits(traits: object, errors: list) -> list:  # noqa: PLR0912  one check per field, as the schema's
+    """build(): the sheet's `traits` (passive reactions to deaths and downs nearby), checked as the engine does."""
+    if not isinstance(traits, list) or not all(isinstance(t, dict) for t in traits):
+        errors.append("traits must be a list of objects")
+        return []
+    ids = [t.get("id") for t in traits]
+    for i, t in enumerate(traits):
+        w = f"traits[{i}]"
+        if extra := sorted(set(t) - TRAIT_KEYS):
+            errors.append(f"{w}: unknown keys {extra}")
+        if not (isinstance(t.get("id"), str) and TAG.fullmatch(t["id"])):
+            errors.append(f"{w}: id must be snake_case")
+        elif ids.count(t["id"]) > 1:
+            errors.append(f"{w}: duplicate trait id {t['id']!r}")
+        for key in ("name", "description"):
+            if not (isinstance(t.get(key), str) and t[key].strip()):
+                errors.append(f"{w}: missing {key}")
+        if t.get("on") not in TRAIT_ON:
+            errors.append(f"{w}: on must be one of {TRAIT_ON}")
+        who = t.get("who", {})
+        if not isinstance(who, dict) or set(who) - TRAIT_WHO_KEYS:
+            errors.append(f"{w}: who takes only {sorted(TRAIT_WHO_KEYS)}")
+        elif who.get("side", "any") not in ("ally", "foe", "any"):
+            errors.append(f"{w}: who.side must be ally, foe or any")
+        elif who.get("creature_type", "humanoid") not in CREATURE_TYPES:
+            errors.append(f"{w}: who.creature_type must be one of {CREATURE_TYPES}")
+        within = t.get("within", 5)
+        if type(within) is not int or not 1 <= within <= TRAIT_WITHIN_MAX:
+            errors.append(f"{w}: within must be an integer from 1 to {TRAIT_WITHIN_MAX}")
+        gives = t.get("gives")
+        if not isinstance(gives, dict) or gives.get("cond") not in CONDITIONS:
+            errors.append(f"{w}: gives.cond must be a condition ({', '.join(CONDITIONS)})")
+        elif "turns" in gives and not (type(gives["turns"]) is int and gives["turns"] >= 1):
+            errors.append(f"{w}: gives.turns must be an integer >= 1")
+        if "text" in t and (not isinstance(t["text"], str) or any(ch.isdigit() for ch in t["text"])):
+            errors.append(f"{w}: text must be words with no digits")
+    return copy.deepcopy(traits)
 
 
 def _starting_status(stats: dict, holding: dict | None) -> dict:

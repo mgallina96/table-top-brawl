@@ -236,6 +236,22 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 - **The rules read a sheet's `attitude` in one place**, `freezes()` (a passive fighter cornered or pinned gives up
   when hit, no nerve die). The fight's attitude overrides are AI settings the rules never see.
 
+## Traits
+
+- **One pass at the very end of the turn** (`R.fire_traits()`): in `_resolve()`'s `close()`, after `close_turn()`
+  (so after `end_turn()` and the spills drying), and at the end of `upkeep_scene()`. Running after `end_turn()` is
+  what makes a condition the actor's own trait gives them last its full turns: their timers have already ticked, so
+  no `fresh` list is needed. It also hears the deaths `end_turn()` causes (bleeding, a hold's damage).
+- The pass reads the turn's events, not the states: a turn with no `Died`, `Down`, `PassedOut` or `WantsToYield` costs
+  one scan of the events, and a scene with no trait bearer nothing more. It draws no die of its own; the only roll it
+  can cause is `apply()`'s `gear_check` against a bearer's worn piece, so a fight without traits draws exactly the
+  same dice (`test_nothing_changes_without_traits`).
+- Only the fighters of the command's scene react: a `Command` with `others=()` (tests, balance) has no bystanders.
+- The subject's place is their cells, else `died_at`: the pass runs before `cleanup()` buries anyone, so the dead are
+  still on their cell when it runs; `died_at` is only the fallback.
+- A new trigger is an entry of `vocab.TRAIT_ON`, the events that mean it in `fire_traits()`, and a word for it in
+  narration's `_trait_words()`.
+
 ## Down, out and dead
 
 - `can_act(c)` (hp above 0 and not unconscious) is the single "may take a turn" test: `why_not`, the fight screen and

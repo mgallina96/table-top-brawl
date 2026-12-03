@@ -120,6 +120,7 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     SPILL_KINDS,
     SPREAD_DC,
     STACKING,
+    TRAIT_WITHIN,
     STAT_MAX,
     STAT_MIN,
     STATS,
@@ -174,6 +175,8 @@ BEAT_COND = {
     "slowed": "is slowed",
     "rooted": "is rooted to the spot",
     "hastened": "is quick on their feet",
+    "bloodlust": "is mad with bloodlust",
+    "demoralized": "loses heart",
     **{f"{RESIST_PREFIX}{kind}": f"is warded against the {word}" for kind, word in DAMAGE_WORDS.items()},
 }
 
@@ -706,6 +709,8 @@ def creature_sheet(tpl: dict, name: str) -> dict:
     for key in ("resistant", "immune"):
         if tpl.get(key):
             sheet[key] = list(tpl[key])
+    if tpl.get("traits"):
+        sheet["traits"] = copy.deepcopy(tpl["traits"])
     if fixed(tpl):
         sheet["fixed"] = True
     if tpl.get("notes"):
@@ -6942,8 +6947,86 @@ def upkeep_scene(
     stay_effects(c, grid or default_grid(), dice or D.Dice(), ev, fresh)
     end_turn(c, ev, fresh, dice=dice)
     dry_spills(c, ev)
+    fire_traits(ev, scene or [c], c.scene.sides if isinstance(c, Fighter) else None, dice)
     ev.scratch["actor_state"] = band(c)
     return outcome_of(c, None, None, ev, scene or [c])
+
+
+TRAIT_DOWNS = (EV.Down, EV.PassedOut, EV.WantsToYield)  # what a trait's `on: down` hears (and Died: `on: died`)
+
+
+def fire_traits(ev: Events, scene: Sequence[dict], sides: dict | None, dice: D.Dice | None) -> None:
+    """The end of a turn (traits): every trait the turn's deaths and downs set off, after end_turn().
+
+    The subjects are the fighters of the turn's `Died` and downs (`Down`, `PassedOut`, `WantsToYield`), once each in
+    the order they happened; one who went down and died is "died" only. Each bearer of `scene` who can act, in join
+    order, fires each of their traits in order on each subject it matches (trait_hears()): its condition through
+    apply() (a held condition's timer refreshed, never stacked), then a `TraitFired` and its `ConditionApplied`
+    (cause "trait"). Played after end_turn(), so a condition the actor gets on their own turn lasts its full turns.
+    No dice of its own: a fight with no traits draws and changes exactly what it did.
+    """
+    subjects: dict[str, str] = {}
+    for e in ev:
+        if isinstance(e, EV.Died):
+            subjects[e.who] = "died"
+        elif isinstance(e, TRAIT_DOWNS):
+            subjects.setdefault(e.who, "down")
+    if not subjects:
+        return
+    bearers = [c for c in scene if c.get("traits")]
+    if not bearers:
+        return
+    by_id = {fid(c): c for c in scene}
+    for c in join_order(bearers):
+        for tr in c["traits"]:
+            for sid, what in subjects.items():
+                s = by_id.get(sid)
+                if s is None or what != tr["on"] or not can_act(c) or not trait_hears(c, tr, s, sides):
+                    continue
+                gives = tr["gives"]
+                if not apply(c, gives["cond"], ev, gives.get("turns"), dice=dice):
+                    continue
+                cond = gives["cond"]
+                ev.emit(
+                    EV.TraitFired(who=fid(c), trait=tr["id"], subject=sid, on=what, condition=cond, text=tr.get("text"))
+                )
+                turns = CONDITIONS[cond][2] and (gives.get("turns") or CONDITIONS[cond][2])
+                ev.emit(EV.ConditionApplied(who=fid(c), condition=cond, turns=turns, cause="trait", by=sid))
+
+
+def join_order(chars: Sequence[dict]) -> list:
+    """`chars` in the order they joined the fight (their scene's), those of no scene last as given."""
+
+    def rank(c: dict) -> int:
+        sc = c.scene if isinstance(c, Fighter) else None
+        order = sc.fighters if sc is not None else ()
+        return next((i for i, o in enumerate(order) if o is c), len(order))
+
+    return sorted(chars, key=rank)
+
+
+def trait_hears(c: dict, tr: dict, s: dict, sides: dict | None) -> bool:
+    """`c`'s trait `tr` matches what happened to `s`: not `c`, the `who` filter, within `within` cells of `c`.
+
+    The side as `c` sees it (allied(), the fight's `sides` first), tags and creature type from the sheet of `s`; the
+    place is where `s` stands, or `died_at` for the dead (bury() has run when the pass runs after a clean-up).
+    """
+    if s is c:
+        return False
+    who = tr.get("who") or {}
+    side = who.get("side", "any")
+    if side != "any" and allied(c, s, sides) != (side == "ally"):
+        return False
+    tags = set(s.get("tags") or ())
+    if who.get("tags") and not tags & set(who["tags"]):
+        return False
+    if tags & set(who.get("not_tags") or ()):
+        return False
+    if who.get("creature_type") and creature_type(s) != who["creature_type"]:
+        return False
+    there = cells_of(s) or ((tuple(st(s)["died_at"][:2]),) if st(s).get("died_at") else ())
+    near = [d for q in there if (d := dist_to_cell(c, q)) is not None]
+    return bool(near) and min(near) <= tr.get("within", TRAIT_WITHIN)
 
 
 def hurt(t: dict, parts: list[tuple[str, int]], dice: D.Dice, ev: Events, *, cause: str = "hit") -> int:
@@ -8198,6 +8281,7 @@ def _resolve(
 
     def close() -> None:
         close_turn(actor, trail, grid, dice, ev, scene=scene, sides=sides)
+        fire_traits(ev, scene, sides, dice)
 
     if ctx.charged:
         ev.emit(EV.Charged(who=fid(actor), target=fid(target)))

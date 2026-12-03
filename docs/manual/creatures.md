@@ -93,6 +93,40 @@ starts with every stat at 5 and no actions; edit it in the form and add its move
 `<id>_copy` next to it, Delete removes it from its file on the next save (and names the scenarios that bring it in).
 [The editor](editor.md#new-copy-and-delete) has the details.
 
+## Traits
+
+A **trait** is a reaction, not a move: nobody chooses it, it fires by itself. A template's (or a sheet's) `traits` is
+a list of them, each:
+
+```json
+{"id": "leader_falls", "name": "leader falls", "description": "The pack loses heart when its leader falls nearby.",
+ "on": "died", "who": {"side": "ally", "tags": ["pack_leader"]}, "within": 5,
+ "gives": {"cond": "demoralized"}, "text": "loses heart"}
+```
+
+- `on`: `died` (someone dies) or `down` (someone goes down without dying: down, out cold, or wanting to yield; who
+  goes down and dies in one turn counts as `died` only).
+- `who`: whom it must happen to, every key given must hold: `side` `ally`, `foe` or `any` (the default, as the bearer
+  sees the sides, the fight's own first), `tags` (at least one of them), `not_tags` (none of them), `creature_type`.
+  The bearer never counts.
+- `within`: the cells from the bearer to where it happened (where they lay, for the dead), 1 to 30, default 5. Walls
+  don't stop it: the pack hears it.
+- `gives`: the condition the bearer gets (`turns`: how long, else the condition's own); one they already have gets its
+  timer back, never twice the bonus. Immunities and worn gear count as for any condition.
+- `text`: the narrator's words after the bearer's name ("howls, mad with bloodlust"), no digits; left out, the
+  condition's own ("loses heart").
+
+At the end of every turn, played or skipped, every fighter who can act (not down, not out cold) goes through the
+turn's deaths and downs, in the order they joined the fight, and each trait fires at most once for each of them. The
+log says it ("Ghoul 2 loses heart as Ghoul Alpha 1 falls"). A trait rolls no dice: a fight without traits plays
+exactly as before. The fight's roster lists a fighter's traits by name, and the details list the target's with
+their descriptions.
+
+The shipped ghouls (`monsters.json`) are a pack: every one is tagged `ghoul`, the alpha and the omega `pack_leader`
+too, and every one has two traits: **leader falls** (an allied pack leader dies within five cells: `demoralized`,
+−2 to attack for three turns) and **bloodlust** (anyone who isn't a ghoul dies within five cells: `bloodlust`, +3 to
+attack and +1 to defense for three turns, a stronger `bolstered`).
+
 ## Traps and turrets
 
 A creature with `fixed: true` is a fixture: it takes turns and attacks, but never moves and can't be moved, grabbed,
@@ -135,6 +169,7 @@ Generated from the editor's creature form by `uv run python docs/manual/generate
 | `icon` | one of the setting's icons (its `icons/` folder) | The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label, as in the terminal (which always shows the label). Only drawn: it changes no rule. |
 | `resistant` | any of: blunt, slashing, piercing, fire, poison, bleed, acid | Damage types halved, rounded down and at least 1; more than one source doesn't halve twice. |
 | `immune` | any of the conditions | Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the condition that deals it (fire: burning). |
+| `traits` | a JSON list of records | Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked). |
 | willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out (a pack animal that fights to the end). |
 | `fixed` | yes / no (default no) | Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action. |
 | `tags` | comma-separated words | Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated. |

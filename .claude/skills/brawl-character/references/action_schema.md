@@ -448,6 +448,8 @@ Actions may inflict (`condition` steps in `on_hit`, `on_crit` or `on_miss`) only
 | guarding | +3 defense vs strike, improvised, dirty | | until absorbed or owner's next turn |
 | bracing | +3 defense vs grapple, movement | | until absorbed or owner's next turn |
 | bolstered | +2 | +1 | 2; egged on by allies. Give it to someone else with an opponent action (`auto`, category recovery; e.g. a rat's `swarm_bolstering`, `requires.target_type: ["beast"]`). Doesn't stack: applying it again restarts the timer |
+| bloodlust | +3 | +1 | 3; a stronger bolstered, usually from a sheet's trait (a kill nearby). Doesn't stack: applying it again restarts the timer |
+| demoralized | −2 | 0 | 3; lost heart, usually from a sheet's trait (the leader fell). Doesn't stack |
 | slowed | 0 | 0 | 2; speed ×0.5 (rounded half up, at least 1), e.g. the common `leg_kick` |
 | rooted | 0 | 0 | 1; speed ×0: no movement of their own (no free move, dash, disengage, closing in, slipping away, move after the action or flee), but they can still act where they stand and still be shoved, dragged or thrown. E.g. the common `stamp_foot` on a margin of 2 |
 | hastened | 0 | 0 | 2; speed ×1.5 (rounded half up), e.g. the common `sprint` (a self condition) |

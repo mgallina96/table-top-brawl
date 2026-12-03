@@ -103,6 +103,8 @@ action with the id of a common one replaces it for this character. [Actions](act
 - `icon`: the name of an icon of the setting (`icons/<name>.svg`, [Settings](settings.md#icons)): in the browser
   they are drawn as it over their whole footprint, in their side's colour, with no label
   ([The map](map.md#marks-on-the-ground)). Any size can have one; the terminal always shows the label. Only drawn.
+- `traits`: reactions that fire by themselves when someone dies or goes down near them, giving them a condition
+  (a bodyguard who loses heart when the boss is killed): [Creatures](creatures.md#traits) has the fields.
 - `notes`: anything for the narrator.
 
 The full list, with the editor's help for each field, is at the end of this page.
@@ -174,6 +176,7 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | `icon` | one of the setting's icons (its `icons/` folder) | The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label, as in the terminal (which always shows the label). Only drawn: it changes no rule. |
 | `resistant` | any of: blunt, slashing, piercing, fire, poison, bleed, acid | Damage types halved, rounded down and at least 1; more than one source doesn't halve twice. |
 | `immune` | any of the conditions | Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the condition that deals it (fire: burning). |
+| `traits` | a JSON list of records | Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked). |
 | `notes` | text | Free notes for the narrator. |
 
 ### Stats
