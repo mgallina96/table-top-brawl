@@ -3,7 +3,7 @@
 ## Purpose
 
 `resolve.py` is a command-line tool that resolves one action at a time between characters stored as JSON
-sheets, keeps their status in a fight's state (`--fight`, default `data/logs/cli/`) and prints the outcome as JSON. It also lists what a character
+sheets, keeps their status in a fight's state (`--fight`, default `<saves>/cli/`, in the saves root) and prints the outcome as JSON. It also lists what a character
 can do, sets distances, rolls initiative, skips turns, resets sheets and manages the objects on the ground and
 spawned creatures. It never decides when a fight ends.
 ## Requirements
@@ -30,8 +30,8 @@ anything.
 #### Scenario: The sheets stay as committed
 
 - **WHEN** `act a.json jab b.json --seed 3` is run and the jab hits
-- **THEN** `a.json` and `b.json` are unchanged, `data/logs/cli/fight.state` records B's lower hp and
-  `data/logs/cli/fight.commands` ends with the jab's entry
+- **THEN** `a.json` and `b.json` are unchanged, `<saves>/cli/fight.state` records B's lower hp and
+  `<saves>/cli/fight.commands` ends with the jab's entry
 
 ### Requirement: Blocked actions write nothing
 
@@ -186,7 +186,7 @@ against the sheets given and those already in DIR.
 
 The system SHALL take the data locations from the global options given before the subcommand, instead of the
 defaults under `data/`: `--common`, `--common-objects`, `--common-creatures` (a folder or a single file)
-and `--fight` (the folder of the fight whose state is read and written, default `data/logs/cli/`, created on the first
+and `--fight` (the folder of the fight whose state is read and written, default `<saves>/cli/`, in the saves root, created on the first
 save).
 
 #### Scenario: Another action pool
@@ -196,8 +196,8 @@ save).
 
 #### Scenario: Another fight
 
-- **WHEN** `--fight data/logs/bar act a.json jab b.json` is run
-- **THEN** the statuses are read from and saved in `data/logs/bar/fight.state`, and `data/logs/cli/` is untouched
+- **WHEN** `--fight <saves>/bar act a.json jab b.json` is run
+- **THEN** the statuses are read from and saved in `<saves>/bar/fight.state`, and `<saves>/cli/` is untouched
 
 ### Requirement: Safe saves
 
@@ -322,7 +322,7 @@ The apps SHALL be the entry points `fight` and `editor` (`uv run fight`, `uv run
 
 - **WHEN** `uv run fights-resolve status data/fighters/aida_grassi.json data/fighters/zoie_ross.json` runs from the
   project folder
-- **THEN** it prints both fighters' statuses from the fight in `data/logs/cli/`
+- **THEN** it prints both fighters' statuses from the fight in `<saves>/cli/`
 
 #### Scenario: The same as a module
 
@@ -347,7 +347,8 @@ No Python module of the program SHALL remain at the project folder's root. The d
 root, and every default data location SHALL be under `data/`:
 - `data/common/actions/`, `data/common/objects/`, `data/common/creatures/`;
 - `data/fighters/`, `data/maps/`, `data/scenarios/`, `data/tiles/`;
-- fight folders and logs in `data/logs/`.
+- not the fight folders and logs: they are in the saves root, `<saves>/` (`paths.SAVES`, outside the project
+  folder; the `save-repo` capability).
 
 All of them SHALL be derived from one module (`src/fights/engine/paths.py`), whose project root is the folder holding
 `pyproject.toml` and `data/`, found from the package's location in the editable install that `uv sync` makes.
@@ -361,7 +362,7 @@ All of them SHALL be derived from one module (`src/fights/engine/paths.py`), who
 
 - **WHEN** no location option is given
 - **THEN** `R.COMMON_PATH` is `data/common/actions`, `R.MAPS_PATH` is `data/maps`, `R.SCENARIOS_PATH` is
-  `data/scenarios` and `R.CLI_FIGHT` is `data/logs/cli`, all under the project folder (not under `src/`)
+  `data/scenarios` and `R.CLI_FIGHT` is `<saves>/cli` (the saves root's), the others under the project folder (not under `src/`)
 
 #### Scenario: Nothing left at the root
 
@@ -412,7 +413,7 @@ nothing to undo it SHALL print `{"error": "nothing to undo"}`, exit 1 and write 
 
 #### Scenario: A fresh fight
 
-- **WHEN** `undo` is run with `--fight data/logs/new` on a folder with no log
+- **WHEN** `undo` is run with `--fight <saves>/new` on a folder with no log
 - **THEN** it prints `{"error": "nothing to undo"}`, exits 1 and creates no file
 
 ### Requirement: The outcome JSON carries the events

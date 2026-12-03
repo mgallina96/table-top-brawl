@@ -50,7 +50,7 @@
       `tournaments.md`, `worlds.md`, `dm.md`, `scenarios.md`, `settings.md`, `fight-screen.md`); a section "Your saves
       on another machine" (init, migrate, clone, what syncs when, divergence); `uv run python docs/manual/generate.py`;
       no screenshot changes
-- [ ] 5.2 Specs that name `data/logs/` as the default (`fight-screen`, `data-file-names`, `resolve-cli`): reword
+- [x] 5.2 Specs that name `data/logs/` as the default (`fight-screen`, `data-file-names`, `resolve-cli`): reword
       to the saves root at archive time
 - [x] 5.3 `docs/dev/architecture.md`: where state lives (the saves root, why outside the checkout, why only a repo
       root syncs, the portable path forms and the never-rewrite rule); `CLAUDE.md`'s layout line on `data/logs/`
