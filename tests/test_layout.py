@@ -41,6 +41,7 @@ ENGINE = (
 # the only module state the engine keeps: caches and counters (a fight's state lives in a FightState, not here)
 GLOBALS = {
     "balance.py": {"_BUILDER", "_FEATURE_TAGS"},
+    "pickproc.py": {"_SHARED", "_FAILED"},
     "playpool.py": {"_SHARED", "_FAILED"},
     "resolve.py": {"path_searches", "path_cells"},
 }

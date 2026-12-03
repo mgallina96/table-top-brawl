@@ -81,6 +81,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/ai.py", frozenset({FIGHT})),
     ("src/fights/engine/expect.py", frozenset({FIGHT})),  # what a move would do: the AI's quick score
     ("src/fights/engine/playpool.py", frozenset({FIGHT})),  # the AI's playout workers (its tests are core)
+    ("src/fights/engine/pickproc.py", frozenset({FIGHT})),  # the fight screen's pick process (its tests are core)
     ("src/fights/engine/steps/*", BOTH),  # how an action reads: both screens' action forms and details
     ("src/fights/engine/dice.py", frozenset({FIGHT})),  # the fight screen rolls initiative and every turn
     ("src/fights/engine/objectives.py", frozenset({FIGHT})),
