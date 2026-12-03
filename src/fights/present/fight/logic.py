@@ -24,7 +24,7 @@ from fights.engine import filenames as FN
 from fights.engine import marks as M
 from fights.engine import narration as N
 from fights.engine import objectives as OB
-from fights.engine import playpool
+from fights.engine import pickproc, playpool
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import settings as SET
@@ -402,8 +402,11 @@ class FightLogic:
             self.open_placement(unplaced, lambda: self.after_placement(unplaced))
         else:
             self.after_placement(unplaced)
-        if len(self.chars) > AI.SMALL:  # a big fight: the playout workers start now, not on the first pick
-            playpool.warm_up()
+        if len(self.chars) > AI.SMALL:  # a big fight: the pick process (or the playout workers) start now
+            if pickproc.in_use():
+                pickproc.warm_up()  # its playout pool starts inside it
+            else:
+                playpool.warm_up()
         self.ready = True
 
     def roll_order(self) -> None:
@@ -1224,8 +1227,8 @@ class FightLogic:
         # the stream's thread owns the fight's potentials while it may run: a throwaway cache here
         cache = AI.PotentialCache() if self.streams else self.potentials
         scene = R.copy_fighters(self.chars, private=False)
-        # never starts a pool here: the main thread doesn't wait for the workers
-        ranked = inputs.suggest(scene, cache=cache, pool=playpool.ready())
+        # never starts the pick process or a pool here: the main thread doesn't wait for a start-up
+        ranked = inputs.suggest(scene, cache=cache, picker=pickproc.ready(), pool=playpool.ready)
         return self.autoplay.take_pick(ranked, quiet=quiet)
 
     def ai_changed(self) -> None:

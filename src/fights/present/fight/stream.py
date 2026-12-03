@@ -26,7 +26,7 @@ from fights.engine import ai as AI
 from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import objectives as OB
-from fights.engine import playpool
+from fights.engine import pickproc, playpool
 from fights.engine import resolve as R
 from fights.engine.session import Session
 from fights.engine.steps import query as Q
@@ -412,7 +412,9 @@ def play_ahead(  # noqa: PLR0911  one return per stop of the stream
                 post(Computing(gen, turn, fid, inputs))
                 try:
                     scene = R.copy_fighters(ahead.chars, private=False)
-                    ranked = inputs.suggest(scene, cache=cache, pool=playpool.shared(), cancel=cancel)
+                    ranked = inputs.suggest(
+                        scene, cache=cache, picker=pickproc.shared(), pool=playpool.shared, cancel=cancel
+                    )
                 except AI.Cancelled:
                     return Tail(gen, None)
                 except Exception as e:  # noqa: BLE001  the AI's failure is the turn's, as a worker's would be
