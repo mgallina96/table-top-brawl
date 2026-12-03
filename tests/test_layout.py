@@ -288,7 +288,8 @@ def test_paths_folders_exist(name):
 
 def test_paths_root_is_the_project_folder():
     assert (paths.ROOT / "pyproject.toml").is_file() and (paths.ROOT / "data").is_dir()
-    assert paths.LOGS == paths.DATA / "logs" and paths.SHIPPED == paths.ROOT / "data"
+    assert paths.LOGS == paths.SAVES and paths.SHIPPED == paths.ROOT / "data"
+    assert paths.saves_root({"FIGHTS_DATA": str(paths.DATA)}) == paths.DATA / "logs"  # conftest's own root aside
 
 
 def test_the_tests_read_the_fixtures():
@@ -313,11 +314,14 @@ def test_the_tests_read_the_fixtures():
 
 
 def test_without_the_variable_the_defaults_are_the_shipped_data():
-    """With FIGHTS_DATA unset (a fresh interpreter), every default location is under the project's data/."""
+    """With FIGHTS_DATA unset (a fresh interpreter), every default location is under the project's data/.
+
+    The saves aren't data: their root is FIGHTS_SAVES (conftest's, here), checked by tests/test_saverepo.py.
+    """
     code = (
         "import json; from fights.engine import paths, resolve as R; from fights import fight as F; "
         "print(json.dumps([str(p) for p in (paths.DATA, paths.FIGHTERS, paths.MAPS, paths.SCENARIOS, paths.TILES, "
-        "paths.COMMON_ACTIONS, R.COMMON_PATH, R.MAPS_PATH, R.SCENARIOS_PATH, F.LOG_DIR)]))"
+        "paths.COMMON_ACTIONS, R.COMMON_PATH, R.MAPS_PATH, R.SCENARIOS_PATH)]))"
     )
     env = {k: v for k, v in os.environ.items() if k != "FIGHTS_DATA"}
     out = run("-c", code, env=env)

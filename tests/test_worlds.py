@@ -15,6 +15,7 @@ import pytest
 
 from fights.engine import balance as B
 from fights.engine import campaign as C
+from fights.engine import filenames as FN
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import settings as SET
@@ -291,7 +292,7 @@ def test_replaying_a_day(tmp_path):
     saved = json.loads((chron.folder / W.STATE_FILE).read_text(encoding="utf-8"))
     (chron.folder / W.STATE_FILE).unlink()
     again = W.Chronicle.load(chron.folder)
-    assert again.state == {k: v for k, v in saved.items() if k != "control"}
+    assert again.state == FN.located_tree({k: v for k, v in saved.items() if k != "control"}, chron.folder)
     assert again.state["at"] == {"map": "town", "cell": [1, 8]} and again.state["clock"] == 42
 
 

@@ -62,7 +62,7 @@ def test_a_fresh_interpreter_draws_a_map(dogs):
         from fights.engine import resolve as R, session as S
         from fights.engine.state import Defs
         import fights.present.map as PM
-        head = json.loads(Path({str(folder / "fight.commands")!r}).read_text(encoding="utf-8").splitlines()[0])
+        head, _ = S.read_log({str(folder)!r})
         grid = R.load_map(head["map"])
         sheets = {{i: R.load(p) for i, p in head["sheets"].items()}}
         state = S.state_from_record(head["opening"], Defs(sheets, R.library(), grid), S.COMMANDS)

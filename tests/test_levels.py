@@ -24,6 +24,7 @@ from fights.present.fight import screens as FD
 from fights.present import scenario as FSC
 from fights.present.presenter import KeysPresenter
 from fights.engine import ai as AI
+from fights.engine import filenames as FN
 from fights.engine import expect as X
 from fights.engine import balance as B
 from fights.engine import objectives as OB
@@ -258,7 +259,8 @@ class TestPositions:
         data = state_of(folder)
         assert data["fighters"]["A"]["position"] == [2, 2, 1] and data["ground"][-1]["at"] == [8, 4, 1]
         assert data["terrain"] == {"spent": [[3, 3, 1, 0]], "revealed": [[3, 3, 1]]}
-        assert data["map"] == str(LOFT)
+        assert data["map"] == "$DATA/maps/two_level_loft.json"  # portable (save-repo), located on read
+        assert FN.located(data["map"], folder) == str(LOFT)
         back = R.open_fight(folder)  # the file names its map: the cells are read on it
         assert R.position(back.join(R.load(path))) == up(g, 2, 2)
         assert tuple(back.state.ground[-1]["at"]) == up(g, 8, 4)

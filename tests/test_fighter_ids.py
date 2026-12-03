@@ -543,7 +543,7 @@ def test_a_fight_state_follows_the_rename(tmp_path, monkeypatch, fight):
     assert [{g["holder"], g["held"]} for g in state["grapples"]] == [{new_aida, new_zoie}]
     log = (folder / "fight.commands").read_text(encoding="utf-8")
     assert AIDA not in log, re.findall(r".{50}aida_grassi.{50}", log)[:3]
-    assert new_aida in log and json.dumps(str(renames[aida]))[1:-1] in log  # the log follows too
+    assert new_aida in log and f"$DATA/fighters/{renames[aida].name}" in log  # the log follows too (portable)
     settings = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
     assert settings["sides"] == {new_aida: "red"} and settings["auto"] == [new_zoie]
     back = R.open_fight(folder).join(R.load(str(renames[aida])))
