@@ -124,7 +124,7 @@ class TestTheRecord:
     def test_at_least_one_effect_and_the_ranges(self):
         assert "at least one" in S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "head"}})
         assert S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "head", "stats": {"AGI": 0}}})
-        assert S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "head", "resistant": ["acid"]}})
+        assert S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "head", "resistant": ["sonic"]}})
         assert S.check_object({"name": "x", "tags": ["equipment"], "wear": {"slot": "hat", "immune": ["fire"]}})
         ok = {"slot": "hands", "mods": {"attack": {"shot": 1, "all": -1}, "defense": {"strike": 2}}}
         assert S.check_object({"name": "x", "tags": ["equipment"], "wear": ok}) is None

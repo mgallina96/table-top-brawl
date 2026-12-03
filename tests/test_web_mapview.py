@@ -2217,3 +2217,116 @@ def test_each_shells_marks_land_with_it():
     assert out[3]["ops"] == [{"op": "ground", "s": 0, "id": "map", "add": [list(entries[3])]}]
     assert node["ground"] == [list(e) for e in entries[:4]] and node["round"] == 4
 
+
+
+# =========================================================================== spills (acid-splash)
+
+SPLASH = {
+    "id": "acid_splash",
+    "name": "acid splash",
+    "category": "dirty",
+    "target": "area",
+    "area": {"shape": "cone", "size": 2},
+    "cost": 0,
+    "roll": {"attack": "AGI", "defense": "AGI"},
+    "on_hit": [{"step": "damage", "dice": "1d6", "type": "acid"}],
+    "always": [{"step": "spill", "kind": "acid", "turns": 3, "damage": "1d4"}],
+}
+
+
+def spitter_sheet(tmp_path) -> str:
+    """A Spitter: a plain fighter immune to acid whose one action is an acid splash (a cone of 2)."""
+    from conftest import sheet
+
+    data = sheet("Spitter", actions=[dict(SPLASH)], immune=["acid"])
+    data.pop("_id")
+    path = tmp_path / "Spitter.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return f"Spitter@{path}"
+
+
+def spit_at(tmp_path, *, layers: bool = True) -> tuple[H.Session, list[dict]]:
+    """The Spitter at 5,5 spits east, aimed at 7,5, Zoie at 6,5: its plays."""
+    s = fire_fight(tmp_path, (spitter_sheet(tmp_path), (5, 5)), ("Zoie Ross", (6, 5)), layers=layers)
+    assert s.presenter.actor["name"] == "Spitter"
+    return s, act(s, "acid_splash", (7, 5))
+
+
+def test_a_puddle_on_the_wire(tmp_path):
+    """Scenario "A puddle on the wire": an acid spill with `left` 2 of 3 on (6,5): the node's `spills.acid` holds
+    (6,5) shifted into the node's cells with 2 and 3."""
+    s = fire_fight(tmp_path, ("Aida Grassi", (2, 2)), ("Zoie Ross", (10, 5)))
+    fp = s.presenter
+    effect = {"when": "enter", "check": {"stat": "END", "dc": 11}, "damage": "1d4", "damage_type": "acid"}
+    spill = {"at": (6, 5), "kind": "acid", "by": R.fid(fp.actor), "left": 2, "turns": 3, "effect": effect}
+    fp.session.state = fp.session.state.replace(spills=(spill,))
+    fp.board.refresh_map()
+    assert map_node(s)["spills"] == {"acid": [[*node_cell(s, (6, 5)), 2, 3]]}
+
+
+def test_not_for_an_old_client_spills(tmp_path):
+    """Scenario "Not for an old client": a session without ground layers gets no `spills`."""
+    s = fire_fight(tmp_path, ("Aida Grassi", (2, 2)), ("Zoie Ross", (10, 5)), layers=False)
+    fp = s.presenter
+    effect = {"when": "enter", "check": {"stat": "END", "dc": 11}, "damage": "1d4", "damage_type": "acid"}
+    spill = {"at": (6, 5), "kind": "acid", "by": R.fid(fp.actor), "left": 2, "turns": 3, "effect": effect}
+    fp.session.state = fp.session.state.replace(spills=(spill,))
+    fp.board.refresh_map()
+    assert "spills" not in map_node(s)
+
+
+def test_the_spray_plays_with_the_motion(tmp_path):
+    """Scenario "The spray plays with the motion": one `acid` effect at the spray's frame, covering the cone's cells
+    from the Spitter's cell, and the motion lasting at least SPRAY_MS past its `at`; the puddle lands with the end."""
+    s, plays = spit_at(tmp_path)
+    fp = s.presenter
+    spitter = next(c for c in fp.chars if c["name"] == "Spitter")
+    cone = R.area_cells(spitter, SPLASH, (7, 5), fp.session.state.defs.grid)
+    (fx,) = [e for p in plays for e in p.get("effects", []) if e["kind"] == "acid"]
+    assert fx["origin"] == node_cell(s, (5, 5)) and fx["aim"] == node_cell(s, (7, 5))
+    assert sorted(map(tuple, fx["cells"])) == sorted(tuple(node_cell(s, c)) for c in cone)
+    assert fx["ms"] == MD.SPRAY_MS
+    (play,) = [p for p in plays if p.get("effects")]
+    assert sum(f["ms"] for f in play["frames"]) - fx["at"] >= MD.SPRAY_MS
+    assert fp.session.state.spills  # laid; the node shows them once the motion ends (held with the marks)
+    fp.maps["map"].on_timer("motion")
+    fp.drain_maps()
+    s.frame()
+    assert {tuple(x[:2]) for x in map_node(s)["spills"]["acid"]} == {tuple(node_cell(s, c)) for c in cone}
+
+
+def test_no_spray_for_the_terminal(tmp_path):
+    """Scenario "No spray for the terminal": no acid effect is sent and the motion has no frame for it."""
+    s, plays = spit_at(tmp_path, layers=False)
+    assert not [e for p in plays for e in p.get("effects", []) if e["kind"] == "acid"]
+    assert s.presenter.session.state.spills
+    anim = s.presenter.maps["map"].anim
+    assert anim and not any(f.spray for f in anim)
+
+
+def test_a_burn_puffs(tmp_path, make_char, fight):
+    """A spill's burn is a puff on the frame that shows the fighter on its cell, sent as `acid_puff` on that cell."""
+    from conftest import ScriptedDice, common
+
+    path = tmp_path / "room.json"
+    wall = {"name": "the wall", "tags": ["wall"], "blocks": True}
+    rows = ["#" * 8, "#" + "." * 6 + "#", "#" * 8]  # a corridor: the way can't go round the puddle
+    path.write_text(json.dumps({"name": "Room", "rows": rows, "legend": {"#": wall}}), encoding="utf-8")
+    grid = R.load_map(str(path))
+    b = make_char("B")
+    fight.use_map(grid)
+    fight.place(b, (1, 1))
+    effect = {"when": "enter", "check": {"stat": "END", "dc": 11}, "damage": "1d4", "damage_type": "acid"}
+    spill = {"at": (2, 1), "kind": "acid", "by": "G", "left": 2, "turns": 3, "effect": effect}
+    fight.state = fight.state.replace(spills=(spill,))
+    before = fight.state.view().fighters
+    out = fight.act(
+        R.Command(actor=b, action=common("wait"), to=(3, 1)), ScriptedDice({"cell_check": 1, "cell_damage": 2})
+    )
+    anim = MD.build_animation(out, before, fight.state.view().fighters, grid)
+    (i,) = [k for k, f in enumerate(anim) if f.puffs]
+    assert anim[i].puffs == ((2, 1),) and anim[i].fighters["B"] == (2, 1)
+    fx = LY.spray_effects(anim, (0, 0), lambda _c: True)
+    assert [e for e in fx if e["kind"] == "acid_puff"] == [
+        {"at": sum(round(f.duration * MD.MS_PER_S) for f in anim[:i]), "kind": "acid_puff", "cell": [2, 1]}
+    ]
