@@ -667,10 +667,13 @@ describe("gore effects (gore-effects)", () => {
     g.compose(under, over, place, raised, rect, 100_000, make);
     return { under, g };
   }
+  // a pixel's colour, read back from the premultiplied canvas, is noise below SEEN alpha: a bone chip's edge at
+  // alpha 6 reads (212, 170, 170), red by rounding alone
+  const SEEN = 32;
   const reddish = (c: HTMLCanvasElement) => {
     const d = data(c);
     let n = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && d[i] > d[i + 1] + 40 && d[i] > d[i + 2] + 40) n++;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= SEEN && d[i] > d[i + 1] + 40 && d[i] > d[i + 2] + 40) n++;
     return n;
   };
 
