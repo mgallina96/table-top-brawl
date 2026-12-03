@@ -71,6 +71,10 @@ from fights.engine.vocab import (
     STAT_MIN,
     STYLES,
     TARGET_VS_SELF,
+    TRAIT_ON,
+    TRAIT_SIDES,
+    TRAIT_WITHIN,
+    TRAIT_WITHIN_MAX,
 )
 
 COND_HELP = (
@@ -1510,6 +1514,83 @@ def _holding(v: object) -> object:
     return v
 
 
+def _trait_cond(v: object) -> str:
+    """A trait's condition: one of the conditions table's."""
+    if not isinstance(v, str) or v not in CONDITIONS:
+        fail(f"unknown condition {v!r}")
+    return v
+
+
+def _trait_text(v: object) -> str:
+    """A trait's words for the narrator: some text, with no digits."""
+    if not isinstance(v, str) or not v.strip():
+        fail("must be a non-empty string")
+    if any(ch.isdigit() for ch in v):
+        fail("must have no digits (the narrator's words carry no numbers)")
+    return v
+
+
+_trait_within = BeforeValidator(
+    lambda v: (
+        v if type(v) is int and 1 <= v <= TRAIT_WITHIN_MAX else fail(f"must be an integer from 1 to {TRAIT_WITHIN_MAX}")
+    )
+)
+
+
+class TraitWho(Strict):
+    """A trait's `who`: whom what happened must have happened to (every key it has must hold)."""
+
+    side: Literal[TRAIT_SIDES] = Field(
+        "any", description="ally, foe or any (the default): their side as the bearer sees it, the fight's sides first."
+    )
+    tags: Tags = Field([], description="They have at least one of these tags (empty: any).")
+    not_tags: Tags = Field([], description="They have none of these tags.")
+    creature_type: CreatureType | None = Field(None, description="Their creature type (empty: any).")
+
+
+class TraitGives(Strict):
+    """A trait's `gives`: the condition the bearer gets."""
+
+    cond: Annotated[str, PlainValidator(_trait_cond)] = Field(description="A condition of the conditions table.")
+    turns: Annotated[int, _at_least(1)] | None = Field(
+        None, description="How many of the bearer's turns it lasts (empty: the condition's own)."
+    )
+
+
+class Trait(Strict):
+    """A passive feature (traits): when `on` happens to someone `who` matches within `within` cells, `gives`."""
+
+    id: Snake = Field(description="Unique snake_case id among the fighter's traits.")
+    name: Text = Field(description="Its name, shown in the fight.")
+    description: Text = Field(description="What it is, shown in the fight beside its name.")
+    on: Literal[TRAIT_ON] = Field(
+        description="What it listens to: died (someone dies) or down (someone goes down, passes out or wants to "
+        "yield, without dying)."
+    )
+    who: TraitWho = Field(default_factory=TraitWho, description="Whom it must happen to; the bearer never counts.")
+    within: Annotated[int, _trait_within] = Field(
+        TRAIT_WITHIN, description=f"Cells from the bearer to where it happened (1 to {TRAIT_WITHIN_MAX}, default 5)."
+    )
+    gives: TraitGives = Field(description="The condition the bearer gets; one they have already is refreshed.")
+    text: Annotated[str, PlainValidator(_trait_text)] | None = Field(
+        None, description="The narrator's words after the bearer's name (no digits); empty: the condition's own."
+    )
+
+
+TRAIT_FIELDS = tuple(Trait.model_fields)
+
+
+def _unique_traits(v: list) -> list:
+    """A fighter's traits have unique ids."""
+    ids = [t.id for t in v]
+    if dup := sorted({i for i in ids if ids.count(i) > 1}):
+        fail(f"duplicate trait ids {dup}")
+    return v
+
+
+Traits = Annotated[list[Trait], AfterValidator(_unique_traits)]
+
+
 class CreatureTemplate(Strict):
     """A generic creature (<setting>/common/creatures/); spawn_creature() turns it into ordinary sheets."""
 
@@ -1537,6 +1618,7 @@ class CreatureTemplate(Strict):
     icon: Snake | None = None  # the setting's icon drawn for them in the browser (a sheet's `icon`; creature-icons)
     resistant: list[DamageType] = []  # the damage types each one spawned halves (a sheet's `resistant`)
     immune: list[Immunity] = []  # the damage types and conditions that do nothing to them (a sheet's `immune`)
+    traits: Traits = []  # passive reactions to the fight's events, each spawned one's (a sheet's `traits`; traits)
 
     @model_validator(mode="after")
     def _fixed_acts(self) -> Self:
@@ -1607,6 +1689,7 @@ class LoadSheet(BaseModel):
     )
     resistant: list[DamageType] = []  # damage types they halve (absent: none), on top of what they wear
     immune: list[Immunity] = []  # damage types and conditions that do nothing to them (absent: none)
+    traits: Traits = []  # passive reactions to the fight's events (traits); absent: none
 
 
 class Sheet(LoadSheet):

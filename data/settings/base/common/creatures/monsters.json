@@ -17,6 +17,41 @@
             "immune": [
                 "acid"
             ],
+            "tags": [
+                "ghoul"
+            ],
+            "traits": [
+                {
+                    "id": "leader_falls",
+                    "name": "leader falls",
+                    "description": "The pack loses heart when its leader falls nearby.",
+                    "on": "died",
+                    "who": {
+                        "side": "ally",
+                        "tags": [
+                            "pack_leader"
+                        ]
+                    },
+                    "gives": {
+                        "cond": "demoralized"
+                    }
+                },
+                {
+                    "id": "bloodlust",
+                    "name": "bloodlust",
+                    "description": "A kill nearby that isn't one of the pack drives it wild.",
+                    "on": "died",
+                    "who": {
+                        "not_tags": [
+                            "ghoul"
+                        ]
+                    },
+                    "gives": {
+                        "cond": "bloodlust"
+                    },
+                    "text": "howls, mad with bloodlust"
+                }
+            ],
             "actions": [
                 {
                     "id": "dirty_claw",
@@ -154,6 +189,42 @@
             ],
             "immune": [
                 "acid"
+            ],
+            "tags": [
+                "ghoul",
+                "pack_leader"
+            ],
+            "traits": [
+                {
+                    "id": "leader_falls",
+                    "name": "leader falls",
+                    "description": "The pack loses heart when its leader falls nearby.",
+                    "on": "died",
+                    "who": {
+                        "side": "ally",
+                        "tags": [
+                            "pack_leader"
+                        ]
+                    },
+                    "gives": {
+                        "cond": "demoralized"
+                    }
+                },
+                {
+                    "id": "bloodlust",
+                    "name": "bloodlust",
+                    "description": "A kill nearby that isn't one of the pack drives it wild.",
+                    "on": "died",
+                    "who": {
+                        "not_tags": [
+                            "ghoul"
+                        ]
+                    },
+                    "gives": {
+                        "cond": "bloodlust"
+                    },
+                    "text": "howls, mad with bloodlust"
+                }
             ],
             "actions": [
                 {
@@ -376,6 +447,41 @@
             "immune": [
                 "rattled",
                 "acid"
+            ],
+            "tags": [
+                "ghoul"
+            ],
+            "traits": [
+                {
+                    "id": "leader_falls",
+                    "name": "leader falls",
+                    "description": "The pack loses heart when its leader falls nearby.",
+                    "on": "died",
+                    "who": {
+                        "side": "ally",
+                        "tags": [
+                            "pack_leader"
+                        ]
+                    },
+                    "gives": {
+                        "cond": "demoralized"
+                    }
+                },
+                {
+                    "id": "bloodlust",
+                    "name": "bloodlust",
+                    "description": "A kill nearby that isn't one of the pack drives it wild.",
+                    "on": "died",
+                    "who": {
+                        "not_tags": [
+                            "ghoul"
+                        ]
+                    },
+                    "gives": {
+                        "cond": "bloodlust"
+                    },
+                    "text": "howls, mad with bloodlust"
+                }
             ],
             "actions": [
                 {
@@ -641,6 +747,42 @@
             "immune": [
                 "rattled",
                 "acid"
+            ],
+            "tags": [
+                "ghoul",
+                "pack_leader"
+            ],
+            "traits": [
+                {
+                    "id": "leader_falls",
+                    "name": "leader falls",
+                    "description": "The pack loses heart when its leader falls nearby.",
+                    "on": "died",
+                    "who": {
+                        "side": "ally",
+                        "tags": [
+                            "pack_leader"
+                        ]
+                    },
+                    "gives": {
+                        "cond": "demoralized"
+                    }
+                },
+                {
+                    "id": "bloodlust",
+                    "name": "bloodlust",
+                    "description": "A kill nearby that isn't one of the pack drives it wild.",
+                    "on": "died",
+                    "who": {
+                        "not_tags": [
+                            "ghoul"
+                        ]
+                    },
+                    "gives": {
+                        "cond": "bloodlust"
+                    },
+                    "text": "howls, mad with bloodlust"
+                }
             ],
             "actions": [
                 {
