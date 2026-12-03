@@ -28,6 +28,7 @@ from fights.engine import dice as D
 from fights.engine import filenames as FN
 from fights.engine import marks as MK
 from fights.engine import resolve as R
+from fights.engine import split as SP
 from fights.engine.state import Command, Defs, FightState, Fighter, Traps, Turns, copy_status
 
 if TYPE_CHECKING:
@@ -623,6 +624,42 @@ class Session:
         knows = st if st.defs.sheets.get(fid) is sheet else st.replace(defs=st.defs.with_sheet(sheet))
         self._apply(entry, knows)  # the replay's join, with the sheet the entry names by its path known already
         return self.fighter(fid)
+
+    def split(self, who: str | Fighter, into: str, count: int, folder: str | Path | None = None) -> list[LiveFighter]:
+        """`who` splits (creature-split) where there is no turn order (`fights-resolve act`): the pieces that came.
+
+        `who` leaves (off the map, in no grapple, nobody compelled after them); `count` fresh creatures of the template
+        `into` are written into `folder` (default the fight's own), joined with `who`'s side and placed where
+        SP.child_cells() puts them; a piece with no room doesn't come. Every change is a log entry.
+        """
+        fid = who if isinstance(who, str) else who["_id"]
+        parent = self.fighter(fid)
+        cells_left = SP.footprint(parent)
+        side = R.side_of(parent, self.state.sides)
+        tpl = R.creature_template(into)
+
+        def go(scene: Scene) -> None:
+            R.leave_grid(scene.by_id[fid])
+            for o in scene.fighters:
+                if o is not scene.by_id[fid]:
+                    R.forget_target(o, fid)
+
+        self.update(go)
+        self.leave(fid)
+        sheets = [R.creature_sheet(tpl, tpl["name"]) for _ in range(count)]
+        cells = [c for c in SP.child_cells(cells_left, sheets, [x for x in self.chars if R.on_grid(x)], self.grid) if c]
+        out_dir = Path(folder) if folder is not None else self.folder
+        if not cells or out_dir is None:
+            return []
+        made = R.spawn_creature(into, out_dir, [c["name"] for c in self.chars], len(cells))
+        came = []
+        for sheet, cell in zip(made, cells, strict=True):
+            c = self.join(sheet, R.fresh_status(sheet))
+            if side is not None:
+                self.set_sides({**self.state.sides, c["_id"]: side})
+            self.place(c, cell)
+            came.append(c)
+        return came
 
     def know(self, sheet: dict) -> None:
         """Add `sheet` to the definitions without joining it (no entry: the definitions are not state)."""

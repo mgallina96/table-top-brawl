@@ -59,7 +59,8 @@ class ScenarioState:
     full turn order of an extra round, set at the outcome (each further extra round starts from it again);
     `aftermath_left`: the extra rounds still to start after the current one. `peace`: a peaceful place's fight is in
     its peace state (peace-mode: no turn order, nobody fights). `finished`: the runners of a `finish` objective who
-    made it, in finishing order, as {id, round} (obstacle-courses).
+    made it, in finishing order, as {id, round} (obstacle-courses). `split`: the fighters who split apart and left
+    (creature-split): down for `protect`, never fled, never finished.
     """
 
     round: int = 1
@@ -77,6 +78,7 @@ class ScenarioState:
     aftermath_left: int = 0
     peace: bool = False
     finished: list = field(default_factory=list)
+    split: list = field(default_factory=list)
 
     def to_json(self) -> dict:
         """The state as plain JSON values (from_json() reads it back)."""
@@ -96,6 +98,7 @@ class ScenarioState:
             "aftermath_left": self.aftermath_left,
             **({"peace": True} if self.peace else {}),
             **({"finished": [dict(f) for f in self.finished]} if self.finished else {}),
+            **({"split": list(self.split)} if self.split else {}),
         }
 
     @classmethod
@@ -138,6 +141,7 @@ class ScenarioState:
             for f in data.get("finished") or []
             if isinstance(f, dict) and f.get("id") is not None
         ]
+        out.split = [str(n) for n in data.get("split") or []]
         return out
 
     def note(self, chars: Sequence[dict], sides: dict | None = None) -> None:
@@ -160,6 +164,12 @@ class ScenarioState:
     def finished_ids(self) -> list[str]:
         """The runners who finished, in finishing order."""
         return [f["id"] for f in self.finished]
+
+    def split_off(self, c: dict, sides: dict | None = None) -> None:
+        """`c` split apart and left the fight (creature-split): beaten, not fled (the pieces stand for its side)."""
+        self.note([c], sides)
+        if R.fid(c) not in self.split:
+            self.split.append(R.fid(c))
 
     def flee(self, c: dict, sides: dict | None = None) -> None:
         """`c` left the fight (fled, or left through the roster): counts for `escape` and `defeat`."""
@@ -382,6 +392,8 @@ def _met_reach_take(
 def _met_protect(o: dict, by_id: dict[str, dict], state: ScenarioState) -> dict | None:
     for i in o["who"]:
         ref = state.refs.get(i)
+        if ref in state.split:  # split apart: down for good (creature-split)
+            return outcome_of(o, "lose", state.names.get(ref) or ref)
         c = by_id.get(ref) if ref else None
         if c is not None and not able(c):
             return outcome_of(o, "lose", state.names.get(ref) or c["name"])

@@ -243,13 +243,16 @@ def typed_value(k: str, raw: str) -> object:
     return raw if raw.strip() else None
 
 
-def json_list(raw: str) -> list | None:
-    """A list of records typed as JSON (traits): None when empty, ValueError while it isn't a JSON list (yet)."""
+def json_list(raw: str) -> list | dict | None:
+    """A list of records (traits) or one record (a split) typed as JSON: None when empty.
+
+    ValueError while it is neither (yet).
+    """
     if not raw.strip():
         return None
     v = json.loads(raw)  # a json.JSONDecodeError is a ValueError: half typed
-    if not isinstance(v, list):
-        msg = "not a list"
+    if not isinstance(v, (list, dict)):
+        msg = "not a list or a record"
         raise ValueError(msg)
     return v or None
 
@@ -291,6 +294,8 @@ def canon(f: Field, v: object) -> object:  # noqa: PLR0911  one per kind
         return out or None
     if k == "anygroups":
         return [g[0] if isinstance(g, list) and len(g) == 1 else g for g in v] or None  # type: ignore[attr-defined]
+    if k == "json" and isinstance(v, dict):  # one record (a split)
+        return dict(v) or None
     if k in {"pack", "parts", "json"}:
         return list(v) or None  # type: ignore[call-overload]
     if k in {"text", "id", "dice"}:

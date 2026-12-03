@@ -95,6 +95,8 @@ CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised",
 TRAIT_ON = ("died", "down")
 TRAIT_SIDES = ("ally", "foe", "any")
 TRAIT_WITHIN, TRAIT_WITHIN_MAX = 5, 30
+# creature-split: how many pieces a split makes (default, most)
+SPLIT_COUNT, SPLIT_MAX = 2, 4
 LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
 # how the AI plays a fighter (ai.attitude_of()): aggressive is the default, the others hold back (ai-attitudes)
 ATTITUDES = ("aggressive", "defensive", "passive", "avoiding", "follow")

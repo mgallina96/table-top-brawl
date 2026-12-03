@@ -598,6 +598,21 @@ class TraitFired(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Split(Event):
+    """`who` went down or died and splits (creature-split): `count` fresh creatures of the template `into` come.
+
+    `name`: the template's display name (the narrator's word for the pieces); `text`: the split's own words (None:
+    the plain line). The rules only say it; the host that plays the turn takes `who` out and brings the pieces in.
+    """
+
+    who: FighterId
+    into: str
+    count: int
+    name: str = ""
+    text: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class WokeUp(Event):
     """`who` came to, groggy."""
 

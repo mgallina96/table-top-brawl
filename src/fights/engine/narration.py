@@ -1314,6 +1314,17 @@ def _trait_words(e: EV.TraitFired, out: Outcome) -> str:
     return f"{_n(out, e.who)} {words} as {_n(out, e.subject)} {happened}"
 
 
+def _split_words(e: EV.Split, out: Outcome) -> str:
+    """A split in words (creature-split): "Blob 1 tears apart into two Droplets", or the split's own `text`."""
+    if e.text:
+        return f"{_n(out, e.who)} {e.text}"
+    what = e.name or e.into.replace("_", " ")
+    if e.count != 1 and not what.endswith("s"):
+        what += "s"
+    many = NUMBER_WORDS[e.count] if 0 <= e.count < len(NUMBER_WORDS) else "many"
+    return f"{_n(out, e.who)} tears apart into {many} {what}"
+
+
 def _caught_flag(e: EV.ConditionApplied, _out: Outcome) -> str | None:
     """A condition a clinch partner caught from a burning fighter: `<id>:caught_fire` (the others say nothing)."""
     return f"{e.who}:caught_fire" if e.cause == "spread" else None
@@ -1416,6 +1427,7 @@ TELL: dict[type[Event], Tell] = {
         notice=lambda e, out: _plain(_trait_words(e, out), out),
         beat=_trait_words,
     ),
+    EV.Split: Tell(flag=lambda e, _out: f"{e.who}:split", notice=_split_words, beat=_split_words),
     EV.WokeUp: _tagged("woke_up", "comes to, groggy"),
     EV.Checked: Tell(notice=lambda e, out: _plain(_shrugged(e, out), out), beat=_shrugged, record=_r_checked),
     EV.WantsToYield: _tagged("wants_to_yield", "wants to give up"),

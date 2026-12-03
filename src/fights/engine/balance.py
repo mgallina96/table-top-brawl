@@ -2264,11 +2264,14 @@ def fixed_warnings(c: dict) -> list[str]:
     return ["speed is ignored: a fixed creature never moves"] if R.fixed(c) and c.get("speed") else []
 
 
-def lint_creature(t: dict, other_ids: Collection[object] = ()) -> tuple[list[str], list[str]]:
+def lint_creature(
+    t: dict, other_ids: Collection[object] = (), others: Mapping[str, dict] | None = None
+) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a creature template.
 
     R.check_creature (schema.CreatureTemplate, what loading the folder rejects; the actions' content aside), an id
-    another creature has, and missing prose.
+    another creature has, and missing prose. With `others` (the setting's other templates by id), its `split`
+    (creature-split): an `into` that is no template, and a chain of splits that comes back to one already in it.
     """
     e, w = [], []
     actions = t.get("actions", [])  # only their ids: the editor lints each action on its own
@@ -2284,7 +2287,25 @@ def lint_creature(t: dict, other_ids: Collection[object] = ()) -> tuple[list[str
             w.append("no description")
         if any(not BUILDER_STAT_MIN <= v <= BUILDER_STAT_MAX for v in t["stats"].values()):
             w.append("stats outside 1-10")
+        if others is not None and t.get("split"):
+            e += split_errors(t, others)
     return e, w
+
+
+def split_errors(t: dict, others: Mapping[str, dict]) -> list[str]:
+    """lint_creature()'s split checks (creature-split): the `into` of `t`'s chain is a template, and it never loops."""
+    pool = {**others, t["id"]: t}
+    chain, cur = [t["id"]], t["split"]["into"]
+    while True:
+        if cur not in pool:
+            return [f"split.into: {cur!r} is no creature template"] if len(chain) == 1 else []
+        if cur in chain:
+            return [f"split chain loops: {' -> '.join([*chain, cur])}"]
+        chain.append(cur)
+        nxt = (pool[cur] or {}).get("split")
+        if not isinstance(nxt, dict) or not nxt.get("into"):
+            return []
+        cur = nxt["into"]
 
 
 # the tags the engine reads
@@ -3028,7 +3049,8 @@ def common_library_errors() -> list[str]:
         out += [f"{f.name}: object {o.get('name')}: {m}" for m in lint_object(o, others)[0]]
     for f, t in tpls:
         others = [x.get("id") for _, x in tpls if x is not t]
-        out += [f"{f.name}: creature {t.get('id')}: {m}" for m in lint_creature(t, others)[0]]
+        rest = {x.get("id"): x for _, x in tpls if x is not t}
+        out += [f"{f.name}: creature {t.get('id')}: {m}" for m in lint_creature(t, others, rest)[0]]
         out += _action_errors(
             f"{f.name}: creature {t.get('id')}",
             t.get("actions", []),

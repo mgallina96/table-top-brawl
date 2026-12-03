@@ -1,0 +1,144 @@
+{
+    "creatures": [
+        {
+            "id": "mother_blob",
+            "name": "Mother Blob",
+            "creature_type": "beast",
+            "description": "a heap of ooze the size of a car",
+            "size": "huge",
+            "stats": {
+                "STR": 5,
+                "AGI": 3,
+                "END": 5,
+                "TEC": 3,
+                "WIT": 1,
+                "NRV": 9
+            },
+            "hp": 30,
+            "willing_to_yield": false,
+            "tags": [
+                "blob"
+            ],
+            "split": {
+                "into": "blob"
+            },
+            "actions": [
+                {
+                    "id": "slam",
+                    "name": "slam",
+                    "description": "a heavy wet slam",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 1,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "stat": "STR"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "blob",
+            "name": "Blob",
+            "creature_type": "beast",
+            "description": "a quivering mound of ooze that tears apart when beaten",
+            "size": "large",
+            "stats": {
+                "STR": 5,
+                "AGI": 3,
+                "END": 5,
+                "TEC": 3,
+                "WIT": 1,
+                "NRV": 9
+            },
+            "hp": 20,
+            "willing_to_yield": false,
+            "tags": [
+                "blob"
+            ],
+            "split": {
+                "into": "droplet"
+            },
+            "actions": [
+                {
+                    "id": "slam",
+                    "name": "slam",
+                    "description": "a heavy wet slam",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 1,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "stat": "STR"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "droplet",
+            "name": "Droplet",
+            "creature_type": "beast",
+            "description": "a fist of ooze that rolls about on its own",
+            "stats": {
+                "STR": 3,
+                "AGI": 5,
+                "END": 3,
+                "TEC": 3,
+                "WIT": 1,
+                "NRV": 9
+            },
+            "hp": 6,
+            "willing_to_yield": false,
+            "tags": [
+                "blob"
+            ],
+            "actions": [
+                {
+                    "id": "slam",
+                    "name": "slam",
+                    "description": "a sticky smack",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 1,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d4",
+                            "stat": "STR"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
