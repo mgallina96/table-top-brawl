@@ -44,6 +44,7 @@ NO_ORIGIN = -1  # a mark's `ocol`, `orow` when it has no origin (its `dx`, `dy` 
 SPILL = 1  # the cells round the window whose marks are sent too: their shapes spill over its edge
 FIRE = "fire"  # a fiery area's effect kind (web-fire-areas)
 SHOT = "shot"  # a flight's effect kind (web-shot-lines)
+PUFF = "_puff"  # a spill's burn's effect kind: the spill's kind and this (spills: "acid_puff")
 GORE_FIELDS = ("cut", "over", "share", "gore", "left", "tone")  # a mark's gore fields, its ground entry's 11th element
 HP_STEP = 0.05  # a living entry's HP share is rounded to this (gore-effects: the bloodied labels)
 RIGHT, LEFT = 1, -1  # the side a lying fighter's label falls to (web-lying-labels): clockwise, anticlockwise
@@ -69,6 +70,7 @@ def ground_layers(
     look: tuple | None = None,
     turn_paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
     round_no: int = 0,
+    spills: Iterable[Mapping] = (),
 ) -> dict:
     """The ground layers' `kit.Map` fields: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`...
 
@@ -93,7 +95,8 @@ def ground_layers(
     element is the mark's gore fields (GORE_FIELDS, {} without any), each living entry's 4th its HP share (rounded to
     HP_STEP) and its 5th, like a lying entry's, the fighter's material and colour when not plain blood (stain_look()),
     `cold` the cells whose tile is cold (as `flames`), `gore` the data root's flag (settings.gore()); a
-    motion's gore bursts are `effects` too (gore_effects()).
+    motion's gore bursts are `effects` too (gore_effects()). `spills` (spills): the state's spills, sent as
+    `spills` (spill_cells()); a motion's sprays and burns are `effects` (spray_effects()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -169,7 +172,9 @@ def ground_layers(
             *fire_effects(anim, (dx0, dy0), near),
             *gore_effects(anim, (dx0, dy0), near),
             *shot_effects(anim, (dx0, dy0)),
+            *spray_effects(anim, (dx0, dy0), near),
         ),
+        "spills": spill_cells(spills, (dx0, dy0), near),
         "ground_frames": ground_frames(anim, indices, made),
         "ground": tuple(ground),
         "round": int(round_no),
@@ -563,6 +568,56 @@ def cold_cells(
         for x in range(x0 - SPILL, x0 + cols + SPILL)
         if (x, y) in grid["cells"] and tile_of(grid, (x, y), ts, shown[y][x])[1].get("cold") is True
     )
+
+
+def spill_cells(
+    spills: Iterable[Mapping], shift: Sequence[int], near: Callable[[Sequence[int]], bool]
+) -> dict[str, tuple]:
+    """The spills of the window and SPILL cells round it (`near`), by kind: `(col, row, left, turns)` each.
+
+    In the node's cells (`shift` added); `turns` the lifetime the spill was laid with (the film thins with `left /
+    turns`).
+    """
+    out: dict[str, list] = {}
+    for x in spills:
+        at = x["at"]
+        if near(at):
+            out.setdefault(x["kind"], []).append((at[0] + shift[0], at[1] + shift[1], int(x["left"]), int(x["turns"])))
+    return {k: tuple(v) for k, v in out.items()}
+
+
+def spray_effects(
+    anim: Sequence[Frame], shift: Sequence[int], near: Callable[[Sequence[int]], bool]
+) -> tuple[dict, ...]:
+    """A motion's sprays and burns (spills), in the node's cells.
+
+    `{at, kind, origin, cells, aim, ms}` per spray, `{at, kind, cell}` per burn (kind `<spill>_puff`, "acid_puff");
+    `at` as fire_effects()'s, `ms` its frame's own; a spray keeps its cells near the window (`near`; none: left out),
+    `aim` None for a burst; a burn off the window is left out. The spill's kind is a spray's kind; a burn's is acid's.
+    """
+    out: list[dict] = []
+    at = 0
+    dx, dy = int(shift[0]), int(shift[1])
+    for frame in anim:
+        ms = round(frame.duration * MS_PER_S)
+        for area in frame.spray:
+            cells = [[c[0] + dx, c[1] + dy] for c in area.cells if near(c)]
+            if cells:
+                out.append(
+                    {
+                        "at": at,
+                        "kind": area.kind,
+                        "origin": [area.origin[0] + dx, area.origin[1] + dy],
+                        "cells": cells,
+                        "aim": [area.aim[0] + dx, area.aim[1] + dy] if area.aim is not None else None,
+                        "ms": ms,
+                    }
+                )
+        out += [
+            {"at": at, "kind": R.SPILL_KINDS[0] + PUFF, "cell": [c[0] + dx, c[1] + dy]} for c in frame.puffs if near(c)
+        ]
+        at += ms
+    return tuple(out)
 
 
 def gore_effects(

@@ -1069,3 +1069,70 @@ describe("stains on a wet surface (wet-surfaces)", () => {
     expect(alpha(48, 48)).toBe(255); // the drop's middle: all on the film
   });
 });
+
+describe("a shape's reach", () => {
+  it("An overkill's cone, whole: every drop lies inside its box (its cell grown by sprayReach()), past REACH", () => {
+    expect(GS.sprayReach(1)).toBe(GS.REACH);
+    for (const big of [1, 1.5, 2.6, 2.6 * 1.5]) {
+      const n = GS.sprayReach(big);
+      for (const dir of [[1, 0], [1, 1], [0, -1], [0, 0]] as [number, number][])
+        for (let seed = 0; seed < 60; seed++) {
+          const { at } = GS.sprayDrops(rng(seed), [5.5, 5.5], dir, big);
+          for (const [x, y, rx] of at(1)) {
+            // the box spans cells 5 - n to 5 + n: x from 5 - n to 6 + n
+            expect(x - rx).toBeGreaterThanOrEqual(5 - n);
+            expect(x + rx).toBeLessThanOrEqual(6 + n);
+            expect(y - rx).toBeGreaterThanOrEqual(5 - n);
+            expect(y + rx).toBeLessThanOrEqual(6 + n);
+          }
+        }
+    }
+    expect(GS.sprayReach(2.6)).toBeGreaterThan(GS.REACH);
+  });
+
+  it("A cluster's box: a shape's own reach when it has one, REACH otherwise", () => {
+    const grid: GS.Box = [0, 0, 40, 40];
+    expect(GS.clusters([{ cells: [[10, 10]] }], grid)[0][0]).toEqual([8, 8, 12, 12]);
+    expect(GS.clusters([{ cells: [[10, 10]], reach: 4 }], grid)[0][0]).toEqual([6, 6, 14, 14]);
+  });
+});
+
+describe("etches (acid-splash)", () => {
+  const etch = (seed = 77, round = 2): GroundMark => [5, 5, "etch", seed, 0, 0, -1, -1, round];
+
+  /** The under-image's pixels of cell (5, 5) laid on a floor of `colour`: [r, g, b] each. */
+  function onFloor(under: HTMLCanvasElement, colour: string): number[][] {
+    const floor = make(under.width, under.height);
+    const g = floor.getContext("2d")!;
+    g.fillStyle = colour;
+    g.fillRect(0, 0, floor.width, floor.height);
+    g.drawImage(under as unknown as CanvasImageSource, 0, 0);
+    const d = data(floor, 5 * CELL, 5 * CELL, CELL, CELL);
+    const out: number[][] = [];
+    for (let i = 0; i < d.length; i += 4) out.push([d[i], d[i + 1], d[i + 2]]);
+    return out;
+  }
+
+  it("An etch: its cell holds pale pocks with dark rims, the same on every load of that entry", () => {
+    const a = images([etch()], 50_000);
+    const b = images([etch()], 50_000);
+    expect(inked(a.under, rect(5, 5))).toBeGreaterThan(0);
+    expect(same(data(a.under), data(b.under))).toBe(true);
+    const lum = (p: number[]) => p[0] + p[1] + p[2];
+    const dark = onFloor(a.under, "#1a1a1a"); // the dark tileset's floor: the pocks show pale ...
+    expect(dark.some((p) => lum(p) > 3 * 0x1a + 120 && p[0] > p[2] + 10)).toBe(true); // ... and yellowish
+    const light = onFloor(a.under, "#d0d0d0"); // a light floor: the rims show dark
+    expect(light.some((p) => lum(p) < 3 * 0xd0 - 120)).toBe(true);
+    const other = images([etch(78)], 50_000);
+    expect(same(data(a.under), data(other.under))).toBe(false); // its shape from the seed
+  });
+
+  it("Ages as scorch does: an old etch draws as a new one", () => {
+    const young = images([etch(77, 9)], 50_000);
+    const g = new Ground();
+    g.update([etch(77, 1)], STYLE, 0, 0, 30);
+    const under = make(COLS * CELL, ROWS * CELL);
+    g.compose(under, make(COLS * CELL, ROWS * CELL), place, [], rect, 50_000, make);
+    expect(same(data(young.under), data(under))).toBe(true);
+  });
+});

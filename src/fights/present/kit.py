@@ -748,7 +748,9 @@ class Map(Component):
     or None), `mark_style` ({opacity, blood, scorch, paths}: `paths` the colour of each kind of path), `liquid`
     (liquid-surfaces: `{"water": cells, "lava": cells}`, the cells whose tile has a `liquid`), `wet` (wet-surfaces:
     `{"water": cells, "oil": cells, "fg": {liquid: colour}, "shift": [dx, dy]}`, the cells whose tile is `wet`, the
-    colours their film is inked from and the text's cells' shift from the map's) and `paths`
+    colours their film is inked from and the text's cells' shift from the map's), `spills` (spills: `{kind: ((col,
+    row, left, turns), ...)}`, the state's spills in the window and one cell round it, layers.spill_cells()) and `paths`
+
     (web-path-lines: the turn's previews, `(kind, cells)` with `kind` "move", "then" or "line", each from its start
     cell, a line as its two ends, sent whole; the text then holds none of their marks, only a push's arrow).
     `fights.present.map.layers.ground_layers()` fills them; the text then holds neither the marks nor the fog.
@@ -787,6 +789,8 @@ class Map(Component):
     mark_style: dict | None = None
     liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the window's and one cell round)
     wet: dict | None = None  # wet-surfaces: {"water": cells, "oil": cells, "fg", "shift"} (layers.wet_cells())
+    spills: dict | None = None  # spills: {kind: ((col, row, left, turns), ...)} (layers.spill_cells())
+
     flames: tuple = ()  # standing-flames: the cells whose tile has `flames` (the window's and one cell round)
     cold: tuple = ()  # gore-effects: the cells whose tile is `cold` (the window's and one cell round)
     gore: bool = False  # gore-effects: the client draws the gore effects (settings.gore())

@@ -117,6 +117,7 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     SLOT_PIECES,
     SLOTS,
     SPEED,
+    SPILL_KINDS,
     SPREAD_DC,
     STACKING,
     STAT_MAX,
@@ -3462,10 +3463,11 @@ def move_path(
 ) -> list | None:
     """The cells a move of `c` to `cell` enters, in order (the start left out, `cell` last).
 
-    Among the ways of least cost, the one entering the fewest cells with known `enter` effects (known_enter_cells()),
-    and among those the straightest: the least sum, over the cells entered, of deviation() from the start-`cell` line;
-    remaining ties go to the direction order. A cheapest-first search of its own with that key, under reachable()'s
-    rules (the same cells, at the same cost). [] for their own cell, None when `cell` isn't reachable.
+    Among the ways of least cost, the one entering the fewest cells with known `enter` effects (known_enter_cells())
+    or spills that would hurt them (spill_hot()), and among those the straightest: the least sum, over the cells
+    entered, of deviation() from the start-`cell` line; remaining ties go to the direction order. A cheapest-first
+    search of its own with that key, under reachable()'s rules (the same cells, at the same cost). [] for their own
+    cell, None when `cell` isn't reachable.
     """
     grid = grid or default_grid()
     start = position(c)
@@ -3484,7 +3486,7 @@ def move_path(
     e = cells.get(cell)
     if e is None or e["blocks"] or any(o is not c and on_grid(o) and cell in cells_of(o) for o in chars):
         return None  # nobody ends a move on a wall or on someone
-    return _straightest_way(grid, start, cell, budget, walls, zone=zone, one=one)
+    return _straightest_way(grid, start, cell, budget, walls, zone=zone, one=one, spilled=spill_hot(c))
 
 
 def _big_way(
@@ -3497,7 +3499,9 @@ def _big_way(
     if not _free_square(cell, n, grid, chars, c):
         return None  # nobody ends a move on a wall or on someone
     walls, zone, one = held
-    spent, parent = _big_search(grid, position(c), n, budget, walls, zone=zone, one=one, goal=cell)
+    spent, parent = _big_search(
+        grid, position(c), n, budget, walls, zone=zone, one=one, goal=cell, spilled=spill_hot(c)
+    )
     return path_to(parent, cell) if cell in spent else None
 
 
@@ -3526,6 +3530,7 @@ def _big_search(
     zone: set[tuple[int, int]],
     one: bool,
     goal: tuple[int, int] | None = None,
+    spilled: frozenset = frozenset(),
 ) -> tuple[dict, dict]:
     """reachable()'s and move_path()'s search for an n x n footprint (n > 1), over its top-left cells.
 
@@ -3533,10 +3538,11 @@ def _big_search(
     not blocking (a crossable cell may be passed); a diagonal can't squeeze between two blocking cells (_corners());
     no stairs. It costs the highest `cost` among the newly covered cells. Entering a cell next to an enemy who holds
     (any cell of the square in `zone`) ends the move; `one`: one step only. Cheapest first, then fewer known `enter`
-    cells, then (with a `goal`) the straightest way. Returns ({top-left: spent}, {top-left: parent}).
+    cells, then (with a `goal`) the straightest way. Returns ({top-left: spent}, {top-left: parent}). `spilled`: the
+    spill cells that count as `enter` cells (spill_hot()).
     """
     cells = grid["cells"]
-    hot = known_enter_cells(grid) if grid.get("hazards") else frozenset()
+    hot = (known_enter_cells(grid) if grid.get("hazards") else frozenset()) | spilled
     solid = grid["solid"]
     sx, sy = start
     vx, vy = (goal[0] - sx, goal[1] - sy) if goal is not None else (0, 0)
@@ -3605,10 +3611,14 @@ def _straightest_way(
     *,
     zone: set[tuple[int, int]],
     one: bool,
+    spilled: frozenset = frozenset(),
 ) -> list | None:
-    """move_path()'s search, from `start` to `cell` (a free floor cell): the way, or None."""
+    """move_path()'s search, from `start` to `cell` (a free floor cell): the way, or None.
+
+    `spilled`: the spill cells that count as cells with `enter` effects (spill_hot()).
+    """
     cells = grid["cells"]
-    hot = known_enter_cells(grid) if grid.get("hazards") else frozenset()
+    hot = (known_enter_cells(grid) if grid.get("hazards") else frozenset()) | spilled
     solid = grid["solid"]
     steps = grid.get("steps") or {}  # a stair's cells: the 8 directions, then its links (no corner to cut)
     sx, sy = start
@@ -6910,8 +6920,9 @@ def upkeep_scene(
     """The turn of a character who can't act.
 
     The turn of a character who can't act (down, unconscious, or compelled with nothing they can comply
-    with and fallback skip): no action, but the `stay` effects of their cell (on `grid`; None = the default arena),
-    bleeding and condition timers still run. `scene` is everyone present, to name them in the outcome.
+    with and fallback skip): no action, but the spill under them (spills), the `stay` effects of their cell (on
+    `grid`; None = the default arena), bleeding and condition timers still run, and their spills dry a turn.
+    `scene` is everyone present, to name them in the outcome.
     """
     ev = Events()
     st(c)["conditions"].pop("guarding", None)  # a stance lasts until the owner's next turn, lost ones too
@@ -6927,8 +6938,10 @@ def upkeep_scene(
     )
     ev.emit(EV.Skipped(who=fid(c), why=why))
     fresh: list = []
+    start_spills(c, dice or D.Dice(), ev, set())  # lying in acid burns too
     stay_effects(c, grid or default_grid(), dice or D.Dice(), ev, fresh)
     end_turn(c, ev, fresh, dice=dice)
+    dry_spills(c, ev)
     ev.scratch["actor_state"] = band(c)
     return outcome_of(c, None, None, ev, scene or [c])
 
@@ -7081,9 +7094,9 @@ def new_trail() -> dict:
     dragged, thrown), the cells they were put on (a push stopped by a blocking cell counts that cell). `seen` the ids
     of the `enter` effects applied to the actor this turn (each once, across both moves), `fresh` the conditions those
     effects gave (they don't tick yet); `then` the move after the action ((cell, speed left, the enemy who held them
-    at the start, moved first)).
+    at the start, moved first)); `spilled` the (fighter id, cell) spill checks made this turn (spills: once a cell).
     """
-    return {"enter": [], "shoved": {}, "seen": set(), "fresh": [], "then": None}
+    return {"enter": [], "shoved": {}, "seen": set(), "fresh": [], "then": None, "spilled": set()}
 
 
 def shoved_onto(trail: dict | None, c: dict, cells: Iterable[tuple[int, int]]) -> None:
@@ -7325,12 +7338,12 @@ def enter_cell(
     before = cells_of(c)
     entered(trail, [cell])
     move_to(c, cell, grid)
-    if not grid.get("hazards") or dead(c):
+    if not hazardous(c, grid) or dead(c):
         return None
     stop = None
     mine = cells_of(c)
     new = [x for x in mine if x not in before] if len(mine) > 1 else [cell]  # every cell the footprint newly covers
-    for eff, feat, at_, i in cell_effects(grid, new, "enter", c):
+    for eff, feat, at_, i in cell_effects(grid, new, "enter", c) if grid.get("hazards") else ():
         if id(eff) in trail["seen"] or dead(c):
             continue
         trail["seen"].add(id(eff))
@@ -7353,6 +7366,10 @@ def enter_cell(
             return {"at": list(cell), "feature": feat, "text": stop_text(rec), "during": during, "pushed": True}
         if stop is None and stopped(c):
             stop = {"at": list(cell), "feature": feat, "text": stop_text(rec), "during": during}
+    for x in new:  # spills: each cell newly covered checks on its own
+        rec = spill_check(c, x, "enter", dice, ev, trail["spilled"], during=during)
+        if rec is not None and stop is None and stopped(c):
+            stop = {"at": list(cell), "feature": rec.feature, "text": stop_text(rec), "during": during}
     return stop
 
 
@@ -7397,8 +7414,12 @@ def terrain_effects(actor: dict, trail: dict, grid: dict, dice: D.Dice, ev: Even
     The end-of-turn cell effects, at the end of resolve() (after the action and the move after it, before
     end_turn()): each shoved fighter's `shoved` effects (in the order they were first moved), then the actor's
     `stay` effects; each effect once per fighter, never on the dead. The `enter` effects were applied on entry
-    (enter_cell()). Each is a `TerrainEffect`.
+    (enter_cell()). Each is a `TerrainEffect`. Then each shoved fighter's spill checks, a cell each (spills).
     """
+    if spills_of(actor):
+        for c, cells in trail["shoved"].values():
+            for x in dict.fromkeys(cells):
+                spill_check(c, x, "shoved", dice, ev, trail["spilled"])
     if grid.get("hazards"):
         for c, cells in trail["shoved"].values():
             for eff, feat, cell, i in cell_effects(grid, cells, "shoved", c):
@@ -7426,6 +7447,144 @@ def stay_effects(c: dict, grid: dict | None, dice: D.Dice, ev: Events, fresh: li
     for eff, feat, cell, i in cell_effects(grid, p, "stay", c):
         if not dead(c):
             apply_effect(c, eff, feat, "stay", dice, ev=ev, fresh=fresh, grid=grid, cell=cell, i=i)
+
+
+# --------------------------------------------------------------------------- spills (acid-splash)
+
+
+def spill_hot(c: dict) -> frozenset:
+    """The spill cells `c` would rather not step in: those whose damage gets through their immunities."""
+    return frozenset(
+        tuple(x["at"])
+        for x in spills_of(c)
+        if not all(
+            immune_to(c, kind)
+            for kind in (
+                x["effect"].get("damage_type") or "blunt",
+                *(p["type"] for p in x["effect"].get("damage_also") or ()),
+            )
+        )
+    )
+
+
+def spills_of(c: dict) -> list[dict]:
+    """The spills on the floor of the scene `c` is in (spills: rule state, one record a cell, in the order laid)."""
+    sc = getattr(c, "scene", None)
+    return sc.spills if sc is not None else []
+
+
+def spill_at(c: dict, cell: Sequence[int]) -> dict | None:
+    """The spill on `cell` of the scene `c` is in, or None."""
+    cell = tuple(cell)
+    return next((x for x in spills_of(c) if tuple(x["at"]) == cell), None)
+
+
+def hazardous(c: dict, grid: dict | None) -> bool:
+    """Something on the floor may act on `c`'s moves: the map's cell effects, or a spill in their scene."""
+    return bool(grid and grid.get("hazards")) or bool(spills_of(c))
+
+
+def spill_check(  # noqa: PLR0917  the trigger's place, its kind and the turn's set, as enter_cell() passes them
+    c: dict, cell: Sequence[int], when: str, dice: D.Dice, ev: Events, seen: set, *, during: str | None = None
+) -> EV.TerrainEffect | None:
+    """The spill on `cell` acting on `c` (apply_effect() with its effect: the check, the damage through hurt()).
+
+    `when` is "enter", "shoved" or "start"; `seen` the (fighter id, cell) checks the turn made: a cell checks a fighter
+    once a turn. None when there is no spill there, it checked them already this turn, or they are dead.
+    """
+    rec = spill_at(c, cell)
+    key = (fid(c), tuple(cell))
+    if rec is None or key in seen or dead(c):
+        return None
+    seen.add(key)
+    return apply_effect(c, rec["effect"], rec["kind"], when, dice, ev=ev, cell=tuple(cell), during=during)
+
+
+START = "start"  # a spill's check as a turn starts: its `when` and its `during` (narration tells it first)
+
+
+def start_spills(c: dict, dice: D.Dice, ev: Events, seen: set) -> EV.TerrainEffect | None:
+    """The spills under `c` as their turn starts (played or skipped), each cell checked: the last one, or None."""
+    last = None
+    for x in cells_of(c) if spills_of(c) and on_grid(c) else ():
+        last = spill_check(c, x, START, dice, ev, seen, during=START) or last
+    return last
+
+
+def lay_spill(c: dict, cells: Iterable[Sequence[int]], *, kind: str, turns: int, effect: dict, ev: Events) -> list:
+    """`kind` laid by `c` on `cells` for `turns` of their turns, each cell's older spill replaced: the cells laid.
+
+    Each record is new (`{at, kind, by, left, turns, effect}`) and remembered in the turn's scratch, so it doesn't dry
+    this turn (dry_spills()).
+    """
+    sc = home_of(c)
+    laid = list(dict.fromkeys(tuple(x) for x in cells))
+    if not laid:
+        return []
+    here = set(laid)
+    sc.spills[:] = [x for x in sc.spills if tuple(x["at"]) not in here]
+    fresh = ev.scratch.setdefault("spills_laid", set())
+    for cell in laid:
+        rec = {"at": cell, "kind": kind, "by": fid(c), "left": turns, "turns": turns, "effect": effect}
+        sc.spills.append(rec)
+        fresh.add(id(rec))
+    return laid
+
+
+def _orphan(sc: Scene, by: str) -> bool:
+    """The layer of a spill is dead or no longer present (its spills dry on everyone's turns)."""
+    layer = sc.by_id.get(by)
+    if layer is not None:
+        return dead(layer)
+    origin = sc.state
+    if origin is None:
+        return False  # a scene made by hand that doesn't hold them: they are elsewhere
+    status = origin.fighters.get(by)
+    return by not in origin.present or status is None or dead_status(status)
+
+
+def dry_spills(c: dict, ev: Events) -> None:
+    """The end of `c`'s turn for the spills: theirs, and every orphan's (_orphan()), count down a turn.
+
+    Not one laid this turn. One at 0 is gone; those gone together make one `SpillDried` per kind and layer.
+    """
+    sc = getattr(c, "scene", None)
+    if sc is None or not sc.spills:
+        return
+    me, fresh = fid(c), ev.scratch.get("spills_laid") or set()
+    kept, dried, orphans = [], {}, {}
+    for rec in sc.spills:
+        by = rec["by"]
+        if by not in orphans:
+            orphans[by] = _orphan(sc, by)
+        if id(rec) in fresh or (by != me and not orphans[by]):
+            kept.append(rec)
+        elif rec["left"] > 1:
+            kept.append({**rec, "left": rec["left"] - 1})
+        else:
+            dried.setdefault((rec["kind"], by), []).append(tuple(rec["at"]))
+    sc.spills[:] = kept
+    for (kind, by), cells in dried.items():
+        ev.emit(EV.SpillDried(kind=kind, cells=tuple(cells), by=by))
+
+
+def spills_record(spills: Iterable[dict], grid: dict | None) -> list[dict]:
+    """The spills as `fight.state` keeps them: their cells as files write them (from_cell()), the rest as it is."""
+    return [{**copy.deepcopy(x), "at": from_cell(x["at"], grid)} for x in spills]
+
+
+def spills_from(recs: object, grid: dict | None) -> tuple[dict, ...]:
+    """The spills a `fight.state` record keeps (spills_record() read back); none when absent (an older fight)."""
+    if not isinstance(recs, list):
+        return ()
+    return tuple(
+        {**copy.deepcopy(rec), "at": to_cell(rec["at"], grid)}
+        for rec in recs
+        if isinstance(rec, dict)
+        and rec.get("kind") in SPILL_KINDS
+        and "at" in rec
+        and isinstance(rec.get("effect"), dict)
+    )
 
 
 def outcome_of(actor: dict, a: dict | None, target: dict | None, ev: Events, scene: Iterable[dict]) -> EV.Outcome:
@@ -7616,7 +7775,7 @@ def walk(
     start = position(c)
     way = move_path(c, dest, scene, grid, sides, budget=budget, ignore=ignore)
     way = way if way is not None else [tuple(dest)]
-    if not grid.get("hazards"):  # nothing happens on the way: straight there
+    if not hazardous(c, grid):  # nothing happens on the way: straight there
         entered(trail, way)
         move_to(c, dest, grid)
         return None
@@ -7680,6 +7839,7 @@ def close_turn(
     fresh = [e.condition for e in ev.of(EV.ConditionApplied, who=fid(actor), cause="action")] + trail["fresh"]
     terrain_effects(actor, trail, grid, dice, ev, fresh=fresh)
     end_turn(actor, ev, fresh, dice)
+    dry_spills(actor, ev)
     ev.scratch["path"] = [list(x) for x in trail["enter"]]  # resolve() puts it in the `Moved` (the map's animation)
 
 
@@ -8000,6 +8160,7 @@ def _resolve(
         jump_to = tuple(aim) if Q.jumps(a) and aim is not None else None
         trail["then"] = (tuple(then), *then_budget(actor, to, scene, grid, sides, jump_to=jump_to))
     start_turn(actor)
+    burnt = start_spills(actor, dice, ev, trail["spilled"])  # starting in a spill counts as stepping in it
     ctx = S.StepCtx(
         actor=actor,
         a=a,
@@ -8020,7 +8181,10 @@ def _resolve(
         content=content,
         sa=st(actor),
     )
-    _approach(ctx)
+    if burnt is not None and not can_act(actor):  # the acid under them put them down: the action is never taken
+        ctx.stop = {"at": list(burnt.at), "feature": burnt.feature, "text": stop_text(burnt), "during": "move"}
+    else:
+        _approach(ctx)
     ctx.charged = bool(
         Q.charge(a)
         and target is not None
@@ -8149,12 +8313,14 @@ def _resolve_area(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
     if not hits:
         S.run(ctx, 8, 9)  # the price of a miss
         _flush(ctx, "self")
+        S.run(ctx, 19.5, 20)  # what the area leaves on the floor, hit or miss
         close()
         ev.scratch["actor_state"] = band(actor)
         return ev
     _area_hits(ctx, hits, ctx.aim)
     S.run(ctx, 9.5, 10)  # the bottle breaks once, on whoever it hit
     _own_steps(ctx)
+    S.run(ctx, 19.5, 20)  # what the area leaves on the floor, hit or miss
     close()
     ev.scratch["actor_state"] = band(actor)
     return ev
@@ -8277,6 +8443,7 @@ def _resolve_shells(ctx: S.StepCtx, close: Callable[[], None], aims: Sequence[tu
             miss = dataclasses.replace(ctx, aim=aim, hit=False, crit=False, conds={"target": [], "self": []})
             S.run(miss, 8, 9)  # the price of this shell's miss
             _flush(miss, "self")
+        S.run(dataclasses.replace(ctx, aim=aim), 19.5, 20)  # what this shell leaves on the floor, hit or miss
     ctx.extras.pop("area_damage", None)
     _area_result(ctx, rolled)
     if ctx.hit:

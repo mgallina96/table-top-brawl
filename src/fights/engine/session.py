@@ -187,6 +187,8 @@ def state_record(state: FightState, seq: int = 0) -> dict:
         out["scenario"] = copy.deepcopy(dict(state.scenario))
     if state.marks:
         out["marks"] = MK.record(state.marks, grid)
+    if state.spills:
+        out["spills"] = R.spills_record(state.spills, grid)
     if R.leveled(grid) and grid.get("path"):
         out["map"] = grid["path"]
     return out
@@ -216,6 +218,7 @@ def state_from_record(rec: Mapping, defs: Defs, where: object = "fight.state") -
         turns=Turns.from_record(rec["turns"]) if isinstance(rec.get("turns"), dict) else None,
         scenario=copy.deepcopy(rec["scenario"]) if isinstance(rec.get("scenario"), dict) else None,
         marks=MK.from_record(rec.get("marks"), grid),
+        spills=R.spills_from(rec.get("spills"), grid),
     )
 
 
@@ -805,7 +808,7 @@ def _reset(state: FightState, ids: Iterable[str]) -> FightState:
             fighters.pop(i, None)
     kept = tuple(g for g in state.grapples if not {g["holder"], g["held"]} & set(ids))
     return state.replace(
-        fighters=fighters, ground=(), grapples=kept, traps=Traps(), turns=None, scenario=None, marks=()
+        fighters=fighters, ground=(), grapples=kept, traps=Traps(), turns=None, scenario=None, marks=(), spills=()
     )
 
 
@@ -855,7 +858,13 @@ def _moved(state: FightState, grid: dict) -> FightState:
     ground = [copy.deepcopy(o) for o in state.ground]
     R.place_pool(ground, grid, missing=False)
     return state.replace(
-        defs=state.defs.with_grid(grid), fighters=fighters, ground=tuple(ground), grapples=(), traps=Traps(), marks=()
+        defs=state.defs.with_grid(grid),
+        fighters=fighters,
+        ground=tuple(ground),
+        grapples=(),
+        traps=Traps(),
+        marks=(),
+        spills=(),
     )
 
 

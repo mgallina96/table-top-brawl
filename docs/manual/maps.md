@@ -140,6 +140,24 @@ Each character's entry describes a feature:
 Each effect works at most once per fighter per turn. Moving onto a risky cell is never forbidden: the details pane
 warns ("through the chairs: AGI 6 or prone") and the AI weighs it.
 
+### Spills
+
+Some actions leave something on the floor that isn't part of the map: a ghoul's **acid splash** spits a cone of
+burning bile, and every floor cell of the cone (not a wall, not open air) holds a puddle of acid, hit or miss. A
+puddle burns whoever **walks into** it (each acid cell crossed is its own check), is **shoved, dragged or thrown**
+onto it, or **starts their turn** in it (a skipped turn too: someone out cold in it keeps burning): END against 11, or
+1d4 `acid`. A cell checks a fighter once a turn, however often they step on and off it. Ghouls are immune to acid
+and wade through their own.
+
+A puddle lasts three of its spitter's turns (counted at the end of each, not the turn it was laid); once the spitter
+is dead or gone, everyone's turns count it down. A new splash on a puddle replaces it. Drying leaves the floor
+**etched**, a mark like a scorch ("the acid fizzles away"). The details pane warns of a puddle on the way ("through
+the acid: END 11 or 1d4 acid"), and the AI walks round one when it costs it nothing (a ghoul doesn't bother). In the
+browser the spit flies as a spray of green drops, the puddle fizzes and thins as it dries, then fades over its etch.
+
+The step is `spill` in an area action's `always` list ([Actions](actions.md)): its `kind` (`acid`), `turns`, `damage`
+and optionally `check`, `damage_type` and `damage_also`.
+
 In the editor, the legend panel's `more…` button (`effects (1)` once it has one) opens the entry's effects as rows,
 with `+ add effect`, its `spent_name` and its light; it checks them as you type and Apply waits until they are right
 ([The editor](editor.md#maps)).

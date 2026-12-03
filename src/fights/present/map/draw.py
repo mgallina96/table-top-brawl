@@ -1782,6 +1782,7 @@ MOVE, ACT, AFTER = "move", "act", "after"  # a frame's phase: the move before th
 FRAME_MIN = 0.001  # Textual timers can't take 0
 MS_PER_S = 1000
 FIRE_MS = 900  # milliseconds a fiery area's flames hold the motion (web-fire-areas: a host that draws them)
+SPRAY_MS = 450  # milliseconds a spill's spray holds the motion before its hit lands (spills: a host that draws it)
 MOTION_SPEEDS = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)  # the motion speeds `{` / `}` step through (1: the durations above)
 
 
@@ -1805,6 +1806,8 @@ class Frame(NamedTuple):
     shot: tuple = ()
     # web-hit-by-hit: how many of the turn's new marks a host lays by this frame (0: none yet; the rest at the end)
     release: int = 0
+    spray: tuple = ()  # spills: the areas (marks.SprayArea) whose spray flies in this frame (a host that draws it)
+    puffs: tuple = ()  # spills: the cells a spill burnt someone on as this frame shows (engine cells)
 
 
 class Animation(list):
@@ -1842,6 +1845,7 @@ def build_animation(
     fly: bool = False,
     mark_hits: Sequence[int] = (),
     speed: float = 1.0,
+    spray: Sequence = (),
 ) -> Animation:
     """The frames of a resolved turn (`ev`, resolve()'s outcome), from `before` to `after`.
 
@@ -1876,6 +1880,10 @@ def build_animation(
 
     `speed` (the motion speed, fight-screen): every duration laid is divided by it (never under FRAME_MIN), so the
     effects a host derives from the frames (their `at` and `ms`) follow; the Animation keeps it as its `speed`.
+
+    `spray` (spills: marks.spill_areas(), a host that draws it): each area's spray is a frame of SPRAY_MS before its
+    hit's flash (_strikes()). Every spill's burn (a spill's `TerrainEffect` with damage) is a puff on the frame that
+    shows its fighter on its cell (_puffs()), whatever the host.
     """
     start = _start_cells(before)
     actor, target = ev.actor, ev.target
@@ -1901,7 +1909,9 @@ def build_animation(
     phase[0] = ACT
     walked = bool(frames)
     if ev.has(EV.HitBegins) or ev.has(EV.AreaStruck):
-        strikes = _strikes(ev, start, cur, add, frames, fly=flight, fire=fire, feet=feet, mark_hits=mark_hits)
+        strikes = _strikes(
+            ev, start, cur, add, frames, fly=flight, fire=fire, feet=feet, mark_hits=mark_hits, spray=spray
+        )
     else:
         if flew := ev.first(EV.Flew):
             thrown = ev.first(EV.ObjectThrown)
@@ -1923,7 +1933,27 @@ def build_animation(
     hits = {tuple(e.at) for e in ev.of(EV.TerrainEffect) if e.at}
     if hits:
         add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
+    _puffs(ev, frames)
     return _with_bursts(frames, gore, strikes)
+
+
+def _puffs(ev: EV.Outcome, frames: Animation) -> None:
+    """build_animation()'s burns of the spills (in place): each a puff on its frame.
+
+    The first frame showing its fighter on its cell (a start-of-turn burn: the first frame), else the last frame.
+    """
+    if not frames:
+        return
+    for e in ev.of(EV.TerrainEffect):
+        if e.feature not in R.SPILL_KINDS or not e.damage or not e.at:
+            continue
+        cell = tuple(e.at)
+        i = (
+            0
+            if e.when == R.START
+            else next((k for k, f in enumerate(frames) if tuple(f.fighters.get(e.who) or ()) == cell), len(frames) - 1)
+        )
+        frames[i] = frames[i]._replace(puffs=(*frames[i].puffs, cell))
 
 
 def _one_hit(ev: EV.Outcome, cur: dict, add: Callable[..., None], mark_hits: Sequence[int]) -> None:
@@ -1973,6 +2003,7 @@ def _strikes(
     fire: Sequence,
     feet: Mapping[str, int],
     mark_hits: Sequence[int] = (),
+    spray: Sequence = (),
 ) -> list[tuple[int, set]]:
     """build_animation()'s frames of an area or of several hits, hit by hit: (its blow's frame, the cells it flashed).
 
@@ -1982,6 +2013,7 @@ def _strikes(
     HIT_GAP between two hits that show. A lost hit shows nothing. The hit's first frame of flash or flames carries the
     `release` of the marks up to its own (`mark_hits`, build_animation()). A hit's blow's frame is its first past
     its flight (its flash or its flames): what lands with the blow (an `act` gore burst) never leaves with the flight.
+    A hit whose area lays a spill (`spray`, in `AreaStruck` order as `fire`) first holds SPRAY_MS for the spray to fly.
     """
     out: list[tuple[int, set]] = []
     shells = 0
@@ -1994,8 +2026,10 @@ def _strikes(
         struck = [e for e in seg if isinstance(e, EV.AreaStruck)]
         if flew := next((e for e in seg if isinstance(e, EV.Flew)), None):
             fly(flew, _seg_aims(seg, struck, {**start, **cur}, feet))
-        landed = len(frames)  # the blow: the first frame past the flight
+        _spray(spray, shells, len(struck), add)  # the spit flies before it lands
+        landed = len(frames)  # the blow: the first frame past the flight (and the spray)
         fires = tuple(fire[i] for i in range(shells, min(shells + len(struck), len(fire))))
+
         shells += len(struck)
         n = sum(1 for h in mark_hits if h <= k + 1)
         release = {"release": n} if n else {}
@@ -2018,6 +2052,16 @@ def _strikes(
                 add(MOVE_STEP)
         out.append((min(landed, len(frames) - 1) if len(frames) > first else first, set(flash)))
     return out
+
+
+def _spray(spray: Sequence, shells: int, struck: int, add: Callable[..., None]) -> None:
+    """_strikes()'s spray of one hit: a frame of SPRAY_MS carrying its areas' sprays, none without one.
+
+    Its areas are `struck` of `spray`, from shell `shells` on.
+    """
+    sprays = tuple(spray[i] for i in range(shells, min(shells + struck, len(spray))))
+    if sprays:
+        add(SPRAY_MS / MS_PER_S, spray=sprays)
 
 
 def _seg_aims(seg: Sequence, struck: Sequence, cur: Mapping, feet: Mapping[str, int]) -> list[tuple]:

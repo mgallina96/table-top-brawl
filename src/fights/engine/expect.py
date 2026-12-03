@@ -262,9 +262,10 @@ def cells_events(c: dict, cells: Iterable[Sequence[int]], when: str, grid: dict 
     """The facts of the known effects of `cells` that apply `when` ("enter", "stay" or "shoved"), each effect once.
 
     Open air costs the fall from it (`shoved` only). All about `c`, whoever stands there; each carries the name of
-    its cell in `data["terrain"]`.
+    its cell in `data["terrain"]`. A spill on a cell acts at every `when` (entered, shoved onto, or stood in: its check
+    as their next turn starts), once a cell.
     """
-    if not grid or not grid.get("hazards"):
+    if not grid or not R.hazardous(c, grid):
         return []
     out: list[Expect] = []
     seen: set[int] = set()
@@ -272,6 +273,13 @@ def cells_events(c: dict, cells: Iterable[Sequence[int]], when: str, grid: dict 
     for raw in cells:
         cell = tuple(raw)
         here: list[Expect] = []
+        if (spill := R.spill_at(c, cell)) is not None:
+            here += [
+                e._replace(data={**(e.data or {}), "terrain": spill["kind"]}) for e in effect_events(c, spill["effect"])
+            ]
+        if not grid.get("hazards"):
+            out += here
+            continue
         for _, eff in R.live_effects(grid, cell, known=True):
             if eff["when"] == when and id(eff) not in seen:
                 seen.add(id(eff))
@@ -466,7 +474,7 @@ def _shoved(
 ) -> Expectation:
     """The cells a shove puts the defender on, in every class where it happens: their effects, the soft ground."""
     soft_map = grid.get("soft_cells")
-    if not (grid.get("hazards") or soft_map) or R.position(target) is None:
+    if not (R.hazardous(target, grid) or soft_map) or R.position(target) is None:
         return exp
     shoves = Q.push(a) or Q.drag(a) or Q.landing(a)
     knocks = any(c == "prone" for slot in Q.HIT_LISTS for c, _ in Q.applying(Q.conditions(a, slot)))

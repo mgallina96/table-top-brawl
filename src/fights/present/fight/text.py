@@ -87,7 +87,7 @@ def terrain_risks(
     action (`after`: `actor` stands where the action is made from, `budget` the speed left). The way is the
     engine's (R.move_path(), a dash's or a disengage's own reach).
     """
-    if to is None or not grid.get("hazards") or not R.on_grid(actor):
+    if to is None or not R.hazardous(actor, grid) or not R.on_grid(actor):
         return []
     ignore = ()
     if after:  # the move after the action: `budget` is what is left of the speed
@@ -102,8 +102,10 @@ def terrain_risks(
     for i, cell in enumerate(way):
         e = R.shown_entry(grid, cell, R.traps_of(actor))
         last = i == len(way) - 1
-        for _, eff in R.live_effects(
-            grid, cell, known=True, state=R.traps_of(actor)
+        if (spill := R.spill_at(actor, cell)) is not None:  # a spill acts on whoever enters it (spills)
+            out.append(f"{'on' if last else 'through'} the {spill['kind']}: {risk_text(spill['effect'])}")
+        for _, eff in (
+            R.live_effects(grid, cell, known=True, state=R.traps_of(actor)) if grid.get("hazards") else ()
         ):  # nothing of an unseen trap, nor of a spent one
             if id(eff) not in seen and (eff["when"] == "enter" or (last and eff["when"] == "stay")):
                 seen.add(id(eff))

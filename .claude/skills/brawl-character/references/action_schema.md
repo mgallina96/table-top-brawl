@@ -39,7 +39,7 @@ Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 | `dice` | dice (NdS) | Dice on a hit, 'NdS' (S in 4, 6, 8, 10, 12). Minimum 1 damage; +2 on a crit. With held: the dice used when nothing is held. |
 | `stat` | a stat: STR, AGI, END, TEC, WIT, NRV | Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, -1 at 2-3. A single stat. |
 | `held` | yes / no | Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy 1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag. |
-| `type` | one of: blunt, slashing, piercing, fire, poison, bleed | The damage type: blunt, slashing, piercing, fire, poison or bleed (empty: piercing for a ranged object, slashing for a sharp one or a hit that makes them bleed, else blunt). A held object's own type replaces it. |
+| `type` | one of: blunt, slashing, piercing, fire, poison, bleed, acid | The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: piercing for a ranged object, slashing for a sharp one or a hit that makes them bleed, else blunt). A held object's own type replaces it. |
 | `also` | parts | Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first. A held object's own extra parts replace these. |
 
 ### `heal`
@@ -356,7 +356,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 | `escape_penalty` | number | To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked. |
 | `hold.stamina` | number | Stamina the locked defender loses at the end of each of their turns. |
 | `hold.damage` | dice (NdS) | Damage the locked defender takes at the end of each of their turns (can down them). |
-| `hold.damage_type` | one of: blunt, slashing, piercing, fire, poison, bleed | The damage type: blunt, slashing, piercing, fire, poison or bleed (empty: blunt). |
+| `hold.damage_type` | one of: blunt, slashing, piercing, fire, poison, bleed, acid | The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: blunt). |
 | `hold.damage_also` | parts | Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first. |
 | `hold.conditions` | condition rows | Conditions the locked defender gets at the end of each of their turns. One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
 | `pass_out.at` | number | From this hit on (at least lock_at), each hit forces a check: d10 + the check stat against dc + (progress - at). A fail knocks them unconscious. |
@@ -393,6 +393,22 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 | `resist.stat` | a stat, or `A\\|B` for the better of two | End of each compelled turn but the last: d10 + this stat against dc shakes it off (default NRV). |
 | `resist.dc` | number | Difficulty to shake it off (default 8). A low dc makes a long duration fair. |
 | `broken_by_damage` | number | A hit of this much damage snaps them out of it (empty = never). |
+
+### `spill`
+
+A spill (spills): every floor cell of the area coated, hit or miss, hurting whoever enters it for a while.
+
+Goes in `always`; any action; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `kind` | one of: acid | What is spilled: acid (eats at whoever steps in it). |
+| `turns` | number | How many of the actor's own turns it lasts (1-20); once they are gone or dead, it dries a turn at the end of everyone's turn. Dried acid leaves an etch on the floor. |
+| `check.stat` | a stat: STR, AGI, END, TEC, WIT, NRV | The actor's stat (d10 + stat, the roll 'mend_check'). |
+| `check.dc` | number | Meeting it mends; below it nothing is mended. |
+| `damage` | dice (NdS) | The damage of a failed check, 'NdS', through immunity and resistance. |
+| `damage_type` | one of: blunt, slashing, piercing, fire, poison, bleed, acid | The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: acid). |
+| `damage_also` | parts | Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first. |
 
 <!-- end generated -->
 

@@ -32,7 +32,8 @@ if TYPE_CHECKING:
 
 GORE_KINDS = ("lumps", "smear", "track", "splash", "splat", "debris", "charred", "smudge", "stain")  # gore-effects
 STAINING = ("spray", "lumps")  # the kinds that stain a partial cover they land on or point at (a `stain` mark)
-KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe", *GORE_KINDS)
+KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe", "etch", *GORE_KINDS)
+ETCHES = {"acid": "etch"}  # the mark a dried spill leaves on each of its cells, by its kind (spills)
 HEAVY_SHARE = 4  # a hit that takes a quarter of the target's HP or more sprays: amount * HEAVY_SHARE >= max_hp
 MAX_SHARE = 4.0  # a spray's `share` (the hit's damage over the target's max HP) is capped here: past it, all alike
 FIRE = "burning"
@@ -214,6 +215,45 @@ def fire_areas(before: FightState, outcome: EV.Outcome, command: Command | None)
             a = action_of(before, e.actor, command.action) or {}
             light = a.get("light") if isinstance(a.get("light"), dict) else None
             out.append(FireArea(e.shape, tuple(e.origin), tuple(tuple(c) for c in e.cells), aim, light))
+    return tuple(out)
+
+
+class SprayArea(NamedTuple):
+    """An area a turn coated with a spill (spill_areas(), spills): what it spat, from where, over which cells.
+
+    `kind` the spill's (acid); `origin` and `cells` the area's (engine cells), `aim` the cell a cone or a line was aimed
+    at (None for a burst or an `around`).
+    """
+
+    kind: str
+    shape: str
+    origin: tuple
+    cells: tuple
+    aim: tuple | None
+
+
+def spill_kind(state: FightState, actor: str, action: object) -> str | None:
+    """The kind of the spill `actor`'s action lays (its first `spill` step's, in `always`), None without one."""
+    a = action_of(state, actor, action) or {}
+    return next((p["kind"] for p in a.get("always") or () if isinstance(p, dict) and p.get("step") == "spill"), None)
+
+
+def spill_areas(before: FightState, outcome: EV.Outcome, command: Command | None) -> tuple[SprayArea, ...]:
+    """The areas of a turn whose action lays a spill (spills: the spray a host draws), one per `AreaStruck` in order.
+
+    As fire_areas(): `before` is the state the turn was played from, `command` the turn's (None: an upkeep: none).
+    Each shell of an area of several hits is one, at its own aim.
+    """
+    if command is None:
+        return ()
+    out = []
+    shell_aim = command.aim
+    for e in outcome.events:
+        if isinstance(e, EV.HitBegins):
+            shell_aim = e.aim if e.aim is not None else command.aim
+        if isinstance(e, EV.AreaStruck) and (kind := spill_kind(before, e.actor, command.action)) is not None:
+            aim = tuple(shell_aim) if e.shape in AIMED_SHAPES and shell_aim is not None else None
+            out.append(SprayArea(kind, e.shape, tuple(e.origin), tuple(tuple(c) for c in e.cells), aim))
     return tuple(out)
 
 
@@ -488,6 +528,13 @@ def _terrain(m: _Marks, e: EV.TerrainEffect) -> None:
         m.add("singe", e.at)
 
 
+def _dried(m: _Marks, e: EV.SpillDried) -> None:
+    """A dried spill's mark (ETCHES: acid etches the floor) on each of its cells."""
+    if (kind := ETCHES.get(e.kind)) is not None:
+        for cell in e.cells:
+            m.add(kind, cell)
+
+
 SOURCES: dict[type, Callable] = {  # the events that may leave a mark, and how
     EV.Moved: _moved,
     EV.Damaged: _damaged,
@@ -502,6 +549,7 @@ SOURCES: dict[type, Callable] = {  # the events that may leave a mark, and how
     EV.ObjectBroke: _broke,
     EV.SubmissionProgress: _struggle,
     EV.HoldSqueezed: _struggle,
+    EV.SpillDried: _dried,
 }
 
 

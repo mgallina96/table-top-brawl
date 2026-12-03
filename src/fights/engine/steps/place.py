@@ -420,7 +420,7 @@ class Drag(Step):
         )  # the cells the actor enters; the defender: the actor's start, then each but the last
         if R.foot(actor) > 1 or R.foot(target) > 1:
             _drag_big(actor, target, way, ctx)
-        elif not grid.get("hazards"):
+        elif not R.hazardous(actor, grid):
             R.entered(trail, way)
             R.shoved_onto(trail, target, [R.position(actor), *way[:-1]])
             R.st(target)["position"] = list(prev[dest])
@@ -459,7 +459,7 @@ def _drag_big(actor: dict, target: dict, way: list, ctx: StepCtx) -> None:
     """
     grid, trail, ev = ctx.grid, ctx.trail, ctx.ev
     start = R.position(actor)
-    if not grid.get("hazards"):
+    if not R.hazardous(actor, grid):
         R.entered(trail, way)
         R.shoved_onto(trail, target, R.covered(target, [R.drag_shift(start, x, target) for x in way]))
         R.st(target)["position"] = list(R.drag_shift(start, way[-1], target))

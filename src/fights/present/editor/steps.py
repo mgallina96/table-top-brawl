@@ -75,6 +75,10 @@ PATH_KINDS: dict[str, tuple[str, tuple]] = {
     "wounds": ("int", ()),
     "check.stat": ("stat", R.STATS),
     "check.dc": ("int", ()),
+    "kind": ("enum", R.SPILL_KINDS),  # a spill's (acid-splash)
+    "damage": ("dice", ()),
+    "damage_type": ("enum", R.DAMAGE_TYPES),
+    "damage_also": ("parts", ()),
 }
 # what a step starts with when it is added
 NEW_STEP = {
@@ -88,6 +92,7 @@ NEW_STEP = {
     "push": {"cells": 1},
     "drag": {"cells": 2},
     "compel": {"category": ["strike"], "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
+    "spill": {"kind": "acid", "turns": 3, "damage": "1d4"},
 }
 
 

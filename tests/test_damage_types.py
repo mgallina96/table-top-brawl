@@ -80,12 +80,24 @@ def fighting(make_char, target):
 
 class TestDamageTypes:
     def test_the_table(self):
-        assert vocab.DAMAGE_TYPES == ("blunt", "slashing", "piercing", "fire", "poison", "bleed")
+        assert vocab.DAMAGE_TYPES == ("blunt", "slashing", "piercing", "fire", "poison", "bleed", "acid")
         assert vocab.PHYSICAL_DAMAGE == ("blunt", "slashing", "piercing")
 
     def test_an_unknown_type(self):
-        errs = S.action_errors(action(on_hit=[{"step": "damage", "dice": "1d6", "type": "acid"}]))
-        assert any("slashing" in e and "poison" in e for e in errs), errs
+        """Scenario "An unknown type": `"type": "sonic"` is rejected, naming the accepted types."""
+        errs = S.action_errors(action(on_hit=[{"step": "damage", "dice": "1d6", "type": "sonic"}]))
+        assert any("slashing" in e and "poison" in e and "acid" in e for e in errs), errs
+
+    def test_acid_is_a_type(self, make_char):
+        """Scenario "Acid is a type": an acid hit validates, and a fighter immune to acid takes nothing (no Damaged)."""
+        acid = strike({"step": "damage", "dice": "1d6", "type": "acid"})
+        assert not S.action_errors(acid)
+        b = immune(make_char, "acid")
+        a = fighting(make_char, b)
+        out = go(a, acid, b, ScriptedDice({**HIT, "damage": 4}))
+        assert not out.has(EV.Damaged)
+        assert out.has(EV.DamageResisted, who="B", damage_type="acid", immune=True)
+
 
 
 class TestParts:
@@ -254,7 +266,38 @@ class TestSoftGround:
         assert out.has(EV.Cushioned, who="B")
         assert only_damage(out).parts == (("slashing", 3), ("fire", 2))
 
+    def test_acid_is_not_physical(self, tmp_path, make_char):
+        """Scenario "Acid is not physical": shoved onto a soft cell whose `shoved` effect deals 1d4 acid, the acid
+        part is not softened."""
+        data = {
+            "name": "Acid mat",
+            "rows": ["#####", "#.mm#", "#####"],
+            "legend": {
+                "#": {"name": "wall", "tags": ["wall"], "blocks": True},
+                ".": {"name": "floor", "tags": []},
+                "m": {
+                    "name": "a soaked mattress",
+                    "tags": [],
+                    "soft": 2,
+                    "effects": [{"when": "shoved", "damage": "1d4", "damage_type": "acid"}],
+                },
+            },
+        }
+        path = tmp_path / "acidmat.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        grid = R.load_map(str(path))
+        b = make_char("B")
+        scene = b.session.state.replace(defs=b.session.state.defs.with_grid(grid)).thaw()
+        c = scene.by_id["B"]
+        R.place_scene(c, (2, 1), [c], grid)
+        ev = Events()
+        eff = grid["cells"][(2, 1)]["effects"][0]
+        rec = R.apply_effect(c, eff, "a soaked mattress", "shoved", ScriptedDice({"cell_damage": 3}), ev=ev, grid=grid, cell=(2, 1))
+        assert rec.damage == 3 and not rec.cushioned
+        assert [d.parts for d in ev.of(EV.Damaged)] == [(("acid", 3),)]
+
     def test_softened(self):
+
         assert R.softened([("blunt", 1), ("fire", 2), ("slashing", 4)], 2) == [("fire", 2), ("slashing", 3)]
         assert R.softened([("fire", 2)], 5) == [("fire", 2)]
 

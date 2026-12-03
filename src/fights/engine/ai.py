@@ -2528,7 +2528,7 @@ def place_score(
             score += h + (WALL_WORTH if slammed else 0.0)
         if R.high_ground(a, me, t, grid) == "above":
             score += HIGH_GROUND_WORTH
-    if grid.get("hazards") and (risk := pushers(foes, scene, grid)):
+    if R.hazardous(me, grid) and (risk := pushers(foes, scene, grid)):
         score -= shove_exposure(me, cell, risk, scene, grid)[0]
     return score
 
@@ -2540,7 +2540,7 @@ def cells_harm(c: dict, cells: Sequence[Sequence[int]], when: str, grid: dict | 
     open air included), on the evaluation's scale (trouble_of()), times HAZARD_WEIGHT. (0, None) on a map without
     effects. Only what the fighter can know counts: no unrevealed hidden trap, no spent effect.
     """
-    if not grid or not grid.get("hazards") or not HAZARD_WEIGHT:
+    if not grid or not R.hazardous(c, grid) or not HAZARD_WEIGHT:
         return 0.0, None
     by_cell: dict[str, float] = {}
     for e in X.cells_events(c, cells, when, grid):
@@ -2570,22 +2570,22 @@ def push_harm(
     against one, the worst cell's name). No dice: the chance to hit is the caller's.
     """
     way = R.push_way(pusher_cell, target, n, scene, grid)
-    if not shoved_near(grid, R.position(target), n):
+    if not shoved_near(grid, R.position(target), n, spilled=R.spill_hot(target)):
         return 0.0, way.slam is not None, None
     cells = [*way.cells, way.slam] if way.slam is not None else way.cells
     h, name = cells_harm(target, cells, "shoved", grid)
     return h, way.slam is not None, name
 
 
-def shoved_near(grid: dict | None, cell: Sequence[int] | None, n: int) -> bool:
-    """A cell with a `shoved` effect within reach of a push of `n` from next to `cell`.
+def shoved_near(grid: dict | None, cell: Sequence[int] | None, n: int, *, spilled: frozenset = frozenset()) -> bool:
+    """A cell with a `shoved` effect, or one of the spill cells `spilled`, within reach of a push of `n` from `cell`.
 
     Within `n` cells, or `n` + R.SLIDE_MAX on a map with sliding ground (a slide carries them on).
     """
-    if not grid or not grid.get("hazards") or cell is None:
+    if not grid or not (grid.get("hazards") or spilled) or cell is None:
         return False
     reach = n + (R.SLIDE_MAX if grid.get("slide_cells") else 0)
-    return any(R.cell_dist(cell, s) <= reach for s in grid.get("shoved_cells", ()))
+    return any(R.cell_dist(cell, s) <= reach for s in (*grid.get("shoved_cells", ()), *spilled))
 
 
 def pushers(foes: Sequence[dict], scene: Sequence[dict], grid: dict | None) -> list[tuple[dict, list[dict]]]:
@@ -2634,7 +2634,9 @@ def shove_exposure(
     times push_harm() of pushing `me` from there; the worst enemy counts, with the worst cell's name. 0 on a map
     without cell effects.
     """
-    if not rows or not shoved_near(grid, cell, max(Q.push(a) for _, acts in rows for a in acts)):
+    if not rows or not shoved_near(
+        grid, cell, max(Q.push(a) for _, acts in rows for a in acts), spilled=R.spill_hot(me)
+    ):
         return 0.0, None
     key = None
     memo = _CACHE.get()
@@ -3220,7 +3222,7 @@ class ShoveView:
     def __init__(self, actor: dict, acts: list[dict], foes: list[dict], scene: Sequence[dict], grid: dict) -> None:
         """The actor's pushes and the enemies who push, on `grid`."""
         self.actor, self.scene, self.grid = actor, scene, grid
-        on = bool(grid.get("hazards"))
+        on = R.hazardous(actor, grid)
         self.push_n = max((Q.push(a) for a in acts if Q.push(a)), default=0) if on else 0
         self.rows = pushers(foes, scene, grid) if on else []
         self.risks: dict = {}
@@ -3257,7 +3259,7 @@ def shove_cells_chosen(
     when the cells differ, the move takes the best (the engine's default on a tie, else the first), one move per
     action and target; when they don't, it is left to the engine (None).
     """
-    if not grid or not (grid.get("hazards") or grid.get("soft_cells")):
+    if not grid or not (R.hazardous(actor, grid) or grid.get("soft_cells")):
         return out
     chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
     return [_shove_cell(m, actor, chars, sides, grid) for m in out]

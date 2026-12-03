@@ -551,6 +551,18 @@ Fields: `who` (fighter id), `why` (text).
 
 Fields: `who` (fighter id), `cells` (list of cell), `on` (text).
 
+### `SpillDried`
+
+Spills dried at the end of a turn (spills): the `cells` of `kind` that `by` laid, gone together.
+
+Fields: `by` (fighter id), `kind` (text), `cells` (list of cell).
+
+### `SpillLaid`
+
+A `spill` step coated the floor (spills): `kind` on `cells` by `by`, for `turns` of their turns.
+
+Fields: `by` (fighter id), `kind` (text), `cells` (list of cell), `turns` (number).
+
 ### `StanceAbsorbed`
 
 The defender's stance (guarding, bracing) took part of the blow, and is spent.

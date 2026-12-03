@@ -64,6 +64,8 @@ from fights.engine.vocab import (
     RANGES,
     SIZES,
     SLOTS,
+    SPILL_KINDS,
+    SPILL_TURNS_MAX,
     STATS,
     STAT_MAX,
     STAT_MIN,
@@ -336,7 +338,7 @@ class DamagePart(Strict):
     type: DamageType = Field(description="Its damage type.")
 
 
-TYPE_HELP = "The damage type: blunt, slashing, piercing, fire, poison or bleed"
+TYPE_HELP = "The damage type: blunt, slashing, piercing, fire, poison, bleed or acid"
 ALSO_HELP = "Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first."
 
 
@@ -728,6 +730,42 @@ class CompelStep(StepParams):
         return self
 
 
+SPILL_CHECK = {"stat": "END", "dc": 11}  # a spill's check when the step names none
+
+
+class SpillCheck(Strict):
+    """A spill's check: d10 + the fighter's `stat` meeting `dc` avoids it."""
+
+    stat: StatSpec = Field(description="The stat of whoever enters the spill (d10 + stat, the roll 'cell_check').")
+    dc: int = Field(description="Meeting it avoids the spill's damage; below it the damage is rolled.")
+
+
+_spill_turns = BeforeValidator(
+    lambda v: (
+        v if type(v) is int and 1 <= v <= SPILL_TURNS_MAX else fail(f"must be an integer from 1 to {SPILL_TURNS_MAX}")
+    )
+)
+
+
+class SpillStep(StepParams):
+    """A spill (spills): every floor cell of the area coated, hit or miss, hurting whoever enters it for a while."""
+
+    step: Literal["spill"]
+    kind: Literal[SPILL_KINDS] = Field(description="What is spilled: acid (eats at whoever steps in it).")
+    turns: Annotated[int, _spill_turns] = Field(
+        description="How many of the actor's own turns it lasts (1-20); once they are gone or dead, it dries a turn "
+        "at the end of everyone's turn. Dried acid leaves an etch on the floor."
+    )
+    check: SpillCheck | None = Field(
+        None,
+        description="d10 + stat meeting dc avoids it, rolled on every spill cell entered, shoved onto or where a turn "
+        "starts, once a cell a turn (empty: END against 11).",
+    )
+    damage: Dice = Field(description="The damage of a failed check, 'NdS', through immunity and resistance.")
+    damage_type: DamageType | None = Field(None, description=TYPE_HELP + " (empty: acid).")
+    damage_also: list[DamagePart] = Field([], description=ALSO_HELP)
+
+
 STEP_MODELS: dict[str, type[StepParams]] = {
     m.model_fields["step"].annotation.__args__[0]: m
     for m in (
@@ -764,6 +802,7 @@ STEP_MODELS: dict[str, type[StepParams]] = {
         SubmissionStep,
         BreakHoldsStep,
         CompelStep,
+        SpillStep,
     )
 }
 Step = Annotated[Union[tuple(STEP_MODELS.values())], Field(discriminator="step")]  # noqa: UP007  built from the registry

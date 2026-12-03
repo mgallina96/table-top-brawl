@@ -43,6 +43,13 @@ that doesn't mean to change the words.
 `tests/test_events.py` fails for a type without a `Tell`, whose JSON doesn't round-trip, or whose notice has a digit.
 A fact nobody reports yet gets its event from the change that needs it.
 
+## Spills (acid-splash)
+
+- `SpillLaid` has no sentence of its own: the area's line gains ", and the floor hisses with it" through the record's
+  `area.spill`. `SpillDried` has a notice and a beat ("the acid fizzles away").
+- A spill's check is a `TerrainEffect` with `when` "start" (and `during` "start"): its sentence is said first in the
+  summary (`terrain_sentences(e, say, "start")`), before the turn's action, since it happened first.
+
 ## Pitfalls
 
 - The summary is built before `cleanup()` buries the dead, so the range would still say clinch: `still_matters()` and

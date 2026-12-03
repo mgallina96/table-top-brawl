@@ -12,7 +12,8 @@
   // the map's text (the host turns it into a map cell), the wheel too (a map's wheel pans its window). A node with
   // `ground` (web-ground-layers) has its marks drawn as shapes between its cells' passes (ground.ts) and its fog on a
   // canvas over the map's (fog.ts), both on the client's own clock. A motion's fire effects (web-fire-areas) burn on
-  // the effects canvas between the two (fire.ts). Its `lying` fighters' labels are drawn on their side, tipping over
+  // the effects canvas between the two (fire.ts). Its `spills` (acid-splash) are a fizzing film the ground draws
+  // (acid.ts), and a motion's acid sprays and burns are drawn on a canvas of their own (AcidLayer). Its `lying` fighters' labels are drawn on their side, tipping over
   // and getting up on the client's clock too (lying.ts, web-lying-labels). Its `paths`, the move previews, are lines
   // over everything, drawn again when they change (paths.ts, web-path-lines). Its `figures`, the fighters with an
   // icon, are drawn as it over their footprint as a mosaic of characters in their cells' ink, standing on the bottom
@@ -33,6 +34,7 @@
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { BurstLayer, type BurstEffect } from "../bursts";
+  import { AcidLayer, type AcidEffect, type SpillsField } from "../acid";
   import { ShotLayer, type ShotEffect } from "../shots";
   import { coverStains, figureStains, labelStains, stainShape } from "../bloodied";
   import { sceneOf } from "../gore";
@@ -101,6 +103,7 @@
   const liquidField = $derived((n.liquid as LiquidCells | undefined) ?? null);
   const waterCells = $derived(new Set((liquidField?.water ?? []).map(([c, r]) => `${c},${r}`)));
   const wetField = $derived((n.wet as WetField | undefined) ?? null); // wet-surfaces: the puddles' still film
+  const spillsField = $derived((n.spills as SpillsField | undefined) ?? null); // acid-splash: the acid's film
   const lightData = $derived((n.light as LightData | undefined) ?? null);
   // gore-effects: the flag (missing, an old server: off) and the cells where blood dries slowly
   const goreOn = $derived(n.gore === true);
@@ -132,6 +135,8 @@
   let fire: FireLayer | null = null;
   let burstEl: HTMLCanvasElement | undefined = $state();
   let bursts: BurstLayer | null = null;
+  let acidEl: HTMLCanvasElement | undefined = $state();
+  let acid: AcidLayer | null = null; // acid-splash: a spray, a burn's fizz
   let shotEl: HTMLCanvasElement | undefined = $state();
   let shots: ShotLayer | null = null; // web-shot-lines: a flight along the straight line
   let lightMulEl: HTMLCanvasElement | undefined = $state();
@@ -350,6 +355,10 @@
       overlay(burstEl, canvas.size);
       bursts.setPlace((c, r) => canvas!.cellRect(c, r));
     }
+    if (acid && acidEl && canvas) {
+      overlay(acidEl, canvas.size);
+      acid.setPlace((c, r) => canvas!.cellRect(c, r));
+    }
     if (shots && shotEl && canvas) {
       overlay(shotEl, canvas.size);
       shots.setPlace(() => canvas!.place(), () => canvas!.glyphFont);
@@ -440,11 +449,13 @@
         placeFire();
         fire?.start(effects, start);
         bursts?.start(effects as unknown as BurstEffect[], start); // gore-effects: a crack, dust
+        acid?.start(effects as unknown as AcidEffect[], start); // acid-splash: a spray, a burn
         shots?.start(effects as unknown as ShotEffect[], start); // web-shot-lines: what flies
       },
       () => {
         fire?.drop();
         bursts?.drop();
+        acid?.drop();
         shots?.drop();
       },
       () => performance.now(),
@@ -514,6 +525,19 @@
     };
   });
 
+  // the acid's sprays and burns (acid-splash): a canvas of their own over the map's, cleared when the map goes
+  $effect(() => {
+    if (!acidEl) return;
+    const layer = new AcidLayer(acidEl);
+    layer.clock = effectClock;
+    acid = layer;
+    untrack(placeFire);
+    return () => {
+      layer.drop();
+      acid = null;
+    };
+  });
+
   // the light: a layer whose WebGL2 context is made when the node first has `light`, given back when the map goes
   $effect(() => {
     if (!lightMulEl || !lightScrEl) return;
@@ -573,12 +597,15 @@
     const style = markStyle;
     const wetCells = liquidField;
     const puddles = wetField;
+    const spills = spillsField;
     const scene = sceneOf(layered && goreOn, raised, flameCells, coldCells, wetCells?.water ?? []); // gore-effects
     void [raised, layered];
     untrack(() => {
       ground.setLiquid(layered ? wetCells : null); // no mark settles on a liquid (liquid-surfaces)
       // wet-surfaces: the puddles' film, the marks cut along it and treated on it (a new one: the whole map again)
       if (ground.setWet(layered ? puddles : null, raised)) invalidate(null);
+      // acid-splash: the acid's film (a change crossfades: the whole map again, then its box while it fizzes)
+      if (ground.setAcid(layered ? spills : null, puddles, raised, performance.now())) invalidate(null);
       ground.setGore(scene);
       timings.arrivals += ground.update(list, style, performance.now(), from, round);
       invalidate(ground.dirty()); // the marks added or gone (a pan, a new style: the whole map)
@@ -742,6 +769,7 @@
   <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={fireGlEl} class="effects-gl" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen; display: none"></canvas>
   <canvas bind:this={burstEl} class="bursts" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
+  <canvas bind:this={acidEl} class="acid" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={shotEl} class="shots" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={lightMulEl} class="light-dark" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: multiply"></canvas>

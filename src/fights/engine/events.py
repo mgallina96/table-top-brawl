@@ -803,6 +803,25 @@ class TerrainEffect(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SpillLaid(Event):
+    """A `spill` step coated the floor (spills): `kind` on `cells` by `by`, for `turns` of their turns."""
+
+    by: FighterId
+    kind: str
+    cells: tuple[Cell, ...]
+    turns: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SpillDried(Event):
+    """Spills dried at the end of a turn (spills): the `cells` of `kind` that `by` laid, gone together."""
+
+    by: FighterId
+    kind: str
+    cells: tuple[Cell, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Note(Event):
     """A line for whoever runs the fight, not the story: a `warning` or the reason a `forced` action was allowed.
 

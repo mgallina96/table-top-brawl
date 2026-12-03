@@ -34,7 +34,7 @@ def play(a, act, target, script, *, others=None, **kw):
 class TestRegistry:
     def test_every_kind_has_a_model_a_class_and_a_slot(self):
         assert set(ST.STEPS) == set(S.STEP_MODELS) == set(S.STEP_KINDS)
-        assert len(ST.STEPS) == 33
+        assert len(ST.STEPS) == 34
         for kind, step in ST.STEPS.items():
             assert (
                 step.kind == kind and step.slot({"on": "target"}, "on_hit") > 0 and set(step.lists) <= set(S.STEP_LISTS)
