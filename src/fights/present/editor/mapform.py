@@ -1686,7 +1686,7 @@ class MapArea:
                 m = json.loads(f.read_text(encoding="utf-8")).get("map")
             except OSError, ValueError, AttributeError:
                 continue
-            if isinstance(m, str) and m and Path(m).resolve() == key:
+            if isinstance(m, str) and m and Path(FN.located(m, f.parent)).resolve() == key:
                 out.append(f.parent.name)
         return out
 

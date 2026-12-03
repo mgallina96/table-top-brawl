@@ -3,6 +3,7 @@ name = "fights"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "platformdirs>=4.12.4",
     "pydantic>=2.14.1",
     "starlette>=1.10.0",
     "textual>=8.2.8",
@@ -21,6 +22,7 @@ fights-world = "fights.dmcli:main"
 fights-uuid-names = "fights.engine.filenames:main"
 fights-migrate-actions = "fights.engine.steps.migrate:main"
 fights-web = "fights.web.server:main"
+fights-saves = "fights.engine.saverepo:main"
 
 [build-system]
 requires = ["uv_build>=0.8.22,<2"]

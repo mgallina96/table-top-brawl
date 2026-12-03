@@ -2,7 +2,7 @@
 """Brawl action resolver.
 
 Resolves ONE action between characters stored as <char_name>.json files (definitions only),
-saves their current status in the fight's state (--fight DIR, default data/logs/cli/: fight.state)
+saves their current status in the fight's state (--fight DIR, default <saves>/cli/: fight.state)
 and prints the outcome as JSON.
 It never decides when a fight ends: it only reports flags (down, dead, back_up, wants_to_yield, ...).
 
@@ -320,6 +320,7 @@ def settings_sheets(folder: Path) -> list[Path]:
     for f in data.get("sheets", []) if isinstance(data, dict) else []:
         if not isinstance(f, str):
             continue
+        f = FN.located(f, folder)  # noqa: PLW2901  a portable path (save-repo) read as this machine's
         for p in (Path(f), folder / Path(f).name):
             if p.is_file():
                 out.append(p)
@@ -9919,7 +9920,7 @@ def parser() -> argparse.ArgumentParser:
         "--fight",
         metavar="DIR",
         help="the folder of the fight whose state (statuses and the ground, fight.state) is read and written "
-        "(default: data/logs/cli/)",
+        "(default: cli/ in the saves root)",
     )
     p.add_argument(
         "--common-objects", help="folder (or one file) of common objects (default: <setting>/common/objects/)"

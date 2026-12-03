@@ -3,6 +3,12 @@
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+import platformdirs
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 ROOT = Path(__file__).resolve().parents[3]  # the project folder: src/fights/engine/paths.py -> pyproject.toml, data/
 SHIPPED = ROOT / "data"  # the real, shipped data, whatever FIGHTS_DATA says (only the shipped-data checks read it)
@@ -66,5 +72,22 @@ TOURNAMENTS = _in_chain(
 CAMPAIGNS = _in_chain(HOME, "campaigns")  # campaigns (schema.Campaign): a party through a branching line of scenarios
 WORLDS = _in_chain(HOME, "worlds")  # worlds (schema.World): overworld maps and places a chronicle walks
 EXPORTS = DATA / "exports"  # the editor's Export writes readable copies here by default (gitignored)
-LOGS = DATA / "logs"  # fight logs and fight folders (gitignored); the CLI's scratch fight is LOGS / "cli"
+
+
+def saves_root(env: Mapping[str, str]) -> Path:
+    """The saves root `env` names: FIGHTS_SAVES, else <FIGHTS_DATA>/logs, else the per-user data folder's `saves`.
+
+    Outside the checkout by default (the save-repo change): playing never changes the repo's status, and the folder
+    may be a git repo of its own. A data root given by hand (the tests' fixtures) keeps its logs beside it.
+    """
+    if saves := env.get("FIGHTS_SAVES", ""):
+        return Path(saves).resolve()
+    if data := env.get("FIGHTS_DATA", ""):
+        return Path(data).resolve() / "logs"
+    return Path(platformdirs.user_data_dir("fights", appauthor=False, roaming=True)) / "saves"
+
+
+SAVES = saves_root(os.environ)  # every play session's folders (saverepo.py may make the folder a git repo)
+LOGS = SAVES  # fight logs and fight folders, every --logs default; the CLI's scratch fight is LOGS / "cli"
+OLD_LOGS = SHIPPED / "logs"  # where the saves lived before the saves root: `fights-saves migrate` moves them out
 SKILL = ROOT / ".claude" / "skills" / "brawl-character"

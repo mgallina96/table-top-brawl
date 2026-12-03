@@ -1499,7 +1499,13 @@ def read_log(folder: Path) -> tuple[dict, list[dict]]:
     if not rows or not isinstance(rows[0], dict) or rows[0].get("format") != FORMAT:
         msg = f"{path}: not a chronicle's log"
         raise SystemExit(msg)
+    rows = FN.located_tree(rows, folder)  # the paths as this machine finds them (save-repo: portable forms)
     return rows[0], rows[1:]
+
+
+def canonical(row: dict, folder: Path) -> dict:
+    """A log row as read_log() gives it back once written (its paths through portable() then located())."""
+    return FN.located_tree(FN.portable_tree(row, folder), folder)  # type: ignore[return-value]
 
 
 @contextlib.contextmanager
@@ -1530,9 +1536,9 @@ def locked(folder: Path) -> Iterator[None]:
             lock.unlink()
 
 
-def _line(row: dict) -> str:
-    """One line of the log."""
-    return json.dumps(row, ensure_ascii=False) + "\n"
+def _line(row: dict, folder: Path) -> str:
+    """One line of the log of the chronicle in `folder`, its paths portable (FN.portable())."""
+    return json.dumps(FN.portable_tree(row, folder), ensure_ascii=False) + "\n"
 
 
 class Chronicle(T.RunState):
@@ -1592,7 +1598,8 @@ class Chronicle(T.RunState):
             "opening": opening(world, people, setting),
         }
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / LOG_FILE).write_text(_line(header), encoding="utf-8")
+        (folder / LOG_FILE).write_text(_line(header, folder), encoding="utf-8")
+        header = canonical(header, folder)  # as a reload reads it, so refresh() sees the same header
         chron = cls(folder, world, header, [])
         chron.save()
         return chron
@@ -1696,7 +1703,7 @@ class Chronicle(T.RunState):
         self.folder.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(self.to_json(), fh, indent=2, ensure_ascii=False)
+            json.dump(FN.portable_tree(self.to_json(), self.folder), fh, indent=2, ensure_ascii=False)
         Path(tmp).replace(self.folder / STATE_FILE)
 
     def fighter_records(self) -> list[dict]:
@@ -1749,7 +1756,8 @@ class Chronicle(T.RunState):
             if row["seq"] != last + 1 or last != self.seq:
                 raise Race(row["seq"])
             with (self.folder / LOG_FILE).open("a", encoding="utf-8", newline="\n") as fh:
-                fh.write(_line(row))
+                fh.write(_line(row, self.folder))
+        row = canonical(row, self.folder)  # as the log reads back: refresh() and undo() compare them
         before = self.state
         self.entries.append(row)
         self.state = apply(self.state, self.world, row)
@@ -2169,7 +2177,7 @@ class Chronicle(T.RunState):
             rows = [header, *on_disk[:-1]]
             fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write("".join(_line(r) for r in rows))
+                fh.write("".join(_line(r, self.folder) for r in rows))
             Path(tmp).replace(self.folder / LOG_FILE)
         fresh = Chronicle(self.folder, self.world, header, on_disk[:-1])
         self.entries, self.state = fresh.entries, fresh.state
@@ -2554,7 +2562,7 @@ def _saved_state(folder: Path, entries: list[dict]) -> dict | None:
     if seq > len(entries) or (seq and entries[seq - 1].get("seq") != seq):
         return None
     data.pop("control", None)
-    return data
+    return FN.located_tree(data, folder)  # type: ignore[return-value]
 
 
 def world_file(header: dict) -> Path:

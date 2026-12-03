@@ -15,6 +15,7 @@ from pathlib import Path
 from rich.text import Text
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import objectives as OB
 from fights.engine import playout as PO
 from fights.engine import resolve as R
@@ -36,6 +37,10 @@ FOLDER_OPTIONS = {  # the per-folder options and the constant each defaults to (
     "fighters": ("fights.engine.resolve", "FIGHTERS_PATH"),
 }
 zone_rect = PO.zone_rect
+# a path as a save writes it and reads it (save-repo): $DATA/, $FIGHT/, $SAVES/ forms; they live in filenames.py,
+# which session.py, tournament.py and world.py import (this module imports playout, which imports them)
+portable = FN.portable
+located = FN.located
 
 
 def load_settings(folder: str | Path) -> dict:
@@ -63,6 +68,7 @@ def load_settings(folder: str | Path) -> dict:
             (ValueError, lambda e: f"{path}: invalid JSON ({e})"),
         ],
     )
+    data = FN.located_tree(data, folder)  # the paths as this machine finds them (save-repo: portable forms)
     if "version" not in data:
         data = _settings_ids(data, R.name_index(folder))
     return {

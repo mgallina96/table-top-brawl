@@ -275,6 +275,7 @@ class CampaignState(T.RunState):
         if data.get("version", STATE_VERSION) > STATE_VERSION:
             msg = f"{path}: saved by a newer version (campaign state {data['version']})"
             raise SystemExit(msg)
+        data = FN.located_tree(data, folder)  # the paths as this machine finds them (save-repo: portable forms)
         state = cls(folder, data["campaign"])
         state.people = list(data.get("fighters", []))
         state.party = list(data.get("party", []))

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fights.engine import dice as D
+from fights.engine import filenames as FN
 from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.engine.state import Command, Defs, FightState, Fighter, Traps, Turns, copy_status
@@ -489,8 +490,8 @@ class Session:
         fresh = not path.exists()
         with path.open("a", encoding="utf-8") as fh:
             if fresh:  # the sheets known before the first entry (a join's sheet is the entry's)
-                fh.write(json.dumps(self._header(self.history[-1]), ensure_ascii=False) + "\n")
-            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                fh.write(json.dumps(on_disk(self._header(self.history[-1]), self.folder), ensure_ascii=False) + "\n")
+            fh.write(json.dumps(on_disk(entry, self.folder), ensure_ascii=False) + "\n")
 
     def _write_state(self) -> None:
         """The whole state file, atomically (a temporary file in the folder, then replace)."""
@@ -498,7 +499,7 @@ class Session:
         fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump(state_record(self.state, self.seq), fh, indent=2, ensure_ascii=False)
+                json.dump(on_disk(state_record(self.state, self.seq), self.folder), fh, indent=2, ensure_ascii=False)
             Path(tmp).replace(self.folder / R.STATE)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
@@ -776,7 +777,7 @@ class Session:
         if not self.entries:
             path.unlink(missing_ok=True)
             return
-        lines = [json.dumps(x, ensure_ascii=False) for x in (self._header(), *self.entries)]
+        lines = [json.dumps(on_disk(x, self.folder), ensure_ascii=False) for x in (self._header(), *self.entries)]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -1005,7 +1006,35 @@ def _read_log(folder: Path) -> tuple[dict | None, list[dict]]:
     except ValueError as e:
         msg = f"{path}: invalid JSON ({e})"
         raise SystemExit(msg) from e
-    return head, entries
+    return FN.located_tree(head, folder), [from_disk(e, folder) for e in entries]
+
+
+def read_log(folder: str | Path) -> tuple[dict | None, list[dict]]:
+    """The command log of a fight folder, its paths located on this machine (the replay viewer reads it)."""
+    return _read_log(Path(folder))
+
+
+PATH_KEYS = ("sheet", "map")  # the keys of a log entry or a state record that hold a file's path
+
+
+def on_disk(record: dict, folder: Path | None) -> dict:
+    """A log line or a state record as the fight's files keep it: its paths portable (FN.portable(), a copy).
+
+    The header (its sheets, its map, its opening state's map) is walked whole; an entry or a state record only at
+    PATH_KEYS, so a long fight's writes stay cheap.
+    """
+    if "opening" in record:
+        return FN.portable_tree(record, folder)  # type: ignore[return-value]
+    if not any(isinstance(record.get(k), str) for k in PATH_KEYS):
+        return record
+    return {k: FN.portable(v, folder) if k in PATH_KEYS and isinstance(v, str) else v for k, v in record.items()}
+
+
+def from_disk(record: dict, folder: Path | None) -> dict:
+    """A log entry or a state record as read: its paths located on this machine (FN.located())."""
+    if not any(isinstance(record.get(k), str) for k in PATH_KEYS):
+        return record
+    return {k: FN.located(v, folder) if k in PATH_KEYS and isinstance(v, str) else v for k, v in record.items()}
 
 
 def open_session(
@@ -1020,6 +1049,7 @@ def open_session(
     folder = Path(folder)
     paths_ = [str(p) for p in sheets]
     rec, old = read_state(folder, paths_)
+    rec = from_disk(rec, folder) if rec else rec
     if grid is None and rec and isinstance(rec.get("map"), str) and Path(rec["map"]).is_file():
         grid = R.load_map(rec["map"])
     grid = grid or R.default_grid()

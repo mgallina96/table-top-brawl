@@ -20,6 +20,7 @@ from rich.text import Text
 from fights.engine import ai as AI
 from fights.engine import dice as D
 from fights.engine import events as EV
+from fights.engine import filenames as FN
 from fights.engine import marks as M
 from fights.engine import narration as N
 from fights.engine import objectives as OB
@@ -325,7 +326,7 @@ class FightLogic:
         folder.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=folder, suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2, ensure_ascii=False)
+            json.dump(FN.portable_tree(data, folder), fh, indent=2, ensure_ascii=False)
         Path(tmp).replace(folder / SETTINGS)
         self.saved_settings = data
 

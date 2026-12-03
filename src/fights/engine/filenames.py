@@ -17,7 +17,7 @@ import re
 import sys
 import tempfile
 import uuid
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from fights.engine import paths
 from fights.engine import settings as ST
@@ -125,6 +125,122 @@ def find_moved(path: str | Path, root: str | Path | None) -> Path | None:
     return hits[0].resolve() if len(hits) == 1 else None
 
 
+# --------------------------------------------------------------------------- portable paths in saves
+
+FIGHT, SAVES, DATA = "$FIGHT", "$SAVES", "$DATA"  # a saved path's anchors: the save's folder, the saves root, data
+KIND_PATHS = {  # a folder name in a saved path -> the resolve constant of that kind's (layered) folder
+    "fighters": "FIGHTERS_PATH",
+    "maps": "MAPS_PATH",
+    "scenarios": "SCENARIOS_PATH",
+    "tournaments": "TOURNAMENTS_PATH",
+    "campaigns": "CAMPAIGNS_PATH",
+    "worlds": "WORLDS_PATH",
+}
+
+
+def _anchors(folder: str | Path | None) -> tuple[tuple[str, Path | None], ...]:
+    """The anchors in the order a path is tried: the save's own folder, then the saves root, then the data root."""
+    return ((FIGHT, None if folder is None else Path(folder)), (SAVES, Path(paths.SAVES)), (DATA, Path(paths.DATA)))
+
+
+def portable(path: str | Path, folder: str | Path | None = None) -> str:
+    """`path` as a save writes it: `$FIGHT/...` in `folder`, `$SAVES/...` under the saves root, `$DATA/...` under data.
+
+    Anything else (a relative path, a file outside the three, a form already portable) is returned as given. The rest
+    of an anchored path is POSIX: a save written on one machine reads the same on another (located()).
+    """
+    s = str(path)
+    if not s or s.startswith("$") or not Path(s).is_absolute():
+        return s
+    p = Path(os.path.abspath(s))  # noqa: PTH100  abspath: `..` collapsed, no symlink followed
+    for prefix, root in _anchors(folder):
+        if root is None:
+            continue
+        try:
+            rest = p.relative_to(Path(os.path.abspath(root)))  # noqa: PTH100  as above
+        except ValueError:
+            continue
+        return prefix if not rest.parts else f"{prefix}/{rest.as_posix()}"
+    return s
+
+
+def located(stored: str | Path, folder: str | Path | None = None, root: str | Path | None = None) -> str:
+    """The file a saved path names here: an anchored form on this machine's folders, an old absolute path re-anchored.
+
+    `$FIGHT/...` is under `folder` (left as stored without one), `$SAVES/...` under the saves root, `$DATA/...` under
+    the data root. An absolute path that exists is itself; one that doesn't is tried by its segments (`.../data/<rest>`
+    on the data root, `.../logs/<rest>` on the saves root), then by its name in `folder`, then by its uuid stem in
+    `root` (else the layered folder of the kind its parent folders name: fighters, maps, ...). A relative path, and
+    one nothing finds, is returned as stored (its load says why).
+    """
+    s = str(stored)
+    if s.startswith("$"):
+        for prefix, base in _anchors(folder):
+            if s == prefix or s.startswith(prefix + "/"):
+                return s if base is None else str(base.joinpath(*s[len(prefix) + 1 :].split("/")))
+        return s
+    if not _is_absolute(s) or Path(s).exists():
+        return s
+    found = _reanchored(s, folder, root)
+    return s if found is None else str(found)
+
+
+def _parts(s: str) -> tuple[str, ...]:
+    """The segments of an absolute path written on any system (Windows' backslashes too)."""
+    if "\\" in s or re.match(r"^[A-Za-z]:", s):
+        return PureWindowsPath(s).parts
+    return PurePosixPath(s).parts
+
+
+def _reanchored(s: str, folder: str | Path | None, root: str | Path | None) -> Path | None:
+    """located(): an absolute path that isn't here, found by its segments, its name in `folder` or its uuid stem."""
+    parts = _parts(s)
+    tries: list[Path] = []
+    for i in range(len(parts) - 2, -1, -1):  # the last `data` or `logs` segment first
+        seg = parts[i].lower()
+        if seg == "data":
+            tries.append(Path(paths.DATA).joinpath(*parts[i + 1 :]))
+        elif seg == "logs":
+            tries.append(Path(paths.SAVES).joinpath(*parts[i + 1 :]))
+    if folder is not None:
+        tries.append(Path(folder) / parts[-1])
+    if (hit := next((t for t in tries if t.exists()), None)) is not None:
+        return hit
+    if not is_uuid_name(parts[-1]):
+        return None
+    if root is None:
+        kind = next((KIND_PATHS[p.lower()] for p in reversed(parts[:-1]) if p.lower() in KIND_PATHS), None)
+        if kind is None:
+            return None
+        from fights.engine import resolve as R  # noqa: PLC0415  resolve imports this module
+
+        root = getattr(R, kind)
+    hits = files_named(parts[-1], root)
+    return hits[0].resolve() if len(hits) == 1 else None
+
+
+def portable_tree(value: object, folder: str | Path | None = None) -> object:
+    """A JSON value with every absolute path in it made portable() (a copy; the rest as it is)."""
+    if isinstance(value, str):
+        return portable(value, folder) if _is_absolute(value) else value
+    if isinstance(value, list):
+        return [portable_tree(v, folder) for v in value]
+    if isinstance(value, dict):
+        return {k: portable_tree(v, folder) for k, v in value.items()}
+    return value
+
+
+def located_tree(value: object, folder: str | Path | None = None) -> object:
+    """A JSON value with every saved path in it located() (a copy; the rest as it is)."""
+    if isinstance(value, str):
+        return located(value, folder) if value.startswith("$") or _is_absolute(value) else value
+    if isinstance(value, list):
+        return [located_tree(v, folder) for v in value]
+    if isinstance(value, dict):
+        return {k: located_tree(v, folder) for k, v in value.items()}
+    return value
+
+
 def name_of(path: Path, key: str = "name") -> str:
     """The `key` field of a JSON file ("" when it can't be read or has none)."""
     try:
@@ -227,7 +343,10 @@ class Links:
         """`s` with its file renamed when it is a path (absolute, or relative to one of `bases`) to a renamed file."""
         if not s.lower().endswith(".json"):
             return None
-        tries = [s] if _is_absolute(s) else [str(b / s) for b in bases]
+        if s.startswith((f"{DATA}/", f"{FIGHT}/")):  # a portable path: on this data root, in the file's own folder
+            tries = [str((self.data if s.startswith(DATA) else bases[0]).joinpath(*s.split("/")[1:]))]
+        else:
+            tries = [s] if _is_absolute(s) else [str(b / s) for b in bases]
         for t in tries:
             new = self.by_path.get(_key(t))
             if new is not None:
@@ -439,7 +558,7 @@ def rewrite_ids(
 def migrate(data: str | Path, logs: str | Path | None = None, *, dry_run: bool = False) -> list[tuple[Path, Path]]:
     """Give every non-uuid file of the item folders a uuid4 name and rewrite every link to it.
 
-    Links (scenarios, tournaments, and the fight and tournament folders under `logs`, default `data/logs`), and a
+    Links (scenarios, tournaments, and the fight and tournament folders under `logs`, default `<data>/logs`), and a
     renamed sheet's fighter id in the fight and tournament states written by id (rewrite_ids()), are written first,
     with the plan kept in `data/.uuid-migration.json`, then the files are renamed and the plan removed: a rerun after
     a crash takes the same plan and finishes. `dry_run` writes nothing. Returns the (old, new) renames.

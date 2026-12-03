@@ -1,6 +1,6 @@
 """The web server: a presenter program served to browser tabs over protocol v2 (`fights-web`, `fight --web`).
 
-    uv run fights-web --replay data/logs/<fight folder>        # a free port on 127.0.0.1, opens the browser
+    uv run fights-web --replay <saves>/<fight folder>          # a free port on 127.0.0.1, opens the browser
     uv run fights-web --icons --creature dragon                # the icon preview (fights.web.iconlab)
     uv run fights-web --replay DIR --port 8765 --no-browser    # a fixed port, no browser
     uv run fights-web --replay DIR --lan                       # every interface, with a token in the address
@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import datetime as dt
 import json
 import secrets
 import socket
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
     from starlette.responses import Response
     from starlette.types import Scope
 
+    from fights.engine.saverepo import SyncReport
     from fights.present.presenter import Program
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -262,8 +264,32 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def serve(make_program: Callable[[], Program], *, port: int = 0, lan: bool = False, browser: bool = True) -> int:
-    """Serve `make_program()` to every tab until interrupted (prints the address); returns the exit code."""
+def serve(
+    make_program: Callable[[], Program],
+    *,
+    port: int = 0,
+    lan: bool = False,
+    browser: bool = True,
+    saves: str | Path | None = None,
+    launched: Callable[[SyncReport], None] | None = None,
+) -> int:
+    """Serve `make_program()` to every tab until interrupted (prints the address); returns the exit code.
+
+    `saves` (the `fight --web` paths: their --logs; None for the replay, the icons and the DM app): the saves repo's
+    launch step runs before the server takes connections (its report printed, then handed to `launched`, which puts
+    a warning on the start menu), and its close step after the server stops (saverepo.py: a folder that isn't a repo
+    root is never touched).
+    """
+    started = dt.datetime.now()  # noqa: DTZ005  the player's own clock, as the session's folders are named
+    from fights.engine import saverepo as SR  # noqa: PLC0415  git and the chronicle's file names: only to serve
+
+    if saves is not None:
+        report = SR.launch(saves)
+        _report(report)
+        if hint := SR.old_saves_note(saves):
+            print(hint, flush=True)  # noqa: T201  the start menu's hint, on the console too
+        if launched is not None:
+            launched(report)
     server = Server(make_program, secrets.token_urlsafe(TOKEN_BYTES) if lan else None)
     host = EVERYWHERE if lan else LOCAL
     port = port or free_port(host)
@@ -286,7 +312,24 @@ def serve(make_program: Callable[[], Program], *, port: int = 0, lan: bool = Fal
         print("stopped", flush=True)  # noqa: T201  the command line says it is done
     finally:
         server.stopped()
+        if saves is not None:
+            _report(SR.close(saves, started))
     return 0
+
+
+def _report(report: SyncReport) -> None:
+    """A sync step's report on the console."""
+    for line in report.lines():
+        print(line, flush=True)  # noqa: T201  the command line says what it synced
+
+
+def _noted(args: argparse.Namespace) -> Callable[[SyncReport], None]:
+    """What serve() does with the launch's report: its warning kept on `args` for the start menu's message line."""
+
+    def keep(report: SyncReport) -> None:
+        args.sync_note = report.note
+
+    return keep
 
 
 def start_menu(args: argparse.Namespace) -> Program:
@@ -300,6 +343,7 @@ def start_menu(args: argparse.Namespace) -> Program:
         tournaments=args.tournaments,
         campaigns=args.campaigns,
         worlds=getattr(args, "worlds", None),
+        note=getattr(args, "sync_note", ""),
         given=getattr(args, "given_folders", set()),
         only_menu=True,
     )
@@ -319,7 +363,9 @@ def serve_start_menu(args: argparse.Namespace, p: argparse.ArgumentParser | None
     it, the menu alone (what leaves it says it isn't here yet).
     """
     make = (lambda: play_loop(p, args)) if p is not None else (lambda: start_menu(args))
-    return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
+    return serve(
+        make, port=args.port, lan=args.lan, browser=not args.no_browser, saves=args.logs, launched=_noted(args)
+    )
 
 
 def serve_fight(args: argparse.Namespace, first: object, again: Callable[[], object]) -> int:
@@ -336,7 +382,7 @@ def serve_fight(args: argparse.Namespace, first: object, again: Callable[[], obj
             return ScenarioFight(setup)
         return FightProgram(setup)  # type: ignore[arg-type]
 
-    return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
+    return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser, saves=args.logs)
 
 
 def serve_flow(args: argparse.Namespace, first: Program, again: Callable[[], Program | None]) -> int:
@@ -350,7 +396,7 @@ def serve_flow(args: argparse.Namespace, first: Program, again: Callable[[], Pro
             raise RuntimeError(msg)
         return flow
 
-    return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
+    return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser, saves=args.logs)
 
 
 def serve_dm(args: argparse.Namespace) -> int:

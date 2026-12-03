@@ -2,19 +2,19 @@
 """Interactive turn loop (Textual) on top of fights.engine.resolve.
 
     uv run fight <setting>/fighters/a.json <setting>/fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
-    uv run fight --resume data/logs/<date>_<time> [--reset]
+    uv run fight --resume <saves>/<date>_<time> [--reset]
     uv run fight --scenario dogs_in_the_alley [<setting>/fighters/a.json ...]
     uv run fight                                  (nothing to play: the start menu)
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
 outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+q; ctrl+c copies the log text selected with the mouse.
-Every fight has its folder, data/logs/<date>_<time>/ (--logs DIR sets where): the log is written there as log.txt,
+Every fight has its folder, <saves>/<date>_<time>/ in the saves root (--logs DIR sets where): the log is written there as log.txt,
 and narration.txt keeps only the narrator lines, one paragraph per round (--no-log writes neither); spawned creatures
 (--creature, or the roster) get their own sheets there. That folder also keeps the fight's settings (fight.settings:
 who is in it, sides, lethality, scene tags, AI-played fighters, the round) and its state (fight.state: everyone's
-status and the ground; sheet files are never written), so `--resume data/logs/<date>_<time>` goes on with the
-same fight (an older fight's data/logs/<date>_<time>.txt is moved into it as log.txt). Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
+status and the ground; sheet files are never written), so `--resume <saves>/<date>_<time>` goes on with the
+same fight (an older fight's <saves>/<date>_<time>.txt is moved into it as log.txt). Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
 --delay SECONDS sets the pause before an AI turn is played (+ faster, - slower); --motion-speed X how fast turns are
 animated on the map (} faster, { slower).
 The map pane (m) shows the room through a window: with it focused, arrows/hjkl move the cursor over the cells the
@@ -1204,7 +1204,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--logs",
         default=str(LOG_DIR),
-        help="folder for the fights' folders, each with its log.txt and narration.txt (default: data/logs/)",
+        help="folder for the fights' folders, each with its log.txt and narration.txt (default: the saves root, "
+        "FIGHTS_SAVES or the per-user folder: fights-saves where)",
     )
     p.add_argument("--no-log", action="store_true", help="don't write log.txt and narration.txt")
     p.add_argument(
@@ -1216,7 +1217,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--resume",
         metavar="DIR",
-        help="go on with a fight: its folder (data/logs/<date>_<time>/). Its sheets, sides, lethality, scene "
+        help="go on with a fight: its folder (<saves>/<date>_<time>/). Its sheets, sides, lethality, scene "
         "tags, AI-played fighters, map and deploy zones come back (fight.settings), the log goes on "
         "in the same file; --side, --lethality, --attitude, --env, --delay, --map and --zone given too win, "
         "--auto adds, and sheet files given too join",

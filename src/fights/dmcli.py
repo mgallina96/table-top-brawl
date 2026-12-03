@@ -1,9 +1,9 @@
 """fights-world: the DM's command line on a chronicle's folder (dm-tools).
 
-    uv run fights-world data/logs/<date>_<time>_chronicle status
-    uv run fights-world data/logs/<date>_<time>_chronicle list --last 10 --hidden
-    uv run fights-world data/logs/<date>_<time>_chronicle give "Aida Grassi" painkillers --count 2 --hidden
-    uv run fights-world data/logs/<date>_<time>_chronicle undo
+    uv run fights-world <saves>/<date>_<time>_chronicle status
+    uv run fights-world <saves>/<date>_<time>_chronicle list --last 10 --hidden
+    uv run fights-world <saves>/<date>_<time>_chronicle give "Aida Grassi" painkillers --count 2 --hidden
+    uv run fights-world <saves>/<date>_<time>_chronicle undo
 
 The chronicle is loaded as the world screen loads it (the load check first), each command is one entry by the DM
 appended through the chronicle's lock (a lost race checks it again), and the narrator's line is printed ("hidden" for
@@ -70,7 +70,7 @@ def parser() -> argparse.ArgumentParser:  # noqa: PLR0915  one parser, a subcomm
     p = argparse.ArgumentParser(
         prog="fights-world", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("folder", help="the chronicle's folder (data/logs/<date>_<time>_chronicle)")
+    p.add_argument("folder", help="the chronicle's folder (<saves>/<date>_<time>_chronicle)")
     SET.add_argument(p)
     out = argparse.ArgumentParser(add_help=False)
     out.add_argument("--json", action="store_true", help="print JSON: the entry appended, the status, the entries")
