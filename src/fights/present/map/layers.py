@@ -16,6 +16,7 @@ from fights.engine import light as LT
 from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.engine import settings as SET
+from fights.engine import soil as SOIL
 from fights.engine.tilesets import load_tileset, marks_of
 from fights.present.map.draw import (
     ACT,
@@ -46,7 +47,7 @@ FIRE = "fire"  # a fiery area's effect kind (web-fire-areas)
 SHOT = "shot"  # a flight's effect kind (web-shot-lines)
 PUFF = "_puff"  # a spill's burn's effect kind: the spill's kind and this (spills: "acid_puff")
 GORE_FIELDS = ("cut", "over", "share", "gore", "left", "tone")  # a mark's gore fields, its ground entry's 11th element
-HP_STEP = 0.05  # a living entry's HP share is rounded to this (gore-effects: the bloodied labels)
+SOIL_STEP = 0.05  # a look's share of a fighter's soil is rounded to this (fighter-soil: the stained labels)
 RIGHT, LEFT = 1, -1  # the side a lying fighter's label falls to (web-lying-labels): clockwise, anticlockwise
 FIRE_TILES = frozenset({"fire", "fireplace", "brazier"})  # tiles whose light flickers like a fire's
 NAMED_KINDS = frozenset({"neon_sign", "strobe"})  # tiles whose light is a kind of its own
@@ -92,8 +93,9 @@ def ground_layers(
     window's cells and one round it whose tile has a `liquid`, by liquid (liquid_cells()). `flames`
     (standing-flames): likewise those whose tile has `flames` (flame_cells()). `light` (web-dynamic-lighting): the
     map's walls, cover and lights for the client's light pass (light_field()). Gore-effects: each ground entry's 11th
-    element is the mark's gore fields (GORE_FIELDS, {} without any), each living entry's 4th its HP share (rounded to
-    HP_STEP) and its 5th, like a lying entry's, the fighter's material and colour when not plain blood (stain_look()),
+    element is the mark's gore fields (GORE_FIELDS, {} without any), each living entry's 4th the fighter's soil
+    (soil_shares(), fighter-soil; a lying entry's 5th, after its side) and its last, the fighter's material and colour
+    when not plain blood (stain_look()),
     `cold` the cells whose tile is cold (as `flames`), `gore` the data root's flag (settings.gore()); a
     motion's gore bursts are `effects` too (gore_effects()). `spills` (spills): the state's spills, sent as
     `spills` (spill_cells()); a motion's sprays and burns are `effects` (spray_effects()).
@@ -144,7 +146,7 @@ def ground_layers(
     )
     chars = tuple(chars)
     living = tuple(
-        (p[0] + dx0, p[1] + dy0, R.fid(c), hp_share(c), *stain_look(c))
+        (p[0] + dx0, p[1] + dy0, R.fid(c), soil_shares(c), *stain_look(c))
         for c in chars
         if R.on_grid(c) and (p := R.position(c)) is not None and win_y <= p[1] < win_y + rows
     )
@@ -152,7 +154,7 @@ def ground_layers(
     figured = {R.fid(c) for c in chars if has_figure(c)} if look is not None else set()
     by_id = {R.fid(c): c for c in chars}
     lying = tuple(
-        (x + dx0, y + dy0, f, sides.get(f, RIGHT), *stain_look(by_id.get(f) or {}))
+        (x + dx0, y + dy0, f, sides.get(f, RIGHT), soil_shares(by_id.get(f)), *stain_look(by_id.get(f) or {}))
         for f, (x, y) in lying_cells(grid, chars, figured).items()
         if near((x, y))
     )
@@ -544,13 +546,19 @@ def stain_look(c: Mapping) -> tuple[str, ...]:
     return () if gore == MK.BLOOD and not blood else (f"{gore}:{blood}",)
 
 
-def hp_share(c: dict) -> float:
-    """`c`'s HP over their max HP, rounded to HP_STEP (1.0 without a max)."""
+def soil_shares(c: dict | None) -> dict[str, float]:
+    """`c`'s soil on the wire (fighter-soil): {look: its amount over max HP, rounded to SOIL_STEP}, looks above 0.
+
+    {} when clean, without a max HP, or for no fighter.
+    """
+    if c is None:
+        return {}
     s = R.st(c)
-    hp, top = s.get("hp"), s.get("max_hp")
-    if not isinstance(hp, (int, float)) or not isinstance(top, (int, float)) or top <= 0:
-        return 1.0
-    return round(round(max(0.0, hp / top) / HP_STEP) * HP_STEP, 2)
+    top = s.get("max_hp")
+    if not isinstance(top, (int, float)) or top <= 0:
+        return {}
+    shares = {k: round(round(v / top / SOIL_STEP) * SOIL_STEP, 2) for k, v in sorted(SOIL.soil_of(s).items())}
+    return {k: v for k, v in shares.items() if v > 0}
 
 
 def cold_cells(
