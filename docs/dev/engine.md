@@ -233,6 +233,14 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   `campaign.carry()` calls, and `rest.slept()`); a world's `settle()` keeps them, so a world's fights never recharge.
   A charge is spent in `_resolve()` once the action is taken (after the approach, hit or miss); `base_problem()`
   refuses one with none left, so the AI never picks it.
+- **`soil` is status written by the rules and read by none** (`soil.py`, fighter-soil): `hurt()` and
+  `_damage_instances()` add what was actually taken (after `defended()`), so every typed source is covered by
+  construction and the untyped costs (`self_damage`, an object's `hurt`) are left out; `restore_hp()`,
+  `rest.short_rest()` and `tournament.recover()` clean as many points as the HP they really gave back, `rest.slept()`
+  clears it. The cleaning picks come from a `random.Random` seeded by the fighter's id, the soil and the amount, never
+  the fight's dice: a seeded fight draws exactly what it drew before soil existed (`test_soil.py`'s "Same dice" plays
+  a duel with the writer stubbed out). It is an optional key (absent reads clean), copied by `copy_status()` and left
+  out of the steps golden (`LATER_KEYS`). Only the browser reads it (`layers.soil_shares()`).
 - **The rules read a sheet's `attitude` in one place**, `freezes()` (a passive fighter cornered or pinned gives up
   when hit, no nerve die). The fight's attitude overrides are AI settings the rules never see.
 
@@ -347,7 +355,9 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   rule, and the direct writes of `down`, `wounded` and `compelled` stay direct for that reason.
 - **Adding a damage type** is an entry in `vocab.DAMAGE_WORDS` (its word for the narrator): `DAMAGE_TYPES`, the
   `resist_<type>` condition, its beat words and `ai.HARM` price are generated from it. Add it to `PHYSICAL_DAMAGE` if
-  soft ground should soften it, to `DOT_DAMAGE` if a condition deals it, and to the skill's `build_character.py`.
+  soft ground should soften it, to `DOT_DAMAGE` if a condition deals it, to `vocab.SOIL_LOOKS` (the look it leaves on
+  a fighter: an existing one, or a new one the browser's `bloodied.ts` learns to paint), and to the skill's
+  `build_character.py`.
 - The AI sees defenses in `Damage.expected()` (`defended_dist()`: the parts convolved after immunity and `halved()`),
   the conditions through `R.immune_to()` and `R.gear_through()` in `condition_facts()`; a piece's roll terms come from `R.worn_parts()` inside `_attack_side()` and `_defense_roll()`,
   so the log, `opposed()` and the odds carry them with no code of their own.
