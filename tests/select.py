@@ -77,6 +77,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/state.py", frozenset({FIGHT})),
     ("src/fights/engine/soil.py", frozenset({FIGHT})),  # fighter-soil: written by the rules, drawn on the fight map
     ("src/fights/engine/session.py", frozenset({FIGHT})),
+    ("src/fights/engine/split.py", frozenset({FIGHT})),  # creature-split: where the pieces stand
     ("src/fights/engine/ai.py", frozenset({FIGHT})),
     ("src/fights/engine/expect.py", frozenset({FIGHT})),  # what a move would do: the AI's quick score
     ("src/fights/engine/playpool.py", frozenset({FIGHT})),  # the AI's playout workers (its tests are core)

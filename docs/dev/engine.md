@@ -260,6 +260,24 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 - A new trigger is an entry of `vocab.TRAIT_ON`, the events that mean it in `fire_traits()`, and a word for it in
   narration's `_trait_words()`.
 
+## Splits (creature-split)
+
+- **The rules only say it.** `R.fire_splits()` runs right after `fire_traits()` (in `close()` and `upkeep_scene()`):
+  one `Split` per fighter with a `split` whose `Down` or `Died` is in the turn's events, once each, in event order,
+  no dice. The state still has the parent: taking it out and bringing the pieces in is the host's job, because only
+  the host can make sheets (`spawn_creature()` writes files, the playout keeps them in memory).
+- **The hosts.** `FightLogic.after_turn()` and `_skip_turn()`, `Playout`'s `_Run.take_turn()` (which finds a skipped
+  turn's splits by scanning the state: `play_turn()` returns no outcome for a skipped turn), and the CLI's `cmd_act`
+  through `Session.split()`. Each: the parent leaves with `how="split"` (`ScenarioState.split_off()`), then the
+  pieces join on the parent's side, placed by `split.place_pieces()`.
+- **Pitfall: the after-turn order.** The split is handled before waves and objectives (and before the flee check),
+  so a `defeat` never sees a side empty for the moment between the parent leaving and its pieces joining. A host
+  that checks objectives first ends the fight too early.
+- **One packing.** `split.packed()` (the pieces' order is `R.split_pieces()`, in resolve because split imports
+  resolve) is both the lint's `fits()` and the hosts' placement, so linted data always fits; a piece without room
+  (unlinted data, or someone standing in the footprint) is logged and skipped, never an error.
+- Rating duels (`skirmish`) don't split: they rate the creature as it is.
+
 ## Down, out and dead
 
 - `can_act(c)` (hp above 0 and not unconscious) is the single "may take a turn" test: `why_not`, the fight screen and

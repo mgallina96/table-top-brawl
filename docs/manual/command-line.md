@@ -571,6 +571,12 @@ A `spill` step coated the floor (spills): `kind` on `cells` by `by`, for `turns`
 
 Fields: `by` (fighter id), `kind` (text), `cells` (list of cell), `turns` (number).
 
+### `Split`
+
+`who` went down or died and splits (creature-split): `pieces`, one template id per piece, in placement order.
+
+Fields: `who` (fighter id), `pieces` (list of text), `names` (list of text), `text` (text, or none).
+
 ### `StanceAbsorbed`
 
 The defender's stance (guarding, bracing) took part of the blow, and is spent.
