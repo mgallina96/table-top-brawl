@@ -1,20 +1,26 @@
 /// <reference types="vite/client" />
-// Stains in each material's look, on icons and on partial covers (gore-effects, gore-stains): the painter on a real
-// canvas (@napi-rs/canvas, Skia), read back.
+// Stains in each material's look and each look of soil, on labels, icons and partial covers (gore-effects, gore-stains,
+// fighter-soil): the painter on a real canvas (@napi-rs/canvas, Skia), read back.
 import { createCanvas } from "@napi-rs/canvas";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   BLOOD,
+  CHAR,
   COVER_LEVELS,
+  LIVID,
   STEPS,
+  bloodStain,
+  coatLevel,
+  coatsOf,
   coverStains,
   figureStains,
   labelStains,
   lookOf,
   paletteOf,
   stainGlyph,
-  stainLevel,
+  stainKey,
   stainShape,
+  type Stain,
   type StainLook,
 } from "../src/bloodied";
 import { MapCanvas } from "../src/grid";
@@ -38,15 +44,21 @@ afterEach(() => {
 const [W, H] = [40, 24];
 const GLYPH = "#e9bf5a"; // the glyphs' stand-in: the left half of the bitmap
 
-/** A glyph bitmap (its left half drawn) stained at `level` in `look`: its pixels. */
-function stained(level: number, look: StainLook = BLOOD): Uint8ClampedArray {
+/** A glyph bitmap (its left half drawn) soiled with `stain`: its pixels. */
+function soiled(stain: Stain, text = "AG"): Uint8ClampedArray {
   const c = make(W, H);
   const g = c.getContext("2d")!;
   g.fillStyle = GLYPH;
   g.fillRect(0, 0, W / 2, H);
-  stainGlyph(g, W, H, "AG", level, look);
+  stainGlyph(g, W, H, text, stain);
   return c.getContext("2d")!.getImageData(0, 0, W, H).data;
 }
+
+/** A glyph bitmap stained with one blood coat at `level` in `look`: its pixels. */
+const stained = (level: number, look: StainLook = BLOOD) => soiled(bloodStain(level, look));
+
+/** A glyph bitmap with one coat of `soil` at its full level. */
+const coated = (soil: string, light = false) => soiled({ coats: coatsOf({ [soil]: 0.5 }), look: BLOOD, light });
 
 /** The pixels of `d` the stain changed (not the glyph's colour, not empty). */
 function changed(d: Uint8ClampedArray): number[][] {
@@ -63,15 +75,9 @@ describe("stains in the material's look", () => {
     expect(lookOf("blood:#22aa22")).toEqual({ mat: "blood", colour: "#22aa22" });
   });
 
-  it("Below half / Healthy: a label stained in its look below half, never at or above", () => {
-    const stains = labelStains([[2, 3, "c", 0.45, "oil:#1a4fd0"], [5, 5, "d", 0.7, "oil:#1a4fd0"]], []);
-    expect(stains.get("2,3")).toEqual({ level: stainLevel(0.45), look: { mat: "oil", colour: "#1a4fd0" } });
-    expect(stains.has("5,5")).toBe(false);
-  });
-
-  it("Dead: the lying label of the dead stained in full, in their material", () => {
-    const stains = labelStains([], [[4, 4, "dead", 1, "ichor:"]]);
-    expect(stains.get("4,4")).toEqual({ level: STEPS, look: { mat: "ichor" } });
+  it("A machine leaking oil: its blood coat in its material and colour", () => {
+    const stains = labelStains([[2, 3, "c", { blood: 0.45 }, "oil:#1a4fd0"]], []);
+    expect(stains.get("2,3")).toEqual({ coats: [{ soil: "blood", level: coatLevel(0.45) }], look: { mat: "oil", colour: "#1a4fd0" } });
   });
 
   it("A machine leaking oil: its stain is drawn in its colour, not dark red", () => {
@@ -105,24 +111,89 @@ describe("stains in the material's look", () => {
   });
 });
 
+/** The mean colour of the pixels in `px`. */
+function mean(px: number[][]): number[] {
+  return [0, 1, 2].map((k) => px.reduce((s, p) => s + p[k], 0) / Math.max(1, px.length));
+}
+
+describe("soil by look (fighter-soil)", () => {
+  it("Cut and burnt: a blood coat and a char coat, burnt drawn first", () => {
+    const stains = labelStains([[2, 3, "aida", { blood: 0.3, burnt: 0.2 }]], []);
+    const s = stains.get("2,3")!;
+    expect(s.coats.map((c) => c.soil)).toEqual(["burnt", "blood"]);
+    expect(s.coats.map((c) => c.level)).toEqual([coatLevel(0.2), coatLevel(0.3)]);
+    const both = changed(soiled(s));
+    const blood = changed(soiled({ ...s, coats: [s.coats[1]] }));
+    const burnt = changed(soiled({ ...s, coats: [s.coats[0]] }));
+    expect(both.length).toBeGreaterThan(Math.max(blood.length, burnt.length));
+    expect(both.some(([r, g, b]) => r > 100 && g < 40 && b < 40)).toBe(true); // the blood's red
+    expect(both.some(([r, g, b]) => r < 60 && g < 60 && b < 60)).toBe(true); // the char's black-brown
+  });
+
+  it("Clean: no soil, no stain, the label as with the flag off", () => {
+    expect(labelStains([[2, 3, "aida", {}]], []).size).toBe(0);
+    expect(labelStains([[2, 3, "aida"]], []).size).toBe(0); // an old entry
+    expect(labelStains([[2, 3, "aida", 0.2 as unknown as Record<string, number>]], []).size).toBe(0); // an old share
+    expect(changed(soiled({ coats: [], look: BLOOD })).length).toBe(0);
+  });
+
+  it("Dead: a lying entry's soil, charred in full with no blood", () => {
+    const s = labelStains([], [[4, 4, "dead", 1, { burnt: 0.6 }]]).get("4,4")!;
+    expect(s.coats).toEqual([{ soil: "burnt", level: STEPS }]);
+    const px = changed(soiled(s));
+    expect(px.length).toBeGreaterThan(0);
+    expect(px.filter(([r, g, b]) => r > 100 && g < 30 && b < 40).length).toBe(0); // no blood red (an ember is browner)
+    expect(Math.max(...mean(px))).toBeLessThan(110); // dark: char and soot
+    expect(labelStains([[4, 4, "dead", { blood: 0.1 }]], [[4, 4, "dead", 1, { burnt: 0.6 }]]).get("4,4")!.coats[0].soil).toBe("blood"); // up again
+  });
+
+  it("each look reads as its own: char dark, acid yellow-green, poison purple", () => {
+    const char = mean(changed(coated("burnt")));
+    expect(Math.max(...char)).toBeLessThan(110);
+    for (const light of [false, true]) {
+      const [r, g, b] = mean(changed(coated("acid", light)));
+      expect(g).toBeGreaterThan(b + 30); // yellow-green
+      expect(g).toBeGreaterThan(r - 10);
+    }
+    const poison = changed(coated("poison"));
+    expect(poison.filter(([r, g, b]) => b > g + 20 && r > g + 10).length).toBeGreaterThan(poison.length / 4); // livid
+    expect(CHAR).not.toBe(LIVID);
+  });
+
+  it("the coats are seeded by the fighter and the look", () => {
+    const one = coatsOf({ acid: 0.5 });
+    expect(Array.from(soiled({ coats: one, look: BLOOD }, "aida"))).not.toEqual(Array.from(soiled({ coats: one, look: BLOOD }, "bo")));
+    expect(coatsOf({ smoke: 0.5, blood: "x" })).toEqual([]); // unknown looks and junk: nothing
+    expect(stainKey({ coats: coatsOf({ blood: 0.2, acid: 0.3 }), look: BLOOD, light: true })).not.toBe(stainKey({ coats: coatsOf({ blood: 0.2, acid: 0.3 }), look: BLOOD }));
+  });
+
+  it("Same look on every load: the same entry drawn twice is identical", () => {
+    const entry = [[3, 3, "ogre", { blood: 0.25, burnt: 0.15, acid: 0.4, poison: 0.1 }, "ichor:"]] as const;
+    const draw = () => Array.from(soiled(labelStains([[...entry[0]]], [], true).get("3,3")!, "ogre"));
+    expect(draw()).toEqual(draw());
+    expect(labelStains([[...entry[0]]], [], true)).toEqual(labelStains([[...entry[0]]], [], true));
+  });
+});
+
 describe("stains on icons", () => {
-  it("An icon bleeds too: the stain alone, over the shape only, by the same share", () => {
+  it("An icon gets dirty too: an acid tint over the shape only", () => {
     const mask = make(60, 60);
     const g = mask.getContext("2d")!;
     g.fillStyle = "#fff";
     g.fillRect(10, 10, 30, 30); // the icon's shape
-    const s = stainShape(mask, "wyrm", stainLevel(0.2), BLOOD, make).getContext("2d")!.getImageData(0, 0, 60, 60).data;
+    const stain = figureStains([[1, 1, "wyrm", { acid: 0.3 }]], []).get("wyrm")!;
+    expect(stain.coats).toEqual([{ soil: "acid", level: coatLevel(0.3) }]);
+    const s = stainShape(mask, "wyrm", stain, make).getContext("2d")!.getImageData(0, 0, 60, 60).data;
     let inside = 0;
     for (let y = 0; y < 60; y++)
       for (let x = 0; x < 60; x++) {
-        const a = s[(y * 60 + x) * 4 + 3];
-        if (x >= 10 && x < 40 && y >= 10 && y < 40) inside += a ? 1 : 0;
-        else expect(a).toBe(0); // the cells around it are not stained
+        const i = (y * 60 + x) * 4;
+        if (x >= 10 && x < 40 && y >= 10 && y < 40) inside += s[i + 3] ? 1 : 0;
+        else expect(s[i + 3]).toBe(0); // the cells around it are not stained
       }
-    expect(inside).toBeGreaterThan(0);
-    expect(figureStains([[1, 1, "wyrm", 0.2, "oil:"]], []).get("wyrm")).toEqual({ level: stainLevel(0.2), look: { mat: "oil" } });
-    expect(figureStains([[1, 1, "wyrm", 0.8]], []).has("wyrm")).toBe(false);
-    expect(figureStains([], [[1, 1, "dead", 1]]).get("dead")?.level).toBe(STEPS); // a dead icon fully
+    expect(inside).toBe(30 * 30); // a tint: the whole shape
+    expect(figureStains([[1, 1, "wyrm", {}]], []).has("wyrm")).toBe(false);
+    expect(figureStains([], [[1, 1, "dead", 1, { poison: 0.5 }]]).get("dead")?.coats).toEqual([{ soil: "poison", level: STEPS }]);
   });
 });
 
@@ -134,11 +205,11 @@ describe("stained covers", () => {
     const one = coverStains([stain(4, 1, 1)], 3).get("4,1")!;
     const two = coverStains([stain(4, 1, 1), stain(4, 1, 2)], 3).get("4,1")!;
     const three = coverStains([stain(4, 1, 1), stain(4, 1, 2), stain(4, 1, 3), stain(4, 1, 4)], 3).get("4,1")!;
-    expect(one.level).toBe(COVER_LEVELS[1]);
-    expect(two.level).toBeGreaterThan(one.level);
-    expect(three.level).toBe(STEPS);
-    expect(two.level).toBeLessThan(three.level);
-    const [n1, n2, n3] = [one, two, three].map((s) => changed(stained(s.level, s.look)).length);
+    expect(one.coats[0].level).toBe(COVER_LEVELS[1]);
+    expect(two.coats[0].level).toBeGreaterThan(one.coats[0].level);
+    expect(three.coats[0].level).toBe(STEPS);
+    expect(two.coats[0].level).toBeLessThan(three.coats[0].level);
+    const [n1, n2, n3] = [one, two, three].map((s) => changed(soiled(s)).length);
     expect(n2).toBeGreaterThan(n1);
     expect(n3).toBeGreaterThan(n2);
     expect(coverStains([stain(4, 1, 1, { blood: "#1a4fd0", gore: "oil" })], 3).get("4,1")!.look).toEqual({ mat: "oil", colour: "#1a4fd0" });

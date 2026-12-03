@@ -464,6 +464,11 @@ def with_marks(s: H.Session, *marks: dict) -> None:
     fp.board.refresh_map()
 
 
+def heads(lying: list) -> list:
+    """Lying entries without their soil and material (fighter-soil, gore-effects): cell, key, side."""
+    return [list(e[:4]) for e in lying]
+
+
 def map_node(s: H.Session) -> dict:
     """The fight map's node in a whole view."""
     return node(s.resend(), "map")
@@ -1095,8 +1100,8 @@ def test_knocked_down_to_the_left(tmp_path):
     s, _plays = tripped(tmp_path)
     motion_end(s)
     n = map_node(s)
-    assert n["lying"] == [[*node_cell(s, (4, 4)), B_ID, -1]]
-    living = [e[:3] for e in n["living"]]  # gore-effects: each entry ends with the fighter's HP share
+    assert heads(n["lying"]) == [[*node_cell(s, (4, 4)), B_ID, -1]]
+    living = [e[:3] for e in n["living"]]  # gore-effects: each entry ends with the fighter's soil
     assert [*node_cell(s, (5, 4)), A_ID] in living
     assert [*node_cell(s, (4, 4)), B_ID] in living  # lying, still living
 
@@ -1119,7 +1124,7 @@ def test_dropping_prone(tmp_path):
     act(s, "put_out")
     assert R.has(by_name(fp.chars, "Zoie Ross"), "prone")
     motion_end(s)
-    assert map_node(s)["lying"] == [[*node_cell(s, (4, 4)), B_ID, 1]]
+    assert heads(map_node(s)["lying"]) == [[*node_cell(s, (4, 4)), B_ID, 1]]
 
 
 def test_still_on_their_side_after_a_crawl(tmp_path):
@@ -1130,7 +1135,7 @@ def test_still_on_their_side_after_a_crawl(tmp_path):
     fp = s.presenter
     fp.session.place(B_ID, (3, 4))
     fp.board.refresh_map()
-    assert map_node(s)["lying"] == [[*node_cell(s, (3, 4)), B_ID, -1]]
+    assert heads(map_node(s)["lying"]) == [[*node_cell(s, (3, 4)), B_ID, -1]]
 
 
 def test_asleep_and_dead(tmp_path):
@@ -1151,7 +1156,7 @@ def test_asleep_and_dead(tmp_path):
     fp.session.history.clear()  # as a resumed fight's: they lay there before any change shown
     fp.board.refresh_map()
     n = map_node(s)
-    assert sorted(n["lying"]) == sorted([[*node_cell(s, (2, 2)), c_id, 1], [*node_cell(s, (7, 7)), d_id, 1]])
+    assert sorted(heads(n["lying"])) == sorted([[*node_cell(s, (2, 2)), c_id, 1], [*node_cell(s, (7, 7)), d_id, 1]])
 
 
 def test_lying_held_back_during_a_motion(tmp_path):
@@ -1162,7 +1167,7 @@ def test_lying_held_back_during_a_motion(tmp_path):
     assert node(s.sent.screens[-1], "map")["lying"] == []  # the tree held for the client: B still standing
     assert not any("lying" in op.get("f", {}) for op in ops_of(s.frame(), "map"))
     lyings = [op["f"]["lying"] for op in motion_end(s) if "lying" in op.get("f", {})]
-    assert lyings == [[[*node_cell(s, (4, 4)), B_ID, -1]]]
+    assert [heads(x) for x in lyings] == [[[*node_cell(s, (4, 4)), B_ID, -1]]]
 
 
 def test_an_old_client_gets_no_lying(tmp_path):
@@ -2019,42 +2024,58 @@ def test_a_slash_on_the_wire(tmp_path):
     assert next(g for g in ground if g[2] == "pool")[-1] == {}
 
 
-def test_below_half_and_healthy(tmp_path):
-    """Scenarios "Below half" and "Healthy": 9 HP of 20 carries 0.45 in `living`; 14 of 20 carries 0.7."""
+def test_cut_and_burnt_and_clean(tmp_path):
+    """Scenarios "Cut and burnt" and "Clean": soil {blood 6, burnt 4} of 20 max HP carries {blood 0.3, burnt 0.2} in
+    `living`; a fighter at 3 HP with no soil carries {}."""
     s = layered_fight(tmp_path)
     fp = s.presenter
     a, b = [c for c in fp.chars if R.on_grid(c)][:2]
-    for c, hp in ((a, 9), (b, 14)):
-        fp.session.set_status(R.fid(c), {**fp.session.state.fighters[R.fid(c)], "hp": hp, "max_hp": 20})
+    soiled = {**fp.session.state.fighters[R.fid(a)], "max_hp": 20, "soil": {"blood": 6, "burnt": 4}}
+    fp.session.set_status(R.fid(a), soiled)
+    fp.session.set_status(R.fid(b), {**fp.session.state.fighters[R.fid(b)], "hp": 3, "max_hp": 20})
     with_marks(s)
     shares = {e[2]: e[3] for e in map_node(s)["living"]}
-    assert shares[R.fid(a)] == 0.45 and shares[R.fid(b)] == 0.7
+    assert shares[R.fid(a)] == {"blood": 0.3, "burnt": 0.2}
+    assert shares[R.fid(b)] == {}
+
+
+def test_the_dead_keep_their_soil_on_the_wire(tmp_path, make_char, fight):
+    """Scenario "Dead": a fighter dead with soil {burnt 12} of 20 max HP: their lying entry carries {burnt 0.6}."""
+    from conftest import use_grid
+
+    grid = flame_grid(tmp_path)
+    corpse = make_char("Corpse", current={"hp": -20, "max_hp": 20, "soil": {"burnt": 12}})
+    use_grid(fight, grid)
+    fight.set_status(corpse, {**corpse.status, "position": None, "died_at": [1, 0]})
+    fields = LY.ground_layers(grid, [corpse], (), None, fog=None, tileset=None)
+    (entry,) = fields["lying"]
+    assert entry[2] == "Corpse" and entry[4] == {"burnt": 0.6}
 
 
 def test_a_machine_leaking_oil_on_the_wire(tmp_path, make_char, fight):
-    """Scenario "A machine leaking oil": the war colossus (`gore: oil`, `blood: #1a4fd0`) below half its HP: its
-    `living` entry carries "oil:#1a4fd0" after the share; a fighter of plain blood carries nothing more (as a lying
+    """Scenario "A machine leaking oil": the war colossus (`gore: oil`, `blood: #1a4fd0`) with blood soil: its
+    `living` entry carries "oil:#1a4fd0" after the soil; a fighter of plain blood carries nothing more (as a lying
     entry: the dead keep their material)."""
     from conftest import use_grid
 
     grid = flame_grid(tmp_path)
-    colossus = make_char("Colossus", gore="oil", blood="#1a4fd0", current={"hp": 9, "max_hp": 20})
+    colossus = make_char("Colossus", gore="oil", blood="#1a4fd0", current={"hp": 9, "max_hp": 20, "soil": {"blood": 9}})
     plain = make_char("Plain")
     use_grid(fight, grid)
     fight.place(colossus, (0, 0))
     fight.place(plain, (3, 0))
     fields = LY.ground_layers(grid, [colossus, plain], (), None, fog=None, tileset=None)
     entries = {e[2]: e for e in fields["living"]}
-    assert entries["Colossus"][3:] == (0.45, "oil:#1a4fd0")
-    assert len(entries["Plain"]) == 4
+    assert entries["Colossus"][3:] == ({"blood": 0.45}, "oil:#1a4fd0")
+    assert entries["Plain"][3:] == ({},)
     assert LY.stain_look({"gore": "bone"}) == ("bone:",)
     assert LY.stain_look({"blood": "#22aa22"}) == ("blood:#22aa22",)
     fight.set_status(plain, {**plain.status, "conditions": {"prone": True}})
     fields = LY.ground_layers(grid, [colossus, plain], (), None, fog=None, tileset=None)
-    assert [len(e) for e in fields["lying"]] == [4]  # plain blood: no material
+    assert [len(e) for e in fields["lying"]] == [5]  # plain blood: soil, no material
     fight.set_status(colossus, {**colossus.status, "conditions": {"prone": True}})
     fields = LY.ground_layers(grid, [colossus, plain], (), None, fog=None, tileset=None)
-    assert {e[2]: e[4:] for e in fields["lying"]} == {"Colossus": ("oil:#1a4fd0",), "Plain": ()}
+    assert {e[2]: e[4:] for e in fields["lying"]} == {"Colossus": ({"blood": 0.45}, "oil:#1a4fd0"), "Plain": ({},)}
 
 
 def test_the_textual_map_draws_no_gore(tmp_path):
