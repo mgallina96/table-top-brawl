@@ -1,39 +1,43 @@
 ## 1. Field, event and lint
 
-- [ ] 1.1 `schema.py`: `Split` model (`into` snake_case id, `count` 1-4 default 2, `text` no digits) as an optional
-      `split` on the creature template and the sheet; field descriptions for the generated reference
-- [ ] 1.2 `events.py`: `Split(who, into, count, text)` following the new-event recipe in `docs/dev/engine.md` and
+- [ ] 1.1 `schema.py`: `Split` model (`into` a non-empty list of `{creature, count}`, `creature` a snake_case id,
+      `count` 1-9 default 1; `text` no digits) as an optional `split` on the creature template and the sheet; field
+      descriptions for the generated reference
+- [ ] 1.2 `events.py`: `Split(who, pieces, text)` (`pieces` one template id per piece, in placement order) following the new-event recipe in `docs/dev/engine.md` and
       `docs/dev/narration.md`
-- [ ] 1.3 `balance.py` lint: unknown `split.into` in the setting's creature templates; a split chain that loops
-- [ ] 1.4 Test fixtures: `blob` (large, split into two `droplet`) and `droplet` (medium, no split) in
-      `tests/fixtures/data/` (a loop pair only inside the lint test)
+- [ ] 1.3 `balance.py` lint: a piece naming no creature template of the setting; pieces that don't pack into the
+      parent's footprint (the helper's own packing, 2.2); a split chain that loops
+- [ ] 1.4 Test fixtures in `tests/fixtures/data/`: `blob` (large, split into two `droplet`), `droplet` (medium, no
+      split), `lump` (large), a huge one splitting into a lump and two droplets, and a medium one splitting into one
+      small `blobling` (bad splits and the loop pair only inside the lint tests)
 
 ## 2. The rules emit it
 
 - [ ] 2.1 `resolve.py`: an end-of-turn pass after `fire_traits()` (played and skipped paths) that emits `Split` for
       each fighter with `split` whose `Down` or `Died` is in the turn's events, once each, in event order; no dice
-- [ ] 2.2 Engine helper (`engine/split.py`): the children's cells for a parent and a state (parent's top-left first,
-      then the nearest free square to its footprint, reading order on ties; None for one with no room)
+- [ ] 2.2 Engine helper (`engine/split.py`): the pieces in order (largest first, ties as listed) and each one's
+      top-left in the parent's footprint (first square in reading order inside it that no earlier piece took; None
+      for one with no room); the lint and every host use it
 
 ## 3. The hosts act on it
 
 - [ ] 3.1 Leaving gets `how` in `fled | finished | split` in `FightLogic.remove_fighter()` and `Playout`'s
       `_Run.leave()`; `ScenarioState` records a split (counted down for `protect`, never fled, never finished)
 - [ ] 3.2 `FightLogic.after_turn()`: each `Split`, right after flee handling and before waves and objectives: the
-      parent leaves (`split`), each child through `spawn_creature()` with the parent's side, auto, lethality,
-      attitude and goal, placed by the helper; "no room" logged
+      parent leaves (`split`), each piece through `spawn_creature()` with the parent's side, auto, lethality,
+      attitude and goal, placed by the helper; a piece without room (unlinted data) logged and skipped
 - [ ] 3.3 `Playout.take_turn()`: the same with in-memory sheets, before `tick()`
 - [ ] 3.4 `Session.split()` and `fights-resolve act` using it
-- [ ] 3.5 `narration.py`: the `Split` line (its `text`, else parent, count in words, template name); no digits, no
-      "turn"
+- [ ] 3.5 `narration.py`: the `Split` line (its `text`, else the parent and the pieces counted in words); no digits,
+      no "turn"
 - [ ] 3.6 The creature editor keeps `split` on a save that doesn't touch it
 
 ## 4. Tests (one per spec scenario)
 
-- [ ] 4.1 The split field: a valid split, too many, an unknown template, a loop
+- [ ] 4.1 The split field: a valid split, an empty split, an unknown template, doesn't fit, a loop
 - [ ] 4.2 The emission: down splits, down and dead in one turn, its own turn, out cold doesn't split, nothing changes
       without a split
-- [ ] 4.3 The children: two children where the parent was, big into big, grapples end, no room, initiative, undone,
+- [ ] 4.3 The pieces: two pieces where the parent was, mixed sizes, one into one, grapples end, initiative, undone,
       played out, the CLI
 - [ ] 4.4 Objectives: not won yet, not an escape
 - [ ] 4.5 Words and editor: the line, kept by the editor
@@ -42,8 +46,9 @@
 
 ## 5. The blob chain (content, base's `common/creatures/monsters.json`)
 
-- [ ] 5.1 Four templates, each splitting into two of the next: `colossal_blob` (huge, 3x3) into `great_blob` (large,
-      2x2) into `blob` (medium) into `blobling` (small, no split). Sticky, translucent ooze: `gore` and description
+- [ ] 5.1 Four templates: `colossal_blob` (huge, 3x3) splits into one `great_blob` (large, 2x2) and two `blob`
+      (medium); `great_blob` into two `blob` and two `blobling` (small); `blob` shrinks into one `blobling`;
+      `blobling` doesn't split. Sticky, translucent ooze: `gore` and description
       to match, immune to acid, a `blob` tag on all four; stats shrinking down the chain (STR and END high at the top,
       AGI rising as they shrink, WIT low)
 - [ ] 5.2 Their actions built on acid, grappling and entangling, with existing steps only (a new condition only
