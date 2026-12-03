@@ -1,9 +1,9 @@
 """Creature splits (the `creature-split` change): a fighter with a `split` that goes down or dies leaves the fight, and
 fresh creatures of another template take its place.
 
-The fixtures' splitters (tests/fixtures/data/common/creatures/splitters.json): `mother_blob` (huge) into two `blob`,
-`blob` (large, 20 HP) into two `droplet` (medium, 6 HP), which doesn't split. A drop is a 1d6 hit for 3 on a blob at
-1 HP; a kill is a 3d6 hit for 18.
+The fixtures' splitters (tests/fixtures/data/common/creatures/splitters.json): `mother_blob` (huge) into two
+`droplet` and a `lump` (large), `blob` (large, 20 HP) into two `droplet` (medium, 6 HP), `goo` (medium) into one
+`blobling` (small); the others don't split. A drop is a 1d6 hit for 3 on a blob at 1 HP; a kill is a 3d6 hit for 18.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import split as SP
+from test_editor import data  # noqa: F401  (the editor's data fixture)
 from test_fight import RecordingApp, choose, run_app
 
 OPEN = ["." * 16] * 10
@@ -68,38 +69,65 @@ def hit(fight, a, b, dice=DROP, act=HIT):
 # --------------------------------------------------------------------------- the split field
 
 
+def into(*pieces) -> dict:
+    """A split of these pieces: template ids, or (id, count) pairs."""
+    return {"into": [{"creature": p} if isinstance(p, str) else {"creature": p[0], "count": p[1]} for p in pieces]}
+
+
+def template(cid, size="medium", split=None) -> dict:
+    """A creature template for the lint tests (with a description: the lint warns without one)."""
+    t = {"id": cid, "name": cid.title(), "description": "ooze", "stats": STATS}
+    if size != "medium":
+        t["size"] = size
+    if split:
+        t["split"] = split
+    return t
+
+
+TEMPLATES = {"lump": template("lump", "large"), "droplet": template("droplet")}
+
+
 def test_a_valid_split():
-    """creature-split, "A valid split": it validates, with count 2."""
-    tpl = {"id": "blob", "name": "Blob", "stats": STATS, "split": {"into": "droplet"}}
+    """creature-split, "A valid split": a huge template into a lump and two droplets; the lump count 1, lint clean."""
+    tpl = template("big", "huge", into("lump", ("droplet", 2)))
     assert R.check_creature(tpl) is None
-    assert S.Split.model_validate({"into": "droplet"}).count == 2
-    assert R.creature_sheet(tpl, "Blob 1")["split"] == {"into": "droplet"}
+    split = S.Split.model_validate(tpl["split"])
+    assert [(p.creature, p.count) for p in split.into] == [("lump", 1), ("droplet", 2)]
+    assert B.lint_creature(tpl, set(TEMPLATES), TEMPLATES) == ([], [])
+    assert R.creature_sheet(tpl, "Big 1")["split"] == tpl["split"]
 
 
-def test_too_many():
-    """creature-split, "Too many": a count of 5 is rejected, naming count."""
-    tpl = {"id": "blob", "name": "Blob", "stats": STATS, "split": {"into": "droplet", "count": 5}}
-    assert R.check_creature(tpl) == "split.count must be an integer from 1 to 4"
-    assert S.errors(S.Split, {"into": "droplet", "text": "into 2 bits"}) == [
+def test_an_empty_split():
+    """creature-split, "An empty split": rejected, naming into."""
+    assert R.check_creature(template("blob", split={"into": []})) == "split.into must list at least one piece"
+    assert S.errors(S.Split, into(("droplet", 10))) == ["into.count: must be an integer from 1 to 9"]
+    assert S.errors(S.Split, {**into("droplet"), "text": "into 2 bits"}) == [
         "text must have no digits (the narrator's words carry no numbers)"
     ]
-    assert S.errors(S.Split, {"into": "droplet", "zap": 1}) == ["unknown fields ['zap']"]
+    assert S.errors(S.Split, {**into("droplet"), "zap": 1}) == ["unknown fields ['zap']"]
 
 
 def test_an_unknown_template():
     """creature-split, "An unknown template": the lint reports `nothing_here` as no creature template."""
-    tpl = {"id": "blob", "name": "Blob", "description": "ooze", "stats": STATS, "split": {"into": "nothing_here"}}
-    errors, _ = B.lint_creature(tpl, ["droplet"], {"droplet": {"id": "droplet"}})
+    errors, _ = B.lint_creature(template("blob", "large", into("nothing_here")), set(TEMPLATES), TEMPLATES)
     assert errors == ["split.into: 'nothing_here' is no creature template"]
+
+
+def test_doesnt_fit():
+    """creature-split, "Doesn't fit": a large into five droplets, a medium into two: the pieces don't fit."""
+    for size, n in (("large", 5), ("medium", 2)):
+        errors, _ = B.lint_creature(template("blob", size, into(("droplet", n))), set(TEMPLATES), TEMPLATES)
+        assert len(errors) == 1 and errors[0].startswith("split: the pieces don't fit in its footprint")
+    assert B.lint_creature(template("blob", "large", into(("droplet", 4))), set(TEMPLATES), TEMPLATES)[0] == []
 
 
 def test_a_loop():
     """creature-split, "A loop": blob into droplet and droplet into blob is reported, naming both."""
-    blob = {"id": "blob", "name": "Blob", "description": "ooze", "stats": STATS, "split": {"into": "droplet"}}
-    drop = {"id": "droplet", "name": "Droplet", "description": "ooze", "stats": STATS, "split": {"into": "blob"}}
+    blob = template("blob", split=into("droplet"))
+    drop = template("droplet", split=into("blob"))
     errors, _ = B.lint_creature(blob, ["droplet"], {"droplet": drop})
     assert errors == ["split chain loops: blob -> droplet -> blob"]
-    assert B.lint_creature(dict(drop, split=None), ["blob"], {"blob": blob})[0] == []
+    assert B.lint_creature(template("droplet"), ["blob"], {"blob": blob})[0] == []
 
 
 def test_the_fixture_chain_lints_clean():
@@ -110,12 +138,12 @@ def test_the_fixture_chain_lints_clean():
 
 
 def test_down_splits(make_char, fight, room, den):
-    """creature-split, "Down splits": a Split naming the blob, droplet and 2, after its Down."""
+    """creature-split, "Down splits": a Split naming the blob with pieces droplet, droplet, after its Down."""
     a, b = make_char("A"), spawned(fight, den, hp=1)
     fight.place(a, (3, 4))
     out = hit(fight, a, b)
     (sp,) = out.of(EV.Split)
-    assert (sp.who, sp.into, sp.count, sp.name) == (R.fid(b), "droplet", 2, "Droplet")
+    assert (sp.who, sp.pieces, sp.names) == (R.fid(b), ("droplet", "droplet"), ("Droplet", "Droplet"))
     kinds = [type(e) for e in out.events]
     assert kinds.index(EV.Split) > kinds.index(EV.Down)
     assert R.fid(b) in fight.state.present  # the rules only say it: the host takes it out
@@ -184,15 +212,38 @@ def test_nothing_changes_without_a_split(make_char, fight, room, monkeypatch):
 # --------------------------------------------------------------------------- where the pieces stand
 
 
-def test_big_into_big(room):
-    """creature-split, "Big into big": a huge blob's two large pieces, the first on its top-left, the second on the
-    nearest free 2 x 2 square (on its old cells)."""
-    mother = R.creature_sheet(R.creature_template("mother_blob"), "Mother Blob 1")
-    pieces = [R.creature_sheet(R.creature_template("blob"), f"Blob {i}") for i in (1, 2)]
-    parent = R.square((2, 2), R.foot(mother))
-    first, second = SP.child_cells(parent, pieces, [], room)
-    assert first == (2, 2)
-    assert second == (4, 2) and not set(R.square(first, 2)) & set(R.square(second, 2))
+def test_mixed_sizes(make_char, fight, room, den):
+    """creature-split, "Mixed sizes": a huge blob at (2,2) into two droplets and a lump: the lump on (2,2), the
+    droplets on (4,2) and (4,3)."""
+    a, m = make_char("A"), spawned(fight, den, "mother_blob", cell=(2, 2), hp=1)
+    fight.place(a, (1, 2))
+    out = hit(fight, a, m)
+    (sp,) = out.of(EV.Split)
+    assert sp.pieces == ("lump", "droplet", "droplet")  # largest first, then as listed
+    came = fight.split(sp.who, sp.pieces)
+    assert [(c["name"], R.position(c)) for c in came] == [
+        ("Lump 1", (2, 2)),
+        ("Droplet 1", (4, 2)),
+        ("Droplet 2", (4, 3)),
+    ]
+
+
+def test_one_into_one(make_char, fight, room, den):
+    """creature-split, "One into one": a medium goo into one small blobling, on the goo's cell."""
+    a, g = make_char("A"), spawned(fight, den, "goo", cell=(5, 5), hp=1)
+    fight.place(a, (4, 5))
+    (sp,) = hit(fight, a, g).of(EV.Split)
+    (bl,) = fight.split(sp.who, sp.pieces)
+    assert bl["name"] == "Blobling 1" and R.position(bl) == (5, 5) and R.fid(g) not in fight.state.present
+
+
+def test_the_packing():
+    """Largest first, each on the first free square of the footprint in reading order; None when nothing is left."""
+    huge = R.square((2, 2), 3)
+    assert SP.packed(huge, [2, 1, 1, 1, 1, 1, 1]) == [(2, 2), (4, 2), (4, 3), (2, 4), (3, 4), (4, 4), None]
+    assert SP.packed(huge, [2, 2]) == [(2, 2), None]
+    assert SP.fits("huge", [2, 1, 1, 1, 1, 1]) and not SP.fits("huge", [2, 2])
+    assert SP.packed(huge, [1], free=lambda x: x != (2, 2)) == [(3, 2)]  # someone there now: the next square
 
 
 def test_a_dead_parent_leaves_its_footprint_at_died_at(make_char, fight, room, den):
@@ -254,9 +305,9 @@ async def smash(app, pilot, target, dice=None):
     await settled(pilot)
 
 
-def test_two_children_where_the_parent_was(fight, tmp_path, den):
-    """creature-split, "Two children where the parent was": the blob is gone, Droplet 1 on (4,4), Droplet 2 next to
-    it, both on side monsters with the droplet's HP."""
+def test_two_pieces_where_the_parent_was(fight, tmp_path, den):
+    """creature-split, "Two pieces where the parent was": the blob is gone, Droplet 1 on (4,4) and Droplet 2 on
+    (5,4), both on side monsters with the droplet's HP."""
     app, a, b = downing(fight, tmp_path, den)
     blob = R.fid(b)
 
@@ -264,7 +315,7 @@ def test_two_children_where_the_parent_was(fight, tmp_path, den):
         await smash(app, pilot, blob)
         assert blob not in app.order and blob not in app.session.state.present
         d1, d2 = app.by_name("Droplet 1"), app.by_name("Droplet 2")
-        assert R.position(d1) == (4, 4) and R.cell_dist(R.position(d2), (4, 4)) == 1
+        assert R.position(d1) == (4, 4) and R.position(d2) == (5, 4)
         assert app.sides[R.fid(d1)] == app.sides[R.fid(d2)] == "monsters"
         assert R.st(d1)["hp"] == R.st(d1)["max_hp"] == 6
         assert any("tears apart into two Droplets" in line for line in app.logged)
@@ -302,26 +353,21 @@ def test_grapples_end(fight, tmp_path, den):
     run_app(app, t)
 
 
-def test_no_room(fight, tmp_path):
-    """creature-split, "No room": a blob splitting with only one free cell around: one child, the other logged."""
-    path = tmp_path / "slot.json"
-    path.write_text(json.dumps({"name": "Slot", "rows": [".."], "legend": {}}), encoding="utf-8")
-    grid = R.load_map(str(path))
-    use_grid(fight, grid)
+def test_a_piece_without_room_is_logged(fight, tmp_path):
+    """A sheet the lint would refuse (one cell into two droplets): one piece comes, the other is logged and skipped."""
     a = fight_char(fight, tmp_path, "A", initiative=9, actions=[SMASH])
-    goo = fight_char(fight, tmp_path, "Goo", split={"into": "droplet"}, current_status=None)
-    fight.place(a, (0, 0))
-    fight.place(goo, (1, 0))
-    st = dict(goo.status, hp=1)
-    fight.set_status(goo, st)
-    app = split_app([a, goo], tmp_path, {"A": "players", "Goo": "monsters"}, (5, 1), map_path=str(path))
+    goo = fight_char(fight, tmp_path, "Ooze", split={"into": [{"creature": "droplet", "count": 2}]})
+    fight.place(a, (3, 4))
+    fight.place(goo, (4, 4))
+    fight.set_status(goo, dict(goo.status, hp=1))
+    app = split_app([a, goo], tmp_path, {"A": "players", "Ooze": "monsters"}, (5, 1))
 
     async def t(app, pilot):
-        await smash(app, pilot, "Goo")
-        assert "Goo" not in app.order
-        assert R.position(app.by_name("Droplet 1")) == (1, 0)
+        await smash(app, pilot, "Ooze")
+        assert "Ooze" not in app.order
+        assert R.position(app.by_name("Droplet 1")) == (4, 4)
         assert not any(c["name"] == "Droplet 2" for c in app.chars)
-        assert "no room for Droplet: it doesn't come" in app.logged
+        assert "no room for Droplet where it split: it doesn't come" in app.logged
 
     run_app(app, t)
 
@@ -406,7 +452,7 @@ def test_not_an_escape():
 
 
 def test_played_out(room):
-    """creature-split, "Played out": the children play their turns and the playout ends when one side is beaten."""
+    """creature-split, "Played out": the pieces play their turns and the playout ends when one side is beaten."""
     heroes = [R.creature_sheet(R.creature_template("droplet"), n) for n in ("Hero", "Ally")]
     for h in heroes:
         h["stats"] = {**STATS, "STR": 7}
@@ -434,7 +480,7 @@ def test_played_out(room):
 
 
 def test_the_cli(capsys, fight, room, den):
-    """creature-split, "The CLI": the JSON has the Split; the folder's state has the two children and not the blob."""
+    """creature-split, "The CLI": the JSON has the Split; the folder's state has the two pieces and not the blob."""
     a = fight_char(fight, fight.folder.parent, "A", actions=[SMASH])
     b = spawned(fight, den, hp=1)
     fight.place(a, (3, 4))
@@ -461,13 +507,44 @@ def test_the_cli(capsys, fight, room, den):
 
 
 def test_the_line(make_char, fight, room, den):
-    """creature-split, "The line": the log names the blob and "two", with no digits besides the names."""
-    a, b = make_char("A"), spawned(fight, den, hp=1)
+    """creature-split, "The line": a blob into a lump and two droplets: the line names them, "two", no digits."""
+    a, b = make_char("A"), spawned(fight, den, "mother_blob", cell=(4, 4), hp=1)
     fight.place(a, (3, 4))
     out = hit(fight, a, b)
     text = N.summary(out)
-    assert "Blob 1 tears apart into two Droplets" in text
-    assert not any(ch.isdigit() for ch in text.replace("Blob 1", ""))
+    assert "Mother Blob 1 tears apart into a Lump and two Droplets" in text
+    assert not any(ch.isdigit() for ch in text.replace("Mother Blob 1", ""))
     assert f"{R.fid(b)}:split" in N.flags(out)
-    own = EV.Split(who=R.fid(b), into="droplet", count=2, name="Droplet", text="bursts into wriggling gobbets")
-    assert N.TELL[EV.Split].notice(own, out) == "Blob 1 bursts into wriggling gobbets"
+    own = EV.Split(who=R.fid(b), pieces=("droplet",), names=("Droplet",), text="bursts into wriggling gobbets")
+    assert N.TELL[EV.Split].notice(own, out) == "Mother Blob 1 bursts into wriggling gobbets"
+    one = EV.Split(who=R.fid(b), pieces=("ooze",), names=("Ooze",))
+    assert N.TELL[EV.Split].notice(one, out) == "Mother Blob 1 tears apart into an Ooze"
+
+
+def test_kept_by_the_editor(data):
+    """creature-split, "Kept by the editor": a blob's name changed and saved; its split is as it was."""
+    from editor_harness import editor_app  # noqa: PLC0415  the editor's harness, for this test only
+    from fight_harness import press, until  # noqa: PLC0415
+    from test_editor import drive, owner  # noqa: PLC0415
+    from textual.widgets import Input  # noqa: PLC0415
+
+    before = next(
+        t for _, t in R.load_entries(data / "common_creatures", "creatures", lambda t: t["id"]) if t["id"] == "blob"
+    )
+
+    async def test(app, pilot):
+        o = owner(app, "creature", "Blob")
+        app.select_char(o)
+        await settled(pilot)
+        app.char_rows["creature"]["name"].query_one(Input).value = "Big Blob"
+        await until(pilot, lambda: o.creature.get("name") == "Big Blob")
+        await press(pilot, "ctrl+s")
+        assert not o.source.dirty
+
+    drive(editor_app(data), test)
+    after = next(
+        t for _, t in R.load_entries(data / "common_creatures", "creatures", lambda t: t["id"]) if t["id"] == "blob"
+    )
+    assert after["name"] == "Big Blob" and after["split"] == before["split"] == {
+        "into": [{"creature": "droplet", "count": 2}]
+    }

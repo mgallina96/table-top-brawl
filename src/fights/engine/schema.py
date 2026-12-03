@@ -1598,12 +1598,27 @@ _split_count = BeforeValidator(
 )
 
 
-class Split(Strict):
-    """What a creature becomes when it goes down or dies (creature-split): `count` fresh `into` creatures."""
+class SplitPiece(Strict):
+    """One kind of piece of a split: `count` fresh creatures of the template `creature`."""
 
-    into: Snake = Field(description="The id of the creature template the pieces are (a common creature).")
+    creature: Snake = Field(description="The id of the creature template the pieces are (a common creature).")
     count: Annotated[int, _split_count] = Field(
-        SPLIT_COUNT, description=f"How many pieces it splits into (1 to {SPLIT_MAX}, default 2)."
+        SPLIT_COUNT, description=f"How many pieces of it (1 to {SPLIT_MAX}, default 1)."
+    )
+
+
+def _some_pieces(v: list) -> list:
+    """A split has at least one piece."""
+    if not v:
+        fail("must list at least one piece")
+    return v
+
+
+class Split(Strict):
+    """What a creature becomes when it goes down or dies (creature-split): its pieces, inside its footprint."""
+
+    into: Annotated[list[SplitPiece], AfterValidator(_some_pieces)] = Field(
+        description="The pieces, each {creature, count}; they stand inside its footprint, the largest first."
     )
     text: Annotated[str, PlainValidator(_trait_text)] | None = Field(
         None, description="The narrator's words after its name when it splits (no digits); empty: the plain line."
@@ -1611,6 +1626,7 @@ class Split(Strict):
 
 
 SPLIT_FIELDS = tuple(Split.model_fields)
+SPLIT_PIECE_FIELDS = tuple(SplitPiece.model_fields)
 
 
 class CreatureTemplate(Strict):

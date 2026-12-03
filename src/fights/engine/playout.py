@@ -683,17 +683,19 @@ class _Run:
     def split_one(self, fid: str) -> None:
         """split_up() for one parent: it leaves, its pieces come in."""
         c = self.state.view().by_id[fid]
-        sp, grid = c["split"], self.state.defs.grid
+        grid = self.state.defs.grid
         parent, side = SP.footprint(c), R.side_of(c, self.state.sides)
         lethal, attitude, goal = self.lethal.get(fid), self.attitudes.get(fid), self.goals.get(fid)
         self.leave(fid, how="split")
         try:
-            sheets = [spawn(sp["into"], self.taken) for _ in range(sp.get("count", R.SPLIT_COUNT))]
+            ids = SP.pieces(c["split"], R.creature_template)
+            cells = SP.place_pieces(parent, ids, grid, self.chars)
         except SystemExit:
-            return  # no such template (the lint says so)
-        for sheet, cell in zip(sheets, SP.child_cells(parent, sheets, self.chars, grid), strict=True):
+            return  # a piece names no template (the lint says so)
+        for cid, cell in zip(ids, cells, strict=True):
             if cell is None:
                 continue
+            sheet = spawn(cid, self.taken)
             i = R.fid(sheet)
             self.state = SS.joined_state(self.state, sheet, R.fresh_status(sheet))
             if side is not None:

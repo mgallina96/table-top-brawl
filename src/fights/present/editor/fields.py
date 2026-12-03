@@ -25,9 +25,10 @@ TRAITS_HELP = (
     "someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked)."
 )
 SPLIT_HELP = (
-    "What they become when they go down or die, as a JSON record: {into (a creature template's id), count (1 to 4, "
-    "default 2), text (the narrator's words after their name, no digits)}. They leave the fight and that many fresh "
-    "creatures take their place, on their side. Empty: they just fall."
+    "What they become when they go down or die, as a JSON record: {into: a list of pieces, each {creature (a "
+    "creature template's id), count (1 to 9, default 1)}, text (the narrator's words after their name, no digits)}. "
+    "They leave the fight and the pieces take their place, on their side, inside their footprint (the largest "
+    "first): the pieces must fit in it. Empty: they just fall."
 )
 IMMUNE_HELP = (
     "Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the "

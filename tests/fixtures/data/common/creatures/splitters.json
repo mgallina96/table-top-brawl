@@ -19,14 +19,67 @@
             "tags": [
                 "blob"
             ],
-            "split": {
-                "into": "blob"
-            },
             "actions": [
                 {
                     "id": "slam",
                     "name": "slam",
-                    "description": "a heavy wet slam",
+                    "description": "a wet slam of mother blob",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 1,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d8",
+                            "stat": "STR"
+                        }
+                    ]
+                }
+            ],
+            "split": {
+                "into": [
+                    {
+                        "creature": "droplet",
+                        "count": 2
+                    },
+                    {
+                        "creature": "lump"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "blob",
+            "name": "Blob",
+            "creature_type": "beast",
+            "description": "a quivering mound of ooze",
+            "size": "large",
+            "stats": {
+                "STR": 5,
+                "AGI": 3,
+                "END": 5,
+                "TEC": 3,
+                "WIT": 1,
+                "NRV": 9
+            },
+            "hp": 20,
+            "willing_to_yield": false,
+            "tags": [
+                "blob"
+            ],
+            "actions": [
+                {
+                    "id": "slam",
+                    "name": "slam",
+                    "description": "a wet slam of blob",
                     "category": "strike",
                     "target": "opponent",
                     "range": [
@@ -46,13 +99,21 @@
                         }
                     ]
                 }
-            ]
+            ],
+            "split": {
+                "into": [
+                    {
+                        "creature": "droplet",
+                        "count": 2
+                    }
+                ]
+            }
         },
         {
-            "id": "blob",
-            "name": "Blob",
+            "id": "lump",
+            "name": "Lump",
             "creature_type": "beast",
-            "description": "a quivering mound of ooze that tears apart when beaten",
+            "description": "a heavy lump of ooze",
             "size": "large",
             "stats": {
                 "STR": 5,
@@ -62,19 +123,16 @@
                 "WIT": 1,
                 "NRV": 9
             },
-            "hp": 20,
+            "hp": 14,
             "willing_to_yield": false,
             "tags": [
                 "blob"
             ],
-            "split": {
-                "into": "droplet"
-            },
             "actions": [
                 {
                     "id": "slam",
                     "name": "slam",
-                    "description": "a heavy wet slam",
+                    "description": "a wet slam of lump",
                     "category": "strike",
                     "target": "opponent",
                     "range": [
@@ -118,7 +176,7 @@
                 {
                     "id": "slam",
                     "name": "slam",
-                    "description": "a sticky smack",
+                    "description": "a wet slam of droplet",
                     "category": "strike",
                     "target": "opponent",
                     "range": [
@@ -134,6 +192,102 @@
                         {
                             "step": "damage",
                             "dice": "1d4",
+                            "stat": "STR"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "goo",
+            "name": "Goo",
+            "creature_type": "beast",
+            "description": "a puddle of ooze that stands up",
+            "stats": {
+                "STR": 5,
+                "AGI": 3,
+                "END": 5,
+                "TEC": 3,
+                "WIT": 1,
+                "NRV": 9
+            },
+            "hp": 8,
+            "willing_to_yield": false,
+            "tags": [
+                "blob"
+            ],
+            "actions": [
+                {
+                    "id": "slam",
+                    "name": "slam",
+                    "description": "a wet slam of goo",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 1,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d4",
+                            "stat": "STR"
+                        }
+                    ]
+                }
+            ],
+            "split": {
+                "into": [
+                    {
+                        "creature": "blobling"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "blobling",
+            "name": "Blobling",
+            "creature_type": "beast",
+            "description": "a drop of ooze with ideas",
+            "size": "small",
+            "stats": {
+                "STR": 2,
+                "AGI": 6,
+                "END": 2,
+                "TEC": 3,
+                "WIT": 1,
+                "NRV": 9
+            },
+            "hp": 3,
+            "willing_to_yield": false,
+            "tags": [
+                "blob"
+            ],
+            "actions": [
+                {
+                    "id": "slam",
+                    "name": "slam",
+                    "description": "a wet slam of blobling",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 1,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d2",
                             "stat": "STR"
                         }
                     ]

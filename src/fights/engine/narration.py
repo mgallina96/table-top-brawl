@@ -618,7 +618,7 @@ def _turn_sentences(e: dict, a: str, t: str | None, say: Callable[..., str]) -> 
     return _action_sentences(e, a, t, say)
 
 
-NUMBER_WORDS = ("none", "one", "two", "three", "four", "five", "six")  # how many hits landed, in words
+NUMBER_WORDS = ("none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")  # hits landed, pieces
 LOST_WORDS = {
     "dead": "{t} is already gone",
     "fled": "{t} is already gone",
@@ -1315,14 +1315,24 @@ def _trait_words(e: EV.TraitFired, out: Outcome) -> str:
 
 
 def _split_words(e: EV.Split, out: Outcome) -> str:
-    """A split in words (creature-split): "Blob 1 tears apart into two Droplets", or the split's own `text`."""
+    """A split in words (creature-split): "Blob 1 tears apart into a Lump and two Droplets", or its own `text`."""
     if e.text:
         return f"{_n(out, e.who)} {e.text}"
-    what = e.name or e.into.replace("_", " ")
-    if e.count != 1 and not what.endswith("s"):
-        what += "s"
-    many = NUMBER_WORDS[e.count] if 0 <= e.count < len(NUMBER_WORDS) else "many"
-    return f"{_n(out, e.who)} tears apart into {many} {what}"
+    names = e.names or tuple(i.replace("_", " ") for i in e.pieces)
+    counts: dict[str, int] = {}
+    for name in names:
+        counts[name] = counts.get(name, 0) + 1
+    parts = [_counted(n, name) for name, n in counts.items()]
+    said = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+    return f"{_n(out, e.who)} tears apart into {said}"
+
+
+def _counted(n: int, name: str) -> str:
+    """`n` of `name` in words: "a Lump", "an Ooze", "two Droplets" (no digits)."""
+    if n == 1:
+        return f"{'an' if name[:1].lower() in 'aeiou' else 'a'} {name}"
+    many = NUMBER_WORDS[n] if n < len(NUMBER_WORDS) else "many"
+    return f"{many} {name if name.endswith('s') else name + 's'}"
 
 
 def _caught_flag(e: EV.ConditionApplied, _out: Outcome) -> str | None:

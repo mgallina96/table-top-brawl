@@ -1493,10 +1493,10 @@ class FightLogic:
     def split_fighters(self, ev: Outcome) -> bool:
         """The turn's splits (creature-split), before its waves and objectives: each parent out, its pieces in.
 
-        For each `Split` in order: the parent leaves (remove_fighter(how="split")) and `count` creatures of `into` are
-        spawned into the fight's folder (spawn_creature()), each with the parent's side, auto-play, lethality, attitude
-        and goal, on the cell SP.child_cells() gives it; one with no room is logged and doesn't come. True when the
-        actor was among the parents (the turn then already points at the next fighter).
+        For each `Split` in order: the parent leaves (remove_fighter(how="split")) and each piece is spawned into the
+        fight's folder (spawn_creature()), with the parent's side, auto-play, lethality, attitude and goal, on the
+        square of the parent's footprint SP.place_pieces() gives it; one with no room (unlinted data) is logged and
+        doesn't come. True when the actor was among the parents (the turn then already points at the next fighter).
         """
         actor_left = False
         for e in ev.of(EV.Split):
@@ -1508,22 +1508,20 @@ class FightLogic:
             auto = e.who in self.auto
             parent = SP.footprint(c)
             try:
-                tpl = R.creature_template(e.into)
-            except SystemExit as err:
+                cells = SP.place_pieces(parent, e.pieces, self.grid, [x for x in self.chars if x is not c])
+            except SystemExit as err:  # a piece names no template (the lint says so)
                 self.log_line(f"{c['name']} can't split: {err}", "yellow")
                 continue
             actor_left = self.remove_fighter(c, how="split") or actor_left
-            sheets = [R.creature_sheet(tpl, tpl["name"]) for _ in range(e.count)]
-            cells = SP.child_cells(parent, sheets, [x for x in self.chars if R.on_grid(x)], self.grid)
-            for cell in cells:
+            for cid, cell in zip(e.pieces, cells, strict=True):
                 if cell is None:
-                    self.log_line(SP.no_room(tpl["name"]), "yellow")
+                    self.log_line(SP.no_room(R.creature_template(cid)["name"]), "yellow")
                     continue
                 why, _ = self.spawn_creature(
-                    e.into, place=self.split_placer(cell, side, lethal, attitude, goal, auto=auto)
+                    cid, place=self.split_placer(cell, side, lethal, attitude, goal, auto=auto)
                 )
                 if why:
-                    self.log_line(f"split: {tpl['name']} can't come in: {why}", "yellow")
+                    self.log_line(f"split: {cid} can't come in: {why}", "yellow")
         return actor_left
 
     def split_placer(

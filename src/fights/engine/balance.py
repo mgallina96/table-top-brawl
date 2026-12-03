@@ -46,6 +46,7 @@ from fights.engine import paths
 from fights.engine import peace as PC
 from fights.engine import schema as S
 from fights.engine import settings as SET
+from fights.engine import split as SP
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -2293,19 +2294,33 @@ def lint_creature(
 
 
 def split_errors(t: dict, others: Mapping[str, dict]) -> list[str]:
-    """lint_creature()'s split checks (creature-split): the `into` of `t`'s chain is a template, and it never loops."""
+    """lint_creature()'s split checks (creature-split) on `t`, among the setting's `others` (templates by id).
+
+    Each piece names a template; the pieces pack into `t`'s footprint as a split places them (SP.fits()); and no chain
+    of splits from `t` comes back to a template already in it.
+    """
     pool = {**others, t["id"]: t}
-    chain, cur = [t["id"]], t["split"]["into"]
-    while True:
-        if cur not in pool:
-            return [f"split.into: {cur!r} is no creature template"] if len(chain) == 1 else []
-        if cur in chain:
-            return [f"split chain loops: {' -> '.join([*chain, cur])}"]
-        chain.append(cur)
-        nxt = (pool[cur] or {}).get("split")
-        if not isinstance(nxt, dict) or not nxt.get("into"):
-            return []
-        cur = nxt["into"]
+    ids = SP.pieces(t["split"], pool.get)
+    if unknown := [cid for cid in dict.fromkeys(ids) if cid not in pool]:
+        return [f"split.into: {cid!r} is no creature template" for cid in unknown]
+    out = []
+    if not SP.fits(R.size(t), [R.foot(pool[cid]) for cid in ids]):
+        out.append(f"split: the pieces don't fit in its footprint ({R.size(t)}, {R.foot(t)} x {R.foot(t)})")
+    if loop := split_loop([t["id"]], pool):
+        out.append(f"split chain loops: {' -> '.join(loop)}")
+    return out
+
+
+def split_loop(chain: list[str], pool: Mapping[str, dict]) -> list[str] | None:
+    """A chain of splits from `chain`'s last template that comes back to one already in `chain`, or None."""
+    sp = (pool.get(chain[-1]) or {}).get("split")
+    for p in sp.get("into") or () if isinstance(sp, dict) else ():
+        cid = p.get("creature") if isinstance(p, dict) else None
+        if cid in chain:
+            return [*chain, cid]
+        if cid in pool and (found := split_loop([*chain, cid], pool)):
+            return found
+    return None
 
 
 # the tags the engine reads
