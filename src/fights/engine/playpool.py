@@ -3,8 +3,9 @@
 A pruned FIGHT suggestion (ai.suggest() -> suggest_near() -> _near_sampled() -> play_out()) hands each move's runs
 to a worker as one task: the move, the actor, the scene it is played in and lookahead()'s arguments, with the
 context the worker must set again (ai.playout_context()). The worker plays `lookahead()` with the same seeded dice and
-returns the same run values, so a suggestion with the pool is the one without it. Only the fight screen passes the
-pool (shared()); duels, ratings, skirmishes, the CLI and the tests stay in their own process.
+returns the same run values, so a suggestion with the pool is the one without it. Only the fight screen's picks use
+the pool (shared()): inside the pick process (pickproc), or in the screen's process when they fall back there; duels,
+ratings, skirmishes, the CLI and the tests stay in their own process.
 
 The fight's definitions (the sheets, the library, the map) travel by name: each task carries them pickled once (the
 bytes kept here) and a worker unpickles each only the first time, then keeps it, so its caches keyed on the map

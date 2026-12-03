@@ -158,6 +158,37 @@ tracker starts in `fight.py`'s `main()` before an app owns stderr (`start_tracke
 `start()` in a thread (`warm_up()`); `action_ai_suggest()` on the main thread takes `ready()` and never waits.
 The tests set `FIGHTS_AI_JOBS=1` (conftest): only `tests/test_playpool.py` makes a pool, one per module.
 
+**The pick process** (`src/fights/engine/pickproc.py`, ai-pick-process). The pool only took the playouts: move
+generation, the potentials, the ranking and every small suggestion still ran in the screen's worker thread and held
+the GIL against the screen (on the grocery store fight a map toggle went from 0.15 s to 0.3 s while a pick ran). Now
+`Inputs.suggest()`, the one entry of the screen's three callers (`think()`, the suggest key, the stream's worker),
+sends the whole `ai.suggest()` to one spawned worker per program and only waits for it.
+
+- **The pool lives inside it.** The worker passes `playpool.shared()` of *its* process, so its picks are as parallel as
+  before; the screen's process makes a pool only on the in-process fallback (`Inputs.suggest(pool=)` is a callable,
+  asked only then). A big fight's `start()` warms the pick process when `pickproc.in_use()`, else the screen's pool.
+- **What crosses.** The task is a playout task's shape: the definitions by name (`playpool.Names`, shared with the
+  pool; the worker's `keep_consts()`), the scene and `Inputs.arguments()` as values (the budget too: a test that
+  patches `AI.FIGHT` reaches the worker), the repeat counts (`Repeats.counted()` rebuilds the penalty, no closure
+  crosses) and `playout_context()`. The ranking comes back pickled with names for what the caller holds itself:
+  the scene's fighters by index, the ground's objects by index, the actor's pool actions by index
+  (`R.all_actions()` is the same list on both sides) and the named definitions. So `target is` a fighter of the
+  caller's scene, `action is` its pool's dict and `object is` its ground's entry, as `select_pick()` and
+  `actions.check()` expect; anything else is an equal copy. The worker keeps a lasting `PotentialCache` per caller's
+  token (`playpool.worker_cache()`), as the pool's workers do.
+- **Cancelling.** A shared number (`PickProcess.stop`) names the task to stop; the worker's flag for task n reads
+  `is_set()` as "the number is n", so a stale cancel never hits the next task (a `multiprocessing.Event` would need
+  clearing, and could stop the suggest key's task queued behind a dropped stream's). The waiting thread polls its
+  `threading.Event` every `POLL` and raises `Cancelled` at once; the worker stops at its next `value()`.
+- **The suggest key** takes `pickproc.ready()`: up and idle only. It never waits for a start-up, nor queues behind a
+  stream's pick (it computes in-process then, as before).
+- **Fallbacks.** `FIGHTS_AI_PROCESS=0` (`false`, `off`): none. A process that can't start or breaks
+  (`BrokenProcessPool`, `OSError`, a pickling error) is dropped by `shared()` for the program; any other task error
+  computes that one pick in-process (logged at info).
+- **Tests.** conftest sets `FIGHTS_AI_PROCESS=0`; `tests/test_pickproc.py` starts one process per module (with
+  `FIGHTS_AI_JOBS=2` while it spawns, so its own pool comes up) and hands it to the screen through
+  `pickproc._SHARED`. The tracker starts in `fight.py`'s `main()` (`pickproc.start_tracker()`).
+
 ## The AI turn stream (ai-turn-stream)
 
 In a presenter host (`FightLogic.streams`: `FightPresenter` sets it, `FightApp` clears it) the AI's picks for the
@@ -190,6 +221,9 @@ turns ahead are computed while the current turn animates and waits: `src/fights/
   (`_CANCEL`), set only inside a cancellable suggestion: measured, it costs nothing visible (the twenty-wolves test
   11.9 s with it, 12.2 s without). A dropped stream bumps `Stream.gen`; its posts and its end carry the old one and
   are ignored.
+- **Only its suggestions moved to a process** (ai-pick-process). The stream's `inputs.suggest()` goes to the pick
+  process with its cancel flag; the play-ahead (`Ahead.play()`, a `resolve()` a turn) stays in the thread: it is
+  milliseconds a turn.
 - **Thread, not process** (the design's open question). Measured with a throwaway script (the shipped Battlefield,
   every fighter AI-played, motion on, delay 0.8 s, a web Session with a running loop and the server's pool of four
   threads, 15 acts each): act to `play` took a median of 954 ms (max 1066) without the stream and
