@@ -28,6 +28,7 @@ from fights.engine import playpool
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import settings as SET
+from fights.engine import split as SP
 from fights.engine.fightfiles import DELAY, MIN_FIGHTERS, SETTINGS, SETTINGS_VERSION
 from fights.engine.state import copy_status
 from fights.engine.steps import query as Q
@@ -861,6 +862,10 @@ class FightLogic:
             self.log_line(f"   ! {f}", "red")
         self.log_strip.log_summary(ev)
         self.autoplay.note_stall(before)
+        if ev.has(EV.Split) and self.split_fighters(ev):  # they split apart: the order already points at the next
+            if self.scenario_tick(next_up=False):
+                return True, None
+            return True, self.begin_turn()
         if self.scenario_tick(ended_turn=c):
             return True, None
         if self.too_few():
@@ -1447,11 +1452,12 @@ class FightLogic:
             dirs.add(os.path.abspath(self.creature_dir))  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         return sorted(dirs)
 
-    def remove_fighter(self, c: dict, *, fled: bool = True) -> bool:
-        """Take `c` out of the scene and the turn order (roster leave, or a successful flee), without any check.
+    def remove_fighter(self, c: dict, *, how: str = "fled") -> bool:
+        """Take `c` out of the scene and the turn order (roster leave, a successful flee, a finish, a split), unchecked.
 
-        True if it was the actor's turn (self.turn then already points at the next fighter). `fled`: they count as
-        gone for `escape` and `defeat` (not a runner who finished, obstacle-courses).
+        True if it was the actor's turn (self.turn then already points at the next fighter). `how`: `fled`
+        counts as gone for `escape` and `defeat`; `finished` is a runner who finished (obstacle-courses); `split` is a
+        fighter who split apart (creature-split): beaten, never fled.
         """
         name, i = c["name"], R.fid(c)
         forgot = []
@@ -1464,15 +1470,17 @@ class FightLogic:
         self.session.update(go)
         for other in forgot:
             self.log_line(f"{other} is no longer compelled to go after {name}", "dim")
-        if self.objectives is not None and fled:
+        if self.objectives is not None and how == "fled":
             self.sc.flee(c, self.sides)  # fled, or left through the roster: both count as getting away
+        elif self.objectives is not None and how == "split":
+            self.sc.split_off(c, self.sides)
         idx = self.order.index(i)
         self.order.pop(idx)
         self.session.leave(c)
         self.init_keys.pop(i, None)
         self.last_action.pop(i, None)
         self.last_target.pop(i, None)
-        self.log_line(f"- {name} leaves the fight", "bold magenta")
+        self.log_line(f"- {name} {'splits apart' if how == 'split' else 'leaves the fight'}", "bold magenta")
         if idx < self.turn:
             self.turn -= 1
         elif idx == self.turn:
@@ -1481,6 +1489,68 @@ class FightLogic:
             self.turn %= max(1, len(self.order))
             return True
         return False
+
+    def split_fighters(self, ev: Outcome) -> bool:
+        """The turn's splits (creature-split), before its waves and objectives: each parent out, its pieces in.
+
+        For each `Split` in order: the parent leaves (remove_fighter(how="split")) and each piece is spawned into the
+        fight's folder (spawn_creature()), with the parent's side, auto-play, lethality, attitude and goal, on the
+        square of the parent's footprint SP.place_pieces() gives it; one with no room (unlinted data) is logged and
+        doesn't come. True when the actor was among the parents (the turn then already points at the next fighter).
+        """
+        actor_left = False
+        for e in ev.of(EV.Split):
+            if e.who not in self.order:
+                continue  # already gone
+            c = self.by_id(e.who)
+            side = R.side_of(c, self.sides)
+            lethal, attitude, goal = self.lethal.get(e.who), self.attitudes.get(e.who), self.goals.get(e.who)
+            auto = e.who in self.auto
+            parent = SP.footprint(c)
+            try:
+                cells = SP.place_pieces(parent, e.pieces, self.grid, [x for x in self.chars if x is not c])
+            except SystemExit as err:  # a piece names no template (the lint says so)
+                self.log_line(f"{c['name']} can't split: {err}", "yellow")
+                continue
+            actor_left = self.remove_fighter(c, how="split") or actor_left
+            for cid, cell in zip(e.pieces, cells, strict=True):
+                if cell is None:
+                    self.log_line(SP.no_room(R.creature_template(cid)["name"]), "yellow")
+                    continue
+                why, _ = self.spawn_creature(
+                    cid, place=self.split_placer(cell, side, lethal, attitude, goal, auto=auto)
+                )
+                if why:
+                    self.log_line(f"split: {cid} can't come in: {why}", "yellow")
+        return actor_left
+
+    def split_placer(
+        self,
+        cell: tuple[int, int],
+        side: str | None,
+        lethal: str | None,
+        attitude: str | None,
+        goal: list | None,
+        *,
+        auto: bool,
+    ) -> Callable[[dict], tuple | None]:
+        """split_fighters(): a piece's `place` for join(): the parent's settings given to it, then its cell."""
+
+        def place(c: dict) -> tuple | None:
+            i = R.fid(c)
+            if side is not None:
+                self.set_side(i, side)
+            if lethal:
+                self.lethal[i] = lethal
+            if attitude:
+                self.attitudes[i] = attitude
+            if goal:
+                self.goals[i] = goal
+            if auto:
+                self.auto.add(i)
+            return cell
+
+        return place
 
     def spawn_creature(
         self, cid: str, place: Callable[[dict], tuple | None] | None = None, *, entry: dict | None = None
@@ -1759,6 +1829,9 @@ class FightLogic:
             self.recent.note(R.fid(actor), ev.action)  # a real turn: recency for the AI's next pick
         if not self.panes_up():
             return None
+        if ev.has(EV.Split) and self.split_fighters(ev):  # the actor split apart: the turn already points on
+            self.refresh_status()
+            return None if self.scenario_tick(next_up=False) else self.begin_turn()
         if ev.has(EV.Fled):  # got away: out of the fight, and begin_turn ends it if that was the last rival
             self.notify(f"{actor['name']} fled")
             self.remove_fighter(actor)
@@ -1788,7 +1861,7 @@ class FightLogic:
         OB.finish_runner(self.sc, c, self.sides)
         self.notify(f"{c['name']} finished")
         self.log_line(f"*** {c['name']} crosses the finish line in round {self.round_no} ***", "bold green")
-        self.remove_fighter(c, fled=False)
+        self.remove_fighter(c, how="finished")
         self.update_subtitle()
         if not self.scenario_tick(next_up=False):
             self.begin_turn()

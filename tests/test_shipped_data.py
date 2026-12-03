@@ -199,6 +199,10 @@ def test_the_dragons_wings_in_dots(monkeypatch):
         "drake": 85,
         "cyclops": 93,
         "war_colossus": 94,
+        "colossal_blob": 94,
+        "great_blob": 93,
+        "blob": 92,
+        "blobling": 90,
     }
 
 

@@ -127,6 +127,39 @@ too, and every one has two traits: **leader falls** (an allied pack leader dies 
 −2 to attack for three turns) and **bloodlust** (anyone who isn't a ghoul dies within five cells: `bloodlust`, +3 to
 attack and +1 to defense for three turns, a stronger `bolstered`).
 
+## Splitting
+
+A creature can **split**: when it goes down or dies, whichever comes first, it leaves the fight and pieces take its
+place. A template's (or a sheet's) `split`:
+
+```json
+{"into": [{"creature": "great_blob"}, {"creature": "blob", "count": 5}],
+ "text": "bursts with a wet roar, and its pieces crawl apart"}
+```
+
+- `into`: the pieces, at least one: each a creature template of the setting (`creature`) and how many (`count`, 1 to
+  9, default 1).
+- `text`: the narrator's words after its name, no digits; left out, the line counts the pieces ("Great Blob 1 tears
+  apart into four Blobs").
+
+The pieces stand **only inside the parent's footprint**: the largest first (ties in the order listed), each on the
+first square of the footprint, in reading order, that no earlier piece took. So they must fit: a huge creature (3 x 3)
+holds one large piece and five medium or small ones, or nine of one cell; a large one four of one cell; a medium or
+small one a single piece. The editor and `fights-balance --lint` refuse pieces that don't fit, a piece naming no
+creature template, and a chain that loops back on itself.
+
+Each piece is fresh from its own template (its full HP and stamina, its own initiative roll and place in the order)
+and fights on the parent's side, with its lethality, attitude, goal and AI. The parent's grapples end with it. A
+split parent is neither fled nor finished: a `defeat` or `last_side` objective waits for the pieces too, `escape`
+doesn't count it, and `protect` counts it as down. Undo takes the whole split back. Someone knocked out cold doesn't
+split: only going down or dying does.
+
+The shipped blobs (`monsters.json`, side `blobs`, all tagged `blob` and immune to acid) are a chain: the **colossal
+blob** (huge) splits into a **great blob** and five **blobs**, a great blob into four blobs, a blob into one
+**blobling**, which doesn't split. One colossal blob can end as nine bloblings, so each piece alone is weak: the
+threat is the crowd. They engulf (a clinch with acid), dissolve whoever they hold (a hold that burns every turn), lash
+out with pseudopods, and the big ones spray acid that pools on the floor and slump down on everyone around them.
+
 ## Traps and turrets
 
 A creature with `fixed: true` is a fixture: it takes turns and attacks, but never moves and can't be moved, grabbed,
@@ -169,7 +202,8 @@ Generated from the editor's creature form by `uv run python docs/manual/generate
 | `icon` | one of the setting's icons (its `icons/` folder) | The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label, as in the terminal (which always shows the label). Only drawn: it changes no rule. |
 | `resistant` | any of: blunt, slashing, piercing, fire, poison, bleed, acid | Damage types halved, rounded down and at least 1; more than one source doesn't halve twice. |
 | `immune` | any of the conditions | Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the condition that deals it (fire: burning). |
-| `traits` | a JSON list of records | Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked). |
+| `traits` | JSON (a list of records, or one record) | Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked). |
+| `split` | JSON (a list of records, or one record) | What they become when they go down or die, as a JSON record: {into: a list of pieces, each {creature (a creature template's id), count (1 to 9, default 1)}, text (the narrator's words after their name, no digits)}. They leave the fight and the pieces take their place, on their side, inside their footprint (the largest first): the pieces must fit in it. Empty: they just fall. |
 | willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out (a pack animal that fights to the end). |
 | `fixed` | yes / no (default no) | Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action. |
 | `tags` | comma-separated words | Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated. |

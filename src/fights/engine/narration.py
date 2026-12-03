@@ -618,7 +618,7 @@ def _turn_sentences(e: dict, a: str, t: str | None, say: Callable[..., str]) -> 
     return _action_sentences(e, a, t, say)
 
 
-NUMBER_WORDS = ("none", "one", "two", "three", "four", "five", "six")  # how many hits landed, in words
+NUMBER_WORDS = ("none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")  # hits landed, pieces
 LOST_WORDS = {
     "dead": "{t} is already gone",
     "fled": "{t} is already gone",
@@ -1314,6 +1314,27 @@ def _trait_words(e: EV.TraitFired, out: Outcome) -> str:
     return f"{_n(out, e.who)} {words} as {_n(out, e.subject)} {happened}"
 
 
+def _split_words(e: EV.Split, out: Outcome) -> str:
+    """A split in words (creature-split): "Blob 1 tears apart into a Lump and two Droplets", or its own `text`."""
+    if e.text:
+        return f"{_n(out, e.who)} {e.text}"
+    names = e.names or tuple(i.replace("_", " ") for i in e.pieces)
+    counts: dict[str, int] = {}
+    for name in names:
+        counts[name] = counts.get(name, 0) + 1
+    parts = [_counted(n, name) for name, n in counts.items()]
+    said = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+    return f"{_n(out, e.who)} tears apart into {said}"
+
+
+def _counted(n: int, name: str) -> str:
+    """`n` of `name` in words: "a Lump", "an Ooze", "two Droplets" (no digits)."""
+    if n == 1:
+        return f"{'an' if name[:1].lower() in 'aeiou' else 'a'} {name}"
+    many = NUMBER_WORDS[n] if n < len(NUMBER_WORDS) else "many"
+    return f"{many} {name if name.endswith('s') else name + 's'}"
+
+
 def _caught_flag(e: EV.ConditionApplied, _out: Outcome) -> str | None:
     """A condition a clinch partner caught from a burning fighter: `<id>:caught_fire` (the others say nothing)."""
     return f"{e.who}:caught_fire" if e.cause == "spread" else None
@@ -1416,6 +1437,7 @@ TELL: dict[type[Event], Tell] = {
         notice=lambda e, out: _plain(_trait_words(e, out), out),
         beat=_trait_words,
     ),
+    EV.Split: Tell(flag=lambda e, _out: f"{e.who}:split", notice=_split_words, beat=_split_words),
     EV.WokeUp: _tagged("woke_up", "comes to, groggy"),
     EV.Checked: Tell(notice=lambda e, out: _plain(_shrugged(e, out), out), beat=_shrugged, record=_r_checked),
     EV.WantsToYield: _tagged("wants_to_yield", "wants to give up"),

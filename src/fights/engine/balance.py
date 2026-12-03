@@ -46,6 +46,7 @@ from fights.engine import paths
 from fights.engine import peace as PC
 from fights.engine import schema as S
 from fights.engine import settings as SET
+from fights.engine import split as SP
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -2264,11 +2265,14 @@ def fixed_warnings(c: dict) -> list[str]:
     return ["speed is ignored: a fixed creature never moves"] if R.fixed(c) and c.get("speed") else []
 
 
-def lint_creature(t: dict, other_ids: Collection[object] = ()) -> tuple[list[str], list[str]]:
+def lint_creature(
+    t: dict, other_ids: Collection[object] = (), others: Mapping[str, dict] | None = None
+) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a creature template.
 
     R.check_creature (schema.CreatureTemplate, what loading the folder rejects; the actions' content aside), an id
-    another creature has, and missing prose.
+    another creature has, and missing prose. With `others` (the setting's other templates by id), its `split`
+    (creature-split): an `into` that is no template, and a chain of splits that comes back to one already in it.
     """
     e, w = [], []
     actions = t.get("actions", [])  # only their ids: the editor lints each action on its own
@@ -2284,7 +2288,39 @@ def lint_creature(t: dict, other_ids: Collection[object] = ()) -> tuple[list[str
             w.append("no description")
         if any(not BUILDER_STAT_MIN <= v <= BUILDER_STAT_MAX for v in t["stats"].values()):
             w.append("stats outside 1-10")
+        if others is not None and t.get("split"):
+            e += split_errors(t, others)
     return e, w
+
+
+def split_errors(t: dict, others: Mapping[str, dict]) -> list[str]:
+    """lint_creature()'s split checks (creature-split) on `t`, among the setting's `others` (templates by id).
+
+    Each piece names a template; the pieces pack into `t`'s footprint as a split places them (SP.fits()); and no chain
+    of splits from `t` comes back to a template already in it.
+    """
+    pool = {**others, t["id"]: t}
+    ids = SP.pieces(t["split"], pool.get)
+    if unknown := [cid for cid in dict.fromkeys(ids) if cid not in pool]:
+        return [f"split.into: {cid!r} is no creature template" for cid in unknown]
+    out = []
+    if not SP.fits(R.size(t), [R.foot(pool[cid]) for cid in ids]):
+        out.append(f"split: the pieces don't fit in its footprint ({R.size(t)}, {R.foot(t)} x {R.foot(t)})")
+    if loop := split_loop([t["id"]], pool):
+        out.append(f"split chain loops: {' -> '.join(loop)}")
+    return out
+
+
+def split_loop(chain: list[str], pool: Mapping[str, dict]) -> list[str] | None:
+    """A chain of splits from `chain`'s last template that comes back to one already in `chain`, or None."""
+    sp = (pool.get(chain[-1]) or {}).get("split")
+    for p in sp.get("into") or () if isinstance(sp, dict) else ():
+        cid = p.get("creature") if isinstance(p, dict) else None
+        if cid in chain:
+            return [*chain, cid]
+        if cid in pool and (found := split_loop([*chain, cid], pool)):
+            return found
+    return None
 
 
 # the tags the engine reads
@@ -3028,7 +3064,8 @@ def common_library_errors() -> list[str]:
         out += [f"{f.name}: object {o.get('name')}: {m}" for m in lint_object(o, others)[0]]
     for f, t in tpls:
         others = [x.get("id") for _, x in tpls if x is not t]
-        out += [f"{f.name}: creature {t.get('id')}: {m}" for m in lint_creature(t, others)[0]]
+        rest = {x.get("id"): x for _, x in tpls if x is not t}
+        out += [f"{f.name}: creature {t.get('id')}: {m}" for m in lint_creature(t, others, rest)[0]]
         out += _action_errors(
             f"{f.name}: creature {t.get('id')}",
             t.get("actions", []),

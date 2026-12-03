@@ -75,6 +75,8 @@ from fights.engine.vocab import (
     TRAIT_SIDES,
     TRAIT_WITHIN,
     TRAIT_WITHIN_MAX,
+    SPLIT_COUNT,
+    SPLIT_MAX,
 )
 
 COND_HELP = (
@@ -1591,6 +1593,42 @@ def _unique_traits(v: list) -> list:
 Traits = Annotated[list[Trait], AfterValidator(_unique_traits)]
 
 
+_split_count = BeforeValidator(
+    lambda v: v if type(v) is int and 1 <= v <= SPLIT_MAX else fail(f"must be an integer from 1 to {SPLIT_MAX}")
+)
+
+
+class SplitPiece(Strict):
+    """One kind of piece of a split: `count` fresh creatures of the template `creature`."""
+
+    creature: Snake = Field(description="The id of the creature template the pieces are (a common creature).")
+    count: Annotated[int, _split_count] = Field(
+        SPLIT_COUNT, description=f"How many pieces of it (1 to {SPLIT_MAX}, default 1)."
+    )
+
+
+def _some_pieces(v: list) -> list:
+    """A split has at least one piece."""
+    if not v:
+        fail("must list at least one piece")
+    return v
+
+
+class Split(Strict):
+    """What a creature becomes when it goes down or dies (creature-split): its pieces, inside its footprint."""
+
+    into: Annotated[list[SplitPiece], AfterValidator(_some_pieces)] = Field(
+        description="The pieces, each {creature, count}; they stand inside its footprint, the largest first."
+    )
+    text: Annotated[str, PlainValidator(_trait_text)] | None = Field(
+        None, description="The narrator's words after its name when it splits (no digits); empty: the plain line."
+    )
+
+
+SPLIT_FIELDS = tuple(Split.model_fields)
+SPLIT_PIECE_FIELDS = tuple(SplitPiece.model_fields)
+
+
 class CreatureTemplate(Strict):
     """A generic creature (<setting>/common/creatures/); spawn_creature() turns it into ordinary sheets."""
 
@@ -1619,6 +1657,7 @@ class CreatureTemplate(Strict):
     resistant: list[DamageType] = []  # the damage types each one spawned halves (a sheet's `resistant`)
     immune: list[Immunity] = []  # the damage types and conditions that do nothing to them (a sheet's `immune`)
     traits: Traits = []  # passive reactions to the fight's events, each spawned one's (a sheet's `traits`; traits)
+    split: Split | None = None  # what it becomes when it goes down or dies (a sheet's `split`; creature-split)
 
     @model_validator(mode="after")
     def _fixed_acts(self) -> Self:
@@ -1690,6 +1729,7 @@ class LoadSheet(BaseModel):
     resistant: list[DamageType] = []  # damage types they halve (absent: none), on top of what they wear
     immune: list[Immunity] = []  # damage types and conditions that do nothing to them (absent: none)
     traits: Traits = []  # passive reactions to the fight's events (traits); absent: none
+    split: Split | None = None  # what they become when they go down or die (creature-split); absent: nothing
 
 
 class Sheet(LoadSheet):

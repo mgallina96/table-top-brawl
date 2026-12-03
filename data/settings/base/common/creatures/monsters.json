@@ -1756,6 +1756,582 @@
                     ]
                 }
             ]
+        },
+        {
+            "id": "colossal_blob",
+            "name": "Colossal Blob",
+            "creature_type": "beast",
+            "size": "huge",
+            "gore": "ichor",
+            "icon": "colossal_blob",
+            "description": "a hill of sticky, translucent ooze, things half dissolved drifting inside it; it fills a room and smells of hot pennies",
+            "stats": {
+                "STR": 8,
+                "AGI": 2,
+                "END": 9,
+                "TEC": 2,
+                "WIT": 1,
+                "NRV": 10
+            },
+            "hp": 36,
+            "speed": 2,
+            "willing_to_yield": false,
+            "side": "blobs",
+            "immune": [
+                "acid"
+            ],
+            "tags": [
+                "blob"
+            ],
+            "actions": [
+                {
+                    "id": "engulf",
+                    "name": "engulf",
+                    "description": "rolls over them and swallows them to the waist in burning jelly",
+                    "category": "grapple",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "type": "acid"
+                        },
+                        {
+                            "step": "clinch"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 2
+                        }
+                    ],
+                    "narration": "rolls over them and swallows them in burning jelly"
+                },
+                {
+                    "id": "dissolve",
+                    "name": "dissolve",
+                    "description": "closes around whoever it has engulfed and squeezes; locked in, the acid keeps eating at them",
+                    "category": "grapple",
+                    "target": "opponent",
+                    "range": [
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "END"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "condition",
+                            "cond": "winded"
+                        },
+                        {
+                            "step": "submission",
+                            "lock_at": 2,
+                            "escape_penalty": 3,
+                            "hold": {
+                                "stamina": 1,
+                                "damage": "1d4",
+                                "damage_type": "acid"
+                            }
+                        }
+                    ],
+                    "narration": "closes around them and squeezes"
+                },
+                {
+                    "id": "pseudopod_lash",
+                    "name": "pseudopod lash",
+                    "description": "a fat pseudopod whips out and slaps them off their feet",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "roll": {
+                        "attack": "STR|AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "off_balance"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "acid_spray",
+                    "name": "acid spray",
+                    "description": "a ripple runs through it and it spurts a fan of acid, spattering whoever is in front and the floor",
+                    "category": "dirty",
+                    "target": "area",
+                    "area": {
+                        "shape": "cone",
+                        "size": 2
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "type": "acid"
+                        }
+                    ],
+                    "narration": "spurts a fan of acid",
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "blinded"
+                        }
+                    ],
+                    "always": [
+                        {
+                            "step": "spill",
+                            "kind": "acid",
+                            "turns": 3,
+                            "check": {
+                                "stat": "AGI",
+                                "dc": 11
+                            },
+                            "damage": "1d4"
+                        }
+                    ]
+                },
+                {
+                    "id": "slumping_slam",
+                    "name": "slumping slam",
+                    "description": "heaves up and slumps down on everything around it like a wave of wet cement",
+                    "category": "strike",
+                    "target": "area",
+                    "area": {
+                        "shape": "around",
+                        "size": 1
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI",
+                        "to_hit": -1
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 2
+                        },
+                        {
+                            "step": "push",
+                            "cells": 1,
+                            "min_margin": 4
+                        }
+                    ],
+                    "narration": "heaves up and slumps down on everything around it"
+                }
+            ],
+            "split": {
+                "into": [
+                    {
+                        "creature": "great_blob"
+                    },
+                    {
+                        "creature": "blob",
+                        "count": 5
+                    }
+                ],
+                "text": "bursts with a wet roar, and its pieces crawl apart"
+            }
+        },
+        {
+            "id": "great_blob",
+            "name": "Great Blob",
+            "creature_type": "beast",
+            "size": "large",
+            "gore": "ichor",
+            "icon": "great_blob",
+            "description": "a heap of sticky, translucent ooze the size of a car, quivering as it rolls",
+            "stats": {
+                "STR": 6,
+                "AGI": 3,
+                "END": 7,
+                "TEC": 2,
+                "WIT": 1,
+                "NRV": 10
+            },
+            "hp": 20,
+            "speed": 2,
+            "willing_to_yield": false,
+            "side": "blobs",
+            "immune": [
+                "acid"
+            ],
+            "tags": [
+                "blob"
+            ],
+            "actions": [
+                {
+                    "id": "engulf",
+                    "name": "engulf",
+                    "description": "rolls over them and swallows them to the waist in burning jelly",
+                    "category": "grapple",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d4",
+                            "type": "acid"
+                        },
+                        {
+                            "step": "clinch"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 2
+                        }
+                    ],
+                    "narration": "rolls over them and swallows them in burning jelly"
+                },
+                {
+                    "id": "dissolve",
+                    "name": "dissolve",
+                    "description": "closes around whoever it has engulfed and squeezes; locked in, the acid keeps eating at them",
+                    "category": "grapple",
+                    "target": "opponent",
+                    "range": [
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "END"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "condition",
+                            "cond": "winded"
+                        },
+                        {
+                            "step": "submission",
+                            "lock_at": 2,
+                            "escape_penalty": 2,
+                            "hold": {
+                                "stamina": 1,
+                                "damage": "1d3",
+                                "damage_type": "acid"
+                            }
+                        }
+                    ],
+                    "narration": "closes around them and squeezes"
+                },
+                {
+                    "id": "pseudopod_lash",
+                    "name": "pseudopod lash",
+                    "description": "a pseudopod lashes out and yanks at their legs",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "roll": {
+                        "attack": "STR|AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d4",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "off_balance"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "acid_spray",
+                    "name": "acid spray",
+                    "description": "a ripple runs through it and it spurts a fan of acid, spattering whoever is in front and the floor",
+                    "category": "dirty",
+                    "target": "area",
+                    "area": {
+                        "shape": "cone",
+                        "size": 1
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d4",
+                            "type": "acid"
+                        }
+                    ],
+                    "narration": "spurts a fan of acid",
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "blinded"
+                        }
+                    ],
+                    "always": [
+                        {
+                            "step": "spill",
+                            "kind": "acid",
+                            "turns": 2,
+                            "check": {
+                                "stat": "AGI",
+                                "dc": 11
+                            },
+                            "damage": "1d3"
+                        }
+                    ]
+                },
+                {
+                    "id": "slumping_slam",
+                    "name": "slumping slam",
+                    "description": "heaves up and slumps down on everything around it like a wave of wet cement",
+                    "category": "strike",
+                    "target": "area",
+                    "area": {
+                        "shape": "around",
+                        "size": 1
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI",
+                        "to_hit": -1
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 2
+                        }
+                    ],
+                    "narration": "heaves up and slumps down on everything around it"
+                }
+            ],
+            "split": {
+                "into": [
+                    {
+                        "creature": "blob",
+                        "count": 4
+                    }
+                ],
+                "text": "sloughs apart into quivering heaps"
+            }
+        },
+        {
+            "id": "blob",
+            "name": "Blob",
+            "creature_type": "beast",
+            "gore": "ichor",
+            "icon": "blob",
+            "description": "a knee-high lump of sticky, translucent ooze that wobbles after whoever is warm",
+            "stats": {
+                "STR": 3,
+                "AGI": 5,
+                "END": 3,
+                "TEC": 2,
+                "WIT": 1,
+                "NRV": 9
+            },
+            "hp": 7,
+            "speed": 3,
+            "willing_to_yield": false,
+            "side": "blobs",
+            "immune": [
+                "acid"
+            ],
+            "tags": [
+                "blob"
+            ],
+            "actions": [
+                {
+                    "id": "cling",
+                    "name": "cling",
+                    "description": "flows up their legs and clings, burning",
+                    "category": "grapple",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d3",
+                            "type": "acid"
+                        },
+                        {
+                            "step": "clinch"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 3
+                        }
+                    ],
+                    "narration": "flows up their legs and clings, burning"
+                },
+                {
+                    "id": "pseudopod_lash",
+                    "name": "pseudopod lash",
+                    "description": "a sticky tendril slaps at their ankles",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "roll": {
+                        "attack": "STR|AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d3",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "off_balance"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 3
+                        }
+                    ]
+                }
+            ],
+            "split": {
+                "into": [
+                    {
+                        "creature": "blobling"
+                    }
+                ],
+                "text": "shrinks to a single trembling blobling"
+            }
+        },
+        {
+            "id": "blobling",
+            "name": "Blobling",
+            "creature_type": "beast",
+            "size": "small",
+            "gore": "ichor",
+            "icon": "blobling",
+            "description": "a fist of sticky, translucent ooze that hops and clings",
+            "stats": {
+                "STR": 1,
+                "AGI": 7,
+                "END": 1,
+                "TEC": 2,
+                "WIT": 1,
+                "NRV": 8
+            },
+            "hp": 3,
+            "speed": 4,
+            "willing_to_yield": false,
+            "side": "blobs",
+            "immune": [
+                "acid"
+            ],
+            "tags": [
+                "blob"
+            ],
+            "actions": [
+                {
+                    "id": "clinging_nibble",
+                    "name": "clinging nibble",
+                    "description": "leaps on and clings, fizzing on their skin",
+                    "category": "grapple",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d2",
+                            "type": "acid"
+                        },
+                        {
+                            "step": "clinch",
+                            "min_margin": 2
+                        }
+                    ]
+                }
+            ]
         }
     ]
 }

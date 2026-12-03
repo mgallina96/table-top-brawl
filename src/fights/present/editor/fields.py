@@ -24,6 +24,12 @@ TRAITS_HELP = (
     "ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When "
     "someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked)."
 )
+SPLIT_HELP = (
+    "What they become when they go down or die, as a JSON record: {into: a list of pieces, each {creature (a "
+    "creature template's id), count (1 to 9, default 1)}, text (the narrator's words after their name, no digits)}. "
+    "They leave the fight and the pieces take their place, on their side, inside their footprint (the largest "
+    "first): the pieces must fit in it. Empty: they just fall."
+)
 IMMUNE_HELP = (
     "Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the "
     "condition that deals it (fire: burning)."
@@ -517,6 +523,7 @@ SHEET_SECTIONS = [
             Field("resistant", "multi", "resistant", RESISTANT_HELP, R.DAMAGE_TYPES),
             Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
             Field("traits", "json", "traits", TRAITS_HELP),
+            Field("split", "json", "split", SPLIT_HELP),
             Field("notes", "text", "notes", "Free notes for the narrator."),
         ],
     ),
@@ -617,6 +624,7 @@ CREATURE_SECTIONS = [
             Field("resistant", "multi", "resistant", RESISTANT_HELP, R.DAMAGE_TYPES),
             Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
             Field("traits", "json", "traits", TRAITS_HELP),
+            Field("split", "json", "split", SPLIT_HELP),
             Field(
                 "willing_to_yield",
                 "flag",

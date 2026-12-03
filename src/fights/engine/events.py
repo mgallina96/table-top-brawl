@@ -598,6 +598,20 @@ class TraitFired(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Split(Event):
+    """`who` went down or died and splits (creature-split): `pieces`, one template id per piece, in placement order.
+
+    `names`: each piece's template display name (the narrator's words for them); `text`: the split's own words (None:
+    the plain line). The rules only say it; the host that plays the turn takes `who` out and brings the pieces in.
+    """
+
+    who: FighterId
+    pieces: tuple[str, ...]
+    names: tuple[str, ...] = ()
+    text: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class WokeUp(Event):
     """`who` came to, groggy."""
 

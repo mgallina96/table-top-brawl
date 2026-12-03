@@ -353,7 +353,7 @@ KINDS = {
     "gives": "condition rows with a check",
     "size": "one of: small, medium (the default), large, huge",
     "span": "a smallest and a largest size (either may be empty)",
-    "json": "a JSON list of records",
+    "json": "JSON (a list of records, or one record)",
 }
 
 

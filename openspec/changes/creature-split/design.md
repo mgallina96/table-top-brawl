@@ -99,3 +99,24 @@ None: an absent `split` changes nothing, and saved fights replay the same.
 ## Open Questions
 
 None: the implementer decides gaps and records them in "What changed in practice" below.
+
+## What changed in practice
+
+- `Split` also carries `names` (the pieces' display names, from the templates), so the narration needs no library.
+- The pieces' order (`R.split_pieces()`) lives in `resolve.py`: `split.py` imports resolve, and the emission pass
+  needs the order. `split.pieces` is an alias.
+- The fight presenter handles a `Split` before the flee check in `after_turn()`, and in `_skip_turn()` as well (a
+  creature bleeding down on its own skipped turn splits too).
+- The playout finds splits by scanning the state for a split-bearer that is down or dead (a skipped turn's
+  `play_turn()` returns no outcome); rating duels don't split.
+- The CLI (`fights-resolve act`) spawns the pieces into the fight folder.
+- A piece is placed only on footprint cells that are free (on the grid, not blocking, nobody standing there); with
+  linted data that is always the case, otherwise the piece is logged ("no room for X where it split: it doesn't
+  come") and skipped.
+- The split lint runs only when the other templates are known (`lint_creature(..., others)`: the setting's library
+  lint and the editor pass them).
+- The editor's `split` is a JSON field that takes a record (the JSON field took only lists before).
+- The blob chain: the piece counts are fixed (each split fills the parent's whole footprint, by design); the chain is
+  balanced only through the creatures' strength (stats, HP, dice, costs), never the number of pieces. A quick rating
+  (duels, no splitting): colossal 5.9, great 4.0, blob 2.2, blobling below 1: each piece alone is weak, the crowd is
+  the threat. The blob's grab is `cling` (not `smother`, a common action's id).

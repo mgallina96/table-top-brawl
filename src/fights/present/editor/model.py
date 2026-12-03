@@ -392,8 +392,8 @@ class EditorModel:
                     f"renamed: a saved fight (fight.state) knows them as {o.orig_name!r} and won't find their status"
                 )
         else:
-            ids = {x.creature.get("id") for x in self.owners if x.scope == "creature" and x is not o}
-            errors, warnings = B.lint_creature(c, ids)
+            rest = {x.creature.get("id"): x.creature for x in self.owners if x.scope == "creature" and x is not o}
+            errors, warnings = B.lint_creature(c, set(rest), rest)
         bad = [a.get("id") for a in o.actions if self.problems(o, a)[0]]
         if bad:
             errors.append(f"actions with errors: {', '.join(map(str, bad))}")

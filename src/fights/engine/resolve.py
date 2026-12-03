@@ -122,6 +122,7 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     SPREAD_DC,
     STACKING,
     TRAIT_WITHIN,
+    SPLIT_COUNT,
     STAT_MAX,
     STAT_MIN,
     STATS,
@@ -703,16 +704,15 @@ def creature_sheet(tpl: dict, name: str) -> dict:
             sheet[key] = tpl[key]
     if size(tpl) != "medium":
         sheet["size"] = size(tpl)
-    if tpl.get("tags"):
-        sheet["tags"] = list(tpl["tags"])
     for key in ("side", "lethality", "attitude", "blood", "gore", "icon"):
         if tpl.get(key):
             sheet[key] = tpl[key]
-    for key in ("resistant", "immune"):
+    for key in ("tags", "resistant", "immune"):
         if tpl.get(key):
             sheet[key] = list(tpl[key])
-    if tpl.get("traits"):
-        sheet["traits"] = copy.deepcopy(tpl["traits"])
+    for key in ("traits", "split"):  # passive reactions; what it becomes when it falls (creature-split)
+        if tpl.get(key):
+            sheet[key] = copy.deepcopy(tpl[key])
     if fixed(tpl):
         sheet["fixed"] = True
     if tpl.get("notes"):
@@ -6953,6 +6953,7 @@ def upkeep_scene(
     end_turn(c, ev, fresh, dice=dice)
     dry_spills(c, ev)
     fire_traits(ev, scene or [c], c.scene.sides if isinstance(c, Fighter) else None, dice)
+    fire_splits(ev, scene or [c])
     ev.scratch["actor_state"] = band(c)
     return outcome_of(c, None, None, ev, scene or [c])
 
@@ -6997,6 +6998,41 @@ def fire_traits(ev: Events, scene: Sequence[dict], sides: dict | None, dice: D.D
                 )
                 turns = CONDITIONS[cond][2] and (gives.get("turns") or CONDITIONS[cond][2])
                 ev.emit(EV.ConditionApplied(who=fid(c), condition=cond, turns=turns, cause="trait", by=sid))
+
+
+def fire_splits(ev: Events, scene: Sequence[dict]) -> None:
+    """The very end of a turn, after the traits (creature-split): a `Split` for each splitter who went down or died.
+
+    Once per fighter (one who went down and died splits once), in the order their first `Down` or `Died` happened.
+    Passing out or wanting to yield doesn't split. No dice, nothing changed: the host that plays the turn takes the
+    fighter out and brings the pieces in (engine/split.py). A turn with no `Down` or `Died` costs a scan of the events.
+    """
+    by_id: dict[str, dict] | None = None
+    done: set[str] = set()
+    for e in list(ev):
+        if not isinstance(e, (EV.Down, EV.Died)) or e.who in done:
+            continue
+        if by_id is None:
+            by_id = {fid(c): c for c in scene}
+        c = by_id.get(e.who)
+        sp = c.get("split") if c is not None else None
+        if not sp:
+            continue
+        done.add(e.who)
+        lib = c.scene.library if isinstance(c, Fighter) else None
+        tpls = {t["id"]: t for t in (lib or library()).creatures}
+        ids = tuple(split_pieces(sp, tpls.get))
+        names = tuple(tpls[i]["name"] if i in tpls else i.replace("_", " ") for i in ids)
+        ev.emit(EV.Split(who=e.who, pieces=ids, names=names, text=sp.get("text")))
+
+
+def split_pieces(split: dict, template: Callable[[str], dict | None]) -> list[str]:
+    """The template id of each piece of `split`, one by one, in placement order: largest first, ties as listed.
+
+    `template(cid)`: the template of that id, or None (an unknown one counts as medium; the lint reports it).
+    """
+    out = [p["creature"] for p in split.get("into") or () for _ in range(p.get("count", SPLIT_COUNT))]
+    return sorted(out, key=lambda cid: -FOOTPRINT[size(template(cid))])  # sorted() is stable: ties as listed
 
 
 def join_order(chars: Sequence[dict]) -> list:
@@ -8289,6 +8325,7 @@ def _resolve(
     def close() -> None:
         close_turn(actor, trail, grid, dice, ev, scene=scene, sides=sides)
         fire_traits(ev, scene, sides, dice)
+        fire_splits(ev, scene)
 
     if ctx.charged:
         ev.emit(EV.Charged(who=fid(actor), target=fid(target)))
@@ -9617,6 +9654,8 @@ def cmd_act(args: argparse.Namespace) -> int:
         for c in scene:
             session.join(c.sheet)
         outcome = session.act(command, dice, forced=reason)
+        for e in outcome.of(EV.Split):  # creature-split: the pieces come in, written into the fight's folder
+            session.split(e.who, e.pieces)
         new = session.state
     notes = [EV.Note(kind="forced", text=f"forced: {reason}")] if reason else []
     from fights.engine import narration as N  # noqa: PLC0415  narration imports this module

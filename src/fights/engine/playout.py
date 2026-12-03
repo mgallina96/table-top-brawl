@@ -31,6 +31,7 @@ from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine import rest as RS
 from fights.engine import session as SS
+from fights.engine import split as SP
 from fights.engine import state as ST
 
 if TYPE_CHECKING:
@@ -601,15 +602,19 @@ class _Run:
         self.outcome = OB.check_outcome(self.pl.objectives, chars, grid, self.state.sides, self.sc, ended_turn=ended)
         return self.outcome is not None
 
-    def leave(self, fid: str, *, fled: bool = True) -> None:
-        """`fid` fled: off the map, out of the scene and the turn order (the screen's remove_fighter()).
+    def leave(self, fid: str, *, how: str = "fled") -> None:
+        """`fid` leaves: off the map, out of the scene and the turn order (the screen's remove_fighter()).
 
-        `fled` False: a runner who finished (obstacle-courses) leaves the same way, not counted as fled.
+        `how`: `fled`; `finished`, a runner who finished (obstacle-courses), not counted as fled; `split`, a fighter who
+        split apart (creature-split): beaten, its record marked `split`.
         """
         c = self.state.view().by_id[fid]
-        if fled:
+        if how == "fled":
             self.sc.flee(c, self.state.sides)
             self.record(fid)["fled"] = True
+        elif how == "split":
+            self.sc.split_off(c, self.state.sides)
+            self.record(fid)["split"] = True
         else:
             self.record(fid)["finished"] = self.sc.round
         scene = self.state.thaw()
@@ -651,9 +656,58 @@ class _Run:
         me = self.state.view().by_id.get(fid)
         if me is not None and OB.finishing(self.pl.objectives, me, self.state.sides, self.sc, self.state.defs.grid):
             OB.finish_runner(self.sc, me, self.state.sides)  # over the line: off the map, the next one up
-            self.leave(fid, fled=False)
+            self.leave(fid, how="finished")
+            return self.tick(), True
+        if self.split_up(ev, fid):  # the actor split apart: the order already points at the next one
             return self.tick(), True
         return self.tick(ended_turn=fid), False
+
+    def split_up(self, ev: EV.Outcome | None, actor: str) -> bool:
+        """The turn's splits (creature-split), before the waves and objectives; True when `actor` was one of them.
+
+        Whoever has a `split` and is down or dead now splits (a skipped turn's outcome is not kept, so the state is
+        read), in the order of the turn's `Split` events first: the parent leaves (`split`) and each piece is made in
+        memory (spawn()), joins with the parent's side, lethality, attitude and goal, rolls initiative, is slotted in
+        and placed where SP.child_cells() puts it (one with no room doesn't come).
+        """
+        if not any(c.get("split") for c in self.chars):
+            return False
+        down = [R.fid(c) for c in self.chars if c.get("split") and (R.st(c)["hp"] <= 0 or R.dead(c))]
+        said = [e.who for e in ev.of(EV.Split)] if ev is not None else []
+        actor_left = False
+        for fid in dict.fromkeys([*(i for i in said if i in down), *down]):
+            actor_left = fid == actor or actor_left
+            self.split_one(fid)
+        return actor_left
+
+    def split_one(self, fid: str) -> None:
+        """split_up() for one parent: it leaves, its pieces come in."""
+        c = self.state.view().by_id[fid]
+        grid = self.state.defs.grid
+        parent, side = SP.footprint(c), R.side_of(c, self.state.sides)
+        lethal, attitude, goal = self.lethal.get(fid), self.attitudes.get(fid), self.goals.get(fid)
+        self.leave(fid, how="split")
+        try:
+            ids = SP.pieces(c["split"], R.creature_template)
+            cells = SP.place_pieces(parent, ids, grid, self.chars)
+        except SystemExit:
+            return  # a piece names no template (the lint says so)
+        for cid, cell in zip(ids, cells, strict=True):
+            if cell is None:
+                continue
+            sheet = spawn(cid, self.taken)
+            i = R.fid(sheet)
+            self.state = SS.joined_state(self.state, sheet, R.fresh_status(sheet))
+            if side is not None:
+                self.state = self.state.replace(sides={**self.state.sides, i: side})
+            for given, table in ((lethal, self.lethal), (attitude, self.attitudes), (goal, self.goals)):
+                if given:
+                    table[i] = given
+            _, self.keys[i] = roll_initiative(self.state.view().by_id[i], self.dice)
+            self.order, self.turn = slot_in_order(self.order, self.keys, i, self.turn)
+            self.state = R.place(self.state, i, cell)
+            self.record(i)
+            self.arrived[i] = self.sc.round
 
     def advance(self) -> None:
         """The next fighter in the order; wrapping to the first one makes a new round due."""
