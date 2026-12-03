@@ -1,0 +1,288 @@
+{
+  "name": "Ghoul Omega in the Grocery Store",
+  "briefing": "Ten minutes to closing, and something has climbed out of the meat freezer: a ghoul the size of a door, ichor running from its split hide. Twenty women are locked in with it, and the shutters won't open until morning.",
+  "map": "8bee649b-61ad-46f4-98e3-576a92efa81d.json",
+  "tags": [],
+  "fighters": [
+    {
+      "sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json",
+      "at": [
+        2,
+        1
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/c510728a-27fe-47b3-9c64-7f247ade8ce2.json",
+      "at": [
+        5,
+        1
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/5ec37bd0-86c2-4c58-907d-1ff5b8d371c9.json",
+      "at": [
+        20,
+        1
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/ed7f9d9d-c80e-4223-a27f-7480dcbd59aa.json",
+      "at": [
+        23,
+        1
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/30e30eba-b7fe-42ae-9d84-e669c7a4de1a.json",
+      "at": [
+        4,
+        7
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/a3c04a62-6664-467a-876f-7978c83e8579.json",
+      "at": [
+        7,
+        8
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/75191854-f6c3-4796-be56-3f5c2135a72e.json",
+      "at": [
+        17,
+        8
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/c8039639-2529-4419-be3c-d8ab7827f0ee.json",
+      "at": [
+        21,
+        7
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/58d3baa6-91c4-4162-8923-774e5c0d4113.json",
+      "at": [
+        2,
+        12
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/05e421f9-cdec-433c-8c2d-3867c8c80f32.json",
+      "at": [
+        8,
+        12
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json",
+      "at": [
+        17,
+        12
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "sheet": "fighters/a88a0692-97b3-45c9-b5f8-c53d88aab8af.json",
+      "at": [
+        23,
+        12
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "creature": "woman",
+      "zone": [
+        1,
+        9,
+        8,
+        12
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive",
+      "count": 5
+    },
+    {
+      "creature": "woman",
+      "zone": [
+        17,
+        9,
+        24,
+        12
+      ],
+      "side": "women",
+      "lethality": "dead",
+      "attitude": "aggressive",
+      "count": 5
+    },
+    {
+      "creature": "ghoul_omega",
+      "at": [
+        11,
+        3
+      ],
+      "side": "ghoul",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "creature": "ghoul_alpha",
+      "at": [
+        14,
+        3
+      ],
+      "side": "ghoul",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    },
+    {
+      "creature": "ghoul",
+      "zone": [
+        9,
+        2,
+        16,
+        3
+      ],
+      "count": 4,
+      "side": "ghoul",
+      "lethality": "dead",
+      "attitude": "aggressive"
+    }
+  ],
+  "objects": [
+    {
+      "name": "frying pan",
+      "at": [
+        8,
+        6
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        15,
+        6
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        12,
+        12
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        13,
+        12
+      ]
+    }
+  ],
+  "slots": [],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "women",
+      "text": "the women bring the ghouls down among the tins"
+    },
+    {
+      "type": "last_side",
+      "side": "ghoul",
+      "text": "the ghouls feed in the aisles"
+    }
+  ],
+  "waves": [
+    {
+      "when": {
+        "round": 15
+      },
+      "message": "Other customers enter the store",
+      "fighters": [
+        {
+          "creature": "woman",
+          "count": 5,
+          "zone": [
+            10,
+            10,
+            15,
+            13
+          ],
+          "side": "women",
+          "lethality": "dead",
+          "attitude": "aggressive"
+        },
+        {
+          "creature": "vixen",
+          "count": 3,
+          "lethality": "dead",
+          "attitude": "aggressive",
+          "side": "women",
+          "zone": [
+            10,
+            10,
+            15,
+            13
+          ]
+        },
+        {
+          "creature": "hooker",
+          "zone": [
+            10,
+            10,
+            15,
+            13
+          ],
+          "count": 2,
+          "side": "women",
+          "lethality": "dead",
+          "attitude": "aggressive"
+        }
+      ],
+      "times": 5,
+      "every": 15
+    }
+  ]
+}

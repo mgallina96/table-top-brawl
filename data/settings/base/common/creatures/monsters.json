@@ -525,6 +525,289 @@
             ]
         },
         {
+            "id": "ghoul_omega",
+            "name": "Ghoul Omega",
+            "creature_type": "humanoid",
+            "gore": "ichor",
+            "description": "an old ghoul gorged lean on years of feeding, all sinew and hooked claws, that goes through a crowd like a blade through meat",
+            "stats": {
+                "STR": 10,
+                "AGI": 13,
+                "END": 10,
+                "TEC": 5,
+                "WIT": 7,
+                "NRV": 13
+            },
+            "hp": 95,
+            "stamina": 40,
+            "speed": 7,
+            "willing_to_yield": false,
+            "resistant": [
+                "blunt",
+                "poison",
+                "bleed"
+            ],
+            "immune": [
+                "rattled"
+            ],
+            "actions": [
+                {
+                    "id": "dirty_claw",
+                    "name": "dirty claw",
+                    "description": "a quick slash with its filthy claws, leaving a nasty wound",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "2d6",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
+                },
+                {
+                    "id": "savage_maul",
+                    "name": "savage maul",
+                    "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "clinch"
+                    ],
+                    "cost": 8,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "6d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
+                },
+                {
+                    "id": "butchers_frenzy",
+                    "name": "butcher's frenzy",
+                    "description": "a blur of hooked claws that carves into everyone within reach, a slash for each",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "hits": 4,
+                    "spread": true,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "2d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding",
+                            "min_margin": 2
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
+                },
+                {
+                    "id": "reaping_whirl",
+                    "name": "reaping whirl",
+                    "description": "drops low and spins, its claws opening everyone crowding it at the belly and the knees",
+                    "category": "strike",
+                    "target": "area",
+                    "area": {
+                        "shape": "around",
+                        "size": 1
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "4d6",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding",
+                            "min_margin": 2
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "prone"
+                        }
+                    ]
+                },
+                {
+                    "id": "pounce",
+                    "name": "pounce",
+                    "description": "comes across the floor on all fours and hits like a thrown sack of hooks",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking"
+                    ],
+                    "cost": 3,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI",
+                        "charge": true
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "4d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 3
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
+                },
+                {
+                    "id": "grave_howl",
+                    "name": "grave howl",
+                    "description": "throws its head back and howls, a long wet sound from a throat dead for years",
+                    "category": "dirty",
+                    "target": "area",
+                    "area": {
+                        "shape": "around",
+                        "size": 3
+                    },
+                    "cost": 3,
+                    "roll": {
+                        "attack": "WIT",
+                        "defense": "NRV"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "condition",
+                            "cond": "rattled"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "off_balance",
+                            "min_margin": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "disembowel",
+                    "name": "disembowel",
+                    "description": "rears back and drives every hooked claw it has into the gut, then tears them out sideways",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 10,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI",
+                        "to_hit": 3
+                    },
+                    "on_hit": [
+                        {
+                            "step": "condition",
+                            "cond": "prone"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "damage",
+                            "dice": "10d12",
+                            "stat": "STR",
+                            "type": "slashing"
+                        }
+                    ]
+                },
+                {
+                    "id": "dead_mans_breath",
+                    "name": "dead man's breath",
+                    "description": "sucks in a long rattling breath through a chest that hasn't needed air in years, and comes back strong but reeling",
+                    "category": "recovery",
+                    "target": "self",
+                    "cost": 0,
+                    "on_hit": [
+                        {
+                            "step": "catch_breath",
+                            "stamina": 18
+                        },
+                        {
+                            "step": "condition",
+                            "on": "self",
+                            "cond": "dazed"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
             "id": "cyclops",
             "icon": "cyclops",
             "name": "Cyclops",
