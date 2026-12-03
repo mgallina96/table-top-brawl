@@ -2669,10 +2669,15 @@ def shove_exposure(
                     if not R.blocking(grid, (cell[0] + dx, cell[1] + dy))
                     and not R.occupant((cell[0] + dx, cell[1] + dy), chars, o)
                 ]
+            chances: dict[int, float] = {}  # hit_chance() per push: `o` isn't moved to the cell pushed from
             for f in froms or ():
-                for a in acts:
+                for k, a in enumerate(acts):
                     h, _, where = push_harm(f, me, Q.push(a), chars, grid)
-                    if (worth := share * hit_chance(a, o, me, chars, grid) * h) > best:
+                    if h <= 0:  # no harm: worth 0, never more than `best`
+                        continue
+                    if k not in chances:
+                        chances[k] = hit_chance(a, o, me, chars, grid)
+                    if (worth := share * chances[k] * h) > best:
                         best, name = worth, where
     if key is not None:  # what the key names by id() kept alive with it, so no other fighter takes the id meanwhile
         memo["shove_risk"][key] = (best, name, me, list(scene), rows)
