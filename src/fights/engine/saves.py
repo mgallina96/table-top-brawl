@@ -19,6 +19,7 @@ import shutil
 from pathlib import Path
 
 from fights.engine import dm as DM
+from fights.engine import filenames as FN
 from fights.engine import world as W
 
 FOLDER = "saves"  # in a chronicle's folder
@@ -98,7 +99,7 @@ def meta_of(folder: str | Path, kind: str, name: str | None = None, world: dict 
     """The meta.json of a save of the chronicle in `folder` as its files stand now (its state file, its header)."""
     folder = Path(folder)
     header, _ = W.read_log(folder)
-    state = json.loads((folder / W.STATE_FILE).read_text(encoding="utf-8"))
+    state = FN.located_tree(json.loads((folder / W.STATE_FILE).read_text(encoding="utf-8")), folder)
     clock = state["clock"]
     mid = state["at"]["map"]
     rec = _world_of(header, world)

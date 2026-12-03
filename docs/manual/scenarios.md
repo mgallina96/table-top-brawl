@@ -375,7 +375,7 @@ uv run fights-rating --scenario "Wolves in the Park" --size 2                   
 uv run fights-rating --party "Aida Grassi" --party "Zoie Ross" --scenario "Dogs in the Alley"   # its difficulty for them
 uv run fights-rating --party "Aida Grassi" --party creature:wolf                        # the party's level
 uv run fights-rating --party "Aida Grassi" --party "Zoie Ross" --scenario "Dogs in the Alley" --quick
-uv run fights-rating --party-status data/logs/my_campaign --scenario "Dogs in the Alley"        # the party as it is
+uv run fights-rating --party-status <saves>/my_campaign --scenario "Dogs in the Alley"        # the party as it is
 ```
 
 `--party` takes a sheet's name or file, or `creature:ID`; `--party-status` takes a campaign's folder and rates its

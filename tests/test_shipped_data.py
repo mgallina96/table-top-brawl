@@ -24,6 +24,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import platformdirs
 import pytest
 from invariants import RandomChooser, fresh, play, start
 
@@ -240,8 +241,9 @@ def test_smoke_fights_on_every_shipped_map(setting, map_path, seed, monkeypatch)
 
 def test_without_the_variable_the_defaults_are_the_default_settings():
     """test-suite, "Without the variable": with FIGHTS_DATA unset every default location is in the default
-    setting's chain under data/settings/, and the logs in data/logs/ (paths only, in a fresh interpreter)."""
-    env = {k: v for k, v in os.environ.items() if k not in ("FIGHTS_DATA", SET.ENV)}
+    setting's chain under data/settings/, and the logs in the per-user saves root (paths only, in a fresh interpreter;
+    save-repo, "The per-user default")."""
+    env = {k: v for k, v in os.environ.items() if k not in ("FIGHTS_DATA", "FIGHTS_SAVES", SET.ENV)}
     code = (
         "import json; from fights.engine import paths, settings as S, resolve as R;"
         "s = S.choose(); S.activate(s);"
@@ -252,7 +254,8 @@ def test_without_the_variable_the_defaults_are_the_default_settings():
         subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True).stdout
     )
     default = SET.default_id(paths.SHIPPED)
-    assert out["setting"] == default and Path(out["logs"]) == paths.SHIPPED / "logs"
+    saves = Path(platformdirs.user_data_dir("fights", appauthor=False, roaming=True)) / "saves"
+    assert out["setting"] == default and Path(out["logs"]) == saves and not saves.is_relative_to(paths.ROOT)
     chain = [Path(f) for f in out["chain"]]
     assert chain[0] == paths.SHIPPED / "settings" / default
     for kind, folders in out["kinds"].items():

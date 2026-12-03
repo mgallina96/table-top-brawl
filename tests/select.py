@@ -146,7 +146,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/campaign.py", BOTH),  # the campaign screen and the editor's campaign form
     ("src/fights/engine/world.py", BOTH),
     ("src/fights/engine/roam.py", frozenset({FIGHT})),  # the world screen's roaming groups (pure: no editor form)
-    ("src/fights/engine/saves.py", frozenset({FIGHT})),  # a chronicle's saves: the world screen, places, the start menu
+    ("src/fights/engine/saves.py", frozenset({FIGHT})),
+    ("src/fights/engine/saverepo.py", frozenset({FIGHT})),  # the saves repo: the start menu's note, fight --web  # a chronicle's saves: the world screen, places, the start menu
     (
         "src/fights/engine/rest.py",
         BOTH,

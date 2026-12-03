@@ -164,13 +164,13 @@ final's winner wins the tournament.
 
 ### Saving and resuming
 
-A tournament lives in its own folder, `data/logs/<date>_<time>_tournament/`: its state (with a round robin's whole
+A tournament lives in its own folder, `<saves>/<date>_<time>_tournament/`: its state (with a round robin's whole
 schedule, its byes and its table's coin), and one fight folder per match played (`stage1_match2/`, an ordinary fight
 folder; a walkover has none). It is saved when a match starts, when its outcome comes, between rounds and whenever you
 change who plays a fighter.
 
 ```bash
-uv run fight --resume data/logs/<date>_<time>_tournament
+uv run fight --resume <saves>/<date>_<time>_tournament
 ```
 
 goes back to the bracket, or straight into the match that was being played (so does picking it in the start

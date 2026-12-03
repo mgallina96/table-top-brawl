@@ -118,7 +118,7 @@ class PlayLoop(Program):
         self.p, self.args = p, args
         self.BINDINGS = self.MENU_BINDINGS  # where the loop is: a fight has none (its ctrl+q closes it)
         self.stage = MENU
-        self.note = ""
+        self.note = getattr(args, "sync_note", "")  # the saves repo's launch warning (web/server.py), once
         self.menu: PS.StartMenu | None = None
         self.setting: SET.Setting | None = None  # the menu's setting while a resume runs in its own
         self.run = args  # the arguments of what is played now (choice_args())

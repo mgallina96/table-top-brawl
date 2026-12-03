@@ -18,6 +18,7 @@ from rich.text import Text
 
 from fights.engine import fightfiles as F
 from fights.engine import resolve as R
+from fights.engine import saverepo as SR
 from fights.engine import saves as SV
 from fights.engine import settings as SET
 from fights.present import events as EV
@@ -68,6 +69,8 @@ class StartMenu(Program):
     ) -> None:
         """The menu over the folders given (--logs, --fighters, ...); `note` on the home's message line.
 
+        Without a note, the hint to migrate when the saves are still in data/logs (saverepo.old_saves_note()).
+
         `given`: the folders the command line gave (fight.FOLDER_OPTIONS' keys): another setting picked keeps them.
         `only_menu`: the host shows the menu's own screens only (the web host, until the other screens move):
         choosing something that would leave the menu says so (NOT_HERE) and leaves the menu as it was. `refuse`:
@@ -86,7 +89,7 @@ class StartMenu(Program):
             "worlds": R.WORLDS_PATH if worlds is None else worlds,
         }
         self.runs = RN.saved_runs(logs)
-        self.note = note
+        self.note = note or SR.old_saves_note(logs)  # a sync warning first, else the saves still in data/logs
 
     def first(self) -> Home:
         """The home."""

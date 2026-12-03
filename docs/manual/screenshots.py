@@ -6,7 +6,7 @@
     uv run python docs/manual/screenshots.py --out DIR     # somewhere else (the tests use a temporary folder)
 
 A recipe is a name, the app it builds (in a scratch folder: the fight's state, spawned creatures and logs never
-reach data/fighters/ or data/logs/), a terminal size and steps: keys to press, a condition to wait for, a call to
+reach data/fighters/ or the saves), a terminal size and steps: keys to press, a condition to wait for, a call to
 make. The apps run through Textual's run_test() and export_screenshot(), waiting through the tests' helpers
 (tests/tui.py: start, press, until, settled), never on a timed pause. Every recipe uses a fixed seed, the dark
 tileset, and motion and callouts off, so a rerun on unchanged code (and the same Textual version) gives the same files.

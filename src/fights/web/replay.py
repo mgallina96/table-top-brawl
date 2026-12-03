@@ -94,7 +94,7 @@ class ReplayData:
         if not path.is_file():
             msg = f"{folder}: no {S.COMMANDS}"
             raise SystemExit(msg)
-        head, *entries = (json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip())
+        head, entries = S.read_log(folder)
         grid = R.load_map(head["map"]) if head.get("map") and Path(head["map"]).is_file() else R.default_grid()
         sheets = {i: R.load(p) for i, p in head.get("sheets", {}).items()}
         state = S.state_from_record(head["opening"], Defs(sheets, R.library(), grid), S.COMMANDS)

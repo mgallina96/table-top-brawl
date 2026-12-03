@@ -116,3 +116,40 @@ Land the change; on the user's machine: `uv run fights-saves init --remote <priv
 
 None blocking. Whether to also ignore whole chronicle `saves/` (quick, named, backup) is left for later: they are
 small and the user named only the autosaves.
+
+## What changed in practice
+
+- **`portable()` and `located()` live in `filenames.py`** (`FN.portable()`, `FN.located()`, with `portable_tree()` and
+  `located_tree()` for whole JSON values); `fightfiles` re-exports the two names. `fightfiles` imports `playout`, which
+  imports `session` and `campaign`: those (and `tournament`, `world`) couldn't import `fightfiles` without a cycle,
+  while every one of them already imports `filenames`.
+- **`$FIGHT/` takes a sub-path** (`$FIGHT/participants/<name>.json`, a chronicle's place folders), not only a name.
+- **Where paths are converted.** The fight log: its header walked whole (its opening record's map too), entries and
+  `fight.state` only at their `sheet` and `map` keys (`session.PATH_KEYS`), so a long fight's writes stay cheap;
+  `fight.state`'s `map` is written portable too (the design listed only the log and `fight.settings`). The tournament
+  and campaign states (`RunState.save()`), the chronicle's state file and every line of its log are walked whole. A
+  reader locates them on read (`session.read_log()`, `load_settings()`, the run states' `load()`, `world.read_log()`,
+  `_saved_state()`, the save slots' meta, the editor's "fights on this map", `R.settings_sheets()`), and the uuid
+  migration's link rewrite (`Links.path()`) understands `$DATA/` and `$FIGHT/` paths.
+- **The chronicle keeps rows as they read back** (`world.canonical()`: portable then located), because `refresh()` and
+  `undo()` compare the rows in memory with the log on disk.
+- **The re-anchoring order**: segments (`data/` on the data root, `logs/` on the saves root, the last occurrence
+  first), then the file's name in the save's own folder, then the uuid stem in the folder of the kind its parent
+  folders name (`fighters`, `maps`, `scenarios`, `tournaments`, `campaigns`, `worlds`).
+- **The autosave rule is `**/saves/auto-*/`**: in `.gitignore` a pattern with an inner slash is anchored at the root,
+  so `saves/auto-*/` would never match a chronicle folder's slots.
+- **The launch warning reaches the start menu through the arguments**: `serve()` gained `launched` (a callback given
+  the launch's `SyncReport`); the `fight --web` start menu keeps the report's note on `args.sync_note`, which
+  `start_menu()` and `PlayLoop` give the menu as its `note`. `serve_fight` and `serve_flow` sync without a menu.
+  `fight --web --dm` (the DM app's own server) doesn't sync: the players' server does.
+- **The old-saves hint** reads `paths.OLD_LOGS` (the checkout's `data/logs/`, a constant so the tests point it at
+  `tmp_path`) and ignores hidden entries, so a root that `init` already made a repo still gets the hint until migrated.
+  It goes to the console too (`serve()`).
+- **Git details**: `pull --ff-only --no-rebase` (a global `pull.rebase` can't turn it into a rebase);
+  `GIT_SSH_COMMAND` defaults to `ssh -oBatchMode=yes` beside `GIT_TERMINAL_PROMPT=0`; the fallback identity is given
+  per missing key; the close pushes only when the branch is ahead; `clone` commits the ignore and attributes files when
+  it had to write them; `migrate` leaves hidden entries alone.
+- **Task 3.4**: `tests/select.py`'s RULES pick UI groups, not test files; `tests/test_saverepo.py` is core (no app),
+  so every selection runs it. `saverepo.py` got a rule of its own (the fight group: the start menu's note).
+- **Tests**: "A save from another checkout resumes" uses the fixtures' flat layout (`C:\elsewhere\Fights\data\fighters\
+  ...`); "Bytes as written" writes the log with LF itself (the session writes in text mode: CRLF on Windows).

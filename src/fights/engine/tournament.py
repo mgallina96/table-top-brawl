@@ -419,7 +419,8 @@ class RunState:
         self.folder.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump({**self.to_json(), "setting": SET.active_id()}, fh, indent=2, ensure_ascii=False)
+            record = FN.portable_tree({**self.to_json(), "setting": SET.active_id()}, self.folder)
+            json.dump(record, fh, indent=2, ensure_ascii=False)
         Path(tmp).replace(self.folder / self.STATE_FILE)
 
     def set_control(self, fid: str, who: str) -> bool:
@@ -528,6 +529,7 @@ class TournamentState(RunState):
         if not isinstance(data, dict) or "tournament" not in data:
             msg = f"{path}: not a tournament's state"
             raise SystemExit(msg)
+        data = FN.located_tree(data, folder)  # the paths as this machine finds them (save-repo: portable forms)
         if "version" not in data:
             data = migrate_state(data)
         state = cls(folder, data["tournament"], data["seed"])

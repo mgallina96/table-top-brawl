@@ -16,7 +16,7 @@ the arrow keys move between them, `n` and `r` press them from anywhere on the ho
 
 - **New** lists **New fight**, **New scenario**, **New tournament**, **New campaign** (see
   [Campaigns](campaigns.md)) and **New world** (see [Worlds](worlds.md)).
-- **Resume** lists every fight, tournament, campaign and chronicle saved in `data/logs/` (or `--logs DIR`) that can be resumed,
+- **Resume** lists every fight, tournament, campaign and chronicle saved in the saves root, `<saves>/` (or `--logs DIR`) that can be resumed,
   newest first: its name (the scenario's, tournament's or campaign's, else the fighters'), whether it is a fight, a
   scenario, a tournament or a campaign, when it started and how far it got (the round; a tournament's next match, or
   its winner; a campaign's next step, or how it ended; a chronicle's map and day). A folder that
@@ -240,8 +240,8 @@ a round left empty loses its heading); the turns played in its place are written
 
 ## Saving and resuming
 
-Everything is saved after every turn. Every fight has a folder in `data/logs/`, named after when it started
-(`data/logs/<date>_<time>/`). The folder holds the fight's log (`log.txt`, everything the log pane shows), the
+Everything is saved after every turn. Every fight has a folder in `<saves>/`, named after when it started
+(`<saves>/<date>_<time>/`). The folder holds the fight's log (`log.txt`, everything the log pane shows), the
 narration log (`narration.txt`, see above), everyone's status, the ground, the spawned creatures' sheets and the
 fight's settings (who is in it, sides, lethality, AI players, scene tags, the map, the zones) and its state
 (the turn order, whose turn it is, the round, the scenario's progress). `--no-log` writes neither log file; `--logs DIR` puts the fights' folders in `DIR` instead.
@@ -250,13 +250,13 @@ Character sheets in `data/settings/modern-city/fighters/` are never written by a
 To go on with a fight, pick it in the start menu's **Resume** list, or give its folder:
 
 ```bash
-uv run fight --resume data/logs/<date>_<time>
+uv run fight --resume <saves>/<date>_<time>
 ```
 
 Everyone comes back where they stood and as hurt as they were, with the same map and settings, in the same round;
 both logs go on in the same files. The turn order and whose turn it is are saved too, so the same fighter is up and
 nothing is rolled again (a fight saved before the order was kept rolls initiative once more, as does `--reset`). A fight from before the logs moved into the folder
-has its log beside it, as `data/logs/<date>_<time>.txt`: resuming it moves that file into the folder as `log.txt`
+has its log beside it, as `<saves>/<date>_<time>.txt`: resuming it moves that file into the folder as `log.txt`
 and goes on there. If the folder already has a `log.txt`, the old file is left where it is and the log says so. Options given with `--resume` win over the saved ones (`--side`,
 `--lethality`, `--attitude`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
 the fight (by name or file). A sheet that has moved since is looked for in the fight's folder, then by file name in
@@ -269,7 +269,44 @@ matched to the sheets once, and the next save remembers files. A saved fighter w
 To start the same fight over, with everyone fresh and the ground empty:
 
 ```bash
-uv run fight --resume data/logs/<date>_<time> --reset
+uv run fight --resume <saves>/<date>_<time> --reset
 ```
 
 A fight that is already over (only one left alive) can't be resumed without `--reset`.
+
+## Your saves on another machine
+
+Everything you play (fights, tournaments, campaigns, chronicles and their save slots) goes in the **saves root**, a
+folder of its own outside the game's folder, so playing never changes the game's files and a fresh copy of the game
+loses nothing. It is `%APPDATA%\fights\saves` on Windows (the user data folder elsewhere); the `FIGHTS_SAVES`
+environment variable picks another one, and `--logs DIR` another one for one run. `<saves>/` in this manual is that
+folder; `uv run fights-saves where` prints it.
+
+The saves root can be a git repository of its own, with a private remote (a repository you make on GitHub, for
+example): then `fight --web` keeps it in step by itself.
+
+- When it starts, it commits whatever was left uncommitted (a fight the command line played, a session that was
+  killed) and pulls what another machine pushed.
+- When you stop it (ctrl+c), it commits the session (`Play session <date> <start>–<end> on <machine>`) and pushes.
+- Offline, or with no remote, it says so on the console and you play on: the next close pushes everything.
+- Played on two machines without syncing in between, the two have both moved on: nothing is merged. The start
+  menu's message line says so; play goes on with this machine's saves, and its commits stay here. Reconcile once by
+  hand (`git -C <saves> pull`, or `pull --rebase`), then run `uv run fights-saves sync`.
+
+What is never committed: the chronicle's lock and the DM's presence file, saves being written, the chronicles'
+autosaves (git's history plays their part) and the command line's scratch fight (`cli/`). Files are stored byte for
+byte. A save names the game's sheets and maps by where they are in the game (`$DATA/...`), so both machines should run
+the same version of the game. Saves from before (with whole paths in them) still load: a path that isn't there is found
+again under this game's `data/` and by its file name.
+
+Setting it up, once:
+
+```bash
+uv run fights-saves init --remote https://github.com/<you>/<saves-repo>.git   # this machine: a repo, pushed
+uv run fights-saves migrate                                                    # the fights still in data/logs/
+uv run fights-saves clone https://github.com/<you>/<saves-repo>.git           # another machine (an empty root)
+```
+
+Until you migrate, the start menu reminds you: *Your saves are still in data/logs: run fights-saves migrate*. A saves
+root without git, or inside the game's folder, is simply never synced. Only the browser's `fight --web` syncs: the
+terminal fight screen, `fights-resolve` and `fights-world` write as before, and the next `fight --web` commits it.

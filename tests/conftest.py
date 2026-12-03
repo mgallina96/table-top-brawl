@@ -24,6 +24,7 @@ from hypothesis import settings  # noqa: E402
 from fights.engine import dice as D  # noqa: E402
 from fights.engine import events as EV  # noqa: E402
 from fights.engine import narration as N  # noqa: E402
+from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 from fights.engine.steps.migrate import migrate_action  # noqa: E402
 from timeout_dump import pytest_configure  # noqa: E402, F401  (a timeout's stacks under xdist)
@@ -273,6 +274,11 @@ def _fight(tmp_path, monkeypatch):
     fight.main()'s data/logs/<date>_<time>/, which goes under tmp_path/logs)."""
     folder = tmp_path / "fight"
     monkeypatch.setattr(R, "CLI_FIGHT", folder)
+    saves = tmp_path / "logs"  # the saves root (save-repo): this test's, for it and every subprocess it starts
+    monkeypatch.setenv("FIGHTS_SAVES", str(saves))
+    monkeypatch.setattr(paths, "SAVES", saves)
+    monkeypatch.setattr(paths, "LOGS", saves)
+    monkeypatch.setattr(paths, "OLD_LOGS", tmp_path / "old-logs")  # never the checkout's data/logs/
     if (
         F := sys.modules.get("fights.fight")
     ) is not None:  # fight.main()'s new fights go under --logs (default LOG_DIR)
