@@ -19,7 +19,7 @@ from fights.engine import steps as ST
 from fights.engine.steps import query as Q
 from fights.present import kit as K
 from fights.present.fight.keys import ACTIONS, DETAILS
-from fights.present.fight.text import SELF, is_self, obj_label, out_label, requires_text, terrain_risks
+from fights.present.fight.text import SELF, is_self, obj_label, out_label, requires_text, terrain_risks, trait_lines
 from fights.present.keys import title_with_key
 from fights.present.map.draw import standing
 
@@ -695,6 +695,11 @@ class TurnPanel:
         req = a.get("requires")
         if req:
             out.append("Needs: " + requires_text(req) + "\n")
+        t = self.fight.selected_target()
+        if t is not None and (lines := trait_lines(t)):  # the defender's traits (traits): what their fall may set off
+            out.append(f"\n{t['name']}'s traits\n", "bold")
+            for line in lines:
+                out.append(f"  {line}\n")
         note = self.fight.ai_note
         if note and note["turn"] == self.fight.turn_no and note["actor"] == R.fid(actor):
             out.append("\nAI suggestion\n", "bold cyan")

@@ -179,6 +179,8 @@ def full_conditions(c: dict, chars: Sequence[dict]) -> list[str]:
         out.append(pack)
     if worn := R.worn_label(c):
         out.append(worn)
+    if c.get("traits"):
+        out.append("traits: " + ", ".join(t["name"] for t in c["traits"]))
     return out
 
 

@@ -44,6 +44,7 @@ from fights.present.editor.fields import (
     STAT_FIELDS,
     STAT_HELP,
     STAT_SPECS,
+    TRAITS_HELP,
     _roll_rows,
     common_object,
     holding_options,
@@ -74,13 +75,14 @@ class FieldRow(Vertical):
                 yield Tick("", compact=True, tooltip=f.help)
             elif f.kind == "holding":
                 yield Select(holding_options(self.templates()), compact=True, tooltip=f.help, prompt="nothing")
-            elif f.kind in ("text", "id", "dice", "csv", "anygroups", "pack", "parts"):
+            elif f.kind in ("text", "id", "dice", "csv", "anygroups", "pack", "parts", "json"):
                 ph = {
                     "dice": "none (e.g. 1d6)",
                     "csv": "none (e.g. back_off, flee)",
                     "anygroups": "none (e.g. prone+dazed, unconscious)",
                     "pack": "nothing (e.g. bandage, pocket knife)",
                     "parts": "none (e.g. 1d4 fire)",
+                    "json": "none (a JSON list of records)",
                 }.get(f.kind, "none")
                 yield Input(placeholder=ph, compact=True, tooltip=f.help)
             elif f.kind == "int":

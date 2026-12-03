@@ -121,6 +121,11 @@ def requires_text(req: dict) -> str:
     return "; ".join(ST.needs(req))
 
 
+def trait_lines(c: dict) -> list[str]:
+    """A fighter's traits (traits) as the details list them: "leader falls: The pack loses heart ..." each."""
+    return [f"{t['name']}: {t['description']}" for t in c.get("traits") or ()]
+
+
 def obj_details(o: dict) -> str:
     """A common object in full, for the add-object screen's info pane."""
     lines = [o["name"], "tags: " + (", ".join(o.get("tags", [])) or "-")]

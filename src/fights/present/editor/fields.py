@@ -19,6 +19,11 @@ OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sh
 GEAR_CONDS = tuple(c for c in R.CONDITIONS if c not in R.GEAR_UNSTOPPABLE)  # what gear may stop
 IMMUNITIES = (*R.DAMAGE_TYPES, *GEAR_CONDS)  # what an `immune` list may name
 RESISTANT_HELP = "Damage types halved, rounded down and at least 1; more than one source doesn't halve twice."
+TRAITS_HELP = (
+    "Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: "
+    "ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When "
+    "someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked)."
+)
 IMMUNE_HELP = (
     "Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the "
     "condition that deals it (fire: burning)."
@@ -511,6 +516,7 @@ SHEET_SECTIONS = [
             Field("icon", "enum", "icon", ICON_HELP, SettingIcons()),  # type: ignore[arg-type]
             Field("resistant", "multi", "resistant", RESISTANT_HELP, R.DAMAGE_TYPES),
             Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
+            Field("traits", "json", "traits", TRAITS_HELP),
             Field("notes", "text", "notes", "Free notes for the narrator."),
         ],
     ),
@@ -610,6 +616,7 @@ CREATURE_SECTIONS = [
             Field("icon", "enum", "icon", ICON_HELP, SettingIcons()),  # type: ignore[arg-type]
             Field("resistant", "multi", "resistant", RESISTANT_HELP, R.DAMAGE_TYPES),
             Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
+            Field("traits", "json", "traits", TRAITS_HELP),
             Field(
                 "willing_to_yield",
                 "flag",
