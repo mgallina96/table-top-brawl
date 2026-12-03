@@ -5,25 +5,26 @@
 // coloured edge, the keyline and the glow along its outline, clipped to its footprint. No soil, no shade, no fog:
 // it is the player's knowledge, not the world. Bodies get none (they aren't in `living`).
 //
-// The controls (the CONTROL cells: the actor, the cursor, the destination, the aim) and the move previews' lines are
-// drawn there too, whatever the overlay says: a control cell is copied from the map's canvas as it was just drawn
-// (identical in place, so it only shows where the fog, a flame or the dark covered it), a bare floor one at
-// CONTROL_FLOOR_ALPHA (the aim's tint shows through the fog without wiping it off), and the paths' own image whole.
-// A fighter on a control cell (the actor, the one the cursor is on) keeps the map's drawing there: no label over it.
+// The controls (the CONTROL cells: the cursor, the destination, the aim) and the move previews' lines are drawn there
+// too, whatever the overlay says; the actor's cells (ACTOR) only while it shows: off, the actor belongs to the world,
+// shaded and fogged as everyone (on the map its highlight is over the floor's layers, its glyph keylined: grid.ts).
+// A control cell is copied from the map's canvas as it was just drawn (identical in place, so it only shows where the
+// fog, a flame or the dark covered it), a bare floor one at CONTROL_FLOOR_ALPHA (the aim's tint shows through the fog
+// without wiping it off), and the paths' own image whole. A fighter on a control cell (the actor, the one the cursor
+// is on) keeps the map's drawing there: no label over it.
 //
 // While a motion plays the labels follow the frame's cells: a living entry's label is looked for where the entry
 // says, else on the SOLID label cell holding the same two characters; a figure follows its `figures` entry.
 // prefers-reduced-motion is never read.
 
-import { CellGrid, FLOOR, LABEL, SOLID } from "./grid";
+import { ACTOR, CellGrid, FLOOR, KEYLINE, KEYLINE_PX, LABEL, SOLID } from "./grid";
 import type { MakeCanvas, Place } from "./ground";
 import { DOWN, SH, VIEW, BASELINE, shapePath, shiftOf, figureCentre, type FigureEntry, type IconShape } from "./icons";
 import { LAVA, WATER } from "./liquid";
 import type { LivingEntry } from "./lying";
 
 export const CONTROL = 2048; // a map cell's flag: a control, drawn again on the overlay whatever it shows
-export const KEYLINE = "rgba(10, 10, 10, 0.85)"; // the dark line round a label's strokes and a figure's outline
-export const KEYLINE_PX = 1; // its width outside the strokes, in CSS pixels
+export { KEYLINE, KEYLINE_PX }; // the dark line round a label's strokes and a figure's outline (grid.ts: the actor's too)
 export const GLOW_ALPHA = 0.5; // the glow: the side colour at this much ...
 export const GLOW_BLUR = 1 / 3; // ... blurred by this much of a cell's height
 export const FIGURE_FILL = 0.35; // a figure's silhouette filled in the side colour at this much
@@ -130,7 +131,7 @@ export class SideOverlay {
   /** Draw the overlay for `inp` at `place` (cleared first); nothing at all when it has nothing to show. */
   draw(inp: SideInputs, place: SidePlace): SideDrawn {
     const g = this.canvas.getContext("2d")!;
-    const controls = inp.source ? flagged(inp.grid, CONTROL) : [];
+    const controls = inp.source ? flagged(inp.grid, CONTROL).filter(([c, r]) => inp.on || !((inp.grid.at(c, r)?.[3] ?? 0) & ACTOR)) : [];
     const drawn: SideDrawn = { labels: new Map(), figures: new Set(), controls: [] };
     if (!inp.on && !controls.length && !inp.paths) {
       if (!this.blank) g.clearRect(0, 0, this.canvas.width, this.canvas.height);

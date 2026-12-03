@@ -92,13 +92,39 @@ SHALL show only if the key says so.
 
 ### Requirement: Controls stay on top
 
-Whether the overlay shows or not, the client SHALL draw the acting fighter's highlighted label and the move, path,
-target and aim previews on the overlay canvas too, so fog, flames and stains never cover them.
+Whether the overlay shows or not, the client SHALL draw the cursor's, the destination's and the aim's cells and the
+move, path and target previews on the overlay canvas too, so fog, flames and stains never cover them. The acting
+fighter's highlighted cells SHALL be drawn there only while the overlay shows; with it off the actor SHALL be the
+world's, shaded and fogged as everyone (only an AI-played turn, since the overlay shows while the player picks).
 
 #### Scenario: The actor in the fog
 
 - **WHEN** the acting fighter stands under fog with the overlay off
-- **THEN** the overlay canvas holds their reversed label and nobody else's
+- **THEN** the overlay canvas holds nothing on their cells; and with the overlay on, it holds their highlighted cell
+  as the map draws it
+
+### Requirement: The actor's look
+
+The server SHALL flag the acting fighter's cells ACTOR (4096) for a client with ground layers. The client SHALL paint
+an ACTOR cell's background (the highlight) again after the floor's layers (the marks, the films and spills, the
+bodies, their glow), so the highlight is over them; draw its label with the overlay's dark keyline round the
+characters, or its figure's rim as dark as that keyline; and leave it on the map's canvas, under the light and the
+fog, so it is shaded as everything is.
+
+#### Scenario: Over the blood
+
+- **WHEN** the acting fighter stands on a blood pool
+- **THEN** their cell is painted with the marks, then the marks' light, then their highlight, then their keylined label
+
+#### Scenario: Only the actor
+
+- **WHEN** another fighter stands on a blood pool
+- **THEN** their cell gets no second background and no keyline
+
+#### Scenario: On the wire
+
+- **WHEN** a layers session draws the fight
+- **THEN** the actor's cells, and no other, carry ACTOR; a session without ground layers sends no cell with it
 
 #### Scenario: An aim through flames
 

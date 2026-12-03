@@ -2,7 +2,7 @@
 // The ground marks as shapes (web-ground-layers): drawn on a real canvas (@napi-rs/canvas, Skia) and read back.
 import { createCanvas } from "@napi-rs/canvas";
 import { afterEach, describe, expect, it } from "vitest";
-import { FLOOR, MapCanvas, SOLID, TOP } from "../src/grid";
+import { ACTOR, FLOOR, MapCanvas, SOLID, TOP } from "../src/grid";
 import { Ground, POOL_S, SETTLE, YOUNG_FRAME_MS, YOUNG_S, rng, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
 import * as GS from "../src/ground";
 import * as GO from "../src/gore";
@@ -136,6 +136,9 @@ function recorder() {
     // a glyph's bitmap
     scale() {},
     fillText() {},
+    strokeText() {
+      log.push("keyline");
+    },
     font: "",
     textBaseline: "",
   };
@@ -184,6 +187,23 @@ describe("the paint passes", () => {
     log.length = 0;
     mc.drawCell(2, 0, body); // a body, an object: on the floor, the light over them as before
     expect(log).toEqual(["fill", "marks", "glyph", "light"]);
+  });
+
+  it("The actor over the floor: an ACTOR cell's highlight painted again after the marks and their light, its glyph keylined", () => {
+    const { log, ctx } = recorder();
+    (globalThis as { document?: unknown }).document = { createElement: () => ({ getContext: () => ctx, width: 0, height: 0 }) };
+    const canvas = { getContext: () => ctx, style: {}, width: 0, height: 0 } as unknown as HTMLCanvasElement;
+    const mc = new MapCanvas(canvas);
+    mc.setup({ cw: 10, lh: 20, ascent: 15, dpr: 1, font: "Fira Code", fontSize: 16 }, 8, 4, [0, 0], "#000000");
+    mc.ground = { under: { tag: "marks" } as unknown as CanvasImageSource, over: { tag: "light" } as unknown as CanvasImageSource };
+    const actor: Cell = ["Ai", "#1d1d1d", "#56b4e9", 1 | SOLID | ACTOR]; // reversed: the side's colour behind
+    log.length = 0;
+    mc.drawCell(1, 0, actor);
+    expect(log).toEqual(["fill", "marks", "light", "fill", "keyline", "glyph"]);
+    const other: Cell = ["Zo", "#e8743b", "#1d1d1d", 1 | SOLID]; // anyone else: no second fill, no keyline
+    log.length = 0;
+    mc.drawCell(2, 0, other);
+    expect(log).toEqual(["fill", "marks", "light", "glyph"]);
   });
 
   it("A callout over a figure: a TOP cell's background and glyph painted after the figures, the light and the paths", () => {

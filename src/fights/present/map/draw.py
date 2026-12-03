@@ -384,7 +384,8 @@ def map_text(
     left out of the bodies: its footprint's cells with nothing else on them are blank in FIGURE_BODY_STYLE, with
     FIGURE_META. With `floor_flag` the controls (side-overlay) get CONTROL_META too: the actor's cells (their label
     or their figure's footprint, where the frame shows them), the cursor's, the destination's and the away cell's
-    landings, and `controls` (the aim's cells), so the web client draws them again above its fog and flames.
+    landings, and `controls` (the aim's cells), so the web client draws them again above its fog and flames;
+    the actor's cells get ACTOR_META besides (their highlight painted over the floor's layers, with a keyline).
     """
     ts = load_tileset(tileset)
     palette = palette_of(ts)
@@ -447,7 +448,9 @@ def map_text(
     )
     if floor_flag:  # side-overlay: the cells the client draws again on top
         mine = {x for x, c in at.items() if c is actor} if actor is not None else set()
-        ctx = ctx._replace(controls=frozenset({*controls, *mine, *ctx.picks[0], *ctx.picks[1], *ctx.picks[3]}))
+        ctx = ctx._replace(
+            controls=frozenset({*controls, *mine, *ctx.picks[0], *ctx.picks[1], *ctx.picks[3]}), actors=frozenset(mine)
+        )
     tops: dict = {}  # a reversed figure's label cell: its style (_one_ink())
     for y in ys:
         if y != ys.start:
@@ -512,6 +515,8 @@ def _flagged(ctx: _Cells, cell: tuple[int, int], style: str | Style, tops: dict)
         style = solid_style(style)
     if cell in ctx.controls:
         style = control_style(style)
+    if cell in ctx.actors:
+        style = actor_style(style)
     return style
 
 
@@ -633,6 +638,15 @@ def control_style(style: str | Style) -> Style:
     return base + Style(meta={CONTROL_META: 1})
 
 
+ACTOR_META = "actor"  # the style meta key of the acting fighter's cells (map_text(floor_flag=), side-overlay)
+
+
+def actor_style(style: str | Style) -> Style:
+    """`style` with ACTOR_META set: the actor's cells, their highlight painted over the floor's layers."""
+    base = Style.parse(style) if isinstance(style, str) else style
+    return base + Style(meta={ACTOR_META: 1})
+
+
 def _feet(at: Mapping, figured: Collection[str], frame: Frame | None) -> dict[str, tuple]:
     """{id: footprint cells} of the figured fighters in `at` (map_text()'s), their label's cell first."""
     feet: dict[str, list] = {}
@@ -698,6 +712,7 @@ class _Cells(NamedTuple):
     liquids: dict | None = None  # {cell: its liquid} of the bare liquid cells drawn so far (map_text(floor_flag=))
     wets: Collection | None = None  # the wet cells drawn as their floor (wet-surfaces, map_text(floor_flag=))
     controls: Collection = frozenset()  # side-overlay: the cells flagged CONTROL (map_text(floor_flag=))
+    actors: Collection = frozenset()  # side-overlay: the actor's cells, flagged ACTOR (map_text(floor_flag=))
 
 
 FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours

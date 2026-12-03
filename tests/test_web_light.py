@@ -106,7 +106,7 @@ def node_cell(s: H.Session, cell: tuple[int, int]) -> tuple[int, int]:
 def looks(cells: list) -> list:
     """Map cells without the flags Textual has no use for."""
     return [
-        [[g, fg, bg, flags & ~(SP.FLOOR | SP.LABEL | SP.SOLID | SP.CONTROL)] for g, fg, bg, flags in row]
+        [[g, fg, bg, flags & ~(SP.FLOOR | SP.LABEL | SP.SOLID | SP.CONTROL | SP.ACTOR)] for g, fg, bg, flags in row]
         for row in cells
     ]
 

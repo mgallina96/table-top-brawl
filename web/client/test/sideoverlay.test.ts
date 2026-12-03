@@ -4,7 +4,7 @@
 import { createCanvas, Path2D as SkiaPath2D } from "@napi-rs/canvas";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bloodStain } from "../src/bloodied";
-import { CellGrid, FIGURE, FLOOR, LABEL, MapCanvas, SOLID } from "../src/grid";
+import { ACTOR, CellGrid, FIGURE, FLOOR, LABEL, MapCanvas, SOLID } from "../src/grid";
 import type { FigureEntry, IconShape } from "../src/icons";
 import type { LivingEntry } from "../src/lying";
 import type { Cell } from "../src/protocol";
@@ -147,20 +147,21 @@ describe("the sides", () => {
 });
 
 describe("the controls", () => {
-  it("The actor in the fog: the overlay off holds their reversed label, and nobody else's", () => {
-    const actor: Cell = ["Ai", FLOOR_BG, BLUE, LABEL | SOLID | CONTROL | 1]; // reversed: the side's colour behind
+  it("The actor in the fog: the overlay off leaves them to the world (nothing on top); on, their highlighted cell", () => {
+    const actor: Cell = ["Ai", FLOOR_BG, BLUE, LABEL | SOLID | CONTROL | ACTOR | 1]; // reversed: the side's colour behind
     const other: Cell = ["Zo", "#e8743b", FLOOR_BG, LABEL | SOLID | 1];
     const { canvas: map, grid, mc } = mapOf({ "2,2": actor, "4,2": other });
     const zoie: LivingEntry = [4, 2, "zoie", {}, "", "#e8743b", "Zo"];
     const { canvas, side } = overlayOf(mc, inputs({ grid, on: false, living: [AI, zoie], source: map }));
-    expect(side.drawn.controls).toEqual([[2, 2]]);
-    expect(cellPixels(canvas, 2, 2)).toEqual(cellPixels(map, 2, 2)); // the map's own drawing, whole
+    expect(side.drawn.controls).toEqual([]); // off: shaded and fogged with everyone (an AI's turn)
+    expect(empty(cellPixels(canvas, 2, 2))).toBe(true);
     expect(empty(cellPixels(canvas, 4, 2))).toBe(true);
     // the overlay on: Zoie's label in her colour, the actor's cell still the map's (no label over it)
     const on = overlayOf(mc, inputs({ grid, living: [AI, zoie], source: map }));
     expect(on.side.drawn.labels.has("aida")).toBe(false);
     expect(on.side.drawn.labels.has("zoie")).toBe(true);
-    expect(cellPixels(on.canvas, 2, 2)).toEqual(cellPixels(map, 2, 2));
+    expect(on.side.drawn.controls).toEqual([[2, 2]]);
+    expect(cellPixels(on.canvas, 2, 2)).toEqual(cellPixels(map, 2, 2)); // the map's own drawing, whole
   });
 
   it("An aim through flames: the aim's cells are drawn on the overlay (the flames' canvas is under it)", () => {

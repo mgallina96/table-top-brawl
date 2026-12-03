@@ -30,7 +30,7 @@
   // end, and a resize draws the frame on show again (motion.ts, steady-motion).
   import { untrack } from "svelte";
   import { modifiers, wheelMessage } from "../input";
-  import { CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
+  import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { BurstLayer, type BurstEffect } from "../bursts";
@@ -223,7 +223,8 @@
     const bled = goreOn && figureList.length ? figureStains(living, lyingList, !!wetField?.light) : new Map();
     const stainers = new Map([...bled].map(([k, s]) => [k, (mask: HTMLCanvasElement) => stainShape(mask, k, s, make)]));
     const drewDown = measure("figures", () => drawFigures(fallen!, where, down, iconShapes, turns, inkAt, make, stainers));
-    const drewUp = measure("figures", () => drawFigures(standing!, where, up, iconShapes, turns, inkAt, make, stainers));
+    const actorAt = (c: number, r: number) => !!((grid.at(c, r)?.[3] ?? 0) & ACTOR); // its rim drawn as a keyline
+    const drewUp = measure("figures", () => drawFigures(standing!, where, up, iconShapes, turns, inkAt, make, stainers, actorAt));
     const liquidImage = wetNow && wet ? { image: wet, ready: liquid.ready } : null;
     canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown, figures: drewUp, liquid: liquidImage };
     canvas.pathStarts = new Set(pathList.filter((p) => p.cells.length).map((p) => `${p.cells[0][0]},${p.cells[0][1]}`));

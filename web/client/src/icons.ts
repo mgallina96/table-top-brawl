@@ -12,7 +12,7 @@
 // Drawing: a figure takes its label's look from its footprint's cells (the server gives them the label's style,
 // reverse and flashes and markers included, and the FIGURE flag): each cell draws its own characters in its own ink
 // (MapCanvas.drawCell() through paintFigureCell()), the shading scaling it; a cell without the flag draws the figure in
-// its `colour`. The rim (the paths' black rim, 60%, one layer) is an image every cell slices. A figure lying down
+// its `colour`. The rim (the paths' black rim, 60%, one layer; the actor's at ACTOR_RIM_ALPHA, its keyline) is an image every cell slices. A figure lying down
 // (its key in the lying angles) is drawn whole into that image instead: the standing figure's image as drawn (full
 // size, baseline shift included) turned about the footprint's centre, as a label turns, in its top-left cell's ink. Bodies (figures whose key isn't living) go on one layer, drawn
 // under the cells' glyphs; the living on another, over them.
@@ -55,6 +55,7 @@ export const DOT_R = 0.36; // a dot's radius: this much of the smaller dot pitch
 export const RIM = 0.06; // the rim: a block grown by this much of a cell ...
 export const DOT_RIM = 0.6; // ... a dot by this much of that
 export const RIM_ALPHA = 0.6;
+export const ACTOR_RIM_ALPHA = 0.85; // the acting fighter's rim: as dark as the side overlay's keyline (grid.ts KEYLINE)
 
 /** A character of the mosaic: its column and line in the footprint, and what it draws. */
 export interface Mark {
@@ -347,6 +348,7 @@ export function drawFigures(
   inkAt: (col: number, row: number) => string | null,
   make: MakeCanvas,
   stains?: Map<string, FigureStain>,
+  actorAt?: (col: number, row: number) => boolean,
 ): FigureLayer | null {
   const { at, ascent, baselines } = where;
   const g = canvas.getContext("2d")!;
@@ -372,7 +374,7 @@ export function drawFigures(
     drawMarks(own.getContext("2d")!, mo.marks, pad, pad, cw, lh, null, rim);
     const one = make(fw, fh);
     const u = one.getContext("2d")!;
-    u.globalAlpha = RIM_ALPHA;
+    u.globalAlpha = actorAt?.(col, row) ? ACTOR_RIM_ALPHA : RIM_ALPHA; // the actor's rim is its keyline
     u.drawImage(own, 0, 0);
     u.globalAlpha = 1;
     const [x0, y0] = [at.ox + col * at.w, at.oy + row * at.h];

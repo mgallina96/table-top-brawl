@@ -167,8 +167,10 @@ The sides also show by themselves while you pick a target for a fighter you play
 another action aimed at someone highlighted, an area being aimed, or the target list (`T`) open. Once the pick is
 over the map goes back to what `S` says. The replay viewer (`fights-web --replay`) has `S` too.
 
-Whatever `S` says, what you are choosing stays on top of the fog and the flames: the highlighted fighter whose turn it
-is, the cursor, the destination, the aimed area and the move and target lines.
+Whatever `S` says, what you are choosing stays on top of the fog and the flames: the cursor, the destination, the
+aimed area and the move and target lines. The fighter whose turn it is has their highlight drawn over the blood, acid
+and puddles under them and their label outlined in black, but they are shaded with the rest of the world: in the dark
+they are hard to see, as anyone. While you pick for them the sides show, and the highlighted fighter with them.
 
 `R` shows coordinate rulers along the top and left edges (when the pane has room), so you can read a cell's x and y:
 useful with `--place` and `--zone`.

@@ -67,7 +67,8 @@ def test_not_for_an_old_client(tmp_path):
 
 
 def test_the_actor_is_a_control(tmp_path):
-    """The actor's cells carry CONTROL (drawn again on top by the client), nobody else's; the terminal's cells none."""
+    """The actor's cells carry CONTROL and ACTOR (their highlight over the floor's layers), nobody else's; the terminal's
+    cells neither."""
     s = layered_fight(tmp_path)
     fp = s.presenter
     highlight(fp, self_action(fp))
@@ -75,9 +76,10 @@ def test_the_actor_is_a_control(tmp_path):
     flags = {(x, y): c[3] for y, row in enumerate(n["cells"]) for x, c in enumerate(row)}
     controls = {c for c, f in flags.items() if f & SP.CONTROL}
     assert controls == {tuple(node_cell(s, R.position(fp.actor)))}
+    assert {c for c, f in flags.items() if f & SP.ACTOR} == controls
     s.set_layers(on=False)
     plain = map_node(s)
-    assert not any(c[3] & SP.CONTROL for row in plain["cells"] for c in row)
+    assert not any(c[3] & (SP.CONTROL | SP.ACTOR) for row in plain["cells"] for c in row)
 
 
 def test_an_aim_is_a_control(tmp_path):

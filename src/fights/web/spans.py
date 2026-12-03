@@ -53,6 +53,8 @@ CONTROL = (
     2048  # a map cell's flag: a control (the actor, a pick, the aim), drawn again above every layer (side-overlay)
 )
 CONTROL_META = "control"  # the style meta that sets it (fights.present.map.draw.CONTROL_META)
+ACTOR = 4096  # a map cell's flag: the acting fighter's, its highlight painted over the floor's layers (side-overlay)
+ACTOR_META = "actor"  # the style meta that sets it (fights.present.map.draw.ACTOR_META)
 LIQUID_META = "liquid"  # the style meta that sets them, its value the liquid (fights.present.map.draw.LIQUID_META)
 LIQUID_FLAGS = {"water": WATER, "lava": LAVA}
 THEME_JSON = Path(__file__).resolve().parent / "theme.json"
@@ -194,7 +196,8 @@ def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int =
     A cell takes the style of its first character (map_text() styles a cell's two characters alike); `width`: the
     characters a cell holds (1 in the overview). A style whose meta has FLOOR_META (map_text(floor_flag=)) adds the
     FLOOR flag, LABEL_META the LABEL flag, FIGURE_META the FIGURE flag, SOLID_META the SOLID flag, TOP_META the TOP
-    flag, LIQUID_META the WATER or LAVA flag (by its value), CONTROL_META the CONTROL flag (side-overlay).
+    flag, LIQUID_META the WATER or LAVA flag (by its value), CONTROL_META the CONTROL flag and ACTOR_META the ACTOR
+    flag (side-overlay).
     """
     fg = fg or theme()["foreground"]
     bg = bg or theme()["background"]
@@ -210,6 +213,7 @@ def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int =
         bare |= SOLID if style is not None and style.meta.get(SOLID_META) else 0
         bare |= TOP if style is not None and style.meta.get(TOP_META) else 0
         bare |= CONTROL if style is not None and style.meta.get(CONTROL_META) else 0
+        bare |= ACTOR if style is not None and style.meta.get(ACTOR_META) else 0
         bare |= LIQUID_FLAGS.get(style.meta.get(LIQUID_META), 0) if style is not None else 0
         for ch in chunk:
             if ch == "\n":

@@ -16,7 +16,10 @@ export const FIGURE = 64; // a blank cell of a figure's footprint in its label's
 export const TOP = 256; // a callout's cell: its background and glyph painted last, over every layer and figure
 export const SOLID = 128; // a living fighter stands on it: their background is opaque over the floor's marks and light
 export { LAVA, WATER } from "./liquid"; // 512, 1024: bare water or lava, drawn as its loop in the glyph's place (liquid-surfaces)
-const LOOK = BOLD | ITALIC | UNDERLINE | STRIKE; // the flags a glyph's bitmap depends on
+export const ACTOR = 4096; // the acting fighter's cell: its highlight over the floor's layers, its glyph with a keyline
+const LOOK = BOLD | ITALIC | UNDERLINE | STRIKE | ACTOR; // the flags a glyph's bitmap depends on
+export const KEYLINE = "rgba(10, 10, 10, 0.85)"; // the dark line round the actor's glyph and the side overlay's labels
+export const KEYLINE_PX = 1; // its width outside the strokes, in CSS pixels
 
 // The block elements (U+2580..U+259F) as rectangles of a character's box (fractions: left, top, right, bottom,
 // alpha), drawn exactly to the device pixels as Windows Terminal's builtin glyphs draw them: the font's own don't
@@ -211,7 +214,8 @@ export interface GroundImages {
  * A cell is painted in passes: its background; a FLOOR glyph, or on a WATER or LAVA cell whose loop has arrived its
  * slice of the liquids' characters (liquid-surfaces: its glyph then isn't drawn); its slice of the marks (`ground`); its slice of the
  * bodies' figures (creature-icons); on a SOLID cell (a living fighter's) the marks' light, so the fighter is
- * drawn over the floor as it shows (surfaces, gore, their glow), never over a cleared cell; any other glyph; its slice of the
+ * drawn over the floor as it shows (surfaces, gore, their glow), never over a cleared cell; on an ACTOR cell (the acting
+ * fighter's) its background again, the highlight over every floor layer; any other glyph (the actor's keylined); its slice of the
  * living figures; elsewhere its slice of the marks' light; on a TOP cell (a callout's) its glyph waits for the end;
  * its slice of the paths' lines (on a LABEL cell in `pathStarts`, the mover's, or a cell of `underPaths`, the moving
  * figure's footprint, before its glyph and figure: the paths start under the active fighter and run over everything
@@ -336,6 +340,11 @@ export class MapCanvas {
     }
     // the floor's layers end here: a living fighter is drawn over them, the marks' light on the floor under them
     if (solid) light();
+    if (flags & ACTOR) {
+      // the actor's highlight over every floor layer (marks, films, spills, bodies, their glow); the light still shades it
+      this.ctx.fillStyle = bg;
+      this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
     const under = (label && this.pathStarts.has(at)) || this.underPaths.has(at); // the mover: the paths start under it
     if (under && ground.paths) slice(ground.paths);
     const top = (flags & TOP) !== 0;
@@ -497,6 +506,13 @@ export class MapCanvas {
     // the cell's two characters in one go, so a block glyph joins its neighbour as in the panes; no ligature: each
     // cell is drawn on its own (the tilesets' pairs have none to join), and optimizeSpeed turns them off in the cell
     (g as CanvasRenderingContext2D & { textRendering?: string }).textRendering = "optimizeSpeed";
+    if (flags & ACTOR) {
+      // the actor's keyline, as the side overlay's labels have it: a dark stroke round the characters, under their fill
+      g.lineJoin = "round";
+      g.lineWidth = 2 * KEYLINE_PX;
+      g.strokeStyle = KEYLINE;
+      g.strokeText(glyph, 0, m.ascent);
+    }
     g.fillText(glyph, 0, m.ascent);
     if (flags & UNDERLINE) g.fillRect(0, m.ascent + 1, this.width * m.cw, 1);
     if (flags & STRIKE) g.fillRect(0, Math.round(m.lh / 2), this.width * m.cw, 1);

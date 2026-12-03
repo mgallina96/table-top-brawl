@@ -475,11 +475,11 @@ def map_node(s: H.Session) -> dict:
 
 
 def looks(cells: list) -> list:
-    """Map cells without the FLOOR, LABEL, SOLID and CONTROL flags (which Textual has no use for)."""
+    """Map cells without the FLOOR, LABEL, SOLID, CONTROL and ACTOR flags (which Textual has no use for)."""
     from fights.web import spans as SP
 
     return [
-        [[g, fg, bg, flags & ~(SP.FLOOR | SP.LABEL | SP.SOLID | SP.CONTROL)] for g, fg, bg, flags in row]
+        [[g, fg, bg, flags & ~(SP.FLOOR | SP.LABEL | SP.SOLID | SP.CONTROL | SP.ACTOR)] for g, fg, bg, flags in row]
         for row in cells
     ]
 

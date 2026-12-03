@@ -322,7 +322,11 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   Why the controls are drawn twice: the map's canvas still draws them below (the motion, the marks' slices and the
   stains all live there), and the copy on top is identical in place, so it shows only where the fog, a flame or the
   dark covered it; a bare floor control (the aim) is copied at CONTROL_FLOOR_ALPHA, so a fogged aim shows through
-  without wiping the fog off it. A control cell holding a fighter (CONTROL and SOLID: the actor, the cursor's target)
+  without wiping the fog off it. The actor (ACTOR cells) is copied only while the overlay shows: with it off the
+  actor is the world's, shaded and fogged (only an AI's turn: the player's picks turn the overlay on); on the map's
+  canvas drawCell() paints an ACTOR cell's background again after the floor's layers and their light, so the highlight
+  is over the marks, and keylines its glyph (a glyph-cache flag, LOOK) or darkens its figure's rim (ACTOR_RIM_ALPHA).
+  A control cell holding a fighter (CONTROL and SOLID: the actor, the cursor's target)
   gets no overlay label: the reversed label's background is the side colour, and a glowing label on it was unreadable;
   for the same reason `aim_controls()` leaves the caught fighters out of the aim's controls. Labels follow a motion by
   their two characters (labelCell()), since `living` is only sent with the motion's end. A figure's overlay is the
