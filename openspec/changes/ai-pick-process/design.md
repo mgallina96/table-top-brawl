@@ -117,3 +117,29 @@ None: no saved data changes. Rollback: `FIGHTS_AI_PROCESS=0`, or revert the chan
 
 None blocking. Whether the stream's play-ahead should follow into the process can be decided from the measurement
 after this lands.
+
+## What changed in practice
+
+- **Cancelling uses a shared task number, not a `multiprocessing.Event`.** The worker's flag for task n is set when a
+  `RawValue` holds n. An Event would have to be cleared at each task's start, and a cancel from a dropped stream could
+  stop the suggest key's task queued behind it; a number names exactly the task to stop and needs no clearing.
+- **`pickproc.ready()` is "up and idle".** The suggest key never waits for a start-up (as designed) and never queues
+  behind a stream's pick either: when the process is busy it computes in-process, as before the change.
+- **`Inputs.suggest(pool=)` is a callable** (`playpool.shared` or `playpool.ready`), asked only on the in-process
+  path, so the screen's process starts no pool while the pick process works, and still has one when it falls back.
+  `Inputs.arguments()` builds suggest()'s arguments for both paths (the budget included, read from `AI.FIGHT` at call
+  time), and `ai.Repeats.counted()` rebuilds the repeat penalty from the counts on both sides.
+- **A big fight's start warms the pick process when `pickproc.in_use()`** (up, or on and not failed), else the
+  screen's pool; the pick worker's start task calls `playpool.warm_up()` there, so its pool starts with it.
+- **The ranking also names the ground's objects and the actor's pool actions** (by index), so `object is` holds as
+  well as `target is` and `action is` (`select_pick()` finds a pick-up by identity in the ground).
+- **Tests.** The seeded-fight scenario plays with the stream off (the Textual screen's way, a pick per turn) so every
+  pick goes through `think()`; "No pool in the screen's process" runs an auto turn of eight fighters with
+  `FIGHTS_AI_JOBS=2` in the test's process (so a wrong `playpool.shared()` call would start one) and checks the
+  pool is the pick process's (`pickproc.worker_pool_state()`), while "Same ranking" checks that pool played the
+  playouts of the 30-fighter scene.
+- **Measured (task 4.1)** on the grocery store fight (copy in `.scratch/`, Woman 20's turn, 48 fighters present,
+  headless 200x55, `m` pressed four times per case, time to the last `App._display` write): idle 0.12-0.17 s; a pick
+  in-process without the pool 0.23-0.34 s; in-process with the pool 0.06-0.14 s; through the pick process
+  0.06-0.14 s. The pick: 2.65-2.68 s in-process with a pool of 4, 2.69-2.70 s through the process (same ranking),
+  6.3 s in-process without a pool; definitions pickled once 15-17 ms (230 KiB), the task 4-5 ms (64 KiB).
