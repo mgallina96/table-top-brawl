@@ -46,9 +46,10 @@
 
 ## 5. The blob chain (content, base's `common/creatures/monsters.json`)
 
-- [ ] 5.1 Four templates: `colossal_blob` (huge, 3x3) splits into one `great_blob` (large, 2x2) and two `blob`
-      (medium); `great_blob` into two `blob` and two `blobling` (small); `blob` shrinks into one `blobling`;
-      `blobling` doesn't split. Sticky, translucent ooze: `gore` and description
+- [ ] 5.1 Four templates: `colossal_blob` (huge, 3x3) splits into one `great_blob` (large, 2x2) and five `blob`
+      (medium); `great_blob` into four `blob`; `blob` shrinks into one `blobling` (small); `blobling` doesn't split.
+      Every split fills the parent's whole footprint; one colossal blob ends as nine bloblings, so the pieces' numbers
+      are scaled for the crowd (a blob or blobling alone is weak, and the chain's total threat stays sane) Sticky, translucent ooze: `gore` and description
       to match, immune to acid, a `blob` tag on all four; stats shrinking down the chain (STR and END high at the top,
       AGI rising as they shrink, WIT low)
 - [ ] 5.2 Their actions built on acid, grappling and entangling, with existing steps only (a new condition only

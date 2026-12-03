@@ -25,8 +25,8 @@ running fight, traits that react to downs and deaths), but nothing lets a fighte
 - Validation and lint: every piece names a known creature template, the pieces fit the footprint, a split chain
   must not loop.
 - Content (a task, not a requirement): a blob chain in base's monsters, Colossal Blob (huge, 3x3) into one Great Blob
-  (large, 2x2) and two Blobs (medium); a Great Blob into two Blobs and two Bloblings (small); a Blob shrinks into one
-  Blobling; Bloblings don't split. All built on acid, grappling and entangling.
+  (large, 2x2) and five Blobs (medium); a Great Blob into four Blobs; a Blob shrinks into one Blobling (small);
+  Bloblings don't split. Each split fills the parent's whole footprint. All built on acid, grappling and entangling.
 
 ## Capabilities
 
