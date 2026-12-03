@@ -169,7 +169,7 @@ folder alone, nothing inherited.
 
 ## Saves
 
-Every run's folder stays in `data/logs/`, whatever its setting. A fight, tournament or campaign remembers the setting
+Every run's folder goes in the saves root (`<saves>/`, see [Your saves on another machine](playing.md#your-saves-on-another-machine)), whatever its setting. A fight, tournament or campaign remembers the setting
 it was started in: the start menu's Resume list shows it beside each run, and resuming opens that setting, whatever
 is active. `--resume` with a `--setting` naming another setting is refused ("this run belongs to the setting base").
 A run saved before settings existed belongs to the default setting, and finds its sheets and maps in their new

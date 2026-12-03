@@ -39,7 +39,8 @@ package-qualified with short aliases (`from fights.engine import resolve as R`).
 - `data/settings/<setting>/` (one folder per setting, laid out alike: common actions, objects, creatures, fighters,
   maps, scenarios, tournaments, campaigns, tiles; `setting.json` names it, the setting it extends and what it hides):
   `base` holds the common pools and the tilesets, `modern-city` extends it with today's content and is the default
-  (`data/settings.json`). `data/logs/` holds every setting's fight folders (gitignored). Then `tests/`, `docs/`,
+  (`data/settings.json`). Fight folders go in the saves root outside the checkout (`paths.SAVES`, optionally its
+  own git repo: `fights-saves`). Then `tests/`, `docs/`,
   `openspec/`, and the `brawl-character` skill in `.claude/skills/`.
 - Sheets, maps, scenarios, tournaments and tilesets are `<uuid4>.json` files; the command lines take display names
   (`"Aida Grassi"`, `--map Arena`) or paths.
@@ -55,6 +56,7 @@ uv run fights-rating "Aida Grassi" -n 30               # strength rating;   figh
 uv run fight --web                                     # the start menu in the browser (the screens moved so far)
 uv run fights-web --replay DIR                         # a fight folder replayed in the browser
 uv run fights-web --icons --creature cyclops            # an icon as a fight draws it, redrawn on every save
+uv run fights-saves where                              # the saves root; init, clone, migrate, sync: its own git repo
 uv run python tests/select.py --run                    # the tests the branch's changed paths need
 uv run ruff format . && uv run ruff check --fix .      # before every commit
 ```

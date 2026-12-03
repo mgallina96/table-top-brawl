@@ -27,7 +27,15 @@ Two more environment variables tune the AI of the fight screen (they change its 
   one, and stop with an error naming the fighter when they differ. A debugging switch: it makes the AI slower.
 
 ```bash
-FIGHTS_AI_JOBS=1 uv run fight --resume data/logs/<folder>   # the AI thinks in one process
+FIGHTS_AI_JOBS=1 uv run fight --resume <saves>/<folder>   # the AI thinks in one process
+```
+
+Where the fights are saved: `FIGHTS_SAVES`, the saves root (the default of every `--logs` and of `fights-resolve`'s
+`--fight`, `<saves>/cli`). Without it, `%APPDATA%\fights\saves` on Windows, the user data folder elsewhere; with
+`FIGHTS_DATA` set and no `FIGHTS_SAVES`, `logs/` in that data folder. `<saves>/` in the examples is that folder.
+
+```bash
+FIGHTS_SAVES=D:/saves uv run fight            # this run's saves in D:/saves
 ```
 
 ## A fight on the command line
@@ -48,13 +56,13 @@ is resolved, and bleeding and timers tick at the end. You call the turns in what
 (`initiative` gives you one).
 
 The sheets are never written. Everyone's status (HP, stamina, conditions, cell), the grapples between them (clinches,
-pins, holds) and the objects on the ground live in the fight's state, `data/logs/cli/fight.state`, and every change is also noted in `fight.commands` beside
+pins, holds) and the objects on the ground live in the fight's state, `<saves>/cli/fight.state`, and every change is also noted in `fight.commands` beside
 it (what was done, the dice it rolled), which is what `undo` reads (one entry at a time; the fight screen's `turn` and
 `say` entries, which keep whose turn it is and the narrator lines, are taken back like the rest, and `u` there takes a whole turn back). `--fight DIR`, before the command, uses another fight's folder:
-a fight the fight screen saved in `data/logs/<date>_<time>/`, for example, so you can go on with it by hand.
+a fight the fight screen saved in `<saves>/<date>_<time>/`, for example, so you can go on with it by hand.
 
 ```bash
-uv run fights-resolve --fight data/logs/<date>_<time> status "Aida Grassi" "Zoie Ross"
+uv run fights-resolve --fight <saves>/<date>_<time> status "Aida Grassi" "Zoie Ross"
 ```
 
 ## The grid
@@ -631,7 +639,7 @@ uv run fights-rating --creature wolf --pack
 uv run fights-rating --party "Aida Grassi" --party creature:wolf
 uv run fights-rating --party "Aida Grassi" --party "Zoie Ross" --scenario "Dogs in the Alley" --side players --quick
 uv run fights-rating --scenario "Wolves in the Park" --size 2
-uv run fights-rating --party-status data/logs/my_campaign --scenario "Dogs in the Alley"
+uv run fights-rating --party-status <saves>/my_campaign --scenario "Dogs in the Alley"
 ```
 
 | Option | Does |
@@ -662,7 +670,7 @@ folder goes on with it.
 
 ```bash
 uv run fight --campaign "Night Shift" --campaigns data/settings/modern-city/campaigns
-uv run fight --resume data/logs/2026-11-01_201500_campaign
+uv run fight --resume <saves>/2026-11-01_201500_campaign
 ```
 
 ## Worlds from the command line
@@ -673,8 +681,8 @@ it, in the setting it was started in.
 
 ```bash
 uv run fight --world "Harbor County" --auto "Aida Grassi"
-uv run fight --resume data/logs/2026-11-02_201500_chronicle
-uv run fight --dm data/logs/2026-11-02_201500_chronicle
+uv run fight --resume <saves>/2026-11-02_201500_chronicle
+uv run fight --dm <saves>/2026-11-02_201500_chronicle
 ```
 
 `--dm` on a chronicle's folder opens it as its DM: the world screen's DM view, locked on, with the DM menu, the
@@ -689,9 +697,9 @@ overlays and the editor, and none of the players' keys ([Running a world as its 
 DM](dm.md#fights-world).
 
 ```bash
-uv run fights-world data/logs/2026-11-02_201500_chronicle status
-uv run fights-world data/logs/2026-11-02_201500_chronicle hp "Aida Grassi" -5 --note "the fall"
-uv run fights-world data/logs/2026-11-02_201500_chronicle flag cellar_key --hidden
+uv run fights-world <saves>/2026-11-02_201500_chronicle status
+uv run fights-world <saves>/2026-11-02_201500_chronicle hp "Aida Grassi" -5 --note "the fall"
+uv run fights-world <saves>/2026-11-02_201500_chronicle flag cellar_key --hidden
 ```
 
 ## The start menu in the browser
@@ -746,11 +754,11 @@ tab; ctrl+q on the world screen brings the menu back. Every choice of the menu p
 ```bash
 uv run fight --web
 uv run fight --web --port 8766 --no-browser
-uv run fight --web --lan --logs data/logs
+uv run fight --web --lan --logs D:/shared-saves
 uv run fight --web "Aida Grassi" "Zoie Ross" --map "Night Alley" --auto-place --seed 3
 uv run fight --web --world Ashford
-uv run fight --web --resume data/logs/2026-11-02_201500_chronicle
-uv run fight --web --lan --dm data/logs/2026-11-02_201500_chronicle
+uv run fight --web --resume <saves>/2026-11-02_201500_chronicle
+uv run fight --web --lan --dm <saves>/2026-11-02_201500_chronicle
 ```
 
 ## The editor in the browser
@@ -801,9 +809,9 @@ only reads the folder, never writes it. Nothing can be played in it yet, but its
 - `--setting NAME` as for the other programs (a fight folder opens in the setting it was played in).
 
 ```bash
-uv run fights-web --replay data/logs/2026-11-02_201500
-uv run fights-web --replay data/logs/2026-11-02_201500 --port 8765 --no-browser
-uv run fights-web --replay data/logs/2026-11-02_201500 --lan
+uv run fights-web --replay <saves>/2026-11-02_201500
+uv run fights-web --replay <saves>/2026-11-02_201500 --port 8765 --no-browser
+uv run fights-web --replay <saves>/2026-11-02_201500 --lan
 ```
 
 ## The icon preview in the browser
@@ -834,6 +842,26 @@ anything. `--replay` and `--icons` can't be given together.
 uv run fights-web --icons --creature cyclops
 uv run fights-web --icons --map Arena --fighter "Aida Grassi" --icon ~/icons/aida.svg
 ```
+
+## The saves root: fights-saves
+
+`uv run fights-saves` looks after the saves root and its own git repository (see [Your saves on another
+machine](playing.md#your-saves-on-another-machine)). Every subcommand takes `--saves DIR` (default: the saves root).
+
+```bash
+uv run fights-saves where                       # the root, repo or not, its upstream, ahead / behind, dirty or clean
+uv run fights-saves init                        # make the root a git repo: ignore rules, attributes, a first commit
+uv run fights-saves init --remote URL           # ... with a remote, added as origin and pushed
+uv run fights-saves clone URL                   # a new machine: clone into the root (missing or empty, else refused)
+uv run fights-saves migrate                     # move the folders of the old data/logs/ in (one already there is skipped)
+uv run fights-saves migrate --from D:/old-logs  # from another folder
+uv run fights-saves sync                        # by hand, what fight --web does: commit and pull, then commit and push
+```
+
+`init` and `clone` write a `.gitignore` (the chronicle's lock and the DM's heartbeat, `*.tmp`, `load.tmp`, the
+autosave slots, `/cli/`) and a `.gitattributes` (`* -text`: no line-ending conversion) when they are missing; they
+never overwrite them. `fight --web` runs the first half of `sync` when it starts and the second when it stops; a
+pull that can't fast-forward is never merged.
 
 ## File names
 

@@ -82,13 +82,13 @@ Some steps bring a new fighter into the party when they end (an ally who joins):
 
 ### Resuming
 
-A campaign lives in its own folder of `data/logs/`, `<date>_<time>_campaign/`, with `campaign.json` (the party, their
+A campaign lives in its own folder of `<saves>/`, `<date>_<time>_campaign/`, with `campaign.json` (the party, their
 statuses, the flags, the story so far, the next step) and a fight folder for every step played. The start menu's
 **Resume** lists it as a campaign, with its name and its next step's scenario ("next: Wolves in the Park") or how it
 ended. On the command line:
 
 ```bash
-uv run fight --resume data/logs/2026-11-01_201500_campaign
+uv run fight --resume <saves>/2026-11-01_201500_campaign
 ```
 
 goes back to the campaign screen, or straight back into the step you quit in the middle of, as you left it. A campaign

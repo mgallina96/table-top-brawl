@@ -303,7 +303,7 @@ is open on the chronicle, `D` is refused ("the DM is at the table") and the titl
 
 ### Resuming and undo
 
-Every change is one line of the chronicle's log (`chronicle.commands` in its folder, `data/logs/<date>_<time>_chronicle/`)
+Every change is one line of the chronicle's log (`chronicle.commands` in its folder, `<saves>/<date>_<time>_chronicle/`)
 and the state after it (`chronicle.state`); a command that rolls keeps its dice and what came of them. `u` takes back
 the last move, wait, sleep, tending, trade, enter, road or leave (never a DM's change: "the DM did that"); a place's result can't be taken back (nor a peaceful place's
 calm or leaving), nor going into a place once its fight has begun, nor a command that met an encounter or a group

@@ -131,7 +131,8 @@ first, then its ancestors', with what each setting hides.
   define the key again.
 - **Links** resolve against each layer's setting folder, then by uuid stem, always through the merged view
   (`resolve_scenario_path()` with a `Layers` search): an override wins, a hidden file is not found. Saves keep
-  absolute paths and record their `setting`; an old save's paths are found again by uuid stem (`find_moved()`).
+  portable paths (see "Where state lives") and record their `setting`; an old save's paths are found again by
+  uuid stem (`find_moved()`).
 - The library cache (`R.library()`) is keyed by every folder and hide of the layers: two settings sharing `base` get
   two libraries.
 - The editor's side (inherited records, overrides on save, hides on delete) is `ui/editor/inherit.py` (see
@@ -153,7 +154,7 @@ first, then its ancestors', with what each setting hides.
 
 ## One fight log, end to end
 
-A fight folder (`data/logs/<date>_<time>/`, the CLI's is `data/logs/cli/`) holds: `fight.commands` (a header with
+A fight folder (`<saves>/<date>_<time>/`, the CLI's is `<saves>/cli/`) holds: `fight.commands` (a header with
 the seed and the opening state, then JSON lines `{op, ...}`), `fight.state` (the current state, `STATE_VERSION`,
 written atomically), `fight.settings` (the fight screen's own settings: sheets, zones, the map), the narrator's
 `narration.txt`, and for a tournament `tournament.json` (a campaign's folder holds `campaign.json` beside a fight
@@ -163,6 +164,31 @@ example an edited sheet). Undo is "take the last entry (or the last turn) off th
 before it". Older files load through one migration chain on read (`read_state()`, `state_from_record()`:
 name-keyed, id-keyed, the `FightState` record, plus turns and scenario, plus grapples) and the next write is the
 current version; a newer version is refused. A dry run never saves.
+
+## Where state lives
+
+Everything a play session writes goes under one saves root, `paths.SAVES` (`paths.LOGS` is the same folder, the
+default of every `--logs`), outside the checkout by default (`saves_root()`: `FIGHTS_SAVES`, else `<FIGHTS_DATA>/logs`,
+else the per-user data folder). Content (sheets, maps, the settings) is the repo's; saves are the player's.
+
+- **Why outside the checkout**: playing must never change the repo's status, and the saves must survive a re-clone
+  and move between machines. Ignoring them in `.gitignore` did the first, not the others.
+- **Why only a repo root syncs** (`saverepo.is_repo_root()`): a `--logs` inside another work tree (the checkout's
+  `data/logs`) would otherwise commit play into the game's repo. Nothing in `saverepo.py` raises: a sync step is a
+  `SyncReport`, so the server never fails to start or stop because of git. Divergence is reported, never merged: fight
+  logs are append-only files a merge would corrupt.
+- **Portable paths** (`FN.portable()` on write, `FN.located()` on read, re-exported by `fightfiles`): a path in a save
+  is `$DATA/...`, `$FIGHT/...` (the save's own folder) or `$SAVES/...`, else absolute. They live in `filenames.py`
+  because `session.py`, `tournament.py` and `world.py` import it and `fightfiles` imports them. The fight log walks
+  only its header and the `sheet`/`map` keys of entries and state records (`session.PATH_KEYS`), to keep long fights'
+  writes cheap; the run states and the chronicle's log are walked whole (`portable_tree()`, `located_tree()`).
+- **Never rewrite an old save to convert it**: `fight.commands` is append-only and saves come from machines not
+  updated yet. The read fallback (segments `data/` and `logs/`, then the file's name in the save's folder, then the
+  uuid stem in the kind's layered folder) is what makes an old absolute path portable.
+- **The chronicle compares what it wrote with what it reads back** (`refresh()`, `undo()`): `Chronicle.write()` and
+  `start()` keep `world.canonical()` of a row (portable then located), so the comparison sees the same strings.
+- The tests' saves root is `tmp_path / "logs"` (conftest sets `FIGHTS_SAVES`, `paths.SAVES`, `paths.LOGS`, and
+  `paths.OLD_LOGS`, which the start menu's migrate hint reads, so no test sees the checkout's `data/logs/`).
 
 ## Determinism
 

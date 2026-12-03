@@ -114,7 +114,7 @@ on it with the city's fighters, maps and scenarios, and is the one the programs 
 | `data/settings/base/common/objects/` | weapons and other objects |
 | `data/settings/base/common/creatures/` | wolves, dogs, traps and other creatures |
 | `data/settings/base/tiles/` | how maps are drawn: the `dark`, `light` and `ascii` tilesets |
-| `data/logs/` | every fight's folder: its log and narration log, statuses, settings, spawned creatures |
+| `<saves>/` | the saves root, outside the checkout (`fights-saves where` prints it): every fight's folder, its log and narration log, statuses, settings, spawned creatures; tournaments, campaigns, chronicles |
 | `data/exports/` | readable copies the editor's Export writes |
 
 The sheets, scenarios, maps, tournaments and tilesets are named by a random id (`9b2c4e1a-....json`), not by what they

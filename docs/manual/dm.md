@@ -89,8 +89,8 @@ To run a world for players at the table, open the chronicle twice: the players' 
 another.
 
 ```bash
-uv run fight --resume data/logs/2026-11-02_201500_chronicle      # the players
-uv run fight --dm data/logs/2026-11-02_201500_chronicle          # the DM
+uv run fight --resume <saves>/2026-11-02_201500_chronicle      # the players
+uv run fight --dm <saves>/2026-11-02_201500_chronicle          # the DM
 ```
 
 The DM app is the world screen in the DM view, which can't be turned off, with `M`, `R`, `E` and the journal: none of
@@ -112,8 +112,8 @@ The table works in a browser too, and mixed: the DM app serves on a server of it
 opens it.
 
 ```bash
-uv run fight --web --lan --resume data/logs/2026-11-02_201500_chronicle   # the players, on any device
-uv run fight --web --lan --dm data/logs/2026-11-02_201500_chronicle       # the DM, on another address and token
+uv run fight --web --lan --resume <saves>/2026-11-02_201500_chronicle   # the players, on any device
+uv run fight --web --lan --dm <saves>/2026-11-02_201500_chronicle       # the DM, on another address and token
 ```
 
 Each tab is a seat of its own on the chronicle, as each terminal is: a move in one tab is on the others of that server
@@ -127,11 +127,11 @@ and stopping the DM's server (ctrl+c) removes it.
 without a second terminal:
 
 ```bash
-uv run fights-world data/logs/2026-11-02_201500_chronicle status
-uv run fights-world data/logs/2026-11-02_201500_chronicle list --last 10 --hidden
-uv run fights-world data/logs/2026-11-02_201500_chronicle give "Aida Grassi" painkillers --count 2 --hidden --note "for later"
-uv run fights-world data/logs/2026-11-02_201500_chronicle say "The rain stops."
-uv run fights-world data/logs/2026-11-02_201500_chronicle undo
+uv run fights-world <saves>/2026-11-02_201500_chronicle status
+uv run fights-world <saves>/2026-11-02_201500_chronicle list --last 10 --hidden
+uv run fights-world <saves>/2026-11-02_201500_chronicle give "Aida Grassi" painkillers --count 2 --hidden --note "for later"
+uv run fights-world <saves>/2026-11-02_201500_chronicle say "The rain stops."
+uv run fights-world <saves>/2026-11-02_201500_chronicle undo
 ```
 
 The commands, all with `--hidden`, `--note TEXT` and `--json` (print the line written as JSON):
