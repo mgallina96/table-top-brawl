@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-baseline="92">
+  <path class="body" d="M16 92 Q12 70 24 56 Q32 34 52 34 Q72 36 78 56 Q90 72 84 92 Z"/>
+  <path class="body dots" d="M20 60 Q8 58 10 48 Q16 46 22 54 Z"/>
+  <path class="shade" d="M20 92 Q28 82 42 82 Q52 86 62 82 Q78 82 80 92 Z"/>
+  <circle class="cut" cx="44" cy="56" r="6"/>
+  <circle class="cut" cx="62" cy="58" r="5"/>
+  <circle class="body" cx="45" cy="57" r="2.4"/>
+  <circle class="body" cx="63" cy="59" r="2"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-baseline="90">
+  <path class="body" d="M24 90 Q20 72 32 62 Q40 46 52 46 Q66 48 70 62 Q82 74 76 90 Z"/>
+  <path class="shade" d="M28 90 Q36 82 50 84 Q64 82 72 90 Z"/>
+  <circle class="cut" cx="45" cy="64" r="6.5"/>
+  <circle class="body" cx="46" cy="65" r="3"/>
+  <path class="body dots" d="M52 46 Q54 36 60 34 Q62 40 56 47 Z"/>
+</svg>
