@@ -147,6 +147,8 @@ With the flag on, the client SHALL draw a `spray` according to its gore fields:
   shape is the one above, drop for drop.
 - **At a wall:** a drop whose path from the spray's origin crosses a raised cell SHALL stop at that cell's edge,
   drawn wider along the edge, instead of being cut off.
+- **Its reach:** a cone scaled past today's (by `over` or `heavy`) SHALL be drawn, and painted again while it flies,
+  over a box wide enough for its farthest drop: no drop is cut at the box's edge, on a fighter's cell or anywhere else.
 
 #### Scenario: A slash
 
@@ -169,6 +171,11 @@ With the flag on, the client SHALL draw a `spray` according to its gore fields:
 
 - **WHEN** the client draws a settled `spray` with `"cut": "stab"` and dir 1,0
 - **THEN** every drop lies between 0.3 and 0.8 cells ahead of the target on the x axis
+
+#### Scenario: An overkill's cone, whole
+
+- **WHEN** the client draws a `spray` whose cone is scaled 2.6 times or more
+- **THEN** every drop lies inside the box its shape is drawn over, which reaches more than two cells past its cell
 
 #### Scenario: Blood against the wall
 

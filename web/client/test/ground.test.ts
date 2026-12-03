@@ -1069,3 +1069,30 @@ describe("stains on a wet surface (wet-surfaces)", () => {
     expect(alpha(48, 48)).toBe(255); // the drop's middle: all on the film
   });
 });
+
+describe("a shape's reach", () => {
+  it("An overkill's cone, whole: every drop lies inside its box (its cell grown by sprayReach()), past REACH", () => {
+    expect(GS.sprayReach(1)).toBe(GS.REACH);
+    for (const big of [1, 1.5, 2.6, 2.6 * 1.5]) {
+      const n = GS.sprayReach(big);
+      for (const dir of [[1, 0], [1, 1], [0, -1], [0, 0]] as [number, number][])
+        for (let seed = 0; seed < 60; seed++) {
+          const { at } = GS.sprayDrops(rng(seed), [5.5, 5.5], dir, big);
+          for (const [x, y, rx] of at(1)) {
+            // the box spans cells 5 - n to 5 + n: x from 5 - n to 6 + n
+            expect(x - rx).toBeGreaterThanOrEqual(5 - n);
+            expect(x + rx).toBeLessThanOrEqual(6 + n);
+            expect(y - rx).toBeGreaterThanOrEqual(5 - n);
+            expect(y + rx).toBeLessThanOrEqual(6 + n);
+          }
+        }
+    }
+    expect(GS.sprayReach(2.6)).toBeGreaterThan(GS.REACH);
+  });
+
+  it("A cluster's box: a shape's own reach when it has one, REACH otherwise", () => {
+    const grid: GS.Box = [0, 0, 40, 40];
+    expect(GS.clusters([{ cells: [[10, 10]] }], grid)[0][0]).toEqual([8, 8, 12, 12]);
+    expect(GS.clusters([{ cells: [[10, 10]], reach: 4 }], grid)[0][0]).toEqual([6, 6, 14, 14]);
+  });
+});

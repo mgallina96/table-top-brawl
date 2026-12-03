@@ -63,6 +63,7 @@ interface Shape {
   light?: [number, number, number]; // a burst's centre and glow radius, which lights the fog while it glows
   own?: string; // a blood shape's own colour (a sheet's), which its cloud in the water takes
   settle?: number; // its under-shape's own settling time (s), when not its layer's (blood drying slower on the ice)
+  reach?: number; // how many cells past its own it draws (its box's margin), when more than REACH (an overkill's spray)
 }
 /** A shape with the cells of its marks and their signature (the marks on the wire less `fresh`, their cells and
  * origin from its first cell's: the same shape panned has the same; a cluster's cache key adds where it lies in its
@@ -268,9 +269,16 @@ export function sprayDrops(r: () => number, c: [number, number], dir: [number, n
   return { main, at, origin: o };
 }
 
-function spray(r: () => number, c: [number, number], dir: [number, number], ink: Inks, big = 1, edge: Set<string> | null = null, mat = ""): Pick<Shape, "under" | "over"> {
+/** How many cells past its own a spray scaled by `big` reaches (sprayDrops(): its farthest drop, on either axis, and
+ * its size): REACH at 1, more for an overkill's or a heavy blow's, whose drops a box of REACH cut away. */
+export function sprayReach(big: number): number {
+  return Math.max(REACH, Math.ceil(2.1 * big - 0.7));
+}
+
+function spray(r: () => number, c: [number, number], dir: [number, number], ink: Inks, big = 1, edge: Set<string> | null = null, mat = ""): Pick<Shape, "under" | "over" | "reach"> {
   const { main, at } = sprayDrops(r, c, dir, big, edge);
   return {
+    reach: sprayReach(big),
     under(g, a) {
       const q = ease(clamp01(a / 0.25));
       const q2 = ease(clamp01(a / 0.15));
@@ -579,8 +587,8 @@ function goreShape(
       const cut = f.cut === "slash" ? GO.castoff : f.cut === "stab" ? GO.fountain : null;
       if (cut && mat !== "bone") {
         const blade = cut(r, target, dir, blood, heavy);
-        const cone = spray(rng(seed ^ 0x5bd1), c, dir, ink, burst * (1 + 0.5 * (heavy - 1)), scene.raised, mat).under;
-        return { ...stain, under: (g, a) => (cone(g, a), blade(g, a)) };
+        const { under: cone, reach } = spray(rng(seed ^ 0x5bd1), c, dir, ink, burst * (1 + 0.5 * (heavy - 1)), scene.raised, mat);
+        return { ...stain, reach, under: (g, a) => (cone(g, a), blade(g, a)) };
       }
       return { ...stain, ...spray(r, c, dir, ink, burst * (1 + 0.5 * (heavy - 1)), scene.raised, mat) };
     }
@@ -862,7 +870,7 @@ export class Ground {
     if (s.any)
       for (const p of this.placed) {
         if (p.layer === "grit" || !p.cells.length) continue;
-        const box = reach(p.cells);
+        const box = reach(p);
         for (const kind of WET_KINDS) {
           if (!s.reaches(box, kind)) continue;
           const key = `${p.id}|${kind}`;
@@ -938,7 +946,7 @@ export class Ground {
       if (this.treated.size > SEEN_MAX) this.treated.clear();
       const xs = p.cells.map((c) => c[0]);
       const ys = p.cells.map((c) => c[1]);
-      const box: Box = [Math.min(...xs) - REACH, Math.min(...ys) - REACH, Math.max(...xs) + REACH, Math.max(...ys) + REACH];
+      const box = reach(p);
       const pivot: [number, number] = [xs.reduce((a, b) => a + b, 0) / xs.length + 0.5, ys.reduce((a, b) => a + b, 0) / ys.length + 0.5];
       for (const kind of ["water", "lava"] as LiquidKind[]) {
         const mask: [number, number][] = [];
@@ -949,7 +957,7 @@ export class Ground {
     }
   }
 
-  /** The boxes of cells the last update() changed: the marks it added or took away, their cells grown by REACH;
+  /** The boxes of cells the last update() changed: the marks it added or took away, their cells grown by their reach (REACH, or more: reach());
    * null when anything may have (the first list, a new style, more than half the marks moved: a pan). */
   dirty(): Box[] | null {
     return this.lastDirty;
@@ -992,11 +1000,7 @@ export class Ground {
     const has = new Set(this.placed.map(id));
     const changed = [...before.filter((p) => !has.has(id(p))), ...this.placed.filter((p) => !had.has(id(p)))];
     if (changed.length * 2 > before.length + this.placed.length) return null; // a pan, a level: everything moved
-    return changed.map((p) => {
-      const xs = p.cells.map((c) => c[0]);
-      const ys = p.cells.map((c) => c[1]);
-      return [Math.min(...xs) - REACH, Math.min(...ys) - REACH, Math.max(...xs) + REACH, Math.max(...ys) + REACH] as Box;
-    });
+    return changed.map(reach);
   }
 
   /** Whether a mark is still young at `now` (the map repaints every display frame while one is). */
@@ -1045,7 +1049,7 @@ export class Ground {
    * away on `raised`) and `over` (the glow, the sparks and the sheen, a mosaic too), both the map canvas's size.
    * Returns whether `over` holds anything.
    *
-   * A run is drawn by its clusters (its shapes whose boxes, grown by REACH and clipped to the canvas's cells,
+   * A run is drawn by its clusters (its shapes whose boxes, grown by their reach and clipped to the canvas's cells,
    * overlap): each rastered at RX x RY samples a cell whatever the zoom, opacity 1, read back and turned into
    * characters (mosaic.ts), drawn on each cell's own rounded edges. The settled marks (older than YOUNG_S) and the
    * young ones are clustered apart, the young drawn after: one fresh drop never makes a whole bloody floor young.
@@ -1260,7 +1264,7 @@ export class Ground {
     if (kept && f!.n < head) {
       const boxes = f!.boxes;
       kept = this.placed.slice(f!.n, head).every((p) => {
-        const b = reach(p.cells);
+        const b = reach(p);
         return !boxes.some((o) => o[0] <= b[2] && b[0] <= o[2] && o[1] <= b[3] && b[1] <= o[3]);
       });
     }
@@ -1280,7 +1284,7 @@ export class Ground {
       if (this.drawList(adding, f.under.getContext("2d")!, f.over.getContext("2d")!, pass)) f.any = true;
       this.drawWet(adding, f.under.getContext("2d")!, pass); // settled: their treated parts at rest
       f.ids.push(...adding.map((p) => p.id));
-      f.boxes.push(...adding.filter((p) => p.cells.length).map((p) => reach(p.cells)));
+      f.boxes.push(...adding.filter((p) => p.cells.length).map((p) => reach(p)));
       f.n = head;
     }
     return f;
@@ -1576,7 +1580,7 @@ interface Pass {
 interface Floor {
   key: string;
   ids: string[];
-  boxes: Box[]; // its shapes' cells grown by REACH (reach())
+  boxes: Box[]; // its shapes' cells grown by their reach (reach())
   n: number;
   under: HTMLCanvasElement;
   over: HTMLCanvasElement;
@@ -1639,11 +1643,12 @@ function drawnOf(marks: Inked[], box: Box, rect: CellRect, alpha: number, lighte
 export const REACH = 2; // a shape's box: its cells grown by this many cells (a spray's drops, a burst's streaks)
 export const POOL_FEEDS_MS = 1600; // a fresh pool by the water starts feeding clouds into it this long after it lands
 
-/** The box of a shape's `cells` grown by REACH (unclipped; empty cells: a box that meets nothing). */
-function reach(cells: [number, number][]): Box {
+/** The box of a shape's `cells` grown by its reach (REACH unless it says more; unclipped; empty cells: a box that
+ * meets nothing). */
+function reach({ cells, reach: n = REACH }: { cells: [number, number][]; reach?: number }): Box {
   if (!cells.length) return [Infinity, Infinity, -Infinity, -Infinity];
   const b = boxOf(cells);
-  return [b[0] - REACH, b[1] - REACH, b[2] + REACH, b[3] + REACH];
+  return [b[0] - n, b[1] - n, b[2] + n, b[3] + n];
 }
 
 /** The box of `cells`. */
@@ -1654,20 +1659,14 @@ function boxOf(cells: [number, number][]): Box {
 }
 export const CACHE_MAX = 512; // the settled clusters a node keeps the characters of
 
-/** The clusters of `run`: its shapes whose boxes (their cells grown by REACH, clipped to `grid`) overlap, each box
- * and its shapes in run order. A shape whose box is off the grid is left out. */
-export function clusters<T extends { cells: [number, number][] }>(run: T[], grid: Box): [Box, T[]][] {
+/** The clusters of `run`: its shapes whose boxes (their cells grown by their reach, clipped to `grid`) overlap, each
+ * box and its shapes in run order. A shape whose box is off the grid is left out. */
+export function clusters<T extends { cells: [number, number][]; reach?: number }>(run: T[], grid: Box): [Box, T[]][] {
   let out: [Box, T[]][] = [];
   for (const p of run) {
     if (!p.cells.length) continue;
-    const xs = p.cells.map((c) => c[0]);
-    const ys = p.cells.map((c) => c[1]);
-    let box: Box = [
-      Math.max(grid[0], Math.min(...xs) - REACH),
-      Math.max(grid[1], Math.min(...ys) - REACH),
-      Math.min(grid[2], Math.max(...xs) + REACH),
-      Math.min(grid[3], Math.max(...ys) + REACH),
-    ];
+    const r = reach(p);
+    let box: Box = [Math.max(grid[0], r[0]), Math.max(grid[1], r[1]), Math.min(grid[2], r[2]), Math.min(grid[3], r[3])];
     if (box[0] > box[2] || box[1] > box[3]) continue;
     let members = [p];
     for (let merged = true; merged; ) {
