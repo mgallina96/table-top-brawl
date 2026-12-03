@@ -593,6 +593,12 @@ The move after the action could not be made.
 
 Fields: `who` (fighter id), `reason` (text).
 
+### `TraitFired`
+
+`who`'s trait `trait` reacted to `subject` (traits): `on` is "died" or "down", `condition` what it gave them.
+
+Fields: `who` (fighter id), `trait` (text), `subject` (fighter id), `on` (text), `condition` (text), `text` (text, or none).
+
 ### `Unlocked`
 
 `who` got the lock of `container` open (a lock_check met): it stays open for good.
