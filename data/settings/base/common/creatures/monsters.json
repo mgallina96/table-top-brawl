@@ -1,2337 +1,2467 @@
 {
-    "creatures": [
+  "creatures": [
+    {
+      "id": "ghoul",
+      "name": "Ghoul",
+      "creature_type": "humanoid",
+      "gore": "ichor",
+      "description": "a humanoid corpse, its skin mottled and its eyes sunken",
+      "stats": {
+        "STR": 5,
+        "AGI": 9,
+        "END": 5,
+        "TEC": 3,
+        "WIT": 3,
+        "NRV": 7
+      },
+      "immune": ["acid"],
+      "tags": ["ghoul"],
+      "traits": [
         {
-            "id": "ghoul",
-            "name": "Ghoul",
-            "creature_type": "humanoid",
-            "gore": "ichor",
-            "description": "a humanoid corpse, its skin mottled and its eyes sunken",
-            "stats": {
-                "STR": 5,
-                "AGI": 9,
-                "END": 5,
-                "TEC": 3,
-                "WIT": 3,
-                "NRV": 7
-            },
-            "immune": [
-                "acid"
-            ],
-            "tags": [
-                "ghoul"
-            ],
-            "traits": [
-                {
-                    "id": "leader_falls",
-                    "name": "leader falls",
-                    "description": "The pack loses heart when its leader falls nearby.",
-                    "on": "died",
-                    "who": {
-                        "side": "ally",
-                        "tags": [
-                            "pack_leader"
-                        ]
-                    },
-                    "gives": {
-                        "cond": "demoralized"
-                    }
-                },
-                {
-                    "id": "bloodlust",
-                    "name": "bloodlust",
-                    "description": "A kill nearby that isn't one of the pack drives it wild.",
-                    "on": "died",
-                    "who": {
-                        "not_tags": [
-                            "ghoul"
-                        ]
-                    },
-                    "gives": {
-                        "cond": "bloodlust"
-                    },
-                    "text": "howls, mad with bloodlust"
-                }
-            ],
-            "actions": [
-                {
-                    "id": "dirty_claw",
-                    "name": "dirty claw",
-                    "description": "a quick slash with its filthy claws, leaving a nasty wound",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "savage_maul",
-                    "name": "savage maul",
-                    "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "clinch"
-                    ],
-                    "cost": 8,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "3d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "acid_splash",
-                    "name": "acid splash",
-                    "category": "dirty",
-                    "target": "area",
-                    "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
-                    "narration": "spits a spray of burning bile",
-                    "area": {
-                        "shape": "cone",
-                        "size": 2
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "type": "acid"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "blinded"
-                        }
-                    ],
-                    "always": [
-                        {
-                            "step": "spill",
-                            "kind": "acid",
-                            "turns": 3,
-                            "check": {
-                                "stat": "END",
-                                "dc": 11
-                            },
-                            "damage": "1d4"
-                        }
-                    ]
-                }
-            ]
+          "id": "leader_falls",
+          "name": "leader falls",
+          "description": "The pack loses heart when its leader falls nearby.",
+          "on": "died",
+          "who": {
+            "side": "ally",
+            "tags": ["pack_leader"]
+          },
+          "gives": {
+            "cond": "demoralized"
+          }
         },
         {
-            "id": "ghoul_alpha",
-            "name": "Ghoul Alpha",
-            "creature_type": "humanoid",
-            "gore": "ichor",
-            "description": "a hulking ghoul a head taller than the rest, its grey hide split over swollen muscle, the pack's leader and the first to feed",
-            "stats": {
-                "STR": 9,
-                "AGI": 8,
-                "END": 10,
-                "TEC": 3,
-                "WIT": 4,
-                "NRV": 10
-            },
-            "hp": 75,
-            "stamina": 24,
-            "willing_to_yield": false,
-            "resistant": [
-                "blunt",
-                "poison"
-            ],
-            "immune": [
-                "acid"
-            ],
-            "tags": [
-                "ghoul",
-                "pack_leader"
-            ],
-            "traits": [
-                {
-                    "id": "leader_falls",
-                    "name": "leader falls",
-                    "description": "The pack loses heart when its leader falls nearby.",
-                    "on": "died",
-                    "who": {
-                        "side": "ally",
-                        "tags": [
-                            "pack_leader"
-                        ]
-                    },
-                    "gives": {
-                        "cond": "demoralized"
-                    }
-                },
-                {
-                    "id": "bloodlust",
-                    "name": "bloodlust",
-                    "description": "A kill nearby that isn't one of the pack drives it wild.",
-                    "on": "died",
-                    "who": {
-                        "not_tags": [
-                            "ghoul"
-                        ]
-                    },
-                    "gives": {
-                        "cond": "bloodlust"
-                    },
-                    "text": "howls, mad with bloodlust"
-                }
-            ],
-            "actions": [
-                {
-                    "id": "dirty_claw",
-                    "name": "dirty claw",
-                    "description": "a quick slash with its filthy claws, leaving a nasty wound",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "savage_maul",
-                    "name": "savage maul",
-                    "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "clinch"
-                    ],
-                    "cost": 8,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "3d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "rending_sweep",
-                    "name": "rending sweep",
-                    "description": "spins with both arms out, its long claws raking everyone crowding it",
-                    "category": "strike",
-                    "target": "area",
-                    "area": {
-                        "shape": "around",
-                        "size": 1
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI",
-                        "to_hit": -1
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding",
-                            "min_margin": 2
-                        },
-                        {
-                            "step": "push",
-                            "cells": 1,
-                            "min_margin": 4
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "prone"
-                        }
-                    ]
-                },
-                {
-                    "id": "grave_shriek",
-                    "name": "grave shriek",
-                    "description": "opens its ruined jaws and shrieks like a thing dug up, and the sound of it turns the bravest stomach",
-                    "category": "dirty",
-                    "target": "opponent",
-                    "range": [
-                        "apart",
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "WIT",
-                        "defense": "NRV"
-                    },
-                    "requires": {
-                        "target_type": [
-                            "humanoid"
-                        ],
-                        "target_not": [
-                            "compelled"
-                        ]
-                    },
-                    "on_hit": [
-                        {
-                            "step": "compel",
-                            "actions": [
-                                "back_off",
-                                "flee"
-                            ],
-                            "target": "actor",
-                            "turns": 2,
-                            "fallback": "free",
-                            "resist": {
-                                "stat": "NRV",
-                                "dc": 11
-                            }
-                        }
-                    ]
-                },
-                {
-                    "id": "acid_splash",
-                    "name": "acid splash",
-                    "category": "dirty",
-                    "target": "area",
-                    "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
-                    "narration": "spits a spray of burning bile",
-                    "area": {
-                        "shape": "cone",
-                        "size": 2
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "type": "acid"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "blinded"
-                        }
-                    ],
-                    "always": [
-                        {
-                            "step": "spill",
-                            "kind": "acid",
-                            "turns": 3,
-                            "check": {
-                                "stat": "END",
-                                "dc": 11
-                            },
-                            "damage": "1d4"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "id": "ghoul_ravager",
-            "name": "Ghoul Ravager",
-            "creature_type": "humanoid",
-            "gore": "ichor",
-            "description": "an old ghoul gorged lean on years of feeding, all sinew and hooked claws, that goes through a crowd like a blade through meat",
-            "stats": {
-                "STR": 9,
-                "AGI": 12,
-                "END": 9,
-                "TEC": 4,
-                "WIT": 6,
-                "NRV": 12
-            },
-            "hp": 85,
-            "stamina": 30,
-            "speed": 6,
-            "willing_to_yield": false,
-            "resistant": [
-                "blunt",
-                "poison",
-                "bleed"
-            ],
-            "immune": [
-                "rattled",
-                "acid"
-            ],
-            "tags": [
-                "ghoul"
-            ],
-            "traits": [
-                {
-                    "id": "leader_falls",
-                    "name": "leader falls",
-                    "description": "The pack loses heart when its leader falls nearby.",
-                    "on": "died",
-                    "who": {
-                        "side": "ally",
-                        "tags": [
-                            "pack_leader"
-                        ]
-                    },
-                    "gives": {
-                        "cond": "demoralized"
-                    }
-                },
-                {
-                    "id": "bloodlust",
-                    "name": "bloodlust",
-                    "description": "A kill nearby that isn't one of the pack drives it wild.",
-                    "on": "died",
-                    "who": {
-                        "not_tags": [
-                            "ghoul"
-                        ]
-                    },
-                    "gives": {
-                        "cond": "bloodlust"
-                    },
-                    "text": "howls, mad with bloodlust"
-                }
-            ],
-            "actions": [
-                {
-                    "id": "dirty_claw",
-                    "name": "dirty claw",
-                    "description": "a quick slash with its filthy claws, leaving a nasty wound",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "savage_maul",
-                    "name": "savage maul",
-                    "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "clinch"
-                    ],
-                    "cost": 8,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "3d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "butchers_frenzy",
-                    "name": "butcher's frenzy",
-                    "description": "a blur of hooked claws that carves into everyone within reach, a slash for each",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "hits": 4,
-                    "spread": true,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding",
-                            "min_margin": 2
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "reaping_whirl",
-                    "name": "reaping whirl",
-                    "description": "drops low and spins, its claws opening everyone crowding it at the belly and the knees",
-                    "category": "strike",
-                    "target": "area",
-                    "area": {
-                        "shape": "around",
-                        "size": 1
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "2d6",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding",
-                            "min_margin": 2
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "prone"
-                        }
-                    ]
-                },
-                {
-                    "id": "pounce",
-                    "name": "pounce",
-                    "description": "comes across the floor on all fours and hits like a thrown sack of hooks",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI",
-                        "charge": true
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "2d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 3
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "grave_howl",
-                    "name": "grave howl",
-                    "description": "throws its head back and howls, a long wet sound from a throat dead for years",
-                    "category": "dirty",
-                    "target": "area",
-                    "area": {
-                        "shape": "around",
-                        "size": 3
-                    },
-                    "cost": 3,
-                    "roll": {
-                        "attack": "WIT",
-                        "defense": "NRV"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "condition",
-                            "cond": "rattled"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "off_balance",
-                            "min_margin": 3
-                        }
-                    ]
-                },
-                {
-                    "id": "disembowel",
-                    "name": "disembowel",
-                    "description": "rears back and drives every hooked claw it has into the gut, then tears them out sideways",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 10,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI",
-                        "to_hit": 3
-                    },
-                    "on_hit": [
-                        {
-                            "step": "condition",
-                            "cond": "prone"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "damage",
-                            "dice": "5d12",
-                            "stat": "STR",
-                            "type": "slashing"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "id": "ghoul_omega",
-            "name": "Ghoul Omega",
-            "creature_type": "humanoid",
-            "gore": "ichor",
-            "description": "an old ghoul gorged lean on years of feeding, all sinew and hooked claws, that goes through a crowd like a blade through meat",
-            "stats": {
-                "STR": 10,
-                "AGI": 13,
-                "END": 10,
-                "TEC": 5,
-                "WIT": 7,
-                "NRV": 13
-            },
-            "hp": 95,
-            "stamina": 40,
-            "speed": 7,
-            "willing_to_yield": false,
-            "resistant": [
-                "blunt",
-                "poison",
-                "bleed"
-            ],
-            "immune": [
-                "rattled",
-                "acid"
-            ],
-            "tags": [
-                "ghoul",
-                "pack_leader"
-            ],
-            "traits": [
-                {
-                    "id": "leader_falls",
-                    "name": "leader falls",
-                    "description": "The pack loses heart when its leader falls nearby.",
-                    "on": "died",
-                    "who": {
-                        "side": "ally",
-                        "tags": [
-                            "pack_leader"
-                        ]
-                    },
-                    "gives": {
-                        "cond": "demoralized"
-                    }
-                },
-                {
-                    "id": "bloodlust",
-                    "name": "bloodlust",
-                    "description": "A kill nearby that isn't one of the pack drives it wild.",
-                    "on": "died",
-                    "who": {
-                        "not_tags": [
-                            "ghoul"
-                        ]
-                    },
-                    "gives": {
-                        "cond": "bloodlust"
-                    },
-                    "text": "howls, mad with bloodlust"
-                }
-            ],
-            "actions": [
-                {
-                    "id": "dirty_claw",
-                    "name": "dirty claw",
-                    "description": "a quick slash with its filthy claws, leaving a nasty wound",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "2d6",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "savage_maul",
-                    "name": "savage maul",
-                    "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "clinch"
-                    ],
-                    "cost": 8,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "6d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "butchers_frenzy",
-                    "name": "butcher's frenzy",
-                    "description": "a blur of hooked claws that carves into everyone within reach, a slash for each",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "hits": 4,
-                    "spread": true,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "2d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding",
-                            "min_margin": 2
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "reaping_whirl",
-                    "name": "reaping whirl",
-                    "description": "drops low and spins, its claws opening everyone crowding it at the belly and the knees",
-                    "category": "strike",
-                    "target": "area",
-                    "area": {
-                        "shape": "around",
-                        "size": 1
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "4d6",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding",
-                            "min_margin": 2
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "prone"
-                        }
-                    ]
-                },
-                {
-                    "id": "pounce",
-                    "name": "pounce",
-                    "description": "comes across the floor on all fours and hits like a thrown sack of hooks",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI",
-                        "charge": true
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "4d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 3
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "grave_howl",
-                    "name": "grave howl",
-                    "description": "throws its head back and howls, a long wet sound from a throat dead for years",
-                    "category": "dirty",
-                    "target": "area",
-                    "area": {
-                        "shape": "around",
-                        "size": 3
-                    },
-                    "cost": 3,
-                    "roll": {
-                        "attack": "WIT",
-                        "defense": "NRV"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "condition",
-                            "cond": "rattled"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "off_balance",
-                            "min_margin": 3
-                        }
-                    ]
-                },
-                {
-                    "id": "disembowel",
-                    "name": "disembowel",
-                    "description": "rears back and drives every hooked claw it has into the gut, then tears them out sideways",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 10,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI",
-                        "to_hit": 3
-                    },
-                    "on_hit": [
-                        {
-                            "step": "condition",
-                            "cond": "prone"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "damage",
-                            "dice": "10d12",
-                            "stat": "STR",
-                            "type": "slashing"
-                        }
-                    ]
-                },
-                {
-                    "id": "dead_mans_breath",
-                    "name": "dead man's breath",
-                    "description": "sucks in a long rattling breath through a chest that hasn't needed air in years, and comes back strong but reeling",
-                    "category": "recovery",
-                    "target": "self",
-                    "cost": 0,
-                    "on_hit": [
-                        {
-                            "step": "catch_breath",
-                            "stamina": 18
-                        },
-                        {
-                            "step": "condition",
-                            "on": "self",
-                            "cond": "dazed"
-                        }
-                    ]
-                },
-                {
-                    "id": "acid_splash",
-                    "name": "acid splash",
-                    "category": "dirty",
-                    "target": "area",
-                    "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
-                    "narration": "spits a spray of burning bile",
-                    "area": {
-                        "shape": "cone",
-                        "size": 2
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "type": "acid"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "blinded"
-                        }
-                    ],
-                    "always": [
-                        {
-                            "step": "spill",
-                            "kind": "acid",
-                            "turns": 3,
-                            "check": {
-                                "stat": "END",
-                                "dc": 11
-                            },
-                            "damage": "1d4"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "id": "cyclops",
-            "icon": "cyclops",
-            "name": "Cyclops",
-            "creature_type": "humanoid",
-            "description": "a towering one-eyed humanoid, its skin tough and its single eye glaring",
-            "stats": {
-                "STR": 12,
-                "AGI": 4,
-                "END": 10,
-                "TEC": 2,
-                "WIT": 2,
-                "NRV": 7
-            },
-            "hp": 50,
-            "actions": [
-                {
-                    "id": "trample",
-                    "name": "trample",
-                    "description": "tramples over the opponent with its massive foot",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "clinch",
-                        "striking"
-                    ],
-                    "cost": 8,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "2d12"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 2
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "dazed"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "unconscious",
-                            "turns": 2
-                        }
-                    ]
-                }
-            ],
-            "size": "large",
-            "tags": [
-                "male"
-            ]
-        },
-        {
-            "id": "devil",
-            "name": "Devil",
-            "creature_type": "humanoid",
-            "description": "a towering red-skinned fiend with curling horns, smoke rising from its shoulders and a grin full of sharp teeth",
-            "stats": {
-                "STR": 8,
-                "AGI": 6,
-                "END": 8,
-                "TEC": 5,
-                "WIT": 6,
-                "NRV": 9
-            },
-            "tags": [
-                "male"
-            ],
-            "actions": [
-                {
-                    "id": "hellfire_claw",
-                    "name": "hellfire claw",
-                    "description": "rakes smouldering claws across them, leaving burns that won't stop weeping",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "type": "fire",
-                            "dice": "1d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "burning",
-                            "min_margin": 2
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "dazed"
-                        }
-                    ]
-                },
-                {
-                    "id": "horn_gore",
-                    "name": "horn gore",
-                    "description": "drives its horns into them from up close and heaves them off their feet",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "clinch"
-                    ],
-                    "cost": 5,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "END"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "2d6",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "off_balance"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "prone"
-                        }
-                    ]
-                },
-                {
-                    "id": "infernal_dread",
-                    "name": "infernal dread",
-                    "description": "lets its true face show for an instant, and the terror of it sends them stumbling away",
-                    "category": "dirty",
-                    "target": "opponent",
-                    "range": [
-                        "apart",
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "WIT",
-                        "defense": "NRV"
-                    },
-                    "requires": {
-                        "target_type": [
-                            "humanoid"
-                        ],
-                        "target_not": [
-                            "compelled"
-                        ]
-                    },
-                    "on_hit": [
-                        {
-                            "step": "compel",
-                            "actions": [
-                                "back_off",
-                                "flee"
-                            ],
-                            "target": "actor",
-                            "turns": 2,
-                            "fallback": "free",
-                            "resist": {
-                                "stat": "NRV",
-                                "dc": 11
-                            }
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "id": "succubus",
-            "name": "Succubus",
-            "creature_type": "humanoid",
-            "description": "a beautiful horned woman with folded bat wings and a lazy smile, whose eyes linger a little too long",
-            "stats": {
-                "STR": 4,
-                "AGI": 8,
-                "END": 5,
-                "TEC": 6,
-                "WIT": 9,
-                "NRV": 7
-            },
-            "tags": [
-                "female"
-            ],
-            "actions": [
-                {
-                    "id": "talon_rake",
-                    "name": "talon rake",
-                    "description": "flicks her long black talons across their skin, quick as a caress",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding",
-                            "min_margin": 2
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "blinded"
-                        }
-                    ]
-                },
-                {
-                    "id": "beckon",
-                    "name": "beckon",
-                    "description": "crooks a finger and murmurs their name, and they find themselves walking towards her",
-                    "category": "dirty",
-                    "target": "opponent",
-                    "range": [
-                        "apart"
-                    ],
-                    "cost": 1,
-                    "roll": {
-                        "attack": "WIT",
-                        "defense": "NRV"
-                    },
-                    "requires": {
-                        "target_type": [
-                            "humanoid"
-                        ],
-                        "target_not": [
-                            "compelled"
-                        ]
-                    },
-                    "on_hit": [
-                        {
-                            "step": "compel",
-                            "actions": [
-                                "close_in"
-                            ],
-                            "target": "actor",
-                            "turns": 1,
-                            "fallback": "free",
-                            "resist": {
-                                "stat": "NRV",
-                                "dc": 9
-                            }
-                        }
-                    ]
-                },
-                {
-                    "id": "enthrall",
-                    "name": "enthrall",
-                    "description": "holds their gaze and whispers whom to hurt, and for a while they are hers",
-                    "category": "dirty",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 4,
-                    "roll": {
-                        "attack": "WIT",
-                        "defense": "NRV"
-                    },
-                    "requires": {
-                        "target_type": [
-                            "humanoid"
-                        ],
-                        "target_not": [
-                            "compelled"
-                        ]
-                    },
-                    "on_hit": [
-                        {
-                            "step": "compel",
-                            "category": "strike",
-                            "target": "choose",
-                            "turns": 2,
-                            "fallback": "skip",
-                            "resist": {
-                                "stat": "NRV",
-                                "dc": 12
-                            },
-                            "broken_by_damage": 4
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "id": "drake",
-            "icon": "drake",
-            "name": "Drake",
-            "creature_type": "beast",
-            "description": "a small dragon the size of a horse, scaled in soot-black and ember-red, smoke curling from its nostrils",
-            "stats": {
-                "STR": 8,
-                "AGI": 5,
-                "END": 9,
-                "TEC": 3,
-                "WIT": 4,
-                "NRV": 8
-            },
-            "hp": 40,
-            "size": "large",
-            "actions": [
-                {
-                    "id": "drake_bite",
-                    "name": "bite",
-                    "description": "snaps its long jaws shut on an arm or a shoulder",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding",
-                            "min_margin": 3
-                        }
-                    ]
-                },
-                {
-                    "id": "fire_breath",
-                    "name": "fire breath",
-                    "description": "rears back and breathes a roaring wedge of flame across everyone in front of it",
-                    "category": "strike",
-                    "target": "area",
-                    "area": {
-                        "shape": "cone",
-                        "size": 3
-                    },
-                    "cost": 3,
-                    "roll": {
-                        "attack": "END",
-                        "defense": "AGI"
-                    },
-                    "requires": {
-                        "self_not": [
-                            "winded"
-                        ]
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "type": "fire",
-                            "dice": "2d4"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "burning"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "winded",
-                            "on": "self"
-                        }
-                    ],
-                    "on_miss": [
-                        {
-                            "step": "condition",
-                            "cond": "winded",
-                            "on": "self"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "id": "dragon",
-            "icon": "dragon",
-            "name": "Dragon",
-            "creature_type": "beast",
-            "description": "an ancient dragon the size of a barn, armoured in scales like hammered bronze, a furnace glow behind its teeth and eyes that have watched cities burn",
-            "stats": {
-                "STR": 13,
-                "AGI": 6,
-                "END": 13,
-                "TEC": 4,
-                "WIT": 7,
-                "NRV": 11
-            },
-            "hp": 120,
-            "stamina": 28,
-            "size": "huge",
-            "willing_to_yield": false,
-            "actions": [
-                {
-                    "id": "dragon_bite",
-                    "name": "bite",
-                    "description": "lunges with jaws as long as a man and bites down, teeth grinding on bone",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "2d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding",
-                            "min_margin": 2
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "dazed"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "bleeding"
-                        }
-                    ]
-                },
-                {
-                    "id": "dragon_claw",
-                    "name": "claw rake",
-                    "description": "rakes its foreclaws across them like a plough through soil",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI",
-                        "to_hit": 1
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d10",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "off_balance",
-                            "min_margin": 3
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "prone"
-                        }
-                    ]
-                },
-                {
-                    "id": "dragon_stomp",
-                    "name": "stomp",
-                    "description": "rears up and brings a foot the size of a cart down on them",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 5,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI",
-                        "to_hit": -1
-                    },
-                    "requires": {
-                        "self_size": {
-                            "min": "huge"
-                        },
-                        "target_vs_self": "smaller"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "2d10",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "unconscious",
-                            "turns": 2
-                        }
-                    ]
-                },
-                {
-                    "id": "tail_sweep",
-                    "name": "tail sweep",
-                    "description": "whips its great tail round in a circle, scything the legs from under everyone near it",
-                    "category": "strike",
-                    "target": "area",
-                    "area": {
-                        "shape": "around",
-                        "size": 2
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI",
-                        "to_hit": -1
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "push",
-                            "cells": 1
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 3
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "dazed"
-                        }
-                    ]
-                },
-                {
-                    "id": "dragonfire",
-                    "name": "dragonfire",
-                    "description": "draws a breath that roars like a bellows, then pours a river of fire over everything in front of it",
-                    "category": "strike",
-                    "target": "area",
-                    "area": {
-                        "shape": "cone",
-                        "size": 5
-                    },
-                    "light": {
-                        "brightness": 3
-                    },
-                    "cost": 6,
-                    "roll": {
-                        "attack": "END",
-                        "defense": "AGI"
-                    },
-                    "requires": {
-                        "self_not": [
-                            "winded"
-                        ]
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "type": "fire",
-                            "dice": "3d6"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "burning"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "winded",
-                            "on": "self"
-                        }
-                    ],
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "burning"
-                        }
-                    ],
-                    "on_miss": [
-                        {
-                            "step": "condition",
-                            "cond": "winded",
-                            "on": "self"
-                        }
-                    ]
-                },
-                {
-                    "id": "dragon_dread",
-                    "name": "dreadful roar",
-                    "description": "roars, and the sound of it shakes dust from the ceiling and the courage out of their legs",
-                    "category": "dirty",
-                    "target": "opponent",
-                    "range": [
-                        "apart",
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "WIT",
-                        "defense": "NRV"
-                    },
-                    "requires": {
-                        "target_type": [
-                            "humanoid"
-                        ],
-                        "target_not": [
-                            "compelled"
-                        ]
-                    },
-                    "on_hit": [
-                        {
-                            "step": "compel",
-                            "actions": [
-                                "back_off",
-                                "flee"
-                            ],
-                            "target": "actor",
-                            "turns": 2,
-                            "fallback": "free",
-                            "resist": {
-                                "stat": "NRV",
-                                "dc": 12
-                            }
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "id": "colossal_blob",
-            "name": "Colossal Blob",
-            "creature_type": "beast",
-            "size": "huge",
-            "gore": "ichor",
-            "icon": "colossal_blob",
-            "description": "a hill of sticky, translucent ooze, things half dissolved drifting inside it; it fills a room and smells of hot pennies",
-            "stats": {
-                "STR": 8,
-                "AGI": 2,
-                "END": 9,
-                "TEC": 2,
-                "WIT": 1,
-                "NRV": 10
-            },
-            "hp": 36,
-            "speed": 2,
-            "willing_to_yield": false,
-            "side": "blobs",
-            "immune": [
-                "acid"
-            ],
-            "tags": [
-                "blob"
-            ],
-            "actions": [
-                {
-                    "id": "engulf",
-                    "name": "engulf",
-                    "description": "rolls over them and swallows them to the waist in burning jelly",
-                    "category": "grapple",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "type": "acid"
-                        },
-                        {
-                            "step": "clinch"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 2
-                        }
-                    ],
-                    "narration": "rolls over them and swallows them in burning jelly"
-                },
-                {
-                    "id": "dissolve",
-                    "name": "dissolve",
-                    "description": "closes around whoever it has engulfed and squeezes; locked in, the acid keeps eating at them",
-                    "category": "grapple",
-                    "target": "opponent",
-                    "range": [
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "END"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "condition",
-                            "cond": "winded"
-                        },
-                        {
-                            "step": "submission",
-                            "lock_at": 2,
-                            "escape_penalty": 3,
-                            "hold": {
-                                "stamina": 1,
-                                "damage": "1d4",
-                                "damage_type": "acid"
-                            }
-                        }
-                    ],
-                    "narration": "closes around them and squeezes"
-                },
-                {
-                    "id": "pseudopod_lash",
-                    "name": "pseudopod lash",
-                    "description": "a fat pseudopod whips out and slaps them off their feet",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "STR|AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "off_balance"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 3
-                        }
-                    ]
-                },
-                {
-                    "id": "acid_spray",
-                    "name": "acid spray",
-                    "description": "a ripple runs through it and it spurts a fan of acid, spattering whoever is in front and the floor",
-                    "category": "dirty",
-                    "target": "area",
-                    "area": {
-                        "shape": "cone",
-                        "size": 2
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "type": "acid"
-                        }
-                    ],
-                    "narration": "spurts a fan of acid",
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "blinded"
-                        }
-                    ],
-                    "always": [
-                        {
-                            "step": "spill",
-                            "kind": "acid",
-                            "turns": 3,
-                            "check": {
-                                "stat": "AGI",
-                                "dc": 11
-                            },
-                            "damage": "1d4"
-                        }
-                    ]
-                },
-                {
-                    "id": "slumping_slam",
-                    "name": "slumping slam",
-                    "description": "heaves up and slumps down on everything around it like a wave of wet cement",
-                    "category": "strike",
-                    "target": "area",
-                    "area": {
-                        "shape": "around",
-                        "size": 1
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI",
-                        "to_hit": -1
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d8",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 2
-                        },
-                        {
-                            "step": "push",
-                            "cells": 1,
-                            "min_margin": 4
-                        }
-                    ],
-                    "narration": "heaves up and slumps down on everything around it"
-                }
-            ],
-            "split": {
-                "into": [
-                    {
-                        "creature": "great_blob"
-                    },
-                    {
-                        "creature": "blob",
-                        "count": 5
-                    }
-                ],
-                "text": "bursts with a wet roar, and its pieces crawl apart"
-            }
-        },
-        {
-            "id": "great_blob",
-            "name": "Great Blob",
-            "creature_type": "beast",
-            "size": "large",
-            "gore": "ichor",
-            "icon": "great_blob",
-            "description": "a heap of sticky, translucent ooze the size of a car, quivering as it rolls",
-            "stats": {
-                "STR": 6,
-                "AGI": 3,
-                "END": 7,
-                "TEC": 2,
-                "WIT": 1,
-                "NRV": 10
-            },
-            "hp": 20,
-            "speed": 2,
-            "willing_to_yield": false,
-            "side": "blobs",
-            "immune": [
-                "acid"
-            ],
-            "tags": [
-                "blob"
-            ],
-            "actions": [
-                {
-                    "id": "engulf",
-                    "name": "engulf",
-                    "description": "rolls over them and swallows them to the waist in burning jelly",
-                    "category": "grapple",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d4",
-                            "type": "acid"
-                        },
-                        {
-                            "step": "clinch"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 2
-                        }
-                    ],
-                    "narration": "rolls over them and swallows them in burning jelly"
-                },
-                {
-                    "id": "dissolve",
-                    "name": "dissolve",
-                    "description": "closes around whoever it has engulfed and squeezes; locked in, the acid keeps eating at them",
-                    "category": "grapple",
-                    "target": "opponent",
-                    "range": [
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "END"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "condition",
-                            "cond": "winded"
-                        },
-                        {
-                            "step": "submission",
-                            "lock_at": 2,
-                            "escape_penalty": 2,
-                            "hold": {
-                                "stamina": 1,
-                                "damage": "1d3",
-                                "damage_type": "acid"
-                            }
-                        }
-                    ],
-                    "narration": "closes around them and squeezes"
-                },
-                {
-                    "id": "pseudopod_lash",
-                    "name": "pseudopod lash",
-                    "description": "a pseudopod lashes out and yanks at their legs",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "STR|AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d4",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "off_balance"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 3
-                        }
-                    ]
-                },
-                {
-                    "id": "acid_spray",
-                    "name": "acid spray",
-                    "description": "a ripple runs through it and it spurts a fan of acid, spattering whoever is in front and the floor",
-                    "category": "dirty",
-                    "target": "area",
-                    "area": {
-                        "shape": "cone",
-                        "size": 1
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d4",
-                            "type": "acid"
-                        }
-                    ],
-                    "narration": "spurts a fan of acid",
-                    "on_crit": [
-                        {
-                            "step": "condition",
-                            "cond": "blinded"
-                        }
-                    ],
-                    "always": [
-                        {
-                            "step": "spill",
-                            "kind": "acid",
-                            "turns": 2,
-                            "check": {
-                                "stat": "AGI",
-                                "dc": 11
-                            },
-                            "damage": "1d3"
-                        }
-                    ]
-                },
-                {
-                    "id": "slumping_slam",
-                    "name": "slumping slam",
-                    "description": "heaves up and slumps down on everything around it like a wave of wet cement",
-                    "category": "strike",
-                    "target": "area",
-                    "area": {
-                        "shape": "around",
-                        "size": 1
-                    },
-                    "cost": 4,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI",
-                        "to_hit": -1
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d6",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 2
-                        }
-                    ],
-                    "narration": "heaves up and slumps down on everything around it"
-                }
-            ],
-            "split": {
-                "into": [
-                    {
-                        "creature": "blob",
-                        "count": 4
-                    }
-                ],
-                "text": "sloughs apart into quivering heaps"
-            }
-        },
-        {
-            "id": "blob",
-            "name": "Blob",
-            "creature_type": "beast",
-            "gore": "ichor",
-            "icon": "blob",
-            "description": "a knee-high lump of sticky, translucent ooze that wobbles after whoever is warm",
-            "stats": {
-                "STR": 3,
-                "AGI": 5,
-                "END": 3,
-                "TEC": 2,
-                "WIT": 1,
-                "NRV": 9
-            },
-            "hp": 7,
-            "speed": 3,
-            "willing_to_yield": false,
-            "side": "blobs",
-            "immune": [
-                "acid"
-            ],
-            "tags": [
-                "blob"
-            ],
-            "actions": [
-                {
-                    "id": "cling",
-                    "name": "cling",
-                    "description": "flows up their legs and clings, burning",
-                    "category": "grapple",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 3,
-                    "roll": {
-                        "attack": "STR",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d3",
-                            "type": "acid"
-                        },
-                        {
-                            "step": "clinch"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 3
-                        }
-                    ],
-                    "narration": "flows up their legs and clings, burning"
-                },
-                {
-                    "id": "pseudopod_lash",
-                    "name": "pseudopod lash",
-                    "description": "a sticky tendril slaps at their ankles",
-                    "category": "strike",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "STR|AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d3",
-                            "stat": "STR"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "off_balance"
-                        },
-                        {
-                            "step": "condition",
-                            "cond": "prone",
-                            "min_margin": 3
-                        }
-                    ]
-                }
-            ],
-            "split": {
-                "into": [
-                    {
-                        "creature": "blobling"
-                    }
-                ],
-                "text": "shrinks to a single trembling blobling"
-            }
-        },
-        {
-            "id": "blobling",
-            "name": "Blobling",
-            "creature_type": "beast",
-            "size": "small",
-            "gore": "ichor",
-            "icon": "blobling",
-            "description": "a fist of sticky, translucent ooze that hops and clings",
-            "stats": {
-                "STR": 1,
-                "AGI": 7,
-                "END": 1,
-                "TEC": 2,
-                "WIT": 1,
-                "NRV": 8
-            },
-            "hp": 3,
-            "speed": 4,
-            "willing_to_yield": false,
-            "side": "blobs",
-            "immune": [
-                "acid"
-            ],
-            "tags": [
-                "blob"
-            ],
-            "actions": [
-                {
-                    "id": "clinging_nibble",
-                    "name": "clinging nibble",
-                    "description": "leaps on and clings, fizzing on their skin",
-                    "category": "grapple",
-                    "target": "opponent",
-                    "range": [
-                        "striking",
-                        "clinch"
-                    ],
-                    "cost": 2,
-                    "roll": {
-                        "attack": "AGI",
-                        "defense": "AGI"
-                    },
-                    "on_hit": [
-                        {
-                            "step": "damage",
-                            "dice": "1d2",
-                            "type": "acid"
-                        },
-                        {
-                            "step": "clinch",
-                            "min_margin": 2
-                        }
-                    ]
-                }
-            ]
+          "id": "bloodlust",
+          "name": "bloodlust",
+          "description": "A kill nearby that isn't one of the pack drives it wild.",
+          "on": "died",
+          "who": {
+            "not_tags": ["ghoul"]
+          },
+          "gives": {
+            "cond": "bloodlust"
+          },
+          "text": "howls, mad with bloodlust"
         }
-    ]
+      ],
+      "actions": [
+        {
+          "id": "dirty_claw",
+          "name": "dirty claw",
+          "description": "a quick slash with its filthy claws, leaving a nasty wound",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "savage_maul",
+          "name": "savage maul",
+          "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["clinch"],
+          "cost": 8,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "3d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "acid_splash",
+          "name": "acid splash",
+          "category": "dirty",
+          "target": "area",
+          "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
+          "narration": "spits a spray of burning bile",
+          "area": {
+            "shape": "cone",
+            "size": 2
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "type": "acid"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 3,
+              "check": {
+                "stat": "END",
+                "dc": 11
+              },
+              "damage": "1d4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ghoul_alpha",
+      "name": "Ghoul Alpha",
+      "creature_type": "humanoid",
+      "gore": "ichor",
+      "description": "a hulking ghoul a head taller than the rest, its grey hide split over swollen muscle, the pack's leader and the first to feed",
+      "stats": {
+        "STR": 9,
+        "AGI": 8,
+        "END": 10,
+        "TEC": 3,
+        "WIT": 4,
+        "NRV": 10
+      },
+      "hp": 75,
+      "stamina": 24,
+      "willing_to_yield": false,
+      "resistant": ["blunt", "poison"],
+      "immune": ["acid"],
+      "tags": ["ghoul", "pack_leader"],
+      "traits": [
+        {
+          "id": "leader_falls",
+          "name": "leader falls",
+          "description": "The pack loses heart when its leader falls nearby.",
+          "on": "died",
+          "who": {
+            "side": "ally",
+            "tags": ["pack_leader"]
+          },
+          "gives": {
+            "cond": "demoralized"
+          }
+        },
+        {
+          "id": "bloodlust",
+          "name": "bloodlust",
+          "description": "A kill nearby that isn't one of the pack drives it wild.",
+          "on": "died",
+          "who": {
+            "not_tags": ["ghoul"]
+          },
+          "gives": {
+            "cond": "bloodlust"
+          },
+          "text": "howls, mad with bloodlust"
+        }
+      ],
+      "actions": [
+        {
+          "id": "dirty_claw",
+          "name": "dirty claw",
+          "description": "a quick slash with its filthy claws, leaving a nasty wound",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "savage_maul",
+          "name": "savage maul",
+          "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["clinch"],
+          "cost": 8,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "3d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "rending_sweep",
+          "name": "rending sweep",
+          "description": "spins with both arms out, its long claws raking everyone crowding it",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            },
+            {
+              "step": "push",
+              "cells": 1,
+              "min_margin": 4
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "grave_shriek",
+          "name": "grave shriek",
+          "description": "opens its ruined jaws and shrieks like a thing dug up, and the sound of it turns the bravest stomach",
+          "category": "dirty",
+          "target": "opponent",
+          "range": ["apart", "striking", "clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
+          },
+          "requires": {
+            "target_type": ["humanoid"],
+            "target_not": ["compelled"]
+          },
+          "on_hit": [
+            {
+              "step": "compel",
+              "actions": ["back_off", "flee"],
+              "target": "actor",
+              "turns": 2,
+              "fallback": "free",
+              "resist": {
+                "stat": "NRV",
+                "dc": 11
+              }
+            }
+          ]
+        },
+        {
+          "id": "acid_splash",
+          "name": "acid splash",
+          "category": "dirty",
+          "target": "area",
+          "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
+          "narration": "spits a spray of burning bile",
+          "area": {
+            "shape": "cone",
+            "size": 2
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "type": "acid"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 3,
+              "check": {
+                "stat": "END",
+                "dc": 11
+              },
+              "damage": "1d4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ghoul_ravager",
+      "name": "Ghoul Ravager",
+      "creature_type": "humanoid",
+      "gore": "ichor",
+      "description": "an old ghoul gorged lean on years of feeding, all sinew and hooked claws, that goes through a crowd like a blade through meat",
+      "stats": {
+        "STR": 9,
+        "AGI": 12,
+        "END": 9,
+        "TEC": 4,
+        "WIT": 6,
+        "NRV": 12
+      },
+      "hp": 85,
+      "stamina": 30,
+      "speed": 6,
+      "willing_to_yield": false,
+      "resistant": ["blunt", "poison", "bleed"],
+      "immune": ["rattled", "acid"],
+      "tags": ["ghoul"],
+      "traits": [
+        {
+          "id": "leader_falls",
+          "name": "leader falls",
+          "description": "The pack loses heart when its leader falls nearby.",
+          "on": "died",
+          "who": {
+            "side": "ally",
+            "tags": ["pack_leader"]
+          },
+          "gives": {
+            "cond": "demoralized"
+          }
+        },
+        {
+          "id": "bloodlust",
+          "name": "bloodlust",
+          "description": "A kill nearby that isn't one of the pack drives it wild.",
+          "on": "died",
+          "who": {
+            "not_tags": ["ghoul"]
+          },
+          "gives": {
+            "cond": "bloodlust"
+          },
+          "text": "howls, mad with bloodlust"
+        }
+      ],
+      "actions": [
+        {
+          "id": "dirty_claw",
+          "name": "dirty claw",
+          "description": "a quick slash with its filthy claws, leaving a nasty wound",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "savage_maul",
+          "name": "savage maul",
+          "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["clinch"],
+          "cost": 8,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "3d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "butchers_frenzy",
+          "name": "butcher's frenzy",
+          "description": "a blur of hooked claws that carves into everyone within reach, a slash for each",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 3,
+          "hits": 4,
+          "spread": true,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "reaping_whirl",
+          "name": "reaping whirl",
+          "description": "drops low and spins, its claws opening everyone crowding it at the belly and the knees",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "pounce",
+          "name": "pounce",
+          "description": "comes across the floor on all fours and hits like a thrown sack of hooks",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking"],
+          "cost": 3,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI",
+            "charge": true
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "grave_howl",
+          "name": "grave howl",
+          "description": "throws its head back and howls, a long wet sound from a throat dead for years",
+          "category": "dirty",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 3
+          },
+          "cost": 3,
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "rattled"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "disembowel",
+          "name": "disembowel",
+          "description": "rears back and drives every hooked claw it has into the gut, then tears them out sideways",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 10,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI",
+            "to_hit": 3
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "damage",
+              "dice": "5d12",
+              "stat": "STR",
+              "type": "slashing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ghoul_omega",
+      "name": "Ghoul Omega",
+      "creature_type": "humanoid",
+      "gore": "ichor",
+      "description": "an elder ghoul scarred by years of mauling and bloodlust",
+      "stats": {
+        "STR": 10,
+        "AGI": 12,
+        "END": 9,
+        "TEC": 5,
+        "WIT": 6,
+        "NRV": 12
+      },
+      "hp": 95,
+      "stamina": 40,
+      "speed": 7,
+      "willing_to_yield": false,
+      "resistant": ["blunt", "poison", "bleed"],
+      "immune": ["rattled", "acid"],
+      "tags": ["ghoul", "pack_leader"],
+      "traits": [
+        {
+          "id": "leader_falls",
+          "name": "leader falls",
+          "description": "The pack loses heart when its leader falls nearby.",
+          "on": "died",
+          "who": {
+            "side": "ally",
+            "tags": ["pack_leader"]
+          },
+          "gives": {
+            "cond": "demoralized"
+          }
+        },
+        {
+          "id": "bloodlust",
+          "name": "bloodlust",
+          "description": "A kill nearby that isn't one of the pack drives it wild.",
+          "on": "died",
+          "who": {
+            "not_tags": ["ghoul"]
+          },
+          "gives": {
+            "cond": "bloodlust"
+          },
+          "text": "howls, mad with bloodlust"
+        }
+      ],
+      "actions": [
+        {
+          "id": "dirty_claw",
+          "name": "dirty claw",
+          "description": "a quick slash with its filthy claws, leaving a nasty wound",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "savage_maul",
+          "name": "savage maul",
+          "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["clinch"],
+          "cost": 8,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "6d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "butchers_frenzy",
+          "name": "butcher's frenzy",
+          "description": "a blur of hooked claws that carves into everyone within reach, a slash for each",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 3,
+          "hits": 4,
+          "spread": true,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "reaping_whirl",
+          "name": "reaping whirl",
+          "description": "drops low and spins, its claws opening everyone crowding it at the belly and the knees",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "4d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "pounce",
+          "name": "pounce",
+          "description": "comes across the floor on all fours and hits like a thrown sack of hooks",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking"],
+          "cost": 3,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI",
+            "charge": true
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "4d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "grave_howl",
+          "name": "grave howl",
+          "description": "throws its head back and howls, a long wet sound from a throat dead for years",
+          "category": "dirty",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 3
+          },
+          "cost": 3,
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "rattled"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "disembowel",
+          "name": "disembowel",
+          "description": "rears back and drives every hooked claw it has into the gut, then tears them out sideways",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 10,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI",
+            "to_hit": 3
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "damage",
+              "dice": "10d12",
+              "stat": "STR",
+              "type": "slashing"
+            }
+          ]
+        },
+        {
+          "id": "dead_mans_breath",
+          "name": "dead man's breath",
+          "description": "sucks in a long rattling breath through a chest that hasn't needed air in years, and comes back strong but reeling",
+          "category": "recovery",
+          "target": "self",
+          "cost": 0,
+          "on_hit": [
+            {
+              "step": "catch_breath",
+              "stamina": 18
+            },
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
+          "id": "acid_splash",
+          "name": "acid splash",
+          "category": "dirty",
+          "target": "area",
+          "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
+          "narration": "spits a spray of burning bile",
+          "area": {
+            "shape": "cone",
+            "size": 2
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "type": "acid"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 3,
+              "check": {
+                "stat": "END",
+                "dc": 11
+              },
+              "damage": "1d4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ghoul_lord",
+      "name": "Ghoul Lord",
+      "creature_type": "humanoid",
+      "gore": "ichor",
+      "description": "the lord of the ghould horde, the most terrifying and hideous of them all",
+      "stats": {
+        "STR": 10,
+        "AGI": 13,
+        "END": 9,
+        "TEC": 5,
+        "WIT": 7,
+        "NRV": 12
+      },
+      "hp": 110,
+      "stamina": 65,
+      "speed": 7,
+      "willing_to_yield": false,
+      "resistant": ["blunt", "poison", "bleed"],
+      "immune": ["rattled", "acid"],
+      "tags": ["ghoul", "pack_leader"],
+      "traits": [
+        {
+          "id": "leader_falls",
+          "name": "leader falls",
+          "description": "The pack loses heart when its leader falls nearby.",
+          "on": "died",
+          "who": {
+            "side": "ally",
+            "tags": ["pack_leader"]
+          },
+          "gives": {
+            "cond": "demoralized"
+          }
+        },
+        {
+          "id": "bloodlust",
+          "name": "bloodlust",
+          "description": "A kill nearby that isn't one of the pack drives it wild.",
+          "on": "died",
+          "who": {
+            "not_tags": ["ghoul"]
+          },
+          "gives": {
+            "cond": "bloodlust"
+          },
+          "text": "howls, mad with bloodlust"
+        }
+      ],
+      "actions": [
+        {
+          "id": "dirty_claw",
+          "name": "dirty claw",
+          "description": "a quick slash with its filthy claws, leaving a nasty wound",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "4d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "savage_maul",
+          "name": "savage maul",
+          "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["clinch"],
+          "cost": 8,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "12d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "butchers_frenzy",
+          "name": "butcher's frenzy",
+          "description": "a blur of hooked claws that carves into everyone within reach, a slash for each",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 3,
+          "hits": 4,
+          "spread": true,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "4d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "reaping_whirl",
+          "name": "reaping whirl",
+          "description": "drops low and spins, its claws opening everyone crowding it at the belly and the knees",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "8d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "pounce",
+          "name": "pounce",
+          "description": "comes across the floor on all fours and hits like a thrown sack of hooks",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking"],
+          "cost": 3,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI",
+            "charge": true
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "8d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "grave_howl",
+          "name": "grave howl",
+          "description": "throws its head back and howls, a long wet sound from a throat dead for years",
+          "category": "dirty",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 3
+          },
+          "cost": 3,
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "rattled"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "disembowel",
+          "name": "disembowel",
+          "description": "rears back and drives every hooked claw it has into the gut, then tears them out sideways",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 10,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI",
+            "to_hit": 3
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "damage",
+              "dice": "20d12",
+              "stat": "STR",
+              "type": "slashing"
+            }
+          ]
+        },
+        {
+          "id": "dead_mans_breath",
+          "name": "dead man's breath",
+          "description": "sucks in a long rattling breath through a chest that hasn't needed air in years, and comes back strong but reeling",
+          "category": "recovery",
+          "target": "self",
+          "cost": 0,
+          "on_hit": [
+            {
+              "step": "catch_breath",
+              "stamina": 40
+            },
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
+          "id": "acid_splash",
+          "name": "acid splash",
+          "category": "dirty",
+          "target": "area",
+          "description": "hawks up a gout of burning bile and spits it in a spray, spattering whoever is in front and the floor around them",
+          "narration": "spits a spray of burning bile",
+          "area": {
+            "shape": "cone",
+            "size": 2
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d6",
+              "type": "acid"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 3,
+              "check": {
+                "stat": "END",
+                "dc": 11
+              },
+              "damage": "2d4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cyclops",
+      "icon": "cyclops",
+      "name": "Cyclops",
+      "creature_type": "humanoid",
+      "description": "a towering one-eyed humanoid, its skin tough and its single eye glaring",
+      "stats": {
+        "STR": 12,
+        "AGI": 4,
+        "END": 10,
+        "TEC": 2,
+        "WIT": 2,
+        "NRV": 7
+      },
+      "hp": 50,
+      "actions": [
+        {
+          "id": "trample",
+          "name": "trample",
+          "description": "tramples over the opponent with its massive foot",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["clinch", "striking"],
+          "cost": 8,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d12"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            },
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "unconscious",
+              "turns": 2
+            }
+          ]
+        }
+      ],
+      "size": "large",
+      "tags": ["male"]
+    },
+    {
+      "id": "devil",
+      "name": "Devil",
+      "creature_type": "humanoid",
+      "description": "a towering red-skinned fiend with curling horns, smoke rising from its shoulders and a grin full of sharp teeth",
+      "stats": {
+        "STR": 8,
+        "AGI": 6,
+        "END": 8,
+        "TEC": 5,
+        "WIT": 6,
+        "NRV": 9
+      },
+      "tags": ["male"],
+      "actions": [
+        {
+          "id": "hellfire_claw",
+          "name": "hellfire claw",
+          "description": "rakes smouldering claws across them, leaving burns that won't stop weeping",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "type": "fire",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "burning",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
+          "id": "horn_gore",
+          "name": "horn gore",
+          "description": "drives its horns into them from up close and heaves them off their feet",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["clinch"],
+          "cost": 5,
+          "roll": {
+            "attack": "STR",
+            "defense": "END"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "infernal_dread",
+          "name": "infernal dread",
+          "description": "lets its true face show for an instant, and the terror of it sends them stumbling away",
+          "category": "dirty",
+          "target": "opponent",
+          "range": ["apart", "striking", "clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
+          },
+          "requires": {
+            "target_type": ["humanoid"],
+            "target_not": ["compelled"]
+          },
+          "on_hit": [
+            {
+              "step": "compel",
+              "actions": ["back_off", "flee"],
+              "target": "actor",
+              "turns": 2,
+              "fallback": "free",
+              "resist": {
+                "stat": "NRV",
+                "dc": 11
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "succubus",
+      "name": "Succubus",
+      "creature_type": "humanoid",
+      "description": "a beautiful horned woman with folded bat wings and a lazy smile, whose eyes linger a little too long",
+      "stats": {
+        "STR": 4,
+        "AGI": 8,
+        "END": 5,
+        "TEC": 6,
+        "WIT": 9,
+        "NRV": 7
+      },
+      "tags": ["female"],
+      "actions": [
+        {
+          "id": "talon_rake",
+          "name": "talon rake",
+          "description": "flicks her long black talons across their skin, quick as a caress",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
+          ]
+        },
+        {
+          "id": "beckon",
+          "name": "beckon",
+          "description": "crooks a finger and murmurs their name, and they find themselves walking towards her",
+          "category": "dirty",
+          "target": "opponent",
+          "range": ["apart"],
+          "cost": 1,
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
+          },
+          "requires": {
+            "target_type": ["humanoid"],
+            "target_not": ["compelled"]
+          },
+          "on_hit": [
+            {
+              "step": "compel",
+              "actions": ["close_in"],
+              "target": "actor",
+              "turns": 1,
+              "fallback": "free",
+              "resist": {
+                "stat": "NRV",
+                "dc": 9
+              }
+            }
+          ]
+        },
+        {
+          "id": "enthrall",
+          "name": "enthrall",
+          "description": "holds their gaze and whispers whom to hurt, and for a while they are hers",
+          "category": "dirty",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 4,
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
+          },
+          "requires": {
+            "target_type": ["humanoid"],
+            "target_not": ["compelled"]
+          },
+          "on_hit": [
+            {
+              "step": "compel",
+              "category": "strike",
+              "target": "choose",
+              "turns": 2,
+              "fallback": "skip",
+              "resist": {
+                "stat": "NRV",
+                "dc": 12
+              },
+              "broken_by_damage": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drake",
+      "icon": "drake",
+      "name": "Drake",
+      "creature_type": "beast",
+      "description": "a small dragon the size of a horse, scaled in soot-black and ember-red, smoke curling from its nostrils",
+      "stats": {
+        "STR": 8,
+        "AGI": 5,
+        "END": 9,
+        "TEC": 3,
+        "WIT": 4,
+        "NRV": 8
+      },
+      "hp": 40,
+      "size": "large",
+      "actions": [
+        {
+          "id": "drake_bite",
+          "name": "bite",
+          "description": "snaps its long jaws shut on an arm or a shoulder",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "fire_breath",
+          "name": "fire breath",
+          "description": "rears back and breathes a roaring wedge of flame across everyone in front of it",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "cone",
+            "size": 3
+          },
+          "cost": 3,
+          "roll": {
+            "attack": "END",
+            "defense": "AGI"
+          },
+          "requires": {
+            "self_not": ["winded"]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "type": "fire",
+              "dice": "2d4"
+            },
+            {
+              "step": "condition",
+              "cond": "burning"
+            },
+            {
+              "step": "condition",
+              "cond": "winded",
+              "on": "self"
+            }
+          ],
+          "on_miss": [
+            {
+              "step": "condition",
+              "cond": "winded",
+              "on": "self"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dragon",
+      "icon": "dragon",
+      "name": "Dragon",
+      "creature_type": "beast",
+      "description": "an ancient dragon the size of a barn, armoured in scales like hammered bronze, a furnace glow behind its teeth and eyes that have watched cities burn",
+      "stats": {
+        "STR": 13,
+        "AGI": 6,
+        "END": 13,
+        "TEC": 4,
+        "WIT": 7,
+        "NRV": 11
+      },
+      "hp": 120,
+      "stamina": 28,
+      "size": "huge",
+      "willing_to_yield": false,
+      "actions": [
+        {
+          "id": "dragon_bite",
+          "name": "bite",
+          "description": "lunges with jaws as long as a man and bites down, teeth grinding on bone",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "dragon_claw",
+          "name": "claw rake",
+          "description": "rakes its foreclaws across them like a plough through soil",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": 1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d10",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance",
+              "min_margin": 3
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "dragon_stomp",
+          "name": "stomp",
+          "description": "rears up and brings a foot the size of a cart down on them",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 5,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "requires": {
+            "self_size": {
+              "min": "huge"
+            },
+            "target_vs_self": "smaller"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d10",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "unconscious",
+              "turns": 2
+            }
+          ]
+        },
+        {
+          "id": "tail_sweep",
+          "name": "tail sweep",
+          "description": "whips its great tail round in a circle, scything the legs from under everyone near it",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 2
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "push",
+              "cells": 1
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
+          "id": "dragonfire",
+          "name": "dragonfire",
+          "description": "draws a breath that roars like a bellows, then pours a river of fire over everything in front of it",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "cone",
+            "size": 5
+          },
+          "light": {
+            "brightness": 3
+          },
+          "cost": 6,
+          "roll": {
+            "attack": "END",
+            "defense": "AGI"
+          },
+          "requires": {
+            "self_not": ["winded"]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "type": "fire",
+              "dice": "3d6"
+            },
+            {
+              "step": "condition",
+              "cond": "burning"
+            },
+            {
+              "step": "condition",
+              "cond": "winded",
+              "on": "self"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "burning"
+            }
+          ],
+          "on_miss": [
+            {
+              "step": "condition",
+              "cond": "winded",
+              "on": "self"
+            }
+          ]
+        },
+        {
+          "id": "dragon_dread",
+          "name": "dreadful roar",
+          "description": "roars, and the sound of it shakes dust from the ceiling and the courage out of their legs",
+          "category": "dirty",
+          "target": "opponent",
+          "range": ["apart", "striking", "clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
+          },
+          "requires": {
+            "target_type": ["humanoid"],
+            "target_not": ["compelled"]
+          },
+          "on_hit": [
+            {
+              "step": "compel",
+              "actions": ["back_off", "flee"],
+              "target": "actor",
+              "turns": 2,
+              "fallback": "free",
+              "resist": {
+                "stat": "NRV",
+                "dc": 12
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "colossal_blob",
+      "name": "Colossal Blob",
+      "creature_type": "beast",
+      "size": "huge",
+      "gore": "ichor",
+      "icon": "colossal_blob",
+      "description": "a hill of sticky, translucent ooze, things half dissolved drifting inside it; it fills a room and smells of hot pennies",
+      "stats": {
+        "STR": 8,
+        "AGI": 2,
+        "END": 9,
+        "TEC": 2,
+        "WIT": 1,
+        "NRV": 10
+      },
+      "hp": 36,
+      "speed": 2,
+      "willing_to_yield": false,
+      "side": "blobs",
+      "immune": ["acid"],
+      "tags": ["blob"],
+      "actions": [
+        {
+          "id": "engulf",
+          "name": "engulf",
+          "description": "rolls over them and swallows them to the waist in burning jelly",
+          "category": "grapple",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "type": "acid"
+            },
+            {
+              "step": "clinch"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            }
+          ],
+          "narration": "rolls over them and swallows them in burning jelly"
+        },
+        {
+          "id": "dissolve",
+          "name": "dissolve",
+          "description": "closes around whoever it has engulfed and squeezes; locked in, the acid keeps eating at them",
+          "category": "grapple",
+          "target": "opponent",
+          "range": ["clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "END"
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "winded"
+            },
+            {
+              "step": "submission",
+              "lock_at": 2,
+              "escape_penalty": 3,
+              "hold": {
+                "stamina": 1,
+                "damage": "1d4",
+                "damage_type": "acid"
+              }
+            }
+          ],
+          "narration": "closes around them and squeezes"
+        },
+        {
+          "id": "pseudopod_lash",
+          "name": "pseudopod lash",
+          "description": "a fat pseudopod whips out and slaps them off their feet",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "STR|AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "acid_spray",
+          "name": "acid spray",
+          "description": "a ripple runs through it and it spurts a fan of acid, spattering whoever is in front and the floor",
+          "category": "dirty",
+          "target": "area",
+          "area": {
+            "shape": "cone",
+            "size": 2
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "type": "acid"
+            }
+          ],
+          "narration": "spurts a fan of acid",
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 3,
+              "check": {
+                "stat": "AGI",
+                "dc": 11
+              },
+              "damage": "1d4"
+            }
+          ]
+        },
+        {
+          "id": "slumping_slam",
+          "name": "slumping slam",
+          "description": "heaves up and slumps down on everything around it like a wave of wet cement",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            },
+            {
+              "step": "push",
+              "cells": 1,
+              "min_margin": 4
+            }
+          ],
+          "narration": "heaves up and slumps down on everything around it"
+        }
+      ],
+      "split": {
+        "into": [
+          {
+            "creature": "great_blob"
+          },
+          {
+            "creature": "blob",
+            "count": 5
+          }
+        ],
+        "text": "bursts with a wet roar, and its pieces crawl apart"
+      }
+    },
+    {
+      "id": "great_blob",
+      "name": "Great Blob",
+      "creature_type": "beast",
+      "size": "large",
+      "gore": "ichor",
+      "icon": "great_blob",
+      "description": "a heap of sticky, translucent ooze the size of a car, quivering as it rolls",
+      "stats": {
+        "STR": 6,
+        "AGI": 3,
+        "END": 7,
+        "TEC": 2,
+        "WIT": 1,
+        "NRV": 10
+      },
+      "hp": 20,
+      "speed": 2,
+      "willing_to_yield": false,
+      "side": "blobs",
+      "immune": ["acid"],
+      "tags": ["blob"],
+      "actions": [
+        {
+          "id": "engulf",
+          "name": "engulf",
+          "description": "rolls over them and swallows them to the waist in burning jelly",
+          "category": "grapple",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "type": "acid"
+            },
+            {
+              "step": "clinch"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            }
+          ],
+          "narration": "rolls over them and swallows them in burning jelly"
+        },
+        {
+          "id": "dissolve",
+          "name": "dissolve",
+          "description": "closes around whoever it has engulfed and squeezes; locked in, the acid keeps eating at them",
+          "category": "grapple",
+          "target": "opponent",
+          "range": ["clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "END"
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "winded"
+            },
+            {
+              "step": "submission",
+              "lock_at": 2,
+              "escape_penalty": 2,
+              "hold": {
+                "stamina": 1,
+                "damage": "1d3",
+                "damage_type": "acid"
+              }
+            }
+          ],
+          "narration": "closes around them and squeezes"
+        },
+        {
+          "id": "pseudopod_lash",
+          "name": "pseudopod lash",
+          "description": "a pseudopod lashes out and yanks at their legs",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "STR|AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "acid_spray",
+          "name": "acid spray",
+          "description": "a ripple runs through it and it spurts a fan of acid, spattering whoever is in front and the floor",
+          "category": "dirty",
+          "target": "area",
+          "area": {
+            "shape": "cone",
+            "size": 1
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "type": "acid"
+            }
+          ],
+          "narration": "spurts a fan of acid",
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 2,
+              "check": {
+                "stat": "AGI",
+                "dc": 11
+              },
+              "damage": "1d3"
+            }
+          ]
+        },
+        {
+          "id": "slumping_slam",
+          "name": "slumping slam",
+          "description": "heaves up and slumps down on everything around it like a wave of wet cement",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            }
+          ],
+          "narration": "heaves up and slumps down on everything around it"
+        }
+      ],
+      "split": {
+        "into": [
+          {
+            "creature": "blob",
+            "count": 4
+          }
+        ],
+        "text": "sloughs apart into quivering heaps"
+      }
+    },
+    {
+      "id": "blob",
+      "name": "Blob",
+      "creature_type": "beast",
+      "gore": "ichor",
+      "icon": "blob",
+      "description": "a knee-high lump of sticky, translucent ooze that wobbles after whoever is warm",
+      "stats": {
+        "STR": 3,
+        "AGI": 5,
+        "END": 3,
+        "TEC": 2,
+        "WIT": 1,
+        "NRV": 9
+      },
+      "hp": 7,
+      "speed": 3,
+      "willing_to_yield": false,
+      "side": "blobs",
+      "immune": ["acid"],
+      "tags": ["blob"],
+      "actions": [
+        {
+          "id": "cling",
+          "name": "cling",
+          "description": "flows up their legs and clings, burning",
+          "category": "grapple",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d3",
+              "type": "acid"
+            },
+            {
+              "step": "clinch"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ],
+          "narration": "flows up their legs and clings, burning"
+        },
+        {
+          "id": "pseudopod_lash",
+          "name": "pseudopod lash",
+          "description": "a sticky tendril slaps at their ankles",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "STR|AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d3",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ]
+        }
+      ],
+      "split": {
+        "into": [
+          {
+            "creature": "blobling"
+          }
+        ],
+        "text": "shrinks to a single trembling blobling"
+      }
+    },
+    {
+      "id": "blobling",
+      "name": "Blobling",
+      "creature_type": "beast",
+      "size": "small",
+      "gore": "ichor",
+      "icon": "blobling",
+      "description": "a fist of sticky, translucent ooze that hops and clings",
+      "stats": {
+        "STR": 1,
+        "AGI": 7,
+        "END": 1,
+        "TEC": 2,
+        "WIT": 1,
+        "NRV": 8
+      },
+      "hp": 3,
+      "speed": 4,
+      "willing_to_yield": false,
+      "side": "blobs",
+      "immune": ["acid"],
+      "tags": ["blob"],
+      "actions": [
+        {
+          "id": "clinging_nibble",
+          "name": "clinging nibble",
+          "description": "leaps on and clings, fizzing on their skin",
+          "category": "grapple",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d2",
+              "type": "acid"
+            },
+            {
+              "step": "clinch",
+              "min_margin": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }
