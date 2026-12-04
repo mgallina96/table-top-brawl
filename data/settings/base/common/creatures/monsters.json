@@ -2460,6 +2460,37 @@
               "min_margin": 2
             }
           ]
+        },
+        {
+          "id": "acid_burst",
+          "name": "burst into acid",
+          "description": "pops like a blister as it dies, spattering acid on whoever is next to it",
+          "category": "strike",
+          "target": "area",
+          "trigger": "death",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d3",
+              "type": "acid"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 2,
+              "damage": "1d2"
+            }
+          ]
         }
       ]
     }
