@@ -252,6 +252,38 @@ and a spread area is aimed shell by shell ([Aiming an area](fight-screen.md#aimi
 `--targets A,B` and `--aims X,Y;X,Y` ([Command line](command-line.md)). The map shows the hits one after another. The
 AI weighs every hit on one foe, and for a spread action the hits shared between the two foes (or aims) it values most.
 
+### Death actions
+
+An action with `"trigger": "death"` is a **death action**: nobody takes it in play (the rules refuse it, "only as it
+dies", the AI never picks it and the action list leaves it out); it fires by itself when its fighter **dies**. Going
+down, passing out or wanting to yield fires nothing; a fighter who goes down and dies later fires it then. The
+shipped blobling bursts into acid:
+
+```json
+{"id": "acid_burst", "name": "burst into acid", "category": "strike", "target": "area", "trigger": "death",
+ "area": {"shape": "around", "size": 1}, "roll": {"attack": "AGI", "defense": "AGI"},
+ "on_hit": [{"step": "damage", "dice": "1d3", "type": "acid"}],
+ "always": [{"step": "spill", "kind": "acid", "turns": 2, "damage": "1d2"}]}
+```
+
+- **Its shape.** `target: "area"` with an `around` area, played from the cells the fighter died on, **those cells
+  included** (where the puddle goes), so `size` may be 0: only them. No `hits` or `spread`, and nothing on the dead:
+  no `self_damage`, `throw_held`, `break_held` or step with `"on": "self"`. The editor and the lint refuse the rest,
+  naming the field or the step. A common action may not be one (everyone would explode).
+- **Its roll.** It costs nothing and ignores `requires` and `charges`. Its one attack die is the die, the action's
+  attack stat and `to_hit`, nothing else: being dead, prone or wounded doesn't weaken the blast. Everyone it catches,
+  friend or foe, defends as against any area; walls shield as usual. When it catches nobody nothing is rolled and
+  only its `always` steps play (the puddle).
+- **When.** At the end of the turn the fighter died in, before the [traits](creatures.md#traits) and the
+  [splits](creatures.md#splitting), in the order the deaths happened, each death action of the fighter in the order of
+  its actions. A death it causes fires that fighter's death actions in the same pass (a chain of exploding mechs), and
+  each fighter fires once. The traits and splits that follow hear every one of those deaths; a blob that bursts and
+  splits lays its puddle before its pieces arrive.
+- **In words.** The narrator says it as the fighter's last act ("As it dies, Blobling 1 bursts into acid"), then the
+  area's line; name a death action with a verb so the line reads well. The kill is credited to the dead fighter.
+
+The AI doesn't yet step back from a creature about to blow.
+
 ### Older files
 
 Actions written before steps (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`, `push: 1`, `submission: true`...)
@@ -344,7 +376,8 @@ with its help text.
 | Field | Kind | What it does |
 | --- | --- | --- |
 | `area.shape` | one of: burst, around, line, cone | burst: every cell within size of an aimed cell (thrown). around: every cell within size of the actor (no aim). line: size cells straight from the actor toward the aimed cell, stopped by a wall. cone: the cells within size of the actor in a quarter turn toward the aimed cell. |
-| `area.size` | number | How far the area reaches, in cells: the burst's radius, the ring around the actor, the line's length, the cone's depth. |
+| `trigger` | one of: death | death: a death action, never taken in play; it fires by itself when its fighter dies (not when they go down, pass out or want to yield), as an `around` area from the cells they died on, those cells included (size 0: only them). It costs nothing, ignores requires and charges, and rolls on its attack stat and to_hit alone. Empty: an ordinary action. |
+| `area.size` | number | How far the area reaches, in cells: the burst's radius, the ring around the actor, the line's length, the cone's depth. 1 or more; 0 only for a death action (its own cells alone). |
 | `area.aim_range` | number | A burst only (and needed there): how many cells from the actor the aimed cell may be. |
 | `precision` | number | Added to the precision check of an area aimed at a cell (-5 to 5): d10 + the attack stat + this + the held weapon's precision, against a DC that grows with the distance. Empty: 0. |
 
