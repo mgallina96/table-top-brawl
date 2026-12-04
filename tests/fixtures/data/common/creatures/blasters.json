@@ -1,0 +1,112 @@
+{
+    "creatures": [
+        {
+            "id": "blast_mech",
+            "name": "Blast Mech",
+            "creature_type": "construct",
+            "description": "a small war machine with a reactor that goes up when it falls",
+            "stats": {
+                "STR": 5,
+                "AGI": 5,
+                "END": 9,
+                "TEC": 5,
+                "WIT": 5,
+                "NRV": 5
+            },
+            "hp": 20,
+            "willing_to_yield": false,
+            "tags": [
+                "machine"
+            ],
+            "actions": [
+                {
+                    "id": "reactor_blast",
+                    "name": "explode",
+                    "description": "its reactor goes up as it falls",
+                    "category": "strike",
+                    "target": "area",
+                    "trigger": "death",
+                    "area": {
+                        "shape": "around",
+                        "size": 2
+                    },
+                    "roll": {
+                        "attack": "END",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "type": "fire",
+                            "dice": "3d6"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "dud_mech",
+            "name": "Dud Mech",
+            "creature_type": "construct",
+            "description": "the blast mech with its reactor taken out: it just falls over",
+            "stats": {
+                "STR": 5,
+                "AGI": 5,
+                "END": 9,
+                "TEC": 5,
+                "WIT": 5,
+                "NRV": 5
+            },
+            "hp": 20,
+            "willing_to_yield": false,
+            "tags": [
+                "machine"
+            ],
+            "actions": []
+        },
+        {
+            "id": "acid_blobling",
+            "name": "Acid Blobling",
+            "creature_type": "beast",
+            "description": "a blob the size of a dog that bursts into acid when it dies",
+            "stats": {
+                "STR": 5,
+                "AGI": 5,
+                "END": 5,
+                "TEC": 5,
+                "WIT": 5,
+                "NRV": 5
+            },
+            "hp": 20,
+            "willing_to_yield": false,
+            "tags": [
+                "blob"
+            ],
+            "actions": [
+                {
+                    "id": "acid_burst",
+                    "name": "burst into acid",
+                    "description": "it bursts, spattering acid all around",
+                    "category": "strike",
+                    "target": "area",
+                    "trigger": "death",
+                    "area": {
+                        "shape": "around",
+                        "size": 1
+                    },
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "type": "acid",
+                            "dice": "1d3"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
