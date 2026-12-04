@@ -120,7 +120,8 @@ slots, and a scenario with lint errors. The scenario's path SHALL be saved as `s
 ### Requirement: The scenario picker and the slot screen
 
 The start menu's "New scenario" SHALL open a scenario picker when the scenarios folder has a usable scenario (else the
-menu SHALL say there is none and stay). After a pick, or with `--scenario` and fewer sheets
+menu SHALL say there is none, with the real loading error: what stopped the folder loading, or the first broken
+scenario and its error, and stay). After a pick, or with `--scenario` and fewer sheets
 than slots, a slot screen SHALL ask for a sheet per slot from the fighters folder, refuse a name already in the scene,
 start the fight once every slot is filled, and write nothing when quit. Both screens SHALL share the fight screen's
 frame: a header (`Brawl` and the screen's purpose), rounded titled panes whose border lights when focused, and a footer

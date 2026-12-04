@@ -163,6 +163,29 @@ def scenario_entries(folder: str | Path) -> list[dict]:
     return sorted(out, key=scenario_sort_key)
 
 
+def picker_scenarios(folder: str | Path) -> tuple[list[dict], str | None]:
+    """The scenario picker's entries (scenario_entries()) and, when none is usable, why, for the menu to say.
+
+    The reason starts "no usable scenario in <folder>" and goes on with the real error: what stopped the folder
+    loading (a missing folder, a common pool that doesn't load), or the first broken scenario's name and error, with
+    how many more are broken. An empty folder has no more to say.
+    """
+    lead = f"no usable scenario in {folder}"
+    try:
+        entries = scenario_entries(folder)
+    except SystemExit as e:
+        return [], f"{lead}: {e.code}" if isinstance(e.code, str) and e.code else lead
+    if any(e["scenario"] is not None and not e["error"] for e in entries):
+        return entries, None
+    if not entries:
+        return entries, lead
+    first = entries[0]
+    sc = first.get("scenario")
+    name = (sc.get("name") if isinstance(sc, dict) else None) or Path(first["path"]).name
+    more = f" (and {len(entries) - 1} more)" if len(entries) > 1 else ""
+    return entries, f"{lead}: {name}: {first['error']}{more}"
+
+
 def sheet_options(folder: str | Path) -> list[tuple[str, str]]:
     """The sheets the slot screen offers: (name, absolute path) of every sheet under `folder` that loads.
 

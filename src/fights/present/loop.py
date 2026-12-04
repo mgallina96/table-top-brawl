@@ -198,8 +198,8 @@ class PlayLoop(Program):
         self.setting = current
         run = choice_args(self.args, choice)
         if choice.kind == RN.SCENARIO:
-            if FS.picker_entries(run) is None:
-                self.note = f"no usable scenario in {run.scenarios}"
+            if (problem := FS.picker_problem(run)) is not None:
+                self.note = problem
                 return None
             self.stage = SCENARIOS
             self.run = run

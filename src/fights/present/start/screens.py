@@ -701,14 +701,11 @@ class Menu(Picker):
 
     def open_scenario(self) -> None:
         """New scenario: on to the picker, unless the scenarios folder has no usable scenario."""
-        try:
-            entries = F.scenario_entries(self.menu.folders["scenarios"])
-        except SystemExit:
-            entries = []
-        if any(e["scenario"] is not None and not e["error"] for e in entries):
+        _, problem = F.picker_scenarios(self.menu.folders["scenarios"])
+        if problem is None:
             self.exit(Choice(RN.SCENARIO))
         else:
-            self.say(f"no usable scenario in {self.menu.folders['scenarios']}")
+            self.say(problem)
 
     def open_catalog(
         self, folder_key: str, word: str, entries: Callable[..., list[dict]], picker: type[TournamentPick]

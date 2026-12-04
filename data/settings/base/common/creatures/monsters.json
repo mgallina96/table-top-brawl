@@ -2082,6 +2082,37 @@
           ]
         },
         {
+          "id": "acid_burst",
+          "name": "burst into acid",
+          "description": "pops like a blister as it dies, spattering acid on whoever is next to it",
+          "category": "strike",
+          "target": "area",
+          "trigger": "death",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d3",
+              "type": "acid"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 2,
+              "damage": "1d2"
+            }
+          ]
+        },
+        {
           "id": "slumping_slam",
           "name": "slumping slam",
           "description": "heaves up and slumps down on everything around it like a wave of wet cement",
@@ -2181,6 +2212,37 @@
             }
           ],
           "narration": "rolls over them and swallows them in burning jelly"
+        },
+        {
+          "id": "acid_burst",
+          "name": "burst into acid",
+          "description": "pops like a blister as it dies, spattering acid on whoever is next to it",
+          "category": "strike",
+          "target": "area",
+          "trigger": "death",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d3",
+              "type": "acid"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 2,
+              "damage": "1d2"
+            }
+          ]
         },
         {
           "id": "dissolve",
@@ -2376,6 +2438,37 @@
           "narration": "flows up their legs and clings, burning"
         },
         {
+          "id": "acid_burst",
+          "name": "burst into acid",
+          "description": "pops like a blister as it dies, spattering acid on whoever is next to it",
+          "category": "strike",
+          "target": "area",
+          "trigger": "death",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d3",
+              "type": "acid"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 2,
+              "damage": "1d2"
+            }
+          ]
+        },
+        {
           "id": "pseudopod_lash",
           "name": "pseudopod lash",
           "description": "a sticky tendril slaps at their ankles",
@@ -2401,6 +2494,48 @@
               "step": "condition",
               "cond": "prone",
               "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "acid_spray",
+          "name": "acid spray",
+          "description": "a ripple runs through it and it spurts a fan of acid, spattering whoever is in front and the floor",
+          "category": "dirty",
+          "target": "area",
+          "area": {
+            "shape": "cone",
+            "size": 1
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "type": "acid"
+            }
+          ],
+          "narration": "spurts a fan of acid",
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
+          ],
+          "always": [
+            {
+              "step": "spill",
+              "kind": "acid",
+              "turns": 2,
+              "check": {
+                "stat": "AGI",
+                "dc": 11
+              },
+              "damage": "1d3"
             }
           ]
         }

@@ -191,6 +191,25 @@ def test_down_is_not_dead(make_char, fight, room):
     assert not out.has(EV.LastAct)
 
 
+def test_a_splitters_down_is_its_death(make_char, fight, room):
+    """death-actions, "A splitter's down is its death": M, with a `split`, goes down without dying: its `Down`, then
+    a `LastAct` naming M and `acid_burst`, then the burst's events on B, then its `Split`."""
+    room()
+    a = make_char("A")
+    m = make_char("M", actions=[burst()], split={"into": [{"creature": "droplet"}]}, current={"hp": 1})
+    b = make_char("B")
+    place(fight, (a, (4, 5)), (m, (5, 5)), (b, (6, 5)))
+    script = {"attack:A": 7, "defense:M": 1, "attack:M": 9, "defense:A": 1, "defense:B": 1, "damage": [3, 2]}
+    out = fight.act(R.Command(actor=a, action=DROPPER, target=m), ScriptedDice(script))
+    assert out.has(EV.Down, who="M") and not out.has(EV.Died, who="M")
+    ks = kinds(out)
+    last = out.first(EV.LastAct)
+    assert (last.who, last.action) == ("M", "acid_burst")
+    assert ks.index(EV.Down) < ks.index(EV.LastAct) < ks.index(EV.Split)
+    after = out.events[ks.index(EV.LastAct) :]
+    assert any(isinstance(e, EV.Damaged) and e.who == "B" for e in after)
+
+
 def test_dies_later(make_char, fight, room):
     """death-actions, "Dies later": M, down and bleeding, dies of it at the end of its turn: its `LastAct` is there."""
     room()

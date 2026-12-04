@@ -66,7 +66,8 @@ At the end of every turn, played or skipped, before the traits and the splits, t
 of the turn in the order they happened, each death action of the dead fighter in the order of their actions. Deaths
 caused by a death action SHALL be added to the end of that order, so they fire their own death actions in the same
 pass. A fighter's death actions SHALL fire once at most: a fighter who goes down, passes out or wants to yield fires
-nothing, and fires when they die later. Each firing SHALL emit a `LastAct(who, action)` before the events of the
+nothing, and fires when they die later, except a fighter with a `split`: their `Down` SHALL count as their death
+(they split and leave the fight, never to die later). Each firing SHALL emit a `LastAct(who, action)` before the events of the
 action itself. The traits and splits that follow SHALL hear every `Died` and `Down` of the turn, those caused by death
 actions included.
 
@@ -79,6 +80,13 @@ actions included.
 
 - **WHEN** A hits M to 0 HP and M goes down without dying
 - **THEN** there is no `LastAct`
+
+#### Scenario: A splitter's down is its death
+
+- **WHEN** A hits M, who has a `split` and the `acid_burst` death action, to 0 HP with B standing next to M, and M goes
+  down without dying
+- **THEN** the outcome has M's `Down`, then a `LastAct` naming M and `acid_burst`, then the burst's events on B, then
+  M's `Split`
 
 #### Scenario: Dies later
 

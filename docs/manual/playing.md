@@ -38,7 +38,7 @@ whatever it starts.
 ## Starting a scenario
 
 The start menu's **New** → **New scenario** opens the **scenario picker** (when `data/settings/modern-city/scenarios/` has no usable scenario, the
-menu says so). It has the same frame.
+menu says so, with the real loading error). It has the same frame.
 
 - The **Scenarios** pane on the left lists the scenarios in `data/settings/modern-city/scenarios/`, two lines each: the name, then the
   sides already there and the number of slots (`pack · 3 slots`). A scenario that has a problem is dimmed and marked

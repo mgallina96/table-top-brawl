@@ -33,7 +33,7 @@ from fights.engine.fightfiles import (
     lint_scenario_file,
     load_settings,
     map_file,
-    scenario_entries,
+    picker_scenarios,
     sheet_name,
 )
 from fights.present.map.draw import legend_text, overview_text, standing
@@ -786,15 +786,10 @@ def scenario_fight_setup(
     )
 
 
-def picker_entries(args: argparse.Namespace) -> list[dict] | None:
-    """The start menu's New scenario: the picker's entries (args.entries); None when no scenario there is usable."""
-    try:
-        args.entries = scenario_entries(args.scenarios)
-    except SystemExit:
-        args.entries = []
-    if any(e["scenario"] is not None and not e["error"] for e in args.entries):
-        return args.entries
-    return None
+def picker_problem(args: argparse.Namespace) -> str | None:
+    """The start menu's New scenario: the picker's entries set (args.entries); why none is usable, or None."""
+    args.entries, problem = picker_scenarios(args.scenarios)
+    return problem
 
 
 def run_kind(args: argparse.Namespace) -> str | None:

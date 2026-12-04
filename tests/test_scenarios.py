@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from fights.engine import balance as B
+from fights.engine import fightfiles as FF
 from fights import fight as F
 from fights.engine import ai as AI
 from fights.engine import resolve as R
@@ -688,6 +689,24 @@ class TestHelpers:
             "Market",
             "zoo run",
         ]
+
+    def test_picker_says_why_no_scenario_is_usable(self, tmp_path, monkeypatch):
+        """Scenarios spec: with no usable scenario the menu says so, with the real loading error."""
+        write(tmp_path / "a.json", dogs(name="Market", objects=[{"name": "laser", "at": [6, 6]}]))
+        write(tmp_path / "b.json", dogs(name="Alley", objects=[{"name": "laser", "at": [6, 6]}]))
+        _, problem = F.picker_scenarios(tmp_path)
+        assert problem == f"no usable scenario in {tmp_path}: Alley: objects: unknown object 'laser' (and 1 more)"
+        write(tmp_path / "c.json", dogs())
+        assert F.picker_scenarios(tmp_path)[1] is None
+        assert F.picker_scenarios(tmp_path / "missing")[1].startswith(f"no usable scenario in {tmp_path / 'missing'}: ")
+
+        def broken_pool(path, **kw):
+            raise SystemExit("monsters.json: great_blob: duplicate action id 'acid_burst'")
+
+        monkeypatch.setattr(FF, "lint_scenario_file", broken_pool)
+        assert F.picker_scenarios(tmp_path)[1] == (
+            f"no usable scenario in {tmp_path}: monsters.json: great_blob: duplicate action id 'acid_burst'"
+        )
 
     def test_entries_lint_errors_only(self, tmp_path, monkeypatch):
         """The list asks the lint for errors only: the map's slow warnings (its regions) aren't looked for."""

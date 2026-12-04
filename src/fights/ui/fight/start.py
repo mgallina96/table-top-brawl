@@ -162,8 +162,8 @@ def run_choice(p: argparse.ArgumentParser, args: argparse.Namespace, choice: Cho
             if choice.kind == RESUME:  # in the run's own setting
                 SET.activate(SET.for_run(choice.path))
             if choice.kind == SCENARIO:
-                if F.main_picker(p, run) is None:
-                    return f"no usable scenario in {run.scenarios}"
+                if isinstance(problem := F.main_picker(p, run), str):
+                    return problem
             else:
                 F.run_target(p, run)
     except SystemExit as e:

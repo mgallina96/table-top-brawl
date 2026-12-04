@@ -2523,9 +2523,11 @@ def kill_chance(exp: X.Expectation, target: dict) -> float:
     """The share of `exp`'s cases that go on to the action whose expected damage takes `target` past the death line.
 
     By the expected damage of each class (as FINISH_WORTH judges finishing), a later hit's included, on the HP the
-    target has now (an earlier shell's damage already off, inside hp_less()).
+    target has now (an earlier shell's damage already off, inside hp_less()). A splitter's line is 0 HP: going down
+    splits it, and its death actions fire then.
     """
     s = R.st(target)
+    gone = (lambda st: st["hp"] <= 0) if target.get("split") else R.dead_status
     scale = 1 - exp.stopped()
     if scale <= 0:
         return 0.0
@@ -2534,7 +2536,7 @@ def kill_chance(exp: X.Expectation, target: dict) -> float:
         if c.label == X.STOPPED:
             continue
         dmg = sum(e.p * dist_mean(e.dist) for e in c.events if e.event is EV.Damaged and e.on == "target" and e.dist)
-        if R.dead_status({**s, "hp": s["hp"] - dmg}):
+        if gone({**s, "hp": s["hp"] - dmg}):
             got += c.weight
     return got / scale
 

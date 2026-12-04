@@ -7012,11 +7012,12 @@ def fire_death_actions(
     """The end of a turn, before the traits and the splits: each death action of each fighter who died (death-actions).
 
     The turn's `Died` events in order, each fighter once; a death a death action causes is added to the end, so a
-    chain fires in the same pass. Each action, in the order of the fighter's actions: a `LastAct`, then the area
-    played by the dead (_death_area()). A turn without a `Died` costs a scan of the events, and a scene without a death
-    action nothing more: no die is drawn (a fight without death actions draws exactly what it did).
+    chain fires in the same pass. A splitter's `Down` counts as its death (it splits and leaves the fight for good,
+    never to die). Each action, in the order of the fighter's actions: a `LastAct`, then the area played by the dead
+    (_death_area()). A turn without a `Died` or `Down` costs a scan of the events, and a scene without a death action
+    nothing more: no die is drawn (a fight without death actions draws exactly what it did).
     """
-    if not any(isinstance(e, EV.Died) for e in ev):
+    if not any(isinstance(e, (EV.Died, EV.Down)) for e in ev):
         return
     by_id = {fid(c): c for c in scene}
     if not any(death_actions(c) for c in scene):
@@ -7026,10 +7027,12 @@ def fire_death_actions(
     while i < len(ev):
         e = ev[i]
         i += 1
-        if not isinstance(e, EV.Died) or e.who in done:
+        if not isinstance(e, (EV.Died, EV.Down)) or e.who in done:
             continue
-        done.add(e.who)
         c = by_id.get(e.who)
+        if isinstance(e, EV.Down) and (c is None or not c.get("split")):
+            continue  # down is not dead, but for a splitter
+        done.add(e.who)
         if c is None or not death_cells(c):
             continue
         for a in death_actions(c):

@@ -112,6 +112,7 @@ from fights.engine.fightfiles import (  # re-exported: F.load_settings, F.sheet_
     scenario_raw,
     lint_scenario_file,
     scenario_entries,
+    picker_scenarios,
     sheet_options,
     sheet_name,
     sheet_card,
@@ -322,7 +323,7 @@ from fights.present.fight.setup import (  # re-exported: F.scenario_setup, F.mis
     scenario_file,
     scenario_given,
     scenario_fight_setup,
-    picker_entries,
+    picker_problem,
     web_setup,
 )
 from fights.present.scenario import (  # re-exported: F.scenario_map, F.bottom_rows, ...
@@ -1395,11 +1396,11 @@ def _main_scenario(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     return run_scenario(p, args, scenario_file(p, args), list(args.files))
 
 
-def main_picker(p: argparse.ArgumentParser, args: argparse.Namespace) -> int | None:
-    """The start menu's New scenario: the scenario picker, then its fight (None: no usable scenario, no picker)."""
-    if picker_entries(args) is not None:
-        return run_scenario(p, args, None, [])
-    return None
+def main_picker(p: argparse.ArgumentParser, args: argparse.Namespace) -> int | str:
+    """The start menu's New scenario: the scenario picker, then its fight (a str: why no scenario is usable)."""
+    if (problem := picker_problem(args)) is not None:
+        return problem
+    return run_scenario(p, args, None, [])
 
 
 def main() -> int:
