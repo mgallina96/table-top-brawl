@@ -7037,6 +7037,35 @@ def fire_death_actions(
             _death_area(c, a, scene, dice, ev, grid=grid, sides=sides)
 
 
+def death_area(c: dict, a: dict, scene: Sequence[dict], grid: dict) -> tuple[tuple, tuple | None, list]:
+    """Where the death action `a` of `c` would strike if it fired now: (its cells, its origin, whom it catches).
+
+    The one source of who a death action catches (ai-death-actions): the rules fire with it (_death_area()) and the
+    AI asks it, with `c` still alive (their own cells) and anyone placed where a move would leave them.
+    """
+    cells = area_cells(c, a, None, grid, dying=True)
+    origin = death_origin(c)
+    return cells, origin, caught_in(c, cells, origin, scene)
+
+
+def death_attack(c: dict, a: dict, die: int) -> Roll:
+    """A death action's attack roll: the die, the action's stat and its `to_hit`, nothing else.
+
+    The dead have no conditions, gear or stance that count.
+    """
+    return Roll().die(die).stat(c, Q.attack(a)).add("to hit", Q.to_hit(a))
+
+
+def death_opposed(c: dict, a: dict, t: dict, grid: dict) -> Opposed:
+    """What `c`'s death action `a` would roll against `t`, caught in it.
+
+    death_attack() against the defense from the area's origin, as _death_area() rolls them (the AI's expectation,
+    ai-death-actions).
+    """
+    dr, _ = _defense_roll(c, a, t, grid=grid, die=0, ctx={}, origin=death_origin(c))
+    return Opposed(death_attack(c, a, 0).total, dr.total, margin_thresholds(a))
+
+
 def _death_area(
     c: dict, a: dict, scene: Sequence[dict], dice: D.Dice, ev: Events, *, grid: dict, sides: dict | None
 ) -> None:
@@ -7046,9 +7075,7 @@ def _death_area(
     action's stat and `to_hit` alone, rolled only when someone is caught; with nobody caught only `always` plays.
     The turn's `result` and scratch stay the turn's actor's.
     """
-    cells = area_cells(c, a, None, grid, dying=True)
-    origin = death_origin(c)
-    victims = caught_in(c, cells, origin, scene)
+    cells, origin, victims = death_area(c, a, scene, grid)
     ctx = S.StepCtx(
         actor=c,
         a=a,
@@ -7076,7 +7103,7 @@ def _death_area(
     )
     rolled = []
     if victims:
-        ar = Roll().die(dice.roll("attack", c)).stat(c, Q.attack(a)).add("to hit", Q.to_hit(a))
+        ar = death_attack(c, a, dice.roll("attack", c))
         for t in victims:
             tctx: dict = {}
             dr, spent = _defense_roll(c, a, t, grid=grid, die=0, ctx=tctx, origin=origin)
