@@ -115,5 +115,5 @@ Gaps the artifacts left open, decided while implementing:
   6): without a ranged attack, the fighter not striking steps out of the blast once the mech is ripe and the one who
   kills it takes the blast alone; given a crossbow bolt, five seeds of six finished the mech with a bolt from outside
   the blast with nobody caught (the sixth, a fighter already next to the mech struck it in melee).
-- **Fixtures**: `tests/fixtures/data/common/creatures/blasters.json` (`blast_mech`, `dud_mech`, `acid_blobling`); the
+- **Fixtures**: `tests/fixtures/data/common/creatures/volatile.json` (`blast_mech`, `dud_mech`, `acid_blobling`); the
   tests put their actions on synthetic sheets (so sides and HP are the test's own).

@@ -3351,6 +3351,31 @@
       "650c1be443c9"
     ]
   },
+  "creature acid_blobling: acid_burst": {
+    "events of seed 0": [],
+    "seeds": [
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies"
+    ]
+  },
   "creature android: hydraulic_grip": {
     "events of seed 0": [
       "Attacked"
@@ -3540,6 +3565,31 @@
       "3e648dfaa9bc",
       "e2c1101c531c",
       "11419f6b81ff"
+    ]
+  },
+  "creature blast_mech: reactor_blast": {
+    "events of seed 0": [],
+    "seeds": [
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies",
+      "blocked: only as it dies"
     ]
   },
   "creature blob: slam": {

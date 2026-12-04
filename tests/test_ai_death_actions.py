@@ -1,7 +1,7 @@
 """The AI and death actions (the `ai-death-actions` change): a kill's blast in a move's worth, a blast in a cell's cost.
 
-One test per Scenario of the change's `fight-ai` delta spec. The bearers are the fixtures' blasters
-(tests/fixtures/data/common/creatures/blasters.json): `blast_mech` (an `around` 2, END against AGI, 3d6 fire),
+One test per Scenario of the change's `fight-ai` delta spec. The bearers are the fixtures' volatile creatures
+(tests/fixtures/data/common/creatures/volatile.json): `blast_mech` (an `around` 2, END against AGI, 3d6 fire),
 `dud_mech` (the same without it) and `acid_blobling` (an `around` 1, 1d3 acid), their actions put on synthetic
 fighters (every stat 5, 20 HP: dead below -10, so "1 HP above the death line" is -9) on an open room in tmp_path.
 """
