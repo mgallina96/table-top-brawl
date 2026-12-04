@@ -9,6 +9,7 @@ and the presenters draw with it (`fights.present.map`).
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import zlib
@@ -1919,6 +1920,11 @@ def build_animation(
     shows its fighter on its cell (_puffs()), whatever the host.
     """
     start = _start_cells(before)
+    whole, deaths = ev, _death_segments(ev, fire, spray)
+    if deaths:  # the turn's own action first, its fighters' death actions at the end (death-actions)
+        ev = dataclasses.replace(ev, events=EV.without_last_acts(ev.events))
+        fire = [f for f in fire if not any(f in d[1] for d in deaths)]
+        spray = [s for s in spray if not any(s in d[2] for d in deaths)]
     actor, target = ev.actor, ev.target
     cur = {n: start[n] for n in (actor, target) if n in start}
     feet = {R.fid(c): R.foot(c) for c in after if isinstance(c, dict)}
@@ -1963,11 +1969,29 @@ def build_animation(
         add(ACT_BEAT)  # in position, the action done: its moment before moving on (or after the move, a miss's)
     phase[0] = AFTER
     _walk_after(ev, cur, actor, add)
+    for seg, seg_fire, seg_spray in deaths:  # each death action: its area's flashes and flames, as an area's
+        one = dataclasses.replace(whole, events=seg, actor=seg[0].who, target=None)
+        strikes += _strikes(one, start, cur, add, frames, fly=flight, fire=seg_fire, feet=feet, spray=seg_spray)
     hits = {tuple(e.at) for e in ev.of(EV.TerrainEffect) if e.at}
     if hits:
         add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
     _puffs(ev, frames)
     return _with_bursts(frames, gore, strikes)
+
+
+def _death_segments(ev: EV.Outcome, fire: Sequence, spray: Sequence) -> list[tuple[tuple, list, list]]:
+    """build_animation()'s death actions (death-actions): (its events, its fiery areas, its sprays) for each.
+
+    A fiery area or a spray is the death action's when it has its `AreaStruck`'s origin and cells.
+    """
+    out = []
+    for a, b in EV.last_act_spans(ev.events):
+        seg = tuple(ev.events[a:b])
+        struck = {(tuple(e.origin), tuple(tuple(c) for c in e.cells)) for e in seg if isinstance(e, EV.AreaStruck)}
+        mine = [f for f in fire if (tuple(f.origin), tuple(f.cells)) in struck]
+        sprays = [s for s in spray if (tuple(s.origin), tuple(s.cells)) in struck]
+        out.append((seg, mine, sprays))
+    return out
 
 
 def _puffs(ev: EV.Outcome, frames: Animation) -> None:
