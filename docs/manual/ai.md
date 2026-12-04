@@ -88,6 +88,21 @@ The reasons call that "later: breaks the trap's threat". A trap that only grabs,
 and bind) is as much a danger as one that cuts, and breaking free of its grip is worth the danger it ends ("later: out
 of their grip"). Hiding from a turret round a wall is no safer than standing beyond its range.
 
+## Death actions
+
+A fighter with a death action (a mech that explodes, a blobling that bursts: see
+[Actions](actions.md#death-actions)) is priced for its blast as well as its blows:
+
+- a move expected to kill it is worth what the blast does to everyone it would catch, the AI's own fighter where the
+  move leaves them: harm to their foes a gain, to themselves and their allies a cost ("sets off explode"). So the AI
+  finishes a mech from outside its blast when it can, is glad to blow it up among its enemies, and doesn't mind a
+  small burst;
+- standing inside the blast of a fighter about to die costs that blast's harm, times how likely the fighter is to die
+  before the AI's fighter acts again: nothing for a healthy one, all of it for one down and bleeding out ("later: out
+  of the blast of Siege mech"). An ally's blast hurts as much as a foe's.
+
+It looks one blast deep: a blast that kills a second mech is left to its look-ahead.
+
 ## The room
 
 The AI reads the map's hazards (see [Maps](maps.md#legend-entries)) from what a fighter can know: a hidden trap counts only once it

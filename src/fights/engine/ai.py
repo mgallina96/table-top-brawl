@@ -1242,6 +1242,12 @@ def _rules_parts(
     else:
         with at(actor, to, grid) if moving else nullcontext():
             _opponent_parts(exp, look, add, run_from=start)
+            if target is not None and R.death_actions(target):  # a kill sets its death actions off (ai-death-actions)
+                p = kill_chance(exp, target)
+                for label, x in blast_parts(
+                    actor, target, scene, p, sides=sides, lethal=lethal, grid=grid or R.default_grid()
+                ):
+                    add(label, x)
     if moving and 0 < (stop := exp.stopped()) < 1:
         parts.append((MAY_NOT, -stop * sum(x for _, x in parts)))
     return parts
@@ -2494,6 +2500,201 @@ def _shot_share(shooter: tuple[int, int], cell: tuple[int, int], grid: dict | No
     return max(0.0, REACH_SHARE - COVER_SHARE * cover)
 
 
+# --------------------------------------------------------------------------- death actions (ai-death-actions)
+
+SETS_OFF = "sets off"  # a move's part for the death action its kill sets off: f"sets off {name}"
+IN_BLAST = "the blast of"  # a cell's part: f"{LATER}out of the blast of {bearer}" (or "into"), the cost it takes off
+STEPS_OUT = "steps out of"  # a then-move's part: the actor's own share of a kill's blast, left behind by the walk
+BLAST_CELLS = 2  # moves(): reachable cells out of (or less in) the blasts about to go off, tried as places to act from
+
+
+def blast_labelled(label: str) -> bool:
+    """Whether a part is about a death action's blast (explain() always says those)."""
+    return SETS_OFF in label or IN_BLAST in label or STEPS_OUT in label
+
+
+def blast_harm(bearer: dict, a: dict, v: dict, scene: Sequence[dict], *, sides: dict | None, grid: dict) -> float:
+    """The trouble the death action `a` of `bearer` is expected to give `v`, caught in it (X.expect_death())."""
+    exp = X.expect_death(bearer, a, v, scene, sides=sides, grid=grid)
+    return sum(trouble_of(f, v) for f in exp.facts() if f.on == "target")
+
+
+def kill_chance(exp: X.Expectation, target: dict) -> float:
+    """The share of `exp`'s cases that go on to the action whose expected damage takes `target` past the death line.
+
+    By the expected damage of each class (as FINISH_WORTH judges finishing), a later hit's included, on the HP the
+    target has now (an earlier shell's damage already off, inside hp_less()).
+    """
+    s = R.st(target)
+    scale = 1 - exp.stopped()
+    if scale <= 0:
+        return 0.0
+    got = 0.0
+    for c in exp.cases:
+        if c.label == X.STOPPED:
+            continue
+        dmg = sum(e.p * dist_mean(e.dist) for e in c.events if e.event is EV.Damaged and e.on == "target" and e.dist)
+        if R.dead_status({**s, "hp": s["hp"] - dmg}):
+            got += c.weight
+    return got / scale
+
+
+def blast_parts(
+    actor: dict, target: dict, scene: Sequence[dict], p: float, *, sides: dict | None, lethal: dict | None, grid: dict
+) -> list[tuple[str, float]]:
+    """The parts of the death actions a kill of `target` sets off (at the kill's chance `p`), the actor where they are.
+
+    Each death action of `target` fired from their cells (R.death_area(), the rules' own): the expected harm to each
+    one caught (blast_harm()), a cost for the actor and their allies, a gain for a foe the actor isn't done with,
+    nothing for a fixture (scenery). One blast deep: a blast that kills another bearer is left to the playouts.
+    """
+    if p <= EPS:
+        return []
+    chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
+    level = lethality_of(actor, lethal)
+    out = []
+    for a in R.death_actions(target):
+        total = 0.0
+        for v in R.death_area(target, a, chars, grid)[2]:
+            if SCENERY and R.fixed(v):
+                continue
+            if v is actor or allied(actor, v, sides):
+                total -= blast_harm(target, a, v, chars, sides=sides, grid=grid)
+            elif not done_with(v, level):
+                total += blast_harm(target, a, v, chars, sides=sides, grid=grid)
+        if abs(total) > EPS:
+            out.append((f"{SETS_OFF} {a.get('name') or a['id']}", p * total))
+    return out
+
+
+def own_blast(actor: dict, bearer: dict, scene: Sequence[dict], sides: dict | None, grid: dict) -> float:
+    """The harm `bearer`'s death actions would do to `actor` where they stand now (0 when none catches them)."""
+    out = 0.0
+    for a in R.death_actions(bearer):
+        if any(v is actor for v in R.death_area(bearer, a, scene, grid)[2]):
+            out += blast_harm(bearer, a, actor, scene, sides=sides, grid=grid)
+    return out
+
+
+def ripe(bearer: dict, stander: dict, scene: Sequence[dict], sides: dict | None) -> float:
+    """The chance, roughly, that `bearer` dies before `stander`'s next turn (0 to 1).
+
+    1 for one below 0 HP who loses HP each round (bleeding, burning, poisoned: dot_share()); else 1 less the HP
+    between them and the death line over what can take it in a round: those losses and the threat() of their foes
+    within a move of them, `stander` left out (whether the stander kills them is the stander's move: blast_parts()).
+    """
+    s = R.st(bearer)
+    dot = sum(len(R.instances(bearer, c)) * dot_share(c, bearer) for c in R.STACKING if c in s["conditions"])
+    if s["hp"] < 0 and dot > 0:
+        return 1.0
+    reach = dot
+    for o in scene:
+        if o is bearer or o is stander or not R.on_grid(o) or not R.can_act(o) or allied(bearer, o, sides):
+            continue
+        if mover_gap(o, R.position(o), bearer) <= max(1, enemy_reach(o, scene)):
+            reach += threat(o)
+    if reach <= 0:
+        return 0.0
+    return min(1.0, max(0.0, 1 - (s["hp"] + s["max_hp"] / 2) / reach))
+
+
+class BlastView:
+    """What standing on a cell costs `actor` in the blasts of the fighters about to die with a death action.
+
+    Built once per moves() (of() is None in a scene without a living bearer, so nothing changes there). cost(): for
+    each bearer whose death action, fired from their cells, would catch the actor on the cell (R.death_area()), the
+    harm it would do them times the bearer's ripe(); for the bearer a move strikes (`struck`: the action, the bearer,
+    the cell it is used from), only for the share of the time the move doesn't kill them (kill_share()): a kill
+    pays for its blast once, in the move's own part (blast_parts()).
+    """
+
+    def __init__(self, actor: dict, bearers: list[dict], scene: Sequence[dict], sides: dict | None, grid: dict) -> None:
+        """The view of `bearers` (the ripe ones) for `actor` in `scene`."""
+        self.actor, self.scene, self.sides, self.grid = actor, scene, sides, grid
+        self.bearers = [(b, r) for b in bearers if (r := ripe(b, actor, scene, sides)) > EPS]
+        self.cells: dict = {}
+        self.kills: dict = {}
+
+    @classmethod
+    def of(cls, actor: dict, scene: Sequence[dict], sides: dict | None, grid: dict) -> BlastView | None:
+        """The view for `actor`, None when no living fighter of `scene` but them has a death action."""
+        bearers = [b for b in scene if b is not actor and R.death_actions(b) and not R.dead(b) and R.on_grid(b)]
+        if not bearers:
+            return None
+        view = cls(actor, bearers, scene, sides, grid)
+        return view if view.bearers else None
+
+    def per_bearer(self, cell: tuple[int, int]) -> list[tuple[dict, float]]:
+        """(bearer, cost) of every ripe bearer whose blast catches the actor on `cell`."""
+        if cell not in self.cells:
+            got = []
+            size = max(
+                ((Q.area(a) or {}).get("size", 0) for b, _ in self.bearers for a in R.death_actions(b)), default=0
+            )
+            with placed(self.actor, cell):
+                for b, r in self.bearers:
+                    if mover_gap(self.actor, cell, b) > size:
+                        continue
+                    harm = own_blast(self.actor, b, self.scene, self.sides, self.grid)
+                    if harm > EPS:
+                        got.append((b, r * harm))
+            self.cells[cell] = got
+        return self.cells[cell]
+
+    def escapes(
+        self, reach: dict[tuple[int, int], int], start: tuple[int, int], rough: Callable[[tuple[int, int]], float]
+    ) -> list[tuple[int, int]]:
+        """moves()'s candidate cells out of the blasts ([] when `start` costs nothing).
+
+        BLAST_CELLS reachable cells that cost less than `start`, the cheapest first, then by `rough`, then the fewest
+        steps.
+        """
+        here = self.cost(start)
+        if here <= EPS:
+            return []
+        cells = [d for d in reach if d != start and self.cost(d) < here - EPS]
+        cells.sort(key=lambda d: (self.cost(d), -rough(d), reach[d], d[1], d[0]))
+        return cells[:BLAST_CELLS]
+
+    def kill_share(self, a: dict, t: dict, cell: tuple[int, int]) -> float:
+        """The chance `a` on `t` from `cell` takes them past the death line (kill_chance()), worked out once."""
+        key = (id(a), id(t), tuple(cell))
+        if key not in self.kills:
+            to = None if R.position(self.actor) == tuple(cell) else cell
+            exp = X.expect_scene(self.actor, a, t, None, self.scene, sides=self.sides, grid=self.grid, to=to)
+            self.kills[key] = kill_chance(exp, t)
+        return self.kills[key]
+
+    def cost(self, cell: tuple[int, int], struck: tuple | None = None) -> float:
+        """What standing on `cell` costs in the blasts; the bearer `struck` names, for the share they survive it."""
+        total = 0.0
+        for b, x in self.per_bearer(cell):
+            share = 1 - self.kill_share(*struck) if struck is not None and b is struck[1] else 1.0
+            total += x * share
+        return total
+
+    def part(self, here: tuple[int, int], cell: tuple[int, int], struck: tuple | None = None) -> tuple:
+        """The LATER part of a move from `here` to `cell`: the blast cost it takes off (or adds)."""
+        delta = self.cost(here, struck) - self.cost(cell, struck)
+        if abs(delta) <= EPS:
+            return ()
+        names = {b["name"] for b, _ in (*self.per_bearer(here), *self.per_bearer(cell))}
+        return ((f"{LATER}{'out of' if delta > 0 else 'into'} {IN_BLAST} {', '.join(sorted(names))}", delta),)
+
+
+def _bearers_in(scene: Sequence[dict]) -> bool:
+    """Whether a living fighter of `scene` has a death action.
+
+    evaluate() then caches no potential: a blast reaches, and a bearer's ripeness reads, past any potential_key().
+    """
+    return any(R.death_actions(c) and not R.dead(c) for c in scene)
+
+
+def blast_struck(a: dict, t: dict | None, cell: tuple[int, int]) -> tuple | None:
+    """What a move strikes for BlastView.cost(): (`a`, `t`, the cell it is used from), None for no one or oneself."""
+    return (a, t, tuple(cell)) if t is not None and a.get("target", "opponent") != "self" else None
+
+
 def place_score(
     a: dict,
     me: dict,
@@ -2507,16 +2708,20 @@ def place_score(
     threats: dict,
     engaged: Collection[int] = (),
     rows: list | None = None,
+    blasts: BlastView | None = None,
 ) -> float:
     """How good it is to use `a` on `t` from where `me` stands (cell lookups only, no dice).
 
     How good it is to use `a` on `t` from where `me` stands (cell lookups only, no dice): a flank, a charge's
     run-up, a wall behind the target of a shove (WALL_WORTH) and the harm of the cells the shove puts them on
     (push_harm()), a shot from a level above the target (HIGH_GROUND_WORTH), less exposure and the risk of being
-    shoved into a hazard (shove_exposure()).
+    shoved into a hazard (shove_exposure()), less the blasts of the fighters about to die with a death action that
+    would catch them here (`blasts`, BlastView.cost(): not the one `a` strikes, whose kill prices its own blast).
     """
     cell = R.position(me)
     score = -exposure(cell, foes, threats, engaged, rows, grid=grid) - hazard(me, cell, grid, entering=cell != run_from)
+    if blasts is not None:
+        score -= blasts.cost(cell, blast_struck(a, t, cell))
     if t is not None and a.get("target", "opponent") != "self" and not Q.auto(a) and R.position(t) is not None:
         end = engage_cell(a, me, t, scene, grid)
         if end is not None:
@@ -2867,6 +3072,7 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
     shoves = ShoveView(actor, acts, foes, scene, grid)
     gv = goal_view(actor, grid, start)
     ways = WayView(actor, scene, sides, grid)
+    blasts = BlastView.of(actor, scene, sides, grid)
 
     def rough(d: tuple[int, int]) -> float:
         """What a cell is worth whatever the action: a flank, a run-up, a wall behind the target, exposure, the goal."""
@@ -2878,6 +3084,8 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
         )
         if gv is not None:
             score += gv.worth(d)
+        if blasts is not None:
+            score -= blasts.cost(d)
         for t, tp, tf in zip(live, tcells, tfeet, strict=True):
             if foot_gap(d, na, tf) == 1:
                 with placed(actor, d):
@@ -2895,6 +3103,8 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
     near += [d for d in _shooting_cells(actor, reach, start, tcells, grid=grid, rough=rough) if d not in near]
     if gv is not None and not gv.inside:  # on the way to the goal: the cells nearest it are candidates too
         near += [d for d in _goal_cells(gv, reach, start, rough) if d not in near]
+    if blasts is not None:  # in a blast about to go off: the cells out of it are candidates too
+        near += [d for d in blasts.escapes(reach, start, rough) if d not in near]
     idx = {id(c): i for i, c in enumerate(scene)}
     plain = _plain_acts(acts)
 
@@ -2904,9 +3114,11 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
         gain = max(progress(grid, start, d, e) for e in exits)
         return ((f"{LATER}towards the exit", EXIT_WORTH * gain / max(1, R.speed(actor))),) if gain > 0 else ()
 
-    def exposed(d: tuple[int, int]) -> tuple:
+    def exposed(d: tuple[int, int], struck: tuple | None = None) -> tuple:
         delta = e_here - exposure(d, foes, threats, engaged, rows, grid=grid)
         parts = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
+        if blasts is not None:
+            parts += blasts.part(start, d, struck)
         if h := hazard(actor, d, grid) + ways.harm(d):  # this turn's: the playouts see it happen (no LATER)
             parts += (("terrain", -h),)
         return parts + shoves.risk_part(d, start)
@@ -2916,8 +3128,9 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
         return exit_part(d) + (gv.parts(d) if gv is not None else ())
 
     here_score = _here_scores(
-        out, actor, scene, sides, grid, start=start, foes=foes, threats=threats, engaged=engaged, rows=rows
-    )
+        out, actor, scene, sides, grid, start=start, foes=foes, threats=threats, engaged=engaged, rows=rows,
+        blasts=blasts,
+    )  # fmt: skip
     found = _found_from_cells(
         actor,
         targets,
@@ -2936,6 +3149,7 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
         engaged=engaged,
         rows=rows,
         goal=gv,
+        blasts=blasts,
     )
     _add_kept(out, found, here_score, exposed, onward)
     out = shove_cells_chosen(out, actor, scene, sides, grid)
@@ -2954,6 +3168,7 @@ def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprin
             rows=rows,
             e_here=e_here,
             exit_part=onward,
+            blasts=blasts,
         )
 
     if movers:
@@ -3461,6 +3676,7 @@ def _here_scores(
     threats: dict[int, float],
     engaged: Collection[int],
     rows: list[tuple],
+    blasts: BlastView | None = None,
 ) -> dict[tuple, float]:
     here_score = {}
     for m in out:
@@ -3479,6 +3695,7 @@ def _here_scores(
             threats=threats,
             engaged=engaged,
             rows=rows,
+            blasts=blasts,
         )
     return here_score
 
@@ -3502,6 +3719,7 @@ def _found_from_cells(
     engaged: Collection[int],
     rows: list[tuple],
     goal: GoalView | None = None,
+    blasts: BlastView | None = None,
 ) -> dict[tuple, list[tuple]]:
     found: dict = {}
     for d in cells:
@@ -3530,6 +3748,7 @@ def _found_from_cells(
                     threats=threats,
                     engaged=engaged,
                     rows=rows,
+                    blasts=blasts,
                 )
                 if goal is not None:  # a cell on the way to the goal beats standing still by what it gains
                     score += goal.worth(d)
@@ -3541,7 +3760,7 @@ def _add_kept(
     out: list[Move],
     found: dict[tuple, list[tuple]],
     here_score: dict[tuple, float],
-    exposed: Callable[[tuple[int, int]], tuple],
+    exposed: Callable[..., tuple],
     exit_part: Callable[[tuple[int, int]], tuple],
 ) -> None:
     for key, cand in found.items():
@@ -3554,7 +3773,7 @@ def _add_kept(
             if round(score, 6) in seen:
                 continue
             seen.add(round(score, 6))
-            kept.append(Move(a, t, obj, ct, d, extra=exposed(d) + exit_part(d)))
+            kept.append(Move(a, t, obj, ct, d, extra=exposed(d, blast_struck(a, t, d)) + exit_part(d)))
         out += kept[: DEST_PER_ACTION - (base is not None)]
 
 
@@ -4092,6 +4311,7 @@ def then_moves(
     rows: list[tuple],
     e_here: float,
     exit_part: Callable[[tuple[int, int]], tuple],
+    blasts: BlastView | None = None,
 ) -> list:
     """moves()'s moves after the action: where the actor could move to after it.
 
@@ -4100,7 +4320,9 @@ def then_moves(
     the speed left, one cell for one caught at the start, who gets none after a first move), each scored by the
     exposure it takes off the action cell's less its own hazard(); only gains count, and the THEN_PER_ACTION best
     (move, cell) pairs per (action, target, object, named), by gain then by the move's order, are added. Their extra:
-    the exposure at the final cell (LATER), the terrain of both cells, the exit part to the final cell.
+    the exposure at the final cell (LATER), the terrain of both cells, the exit part to the final cell, and with
+    death actions about, the blasts at the final cell (BlastView) and the actor's share of a kill's blast that the walk
+    leaves behind (then_blast()).
     """
     caught = bool(R.enemies_adjacent(actor, scene, sides))
     speed = R.speed(actor)
@@ -4142,8 +4364,43 @@ def then_moves(
             extra = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
             if h := hazard(actor, d, grid, entering=d != start) + hazard(actor, f, grid):
                 extra += (("terrain", -h),)
+            if blasts is not None:
+                extra += blasts.part(start, f, blast_struck(m.action, m.target, d))
+            extra += then_blast(m, actor, scene, sides, grid, start=start, d=d, f=f)
             out.append(m._replace(extra=extra + exit_part(f), then=f))
     return out
+
+
+def then_blast(
+    m: Move,
+    actor: dict,
+    scene: Sequence[dict],
+    sides: dict | None,
+    grid: dict,
+    *,
+    start: tuple[int, int],
+    d: tuple[int, int],
+    f: tuple[int, int],
+) -> tuple:
+    """A then-move's part for a kill's blast it walks out of (or into): the death action fires at the turn's end.
+
+    The move's own part (blast_parts()) judged the actor on the action cell `d`; they end on `f`. The difference of
+    their own harm there, at the kill's chance. () when the target has no death action.
+    """
+    t = m.target
+    if blast_struck(m.action, t, d) is None or not R.death_actions(t):
+        return ()
+    exp = X.expect_scene(actor, m.action, t, m.object, scene, sides=sides, grid=grid, to=d if d != start else None)
+    p = kill_chance(exp, t)
+    if p <= EPS:
+        return ()
+    with placed(actor, d):
+        there = own_blast(actor, t, scene, sides, grid)
+    with placed(actor, f):
+        after = own_blast(actor, t, scene, sides, grid)
+    if abs(there - after) <= EPS:
+        return ()
+    return ((f"{STEPS_OUT} {t['name']}'s blast", p * (there - after)),)
 
 
 def advance(
@@ -4747,8 +5004,8 @@ def evaluate(
     level = lethality_of(actor, lethal)
     total = 0.0
     if env is not None and weight:
-        if _AREA_SCENE.get() is not None or _MARCH.get() is not None:
-            cache = None  # what an area catches or a march walks to is past any key: computed every time
+        if _AREA_SCENE.get() is not None or _MARCH.get() is not None or _bearers_in(scene):
+            cache = None  # what an area or a death action catches, or a march walks to, is past any key: every time
         ks = KeyScene(scene, env, sides=sides, lethal=lethal, grid=grid, cache=cache) if cache is not None else None
         pos = 0.0
         for c in scene:
@@ -6500,7 +6757,9 @@ def explain(r: dict, top: int = 4) -> str:
     if r.get("note"):
         who += f" [{r['note']}]"
     shown = [p for p in r["parts"] if p[0] != STALLING and p[0] not in RECENT_LABELS]
-    bits = ", ".join(f"{lab} {x:+.1f}" for lab, x in sorted(shown, key=lambda p: -abs(p[1]))[:top])
+    best = sorted(shown, key=lambda p: -abs(p[1]))[:top]
+    best += [p for p in shown if blast_labelled(p[0]) and p not in best]  # a blast is always said (ai-death-actions)
+    bits = ", ".join(f"{lab} {x:+.1f}" for lab, x in best)
     for lab, x in r["parts"]:  # recency (the fight screen's): always said
         if lab in RECENT_LABELS:
             bits += f"{', ' if bits else ''}{lab} {x:+.2f}"

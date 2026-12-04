@@ -540,6 +540,28 @@ def hold_turn(c: dict, scene: Sequence[dict]) -> tuple[tuple[Expect, ...], bool]
     return tuple(out), bool(spec and spec.get("pass_out"))
 
 
+def expect_death(
+    bearer: dict, a: dict, target: dict, scene: Sequence[dict], *, sides: dict | None = None, grid: dict | None = None
+) -> Expectation:
+    """What the death action `a` of `bearer` would do to `target`, one of those it catches (ai-death-actions).
+
+    As the rules fire it (R.death_opposed(): the die, the action's stat and `to_hit` against the defense from the
+    area's origin), on that one defender (R.one_target()): a miss and a band for each margin threshold, each with the
+    facts its steps expect, its `always` steps (a spill) included. Draws nothing, changes nothing.
+    """
+    grid = grid or R.default_grid()
+    one = R.one_target(a)
+    chars = list(scene) if any(c is bearer for c in scene) else [bearer, *scene]
+    op = R.death_opposed(bearer, a, target, grid)
+    cases = []
+    for low, n in bands(op.atk - op.dfn, op.thresholds):
+        hit, crit = low > 0, low >= R.CRIT_MARGIN
+        ctx = _context(bearer, one, target, None, chars=chars, sides=sides, grid=grid, hit=hit, crit=crit, margin=low)
+        label = MISS if not hit else CRIT if crit else HIT if low == 1 else f"{HIT} by {low}+"
+        cases.append(Case(n / 100, _class_events(ctx, cost=0), label, hit, crit, low))
+    return Expectation(tuple(cases))
+
+
 def expect_scene(
     actor: dict,
     a: dict,

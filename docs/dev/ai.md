@@ -316,6 +316,26 @@ moves any pick moves `tests/test_frozen_ai.py`.
   (`FINISH_WORTH`) beats a whole move of progress. `GOAL_LEAVE` (5) is above a full move's progress for a speed below
   ten, so a fighter in its zone steps out only for a much better blow. The proposed 1.5 a step made the riflemen walk
   instead of shoot (by round six the colossus had taken less than half the damage).
+- **Death actions** (ai-death-actions). Two prices, both one blast deep (a chain is the playouts' business):
+  a kill's blast is a part of the move's own worth (`blast_parts()`, "sets off explode", added in `_rules_parts()` so
+  one-target, multi-hit, area and spread moves all get it), and standing in a ripe bearer's blast is a place cost
+  (`BlastView`: in `place_score()`, `rough()`, and as a LATER part beside the exposure in `exposed()` and the
+  then-moves). Who is caught comes from `R.death_area()`, the code `_death_area()` fires with, and the harm from
+  `X.expect_death()` (attack on stat and `to_hit` only, `R.death_opposed()`): two copies of the area rules would
+  drift, and the blast would catch someone in the AI's head that the rules spare. The kill chance (`kill_chance()`)
+  is by each class's expected damage against the death line, the footing `FINISH_WORTH` uses. **No double count**:
+  for the bearer a move strikes, the standing cost is paid only for the share the move doesn't kill them
+  (`BlastView.kill_share()`); skipping the struck bearer outright let a feint walk into a ripe mech's blast for free,
+  and two brawlers danced in and out of it for twenty turns. A then-move that strikes and walks off gets the actor's
+  own share of the blast back (`then_blast()`): the blast fires at the end of the turn, after the walk. **Ripeness**
+  (`ripe()`): 1 below 0 HP with a damage-over-time condition; else 1 less the HP above the death line over what can
+  take it in a round (those losses and the `threat()` of the bearer's foes within a move, the stander left out: the
+  stander's own kill is the kill part). A cell out of the blasts may be nobody's "near" cell, so `BlastView.escapes()`
+  adds `BLAST_CELLS` such cells to the candidates; without them a shooter next to a bleeding mech had nowhere to shoot
+  from but where it stood. No constant was tuned: both prices are the plain expected harm. Every new term is behind a
+  scene with a living bearer (`BlastView.of()` is None, `R.death_actions()` is empty), so the frozen snapshots didn't
+  move; `evaluate()` caches no potential while a bearer lives (`_bearers_in()`): a blast's reach and a bearer's
+  ripeness read past `potential_key()`.
 - **Ratings ignore attitudes** (`all_aggressive()` in `rating.duel()`), as they ignore styles: a rating measures the
   sheet. Aggressive is the default and `by_attitude()` returns the list untouched when nobody holds back, so the
   frozen snapshots don't move.
