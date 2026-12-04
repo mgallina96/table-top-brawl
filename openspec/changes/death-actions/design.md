@@ -76,3 +76,37 @@ None: a new optional field. Saved fights and sheets load unchanged.
 ## Open Questions
 
 None blocking. Whether the AI should reckon with death actions is left to play.
+
+## What changed in practice
+
+Gaps the artifacts left open, decided while implementing:
+
+- **`LastAct` carries the action's name** (`LastAct(who, action, name)`): the narrator needs the display name and the
+  outcome may not have the dead fighter's sheet at hand. The line conjugates the name's first word
+  (`narration.third_person()`: "burst into acid" -> "bursts into acid", "explode" -> "explodes"), so a death action is
+  best named with a verb; the manual says so.
+- **No `hits` either.** The spec refuses `spread`; a death action with `hits` would need shells with nowhere to aim, so
+  the validation refuses `hits` too ("trigger: a death action plays once").
+- **Where a death action's events end.** Nothing in the spec marks the end of the burst's events, and the readers
+  (the record, the marks, the map's animation) must not mix them with the turn's actor's (a second `AreaStruck` or
+  `Attacked` would rewrite the turn's own record). `events.last_act_spans()` cuts each from its `LastAct` to the next
+  `LastAct`, `TraitFired` or `Split` (the passes that always follow). `narration._core()` builds the turn's record
+  without them (`without_last_acts()`) and tells each death action from a record of its own span, inline at the place
+  of its `LastAct` among the notices (after the "is dead"). The beat says it lowercase, mid-line.
+- **`_area_strike()` isn't reused as is**: it always rolls the attack and reads the actor's conditions, gear and
+  escape penalty. `_death_area()` emits the same `AreaStruck`/`Attacked` events itself (no attack die when nobody is
+  caught, the attack being die + stat + `to_hit`), then reuses `_area_hits()` and the `S.run()` slots (`on_miss` on a
+  miss, the `always` slot 19.5 for the spill) and leaves `ev.result` and the scratch alone. A death action doesn't add
+  the dead to anyone's `provoked_by` (a grudge against the dead means nothing).
+- **Balance figures** (task 2.3) figure a death action as the same `around` taken in play (`balance.as_taken()`,
+  size 0 made 1, with a note), so `test_every_shipped_action_is_legal_somewhere` and the fights-balance table need no
+  special case.
+- **The web/map** (task 4.2): `marks.struck_areas()` pairs each `AreaStruck` with the action that struck it (the
+  command's, or after a `LastAct` the death action, found by id on the dead fighter), so `fire_areas()`,
+  `spill_areas()` and the scorch marks show a death action's flames and spray, an upkeep's included.
+  `build_animation()` plays the turn's own action from its events without the death actions', then each death
+  action's area at the end, as an area's hit (its flashes, flames and spray). The callouts still name everyone the
+  turn's rolls name, the burst's victims included. Not checked in a browser in this pass: covered by these
+  functions' tests only.
+- **Content numbers**: blobling's `acid_burst` is `around` 1, AGI vs AGI, 1d3 acid, a 2-turn spill of 1d2;
+  siege_mech's `reactor_blast` ("explode") is `around` 2, END vs AGI, 3d6 fire, `burning` on a crit.

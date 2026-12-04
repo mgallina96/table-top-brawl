@@ -278,6 +278,25 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   (unlinted data, or someone standing in the footprint) is logged and skipped, never an error.
 - Rating duels (`skirmish`) don't split: they rate the creature as it is.
 
+## Death actions
+
+- **One pass before the traits and the splits** (`R.fire_death_actions()`): in `_resolve()`'s `close()` and at the
+  end of `upkeep_scene()`. Firing first is what lets `fire_traits()` and `fire_splits()` stay unchanged: they scan the
+  turn's events, which by then hold every `Died` the chain caused.
+- **The chain is a queue over the turn's events**: the pass walks `ev` by index while it emits into it, so a `Died`
+  a death action causes is reached later in the same walk. The `done` set (each fighter fires once) ends it.
+- **The dead actor's area is its own entry, not a relaxed check.** `why_not()` is never asked (it refuses the dead and
+  every death action: `ONLY_DYING` in `base_problem()`, which is what keeps the AI and every option list off them).
+  `_death_area()` builds a `StepCtx` for the dead fighter and plays the area slots with `area_cells(..., dying=True)`
+  (`death_cells()`: their cells, else the footprint at `died_at`; their own cells included). It never touches
+  `ev.result` or the scratch: those stay the turn's actor's.
+- **No dice without one.** A turn with no `Died`, or a scene with no death action, scans the events and returns: a
+  fight without death actions draws exactly what it did (`test_nothing_changes_without_death_actions`).
+- **The readers cut the events.** A death action's events run from its `LastAct` to the next `LastAct`, `TraitFired`
+  or `Split` (`EV.last_act_spans()`). The record (`narration._core()`), the marks' own-area checks and the map's
+  animation read the turn's actor's events without them (`EV.without_last_acts()`), then tell, scorch and animate
+  each death action on its own (`marks.struck_areas()` says which action struck each `AreaStruck`).
+
 ## Down, out and dead
 
 - `can_act(c)` (hp above 0 and not unconscious) is the single "may take a turn" test: `why_not`, the fight screen and

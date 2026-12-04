@@ -195,24 +195,44 @@ class FireArea(NamedTuple):
 AIMED_SHAPES = ("cone", "line")  # the shapes whose flames run along the aim (the others burn outward)
 
 
+def struck_areas(
+    before: FightState, outcome: EV.Outcome, command: Command | None
+) -> list[tuple[EV.AreaStruck, dict, tuple | None, bool]]:
+    """Each `AreaStruck` of a turn with the action that struck it, its aim and whether a death action did (in order).
+
+    The turn's own areas are its command's action (an area of several hits: one per shell, each at its HitBegins'
+    aim); after a `LastAct` the area is that death action's (death-actions: found by id on the dead fighter, no aim).
+    An area whose action can't be found is left out; an upkeep (`command` None) strikes only death actions.
+    """
+    out = []
+    action = command.action if command is not None else None
+    shell_aim = command.aim if command is not None else None
+    dying = False
+    for e in outcome.events:
+        if isinstance(e, EV.HitBegins) and command is not None:
+            shell_aim = e.aim if e.aim is not None else command.aim
+        if isinstance(e, EV.LastAct):
+            action, shell_aim, dying = e.action, None, True
+        if isinstance(e, EV.AreaStruck) and action is not None:
+            a = action_of(before, e.actor, action)
+            if a is not None:
+                aim = tuple(shell_aim) if e.shape in AIMED_SHAPES and shell_aim is not None else None
+                out.append((e, a, aim, dying))
+    return out
+
+
 def fire_areas(before: FightState, outcome: EV.Outcome, command: Command | None) -> tuple[FireArea, ...]:
     """The fiery areas of a turn (web-fire-areas): each `AreaStruck` whose action is fiery (fiery(), on `before`).
 
     An area of several hits strikes once per shell, each at its own aim (multi-hit-actions): one area each, in order.
+    A death action's area (death-actions) is fiery by its own steps only (struck_areas()).
 
     Each carries the action's `light` (lighting-config). `before` is the state the turn was played from (a lobbed
-    bottle is held only there); `command` the turn's (None: an upkeep, which strikes no area).
+    bottle is held only there); `command` the turn's (None: an upkeep, which strikes only death actions).
     """
-    if command is None:
-        return ()
     out = []
-    shell_aim = command.aim  # the aim of the shell being played (an area of several hits: its HitBegins')
-    for e in outcome.events:
-        if isinstance(e, EV.HitBegins):
-            shell_aim = e.aim if e.aim is not None else command.aim
-        if isinstance(e, EV.AreaStruck) and fiery(before, e.actor, command.action):
-            aim = tuple(shell_aim) if e.shape in AIMED_SHAPES and shell_aim is not None else None
-            a = action_of(before, e.actor, command.action) or {}
+    for e, a, aim, dying in struck_areas(before, outcome, command):
+        if names_fire(a) if dying else fiery(before, e.actor, a):
             light = a.get("light") if isinstance(a.get("light"), dict) else None
             out.append(FireArea(e.shape, tuple(e.origin), tuple(tuple(c) for c in e.cells), aim, light))
     return tuple(out)
@@ -241,18 +261,12 @@ def spill_kind(state: FightState, actor: str, action: object) -> str | None:
 def spill_areas(before: FightState, outcome: EV.Outcome, command: Command | None) -> tuple[SprayArea, ...]:
     """The areas of a turn whose action lays a spill (spills: the spray a host draws), one per `AreaStruck` in order.
 
-    As fire_areas(): `before` is the state the turn was played from, `command` the turn's (None: an upkeep: none).
-    Each shell of an area of several hits is one, at its own aim.
+    As fire_areas(): `before` is the state the turn was played from, `command` the turn's (None: an upkeep: only
+    death actions). Each shell of an area of several hits is one, at its own aim.
     """
-    if command is None:
-        return ()
     out = []
-    shell_aim = command.aim
-    for e in outcome.events:
-        if isinstance(e, EV.HitBegins):
-            shell_aim = e.aim if e.aim is not None else command.aim
-        if isinstance(e, EV.AreaStruck) and (kind := spill_kind(before, e.actor, command.action)) is not None:
-            aim = tuple(shell_aim) if e.shape in AIMED_SHAPES and shell_aim is not None else None
+    for e, a, aim, _ in struck_areas(before, outcome, command):
+        if (kind := spill_kind(before, e.actor, a)) is not None:
             out.append(SprayArea(kind, e.shape, tuple(e.origin), tuple(tuple(c) for c in e.cells), aim))
     return tuple(out)
 
@@ -269,7 +283,12 @@ class _Marks:
         self.no = after.turns.no if after.turns is not None else 0
         self.round = round_of(after)
         self.copies: dict[tuple, int] = {}  # (file cell, kind): how many this turn has made (seed_of()'s `copy`)
-        self.areas = [e for e in outcome.events if isinstance(e, EV.AreaStruck)]
+        self.areas = [e for e in EV.without_last_acts(outcome.events) if isinstance(e, EV.AreaStruck)]
+        self.fiery = {  # the turn's fiery areas (a death action's too): their scorch (_area())
+            id(e)
+            for e, a, _, dying in struck_areas(before, outcome, command)
+            if (names_fire(a) if dying else fiery(before, e.actor, a))
+        }
         self.made: list[dict] = []
         self.crits: set[str] = set()  # the targets of this turn's crits (their damage sprays, _damaged())
         self.hp: dict[str, int] = {}  # each fighter's HP as the turn's hits take it (from `before`)
@@ -506,7 +525,7 @@ def _struggle(m: _Marks, e: EV.SubmissionProgress | EV.HoldSqueezed) -> None:
 
 def _area(m: _Marks, e: EV.AreaStruck) -> None:
     """A fiery area's scorch on each of its cells, with its origin."""
-    if m.command is not None and fiery(m.before, e.actor, m.command.action):
+    if id(e) in m.fiery:
         for cell in e.cells:
             m.add("scorch", cell, origin=tuple(e.origin))
 
@@ -599,7 +618,8 @@ def _made(before: FightState, after: FightState, outcome: EV.Outcome, command: C
     m = _Marks(before, after, outcome, command)
     hits: list[int] = []
     hit = 0
-    single = not outcome.has(EV.HitBegins) and not outcome.has(EV.AreaStruck)
+    own = EV.without_last_acts(outcome.events)  # a death action's area isn't the turn's own (death-actions)
+    single = not any(isinstance(e, (EV.HitBegins, EV.AreaStruck)) for e in own)
     later = _after_strike(outcome) if single else None
     struck = False
     for e in outcome.events:

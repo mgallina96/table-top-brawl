@@ -160,6 +160,10 @@ blob** (huge) splits into a **great blob** and five **blobs**, a great blob into
 threat is the crowd. They engulf (a clinch with acid), dissolve whoever they hold (a hold that burns every turn), lash
 out with pseudopods, and the big ones spray acid that pools on the floor and slump down on everyone around them.
 
+A creature can also do one last thing as it dies: an action with `"trigger": "death"`
+([Death actions](actions.md#death-actions)). The shipped **blobling** bursts into acid that pools where it fell, and
+the **siege mech** explodes, burning those it catches worst.
+
 ## Traps and turrets
 
 A creature with `fixed: true` is a fixture: it takes turns and attacks, but never moves and can't be moved, grabbed,

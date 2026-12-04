@@ -510,6 +510,35 @@
               "turns": 2
             }
           ]
+        },
+        {
+          "id": "reactor_blast",
+          "name": "explode",
+          "description": "its reactor goes up as it falls, a ball of fire and flying plate",
+          "category": "strike",
+          "target": "area",
+          "trigger": "death",
+          "area": {
+            "shape": "around",
+            "size": 2
+          },
+          "roll": {
+            "attack": "END",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "type": "fire",
+              "dice": "3d6"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "burning"
+            }
+          ]
         }
       ],
       "tags": [

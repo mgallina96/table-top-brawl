@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Iterable, Iterator, Sequence
 
 FighterId = str  # the sheet's id (v2-fighter-ids)
 Cell = tuple[int, ...]  # (x, y), or (x, y, z) on a map with levels
@@ -609,6 +609,44 @@ class Split(Event):
     pieces: tuple[str, ...]
     names: tuple[str, ...] = ()
     text: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LastAct(Event):
+    """`who` died and its death action `action` fires by itself (death-actions): the area's own events follow.
+
+    `name`: the action's display name (the narrator's words for it). Everything up to the next `LastAct`, `TraitFired`
+    or `Split` is that action's doing (last_act_spans()).
+    """
+
+    who: FighterId
+    action: str
+    name: str | None = None
+
+
+AFTER_DEATHS: tuple[type[Event], ...] = (LastAct, TraitFired, Split)  # what ends a death action's events
+
+
+def last_act_spans(events: Sequence[Event]) -> list[tuple[int, int]]:
+    """The (start, end) index range of each death action's events in `events` ([] for a turn without one).
+
+    Each runs from its `LastAct` up to the next `LastAct`, `TraitFired` or `Split` (the passes that follow), else the
+    end.
+    """
+    out = []
+    for i, e in enumerate(events):
+        if isinstance(e, LastAct):
+            end = next((j for j in range(i + 1, len(events)) if isinstance(events[j], AFTER_DEATHS)), len(events))
+            out.append((i, end))
+    return out
+
+
+def without_last_acts(events: Sequence[Event]) -> tuple[Event, ...]:
+    """`events` without the death actions' own (last_act_spans()): what the turn's actor did and what followed."""
+    spans = last_act_spans(events)
+    if not spans:
+        return tuple(events)
+    return tuple(e for i, e in enumerate(events) if not any(a <= i < b for a, b in spans))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

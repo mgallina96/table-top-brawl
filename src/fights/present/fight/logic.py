@@ -580,8 +580,11 @@ class FightLogic:
         return self.by_id(self.target_id)
 
     def listed_actions(self, actor: dict) -> list[dict]:
-        """The actions the turn panel lists for `actor`: their whole pool (a peaceful place lists fewer in peace)."""
-        return R.all_actions(actor)
+        """The actions the turn panel lists for `actor`: their whole pool (a peaceful place lists fewer in peace).
+
+        Not a death action (death-actions): it fires by itself, never taken.
+        """
+        return [a for a in R.all_actions(actor) if a.get("trigger") != "death"]
 
     def actions_hint(self) -> str:
         """The action list's bottom line: the keys that play the selected action."""

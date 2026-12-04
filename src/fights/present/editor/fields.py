@@ -134,6 +134,7 @@ SECTIONS = [
                 S.Area.model_fields["shape"].description,
                 S.AREA_SHAPES,  # may be blank: an action that isn't an area has none (choosing area gives one)
             ),
+            Field("trigger", "enum", "trigger", S.Action.model_fields["trigger"].description, S.TRIGGERS),
             Field("area.size", "int", "size", S.Area.model_fields["size"].description),
             Field("area.aim_range", "int", "aim_range", S.Area.model_fields["aim_range"].description),
             Field("precision", "int", "precision", S.Action.model_fields["precision"].description, default=0),

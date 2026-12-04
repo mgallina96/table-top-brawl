@@ -449,6 +449,12 @@ Fields: `who` (fighter id).
 
 Fields: `who` (fighter id), `from` (cell), `to` (cell), `place` (object).
 
+### `LastAct`
+
+`who` died and its death action `action` fires by itself (death-actions): the area's own events follow.
+
+Fields: `who` (fighter id), `action` (text), `name` (text, or none).
+
 ### `LockHeld`
 
 The lock of `container` held against `who` (a lock_check missed): they can't open that lock.

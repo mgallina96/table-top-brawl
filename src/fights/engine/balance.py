@@ -2080,6 +2080,8 @@ def _scope_errors(a: dict, siblings: Iterable[dict], scope: str, kind: str, erro
     self_type = a.get("requires", {}).get("self_type") if isinstance(a.get("requires"), dict) else None
     if scope == "common" and self_type and "humanoid" not in self_type:
         errors.append("a common action must be open to humanoids (requires.self_type)")
+    if scope == "common" and a.get("trigger") == "death":
+        errors.append(f"{a.get('id')}: a death action can't be common (everyone would have it): give it to a creature")
     if scope == "creature":
         if not isinstance(a.get("description"), str) or not a["description"].strip():
             errors.append("a creature's action needs a description")
@@ -2861,6 +2863,13 @@ def _range_reach(a: dict, speed: int) -> int | None:
     return speed + 1 if "striking" in ranges else 1
 
 
+def as_taken(a: dict) -> dict:
+    """A death action as an ordinary `around` area taken in play (size 0 made 1): what analyze() figures for it."""
+    out = {k: v for k, v in a.items() if k != "trigger"}
+    out["area"] = {**a["area"], "size": max(1, a["area"]["size"])}
+    return out
+
+
 def analyze(
     a: dict, attacker: dict | None = None, defender: dict | None = None, n: int | None = None, seed: int = 0
 ) -> dict:
@@ -2879,8 +2888,9 @@ def analyze(
     if engine_errors(a):
         out["blocked"] = "fix the errors first"
         return out
+    a, dying = (as_taken(a), True) if a.get("trigger") == "death" else (a, False)  # never taken: figured as if
     sc = scenario(a, attacker, defender)
-    out["notes"] = sc["notes"]
+    out["notes"] = sc["notes"] + (["a death action, figured as if taken"] if dying else [])
     why = R.why_not(sc["state"], scenario_command(a, sc))
     if why:
         out["blocked"] = why
