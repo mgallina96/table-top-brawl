@@ -840,6 +840,8 @@ class RollParams(Strict):
 
 
 AREA_SHAPES = ("burst", "around", "line", "cone")
+ACTOR_STEPS = ("self_damage", "throw_held", "break_held")  # what an area does to its actor (and conditions on self)
+TRIGGERS = ("death",)  # an action's `trigger`: what fires it by itself (death-actions)
 # what an area action can't carry: the requirements on one defender (the steps say their own, steps.action_problem())
 AREA_REFUSED_REQUIRES = (
     "target_has",
@@ -868,9 +870,9 @@ class Area(Strict):
         "actor (no aim). line: size cells straight from the actor toward the aimed cell, stopped by a wall. cone: "
         "the cells within size of the actor in a quarter turn toward the aimed cell."
     )
-    size: Annotated[int, _at_least(1)] = Field(
+    size: Annotated[int, _at_least(0)] = Field(
         description="How far the area reaches, in cells: the burst's radius, the ring around the actor, the line's "
-        "length, the cone's depth."
+        "length, the cone's depth. 1 or more; 0 only for a death action (its own cells alone)."
     )
     aim_range: Annotated[int, _at_least(1)] | None = Field(
         None, description="A burst only (and needed there): how many cells from the actor the aimed cell may be."
@@ -974,6 +976,13 @@ class Action(Strict):
         description="Added to the precision check of an area aimed at a cell (-5 to 5): d10 + the attack stat + this "
         "+ the held weapon's precision, against a DC that grows with the distance. Empty: 0.",
     )
+    trigger: Literal[TRIGGERS] | None = Field(
+        None,
+        description="death: a death action, never taken in play; it fires by itself when its fighter dies (not when "
+        "they go down, pass out or want to yield), as an `around` area from the cells they died on, those cells "
+        "included (size 0: only them). It costs nothing, ignores requires and charges, and rolls on its attack stat "
+        "and to_hit alone. Empty: an ordinary action.",
+    )
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -984,6 +993,8 @@ class Action(Strict):
         if why := self._area_problem():
             fail(why, whole=True)
         if why := self._hits_problem():
+            fail(why, whole=True)
+        if why := self._death_problem():
             fail(why, whole=True)
         if roll is not None:
             if opp and roll.against != "target":
@@ -1002,6 +1013,27 @@ class Action(Strict):
             return "spread needs hits"
         if self.hits is not None and self.target == "self":
             return "hits is for an action on an opponent or an area"
+        return None
+
+    def _death_problem(self) -> str | None:
+        """What a death action needs (an `around` area, once, nothing on the actor); a size 0 needs a death action."""
+        if self.area is not None and self.area.size == 0 and self.trigger != "death":
+            return "area.size: 0 is only for a death action (trigger: death)"
+        if self.trigger != "death":
+            return None
+        shape = self.area.shape if self.area is not None else None
+        problems = (
+            (self.target != "area" or shape is None, "trigger: a death action has target: area (an around area)"),
+            (shape not in (None, "around"), f"trigger: a death action's area is around, not {shape}"),
+            (self.spread or self.hits is not None, "trigger: a death action plays once (no hits, no spread)"),
+        )
+        if why := next((why for found, why in problems if found), None):
+            return why
+        dumped = self.model_dump(include={"before", "always", "on_hit", "on_crit", "on_miss"})
+        for name in ("before", "always", "on_hit", "on_crit", "on_miss"):
+            for i, p in enumerate(dumped[name]):
+                if p.get("step") in ACTOR_STEPS or p.get("on") == "self":
+                    return f"{name}[{i}] {p.get('step')}: a death action does nothing to the dead"
         return None
 
     def _area_problem(self) -> str | None:

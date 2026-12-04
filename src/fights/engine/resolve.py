@@ -5648,9 +5648,12 @@ def movement_problem(
 def base_problem(a: dict, actor: dict, s: dict, env: set) -> str | None:
     """The first checks of why_not_free(): the ones about the actor and the action only.
 
-    Alive, awake, stamina, stance, then the requirements about the actor (type, tags, stats, conditions, the scene's
-    tags, the hands). `env` has the map's tags in it already. The same answer from every cell the actor could walk to.
+    Not a death action (it fires by itself), alive, awake, stamina, stance, then the requirements about the actor
+    (type, tags, stats, conditions, the scene's tags, the hands). `env` has the map's tags in it already. The same
+    answer from every cell the actor could walk to.
     """
+    if a.get("trigger") == "death":
+        return ONLY_DYING
     if why := _awake_problem(actor, s):
         return why
     if why := _stance_problem(a, actor, s):
@@ -5661,6 +5664,7 @@ def base_problem(a: dict, actor: dict, s: dict, env: set) -> str | None:
 
 
 NO_CHARGES = "no charges left until a sleep"
+ONLY_DYING = "only as it dies"  # why_not() of a death action (death-actions): it fires by itself
 CHARGES_USED = "charges_used"  # the status key: {action id: charges spent since the last recharge}
 
 
@@ -6185,24 +6189,28 @@ def area_origin(actor: dict, a: dict, aim: Sequence[int] | None) -> tuple | None
     return min(mine, key=lambda c: (cell_dist(c, tuple(aim)), c[1], c[0]))
 
 
-def area_cells(actor: dict, a: dict, aim: Sequence[int] | None, grid: dict | None = None) -> tuple:
+def area_cells(
+    actor: dict, a: dict, aim: Sequence[int] | None, grid: dict | None = None, *, dying: bool = False
+) -> tuple:
     """The cells an area action of `actor` aimed at `aim` covers, in reading order (() when it can't be made).
 
     Chebyshev distance on the origin's level; a cell is kept only when the area's origin sees it (line of effect:
     walls stop an area, fighters and objects don't), and never a blocking cell (nobody stands there) or one of the
-    actor's own. See the `area-actions` spec for the four shapes.
+    actor's own. See the `area-actions` spec for the four shapes. `dying`: a death action's `around` (death-actions),
+    from the cells `actor` died on (death_cells()), those cells included.
     """
     grid = grid or default_grid()
     spec = Q.area(a)
-    origin = area_origin(actor, a, aim)
+    origin = death_origin(actor) if dying else area_origin(actor, a, aim)
     if spec is None or origin is None:
         return ()
     shape, n = spec["shape"], spec["size"]
-    mine = set(cells_of(actor))
+    mine = set() if dying else set(cells_of(actor))
     if shape == "line":
         got = _line_area(origin, tuple(aim), n, mine, grid)
     else:
-        centres = sorted(mine) if shape == "around" else [origin]  # around: within size of any of the actor's cells
+        own = death_cells(actor) if dying else mine
+        centres = sorted(own) if shape == "around" else [origin]  # around: within size of any of the actor's cells
         z = level_of(origin, grid)
         got = {
             c
@@ -6214,6 +6222,23 @@ def area_cells(actor: dict, a: dict, aim: Sequence[int] | None, grid: dict | Non
             and any(sees(o, c, grid) for o in centres)
         }
     return tuple(sorted(got, key=lambda c: (c[1], c[0])))
+
+
+def death_cells(c: dict) -> tuple:
+    """The cells a dead `c` lies on (death-actions): their own, else their footprint at `died_at`, else ()."""
+    if mine := cells_of(c):
+        return mine
+    at = st(c).get("died_at")
+    if not at:
+        return ()
+    n = FOOTPRINT.get(c.get("size") or "medium", 1)
+    return square((at[0], at[1]), n)
+
+
+def death_origin(c: dict) -> tuple | None:
+    """A death action's origin: the top-left cell the dead `c` lies on (death_cells()), None without one."""
+    mine = death_cells(c)
+    return mine[0] if mine else None
 
 
 def _area_cell(c: tuple[int, int], mine: Collection, z: int, grid: dict) -> bool:
@@ -6389,7 +6414,7 @@ def _aim_problem(a: dict, actor: dict, aim: Sequence[int] | None, grid: dict) ->
 
 _ONE_TARGET: dict[int, tuple[dict, dict]] = {}  # id(area action) -> (it, its one-target copy): one_target()'s cache
 _BARE: dict[int, tuple[dict, dict]] = {}  # id(area action) -> (it, its copy with nothing of the actor's): bare_target()
-ACTOR_STEPS = ("self_damage", "throw_held", "break_held")  # what an area does to its actor (and conditions on self)
+ACTOR_STEPS = schema.ACTOR_STEPS  # what an area does to its actor (and conditions on self)
 
 
 def one_target(a: dict) -> dict:
@@ -6968,10 +6993,119 @@ def upkeep_scene(
     stay_effects(c, grid or default_grid(), dice or D.Dice(), ev, fresh)
     end_turn(c, ev, fresh, dice=dice)
     dry_spills(c, ev)
-    fire_traits(ev, scene or [c], c.scene.sides if isinstance(c, Fighter) else None, dice)
+    sides = c.scene.sides if isinstance(c, Fighter) else None
+    fire_death_actions(ev, scene or [c], dice or D.Dice(), grid=grid or default_grid(), sides=sides)
+    fire_traits(ev, scene or [c], sides, dice)
     fire_splits(ev, scene or [c])
     ev.scratch["actor_state"] = band(c)
     return outcome_of(c, None, None, ev, scene or [c])
+
+
+def death_actions(c: dict) -> list[dict]:
+    """The death actions of `c` (death-actions), in the order of their own actions: [] for most."""
+    return [a for a in c.get("actions") or () if isinstance(a, dict) and a.get("trigger") == "death"]
+
+
+def fire_death_actions(
+    ev: Events, scene: Sequence[dict], dice: D.Dice, *, grid: dict, sides: dict | None = None
+) -> None:
+    """The end of a turn, before the traits and the splits: each death action of each fighter who died (death-actions).
+
+    The turn's `Died` events in order, each fighter once; a death a death action causes is added to the end, so a
+    chain fires in the same pass. Each action, in the order of the fighter's actions: a `LastAct`, then the area
+    played by the dead (_death_area()). A turn without a `Died` costs a scan of the events, and a scene without a death
+    action nothing more: no die is drawn (a fight without death actions draws exactly what it did).
+    """
+    if not any(isinstance(e, EV.Died) for e in ev):
+        return
+    by_id = {fid(c): c for c in scene}
+    if not any(death_actions(c) for c in scene):
+        return
+    done: set[str] = set()
+    i = 0
+    while i < len(ev):
+        e = ev[i]
+        i += 1
+        if not isinstance(e, EV.Died) or e.who in done:
+            continue
+        done.add(e.who)
+        c = by_id.get(e.who)
+        if c is None or not death_cells(c):
+            continue
+        for a in death_actions(c):
+            ev.emit(EV.LastAct(who=e.who, action=a["id"], name=a.get("name")))
+            _death_area(c, a, scene, dice, ev, grid=grid, sides=sides)
+
+
+def _death_area(
+    c: dict, a: dict, scene: Sequence[dict], dice: D.Dice, ev: Events, *, grid: dict, sides: dict | None
+) -> None:
+    """A death action of the dead `c` played as an `around` area from the cells they died on (death-actions).
+
+    No cost, `requires` or charges (why_not() is never asked: it refuses the dead); its attack is the die, the
+    action's stat and `to_hit` alone, rolled only when someone is caught; with nobody caught only `always` plays.
+    The turn's `result` and scratch stay the turn's actor's.
+    """
+    cells = area_cells(c, a, None, grid, dying=True)
+    origin = death_origin(c)
+    victims = caught_in(c, cells, origin, scene)
+    ctx = S.StepCtx(
+        actor=c,
+        a=a,
+        target=None,
+        obj=None,
+        others=[o for o in scene if o is not c],
+        scene=scene,
+        grid=grid,
+        sides=sides,
+        dice=dice,
+        ev=ev,
+        trail=new_trail(),
+        sa=st(c),
+        paid=True,
+    )
+    ctx.extras["area"] = {"origin": origin, "aim": None, "push_from": death_cells(c)}
+    ev.emit(
+        EV.AreaStruck(
+            actor=fid(c),
+            shape="around",
+            origin=tuple(origin),
+            cells=tuple(tuple(x) for x in cells),
+            caught=tuple(fid(t) for t in victims),
+        )
+    )
+    rolled = []
+    if victims:
+        ar = Roll().die(dice.roll("attack", c)).stat(c, Q.attack(a)).add("to hit", Q.to_hit(a))
+        for t in victims:
+            tctx: dict = {}
+            dr, spent = _defense_roll(c, a, t, grid=grid, die=0, ctx=tctx, origin=origin)
+            dr.set_die(dice.roll("defense", t))
+            for stance in spent:
+                st(t)["conditions"].pop(stance, None)
+                ev.emit(EV.StanceAbsorbed(who=fid(t), stance=stance))
+            margin = ar.total - dr.total
+            hit, crit = margin > 0, margin >= CRIT_MARGIN
+            ev.emit(
+                EV.Attacked(
+                    actor=fid(c),
+                    target=fid(t),
+                    attack=EV.RollTotal.of(ar),
+                    defense=EV.RollTotal.of(dr),
+                    margin=margin,
+                    result="crit" if crit else "hit" if hit else "miss",
+                    **tctx,
+                )
+            )
+            rolled.append((t, hit, crit, margin))
+    hits = [r for r in rolled if r[1]]
+    ctx.hit, ctx.crit = bool(hits), any(r[2] for r in hits)
+    ctx.margin = max((r[3] for r in rolled), default=None)
+    if hits:
+        _area_hits(ctx, hits, None)
+    elif rolled:
+        S.run(ctx, 8, 9)  # the price of a miss (on_miss)
+    S.run(ctx, 19.5, 20)  # what the area leaves on the floor, hit or miss
 
 
 TRAIT_DOWNS = (EV.Down, EV.PassedOut, EV.WantsToYield)  # what a trait's `on: down` hears (and Died: `on: died`)
@@ -8350,6 +8484,7 @@ def _resolve(
 
     def close() -> None:
         close_turn(actor, trail, grid, dice, ev, scene=scene, sides=sides)
+        fire_death_actions(ev, scene, dice, grid=grid, sides=sides)
         fire_traits(ev, scene, sides, dice)
         fire_splits(ev, scene)
 

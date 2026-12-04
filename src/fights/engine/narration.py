@@ -597,6 +597,9 @@ def _summary_sentences(out: Outcome, *, acted: bool) -> list[str]:
     lines += terrain_sentences(e, say, "then")
     lines += terrain_sentences(e, say)  # the end of the turn: shoved, stay
     for event in out.events:  # the notices: what the events that were flags say, in the order they happened
+        if isinstance(event, EV.LastAct):  # a death action: its own lines, where it happened (death-actions)
+            lines += _last_act_sentences(event, out)
+            continue
         notice = TELL[type(event)].notice
         if notice and (text := notice(event, out)) and text not in lines:
             lines.append(text)
@@ -1314,6 +1317,72 @@ def _trait_words(e: EV.TraitFired, out: Outcome) -> str:
     return f"{_n(out, e.who)} {words} as {_n(out, e.subject)} {happened}"
 
 
+def third_person(name: str) -> str:
+    """An action's name said of one fighter: its first word as a verb's ("burst into acid" -> "bursts into acid")."""
+    word, _, rest = name.partition(" ")
+    if word.endswith(("s", "sh", "ch", "x", "z", "o")):
+        word += "es"
+    elif len(word) > 1 and word.endswith("y") and word[-2] not in "aeiou":
+        word = word[:-1] + "ies"
+    else:
+        word += "s"
+    return f"{word} {rest}" if rest else word
+
+
+def _last_act_record(e: EV.LastAct, out: Outcome) -> dict:
+    """The record of a death action alone (death-actions): _core() of its own events, the dead fighter its actor."""
+    span = next((s for s in EV.last_act_spans(out.events) if out.events[s[0]] is e), None)
+    seg = out.events[span[0] + 1 : span[1]] if span else ()
+    results = [x.result for x in seg if isinstance(x, EV.Attacked)]
+    result = next((r for r in ("crit", "hit", "miss") if r in results), "auto")
+    one = dataclasses.replace(
+        out,
+        actor=e.who,
+        action=e.action,
+        action_name=e.name or e.action.replace("_", " "),
+        description=None,
+        narration=None,
+        category=None,
+        aimed=False,
+        target=None,
+        object=None,
+        result=result,
+        events=tuple(seg),
+        actor_state=None,
+        target_state=None,
+        cleanup=(),
+    )
+    return said(_core(one))
+
+
+def _last_act_words(e: EV.LastAct, out: Outcome) -> str:
+    """The line of a death action: "As it dies, Blobling 1 bursts into acid"."""
+    return f"As it dies, {_n(out, e.who)} {third_person(e.name or e.action.replace('_', ' '))}"
+
+
+def _last_act_sentences(e: EV.LastAct, out: Outcome) -> list[str]:
+    """summary() of a death action: its line, then its area's and each one hit's (no digits)."""
+    r = _last_act_record(e, out)
+    lines = [_last_act_words(e, out)]
+    if r.get("area"):
+        a = r["actor"]
+        lines.append(_area_line(r, a))
+        for row in _area_split(r)[0]:
+            if row["damage"]:
+                lines.append(f"{row['name']} takes {severity(row['damage'], row['max_hp'] or 1)}")
+            lines += [f"{row['name']} {R.BEAT_COND[c]}" for c in row["conditions"] if c in R.BEAT_COND]
+    return lines
+
+
+def _last_act_beat(e: EV.LastAct, out: Outcome) -> str:
+    """beat() of a death action: its line and its area's parts (rolls, cells, damage)."""
+    r = _last_act_record(e, out)
+    parts = ["a" + _last_act_words(e, out)[1:]]  # "as it dies, ...": mid-line
+    if r.get("area"):
+        parts += _beat_area(r, r["actor"])
+    return ", ".join(parts)
+
+
 def _split_words(e: EV.Split, out: Outcome) -> str:
     """A split in words (creature-split): "Blob 1 tears apart into a Lump and two Droplets", or its own `text`."""
     if e.text:
@@ -1438,6 +1507,7 @@ TELL: dict[type[Event], Tell] = {
         beat=_trait_words,
     ),
     EV.Split: Tell(flag=lambda e, _out: f"{e.who}:split", notice=_split_words, beat=_split_words),
+    EV.LastAct: Tell(flag=lambda e, _out: f"{e.who}:last_act:{e.action}", beat=_last_act_beat),  # summary: inline
     EV.WokeUp: _tagged("woke_up", "comes to, groggy"),
     EV.Checked: Tell(notice=lambda e, out: _plain(_shrugged(e, out), out), beat=_shrugged, record=_r_checked),
     EV.WantsToYield: _tagged("wants_to_yield", "wants to give up"),
@@ -1513,7 +1583,12 @@ def tags(out: Outcome) -> list[tuple[str, str]]:
 
 
 def _core(out: Outcome) -> dict:
-    """The legacy record of a turn without its prose: the header, the states and every key the events fill."""
+    """The legacy record of a turn without its prose: the header, the states and every key the events fill.
+
+    The events of a death action (EV.last_act_spans()) are not the actor's: they are left out (_last_act_record()).
+    """
+    if any(isinstance(e, EV.LastAct) for e in out.events):
+        out = dataclasses.replace(out, events=EV.without_last_acts(out.events))
     ev: dict = {"actor": out.actor, "names": dict(out.names), "action": out.action}
     if out.action is not None:
         ev |= {
