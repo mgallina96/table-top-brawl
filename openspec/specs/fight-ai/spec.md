@@ -1525,8 +1525,10 @@ given: each played-out move's runs (the race stage, the rest for the leaders, a 
 values returned in the in-process order. The pool SHALL be created once per program, on first use, with
 `FIGHTS_AI_JOBS` workers (default `min(4, cpu_count - 1)`); with 1 or fewer, or when the pool can't start or breaks,
 suggestions SHALL run in-process. A suggestion with a pool SHALL be identical to the same suggestion without one. The
-fight screen SHALL pass the shared pool; duels, ratings, skirmishes, the CLI and the tests that don't ask for one
-SHALL run in-process, and a scene with at most `SMALL` fighters near SHALL never use the pool.
+fight screen's suggestions SHALL use the pool of the pick process when they run there (ai-pick-process), and the
+shared pool of the screen's own process only when they fall back to running in-process; duels, ratings, skirmishes,
+the CLI and the tests that don't ask for one SHALL run in-process, and a scene with at most `SMALL` fighters near
+SHALL never use the pool.
 
 #### Scenario: The pool changes nothing
 
