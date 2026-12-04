@@ -71,3 +71,49 @@ None.
 
 None blocking. Constants (if any weight is needed beyond the plain expected harm) are tuned on a scratch fight of two
 fighters against a siege mech and recorded in `docs/dev/ai.md`.
+
+## What changed in practice
+
+Gaps the artifacts left open, decided while implementing:
+
+- **The shared area** is `R.death_area()` (cells, origin, caught), which `_death_area()` now fires with, plus
+  `R.death_attack()` (the roll both use) and `R.death_opposed()`. The one-target expectation is `X.expect_death()`:
+  the death action as `R.one_target()` on each one caught, banded like any attack, its `always` steps included. The
+  dying fighter isn't set past the death line: `death_cells()` of a living bearer is their own cells, and
+  `caught_in()` leaves the bearer out either way.
+- **Where the kill part is added**: in `_rules_parts()`, after the opponent parts, with the actor on the move's cell.
+  Every one-target, multi-hit, area and spread path ends there, each with the target's HP as the earlier hits leave
+  it (`hp_less()`), so one hook covers them. The kill chance is relative to the classes that go on to the action, so
+  `MAY_NOT` scales it like the other parts.
+- **Who is signed how**: the actor and allies (`allied()`) a cost; anyone else a gain, except a foe the actor is
+  already done with at their lethality (0: a blast finishing a downed foe is neither a gain nor a `DONE_PENALTY`) and
+  a fixture (scenery, 0).
+- **"Not paid for a bearer the move kills" became "paid for the share it survives"**. Leaving the struck bearer out
+  of the standing cost entirely let any action aimed at them (a feint, a shove) walk into a ripe mech's blast for
+  free; in the scratch fight two brawlers walked in and backed out for twenty turns. `BlastView.kill_share()` (the
+  move's `kill_chance()`, cached per action, target and cell) scales that bearer's cost by `1 - p`.
+- **The standing cost is in four places**, not only `place_score()`: a move's worth is its value plus the extra
+  parts of its end cell (`exposed()`, relative to standing still, as the exposure is), so the blast is also a LATER
+  part there ("later: out of the blast of Siege mech"), in the then-moves' extra, and in `rough()` (the candidate
+  cells' order). LATER because the bearer dies on a later turn (theirs, or someone else's); the playouts see it when
+  it happens within their depth.
+- **Then-moves**: a strike that kills and then walks off is valued with the actor where they act; the blast fires at
+  the end of the turn, after the walk, so `then_blast()` gives back the actor's own share between the action cell and
+  the final one, at the kill chance.
+- **Candidate cells out of the blast** (`BlastView.escapes()`, `BLAST_CELLS` = 2). `moves()` tries cells near the
+  targets; a shooter next to a bleeding mech whose other foe was beyond a move had no candidate cell outside the
+  blast to shoot from. The cheapest reachable cells are added when where they stand is in a blast.
+- **Ripeness**: the stander is left out of the bearer's foes (whether the stander kills them is the stander's move,
+  priced by the kill part); damage-over-time (bleeding, burning, poisoned, by `dot_share()`) counts as a round's loss
+  for one above 0 HP too; a hold's damage isn't modelled apart (the holder's `threat()` counts). As the design says,
+  one below 0 HP who bleeds is 1, however far from the line.
+- **The potential cache**: `evaluate()` caches no potential while a bearer lives (`_bearers_in()`): a blast's reach
+  and the ripeness read fighters past `potential_key()`'s radius. Scenes without bearers cache as before.
+- **`explain()`** always says the blast parts ("sets off", "the blast of", "steps out of"), even outside the top four.
+- **No constant was tuned**: both prices are the plain expected harm. The scratch fight (two shipped fighters,
+  Pete Rammer and Zoie Ross, against the base siege mech at 20 HP on the arena, everyone at lethality dead, seeds 1 to
+  6): without a ranged attack, the fighter not striking steps out of the blast once the mech is ripe and the one who
+  kills it takes the blast alone; given a crossbow bolt, five seeds of six finished the mech with a bolt from outside
+  the blast with nobody caught (the sixth, a fighter already next to the mech struck it in melee).
+- **Fixtures**: `tests/fixtures/data/common/creatures/blasters.json` (`blast_mech`, `dud_mech`, `acid_blobling`); the
+  tests put their actions on synthetic sheets (so sides and HP are the test's own).
