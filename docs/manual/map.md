@@ -144,7 +144,8 @@ page zoom is left alone), from 50% to 300%: zoomed in, the cells are drawn bigge
 zoomed out, more of the map fits. The wheel never zooms, even with ctrl held. The line under the map says the zoom
 when it isn't 100%. `0` zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and kept
 fitted when the window is resized ("zoom fit" under the map); `0` again goes back to 100%, and ctrl+plus or
-ctrl+minus step on from the fit. Hold the middle button (the wheel) and drag to pan: the map follows the mouse.
+ctrl+minus step on from the fit. Hold the middle button (the wheel) and drag to pan: the map follows the mouse
+while the button is held, and settles on the nearest cell when you let go.
 The terminal has no zoom: its overview (`z`) shows a big map whole instead.
 
 ## Overlays

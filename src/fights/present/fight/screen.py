@@ -520,6 +520,7 @@ class FightPresenter(FightLogic, Presenter):
                     beside=(("status", roster),) if frames else (),
                     motion=m.motion if frames else 0,
                     zoom=1.0 if overview else m.zoom,
+                    window=None if overview or m.window is None else (m.window.x0, m.window.y0),
                     id="map",
                     style={"height": str(max(1, math.ceil(n * (1.0 if overview else m.zoom))))},
                     **(layers or {}),

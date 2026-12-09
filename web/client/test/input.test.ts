@@ -1,6 +1,6 @@
 // The keyboard and the mouse as the client sends them: Textual's key names, typed text, cells, coalesced moves.
 import { describe, expect, it } from "vitest";
-import { DragPan, GUARDED, KEPT, keyMessage, wheelMessage } from "../src/input";
+import { DragPan, GUARDED, KEPT, PanSender, SLIDE_MAX, keyMessage, wheelMessage } from "../src/input";
 
 type Mods = Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; code: string }>;
 const press = (key: string, mods: Mods = {}) =>
@@ -76,5 +76,53 @@ describe("the middle-button drag over a map", () => {
     drag.move(125, 100); // 25 px right: one cell, the window one column left
     drag.move(145, 68); // 20 more right, 32 up
     expect(sent).toEqual([[-1, 0], [-1, 2]]);
+  });
+
+  it('Scenario "The map follows the mouse": slid by the move less the frames\' cells, at most SLIDE_MAX cells', () => {
+    const sent: [number, number][] = [];
+    const drag = new DragPan(() => [20, 16], (dx, dy) => sent.push([dx, dy]));
+    drag.start(100, 100, [5, 5]);
+    drag.move(100, 108); // half a row down: no pan yet, the map slid 8 px
+    expect(drag.slide([5, 5])).toEqual([0, 8]);
+    drag.move(100, 120); // 20 px: a row asked for (the window up one)
+    expect(sent).toEqual([[0, -1]]);
+    expect(drag.slide([5, 5])).toEqual([0, 20]); // its frame not in yet: all of it slid
+    expect(drag.slide([5, 4])).toEqual([0, 4]); // in: the rest of a row
+    drag.move(100, 200); // far past the frames (or the map's edge): no more than SLIDE_MAX rows
+    expect(drag.slide([5, 4])).toEqual([0, SLIDE_MAX * 16]);
+    expect(drag.slide(null)).toEqual([0, 0]);
+  });
+
+  it('Scenario "The release settles on a cell": more than half a cell left is one more, less is none', () => {
+    const sent: [number, number][] = [];
+    const drag = new DragPan(() => [20, 16], (dx, dy) => sent.push([dx, dy]));
+    drag.start(0, 0, [5, 5]);
+    drag.move(-31, 7); // a column and a half left, under half a row down
+    drag.end();
+    expect(sent).toEqual([[1, 0], [1, 0]]);
+    expect(drag.slide([7, 5])).toEqual([0, 0]); // both frames in: nothing slid
+  });
+});
+
+describe("the pans of a drag", () => {
+  it('Scenario "A fast drag never queues": one pan waits for its answer, the moves meanwhile go as one', () => {
+    const sent: [number, number][] = [];
+    let answer: (() => void) | null = null;
+    const pans = new PanSender(
+      (dx, dy) => sent.push([dx, dy]),
+      (done) => (answer = done),
+    );
+    pans.pan(0, 1); // sent at once
+    pans.pan(0, 1);
+    pans.pan(1, 2); // both wait for the first's answer
+    expect(sent).toEqual([[0, 1]]);
+    answer!();
+    expect(sent).toEqual([[0, 1], [1, 3]]);
+    answer!(); // nothing waiting: nothing sent
+    expect(sent).toHaveLength(2);
+    expect(pans.idle).toBe(true);
+    pans.pan(0, -1); // none in flight: at once
+    expect(sent).toEqual([[0, 1], [1, 3], [0, -1]]);
+    expect(pans.idle).toBe(false);
   });
 });

@@ -29,7 +29,7 @@
   // this client's key or press and a new view end a motion early: cells that arrive meanwhile wait for the frames'
   // end, and a resize draws the frame on show again (motion.ts, steady-motion).
   import { untrack } from "svelte";
-  import { DragPan, modifiers, wheelMessage } from "../input";
+  import { DragPan, PanSender, modifiers, wheelMessage } from "../input";
   import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
@@ -48,7 +48,7 @@
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
   import { SideOverlay } from "../sideoverlay";
-  import { metrics, send } from "../net";
+  import { afterAnswer, metrics, send } from "../net";
   import { MapMotion } from "../motion";
   import { Player } from "../player";
   import type { Cell, CellPatch, PlayedMessage, PlayFrame } from "../protocol";
@@ -790,14 +790,51 @@
     if (msg) send(msg);
   }
 
-  // the middle button held and dragged pans the window, cell by cell (never a press, a click or a zone)
+  // the middle button held and dragged pans the window, cell by cell (never a press, a click, a zone or a hover):
+  // one pan at a time, the moves meanwhile added up into the next (a frame per cell queued fell behind the mouse);
+  // an answer that never comes holds the next one back PAN_WAIT_MS at most
+  const PAN_WAIT_MS = 250;
+  const panSender = new PanSender(
+    (dx, dy) => send({ type: "map", id: n.id, action: "pan", dx, dy }),
+    (done) => {
+      let over = false;
+      const once = () => {
+        if (over) return;
+        over = true;
+        done();
+      };
+      afterAnswer(once);
+      setTimeout(once, PAN_WAIT_MS);
+    },
+  );
   const dragPan = new DragPan(
     () => {
       const m = zoomed();
       return [m.cw * cw, m.lh];
     },
-    (dx, dy) => send({ type: "map", id: n.id, action: "pan", dx, dy }),
+    (dx, dy) => panSender.pan(dx, dy),
   );
+
+  // between two frames the drawn map slides with the mouse (its canvases shifted, the box clipping them), so it
+  // follows the drag to the pixel; a frame moving the window takes the slide back by as much. After the release the
+  // slide goes once the last pan's frame is in.
+  const win = $derived((n.win as [number, number] | undefined) ?? null);
+  let sliding = false;
+  function slide(): void {
+    if (!inner) return;
+    const [x, y] = sliding ? dragPan.slide(win) : [0, 0];
+    const to = x || y ? `${x}px ${y}px` : "";
+    for (const c of inner.querySelectorAll("canvas")) c.style.translate = to;
+  }
+  panSender.onIdle = () => {
+    if (panEnd || !sliding) return;
+    sliding = false;
+    slide();
+  };
+  $effect(() => {
+    void win; // a frame with the window moved: the slide less what it moved
+    untrack(slide);
+  });
 
   // the drag lasts while the middle button is held: its release anywhere ends it (listened to in the capture phase,
   // as the canvas stops its own mouseup), and so does a move without it held (a release the page never saw: outside
@@ -808,10 +845,12 @@
   function panStart(ev: MouseEvent): void {
     ev.preventDefault(); // the browser's autoscroll
     panEnd?.();
-    dragPan.start(ev.clientX, ev.clientY);
+    dragPan.start(ev.clientX, ev.clientY, win);
+    sliding = true;
     const move = (e: MouseEvent) => {
       if (!(e.buttons & MIDDLE)) return end();
       dragPan.move(e.clientX, e.clientY);
+      slide();
     };
     const up = (e: MouseEvent) => {
       if (e.button === 1) end();
@@ -821,6 +860,9 @@
       window.removeEventListener("mouseup", up, true);
       window.removeEventListener("blur", end);
       panEnd = null;
+      dragPan.end(); // settled on the nearest cell
+      if (panSender.idle) sliding = false;
+      slide();
     };
     window.addEventListener("mousemove", move, true);
     window.addEventListener("mouseup", up, true);
@@ -857,7 +899,9 @@
       ev.stopPropagation();
       if (ev.button !== 1) mouse("up", ev);
     }}
-    onmousemove={(ev) => mouse("move", ev)}
+    onmousemove={(ev) => {
+      if (!panEnd) mouse("move", ev); // no hover while the middle button pans
+    }}
     onmouseleave={() => {
       lastMove = "";
       send({ type: "map", id: n.id, action: "leave" });

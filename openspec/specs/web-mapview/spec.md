@@ -306,10 +306,15 @@ nothing, the page's zoom stopped too. The `zoom` map action SHALL still step a z
 zoomable, its subtitle naming a zoom other than 100%. A map that isn't zoomable SHALL ignore a step; the terminal
 draws every map at 100%, and the zoom keys there SHALL leave it so.
 
-A middle-button drag over a map SHALL pan its window: the client SHALL turn the mouse's move into whole cells at the
-map's zoom, keep the rest for the next move and send a `pan` map action with `dx`, `dy` (the window's move, the
-opposite of the mouse's: the map follows it), never a press, a release or a click; the window SHALL move by them,
-clamped to the map, following off.
+A middle-button drag over a map SHALL pan its window for as long as the button is held: the client SHALL turn the
+mouse's move into whole cells at the map's zoom, keep the rest for the next move and send a `pan` map action with
+`dx`, `dy` (the window's move, the opposite of the mouse's: the map follows it), never a press, a release, a click or
+a hover; the window SHALL move by them, clamped to the map, following off. The answer to a pan or a wheel that
+moved the window SHALL carry the moved map, events or none. One pan SHALL wait for the server's answer
+at a time (250 ms at most), the moves meanwhile sent as one pan after it. A map with a window SHALL carry its first
+cell as `win`; between two frames the client SHALL slide the drawn map with the mouse by the move less what the
+frames have moved it, at most 1.5 cells either way. The release SHALL settle on the nearest cell (more than half a
+cell left: one more) and the slide SHALL go once the last pan's frame is in.
 
 `0` on the fight screen SHALL zoom the map to fit: the biggest zoom, in steps of 0.05 from 0.25 to the last of
 `ZOOMS`, at which the window holds the whole map (on a map with levels, the level shown), kept as the pane is
@@ -360,7 +365,24 @@ SHALL leave the zoom at 100% and say that it works in the browser.
 - **WHEN** the middle button drags over the map 25 pixels right with cells 20 pixels wide, then 20 more right and 32
   up with lines 16 high
 - **THEN** the client sends a `pan` of one column left, then one column left and two rows down (client test), and the
-  server moves the window by a `pan`'s cells, clamped, following off, with no press, click or hover
+  server moves the window by a `pan`'s cells, clamped, following off, with no press, click or hover, each answer
+  carrying the moved map (a browser test drags and checks every pan's answer)
+
+#### Scenario: A fast drag never queues
+
+- **WHEN** three moves ask for pans while the first waits for its answer
+- **THEN** the second and third go as one pan once the answer is in (client test)
+
+#### Scenario: The map follows the mouse
+
+- **WHEN** the middle button drags half a row, then a whole row whose frame isn't in yet
+- **THEN** the map is slid by the pixels moved, then by the whole row, and by the rest once the frame moved the window
+  (client test; a browser test sees the slide during a drag and none after the release)
+
+#### Scenario: The release settles on a cell
+
+- **WHEN** the button is released a column and a half left of the press
+- **THEN** a second column's pan is sent and nothing stays slid once both frames are in (client test)
 
 ### Requirement: The client draws ground layers
 

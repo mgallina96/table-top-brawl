@@ -774,6 +774,7 @@ class Map(Component):
     text: Text | str = ""
     cell_width: int = 2
     offset: tuple[int, int] = (0, 0)
+    window: tuple[int, int] | None = None  # the detail view's first cell on the map (a drag slides it till it moves)
     frames: tuple[tuple[Text, int], ...] = ()
     beside: tuple[tuple[str, tuple[Text, ...]], ...] = ()
     zoom: float = 1.0  # how big a host that can scale draws its cells (the text holds the cells at that zoom)

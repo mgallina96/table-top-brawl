@@ -332,6 +332,8 @@ class Serializer:
     def map_fields(self, c: K.Map, out: dict) -> None:
         """A map: its cells, their width and offset, its zoom (fixed or not), its guides, its ground layers."""
         out |= {"cells": map_cells(c.text, c.cell_width), "cw": c.cell_width, "offset": list(c.offset)}
+        if c.window is not None:
+            out["win"] = list(c.window)  # a middle-button drag slides the map until this moves
         if c.zoom != 1:
             out["zoom"] = c.zoom  # the client draws the cells that many times bigger
         if c.fixed_zoom:

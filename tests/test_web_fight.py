@@ -305,6 +305,35 @@ def test_a_middle_drag_pans_the_map(tmp_path):
     assert (m.window.x0, m.window.y0) == (0, 0)
 
 
+def test_the_map_node_carries_its_window(tmp_path):
+    """web-mapview, "The map follows the mouse": the fight's map node carries its window's first cell as `win`, and a
+    pan's patch sends the new one (the client slides the map by what the frame moved)."""
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
+    session.set_layers(on=True)
+    session.view_message()
+    m = session.presenter.parts["map"]
+    for _ in range(3):  # zoomed in: the window smaller than the warehouse
+        session.handle({"type": "key", "key": "ctrl+plus"})
+    session.handle({"type": "map", "id": "map", "action": "pan", "dx": -99, "dy": -99})
+    patch = session.handle({"type": "map", "id": "map", "action": "pan", "dx": 0, "dy": 3})
+    wins = [op["f"]["win"] for op in patch["ops"] if op["id"] == "map" and "win" in op.get("f", {})]
+    assert wins == [[0, 3]]
+    assert any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])  # the window's cells with it
+
+
+def test_the_wheel_sends_the_panned_map(tmp_path):
+    """The wheel over the map moves its window and the answer carries it at once (it used to wait for the next
+    message that changed something, a hover)."""
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
+    session.set_layers(on=True)
+    session.view_message()
+    for _ in range(3):
+        session.handle({"type": "key", "key": "ctrl+plus"})
+    session.handle({"type": "map", "id": "map", "action": "pan", "dx": -99, "dy": -99})
+    patch = session.handle({"type": "map", "id": "map", "action": "wheel", "x": 3, "y": 3, "dy": 1})
+    assert any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])
+
+
 def test_zoom_to_fit(tmp_path):
     """0 in the browser: the map zoomed so the whole map fits the pane (the biggest such zoom, a FIT_STEP more
     doesn't), the subtitle says "zoom fit"; a resize keeps it fitted; ctrl+plus leaves the fit for the next step;
@@ -713,7 +742,8 @@ def test_a_turn_in_chromium(chromium, tmp_path):
 @pytest.mark.web
 def test_a_middle_drag_in_chromium(chromium, tmp_path):
     """web-mapview, "Drag to pan" in a browser: ctrl+plus zooms the map in; the middle button held and dragged moves
-    the window the other way; released over the map, the drag is over and a move pans no more."""
+    the window the other way, the map sliding with the mouse between cells; released over the map, the slide goes,
+    the drag is over and a move pans no more."""
     from fights.web import server as SV
     from web_browser import serving
 
@@ -723,8 +753,19 @@ def test_a_middle_drag_in_chromium(chromium, tmp_path):
         page = chromium.new_page(viewport={"width": 1600, "height": 910})
         page.goto(url)
         page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
-        fp = next(iter(server.sessions.by_id.values())).presenter
+        session = next(iter(server.sessions.by_id.values()))
+        fp = session.presenter
         m = fp.parts["map"]
+        answers: list[tuple[str, bool]] = []  # each map message and whether its answer redrew the map
+        handle = session.handle
+
+        def spy(msg: object) -> dict:
+            out = handle(msg)
+            if isinstance(msg, dict) and msg.get("type") == "map":
+                answers.append((msg["action"], any(op.get("id") == "map" for op in out.get("ops", ()))))
+            return out
+
+        session.handle = spy
         for _ in range(3):
             page.keyboard.press("Control+Equal")
         poll(page, lambda: m.zoom > 1.5)
@@ -732,15 +773,23 @@ def test_a_middle_drag_in_chromium(chromium, tmp_path):
         box = page.locator("canvas[data-map=map]").bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         page.mouse.move(x, y)
+        page.wait_for_timeout(100)  # noqa: PLR2004  the hover's message has landed
+        answers.clear()
         page.mouse.down(button="middle")
         page.mouse.move(x - 200, y - 120, steps=8)  # the mouse left and up: the window right and down
         poll(page, lambda: m.window.x0 > 5 and m.window.y0 > 5)
+        page.mouse.move(x - 205, y - 125)  # a few pixels more: the map slides with them, no pan yet
+        page.wait_for_function("document.querySelector('canvas[data-map=map]').style.translate !== ''", timeout=5000)
         page.mouse.up(button="middle")
+        page.wait_for_function("document.querySelector('canvas[data-map=map]').style.translate === ''", timeout=5000)
         page.wait_for_timeout(100)  # noqa: PLR2004  the release's message has landed
-        held = (m.window.x0, m.window.y0)
+        held, during = (m.window.x0, m.window.y0), list(answers)
         page.mouse.move(x + 200, y + 120, steps=8)
         page.wait_for_timeout(200)  # noqa: PLR2004  any pan a move would send has landed
         assert (m.window.x0, m.window.y0) == held and m.pressed is None
+        pans = [redrew for action, redrew in during if action == "pan"]
+        assert pans and all(pans)  # every pan's answer carried the moved map
+        assert not [a for a, _ in during if a != "pan"]  # no hover, press or click while the middle button panned
 
 
 @pytest.mark.web

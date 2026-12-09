@@ -11,7 +11,7 @@
   import Node from "./kit/Node.svelte";
   import Text from "./kit/Text.svelte";
   import { maps, settleMaps } from "./maps";
-  import { metrics, setSender } from "./net";
+  import { answered, metrics, setSender } from "./net";
   import { BAD_TOKEN, LAYERS, type Op, type ServerMessage } from "./protocol";
   import { reveal, scrollerOf } from "./reveal";
   import { add, measure as timed, perfOn } from "./perf";
@@ -119,6 +119,7 @@
     }
     if (msg.type === "error") {
       console.warn("server:", msg.message);
+      answered();
       return;
     }
     if (msg.type === "exit") {
@@ -136,6 +137,7 @@
       showFocus();
       pointerMoved = false;
       drawn("view");
+      answered();
       return;
     }
     const before = ui.focus;
@@ -150,6 +152,7 @@
     pointerMoved = false;
     tipAfterPatch();
     drawn("patch");
+    answered();
   }
 
   /** The section of the page op `op` changes (?perf): the nearest pane holding its node (its id), else the screen's

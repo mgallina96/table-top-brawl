@@ -61,6 +61,12 @@ WORKER_SWITCH = 0.0002
 WORKER_GRACE = 0.15  # seconds a frame waits for a worker just started (a quick AI pick: one update, not two)
 
 
+def _window_of(state: object) -> tuple | None:
+    """A map's window as a value (its first cell and level), to tell a move of it (None: no window)."""
+    win = getattr(state, "window", None)
+    return None if win is None else (win.x0, win.y0, win.y_min)
+
+
 def _int(value: object) -> int:
     """A message's number as an int (0: none, or not a number)."""
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
@@ -652,6 +658,7 @@ class Session:
             return moved or action == "down"
         direction = 1 if (msg.get("dy") or 1) > 0 else -1
         delta = (_int(msg.get("dx")), _int(msg.get("dy"))) if action == "pan" else (0, 0)
+        before = _window_of(state)
         events = BH.map_mouse(
             state, "leave" if action == "leave" else action, at, direction=direction, shift=mods["shift"], delta=delta
         )
@@ -661,7 +668,8 @@ class Session:
                 events += BH.map_mouse(state, "click", at)
         for event in events:
             self.presenter.handle(event)
-        return bool(events) or moved or action in {"down", "up"}
+        # a wheel or a drag moves the window and tells no one: the frame shows it all the same
+        return bool(events) or moved or action in {"down", "up"} or _window_of(state) != before
 
     def leave_maps(self, keep: str | None) -> bool:
         """The mouse left every map but `keep`: their hovered cells go (CellHovered None); whether one had one."""
