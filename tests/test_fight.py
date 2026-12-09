@@ -5315,7 +5315,7 @@ class TestKeys:
         steps = [disp(b) for b in F.MapView.BINDINGS if b.action.startswith("step(")]
         assert len(steps) == 8 and (" ".join(steps), "Move the cursor (overview: move the window)") in rows["Map"]
         assert ("", F.MAP_SUBLINE) in rows["Map"]
-        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 12  # after m, M, 0, v, O, S, R, b, B, Z, }, {
+        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 14  # after m, M, 0, ^+, ^-, v, O, S, R, b, B, Z, }, {
         assert ("O", "Overlays: threat, sight") in rows["Map"] and ("R", "Rulers") in rows["Map"]
         assert any(disp(F.Binding("shift+left", "pan(-1,0)", "")) in keys for keys, _ in rows["Map"])
 

@@ -103,7 +103,7 @@ the fight's flash for that hit as a motion.
 
 ### Requirement: The main map fitted
 The main map SHALL open fitted to its pane: the whole map (or as much as fits) at the biggest zoom between 0.5 and 3
-that fits the pane, until ctrl+wheel steps it from there.
+that fits the pane, until ctrl+plus or ctrl+minus steps it from there.
 
 #### Scenario: A small map fills the pane
 - **WHEN** the preview opens on the Arena in a 160 x 45 screen

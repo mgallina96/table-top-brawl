@@ -186,7 +186,7 @@ class ZoneMarked:
 
 @dataclass(frozen=True)
 class MapZoomed:
-    """Map `target`: its zoom changed (ctrl+wheel on the web); its owner fits the window to it again."""
+    """Map `target`: its zoom changed (ctrl+plus / minus on the web); its owner fits the window to it again."""
 
     target: str
     zoom: float

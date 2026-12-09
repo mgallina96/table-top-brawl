@@ -848,7 +848,7 @@ anything. `--replay` and `--icons` can't be given together.
   play the fight's flash on the figure. Guides draws the cell grid and the line each figure stands on (the bottom
   row's baseline, where `data-baseline` lands) over every map.
 - Under the map, the zoom strip shows the figure and a cell round it at 0.75, 1, 1.5, 2 and 3 times the size, side by
-  side, so seams and rounding show at once; ctrl+wheel zooms the main map only.
+  side, so seams and rounding show at once; ctrl+plus and ctrl+minus zoom the main map only.
 - The problems pane says what is wrong as you save: the loader's message (the file and the element), a fighter that
   doesn't fit on the map, a fighter with no icon (the map then shows their label). While a save is broken the last
   good figure stays, and the map's subtitle says "stale"; the next good save clears it ("reloaded" and the time).

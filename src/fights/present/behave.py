@@ -520,15 +520,21 @@ def map_key(state: MapState | None, key: str) -> list[Event] | None:
 
 
 def map_mouse(
-    state: MapState, action: str, at: tuple[int, int] | None, *, direction: int = 1, shift: bool = False
+    state: MapState,
+    action: str,
+    at: tuple[int, int] | None,
+    *,
+    direction: int = 1,
+    shift: bool = False,
+    delta: tuple[int, int] = (0, 0),
 ) -> list[Event]:
     """The mouse on a map, as MapView answers it: the events its MapState gave.
 
     `at`: the mouse's place in the map's content (characters, lines; None: off it), turned into a map cell as
     MapView.cell_at() does. `move` hovers the cell (CellHovered when it changed), `leave` clears it, `down` / `up` a
     press and its release (a drag marks a zone while the state's `drags`), `click` picks the cell (the click after a
-    drag swallowed), `wheel` pans WHEEL rows (`shift`: columns) in `direction` (1 down, -1 up), `zoom` steps a
-    zoomable map's zoom (`direction` -1, the wheel up: in).
+    drag swallowed), `wheel` pans WHEEL rows (`shift`: columns) in `direction` (1 down, -1 up), `pan` moves the
+    window `delta` (columns, rows: a middle-button drag), `zoom` steps a zoomable map's zoom (`direction` -1: in).
     """
     from fights.present.map import draw as MD  # noqa: PLC0415  map.state imports keys, which imports this
 
@@ -545,6 +551,8 @@ def map_mouse(
         state.click(cell)
     elif action == "wheel":
         state.wheel(direction * MD.WHEEL, shift=shift)
+    elif action == "pan":
+        state.drag(*delta)
     elif action == "zoom":
         state.zoom_step(-direction)
     return state.take()

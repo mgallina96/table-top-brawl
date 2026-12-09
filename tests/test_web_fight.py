@@ -256,33 +256,58 @@ def test_a_new_turn_scrolls_the_roster_to_the_actor(tmp_path):
     assert want in session.take_plays()
 
 
-def test_ctrl_wheel_zooms_the_map(tmp_path):
-    """web-mapview, "Zoom": ctrl+wheel up over the fight's map zooms in a step (fewer, bigger cells: the window fitted
-    to the pane at that zoom, the map's box no taller than before), the client told the zoom, its subtitle says it;
-    down twice is back past 100% to 75%."""
+def test_ctrl_plus_zooms_the_map(tmp_path):
+    """web-mapview, "Zoomed in": ctrl+plus on the fight zooms the map in a step (fewer, bigger cells: the window
+    fitted to the pane at that zoom, the map's box no taller than before), the client told the zoom, its subtitle says
+    it; ctrl+minus twice is back past 100% to 75%."""
     from fights.present import kit as K
     from fights.present.map.state import ZOOMS
 
     session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
+    session.set_layers(on=True)
     session.view_message()
     fp = session.presenter
     m = fp.parts["map"]
     cols, rows = m.frame
     height = K.find(fp.view(), "map").style["height"]
-    patch = session.handle({"type": "map", "id": "map", "action": "zoom", "x": 2, "y": 2, "dy": -1})
+    patch = session.handle({"type": "key", "key": "ctrl+plus"})
     z = ZOOMS[ZOOMS.index(1.0) + 1]
     assert m.zoom == z and m.frame == (int(cols / z), int(rows / z))
     assert int(K.find(fp.view(), "map").style["height"]) <= int(height)
     assert any(op["id"] == "map" and op.get("f", {}).get("zoom") == z for op in patch["ops"] if op["op"] == "set")
     assert m.border_subtitle.startswith(f"zoom {round(z * 100)}%")
     for _ in range(2):
-        session.handle({"type": "map", "id": "map", "action": "zoom", "x": 2, "y": 2, "dy": 1})
+        session.handle({"type": "key", "key": "ctrl+minus"})
     assert m.zoom == ZOOMS[ZOOMS.index(1.0) - 1] and m.frame[0] > cols
+
+
+def test_the_zoom_keys_in_the_terminal(tmp_path):
+    """web-mapview, "Zoom keys without a scaling client": ctrl+plus without `layers` leaves the zoom at 100%."""
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
+    session.view_message()
+    session.handle({"type": "key", "key": "ctrl+plus"})
+    assert session.presenter.parts["map"].zoom == 1.0
+
+
+def test_a_middle_drag_pans_the_map(tmp_path):
+    """web-mapview, "Drag to pan": a `pan` map action moves the window by its cells (clamped), following off; no
+    press, click or hover comes of it."""
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
+    session.set_layers(on=True)
+    session.view_message()
+    m = session.presenter.parts["map"]
+    for _ in range(3):  # zoomed in: the window smaller than the warehouse both ways
+        session.handle({"type": "key", "key": "ctrl+plus"})
+    m.window.x0 = m.window.y0 = 0
+    session.handle({"type": "map", "id": "map", "action": "pan", "dx": 2, "dy": 1})
+    assert (m.window.x0, m.window.y0) == (2, 1) and not m.follow and m.pressed is None and m.hover is None
+    session.handle({"type": "map", "id": "map", "action": "pan", "dx": -9, "dy": -9})
+    assert (m.window.x0, m.window.y0) == (0, 0)
 
 
 def test_zoom_to_fit(tmp_path):
     """0 in the browser: the map zoomed so the whole map fits the pane (the biggest such zoom, a FIT_STEP more
-    doesn't), the subtitle says "zoom fit"; a resize keeps it fitted; ctrl+wheel leaves the fit for the next step;
+    doesn't), the subtitle says "zoom fit"; a resize keeps it fitted; ctrl+plus leaves the fit for the next step;
     0 again is 100%."""
     from fights.present.fight import board as BD
     from fights.present.map.state import ZOOMS
@@ -310,7 +335,7 @@ def test_zoom_to_fit(tmp_path):
     assert not m.fitted and m.zoom == 1.0
     session.handle({"type": "key", "key": "0"})
     fit = m.zoom
-    session.handle({"type": "map", "id": "map", "action": "zoom", "x": 2, "y": 2, "dy": -1})
+    session.handle({"type": "key", "key": "ctrl+plus"})
     assert not m.fitted and m.zoom == min(s for s in ZOOMS if s > fit)  # the next step in from the fit
 
 
@@ -324,7 +349,7 @@ def test_zoom_to_fit_in_the_terminal(tmp_path):
 
 
 def test_a_map_that_isnt_zoomable_stays(tmp_path):
-    """A map whose owner doesn't fit it to a zoom (not `zoomable`): ctrl+wheel leaves it as it is."""
+    """A map whose owner doesn't fit it to a zoom (not `zoomable`): a zoom step leaves it as it is."""
     from fights.present.map.state import MapState
 
     state = MapState("m")

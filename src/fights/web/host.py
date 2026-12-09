@@ -51,7 +51,7 @@ DEFAULT_SIZE = (160, 45)
 MIN_SIZE = (20, 6)
 MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
-MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "zoom", "leave"})
+MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "pan", "zoom", "leave"})
 # held back while its motion plays (hold_ground()): the spills too, so a puddle lands as the spray ends
 HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "spills"})
 # the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
@@ -59,6 +59,11 @@ HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "spills"})
 # hundred path lookups took seconds (a click opening a choice on the scenario form: 13 s)
 WORKER_SWITCH = 0.0002
 WORKER_GRACE = 0.15  # seconds a frame waits for a worker just started (a quick AI pick: one update, not two)
+
+
+def _int(value: object) -> int:
+    """A message's number as an int (0: none, or not a number)."""
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
 
 @dataclass
@@ -646,8 +651,9 @@ class Session:
         if state is None:
             return moved or action == "down"
         direction = 1 if (msg.get("dy") or 1) > 0 else -1
+        delta = (_int(msg.get("dx")), _int(msg.get("dy"))) if action == "pan" else (0, 0)
         events = BH.map_mouse(
-            state, "leave" if action == "leave" else action, at, direction=direction, shift=mods["shift"]
+            state, "leave" if action == "leave" else action, at, direction=direction, shift=mods["shift"], delta=delta
         )
         if action == "up":
             pressed, self.press_at = self.press_at, None

@@ -44,6 +44,8 @@ export interface KeyLike {
 export function keyMessage(ev: KeyLike): { type: "key"; key: string } | { type: "text"; text: string } | null {
   if (ev.metaKey) return null; // the system's own (cmd+... on a Mac)
   if (["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(ev.key)) return null;
+  const zoom = ev.ctrlKey && !ev.altKey ? zoomKey(ev) : null;
+  if (zoom) return { type: "key", key: zoom };
   const mods: string[] = [];
   if (ev.ctrlKey) mods.push("ctrl");
   if (ev.altKey) mods.push("alt");
@@ -63,6 +65,14 @@ export function keyMessage(ev: KeyLike): { type: "key"; key: string } | { type: 
   return { type: "key", key: [...order, base].join("+") };
 }
 
+/** Ctrl with plus or minus, whatever the layout puts them on (`=` and `_` on their keys, the numpad's): the map's
+ * zoom keys, `ctrl+plus` and `ctrl+minus`, the browser's page zoom stopped. Null for any other key. */
+function zoomKey(ev: KeyLike): string | null {
+  if (ev.key === "+" || ev.key === "=" || ev.code === "NumpadAdd") return "ctrl+plus";
+  if (ev.key === "-" || ev.key === "_" || ev.code === "NumpadSubtract") return "ctrl+minus";
+  return null;
+}
+
 export interface WheelLike {
   deltaX: number;
   deltaY: number;
@@ -72,14 +82,46 @@ export interface WheelLike {
   metaKey: boolean;
 }
 
-/** What the wheel over map `id` at `at` (its text's characters, lines) sends: ctrl (or cmd) the map's zoom, else a
- * pan; null for no move, and for the zoom on a map whose zoom is fixed (icon-preview's zoom strip). */
-export function wheelMessage(id: string, ev: WheelLike, at: [number, number], fixed: boolean): Record<string, unknown> | null {
+/** What the wheel over map `id` at `at` (its text's characters, lines) sends: a pan; null for no move, and with ctrl
+ * (or cmd, a trackpad's pinch) held: the map zooms on ctrl+plus / ctrl+minus, never on the wheel. */
+export function wheelMessage(id: string, ev: WheelLike, at: [number, number]): Record<string, unknown> | null {
   if (!ev.deltaY && !ev.deltaX) return null;
+  if (ev.ctrlKey || ev.metaKey) return null;
   const [x, y] = at;
   const dy = (ev.deltaY || ev.deltaX) > 0 ? 1 : -1;
-  if (ev.ctrlKey || ev.metaKey) return fixed ? null : { type: "map", id, action: "zoom", x, y, dy };
   return { type: "map", id, action: "wheel", x, y, dy, ...modifiers(ev), ...(ev.deltaX && !ev.deltaY ? { shift: true } : {}) };
+}
+
+/** A middle-button drag on a map: the pixels it moved, turned into whole cells (`cell`: a cell's width and height in
+ * pixels), what's left kept for the next move. `pan(dx, dy)` gets the window's move: the opposite way (the map
+ * follows the mouse). */
+export class DragPan {
+  private x = 0;
+  private y = 0;
+  private restX = 0;
+  private restY = 0;
+
+  constructor(
+    private readonly cell: () => [number, number],
+    private readonly pan: (dx: number, dy: number) => void,
+  ) {}
+
+  start(x: number, y: number): void {
+    [this.x, this.y, this.restX, this.restY] = [x, y, 0, 0];
+  }
+
+  move(x: number, y: number): void {
+    const [w, h] = this.cell();
+    this.restX += x - this.x;
+    this.restY += y - this.y;
+    [this.x, this.y] = [x, y];
+    const dx = Math.trunc(this.restX / w);
+    const dy = Math.trunc(this.restY / h);
+    if (!dx && !dy) return;
+    this.restX -= dx * w;
+    this.restY -= dy * h;
+    this.pan(-dx || 0, -dy || 0);
+  }
 }
 
 /** The modifiers a mouse message carries (protocol 1.1): only those held, so a plain event stays as small. */

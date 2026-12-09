@@ -68,6 +68,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `m` | Map |
 | `M` | Big map |
 | `0` | The whole map in the pane (the browser only); 0 again: 100% |
+| `^+` | The map's cells bigger (the browser only) |
+| `^-` | The map's cells smaller (the browser only) |
 | `v` | Order fighters |
 | `O` | Overlays: threat, sight |
 | `S` | Every fighter's side, above everything |

@@ -39,6 +39,7 @@ from fights.engine import vocab as VO
 from fights.engine.events import Outcome
 from fights.engine.state import copy_status
 from fights.present import events as EV
+from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.editor import forms as FM
 from fights.present.map import MapState, Viewport, build_animation, map_text, palette_of
@@ -232,6 +233,11 @@ class Built:
 class IconLab(Presenter):
     """One tab's icon preview: the controls' values, the fight built from them, the icon's last good read."""
 
+    BINDINGS = (
+        KY.Binding("ctrl+plus", "zoom(1)", "Zoom in", show=False),
+        KY.Binding("ctrl+minus", "zoom(-1)", "Zoom out", show=False),
+    )
+
     def __init__(self, setup: Setup) -> None:
         """The preview of `setup`'s fighter on its map, with its icon file (or the sheet's)."""
         super().__init__()
@@ -255,7 +261,7 @@ class IconLab(Presenter):
         self.drawn: tuple | None = None  # (key, the preview's components) of the last view
         m = self.add_map(MAP_ID, MapState())
         m.zoomable = True
-        m.fitted = True  # the main map opens fitted to its pane; ctrl+wheel then steps from the fit
+        m.fitted = True  # the main map opens fitted to its pane; ctrl+plus / minus then step from the fit
         self.rebuild()
 
     # ------------------------------------------------------------------ the fight built from the controls
@@ -449,8 +455,13 @@ class IconLab(Presenter):
         anim = build_animation(out, chars, chars, state.defs.grid, tileset=TILESET)
         self.maps[MAP_ID].play(anim)
 
+    def action_zoom(self, step: int) -> None:
+        """ctrl+plus (`step` 1) / ctrl+minus (-1): the main map's zoom a step of ZOOMS in or out."""
+        if self.maps[MAP_ID].zoom_step(step):
+            self.drain_maps()
+
     def on_map(self, event: EV.MapEvent) -> None:
-        """The main map's zoom stepped (ctrl+wheel), a motion ended: drawn again."""
+        """The main map's zoom stepped (ctrl+plus / minus), a motion ended: drawn again."""
         if isinstance(event, (EV.MapZoomed, EV.MotionDone)):
             self.rev += 1
 

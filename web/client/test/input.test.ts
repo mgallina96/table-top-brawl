@@ -1,6 +1,6 @@
 // The keyboard and the mouse as the client sends them: Textual's key names, typed text, cells, coalesced moves.
 import { describe, expect, it } from "vitest";
-import { GUARDED, KEPT, keyMessage, wheelMessage } from "../src/input";
+import { DragPan, GUARDED, KEPT, keyMessage, wheelMessage } from "../src/input";
 
 type Mods = Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; code: string }>;
 const press = (key: string, mods: Mods = {}) =>
@@ -36,6 +36,17 @@ describe("keys", () => {
     expect(press("Shift", { shiftKey: true })).toBeNull();
     expect(press("Control", { ctrlKey: true })).toBeNull();
   });
+
+  it('Scenario "Zoom keys": ctrl with plus or minus, whatever key the layout gives them, is the map\'s zoom', () => {
+    expect(press("=", { ctrlKey: true, code: "Equal" })).toEqual({ type: "key", key: "ctrl+plus" });
+    expect(press("+", { ctrlKey: true, shiftKey: true, code: "Equal" })).toEqual({ type: "key", key: "ctrl+plus" });
+    expect(press("+", { ctrlKey: true, code: "BracketRight" })).toEqual({ type: "key", key: "ctrl+plus" }); // Italian
+    expect(press("+", { ctrlKey: true, code: "NumpadAdd" })).toEqual({ type: "key", key: "ctrl+plus" });
+    expect(press("-", { ctrlKey: true, code: "Minus" })).toEqual({ type: "key", key: "ctrl+minus" });
+    expect(press("-", { ctrlKey: true, code: "Slash" })).toEqual({ type: "key", key: "ctrl+minus" }); // Italian
+    expect(press("-", { ctrlKey: true, code: "NumpadSubtract" })).toEqual({ type: "key", key: "ctrl+minus" });
+    expect(press("+")).toEqual({ type: "text", text: "+" }); // without ctrl: typed, the AI's pace
+  });
 });
 
 describe("the wheel over a map", () => {
@@ -49,14 +60,21 @@ describe("the wheel over a map", () => {
     ...mods,
   });
 
-  it("zooms with ctrl, pans without", () => {
-    expect(wheelMessage("map", wheel({ ctrlKey: true }), [4, 2], false)).toEqual({ type: "map", id: "map", action: "zoom", x: 4, y: 2, dy: -1 });
-    expect(wheelMessage("map", wheel({}, 100), [4, 2], false)).toEqual({ type: "map", id: "map", action: "wheel", x: 4, y: 2, dy: 1 });
+  it('Scenario "The wheel never zooms": it pans; with ctrl or cmd (a pinch) it sends nothing', () => {
+    expect(wheelMessage("map", wheel({}, 100), [4, 2])).toEqual({ type: "map", id: "map", action: "wheel", x: 4, y: 2, dy: 1 });
+    expect(wheelMessage("map", wheel({ ctrlKey: true }), [4, 2])).toBeNull();
+    expect(wheelMessage("zoom0", wheel({ metaKey: true }), [4, 2])).toBeNull();
   });
+});
 
-  it('Scenario "The wheel on a fixed map": the zoom modifier sends nothing (its zoom is the presenter\'s)', () => {
-    expect(wheelMessage("zoom0", wheel({ ctrlKey: true }), [4, 2], true)).toBeNull();
-    expect(wheelMessage("zoom0", wheel({ metaKey: true }), [4, 2], true)).toBeNull();
-    expect(wheelMessage("zoom0", wheel({}, 100), [4, 2], true)?.action).toBe("wheel"); // a pan is still a pan
+describe("the middle-button drag over a map", () => {
+  it('Scenario "Drag to pan": whole cells, the window the other way, what\'s left kept', () => {
+    const sent: [number, number][] = [];
+    const drag = new DragPan(() => [20, 16], (dx, dy) => sent.push([dx, dy]));
+    drag.start(100, 100);
+    drag.move(110, 105); // less than a cell: nothing
+    drag.move(125, 100); // 25 px right: one cell, the window one column left
+    drag.move(145, 68); // 20 more right, 32 up
+    expect(sent).toEqual([[-1, 0], [-1, 2]]);
   });
 });

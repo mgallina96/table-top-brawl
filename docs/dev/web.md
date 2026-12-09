@@ -674,8 +674,8 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **A 4-cell size the engine hasn't got.** `vocab.FOOTPRINT` stops at 3 (huge); the size override's 4 is a reserved
   size, `iconlab.BIG`, that `footprints()` adds to the table only while the state is built and drawn. Nothing else
   sees it, and the engine's rules never do.
-- **`fixed_zoom` and `guides`** are `kit.Map` fields sent only when true. A fixed map's zoom is the presenter's: the
-  client's wheelMessage() drops the zoom modifier's wheel on it (the zoom strip's five maps). The guides are a canvas
+- **`fixed_zoom` and `guides`** are `kit.Map` fields sent only when true. A fixed map's zoom is the presenter's (the
+  zoom strip's five maps); the zoom keys (ctrl+plus / minus) are IconLab's bindings, on the main map only. The guides are a canvas
   of their own over the map's (`pointer-events: none`, like the fog's), drawn by drawGuides() in `grid.ts` from the
   cells' place and baselineY() in `icons.ts` (the bottom row's top plus the ascent: where shiftOf() puts
   `data-baseline`), so a patched cell never paints over them.

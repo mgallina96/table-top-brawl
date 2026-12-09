@@ -33,7 +33,7 @@ FOG = "fog"  # ... and the fog's clock
 FOG_STEP = 0.4  # how far the fog drifts (cells of the noise) at each tick ...
 FOG_TICK_S = 1.0  # ... every this many seconds, while a map with fog shows (whatever the OS says of reduced motion)
 MOTION_SLACK = 3.0  # seconds a host-paced motion waits past its frames' total for the client's `played` (a silent tab)
-ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)  # a zoomable map's zooms (ctrl+wheel on the web), 1 the terminal's
+ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)  # a zoomable map's zooms (ctrl+plus / minus on the web), 1 the terminal's
 
 # MapView's keys (Textual's names and descriptions): the keys screen's Map group and the manual's key reference read
 # them through MapView.BINDINGS; the arrows first, then the letters (the keys screen shows one row in this order)
@@ -128,7 +128,7 @@ class MapState:
         # whole_motion: one timer for a motion; host_paced: the client ends it (motion_played()), the timer a fallback
         self.whole_motion = self.host_paced = False
         self.zoom = 1.0  # how big a host that can scale draws the cells (ZOOMS; the owner fits the window to it)
-        self.zoomable = False  # its owner fits the window to `zoom` (MapZoomed): ctrl+wheel zooms it
+        self.zoomable = False  # its owner fits the window to `zoom` (MapZoomed): ctrl+plus / minus zoom it
         self.fitted = False  # the zoom is the owner's fit of the whole map (or level) to the pane, kept on a resize
         self.outbox: list[EV.Event] = []
         self.emit: Callable[[EV.Event], None] = self.outbox.append
@@ -576,6 +576,11 @@ class MapState:
             self.window.pan(0, step)
         self.follow = False
         self.redraw()
+
+    def drag(self, dx: int, dy: int) -> None:
+        """A middle-button drag: the window moved `dx` columns and `dy` rows (clamped to the map), following off."""
+        if not self.overview:
+            self.pan(dx, dy)
 
     def zoom_step(self, step: int) -> bool:
         """One ZOOMS step in (`step` 1) or out (-1) on a zoomable map, MapZoomed to its owner; False: none."""

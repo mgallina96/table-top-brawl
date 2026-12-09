@@ -18,7 +18,7 @@
   // over everything, drawn again when they change (paths.ts, web-path-lines). Its `figures`, the fighters with an
   // icon, are drawn as it over their footprint as a mosaic of characters in their cells' ink, standing on the bottom
   // row's baseline, lying as their labels would (icons.ts, glyph-icons). With `guides` (icon-preview) the cell grid
-  // and each figure's baseline are drawn on a canvas over it; with `fixed_zoom` the wheel never zooms it. Its WATER
+  // and each figure's baseline are drawn on a canvas over it; the wheel pans and never zooms (ctrl+plus / minus, keys). Its WATER
   // and LAVA cells (liquid-surfaces) are their liquid's loop, stepped on a clock of its own (liquid.ts), and its
   // `liquid` cells are where no mark settles (ground.ts). Its `wet` cells (wet-surfaces) are a still film over the
   // floor, drawn with the marks on their under-image, the marks cut along it and treated on it (wet.ts, ground.ts). Its `light` (web-dynamic-lighting) is drawn by a light
@@ -29,7 +29,7 @@
   // this client's key or press and a new view end a motion early: cells that arrive meanwhile wait for the frames'
   // end, and a resize draws the frame on show again (motion.ts, steady-motion).
   import { untrack } from "svelte";
-  import { modifiers, wheelMessage } from "../input";
+  import { DragPan, modifiers, wheelMessage } from "../input";
   import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
@@ -99,7 +99,6 @@
   const iconShapes = $derived((n.icons as Record<string, IconShape[]> | undefined) ?? EMPTY_RECORD);
   const baselines = $derived((n.baselines as Record<string, number> | undefined) ?? EMPTY_RECORD);
   const guided = $derived(!!n.guides);
-  const fixedZoom = $derived(!!n.fixed_zoom);
   const flameCells = $derived((n.flames as [number, number][] | undefined) ?? EMPTY);
   const liquidField = $derived((n.liquid as LiquidCells | undefined) ?? null);
   const waterCells = $derived(new Set((liquidField?.water ?? []).map(([c, r]) => `${c},${r}`)));
@@ -785,10 +784,32 @@
 
   function wheel(ev: WheelEvent): void {
     if (!ev.deltaY && !ev.deltaX) return;
-    ev.preventDefault(); // ctrl+wheel (a trackpad's pinch comes as one): the map's zoom, never the page's
+    ev.preventDefault(); // ctrl+wheel (a trackpad's pinch comes as one): neither the map's zoom nor the page's
     ev.stopPropagation();
-    const msg = wheelMessage(n.id as string, ev, at(ev), fixedZoom);
+    const msg = wheelMessage(n.id as string, ev, at(ev));
     if (msg) send(msg);
+  }
+
+  // the middle button held and dragged pans the window, cell by cell (never a press, a click or a zone)
+  const dragPan = new DragPan(
+    () => {
+      const m = zoomed();
+      return [m.cw * cw, m.lh];
+    },
+    (dx, dy) => send({ type: "map", id: n.id, action: "pan", dx, dy }),
+  );
+
+  function panStart(ev: MouseEvent): void {
+    ev.preventDefault(); // the browser's autoscroll
+    dragPan.start(ev.clientX, ev.clientY);
+    const move = (e: MouseEvent) => dragPan.move(e.clientX, e.clientY);
+    const up = (e: MouseEvent) => {
+      if (e.button !== 1) return;
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
   }
 </script>
 
@@ -810,12 +831,13 @@
     data-map={n.id}
     onmousedown={(ev) => {
       ev.stopPropagation();
+      if (ev.button === 1) return panStart(ev);
       settleMaps("press"); // the server ends the motions before it answers a press
       mouse("down", ev);
     }}
     onmouseup={(ev) => {
       ev.stopPropagation();
-      mouse("up", ev);
+      if (ev.button !== 1) mouse("up", ev);
     }}
     onmousemove={(ev) => mouse("move", ev)}
     onmouseleave={() => {

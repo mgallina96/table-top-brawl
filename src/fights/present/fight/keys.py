@@ -84,6 +84,12 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
                 tooltip="The whole map in the pane (the browser only); 0 again: 100%",
                 show=False,
             ),
+            KY.Binding(
+                "ctrl+plus", "zoom(1)", "Zoom in", tooltip="The map's cells bigger (the browser only)", show=False
+            ),
+            KY.Binding(
+                "ctrl+minus", "zoom(-1)", "Zoom out", tooltip="The map's cells smaller (the browser only)", show=False
+            ),
             KY.Binding("v", "status_order", "Order fighters", show=False),
             KY.Binding("O", "overlay_cycle", "Overlays: threat, sight", show=False),
             KY.Binding("S", "side_overlay", "Sides", tooltip="Every fighter's side, above everything", show=False),

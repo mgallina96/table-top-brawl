@@ -740,6 +740,20 @@ class FightLogic:
             view.zoom = 1.0
         self.board.zoomed()
 
+    def action_zoom(self, step: int) -> None:
+        """ctrl+plus (`step` 1) / ctrl+minus (-1): the map's zoom a step of ZOOMS in or out, the window fitted to it.
+
+        Only a host that scales the map's characters can, as for zoom to fit.
+        """
+        view = self.board.map_view()
+        if view is None or not view.zoomable:
+            return
+        if not self.layers:
+            self.notify("Zoom works in the browser (fight --web)")
+            return
+        if view.zoom_step(step):
+            self.drain_maps()
+
     def action_expand(self) -> None:
         """M: the big map in, or back out unchanged."""
         if self.panes_up():

@@ -420,6 +420,19 @@ def test_a_small_map_fills_the_pane():
     assert (m.window.cols, m.window.rows) == (grid["w"], grid["h"])
 
 
+def test_the_zoom_keys():
+    """Scenario "The zoom keys": ctrl+plus steps the main map in from its fit, ctrl+minus back out; the strip stays."""
+    s = session()
+    m = lab(s).maps[IL.MAP_ID]
+    lab(s).view()
+    fit = m.zoom
+    s.handle({"type": "key", "key": "ctrl+plus"})
+    assert not m.fitted and m.zoom > fit
+    s.handle({"type": "key", "key": "ctrl+minus"})
+    assert m.zoom < fit
+    assert [K.find(lab(s).view(), f"{IL.STRIP_ID}{i}").zoom for i in range(5)] == list(IL.STRIP_ZOOMS)
+
+
 def test_five_zooms():
     """Scenario "Five zooms": five strip maps at 0.75, 1, 1.5, 2 and 3, fixed, each with the fighter's figure."""
     s = session()

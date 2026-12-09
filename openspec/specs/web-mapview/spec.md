@@ -296,15 +296,24 @@ The client SHALL record its pace in `window.__fights`:
 
 ### Requirement: Zoom
 
-Ctrl+wheel (a trackpad's pinch) over a zoomable map SHALL send a `zoom` map action that steps its zoom through
-`ZOOMS` (wheel up: in), and its owner SHALL fit the window to the pane at that zoom (fewer, bigger cells in the same
-room); the client SHALL draw every character of the map that many times bigger and turn the mouse into the place on
-the map's text through it. The fight's map SHALL be zoomable, its subtitle naming a zoom other than 100%. A map that
-isn't zoomable SHALL ignore it; the terminal draws every map at 100%.
+Ctrl+plus and ctrl+minus SHALL step a zoomable map's zoom through `ZOOMS` (plus: in): the client SHALL send them as
+the keys `ctrl+plus` and `ctrl+minus` whatever key the layout puts plus and minus on (`=` and `_` on theirs, the
+numpad's), stopping the browser's page zoom, and the screen's bindings SHALL step the map (the fight's map, the icon
+preview's main map); its owner SHALL fit the window to the pane at that zoom (fewer, bigger cells in the same room).
+The client SHALL draw every character of the map that many times bigger and turn the mouse into the place on the
+map's text through it. The wheel SHALL never zoom a map: with ctrl or cmd held (a trackpad's pinch) it SHALL send
+nothing, the page's zoom stopped too. The `zoom` map action SHALL still step a zoomable map. The fight's map SHALL be
+zoomable, its subtitle naming a zoom other than 100%. A map that isn't zoomable SHALL ignore a step; the terminal
+draws every map at 100%, and the zoom keys there SHALL leave it so.
+
+A middle-button drag over a map SHALL pan its window: the client SHALL turn the mouse's move into whole cells at the
+map's zoom, keep the rest for the next move and send a `pan` map action with `dx`, `dy` (the window's move, the
+opposite of the mouse's: the map follows it), never a press, a release or a click; the window SHALL move by them,
+clamped to the map, following off.
 
 `0` on the fight screen SHALL zoom the map to fit: the biggest zoom, in steps of 0.05 from 0.25 to the last of
 `ZOOMS`, at which the window holds the whole map (on a map with levels, the level shown), kept as the pane is
-resized, the subtitle saying "zoom fit" and the percentage. Ctrl+wheel from a fit SHALL step to the next of `ZOOMS`
+resized, the subtitle saying "zoom fit" and the percentage. A zoom key from a fit SHALL step to the next of `ZOOMS`
 that way and end the fit; `0` again SHALL go back to 100%. Without a client that scales the map (no `layers`), `0`
 SHALL leave the zoom at 100% and say that it works in the browser.
 
@@ -321,14 +330,37 @@ SHALL leave the zoom at 100% and say that it works in the browser.
 
 #### Scenario: Zoomed in
 
-- **WHEN** the user turns the wheel up with ctrl over the fight's map
+- **WHEN** the user presses ctrl+plus on the fight in the browser
 - **THEN** the zoom is 125%, the window holds fewer cells, the map's box is no taller than before and the subtitle
   says "zoom 125%"
 
+#### Scenario: Zoom keys without a scaling client
+
+- **WHEN** the user presses ctrl+plus without a client that scales the map
+- **THEN** the zoom stays 100%
+
+#### Scenario: Zoom keys
+
+- **WHEN** ctrl is held with `=`, `+` (on its own key, as on an Italian keyboard, or the numpad's), `-` or the
+  numpad's minus
+- **THEN** the client sends `ctrl+plus` or `ctrl+minus` (client test)
+
+#### Scenario: The wheel never zooms
+
+- **WHEN** the wheel turns over a map with ctrl or cmd held
+- **THEN** no message is sent; without them it pans (client test)
+
 #### Scenario: Not zoomable
 
-- **WHEN** ctrl+wheel reaches a map whose owner doesn't fit it to a zoom
+- **WHEN** a zoom step reaches a map whose owner doesn't fit it to a zoom
 - **THEN** its zoom stays 100%
+
+#### Scenario: Drag to pan
+
+- **WHEN** the middle button drags over the map 25 pixels right with cells 20 pixels wide, then 20 more right and 32
+  up with lines 16 high
+- **THEN** the client sends a `pan` of one column left, then one column left and two rows down (client test), and the
+  server moves the window by a `pan`'s cells, clamped, following off, with no press, click or hover
 
 ### Requirement: The client draws ground layers
 
@@ -1017,11 +1049,7 @@ figures; with `guides` false (the default, not sent) the map SHALL draw as befor
 - **THEN** the serialized node has no `guides` field
 
 ### Requirement: A fixed zoom
-A `kit.Map` with `fixed_zoom` true SHALL keep its presenter's `zoom`: the client SHALL ignore the wheel's zoom on it.
-
-#### Scenario: The wheel on a fixed map
-- **WHEN** the wheel with the zoom modifier turns over a map with `fixed_zoom` true
-- **THEN** its zoom is unchanged and no zoom message is sent (client test)
+A `kit.Map` with `fixed_zoom` true SHALL keep its presenter's `zoom`: the zoom keys SHALL never step it.
 
 ### Requirement: Liquids drawn as a looping mosaic in the browser
 
