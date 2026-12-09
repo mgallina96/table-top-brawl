@@ -799,18 +799,36 @@
     (dx, dy) => send({ type: "map", id: n.id, action: "pan", dx, dy }),
   );
 
+  // the drag lasts while the middle button is held: its release anywhere ends it (listened to in the capture phase,
+  // as the canvas stops its own mouseup), and so does a move without it held (a release the page never saw: outside
+  // the window, an alt+tab) or the window losing focus
+  const MIDDLE = 4; // MouseEvent.buttons' bit for the middle button
+  let panEnd: (() => void) | null = null;
+
   function panStart(ev: MouseEvent): void {
     ev.preventDefault(); // the browser's autoscroll
+    panEnd?.();
     dragPan.start(ev.clientX, ev.clientY);
-    const move = (e: MouseEvent) => dragPan.move(e.clientX, e.clientY);
-    const up = (e: MouseEvent) => {
-      if (e.button !== 1) return;
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
+    const move = (e: MouseEvent) => {
+      if (!(e.buttons & MIDDLE)) return end();
+      dragPan.move(e.clientX, e.clientY);
     };
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
+    const up = (e: MouseEvent) => {
+      if (e.button === 1) end();
+    };
+    const end = () => {
+      window.removeEventListener("mousemove", move, true);
+      window.removeEventListener("mouseup", up, true);
+      window.removeEventListener("blur", end);
+      panEnd = null;
+    };
+    window.addEventListener("mousemove", move, true);
+    window.addEventListener("mouseup", up, true);
+    window.addEventListener("blur", end);
+    panEnd = end;
   }
+
+  $effect(() => () => panEnd?.()); // the map gone mid-drag
 </script>
 
 <Frame

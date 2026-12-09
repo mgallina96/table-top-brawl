@@ -711,6 +711,39 @@ def test_a_turn_in_chromium(chromium, tmp_path):
 
 
 @pytest.mark.web
+def test_a_middle_drag_in_chromium(chromium, tmp_path):
+    """web-mapview, "Drag to pan" in a browser: ctrl+plus zooms the map in; the middle button held and dragged moves
+    the window the other way; released over the map, the drag is over and a move pans no more."""
+    from fights.web import server as SV
+    from web_browser import serving
+
+    warehouse = str(R.MAPS_PATH / "warehouse.json")
+    server = SV.Server(lambda: FightProgram(setup_of(tmp_path, "--map", warehouse, "--motion", "off")))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 910})
+        page.goto(url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        fp = next(iter(server.sessions.by_id.values())).presenter
+        m = fp.parts["map"]
+        for _ in range(3):
+            page.keyboard.press("Control+Equal")
+        poll(page, lambda: m.zoom > 1.5)
+        m.window.x0 = m.window.y0 = 5
+        box = page.locator("canvas[data-map=map]").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down(button="middle")
+        page.mouse.move(x - 200, y - 120, steps=8)  # the mouse left and up: the window right and down
+        poll(page, lambda: m.window.x0 > 5 and m.window.y0 > 5)
+        page.mouse.up(button="middle")
+        page.wait_for_timeout(100)  # noqa: PLR2004  the release's message has landed
+        held = (m.window.x0, m.window.y0)
+        page.mouse.move(x + 200, y + 120, steps=8)
+        page.wait_for_timeout(200)  # noqa: PLR2004  any pan a move would send has landed
+        assert (m.window.x0, m.window.y0) == held and m.pressed is None
+
+
+@pytest.mark.web
 def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
     """fight-screen, "No line left under the tall map": a window a fraction of a row taller than its rows (the
     client floors them), `m` twice: the map pane's box reaches the log pane's, with or without a target picked."""
