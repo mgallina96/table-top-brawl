@@ -43,6 +43,13 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
             KY.Binding("h", "toggle_blocked", "Show or hide blocked actions", show=False),
             KY.Binding("u", "undo", "Undo", tooltip="Take the last turn back", show=False),
             KY.Binding("ctrl+z", "undo", "Undo", tooltip="Take the last turn back", show=False),
+            KY.Binding(
+                "l",
+                "narrate",
+                "Narrate",
+                tooltip="The narrator (Claude) tells the turns since its last line, in prose",
+                show=False,
+            ),
         ],
     ),
     (

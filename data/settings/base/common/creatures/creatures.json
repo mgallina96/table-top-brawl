@@ -82,7 +82,7 @@
         {
           "id": "maul",
           "name": "maul",
-          "description": "pins them under its paws and tears, shaking its head",
+          "description": "tries to pin them under its paws and tear, shaking its head",
           "category": "strike",
           "target": "opponent",
           "range": [
@@ -220,7 +220,7 @@
         {
           "id": "pull_down",
           "name": "pull down",
-          "description": "claws the victim and pulls it down to the ground",
+          "description": "claws at the victim to drag it down to the ground",
           "category": "grapple",
           "target": "opponent",
           "range": [
@@ -255,7 +255,7 @@
         {
           "id": "maul",
           "name": "maul",
-          "description": "pins them under its paws and tears, shaking its head",
+          "description": "tries to pin them under its paws and tear, shaking its head",
           "category": "strike",
           "target": "opponent",
           "range": [
@@ -358,7 +358,7 @@
         {
           "id": "stomp",
           "name": "stomp",
-          "description": "claws the victim and pulls it down to the ground",
+          "description": "rears up and brings its full weight down on them, claws first",
           "category": "grapple",
           "target": "opponent",
           "range": [
@@ -392,7 +392,7 @@
         {
           "id": "tear",
           "name": "tear",
-          "description": "a series of vicious bites and scratches, leaving the opponent a bloody mess",
+          "description": "a series of vicious bites and scratches, out to leave them a bloody mess",
           "category": "strike",
           "target": "opponent",
           "range": [
@@ -473,7 +473,7 @@
         {
           "id": "latch_on",
           "name": "latch on",
-          "description": "clamps onto a sleeve or a leg and won't let go, dragging them off their feet",
+          "description": "goes for a sleeve or a leg to clamp on, hold and drag them off their feet",
           "category": "grapple",
           "target": "opponent",
           "range": [

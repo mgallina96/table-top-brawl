@@ -42,7 +42,13 @@ Read it as: a strike at an opponent next to you, costing 3 stamina; STR + d10 âˆ
 - `description`: how this character does it, in the narrator's words; required for a character's own actions.
   `narration` replaces it in the narrator's line only. Neither may contain numbers or game words like "turn".
   The narrator's line shows that text in parentheses after the action's name, so keep it to 100 characters: a longer
-  one gets a warning (never an error), and the fix is a short `narration`.
+  one gets a warning (never an error), and the fix is a short `narration`. The line shows it whether the action lands
+  or misses, so it says what the character tries ("drives its claws at the gut"), never what happens to the target
+  ("tears them open"): the events say that.
+- `narration_hit` and `narration_crit` (optional): the narrator's words when it lands, said after how hard it hit, as
+  a clause: `"narration_hit": "the claws tearing out sideways"` gives "...against Ana: a heavy hit, the claws tearing
+  out sideways." `narration_crit` replaces it on a crit (without one, a crit says `narration_hit` after "perfectly
+  placed"); a miss says neither. No numbers here either; the lint warns about a digit or over 100 characters.
 
 ### Cost and roll
 
@@ -370,6 +376,8 @@ with its help text.
 | `target` | one of: opponent, self, area | opponent: aimed at someone (rolls attack vs defense unless auto). self: never rolls (except vs_clinchers) and needs no defender. area: one attack against everyone in an area (the Area section), allies included, each defending on their own; no range. |
 | `description` | text | How this character does it, for the narrator (required for peculiar actions). Shown in the fight TUI. Over 100 characters without a narration: a warning (the narrator line shows it in parentheses). |
 | `narration` | text | Optional: what the turn summary says about the move instead of description. No numbers, no game words like 'turn'. Keep it to 100 characters. |
+| narration on hit (`narration_hit`) | text | Optional: what the turn summary adds when the move lands, after how hard it hit: a clause like 'the claws coming out sideways'. No numbers, no game words like 'turn'. |
+| narration on crit (`narration_crit`) | text | Optional: the same on a crit, in place of narration on hit (without it, a crit says narration on hit and that it was perfectly placed). |
 
 ### Area
 

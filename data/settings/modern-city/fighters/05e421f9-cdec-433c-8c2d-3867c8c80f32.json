@@ -27,7 +27,7 @@
     {
       "id": "en_un_sens",
       "name": "\"en un sens...\"",
-      "description": "opens with 'en un sens' and calmly picks apart whatever the opponent just shouted, until they hesitate mid-motion",
+      "description": "opens with 'en un sens' and calmly picks apart whatever the opponent just shouted, hoping they hesitate mid-motion",
       "category": "dirty",
       "target": "opponent",
       "range": [

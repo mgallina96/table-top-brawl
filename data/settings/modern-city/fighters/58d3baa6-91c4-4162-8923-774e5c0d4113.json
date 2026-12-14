@@ -27,7 +27,7 @@
     {
       "id": "heel_stab",
       "name": "heel to the instep",
-      "description": "drives the narrow heel of her matched shoes straight down onto their foot",
+      "description": "drives the narrow heel of her matched shoes straight down at their foot",
       "category": "dirty",
       "target": "opponent",
       "range": [
@@ -132,7 +132,7 @@
     {
       "id": "nail_rake",
       "name": "nail rake",
-      "description": "rakes her done nails across their face, bracelets rattling",
+      "description": "rakes her done nails at their face, bracelets rattling",
       "category": "dirty",
       "target": "opponent",
       "range": [

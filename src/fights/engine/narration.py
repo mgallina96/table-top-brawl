@@ -355,12 +355,20 @@ def _summary_head(e: dict, a: str, t: str | None, res: str) -> str:
     head = f"{a}: {what}" + (_aimed_at(e, t, prep) if t else "")
     if t and e.get("flanked_by"):
         head += f", with {e['flanked_by']} at {t}'s back"
+    landed = (e.get("narration_crit") if res == "crit" else None) or (
+        e.get("narration_hit") if res in ("hit", "crit") else None
+    )  # the author's words for the landing
+    perfect = res == "crit" and not e.get("narration_crit")  # a crit the author's words don't already say
     if res == "miss":
         head += f", but it {miss_word(e)}"
     elif e.get("damage") and e.get("target_state"):
-        head += f": {severity(e['damage'], e['target_state']['max_hp'])}" + (
-            ", perfectly placed" if res == "crit" else ""
+        head += (
+            f": {severity(e['damage'], e['target_state']['max_hp'])}"
+            + (", perfectly placed" if perfect else "")
+            + (f", {landed}" if landed else "")
         )
+    elif landed:
+        head += (": it works perfectly, " if perfect else ": ") + landed
     elif res == "crit":
         head += ": it works perfectly"
     elif res == "hit":
@@ -1595,6 +1603,7 @@ def _core(out: Outcome) -> dict:
             "action_name": out.action_name,
             "description": out.description,
             "narration": out.narration,
+            **{k: v for k in ("narration_hit", "narration_crit") if (v := getattr(out, k))},  # only when set
             "source": out.source,
             "category": out.category,
             "aimed": out.aimed,

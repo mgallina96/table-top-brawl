@@ -28,7 +28,6 @@ from pathlib import Path
 
 from rich.text import Text
 
-from fights.engine import dice as D
 from fights.engine import marks as M
 from fights.engine import narration as N
 from fights.engine import resolve as R
@@ -60,7 +59,7 @@ from fights.present.presenter import Presenter, Program
 from fights.present.fight.keys import ACTIONS, DETAILS, LOG, MAP, SIDE
 from fights.present.fight.layout import screen_layout
 from fights.present.fight.roster import roster_text, side_words
-from fights.present.fight.text import SUMMARY_STYLE
+from fights.present.fight.text import SUMMARY_STYLE, TELL_STYLE
 from fights.present.keys import title_with_key
 from fights.web import spans as SP
 
@@ -102,7 +101,10 @@ class ReplayData:
         for e in entries:
             out = _outcome(state, e)
             outcomes.append(out)
-            lines.append([Text(f"[{N.summary(out)}]", style=SUMMARY_STYLE)] if out is not None else [])
+            if e["op"] == S.TELL_OP:  # a narrated line, recorded: shown at its place, never written again
+                lines.append([Text(str(e.get("text", "")), style=TELL_STYLE)])
+            else:
+                lines.append([Text(f"[{N.summary(out)}]", style=SUMMARY_STYLE)] if out is not None else [])
             state = S.apply_entry(state, e)
             states.append(state)
         return cls(folder, entries, states, lines, _auto(folder), outcomes)
@@ -125,17 +127,10 @@ def _auto(folder: Path) -> frozenset[str]:
 def _outcome(before: FightState, e: dict) -> object | None:
     """A played turn's outcome, re-resolved from its recorded dice (None: not an `act`, or it doesn't resolve).
 
-    Its narrator's line is the log line the entry adds (a `say` entry goes to narration.txt, not here).
+    Its narrator's line is the log line the entry adds (a `say` entry goes to narration.txt, not here; a `tell`
+    entry's recorded text is its own line).
     """
-    if e["op"] != "act":
-        return None
-    command = Command.from_record(e["command"], before.defs.grid)
-    dice = S.ReplayDice(e.get("dice", []), f"replay: entry {e.get('n')}")
-    try:
-        _state, out = (R.resolve if e.get("cleanup") is False else R.step)(before, command, dice)
-    except KeyError, ValueError, S.ReplayError, D.UnscriptedRoll:
-        return None
-    return out
+    return S.entry_outcome(before, e) if e["op"] == "act" else None
 
 
 def _pane(width: int, height: int, border: str, padding: str) -> dict[str, str]:

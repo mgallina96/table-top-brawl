@@ -27,7 +27,7 @@
     {
       "id": "hair_yank",
       "name": "hair yank",
-      "description": "her hairdresser's hands find the exact grip at the roots and wrench the head down toward her",
+      "description": "her hairdresser's hands go for the exact grip at the roots, to wrench the head down toward her",
       "category": "dirty",
       "target": "opponent",
       "range": [
@@ -56,7 +56,7 @@
     {
       "id": "sneaker_trip",
       "name": "sneaker trip",
-      "description": "sidles past looking half asleep and hooks an ankle with a red sneaker, as likely to trip herself as them",
+      "description": "sidles past looking half asleep and hooks at an ankle with a red sneaker, as likely to trip herself as them",
       "category": "movement",
       "target": "opponent",
       "range": [

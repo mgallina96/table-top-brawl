@@ -39,7 +39,8 @@ if TYPE_CHECKING:
 
 COMMANDS = "fight.commands"  # in a fight's folder: JSON lines, the header then one entry per change
 COMMANDS_FORMAT = 1
-BOOKKEEPING = frozenset({"say", "turn"})  # entries that change no marks: marks_before() looks past them
+BOOKKEEPING = frozenset({"say", "tell", "turn"})  # entries that change no marks: marks_before() looks past them
+TELL_OP = "tell"  # a narrated line (llm-narration): its text, the entry its window covers through, the model
 
 
 class ReplayError(Exception):
@@ -55,8 +56,8 @@ class Undone:
     entries: list[dict]
 
     def says(self) -> list[str]:
-        """The narrator lines the dropped entries held, oldest first."""
-        return [e["text"] for e in self.entries if e.get("op") == "say"]
+        """The narrator lines the dropped entries held (`say` and `tell`), oldest first."""
+        return [e["text"] for e in self.entries if e.get("op") in {"say", TELL_OP}]
 
 
 # --------------------------------------------------------------------------- dice
@@ -594,6 +595,20 @@ class Session:
         """A narrator line the fight screen kept: an entry with no change of state (what an undo takes back)."""
         self._apply({"op": "say", "text": text})
 
+    def tell(self, text: str, through: int, model: str) -> None:
+        """A narrated line (llm-narration): bookkeeping, covering the played entries up to number `through`."""
+        self._apply({"op": TELL_OP, "text": text, "through": through, "model": model})
+
+    def kept(self, i: int) -> bool:
+        """The state before `entries[i]` is in memory (`history`): the session played that entry."""
+        return 0 <= i - (len(self.entries) - len(self.history)) < len(self.history)
+
+    def state_before(self, i: int) -> FightState:
+        """The state before `entries[i]`: the one in memory, else a replay from the log's opening (ReplayError)."""
+        if self.kept(i):
+            return self.history[i - (len(self.entries) - len(self.history))]
+        return _replayed(self, self.entries[:i])
+
     def cleanup(self) -> list[tuple[str, str]]:
         """R.cleanup() of everyone present, logged as a `cleanup` entry when it changed something."""
         new, notes = R.cleanup(self.state)
@@ -762,6 +777,8 @@ class Session:
     def undo_turn(self) -> Undone | None:
         """Take the last played turn back: the state just after its `begin` entry, everything logged since dropped.
 
+        But a `tell` entry whose window ends before that turn: it is written again after the `begin` entry, as it was.
+
         With `a` the last `act` entry and `b` the last `turn` entry with `begin` before it, the entries up to `b` stay.
         None, nothing changed, when there is no act or no `begin` before it (a turn played before turn entries, or by
         the CLI). A state that can't be rebuilt raises `ReplayError` and changes nothing.
@@ -771,6 +788,10 @@ class Session:
         if begin is None:
             return None
         dropped = self._rewind(begin + 1)
+        kept = [e for e in dropped if e["op"] == TELL_OP and int(e.get("through") or 0) <= len(self.entries)]
+        for e in kept:  # a narrated line of turns still played stays (it was written once the next turn had begun)
+            self._apply({k: v for k, v in e.items() if k != "n"})
+        dropped = [e for e in dropped if not any(e is k for k in kept)]
         turns = self.state.turns
         actor = turns.order[turns.at] if turns is not None and turns.at < len(turns.order) else None
         return Undone(turns.no if turns is not None else 0, actor, dropped)
@@ -921,6 +942,21 @@ def _upkept(state: FightState, e: Mapping, dice: D.Dice) -> tuple[FightState, Ou
     return stained(state, _acted(new), ev), ev
 
 
+def entry_outcome(before: FightState, e: Mapping) -> Outcome | None:
+    """A played entry's outcome (`act`, `upkeep`) re-derived from its recorded dice on the state `before` it.
+
+    None for any other entry, or one that no longer resolves (an edited sheet). The replay viewer and the narrator's
+    request read it, so nothing but the command and its dice is stored per turn.
+    """
+    play = {"act": _played, "upkeep": _upkept}.get(e["op"])
+    if play is None:
+        return None
+    try:
+        return play(before, e, ReplayDice(e.get("dice", []), f"replay: entry {e.get('n')}"))[1]
+    except KeyError, ValueError, ReplayError, D.UnscriptedRoll:
+        return None
+
+
 def _op_join(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
     sheet = state.defs.sheets.get(e["id"])
     if sheet is None:
@@ -976,6 +1012,7 @@ OPS: dict[str, Callable[[FightState, Mapping, D.Dice], FightState]] = {
     "upkeep": lambda s, e, d: _upkept(s, e, d)[0],
     "turn": lambda s, e, _d: _turned(s, e),
     "say": lambda s, _e, _d: s,
+    TELL_OP: lambda s, _e, _d: s,
     "cleanup": lambda s, _e, _d: R.cleanup(s)[0],
     "place": lambda s, e, _d: R.place(s, e["id"], R.to_cell(e["cell"], s.defs.grid)),
     "range": lambda s, e, _d: R.set_range(s, e["a"], e["b"], e["r"]),

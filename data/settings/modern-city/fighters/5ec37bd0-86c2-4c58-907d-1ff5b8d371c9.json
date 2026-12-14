@@ -27,8 +27,8 @@
     {
       "id": "flyer_climb",
       "name": "climb onto their back",
-      "description": "scrambles up the opponent like a base in a stunt, hanging off their shoulders and yanking them around",
-      "narration": "scrambles up the opponent, hanging off their shoulders and yanking them around",
+      "description": "tries to scramble up the opponent like a base in a stunt, to hang off their shoulders and yank them around",
+      "narration": "tries to scramble up the opponent, to hang off their shoulders and yank them around",
       "category": "grapple",
       "target": "opponent",
       "range": [

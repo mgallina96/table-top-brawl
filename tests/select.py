@@ -134,6 +134,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/web_fight.py", frozenset({FIGHT})),
     # the browser tests' Chromium and server
     ("tests/web_browser.py", frozenset({FIGHT})),
+    ("src/fights/engine/llm.py", frozenset({FIGHT})),  # the model's client, behind the fight screen's `l` (its tests are core)
+    ("src/fights/engine/narrator.py", frozenset({FIGHT})),  # the narrator's window, request and providers: `l`
     ("src/fights/engine/fightfiles.py", frozenset({FIGHT})),  # the start menu's and the fight screen's helpers
     # both: the engine modules both screens read, the shared test machinery, the dependencies
     ("src/fights/engine/schema.py", BOTH),

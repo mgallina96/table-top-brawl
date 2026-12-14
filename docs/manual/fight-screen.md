@@ -156,7 +156,9 @@ Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
   on its own line, "margin -1 -> miss" (or "margin 2 -> hit, damage 3"), and any checks the same way ("nerve check:
   6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED"). [Rules](rules.md#rolls) lists the terms;
 - the narrator line, in brackets and its own colour: the turn in plain words, with no numbers, for you to turn into
-  prose. `s` copies it.
+  prose. `s` copies it;
+- the narrator's prose, in italics in a lighter shade of that colour, when you pressed `l` for it: a language model's
+  passage about the turns since its last one ([Playing a fight](playing.md#the-narrator-in-prose-l)).
 
 Dry runs are tagged `DRY RUN`. Everything in the log is also written to the fight's log file, `log.txt` in its folder in `<saves>/`, next to `fight.state` (everyone's status and the ground, as the fight stands) and `fight.commands` (every turn and change, with its dice: what resumes and replays the fight)
 (the narrator lines alone go to `narration.txt` beside it: [Playing a fight](playing.md#the-narrators-lines)). `log.txt` only

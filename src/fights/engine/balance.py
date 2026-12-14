@@ -2052,21 +2052,27 @@ NARRATION_MAX = 100  # characters of the narrator's text in parentheses after an
 
 
 def narration_warnings(a: dict) -> list[str]:
-    """lint()'s warning for a narrator's text (`narration`, else `description`) over NARRATION_MAX characters.
+    """lint()'s warnings for the narrator's texts: `narration` (else `description`) over NARRATION_MAX characters,
+    and `narration_hit` or `narration_crit` over it or with a digit.
 
-    The narrator line shows it in parentheses after the action's name; a long one swamps the line. A guideline:
-    never an error.
-    """
+    The narrator line shows the first in parentheses after the action's name and the others after how hard it landed;
+    a long one swamps the line. Guidelines: never an error.
+    """  # noqa: D205  the summary is one sentence over two lines
     field = "narration" if a.get("narration") else "description"
     text = a.get(field)
-    if not isinstance(text, str) or len(text) <= NARRATION_MAX:
-        return []
-    return [
-        (
+    out = []
+    if isinstance(text, str) and len(text) > NARRATION_MAX:
+        out.append(
             f"{a.get('id')}: the narrator's text ({field}) is {len(text)} characters; keep it to {NARRATION_MAX} or "
             "add a shorter narration"
         )
-    ]
+    for field in ("narration_hit", "narration_crit"):
+        text = a.get(field)
+        if isinstance(text, str) and len(text) > NARRATION_MAX:
+            out.append(f"{a.get('id')}: {field} is {len(text)} characters; keep it to {NARRATION_MAX}")
+        if isinstance(text, str) and re.search(r"\d", text):
+            out.append(f"{a.get('id')}: {field} has a digit (the narrator's words have no numbers)")
+    return out
 
 
 def _scope_errors(a: dict, siblings: Iterable[dict], scope: str, kind: str, errors: list[str]) -> None:

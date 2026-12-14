@@ -36,10 +36,11 @@ from fights.present.fight.auto import TAKE, AutoPlay
 from fights.present.fight.board import Board
 from fights.present.fight.layout import screen_layout
 from fights.present.fight.log import STRIP_SIZES, LogStrip
+from fights.present.fight.narrate import Narrate
 from fights.present.fight.roster import RosterPanel, side_words
 from fights.present.fight.setup import misfits, zone_problem
 from fights.present.fight.stream import Stream
-from fights.present.fight.text import SELF, SUMMARY_STYLE, fmt_initiative, fmt_roll, is_self, out_label
+from fights.present.fight.text import NARRATOR_STYLES, SELF, fmt_initiative, fmt_roll, is_self, out_label
 from fights.present.fight.turn import TurnPanel
 from fights.present.map.draw import (
     MOTION_SPEEDS,
@@ -76,6 +77,7 @@ class FightLogic:
     overrides its methods as before.
     """
 
+    narrator = None  # the narrator's provider (narrator.Provider; None: Claude, made at the first `l`)
     OUTCOME_HINT = "K keeps going."  # said after a scenario's outcome (a tournament match says how to go back)
     # the AI turn stream (ai-turn-stream): the AI's picks computed ahead while turns animate; a presenter host's
     # (FightPresenter sets it), never the Textual app's
@@ -183,6 +185,7 @@ class FightLogic:
         self.roster = RosterPanel(self)  # the sidebar's logic (roster.py)
         self.log_strip = LogStrip(self)  # the log file and the big map's log strip (log.py)
         self.board = Board(self)  # the map pane's logic (board.py)
+        self.teller = Narrate(self)  # the narrator key, l (narrate.py)
 
     def _init_ai_state(self) -> None:
         """setup_fight(): auto-play, the AI's thinking, its memory of the fight and the stall clock."""
@@ -388,6 +391,7 @@ class FightLogic:
         for line in self.pending_log:
             self.log_line(line)
         self.pending_log = []
+        self.teller.show_told()  # a resumed fight's narrated lines, as recorded
         if not self.resume_order():
             self.roll_order()
         self.log_line("Order: " + self.order_text())
@@ -618,7 +622,7 @@ class FightLogic:
         self.part("log").write(Text(text, style=style))
         if self.log_file:
             self.log_file.write(text + "\n")
-        self.log_strip.strip_add("summary" if style == SUMMARY_STYLE else "detail", Text(text, style=style))
+        self.log_strip.strip_add("summary" if style in NARRATOR_STYLES else "detail", Text(text, style=style))
 
     # ------------------------------------------------------------------ the log strip (expanded map)
     def action_strip_size(self) -> None:
@@ -967,6 +971,10 @@ class FightLogic:
     def action_undo(self) -> None:
         """u, ctrl+z: take the last played turn back (fight/undo.py)."""
         self.log_strip.undo.undo()
+
+    def action_narrate(self) -> None:
+        """l: the narrator tells the turns since its last line (fight/narrate.py)."""
+        self.teller.press()
 
     def cleanup(self) -> None:
         """The dead let go of everyone, and anyone who can't act stops pinning.

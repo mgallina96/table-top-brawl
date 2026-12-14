@@ -27,7 +27,7 @@
     {
       "id": "loose_part",
       "name": "hit the loose part",
-      "description": "watches their rhythm like she's listening to an engine, then jabs exactly where something gives",
+      "description": "watches their rhythm like she's listening to an engine, then jabs at the spot where something should give",
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -53,7 +53,7 @@
     {
       "id": "wrist_rap",
       "name": "wrist rap",
-      "description": "raps the back of their hand with whatever tool she's holding, the way you'd knock a stuck part loose",
+      "description": "raps at the back of their hand with whatever tool she's holding, the way you'd knock a stuck part loose",
       "category": "improvised",
       "target": "opponent",
       "range": [

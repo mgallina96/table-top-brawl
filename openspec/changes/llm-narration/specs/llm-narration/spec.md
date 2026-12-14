@@ -1,0 +1,152 @@
+## ADDED Requirements
+
+### Requirement: Narrate on demand
+
+The fight screen SHALL have a key, `l` ("Narrate"), that asks the narrator provider for one passage about the turns
+of the recap window, off the screen (the fight goes on while it writes). When the passage arrives and passes the
+checks, it SHALL be recorded as a `tell` entry and shown in the fight log in the narrator's colour. Pressing the key
+while a request is running SHALL only show the notice "The narrator is still writing".
+
+#### Scenario: A line after one exchange
+
+- **WHEN** A jabs B and the player presses `l`, the scripted provider answering "A snaps a jab into B's face."
+- **THEN** the log's last line is "A snaps a jab into B's face." in the narrator's colour, and `fight.commands` ends
+  with a `tell` entry of that text
+
+#### Scenario: A second press while it writes
+
+- **WHEN** the player presses `l` twice before the first request is done
+- **THEN** one request is made and the notice "The narrator is still writing" is shown
+
+### Requirement: The recap window
+
+The window SHALL be the `act` and `upkeep` entries after the last `tell` entry's `through` (the fight's start when
+there is none), at most the last 12; older ones SHALL be given to the model only as "earlier exchanges, already
+told". A `tell` entry SHALL record `through`, the number of the last entry its window covers. An empty window SHALL
+show the notice "Nothing new to narrate" and make no request.
+
+#### Scenario: A recap of several turns
+
+- **WHEN** three turns are played after a `tell` and the player presses `l`
+- **THEN** the request carries those three turns' summaries and events, and the new `tell` entry's `through` is the
+  third turn's entry number
+
+#### Scenario: Turns played while it writes
+
+- **WHEN** the player presses `l`, a turn is played before the reply arrives, and the player presses `l` again after
+  it
+- **THEN** the first `tell` covers through the turn before the press, and the second request carries only the turn
+  played meanwhile
+
+#### Scenario: Nothing new
+
+- **WHEN** the player presses `l` right after a line was recorded
+- **THEN** the notice "Nothing new to narrate" is shown and no request is made
+
+#### Scenario: A long fight
+
+- **WHEN** fifteen turns are played and the player presses `l`
+- **THEN** the request carries the last twelve turns in detail and says that earlier exchanges were already told
+
+### Requirement: What the narrator is given
+
+A request SHALL carry: the fixed system prompt (retell only what the facts say; never add a hit, a fall, an injury,
+a death or an ending; no numbers and no game words; one to three sentences for one exchange, a short paragraph at most
+for a recap; the style's samples are never quoted), the setting's style (`narrator.md`), the fighters (name, kind,
+pronoun when known), the map's name, the last three recorded `tell` texts, and for each turn of the window its summary
+and its events with ids replaced by names. The summaries SHALL be derived from the recorded entries; nothing new SHALL
+be stored per turn.
+
+#### Scenario: The request's contents
+
+- **WHEN** the player presses `l` after a `tell` "Opening line." and a turn where A knocks B down
+- **THEN** the scripted provider's request has the style text, A and B by name, "Opening line." among the last lines,
+  the turn's summary, and a knockdown event naming B (no fighter id)
+
+### Requirement: The reply's checks
+
+A reply SHALL be stripped of surrounding whitespace. A reply that is empty, longer than 900 characters, contains a
+digit, or contains the word "turn", and a refusal or a reply cut off by the token limit, SHALL record nothing and show
+the notice "The narrator's line didn't fit and was dropped", the reason going to the program's log.
+
+#### Scenario: A line with a number
+
+- **WHEN** the scripted provider answers "A lands 3 punches."
+- **THEN** nothing is recorded and the notice is shown
+
+#### Scenario: A refusal
+
+- **WHEN** the provider reports a refusal
+- **THEN** nothing is recorded and the notice is shown
+
+### Requirement: Recorded, never regenerated
+
+A `tell` entry (`op`, `text`, `through`, `model`) SHALL be a bookkeeping entry: it SHALL change no state and no
+marks. Resuming a fight, replaying it (the web replay viewer included) and forking it SHALL show the recorded text and
+SHALL NOT call a provider. The line SHALL also be written to the fight folder's `narration.txt` under its round.
+Undoing a turn SHALL take back the `tell` entries recorded after it. A reply whose `through` is past the log's end
+when it arrives (its turns were undone meanwhile) SHALL be dropped with a notice.
+
+#### Scenario: Resume shows the line
+
+- **WHEN** a fight with a `tell` entry is closed and resumed
+- **THEN** the log shows the recorded line and no provider is asked
+
+#### Scenario: The replay viewer
+
+- **WHEN** the web replay viewer plays a fight folder with a `tell` entry
+- **THEN** the line appears at its place in the replay's log
+
+#### Scenario: Undo takes it back
+
+- **WHEN** a turn is played, `l` records a line, and the player undoes
+- **THEN** both the turn and the `tell` entry are gone, and the next press narrates from the previous `tell`
+
+#### Scenario: A reply after its turns were undone
+
+- **WHEN** the player presses `l` and undoes the turn before the reply arrives
+- **THEN** the reply is dropped with a notice and nothing is recorded
+
+#### Scenario: Replay is unchanged
+
+- **WHEN** a fight's state is rebuilt from its `fight.commands` with and without its `tell` entries
+- **THEN** the two states are equal
+
+### Requirement: The setting's style
+
+A setting MAY hold a `narrator.md` (free text). The style SHALL be the nearest `narrator.md` along the active
+setting's `extends` chain (its own, else its parent's, and so on), or empty when none has one.
+
+#### Scenario: A child's style wins
+
+- **WHEN** the active setting and its parent both have a `narrator.md`
+- **THEN** the request carries the child's text only
+
+#### Scenario: Inherited
+
+- **WHEN** only the parent has a `narrator.md`
+- **THEN** the request carries the parent's text
+
+#### Scenario: None
+
+- **WHEN** no setting in the chain has one
+- **THEN** the request carries no style and is still made
+
+### Requirement: The narrator provider
+
+The model SHALL be reached through a provider: the Anthropic one (model `claude-haiku-5-5`, or the one
+`FIGHTS_NARRATOR_MODEL` names; low effort; credentials from the environment) and a scripted one for tests. Without
+credentials, offline, or on an API error, the key SHALL show a notice with the reason (no credentials: "run
+`ant auth login` or set ANTHROPIC_API_KEY") and record nothing; the fight SHALL NOT be blocked or changed. Tests SHALL
+NOT construct the Anthropic provider.
+
+#### Scenario: No credentials
+
+- **WHEN** the provider reports missing credentials
+- **THEN** the notice names `ant auth login` and ANTHROPIC_API_KEY, nothing is recorded, and the next action can be
+  played at once
+
+#### Scenario: The model's name
+
+- **WHEN** `FIGHTS_NARRATOR_MODEL` is set to another model
+- **THEN** the Anthropic provider asks that model and the `tell` entry records it
