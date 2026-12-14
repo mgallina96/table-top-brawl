@@ -47,8 +47,8 @@ the facts don't have, and never leave out one they do have. Who did what to whom
 - The fight's end is never yours to decide: don't conclude it, don't announce a winner, don't foreshadow one.
 - No numbers, no digits, and no game words. Never speak of the game's turns or rounds ("this turn", "next turn", \
 "on her turn", "the second round"); "turn" as a movement ("she turns away") is fine. Never "HP", "hit points", \
-"roll", "dice", "check", "stamina", "initiative", "crit", "critical", "damage" or "condition". "Perfectly placed" means the blow found \
-exactly the spot it was aimed at: say that in the prose.
+"roll", "dice", "check", "stamina", "initiative", "crit", "critical", "damage" or "condition". "Perfectly \
+placed" means the blow found exactly the spot it was aimed at: say that in the prose.
 - You tell one continuous story: go on from your last passages and from where things stand, so nobody gets up, \
 falls or bleeds twice. Someone already on the ground is struck on the ground.
 - Plain prose: no lists, no headings, no quotes around the passage, no title, no notes to the reader.
