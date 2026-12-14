@@ -240,8 +240,8 @@ a round left empty loses its heading); the turns played in its place are written
 
 ## The narrator in prose (`l`)
 
-`l` asks a language model (Claude Haiku, by Anthropic) to tell the turns since its last passage as prose: one to three
-sentences after one exchange, a short paragraph when several turns went by (a recap; the twelve latest in detail).
+`l` asks a language model (Claude Haiku, by Anthropic) to tell the turns since its last passage as prose: one to four
+sentences after one exchange, a paragraph when several turns went by (a recap; the twelve latest in detail).
 Play goes on while it writes, usually about a second; the passage arrives in the log in the narrator's colour, in
 italics, shows in the big map's strip, and goes into `narration.txt` under its round. Pressing `l` again before it
 arrives only says "The narrator is still writing"; pressing it when nothing was played since its last passage says
@@ -250,7 +250,7 @@ arrives only says "The narrator is still writing"; pressing it when nothing was 
 The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds, the map's
 name, its own last three passages (so it doesn't repeat itself) and the setting's style ([Settings](settings.md#narratormd)),
 and it is told never to add a hit, a fall, an injury or an ending, nor to end the fight. A passage that comes back
-empty, longer than 900 characters, with a digit or with the word "turn" is dropped ("The narrator's line didn't fit
+empty, longer than 1500 characters, with a digit or with the word "turn" is dropped ("The narrator's line didn't fit
 and was dropped"), and nothing is recorded; press `l` again for another try.
 
 - **What it sends, and to whom.** Only when you press `l`: the fighters' names and the facts of the turns, to

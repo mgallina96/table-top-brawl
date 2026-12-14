@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 RECAP_MAX = 12  # turns given in detail; older ones are only said to have been told
 CONTEXT_LINES = 3  # the last lines told, given back so the model doesn't repeat itself
-LINE_MAX = 900  # characters: a longer reply is dropped
+LINE_MAX = 1500  # characters: a longer reply is dropped
 PLAYED = frozenset({"act", "upkeep"})  # the entries a line narrates
 EARLIER = "earlier exchanges, already told"
 SCRIPTED_MODEL = "scripted"
@@ -49,7 +49,14 @@ the facts don't have, and never leave out one they do have. Who did what to whom
 - No numbers, no digits, and no game words: never "turn", "round", "HP", "hit points", "roll", "dice", "check", \
 "stamina" or "initiative".
 - Plain prose: no lists, no headings, no quotes around the passage, no title, no notes to the reader.
-- One to three sentences for one exchange; a short paragraph (about five sentences at most) for several.
+- The facts fix what happens; how it looks is yours. Describe the wounds, the blood, the bodies and the moment in \
+full, as long as the detail fits the action and the facts: what a blow does to the flesh it lands on is not an \
+added outcome. Don't hold back when the facts are grim.
+- Slow down on the decisive moments the facts give: a death, someone going down or out cold, a perfectly placed \
+blow. Tell the blow that does it, what it does to the body, how they fall and what is left; never sum one up in a \
+few words.
+- One to four sentences for one exchange; a paragraph (about eight sentences at most) for several, the room going \
+to the moments that matter.
 - Don't repeat the lines you told before; don't open the way they opened.
 - Write in the setting's style when one is given. Its sample passages show the voice: never quote or reuse them.
 
