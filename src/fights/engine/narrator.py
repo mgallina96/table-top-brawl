@@ -1,0 +1,265 @@
+"""The on-demand narrator (llm-narration): a language model retells the turns since its last line, as prose.
+
+`window(entries)` is what a line covers: the played entries (`act`, `upkeep`) after the last `tell`'s `through`, the
+last RECAP_MAX of them in detail. `request()` gathers what the model is given (the setting's style, the fighters, the
+map's name, the last CONTEXT_LINES lines told, each turn's summary and events with names for ids), re-deriving every
+outcome from the recorded entries (`session.entry_outcome()`), so nothing is stored per turn. A `Provider` writes the
+passage: `AnthropicProvider` over `llm.Client`, `ScriptedProvider` for tests. `narrate()` asks it and checks the
+reply (`check()`); the caller records a line that passes as a `tell` entry (`Session.tell()`).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import re
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Protocol
+
+from fights.engine import llm as LLM
+from fights.engine import narration as N
+from fights.engine import session as S
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
+    from fights.engine.events import Event, Outcome
+    from fights.engine.session import Session
+    from fights.engine.state import FightState
+
+RECAP_MAX = 12  # turns given in detail; older ones are only said to have been told
+CONTEXT_LINES = 3  # the last lines told, given back so the model doesn't repeat itself
+LINE_MAX = 900  # characters: a longer reply is dropped
+PLAYED = frozenset({"act", "upkeep"})  # the entries a line narrates
+EARLIER = "earlier exchanges, already told"
+SCRIPTED_MODEL = "scripted"
+
+DIGIT = re.compile(r"\d")
+TURN_WORD = re.compile(r"\bturn\b", re.IGNORECASE)
+
+SYSTEM = """\
+You are the narrator of a brawl whose every outcome is decided by dice, by rules you never see. You are given the \
+facts of one or more exchanges: a plain summary of each and its events as data. You turn them into prose.
+
+Rules you never break:
+- Retell only what the facts say. Never add a hit, a miss, a fall, an injury, a death, a surrender or an ending that \
+the facts don't have, and never leave out one they do have. Who did what to whom stays exactly as given.
+- When an attack is described as an attempt, its result is the one the facts give, nothing more.
+- The fight's end is never yours to decide: don't conclude it, don't announce a winner, don't foreshadow one.
+- No numbers, no digits, and no game words: never "turn", "round", "HP", "hit points", "roll", "dice", "check", \
+"stamina" or "initiative".
+- Plain prose: no lists, no headings, no quotes around the passage, no title, no notes to the reader.
+- One to three sentences for one exchange; a short paragraph (about five sentences at most) for several.
+- Don't repeat the lines you told before; don't open the way they opened.
+- Write in the setting's style when one is given. Its sample passages show the voice: never quote or reuse them.
+
+Reply with the passage only."""
+
+
+# --------------------------------------------------------------------------- the window
+
+
+@dataclass(frozen=True, slots=True)
+class Window:
+    """The entries a line covers: `picks` (indices into the log, oldest first), `earlier` (older ones not given).
+
+    `through` is the number (`n`) of the last entry picked: what the `tell` entry records, and where the next window
+    starts. An empty window (nothing played since the last line) has no picks and `through` None.
+    """
+
+    picks: tuple[int, ...]
+    earlier: int = 0
+    through: int | None = None
+
+
+def window(entries: Sequence[Mapping]) -> Window:
+    """The window of a log's `entries`: the played ones after the last `tell`'s `through`, the last RECAP_MAX."""
+    since = next((int(e.get("through") or 0) for e in reversed(entries) if e["op"] == S.TELL_OP), 0)
+    played = [i for i, e in enumerate(entries) if e["op"] in PLAYED and int(e.get("n", i + 1)) > since]
+    if not played:
+        return Window(())
+    picks = tuple(played[-RECAP_MAX:])
+    return Window(picks, len(played) - len(picks), int(entries[picks[-1]].get("n", picks[-1] + 1)))
+
+
+# --------------------------------------------------------------------------- the request
+
+
+@dataclass(frozen=True, slots=True)
+class Turn:
+    """One exchange as the model gets it: its summary and its events (fighters by name)."""
+
+    summary: str
+    events: tuple[dict, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Request:
+    """What the model is given beside the fixed prompt (SYSTEM); `prompt()` is the user message."""
+
+    style: str
+    fighters: tuple[dict, ...]
+    map_name: str | None
+    last_lines: tuple[str, ...]
+    turns: tuple[Turn, ...]
+    earlier: int = 0
+
+    def prompt(self) -> str:
+        """The request as the user message: the style, the fighters, the place, the last lines, the exchanges."""
+        out: list[str] = []
+        if self.style:
+            out += ["The setting's style:", self.style, ""]
+        out.append("The fighters:")
+        for f in self.fighters:
+            about = ", ".join(str(f[k]) for k in ("kind", "pronoun") if f.get(k))
+            out.append(f"- {f['name']}" + (f" ({about})" if about else ""))
+        if self.map_name:
+            out += ["", f"The place: {self.map_name}"]
+        if self.last_lines:
+            out += ["", "Your last lines (don't repeat them):", *(f"- {line}" for line in self.last_lines)]
+        out.append("")
+        if self.earlier:
+            out.append(f"Before these come {EARLIER}: don't tell them again.")
+        out.append("The exchanges to narrate, oldest first:" if len(self.turns) > 1 else "The exchange to narrate:")
+        for k, t in enumerate(self.turns, 1):
+            out += [f"{k}. {t.summary}", f"   Facts: {json.dumps(list(t.events), ensure_ascii=False)}"]
+        return "\n".join(out)
+
+
+def named(event: Event, names: Mapping[str, str]) -> dict:
+    """An event's JSON (`Event.to_json()`) with every fighter id replaced by the fighter's name."""
+    out = event.to_json()
+    for f in dataclasses.fields(event):
+        if "FighterId" not in str(f.type):
+            continue
+        key = "from" if f.name == "frm" else f.name
+        value = out.get(key)
+        if isinstance(value, str):
+            out[key] = names.get(value, value)
+        elif isinstance(value, list):
+            out[key] = [names.get(v, v) if isinstance(v, str) else v for v in value]
+    return out
+
+
+def outcomes(session: Session, picks: Sequence[int]) -> list[Outcome | None]:
+    """The outcomes of the entries `picks`, re-derived from the log (the states in memory, else one replay forward)."""
+    if not picks:
+        return []
+    entries = session.entries
+    state: FightState = session.state_before(picks[0])
+    wanted, out = set(picks), []
+    for i in range(picks[0], picks[-1] + 1):
+        if i > picks[0]:
+            state = session.state_before(i) if session.kept(i) else S.apply_entry(state, entries[i - 1])
+        if i in wanted:
+            out.append(S.entry_outcome(state, entries[i]))
+    return out
+
+
+def fighter(sheet: Mapping) -> dict:
+    """A fighter as the model gets them: the name, the kind (the creature, else the creature type), the pronoun."""
+    out = {"name": sheet.get("name", "?"), "kind": sheet.get("creature") or sheet.get("creature_type")}
+    if sheet.get("pronoun"):
+        out["pronoun"] = sheet["pronoun"]
+    return out
+
+
+def request(session: Session, win: Window, style: str = "", map_name: str | None = None) -> Request:
+    """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`."""
+    outs = outcomes(session, win.picks)
+    sheets = session.state.defs.sheets
+    ids = list(session.state.ids())
+    for out in outs:
+        ids += [i for i in (out.names if out is not None else {}) if i not in ids and i in sheets]
+    names = {i: s.get("name", i) for i, s in sheets.items()}
+    turns = []
+    for out in outs:
+        if out is None:  # it no longer resolves (an edited sheet): left out
+            continue
+        given = {**names, **out.names}
+        turns.append(Turn(N.summary(out), tuple(named(e, given) for e in out.events)))
+    last = tuple(told(session.entries)[-CONTEXT_LINES:])
+    return Request(style, tuple(fighter(sheets[i]) for i in ids), map_name, last, tuple(turns), win.earlier)
+
+
+# --------------------------------------------------------------------------- the reply
+
+Reply = LLM.Answer  # the passage, or the reason there is none (`unfit`: the model's doing, the line is dropped)
+
+
+def check(text: str) -> str | None:
+    """Why a (stripped) reply can't be recorded: empty, too long, a digit, the word "turn"; None when it can."""
+    if not text:
+        return "empty"
+    if len(text) > LINE_MAX:
+        return f"longer than {LINE_MAX} characters"
+    if DIGIT.search(text):
+        return "it has a digit"
+    if TURN_WORD.search(text):
+        return 'it says "turn"'
+    return None
+
+
+class Provider(Protocol):
+    """What writes the passage: `model` (recorded in the `tell` entry) and `write()`."""
+
+    model: str
+
+    def write(self, request: Request) -> Reply:
+        """The passage for `request`, or why there is none (never raises for a failure of the model)."""
+        ...
+
+
+class AnthropicProvider:
+    """The narrator on Claude (llm.Client): the fixed prompt, then the request; the model from the environment."""
+
+    def __init__(self, client: LLM.Client | None = None) -> None:
+        """The provider over `client` (None: a Client of llm.model_name(), its SDK client made at the first call)."""
+        self.client = client or LLM.Client()
+
+    @property
+    def model(self) -> str:
+        """The model asked."""
+        return self.client.model
+
+    def write(self, request: Request) -> Reply:
+        """One request to the model."""
+        return self.client.ask(SYSTEM, request.prompt())
+
+
+@dataclass
+class ScriptedProvider:
+    """A provider for tests: its `answers` in order (a text, or a Reply), the requests it got in `requests`."""
+
+    answers: list[str | Reply] = field(default_factory=list)
+    model: str = SCRIPTED_MODEL
+    requests: list[Request] = field(default_factory=list)
+
+    def write(self, request: Request) -> Reply:
+        """The next answer (a reason when none is left)."""
+        self.requests.append(request)
+        if not self.answers:
+            return Reply(None, "no scripted answer left")
+        got = self.answers.pop(0)
+        return got if isinstance(got, LLM.Answer) else Reply(got)
+
+
+def default_provider() -> Provider:
+    """The provider a fight uses when nothing gives it another: Claude (tests never reach it: conftest's guard)."""
+    return AnthropicProvider()
+
+
+def narrate(provider: Provider, req: Request) -> Reply:
+    """The passage `provider` writes for `req`, stripped and checked; a reply that fails a check is `unfit`."""
+    reply = provider.write(req)
+    if reply.text is None:
+        return reply
+    text = reply.text.strip()
+    if why := check(text):
+        return Reply(None, why, unfit=True)
+    return Reply(text)
+
+
+def told(entries: Iterable[Mapping]) -> list[str]:
+    """The lines recorded in a log's `tell` entries, oldest first."""
+    return [str(e["text"]) for e in entries if e["op"] == S.TELL_OP]

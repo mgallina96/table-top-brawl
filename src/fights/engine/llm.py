@@ -1,0 +1,117 @@
+"""The language model's client: one call to Claude, its failures turned into reasons (llm-narration).
+
+`Client.ask(system, user)` sends one request (the system prompt cached, low effort, MAX_TOKENS) and returns an
+`Answer`: the reply's text, or the reason there is none. Nothing here raises for a failure of the API, of the network
+or of the credentials, and nothing reaches the network at import: the SDK is imported and its client made at the
+first call. The narrator (`narrator.py`) is its first user; `llm-dialogue` is meant to be the next.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+MODEL_ENV = "FIGHTS_NARRATOR_MODEL"  # names another model than DEFAULT_MODEL
+DEFAULT_MODEL = "claude-haiku-5-5"
+MAX_TOKENS = 1024
+EFFORT = "low"  # a retelling needs no deliberation; it keeps the wait near a second
+
+NO_KEY = "no API key: run `ant auth login` or set ANTHROPIC_API_KEY"
+OFFLINE = "offline: the API couldn't be reached"
+RATE_LIMITED = "rate limited: try again in a moment"
+REFUSED = "the model refused to write it"
+CUT_OFF = "the reply was cut off at the token limit"
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    """A reply's text, or the reason there is none; `unfit` when the model answered but its answer can't be used.
+
+    `unfit` (a refusal, a reply cut off) is the model's doing; a reason without it is the API's, the network's or
+    the credentials'.
+    """
+
+    text: str | None
+    reason: str | None = None
+    unfit: bool = False
+
+
+def model_name() -> str:
+    """The model asked: FIGHTS_NARRATOR_MODEL's, else DEFAULT_MODEL."""
+    return os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
+
+
+def sdk_client() -> object:
+    """The Anthropic SDK's client, credentials from the environment (ANTHROPIC_API_KEY or an `ant auth login` profile).
+
+    Imported here, not at the module's top: loading the engine costs nothing for a fight that never narrates.
+    """
+    import anthropic  # noqa: PLC0415  lazy: only a request needs the SDK
+
+    return anthropic.Anthropic()
+
+
+def failure(error: BaseException) -> str:
+    """The reason for an error the SDK raised (or raised making its client)."""
+    import anthropic  # noqa: PLC0415  lazy, as sdk_client()
+
+    no_key = (anthropic.AuthenticationError, getattr(anthropic, "CredentialsError", anthropic.AuthenticationError))
+    if isinstance(error, no_key) or (isinstance(error, TypeError) and "auth" in str(error).lower()):
+        return NO_KEY  # a TypeError: no credentials found when the client was made or first used
+    said = (  # the first class the error is an instance of says it (the subclasses before APIStatusError)
+        (anthropic.PermissionDeniedError, lambda e: f"permission denied: {_message(e)}"),
+        (anthropic.APIConnectionError, lambda _e: OFFLINE),
+        (anthropic.RateLimitError, lambda _e: RATE_LIMITED),
+        (anthropic.APIStatusError, lambda e: f"API error {e.status_code}: {_message(e)}"),
+    )
+    say = next((say for cls, say in said if isinstance(error, cls)), None)
+    return say(error) if say is not None else f"{type(error).__name__}: {error}"
+
+
+def _message(error: BaseException) -> str:
+    """An API error's own message (its body's, else its text)."""
+    body = getattr(error, "body", None)
+    if isinstance(body, dict):
+        inner = body.get("error")
+        if isinstance(inner, dict) and inner.get("message"):
+            return str(inner["message"])
+    return str(getattr(error, "message", None) or error)
+
+
+class Client:
+    """One model's client: `ask()` sends a request; the SDK's client is made at the first one.
+
+    `make` builds the SDK's client (tests give a stub; None: sdk_client()); `model` None: model_name().
+    """
+
+    def __init__(self, model: str | None = None, make: Callable[[], object] | None = None) -> None:
+        """A client of `model` (None: model_name()), its SDK client made by `make` (None: sdk_client())."""
+        self.model = model or model_name()
+        self._make = make or sdk_client
+        self._sdk: object | None = None
+
+    def ask(self, system: str, user: str) -> Answer:
+        """One request: `system` (cached) then the user message `user`; the reply's text or why there is none."""
+        try:
+            if self._sdk is None:
+                self._sdk = self._make()
+            response = self._sdk.messages.create(
+                model=self.model,
+                max_tokens=MAX_TOKENS,
+                output_config={"effort": EFFORT},
+                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+                messages=[{"role": "user", "content": user}],
+            )
+        except Exception as e:  # noqa: BLE001  every failure is a reason, never an error in the fight
+            return Answer(None, failure(e))
+        stop = getattr(response, "stop_reason", None)
+        if stop == "refusal":
+            return Answer(None, REFUSED, unfit=True)
+        if stop == "max_tokens":
+            return Answer(None, CUT_OFF, unfit=True)
+        text = "".join(b.text for b in getattr(response, "content", ()) if getattr(b, "type", None) == "text")
+        return Answer(text)

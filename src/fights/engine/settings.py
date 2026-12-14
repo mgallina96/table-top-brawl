@@ -341,6 +341,19 @@ def lighting() -> dict:
     return _lighting_at(chain_folders())
 
 
+def narrator_style() -> str:
+    """The narrator's style (llm-narration): the nearest narrator.md along the active chain (own first), else "".
+
+    Nearest wins, nothing is merged: a child's tone replaces its parent's; the rules every narrator follows are the
+    narrator's fixed prompt (narrator.SYSTEM), not these files.
+    """
+    for folder in chain_folders():
+        path = folder / paths.NARRATOR_FILE
+        if path.is_file():
+            return path.read_text(encoding="utf-8").strip()
+    return ""
+
+
 def hides_of(setting: Setting, kind: str) -> frozenset[str]:
     """The keys of `kind` the setting's `hide` names (lowercase)."""
     prefix = f"{kind}/"

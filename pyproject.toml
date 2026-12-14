@@ -3,6 +3,7 @@ name = "fights"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "anthropic>=2.20.0",
     "platformdirs>=4.12.4",
     "pydantic>=2.14.1",
     "starlette>=1.10.0",
