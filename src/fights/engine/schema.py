@@ -945,6 +945,8 @@ class Action(Strict):
     name: Text
     description: str | None = None
     narration: Narration = None  # explicit null is an error
+    narration_hit: Narration = None  # the summary's words when it lands
+    narration_crit: Narration = None  # ... on a crit (else narration_hit)
     category: Category
     target: Literal["self", "opponent", "area"]
     area: Area = None  # target "area" only (and needed there); an explicit null is an error
@@ -1104,6 +1106,8 @@ class LooseAction(Loose):
     """What loading rejects: narration, the condition steps and the tag requirements (in this order)."""
 
     narration: Narration = None
+    narration_hit: Narration = None
+    narration_crit: Narration = None
     before: Annotated[Any, PlainValidator(_loose_steps("before"))] = None
     always: Annotated[Any, PlainValidator(_loose_steps("always"))] = None
     on_hit: Annotated[Any, PlainValidator(_loose_steps("on_hit"))] = None

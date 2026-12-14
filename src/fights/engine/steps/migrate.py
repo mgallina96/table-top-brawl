@@ -59,6 +59,8 @@ ORDER = (
     "name",
     "description",
     "narration",
+    "narration_hit",
+    "narration_crit",
     "category",
     "target",
     "range",

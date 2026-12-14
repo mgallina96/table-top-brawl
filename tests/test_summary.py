@@ -77,6 +77,40 @@ class TestWording:
             "A: the Glasgow kiss (a headbutt to the face) against"
         )
 
+    def test_the_words_for_a_landing(self, pair):
+        a, b = pair
+        act = action(
+            name="gut rake",
+            narration="drives its claws at the gut",
+            narration_hit="the claws tearing out sideways",
+            narration_crit="the claws opening the belly wide",
+            damage="1d4",
+        )
+        head = "A: gut rake (drives its claws at the gut) against B"
+        assert run(a, act, b, ScriptedDice(HIT | {"damage": 3})) == f"{head}: a solid hit, the claws tearing out sideways."
+        assert run(a, act, b, ScriptedDice(CRIT | {"damage": 3})).startswith(
+            f"{head}: a heavy hit, the claws opening the belly wide."
+        )
+        assert run(a, act, b, ScriptedDice(MISS)).startswith(f"{head}, but it misses.")
+
+    def test_a_crit_without_its_own_words(self, pair):
+        a, b = pair
+        act = action(name="gut rake", narration_hit="the claws tearing out sideways", damage="1d4")
+        assert run(a, act, b, ScriptedDice(CRIT | {"damage": 3})).startswith(
+            "A: gut rake against B: a heavy hit, perfectly placed, the claws tearing out sideways."
+        )
+
+    def test_the_words_for_a_landing_without_damage(self, pair):
+        a, b = pair
+        act = action(name="glare", narration_hit="and B looks away first")
+        assert run(a, act, b, ScriptedDice(HIT)) == "A: glare against B: and B looks away first."
+        assert run(a, act, b, ScriptedDice(CRIT)).startswith("A: glare against B: it works perfectly, and B looks")
+
+    @pytest.mark.parametrize("bad", ["", "   ", 3, None])
+    def test_the_words_for_a_landing_must_be_text(self, bad):
+        for key in ("narration_hit", "narration_crit"):
+            assert R.check_action_conditions(action(**{key: bad})) == f"{key} must be a non-empty string"
+
     @pytest.mark.parametrize("bad", ["", "   ", 3, None])
     def test_narration_must_be_text(self, bad):
         assert R.check_action_conditions(action(narration=bad)) == "narration must be a non-empty string"

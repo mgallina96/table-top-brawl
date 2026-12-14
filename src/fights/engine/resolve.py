@@ -7912,6 +7912,8 @@ def outcome_of(actor: dict, a: dict | None, target: dict | None, ev: Events, sce
         action_name=a.get("name"),
         description=a.get("description"),
         narration=a.get("narration"),  # the summary's words for the move, when they differ from description
+        narration_hit=a.get("narration_hit"),
+        narration_crit=a.get("narration_crit"),
         source=a.get("source"),
         category=a.get("category"),
         aimed=bool(Q.damage_dice(a) or Q.held_damage(a)),  # meant to land on the target: a miss never touches

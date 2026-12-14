@@ -122,6 +122,20 @@ SECTIONS = [
                 "Optional: what the turn summary says about the move instead of "
                 "description. No numbers, no game words like 'turn'. Keep it to 100 characters.",
             ),
+            Field(
+                "narration_hit",
+                "text",
+                "narration on hit",
+                "Optional: what the turn summary adds when the move lands, after how hard it hit: a clause like "
+                "'the claws coming out sideways'. No numbers, no game words like 'turn'.",
+            ),
+            Field(
+                "narration_crit",
+                "text",
+                "narration on crit",
+                "Optional: the same on a crit, in place of narration on hit (without it, a crit says narration on hit "
+                "and that it was perfectly placed).",
+            ),
         ],
     ),
     (

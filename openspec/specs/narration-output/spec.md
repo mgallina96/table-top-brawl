@@ -74,12 +74,33 @@ The system SHALL build the summary as a few plain sentences, each starting with 
 with a period: who used what on whom (the action name, followed by its `narration`, else its `description`, in
 parentheses, and the object if one was used), whether it worked, how hard it landed, and what changed. The
 preposition SHALL be "facing" for movement, "on" for recovery and "against" otherwise. A self action that just
-happens (`auto`, no target) SHALL be said through its effects only.
+happens (`auto`, no target) SHALL be said through its effects only. When an action that lands has `narration_hit`
+(or, on a crit, `narration_crit`), the head sentence SHALL follow how hard it landed with ", " and those words; a crit
+said with `narration_hit` only SHALL keep ", perfectly placed" before them, and a landing without damage SHALL say
+the words in place of "it works" ("it works perfectly, " and the words on a crit with `narration_hit` only). A miss
+SHALL never say them.
 
 #### Scenario: A narrated strike
 
 - **WHEN** Cyclops lands `squeeze` (narration "squeezes her") on Luz for 9 of her 32 HP
 - **THEN** the summary starts "Cyclops: squeeze (squeezes her) against Luz Avalos: a heavy hit"
+
+#### Scenario: The words for a landing
+
+- **WHEN** an action with narration "drives its claws at the gut", `narration_hit` "the claws tearing out sideways"
+  and `narration_crit` "the claws opening the belly wide" lands a solid hit, then a heavy crit, then misses
+- **THEN** the head sentences are "...against B: a solid hit, the claws tearing out sideways", "...against B: a heavy
+  hit, the claws opening the belly wide" and "...against B, but it misses"
+
+#### Scenario: A crit without its own words
+
+- **WHEN** an action with only `narration_hit` lands a heavy crit
+- **THEN** the head sentence ends ": a heavy hit, perfectly placed, the claws tearing out sideways"
+
+#### Scenario: The words for a landing without damage
+
+- **WHEN** an action without damage and with `narration_hit` "and B looks away first" hits, then crits
+- **THEN** the head sentence ends ": and B looks away first", then ": it works perfectly, and B looks away first"
 
 #### Scenario: A miss
 
@@ -93,8 +114,8 @@ happens (`auto`, no target) SHALL be said through its effects only.
 
 ### Requirement: No numbers and no turns
 
-The summary SHALL NOT contain digits or the word "turn" once the fighters' names, the action's name and its
-description, and the map's feature names are removed. Damage SHALL be a severity word by share of the target's max
+The summary SHALL NOT contain digits or the word "turn" once the fighters' names, the action's name, its
+description and its words for a landing, and the map's feature names are removed. Damage SHALL be a severity word by share of the target's max
 HP: under 10% "a glancing blow", under 20% "a solid hit", under 35% "a heavy hit", otherwise "a brutal hit", with ",
 perfectly placed" on a crit. A hit without damage SHALL say "it works" (or "it works perfectly" on a crit).
 

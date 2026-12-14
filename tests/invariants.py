@@ -229,6 +229,8 @@ def narrator_text(out: EV.Outcome, chars: list, grid: dict | None = None) -> str
     text = N.summary(out)
     if desc := out.narration or out.description:
         text = text.replace(f" ({desc})", "")
+    for landed in (out.narration_crit, out.narration_hit):
+        text = text.replace(landed, "") if landed else text
     if out.action_name:
         text = text.replace(out.action_name, "")
     feats = set()
