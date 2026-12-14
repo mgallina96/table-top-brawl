@@ -72,8 +72,8 @@ be stored per turn.
 
 ### Requirement: The reply's checks
 
-A reply SHALL be stripped of surrounding whitespace. A reply that is empty, contains a
-digit, or contains the word "turn", and a refusal or a reply cut off by the token limit, SHALL record nothing and show
+A reply SHALL be stripped of surrounding whitespace. A reply that is empty or contains a
+digit, and a refusal or a reply cut off by the token limit, SHALL record nothing and show
 the notice "The narrator's line didn't fit and was dropped", the reason going to the program's log.
 
 #### Scenario: A line with a number

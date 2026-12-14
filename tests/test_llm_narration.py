@@ -186,7 +186,7 @@ def test_a_line_with_a_number(duo):
 @pytest.mark.parametrize(
     ("text", "ok"),
     [("  A jabs.  ", True), ("", False), ("x" * 5000, True), ("He turns away.", True),
-     ("Her turn is over.", False), ("Two hits.", True), ("2 hits.", False)],
+     ("She tries to turn around.", True), ("Two hits.", True), ("2 hits.", False)],
 )
 def test_the_checks(text, ok):
     reply = NR.narrate(NR.ScriptedProvider([text]), NR.Request("", (), None, (), ()))

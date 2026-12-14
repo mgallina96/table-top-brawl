@@ -35,7 +35,6 @@ EARLIER = "earlier exchanges, already told"
 SCRIPTED_MODEL = "scripted"
 
 DIGIT = re.compile(r"\d")
-TURN_WORD = re.compile(r"\bturn\b", re.IGNORECASE)
 
 SYSTEM = """\
 You are the narrator of a brawl whose every outcome is decided by dice, by rules you never see. You are given the \
@@ -46,8 +45,9 @@ Rules you never break:
 the facts don't have, and never leave out one they do have. Who did what to whom stays exactly as given.
 - When an attack is described as an attempt, its result is the one the facts give, nothing more.
 - The fight's end is never yours to decide: don't conclude it, don't announce a winner, don't foreshadow one.
-- No numbers, no digits, and no game words: never "turn", "round", "HP", "hit points", "roll", "dice", "check", \
-"stamina", "initiative", "crit", "critical", "damage" or "condition". "Perfectly placed" means the blow found \
+- No numbers, no digits, and no game words. Never speak of the game's turns or rounds ("this turn", "next turn", \
+"on her turn", "the second round"); "turn" as a movement ("she turns away") is fine. Never "HP", "hit points", \
+"roll", "dice", "check", "stamina", "initiative", "crit", "critical", "damage" or "condition". "Perfectly placed" means the blow found \
 exactly the spot it was aimed at: say that in the prose.
 - You tell one continuous story: go on from your last passages and from where things stand, so nobody gets up, \
 falls or bleeds twice. Someone already on the ground is struck on the ground.
@@ -243,7 +243,9 @@ Reply = LLM.Answer  # the passage, or the reason there is none (`unfit`: the mod
 
 
 def check(text: str) -> str | None:
-    """Why a (stripped) reply can't be recorded: empty, a digit, the word "turn"; None when it can.
+    """Why a (stripped) reply can't be recorded: empty, a digit; None when it can.
+
+    The game's turns are kept out by the fixed prompt, not here: "she turns around" is prose.
 
     No length limit: the request's token cap (llm.MAX_TOKENS) bounds a reply, and one cut off there is dropped.
     """
@@ -251,8 +253,6 @@ def check(text: str) -> str | None:
         return "empty"
     if DIGIT.search(text):
         return "it has a digit"
-    if TURN_WORD.search(text):
-        return 'it says "turn"'
     return None
 
 

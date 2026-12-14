@@ -251,7 +251,7 @@ The model only retells: it is given each turn's narrator line and its facts, the
 name, how everyone stands when those turns begin (hurt, on the ground, bleeding, pinned), its own last three passages
 (the story so far, to go on from without repeating it) and the setting's style
 ([Settings](settings.md#narratormd)), and it is told never to add a hit, a fall, an injury or an ending, nor to end
-the fight. A passage that comes back empty, with a digit or with the word "turn" is dropped ("The narrator's line didn't fit
+the fight. A passage that comes back empty or with a digit is dropped ("The narrator's line didn't fit
 and was dropped"), and nothing is recorded; press `l` again for another try.
 
 - **What it sends, and to whom.** Only when you press `l`: the fighters' names and the facts of the turns, to

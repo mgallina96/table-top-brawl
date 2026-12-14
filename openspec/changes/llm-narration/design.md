@@ -127,6 +127,7 @@ fails on the unknown op (acceptable: builds only move forward).
   every setting and is what is cached.
 - **A notice on the press** ("The narrator is writing") besides the ones the spec names; the drop reasons go to
   Python's `logging` (the program's log), not the fight log.
-- **"turn" as a word**: only the word itself (`\bturn\b`, any case); "turns away" or "turned" pass.
+- **"turn" isn't refused** (2026-12-14): it was, as the bare word, but "she tries to turn around" is prose; the
+  fixed prompt keeps the game's sense out ("this turn", "on her turn"), and only a digit is refused.
 - **Resume** writes every recorded line into the log pane at the start, after the scenario's intro.
 - The SDK (anthropic 2.20) carries its own HTTP layer, `httpx2`; a test building an SDK error uses it.
