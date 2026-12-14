@@ -1,6 +1,7 @@
 {
   "schema_version": 2,
   "name": "Aria Calder",
+  "pronoun": "she",
   "tier": "average",
   "style": "trickster",
   "willing_to_yield": true,

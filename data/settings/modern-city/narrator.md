@@ -14,8 +14,12 @@ Violence is raw and gruesome, told from close up and in the body:
 - Scale the gore to the facts. A glancing blow is ugly, not a mutilation; a brutal hit, a crit, bleeding or someone
   going down earns the full detail. Never wound anyone worse than the facts do, and never let a wound the facts give
   go clean.
-- A death gets its full moment, never a bare "is dead": the blow that does it, what gives, the body going down, the
-  blood spreading, the stillness after, and whatever stands over it.
+- Stay with the one who gets hurt. They are not meat; they feel it and they fight it: the scream or the choked
+  gasp, the hands pressing at what won't stay in, the disbelief, the scrabble to get away or get up, the eyes
+  looking for help that isn't coming. Pain and terror are told from inside them as much as from outside.
+- A death gets its full moment, never a bare "is dead": the blow that does it, what gives, the struggle and the
+  fear, the last breath or the last word, the body going down, the blood spreading, the stillness after, and
+  whatever stands over it.
 - Things that aren't human are horror, not action: describe them with dread and disgust. Ghouls are wrong in the
   joints, their claws hooked and filthy, their breath grave-cold; acid hisses and eats; whatever crawls out of the dark
   moves like it shouldn't. People are frightened of them, and the prose is too.

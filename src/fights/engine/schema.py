@@ -1738,6 +1738,9 @@ class Status(BaseModel):
         return self
 
 
+PRONOUNS = ("he", "she", "it", "they")  # a fighter's or an NPC's pronoun, for the words about them
+
+
 class LoadSheet(BaseModel):
     """What resolve.load() rejects. Prose keys (reasons, notes, tier, style, ...) are free."""
 
@@ -1751,6 +1754,7 @@ class LoadSheet(BaseModel):
     creature_type: CreatureType = "humanoid"
     size: Size = "medium"  # the room it takes on the map (vocab.FOOTPRINT); absent: medium
     tags: Tags = []
+    pronoun: Literal[PRONOUNS] | None = None  # what the narrator calls them (absent: their name, else "they")
     side: Side = None
     lethality: Lethality = None
     attitude: Attitude = None
@@ -3136,7 +3140,6 @@ class Road(Strict):
 # --------------------------------------------------------------------------- npcs, dialogue, shops (npcs-and-shops)
 
 EFFECT_KINDS = ("set_flag", "give", "take", "trade", "join", "start_fight", "reveal_place", "end", "start_arc")
-PRONOUNS = ("he", "she", "it", "they")  # an NPC's pronoun, for the words about them ("he doesn't have it")
 EFFECT_ARGS = {"set_flag": ("flag",), "give": ("object",), "reveal_place": ("place",), "start_arc": ("arc",)}
 MARKUP_DEFAULT, DISCOUNT_DEFAULT, HAGGLE_DC_DEFAULT = 1.5, 0.5, 8
 SHOP_DAY, SHOP_NIGHT, SHOP_ALWAYS = "day", "night", "always"  # a shop's `hours` (night-that-matters)

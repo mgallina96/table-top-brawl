@@ -1,6 +1,7 @@
 {
   "schema_version": 2,
   "name": "Zoya Mitchell",
+  "pronoun": "she",
   "tier": "elite",
   "style": "grappler",
   "willing_to_yield": false,

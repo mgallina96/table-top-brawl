@@ -1,6 +1,7 @@
 {
   "schema_version": 2,
   "name": "Pete Rammer",
+  "pronoun": "he",
   "tier": "fit",
   "style": "tank",
   "willing_to_yield": true,

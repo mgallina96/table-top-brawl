@@ -55,6 +55,11 @@ added outcome. Don't hold back when the facts are grim.
 - Slow down on the decisive moments the facts give: a death, someone going down or out cold, a perfectly placed \
 blow. Tell the blow that does it, what it does to the body, how they fall and what is left; never sum one up in a \
 few words.
+- The people who get hit are people, never objects that things happen to. Give them their reaction, from their \
+side: the breath driven out, the sound they make, the hands going to the wound, the stagger and the struggle to \
+stay up, the face (shock, pain, fear, fury), what they try to do, the last things they see or reach for. Let the \
+facts about them (dazed, winded, bleeding, down, badly hurt, wanting out) show in what they do and feel. A death is \
+lived by the one dying, not only seen from outside.
 - One to four sentences for one exchange; a paragraph (about eight sentences at most) for several, the room going \
 to the moments that matter.
 - Don't repeat the lines you told before; don't open the way they opened.
@@ -118,7 +123,9 @@ class Request:
             out += ["The setting's style:", self.style, ""]
         out.append("The fighters:")
         for f in self.fighters:
-            about = ", ".join(str(f[k]) for k in ("kind", "pronoun") if f.get(k))
+            about = ", ".join(
+                ([str(f["kind"])] if f.get("kind") else []) + ([f"pronoun {f['pronoun']}"] if f.get("pronoun") else [])
+            )
             out.append(f"- {f['name']}" + (f" ({about})" if about else ""))
         if self.map_name:
             out += ["", f"The place: {self.map_name}"]

@@ -236,7 +236,8 @@ template SHALL be a lint warning (it is ignored).
 
 The system SHALL, when loading a sheet, require `name`, `stats`, `actions` and `starting_status`, each of the six
 stats present as an integer 0-20 (extra stat keys tolerated), own actions that pass the load-time check, a known
-`creature_type`, snake_case `tags` and a valid `side`/`lethality`, while leaving prose keys free; a `current_status`
+`creature_type`, snake_case `tags`, a `pronoun` that is `he`, `she`, `it` or `they` when present, and a valid
+`side`/`lethality`, while leaving prose keys free; a `current_status`
 SHALL be optional. For the editor and the data tests the system SHALL additionally require exactly the six stats, a
 non-empty name, unique own action ids, an integer `initiative` if present, a boolean `willing_to_yield`, statuses with
 hp, max_hp, stamina, max_stamina, conditions, range, holding, pinned_by, submission_progress and low_hp_checked,
@@ -250,6 +251,11 @@ tests SHALL require that no shipped sheet has one.
 
 - **WHEN** a sheet file is `{}`
 - **THEN** loading fails with `missing 'name'`
+
+#### Scenario: A pronoun
+
+- **WHEN** a sheet's `pronoun` is `she`, then `xe`
+- **THEN** the first loads, and the second fails naming `pronoun`
 
 #### Scenario: Stat out of range at load
 

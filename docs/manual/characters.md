@@ -81,6 +81,8 @@ action with the id of a common one replaces it for this character. [Actions](act
 
 ### Optional fields
 
+- `pronoun`: `he`, `she`, `it` or `they`, what the narrator calls them, in the prose of `l`
+  ([Playing](playing.md#the-narrator-in-prose-l)). Without it the narrator uses their name and falls back on "they".
 - `side`: the team they start every fight on; `lethality`: how far the AI takes them ([The AI](ai.md#lethality));
   `attitude`: how the AI plays them, aggressive (the default), defensive, passive, avoiding or follow
   ([The AI](ai.md#attitudes)).
@@ -160,6 +162,7 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | Field | Kind | What it does |
 | --- | --- | --- |
 | `name` | text | The fighter's name. Names are identities in a fight (distance, pins, holds, compulsions), so two fighters in the same fight can't share one. |
+| `pronoun` | one of: he, she, it, they | What the narrator calls them: he, she, it or they. Empty: the narrator uses their name, and 'they' when it must. |
 | `tier` | one of: frail, average, fit, trained, elite | The builder's stat budget: frail 24, average 30, fit 33, trained 36, elite 40 (the stats should sum to it). Compare with the strength rating on the right. |
 | `style` | one of: brawler, grappler, dodger, trickster, tank | How they fight (brawler, grappler, dodger, trickster, tank): the builder's budget, a note for the narrator, and how the AI plays them unless AI style says otherwise. |
 | `creature_type` | one of: humanoid, beast, construct | humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves. |

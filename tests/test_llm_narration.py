@@ -354,6 +354,13 @@ def test_the_requests_contents(tmp_path, monkeypatch):
     assert "Grim and plain." in prompt and "Opening line." in prompt and turn.summary in prompt
 
 
+def test_the_fighters_pronoun():
+    """The sheet's `pronoun` reaches the model as such; without one, nothing is said."""
+    req = NR.Request("", (NR.fighter({"name": "Hatsumi", "creature_type": "humanoid", "pronoun": "she"}),), None, (), ())
+    assert "- Hatsumi (humanoid, pronoun she)" in req.prompt()
+    assert "pronoun" not in NR.fighter({"name": "Pete", "creature_type": "humanoid"})
+
+
 # =========================================================================== the `tell` entry
 
 

@@ -358,6 +358,21 @@ class TestOtherCommands:
         with pytest.raises(SystemExit, match=msg):
             R.load(str(p))
 
+    def test_a_pronoun(self, make_char, tmp_path):
+        """data-validation, Scenario "A pronoun": `she` loads, `xe` fails naming `pronoun`."""
+        import json
+
+        c = make_char("A")
+        data = json.loads(open(c["_path"]).read())
+        for value, ok in (("she", True), ("xe", False)):
+            p = tmp_path / f"pronoun_{value}.json"
+            p.write_text(json.dumps({**data, "pronoun": value}))
+            if ok:
+                assert R.load(str(p))["pronoun"] == "she"
+            else:
+                with pytest.raises(SystemExit, match="pronoun"):
+                    R.load(str(p))
+
     def test_load_rejects_missing_stat(self, make_char, tmp_path):
         import json
 

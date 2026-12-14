@@ -458,6 +458,14 @@ SHEET_SECTIONS = [
                 "compulsions), so two fighters in the same fight can't share one.",
             ),
             Field(
+                "pronoun",
+                "enum",
+                "pronoun",
+                "What the narrator calls them: he, she, it or they. Empty: the narrator uses their name, and "
+                "'they' when it must.",
+                S.PRONOUNS,
+            ),
+            Field(
                 "tier",
                 "enum",
                 "tier",

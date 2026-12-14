@@ -110,6 +110,8 @@ ACTION_KEYS = {
     "name",
     "description",
     "narration",
+    "narration_hit",
+    "narration_crit",
     "category",
     "target",
     "area",
@@ -315,6 +317,9 @@ def _check_fields(a: dict, p: str, errors: list) -> None:
     for k in ("id", "name", "category"):
         if not a.get(k):
             errors.append(f"{p}: missing '{k}'")
+    for k in ("narration_hit", "narration_crit"):
+        if k in a and not (isinstance(a[k], str) and a[k].strip()):
+            errors.append(f"{p}: {k} must be a non-empty string")
     if "narration" in a and not (isinstance(a["narration"], str) and a["narration"].strip()):
         errors.append(f"{p}: narration must be a non-empty string")
     if a.get("id") and not re.fullmatch(r"[a-z][a-z0-9_]*", a["id"]):
