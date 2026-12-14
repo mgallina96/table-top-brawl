@@ -185,7 +185,7 @@ def test_a_line_with_a_number(duo):
 
 @pytest.mark.parametrize(
     ("text", "ok"),
-    [("  A jabs.  ", True), ("", False), ("x" * (NR.LINE_MAX + 1), False), ("He turns away.", True),
+    [("  A jabs.  ", True), ("", False), ("x" * 5000, True), ("He turns away.", True),
      ("Her turn is over.", False), ("Two hits.", True), ("2 hits.", False)],
 )
 def test_the_checks(text, ok):
@@ -352,6 +352,23 @@ def test_the_requests_contents(tmp_path, monkeypatch):
     prompt = req.prompt()
     assert "a-fighter" not in prompt and "b-fighter" not in prompt
     assert "Grim and plain." in prompt and "Opening line." in prompt and turn.summary in prompt
+
+
+def test_where_things_stand(tmp_path):
+    """Scenario "Where things stand": B down, on the ground and bleeding before the window's first turn, A unhurt:
+    the request says so before the exchanges; the last passages are given as the story so far."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, b)
+    session.tell("Opening line.", last_act_n(session), "scripted")
+    session.set_status(b, {**b.status, "hp": 1, "conditions": {"prone": None, "down": None, "bleeding": [2]}})
+    jab(session, a, b)
+    req = NR.request(session, NR.window(session.entries))
+    (a_line, b_line) = req.standing
+    assert a_line == "A is unhurt"
+    assert all(w in b_line for w in ("is down", "is on the ground", "is bleeding"))
+    prompt = req.prompt()
+    assert prompt.index("Where things stand") < prompt.index("The exchange to narrate")
+    assert "The story so far" in prompt and "Opening line." in prompt
 
 
 def test_the_fighters_pronoun():

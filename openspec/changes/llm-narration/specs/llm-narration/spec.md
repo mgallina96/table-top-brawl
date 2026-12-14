@@ -54,9 +54,15 @@ A request SHALL carry: the fixed system prompt (retell only what the facts say; 
 a death or an ending, while how it looks (the wounds, the bodies, the decisive moments) is told in full; no numbers
 and no game words; one to four sentences for one exchange, a paragraph of about eight at most for a recap; the
 style's samples are never quoted), the setting's style (`narrator.md`), the fighters (name, kind,
-pronoun when known), the map's name, the last three recorded `tell` texts, and for each turn of the window its summary
+pronoun when known), the map's name, the last three recorded `tell` texts (given as the story so far, to go on from), how each fighter
+stands before the window's first turn (dead, else how hurt and their conditions, in words), and for each turn of the window its summary
 and its events with ids replaced by names. The summaries SHALL be derived from the recorded entries; nothing new SHALL
 be stored per turn.
+
+#### Scenario: Where things stand
+
+- **WHEN** B was knocked down and is bleeding before the window's first turn, and A is unhurt
+- **THEN** the request says "A is unhurt" and that B is down, on the ground and bleeding, before the exchanges
 
 #### Scenario: The request's contents
 
@@ -66,7 +72,7 @@ be stored per turn.
 
 ### Requirement: The reply's checks
 
-A reply SHALL be stripped of surrounding whitespace. A reply that is empty, longer than 1500 characters, contains a
+A reply SHALL be stripped of surrounding whitespace. A reply that is empty, contains a
 digit, or contains the word "turn", and a refusal or a reply cut off by the token limit, SHALL record nothing and show
 the notice "The narrator's line didn't fit and was dropped", the reason going to the program's log.
 

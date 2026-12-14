@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from fights.engine import llm as LLM
 from fights.engine import narration as N
+from fights.engine import resolve as R
 from fights.engine import session as S
 
 if TYPE_CHECKING:
@@ -29,7 +30,6 @@ if TYPE_CHECKING:
 
 RECAP_MAX = 12  # turns given in detail; older ones are only said to have been told
 CONTEXT_LINES = 3  # the last lines told, given back so the model doesn't repeat itself
-LINE_MAX = 1500  # characters: a longer reply is dropped
 PLAYED = frozenset({"act", "upkeep"})  # the entries a line narrates
 EARLIER = "earlier exchanges, already told"
 SCRIPTED_MODEL = "scripted"
@@ -47,7 +47,10 @@ the facts don't have, and never leave out one they do have. Who did what to whom
 - When an attack is described as an attempt, its result is the one the facts give, nothing more.
 - The fight's end is never yours to decide: don't conclude it, don't announce a winner, don't foreshadow one.
 - No numbers, no digits, and no game words: never "turn", "round", "HP", "hit points", "roll", "dice", "check", \
-"stamina" or "initiative".
+"stamina", "initiative", "crit", "critical", "damage" or "condition". "Perfectly placed" means the blow found \
+exactly the spot it was aimed at: say that in the prose.
+- You tell one continuous story: go on from your last passages and from where things stand, so nobody gets up, \
+falls or bleeds twice. Someone already on the ground is struck on the ground.
 - Plain prose: no lists, no headings, no quotes around the passage, no title, no notes to the reader.
 - The facts fix what happens; how it looks is yours. Describe the wounds, the blood, the bodies and the moment in \
 full, as long as the detail fits the action and the facts: what a blow does to the flesh it lands on is not an \
@@ -115,6 +118,7 @@ class Request:
     last_lines: tuple[str, ...]
     turns: tuple[Turn, ...]
     earlier: int = 0
+    standing: tuple[str, ...] = ()  # how each fighter stands before the first exchange ("Julia is down, ...")
 
     def prompt(self) -> str:
         """The request as the user message: the style, the fighters, the place, the last lines, the exchanges."""
@@ -130,7 +134,16 @@ class Request:
         if self.map_name:
             out += ["", f"The place: {self.map_name}"]
         if self.last_lines:
-            out += ["", "Your last lines (don't repeat them):", *(f"- {line}" for line in self.last_lines)]
+            out += [
+                "",
+                (
+                    "The story so far, your last passages, oldest first (go on from where they left off; don't "
+                    "repeat their words or images):"
+                ),
+                *(f"- {line}" for line in self.last_lines),
+            ]
+        if self.standing:
+            out += ["", "Where things stand before the exchanges below:", *(f"- {s}" for s in self.standing)]
         out.append("")
         if self.earlier:
             out.append(f"Before these come {EARLIER}: don't tell them again.")
@@ -178,6 +191,33 @@ def fighter(sheet: Mapping) -> dict:
     return out
 
 
+STANDING_HP = {"hurt": "is hurt", "badly hurt": "is badly hurt", "barely standing": "is barely standing"}
+
+
+def standing(state: FightState) -> tuple[str, ...]:
+    """How everyone present stands in `state`, in words: dead, else how hurt and their conditions ("is on the
+    ground", "is bleeding", "is pinned down by B"); "is unhurt" when nothing is said.
+    """  # noqa: D205  the summary is one sentence over two lines
+    names = {c["_id"]: c["name"] for c in state.scene()}
+    out = []
+    for c in state.scene():
+        b = R.band(c)
+        if b["dead"]:
+            out.append(f"{c['name']} is dead")
+            continue
+        words = [STANDING_HP[b["hp_band"]]] if b["hp_band"] in STANDING_HP else []
+        for cond in b["conditions"]:
+            word = R.BEAT_COND.get(cond)
+            if cond == "pinned" and b.get("pinned_by"):
+                word = f"is pinned down by {names.get(b['pinned_by'], b['pinned_by'])}"
+            if word and word not in words:
+                words.append(word)
+        if b.get("holding"):
+            words.append(f"holds {b['holding']}")
+        out.append(f"{c['name']} " + (", ".join(words) if words else "is unhurt"))
+    return tuple(out)
+
+
 def request(session: Session, win: Window, style: str = "", map_name: str | None = None) -> Request:
     """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`."""
     outs = outcomes(session, win.picks)
@@ -193,7 +233,8 @@ def request(session: Session, win: Window, style: str = "", map_name: str | None
         given = {**names, **out.names}
         turns.append(Turn(N.summary(out), tuple(named(e, given) for e in out.events)))
     last = tuple(told(session.entries)[-CONTEXT_LINES:])
-    return Request(style, tuple(fighter(sheets[i]) for i in ids), map_name, last, tuple(turns), win.earlier)
+    before = standing(session.state_before(win.picks[0])) if win.picks else ()
+    return Request(style, tuple(fighter(sheets[i]) for i in ids), map_name, last, tuple(turns), win.earlier, before)
 
 
 # --------------------------------------------------------------------------- the reply
@@ -202,11 +243,12 @@ Reply = LLM.Answer  # the passage, or the reason there is none (`unfit`: the mod
 
 
 def check(text: str) -> str | None:
-    """Why a (stripped) reply can't be recorded: empty, too long, a digit, the word "turn"; None when it can."""
+    """Why a (stripped) reply can't be recorded: empty, a digit, the word "turn"; None when it can.
+
+    No length limit: the request's token cap (llm.MAX_TOKENS) bounds a reply, and one cut off there is dropped.
+    """
     if not text:
         return "empty"
-    if len(text) > LINE_MAX:
-        return f"longer than {LINE_MAX} characters"
     if DIGIT.search(text):
         return "it has a digit"
     if TURN_WORD.search(text):
