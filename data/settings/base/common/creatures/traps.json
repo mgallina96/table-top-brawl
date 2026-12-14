@@ -123,7 +123,7 @@
         {
           "id": "slam",
           "name": "slam",
-          "description": "the ram bursts out of its slot and hurls the person back",
+          "description": "the ram bursts out of its slot at the person, to hurl them back",
           "category": "movement",
           "target": "opponent",
           "range": [
@@ -182,7 +182,7 @@
         {
           "id": "snare",
           "name": "snare",
-          "description": "chains whip around an arm or a leg and reel the person in tight",
+          "description": "chains whip at an arm or a leg, to reel the person in tight",
           "category": "grapple",
           "target": "opponent",
           "range": [
@@ -202,7 +202,7 @@
         {
           "id": "haul_down",
           "name": "haul down",
-          "description": "the chains snap taut and yank the person off their feet",
+          "description": "the chains snap taut, yanking at the person's footing",
           "category": "grapple",
           "target": "opponent",
           "range": [
@@ -228,7 +228,7 @@
         {
           "id": "bind",
           "name": "bind",
-          "description": "the chains wind tight and pin the person to the floor",
+          "description": "the chains wind tight, dragging to pin the person to the floor",
           "category": "grapple",
           "target": "opponent",
           "range": [
@@ -308,7 +308,7 @@
         {
           "id": "fog_blast",
           "name": "fog blast",
-          "description": "the machine coughs a blast of fog full in the face of whoever stands beside it",
+          "description": "the machine coughs a blast of fog at the face of whoever stands beside it",
           "category": "dirty",
           "target": "opponent",
           "range": [

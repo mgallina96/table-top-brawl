@@ -27,7 +27,7 @@
     {
       "id": "classroom_voice",
       "name": "classroom voice",
-      "description": "drops into the flat, carrying Year 3 voice that stops thirty eight-year-olds mid-sentence, and the other person freezes for a beat",
+      "description": "drops into the flat, carrying Year 3 voice that stops thirty eight-year-olds mid-sentence, meant to freeze the other person for a beat",
       "category": "dirty",
       "target": "opponent",
       "range": [
@@ -86,7 +86,7 @@
     {
       "id": "tantrum_hold",
       "name": "tantrum hold",
-      "description": "wraps both arms round them from behind and locks their arms down, the way she holds Alfie mid-meltdown",
+      "description": "goes to wrap both arms round them from behind and lock their arms down, the way she holds Alfie mid-meltdown",
       "category": "grapple",
       "target": "opponent",
       "range": [

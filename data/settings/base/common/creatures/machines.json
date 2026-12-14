@@ -49,7 +49,7 @@
         {
           "id": "hydraulic_grip",
           "name": "hydraulic grip",
-          "description": "clamps a hand around an arm or a collar and squeezes with a hiss of hydraulics, dragging them off their feet",
+          "description": "reaches for an arm or a collar to clamp it with a hiss of hydraulics and drag them off their feet",
           "category": "grapple",
           "target": "opponent",
           "range": [
@@ -141,7 +141,7 @@
         {
           "id": "leg_snare",
           "name": "leg snare",
-          "description": "scuttles between their feet and wraps its legs around an ankle",
+          "description": "scuttles between their feet to wrap its legs around an ankle",
           "category": "grapple",
           "target": "opponent",
           "range": [
@@ -171,7 +171,7 @@
         {
           "id": "pile_on",
           "name": "pile on",
-          "description": "swarms over someone already stumbling or down, drilling and zapping wherever it finds skin",
+          "description": "swarms at someone already stumbling or down, drilling and zapping for any bare skin",
           "category": "strike",
           "target": "opponent",
           "range": [
@@ -298,7 +298,7 @@
         {
           "id": "crusher_claw",
           "name": "crusher claw",
-          "description": "closes a three-fingered claw around them and squeezes until something gives",
+          "description": "reaches to close a three-fingered claw around them and squeeze until something gives",
           "category": "grapple",
           "target": "opponent",
           "range": [
@@ -334,7 +334,7 @@
         {
           "id": "mech_stomp",
           "name": "stomp",
-          "description": "lifts a foot the size of a car and brings it down on them, cracking the concrete",
+          "description": "lifts a foot the size of a car and brings it down where they stand, cracking the concrete",
           "category": "strike",
           "target": "opponent",
           "range": [
@@ -623,7 +623,7 @@
         {
           "id": "quake_stomp",
           "name": "quake stomp",
-          "description": "rears up and slams both feet down, a shockwave throwing earth and bodies in a ring around it",
+          "description": "rears up and slams both feet down, a shockwave of earth rolling out in a ring around it",
           "category": "strike",
           "target": "area",
           "area": {

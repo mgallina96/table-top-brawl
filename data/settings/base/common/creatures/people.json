@@ -116,7 +116,7 @@
         {
           "id": "nail_rake",
           "name": "nail rake",
-          "description": "rakes her long nails across the face, going for the eyes",
+          "description": "rakes her long nails at the face, going for the eyes",
           "category": "dirty",
           "target": "opponent",
           "range": [
@@ -198,7 +198,7 @@
         {
           "id": "pickpocket",
           "name": "pickpocket",
-          "description": "slips whatever they hold out of their hand with a smile",
+          "description": "reaches with a smile to slip whatever they hold out of their hand",
           "category": "dirty",
           "target": "opponent",
           "range": [
@@ -222,7 +222,7 @@
         {
           "id": "sweet_promise",
           "name": "sweet promise",
-          "description": "whispers a promise that stops them in their tracks for a moment",
+          "description": "whispers a promise meant to stop them in their tracks for a moment",
           "category": "dirty",
           "target": "opponent",
           "range": [
@@ -312,7 +312,7 @@
         {
           "id": "ninjato_slash",
           "name": "ninjato slash",
-          "description": "draws and cuts in one motion, the blade back over his shoulder before they feel it",
+          "description": "draws and cuts in one motion, the blade back over his shoulder in a blink",
           "category": "strike",
           "target": "opponent",
           "range": [
@@ -387,7 +387,7 @@
         {
           "id": "knife_hand",
           "name": "knife hand",
-          "description": "a stiff-fingered chop to the neck that buckles their stance",
+          "description": "a stiff-fingered chop at the neck, meant to buckle their stance",
           "category": "strike",
           "target": "opponent",
           "range": [
@@ -467,7 +467,7 @@
         {
           "id": "poison_needle",
           "name": "poison needle",
-          "description": "spits a needle from a hidden tube; the poison turns their limbs heavy",
+          "description": "spits a needle from a hidden tube, its poison made to turn limbs heavy",
           "category": "dirty",
           "target": "opponent",
           "range": [
@@ -540,8 +540,8 @@
         {
           "id": "garrote",
           "name": "garrote",
-          "description": "slips behind them and loops the cord around their throat; a second pull locks it, and holding on puts them out",
-          "narration": "slips behind them and loops the cord around their throat",
+          "description": "slips behind them to loop the cord around their throat; a second pull locks it, and holding on puts them out",
+          "narration": "slips behind them to loop the cord around their throat",
           "category": "grapple",
           "target": "opponent",
           "range": [
@@ -583,7 +583,7 @@
         {
           "id": "pressure_point",
           "name": "pressure point",
-          "description": "two fingers driven into a nerve under the ribs, and the breath goes out of them",
+          "description": "two fingers driven at a nerve under the ribs, to knock the breath out of them",
           "category": "dirty",
           "target": "opponent",
           "range": [
@@ -621,7 +621,7 @@
         {
           "id": "flying_scissors",
           "name": "flying scissors",
-          "description": "leaps, wraps her legs around them and twists them to the floor",
+          "description": "leaps to wrap her legs around them and twist them to the floor",
           "category": "movement",
           "target": "opponent",
           "range": [
@@ -849,7 +849,7 @@
         {
           "id": "rip_the_wiring",
           "name": "rip the wiring",
-          "description": "gets a hand into a seam at the joint, takes a fistful of cabling and tears it out",
+          "description": "goes for a seam at the joint, after a fistful of cabling to tear out",
           "category": "dirty",
           "target": "opponent",
           "range": [
@@ -918,7 +918,7 @@
         {
           "id": "knee_stamp",
           "name": "knee stamp",
-          "description": "drives a boot heel sideways into the knee and is already moving when it lands",
+          "description": "drives a boot heel sideways at the knee, already moving on as it goes in",
           "category": "dirty",
           "target": "opponent",
           "range": [
@@ -945,7 +945,7 @@
         {
           "id": "short_circuit",
           "name": "short circuit",
-          "description": "jams a stripped live lead into an open port and holds it there until something smokes",
+          "description": "tries to jam a stripped live lead into an open port and hold it there until something smokes",
           "category": "dirty",
           "target": "opponent",
           "range": [

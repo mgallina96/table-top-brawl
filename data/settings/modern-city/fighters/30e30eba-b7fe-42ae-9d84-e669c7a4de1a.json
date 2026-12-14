@@ -27,7 +27,7 @@
     {
       "id": "stuff_block",
       "name": "stuff block",
-      "description": "reads the swing early and throws both long arms up into it like a middle blocker at the net, jamming it back at the attacker",
+      "description": "reads the swing early and throws both long arms up into it like a middle blocker at the net, to jam it back at the attacker",
       "category": "defense",
       "target": "opponent",
       "range": [

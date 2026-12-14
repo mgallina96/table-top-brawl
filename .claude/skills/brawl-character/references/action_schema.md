@@ -8,7 +8,7 @@ An action is action-level fields, an optional `roll`, `requires`, and up to five
 | id | snake_case | unique within the character |
 | name | str | short label, used in beats ("tries: rugby tackle") |
 | description | str | how this character does it, for the narrator (required for peculiar actions) |
-| narration | str | optional: what the turn summary says about the move instead of `description`, when the in-game text and the narrator's should differ (the summary prints it in parentheses after the action's name). No numbers, no game terms like "turn" |
+| narration | str | optional: what the turn summary says about the move instead of `description`, when the in-game text and the narrator's should differ (the summary prints it in parentheses after the action's name). No numbers, no game terms like "turn"; it is shown on a miss too, so it says what is tried, never the result |
 | category | strike, grapple, movement, defense, dirty, improvised, recovery | stances react to it (see below) |
 | target | "opponent" (default) or "self" | self actions never roll, except against clinchers (`roll.against`) |
 | range | list of apart, striking, clinch | where an opponent action is usable |

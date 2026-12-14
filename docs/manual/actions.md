@@ -42,7 +42,9 @@ Read it as: a strike at an opponent next to you, costing 3 stamina; STR + d10 âˆ
 - `description`: how this character does it, in the narrator's words; required for a character's own actions.
   `narration` replaces it in the narrator's line only. Neither may contain numbers or game words like "turn".
   The narrator's line shows that text in parentheses after the action's name, so keep it to 100 characters: a longer
-  one gets a warning (never an error), and the fix is a short `narration`.
+  one gets a warning (never an error), and the fix is a short `narration`. The line shows it whether the action lands
+  or misses, so it says what the character tries ("drives its claws at the gut"), never what happens to the target
+  ("tears them open"): the events say that.
 
 ### Cost and roll
 

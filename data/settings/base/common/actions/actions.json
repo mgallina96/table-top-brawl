@@ -79,7 +79,7 @@
     {
       "id": "flee",
       "name": "run for it",
-      "description": "turns and runs: out the door, over the fence, gone",
+      "description": "turns and runs for the way out: the door, the fence, anywhere but here",
       "narration": "turns and runs away",
       "category": "movement",
       "target": "opponent",
@@ -413,7 +413,7 @@
     {
       "id": "leg_kick",
       "name": "leg kick",
-      "description": "a low kick to the thigh that leaves the leg dead and slow",
+      "description": "a low kick to the thigh, meant to leave the leg dead and slow",
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -935,7 +935,7 @@
     {
       "id": "force_neck_snap",
       "name": "neck snap by force",
-      "narration": "twists and snaps the neck",
+      "narration": "wrenches the neck around with a sharp twist",
       "category": "grapple",
       "target": "opponent",
       "range": [
@@ -1187,7 +1187,7 @@
     {
       "id": "pull_off",
       "name": "pull them off",
-      "description": "gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach",
+      "description": "grabs whoever is pinning someone down and tries to haul them off; if it works the hold breaks and the two end up within arm's reach",
       "category": "grapple",
       "target": "opponent",
       "range": [
@@ -1222,7 +1222,7 @@
     {
       "id": "disarm",
       "name": "disarm",
-      "description": "twists, strips or knocks the held object out of their hand",
+      "description": "goes for the held object, to twist, strip or knock it out of their hand",
       "category": "grapple",
       "target": "opponent",
       "range": [
@@ -1253,7 +1253,7 @@
     {
       "id": "trip",
       "name": "trip",
-      "description": "hooks a leg or sweeps their footing; whatever they hold is dropped as they fall",
+      "description": "hooks a leg or sweeps at their footing; if they go down, whatever they hold goes too",
       "category": "movement",
       "target": "opponent",
       "range": [
@@ -1420,7 +1420,7 @@
     {
       "id": "stamp_foot",
       "name": "stamp on the foot",
-      "description": "a heel brought down hard on the other's foot, pinning it to the floor",
+      "description": "a heel brought down hard on the other's foot, to pin it to the floor",
       "category": "dirty",
       "target": "opponent",
       "range": [
@@ -1581,7 +1581,7 @@
     {
       "id": "fear",
       "name": "scare them off",
-      "description": "points at them across the room and dares them to come and settle it, in front of everyone",
+      "description": "squares up and roars in their face, making it plain what happens if they stay",
       "category": "dirty",
       "target": "opponent",
       "range": [
