@@ -16,11 +16,16 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 MODEL_ENV = "FIGHTS_NARRATOR_MODEL"  # names another model than DEFAULT_MODEL
+KEY_ENV = "FIGHTS_ANTHROPIC_API_KEY"  # the game's own API key: no other credential is read when it is set
+PROFILE_ENV = "FIGHTS_ANTHROPIC_PROFILE"  # the game's own `ant auth login --profile NAME` profile, likewise
 DEFAULT_MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 1024
 EFFORT = "low"  # a retelling needs no deliberation; it keeps the wait near a second
 
-NO_KEY = "no API key: run `ant auth login` or set ANTHROPIC_API_KEY"
+NO_KEY = (
+    "no API key: set FIGHTS_ANTHROPIC_API_KEY (or FIGHTS_ANTHROPIC_PROFILE after `ant auth login --profile NAME`), "
+    "or run `ant auth login` or set ANTHROPIC_API_KEY"
+)
 OFFLINE = "offline: the API couldn't be reached"
 RATE_LIMITED = "rate limited: try again in a moment"
 REFUSED = "the model refused to write it"
@@ -45,14 +50,29 @@ def model_name() -> str:
     return os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
 
 
+def credentials() -> dict[str, str]:
+    """The SDK client's credential argument: the game's own key (FIGHTS_ANTHROPIC_API_KEY), else its own profile
+    (FIGHTS_ANTHROPIC_PROFILE), else none (the SDK's own lookup: ANTHROPIC_API_KEY, ANTHROPIC_PROFILE, the active
+    `ant` profile).
+
+    An explicit credential is total: the SDK then reads no credential variable, so a key or profile set for something
+    else on the machine (Claude Code's, a job's) is never used, and the game's never leaks to them.
+    """  # noqa: D205  the summary is one sentence over three lines
+    if key := os.environ.get(KEY_ENV, "").strip():
+        return {"api_key": key}
+    if profile := os.environ.get(PROFILE_ENV, "").strip():
+        return {"profile": profile}
+    return {}
+
+
 def sdk_client() -> object:
-    """The Anthropic SDK's client, credentials from the environment (ANTHROPIC_API_KEY or an `ant auth login` profile).
+    """The Anthropic SDK's client with credentials() (the environment's when the game names none).
 
     Imported here, not at the module's top: loading the engine costs nothing for a fight that never narrates.
     """
     import anthropic  # noqa: PLC0415  lazy: only a request needs the SDK
 
-    return anthropic.Anthropic()
+    return anthropic.Anthropic(**credentials())
 
 
 def failure(error: BaseException) -> str:

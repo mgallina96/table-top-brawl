@@ -209,8 +209,8 @@ def test_a_refusal(duo):
 
 
 def test_no_credentials(duo):
-    """Scenario "No credentials": the notice names `ant auth login` and ANTHROPIC_API_KEY, nothing is recorded, and the
-    next action can be played at once."""
+    """Scenario "No credentials": the notice names FIGHTS_ANTHROPIC_API_KEY, `ant auth login` and ANTHROPIC_API_KEY,
+    nothing is recorded, and the next action can be played at once."""
 
     def no_key():
         raise TypeError('"Could not resolve authentication method. Expected either api_key or auth_token to be set."')
@@ -229,7 +229,7 @@ def test_no_credentials(duo):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "l")
         note = app.notes[-1]
-        assert "ant auth login" in note and "ANTHROPIC_API_KEY" in note
+        assert "FIGHTS_ANTHROPIC_API_KEY" in note and "ant auth login" in note and " ANTHROPIC_API_KEY" in note
         assert tells(app) == [] and not app.teller.busy
         await play(app, pilot, "wait")  # B plays at once
         assert app.turn_no == 3
@@ -260,6 +260,22 @@ def test_the_models_name(duo, monkeypatch):
     assert "B" in call["messages"][0]["content"]
     monkeypatch.delenv(LLM.MODEL_ENV)
     assert LLM.model_name() == LLM.DEFAULT_MODEL == "claude-haiku-5-5"
+
+
+def test_the_games_own_credentials(monkeypatch):
+    """Scenario "The game's own credentials": FIGHTS_ANTHROPIC_API_KEY, else FIGHTS_ANTHROPIC_PROFILE, is passed to
+    the SDK explicitly (so it reads no credential variable); with neither, the SDK's own lookup."""
+    for var in (LLM.KEY_ENV, LLM.PROFILE_ENV):
+        monkeypatch.delenv(var, raising=False)
+    assert LLM.credentials() == {}
+    monkeypatch.setenv(LLM.PROFILE_ENV, " fights ")
+    assert LLM.credentials() == {"profile": "fights"}
+    monkeypatch.setenv(LLM.KEY_ENV, "sk-ant-game")
+    assert LLM.credentials() == {"api_key": "sk-ant-game"}  # the key wins over the profile
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-job")
+    assert anthropic.Anthropic(**LLM.credentials()).api_key == "sk-ant-game"  # the job's key is never read
+    monkeypatch.setenv(LLM.KEY_ENV, "  ")
+    assert LLM.credentials() == {"profile": "fights"}  # blank: unset
 
 
 def test_the_guard_refuses_the_real_narrator():

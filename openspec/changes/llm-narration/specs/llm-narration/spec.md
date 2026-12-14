@@ -135,16 +135,25 @@ setting's `extends` chain (its own, else its parent's, and so on), or empty when
 ### Requirement: The narrator provider
 
 The model SHALL be reached through a provider: the Anthropic one (model `claude-haiku-5-5`, or the one
-`FIGHTS_NARRATOR_MODEL` names; low effort; credentials from the environment) and a scripted one for tests. Without
-credentials, offline, or on an API error, the key SHALL show a notice with the reason (no credentials: "run
-`ant auth login` or set ANTHROPIC_API_KEY") and record nothing; the fight SHALL NOT be blocked or changed. Tests SHALL
-NOT construct the Anthropic provider.
+`FIGHTS_NARRATOR_MODEL` names; low effort) and a scripted one for tests. The Anthropic provider SHALL use the game's
+own credentials when it has them: `FIGHTS_ANTHROPIC_API_KEY`, else `FIGHTS_ANTHROPIC_PROFILE` (an `ant auth login`
+profile), passed so that no other credential on the machine is read; with neither, the environment's
+(`ANTHROPIC_API_KEY`, `ANTHROPIC_PROFILE`, the active `ant` profile). Without credentials, offline, or on an API
+error, the key SHALL show a notice with the reason (no credentials: naming `FIGHTS_ANTHROPIC_API_KEY`,
+`FIGHTS_ANTHROPIC_PROFILE`, `ant auth login` and `ANTHROPIC_API_KEY`) and record nothing; the fight SHALL NOT be
+blocked or changed. Tests SHALL NOT construct the Anthropic provider.
 
 #### Scenario: No credentials
 
 - **WHEN** the provider reports missing credentials
-- **THEN** the notice names `ant auth login` and ANTHROPIC_API_KEY, nothing is recorded, and the next action can be
-  played at once
+- **THEN** the notice names `FIGHTS_ANTHROPIC_API_KEY`, `ant auth login` and ANTHROPIC_API_KEY, nothing is recorded,
+  and the next action can be played at once
+
+#### Scenario: The game's own credentials
+
+- **WHEN** `FIGHTS_ANTHROPIC_API_KEY` is set and so is `ANTHROPIC_API_KEY`
+- **THEN** the SDK's client is given the game's key and never reads `ANTHROPIC_API_KEY`; with only
+  `FIGHTS_ANTHROPIC_PROFILE` set, it is given that profile; with neither, no credential argument
 
 #### Scenario: The model's name
 

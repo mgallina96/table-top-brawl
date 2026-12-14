@@ -255,9 +255,20 @@ and was dropped"), and nothing is recorded; press `l` again for another try.
 
 - **What it sends, and to whom.** Only when you press `l`: the fighters' names and the facts of the turns, to
   Anthropic's API. Nothing is sent otherwise.
-- **Credentials.** Run `ant auth login` once, or set `ANTHROPIC_API_KEY`. Without them, offline, or when the API
-  fails, `l` says why ("The narrator couldn't write: no API key: run `ant auth login` or set ANTHROPIC_API_KEY") and
-  the fight goes on untouched. `FIGHTS_NARRATOR_MODEL` names another model than the default `claude-haiku-5-5`.
+- **Credentials.** The narrator uses the Claude API, billed to a Claude Console account (platform.claude.com), not
+  a Claude Pro or Max subscription. Give the game its own credential, so nothing else on the machine (Claude Code,
+  a work account) uses it or lends it one:
+  - `FIGHTS_ANTHROPIC_API_KEY`: an API key from the Console; or
+  - `FIGHTS_ANTHROPIC_PROFILE`: the name of a profile made with `ant auth login --profile NAME` (a browser sign-in,
+    no key to keep). Keep it a named profile and don't make it the active one: Claude Code also reads the active
+    `ant` profile.
+
+  When either is set the game reads no other credential (the key wins if both are). With neither, it falls back to
+  `ANTHROPIC_API_KEY` or the active `ant` profile, like any program using the API; avoid setting `ANTHROPIC_API_KEY`
+  for your whole account, since Claude Code would use it too. In PowerShell, for one terminal:
+  `$env:FIGHTS_ANTHROPIC_API_KEY = "sk-ant-..."; uv run fight`. Without credentials, offline, or when the API fails,
+  `l` says why and the fight goes on untouched. `FIGHTS_NARRATOR_MODEL` names another model than the default
+  `claude-haiku-5-5`.
 - **The cost.** A passage is one small request: a fraction of a cent.
 
 A passage is written once and kept in the fight's log (`fight.commands`): resuming, replaying (`uv run fights-web
