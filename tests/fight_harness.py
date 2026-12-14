@@ -22,6 +22,7 @@ import time
 
 from rich.text import Text
 
+from fights.engine.narrator import ScriptedProvider
 from fights.present import events as EV
 from fights.present import kit as K
 from fights.present.fight.screen import FightPresenter
@@ -392,6 +393,7 @@ class HarnessFight(FightPresenter):
         setup = FightSetup(chars=chars, env=env, seed=seed, log_path=log_path, creature_dir=creature_dir, **kw)
         super().__init__(setup)
         self.maps["map"].whole_motion = False
+        self.narrator = ScriptedProvider()  # `l` never reaches Claude; a test gives it answers (narrator.answers)
 
     # ------------------------------------------------------------------ what the tests read off the app
     @property

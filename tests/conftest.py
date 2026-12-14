@@ -250,6 +250,21 @@ def _short_stream(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_narrator(monkeypatch):
+    """No test reaches Claude (llm-narration): making the narrator's real provider (narrator.default_provider(), what a
+    fight uses when it was given none) or the SDK's client (llm.sdk_client()) fails the test. A test of the Anthropic
+    provider gives it a stub client; the fight harness gives every fight a ScriptedProvider."""
+    from fights.engine import llm as LLM
+    from fights.engine import narrator as NR
+
+    def refuse(*_args, **_kw):
+        pytest.fail("a test reached the real narrator (narrator.default_provider() or llm.sdk_client())")
+
+    monkeypatch.setattr(NR, "default_provider", refuse)
+    monkeypatch.setattr(LLM, "sdk_client", refuse)
+
+
+@pytest.fixture(autouse=True)
 def _clean_globals(monkeypatch):
     """main(['--common', ...]) and fight.main set the app's library (R.use_library()); what it loads is cached.
 

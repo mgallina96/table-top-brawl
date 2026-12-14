@@ -1,0 +1,524 @@
+"""The on-demand narrator (llm-narration): the provider and its client, the recap window, the request, the `tell`
+entry (recorded, replayed, undone), the setting's style and the fight screen's `l`. No test reaches the network:
+the fights get a ScriptedProvider (fight_harness), the Anthropic provider a stub client, and conftest's guard fails a
+test that would make the real one."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+from pathlib import Path
+from types import SimpleNamespace
+
+import anthropic
+import httpx2 as httpx  # the SDK's HTTP client (its errors carry its requests and responses)
+import pytest
+from conftest import ScriptedDice, common, initiative, sheet
+from fight_harness import HarnessFight, press, settled, start, until
+
+from fights.engine import llm as LLM
+from fights.engine import narrator as NR
+from fights.engine import paths
+from fights.engine import resolve as R
+from fights.engine import session as S
+from fights.engine import settings as SET
+from fights.present.fight import narrate as NA
+from fights.present.fight.text import TELL_STYLE
+from fights.web import replay as RP
+
+HIT = {"attack": 9, "defense": 5, "damage": 3}
+LINE = "A snaps a jab into B's face."
+TREE = Path(__file__).resolve().parent / "fixtures" / "settings"
+
+
+# --------------------------------------------------------------------------- helpers: sessions
+
+
+def write_sheet(folder: Path, name: str, stem: str | None = None, **extra) -> Path:
+    data = sheet(name, **extra)
+    data.pop("_id")
+    path = folder / f"{stem or name.lower()}.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def duel(tmp_path: Path, folder: str = "x", **b_extra) -> tuple[S.Session, dict, dict]:
+    """A session with A and B (ids a-fighter, b-fighter) at striking range."""
+    session = R.open_fight(tmp_path / folder)
+    a = session.join(R.load(str(write_sheet(tmp_path, "A", "a-fighter"))))
+    b = session.join(R.load(str(write_sheet(tmp_path, "B", "b-fighter", **b_extra))))
+    session.set_range(a, b, "striking")
+    return session, a, b
+
+
+def jab(session: S.Session, x: dict, y: dict, dice: dict | None = None) -> None:
+    session.act(R.Command(actor=x, action=common("jab"), target=y, others=()), ScriptedDice(dice or HIT))
+
+
+def last_act_n(session: S.Session) -> int:
+    return next(e["n"] for e in reversed(session.entries) if e["op"] == "act")
+
+
+class Stub:
+    """The SDK's client, stubbed: `messages.create(**kw)` records its arguments and answers `response` (or raises)."""
+
+    def __init__(self, text: str = "A line.", stop: str = "end_turn", error: Exception | None = None) -> None:
+        self.calls: list[dict] = []
+        self.text, self.stop, self.error = text, stop, error
+        self.messages = self
+
+    def create(self, **kw):
+        self.calls.append(kw)
+        if self.error is not None:
+            raise self.error
+        return SimpleNamespace(stop_reason=self.stop, content=[SimpleNamespace(type="text", text=self.text)])
+
+
+def api_error(cls, status: int):
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    return cls("nope", response=httpx.Response(status, request=request), body=None)
+
+
+# --------------------------------------------------------------------------- helpers: the fight screen
+
+
+class App(HarnessFight):
+    """The fight on the harness, keeping what it logged (with styles) and notified."""
+
+    def __init__(self, *args, **kw):
+        self.logged: list[tuple[str, str]] = []
+        self.notes: list[str] = []
+        super().__init__(*args, **kw)
+
+    def log_line(self, text, style=""):
+        self.logged.append((text, style))
+        super().log_line(text, style)
+
+    def notify(self, message, severity="information", timeout=None):
+        self.notes.append(message)
+        super().notify(message, severity, timeout)
+
+
+@pytest.fixture
+def duo(make_char):
+    a, b = make_char("A", initiative=5), make_char("B", initiative=1)
+    for c, x in ((a, 2), (b, 3)):
+        R.place_scene(c, (x, 4), [])
+    a.session.set_range(a, b, "striking")
+    return [a, b]
+
+
+def make_app(chars, answers=(), init=(1, 1)) -> App:
+    app = App(chars, "", None, None)
+    app.dice = initiative(chars, init)
+    app.narrator = NR.ScriptedProvider(list(answers))
+    return app
+
+
+def run(app: App, test) -> App:
+    async def go():
+        async with app.run_test(size=(180, 60)) as pilot:
+            await start(app, pilot)
+            await test(app, pilot)
+
+    asyncio.run(go())
+    return app
+
+
+async def play(app, pilot, action="wait", target=None, dice=None):
+    """The actor plays `action` (on `target`), `dice` scripted; the turn is over."""
+    if dice is not None:
+        app.dice = ScriptedDice(dice)
+    if target is not None:
+        app.actions.set_target(target)
+        await settled(pilot)
+    ol = app.query_one("#actions")
+    ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+    if action not in ids:
+        app.show_blocked = True
+        app.actions.rebuild_actions()
+        await settled(pilot)
+    ol.highlighted = ol.get_option_index(action)
+    await settled(pilot)
+    turn = app.turn_no
+    app.do_action(dry=False)
+    await until(pilot, lambda: app.turn_no > turn or app.over, what="the turn to be played")
+    await settled(pilot)
+
+
+def hold(pilot) -> list:
+    """The narrator's worker taken off the harness's queue (its reply hasn't come yet)."""
+    h = pilot.harness
+    held = [w for w in h.workers if w.name == NA.WORKER]
+    h.workers = [w for w in h.workers if w.name != NA.WORKER]
+    return held
+
+
+async def release(pilot, held: list) -> None:
+    pilot.harness.workers.extend(held)
+    await settled(pilot)
+
+
+def tells(app) -> list[dict]:
+    return [e for e in app.session.entries if e["op"] == "tell"]
+
+
+def provider(app) -> NR.ScriptedProvider:
+    return app.narrator
+
+
+# =========================================================================== the provider and its client
+
+
+def test_a_line_with_a_number(duo):
+    """Scenario "A line with a number": the provider answers "A lands 3 punches.": nothing is recorded, the notice."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        assert tells(app) == [] and NA.DROPPED in app.notes
+
+    run(make_app(duo, ["A lands 3 punches."]), t)
+    assert NR.narrate(NR.ScriptedProvider(["A lands 3 punches."]), NR.Request("", (), None, (), ())).text is None
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [("  A jabs.  ", True), ("", False), ("x" * (NR.LINE_MAX + 1), False), ("He turns away.", True),
+     ("Her turn is over.", False), ("Two hits.", True), ("2 hits.", False)],
+)
+def test_the_checks(text, ok):
+    reply = NR.narrate(NR.ScriptedProvider([text]), NR.Request("", (), None, (), ()))
+    assert (reply.text == text.strip()) if ok else (reply.text is None and reply.unfit)
+
+
+def test_a_refusal(duo):
+    """Scenario "A refusal": the provider reports a refusal: nothing recorded, the notice."""
+    answer = LLM.Client(make=lambda: Stub(stop="refusal")).ask("system", "user")
+    assert answer.text is None and answer.unfit and answer.reason == LLM.REFUSED
+    cut = LLM.Client(make=lambda: Stub(stop="max_tokens")).ask("system", "user")
+    assert cut.text is None and cut.unfit
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        assert tells(app) == [] and NA.DROPPED in app.notes
+
+    run(make_app(duo, [answer]), t)
+
+
+def test_no_credentials(duo):
+    """Scenario "No credentials": the notice names `ant auth login` and ANTHROPIC_API_KEY, nothing is recorded, and the
+    next action can be played at once."""
+
+    def no_key():
+        raise TypeError('"Could not resolve authentication method. Expected either api_key or auth_token to be set."')
+
+    assert LLM.Client(make=no_key).ask("s", "u").reason == LLM.NO_KEY
+    stub = Stub(error=api_error(anthropic.AuthenticationError, 401))
+    assert LLM.Client(make=lambda: stub).ask("s", "u").reason == LLM.NO_KEY
+    stub = Stub(error=anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com")))
+    assert LLM.Client(make=lambda: stub).ask("s", "u").reason == LLM.OFFLINE
+    stub = Stub(error=api_error(anthropic.RateLimitError, 429))
+    assert LLM.Client(make=lambda: stub).ask("s", "u").reason == LLM.RATE_LIMITED
+    stub = Stub(error=api_error(anthropic.InternalServerError, 500))
+    assert LLM.Client(make=lambda: stub).ask("s", "u").reason.startswith("API error 500")
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        note = app.notes[-1]
+        assert "ant auth login" in note and "ANTHROPIC_API_KEY" in note
+        assert tells(app) == [] and not app.teller.busy
+        await play(app, pilot, "wait")  # B plays at once
+        assert app.turn_no == 3
+
+    run(make_app(duo, [NR.Reply(None, LLM.NO_KEY)]), t)
+
+
+def test_the_models_name(duo, monkeypatch):
+    """Scenario "The model's name": FIGHTS_NARRATOR_MODEL names another model: the provider asks it, the `tell`
+    entry records it. No sampling knobs; the effort is low and the system prompt cached."""
+    monkeypatch.setenv(LLM.MODEL_ENV, "claude-other-1")
+    stub = Stub(text=LINE)
+    claude = NR.AnthropicProvider(LLM.Client(make=lambda: stub))
+    assert claude.model == "claude-other-1"
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        assert tells(app)[-1]["model"] == "claude-other-1" and tells(app)[-1]["text"] == LINE
+
+    app = make_app(duo)
+    app.narrator = claude
+    run(app, t)
+    (call,) = stub.calls
+    assert call["model"] == "claude-other-1" and call["output_config"] == {"effort": "low"}
+    assert not {"temperature", "top_p", "top_k", "thinking"} & set(call)
+    assert call["system"][0]["text"] == NR.SYSTEM and call["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert "B" in call["messages"][0]["content"]
+    monkeypatch.delenv(LLM.MODEL_ENV)
+    assert LLM.model_name() == LLM.DEFAULT_MODEL == "claude-haiku-5-5"
+
+
+def test_the_guard_refuses_the_real_narrator():
+    with pytest.raises(pytest.fail.Exception):
+        NR.default_provider()
+    with pytest.raises(pytest.fail.Exception):
+        LLM.sdk_client()
+
+
+# =========================================================================== the window and the request
+
+
+def test_a_recap_of_several_turns(tmp_path):
+    """Scenario "A recap of several turns": three turns after a `tell`: the request carries those three, and the new
+    `tell` entry's `through` is the third turn's entry number."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, b)
+    session.tell("Opening line.", last_act_n(session), "scripted")
+    for x, y in ((b, a), (a, b), (b, a)):
+        jab(session, x, y)
+    win = NR.window(session.entries)
+    assert len(win.picks) == 3 and win.earlier == 0 and win.through == last_act_n(session)
+    req = NR.request(session, win)
+    assert len(req.turns) == 3 and all(t.summary and t.events for t in req.turns)
+    got = NR.narrate(provider := NR.ScriptedProvider(["Three blows trade hands."]), req)
+    session.tell(got.text, win.through, provider.model)
+    assert session.entries[-1]["through"] == last_act_n(session)
+
+
+def test_nothing_new(duo, tmp_path):
+    """Scenario "Nothing new": `l` right after a line was recorded: the notice, no request."""
+    session, a, b = duel(tmp_path)
+    assert NR.window(session.entries).picks == ()
+    jab(session, a, b)
+    session.tell("A line.", last_act_n(session), "scripted")
+    assert NR.window(session.entries) == NR.Window(())
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        await press(pilot, "l")
+        assert app.notes[-1] == NA.NOTHING_NEW and len(provider(app).requests) == 1 and len(tells(app)) == 1
+
+    run(make_app(duo, ["A jabs."]), t)
+
+
+def test_a_long_fight(tmp_path):
+    """Scenario "A long fight": fifteen turns: the last twelve in detail, the earlier ones said to be told."""
+    session, a, b = duel(tmp_path)
+    for k in range(15):
+        x, y = (a, b) if k % 2 == 0 else (b, a)
+        jab(session, x, y, {"attack": 1, "defense": 9})  # misses: nobody goes down
+    win = NR.window(session.entries)
+    assert len(win.picks) == NR.RECAP_MAX == 12 and win.earlier == 3
+    req = NR.request(session, win)
+    assert len(req.turns) == 12 and NR.EARLIER in req.prompt()
+
+
+def test_the_requests_contents(tmp_path, monkeypatch):
+    """Scenario "The request's contents": after a `tell` "Opening line." and a turn where A knocks B down: the style,
+    A and B by name, the line among the last ones, the turn's summary and a knockdown event naming B, no id."""
+    session, a, b = duel(tmp_path)
+    jab(session, b, a, {"attack": 1, "defense": 9})
+    session.tell("Opening line.", last_act_n(session), "scripted")
+    session.set_status(b, {**b.status, "hp": 2})
+    jab(session, a, b)
+    req = NR.request(session, NR.window(session.entries), "Grim and plain.", "Arena")
+    assert req.style == "Grim and plain." and req.map_name == "Arena"
+    assert [f["name"] for f in req.fighters] == ["A", "B"]
+    assert req.last_lines == ("Opening line.",)
+    (turn,) = req.turns
+    assert "B" in turn.summary
+    assert {"type": "Down", "who": "B"} in turn.events
+    prompt = req.prompt()
+    assert "a-fighter" not in prompt and "b-fighter" not in prompt
+    assert "Grim and plain." in prompt and "Opening line." in prompt and turn.summary in prompt
+
+
+# =========================================================================== the `tell` entry
+
+
+def test_replay_is_unchanged(tmp_path):
+    """Scenario "Replay is unchanged": the state rebuilt from the log with and without its `tell` entries is equal."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, b)
+    session.tell("One.", last_act_n(session), "scripted")
+    jab(session, b, a)
+    session.tell("Two.", last_act_n(session), "scripted")
+    assert session.entries[-1]["op"] in S.BOOKKEEPING
+    opening = S.state_from_record(session.opening, session.state.defs)
+    with_tells, without = opening, opening
+    for e in session.entries:
+        with_tells = S.apply_entry(with_tells, e)
+        if e["op"] != "tell":
+            without = S.apply_entry(without, e)
+    assert S.state_record(with_tells) == S.state_record(without) == S.state_record(session.state)
+    head, entries = S.read_log(session.folder)
+    assert [e["text"] for e in entries if e["op"] == "tell"] == ["One.", "Two."]
+    assert entries[-1] == {"op": "tell", "text": "Two.", "through": last_act_n(session), "model": "scripted", "n": len(entries)}
+
+
+def test_the_replay_viewer(tmp_path):
+    """Scenario "The replay viewer": a fight folder with a `tell` entry: the line at its place in the replay's log."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, b)
+    session.tell(LINE, last_act_n(session), "scripted")
+    jab(session, b, a)
+    data = RP.ReplayData.load(session.folder)
+    at = next(i for i, e in enumerate(data.entries) if e["op"] == "tell") + 1  # lines[0] is the opening's
+    (line,) = data.lines[at]
+    assert line.plain == LINE and str(line.style) == TELL_STYLE
+    assert data.lines[at - 1][0].plain.startswith("[") and data.lines[at + 1][0].plain.startswith("[")
+
+
+def test_undo_takes_it_back(duo):
+    """Scenario "Undo takes it back": a turn, a line, undo: both gone; the next press narrates from the previous
+    `tell`."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        first = tells(app)[-1]
+        await play(app, pilot, "wait")
+        await press(pilot, "l")
+        assert [e["text"] for e in tells(app)] == ["One.", "Two."]
+        await press(pilot, "u")
+        assert [e["text"] for e in tells(app)] == ["One."] and app.turn_no == 2
+        assert ("Two.", TELL_STYLE) in app.logged  # the pane keeps its lines; the session doesn't
+        await play(app, pilot, "wait")
+        await press(pilot, "l")
+        assert provider(app).requests[-1].last_lines == ("One.",)
+        assert len(provider(app).requests[-1].turns) == 1 and tells(app)[-1]["through"] > first["through"]
+
+    run(make_app(duo, ["One.", "Two.", "Three."]), t)
+
+
+def test_a_reply_after_its_turns_were_undone(duo):
+    """Scenario "A reply after its turns were undone": `l`, then undo before the reply: dropped with a notice."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l", workers=False)
+        held = hold(pilot)
+        await press(pilot, "u")
+        await release(pilot, held)
+        assert tells(app) == [] and app.notes[-1] == NA.UNDONE
+
+    run(make_app(duo, [LINE]), t)
+
+
+def test_resume_shows_the_line(duo):
+    """Scenario "Resume shows the line": a fight with a `tell` entry closed and resumed: the line in the log, no
+    request."""
+
+    async def first(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+
+    run(make_app(duo, [LINE]), first)
+    again = make_app(duo, init=())
+
+    async def second(app, pilot):
+        assert (LINE, TELL_STYLE) in app.logged and provider(app).requests == []
+
+    run(again, second)
+
+
+# =========================================================================== the key
+
+
+def test_a_line_after_one_exchange(duo):
+    """Scenario "A line after one exchange": the log's last line is the reply in the narrator's colour, and
+    fight.commands ends with a `tell` entry of that text."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        assert app.logged[-1] == (LINE, TELL_STYLE)
+        assert app.session.entries[-1]["op"] == "tell" and app.session.entries[-1]["text"] == LINE
+        assert app.log_strip.strip_buf["summary"][-1][1].plain == LINE  # the big map's strip shows it too
+        (req,) = provider(app).requests
+        assert len(req.turns) == 1
+
+    run(make_app(duo, [LINE]), t)
+
+
+def test_a_second_press_while_it_writes(duo):
+    """Scenario "A second press while it writes": one request, and the notice."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l", workers=False)
+        await press(pilot, "l", workers=False)
+        assert app.notes[-1] == NA.STILL_WRITING
+        await settled(pilot)
+        assert len(provider(app).requests) == 1 and len(tells(app)) == 1
+
+    run(make_app(duo, [LINE, "Never asked."]), t)
+
+
+def test_turns_played_while_it_writes(duo):
+    """Scenario "Turns played while it writes": the first `tell` covers through the turn before the press; the second
+    request carries only the turn played meanwhile."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        before = last_act_n(app.session)
+        await press(pilot, "l", workers=False)
+        held = hold(pilot)
+        await play(app, pilot, "wait")
+        await release(pilot, held)
+        assert tells(app)[-1]["through"] == before
+        await press(pilot, "l")
+        second = provider(app).requests[-1]
+        assert len(second.turns) == 1 and second.turns[0].summary.startswith("B")  # only B's turn, played meanwhile
+        assert tells(app)[-1]["through"] == last_act_n(app.session)
+
+    run(make_app(duo, ["One.", "Two."]), t)
+
+
+# =========================================================================== the setting's style
+
+
+@pytest.fixture
+def tree(tmp_path, monkeypatch) -> Path:
+    """A copy of the settings fixture (base, child extending it), the data root, child active."""
+    root = tmp_path / "data"
+    shutil.copytree(TREE, root)
+    monkeypatch.setattr(paths, "DATA", root)
+    monkeypatch.delenv(SET.ENV, raising=False)
+    SET.activate(SET.choose("child"))
+    return root / "settings"
+
+
+def asked(tmp_path: Path) -> NR.Request:
+    """The request a press makes in the active setting (one turn played), through a scripted provider."""
+    session, a, b = duel(tmp_path, "styled")
+    jab(session, a, b)
+    scripted = NR.ScriptedProvider(["A line."])
+    NR.narrate(scripted, NR.request(session, NR.window(session.entries), SET.narrator_style()))
+    (req,) = scripted.requests
+    return req
+
+
+def test_a_childs_style_wins(tree, tmp_path):
+    """Scenario "A child's style wins": both have a narrator.md: the child's text only."""
+    (tree / "base" / "narrator.md").write_text("Neutral.\n", encoding="utf-8")
+    (tree / "child" / "narrator.md").write_text("Noir.\n", encoding="utf-8")
+    req = asked(tmp_path)
+    assert req.style == "Noir." and "Neutral." not in req.prompt()
+
+
+def test_inherited(tree, tmp_path):
+    """Scenario "Inherited": only the parent has one: the parent's text."""
+    (tree / "base" / "narrator.md").write_text("Neutral.", encoding="utf-8")
+    assert asked(tmp_path).style == "Neutral."
+
+
+def test_no_style(tree, tmp_path):
+    """Scenario "None": no setting in the chain has one: no style, and the request is still made."""
+    req = asked(tmp_path)
+    assert req.style == "" and "style" not in req.prompt().split("\n")[0]
