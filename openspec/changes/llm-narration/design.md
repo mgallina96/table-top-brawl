@@ -105,5 +105,28 @@ fails on the unknown op (acceptable: builds only move forward).
 
 ## Open Questions
 
-- The narrator line's colour and whether it is shown in the big map's log strip (the implementer picks one and
-  records it).
+- The narrator line's colour and whether it is shown in the big map's log strip. *Decided:* `TELL_STYLE`, italic
+  `#ffc27a` (a lighter shade of the summary's orange), and shown in the strip in both its modes (it counts as a
+  narrator's line, `NARRATOR_STYLES`).
+- Whether the prose keeps outcomes straight (task 6.1) needs a look with real credentials; not done by the
+  implementing session.
+
+## What changed in practice
+
+- **The provider is the fight's `narrator` attribute, not `ctx.narrator`.** The presenter context has no narrator
+  slot and the Textual host runs the same `FightLogic`: `FightLogic.narrator` (None: `narrator.default_provider()`,
+  Claude, made at the first `l`) is set by whoever builds the fight; the fight harness sets a `ScriptedProvider`.
+- **The conftest guard** fails a test that calls `narrator.default_provider()` or `llm.sdk_client()` (the real SDK
+  client) rather than any construction of `AnthropicProvider`, so the provider itself is tested over a stub client
+  (`llm.Client(make=...)`), as task 1.4 asks.
+- **Undo keeps the lines of turns that stay.** The screen writes a `tell` after the next turn's `begin` entry, so
+  rewinding to that entry would also take back a line about the turn before it (which stays). `Session.undo_turn()`
+  writes such a `tell` (its `through` still in the log) again after the rewind; `Undone.says()` doesn't list it, so
+  narration.txt keeps it. A `tell` covering the undone turn goes, as designed.
+- **The style is in the user message**, before the fighters, so the system prompt (the fixed rules) is the same for
+  every setting and is what is cached.
+- **A notice on the press** ("The narrator is writing") besides the ones the spec names; the drop reasons go to
+  Python's `logging` (the program's log), not the fight log.
+- **"turn" as a word**: only the word itself (`\bturn\b`, any case); "turns away" or "turned" pass.
+- **Resume** writes every recorded line into the log pane at the start, after the scenario's intro.
+- The SDK (anthropic 2.20) carries its own HTTP layer, `httpx2`; a test building an SDK error uses it.

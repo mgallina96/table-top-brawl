@@ -19,6 +19,7 @@ and any of the folders you know from the rest of this manual, laid out the same 
 data/settings/modern-city/
   setting.json
   lighting.json     (optional: how the light looks in the browser)
+  narrator.md       (optional: the style of the narrator's prose, `l`)
   common/actions/   common/objects/   common/creatures/
   fighters/   maps/   scenarios/   tournaments/   campaigns/   tiles/   icons/
 ```
@@ -136,6 +137,18 @@ differently with its `light` ([Actions](actions.md#area-actions)).
 The file changes only the picture. Who is lit for the rules (the reach of a light, how much cover lets through, the
 level under which a cell counts as dark and the attack penalties that come with it) is the game's own light model and
 isn't in this file: a brighter `ambient` makes a dark map easier to see, not easier to fight in.
+
+### `narrator.md`
+
+An optional text file beside `setting.json`: the style the narrator writes its prose in when you press `l` in a fight
+([Playing a fight](playing.md#the-narrator-in-prose-l)). Write it as you would brief a writer: the tone, the
+vocabulary, how graphic the violence is, what the places feel like, and a sample passage or two to show the voice
+(the narrator imitates them and never quotes them). The rules every narrator keeps (only the facts, no numbers, never
+ending the fight) are the game's own and needn't be written here.
+
+The nearest file wins: a setting's own `narrator.md`, else its parent's, and so on; nothing is merged. Base ships a
+neutral style (plain, physical, unsentimental), Modern City a noir one. With no file anywhere the narrator writes in
+its plain default voice. The editor doesn't edit it: any text editor does.
 
 ## Building on another setting
 

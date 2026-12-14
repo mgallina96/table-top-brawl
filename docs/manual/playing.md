@@ -238,6 +238,32 @@ even its heading. A resumed fight goes on in the same file (a round you quit hal
 A turn you take back with `u` takes its narrator lines off the end of the file (the other lines are not touched, and
 a round left empty loses its heading); the turns played in its place are written under `Round N` again.
 
+## The narrator in prose (`l`)
+
+`l` asks a language model (Claude Haiku, by Anthropic) to tell the turns since its last passage as prose: one to three
+sentences after one exchange, a short paragraph when several turns went by (a recap; the twelve latest in detail).
+Play goes on while it writes, usually about a second; the passage arrives in the log in the narrator's colour, in
+italics, shows in the big map's strip, and goes into `narration.txt` under its round. Pressing `l` again before it
+arrives only says "The narrator is still writing"; pressing it when nothing was played since its last passage says
+"Nothing new to narrate".
+
+The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds, the map's
+name, its own last three passages (so it doesn't repeat itself) and the setting's style ([Settings](settings.md#narratormd)),
+and it is told never to add a hit, a fall, an injury or an ending, nor to end the fight. A passage that comes back
+empty, longer than 900 characters, with a digit or with the word "turn" is dropped ("The narrator's line didn't fit
+and was dropped"), and nothing is recorded; press `l` again for another try.
+
+- **What it sends, and to whom.** Only when you press `l`: the fighters' names and the facts of the turns, to
+  Anthropic's API. Nothing is sent otherwise.
+- **Credentials.** Run `ant auth login` once, or set `ANTHROPIC_API_KEY`. Without them, offline, or when the API
+  fails, `l` says why ("The narrator couldn't write: no API key: run `ant auth login` or set ANTHROPIC_API_KEY") and
+  the fight goes on untouched. `FIGHTS_NARRATOR_MODEL` names another model than the default `claude-haiku-5-5`.
+- **The cost.** A passage is one small request: a fraction of a cent.
+
+A passage is written once and kept in the fight's log (`fight.commands`): resuming, replaying (`uv run fights-web
+--replay DIR`) or forking the fight shows it again and never asks the model. Taking a turn back with `u` takes back
+the passages that told it; a passage still being written when its turns are taken back is dropped.
+
 ## Saving and resuming
 
 Everything is saved after every turn. Every fight has a folder in `<saves>/`, named after when it started

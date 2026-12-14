@@ -60,3 +60,31 @@ A fact nobody reports yet gets its event from the change that needs it.
   label, and `check_parts()` in `tests/invariants.py` checks the parts sum to the total.
 - `narration_line()` is what `narration.txt` keeps: built from the outcome, a `wait` or "does nothing" skip keeps only
   its move, terrain and notices.
+
+## The narrator in prose (llm-narration)
+
+`l` on the fight screen asks a language model for a passage about the turns since its last one. The pieces:
+`llm.py` (the client: one request, every failure a reason, the SDK imported at the first call so the engine loads
+without it), `narrator.py` (the window, the request, the checks, the providers) and `present/fight/narrate.py` (the
+key's flow). Behaviour: the `llm-narration` spec.
+
+- **The model only ever sees facts the engine already says.** Each turn of the window is re-derived from its log
+  entry (`session.entry_outcome()`, shared with the replay viewer): its `summary()` and its events with names for
+  ids. Nothing is stored per turn for the narrator; the rules the model follows are `narrator.SYSTEM` (the same for
+  every setting, so it is cached), the voice is the setting's `narrator.md` (`settings.narrator_style()`).
+- **A line is a `tell` entry, bookkeeping like `say`** (`session.BOOKKEEPING`): replay applies it as a no-op, so a
+  resume, a fork and the replay viewer show the recorded text and never call the model. Its `through` is the
+  number of the last entry its window covers; the next window starts after it, since the line itself is appended
+  later than the turns it tells (play goes on while the model writes).
+- **Undo** keeps a `tell` whose `through` is still in the log: the screen records it after the next turn's `begin`
+  entry, so a plain rewind to that entry would take back the line of a turn that stays (`Session.undo_turn()` writes
+  it again). A reply that arrives after its turns were undone is dropped: the presenter keeps the entry object its
+  window ended at and checks it is still at `through`.
+- **The checks refuse, they don't fix** (`narrator.check()`): a digit, the word "turn", empty, over `LINE_MAX`. A
+  refusal or a reply cut off at the token limit is `unfit` too; the notice is the same, the reason goes to the
+  program's log.
+- **Tests never reach the network**: conftest's `_no_real_narrator` fails a test that makes `default_provider()` or
+  `llm.sdk_client()`; the fight harness gives every fight a `ScriptedProvider` (a test sets its answers, reads its
+  `requests`); the Anthropic provider is tested over a stub SDK client (`llm.Client(make=...)`). A test that holds
+  a reply back takes the `narrate` worker off the harness's queue and puts it back later.
+- The SDK's HTTP layer is `httpx2`, not `httpx`: a test building an SDK error builds its request and response with it.
