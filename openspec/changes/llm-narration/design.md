@@ -1,0 +1,109 @@
+## Context
+
+Every turn's outcome is typed events; `narration.py` turns them into a `summary` (plain sentences, no digits, never
+"turn": written for a narrator who knows nothing of the engine), a `beat` and the log's narration line. Actions now
+carry words for the attempt (`narration`, `description`) and, optionally, for the landing (`narration_hit`,
+`narration_crit`). A fight is a `Session`: `fight.state` plus the `fight.commands` log, whose bookkeeping entries
+(`say`, `turn`) change nothing a replay computes. Presenters run slow work off the screen through `in_worker(name,
+job, done)`, which both hosts provide. Settings are folders chained by `extends`; per-setting files such as
+`lighting.json` are already read along the chain (`settings.lighting()`). The Textual front end is frozen; this
+change is built on the presenters, so the web gets it and the TUI gets it for free until `v3-cutover` deletes it.
+
+## Goals / Non-Goals
+
+**Goals:** a key that asks Claude Haiku 5.5 for one passage about the turns since the last one; the model retelling
+facts, never adding outcomes; the style per setting; recorded lines that replays never regenerate; graceful failure;
+tests that never reach the network; a client module `llm-dialogue` can reuse.
+
+**Non-Goals:** narration on every turn or at the fight's end (later, behind a setting, once the prose is judged);
+LLM dialogue (`llm-dialogue`); narrating the world, peace mode or campaigns outside fights; a style per scenario,
+world or fighter (the setting's file only); local models (the provider seam allows one later); streaming the text
+into the log as it is written.
+
+## Decisions
+
+**The key is `l` ("Narrate"), in the fight screen's turn group.** `N` (the log) and `n` (add object) are taken; `l`
+reads as "a line". Pressing it while a request is running does nothing but a notice ("The narrator is still
+writing"). *Alternative:* a button only: the key is the program's way, and the keys reference lists it.
+
+**The recap window is the turns since the last `tell`.** When `l` is pressed the presenter snapshots the window:
+the `act` and `upkeep` entries after the last `tell` entry (the fight's start when there is none), at most the last
+`RECAP_MAX` (12) of them (older ones are said to the model as "earlier exchanges, already told" with no detail).
+An empty window (nothing happened since) gives the notice "Nothing new to narrate" and no request. The `tell` entry
+records `through`, the number of the last entry it covers, so the next window starts after it even though the line
+itself is appended later (play goes on while the model writes). *Alternative:* the current round: rounds don't match
+what the player just watched when the AI plays several turns.
+
+**What the model is given.** A fixed system prompt (in `narrator.py`, the same for every setting, cached): it is the
+narrator of a dice-driven brawl; it retells only what the facts say; it never adds a hit, a fall, an injury, a death
+or an ending the facts don't have; the fight's end is never its to decide; no numbers, no game words ("turn", "HP",
+"roll", "dice"), no lists or headings; one to three sentences for one exchange, at most a short paragraph (about
+five sentences) for a recap; the voice samples in the style are never quoted. Then the setting's `narrator.md`, then
+the request: the fighters (name, kind or creature, pronoun when the sheet has one), the map's name, the last
+`CONTEXT_LINES` (3) recorded `tell` texts (so it doesn't repeat itself), and for each turn of the window its summary
+and its events as JSON (`Outcome.to_json()` events, ids replaced by names). The summaries are re-derived from the
+recorded entries the way the replay viewer does (`replay._outcome()`), so nothing new is stored per turn.
+*Why events as well as summaries:* the summary is prose already; the events are the exact facts (who is bleeding,
+who holds whom) the model must not contradict.
+
+**The reply's checks.** The text is stripped; empty, over `LINE_MAX` (900 characters), containing a digit, or
+containing "turn" as a word is refused: a notice ("The narrator's line didn't fit and was dropped"), a warning in the
+program's log with the reason, nothing recorded. A refusal (`stop_reason: "refusal"`) or a reply cut off
+(`max_tokens`) is treated the same way. *Why refuse instead of fixing:* a fixed-up line is no longer the model's,
+and a retry doubles the cost of a rare case; the key can be pressed again.
+
+**The `tell` entry.** `{"op": "tell", "text", "through", "model"}` appended to `fight.commands`, in `BOOKKEEPING`
+(it changes no marks, no state). Replay applies it as a no-op on the state; the presenter shows it in the log in the
+narrator's colour and `NarrationLog` adds it to `narration.txt` under its round. Undo already takes back the
+bookkeeping entries after the undone one; a `tell` written after the undone turn goes with it (its words described
+it), and the next window starts after the previous remaining `tell`. A fork copies it like any entry. The web replay
+viewer shows a `tell` entry's text at its place. *Alternative:* a side file (`narration.json`): it would drift from
+the log on undo and fork.
+
+**The style file: `narrator.md`, nearest setting wins.** `settings.narrator_style()` returns the text of the nearest
+`narrator.md` along the active setting's chain (the setting's own, else its parent's, ...), or "" when none has
+one. Nearest-wins rather than concatenation: a child's tone usually replaces its parent's (noir over neutral), and
+the rules every narrator follows are in the fixed system prompt, not in the files. `base` ships a neutral style
+(plain, physical, unsentimental, the injuries told as the facts give them); `modern-city` a noir one. The editor
+doesn't edit it (any text editor does); the manual's settings page documents it. *Alternative:* a key in
+`setting.json`: a JSON string is a poor place for a paragraph and samples.
+
+**The provider seam.** `narrator.py` defines `Provider` (`write(request) -> Reply`, where `Reply` is the text or a
+reason it failed) with `AnthropicProvider` and, for tests, `ScriptedProvider` (returns the texts it was given, in
+order, and records the requests). `llm.py` holds the client: `anthropic.Anthropic()` (credentials from the
+environment: `ANTHROPIC_API_KEY` or an `ant auth login` profile), the model (`FIGHTS_NARRATOR_MODEL`, default
+`claude-haiku-5-5`), `output_config.effort` `low` (a retelling needs no deliberation; it keeps the wait near a
+second), `max_tokens` 1024, the system prompt with `cache_control`, and the SDK's typed errors turned into reasons
+(no credentials: "no API key: run `ant auth login` or set ANTHROPIC_API_KEY"; connection error: "offline";
+rate limit; any other status error with its message). The presenter gets its provider from the fight's context
+(`ctx.narrator`, the Anthropic one unless a test or a flag gives another) and calls it in `in_worker("narrate", ...)`.
+`conftest.py` installs a guard that fails a test constructing the Anthropic provider. *Why a seam:* the tests need
+it, `llm-dialogue` reuses the client, and a local model could be a third provider.
+
+**No sampling knobs.** Haiku 5.5 rejects non-default `temperature` and `top_p`; variety comes from the context (the
+last lines given back) and the style's instruction not to repeat itself.
+
+## Risks / Trade-offs
+
+- [The model adds an outcome the facts don't have (a kill on a neck snap the target survived)] → the system prompt's
+  rule, the events given as facts, the actions' words for the attempt (fixed on main) and their words for the landing;
+  a manual check on the comparison fights before the change is archived (tasks).
+- [Same-y prose over a long fight] → the last lines given back; the style's "never reuse an opening"; on demand, not
+  every turn.
+- [Violence softened] → the style says how graphic; the setting decides. Refusals are expected to be rare for a
+  brawl; they fall back to a notice.
+- [Cost] → on demand only, a small model, a cached system prompt; a recap is one request.
+- [The request leaves the machine] → the fight's names and facts are sent to Anthropic only when the key is pressed;
+  the manual says so.
+- [A late reply after an undo] → the worker's result carries the window's `through`; a reply whose `through` is past
+  the log's end (the turns were undone meanwhile) is dropped with a notice.
+
+## Migration Plan
+
+None: an old fight folder has no `tell` entries and reads as before; a folder with them opened by an older build
+fails on the unknown op (acceptable: builds only move forward).
+
+## Open Questions
+
+- The narrator line's colour and whether it is shown in the big map's log strip (the implementer picks one and
+  records it).
