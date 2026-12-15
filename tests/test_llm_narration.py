@@ -266,7 +266,7 @@ def test_the_models_name(duo, monkeypatch):
     assert call["system"][0]["text"] == NR.SYSTEM and call["system"][0]["cache_control"] == {"type": "ephemeral"}
     assert "B" in call["messages"][0]["content"]
     monkeypatch.delenv(LLM.MODEL_ENV)
-    assert LLM.model_name() == LLM.DEFAULT_MODEL == "claude-haiku-5-5"
+    assert LLM.model_name() == LLM.DEFAULT_MODEL == "claude-sonnet-5-5"
 
 
 def test_the_games_own_credentials(monkeypatch):

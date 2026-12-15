@@ -240,10 +240,10 @@ a round left empty loses its heading); the turns played in its place are written
 
 ## The narrator in prose (`l`)
 
-`l` asks a language model (Claude Haiku, by Anthropic) to tell the turns since its last passage as prose: one to four
+`l` asks a language model (Claude Sonnet, by Anthropic) to tell the turns since its last passage as prose: one to four
 sentences after one exchange, a paragraph when several turns went by (a recap), two or three in a crowd, where every death and fall is told
 and the minor exchanges are grouped as the fight around them.
-Play goes on while it writes, usually about a second; the passage arrives in the log in the narrator's colour, in
+Play goes on while it writes, usually a few seconds; the passage arrives in the log in the narrator's colour, in
 italics, shows in the big map's strip, and goes into `narration.txt` under its round. Pressing `l` again before it
 arrives only says "The narrator is still writing". Pressing it when nothing was played since its last passage is a
 **retry**: the narrator writes the same turns again, and the new passage replaces the old one in the fight's record,
@@ -275,8 +275,9 @@ and was dropped"), and nothing is recorded; press `l` again for another try.
   for your whole account, since Claude Code would use it too. In PowerShell, for one terminal:
   `$env:FIGHTS_ANTHROPIC_API_KEY = "sk-ant-..."; uv run fight`. Without credentials, offline, or when the API fails,
   `l` says why and the fight goes on untouched. `FIGHTS_NARRATOR_MODEL` names another model than the default
-  `claude-haiku-5-5`.
-- **The cost.** A passage is one small request: a fraction of a cent.
+  `claude-sonnet-5-5`: `claude-haiku-5-5` is about twenty times cheaper and faster, but softens grim finishers;
+  `claude-opus-5-5` is about twice the price.
+- **The cost.** A passage is one request: about a cent with Sonnet, so a long fight costs well under a dollar.
 
 A passage is written once and kept in the fight's log (`fight.commands`): resuming, replaying (`uv run fights-web
 --replay DIR`) or forking the fight shows it again and never asks the model. Taking a turn back with `u` takes back

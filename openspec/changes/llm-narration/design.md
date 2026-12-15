@@ -120,6 +120,11 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
+- **Sonnet, not Haiku** (2026-12-15): Haiku 5.5 never carried out a finisher idea like "splits the target in
+  half" and kept its invented finishers mild, whatever the prompt said; Sonnet 5.5 did it at once and writes better
+  paragraphs. The default is `claude-sonnet-5-5` (about a cent a passage, a few seconds), MAX_TOKENS 2048 for a
+  crowd's recap; `FIGHTS_NARRATOR_MODEL` still picks Haiku. An invented finisher is now a distinct act on the body
+  (feeding, stamping, a throat opened), not the killing blow going on.
 - **The place and the wording** (2026-12-15): the model invented a new place on each retry (sand, sawdust, a
   bar) from the name "Arena" alone; it now gets the map's `description` and the features and objects within `NEAR`
   (4) cells of the fighters, and is told to keep to the place. It also copied the moves' descriptions: the summaries

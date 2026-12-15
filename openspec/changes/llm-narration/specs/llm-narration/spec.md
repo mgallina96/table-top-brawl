@@ -233,7 +233,7 @@ the finisher.
 
 ### Requirement: The narrator provider
 
-The model SHALL be reached through a provider: the Anthropic one (model `claude-haiku-5-5`, or the one
+The model SHALL be reached through a provider: the Anthropic one (model `claude-sonnet-5-5`, or the one
 `FIGHTS_NARRATOR_MODEL` names; low effort) and a scripted one for tests. The Anthropic provider SHALL use the game's
 own credentials when it has them: `FIGHTS_ANTHROPIC_API_KEY`, else `FIGHTS_ANTHROPIC_PROFILE` (an `ant auth login`
 profile), passed so that no other credential on the machine is read; with neither, the environment's

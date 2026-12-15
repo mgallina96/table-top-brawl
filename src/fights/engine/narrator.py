@@ -73,12 +73,13 @@ side: the breath driven out, the sound they make, the hands going to the wound, 
 stay up, the face (shock, pain, fear, fury), what they try to do, the last things they see or reach for. Let the \
 facts about them (dazed, winded, bleeding, down, badly hurt, wanting out) show in what they do and feel. A death is \
 lived by the one dying, not only seen from outside.
-- A finisher, only for a death the request names as one: the killer doesn't stop at the killing blow. Carry that \
-same blow through past the kill, in a way that fits who the killer is and the action they used (a ghoul tears in \
-to feed, a brawler stamps down, a knife fighter twists and drags the blade). It is part of that blow and given its \
-full moment: no new exchange, nobody else touched, no outcome changed. When it comes with an idea, keep what the \
-idea does to the body, fully and without softening it; vary only how it is told (the words, the details, the order), \
-never copying it.
+- A finisher, only for a death the request names as one: the killer doesn't stop at the killing blow. Right after \
+it, they do one more thing to the body, a distinct and visible act that fits who they are and the action they used: \
+a ghoul tears out the throat or feeds, a beast shakes them like a rag, a brawler stamps the skull in, a knife \
+fighter opens the throat or carves a mark. It is more than the blow going on: something new and brutal is done to \
+the body, given its full moment. No new exchange, nobody else touched, no outcome changed. When it comes with an \
+idea, that idea is the act: keep what it does to the body, fully and without softening it; vary only how it is \
+told (the words, the details, the order), never copying it.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
