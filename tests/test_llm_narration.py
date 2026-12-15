@@ -264,7 +264,9 @@ def test_the_models_name(duo, monkeypatch):
     assert call["model"] == "claude-other-1" and call["output_config"] == {"effort": "low"}
     assert not {"temperature", "top_p", "top_k", "thinking"} & set(call)
     assert call["system"][0]["text"] == NR.SYSTEM and call["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert "B" in call["messages"][0]["content"]
+    context = call["system"][1]  # who the fighters are and the place: the same through a fight, cached too
+    assert context["text"].startswith("The fighters:") and context["cache_control"] == {"type": "ephemeral"}
+    assert "B" in call["messages"][0]["content"] and "The fighters:" not in call["messages"][0]["content"]
     monkeypatch.delenv(LLM.MODEL_ENV)
     assert LLM.model_name() == LLM.DEFAULT_MODEL == "claude-sonnet-5-5"
 
@@ -818,3 +820,47 @@ def test_a_map_description_is_text():
     shop = {"name": "Shop", "rows": ["..."], "legend": {}}
     assert not schema.errors(schema.Map, {**shop, "description": "a corner grocery"})
     assert schema.errors(schema.Map, {**shop, "description": 3})
+
+
+# =========================================================================== who the fighters are
+
+
+def test_a_persons_profile():
+    """Scenario "Who they are": a person's tier and style, notes, initiative reason and stat reasons, in words, in
+    the context (not the message)."""
+    hatsumi = {
+        "name": "Hatsumi",
+        "pronoun": "she",
+        "creature_type": "humanoid",
+        "tier": "fit",
+        "style": "dodger",
+        "notes": "Tall, all in black and white.",
+        "initiative_reason": "always assumes the worst",
+        "reasons": {"STR": "lean frame", "NRV": "rarely shaken"},
+    }
+    f = NR.fighter(hatsumi)
+    assert f["about"] == (
+        "Fit, fights as a dodger.",
+        "Tall, all in black and white.",
+        "Quick to react: always assumes the worst",
+        "Body and mind: strength: lean frame; nerve: rarely shaken.",
+    )
+    req = NR.Request("", (f,), None, (), (NR.Turn("Hatsumi waits."),))
+    assert "  Tall, all in black and white." in req.context() and "Tall" not in req.message()
+    assert NR.fighter({"name": "Pete", "creature_type": "humanoid"}).get("about") is None
+
+
+def test_creatures_are_described_once():
+    """Scenario "A pack": the same creature's spawn share one entry, its description said once; another kind and a
+    person stand apart."""
+    ghoul = {"creature": "ghoul", "description": "a humanoid corpse, its skin mottled", "pronoun": "it"}
+    fighters = (
+        NR.fighter({**ghoul, "name": "Ghoul 1"}),
+        NR.fighter({"name": "Ana", "creature_type": "humanoid", "notes": "Short."}),
+        NR.fighter({**ghoul, "name": "Ghoul 2"}),
+        NR.fighter({"name": "Lord 1", "creature": "ghoul_lord", "description": "the lord of the horde"}),
+    )
+    context = NR.Request("", fighters, None, (), ()).context()
+    assert "- Ghoul 1, Ghoul 2 (ghoul, pronoun it)\n  a humanoid corpse, its skin mottled" in context
+    assert context.count("a humanoid corpse") == 1 and "- Lord 1 (ghoul lord)\n  the lord of the horde" in context
+    assert "- Ana (humanoid)\n  Short." in context

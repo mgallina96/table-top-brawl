@@ -114,8 +114,10 @@ class Client:
         self._make = make or sdk_client
         self._sdk: object | None = None
 
-    def ask(self, system: str, user: str) -> Answer:
-        """One request: `system` (cached) then the user message `user`; the reply's text or why there is none."""
+    def ask(self, system: str, user: str, context: str = "") -> Answer:
+        """One request: `system` and `context` (each cached: what stays the same through a fight) then the user
+        message `user`; the reply's text or why there is none.
+        """  # noqa: D205  the summary is one sentence over two lines
         try:
             if self._sdk is None:
                 self._sdk = self._make()
@@ -123,7 +125,9 @@ class Client:
                 model=self.model,
                 max_tokens=MAX_TOKENS,
                 output_config={"effort": EFFORT},
-                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+                system=[
+                    {"type": "text", "text": x, "cache_control": {"type": "ephemeral"}} for x in (system, context) if x
+                ],
                 messages=[{"role": "user", "content": user}],
             )
         except Exception as e:  # noqa: BLE001  every failure is a reason, never an error in the fight

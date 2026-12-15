@@ -120,6 +120,11 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
+- **Who they are** (2026-12-15): the model knew only names, kinds and pronouns. It now gets a profile per
+  fighter (`narrator.fighter()`): a person's tier and style, notes, `initiative_reason` and stat `reasons` (labelled
+  in words), a creature's description and notes, one entry for every spawn of a template (`grouped()`). With the
+  style and the place it is the request's `context()`, a second cached system block; the rest is `message()`. Tags
+  are left out: so far they only say what the pronoun says.
 - **Sonnet, not Haiku** (2026-12-15): Haiku 5.5 never carried out a finisher idea like "splits the target in
   half" and kept its invented finishers mild, whatever the prompt said; Sonnet 5.5 did it at once and writes better
   paragraphs. The default is `claude-sonnet-5-5` (about a cent a passage, a few seconds), MAX_TOKENS 2048 for a

@@ -85,6 +85,8 @@ once, up to two or three paragraphs: keep every decisive moment, told in full, a
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
 Exchanges given by their summary alone, without facts, are that background: tell them briefly.
 - Don't repeat the lines you told before; don't open the way they opened.
+- Who the fighters are (their profiles) shapes how they move, fight, react and suffer: show it, never recite it, \
+and invent nothing about them beyond it (no past, no people they know). Their measures are no numbers for you either.
 - The summaries and their descriptions of the moves are facts, not wording: say what they say in your own words, \
 never with their phrases.
 - The place is the one given: its description and what is around the fighters. Keep to it and to what your last \
@@ -165,18 +167,28 @@ class Request:
     around: tuple[str, ...] = ()  # the map's features and the objects near the fighters ("the shelf", "a bottle")
 
     def prompt(self) -> str:
-        """The request as the user message: the style, the fighters, the place, the last lines, the exchanges."""
+        """The whole request as one text: the context, then the message."""
+        return self.context() + "\n\n" + self.message()
+
+    def context(self) -> str:
+        """What stays the same through a fight (cached): the style, who the fighters are, the place."""
         out: list[str] = []
         if self.style:
             out += ["The setting's style:", self.style, ""]
         out.append("The fighters:")
-        for f in self.fighters:
+        for names, f in grouped(self.fighters):
             about = ", ".join(
                 ([str(f["kind"])] if f.get("kind") else []) + ([f"pronoun {f['pronoun']}"] if f.get("pronoun") else [])
             )
-            out.append(f"- {f['name']}" + (f" ({about})" if about else ""))
+            out.append(f"- {', '.join(names)}" + (f" ({about})" if about else ""))
+            out += [f"  {line}" for line in f.get("about", ())]
         if self.map_name or self.place:
             out += ["", "The place: " + ": ".join(x for x in (self.map_name, self.place) if x)]
+        return "\n".join(out)
+
+    def message(self) -> str:
+        """What changes from one press to the next: what is around, the story so far, the exchanges, the finishers."""
+        out: list[str] = []
         if self.around:
             out.append("Around the fighters: " + ", ".join(self.around))
         if self.last_lines:
@@ -248,11 +260,65 @@ def outcomes(session: Session, picks: Sequence[int]) -> list[Outcome | None]:
     return out
 
 
+STAT_WORDS = {
+    "STR": "strength",
+    "AGI": "agility",
+    "END": "endurance",
+    "TEC": "technique",
+    "WIT": "wits",
+    "NRV": "nerve",
+}
+
+
 def fighter(sheet: Mapping) -> dict:
-    """A fighter as the model gets them: the name, the kind (the creature, else the creature type), the pronoun."""
-    out = {"name": sheet.get("name", "?"), "kind": sheet.get("creature") or sheet.get("creature_type")}
+    """A fighter as the model gets them: the name, the kind (the creature, else the creature type), the pronoun and
+    `about`, who they are in a few lines: a creature's description and notes; a person's tier and style, notes, what
+    makes them quick (initiative_reason) and the reasons for their stats, in words.
+    """  # noqa: D205  the summary is one sentence over two lines
+    creature = sheet.get("creature")
+    out: dict = {
+        "name": sheet.get("name", "?"),
+        "kind": (creature or "").replace("_", " ") or sheet.get("creature_type"),
+    }
     if sheet.get("pronoun"):
         out["pronoun"] = sheet["pronoun"]
+    about: list[str] = []
+    if creature:
+        out["creature"] = creature
+        about += [str(sheet[k]) for k in ("description", "notes") if sheet.get(k)]
+    else:
+        build = ", ".join(
+            x for x in (sheet.get("tier"), f"fights as a {sheet['style']}" if sheet.get("style") else None) if x
+        )
+        if build:
+            about.append(build[0].upper() + build[1:] + ".")
+        if sheet.get("notes"):
+            about.append(str(sheet["notes"]))
+        if sheet.get("initiative_reason"):
+            about.append(f"Quick to react: {sheet['initiative_reason']}")
+        reasons = sheet.get("reasons") or {}
+        said = [f"{STAT_WORDS.get(k, k)}: {v}" for k, v in reasons.items() if isinstance(v, str) and v.strip()]
+        if said:
+            about.append("Body and mind: " + "; ".join(said) + ".")
+    if about:
+        out["about"] = tuple(about)
+    return out
+
+
+def grouped(fighters: Sequence[dict]) -> list[tuple[list[str], dict]]:
+    """The fighters with one entry per kind of creature (same creature, same profile: their names together), each
+    person their own, in order of first appearance.
+    """  # noqa: D205  the summary is one sentence over two lines
+    out: list[tuple[list[str], dict]] = []
+    seen: dict[tuple, int] = {}
+    for f in fighters:
+        key = (f["creature"], f.get("kind"), f.get("pronoun"), f.get("about")) if f.get("creature") else None
+        if key is not None and key in seen:
+            out[seen[key]][0].append(f["name"])
+            continue
+        if key is not None:
+            seen[key] = len(out)
+        out.append(([f["name"]], f))
     return out
 
 
@@ -437,7 +503,7 @@ class AnthropicProvider:
 
     def write(self, request: Request) -> Reply:
         """One request to the model."""
-        return self.client.ask(SYSTEM, request.prompt())
+        return self.client.ask(SYSTEM, request.message(), request.context())
 
 
 @dataclass

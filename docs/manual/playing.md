@@ -251,7 +251,9 @@ arrives only says "The narrator is still writing". Pressing it when nothing was 
 often as you like; each one rolls the finisher again. When a passage comes with a finisher, the log notes it first:
 `# Finisher asked: A kills B with jab, the idea "..."` (or "no idea: the narrator invents it").
 
-The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds, the map's
+The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds and who they are (a person's
+`notes`, tier and style, the reasons for their stats and their quickness; a creature's description, said once for a
+whole pack), the map's
 name and description ([Maps](maps.md)), the features and objects around the fighters (the shelf, the freezer, a
 bottle on the floor), how everyone stands when those turns begin (hurt, on the ground, bleeding, pinned), its own last three passages
 (the story so far, to go on from without repeating it) and the setting's style

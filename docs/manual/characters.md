@@ -109,7 +109,9 @@ action with the id of a common one replaces it for this character. [Actions](act
   ([The map](map.md#marks-on-the-ground)). Any size can have one; the terminal always shows the label. Only drawn.
 - `traits`: reactions that fire by themselves when someone dies or goes down near them, giving them a condition
   (a bodyguard who loses heart when the boss is killed): [Creatures](creatures.md#traits) has the fields.
-- `notes`: anything for the narrator.
+- `notes`: anything for the narrator: what they look like, how they carry themselves, how they act when it turns
+  ugly. The prose narrator (`l`) gets it with the tier, the style, `initiative_reason` and the stat `reasons`, so
+  write them as you'd brief a writer; numbers in them are fine, the narrator turns them into words.
 
 The full list, with the editor's help for each field, is at the end of this page.
 
