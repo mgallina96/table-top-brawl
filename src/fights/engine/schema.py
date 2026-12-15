@@ -3585,13 +3585,14 @@ class SettingFile(Strict):
     """A setting's `setting.json` (data/settings/<id>/; `_`-prefixed keys are notes).
 
     Its display name, the setting it extends (another setting's id, its folder name), the inherited items it hides
-    (`<kind>/<key>`, settings.KINDS) and its currency ({one, many}).
+    (`<kind>/<key>`, settings.KINDS), its currency ({one, many}) and the narrator's finisher chance (a percent).
     """
 
     name: Text
     extends: Text | None = None
     hide: list[Text] = []
     currency: Currency | None = None
+    finisher_chance: Annotated[float, _number(0, 100)] | None = None
 
 
 SETTING_FIELDS = frozenset(SettingFile.model_fields)

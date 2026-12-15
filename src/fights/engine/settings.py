@@ -58,6 +58,9 @@ FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.
     "`.svg`).",
     "currency": 'The money\'s words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the '
     'narrator "some dollars". Absent: the parent\'s, and coin/coins when no setting of the chain names one.',
+    "finisher_chance": "The chance, in percent (0 to 100), that the prose narrator (`l`) makes a death a finisher: "
+    "the killer follows the killing blow through in a way that fits who they are. Read on every press, so a change "
+    "needs no restart. Absent: the parent's, and 40 when no setting of the chain names one.",
 }
 POOLS = ("actions", "objects", "creatures")  # the kinds merged entry by entry (the others file by file, by stem)
 # every module constant activate() points at a setting's layers: (module, attribute, kind); a module not imported yet
@@ -339,6 +342,25 @@ def lighting_of(setting: Setting, known: dict[str, Setting] | None = None) -> di
 def lighting() -> dict:
     """The active chain's lighting (chain_folders(): paths.DATA's alone when no setting is active)."""
     return _lighting_at(chain_folders())
+
+
+DEFAULT_FINISHER_CHANCE = 40.0  # percent, when no setting of the chain names one
+
+
+def finisher_chance(folders: Sequence[Path] | None = None) -> float:
+    """The narrator's finisher chance in percent: the first `finisher_chance` along the setting folders `folders`
+    (default: the active chain, own first), read from their setting.json now, else DEFAULT_FINISHER_CHANCE.
+
+    A file that can't be read or is malformed is passed over (the setting lint reports it).
+    """  # noqa: D205  the summary is one sentence over two lines
+    for folder in chain_folders() if folders is None else folders:
+        path = folder / paths.SETTING_FILE
+        if not path.is_file():
+            continue
+        value, _ = read_file(path)
+        if value is not None and value.get("finisher_chance") is not None:
+            return float(value["finisher_chance"])
+    return DEFAULT_FINISHER_CHANCE
 
 
 def narrator_style() -> str:

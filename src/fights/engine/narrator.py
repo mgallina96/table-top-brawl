@@ -13,17 +13,19 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import random
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
+from fights.engine import events as EV
 from fights.engine import llm as LLM
 from fights.engine import narration as N
 from fights.engine import resolve as R
 from fights.engine import session as S
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from fights.engine.events import Event, Outcome
     from fights.engine.session import Session
@@ -43,9 +45,10 @@ You are the narrator of a brawl whose every outcome is decided by dice, by rules
 facts of one or more exchanges: a plain summary of each and its events as data. You turn them into prose.
 
 Rules you never break:
-- Retell only what the facts say. Never add a hit, a miss, a fall, an injury, a death, a surrender or an ending that \
-the facts don't have, and never leave out a decisive one they do have: a death, someone going down, out cold, \
-pinned or giving up, a perfectly placed blow. Who did what to whom stays exactly as given.
+- Retell only what the facts say, and a finisher when one is asked for (below). Never add a hit, a miss, a fall, \
+an injury, a death, a surrender or an ending that the facts don't have, and never leave out a decisive one they do \
+have: a death, someone going down, out cold, pinned or giving up, a perfectly placed blow. Who did what to \
+whom stays exactly as given.
 - When an attack is described as an attempt, its result is the one the facts give, nothing more.
 - The fight's end is never yours to decide: don't conclude it, don't announce a winner, don't foreshadow one.
 - No numbers, no digits, and no game words. Never speak of the game's turns or rounds ("this turn", "next turn", \
@@ -66,6 +69,10 @@ side: the breath driven out, the sound they make, the hands going to the wound, 
 stay up, the face (shock, pain, fear, fury), what they try to do, the last things they see or reach for. Let the \
 facts about them (dazed, winded, bleeding, down, badly hurt, wanting out) show in what they do and feel. A death is \
 lived by the one dying, not only seen from outside.
+- A finisher, only for a death the request names as one: the killer doesn't stop at the killing blow. Carry that \
+same blow through past the kill, in a way that fits who the killer is and the action they used (a ghoul tears in \
+to feed, a brawler stamps down, a knife fighter twists and drags the blade). It is part of that blow and given its \
+full moment: no new exchange, nobody else touched, no outcome changed.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
@@ -124,6 +131,7 @@ class Request:
     turns: tuple[Turn, ...]
     earlier: int = 0
     standing: tuple[str, ...] = ()  # how each fighter stands before the first exchange ("Julia is down, ...")
+    finishers: tuple[Finisher, ...] = ()  # the deaths the model makes finishers of
 
     def prompt(self) -> str:
         """The request as the user message: the style, the fighters, the place, the last lines, the exchanges."""
@@ -157,7 +165,19 @@ class Request:
             out.append(f"{k}. {t.summary}")
             if t.events:
                 out.append(f"   Facts: {json.dumps(list(t.events), ensure_ascii=False)}")
+        if self.finishers:
+            out += ["", "Make these deaths finishers:"]
+            out += [f"- {f.killer} kills {f.victim} with {f.action}" for f in self.finishers]
         return "\n".join(out)
+
+
+@dataclass(frozen=True, slots=True)
+class Finisher:
+    """A death the model is asked to make a finisher of: who kills whom, with which action (names)."""
+
+    killer: str
+    victim: str
+    action: str
 
 
 def named(event: Event, names: Mapping[str, str]) -> dict:
@@ -225,8 +245,35 @@ def standing(state: FightState) -> tuple[str, ...]:
     return tuple(out)
 
 
-def request(session: Session, win: Window, style: str = "", map_name: str | None = None) -> Request:
-    """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`."""
+def finishers(
+    session: Session, picks: Sequence[int], outs: Sequence[Outcome | None], chance: float, roll: Callable[[], float]
+) -> tuple[Finisher, ...]:
+    """The deaths of the window made finishers: each one an `act` entry's actor caused, kept when `roll()` (in [0, 1))
+    falls under `chance` percent. Deaths with no killer (bleeding out, burning) are never finishers.
+    """  # noqa: D205  the summary is one sentence over two lines
+    out = []
+    for i, o in zip(picks, outs, strict=True):
+        if o is None or o.action is None or session.entries[i]["op"] != "act":
+            continue
+        for e in o.events:
+            if isinstance(e, EV.Died) and e.who != o.actor and roll() * 100 < chance:
+                name = o.names.get
+                out.append(Finisher(name(o.actor, o.actor), name(e.who, e.who), o.action_name or o.action))
+    return tuple(out)
+
+
+def request(
+    session: Session,
+    win: Window,
+    style: str = "",
+    map_name: str | None = None,
+    *,
+    finisher_chance: float = 0,
+    roll: Callable[[], float] = random.random,
+) -> Request:
+    """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`; each
+    death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)).
+    """  # noqa: D205  the summary is one sentence over two lines
     outs = outcomes(session, win.picks)
     sheets = session.state.defs.sheets
     ids = list(session.state.ids())
@@ -243,7 +290,16 @@ def request(session: Session, win: Window, style: str = "", map_name: str | None
         turns.append(Turn(N.summary(out), events))
     last = tuple(told(session.entries)[-CONTEXT_LINES:])
     before = standing(session.state_before(win.picks[0])) if win.picks else ()
-    return Request(style, tuple(fighter(sheets[i]) for i in ids), map_name, last, tuple(turns), win.earlier, before)
+    return Request(
+        style,
+        tuple(fighter(sheets[i]) for i in ids),
+        map_name,
+        last,
+        tuple(turns),
+        win.earlier,
+        before,
+        finishers(session, win.picks, outs, finisher_chance, roll),
+    )
 
 
 # --------------------------------------------------------------------------- the reply

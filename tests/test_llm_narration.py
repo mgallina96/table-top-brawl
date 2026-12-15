@@ -185,8 +185,15 @@ def test_a_line_with_a_number(duo):
 
 @pytest.mark.parametrize(
     ("text", "ok"),
-    [("  A jabs.  ", True), ("", False), ("x" * 5000, True), ("He turns away.", True),
-     ("She tries to turn around.", True), ("Two hits.", True), ("2 hits.", False)],
+    [
+        ("  A jabs.  ", True),
+        ("", False),
+        ("x" * 5000, True),
+        ("He turns away.", True),
+        ("She tries to turn around.", True),
+        ("Two hits.", True),
+        ("2 hits.", False),
+    ],
 )
 def test_the_checks(text, ok):
     reply = NR.narrate(NR.ScriptedProvider([text]), NR.Request("", (), None, (), ()))
@@ -391,7 +398,9 @@ def test_where_things_stand(tmp_path):
 
 def test_the_fighters_pronoun():
     """The sheet's `pronoun` reaches the model as such; without one, nothing is said."""
-    req = NR.Request("", (NR.fighter({"name": "Hatsumi", "creature_type": "humanoid", "pronoun": "she"}),), None, (), ())
+    req = NR.Request(
+        "", (NR.fighter({"name": "Hatsumi", "creature_type": "humanoid", "pronoun": "she"}),), None, (), ()
+    )
     assert "- Hatsumi (humanoid, pronoun she)" in req.prompt()
     assert "pronoun" not in NR.fighter({"name": "Pete", "creature_type": "humanoid"})
 
@@ -416,7 +425,13 @@ def test_replay_is_unchanged(tmp_path):
     assert S.state_record(with_tells) == S.state_record(without) == S.state_record(session.state)
     head, entries = S.read_log(session.folder)
     assert [e["text"] for e in entries if e["op"] == "tell"] == ["One.", "Two."]
-    assert entries[-1] == {"op": "tell", "text": "Two.", "through": last_act_n(session), "model": "scripted", "n": len(entries)}
+    assert entries[-1] == {
+        "op": "tell",
+        "text": "Two.",
+        "through": last_act_n(session),
+        "model": "scripted",
+        "n": len(entries),
+    }
 
 
 def test_the_replay_viewer(tmp_path):
@@ -580,3 +595,69 @@ def test_no_style(tree, tmp_path):
     """Scenario "None": no setting in the chain has one: no style, and the request is still made."""
     req = asked(tmp_path)
     assert req.style == "" and "style" not in req.prompt().split("\n")[0]
+
+
+# =========================================================================== finishers
+
+
+def dying(session: S.Session, b: dict) -> dict:
+    """B one blow from death: HP just above the line (-max_hp/2)."""
+    session.set_status(b, {**b.status, "hp": -(b.status["max_hp"] // 2)})
+    return b
+
+
+def killed(tmp_path: Path, chance: float, roll: float = 0.5, folder: str = "x") -> NR.Request:
+    """A kills B with a jab; the request with `chance` percent and a roll of `roll`."""
+    session, a, b = duel(tmp_path, folder)
+    jab(session, a, dying(session, b))
+    assert any(isinstance(e, NR.EV.Died) for e in NR.outcomes(session, NR.window(session.entries).picks)[0].events)
+    return NR.request(session, NR.window(session.entries), finisher_chance=chance, roll=lambda: roll)
+
+
+def test_a_finisher(tmp_path):
+    """Scenario "A finisher": at 100% a kill is asked to be made a finisher: who, whom, the action."""
+    req = killed(tmp_path, 100, roll=0.99)
+    assert req.finishers == (NR.Finisher("A", "B", "jab"),)
+    assert "Make these deaths finishers:\n- A kills B with jab" in req.prompt()
+
+
+def test_the_chance(tmp_path):
+    """Scenario "The chance": a roll under the chance makes a finisher, one over it doesn't; 0% never does."""
+    assert killed(tmp_path, 60, roll=0.5, folder="a").finishers
+    assert not killed(tmp_path, 40, roll=0.5, folder="b").finishers
+    req = killed(tmp_path, 0, roll=0.0, folder="c")
+    assert not req.finishers and "finisher" not in req.prompt()
+
+
+def test_no_killer_no_finisher(tmp_path):
+    """Scenario "No killer": a death from an upkeep (bleeding out) is never a finisher."""
+    session, _a, b = duel(tmp_path)
+    session.set_status(b, {**dying(session, b).status, "conditions": {"down": None, "bleeding": [2]}})
+    session.upkeep(b, ScriptedDice({}))
+    win = NR.window(session.entries)
+    assert any(isinstance(e, NR.EV.Died) for e in NR.outcomes(session, win.picks)[0].events)
+    assert not NR.request(session, win, finisher_chance=100).finishers
+
+
+def write_setting(folder: Path, **extra) -> None:
+    """`extra` added to the setting.json in `folder`."""
+    path = folder / paths.SETTING_FILE
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), **extra}), encoding="utf-8")
+
+
+def test_the_settings_finisher_chance(tree):
+    """Scenario "The setting's finisher chance": the child's, else the parent's, else 40; read again on each call."""
+    assert SET.finisher_chance() == SET.DEFAULT_FINISHER_CHANCE == 40
+    write_setting(tree / "base", finisher_chance=10)
+    assert SET.finisher_chance() == 10
+    write_setting(tree / "child", finisher_chance=100)
+    assert SET.finisher_chance() == 100
+    assert SET.problems(tree.parent) == ([], [])
+
+
+def test_a_bad_finisher_chance():
+    """A finisher chance outside 0 to 100 is a malformed setting.json."""
+    from fights.engine import schema  # noqa: PLC0415  only this test needs it
+
+    assert schema.setting_errors({"name": "X", "finisher_chance": 150})
+    assert not schema.setting_errors({"name": "X", "finisher_chance": 100})

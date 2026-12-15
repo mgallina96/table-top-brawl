@@ -5,5 +5,6 @@
     "one": "dollar",
     "many": "dollars"
   },
+  "finisher_chance": 40,
   "_doc": "Today's city: its fighters, maps, scenarios, tournaments and campaigns, on the base library."
 }

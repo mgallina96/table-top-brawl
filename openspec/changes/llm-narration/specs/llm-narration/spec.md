@@ -148,6 +148,36 @@ setting's `extends` chain (its own, else its parent's, and so on), or empty when
 - **WHEN** no setting in the chain has one
 - **THEN** the request carries no style and is still made
 
+### Requirement: Finishers
+
+Each death in the window that an `act` entry's actor caused SHALL be made a finisher with the setting's chance: the
+request names it (killer, victim, action) and the fixed prompt has the model carry that same killing blow through
+past the kill, in a way that fits the killer and the action, adding no exchange and changing no outcome. A death
+with no killer (an `upkeep`: bleeding out, burning) SHALL never be one. The chance SHALL be `finisher_chance` (a
+percent, 0 to 100) of the nearest `setting.json` along the active chain that names one, else 40, read on every press.
+The roll is made when the request is built and is not recorded; the passage is.
+
+#### Scenario: A finisher
+
+- **WHEN** A kills B with a jab and the chance is 100
+- **THEN** the request names A killing B with the jab as a finisher
+
+#### Scenario: The chance
+
+- **WHEN** the roll falls under the chance
+- **THEN** the death is a finisher; over it, or at a chance of 0, it is not and the prompt says nothing of finishers
+
+#### Scenario: No killer
+
+- **WHEN** B dies bleeding out during an upkeep
+- **THEN** the death is no finisher, whatever the chance
+
+#### Scenario: The setting's finisher chance
+
+- **WHEN** no setting of the chain names `finisher_chance`, then the parent names 10, then the child names 100
+- **THEN** the chance is 40, then 10, then 100, each read without a restart; a value outside 0 to 100 is a malformed
+  `setting.json`
+
 ### Requirement: The narrator provider
 
 The model SHALL be reached through a provider: the Anthropic one (model `claude-haiku-5-5`, or the one

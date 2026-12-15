@@ -116,6 +116,11 @@ fails on the unknown op (acceptable: builds only move forward).
 
 ## What changed in practice
 
+- **Finishers** (2026-12-15): a death an `act` caused is, with the setting's `finisher_chance` (percent, default
+  40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
+  that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
+  and isn't recorded: the passage is, so replays and undo never roll again.
+
 - **The provider is the fight's `narrator` attribute, not `ctx.narrator`.** The presenter context has no narrator
   slot and the Textual host runs the same `FightLogic`: `FightLogic.narrator` (None: `narrator.default_provider()`,
   Claude, made at the first `l`) is set by whoever builds the fight; the fight harness sets a `ScriptedProvider`.

@@ -59,7 +59,9 @@ class Narrate:
             f.notify(NOTHING_NEW)
             return
         try:
-            req = NR.request(f.session, win, SET.narrator_style(), f.grid.get("name"))
+            req = NR.request(
+                f.session, win, SET.narrator_style(), f.grid.get("name"), finisher_chance=SET.finisher_chance()
+            )
         except ReplayError as e:
             f.notify(FAILED.format(e), severity=WARNING)
             return
