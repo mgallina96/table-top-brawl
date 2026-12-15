@@ -1340,7 +1340,17 @@
           "text": "grabs and pulls on the target, tearing it in half",
           "chance": 30
         },
-        { "text": "bends and snaps the target spine", "chance": 30 }
+        { "text": "bends and snaps the target spine", "chance": 30 },
+        {
+          "text": "hurls the target, slamming it against something hard",
+          "chance": 30
+        },
+        { "text": "holds the target's head and crushes it", "chance": 30 },
+        { "text": "snaps all target's limbs one by one", "chance": 30 },
+        {
+          "text": "repeatedly slams the target to the ground holding it by a leg",
+          "chance": 30
+        }
       ],
       "stats": {
         "STR": 12,
@@ -1514,6 +1524,12 @@
         "NRV": 7
       },
       "tags": ["female"],
+      "finishers": [
+        {
+          "text": "holds the target in a kiss that asphyxiates it",
+          "chance": 30
+        }
+      ],
       "actions": [
         {
           "id": "talon_rake",
