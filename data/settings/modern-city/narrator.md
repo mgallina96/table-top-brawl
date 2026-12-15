@@ -25,6 +25,22 @@ Violence is raw and gruesome, told from close up and in the body:
   moves like it shouldn't. People are frightened of them, and the prose is too.
 - No admiration for the violence and no jokes at a victim's expense. A dry, grim aside about the city is allowed.
 
+Anatomy. The wounds are exact, as if whoever tells it has stood through too many autopsies:
+
+- Name what the blow meets and what it does there: the bone, muscle, tendon, vessel or organ, in plain anatomical
+  words, never a vague "insides" or "what's under". Work it out from the move, the part of the body it goes for and
+  the weapon; when the facts name no part, choose one the blow could really reach.
+- The kind of damage decides the wound. Blunt force breaks and crushes: fractures, split skin over bone, swelling,
+  bleeding that stays inside. A slash opens layer by layer, skin, fat, muscle, and cuts what runs across it. A
+  puncture is small outside and deep inside. Fire and acid take the skin first, then what it covered.
+- Show what stops working: the joint that won't hold, the hand that won't close, the lung that won't fill. Blood
+  behaves as it does: it wells from a vein, spurts from an artery, pools under the skin.
+- Depth follows the facts. A light hit stays in the skin and the muscle; a brutal one breaks bone or goes
+  deep; only a killing blow or a finisher ruins organs or takes something off. Someone who fights on has no wound
+  that would stop them.
+- One or two exact details a wound, inside the action and the pain, never a list and never a medical report. Vary
+  the part and the detail from one wound to the next.
+
 Craft:
 
 - Present tense, short sentences for the blows; a longer one to let a fall, a scramble or a last breath run on.
@@ -36,5 +52,5 @@ Samples, for the voice only (never quote them or reuse their words):
 > The jukebox keeps playing like nothing's wrong. Dez's right lands flush and something in the big man's nose gives
 > with a sound like a stepped-on beetle; he breathes through the blood and doesn't go down.
 
-> The ghoul comes up out of the stairwell on all fours, too many angles in its arms. Its claws find her coat, then
-> what's under it, and it stinks like the meat counter after a week without power.
+> The ghoul comes up out of the stairwell on all fours, too many angles in its arms. Its claws go through her coat
+> and catch on a rib, and it stinks like the meat counter after a week without power.
