@@ -1237,6 +1237,10 @@
           "target": "opponent",
           "range": ["striking", "clinch"],
           "cost": 10,
+          "finishers": [
+            { "text": "tears the throat out with its teeth", "chance": 50 },
+            { "text": "splits the target in half", "chance": 50 }
+          ],
           "roll": {
             "attack": "AGI",
             "defense": "AGI",
@@ -1330,6 +1334,14 @@
       "name": "Cyclops",
       "creature_type": "humanoid",
       "description": "a towering one-eyed humanoid, its skin tough and its single eye glaring",
+      "finishers": [
+        { "text": "stomps on the target crushing it", "chance": 40 },
+        {
+          "text": "grabs and pulls on the target, tearing it in half",
+          "chance": 30
+        },
+        { "text": "bends and snaps the target spine", "chance": 30 }
+      ],
       "stats": {
         "STR": 12,
         "AGI": 4,
