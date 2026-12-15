@@ -120,6 +120,8 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
+- **Action, finisher, death** (2026-12-15): told after the death, a finisher was rage on a corpse. The action now
+  leaves the victim broken but alive, the finisher is done to them living, and it is what kills them.
 - **Room for the finisher** (2026-12-15): it shared its exchange's one to four sentences and came out hurried. It now
   has a paragraph of its own (six to ten sentences) on top of the other lengths; MAX_TOKENS is 4096 for it.
 - **No seeded images** (2026-12-15): deaths kept ending on the eyes going to the ceiling or the lights and on help

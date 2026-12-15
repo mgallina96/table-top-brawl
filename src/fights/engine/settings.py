@@ -59,8 +59,8 @@ FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.
     "currency": 'The money\'s words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the '
     'narrator "some dollars". Absent: the parent\'s, and coin/coins when no setting of the chain names one.',
     "finisher_chance": "The chance, in percent (0 to 100), that the prose narrator (`l`) makes a death a finisher: "
-    "the killer follows the killing blow through in a way that fits who they are. Read on every press, so a change "
-    "needs no restart. Absent: the parent's, and 40 when no setting of the chain names one.",
+    "the action breaks the victim, then the killer ends them in a way that fits who they are. Read on every "
+    "press, so a change needs no restart. Absent: the parent's, and 40 when no setting of the chain names one.",
 }
 POOLS = ("actions", "objects", "creatures")  # the kinds merged entry by entry (the others file by file, by stem)
 # every module constant activate() points at a setting's layers: (module, attribute, kind); a module not imported yet

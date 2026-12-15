@@ -86,7 +86,7 @@ last good figure stays on the map.
 | `extends` | The id of the setting whose library this one builds on: its items are this setting's too, unless this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own. |
 | `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name without `.svg`). |
 | `currency` | The money's words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the narrator "some dollars". Absent: the parent's, and coin/coins when no setting of the chain names one. |
-| `finisher_chance` | The chance, in percent (0 to 100), that the prose narrator (`l`) makes a death a finisher: the killer follows the killing blow through in a way that fits who they are. Read on every press, so a change needs no restart. Absent: the parent's, and 40 when no setting of the chain names one. |
+| `finisher_chance` | The chance, in percent (0 to 100), that the prose narrator (`l`) makes a death a finisher: the action breaks the victim, then the killer ends them in a way that fits who they are. Read on every press, so a change needs no restart. Absent: the parent's, and 40 when no setting of the chain names one. |
 
 <!-- end generated -->
 
@@ -151,8 +151,9 @@ The nearest file wins: a setting's own `narrator.md`, else its parent's, and so 
 neutral style (plain, physical, unsentimental), Modern City a noir one. With no file anywhere the narrator writes in
 its plain default voice. The editor doesn't edit it: any text editor does.
 
-**Finishers.** When a fighter kills another, the narrator may make the death a finisher: the killer carries the
-killing blow on past the kill, in a way that fits who they are (a ghoul tears in to feed, a brawler stamps down).
+**Finishers.** When a fighter kills another, the narrator may make the death a finisher: the action breaks
+the victim, then the killer ends them in a way that fits who they are (a ghoul tears in to feed, a brawler stamps
+down), and that is what kills them.
 How often is `finisher_chance` in `setting.json`, a percent (40 when no setting of the chain names one): set it to
 100 to see one every time. Like `narrator.md`, it is read on every press of `l`, so a change needs no restart. A
 death with no killer (bleeding out, burning) is never a finisher; `narrator.md` can steer what finishers feel like.

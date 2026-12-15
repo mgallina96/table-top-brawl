@@ -78,17 +78,19 @@ doing and the place around them, never from a stock dying image.
 - Stock images are banned: eyes going to the ceiling, the rafters or the lights; looking or waiting for help, \
 someone or anyone that isn't coming; a light dying or flickering like a pulse; a basement, cellar or grave nobody has \
 opened. Find what only this moment has.
-- A finisher, only for a death the request names as one: the killer doesn't stop at the killing blow. Right after \
-it, they do one more thing to the body, a distinct and visible act that fits who they are and the action they used: \
-a ghoul tears out the throat or feeds, a beast shakes them like a rag, a brawler stamps the skull in, a knife \
-fighter opens the throat or carves a mark. It is more than the blow going on: something new and brutal is done to \
-the body, given its full moment. No new exchange, nobody else touched, no outcome changed. When it comes with an \
-idea, that idea is the act: keep what it does to the body, fully and without softening it; vary only how it is \
-told (the words, the details, the order), never copying it.
+- A finisher, only for a death the request names as one, is how that death comes. The order is always: the action \
+lands, the finisher, the death. The action leaves them broken but still alive and aware; then the killer does one \
+more thing to them, a distinct and visible act that fits who the killer is and the action they used (a ghoul tears \
+out the throat or feeds, a beast shakes them like a rag, a brawler stamps the skull in, a knife fighter opens the \
+throat), and that is what kills them. They live through it, feeling it and fighting it as far as they can, and die \
+of it at its end: never before it, and nothing more is done to them once they are dead. It is more than the first \
+blow going on: something new and brutal. No new exchange, nobody else touched, no outcome changed. When it comes \
+with an idea, that idea is the act: keep what it does to the body, fully and without softening it; vary only how it \
+is told (the words, the details), never copying it.
 - A finisher has room of its own: a full paragraph, six to ten sentences, on top of the lengths below. Don't hold \
-back or hurry it to keep the passage short. Tell it stage by stage: how the killer goes at the body, what gives \
-first and what gives next, what it looks, sounds and smells like, what is left when they are done. Every sentence \
-adds something that happens or something seen; none repeats or pads.
+back or hurry it to keep the passage short. Tell it stage by stage: how the killer goes at them, what gives first \
+and what gives next, what it looks, sounds and smells like, what the victim does and feels through it, and last the \
+moment it kills them. Every sentence adds something that happens or something seen; none repeats or pads.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
@@ -220,7 +222,13 @@ class Request:
             if t.events:
                 out.append(f"   Facts: {json.dumps(list(t.events), ensure_ascii=False)}")
         if self.finishers:
-            out += ["", "Make these deaths finishers, each with a full paragraph of its own:"]
+            out += [
+                "",
+                (
+                    "Make these deaths finishers, each with a full paragraph of its own (the action, then the "
+                    "finisher while they still live, then the death):"
+                ),
+            ]
             out += [
                 f"- {f.killer} kills {f.victim} with {f.action}"
                 + (f'; an idea to start from, to vary and never copy: "{f.idea}"' if f.idea else "")

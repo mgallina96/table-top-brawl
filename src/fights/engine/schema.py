@@ -295,7 +295,7 @@ def _finisher_text(v: object) -> str:
 
 class FinisherIdea(Strict):
     """A finisher idea for the prose narrator (llm-narration), on an action, a sheet or a creature: `text`, how the
-    killer carries the killing blow on past the kill, and `chance`, the percent it is the idea given (absent:
+    killer finishes a victim the action has broken, and `chance`, the percent it is the idea given (absent:
     narrator.IDEA_CHANCE). The model varies it, never copies it.
     """  # noqa: D205  the summary is one sentence over two lines
 

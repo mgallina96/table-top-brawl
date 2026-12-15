@@ -188,8 +188,9 @@ setting's `extends` chain (its own, else its parent's, and so on), or empty when
 ### Requirement: Finishers
 
 Each death in the window that an `act` entry's actor caused SHALL be made a finisher with the setting's chance: the
-request names it (killer, victim, action) and the fixed prompt has the model carry that same killing blow through
-past the kill, in a way that fits the killer and the action, adding no exchange and changing no outcome. A death
+request names it (killer, victim, action) and the fixed prompt has the model tell it in this order: the action
+lands and leaves the victim broken but alive, the killer does one more act that fits them and the action, and the
+victim dies of it; it adds no exchange and changes no outcome. A death
 with no killer (an `upkeep`: bleeding out, burning) SHALL never be one. The chance SHALL be `finisher_chance` (a
 percent, 0 to 100) of the nearest `setting.json` along the active chain that names one, else 40, read on every press.
 The roll is made when the request is built and is not recorded; the passage is.
