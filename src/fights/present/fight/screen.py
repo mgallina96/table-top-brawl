@@ -243,10 +243,19 @@ class FightPresenter(FightLogic, Presenter):
         if self.ctx is not None:
             self.ctx.push(FD.TextAsk(title, value, placeholder), done)
 
-    def open_choice(self, items: list, title: str, done: Callable[[str | None], None]) -> None:
-        """A list to pick from (TargetPick with its own title); `done(the id picked, None: cancelled)`."""
+    def open_finisher(
+        self,
+        items: list,
+        title: str,
+        none: str,
+        done: Callable[[tuple | None], None],
+        *,
+        aftermath: str | None,
+        text: str,
+    ) -> None:
+        """A kill's finisher picked (FinisherPick); `done((the id, the aftermath), None: cancelled)`."""
         if self.ctx is not None:
-            self.ctx.push(FD.TargetPick(items, None, title), done)
+            self.ctx.push(FD.FinisherPick(items, title, none, aftermath, text), done)
 
     def open_spawn(self) -> None:
         """The add-object screen (Spawn)."""

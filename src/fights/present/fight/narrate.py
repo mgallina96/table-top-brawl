@@ -58,6 +58,7 @@ class Narrate:
         self.fight = fight
         self.busy = False  # a request is out
         self.custom = ""  # the last finisher the player wrote, offered again for a retry (never saved)
+        self.after = ""  # the last aftermath they suggested, likewise
 
     def provider(self) -> NR.Provider:
         """The fight's provider: the one it was given (`narrator`), else Claude, made once."""
@@ -98,8 +99,13 @@ class Narrate:
             return
         self.choose(list(kills), [], lambda chosen: self.ask(win, retry, chosen))
 
-    def choose(self, left: list[NR.Kill], chosen: list[NR.Finisher], done: Callable[[list], None]) -> None:
-        """The finisher of each kill of `left` picked in turn (added to `chosen`), then `done(chosen)`; Esc: nothing."""
+    def choose(
+        self, left: list[NR.Kill], chosen: list[NR.Finisher], done: Callable[[list], None], aftermath: str | None = None
+    ) -> None:
+        """The finisher of each kill of `left` picked in turn (added to `chosen`), then `done(chosen)`; Esc: nothing.
+
+        `aftermath`: the first kill's, kept when its list is shown again (None: not ticked).
+        """
         if not left:
             done(chosen)
             return
@@ -115,27 +121,31 @@ class Narrate:
             ),
         ]
 
-        def written(text: str | None) -> None:
-            if not text:  # cancelled or left empty: the list again
-                self.choose(left, chosen, done)
+        def picked(result: tuple[str, str | None] | None) -> None:
+            if result is None:
                 return
-            self.custom = text
-            chosen.append(NR.Finisher(k.killer, k.victim, k.action, text))
-            self.choose(left[1:], chosen, done)
+            choice, after = result
+            self.after = self.after if after is None else after
 
-        def picked(choice: str | None) -> None:
-            if choice is None:
-                return
+            def written(text: str | None) -> None:
+                if not text:  # cancelled or left empty: the list again
+                    self.choose(left, chosen, done, after)
+                    return
+                self.custom = text
+                chosen.append(NR.Finisher(k.killer, k.victim, k.action, text, after))
+                self.choose(left[1:], chosen, done)
+
             if choice == CUSTOM:
                 title = WRITE_TITLE.format(killer=k.killer, victim=k.victim)
                 self.fight.open_text(title, self.custom, WRITE_HINT, written)
                 return
             if choice != NO_FINISHER:
                 idea = k.ideas[int(choice.removeprefix(IDEA))]["text"] if choice.startswith(IDEA) else None
-                chosen.append(NR.Finisher(k.killer, k.victim, k.action, idea))
+                chosen.append(NR.Finisher(k.killer, k.victim, k.action, idea, after))
             self.choose(left[1:], chosen, done)
 
-        self.fight.open_choice(items, PICK_TITLE.format(killer=k.killer, victim=k.victim, action=k.action), picked)
+        title = PICK_TITLE.format(killer=k.killer, victim=k.victim, action=k.action)
+        self.fight.open_finisher(items, title, NO_FINISHER, picked, aftermath=aftermath, text=self.after)
 
     def ask(self, win: NR.Window, retry: int | None, chosen: list[NR.Finisher] | None = None) -> None:
         """The request for `win` (a retry of the line at `retry`) sent to the provider in the worker; `chosen`: the

@@ -120,6 +120,8 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
+- **Aftermath on demand** (2026-12-15): what follows the death (a ghoul feeding) is a tick in `L`'s list, never rolled,
+  so a plain finisher doesn't drift back into rage on a corpse. It has its own paragraph, on top of the finisher's.
 - **Action, finisher, death** (2026-12-15): told after the death, a finisher was rage on a corpse. The action now
   leaves the victim broken but alive, the finisher is done to them living, and it is what kills them.
 - **Room for the finisher** (2026-12-15): it shared its exchange's one to four sentences and came out hurried. It now

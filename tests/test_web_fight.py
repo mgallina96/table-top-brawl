@@ -972,6 +972,7 @@ def test_the_fights_keys_pass_the_audit():
         FD.RosterDialog,
         FD.Spawn,
         FD.TargetPick,
+        FD.FinisherPick,
         FD.SceneTags,
         FD.TextAsk,
         ScenarioPick,

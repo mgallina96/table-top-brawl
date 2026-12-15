@@ -83,7 +83,8 @@ lands, the finisher, the death. The action leaves them broken but still alive an
 more thing to them, a distinct and visible act that fits who the killer is and the action they used (a ghoul tears \
 out the throat or feeds, a beast shakes them like a rag, a brawler stamps the skull in, a knife fighter opens the \
 throat), and that is what kills them. They live through it, feeling it and fighting it as far as they can, and die \
-of it at its end: never before it, and nothing more is done to them once they are dead. It is more than the first \
+of it at its end: never before it, and nothing more is done to them once they are dead, unless the request asks for \
+the aftermath. It is more than the first \
 blow going on: something new and brutal. No new exchange, nobody else touched, no outcome changed. When it comes \
 with an idea, that idea is the act: keep what it does to the body, fully and without softening it; vary only how it \
 is told (the words, the details), never copying it.
@@ -91,6 +92,13 @@ is told (the words, the details), never copying it.
 back or hurry it to keep the passage short. Tell it stage by stage: how the killer goes at them, what gives first \
 and what gives next, what it looks, sounds and smells like, what the victim does and feels through it, and last the \
 moment it kills them. Every sentence adds something that happens or something seen; none repeats or pads.
+- An aftermath, only for a finisher the request asks one for, comes after the death: the order is then the action, the \
+finisher, the death, the aftermath. It has a full paragraph of its own too, six to ten sentences, on top of the \
+finisher's, which is told in full and not shortened for it. It is what follows once they are dead: what the killer \
+does next with the body or beside it, what is left of them, what it does to the place and to whoever is near. It \
+fits who the killer is. The dead stay dead and feel nothing; nobody living is hurt, moved or beaten by it, and the \
+fight isn't ended by it. When it comes with a suggestion, that is what happens: keep it fully and without softening \
+it, vary how it is told, never copy it.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
@@ -232,6 +240,7 @@ class Request:
             out += [
                 f"- {f.killer} kills {f.victim} with {f.action}"
                 + (f'; an idea to start from, to vary and never copy: "{f.idea}"' if f.idea else "")
+                + aftermath_asked(f)
                 for f in self.finishers
             ]
         return "\n".join(out)
@@ -245,6 +254,7 @@ class Finisher:
     victim: str
     action: str
     idea: str | None = None  # a finisher idea of the action's or the killer's, else the model invents one
+    aftermath: str | None = None  # what follows the death is told too: a suggestion, "" for none (None: no aftermath)
 
 
 def named(event: Event, names: Mapping[str, str]) -> dict:
@@ -576,10 +586,23 @@ def narrate(provider: Provider, req: Request) -> Reply:
     return Reply(text)
 
 
+def aftermath_asked(f: Finisher) -> str:
+    """The request's words for a finisher's aftermath ("" when none is asked)."""
+    if f.aftermath is None:
+        return ""
+    idea = f', from this suggestion, to vary and never copy: "{f.aftermath}"' if f.aftermath else ""
+    return f"; after the death, tell the aftermath too, in another full paragraph{idea}"
+
+
 def finisher_note(f: Finisher) -> str:
-    """The log's note of a finisher asked for: who kills whom, and the idea given or that the model invents it."""
+    """The log's note of a finisher asked for: who kills whom, the idea given or that the model invents it, and the
+    aftermath when one is asked.
+    """  # noqa: D205  the summary is one sentence over two lines
     idea = f'the idea "{f.idea}"' if f.idea else "no idea: the narrator invents it"
-    return f"# Finisher asked: {f.killer} kills {f.victim} with {f.action}, {idea}"
+    after = (
+        "" if f.aftermath is None else f', then the aftermath "{f.aftermath}"' if f.aftermath else ", then an aftermath"
+    )
+    return f"# Finisher asked: {f.killer} kills {f.victim} with {f.action}, {idea}{after}"
 
 
 def told(entries: Iterable[Mapping]) -> list[str]:

@@ -36,16 +36,16 @@ Anatomy. The wounds are exact, as if whoever tells it has stood through too many
 - Show what stops working: the joint that won't hold, the hand that won't close, the lung that won't fill. Blood
   behaves as it does: it wells from a vein, spurts from an artery, pools under the skin.
 - Depth follows the facts. A light hit stays in the skin and the muscle; a brutal one breaks bone or goes
-  deep; only a killing blow or a finisher ruins organs or takes something off. Someone who fights on has no wound
+  deep; only a killing blow, a finisher or its aftermath ruins organs or takes something off. Someone who fights on has no wound
   that would stop them.
 - One or two exact details a wound, inside the action and the pain, never a list and never a medical report. Vary
-  the part and the detail from one wound to the next. A finisher is the exception: follow it through the body, layer
-  by layer and part by part, with as many exact details as it has.
+  the part and the detail from one wound to the next. A finisher and its aftermath are the exception: follow them through the body, layer
+  by layer and part by part, with as many exact details as they have.
 
 Craft:
 
 - Present tense, short sentences for the blows; a longer one to let a fall, a scramble or a last breath run on.
-- One sharp, ugly image per passage beats three (a finisher may have its own); no stacked metaphors, no clichés ("time seemed to slow").
+- One sharp, ugly image per passage beats three (a finisher and an aftermath may each have their own); no stacked metaphors, no clichés ("time seemed to slow").
 - Never open two passages the same way, and never reuse an image you used before.
 
 Samples, for the voice only (never quote them or reuse their words):

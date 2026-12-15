@@ -86,6 +86,7 @@ class TargetPick(Presenter):
         KY.Binding("enter", "pick", "Pick it", show=False),
     )
     FIELD, LIST = "tgtfilter", "tgtlist"
+    WIDTH = "60"
 
     TITLE = "Target: type to filter, Enter picks, Esc cancels"
 
@@ -119,11 +120,16 @@ class TargetPick(Presenter):
                     style={"height": "1fr"},
                     focus_style=LIST_FOCUS,
                 ),
+                *self.extras(),
                 id="tgtbox",
-                style=box("60", "80%"),
+                style=box(self.WIDTH, "80%"),
             ),
             style=DIALOG,
         )
+
+    def extras(self) -> tuple[K.Component, ...]:
+        """What a kind of this dialog shows under the list."""
+        return ()
 
     def on_changed(self, event: EV.Changed) -> None:
         """The filter changed: the list follows it."""
@@ -155,6 +161,71 @@ class TargetPick(Presenter):
     def leave_field(self) -> None:
         """Esc in the filter: closed without a pick (the field is all there is to leave)."""
         self.action_cancel()
+
+
+class FinisherPick(TargetPick):
+    """L: a kill's finisher from a list, with a tick for an aftermath that shows a field for a suggestion.
+
+    Picked, it gives (the id, the aftermath: None unticked, else the suggestion, "" for none).
+    """
+
+    HELP_GROUP = "Choose finisher"
+    WIDTH = "80"
+    TICK, NOTE = "aftertick", "aftertext"
+    LABEL = "Aftermath: go on after the death (needs a finisher)"
+    HINT = "optional: what happens after the death"
+
+    def __init__(self, items: list, title: str, none: str, aftermath: str | None, text: str) -> None:
+        """The list of `items` under `title`; `none` is the id of no finisher, which has no aftermath.
+
+        `aftermath` not None: ticked; `text`: what the field holds.
+        """
+        super().__init__(items, None, title)
+        self.none = none
+        self.selected[self.TICK] = [self.TICK] if aftermath is not None else []
+        self.values[self.NOTE] = text
+
+    @property
+    def ticked(self) -> bool:
+        """Whether an aftermath is asked for."""
+        return bool(self.selected.get(self.TICK))
+
+    def extras(self) -> tuple[K.Component, ...]:
+        """The tick, and its field: always there, hidden until ticked."""
+        return (
+            K.Checkbox(id=self.TICK, label=self.LABEL, value=self.ticked, compact=True),
+            K.Input(
+                id=self.NOTE,
+                value=self.values[self.NOTE],
+                placeholder=self.HINT,
+                style={"display": "block" if self.ticked else "none"},
+            ),
+        )
+
+    def on_toggled(self, event: EV.Toggled) -> None:
+        """Ticked: the field takes the focus, and a highlighted "no finisher" gives way to the next option."""
+        if event.target != self.TICK or not event.on:
+            return
+        self.focused = self.NOTE
+        h = self.highlighted.get(self.LIST)
+        if h is not None and self.shown[h][0] == self.none:
+            self.action_move(1)
+
+    def finish(self, option: str) -> None:
+        """Closed with `option` and the aftermath."""
+        if self.ctx is not None:
+            self.ctx.pop((option, self.values[self.NOTE].strip() if self.ticked else None))
+
+    def action_pick(self) -> None:
+        """Enter (in either field too): the highlighted finisher is picked."""
+        h = self.highlighted.get(self.LIST)
+        if h is not None:
+            self.finish(self.shown[h][0])
+
+    def on_selected(self, event: EV.Selected) -> None:
+        """Enter or a click on a finisher: it is picked."""
+        if event.target == self.LIST:
+            self.finish(event.option)
 
 
 class SceneTags(Presenter):

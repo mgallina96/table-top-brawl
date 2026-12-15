@@ -226,6 +226,15 @@ A picked idea SHALL be named in the request as a starting point to vary and neve
 the finisher. `L` SHALL let the player choose each kill's finisher instead (none, invented, a line the
 player writes, or one of its ideas). A written line SHALL be used as a picked idea is and saved nowhere but the
 log's note; the field SHALL offer the last one again while the fight is open.
+With `L` only, a tick SHALL ask for the finisher's aftermath and show a field for an optional suggestion: the passage
+is then told as the action, the finisher, the death and the aftermath, the last with a full paragraph of its own on
+top of the finisher's. It is unticked on every `L`, and "No finisher" has no aftermath.
+
+#### Scenario: An aftermath
+
+- **WHEN** the player presses `L` after a kill, ticks "Aftermath", types a suggestion and picks a finisher
+- **THEN** the request asks for that finisher's aftermath with the suggestion (without one when the field is empty)
+  and the log's note says so; unticked, or with "No finisher", the request asks for none
 
 #### Scenario: Choosing the finisher
 

@@ -2044,8 +2044,17 @@ class FightLogic:
         """A line of text asked for, `value` in the field; `done(the text, None: cancelled)`."""
         raise NotImplementedError
 
-    def open_choice(self, items: list, title: str, done: Callable[[str | None], None]) -> None:
-        """A list to pick from (`items`: [(id, label)], `title` above it); `done(the id picked, None: cancelled)`."""
+    def open_finisher(
+        self,
+        items: list,
+        title: str,
+        none: str,
+        done: Callable[[tuple | None], None],
+        *,
+        aftermath: str | None,
+        text: str,
+    ) -> None:
+        """A kill's finisher picked (FinisherPick's arguments); `done((the id, the aftermath), None: cancelled)`."""
         raise NotImplementedError
 
     def open_sides(self, done: Callable[[], None], sides: object = None) -> None:

@@ -255,7 +255,11 @@ often as you like; each one rolls the finisher again. When a passage comes with 
 narrates, a list asks for its finisher (no finisher, one the narrator invents, one you write, or one of the ideas of the
 action and the killer), and the setting's chance is skipped. "Write your own" opens a text field: what you type is
 used like an idea, for this passage only. It is never saved on the sheet or the action, but the field offers it
-again the next time, until the fight is closed; Esc goes back to the list. Esc on a list cancels the narration. With no kill in those turns
+again the next time, until the fight is closed; Esc goes back to the list. Tick "Aftermath" (Tab to it, then Space,
+or click it) to have the passage go on after the death: the action, the finisher, the death, then what follows, in a
+paragraph of its own. The tick shows a field for a suggestion ("feeds on what's left"), which you can leave empty;
+Enter there picks the highlighted finisher. It is for this passage only: the next `L` starts unticked, with your last
+suggestion still in the field, and "No finisher" has no aftermath. Esc on a list cancels the narration. With no kill in those turns
 it narrates as `l` does. Like `l`, it rewrites the last passage when nothing was played since.
 
 The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds and who they are (a person's

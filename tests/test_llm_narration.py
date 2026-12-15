@@ -926,6 +926,46 @@ def test_writing_a_finisher(killing):
     run(make_app(killing, ["One.", "Two."]), t)
 
 
+def test_an_aftermath(killing):
+    """Scenario "An aftermath": ticked, the field shows and the request asks for what follows the death, with the
+    suggestion or without; not ticked, or with no finisher, it doesn't."""
+    from fights.present.fight.screens import FinisherPick as FP  # noqa: PLC0415  only this test needs it
+
+    async def t(app, pilot):
+        h = pilot.harness
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "L")
+        assert h.find(FP.NOTE).style["display"] == "none"
+        h.tick(FP.TICK)
+        assert h.find(FP.NOTE).style["display"] == "block" and h.focused == FP.NOTE
+        await press(pilot, *"feeds", "enter")  # "no finisher" was highlighted: the invented one took its place
+        req = provider(app).requests[-1]
+        assert req.finishers == (NR.Finisher("A", "B", "jab", None, "feeds"),)
+        assert 'tell the aftermath too, in another full paragraph, from this suggestion' in req.prompt()
+        assert any('then the aftermath "feeds"' in x for x, _ in app.logged)
+
+        await press(pilot, "L")  # a new press: unticked, the suggestion still there
+        assert not app.screen.ticked and app.screen.values[FP.NOTE] == "feeds"
+        h.tick(FP.TICK)
+        h.presenter.values[FP.NOTE] = ""
+        await press(pilot, "down", "enter", "escape")  # write your own, and back: still ticked
+        assert app.screen.ticked and app.screen.values[FP.NOTE] == ""  # cleared: it stays so
+        await press(pilot, "down", "down", "enter", *"bites", "enter")
+        req = provider(app).requests[-1]
+        assert req.finishers[0].idea == "bites" and req.finishers[0].aftermath == ""
+
+        await press(pilot, "L", "down", "enter")
+        req = provider(app).requests[-1]
+        assert req.finishers[0].aftermath is None and "aftermath" not in req.prompt().split("Make these deaths")[1]
+        await press(pilot, "L")
+        h.tick(FP.TICK)
+        await press(pilot, "up", "enter")  # no finisher: no aftermath either
+        assert provider(app).requests[-1].finishers == ()
+
+    run(make_app(killing, ["One.", "Two.", "Three.", "Four."]), t)
+    assert NR.finisher_note(NR.Finisher("A", "B", "jab", None, "")).endswith(", then an aftermath")
+
+
 def test_choosing_none_or_cancelling(killing, monkeypatch):
     """No finisher picked: none asked, even at 100%; Esc: no request at all."""
     monkeypatch.setattr(SET, "finisher_chance", lambda: 100)
