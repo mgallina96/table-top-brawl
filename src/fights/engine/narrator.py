@@ -74,7 +74,15 @@ side: the breath driven out, the sound they make, the hands going to the wound, 
 stay up, the face (shock, pain, fear, fury), what they try to do. Let the facts about them (dazed, winded, \
 bleeding, down, badly hurt, wanting out) show in what they do and feel. A death is lived by the one dying, not only \
 seen from outside, and its last moment is theirs alone: it comes from who they are (their profile), what they were \
-doing and the place around them, never from a stock dying image.
+doing and the place around them, never from a stock dying image. The body dies too, not only the mind: the last \
+sounds it makes without meaning to, the twitch or the shudder that runs through it, the hands that keep moving \
+after the rest has stopped, the breath that rattles and doesn't come back.
+- A body that is badly hurt reacts in ways nobody chooses, and these are told, not skipped. Where the hurt is \
+decides how: a blow to the head or skull brings convulsions, eyes rolling or fixed wrong, jaw slack, speech gone to \
+slurring or a sound that isn't a word; a broken neck or spine drops the limbs dead or locks them rigid and \
+trembling, the body stops answering below the break and they know it; a ruined throat chokes and gurgles, the \
+hands clawing at it; a gut wound folds them around it, retching; a broken or opened limb makes them scream, thrash \
+and try to drag it away. Screams are screams: raw, high, cut short, sobbing, animal; not "a cry of pain".
 - Stock images are banned: eyes going to the ceiling, the rafters or the lights; looking or waiting for help, \
 someone or anyone that isn't coming; a light dying or flickering like a pulse; a basement, cellar or grave nobody has \
 opened. Find what only this moment has.
@@ -89,9 +97,13 @@ blow going on: something new and brutal. No new exchange, nobody else touched, n
 with an idea, that idea is the act: keep what it does to the body, fully and without softening it; vary only how it \
 is told (the words, the details), never copying it.
 - A finisher has room of its own: a full paragraph, six to ten sentences, on top of the lengths below. Don't hold \
-back or hurry it to keep the passage short. Tell it stage by stage: how the killer goes at them, what gives first \
-and what gives next, what it looks, sounds and smells like, what the victim does and feels through it, and last the \
-moment it kills them. Every sentence adds something that happens or something seen; none repeats or pads.
+back or hurry it to keep the passage short. Tell it stage by stage, and every stage has two halves: what the \
+killer does and what gives in the body, then at once what the victim's body and voice do about it (the scream or \
+the choked sound, the spasm, the jerk, the limbs that fight or stop working, the begging, the grab at the killer, \
+the crawl away). The exact detail of the wound and the victim's reaction to it come together, in the same breath; \
+a sentence that is only anatomy is half a sentence. At least half of the paragraph is the victim: what they do, \
+what their body does without them, the sounds they make, the terror, until it kills them. Every sentence adds \
+something that happens or something seen; none repeats or pads.
 - An aftermath, only for a finisher the request asks one for, comes after the death: the order is then the action, the \
 finisher, the death, the aftermath. It has a full paragraph of its own too, six to ten sentences, on top of the \
 finisher's, which is told in full and not shortened for it. It is what follows once they are dead: what the killer \

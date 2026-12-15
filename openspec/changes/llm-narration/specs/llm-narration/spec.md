@@ -79,7 +79,8 @@ a death or an ending, while how it looks (the wounds, the bodies, the decisive m
 and no game words; one to four sentences for one exchange, a paragraph of about eight for a few, up to two or three paragraphs for
 many, where every decisive moment (a death, someone going down, out cold, pinned or giving up, a perfectly placed
 blow) is kept and told in full and the rest is grouped as the fight around them; a finisher has a full paragraph
-of its own, six to ten sentences, on top of those lengths; the
+of its own, six to ten sentences, on top of those lengths, told stage by stage with each wound paired with the
+victim's reaction (the sounds, the spasms, what their body does without them, by where the hurt is); the
 style's samples are never quoted), the setting's style (`narrator.md`), the fighters (name, kind,
 pronoun when known, and who they are: a creature's description and notes, said once for all the spawn of one
 creature; a person's tier and style, notes, `initiative_reason` and stat `reasons` in words), sent with the style and

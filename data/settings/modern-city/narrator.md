@@ -25,7 +25,8 @@ Violence is raw and gruesome, told from close up and in the body:
   moves like it shouldn't. People are frightened of them, and the prose is too.
 - No admiration for the violence and no jokes at a victim's expense. A dry, grim aside about the city is allowed.
 
-Anatomy. The wounds are exact, as if whoever tells it has stood through too many autopsies:
+Anatomy. The wounds are exact, told by someone who knows what's under the skin and has watched it come apart on
+living people, not on a slab. The knowledge never cools the scene: every exact detail lands on someone who feels it.
 
 - Name what the blow meets and what it does there: the bone, muscle, tendon, vessel or organ, in plain anatomical
   words, never a vague "insides" or "what's under". Work it out from the move, the part of the body it goes for and
@@ -39,8 +40,12 @@ Anatomy. The wounds are exact, as if whoever tells it has stood through too many
   deep; only a killing blow, a finisher or its aftermath ruins organs or takes something off. Someone who fights on has no wound
   that would stop them.
 - One or two exact details a wound, inside the action and the pain, never a list and never a medical report. Vary
-  the part and the detail from one wound to the next. A finisher and its aftermath are the exception: follow them through the body, layer
-  by layer and part by part, with as many exact details as they have.
+  the part and the detail from one wound to the next. A finisher and its aftermath are the exception: follow them
+  through the body, layer by layer and part by part, with as many exact details as they have; in a finisher, each
+  one comes with what it does to the one still alive under it: the scream it tears out, the spasm, the limb that
+  jerks or goes dead, the sound that stops being a word.
+- The clinical and the visceral are one voice. The bone has a name and so does the noise the man makes when it
+  goes. Never a paragraph that reads like a report on a body that happens to be breathing.
 
 Craft:
 
@@ -55,3 +60,7 @@ Samples, for the voice only (never quote them or reuse their words):
 
 > The ghoul comes up out of the stairwell on all fours, too many angles in its arms. Its claws go through her coat
 > and catch on a rib, and it stinks like the meat counter after a week without power.
+
+> The bottle comes down on the back of his head and the occipital bone caves like wet plaster. He makes a noise
+> nobody should hear a grown man make, high and thin, and his right arm starts beating at the tiles on its own,
+> again and again, while his eyes slide off to the left and stay there.
