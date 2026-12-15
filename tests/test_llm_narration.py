@@ -661,3 +661,47 @@ def test_a_bad_finisher_chance():
 
     assert schema.setting_errors({"name": "X", "finisher_chance": 150})
     assert not schema.setting_errors({"name": "X", "finisher_chance": 100})
+
+
+def test_an_idea_by_its_chance():
+    """Scenario "An idea by its chance": ideas pooled up to 100% are scaled to leave FREE_MIN for none; one roll
+    picks by the running total; an idea naming no chance has IDEA_CHANCE."""
+    ideas = [{"text": "x", "chance": 50}, {"text": "y", "chance": 50}]  # scaled to 40 and 40: 20 left for none
+    assert [NR.pick_idea(ideas, lambda r=r: r) for r in (0.3, 0.5, 0.9)] == ["x", "y", None]
+    assert NR.pick_idea([{"text": "z"}], lambda: 0.2) == "z" and NR.pick_idea([{"text": "z"}], lambda: 0.3) is None
+    assert NR.pick_idea([], lambda: 0.0) is None
+
+
+def test_ideas_of_the_action_and_the_killer(tmp_path):
+    """Scenario "The killer's and the action's ideas": B kills A with its own bite: the bite's idea, else B's own,
+    reach the request; the prompt asks to vary it."""
+    bite = {**common("jab"), "id": "bite", "name": "bite", "finishers": [{"text": "worries the throat", "chance": 80}]}
+    session, a, b = duel(tmp_path, actions=[bite], finishers=[{"text": "drinks deep", "chance": 80}])
+    assert [i["text"] for i in NR.ideas_of(session.state, b["_id"], "bite")] == ["worries the throat", "drinks deep"]
+    session.set_status(a, {**a.status, "hp": -(a.status["max_hp"] // 2)})
+    session.act(R.Command(actor=b, action=R.find_action(b, "bite"), target=a, others=()), ScriptedDice(HIT))
+    win = NR.window(session.entries)
+    req = NR.request(session, win, finisher_chance=100, roll=lambda: 0.1)  # under the bite's share (80 of 160 * 0.8)
+    assert req.finishers == (NR.Finisher("B", "A", "bite", "worries the throat"),)
+    assert 'an idea to start from, to vary and never copy: "worries the throat"' in req.prompt()
+    late = NR.request(session, win, finisher_chance=100, roll=lambda: 0.5)  # past the bite's 40, under 80: B's own
+    assert late.finishers[0].idea == "drinks deep"
+    free = NR.request(session, win, finisher_chance=100, roll=lambda: 0.9)  # the 20 left: the model invents it
+    assert free.finishers[0].idea is None and "an idea" not in free.prompt()
+
+
+def test_a_bad_finisher_idea():
+    """A finisher idea needs a text without digits and a chance above 0, at most 100."""
+    from fights.engine import schema  # noqa: PLC0415  only this test needs it
+
+    sheet_ = {**sheet("X"), "finishers": [{"text": "stamps down"}]}
+    sheet_.pop("_id")
+    assert not schema.errors(schema.Sheet, sheet_)
+    for bad in ({"text": "stamps down twice, 2 times"}, {"text": ""}, {"text": "ok", "chance": 0}, {"chance": 5}):
+        assert schema.errors(schema.Sheet, {**sheet_, "finishers": [bad]}), bad
+
+
+def test_a_creatures_ideas_reach_its_spawn():
+    """A creature template's finisher ideas are every spawned one's sheet's."""
+    tpl = {"id": "ghoul", "name": "Ghoul", "stats": sheet("G")["stats"], "finishers": [{"text": "feeds", "chance": 40}]}
+    assert R.creature_sheet(tpl, "Ghoul 1")["finishers"] == [{"text": "feeds", "chance": 40}]

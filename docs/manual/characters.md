@@ -83,6 +83,8 @@ action with the id of a common one replaces it for this character. [Actions](act
 
 - `pronoun`: `he`, `she`, `it` or `they`, what the narrator calls them, in the prose of `l`
   ([Playing](playing.md#the-narrator-in-prose-l)). Without it the narrator uses their name and falls back on "they".
+- `finishers`: finisher ideas for the prose narrator when they kill, pooled with the killing action's
+  ([Actions](actions.md#who-what-and-when)); a creature template's go to every one spawned from it.
 - `side`: the team they start every fight on; `lethality`: how far the AI takes them ([The AI](ai.md#lethality));
   `attitude`: how the AI plays them, aggressive (the default), defensive, passive, avoiding or follow
   ([The AI](ai.md#attitudes)).
@@ -181,6 +183,7 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | `immune` | any of the conditions | Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the condition that deals it (fire: burning). |
 | `traits` | JSON (a list of records, or one record) | Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked). |
 | `split` | JSON (a list of records, or one record) | What they become when they go down or die, as a JSON record: {into: a list of pieces, each {creature (a creature template's id), count (1 to 9, default 1)}, text (the narrator's words after their name, no digits)}. They leave the fight and the pieces take their place, on their side, inside their footprint (the largest first): the pieces must fit in it. Empty: they just fall. |
+| `finishers` | JSON (a list of records, or one record) | Optional finisher ideas for the prose narrator (l) when this kills: [{"text": "tears the throat out with its teeth", "chance": 30}]. The chance is the percent the idea is given (absent: 25); the action's and the killer's ideas are pooled, and there is always a chance none is given and the narrator invents one. The narrator varies an idea, never copies it. No digits. |
 | `notes` | text | Free notes for the narrator. |
 
 ### Stats

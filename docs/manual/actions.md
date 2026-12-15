@@ -49,6 +49,12 @@ Read it as: a strike at an opponent next to you, costing 3 stamina; STR + d10 âˆ
   a clause: `"narration_hit": "the claws tearing out sideways"` gives "...against Ana: a heavy hit, the claws tearing
   out sideways." `narration_crit` replaces it on a crit (without one, a crit says `narration_hit` after "perfectly
   placed"); a miss says neither. No numbers here either; the lint warns about a digit or over 100 characters.
+- `finishers` (optional): ideas for the prose narrator (`l`) when this action kills and the death is made a finisher
+  ([Settings](settings.md#narratormd)): `[{"text": "tears the throat out with its teeth", "chance": 30}]`. `chance` is the percent the idea is
+  the one given (25 when absent). The action's ideas and the killer's own (a sheet's or a creature's `finishers`) are
+  pooled; if they add up to more than 80, they are scaled down, so there is always at least a one-in-five chance
+  that none is given and the narrator invents the finisher. It never copies an idea: it keeps the gist and changes
+  the words and the details. No digits.
 
 ### Cost and roll
 
@@ -378,6 +384,7 @@ with its help text.
 | `narration` | text | Optional: what the turn summary says about the move instead of description. No numbers, no game words like 'turn'. Keep it to 100 characters. |
 | narration on hit (`narration_hit`) | text | Optional: what the turn summary adds when the move lands, after how hard it hit: a clause like 'the claws coming out sideways'. No numbers, no game words like 'turn'. |
 | narration on crit (`narration_crit`) | text | Optional: the same on a crit, in place of narration on hit (without it, a crit says narration on hit and that it was perfectly placed). |
+| `finishers` | JSON (a list of records, or one record) | Optional finisher ideas for the prose narrator (l) when this kills: [{"text": "tears the throat out with its teeth", "chance": 30}]. The chance is the percent the idea is given (absent: 25); the action's and the killer's ideas are pooled, and there is always a chance none is given and the narrator invents one. The narrator varies an idea, never copies it. No digits. |
 
 ### Area
 

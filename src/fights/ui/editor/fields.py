@@ -45,6 +45,7 @@ from fights.present.editor.fields import (
     STAT_HELP,
     STAT_SPECS,
     SPLIT_HELP,
+    FINISHERS_HELP,
     TRAITS_HELP,
     _roll_rows,
     common_object,

@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from fights.engine import events as EV
 from fights.engine import llm as LLM
+from fights.engine import marks as M
 from fights.engine import narration as N
 from fights.engine import resolve as R
 from fights.engine import session as S
@@ -31,6 +32,8 @@ if TYPE_CHECKING:
     from fights.engine.session import Session
     from fights.engine.state import FightState
 
+IDEA_CHANCE = 25.0  # percent: a finisher idea's chance when it names none
+FREE_MIN = 20.0  # percent: the chance, at least, that no idea is given and the model invents the finisher
 RECAP_MAX = 60  # turns a line covers at most; older untold ones are only said to have gone untold
 DETAIL_MAX = 12  # the last turns given with their events; the ones before them, by their summary alone
 CONTEXT_LINES = 3  # the last lines told, given back so the model doesn't repeat itself
@@ -72,7 +75,8 @@ lived by the one dying, not only seen from outside.
 - A finisher, only for a death the request names as one: the killer doesn't stop at the killing blow. Carry that \
 same blow through past the kill, in a way that fits who the killer is and the action they used (a ghoul tears in \
 to feed, a brawler stamps down, a knife fighter twists and drags the blade). It is part of that blow and given its \
-full moment: no new exchange, nobody else touched, no outcome changed.
+full moment: no new exchange, nobody else touched, no outcome changed. When it comes with an idea, the idea is only \
+a starting point: keep its gist, change the words, the details and the order; never copy it.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
@@ -167,7 +171,11 @@ class Request:
                 out.append(f"   Facts: {json.dumps(list(t.events), ensure_ascii=False)}")
         if self.finishers:
             out += ["", "Make these deaths finishers:"]
-            out += [f"- {f.killer} kills {f.victim} with {f.action}" for f in self.finishers]
+            out += [
+                f"- {f.killer} kills {f.victim} with {f.action}"
+                + (f'; an idea to start from, to vary and never copy: "{f.idea}"' if f.idea else "")
+                for f in self.finishers
+            ]
         return "\n".join(out)
 
 
@@ -178,6 +186,7 @@ class Finisher:
     killer: str
     victim: str
     action: str
+    idea: str | None = None  # a finisher idea of the action's or the killer's, else the model invents one
 
 
 def named(event: Event, names: Mapping[str, str]) -> dict:
@@ -245,6 +254,30 @@ def standing(state: FightState) -> tuple[str, ...]:
     return tuple(out)
 
 
+def pick_idea(ideas: Sequence[Mapping], roll: Callable[[], float]) -> str | None:
+    """One of `ideas` ({text, chance}), by one `roll()` against their chances in percent (absent: IDEA_CHANCE), else
+    None: the chances are scaled down to leave at least FREE_MIN percent for no idea at all.
+    """  # noqa: D205  the summary is one sentence over two lines
+    chances = [float(i.get("chance") or IDEA_CHANCE) for i in ideas]
+    total = sum(chances)
+    if not total:
+        return None
+    scale = min(1.0, (100 - FREE_MIN) / total)
+    at, r = 0.0, roll() * 100
+    for idea, chance in zip(ideas, chances, strict=True):
+        at += chance * scale
+        if r < at:
+            return idea["text"]
+    return None
+
+
+def ideas_of(state: FightState, actor: str, action: str) -> list[Mapping]:
+    """The finisher ideas of `action` as `actor` plays it in `state` and of `actor`'s sheet, the action's first."""
+    a = M.action_of(state, actor, action) or {}
+    sheet = state.defs.sheets.get(actor) or {}
+    return [*(a.get("finishers") or ()), *(sheet.get("finishers") or ())]
+
+
 def finishers(
     session: Session, picks: Sequence[int], outs: Sequence[Outcome | None], chance: float, roll: Callable[[], float]
 ) -> tuple[Finisher, ...]:
@@ -258,7 +291,8 @@ def finishers(
         for e in o.events:
             if isinstance(e, EV.Died) and e.who != o.actor and roll() * 100 < chance:
                 name = o.names.get
-                out.append(Finisher(name(o.actor, o.actor), name(e.who, e.who), o.action_name or o.action))
+                idea = pick_idea(ideas_of(session.state, o.actor, o.action), roll)
+                out.append(Finisher(name(o.actor, o.actor), name(e.who, e.who), o.action_name or o.action, idea))
     return tuple(out)
 
 

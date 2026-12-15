@@ -246,6 +246,7 @@ def _near(v: object) -> object:
 Snake = Annotated[str, AfterValidator(_snake)]
 Text = Annotated[str, AfterValidator(_text)]
 Narration = Annotated[str, PlainValidator(_narration)]
+
 Stat = Annotated[str, PlainValidator(_stat)]
 StatSpec = Annotated[str, PlainValidator(_stat_spec)]
 Dice = Annotated[str, PlainValidator(_dice)]
@@ -282,6 +283,27 @@ class Loose(BaseModel):
     """Only the declared fields are checked; anything else passes."""
 
     model_config = ConfigDict(strict=True, extra="ignore")
+
+
+def _finisher_text(v: object) -> str:
+    if not isinstance(v, str) or not v.strip():
+        fail("must be a non-empty string")
+    if any(ch.isdigit() for ch in v):
+        fail("must have no digits (the narrator's words have no numbers)")
+    return v
+
+
+class FinisherIdea(Strict):
+    """A finisher idea for the prose narrator (llm-narration), on an action, a sheet or a creature: `text`, how the
+    killer carries the killing blow on past the kill, and `chance`, the percent it is the idea given (absent:
+    narrator.IDEA_CHANCE). The model varies it, never copies it.
+    """  # noqa: D205  the summary is one sentence over two lines
+
+    text: Annotated[str, PlainValidator(_finisher_text)]
+    chance: Annotated[float, _number(0, 100, above=True)] = None
+
+
+Finishers = list[FinisherIdea]
 
 
 # --------------------------------------------------------------------------- actions
@@ -947,6 +969,7 @@ class Action(Strict):
     narration: Narration = None  # explicit null is an error
     narration_hit: Narration = None  # the summary's words when it lands
     narration_crit: Narration = None  # ... on a crit (else narration_hit)
+    finishers: Finishers = []  # finisher ideas for the prose narrator when it kills (llm-narration)
     category: Category
     target: Literal["self", "opponent", "area"]
     area: Area = None  # target "area" only (and needed there); an explicit null is an error
@@ -1108,6 +1131,7 @@ class LooseAction(Loose):
     narration: Narration = None
     narration_hit: Narration = None
     narration_crit: Narration = None
+    finishers: Finishers = []
     before: Annotated[Any, PlainValidator(_loose_steps("before"))] = None
     always: Annotated[Any, PlainValidator(_loose_steps("always"))] = None
     on_hit: Annotated[Any, PlainValidator(_loose_steps("on_hit"))] = None
@@ -1694,6 +1718,7 @@ class CreatureTemplate(Strict):
     immune: list[Immunity] = []  # the damage types and conditions that do nothing to them (a sheet's `immune`)
     traits: Traits = []  # passive reactions to the fight's events, each spawned one's (a sheet's `traits`; traits)
     split: Split | None = None  # what it becomes when it goes down or dies (a sheet's `split`; creature-split)
+    finishers: Finishers = []  # finisher ideas for the prose narrator (a sheet's `finishers`; llm-narration)
 
     @model_validator(mode="after")
     def _fixed_acts(self) -> Self:
@@ -1770,6 +1795,7 @@ class LoadSheet(BaseModel):
     immune: list[Immunity] = []  # damage types and conditions that do nothing to them (absent: none)
     traits: Traits = []  # passive reactions to the fight's events (traits); absent: none
     split: Split | None = None  # what they become when they go down or die (creature-split); absent: nothing
+    finishers: Finishers = []  # finisher ideas for the prose narrator when they kill (llm-narration)
 
 
 class Sheet(LoadSheet):

@@ -710,7 +710,7 @@ def creature_sheet(tpl: dict, name: str) -> dict:
     for key in ("tags", "resistant", "immune"):
         if tpl.get(key):
             sheet[key] = list(tpl[key])
-    for key in ("traits", "split"):  # passive reactions; what it becomes when it falls (creature-split)
+    for key in ("traits", "split", "finishers"):  # passive reactions; what it becomes when it falls; finisher ideas
         if tpl.get(key):
             sheet[key] = copy.deepcopy(tpl[key])
     if fixed(tpl):

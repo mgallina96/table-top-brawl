@@ -178,6 +178,35 @@ The roll is made when the request is built and is not recorded; the passage is.
 - **THEN** the chance is 40, then 10, then 100, each read without a restart; a value outside 0 to 100 is a malformed
   `setting.json`
 
+### Requirement: Finisher ideas
+
+The narrator SHALL take finisher ideas from the `finishers` of an action, a sheet or a creature template: ideas
+`{text, chance}` (text non-empty without digits; chance a percent above 0, at most 100, 25 when absent). A creature's SHALL be copied to every sheet spawned
+from it. For a finisher, the killing action's ideas and the killer's SHALL be pooled and one roll SHALL pick one by
+their chances, scaled down when they add up to more than 80 so that at least 20 percent is always left for none.
+A picked idea SHALL be named in the request as a starting point to vary and never copy; with none, the model invents
+the finisher.
+
+#### Scenario: An idea by its chance
+
+- **WHEN** two ideas of 50 each are pooled
+- **THEN** a roll under 40 picks the first, under 80 the second, and the rest picks none
+
+#### Scenario: The killer's and the action's ideas
+
+- **WHEN** B, whose sheet has an idea, kills A with an action that has another
+- **THEN** each can be the one the request names, as an idea to vary and never copy, and a roll past both names none
+
+#### Scenario: A creature's ideas
+
+- **WHEN** a creature template has finisher ideas
+- **THEN** every sheet spawned from it has them
+
+#### Scenario: A bad idea
+
+- **WHEN** an idea has no text, a digit in it, or a chance of 0
+- **THEN** the file is malformed
+
 ### Requirement: The narrator provider
 
 The model SHALL be reached through a provider: the Anthropic one (model `claude-haiku-5-5`, or the one

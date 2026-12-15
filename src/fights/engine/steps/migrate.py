@@ -61,6 +61,7 @@ ORDER = (
     "narration",
     "narration_hit",
     "narration_crit",
+    "finishers",
     "category",
     "target",
     "range",

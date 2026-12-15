@@ -52,6 +52,8 @@ Base each value on evidence: job, sport, age, build, injuries, temperament, hist
 
 **pronoun** (optional, but give one): `he`, `she`, `it` or `they`, what the narrator calls them. Take it from the profile; when the profile doesn't say, ask rather than guess from the name. Put it right after `name`.
 
+**finishers** (optional): finisher ideas for the prose narrator when this character kills someone, `[{"text": "...", "chance": percent}]`, the text a clause of how they carry the killing blow on past the kill, in their own way ("drags them close and finishes it with a headbutt"). Only for characters with a signature way of ending things; the narrator varies it and often invents its own. The same field fits a peculiar action that kills.
+
 **tags** (optional): a list of snake_case words for what the character *is* that some actions care about, e.g. `["cop", "armored"]` or `["priest"]`. Actions ask for them with `requires.self_tags` / `target_tags` (all of them) or `self_tags_any` / `target_tags_any` (one of them). Add a tag only when an action, theirs or someone else's, uses it, and reuse the words already used by other sheets and creatures.
 
 **size** (optional): `small`, `medium` (the default: leave it out), `large` or `huge`. It is the room they take on the map (large 2×2 cells, huge 3×3), and nobody smaller can throw, drag, push, pin or hold them. Almost every person is medium: give `small` to a child-sized character or an animal, `large` only to someone truly giant. Never put a size in `tags`. Actions can ask for sizes with `requires.self_size` / `target_size` (`{"min": "large"}`) and `target_vs_self` (`smaller`, `not_larger`, `same`, `not_smaller`, `larger`).

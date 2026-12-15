@@ -19,6 +19,12 @@ OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sh
 GEAR_CONDS = tuple(c for c in R.CONDITIONS if c not in R.GEAR_UNSTOPPABLE)  # what gear may stop
 IMMUNITIES = (*R.DAMAGE_TYPES, *GEAR_CONDS)  # what an `immune` list may name
 RESISTANT_HELP = "Damage types halved, rounded down and at least 1; more than one source doesn't halve twice."
+FINISHERS_HELP = (
+    'Optional finisher ideas for the prose narrator (l) when this kills: [{"text": "tears the throat out with its '
+    'teeth", "chance": 30}]. The chance is the percent the idea is given (absent: 25); the action\'s and the killer\'s '
+    "ideas are pooled, and there is always a chance none is given and the narrator invents one. The narrator varies "
+    "an idea, never copies it. No digits."
+)
 TRAITS_HELP = (
     "Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: "
     "ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When "
@@ -136,6 +142,7 @@ SECTIONS = [
                 "Optional: the same on a crit, in place of narration on hit (without it, a crit says narration on hit "
                 "and that it was perfectly placed).",
             ),
+            Field("finishers", "json", "finishers", FINISHERS_HELP),
         ],
     ),
     (
@@ -547,6 +554,7 @@ SHEET_SECTIONS = [
             Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
             Field("traits", "json", "traits", TRAITS_HELP),
             Field("split", "json", "split", SPLIT_HELP),
+            Field("finishers", "json", "finishers", FINISHERS_HELP),
             Field("notes", "text", "notes", "Free notes for the narrator."),
         ],
     ),
@@ -648,6 +656,7 @@ CREATURE_SECTIONS = [
             Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
             Field("traits", "json", "traits", TRAITS_HELP),
             Field("split", "json", "split", SPLIT_HELP),
+            Field("finishers", "json", "finishers", FINISHERS_HELP),
             Field(
                 "willing_to_yield",
                 "flag",

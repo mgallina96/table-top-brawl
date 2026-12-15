@@ -120,6 +120,9 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
+- **Finisher ideas** (2026-12-15): actions, sheets and creatures may carry `finishers` ({text, chance}); the killing
+  action's and the killer's are pooled, scaled to leave at least `FREE_MIN` (20%) for none, and one is picked by a
+  second roll. The model is told to keep its gist and vary it; with none it invents one.
 
 - **The provider is the fight's `narrator` attribute, not `ctx.narrator`.** The presenter context has no narrator
   slot and the Textual host runs the same `FightLogic`: `FightLogic.narrator` (None: `narrator.default_provider()`,
