@@ -252,7 +252,8 @@ often as you like; each one rolls the finisher again. When a passage comes with 
 `# Finisher asked: A kills B with jab, the idea "..."` (or "no idea: the narrator invents it").
 
 The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds, the map's
-name, how everyone stands when those turns begin (hurt, on the ground, bleeding, pinned), its own last three passages
+name and description ([Maps](maps.md)), the features and objects around the fighters (the shelf, the freezer, a
+bottle on the floor), how everyone stands when those turns begin (hurt, on the ground, bleeding, pinned), its own last three passages
 (the story so far, to go on from without repeating it) and the setting's style
 ([Settings](settings.md#narratormd)), and it is told never to add a hit, a fall, an injury or an ending, nor to end
 the fight. The one thing it may add is a finisher: now and then (the setting's `finisher_chance`,

@@ -80,10 +80,17 @@ and no game words; one to four sentences for one exchange, a paragraph of about 
 many, where every decisive moment (a death, someone going down, out cold, pinned or giving up, a perfectly placed
 blow) is kept and told in full and the rest is grouped as the fight around them; the
 style's samples are never quoted), the setting's style (`narrator.md`), the fighters (name, kind,
-pronoun when known), the map's name, the last three recorded `tell` texts (given as the story so far, to go on from), how each fighter
+pronoun when known), the map's name and `description` (optional text of the map), the names of the map's
+features and of the objects on the ground within four cells of a fighter (before the window or now; unrevealed traps
+shown as floor), the last three recorded `tell` texts (given as the story so far, to go on from), how each fighter
 stands before the window's first turn (dead, else how hurt and their conditions, in words), and for each turn of the window its summary
 and its events with ids replaced by names. The summaries SHALL be derived from the recorded entries; nothing new SHALL
 be stored per turn.
+
+#### Scenario: The place
+
+- **WHEN** the map has a description, a shelf next to the fighters and a freezer far from them
+- **THEN** the request carries the description and the shelf, and not the freezer
 
 #### Scenario: Where things stand
 

@@ -120,6 +120,10 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
+- **The place and the wording** (2026-12-15): the model invented a new place on each retry (sand, sawdust, a
+  bar) from the name "Arena" alone; it now gets the map's `description` and the features and objects within `NEAR`
+  (4) cells of the fighters, and is told to keep to the place. It also copied the moves' descriptions: the summaries
+  are now facts, not wording. A finisher idea keeps what it does to the body; only how it's told varies.
 - **Finisher ideas** (2026-12-15): actions, sheets and creatures may carry `finishers` ({text, chance}); the killing
   action's and the killer's are pooled, scaled to leave at least `FREE_MIN` (20%) for none, and one is picked by a
   second roll. The model is told to keep its gist and vary it; with none it invents one.

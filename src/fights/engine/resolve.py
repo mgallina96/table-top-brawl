@@ -2044,6 +2044,7 @@ def grid_of(data: dict, path: str | Path | None = None) -> dict:
         index["light_cells"] = lights
     return {
         "name": data["name"],
+        "description": data.get("description"),  # the place, for the prose narrator only (llm-narration)
         "w": len(data["rows"][0]),
         "h": h,
         "cells": cells,

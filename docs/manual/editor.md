@@ -241,7 +241,7 @@ A sheet starting with an object keeps its own copy.
 
 ## Maps
 
-Select a map under Maps. The form has its name, scene tags and size, the **painter**, the **palette** and the
+Select a map under Maps. The form has its name, scene tags, description (for the prose narrator) and size, the **painter**, the **palette** and the
 **legend**.
 
 ![The map painter](images/map-painter.svg)

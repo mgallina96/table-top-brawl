@@ -769,3 +769,52 @@ def test_a_creatures_ideas_reach_its_spawn():
     """A creature template's finisher ideas are every spawned one's sheet's."""
     tpl = {"id": "ghoul", "name": "Ghoul", "stats": sheet("G")["stats"], "finishers": [{"text": "feeds", "chance": 40}]}
     assert R.creature_sheet(tpl, "Ghoul 1")["finishers"] == [{"text": "feeds", "chance": 40}]
+
+
+# =========================================================================== the place
+
+
+def test_the_place_and_what_is_around(make_char, tmp_path):
+    """Scenario "The place": the map's description and the features near the fighters reach the request; a feature
+    far from everyone doesn't."""
+    from conftest import use_grid  # noqa: PLC0415  only this test plays on its own map
+
+    a, b = make_char("A"), make_char("B")
+    path = tmp_path / "shop.json"
+    path.write_text(
+        json.dumps(
+            {
+                "name": "Shop",
+                "description": "a corner grocery, its lights buzzing",
+                "rows": ["##############", "#S..........F#", "#............#", "##############"],
+                "legend": {
+                    "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+                    "S": {"name": "the shelf", "blocks": True},
+                    "F": {"name": "the freezer", "blocks": True},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    g = R.load_map(str(path))
+    session = a.session
+    use_grid(session, g)
+    session.place(a, (2, 1))
+    session.place(b, (3, 1))
+    session.set_range(a, b, "striking")
+    jab(session, a, b)
+    req = NR.request(session, NR.window(session.entries), map_name="Shop")
+    assert req.place == "a corner grocery, its lights buzzing"
+    assert "the shelf" in req.around and "the wall" in req.around and "the freezer" not in req.around
+    prompt = req.prompt()
+    assert "The place: Shop: a corner grocery, its lights buzzing" in prompt
+    assert "Around the fighters: " in prompt and "the shelf" in prompt
+
+
+def test_a_map_description_is_text():
+    """A map's `description` is optional text."""
+    from fights.engine import schema  # noqa: PLC0415  only this test needs it
+
+    shop = {"name": "Shop", "rows": ["..."], "legend": {}}
+    assert not schema.errors(schema.Map, {**shop, "description": "a corner grocery"})
+    assert schema.errors(schema.Map, {**shop, "description": 3})

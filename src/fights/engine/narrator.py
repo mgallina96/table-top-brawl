@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
 IDEA_CHANCE = 25.0  # percent: a finisher idea's chance when it names none
 FREE_MIN = 20.0  # percent: the chance, at least, that no idea is given and the model invents the finisher
+NEAR = 4  # cells: the map's features and the objects this close to a fighter are "around them"
 RECAP_MAX = 60  # turns a line covers at most; older untold ones are only said to have gone untold
 DETAIL_MAX = 12  # the last turns given with their events; the ones before them, by their summary alone
 CONTEXT_LINES = 3  # the last lines told, given back so the model doesn't repeat itself
@@ -75,13 +76,18 @@ lived by the one dying, not only seen from outside.
 - A finisher, only for a death the request names as one: the killer doesn't stop at the killing blow. Carry that \
 same blow through past the kill, in a way that fits who the killer is and the action they used (a ghoul tears in \
 to feed, a brawler stamps down, a knife fighter twists and drags the blade). It is part of that blow and given its \
-full moment: no new exchange, nobody else touched, no outcome changed. When it comes with an idea, the idea is only \
-a starting point: keep its gist, change the words, the details and the order; never copy it.
+full moment: no new exchange, nobody else touched, no outcome changed. When it comes with an idea, keep what the \
+idea does to the body, fully and without softening it; vary only how it is told (the words, the details, the order), \
+never copying it.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
 Exchanges given by their summary alone, without facts, are that background: tell them briefly.
 - Don't repeat the lines you told before; don't open the way they opened.
+- The summaries and their descriptions of the moves are facts, not wording: say what they say in your own words, \
+never with their phrases.
+- The place is the one given: its description and what is around the fighters. Keep to it and to what your last \
+passages said of it; never move the fight somewhere else.
 - Write in the setting's style when one is given. Its sample passages show the voice: never quote or reuse them.
 
 Reply with the passage only."""
@@ -154,6 +160,8 @@ class Request:
     earlier: int = 0
     standing: tuple[str, ...] = ()  # how each fighter stands before the first exchange ("Julia is down, ...")
     finishers: tuple[Finisher, ...] = ()  # the deaths the model makes finishers of
+    place: str | None = None  # the map's description
+    around: tuple[str, ...] = ()  # the map's features and the objects near the fighters ("the shelf", "a bottle")
 
     def prompt(self) -> str:
         """The request as the user message: the style, the fighters, the place, the last lines, the exchanges."""
@@ -166,8 +174,10 @@ class Request:
                 ([str(f["kind"])] if f.get("kind") else []) + ([f"pronoun {f['pronoun']}"] if f.get("pronoun") else [])
             )
             out.append(f"- {f['name']}" + (f" ({about})" if about else ""))
-        if self.map_name:
-            out += ["", f"The place: {self.map_name}"]
+        if self.map_name or self.place:
+            out += ["", "The place: " + ": ".join(x for x in (self.map_name, self.place) if x)]
+        if self.around:
+            out.append("Around the fighters: " + ", ".join(self.around))
         if self.last_lines:
             out += [
                 "",
@@ -343,7 +353,8 @@ def request(
         events = tuple(named(e, given) for e in out.events) if k >= detail_from else ()
         turns.append(Turn(N.summary(out), events))
     last = tuple(told(session.entries[:upto])[-CONTEXT_LINES:])
-    before = standing(session.state_before(win.picks[0])) if win.picks else ()
+    first = session.state_before(win.picks[0]) if win.picks else session.state
+    before = standing(first) if win.picks else ()
     return Request(
         style,
         tuple(fighter(sheets[i]) for i in ids),
@@ -353,7 +364,33 @@ def request(
         win.earlier,
         before,
         finishers(session, win.picks, outs, finisher_chance, roll),
+        session.state.defs.grid.get("description"),
+        surroundings(first, session.state),
     )
+
+
+def surroundings(*states: FightState) -> tuple[str, ...]:
+    """The names of the map's features (unrevealed traps shown as floor) and of the objects on the ground within NEAR
+    cells of a fighter standing in any of `states`, nearest map features first, each name once.
+    """  # noqa: D205  the summary is one sentence over two lines
+    grid = states[0].defs.grid
+    if not grid.get("cells"):
+        return ()
+    spots = {p for s in states for c in s.scene() if (p := R.position(c)) is not None}
+    if not spots:
+        return ()
+    found: dict[str, int] = {}
+    for inst in R.features(grid, ())["instances"]:
+        d = min(R.cell_dist(tuple(a[:2]), p) for a in inst["cells"] for p in spots)
+        if d <= NEAR and d < found.get(inst["name"], NEAR + 1):
+            found[inst["name"]] = d
+    out = sorted(found, key=lambda n: found[n])
+    for s in states:
+        for o in s.ground:
+            at, name = o.get("at"), o.get("name")
+            if at and name and name not in out and min(R.cell_dist(tuple(at[:2]), p) for p in spots) <= NEAR:
+                out.append(str(name))
+    return tuple(out)
 
 
 # --------------------------------------------------------------------------- the reply

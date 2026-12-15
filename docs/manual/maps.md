@@ -55,6 +55,9 @@ The arena:
   the right and y downward.
 - `legend`: what each character means. `.` is floor when the legend doesn't say otherwise.
 - `name`: what the screens call it. `tags` (optional): scene tags the whole map has, added to the fight's own (`--env`).
+- `description` (optional): the place in a line or two, for the prose narrator (`l`): what it is, what it looks and
+  smells like (`"a corner grocery after closing, one tube light buzzing over the tills"`). Without it the narrator has
+  only the name and the features around the fighters, and invents the rest.
 - `dark` (optional): `true` for a dark map, where only the legend's lights light anything ([Darkness](#darkness)).
 - `ceiling` (optional): lights hung over the cells, blocking nothing ([Ceiling lights](#ceiling-lights)).
 - `fog` (optional): fog drawn over the map, `{"density": 0.4}` (over 0, at most 1) with an optional `"color"`

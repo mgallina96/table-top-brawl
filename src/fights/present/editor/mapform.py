@@ -134,6 +134,7 @@ LEGEND_TIPS = {
 }
 FIELD_TIPS = {
     "map-name": "the map's name (the map picker lists names)",
+    "map-desc": "the place in a line or two, for the prose narrator (l): what it is, what it looks and smells like",
     "map-tags": "scene tags of the whole map (requires.env_tag), comma separated; merged with --env",
     "map-w": f"1-{MP.MAX_SIDE}, applied on Enter: columns are added (floor) or cropped on the right",
     "map-h": f"1-{MP.MAX_SIDE}, applied on Enter: rows are added (floor) or cropped at the bottom",
@@ -296,6 +297,16 @@ class MapArea:
                 parts=FM.PLACEHOLDER,
                 style=MINPUT,
                 tooltip=FIELD_TIPS["map-tags"],
+            ),
+            K.Static("description", style=MLABEL),
+            K.Input(
+                id="map-desc",
+                value=data.get("description") if isinstance(data.get("description"), str) else "",
+                placeholder="the place, for the narrator",
+                compact=True,
+                parts=FM.PLACEHOLDER,
+                style=MINPUT,
+                tooltip=FIELD_TIPS["map-desc"],
             ),
             classes="mapline",
             style=MAPLINE,
@@ -866,7 +877,8 @@ class MapArea:
 
     IDS = frozenset(
         {
-            "map-name", "map-tags", "map-w", "map-h", "map-dark", "map-fog", "map-fog-color", "map-encounters",
+            "map-name", "map-tags", "map-desc", "map-w", "map-h", "map-dark", "map-fog", "map-fog-color",
+            "map-encounters",
             "area-name", "area-table", "cl-kind", "cl-light", "cl-color", "cl-blink", "cl-add", "cl-remove",
             "area-add", "legend-add", PALETTE, PAINTER, "lv-add", "lv-edit", *LEGEND_TIPS,
             *(f"layer-{x}" for x in LY.LAYERS), "lg-more",
@@ -882,7 +894,7 @@ class MapArea:
         doc = self.doc
         if doc is None:
             return
-        if cid in ("map-name", "map-tags"):
+        if cid in ("map-name", "map-tags", "map-desc"):
             self.ed.values.pop(cid, None)
             self.field_changed(cid, value)
         elif cid in ("map-fog", "map-fog-color"):
@@ -1321,13 +1333,21 @@ class MapArea:
     # ------------------------------------------------------------------ the fields
 
     def field_changed(self, cid: str, value: str) -> None:
-        """Name and scene tags; untouched values write nothing back."""
+        """Name, description and scene tags; untouched values write nothing back (an empty description: no key)."""
         doc = self.doc
         data = doc.data  # type: ignore[union-attr]
         if cid == "map-name":
             if value == data.get("name"):
                 return
             data["name"] = value
+        elif cid == "map-desc":
+            text = value.strip()
+            if text == (data.get("description") or ""):
+                return
+            if text:
+                data["description"] = text
+            else:
+                data.pop("description", None)
         else:
             new = [t.strip() for t in value.split(",") if t.strip()]
             old = data.get("tags")

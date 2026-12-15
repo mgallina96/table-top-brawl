@@ -2121,6 +2121,7 @@ class Map(Strict):
     """
 
     name: Text
+    description: Text | None = None  # the place in a line or two, for the prose narrator (llm-narration)
     rows: Annotated[list[str], AfterValidator(_not_empty)]
     legend: Annotated[dict, PlainValidator(_glyph_legend)]
     tags: Tags = []  # scene tags of the whole map (merged with --env)
