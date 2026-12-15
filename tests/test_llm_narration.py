@@ -322,16 +322,34 @@ def test_nothing_new(duo, tmp_path):
     run(make_app(duo, ["A jabs."]), t)
 
 
-def test_a_long_fight(tmp_path):
-    """Scenario "A long fight": fifteen turns: the last twelve in detail, the earlier ones said to be told."""
-    session, a, b = duel(tmp_path)
-    for k in range(15):
+def misses(session, a, b, count):
+    """`count` jabs back and forth that miss: nobody goes down."""
+    for k in range(count):
         x, y = (a, b) if k % 2 == 0 else (b, a)
-        jab(session, x, y, {"attack": 1, "defense": 9})  # misses: nobody goes down
+        jab(session, x, y, {"attack": 1, "defense": 9})
+
+
+def test_a_long_fight(tmp_path):
+    """Scenario "A long fight": fifteen turns: all fifteen summaries, the last twelve with their events."""
+    session, a, b = duel(tmp_path)
+    misses(session, a, b, 15)
     win = NR.window(session.entries)
-    assert len(win.picks) == NR.RECAP_MAX == 12 and win.earlier == 3
+    assert len(win.picks) == 15 and win.earlier == 0
     req = NR.request(session, win)
-    assert len(req.turns) == 12 and NR.EARLIER in req.prompt()
+    assert len(req.turns) == 15 and NR.DETAIL_MAX == 12
+    assert [bool(t.events) for t in req.turns] == [False] * 3 + [True] * 12
+    prompt = req.prompt()
+    assert prompt.count("Facts:") == 12 and NR.EARLIER not in prompt
+
+
+def test_a_very_long_silence(tmp_path, monkeypatch):
+    """Scenario "A very long silence": more turns than the window holds: the latest, and the rest said untold."""
+    monkeypatch.setattr(NR, "RECAP_MAX", 10)
+    session, a, b = duel(tmp_path)
+    misses(session, a, b, 15)
+    win = NR.window(session.entries)
+    assert len(win.picks) == 10 and win.earlier == 5
+    assert NR.EARLIER in NR.request(session, win).prompt()
 
 
 def test_the_requests_contents(tmp_path, monkeypatch):

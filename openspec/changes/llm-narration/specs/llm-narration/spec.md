@@ -21,8 +21,9 @@ while a request is running SHALL only show the notice "The narrator is still wri
 ### Requirement: The recap window
 
 The window SHALL be the `act` and `upkeep` entries after the last `tell` entry's `through` (the fight's start when
-there is none), at most the last 12; older ones SHALL be given to the model only as "earlier exchanges, already
-told". A `tell` entry SHALL record `through`, the number of the last entry its window covers. An empty window SHALL
+there is none), at most the last 60; older ones SHALL be given to the model only as "earlier exchanges that
+went untold". Every turn of the window SHALL be given by its summary; only the last 12 SHALL also carry their
+events. A `tell` entry SHALL record `through`, the number of the last entry its window covers. An empty window SHALL
 show the notice "Nothing new to narrate" and make no request.
 
 #### Scenario: A recap of several turns
@@ -46,13 +47,21 @@ show the notice "Nothing new to narrate" and make no request.
 #### Scenario: A long fight
 
 - **WHEN** fifteen turns are played and the player presses `l`
-- **THEN** the request carries the last twelve turns in detail and says that earlier exchanges were already told
+- **THEN** the request carries all fifteen turns' summaries, the last twelve with their events and the first three
+  without, and says nothing of earlier exchanges
+
+#### Scenario: A very long silence
+
+- **WHEN** more turns than the window holds are played without a line and the player presses `l`
+- **THEN** the request carries the latest ones and says that earlier exchanges went untold
 
 ### Requirement: What the narrator is given
 
 A request SHALL carry: the fixed system prompt (retell only what the facts say; never add a hit, a fall, an injury,
 a death or an ending, while how it looks (the wounds, the bodies, the decisive moments) is told in full; no numbers
-and no game words; one to four sentences for one exchange, a paragraph of about eight at most for a recap; the
+and no game words; one to four sentences for one exchange, a paragraph of about eight for a few, up to two or three paragraphs for
+many, where every decisive moment (a death, someone going down, out cold, pinned or giving up, a perfectly placed
+blow) is kept and told in full and the rest is grouped as the fight around them; the
 style's samples are never quoted), the setting's style (`narrator.md`), the fighters (name, kind,
 pronoun when known), the map's name, the last three recorded `tell` texts (given as the story so far, to go on from), how each fighter
 stands before the window's first turn (dead, else how hurt and their conditions, in words), and for each turn of the window its summary

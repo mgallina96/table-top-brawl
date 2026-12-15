@@ -28,7 +28,10 @@ writing"). *Alternative:* a button only: the key is the program's way, and the k
 
 **The recap window is the turns since the last `tell`.** When `l` is pressed the presenter snapshots the window:
 the `act` and `upkeep` entries after the last `tell` entry (the fight's start when there is none), at most the last
-`RECAP_MAX` (12) of them (older ones are said to the model as "earlier exchanges, already told" with no detail).
+`RECAP_MAX` (60) of them (older ones are said to the model as "earlier exchanges that went untold"). Each is given by
+its summary; only the last `DETAIL_MAX` (12) carry their events too, which keeps a big fight's round (one entry per
+fighter: 17 to 20 in the grocery store) whole at a few thousand tokens. The prompt lets a crowd's recap group the
+minor exchanges and keep every decisive one.
 An empty window (nothing happened since) gives the notice "Nothing new to narrate" and no request. The `tell` entry
 records `through`, the number of the last entry it covers, so the next window starts after it even though the line
 itself is appended later (play goes on while the model writes). *Alternative:* the current round: rounds don't match

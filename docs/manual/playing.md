@@ -241,7 +241,8 @@ a round left empty loses its heading); the turns played in its place are written
 ## The narrator in prose (`l`)
 
 `l` asks a language model (Claude Haiku, by Anthropic) to tell the turns since its last passage as prose: one to four
-sentences after one exchange, a paragraph when several turns went by (a recap; the twelve latest in detail).
+sentences after one exchange, a paragraph when several turns went by (a recap), two or three in a crowd, where every death and fall is told
+and the minor exchanges are grouped as the fight around them.
 Play goes on while it writes, usually about a second; the passage arrives in the log in the narrator's colour, in
 italics, shows in the big map's strip, and goes into `narration.txt` under its round. Pressing `l` again before it
 arrives only says "The narrator is still writing"; pressing it when nothing was played since its last passage says

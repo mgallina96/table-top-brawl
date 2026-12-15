@@ -1,11 +1,12 @@
 """The on-demand narrator (llm-narration): a language model retells the turns since its last line, as prose.
 
-`window(entries)` is what a line covers: the played entries (`act`, `upkeep`) after the last `tell`'s `through`, the
-last RECAP_MAX of them in detail. `request()` gathers what the model is given (the setting's style, the fighters, the
-map's name, the last CONTEXT_LINES lines told, each turn's summary and events with names for ids), re-deriving every
-outcome from the recorded entries (`session.entry_outcome()`), so nothing is stored per turn. A `Provider` writes the
-passage: `AnthropicProvider` over `llm.Client`, `ScriptedProvider` for tests. `narrate()` asks it and checks the
-reply (`check()`); the caller records a line that passes as a `tell` entry (`Session.tell()`).
+`window(entries)` is what a line covers: the played entries (`act`, `upkeep`) after the last `tell`'s `through`, at
+most RECAP_MAX of them, every one with its summary and the last DETAIL_MAX with their events too. `request()`
+gathers what the model is given (the setting's style, the fighters, the map's name, the last CONTEXT_LINES lines
+told, each turn's summary and events with names for ids), re-deriving every outcome from the recorded entries
+(`session.entry_outcome()`), so nothing is stored per turn. A `Provider` writes the passage: `AnthropicProvider`
+over `llm.Client`, `ScriptedProvider` for tests. `narrate()` asks it and checks the reply (`check()`); the caller
+records a line that passes as a `tell` entry (`Session.tell()`).
 """
 
 from __future__ import annotations
@@ -28,10 +29,11 @@ if TYPE_CHECKING:
     from fights.engine.session import Session
     from fights.engine.state import FightState
 
-RECAP_MAX = 12  # turns given in detail; older ones are only said to have been told
+RECAP_MAX = 60  # turns a line covers at most; older untold ones are only said to have gone untold
+DETAIL_MAX = 12  # the last turns given with their events; the ones before them, by their summary alone
 CONTEXT_LINES = 3  # the last lines told, given back so the model doesn't repeat itself
 PLAYED = frozenset({"act", "upkeep"})  # the entries a line narrates
-EARLIER = "earlier exchanges, already told"
+EARLIER = "earlier exchanges that went untold"
 SCRIPTED_MODEL = "scripted"
 
 DIGIT = re.compile(r"\d")
@@ -42,7 +44,8 @@ facts of one or more exchanges: a plain summary of each and its events as data. 
 
 Rules you never break:
 - Retell only what the facts say. Never add a hit, a miss, a fall, an injury, a death, a surrender or an ending that \
-the facts don't have, and never leave out one they do have. Who did what to whom stays exactly as given.
+the facts don't have, and never leave out a decisive one they do have: a death, someone going down, out cold, \
+pinned or giving up, a perfectly placed blow. Who did what to whom stays exactly as given.
 - When an attack is described as an attempt, its result is the one the facts give, nothing more.
 - The fight's end is never yours to decide: don't conclude it, don't announce a winner, don't foreshadow one.
 - No numbers, no digits, and no game words. Never speak of the game's turns or rounds ("this turn", "next turn", \
@@ -63,8 +66,10 @@ side: the breath driven out, the sound they make, the hands going to the wound, 
 stay up, the face (shock, pain, fear, fury), what they try to do, the last things they see or reach for. Let the \
 facts about them (dazed, winded, bleeding, down, badly hurt, wanting out) show in what they do and feel. A death is \
 lived by the one dying, not only seen from outside.
-- One to four sentences for one exchange; a paragraph (about eight sentences at most) for several, the room going \
-to the moments that matter.
+- One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
+once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
+people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
+Exchanges given by their summary alone, without facts, are that background: tell them briefly.
 - Don't repeat the lines you told before; don't open the way they opened.
 - Write in the setting's style when one is given. Its sample passages show the voice: never quote or reuse them.
 
@@ -146,10 +151,12 @@ class Request:
             out += ["", "Where things stand before the exchanges below:", *(f"- {s}" for s in self.standing)]
         out.append("")
         if self.earlier:
-            out.append(f"Before these come {EARLIER}: don't tell them again.")
+            out.append(f"Before these come {EARLIER}: where things stand already includes them; don't tell them.")
         out.append("The exchanges to narrate, oldest first:" if len(self.turns) > 1 else "The exchange to narrate:")
         for k, t in enumerate(self.turns, 1):
-            out += [f"{k}. {t.summary}", f"   Facts: {json.dumps(list(t.events), ensure_ascii=False)}"]
+            out.append(f"{k}. {t.summary}")
+            if t.events:
+                out.append(f"   Facts: {json.dumps(list(t.events), ensure_ascii=False)}")
         return "\n".join(out)
 
 
@@ -227,11 +234,13 @@ def request(session: Session, win: Window, style: str = "", map_name: str | None
         ids += [i for i in (out.names if out is not None else {}) if i not in ids and i in sheets]
     names = {i: s.get("name", i) for i, s in sheets.items()}
     turns = []
-    for out in outs:
+    detail_from = len(outs) - DETAIL_MAX  # the turns before it are given by their summary alone
+    for k, out in enumerate(outs):
         if out is None:  # it no longer resolves (an edited sheet): left out
             continue
         given = {**names, **out.names}
-        turns.append(Turn(N.summary(out), tuple(named(e, given) for e in out.events)))
+        events = tuple(named(e, given) for e in out.events) if k >= detail_from else ()
+        turns.append(Turn(N.summary(out), events))
     last = tuple(told(session.entries)[-CONTEXT_LINES:])
     before = standing(session.state_before(win.picks[0])) if win.picks else ()
     return Request(style, tuple(fighter(sheets[i]) for i in ids), map_name, last, tuple(turns), win.earlier, before)
