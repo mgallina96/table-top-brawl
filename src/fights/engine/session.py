@@ -599,6 +599,19 @@ class Session:
         """A narrated line (llm-narration): bookkeeping, covering the played entries up to number `through`."""
         self._apply({"op": TELL_OP, "text": text, "through": through, "model": model})
 
+    def retell(self, i: int, text: str, model: str) -> None:
+        """The `tell` entry `entries[i]` rewritten: `text` by `model`, at its place, covering the same turns.
+
+        A `tell` changes no state, so nothing is replayed: the entry is replaced and the log written again.
+        """
+        old = self.entries[i]
+        if old["op"] != TELL_OP:
+            msg = f"entry {old.get('n')} is a {old['op']!r}, not a told line"
+            raise ValueError(msg)
+        self.entries[i] = {**old, "text": text, "model": model}
+        if self.folder is not None and self.log_on:
+            self._rewrite_log()
+
     def kept(self, i: int) -> bool:
         """The state before `entries[i]` is in memory (`history`): the session played that entry."""
         return 0 <= i - (len(self.entries) - len(self.history)) < len(self.history)

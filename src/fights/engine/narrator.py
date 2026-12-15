@@ -113,6 +113,24 @@ def window(entries: Sequence[Mapping]) -> Window:
     return Window(picks, len(played) - len(picks), int(entries[picks[-1]].get("n", picks[-1] + 1)))
 
 
+def last_tell(entries: Sequence[Mapping]) -> int | None:
+    """The index of the log's last `tell` entry (None: no line told yet)."""
+    return next((i for i in range(len(entries) - 1, -1, -1) if entries[i]["op"] == S.TELL_OP), None)
+
+
+def retold_window(entries: Sequence[Mapping], k: int) -> Window:
+    """The window the `tell` entry `entries[k]` covered: the played entries after the `tell` before it, up to its
+    `through` (a retry asks for the same turns).
+    """  # noqa: D205  the summary is one sentence over two lines
+    since = next((int(e.get("through") or 0) for e in reversed(entries[:k]) if e["op"] == S.TELL_OP), 0)
+    through = int(entries[k].get("through") or 0)
+    played = [i for i, e in enumerate(entries) if e["op"] in PLAYED and since < int(e.get("n", i + 1)) <= through]
+    if not played:
+        return Window(())
+    picks = tuple(played[-RECAP_MAX:])
+    return Window(picks, len(played) - len(picks), through)
+
+
 # --------------------------------------------------------------------------- the request
 
 
@@ -304,9 +322,11 @@ def request(
     *,
     finisher_chance: float = 0,
     roll: Callable[[], float] = random.random,
+    upto: int | None = None,
 ) -> Request:
     """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`; each
-    death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)).
+    death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
+    so far is the lines told before entry `upto` (a retry leaves out the line it rewrites), else all of them.
     """  # noqa: D205  the summary is one sentence over two lines
     outs = outcomes(session, win.picks)
     sheets = session.state.defs.sheets
@@ -322,7 +342,7 @@ def request(
         given = {**names, **out.names}
         events = tuple(named(e, given) for e in out.events) if k >= detail_from else ()
         turns.append(Turn(N.summary(out), events))
-    last = tuple(told(session.entries)[-CONTEXT_LINES:])
+    last = tuple(told(session.entries[:upto])[-CONTEXT_LINES:])
     before = standing(session.state_before(win.picks[0])) if win.picks else ()
     return Request(
         style,
@@ -413,6 +433,12 @@ def narrate(provider: Provider, req: Request) -> Reply:
     if why := check(text):
         return Reply(None, why, unfit=True)
     return Reply(text)
+
+
+def finisher_note(f: Finisher) -> str:
+    """The log's note of a finisher asked for: who kills whom, and the idea given or that the model invents it."""
+    idea = f'the idea "{f.idea}"' if f.idea else "no idea: the narrator invents it"
+    return f"# Finisher asked: {f.killer} kills {f.victim} with {f.action}, {idea}"
 
 
 def told(entries: Iterable[Mapping]) -> list[str]:

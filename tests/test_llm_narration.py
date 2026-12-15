@@ -313,20 +313,84 @@ def test_a_recap_of_several_turns(tmp_path):
 
 
 def test_nothing_new(duo, tmp_path):
-    """Scenario "Nothing new": `l` right after a line was recorded: the notice, no request."""
+    """Scenario "Nothing new": `l` with nothing played and no line told: the notice, no request."""
     session, a, b = duel(tmp_path)
-    assert NR.window(session.entries).picks == ()
-    jab(session, a, b)
-    session.tell("A line.", last_act_n(session), "scripted")
-    assert NR.window(session.entries) == NR.Window(())
+    assert NR.window(session.entries).picks == () and NR.last_tell(session.entries) is None
+
+    async def t(app, pilot):
+        await press(pilot, "l")
+        assert app.notes[-1] == NA.NOTHING_NEW and provider(app).requests == [] and tells(app) == []
+
+    run(make_app(duo, ["A jabs."]), t)
+
+
+def test_a_retry(duo):
+    """Scenario "A retry": `l` again with nothing played since: the same turns asked again, without the old line in
+    the story so far; the new line replaces it in the log and the strip; the pane keeps both, with a note."""
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "l")
+        (first,) = tells(app)
         await press(pilot, "l")
-        assert app.notes[-1] == NA.NOTHING_NEW and len(provider(app).requests) == 1 and len(tells(app)) == 1
+        assert NA.RETRYING in app.notes
+        (again,) = tells(app)
+        assert again["text"] == "Two." and again["through"] == first["through"] and again["n"] == first["n"]
+        one, two = provider(app).requests
+        assert two.turns == one.turns and "One." not in two.last_lines
+        assert (NA.RETOLD, NA.NOTE_STYLE) in app.logged and ("One.", TELL_STYLE) in app.logged
+        strip = [e[1].plain for e in app.log_strip.strip_buf["summary"]]
+        assert "Two." in strip and "One." not in strip
+        on_disk = [json.loads(x) for x in (app.session.folder / S.COMMANDS).read_text(encoding="utf-8").splitlines()]
+        assert [e["text"] for e in on_disk if e.get("op") == "tell"] == ["Two."]
 
-    run(make_app(duo, ["A jabs."]), t)
+    run(make_app(duo, ["One.", "Two."]), t)
+
+
+def test_retold_window(tmp_path):
+    """A retry's window is the turns its line covered, not the ones played after it was asked for."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, b, {"attack": 1, "defense": 9})
+    jab(session, b, a, {"attack": 1, "defense": 9})
+    through = last_act_n(session)
+    jab(session, a, b, {"attack": 1, "defense": 9})  # played while the line was being written
+    session.tell("A line.", through, "scripted")
+    k = NR.last_tell(session.entries)
+    win = NR.retold_window(session.entries, k)
+    assert len(win.picks) == 2 and win.through == through
+
+
+def test_narration_txt_replace(tmp_path):
+    """A rewritten line replaces the old one in narration.txt, held or written."""
+    from fights.present.fight.log import NarrationLog  # noqa: PLC0415  only this test needs it
+
+    nlog = NarrationLog(tmp_path / "narration.txt")
+    nlog.add(1, "Old one.")
+    assert nlog.replace("Old one.", "New one.") and nlog.lines == ["New one."]
+    nlog.add(2, "Second.")  # round 1 written
+    assert nlog.replace("New one.", "Newer one.")
+    nlog.write()
+    assert (tmp_path / "narration.txt").read_text(encoding="utf-8") == "Round 1\nNewer one.\n\nRound 2\nSecond.\n\n"
+    assert not nlog.replace("Missing.", "x")
+
+
+def test_finisher_noted(duo, monkeypatch):
+    """Scenario "The finisher noted": a finisher asked for is noted in the log: who, whom, the idea or none."""
+    monkeypatch.setattr(SET, "finisher_chance", lambda: 100)
+    monkeypatch.setattr(NR.random, "random", lambda: 0.5)
+    b = duo[1]
+    b.session.set_status(b, {**b.status, "hp": -(b.status["max_hp"] // 2)})
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        note = "# Finisher asked: A kills B with jab, no idea: the narrator invents it"
+        assert (note, NA.NOTE_STYLE) in app.logged
+        assert NR.finisher_note(NR.Finisher("A", "B", "jab", "stamps")) == (
+            '# Finisher asked: A kills B with jab, the idea "stamps"'
+        )
+
+    run(make_app(duo, ["A kills."]), t)
 
 
 def misses(session, a, b, count):

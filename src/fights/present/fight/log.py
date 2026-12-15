@@ -87,6 +87,28 @@ class NarrationLog:
                 fh.write(f"Round {self.round}\n{' '.join(self.lines)}\n\n")
         self.lines = []
 
+    def replace(self, old: str, new: str) -> bool:
+        """The last `old` line, held or in the file, replaced by `new` (a line rewritten); False when it isn't found."""
+        for k in range(len(self.lines) - 1, -1, -1):
+            if self.lines[k] == old:
+                self.lines[k] = new
+                return True
+        if self.path is None or not self.path.is_file():
+            return self.path is None  # --no-log: nothing was written, nothing to replace
+        raw = self.path.read_bytes().decode("utf-8")
+        at = raw.rfind(old)
+        if at < 0:
+            return False
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write((raw[:at] + new + raw[at + len(old) :]).encode("utf-8"))
+            Path(tmp).replace(self.path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        return True
+
     def take_back(self, says: Sequence[str]) -> list[str]:
         """Take the narrator lines `says` (oldest first) off the end: the held lines first, then the file's tail.
 
@@ -196,6 +218,15 @@ class LogStrip:
         """The lines the strip shows in its mode, oldest first (from the buffers)."""
         kinds = ("summary", "detail") if self.fight.strip_mode == "all" else ("summary",)
         return [e[1] for e in sorted((e for k in kinds for e in self.strip_buf[k]), key=lambda e: e[0])]
+
+    def replace_summary(self, old: str, new: Text) -> None:
+        """The strip's last narrator line `old` replaced by `new` (a line rewritten), the strip redrawn."""
+        buf = self.strip_buf["summary"]
+        for k in range(len(buf) - 1, -1, -1):
+            if buf[k][1].plain == old:
+                buf[k] = (buf[k][0], new, buf[k][2])
+                self.redraw_strip()
+                return
 
     def drop_summaries_after(self, seq: int) -> None:
         """The narrator lines the strip kept after log entry `seq` dropped (a turn taken back), the strip redrawn.

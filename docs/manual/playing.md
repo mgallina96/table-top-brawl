@@ -245,8 +245,11 @@ sentences after one exchange, a paragraph when several turns went by (a recap), 
 and the minor exchanges are grouped as the fight around them.
 Play goes on while it writes, usually about a second; the passage arrives in the log in the narrator's colour, in
 italics, shows in the big map's strip, and goes into `narration.txt` under its round. Pressing `l` again before it
-arrives only says "The narrator is still writing"; pressing it when nothing was played since its last passage says
-"Nothing new to narrate".
+arrives only says "The narrator is still writing". Pressing it when nothing was played since its last passage is a
+**retry**: the narrator writes the same turns again, and the new passage replaces the old one in the fight's record,
+`narration.txt` and the strip (the log pane keeps both, under "# The narrator rewrote its last passage:"). Retry as
+often as you like; each one rolls the finisher again. When a passage comes with a finisher, the log notes it first:
+`# Finisher asked: A kills B with jab, the idea "..."` (or "no idea: the narrator invents it").
 
 The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds, the map's
 name, how everyone stands when those turns begin (hurt, on the ground, bleeding, pinned), its own last three passages

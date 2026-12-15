@@ -24,7 +24,13 @@ The window SHALL be the `act` and `upkeep` entries after the last `tell` entry's
 there is none), at most the last 60; older ones SHALL be given to the model only as "earlier exchanges that
 went untold". Every turn of the window SHALL be given by its summary; only the last 12 SHALL also carry their
 events. A `tell` entry SHALL record `through`, the number of the last entry its window covers. An empty window SHALL
-show the notice "Nothing new to narrate" and make no request.
+be a retry of the last `tell` when there is one: the turns it covered asked again, its own text left out of the story
+so far, and the new line SHALL replace its text in place (same `through`, the command log rewritten, narration.txt and
+the strip changed; the log pane keeps both under the note "# The narrator rewrote its last passage:"). A retry whose
+line was taken back meanwhile SHALL be dropped with a notice. With no `tell` at all, an empty window SHALL show the
+notice "Nothing new to narrate" and make no request. Each finisher asked for SHALL be noted in the log pane and
+log.txt when its passage arrives: "# Finisher asked: A kills B with jab, the idea "..."", or "no idea: the narrator
+invents it".
 
 #### Scenario: A recap of several turns
 
@@ -41,8 +47,19 @@ show the notice "Nothing new to narrate" and make no request.
 
 #### Scenario: Nothing new
 
-- **WHEN** the player presses `l` right after a line was recorded
+- **WHEN** the player presses `l` before anything was played or told
 - **THEN** the notice "Nothing new to narrate" is shown and no request is made
+
+#### Scenario: A retry
+
+- **WHEN** the player presses `l` right after a line was recorded
+- **THEN** the same turns are asked again without that line in the story so far, and the new line replaces it in the
+  command log, narration.txt and the strip, the log pane keeping both with a note
+
+#### Scenario: The finisher noted
+
+- **WHEN** a passage arrives whose request asked for a finisher
+- **THEN** the log notes who kills whom with what, and the idea given or that none was
 
 #### Scenario: A long fight
 
