@@ -374,22 +374,41 @@ def ideas_of(state: FightState, actor: str, action: str) -> list[Mapping]:
     return [*(a.get("finishers") or ()), *(sheet.get("finishers") or ())]
 
 
+@dataclass(frozen=True, slots=True)
+class Kill:
+    """A death of the window that could be a finisher: who kills whom with what, and the ideas it could take."""
+
+    killer: str
+    victim: str
+    action: str
+    ideas: tuple[Mapping, ...] = ()
+
+
+def kills(session: Session, picks: Sequence[int], outs: Sequence[Outcome | None]) -> tuple[Kill, ...]:
+    """The deaths of the window an `act` entry's actor caused (the ones a finisher can be made of), in order."""
+    out = []
+    for i, o in zip(picks, outs, strict=True):
+        if o is None or o.action is None or session.entries[i]["op"] != "act":
+            continue
+        name = o.names.get
+        for e in o.events:
+            if isinstance(e, EV.Died) and e.who != o.actor:
+                ideas = tuple(ideas_of(session.state, o.actor, o.action))
+                out.append(Kill(name(o.actor, o.actor), name(e.who, e.who), o.action_name or o.action, ideas))
+    return tuple(out)
+
+
 def finishers(
     session: Session, picks: Sequence[int], outs: Sequence[Outcome | None], chance: float, roll: Callable[[], float]
 ) -> tuple[Finisher, ...]:
     """The deaths of the window made finishers: each one an `act` entry's actor caused, kept when `roll()` (in [0, 1))
     falls under `chance` percent. Deaths with no killer (bleeding out, burning) are never finishers.
     """  # noqa: D205  the summary is one sentence over two lines
-    out = []
-    for i, o in zip(picks, outs, strict=True):
-        if o is None or o.action is None or session.entries[i]["op"] != "act":
-            continue
-        for e in o.events:
-            if isinstance(e, EV.Died) and e.who != o.actor and roll() * 100 < chance:
-                name = o.names.get
-                idea = pick_idea(ideas_of(session.state, o.actor, o.action), roll)
-                out.append(Finisher(name(o.actor, o.actor), name(e.who, e.who), o.action_name or o.action, idea))
-    return tuple(out)
+    return tuple(
+        Finisher(k.killer, k.victim, k.action, pick_idea(k.ideas, roll))
+        for k in kills(session, picks, outs)
+        if roll() * 100 < chance
+    )
 
 
 def request(
@@ -401,10 +420,12 @@ def request(
     finisher_chance: float = 0,
     roll: Callable[[], float] = random.random,
     upto: int | None = None,
+    chosen: Sequence[Finisher] | None = None,
 ) -> Request:
     """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`; each
     death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
     so far is the lines told before entry `upto` (a retry leaves out the line it rewrites), else all of them.
+    `chosen` (the player's pick, `L`) replaces the rolls: exactly those finishers.
     """  # noqa: D205  the summary is one sentence over two lines
     outs = outcomes(session, win.picks)
     sheets = session.state.defs.sheets
@@ -431,7 +452,7 @@ def request(
         tuple(turns),
         win.earlier,
         before,
-        finishers(session, win.picks, outs, finisher_chance, roll),
+        tuple(chosen) if chosen is not None else finishers(session, win.picks, outs, finisher_chance, roll),
         session.state.defs.grid.get("description"),
         surroundings(first, session.state),
     )

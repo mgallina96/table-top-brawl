@@ -251,6 +251,11 @@ arrives only says "The narrator is still writing". Pressing it when nothing was 
 often as you like; each one rolls the finisher again. When a passage comes with a finisher, the log notes it first:
 `# Finisher asked: A kills B with jab, the idea "..."` (or "no idea: the narrator invents it").
 
+**Choosing the finisher (`L`).** To try a finisher out, press `L` (shift+l) instead: for each kill in the turns it
+narrates, a list asks for its finisher (no finisher, one the narrator invents, or one of the ideas of the action and
+the killer), and the setting's chance is skipped. Esc on a list cancels the narration. With no kill in those turns
+it narrates as `l` does. Like `l`, it rewrites the last passage when nothing was played since.
+
 The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds and who they are (a person's
 `notes`, tier and style, the reasons for their stats and their quickness; a creature's description, said once for a
 whole pack), the map's

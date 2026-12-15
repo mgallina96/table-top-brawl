@@ -50,6 +50,13 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
                 tooltip="The narrator (Claude) tells the turns since its last line, in prose",
                 show=False,
             ),
+            KY.Binding(
+                "L",
+                "narrate_choosing",
+                "Narrate, choosing the finishers",
+                tooltip="As l, but each kill's finisher is chosen from a list first: none, invented, or an idea",
+                show=False,
+            ),
         ],
     ),
     (

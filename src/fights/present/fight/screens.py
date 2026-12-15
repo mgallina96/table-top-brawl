@@ -87,10 +87,14 @@ class TargetPick(Presenter):
     )
     FIELD, LIST = "tgtfilter", "tgtlist"
 
-    def __init__(self, items: list, current: str | None) -> None:
-        """The list of `items` ([(id, label)]) with `current` highlighted, the filter focused."""
+    TITLE = "Target: type to filter, Enter picks, Esc cancels"
+
+    def __init__(self, items: list, current: str | None, title: str = TITLE) -> None:
+        """The list of `items` ([(id, label)]) with `current` highlighted, the filter focused, `title` above it (the
+        same list serves any pick: the narrator's finishers too).
+        """  # noqa: D205  the summary is one sentence over two lines
         super().__init__()
-        self.items, self.current = list(items), current
+        self.items, self.current, self.title = list(items), current, title
         self.values[self.FIELD] = ""
         self.shown: list[tuple[str, Text]] = []
         self.fill("")
@@ -106,7 +110,7 @@ class TargetPick(Presenter):
         """The hint, the filter field and the list."""
         return K.Root(
             K.Column(
-                K.Static("Target: type to filter, Enter picks, Esc cancels"),
+                K.Static(self.title),
                 K.Input(id=self.FIELD, value=self.values[self.FIELD], placeholder="name"),
                 K.OptionList(
                     id=self.LIST,

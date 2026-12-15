@@ -865,3 +865,61 @@ def test_creatures_are_described_once():
     assert "- Ghoul 1, Ghoul 2 (ghoul, pronoun it)\n  a humanoid corpse, its skin mottled" in context
     assert context.count("a humanoid corpse") == 1 and "- Lord 1 (ghoul lord)\n  the lord of the horde" in context
     assert "- Ana (humanoid)\n  Short." in context
+
+
+# =========================================================================== choosing the finisher (L)
+
+
+@pytest.fixture
+def killing(make_char):
+    """A, whose sheet has a finisher idea, one jab from killing B."""
+    a = make_char("A", initiative=5, finishers=[{"text": "stamps the skull in", "chance": 10}])
+    b = make_char("B", initiative=1)
+    for c, x in ((a, 2), (b, 3)):
+        R.place_scene(c, (x, 4), [])
+    a.session.set_range(a, b, "striking")
+    a.session.set_status(b, {**b.status, "hp": -(b.status["max_hp"] // 2)})
+    return [a, b]
+
+
+def test_choosing_an_idea(killing):
+    """Scenario "Choosing the finisher": L lists, for the kill, no finisher, an invented one and each idea; the one
+    picked is the request's, whatever the chance."""
+    from fights.present.fight.screens import TargetPick  # noqa: PLC0415  only these tests open it
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "L")
+        assert isinstance(app.screen, TargetPick) and "A killing B with jab" in app.screen.title
+        assert [i for i, _ in app.screen.shown] == [NA.NO_FINISHER, NA.INVENTED, f"{NA.IDEA}0"]
+        await press(pilot, "down", "down", "enter")
+        (req,) = provider(app).requests
+        assert req.finishers == (NR.Finisher("A", "B", "jab", "stamps the skull in"),)
+
+    run(make_app(killing, ["A kills."]), t)
+
+
+def test_choosing_none_or_cancelling(killing, monkeypatch):
+    """No finisher picked: none asked, even at 100%; Esc: no request at all."""
+    monkeypatch.setattr(SET, "finisher_chance", lambda: 100)
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "L", "escape")
+        assert provider(app).requests == [] and tells(app) == []
+        await press(pilot, "L", "enter")  # the first option: no finisher
+        (req,) = provider(app).requests
+        assert req.finishers == ()
+
+    run(make_app(killing, ["A kills."]), t)
+
+
+def test_choosing_with_no_kill(duo):
+    """L with no kill in the turns: a notice, and the narration goes on as l's."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "L")
+        assert NA.NO_KILL in app.notes and len(provider(app).requests) == 1
+
+    run(make_app(duo, ["A jabs."]), t)

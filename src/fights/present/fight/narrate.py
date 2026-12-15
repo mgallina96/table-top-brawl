@@ -14,6 +14,7 @@ nothing is ever asked again.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from rich.text import Text
@@ -24,6 +25,8 @@ from fights.engine.session import ReplayError
 from fights.present.fight.text import TELL_STYLE
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fights.present.fight.owner import Fight
 
 WORKER = "narrate"
@@ -36,6 +39,9 @@ RETRYING = "The narrator is rewriting its last passage"
 RETOLD = "# The narrator rewrote its last passage:"
 RETRY_GONE = "The narrator's line was dropped: the passage it rewrites was taken back"
 NOTE_STYLE = "dim"
+NO_KILL = "No kill in these turns: narrating as usual"
+PICK_TITLE = "Finisher for {killer} killing {victim} with {action} (Enter picks, Esc cancels the narration)"
+NO_FINISHER, INVENTED, IDEA = "none", "invent", "idea-"  # the finisher list's options
 FAILED = "The narrator couldn't write: {}"
 WARNING = "warning"
 
@@ -57,8 +63,12 @@ class Narrate:
             f.narrator = NR.default_provider()
         return f.narrator
 
-    def press(self) -> None:
-        """`l`: a request for the turns since the last line, unless one is out or nothing was played since."""
+    def press(self, *, choose: bool = False) -> None:
+        """`l`: a request for the turns since the last line, unless one is out or nothing was played since.
+
+        `choose` (`L`): each kill of those turns gets its finisher from a list first (none, invented, or one of its
+        ideas) instead of the rolls; Esc on a list cancels the narration.
+        """
         f = self.fight
         if self.busy:
             f.notify(STILL_WRITING)
@@ -71,6 +81,52 @@ class Narrate:
         if not win.picks:
             f.notify(NOTHING_NEW)
             return
+        if not choose:
+            self.ask(win, retry)
+            return
+        try:
+            kills = NR.kills(f.session, win.picks, NR.outcomes(f.session, win.picks))
+        except ReplayError as e:
+            f.notify(FAILED.format(e), severity=WARNING)
+            return
+        if not kills:
+            f.notify(NO_KILL)
+            self.ask(win, retry)
+            return
+        self.choose(list(kills), [], lambda chosen: self.ask(win, retry, chosen))
+
+    def choose(self, left: list[NR.Kill], chosen: list[NR.Finisher], done: Callable[[list], None]) -> None:
+        """The finisher of each kill of `left` picked in turn (added to `chosen`), then `done(chosen)`; Esc: nothing."""
+        if not left:
+            done(chosen)
+            return
+        k = left[0]
+        items = [
+            (NO_FINISHER, Text("No finisher")),
+            (INVENTED, Text("A finisher the narrator invents")),
+            *(
+                (f"{IDEA}{n}", Text(f"The idea: {i.get('text')}"))
+                for n, i in enumerate(k.ideas)
+                if isinstance(i, Mapping) and i.get("text")
+            ),
+        ]
+
+        def picked(choice: str | None) -> None:
+            if choice is None:
+                return
+            if choice != NO_FINISHER:
+                idea = k.ideas[int(choice.removeprefix(IDEA))]["text"] if choice.startswith(IDEA) else None
+                chosen.append(NR.Finisher(k.killer, k.victim, k.action, idea))
+            self.choose(left[1:], chosen, done)
+
+        self.fight.open_choice(items, PICK_TITLE.format(killer=k.killer, victim=k.victim, action=k.action), picked)
+
+    def ask(self, win: NR.Window, retry: int | None, chosen: list[NR.Finisher] | None = None) -> None:
+        """The request for `win` (a retry of the line at `retry`) sent to the provider in the worker; `chosen`: the
+        finishers picked (`L`), else the setting's chance rolls them.
+        """  # noqa: D205  the summary is one sentence over two lines
+        f = self.fight
+        entries = f.session.entries
         try:
             req = NR.request(
                 f.session,
@@ -79,6 +135,7 @@ class Narrate:
                 f.grid.get("name"),
                 finisher_chance=SET.finisher_chance(),
                 upto=retry,
+                chosen=chosen,
             )
         except ReplayError as e:
             f.notify(FAILED.format(e), severity=WARNING)

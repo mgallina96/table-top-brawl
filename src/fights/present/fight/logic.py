@@ -976,6 +976,10 @@ class FightLogic:
         """l: the narrator tells the turns since its last line (fight/narrate.py)."""
         self.teller.press()
 
+    def action_narrate_choosing(self) -> None:
+        """L: the same, each kill's finisher chosen from a list first (for testing finishers)."""
+        self.teller.press(choose=True)
+
     def cleanup(self) -> None:
         """The dead let go of everyone, and anyone who can't act stops pinning.
 
@@ -2034,6 +2038,10 @@ class FightLogic:
 
     def open_target_pick(self, done: Callable[[str | None], None]) -> None:
         """The target list (T); `done(the id picked, None: cancelled)`."""
+        raise NotImplementedError
+
+    def open_choice(self, items: list, title: str, done: Callable[[str | None], None]) -> None:
+        """A list to pick from (`items`: [(id, label)], `title` above it); `done(the id picked, None: cancelled)`."""
         raise NotImplementedError
 
     def open_sides(self, done: Callable[[], None], sides: object = None) -> None:
