@@ -85,6 +85,10 @@ fighter opens the throat or carves a mark. It is more than the blow going on: so
 the body, given its full moment. No new exchange, nobody else touched, no outcome changed. When it comes with an \
 idea, that idea is the act: keep what it does to the body, fully and without softening it; vary only how it is \
 told (the words, the details, the order), never copying it.
+- A finisher has room of its own: a full paragraph, six to ten sentences, on top of the lengths below. Don't hold \
+back or hurry it to keep the passage short. Tell it stage by stage: how the killer goes at the body, what gives \
+first and what gives next, what it looks, sounds and smells like, what is left when they are done. Every sentence \
+adds something that happens or something seen; none repeats or pads.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
@@ -216,7 +220,7 @@ class Request:
             if t.events:
                 out.append(f"   Facts: {json.dumps(list(t.events), ensure_ascii=False)}")
         if self.finishers:
-            out += ["", "Make these deaths finishers:"]
+            out += ["", "Make these deaths finishers, each with a full paragraph of its own:"]
             out += [
                 f"- {f.killer} kills {f.victim} with {f.action}"
                 + (f'; an idea to start from, to vary and never copy: "{f.idea}"' if f.idea else "")

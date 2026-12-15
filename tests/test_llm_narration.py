@@ -685,7 +685,7 @@ def test_a_finisher(tmp_path):
     """Scenario "A finisher": at 100% a kill is asked to be made a finisher: who, whom, the action."""
     req = killed(tmp_path, 100, roll=0.99)
     assert req.finishers == (NR.Finisher("A", "B", "jab"),)
-    assert "Make these deaths finishers:\n- A kills B with jab" in req.prompt()
+    assert "Make these deaths finishers, each with a full paragraph of its own:\n- A kills B with jab" in req.prompt()
 
 
 def test_the_chance(tmp_path):

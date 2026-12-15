@@ -120,6 +120,8 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
+- **Room for the finisher** (2026-12-15): it shared its exchange's one to four sentences and came out hurried. It now
+  has a paragraph of its own (six to ten sentences) on top of the other lengths; MAX_TOKENS is 4096 for it.
 - **No seeded images** (2026-12-15): deaths kept ending on the eyes going to the ceiling or the lights and on help
   that isn't coming, and a ghoul smelled like "a cellar nobody opened": all three were examples in the prompts (the
   fixed one's "the last things they see", the style's "eyes looking for help that isn't coming", "a dying light" and

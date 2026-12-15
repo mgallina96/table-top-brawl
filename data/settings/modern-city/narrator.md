@@ -39,12 +39,13 @@ Anatomy. The wounds are exact, as if whoever tells it has stood through too many
   deep; only a killing blow or a finisher ruins organs or takes something off. Someone who fights on has no wound
   that would stop them.
 - One or two exact details a wound, inside the action and the pain, never a list and never a medical report. Vary
-  the part and the detail from one wound to the next.
+  the part and the detail from one wound to the next. A finisher is the exception: follow it through the body, layer
+  by layer and part by part, with as many exact details as it has.
 
 Craft:
 
 - Present tense, short sentences for the blows; a longer one to let a fall, a scramble or a last breath run on.
-- One sharp, ugly image per passage beats three; no stacked metaphors, no clichés ("time seemed to slow").
+- One sharp, ugly image per passage beats three (a finisher may have its own); no stacked metaphors, no clichés ("time seemed to slow").
 - Never open two passages the same way, and never reuse an image you used before.
 
 Samples, for the voice only (never quote them or reuse their words):

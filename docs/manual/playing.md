@@ -264,7 +264,8 @@ bottle on the floor), how everyone stands when those turns begin (hurt, on the g
 (the story so far, to go on from without repeating it) and the setting's style
 ([Settings](settings.md#narratormd)), and it is told never to add a hit, a fall, an injury or an ending, nor to end
 the fight. The one thing it may add is a finisher: now and then (the setting's `finisher_chance`,
-[Settings](settings.md#narratormd)) a killer carries the killing blow on past the kill. A passage that comes back empty is dropped ("The narrator's line didn't fit
+[Settings](settings.md#narratormd)) a killer carries the killing blow on past the kill,
+told in a paragraph of its own. A passage that comes back empty is dropped ("The narrator's line didn't fit
 and was dropped"), and nothing is recorded; press `l` again for another try.
 
 - **What it sends, and to whom.** Only when you press `l`: the fighters' names and the facts of the turns, to
