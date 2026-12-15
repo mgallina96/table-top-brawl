@@ -117,14 +117,14 @@ be stored per turn.
 
 ### Requirement: The reply's checks
 
-A reply SHALL be stripped of surrounding whitespace. A reply that is empty or contains a
-digit, and a refusal or a reply cut off by the token limit, SHALL record nothing and show
+A reply SHALL be stripped of surrounding whitespace. A reply that is empty, a refusal or a reply cut off by the
+token limit SHALL record nothing and show
 the notice "The narrator's line didn't fit and was dropped", the reason going to the program's log.
 
 #### Scenario: A line with a number
 
-- **WHEN** the scripted provider answers "A lands 3 punches."
-- **THEN** nothing is recorded and the notice is shown
+- **WHEN** the scripted provider answers "She is 178 cm of bad news."
+- **THEN** it is recorded: the prompt keeps the game's numbers out, nothing refuses a number
 
 #### Scenario: A refusal
 

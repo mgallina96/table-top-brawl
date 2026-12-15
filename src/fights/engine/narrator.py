@@ -42,7 +42,6 @@ PLAYED = frozenset({"act", "upkeep"})  # the entries a line narrates
 EARLIER = "earlier exchanges that went untold"
 SCRIPTED_MODEL = "scripted"
 
-DIGIT = re.compile(r"\d")
 
 SYSTEM = """\
 You are the narrator of a brawl whose every outcome is decided by dice, by rules you never see. You are given the \
@@ -55,7 +54,9 @@ have: a death, someone going down, out cold, pinned or giving up, a perfectly pl
 whom stays exactly as given.
 - When an attack is described as an attempt, its result is the one the facts give, nothing more.
 - The fight's end is never yours to decide: don't conclude it, don't announce a winner, don't foreshadow one.
-- No numbers, no digits, and no game words. Never speak of the game's turns or rounds ("this turn", "next turn", \
+- No game numbers and no game words: nothing the dice or the rules count (hits, wounds, how hurt someone is, \
+turns, rounds, odds). Numbers that belong to the story (a height, a weight, the hour) are fine, though words often \
+read better. Never speak of the game's turns or rounds ("this turn", "next turn", \
 "on her turn", "the second round"); "turn" as a movement ("she turns away") is fine. Never "HP", "hit points", \
 "roll", "dice", "check", "stamina", "initiative", "crit", "critical", "damage" or "condition". "Perfectly \
 placed" means the blow found exactly the spot it was aimed at: say that in the prose.
@@ -86,7 +87,7 @@ people closing in or backing off, blows that change little) into a line or two o
 Exchanges given by their summary alone, without facts, are that background: tell them briefly.
 - Don't repeat the lines you told before; don't open the way they opened.
 - Who the fighters are (their profiles) shapes how they move, fight, react and suffer: show it, never recite it, \
-and invent nothing about them beyond it (no past, no people they know). Their measures are no numbers for you either.
+and invent nothing about them beyond it (no past, no people they know).
 - The summaries and their descriptions of the moves are facts, not wording: say what they say in your own words, \
 never with their phrases.
 - The place is the one given: its description and what is around the fighters. Keep to it and to what your last \
@@ -466,16 +467,15 @@ Reply = LLM.Answer  # the passage, or the reason there is none (`unfit`: the mod
 
 
 def check(text: str) -> str | None:
-    """Why a (stripped) reply can't be recorded: empty, a digit; None when it can.
+    """Why a (stripped) reply can't be recorded: empty; None when it can.
 
-    The game's turns are kept out by the fixed prompt, not here: "she turns around" is prose.
+    The game's numbers and turns are kept out by the fixed prompt, not here: "she turns around" and a height in
+    centimetres are prose; a slip is for a retry to fix, not a drop.
 
     No length limit: the request's token cap (llm.MAX_TOKENS) bounds a reply, and one cut off there is dropped.
     """
     if not text:
         return "empty"
-    if DIGIT.search(text):
-        return "it has a digit"
     return None
 
 

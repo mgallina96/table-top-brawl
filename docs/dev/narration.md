@@ -80,7 +80,8 @@ key's flow). Behaviour: the `llm-narration` spec.
   entry, so a plain rewind to that entry would take back the line of a turn that stays (`Session.undo_turn()` writes
   it again). A reply that arrives after its turns were undone is dropped: the presenter keeps the entry object its
   window ended at and checks it is still at `through`.
-- **The checks refuse, they don't fix** (`narrator.check()`): a digit or empty (the game's turns are kept out by the prompt, not refused: "she turns around" is prose) (no length limit: the request's `MAX_TOKENS` bounds a reply, and one cut off there is dropped). A
+- **The checks refuse, they don't fix** (`narrator.check()`): empty only (the game's numbers and turns are kept out by the prompt, not refused: "she turns around" and a
+  height in centimetres are prose; a slip is for a retry) (no length limit: the request's `MAX_TOKENS` bounds a reply, and one cut off there is dropped). A
   refusal or a reply cut off at the token limit is `unfit` too; the notice is the same, the reason goes to the
   program's log.
 - **Tests never reach the network**: conftest's `_no_real_narrator` fails a test that makes `default_provider()` or

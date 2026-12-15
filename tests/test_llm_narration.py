@@ -172,15 +172,16 @@ def provider(app) -> NR.ScriptedProvider:
 
 
 def test_a_line_with_a_number(duo):
-    """Scenario "A line with a number": the provider answers "A lands 3 punches.": nothing is recorded, the notice."""
+    """Scenario "A line with a number": the provider answers "She is 178 cm of bad news.": it is recorded; numbers
+    are kept out by the prompt, not refused."""
+    line = "She is 178 cm of bad news."
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "l")
-        assert tells(app) == [] and NA.DROPPED in app.notes
+        assert [e["text"] for e in tells(app)] == [line] and NA.DROPPED not in app.notes
 
-    run(make_app(duo, ["A lands 3 punches."]), t)
-    assert NR.narrate(NR.ScriptedProvider(["A lands 3 punches."]), NR.Request("", (), None, (), ())).text is None
+    run(make_app(duo, [line]), t)
 
 
 @pytest.mark.parametrize(
@@ -192,7 +193,7 @@ def test_a_line_with_a_number(duo):
         ("He turns away.", True),
         ("She tries to turn around.", True),
         ("Two hits.", True),
-        ("2 hits.", False),
+        ("2 hits.", True),
     ],
 )
 def test_the_checks(text, ok):

@@ -120,6 +120,9 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
+- **Numbers aren't refused** (2026-12-15): the digit check was meant for the game's numbers, but a profile's
+  "178 cm" is the story's. The prompt keeps the game's numbers out (what the dice or rules count) and allows the
+  story's; a slip is fixed by a retry (`l` again), not a drop. Only an empty reply is refused.
 - **Who they are** (2026-12-15): the model knew only names, kinds and pronouns. It now gets a profile per
   fighter (`narrator.fighter()`): a person's tier and style, notes, `initiative_reason` and stat `reasons` (labelled
   in words), a creature's description and notes, one entry for every spawn of a template (`grouped()`). With the
