@@ -120,6 +120,11 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
+- **No seeded images** (2026-12-15): deaths kept ending on the eyes going to the ceiling or the lights and on help
+  that isn't coming, and a ghoul smelled like "a cellar nobody opened": all three were examples in the prompts (the
+  fixed one's "the last things they see", the style's "eyes looking for help that isn't coming", "a dying light" and
+  its sample). The examples are gone; a death's last moment comes from the profile, the action and the place, and the
+  fixed prompt names those stock images as banned.
 - **Choosing the finisher (`L`)** (2026-12-15): for testing, `L` asks each kill's finisher from a list (the
   target list, `TargetPick`, with its own title) and passes them as `request(chosen=...)`, skipping the rolls.
 - **Numbers aren't refused** (2026-12-15): the digit check was meant for the game's numbers, but a profile's

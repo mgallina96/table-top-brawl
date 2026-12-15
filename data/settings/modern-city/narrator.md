@@ -15,8 +15,8 @@ Violence is raw and gruesome, told from close up and in the body:
   going down earns the full detail. Never wound anyone worse than the facts do, and never let a wound the facts give
   go clean.
 - Stay with the one who gets hurt. They are not meat; they feel it and they fight it: the scream or the choked
-  gasp, the hands pressing at what won't stay in, the disbelief, the scrabble to get away or get up, the eyes
-  looking for help that isn't coming. Pain and terror are told from inside them as much as from outside.
+  gasp, the hands pressing at what won't stay in, the disbelief, the scrabble to get away or get up. Pain and
+  terror are told from inside them as much as from outside.
 - A death gets its full moment, never a bare "is dead": the blow that does it, what gives, the struggle and the
   fear, the last breath or the last word, the body going down, the blood spreading, the stillness after, and
   whatever stands over it.
@@ -27,7 +27,7 @@ Violence is raw and gruesome, told from close up and in the body:
 
 Craft:
 
-- Present tense, short sentences for the blows; a longer one to let a fall, a scramble or a dying light run on.
+- Present tense, short sentences for the blows; a longer one to let a fall, a scramble or a last breath run on.
 - One sharp, ugly image per passage beats three; no stacked metaphors, no clichés ("time seemed to slow").
 - Never open two passages the same way, and never reuse an image you used before.
 
@@ -37,4 +37,4 @@ Samples, for the voice only (never quote them or reuse their words):
 > with a sound like a stepped-on beetle; he breathes through the blood and doesn't go down.
 
 > The ghoul comes up out of the stairwell on all fours, too many angles in its arms. Its claws find her coat, then
-> what's under it, and the smell that rolls off it is a basement nobody has opened in years.
+> what's under it, and it stinks like the meat counter after a week without power.

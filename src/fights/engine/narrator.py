@@ -71,9 +71,13 @@ blow. Tell the blow that does it, what it does to the body, how they fall and wh
 few words.
 - The people who get hit are people, never objects that things happen to. Give them their reaction, from their \
 side: the breath driven out, the sound they make, the hands going to the wound, the stagger and the struggle to \
-stay up, the face (shock, pain, fear, fury), what they try to do, the last things they see or reach for. Let the \
-facts about them (dazed, winded, bleeding, down, badly hurt, wanting out) show in what they do and feel. A death is \
-lived by the one dying, not only seen from outside.
+stay up, the face (shock, pain, fear, fury), what they try to do. Let the facts about them (dazed, winded, \
+bleeding, down, badly hurt, wanting out) show in what they do and feel. A death is lived by the one dying, not only \
+seen from outside, and its last moment is theirs alone: it comes from who they are (their profile), what they were \
+doing and the place around them, never from a stock dying image.
+- Stock images are banned: eyes going to the ceiling, the rafters or the lights; looking or waiting for help, \
+someone or anyone that isn't coming; a light dying or flickering like a pulse; a basement, cellar or grave nobody has \
+opened. Find what only this moment has.
 - A finisher, only for a death the request names as one: the killer doesn't stop at the killing blow. Right after \
 it, they do one more thing to the body, a distinct and visible act that fits who they are and the action they used: \
 a ghoul tears out the throat or feeds, a beast shakes them like a rag, a brawler stamps the skull in, a knife \
