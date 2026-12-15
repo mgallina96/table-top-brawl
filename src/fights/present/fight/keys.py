@@ -54,7 +54,7 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
                 "L",
                 "narrate_choosing",
                 "Narrate, choosing the finishers",
-                tooltip="As l, but each kill's finisher is chosen from a list first: none, invented, or an idea",
+                tooltip="As l, but each kill's finisher is chosen first: none, invented, your own, or an idea",
                 show=False,
             ),
         ],

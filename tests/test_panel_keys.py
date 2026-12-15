@@ -93,6 +93,7 @@ ONE_PANEL = {
     "FightScreen": "FightApp's screen of the fight presenter: the app carries the fight's panels (FightApp's row)",
     "TargetPick": "one panel, the list",
     "SceneTags": "one panel, the tags field",
+    "TextAsk": "one panel, the text field",
     "Spawn": "one panel, the object list",
     "KeysPresenter": "one scroll area",
     "LoadSaves": "one panel, the chronicle's saves (the start menu's Load screen)",

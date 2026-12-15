@@ -892,12 +892,38 @@ def test_choosing_an_idea(killing):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "L")
         assert isinstance(app.screen, TargetPick) and "A killing B with jab" in app.screen.title
-        assert [i for i, _ in app.screen.shown] == [NA.NO_FINISHER, NA.INVENTED, f"{NA.IDEA}0"]
-        await press(pilot, "down", "down", "enter")
+        assert [i for i, _ in app.screen.shown] == [NA.NO_FINISHER, NA.INVENTED, NA.CUSTOM, f"{NA.IDEA}0"]
+        await press(pilot, "down", "down", "down", "enter")
         (req,) = provider(app).requests
         assert req.finishers == (NR.Finisher("A", "B", "jab", "stamps the skull in"),)
 
     run(make_app(killing, ["A kills."]), t)
+
+
+def test_writing_a_finisher(killing):
+    """Scenario "Writing a finisher": the line typed is the request's idea, offered again on a retry, saved nowhere;
+    Esc or an empty line goes back to the list."""
+    from fights.present.fight.screens import TargetPick, TextAsk  # noqa: PLC0415  only these tests open them
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "L", "down", "down", "enter")
+        assert isinstance(app.screen, TextAsk) and "A killing B" in app.screen.title
+        await press(pilot, "enter")  # nothing typed
+        assert isinstance(app.screen, TargetPick)
+        await press(pilot, "down", "down", "enter", "escape")
+        assert isinstance(app.screen, TargetPick) and provider(app).requests == []
+        await press(pilot, "down", "down", "enter", *"bites", "enter")
+        (req,) = provider(app).requests
+        assert req.finishers == (NR.Finisher("A", "B", "jab", "bites"),)
+        assert '"bites"' in req.prompt() and any('the idea "bites"' in x for x, _ in app.logged)
+        await press(pilot, "L", "down", "down", "enter")
+        assert app.screen.values[TextAsk.FIELD] == "bites"
+        await press(pilot, "enter")
+        assert provider(app).requests[-1].finishers == req.finishers
+        assert killing[0]["finishers"] == [{"text": "stamps the skull in", "chance": 10}]
+
+    run(make_app(killing, ["One.", "Two."]), t)
 
 
 def test_choosing_none_or_cancelling(killing, monkeypatch):

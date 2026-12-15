@@ -2040,6 +2040,10 @@ class FightLogic:
         """The target list (T); `done(the id picked, None: cancelled)`."""
         raise NotImplementedError
 
+    def open_text(self, title: str, value: str, placeholder: str, done: Callable[[str | None], None]) -> None:
+        """A line of text asked for, `value` in the field; `done(the text, None: cancelled)`."""
+        raise NotImplementedError
+
     def open_choice(self, items: list, title: str, done: Callable[[str | None], None]) -> None:
         """A list to pick from (`items`: [(id, label)], `title` above it); `done(the id picked, None: cancelled)`."""
         raise NotImplementedError

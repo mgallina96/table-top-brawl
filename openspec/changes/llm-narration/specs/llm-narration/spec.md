@@ -223,13 +223,21 @@ The narrator SHALL take finisher ideas from the `finishers` of an action, a shee
 from it. For a finisher, the killing action's ideas and the killer's SHALL be pooled and one roll SHALL pick one by
 their chances, scaled down when they add up to more than 80 so that at least 20 percent is always left for none.
 A picked idea SHALL be named in the request as a starting point to vary and never copy; with none, the model invents
-the finisher. `L` SHALL let the player choose each kill's finisher instead (none, invented, or one of its ideas).
+the finisher. `L` SHALL let the player choose each kill's finisher instead (none, invented, a line the
+player writes, or one of its ideas). A written line SHALL be used as a picked idea is and saved nowhere but the
+log's note; the field SHALL offer the last one again while the fight is open.
 
 #### Scenario: Choosing the finisher
 
 - **WHEN** the player presses `L` after a kill whose killer has an idea, and picks that idea
 - **THEN** the request makes that death a finisher with that idea, whatever the chance; picking "No finisher" asks
   none, Esc makes no request, and with no kill `L` narrates as `l` does
+
+#### Scenario: Writing a finisher
+
+- **WHEN** the player presses `L` after a kill, picks "Write your own" and types a line
+- **THEN** the request names that line as the finisher's idea and no sheet or action changes; Esc or an empty line
+  goes back to the list, and the next time the field holds the last line
 
 #### Scenario: An idea by its chance
 

@@ -41,7 +41,9 @@ RETRY_GONE = "The narrator's line was dropped: the passage it rewrites was taken
 NOTE_STYLE = "dim"
 NO_KILL = "No kill in these turns: narrating as usual"
 PICK_TITLE = "Finisher for {killer} killing {victim} with {action} (Enter picks, Esc cancels the narration)"
-NO_FINISHER, INVENTED, IDEA = "none", "invent", "idea-"  # the finisher list's options
+NO_FINISHER, INVENTED, CUSTOM, IDEA = "none", "invent", "custom", "idea-"  # the finisher list's options
+WRITE_TITLE = "Your finisher for {killer} killing {victim}: Enter sends it, Esc goes back to the list"
+WRITE_HINT = "tears the throat out with its teeth"
 FAILED = "The narrator couldn't write: {}"
 WARNING = "warning"
 
@@ -55,6 +57,7 @@ class Narrate:
         """The narrator of `fight` (its provider: `fight.narrator`, else narrator.default_provider() at first use)."""
         self.fight = fight
         self.busy = False  # a request is out
+        self.custom = ""  # the last finisher the player wrote, offered again for a retry (never saved)
 
     def provider(self) -> NR.Provider:
         """The fight's provider: the one it was given (`narrator`), else Claude, made once."""
@@ -66,8 +69,8 @@ class Narrate:
     def press(self, *, choose: bool = False) -> None:
         """`l`: a request for the turns since the last line, unless one is out or nothing was played since.
 
-        `choose` (`L`): each kill of those turns gets its finisher from a list first (none, invented, or one of its
-        ideas) instead of the rolls; Esc on a list cancels the narration.
+        `choose` (`L`): each kill of those turns gets its finisher from a list first (none, invented, the
+        player's own words, or one of its ideas) instead of the rolls; Esc on a list cancels the narration.
         """
         f = self.fight
         if self.busy:
@@ -104,6 +107,7 @@ class Narrate:
         items = [
             (NO_FINISHER, Text("No finisher")),
             (INVENTED, Text("A finisher the narrator invents")),
+            (CUSTOM, Text("Write your own, for this time only")),
             *(
                 (f"{IDEA}{n}", Text(f"The idea: {i.get('text')}"))
                 for n, i in enumerate(k.ideas)
@@ -111,8 +115,20 @@ class Narrate:
             ),
         ]
 
+        def written(text: str | None) -> None:
+            if not text:  # cancelled or left empty: the list again
+                self.choose(left, chosen, done)
+                return
+            self.custom = text
+            chosen.append(NR.Finisher(k.killer, k.victim, k.action, text))
+            self.choose(left[1:], chosen, done)
+
         def picked(choice: str | None) -> None:
             if choice is None:
+                return
+            if choice == CUSTOM:
+                title = WRITE_TITLE.format(killer=k.killer, victim=k.victim)
+                self.fight.open_text(title, self.custom, WRITE_HINT, written)
                 return
             if choice != NO_FINISHER:
                 idea = k.ideas[int(choice.removeprefix(IDEA))]["text"] if choice.startswith(IDEA) else None

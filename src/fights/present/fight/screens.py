@@ -204,6 +204,48 @@ class SceneTags(Presenter):
         self.action_cancel()
 
 
+class TextAsk(Presenter):
+    """One line of text asked for (a finisher of the player's own): Enter takes it, Esc cancels."""
+
+    HELP_GROUP = "Write a line"
+    MODAL = True
+    BINDINGS = (KY.Binding("escape", "cancel", "Cancel"), KY.Binding("enter", "apply", "Take it", show=False))
+    FIELD = "asktext"
+
+    def __init__(self, title: str, value: str = "", placeholder: str = "") -> None:
+        """The field with `value` under `title`, `placeholder` shown while it is empty."""
+        super().__init__()
+        self.title, self.placeholder = title, placeholder
+        self.values[self.FIELD] = value
+        self.focused = self.FIELD
+
+    def view(self) -> K.Root:
+        """The title and the field."""
+        return K.Root(
+            K.Column(
+                K.Static(self.title),
+                K.Input(id=self.FIELD, value=self.values[self.FIELD], placeholder=self.placeholder),
+                id="askbox",
+                style=box("80", "auto"),
+            ),
+            style=DIALOG,
+        )
+
+    def action_apply(self) -> None:
+        """Enter in the field: the text typed."""
+        if self.ctx is not None:
+            self.ctx.pop(self.values[self.FIELD].strip())
+
+    def action_cancel(self) -> None:
+        """`escape`: closed without a text."""
+        if self.ctx is not None:
+            self.ctx.pop(None)
+
+    def leave_field(self) -> None:
+        """Esc in the field: closed without a text."""
+        self.action_cancel()
+
+
 class Spawn(FightDialog):
     """n: pick a common object and drop an instance of it on the ground (the shared pool)."""
 

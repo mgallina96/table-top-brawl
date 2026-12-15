@@ -238,6 +238,11 @@ class FightPresenter(FightLogic, Presenter):
         if self.ctx is not None:
             self.ctx.push(sides or FD.Sides(self), lambda _: done())
 
+    def open_text(self, title: str, value: str, placeholder: str, done: Callable[[str | None], None]) -> None:
+        """A line of text asked for (TextAsk), `value` in the field; `done(the text, None: cancelled)`."""
+        if self.ctx is not None:
+            self.ctx.push(FD.TextAsk(title, value, placeholder), done)
+
     def open_choice(self, items: list, title: str, done: Callable[[str | None], None]) -> None:
         """A list to pick from (TargetPick with its own title); `done(the id picked, None: cancelled)`."""
         if self.ctx is not None:

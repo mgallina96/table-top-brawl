@@ -973,6 +973,7 @@ def test_the_fights_keys_pass_the_audit():
         FD.Spawn,
         FD.TargetPick,
         FD.SceneTags,
+        FD.TextAsk,
         ScenarioPick,
         Slots,
     ]

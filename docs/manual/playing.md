@@ -252,8 +252,10 @@ often as you like; each one rolls the finisher again. When a passage comes with 
 `# Finisher asked: A kills B with jab, the idea "..."` (or "no idea: the narrator invents it").
 
 **Choosing the finisher (`L`).** To try a finisher out, press `L` (shift+l) instead: for each kill in the turns it
-narrates, a list asks for its finisher (no finisher, one the narrator invents, or one of the ideas of the action and
-the killer), and the setting's chance is skipped. Esc on a list cancels the narration. With no kill in those turns
+narrates, a list asks for its finisher (no finisher, one the narrator invents, one you write, or one of the ideas of the
+action and the killer), and the setting's chance is skipped. "Write your own" opens a text field: what you type is
+used like an idea, for this passage only. It is never saved on the sheet or the action, but the field offers it
+again the next time, until the fight is closed; Esc goes back to the list. Esc on a list cancels the narration. With no kill in those turns
 it narrates as `l` does. Like `l`, it rewrites the last passage when nothing was played since.
 
 The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds and who they are (a person's
