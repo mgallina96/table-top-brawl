@@ -276,7 +276,10 @@ again the next time, until the fight is closed; Esc goes back to the list. Tick 
 or click it) to have the passage go on after the death: the action, the finisher, the death, then what follows, in a
 paragraph of its own. The tick shows a field for a suggestion ("feeds on what's left"), which you can leave empty;
 Enter there picks the highlighted finisher. It is for this passage only: the next `L` starts unticked, with your last
-suggestion still in the field, and "No finisher" has no aftermath. Esc on a list cancels the narration. With no kill in those turns
+suggestion still in the field, and "No finisher" has no aftermath. Esc on a list cancels the narration. Tick "Autopsy" to end the
+passage on the body: one long last paragraph, after everything else, that shows how every injury the victim took in the
+whole fight looks, in plain words, far closer than the rest of the passage. It works with any option, "No finisher" too,
+and starts unticked at every `L`. With no kill in those turns
 it narrates as `l` does. Like `l`, it rewrites the last passage when nothing was played since.
 
 **Setting up a situation (`E`).** To see how the narrator tells something in particular, don't play up to it: press

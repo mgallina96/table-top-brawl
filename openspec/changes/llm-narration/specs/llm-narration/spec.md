@@ -277,6 +277,27 @@ top of the finisher's. It is unticked on every `L`, and "No finisher" has no aft
 - **WHEN** an idea has no text, a digit in it, or a chance of 0
 - **THEN** the file is malformed
 
+### Requirement: Autopsy
+
+In `L`'s list, a second tick SHALL ask for an autopsy of that kill's victim, whichever option is picked, "No
+finisher" too. It is unticked on every `L`, kept when "Write your own" goes back to the list, and noted in the log. The
+request SHALL then ask, after everything else, for a last paragraph on how the body and each injury look, in plain words without medical terms, the
+longest and most detailed of the passage, telling no action; it SHALL give the summary and the kinds of harm of every turn
+that hurt the victim in the fight, turns told before included (since the last edit by hand), and what is in
+the body when their `gore` isn't blood.
+
+#### Scenario: An autopsy
+
+- **WHEN** B, hurt in a turn already told, is killed, and the player presses `L`, ticks "Autopsy" and "Aftermath" and
+  picks a finisher
+- **THEN** the request asks for the autopsy of B after the finisher and its aftermath, with both turns that hurt B, and
+  the log notes it; with "No finisher" it is asked too, and the next `L` starts unticked
+
+#### Scenario: An autopsy of something not flesh
+
+- **WHEN** the victim's sheet has `gore: oil`
+- **THEN** the request says there is oil in B, not blood
+
 ### Requirement: Common finishers
 
 A setting's `common/finishers/` SHALL hold finisher ideas in JSON files with a `finishers` list, each entry an idea

@@ -2110,8 +2110,12 @@ class FightLogic:
         *,
         aftermath: str | None,
         text: str,
+        autopsy: bool,
     ) -> None:
-        """A kill's finisher picked (FinisherPick's arguments); `done((the id, the aftermath), None: cancelled)`."""
+        """A kill's finisher picked (FinisherPick's arguments).
+
+        `done((the id, the aftermath, the autopsy), None: cancelled)`.
+        """
         raise NotImplementedError
 
     def open_sides(self, done: Callable[[], None], sides: object = None) -> None:

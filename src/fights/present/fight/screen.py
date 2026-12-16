@@ -258,10 +258,11 @@ class FightPresenter(FightLogic, Presenter):
         *,
         aftermath: str | None,
         text: str,
+        autopsy: bool,
     ) -> None:
-        """A kill's finisher picked (FinisherPick); `done((the id, the aftermath), None: cancelled)`."""
+        """A kill's finisher picked (FinisherPick); `done((the id, the aftermath, the autopsy), None: cancelled)`."""
         if self.ctx is not None:
-            self.ctx.push(FD.FinisherPick(items, title, none, aftermath, text), done)
+            self.ctx.push(FD.FinisherPick(items, title, none, aftermath, text, autopsy=autopsy), done)
 
     def open_spawn(self) -> None:
         """The add-object screen (Spawn)."""

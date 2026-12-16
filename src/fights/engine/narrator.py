@@ -111,6 +111,24 @@ does next with the body or beside it, what is left of them, what it does to the 
 fits who the killer is. The dead stay dead and feel nothing; nobody living is hurt, moved or beaten by it, and the \
 fight isn't ended by it. When it comes with a suggestion, that is what happens: keep it fully and without softening \
 it, vary how it is told, never copy it.
+- An autopsy, only for a death the request asks one for, is the very last paragraph of the passage: after the \
+action, the finisher, the death and the aftermath, whichever of them there are (with several, one paragraph per body, \
+all at the end). The action is over: it tells nothing that happens, only how the body looks now. It is long, \
+fourteen to twenty sentences on top of every other length here, and by far the most detailed part of the passage: \
+the limits on detail and on sentence length that these rules or the style set for the rest don't hold for it; the \
+style's voice does. It is a close, slow look, for someone who has to see it: first the whole of it, how it lies, the \
+angles that are wrong, what is missing or where it shouldn't be; then every injury in turn, the old ones too: the \
+list of what they took through the fight, the finisher's and the aftermath's as you have just told them. For each, \
+show what the eye finds: where it is, how big (against a hand, a coin, a fist), its shape and edges, how far it gapes \
+and what shows inside, the colours and how they change from the middle outwards, the wet and the dry, the shine, the \
+texture, the swelling, what hangs, sags, sticks out or has caved in; the blood, where it ran, pooled, smeared or \
+dried, the hair and the clothes stuck in it; the face and what is left of its expression, the hands. Plain words \
+anyone would use: bone, rib, skull, throat, gut, fat, muscle; no medical or Latin terms, whatever the style says of \
+exact names, and no explaining what a wound did to the body's workings. A comparison is welcome when it makes \
+the look of a thing plainer. Work out each wound from the blow, the weapon and the kind of harm: a light blow leaves a \
+bruise or a split lip, not a ruin. A creature or a machine looks like what its profile says, inside too. Show no \
+injury that nothing given or told accounts for. Nobody examines the body and there is no table, no doctor and no \
+report: it is the narrator looking closely, in prose. The dead feel nothing, and nothing more is done to them.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
@@ -215,6 +233,7 @@ class Request:
     finishers: tuple[Finisher, ...] = ()  # the deaths the model makes finishers of
     place: str | None = None  # the map's description
     around: tuple[str, ...] = ()  # the map's features and the objects near the fighters ("the shelf", "a bottle")
+    autopsies: tuple[Autopsy, ...] = ()  # the dead whose injuries the passage ends on
 
     def prompt(self) -> str:
         """The whole request as one text: the context, then the message."""
@@ -274,7 +293,25 @@ class Request:
                 + aftermath_asked(f)
                 for f in self.finishers
             ]
+        for a in self.autopsies:
+            out += [
+                "",
+                f"End the passage with an autopsy of {a.victim}, in a long paragraph of its own, after all the rest.",
+            ]
+            if a.inside:
+                out.append(f"Where {a.victim} is opened there is {a.inside}, not blood.")
+            if a.wounds:
+                out += [f"What {a.victim} took through the fight, oldest first:", *(f"- {w}" for w in a.wounds)]
         return "\n".join(out)
+
+
+@dataclass(frozen=True, slots=True)
+class Autopsy:
+    """A body the passage ends on, how it looks in close detail: whose, and what it went through in the whole fight."""
+
+    victim: str
+    wounds: tuple[str, ...] = ()  # the summary of each turn that hurt them, with the kinds of harm, oldest first
+    inside: str | None = None  # their `gore` material when it isn't blood
 
 
 @dataclass(frozen=True, slots=True)
@@ -442,6 +479,7 @@ class Kill:
     victim: str
     action: str
     ideas: tuple[Mapping, ...] = ()
+    victim_id: str = ""
 
 
 def kills(session: Session, picks: Sequence[int], outs: Sequence[Outcome | None]) -> tuple[Kill, ...]:
@@ -454,8 +492,33 @@ def kills(session: Session, picks: Sequence[int], outs: Sequence[Outcome | None]
         for e in o.events:
             if isinstance(e, EV.Died) and e.who != o.actor:
                 ideas = tuple(ideas_of(session.state, o.actor, o.action))
-                out.append(Kill(name(o.actor, o.actor), name(e.who, e.who), o.action_name or o.action, ideas))
+                out.append(Kill(name(o.actor, o.actor), name(e.who, e.who), o.action_name or o.action, ideas, e.who))
     return tuple(out)
+
+
+def autopsies(session: Session, through: int, victims: Sequence[str]) -> tuple[Autopsy, ...]:
+    """The autopsies of `victims` (ids): every turn up to entry number `through` that hurt each, told or not, since
+    the last edit by hand (edited_at()).
+    """  # noqa: D205  the summary is one sentence over two lines
+    if not victims:
+        return ()
+    entries = session.entries
+    since = edited_at(entries, through)
+    picks = [i for i, e in enumerate(entries) if e["op"] in PLAYED and since < int(e.get("n", i + 1)) <= through]
+    wounds: dict[str, list[str]] = {v: [] for v in victims}
+    for o in outcomes(session, picks):
+        if o is None:
+            continue
+        for v, lines in wounds.items():
+            hurt = [e for e in o.events if isinstance(e, EV.Damaged) and e.who == v and e.amount > 0]
+            if hurt:
+                kinds = dict.fromkeys(kind for e in hurt for kind, _ in e.parts)
+                lines.append(N.summary(o) + (f" (harm: {', '.join(kinds)})" if kinds else ""))
+    sheets = session.state.defs.sheets
+    return tuple(
+        Autopsy(sheets[v].get("name", v), tuple(lines), M.gore_of(session.state, v).get("gore"))
+        for v, lines in wounds.items()
+    )
 
 
 def finishers(
@@ -481,12 +544,14 @@ def request(
     roll: Callable[[], float] = random.random,
     upto: int | None = None,
     chosen: Sequence[Finisher] | None = None,
+    autopsied: Sequence[str] = (),
 ) -> Request:
     """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`; each
     death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
     so far is the lines told before entry `upto` (a retry leaves out the line it rewrites), else all of them, but
     none of turns played before a fighter was edited by hand (edited_at()).
-    `chosen` (the player's pick, `L`) replaces the rolls: exactly those finishers.
+    `chosen` (the player's pick, `L`) replaces the rolls: exactly those finishers. `autopsied`: the ids of the dead
+    the passage ends on an autopsy of.
     """  # noqa: D205  the summary is one sentence over two lines
     outs = outcomes(session, win.picks)
     sheets = session.state.defs.sheets
@@ -518,6 +583,7 @@ def request(
         tuple(chosen) if chosen is not None else finishers(session, win.picks, outs, finisher_chance, roll),
         session.state.defs.grid.get("description"),
         surroundings(first, session.state),
+        autopsies(session, win.through or 0, autopsied),
     )
 
 
@@ -640,6 +706,11 @@ def finisher_note(f: Finisher) -> str:
         "" if f.aftermath is None else f', then the aftermath "{f.aftermath}"' if f.aftermath else ", then an aftermath"
     )
     return f"# Finisher asked: {f.killer} kills {f.victim} with {f.action}, {idea}{after}"
+
+
+def autopsy_note(a: Autopsy) -> str:
+    """The log's note of an autopsy asked for."""
+    return f"# Autopsy asked: {a.victim}"
 
 
 def told(entries: Iterable[Mapping]) -> list[str]:

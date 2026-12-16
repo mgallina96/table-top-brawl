@@ -76,6 +76,9 @@ key's flow). Behaviour: the `llm-narration` spec.
   resume, a fork and the replay viewer show the recorded text and never call the model. Its `through` is the
   number of the last entry its window covers; the next window starts after it, since the line itself is appended
   later than the turns it tells (play goes on while the model writes).
+- **An autopsy looks past the window**: `NR.autopsies()` re-derives every turn since the last edit by hand, not only the
+  ones narrated, so a wound told three passages ago is on the body. That is a replay of the whole log, done only when
+  `L` asks for one.
 - **Common finishers aren't in the `Library`** (`R.common_finishers()`): no rule reads them and they are read on every
   press, so a text is tuned with the fight open (`l` again is a retry). Their tag keys are an action's
   `self_tags*` ones, matched by the same `tags_problem()`.

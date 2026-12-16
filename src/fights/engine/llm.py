@@ -19,7 +19,7 @@ MODEL_ENV = "FIGHTS_NARRATOR_MODEL"  # names another model than DEFAULT_MODEL
 KEY_ENV = "FIGHTS_ANTHROPIC_API_KEY"  # the game's own API key: no other credential is read when it is set
 PROFILE_ENV = "FIGHTS_ANTHROPIC_PROFILE"  # the game's own `ant auth login --profile NAME` profile, likewise
 DEFAULT_MODEL = "claude-sonnet-5-5"  # Haiku 5.5 softened the grim finishers the settings ask for; about a cent a line
-MAX_TOKENS = 4096  # a crowd's recap with a paragraph per finisher, and thinking counts against it
+MAX_TOKENS = 8192  # a crowd's recap with a finisher, an aftermath and an autopsy; thinking counts against it
 EFFORT = "low"  # a retelling needs no deliberation; it keeps the wait to a few seconds
 
 NO_KEY = (

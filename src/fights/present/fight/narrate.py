@@ -7,7 +7,8 @@ shows it in either mode) and to narration.txt under the round. A reply whose tur
 entry its window ended at is no longer in the log) is dropped. Pressed when nothing was played since the last line,
 `l` is a retry: the same turns asked again, and the new line replaces the last one in the log of commands,
 narration.txt and the strip (the log pane keeps both, with a note). Each finisher asked for is noted in the log pane
-and log.txt (narrator.finisher_note()). `show_told()` writes the recorded lines again when a fight is resumed;
+and log.txt (narrator.finisher_note()),
+and each autopsy (autopsy_note()). `show_told()` writes the recorded lines again when a fight is resumed;
 nothing is ever asked again.
 """
 
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from rich.text import Text
@@ -48,6 +50,14 @@ FAILED = "The narrator couldn't write: {}"
 WARNING = "warning"
 
 log = logging.getLogger(__name__)
+
+
+@dataclass
+class Choices:
+    """What `L`'s lists gave so far: the finishers, and the ids of the dead to end the passage on an autopsy of."""
+
+    finishers: list[NR.Finisher] = field(default_factory=list)
+    autopsied: list[str] = field(default_factory=list)
 
 
 class Narrate:
@@ -97,14 +107,20 @@ class Narrate:
             f.notify(NO_KILL)
             self.ask(win, retry)
             return
-        self.choose(list(kills), [], lambda chosen: self.ask(win, retry, chosen))
+        self.choose(list(kills), Choices(), lambda chosen: self.ask(win, retry, chosen))
 
     def choose(
-        self, left: list[NR.Kill], chosen: list[NR.Finisher], done: Callable[[list], None], aftermath: str | None = None
+        self,
+        left: list[NR.Kill],
+        chosen: Choices,
+        done: Callable[[Choices], None],
+        aftermath: str | None = None,
+        *,
+        autopsy: bool = False,
     ) -> None:
         """The finisher of each kill of `left` picked in turn (added to `chosen`), then `done(chosen)`; Esc: nothing.
 
-        `aftermath`: the first kill's, kept when its list is shown again (None: not ticked).
+        `aftermath` (None: not ticked) and `autopsy`: the first kill's, kept when its list is shown again.
         """
         if not left:
             done(chosen)
@@ -121,19 +137,25 @@ class Narrate:
             ),
         ]
 
-        def picked(result: tuple[str, str | None] | None) -> None:
+        def picked(result: tuple[str, str | None, bool] | None) -> None:
             if result is None:
                 return
-            choice, after = result
+            choice, after, examined = result
+
+            def go_on() -> None:
+                if examined:
+                    chosen.autopsied.append(k.victim_id)
+                self.choose(left[1:], chosen, done)
+
             self.after = self.after if after is None else after
 
             def written(text: str | None) -> None:
                 if not text:  # cancelled or left empty: the list again
-                    self.choose(left, chosen, done, after)
+                    self.choose(left, chosen, done, after, autopsy=examined)
                     return
                 self.custom = text
-                chosen.append(NR.Finisher(k.killer, k.victim, k.action, text, after))
-                self.choose(left[1:], chosen, done)
+                chosen.finishers.append(NR.Finisher(k.killer, k.victim, k.action, text, after))
+                go_on()
 
             if choice == CUSTOM:
                 title = WRITE_TITLE.format(killer=k.killer, victim=k.victim)
@@ -141,15 +163,17 @@ class Narrate:
                 return
             if choice != NO_FINISHER:
                 idea = k.ideas[int(choice.removeprefix(IDEA))]["text"] if choice.startswith(IDEA) else None
-                chosen.append(NR.Finisher(k.killer, k.victim, k.action, idea, after))
-            self.choose(left[1:], chosen, done)
+                chosen.finishers.append(NR.Finisher(k.killer, k.victim, k.action, idea, after))
+            go_on()
 
         title = PICK_TITLE.format(killer=k.killer, victim=k.victim, action=k.action)
-        self.fight.open_finisher(items, title, NO_FINISHER, picked, aftermath=aftermath, text=self.after)
+        self.fight.open_finisher(
+            items, title, NO_FINISHER, picked, aftermath=aftermath, text=self.after, autopsy=autopsy
+        )
 
-    def ask(self, win: NR.Window, retry: int | None, chosen: list[NR.Finisher] | None = None) -> None:
+    def ask(self, win: NR.Window, retry: int | None, chosen: Choices | None = None) -> None:
         """The request for `win` (a retry of the line at `retry`) sent to the provider in the worker; `chosen`: the
-        finishers picked (`L`), else the setting's chance rolls them.
+        finishers and autopsies picked (`L`), else the setting's chance rolls them.
         """  # noqa: D205  the summary is one sentence over two lines
         f = self.fight
         entries = f.session.entries
@@ -161,11 +185,13 @@ class Narrate:
                 f.grid.get("name"),
                 finisher_chance=SET.finisher_chance(),
                 upto=retry,
-                chosen=chosen,
+                chosen=chosen.finishers if chosen is not None else None,
+                autopsied=chosen.autopsied if chosen is not None else (),
             )
         except (ReplayError, SystemExit) as e:  # SystemExit: a malformed finishers file
             f.notify(FAILED.format(e), severity=WARNING)
             return
+        notes = (*map(NR.finisher_note, req.finishers), *map(NR.autopsy_note, req.autopsies))
         provider = self.provider()
         entry = entries[win.picks[-1]]  # the entry the window ends at: still there when the line comes?
         told = entries[retry] if retry is not None else None  # the line a retry rewrites: still there then?
@@ -175,9 +201,7 @@ class Narrate:
         f.in_worker(
             WORKER,
             lambda: NR.narrate(provider, req),
-            lambda result: self.arrived(
-                result, win.through, entry, model, finishers=req.finishers, retry=(retry, told)
-            ),
+            lambda result: self.arrived(result, win.through, entry, model, notes=notes, retry=(retry, told)),
         )
 
     def arrived(
@@ -187,11 +211,11 @@ class Narrate:
         entry: dict,
         model: str,
         *,
-        finishers: tuple[NR.Finisher, ...] = (),
+        notes: tuple[str, ...] = (),
         retry: tuple[int | None, dict | None] = (None, None),
     ) -> None:
         """The worker's result: a line recorded (or the last one rewritten, `retry`: its index and entry) and shown,
-        with a note per finisher asked for, or a notice why not (nothing recorded).
+        with the `notes` of what was asked for, or a notice why not (nothing recorded).
         """  # noqa: D205  the summary is one sentence over two lines
         self.busy = False
         f = self.fight
@@ -217,8 +241,7 @@ class Narrate:
             log.warning("narrator: the line a retry rewrites was taken back")
             f.notify(RETRY_GONE, severity=WARNING)
             return
-        for fin in finishers:
-            note = NR.finisher_note(fin)
+        for note in notes:
             log.info("narrator: %s", note)
             f.log_line(note, NOTE_STYLE)
         if k is None or told is None:

@@ -164,9 +164,11 @@ class TargetPick(Presenter):
 
 
 class FinisherPick(TargetPick):
-    """L: a kill's finisher from a list, with a tick for an aftermath that shows a field for a suggestion.
+    """L: a kill's finisher from a list, with a tick for an aftermath and one for an autopsy.
 
-    Picked, it gives (the id, the aftermath: None unticked, else the suggestion, "" for none).
+    The aftermath's shows a field for a suggestion; any option may have an autopsy, no finisher too.
+
+    Picked, it gives (the id, the aftermath: None unticked, else the suggestion, "" for none; the autopsy: ticked).
     """
 
     HELP_GROUP = "Choose finisher"
@@ -174,16 +176,26 @@ class FinisherPick(TargetPick):
     TICK, NOTE = "aftertick", "aftertext"
     LABEL = "Aftermath: go on after the death (needs a finisher)"
     HINT = "optional: what happens after the death"
+    AUTOPSY = "autopsytick"
+    AUTOPSY_LABEL = "Autopsy: end on how the body looks, wound by wound"
 
-    def __init__(self, items: list, title: str, none: str, aftermath: str | None, text: str) -> None:
+    def __init__(
+        self, items: list, title: str, none: str, aftermath: str | None, text: str, *, autopsy: bool = False
+    ) -> None:
         """The list of `items` under `title`; `none` is the id of no finisher, which has no aftermath.
 
-        `aftermath` not None: ticked; `text`: what the field holds.
+        `aftermath` not None: ticked; `text`: what the field holds; `autopsy`: ticked.
         """
         super().__init__(items, None, title)
         self.none = none
         self.selected[self.TICK] = [self.TICK] if aftermath is not None else []
+        self.selected[self.AUTOPSY] = [self.AUTOPSY] if autopsy else []
         self.values[self.NOTE] = text
+
+    @property
+    def examined(self) -> bool:
+        """Whether an autopsy is asked for."""
+        return bool(self.selected.get(self.AUTOPSY))
 
     @property
     def ticked(self) -> bool:
@@ -191,7 +203,7 @@ class FinisherPick(TargetPick):
         return bool(self.selected.get(self.TICK))
 
     def extras(self) -> tuple[K.Component, ...]:
-        """The tick, and its field: always there, hidden until ticked."""
+        """The aftermath's tick and its field (always there, hidden until ticked), and the autopsy's tick."""
         return (
             K.Checkbox(id=self.TICK, label=self.LABEL, value=self.ticked, compact=True),
             K.Input(
@@ -200,10 +212,16 @@ class FinisherPick(TargetPick):
                 placeholder=self.HINT,
                 style={"display": "block" if self.ticked else "none"},
             ),
+            K.Checkbox(id=self.AUTOPSY, label=self.AUTOPSY_LABEL, value=self.examined, compact=True),
         )
 
     def on_toggled(self, event: EV.Toggled) -> None:
-        """Ticked: the field takes the focus, and a highlighted "no finisher" gives way to the next option."""
+        """The aftermath ticked: its field takes the focus, and a highlighted "no finisher" gives way to the next
+        option. The autopsy ticked or not: the filter takes the focus back, for Enter to pick.
+        """  # noqa: D205  the summary is one sentence over two lines
+        if event.target == self.AUTOPSY:
+            self.focused = self.FIELD
+            return
         if event.target != self.TICK or not event.on:
             return
         self.focused = self.NOTE
@@ -212,9 +230,9 @@ class FinisherPick(TargetPick):
             self.action_move(1)
 
     def finish(self, option: str) -> None:
-        """Closed with `option` and the aftermath."""
+        """Closed with `option`, the aftermath and the autopsy."""
         if self.ctx is not None:
-            self.ctx.pop((option, self.values[self.NOTE].strip() if self.ticked else None))
+            self.ctx.pop((option, self.values[self.NOTE].strip() if self.ticked else None, self.examined))
 
     def action_pick(self) -> None:
         """Enter (in either field too): the highlighted finisher is picked."""

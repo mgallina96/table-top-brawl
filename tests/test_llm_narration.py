@@ -1030,6 +1030,56 @@ def test_an_aftermath(killing):
     assert NR.finisher_note(NR.Finisher("A", "B", "jab", None, "")).endswith(", then an aftermath")
 
 
+def test_an_autopsy(killing):
+    """Scenario "An autopsy": ticked, the request ends on it, after the finisher and its aftermath, with what the
+    victim took before the turns narrated too; with "No finisher" it is still asked; a new `L` starts unticked."""
+    from fights.present.fight.screens import FinisherPick as FP  # noqa: PLC0415  only this test needs it
+
+    async def t(app, pilot):
+        h = pilot.harness
+        app.session.set_status(killing[1], {**killing[1].status, "hp": killing[1].status["max_hp"]})
+        app.session.act(
+            R.Command(actor=killing[0], action=R.find_action(killing[0], "jab"), target=killing[1], others=()),
+            ScriptedDice(HIT),
+        )
+        app.session.tell("An older line.", len(app.session.entries), "scripted")  # that jab is told already
+        app.session.set_status(killing[1], {**killing[1].status, "hp": -(killing[1].status["max_hp"] // 2)})
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "L")
+        h.tick(FP.AUTOPSY)
+        assert h.focused == FP.FIELD
+        h.tick(FP.TICK)
+        await press(pilot, "down", "enter", "escape")  # write your own, and back: both still ticked
+        assert app.screen.examined and app.screen.ticked
+        await press(pilot, "down", "enter")
+        req = provider(app).requests[-1]
+        (body,) = req.autopsies
+        assert body.victim == "B" and len(req.turns) == 1 and len(body.wounds) == 2
+        assert all("(harm: " in w for w in body.wounds)
+        told = req.message()
+        assert told.index("Make these deaths") < told.index("the aftermath too") < told.index("an autopsy of B")
+        assert any(x == "# Autopsy asked: B" for x, _ in app.logged)
+
+        await press(pilot, "L")
+        assert not app.screen.examined
+        h.tick(FP.AUTOPSY)
+        await press(pilot, "enter")  # no finisher
+        req = provider(app).requests[-1]
+        assert req.finishers == () and [a.victim for a in req.autopsies] == ["B"]
+        await press(pilot, "L", "down", "enter")
+        assert provider(app).requests[-1].autopsies == () and "autopsy" not in provider(app).requests[-1].message()
+
+    run(make_app(killing, ["One.", "Two.", "Three."]), t)
+
+
+def test_an_autopsy_knows_what_is_inside(tmp_path):
+    """Scenario "An autopsy of something not flesh": the victim's gore material is in the request."""
+    session, a, b = duel(tmp_path, gore="oil")
+    jab(session, a, dying(session, b))
+    req = NR.request(session, NR.window(session.entries), autopsied=[b["_id"]])
+    assert req.autopsies[0].inside == "oil" and "Where B is opened there is oil, not blood" in req.message()
+
+
 def test_a_malformed_finishers_file_is_a_notice(killing, tmp_path, monkeypatch):
     """Scenario "A malformed common finisher": `l` says so and the fight goes on, nothing asked."""
     write_finishers(tmp_path, {"id": "x", "text": ""})

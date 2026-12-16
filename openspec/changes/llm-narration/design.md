@@ -131,6 +131,11 @@ fails on the unknown op (acceptable: builds only move forward).
   fixed one's "the last things they see", the style's "eyes looking for help that isn't coming", "a dying light" and
   its sample). The examples are gone; a death's last moment comes from the profile, the action and the place, and the
   fixed prompt names those stock images as banned.
+- **Autopsy on demand** (2026-12-16): a second tick in `L`'s list, for a last paragraph on the body alone, the most
+  detailed of the passage. It isn't part of a finisher (a plain death has one too), so it is the request's own
+  `autopsies`, with every wound of the fight. The fixed prompt lifts the style's limits on detail for it.
+  It describes how the wounds look in plain words, not their anatomy: technical terms read as a report. MAX_TOKENS is
+  8192 for it.
 - **Choosing the finisher (`L`)** (2026-12-15): for testing, `L` asks each kill's finisher from a list (the
   target list, `TargetPick`, with its own title) and passes them as `request(chosen=...)`, skipping the rolls.
 - **Numbers aren't refused** (2026-12-15): the digit check was meant for the game's numbers, but a profile's
