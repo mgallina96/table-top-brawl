@@ -22,6 +22,7 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight import keys as FK
+from fights.present.fight import fighteredit as FE
 from fights.present.fight import screens as FD
 from fights.present.fight.layout import DETAIL_STACKED
 from fights.present.fight.log import STRIP_KEEP
@@ -227,6 +228,11 @@ class FightPresenter(FightLogic, Presenter):
         """The scene tags dialog (SceneTags); `done(the tags typed, None: cancelled)`."""
         if self.ctx is not None:
             self.ctx.push(FD.SceneTags(self.env_text, self.grid.get("tags") or ()), done)
+
+    def open_fighter_edit(self, who: str, done: Callable[[object], None]) -> None:
+        """The edit dialog (FighterEdit) on fighter `who`; `done(whether anything was changed)`."""
+        if self.ctx is not None:
+            self.ctx.push(FE.FighterEdit(self, who), done)
 
     def open_target_pick(self, done: Callable[[str | None], None]) -> None:
         """The target list (TargetPick); `done(the id picked, None: cancelled)`."""

@@ -93,6 +93,7 @@ ONE_PANEL = {
     "FightScreen": "FightApp's screen of the fight presenter: the app carries the fight's panels (FightApp's row)",
     "TargetPick": "one panel, the list",
     "FinisherPick": "one panel, the list, with a tick and its field under it",
+    "FighterEdit": "a form: Tab goes through its fields, as the DM's forms",
     "SceneTags": "one panel, the tags field",
     "TextAsk": "one panel, the text field",
     "Spawn": "one panel, the object list",

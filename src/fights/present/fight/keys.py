@@ -123,6 +123,13 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
             KY.Binding("f", "roster", "Fighters", tooltip="Add or remove fighters"),
             KY.Binding("g", "sides", "Sides", show=False),
             KY.Binding("e", "scene_tags", "Scene tags", show=False),
+            KY.Binding(
+                "E",
+                "edit_fighter",
+                "Edit a fighter",
+                tooltip="Set anyone's HP, conditions, grip, object or cell by hand (to test a situation)",
+                show=False,
+            ),
             KY.Binding("n", "spawn_object", "Add object", show=False),
             KY.Binding("s", "copy_summary", "Copy summary", show=False),
             KY.Binding(

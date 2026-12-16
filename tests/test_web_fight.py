@@ -960,6 +960,7 @@ def test_the_fights_keys_pass_the_audit():
     """The key guard: the fight's bindings, its dialogs', the scenario screens' and the loop's are on no key the
     browser keeps (no second key needed), and ctrl+z, ctrl+c and ctrl+r are guarded (the client forwards them)."""
     from fights.present.fight import screens as FD
+    from fights.present.fight.fighteredit import FighterEdit
     from fights.present.loop import PlayLoop
     from fights.present.scenario import ScenarioPick, Slots
     from test_web_shell import GUARDED, KEPT
@@ -975,6 +976,7 @@ def test_the_fights_keys_pass_the_audit():
         FD.FinisherPick,
         FD.SceneTags,
         FD.TextAsk,
+        FighterEdit,
         ScenarioPick,
         Slots,
     ]

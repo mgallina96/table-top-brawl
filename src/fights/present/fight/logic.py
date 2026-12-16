@@ -1208,6 +1208,59 @@ class FightLogic:
 
         self.open_scene_tags(done)
 
+    def action_edit_fighter(self) -> None:
+        """E: anyone's state edited by hand in a dialog (a set-up to test), then the fight goes on from it."""
+        if not self.panes_up():
+            return
+        if self.sc.peace:
+            self.notify("Editing a fighter is for a fight", severity="warning")
+            return
+        self.board.finish_motion()  # a turn being animated goes on first
+        if self.thinking:
+            self.notify("The AI is still thinking", severity="warning")
+            return
+        if self.over and (why := self.undo_refusal()):  # recorded: the run has moved on
+            self.notify(why, severity="warning")
+            return
+        if self.auto and not self.over and not self.auto_paused:
+            self.autoplay.pause_auto("editing: p resumes, . plays one turn")
+
+        def done(changed: object) -> None:
+            if changed:
+                self.after_edit()
+
+        target = self.selected_target()
+        self.open_fighter_edit(R.fid(target if target is not None else self.actor), done)
+
+    def after_edit(self) -> None:
+        """Fighters were edited by hand: the turn starts over from how things stand now (undo comes back here).
+
+        A fight that had ended goes on when there is someone to fight again (a scenario's outcome stays: K).
+        """
+        self.ai_changed()
+        self.autoplay.cancel_auto()
+        self.auto_best = self.ai_note = None  # picked for how things stood before
+        self.dest, self.away, self.away_mode = None, None, False
+        self.then, self.then_mode, self.aim = None, False, None
+        self.shells, self.hit_ids = [], {}
+        stuck = self.too_few() or self.nobody_left_to_act()
+        if self.over:
+            if stuck or (self.sc.outcome and not self.sc.done):
+                self.save_settings()
+                self.refresh_status()
+                return
+            self.over = False
+            self.actions.set_acting(on=True)
+            self.log_line("The fight resumes.", "bold green")
+            self.begin_turn()
+            return
+        if stuck or not standing(self.actor):
+            self.begin_turn()  # ends the fight, or skips to who can act
+            return
+        self.log_strip.undo.sync_turns(begin=True)
+        self.save_settings()
+        self.refresh_roster()
+
     # ------------------------------------------------------------------ lists
     def action_cycle(self, which: str) -> None:
         """t, o, c: the next target, object or compel target."""
@@ -2034,6 +2087,10 @@ class FightLogic:
 
     def open_scene_tags(self, done: Callable[[str | None], None]) -> None:
         """The scene tags dialog; `done(the tags typed, None: cancelled)`."""
+        raise NotImplementedError
+
+    def open_fighter_edit(self, who: str, done: Callable[[object], None]) -> None:
+        """The edit dialog (E) on fighter `who`; `done(whether anything was changed)`."""
         raise NotImplementedError
 
     def open_target_pick(self, done: Callable[[str | None], None]) -> None:

@@ -24,6 +24,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fights.engine import arrange as AR
 from fights.engine import dice as D
 from fights.engine import filenames as FN
 from fights.engine import marks as MK
@@ -39,7 +40,8 @@ if TYPE_CHECKING:
 
 COMMANDS = "fight.commands"  # in a fight's folder: JSON lines, the header then one entry per change
 COMMANDS_FORMAT = 1
-BOOKKEEPING = frozenset({"say", "tell", "turn"})  # entries that change no marks: marks_before() looks past them
+BOOKKEEPING = frozenset({"say", "tell", "turn", "edited"})  # entries that change no marks (marks_before())
+EDIT_OP = "edited"  # a fighter edited by hand (arrange()), after its entries: the narrator starts afresh from here
 TELL_OP = "tell"  # a narrated line (llm-narration): its text, the entry its window covers through, the model
 
 
@@ -740,6 +742,20 @@ class Session:
         if tuple(scene.grapples) != before.grapples:
             self._apply({"op": "grapples", "grapples": copy.deepcopy(list(scene.grapples))})
 
+    def arrange(self, who: str | Fighter, edit: AR.Edit) -> bool:
+        """`who` made to stand as `edit` says (arrange.arrange(): ValueError when they can't); False: nothing changed.
+
+        The changes are `update()`'s entries, then an `edited` one, which changes no state: the narrator tells nothing
+        from before it (narrator.window()).
+        """
+        fid = who if isinstance(who, str) else who["_id"]
+        before = len(self.entries)
+        self.update(lambda scene: AR.arrange(scene, fid, edit))
+        if len(self.entries) == before:
+            return False
+        self._apply({"op": EDIT_OP, "id": fid})
+        return True
+
     def set_ground(self, objects: Iterable[dict]) -> None:
         """The ground replaced by these objects (copied)."""
         self._apply({"op": "ground", "ground": R.ground_record(tuple(objects), self.grid)})
@@ -1026,6 +1042,7 @@ OPS: dict[str, Callable[[FightState, Mapping, D.Dice], FightState]] = {
     "turn": lambda s, e, _d: _turned(s, e),
     "say": lambda s, _e, _d: s,
     TELL_OP: lambda s, _e, _d: s,
+    EDIT_OP: lambda s, _e, _d: s,
     "cleanup": lambda s, _e, _d: R.cleanup(s)[0],
     "place": lambda s, e, _d: R.place(s, e["id"], R.to_cell(e["cell"], s.defs.grid)),
     "range": lambda s, e, _d: R.set_range(s, e["a"], e["b"], e["r"]),

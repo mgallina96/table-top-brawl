@@ -32,6 +32,14 @@ notice "Nothing new to narrate" and make no request. Each finisher asked for SHA
 log.txt when its passage arrives: "# Finisher asked: A kills B with jab, the idea "..."", or "no idea: the narrator
 invents it".
 
+A fighter edited by hand (an `edited` entry) SHALL start the story afresh: the turns played before the last one, and
+the passages told of them, are given to the model neither as turns nor as the story so far.
+
+#### Scenario: A fresh start after an edit
+
+- **WHEN** a turn is told, another is played, a fighter is edited by hand, a third turn is played and the player presses `l`
+- **THEN** the request carries the third turn only, how the fighters stand after the edit, and no earlier passage
+
 #### Scenario: A recap of several turns
 
 - **WHEN** three turns are played after a `tell` and the player presses `l`

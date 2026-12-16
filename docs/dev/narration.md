@@ -76,6 +76,10 @@ key's flow). Behaviour: the `llm-narration` spec.
   resume, a fork and the replay viewer show the recorded text and never call the model. Its `through` is the
   number of the last entry its window covers; the next window starts after it, since the line itself is appended
   later than the turns it tells (play goes on while the model writes).
+- **An edit by hand cuts the story** (`E`, `Session.arrange()`): its `status` entries are followed by an `edited` one,
+  a no-op like `tell`, and `narrator.edited_at()` drops the turns and the passages from before it. Without the cut the
+  model is told of a death and then of the dead one standing, and tries to reconcile them. A passage whose `through` is
+  before the edit is still retried with its own window, whenever it arrived.
 - **Undo** keeps a `tell` whose `through` is still in the log: the screen records it after the next turn's `begin`
   entry, so a plain rewind to that entry would take back the line of a turn that stays (`Session.undo_turn()` writes
   it again). A reply that arrives after its turns were undone is dropped: the presenter keeps the entry object its

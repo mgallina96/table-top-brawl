@@ -1635,6 +1635,57 @@ The fight screen SHALL NOT show a scene tags box; `e` SHALL open a dialog with t
 - **THEN** the log says "Scene tags: blinding", `fight.settings` saves it and actions that need `blinding` become
   usable
 
+### Requirement: Editing a fighter by hand
+
+`E` SHALL open a dialog, on the selected target (else the actor), that sets any present fighter's HP, stamina,
+knockdowns, cell, held object (a common object), grip with a fighter next to them (clinch, pinned by, pinning) and
+conditions (all but `down`, `wounded`, `pinned` and `compelled`, which follow from the rest), with a button each for
+Fresh, Hurt, Badly hurt, Barely standing, Down, One hit from death and Dead that applies at once (Fresh also
+fills the stamina and clears the knockdowns and conditions). Apply, or Enter in a field, SHALL
+change only what differs and keep the dialog open; what can't be SHALL be refused with its reason and change nothing.
+The states the rules tie together SHALL follow: at 0 HP or less down, with a knockdown and `wounded`, holding nothing; below -(max/2)
+dead and off the grid; raised from the dead, on the cell they died on or the nearest free one. The changes SHALL be
+logged as ordinary entries followed by an `edited` entry that changes no state, so a replay gives the same fight. On closing after a
+change the turn SHALL start over from the new state (who can't act is skipped, too few left ends the fight, a fight
+that had ended with no scenario outcome resumes), and an undo of the next turn SHALL come back to just after the edit.
+Auto-play SHALL be paused while editing. In a peaceful place, while the AI is thinking and on a recorded match or step
+that is over, `E` SHALL be refused with a notice.
+
+#### Scenario: One hit from death
+
+- **WHEN** the user presses `E` on a target with 20 max HP and presses One hit from death
+- **THEN** the target is at -10 HP, down and wounded, alive, and the dialog says so
+
+#### Scenario: A pin
+
+- **WHEN** the user sets a fighter's grip to pinned down by the one next to them and applies
+- **THEN** the two are in a clinch and the fighter is pinned
+
+#### Scenario: Refused
+
+- **WHEN** the user types the cell of another fighter and applies
+- **THEN** the dialog says the cell is taken and nothing changed
+
+#### Scenario: The actor put down
+
+- **WHEN** the actor is edited to Down among three fighters and the dialog closes
+- **THEN** their turn is skipped and the next fighter's begins
+
+#### Scenario: Back from the dead
+
+- **WHEN** a fight ended with one fighter left, and the other is edited to Fresh
+- **THEN** they stand on the cell they died on and the fight resumes
+
+#### Scenario: Undo after an edit
+
+- **WHEN** a fighter is edited, the actor plays a turn and the user presses `u`
+- **THEN** the fighter is as edited, and the actor's turn starts again
+
+#### Scenario: An edit replays
+
+- **WHEN** a fight with edits is replayed from its `fight.commands`
+- **THEN** it reaches the same state
+
 ### Requirement: What a cell is, on hover
 
 The map pane SHALL draw no legend: hovering a cell SHALL show a tooltip with the feature as the fight sees it (its cost,

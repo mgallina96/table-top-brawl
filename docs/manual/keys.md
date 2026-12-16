@@ -102,6 +102,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `f` | Add or remove fighters |
 | `g` | Sides |
 | `e` | Scene tags |
+| `E` | Set anyone's HP, conditions, grip, object or cell by hand (to test a situation) |
 | `n` | Add object |
 | `s` | Copy summary |
 | `P` | s also copies where everyone is, in words, before the summaries |

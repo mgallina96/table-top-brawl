@@ -204,6 +204,23 @@ saved with it. On the command line: `--side NAME=SIDE`, `--lethality NAME=LEVEL`
 `e` edits the scene tags, words that some actions need (`blinding` for a flash of light, `wall` for a wall slam in a
 place with no wall on the map). `--env wall,blinding` sets them at the start.
 
+### Editing a fighter
+
+`E` (shift+e) opens a form that sets anyone's state by hand, to test a situation without playing up to it. Pick the
+fighter on the left (it opens on the target), then set their HP, stamina, knockdowns, cell, what they hold (any common object), the
+grip they are in with a fighter next to them (a clinch, pinned, pinning) and their conditions (Space ticks one; it lasts its
+usual time). Enter in a field, or **Apply**, makes the change and keeps the form open for the next fighter; Esc closes
+it, leaving out what wasn't applied. The buttons under the HP apply a state at once: Fresh, Hurt, Badly hurt, Barely standing, Down, One
+hit from death (down, and any damage kills), Dead. Fresh also fills the stamina and clears the knockdowns and conditions.
+
+What goes together follows by itself: at 0 HP they are down, wounded and drop what they hold; the dead let go of
+everyone and leave their pack on the ground; someone brought back to life stands where they died, or as near as there
+is room. Immunities aren't asked. The turn starts over from the new state: whoever can't act any more is skipped, the
+fight ends if too few are left, and a fight that had ended goes on if an edit brings someone back (a scenario's
+outcome stays until `K`). Auto-play is paused (`p` resumes). `u` after the next turn goes back to just after the edit; `u`
+again goes back before it. The prose narrator starts afresh after an edit: it isn't given the turns and passages from before.
+Not in a peaceful place.
+
 ## How a fight ends
 
 A fight is over when one fighter or nobody is left alive, or nobody left can act or will wake up. The log and a
@@ -261,6 +278,11 @@ paragraph of its own. The tick shows a field for a suggestion ("feeds on what's 
 Enter there picks the highlighted finisher. It is for this passage only: the next `L` starts unticked, with your last
 suggestion still in the field, and "No finisher" has no aftermath. Esc on a list cancels the narration. With no kill in those turns
 it narrates as `l` does. Like `l`, it rewrites the last passage when nothing was played since.
+
+**Setting up a situation (`E`).** To see how the narrator tells something in particular, don't play up to it: press
+`E` (shift+e), change the fighters, then play the one turn and press `l` or `L` ([Editing a
+fighter](#editing-a-fighter)). `u` takes the turn back to just after the edit, so the same situation can be played
+again with another action.
 
 The model only retells: it is given each turn's narrator line and its facts, the fighters' names and kinds and who they are (a person's
 `notes`, tier and style, the reasons for their stats and their quickness; a creature's description, said once for a

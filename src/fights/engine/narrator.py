@@ -143,9 +143,27 @@ class Window:
     through: int | None = None
 
 
+def edited_at(entries: Sequence[Mapping], through: int | None = None) -> int:
+    """The number of the last `edited` entry (a fighter arranged by hand), up to number `through`; 0 for none.
+
+    The story starts afresh there: what was played and told before it no longer led to how things stand.
+    """
+    return next(
+        (
+            int(e.get("n", i + 1))
+            for i, e in reversed(list(enumerate(entries)))
+            if e["op"] == S.EDIT_OP and (through is None or int(e.get("n", i + 1)) <= through)
+        ),
+        0,
+    )
+
+
 def window(entries: Sequence[Mapping]) -> Window:
-    """The window of a log's `entries`: the played ones after the last `tell`'s `through`, the last RECAP_MAX."""
+    """The window of a log's `entries`: the played ones after the last `tell`'s `through` and after the last edit by
+    hand (edited_at()), the last RECAP_MAX.
+    """  # noqa: D205  the summary is one sentence over two lines
     since = next((int(e.get("through") or 0) for e in reversed(entries) if e["op"] == S.TELL_OP), 0)
+    since = max(since, edited_at(entries))
     played = [i for i, e in enumerate(entries) if e["op"] in PLAYED and int(e.get("n", i + 1)) > since]
     if not played:
         return Window(())
@@ -164,6 +182,7 @@ def retold_window(entries: Sequence[Mapping], k: int) -> Window:
     """  # noqa: D205  the summary is one sentence over two lines
     since = next((int(e.get("through") or 0) for e in reversed(entries[:k]) if e["op"] == S.TELL_OP), 0)
     through = int(entries[k].get("through") or 0)
+    since = max(since, edited_at(entries, through))
     played = [i for i, e in enumerate(entries) if e["op"] in PLAYED and since < int(e.get("n", i + 1)) <= through]
     if not played:
         return Window(())
@@ -462,7 +481,8 @@ def request(
 ) -> Request:
     """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`; each
     death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
-    so far is the lines told before entry `upto` (a retry leaves out the line it rewrites), else all of them.
+    so far is the lines told before entry `upto` (a retry leaves out the line it rewrites), else all of them, but
+    none of turns played before a fighter was edited by hand (edited_at()).
     `chosen` (the player's pick, `L`) replaces the rolls: exactly those finishers.
     """  # noqa: D205  the summary is one sentence over two lines
     outs = outcomes(session, win.picks)
@@ -479,7 +499,9 @@ def request(
         given = {**names, **out.names}
         events = tuple(named(e, given) for e in out.events) if k >= detail_from else ()
         turns.append(Turn(N.summary(out), events))
-    last = tuple(told(session.entries[:upto])[-CONTEXT_LINES:])
+    cut = edited_at(session.entries, win.through)  # a line from before an edit by hand isn't this story's
+    lines = [e for e in session.entries[:upto] if int(e.get("through") or 0) > cut]
+    last = tuple(told(lines)[-CONTEXT_LINES:])
     first = session.state_before(win.picks[0]) if win.picks else session.state
     before = standing(first) if win.picks else ()
     return Request(
