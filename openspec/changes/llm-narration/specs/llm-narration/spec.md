@@ -315,6 +315,21 @@ one entry of `tags_any` (a tag, or a group of tags that must all be there) and n
 three it SHALL fit anyone. The files SHALL be read on every press; a malformed one SHALL be said in a notice, with no
 request made. A setting without the folder SHALL have none.
 
+An entry of an action's, a sheet's or a creature's `finishers` MAY name a common finisher by `id` instead of a `text`
+(exactly one of the two): the killer SHALL then have it whatever its tags, with the entry's `chance` when it has one,
+and each common finisher SHALL be in a pool once. An id no common finisher has SHALL be left out of the pool, and be a
+lint warning.
+
+#### Scenario: A common finisher by its id
+
+- **WHEN** a killer with no tags has `finishers: [{"id": "pack", "chance": 70}]`, and `pack` is for ghouls at 10
+- **THEN** it is in their pool, at 70; a ghoul with the same entry has it once, at 70
+
+#### Scenario: An unknown id
+
+- **WHEN** a sheet, a creature or an action names a common finisher the setting doesn't have
+- **THEN** the lint warns, and the narrator goes on without it
+
 #### Scenario: A finisher's tags
 
 - **WHEN** a finisher has `tags_any: ["soldier", ["ghoul", "pack_leader"]]`

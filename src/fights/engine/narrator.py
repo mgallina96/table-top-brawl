@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import random
 import re
 from dataclasses import dataclass, field
@@ -31,6 +32,8 @@ if TYPE_CHECKING:
     from fights.engine.events import Event, Outcome
     from fights.engine.session import Session
     from fights.engine.state import FightState
+
+log = logging.getLogger(__name__)
 
 IDEA_CHANCE = 25.0  # percent: a finisher idea's chance when it names none
 FREE_MIN = 20.0  # percent: the chance, at least, that no idea is given and the model invents the finisher
@@ -463,12 +466,24 @@ def pick_idea(ideas: Sequence[Mapping], roll: Callable[[], float]) -> str | None
 
 def ideas_of(state: FightState, actor: str, action: str) -> list[Mapping]:
     """The finisher ideas of `action` as `actor` plays it in `state`, of `actor`'s sheet, then the common ones their
-    tags fit (R.common_finishers(): SystemExit for a malformed file).
+    tags fit (R.common_finishers(): SystemExit for a malformed file). An entry naming a common one by `id` is that one,
+    whatever its tags, with the entry's `chance` if it has one; each common one comes once, an unknown id is left out.
     """  # noqa: D205  the summary is one sentence over two lines
     a = M.action_of(state, actor, action) or {}
     sheet = state.defs.sheets.get(actor) or {}
-    common = [f for f in R.common_finishers() if R.finisher_fits(f, sheet)]
-    return [*(a.get("finishers") or ()), *(sheet.get("finishers") or ()), *common]
+    common = {f["id"]: f for f in R.common_finishers()}
+    out: list[Mapping] = []
+    taken = set()
+    for idea in (*(a.get("finishers") or ()), *(sheet.get("finishers") or ())):
+        ref = idea.get("id")
+        if ref is None:
+            out.append(idea)
+        elif ref not in common:
+            log.warning("narrator: no common finisher %r (%s, %s)", ref, actor, action)
+        elif ref not in taken:
+            taken.add(ref)
+            out.append({**common[ref], **idea})
+    return [*out, *(f for i, f in common.items() if i not in taken and R.finisher_fits(f, sheet))]
 
 
 @dataclass(frozen=True, slots=True)

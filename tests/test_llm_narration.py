@@ -17,6 +17,7 @@ import pytest
 from conftest import ScriptedDice, common, initiative, sheet
 from fight_harness import HarnessFight, press, settled, start, until
 
+from fights.engine import balance as B
 from fights.engine import llm as LLM
 from fights.engine import narrator as NR
 from fights.engine import paths
@@ -836,6 +837,26 @@ def test_common_finishers_join_the_pool(tree, tmp_path):
     assert SET.problems(tree.parent) == ([], [])
 
 
+def test_a_common_finisher_by_its_id(tree, tmp_path):
+    """Scenarios "A common finisher by its id" and "An unknown id": taken whatever the tags, at the entry's chance,
+    once; an action's too; an id nobody has is left out, with a lint warning."""
+    write_finishers(tree / "base", {"id": "pack", "text": "shares the kill", "tags": ["ghoul"], "chance": 10})
+    bite = {**common("jab"), "id": "bite", "name": "bite", "finishers": [{"id": "pack"}]}
+    refs = [{"id": "pack", "chance": 70}, {"id": "nope"}, {"text": "bites"}]
+
+    def pool(folder: str, action: str = "jab", **extra) -> list[tuple]:
+        session, _a, b = duel(tmp_path, folder, **extra)
+        return [(i["text"], i.get("chance")) for i in NR.ideas_of(session.state, b["_id"], action)]
+
+    want = [("shares the kill", 70), ("bites", None)]
+    assert pool("plain", finishers=refs) == want and pool("ghoul", finishers=refs, tags=["ghoul"]) == want
+    assert pool("none") == []
+    assert pool("bite", "bite", actions=[bite]) == [("shares the kill", 10)]
+    assert pool("both", "bite", actions=[bite], finishers=refs[:1]) == [("shares the kill", 10)]  # the action's first
+    (warning,) = B.finisher_warnings({"finishers": refs})
+    assert "'nope'" in warning and warning in B.lint({**bite, "finishers": refs})[1]
+
+
 @pytest.mark.parametrize(
     ("entry", "why"),
     [
@@ -859,7 +880,7 @@ def test_a_bad_finisher_idea():
     sheet_ = {**sheet("X"), "finishers": [{"text": "stamps down"}]}
     sheet_.pop("_id")
     assert not schema.errors(schema.Sheet, sheet_)
-    for bad in ({"text": "stamps down twice, 2 times"}, {"text": ""}, {"text": "ok", "chance": 0}, {"chance": 5}):
+    for bad in ({"text": "stamps down twice, 2 times"}, {"text": ""}, {"text": "ok", "chance": 0}, {"chance": 5}, {"text": "ok", "id": "x"}):
         assert schema.errors(schema.Sheet, {**sheet_, "finishers": [bad]}), bad
 
 

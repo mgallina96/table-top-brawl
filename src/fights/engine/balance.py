@@ -2010,6 +2010,7 @@ def lint(
     warnings += _unknown_tag_warnings(req, errors, known_tags, features)
     warnings += narration_warnings(a)
     warnings += healing_warnings(a)
+    warnings += finisher_warnings(a)
     warnings += light_warnings(a)
     shadowed = next((c for c in common if c.get("id") == a.get("id")), None)
     if scope != "common" and shadowed is not None:
@@ -2021,6 +2022,14 @@ def lint(
     if b := builder():
         warnings += _builder_warnings(b, a, errors)
     return errors, warnings
+
+
+def finisher_warnings(x: dict) -> list[str]:
+    """A warning per id in `x`'s `finishers` (an action, a sheet, a creature) that no common finisher has."""
+    return [
+        f"finishers: no common finisher {i!r}: the narrator leaves it out"
+        for i in R.missing_finishers(x.get("finishers"))
+    ]
 
 
 def healing_warnings(a: dict) -> list[str]:
@@ -2184,7 +2193,7 @@ def lint_sheet(c: dict, other_names: Collection[object] = ()) -> tuple[list[str]
     e, w = S.sheet_errors(c), []
     if e:
         return e, w
-    w += fixed_warnings(c)
+    w += fixed_warnings(c) + finisher_warnings(c)
     stats, start = c["stats"], c["starting_status"]
     e += pack_errors(c) + icon_errors(c)
     if c.get("name") in other_names:
@@ -2291,7 +2300,7 @@ def lint_creature(
         e.append(f"another creature already has the id {t['id']!r}")
     if not e:
         e += icon_errors(t)
-        w += fixed_warnings(t)
+        w += fixed_warnings(t) + finisher_warnings(t)
         if not t.get("description"):
             w.append("no description")
         if any(not BUILDER_STAT_MIN <= v <= BUILDER_STAT_MAX for v in t["stats"].values()):

@@ -23,7 +23,8 @@ FINISHERS_HELP = (
     'Optional finisher ideas for the prose narrator (l) when this kills: [{"text": "tears the throat out with its '
     'teeth", "chance": 30}]. The chance is the percent the idea is given (absent: 25); the action\'s and the killer\'s '
     "ideas are pooled, and there is always a chance none is given and the narrator invents one. The narrator varies "
-    "an idea, never copies it. No digits."
+    "an idea, never copies it. No digits. An entry can name one of the setting's common finishers instead of a text, "
+    'whatever its tags: {"id": "last_breath"}, with a chance of its own or that finisher\'s.'
 )
 TRAITS_HELP = (
     "Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: "

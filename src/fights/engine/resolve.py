@@ -674,6 +674,18 @@ def common_finishers() -> list[dict]:
     )
 
 
+def missing_finishers(entries: object) -> list[str]:
+    """The ids a `finishers` list names that no common finisher has ([] when the files can't be read: theirs to say)."""
+    named = [f["id"] for f in entries if isinstance(f, dict) and f.get("id")] if isinstance(entries, list) else []
+    if not named:
+        return []
+    try:
+        known = {f["id"] for f in common_finishers()}
+    except SystemExit:
+        return []
+    return [i for i in named if i not in known]
+
+
 def finisher_fits(f: dict, c: dict) -> bool:
     """Whether the common finisher `f` is one `c` may take: its `tags`, `tags_any` and `tags_not`, as an action's."""
     return tags_problem({f"self_{k}": f.get(k, []) for k in ("tags", "tags_any", "tags_not")}, c, "", "self") is None

@@ -52,7 +52,7 @@ Base each value on evidence: job, sport, age, build, injuries, temperament, hist
 
 **pronoun** (optional, but give one): `he`, `she`, `it` or `they`, what the narrator calls them. Take it from the profile; when the profile doesn't say, ask rather than guess from the name. Put it right after `name`.
 
-**finishers** (optional): finisher ideas for the prose narrator when this character kills someone, `[{"text": "...", "chance": percent}]`, the text a clause of how they end a victim their action has already broken, in their own way ("drags them close and finishes it with a headbutt"). Only for characters with a signature way of ending things; the narrator varies it and often invents its own. The same field fits a peculiar action that kills.
+**finishers** (optional): finisher ideas for the prose narrator when this character kills someone, `[{"text": "...", "chance": percent}]`, the text a clause of how they end a victim their action has already broken, in their own way ("drags them close and finishes it with a headbutt"). Only for characters with a signature way of ending things; the narrator varies it and often invents its own. The same field fits a peculiar action that kills. An entry can name one of the setting's common finishers instead (`{"id": "last_breath"}`, `common/finishers/`), which then needn't fit the character's tags.
 
 **tags** (optional): a list of snake_case words for what the character *is* that some actions care about, e.g. `["cop", "armored"]` or `["priest"]`. Actions ask for them with `requires.self_tags` / `target_tags` (all of them) or `self_tags_any` / `target_tags_any` (one of them). Add a tag only when an action, theirs or someone else's, uses it, and reuse the words already used by other sheets and creatures.
 

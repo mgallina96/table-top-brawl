@@ -294,7 +294,7 @@ def _finisher_text(v: object) -> str:
 
 
 class FinisherIdea(Strict):
-    """A finisher idea for the prose narrator (llm-narration), on an action, a sheet or a creature: `text`, how the
+    """A finisher idea for the prose narrator (llm-narration): `text`, how the
     killer finishes a victim the action has broken, and `chance`, the percent it is the idea given (absent:
     narrator.IDEA_CHANCE). The model varies it, never copies it.
     """  # noqa: D205  the summary is one sentence over two lines
@@ -303,7 +303,23 @@ class FinisherIdea(Strict):
     chance: Annotated[float, _number(0, 100, above=True)] = None
 
 
-Finishers = list[FinisherIdea]
+class FinisherEntry(Strict):
+    """An entry of an action's, a sheet's or a creature's `finishers`: an idea of its own (FinisherIdea), or the `id`
+    of a common one (CommonFinisher), taken whatever its tags, with the `chance` given here, else its own.
+    """  # noqa: D205  the summary is one sentence over two lines
+
+    text: Annotated[str, PlainValidator(_finisher_text)] = None
+    id: Snake = None
+    chance: Annotated[float, _number(0, 100, above=True)] = None
+
+    @model_validator(mode="after")
+    def _one(self) -> Self:
+        if (self.text is None) == (self.id is None):
+            fail("needs a text or the id of a common finisher, not both")
+        return self
+
+
+Finishers = list[FinisherEntry]
 
 
 class CommonFinisher(FinisherIdea):

@@ -182,6 +182,17 @@ list.
 
 Only `tags` count, not the creature type, the size or the style: to aim at all beasts, tag them.
 
+**Exceptions.** An action, a sheet or a creature can take a common finisher its tags don't fit: name it by `id` in its
+own `finishers`, beside the ideas it writes itself:
+
+```json
+"finishers": [{"id": "feeds_first"}, {"id": "last_breath", "chance": 40}, {"text": "drags them close and finishes it with a headbutt"}]
+```
+
+The tags aren't looked at, and a `chance` there replaces the finisher's own, for that action or fighter only (handy also
+for one the tags do fit: it still counts once). The text stays in the common file, so editing it there changes it
+everywhere. An id the setting doesn't have is left out, and the editor warns about it.
+
 A finisher that fits joins the pool with the action's ideas and the killer's own, by its chance. Those chances are
 shares: when the pool adds up to more than 80 every one is scaled down, so many generic finishers make a creature's own
 rarer. Keep the generic ones low. `L` lists them all. The files are read on every press of `l`, so an edit needs no restart; a mistake in one is

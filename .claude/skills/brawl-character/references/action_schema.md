@@ -11,7 +11,7 @@ An action is action-level fields, an optional `roll`, `requires`, and up to five
 | narration | str | optional: what the turn summary says about the move instead of `description`, when the in-game text and the narrator's should differ (the summary prints it in parentheses after the action's name). No numbers, no game terms like "turn"; it is shown on a miss too, so it says what is tried, never the result |
 | narration_hit | str | optional: a clause the turn summary adds when the move lands, after how hard it hit ("the claws tearing out sideways"); the place to say the result. No numbers |
 | narration_crit | str | optional: the same on a crit, in place of `narration_hit` |
-| finishers | list of {text, chance} | optional: ideas for the prose narrator when this action kills (`chance`: percent, 25 when absent); the narrator varies them, never copies. No numbers in the text |
+| finishers | list of {text, chance} | optional: ideas for the prose narrator when this action kills (`chance`: percent, 25 when absent); the narrator varies them, never copies. No numbers in the text. `{id, chance}` names one of the setting's common finishers instead of a text, whatever its tags |
 | category | strike, grapple, movement, defense, dirty, improvised, recovery | stances react to it (see below) |
 | target | "opponent" (default) or "self" | self actions never roll, except against clinchers (`roll.against`) |
 | range | list of apart, striking, clinch | where an opponent action is usable |

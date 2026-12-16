@@ -323,8 +323,11 @@ def _check_fields(a: dict, p: str, errors: list) -> None:
             errors.append(f"{p}: {k} must be a non-empty string")
     ideas = a.get("finishers", [])
     for idea in ideas if isinstance(ideas, list) else [None]:
-        if not (isinstance(idea, dict) and isinstance(idea.get("text"), str) and idea["text"].strip()):
-            errors.append(f'{p}: finishers must be a list of {{"text": ..., "chance": percent}}')
+        given = [idea[k] for k in ("text", "id") if k in idea] if isinstance(idea, dict) else []
+        if len(given) != 1 or not isinstance(given[0], str) or not given[0].strip():
+            errors.append(
+                f'{p}: finishers must be a list of {{"text" (or a common one\'s "id"): ..., "chance": percent}}'
+            )
             break
     if "narration" in a and not (isinstance(a["narration"], str) and a["narration"].strip()):
         errors.append(f"{p}: narration must be a non-empty string")
