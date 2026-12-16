@@ -62,6 +62,7 @@ COMMON = _in_chain(HOME, "common")  # the shared library every sheet builds on
 COMMON_ACTIONS = _in_chain(HOME, "common/actions")
 COMMON_OBJECTS = _in_chain(HOME, "common/objects")
 COMMON_CREATURES = _in_chain(HOME, "common/creatures")
+COMMON_FINISHERS = _in_chain(HOME, "common/finishers")  # the narrator's finisher ideas anyone with the tags may take
 FIGHTERS = _in_chain(HOME, "fighters")
 MAPS = _in_chain(HOME, "maps")
 SCENARIOS = _in_chain(HOME, "scenarios")

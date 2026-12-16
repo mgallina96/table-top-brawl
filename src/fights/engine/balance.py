@@ -3064,11 +3064,12 @@ def _action_errors(where: str, actions: list[dict], **scope: object) -> list[str
 
 
 def common_library_errors() -> list[str]:
-    """The active library's common actions, objects and creatures: they load, and lint without errors."""
+    """The active library's common actions, objects, creatures and finishers: they load, and lint without errors."""
     try:
         acts = R.load_entries(R.COMMON_PATH, "actions", lambda a: a.get("id"))
         objs = R.load_entries(R.COMMON_OBJECTS_PATH, "objects", lambda o: o.get("name"))
         tpls = R.load_entries(R.COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))
+        R.common_finishers()
     except SystemExit as e:
         return [f"common: {e}"]
     pool = [a for _, a in acts]

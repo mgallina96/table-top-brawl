@@ -90,7 +90,7 @@ class Narrate:
             return
         try:
             kills = NR.kills(f.session, win.picks, NR.outcomes(f.session, win.picks))
-        except ReplayError as e:
+        except (ReplayError, SystemExit) as e:  # SystemExit: a malformed finishers file
             f.notify(FAILED.format(e), severity=WARNING)
             return
         if not kills:
@@ -163,7 +163,7 @@ class Narrate:
                 upto=retry,
                 chosen=chosen,
             )
-        except ReplayError as e:
+        except (ReplayError, SystemExit) as e:  # SystemExit: a malformed finishers file
             f.notify(FAILED.format(e), severity=WARNING)
             return
         provider = self.provider()

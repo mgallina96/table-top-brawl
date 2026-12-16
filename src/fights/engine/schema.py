@@ -306,6 +306,18 @@ class FinisherIdea(Strict):
 Finishers = list[FinisherIdea]
 
 
+class CommonFinisher(FinisherIdea):
+    """A finisher idea of <setting>/common/finishers/: an idea any killer with the tags may take (no tag key: anyone).
+
+    The three keys must all hold, as an action's `requires.self_tags`, `self_tags_any` and `self_tags_not` do.
+    """
+
+    id: Snake
+    tags: Tags = []  # all of these
+    tags_any: TagGroups = []  # one of these: a tag, or a [tag, tag] group that must all be there
+    tags_not: Tags = []  # none of these
+
+
 # --------------------------------------------------------------------------- actions
 
 
@@ -3572,6 +3584,11 @@ def check_object(o: object, *, template: bool = False) -> str | None:
 def check_creature(t: dict) -> str | None:
     """Why a creature template is malformed (resolve.check_creature()), or None."""
     return first(CreatureTemplate, t)
+
+
+def check_finisher(f: dict) -> str | None:
+    """Why a common finisher is malformed (resolve.common_finishers()), or None."""
+    return first(CommonFinisher, {k: v for k, v in f.items() if not k.startswith("_")})
 
 
 def map_error(data: object) -> str | None:

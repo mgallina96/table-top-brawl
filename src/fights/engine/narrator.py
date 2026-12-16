@@ -425,10 +425,13 @@ def pick_idea(ideas: Sequence[Mapping], roll: Callable[[], float]) -> str | None
 
 
 def ideas_of(state: FightState, actor: str, action: str) -> list[Mapping]:
-    """The finisher ideas of `action` as `actor` plays it in `state` and of `actor`'s sheet, the action's first."""
+    """The finisher ideas of `action` as `actor` plays it in `state`, of `actor`'s sheet, then the common ones their
+    tags fit (R.common_finishers(): SystemExit for a malformed file).
+    """  # noqa: D205  the summary is one sentence over two lines
     a = M.action_of(state, actor, action) or {}
     sheet = state.defs.sheets.get(actor) or {}
-    return [*(a.get("finishers") or ()), *(sheet.get("finishers") or ())]
+    common = [f for f in R.common_finishers() if R.finisher_fits(f, sheet)]
+    return [*(a.get("finishers") or ()), *(sheet.get("finishers") or ()), *common]
 
 
 @dataclass(frozen=True, slots=True)

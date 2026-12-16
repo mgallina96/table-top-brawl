@@ -9,7 +9,7 @@ The system SHALL read settings from `data/settings/<id>/`, one folder each, the 
 A setting folder SHALL hold a `setting.json` with a `name`, an optional `extends` (another setting's id), an optional
 `hide` (a list of strings) and an optional `currency` (`{one, many}`, two non-empty words: the money's name for one
 and for many, see `money`), plus only `_`-prefixed notes, and MAY hold any of `common/actions`, `common/objects`,
-`common/creatures`, `fighters`, `maps`, `tiles`, `scenarios`, `tournaments` and `campaigns`, each read as that kind's
+`common/creatures`, `common/finishers`, `fighters`, `maps`, `tiles`, `scenarios`, `tournaments` and `campaigns`, each read as that kind's
 folder is today. A data root with no `settings/` folder SHALL be one setting with the id `default`, its own folders
 the root's, with no parent.
 

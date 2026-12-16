@@ -42,6 +42,7 @@ settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "dev"))
 REAL_COMMON = R.COMMON_PATH
 REAL_OBJECTS = R.COMMON_OBJECTS_PATH
 REAL_CREATURES = R.COMMON_CREATURES_PATH
+REAL_FINISHERS = R.COMMON_FINISHERS_PATH
 
 BASE_STATS = {"STR": 5, "AGI": 5, "END": 5, "TEC": 5, "WIT": 5, "NRV": 5}
 
@@ -275,6 +276,7 @@ def _clean_globals(monkeypatch):
     monkeypatch.setattr(R, "COMMON_PATH", REAL_COMMON)
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", REAL_OBJECTS)
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", REAL_CREATURES)
+    monkeypatch.setattr(R, "COMMON_FINISHERS_PATH", REAL_FINISHERS)
     R.use_library(None)
     R.reload_library()
     yield

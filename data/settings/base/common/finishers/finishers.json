@@ -1,0 +1,35 @@
+{
+  "_doc": "Finisher ideas for the prose narrator, shared by whoever kills: tags (all of them), tags_any (one of them; a list inside it is a group that must all be there), tags_not (none of them). No tag keys: anyone. docs/manual/settings.md, Common finishers.",
+  "finishers": [
+    {
+      "id": "last_breath",
+      "text": "bears down on the victim with all their weight until the last breath is pressed out",
+      "chance": 10
+    },
+    {
+      "id": "stamp_on_the_neck",
+      "text": "rolls the victim over with a foot, then stamps down on the neck",
+      "tags_any": ["male", "female"],
+      "tags_not": ["ghoul"],
+      "chance": 10
+    },
+    {
+      "id": "practised_end",
+      "text": "kneels on the victim's back, pulls the head up by the hair and ends it with one cold, practised movement",
+      "tags_any": ["soldier", "resistance"],
+      "chance": 20
+    },
+    {
+      "id": "feeds_first",
+      "text": "pins the victim's arms and feeds from them while they can still feel it",
+      "tags": ["ghoul"],
+      "chance": 20
+    },
+    {
+      "id": "leader_takes_the_throat",
+      "text": "hauls the victim up by the jaw for the pack to see, then bites through the throat",
+      "tags_any": [["ghoul", "pack_leader"]],
+      "chance": 30
+    }
+  ]
+}

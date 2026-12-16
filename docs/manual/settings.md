@@ -20,7 +20,7 @@ data/settings/modern-city/
   setting.json
   lighting.json     (optional: how the light looks in the browser)
   narrator.md       (optional: the style of the narrator's prose, `l`)
-  common/actions/   common/objects/   common/creatures/
+  common/actions/   common/objects/   common/creatures/   common/finishers/
   fighters/   maps/   scenarios/   tournaments/   campaigns/   tiles/   icons/
 ```
 
@@ -84,7 +84,7 @@ last good figure stays on the map.
 | --- | --- |
 | `name` | The setting's name, shown on the start menu, in the editor's title and beside each saved run. The folder's name is its id (what `--setting`, `extends` and a save use); either picks it. |
 | `extends` | The id of the setting whose library this one builds on: its items are this setting's too, unless this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own. |
-| `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name without `.svg`). |
+| `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures`, `finishers` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name without `.svg`). |
 | `currency` | The money's words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the narrator "some dollars". Absent: the parent's, and coin/coins when no setting of the chain names one. |
 | `finisher_chance` | The chance, in percent (0 to 100), that the prose narrator (`l`) makes a death a finisher: the action breaks the victim, then the killer ends them in a way that fits who they are. Read on every press, so a change needs no restart. Absent: the parent's, and 40 when no setting of the chain names one. |
 
@@ -157,6 +157,36 @@ down), and that is what kills them.
 How often is `finisher_chance` in `setting.json`, a percent (40 when no setting of the chain names one): set it to
 100 to see one every time. Like `narrator.md`, it is read on every press of `l`, so a change needs no restart. A
 death with no killer (bleeding out, burning) is never a finisher; `narrator.md` can steer what finishers feel like.
+
+### Common finishers
+
+Besides the ideas an action, a sheet or a creature carries (`finishers`, [Actions](actions.md#who-what-and-when)), a
+setting has finishers of its own, in `common/finishers/`: any number of JSON files, any names, each with a `finishers`
+list.
+
+```json
+{"finishers": [
+  {"id": "last_breath", "text": "bears down until the last breath is pressed out", "chance": 10},
+  {"id": "feeds_first", "text": "feeds while they can still feel it", "tags": ["ghoul"]},
+  {"id": "firing_line", "text": "ends it coldly", "tags_any": ["soldier", ["male", "resistance"]], "tags_not": ["civilian"]}
+]}
+```
+
+- `id` (snake_case, unique), `text` and `chance` (25 when absent) as in the other ideas.
+- Who may take it goes by the killer's `tags` (a sheet's or a creature's). With none of these keys it is
+  generic: anyone may. Given together, they must all hold:
+  - `tags`: every one of these (AND);
+  - `tags_any`: at least one of these (OR); a list inside it is a group whose tags must all be there, so
+    `["soldier", ["male", "resistance"]]` is "soldier, or male and resistance";
+  - `tags_not`: none of these.
+
+Only `tags` count, not the creature type, the size or the style: to aim at all beasts, tag them.
+
+A finisher that fits joins the pool with the action's ideas and the killer's own, by its chance. Those chances are
+shares: when the pool adds up to more than 80 every one is scaled down, so many generic finishers make a creature's own
+rarer. Keep the generic ones low. `L` lists them all. The files are read on every press of `l`, so an edit needs no restart; a mistake in one is
+said when you press it. A setting's finisher replaces its parent's with the same id, and `hide` takes one out
+(`finishers/last_breath`). The editor doesn't edit them: any text editor does.
 
 ## Building on another setting
 

@@ -139,6 +139,7 @@ if TYPE_CHECKING:
 COMMON_PATH = paths.COMMON_ACTIONS  # folders of JSON files (any names, any subfolders), or a single file
 COMMON_OBJECTS_PATH = paths.COMMON_OBJECTS
 COMMON_CREATURES_PATH = paths.COMMON_CREATURES
+COMMON_FINISHERS_PATH = paths.COMMON_FINISHERS
 STATE = "fight.state"  # in a fight's folder: {"version": 3, "seq", "fighters": {id: status}, "present", "ground", ...}
 STATE_VERSION = 7  # fight.state's version; older ones (by id, by name, none at all) are migrated on read
 CLI_FIGHT = paths.LOGS / "cli"  # the CLI's standing scratch fight (--fight)
@@ -658,6 +659,24 @@ def check_creature(t: dict) -> str | None:
 def common_creatures() -> list:
     """Templates of the generic creatures a fight can spawn (every file under <setting>/common/creatures/)."""
     return library().creatures
+
+
+def common_finishers() -> list[dict]:
+    """The finisher ideas of <setting>/common/finishers/ ([] without the folder), whoever they are for.
+
+    Read again on every call, as the setting's finisher chance is: an edited file counts at the next press of `l`.
+    """
+    root = COMMON_FINISHERS_PATH
+    if not any(Path(f).exists() for f in (root.folders if isinstance(root, ST.Layers) else (root,))):
+        return []
+    return checked_entries(
+        root, "finishers", lambda f: f.get("id"), schema.check_finisher, lambda f: f"finisher {f.get('id')!r}"
+    )
+
+
+def finisher_fits(f: dict, c: dict) -> bool:
+    """Whether the common finisher `f` is one `c` may take: its `tags`, `tags_any` and `tags_not`, as an action's."""
+    return tags_problem({f"self_{k}": f.get(k, []) for k in ("tags", "tags_any", "tags_not")}, c, "", "self") is None
 
 
 def creature_template(cid: str) -> dict:

@@ -229,7 +229,7 @@ The roll is made when the request is built and is not recorded; the passage is.
 
 The narrator SHALL take finisher ideas from the `finishers` of an action, a sheet or a creature template: ideas
 `{text, chance}` (text non-empty without digits; chance a percent above 0, at most 100, 25 when absent). A creature's SHALL be copied to every sheet spawned
-from it. For a finisher, the killing action's ideas and the killer's SHALL be pooled and one roll SHALL pick one by
+from it. For a finisher, the killing action's ideas, the killer's and the common ones the killer fits SHALL be pooled and one roll SHALL pick one by
 their chances, scaled down when they add up to more than 80 so that at least 20 percent is always left for none.
 A picked idea SHALL be named in the request as a starting point to vary and never copy; with none, the model invents
 the finisher. `L` SHALL let the player choose each kill's finisher instead (none, invented, a line the
@@ -276,6 +276,31 @@ top of the finisher's. It is unticked on every `L`, and "No finisher" has no aft
 
 - **WHEN** an idea has no text, a digit in it, or a chance of 0
 - **THEN** the file is malformed
+
+### Requirement: Common finishers
+
+A setting's `common/finishers/` SHALL hold finisher ideas in JSON files with a `finishers` list, each entry an idea
+(`text`, `chance`) with an `id` and optionally `tags`, `tags_any` and `tags_not`, merged along the setting's chain by
+id and hidden as the other common pools are. An entry SHALL fit a killer whose sheet has every tag of `tags`, at least
+one entry of `tags_any` (a tag, or a group of tags that must all be there) and none of `tags_not`; with none of the
+three it SHALL fit anyone. The files SHALL be read on every press; a malformed one SHALL be said in a notice, with no
+request made. A setting without the folder SHALL have none.
+
+#### Scenario: A finisher's tags
+
+- **WHEN** a finisher has `tags_any: ["soldier", ["ghoul", "pack_leader"]]`
+- **THEN** a soldier and a ghoul pack leader may take it, a plain ghoul and someone with no tags may not
+
+#### Scenario: Common finishers
+
+- **WHEN** a ghoul with an idea of its own kills, and the setting has a generic finisher, one for ghouls and one for soldiers
+- **THEN** its pool is its own idea, the generic one and the ghouls'; a child setting's entry replaces its parent's with
+  the same id, and a hidden one is out
+
+#### Scenario: A malformed common finisher
+
+- **WHEN** a finishers file has an entry with no id, an unknown key or an empty text, and the player presses `l` after a kill
+- **THEN** a notice names the file and the reason, no request is made and the fight goes on
 
 ### Requirement: The narrator provider
 

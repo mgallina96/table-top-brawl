@@ -76,6 +76,9 @@ key's flow). Behaviour: the `llm-narration` spec.
   resume, a fork and the replay viewer show the recorded text and never call the model. Its `through` is the
   number of the last entry its window covers; the next window starts after it, since the line itself is appended
   later than the turns it tells (play goes on while the model writes).
+- **Common finishers aren't in the `Library`** (`R.common_finishers()`): no rule reads them and they are read on every
+  press, so a text is tuned with the fight open (`l` again is a retry). Their tag keys are an action's
+  `self_tags*` ones, matched by the same `tags_problem()`.
 - **An edit by hand cuts the story** (`E`, `Session.arrange()`): its `status` entries are followed by an `edited` one,
   a no-op like `tell`, and `narrator.edited_at()` drops the turns and the passages from before it. Without the cut the
   model is told of a death and then of the dead one standing, and tries to reconcile them. A passage whose `through` is

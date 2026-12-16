@@ -38,6 +38,7 @@ KINDS = {
     "actions": "common/actions",
     "objects": "common/objects",
     "creatures": "common/creatures",
+    "finishers": "common/finishers",
     "fighters": "fighters",
     "maps": "maps",
     "tiles": "tiles",
@@ -53,22 +54,24 @@ FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.
     "extends": "The id of the setting whose library this one builds on: its items are this setting's too, unless "
     "this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own.",
     "hide": "Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds "
-    "`actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, "
-    "`tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name without "
-    "`.svg`).",
+    "`actions`, `objects`, `creatures`, `finishers` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, "
+    "`scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name "
+    "without `.svg`).",
     "currency": 'The money\'s words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the '
     'narrator "some dollars". Absent: the parent\'s, and coin/coins when no setting of the chain names one.',
     "finisher_chance": "The chance, in percent (0 to 100), that the prose narrator (`l`) makes a death a finisher: "
     "the action breaks the victim, then the killer ends them in a way that fits who they are. Read on every "
     "press, so a change needs no restart. Absent: the parent's, and 40 when no setting of the chain names one.",
 }
-POOLS = ("actions", "objects", "creatures")  # the kinds merged entry by entry (the others file by file, by stem)
+# the kinds merged entry by entry (the others file by file, by stem)
+POOLS = ("actions", "objects", "creatures", "finishers")
 # every module constant activate() points at a setting's layers: (module, attribute, kind); a module not imported yet
 # is skipped (it reads `paths` or resolve's constants when it is)
 TARGETS = (
     ("fights.engine.resolve", "COMMON_PATH", "actions"),
     ("fights.engine.resolve", "COMMON_OBJECTS_PATH", "objects"),
     ("fights.engine.resolve", "COMMON_CREATURES_PATH", "creatures"),
+    ("fights.engine.resolve", "COMMON_FINISHERS_PATH", "finishers"),
     ("fights.engine.resolve", "FIGHTERS_PATH", "fighters"),
     ("fights.engine.resolve", "MAPS_PATH", "maps"),
     ("fights.engine.resolve", "SCENARIOS_PATH", "scenarios"),
@@ -465,6 +468,7 @@ def _default(kind: str) -> Path:
         "actions": paths.COMMON_ACTIONS,
         "objects": paths.COMMON_OBJECTS,
         "creatures": paths.COMMON_CREATURES,
+        "finishers": paths.COMMON_FINISHERS,
         "fighters": paths.FIGHTERS,
         "maps": paths.MAPS,
         "tiles": paths.TILES,
@@ -632,7 +636,7 @@ def item_keys(folder: Path, kind: str) -> set[str]:
 
 
 def entry_key(kind: str, entry: object) -> str | None:
-    """A pool entry's identity (lowercase): an action's or creature's `id`, an object's `name`."""
+    """A pool entry's identity (lowercase): an action's, a creature's or a finisher's `id`, an object's `name`."""
     if not isinstance(entry, dict):
         return None
     k = entry.get("name" if kind == "objects" else "id")

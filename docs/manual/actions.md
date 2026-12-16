@@ -52,7 +52,7 @@ Read it as: a strike at an opponent next to you, costing 3 stamina; STR + d10 âˆ
 - `finishers` (optional): ideas for the prose narrator (`l`) when this action kills and the death is made a finisher
   ([Settings](settings.md#narratormd)): `[{"text": "tears the throat out with its teeth", "chance": 30}]`. `chance` is the percent the idea is
   the one given (25 when absent). The action's ideas and the killer's own (a sheet's or a creature's `finishers`) are
-  pooled; if they add up to more than 80, they are scaled down, so there is always at least a one-in-five chance
+  pooled with the setting's that fit the killer's tags ([Common finishers](settings.md#common-finishers)); if they add up to more than 80, they are scaled down, so there is always at least a one-in-five chance
   that none is given and the narrator invents the finisher. It never copies an idea: it keeps the gist and changes
   the words and the details. No digits.
 

@@ -758,6 +758,70 @@ def test_ideas_of_the_action_and_the_killer(tmp_path):
     assert free.finishers[0].idea is None and "an idea" not in free.prompt()
 
 
+def write_finishers(folder: Path, *entries: dict) -> None:
+    """A common finishers file in the setting (or data) folder `folder`."""
+    path = folder / "common" / "finishers" / "some.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"_doc": "a note", "finishers": list(entries)}), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("keys", "fits"),
+    [
+        ({}, ["none", "ghoul", "leader", "soldier"]),
+        ({"tags": ["ghoul", "pack_leader"]}, ["leader"]),
+        ({"tags_any": ["ghoul", "soldier"]}, ["ghoul", "leader", "soldier"]),
+        ({"tags_any": ["soldier", ["ghoul", "pack_leader"]]}, ["leader", "soldier"]),
+        ({"tags": ["ghoul"], "tags_any": ["pack_leader", "female"]}, ["ghoul", "leader"]),
+        ({"tags_not": ["ghoul"]}, ["none", "soldier"]),
+    ],
+)
+def test_a_finishers_tags(keys, fits):
+    """Scenario "A finisher's tags": no key fits anyone; all, any, groups, the two together, and none of."""
+    killers = {"none": [], "ghoul": ["ghoul", "female"], "leader": ["ghoul", "pack_leader"], "soldier": ["soldier"]}
+    f = {"id": "x", "text": "stamps down", **keys}
+    assert [k for k, tags in killers.items() if R.finisher_fits(f, {"tags": tags})] == fits
+
+
+def test_common_finishers_join_the_pool(tree, tmp_path):
+    """Scenario "Common finishers": after the action's and the killer's own ideas, those the killer's tags fit; the
+    child's replaces its parent's of the same id, a hidden one is gone, and an edited file counts at once."""
+    write_finishers(
+        tree / "base",
+        {"id": "anyone", "text": "stamps down"},
+        {"id": "pack", "text": "shares the kill", "tags": ["ghoul"]},
+        {"id": "other", "text": "reloads", "tags": ["soldier"]},
+        {"id": "hidden", "text": "shrugs"},
+    )
+    session, a, b = duel(tmp_path, tags=["ghoul"], finishers=[{"text": "drinks deep"}])
+
+    def texts(who: dict) -> list[str]:
+        return [i["text"] for i in NR.ideas_of(session.state, who["_id"], "jab")]
+
+    assert texts(b) == ["drinks deep", "stamps down", "shares the kill", "shrugs"]
+    write_finishers(tree / "child", {"id": "anyone", "text": "breaks the neck"})
+    write_setting(tree / "child", hide=["finishers/hidden"])
+    SET.activate(SET.choose("child"))
+    assert texts(b) == ["drinks deep", "breaks the neck", "shares the kill"] and texts(a) == ["breaks the neck"]
+    assert SET.problems(tree.parent) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("entry", "why"),
+    [
+        ({"text": "stamps down"}, "id"),
+        ({"id": "x", "text": "stamps down", "tags": "ghoul"}, "snake_case"),
+        ({"id": "x", "text": "stamps down", "tags_any": [[]]}, "groups"),
+        ({"id": "x", "text": "stamps down", "tag": ["ghoul"]}, "tag"),
+    ],
+)
+def test_a_malformed_common_finisher(tree, entry, why):
+    """Scenario "A malformed common finisher": the file is named with the reason."""
+    write_finishers(tree / "base", entry)
+    with pytest.raises(SystemExit, match=rf"some\.json.*{why}"):
+        R.common_finishers()
+
+
 def test_a_bad_finisher_idea():
     """A finisher idea needs a text without digits and a chance above 0, at most 100."""
     from fights.engine import schema  # noqa: PLC0415  only this test needs it
@@ -941,7 +1005,7 @@ def test_an_aftermath(killing):
         await press(pilot, *"feeds", "enter")  # "no finisher" was highlighted: the invented one took its place
         req = provider(app).requests[-1]
         assert req.finishers == (NR.Finisher("A", "B", "jab", None, "feeds"),)
-        assert 'tell the aftermath too, in another full paragraph, from this suggestion' in req.prompt()
+        assert "tell the aftermath too, in another full paragraph, from this suggestion" in req.prompt()
         assert any('then the aftermath "feeds"' in x for x, _ in app.logged)
 
         await press(pilot, "L")  # a new press: unticked, the suggestion still there
@@ -964,6 +1028,21 @@ def test_an_aftermath(killing):
 
     run(make_app(killing, ["One.", "Two.", "Three.", "Four."]), t)
     assert NR.finisher_note(NR.Finisher("A", "B", "jab", None, "")).endswith(", then an aftermath")
+
+
+def test_a_malformed_finishers_file_is_a_notice(killing, tmp_path, monkeypatch):
+    """Scenario "A malformed common finisher": `l` says so and the fight goes on, nothing asked."""
+    write_finishers(tmp_path, {"id": "x", "text": ""})
+    monkeypatch.setattr(R, "COMMON_FINISHERS_PATH", tmp_path / "common" / "finishers")
+    app = make_app(killing)
+
+    async def test(app, pilot):
+        await play(app, pilot, "jab", R.fid(killing[1]), HIT)
+        app.teller.press()
+        app.teller.press(choose=True)
+        assert sum("some.json" in n for n in app.notes) == 2 and not provider(app).requests
+
+    run(app, test)
 
 
 def test_choosing_none_or_cancelling(killing, monkeypatch):
