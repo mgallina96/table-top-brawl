@@ -79,6 +79,10 @@ key's flow). Behaviour: the `llm-narration` spec.
 - **A line about one turn (`L`) is a side note**: its `tell` has `first`, so `narrator.untold()` skips that turn and
   leaves the window where it was. `Undone.tail` is for it: it may be written after the narrator line of a turn that is
   taken back, so the undo takes both off narration.txt and writes it again.
+- **What the player picked is in the `tell` entry** (`narrator.Choices.record()`, read back by `choices_of()`): a retry asks
+  for the same, and `deeds()` finds every aftermath told on a body, however many passages ago. An aftermath changes no
+  state. A passage about no turn has `still` and, like one with `first`, leaves the window where it was; its `through` can
+  be an `edited` entry, so a body set up with `E` has one before any turn is played.
 - **An autopsy looks past the window**: `NR.autopsies()` re-derives every turn since the last edit by hand, not only the
   ones narrated, so a wound told three passages ago is on the body. That is a replay of the whole log, done only when
   `L` asks for one.

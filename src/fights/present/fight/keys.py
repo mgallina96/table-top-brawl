@@ -53,8 +53,8 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
             KY.Binding(
                 "L",
                 "narrate_choosing",
-                "Narrate, choosing the turn and the finishers",
-                tooltip="As l, but first pick the turns (or any one turn), then each kill's finisher",
+                "Narrate, choosing what is told",
+                tooltip="Pick the turns (or none), each kill's finisher, an aftermath on a body, an autopsy",
                 show=False,
             ),
         ],

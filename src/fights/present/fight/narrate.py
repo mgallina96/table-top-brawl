@@ -6,17 +6,16 @@ passed the checks as a `tell` entry, writes it to the log in the narrator's colo
 shows it in either mode) and to narration.txt under the round. A reply whose turns were taken back meanwhile (the
 entry its window ended at is no longer in the log) is dropped. Pressed when nothing was played since the last line,
 `l` is a retry: the same turns asked again, and the new line replaces the last one in the log of commands,
-narration.txt and the strip (the log pane keeps both, with a note). Each finisher asked for is noted in the log pane
-and log.txt (narrator.finisher_note()),
-and each autopsy (autopsy_note()). `L` first lists the turns: the ones `l` would tell, or one alone (its line has a
-`first`, and is rewritten when that turn is picked again), then asks each kill's finisher. `show_told()` writes the
-recorded lines again when a fight is resumed; nothing is ever asked again.
+narration.txt and the strip (the log pane keeps both, with a note), with what was picked for it. What is asked for (the
+finishers, an aftermath, an autopsy) is noted in the log pane and log.txt. `L` opens the panel (narratepanel.py), which
+offers the turns `l` would tell, no turn at all, the last passage again or any one turn (`offers()`), and gives back
+the one picked with its narrator.Choices. `show_told()` writes the recorded lines again when a fight is resumed;
+nothing is ever asked again.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -28,8 +27,6 @@ from fights.engine.session import TELL_OP, ReplayError
 from fights.present.fight.text import TELL_STYLE
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from fights.present.fight.owner import Fight
 
 WORKER = "narrate"
@@ -43,29 +40,28 @@ RETOLD = "# The narrator rewrote its last passage:"
 RETRY_GONE = "The narrator's line was dropped: the passage it rewrites was taken back"
 TURN_TOLD = "# The narrator on turn {} alone:"
 TURN_RETOLD = "# The narrator rewrote its passage on turn {}:"
-TURN_TITLE = "Narrate which turns? Type to filter, Enter picks, Esc cancels"
-RECENT = "recent"  # the turn list's first option: what `l` would tell
+RECENT, STILL, SAME = "recent", "still", "same"  # the panel's offers that aren't one turn
 SINCE = "Everything since the last passage (turns: {})"
+NO_TURN = "No turn: an aftermath or an autopsy alone"
 AGAIN = "The last passage again"
 HAS_PASSAGE = " (told: writes its passage again)"
 NOTE_STYLE = "dim"
-NO_KILL = "No kill in these turns: narrating as usual"
-PICK_TITLE = "Finisher for {killer} killing {victim} with {action} (Enter picks, Esc cancels the narration)"
-NO_FINISHER, INVENTED, CUSTOM, IDEA = "none", "invent", "custom", "idea-"  # the finisher list's options
-WRITE_TITLE = "Your finisher for {killer} killing {victim}: Enter sends it, Esc goes back to the list"
-WRITE_HINT = "tears the throat out with its teeth"
 FAILED = "The narrator couldn't write: {}"
 WARNING = "warning"
 
 log = logging.getLogger(__name__)
 
 
-@dataclass
-class Choices:
-    """What `L`'s lists gave so far: the finishers, and the ids of the dead to end the passage on an autopsy of."""
+@dataclass(frozen=True, slots=True)
+class Offer:
+    """What a passage can be about, as the panel lists it: the window, the line it rewrites, what was picked for it."""
 
-    finishers: list[NR.Finisher] = field(default_factory=list)
-    autopsied: list[str] = field(default_factory=list)
+    id: str
+    label: str
+    win: NR.Window
+    retry: int | None = None  # the index of the `tell` entry rewritten (None: a new passage)
+    turn: int | None = None  # the number of the one turn it is about
+    choices: NR.Choices = field(default_factory=NR.Choices)
 
 
 class Narrate:
@@ -75,8 +71,8 @@ class Narrate:
         """The narrator of `fight` (its provider: `fight.narrator`, else narrator.default_provider() at first use)."""
         self.fight = fight
         self.busy = False  # a request is out
-        self.custom = ""  # the last finisher the player wrote, offered again for a retry (never saved)
-        self.after = ""  # the last aftermath they suggested, likewise
+        self.custom = ""  # the last finisher the player wrote, offered again (never saved on a sheet)
+        self.after = ""  # the last aftermath they wrote, likewise
 
     def provider(self) -> NR.Provider:
         """The fight's provider: the one it was given (`narrator`), else Claude, made once."""
@@ -88,134 +84,70 @@ class Narrate:
     def press(self, *, choose: bool = False) -> None:
         """`l`: a request for the turns since the last line, unless one is out or nothing was played since.
 
-        `choose` (`L`): the turns are picked from a list first (those, or any one turn), then each kill of theirs gets
-        its finisher from a list (none, invented, the player's own words, or one of its ideas) instead of the
-        rolls; Esc on a list cancels the narration.
+        `choose` (`L`): the panel picks what is told and what goes with it; Esc there asks nothing.
         """
         f = self.fight
         if self.busy:
             f.notify(STILL_WRITING)
             return
-        entries = f.session.entries
-        win, retry = NR.window(entries), None
-        if not win.picks:  # nothing new: a retry of the last line, when there is one
-            retry = NR.last_tell(entries)
-            win = NR.retold_window(entries, retry) if retry is not None else win
         if choose:
-            self.choose_turn(win, retry)
-        elif win.picks:
-            self.ask(win, retry)
+            if offers := self.offers():
+                f.open_narrate(offers, self.picked)
+            else:
+                f.notify(NOTHING_NEW)
+            return
+        entries = f.session.entries
+        win = NR.window(entries)
+        if win.picks:
+            self.ask(Offer(RECENT, "", win))
+        elif (again := self.again()) is not None:
+            self.ask(again)
         else:
             f.notify(NOTHING_NEW)
 
-    def choose_turn(self, win: NR.Window, retry: int | None) -> None:
-        """The turns to tell picked from a list: what `l` would (`win`, `retry`) first, then each turn, newest first."""
-        f = self.fight
-        entries = f.session.entries
-        turns = {str(t.entry): t for t in NR.played_turns(f.session)}
-        if not turns:
-            f.notify(NOTHING_NEW)
-            return
+    def again(self) -> Offer | None:
+        """The last passage written again, as it was asked; None with none told (or nothing left of its turns)."""
+        entries = self.fight.session.entries
+        if (k := NR.last_tell(entries)) is None or not (win := NR.retold_window(entries, k)).through:
+            return None
+        return Offer(SAME, AGAIN, win, k, choices=NR.choices_of(entries[k]))
+
+    def offers(self) -> list[Offer]:
+        """What the panel offers: what `l` would tell, no turn, then each turn, newest first; nothing before a turn is
+        played or a fighter edited.
+        """  # noqa: D205  the summary is one sentence over two lines
+        session = self.fight.session
+        entries = session.entries
+        still = NR.still_window(entries)
+        if not still.through:
+            return []
+        win = NR.window(entries)
+        out = [Offer(RECENT, SINCE.format(len(win.picks)), win)] if win.picks else []
+        out.append(Offer(STILL, NO_TURN, still))
+        if not win.picks and (again := self.again()) is not None:
+            out.append(again)
         # a turn's own passage is written again: the last one about it and nothing else
         tells = [(k, NR.retold_window(entries, k).picks) for k, e in enumerate(entries) if e["op"] == TELL_OP]
-        own = {str(picks[0]): k for k, picks in tells if len(picks) == 1}
-        items = [(RECENT, Text(AGAIN if retry is not None else SINCE.format(len(win.picks))))] if win.picks else []
-        items += [
-            (i, Text(f"Turn {t.no}{HAS_PASSAGE if i in own else ''}: {t.text}")) for i, t in reversed(turns.items())
-        ]
+        own = {picks[0]: k for k, picks in tells if len(picks) == 1}
+        for t in reversed(NR.played_turns(session)):
+            k = own.get(t.entry)
+            label = f"Turn {t.no}{HAS_PASSAGE if k is not None else ''}: {t.text}"
+            choices = NR.Choices() if k is None else NR.choices_of(entries[k])
+            out.append(Offer(str(t.entry), label, NR.turn_window(entries, t.entry), k, t.no, choices))
+        return out
 
-        def picked(option: str | None) -> None:
-            if option is None:
-                return
-            if option == RECENT:
-                self.choose_finishers(win, retry)
-                return
-            self.choose_finishers(NR.turn_window(entries, int(option)), own.get(option), turns[option].no)
+    def picked(self, offer: Offer | None) -> None:
+        """The panel closed: what was picked is asked for (None: Esc)."""
+        if offer is not None:
+            self.ask(offer)
 
-        f.open_turn_pick(items, TURN_TITLE, picked)
-
-    def choose_finishers(self, win: NR.Window, retry: int | None, turn: int | None = None) -> None:
-        """Each kill of `win` given its finisher from a list, then the request (`turn`: the one picked)."""
-        f = self.fight
-        try:
-            kills = NR.kills(f.session, win.picks, NR.outcomes(f.session, win.picks))
-        except (ReplayError, SystemExit) as e:  # SystemExit: a malformed finishers file
-            f.notify(FAILED.format(e), severity=WARNING)
-            return
-        if not kills:
-            f.notify(NO_KILL)
-            self.ask(win, retry, turn=turn)
-            return
-        self.choose(list(kills), Choices(), lambda chosen: self.ask(win, retry, chosen, turn=turn))
-
-    def choose(
-        self,
-        left: list[NR.Kill],
-        chosen: Choices,
-        done: Callable[[Choices], None],
-        aftermath: str | None = None,
-        *,
-        autopsy: bool = False,
-    ) -> None:
-        """The finisher of each kill of `left` picked in turn (added to `chosen`), then `done(chosen)`; Esc: nothing.
-
-        `aftermath` (None: not ticked) and `autopsy`: the first kill's, kept when its list is shown again.
-        """
-        if not left:
-            done(chosen)
-            return
-        k = left[0]
-        items = [
-            (NO_FINISHER, Text("No finisher")),
-            (INVENTED, Text("A finisher the narrator invents")),
-            (CUSTOM, Text("Write your own, for this time only")),
-            *(
-                (f"{IDEA}{n}", Text(f"The idea: {i.get('text')}"))
-                for n, i in enumerate(k.ideas)
-                if isinstance(i, Mapping) and i.get("text")
-            ),
-        ]
-
-        def picked(result: tuple[str, str | None, bool] | None) -> None:
-            if result is None:
-                return
-            choice, after, examined = result
-
-            def go_on() -> None:
-                if examined:
-                    chosen.autopsied.append(k.victim_id)
-                self.choose(left[1:], chosen, done)
-
-            self.after = self.after if after is None else after
-
-            def written(text: str | None) -> None:
-                if not text:  # cancelled or left empty: the list again
-                    self.choose(left, chosen, done, after, autopsy=examined)
-                    return
-                self.custom = text
-                chosen.finishers.append(NR.Finisher(k.killer, k.victim, k.action, text, after))
-                go_on()
-
-            if choice == CUSTOM:
-                title = WRITE_TITLE.format(killer=k.killer, victim=k.victim)
-                self.fight.open_text(title, self.custom, WRITE_HINT, written)
-                return
-            if choice != NO_FINISHER:
-                idea = k.ideas[int(choice.removeprefix(IDEA))]["text"] if choice.startswith(IDEA) else None
-                chosen.finishers.append(NR.Finisher(k.killer, k.victim, k.action, idea, after))
-            go_on()
-
-        title = PICK_TITLE.format(killer=k.killer, victim=k.victim, action=k.action)
-        self.fight.open_finisher(
-            items, title, NO_FINISHER, picked, aftermath=aftermath, text=self.after, autopsy=autopsy
-        )
-
-    def ask(self, win: NR.Window, retry: int | None, chosen: Choices | None = None, *, turn: int | None = None) -> None:
-        """The request for `win` (a retry of the line at `retry`) sent to the provider in the worker; `chosen`: the
-        finishers and autopsies picked (`L`), else the setting's chance rolls them; `turn`: the one turn picked.
+    def ask(self, offer: Offer) -> None:
+        """The request for `offer` sent to the provider in the worker (with no finishers picked, the setting's chance
+        rolls them).
         """  # noqa: D205  the summary is one sentence over two lines
         f = self.fight
         entries = f.session.entries
+        win, retry = offer.win, offer.retry
         try:
             req = NR.request(
                 f.session,
@@ -224,15 +156,15 @@ class Narrate:
                 f.grid.get("name"),
                 finisher_chance=SET.finisher_chance(),
                 upto=retry,
-                chosen=chosen.finishers if chosen is not None else None,
-                autopsied=chosen.autopsied if chosen is not None else (),
+                choices=offer.choices,
             )
         except (ReplayError, SystemExit) as e:  # SystemExit: a malformed finishers file
             f.notify(FAILED.format(e), severity=WARNING)
             return
-        notes = (*map(NR.finisher_note, req.finishers), *map(NR.autopsy_note, req.autopsies))
+        after = () if req.aftermath is None else (NR.aftermath_note(req.aftermath),)
+        notes = (*map(NR.finisher_note, req.finishers), *after, *map(NR.autopsy_note, req.autopsies))
         provider = self.provider()
-        entry = entries[win.picks[-1]]  # the entry the window ends at: still there when the line comes?
+        entry = entries[(win.through or 0) - 1]  # the entry the window ends at: still there when the line comes?
         told = entries[retry] if retry is not None else None  # the line a retry rewrites: still there then?
         model = provider.model
         self.busy = True
@@ -240,22 +172,21 @@ class Narrate:
         f.in_worker(
             WORKER,
             lambda: NR.narrate(provider, req),
-            lambda result: self.arrived(result, win, entry, model, notes=notes, retry=(retry, told), turn=turn),
+            lambda result: self.arrived(result, offer, entry, model, notes=notes, told=told),
         )
 
     def arrived(
         self,
         result: object,
-        win: NR.Window,
+        offer: Offer,
         entry: dict,
         model: str,
         *,
         notes: tuple[str, ...] = (),
-        retry: tuple[int | None, dict | None] = (None, None),
-        turn: int | None = None,
+        told: dict | None = None,
     ) -> None:
-        """The worker's result: a line recorded (or the last one rewritten, `retry`: its index and entry) and shown,
-        with the `notes` of what was asked for, or a notice why not (nothing recorded). `turn`: the one it is about.
+        """The worker's result: a line recorded (or the one `offer` rewrites, whose entry was `told`) and shown, with
+        the `notes` of what was asked for, or a notice why not (nothing recorded).
         """  # noqa: D205  the summary is one sentence over two lines
         self.busy = False
         f = self.fight
@@ -271,12 +202,13 @@ class Narrate:
             else:
                 f.notify(FAILED.format(reason), severity=WARNING)
             return
+        win, turn = offer.win, offer.turn
         entries, through = f.session.entries, win.through or 0
         if through > len(entries) or entries[through - 1] is not entry:
             log.warning("narrator: the line came after its turns were taken back")
             f.notify(UNDONE, severity=WARNING)
             return
-        k, told = retry
+        k = offer.retry
         if k is not None and (k >= len(entries) or entries[k] is not told):
             log.warning("narrator: the line a retry rewrites was taken back")
             f.notify(RETRY_GONE, severity=WARNING)
@@ -284,15 +216,16 @@ class Narrate:
         for note in notes:
             log.info("narrator: %s", note)
             f.log_line(note, NOTE_STYLE)
+        about = {**({"still": True} if win.still else {}), **offer.choices.record()}
         if k is None or told is None:
-            f.session.tell(result.text, through, model, through if win.alone else None)
+            f.session.tell(result.text, through, model, through if win.alone else None, about)
             if turn is not None:
                 f.log_line(TURN_TOLD.format(turn), NOTE_STYLE)
             f.log_line(result.text, TELL_STYLE)
             f.log_strip.narration.add(f.round_no, result.text)
             return
         old = str(told["text"])
-        f.session.retell(k, result.text, model)
+        f.session.retell(k, result.text, model, about)
         f.log_line(RETOLD if turn is None else TURN_RETOLD.format(turn), NOTE_STYLE)
         self.pane_line(result.text)
         f.log_strip.replace_summary(old, Text(result.text, style=TELL_STYLE))

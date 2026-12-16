@@ -23,6 +23,7 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight import keys as FK
 from fights.present.fight import fighteredit as FE
+from fights.present.fight import narratepanel as NP
 from fights.present.fight import screens as FD
 from fights.present.fight.layout import DETAIL_STACKED
 from fights.present.fight.log import STRIP_KEEP
@@ -250,30 +251,10 @@ class FightPresenter(FightLogic, Presenter):
         if self.ctx is not None:
             self.ctx.push(sides or FD.Sides(self), lambda _: done())
 
-    def open_text(self, title: str, value: str, placeholder: str, done: Callable[[str | None], None]) -> None:
-        """A line of text asked for (TextAsk), `value` in the field; `done(the text, None: cancelled)`."""
+    def open_narrate(self, offers: list, done: Callable[[object], None]) -> None:
+        """The narrator's panel (NarratePanel); `done(the offer picked, None: cancelled)`."""
         if self.ctx is not None:
-            self.ctx.push(FD.TextAsk(title, value, placeholder), done)
-
-    def open_turn_pick(self, items: list, title: str, done: Callable[[str | None], None]) -> None:
-        """The turns to narrate picked (TurnPick); `done(the option's id, None: cancelled)`."""
-        if self.ctx is not None:
-            self.ctx.push(FD.TurnPick(items, None, title), done)
-
-    def open_finisher(
-        self,
-        items: list,
-        title: str,
-        none: str,
-        done: Callable[[tuple | None], None],
-        *,
-        aftermath: str | None,
-        text: str,
-        autopsy: bool,
-    ) -> None:
-        """A kill's finisher picked (FinisherPick); `done((the id, the aftermath, the autopsy), None: cancelled)`."""
-        if self.ctx is not None:
-            self.ctx.push(FD.FinisherPick(items, title, none, aftermath, text, autopsy=autopsy), done)
+            self.ctx.push(NP.NarratePanel(self, offers), done)
 
     def open_spawn(self) -> None:
         """The add-object screen (Spawn)."""

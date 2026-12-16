@@ -86,7 +86,6 @@ class TargetPick(Presenter):
         KY.Binding("enter", "pick", "Pick it", show=False),
     )
     FIELD, LIST = "tgtfilter", "tgtlist"
-    WIDTH = "60"
 
     TITLE = "Target: type to filter, Enter picks, Esc cancels"
 
@@ -120,16 +119,11 @@ class TargetPick(Presenter):
                     style={"height": "1fr"},
                     focus_style=LIST_FOCUS,
                 ),
-                *self.extras(),
                 id="tgtbox",
-                style=box(self.WIDTH, "80%"),
+                style=box("60", "80%"),
             ),
             style=DIALOG,
         )
-
-    def extras(self) -> tuple[K.Component, ...]:
-        """What a kind of this dialog shows under the list."""
-        return ()
 
     def on_changed(self, event: EV.Changed) -> None:
         """The filter changed: the list follows it."""
@@ -161,96 +155,6 @@ class TargetPick(Presenter):
     def leave_field(self) -> None:
         """Esc in the filter: closed without a pick (the field is all there is to leave)."""
         self.action_cancel()
-
-
-class TurnPick(TargetPick):
-    """L: the turns the narrator tells, from a list filtered by what is typed; gives the option's id, None for Esc."""
-
-    HELP_GROUP = "Choose turn"
-    WIDTH = "100"
-
-
-class FinisherPick(TargetPick):
-    """L: a kill's finisher from a list, with a tick for an aftermath and one for an autopsy.
-
-    The aftermath's shows a field for a suggestion; any option may have an autopsy, no finisher too.
-
-    Picked, it gives (the id, the aftermath: None unticked, else the suggestion, "" for none; the autopsy: ticked).
-    """
-
-    HELP_GROUP = "Choose finisher"
-    WIDTH = "80"
-    TICK, NOTE = "aftertick", "aftertext"
-    LABEL = "Aftermath: go on after the death (needs a finisher)"
-    HINT = "optional: what happens after the death"
-    AUTOPSY = "autopsytick"
-    AUTOPSY_LABEL = "Autopsy: end on how the body looks, wound by wound"
-
-    def __init__(
-        self, items: list, title: str, none: str, aftermath: str | None, text: str, *, autopsy: bool = False
-    ) -> None:
-        """The list of `items` under `title`; `none` is the id of no finisher, which has no aftermath.
-
-        `aftermath` not None: ticked; `text`: what the field holds; `autopsy`: ticked.
-        """
-        super().__init__(items, None, title)
-        self.none = none
-        self.selected[self.TICK] = [self.TICK] if aftermath is not None else []
-        self.selected[self.AUTOPSY] = [self.AUTOPSY] if autopsy else []
-        self.values[self.NOTE] = text
-
-    @property
-    def examined(self) -> bool:
-        """Whether an autopsy is asked for."""
-        return bool(self.selected.get(self.AUTOPSY))
-
-    @property
-    def ticked(self) -> bool:
-        """Whether an aftermath is asked for."""
-        return bool(self.selected.get(self.TICK))
-
-    def extras(self) -> tuple[K.Component, ...]:
-        """The aftermath's tick and its field (always there, hidden until ticked), and the autopsy's tick."""
-        return (
-            K.Checkbox(id=self.TICK, label=self.LABEL, value=self.ticked, compact=True),
-            K.Input(
-                id=self.NOTE,
-                value=self.values[self.NOTE],
-                placeholder=self.HINT,
-                style={"display": "block" if self.ticked else "none"},
-            ),
-            K.Checkbox(id=self.AUTOPSY, label=self.AUTOPSY_LABEL, value=self.examined, compact=True),
-        )
-
-    def on_toggled(self, event: EV.Toggled) -> None:
-        """The aftermath ticked: its field takes the focus, and a highlighted "no finisher" gives way to the next
-        option. The autopsy ticked or not: the filter takes the focus back, for Enter to pick.
-        """  # noqa: D205  the summary is one sentence over two lines
-        if event.target == self.AUTOPSY:
-            self.focused = self.FIELD
-            return
-        if event.target != self.TICK or not event.on:
-            return
-        self.focused = self.NOTE
-        h = self.highlighted.get(self.LIST)
-        if h is not None and self.shown[h][0] == self.none:
-            self.action_move(1)
-
-    def finish(self, option: str) -> None:
-        """Closed with `option`, the aftermath and the autopsy."""
-        if self.ctx is not None:
-            self.ctx.pop((option, self.values[self.NOTE].strip() if self.ticked else None, self.examined))
-
-    def action_pick(self) -> None:
-        """Enter (in either field too): the highlighted finisher is picked."""
-        h = self.highlighted.get(self.LIST)
-        if h is not None:
-            self.finish(self.shown[h][0])
-
-    def on_selected(self, event: EV.Selected) -> None:
-        """Enter or a click on a finisher: it is picked."""
-        if event.target == self.LIST:
-            self.finish(event.option)
 
 
 class SceneTags(Presenter):
@@ -297,48 +201,6 @@ class SceneTags(Presenter):
 
     def leave_field(self) -> None:
         """Esc in the field: closed without a change."""
-        self.action_cancel()
-
-
-class TextAsk(Presenter):
-    """One line of text asked for (a finisher of the player's own): Enter takes it, Esc cancels."""
-
-    HELP_GROUP = "Write a line"
-    MODAL = True
-    BINDINGS = (KY.Binding("escape", "cancel", "Cancel"), KY.Binding("enter", "apply", "Take it", show=False))
-    FIELD = "asktext"
-
-    def __init__(self, title: str, value: str = "", placeholder: str = "") -> None:
-        """The field with `value` under `title`, `placeholder` shown while it is empty."""
-        super().__init__()
-        self.title, self.placeholder = title, placeholder
-        self.values[self.FIELD] = value
-        self.focused = self.FIELD
-
-    def view(self) -> K.Root:
-        """The title and the field."""
-        return K.Root(
-            K.Column(
-                K.Static(self.title),
-                K.Input(id=self.FIELD, value=self.values[self.FIELD], placeholder=self.placeholder),
-                id="askbox",
-                style=box("80", "auto"),
-            ),
-            style=DIALOG,
-        )
-
-    def action_apply(self) -> None:
-        """Enter in the field: the text typed."""
-        if self.ctx is not None:
-            self.ctx.pop(self.values[self.FIELD].strip())
-
-    def action_cancel(self) -> None:
-        """`escape`: closed without a text."""
-        if self.ctx is not None:
-            self.ctx.pop(None)
-
-    def leave_field(self) -> None:
-        """Esc in the field: closed without a text."""
         self.action_cancel()
 
 

@@ -96,7 +96,7 @@ more thing to them, a distinct and visible act that fits who the killer is and t
 out the throat or feeds, a beast shakes them like a rag, a brawler stamps the skull in, a knife fighter opens the \
 throat), and that is what kills them. They live through it, feeling it and fighting it as far as they can, and die \
 of it at its end: never before it, and nothing more is done to them once they are dead, unless the request asks for \
-the aftermath. It is more than the first \
+an aftermath. It is more than the first \
 blow going on: something new and brutal. No new exchange, nobody else touched, no outcome changed. When it comes \
 with an idea, that idea is the act: keep what it does to the body, fully and without softening it; vary only how it \
 is told (the words, the details), never copying it.
@@ -108,21 +108,24 @@ the crawl away). The exact detail of the wound and the victim's reaction to it c
 a sentence that is only anatomy is half a sentence. At least half of the paragraph is the victim: what they do, \
 what their body does without them, the sounds they make, the terror, until it kills them. Every sentence adds \
 something that happens or something seen; none repeats or pads.
-- An aftermath, only for a finisher the request asks one for, comes after the death: the order is then the action, the \
-finisher, the death, the aftermath. It has a full paragraph of its own too, six to ten sentences, on top of the \
-finisher's, which is told in full and not shortened for it. It is what follows once they are dead: what the killer \
-does next with the body or beside it, what is left of them, what it does to the place and to whoever is near. It \
-fits who the killer is. The dead stay dead and feel nothing; nobody living is hurt, moved or beaten by it, and the \
-fight isn't ended by it. When it comes with a suggestion, that is what happens: keep it fully and without softening \
-it, vary how it is told, never copy it.
-- An autopsy, only for a death the request asks one for, is the very last paragraph of the passage: after the \
+- An aftermath, only when the request asks for one, is something done to the dead after their death: the request says \
+who does it, to whose body, and what. It comes after the exchanges, the finishers and the deaths, and before the \
+autopsy when there is one. It has a full paragraph of its own, six to ten sentences, on top of everything else, which \
+isn't shortened for it. What the request says is what happens: keep it fully and without softening it, vary how it is \
+told, never copy it. It fits who does it: how they move, what they want from it, what is left of the body and what \
+it does to the place. They go to the body for it, wherever they stood; don't explain it. The dead stay dead \
+and feel nothing. Whoever is near may react (a flinch, a shout, looking away), but nobody living is hurt, beaten or \
+put out of the fight by it, and the fight isn't ended by it. What was already done to the body is still \
+on it: go on from there, never do it over.
+- An autopsy, only of someone the request asks one of, is the very last paragraph of the passage: after the \
 action, the finisher, the death and the aftermath, whichever of them there are (with several, one paragraph per body, \
 all at the end). The action is over: it tells nothing that happens, only how the body looks now. It is long, \
 fourteen to twenty sentences on top of every other length here, and by far the most detailed part of the passage: \
 the limits on detail and on sentence length that these rules or the style set for the rest don't hold for it; the \
 style's voice does. It is a close, slow look, for someone who has to see it: first the whole of it, how it lies, the \
 angles that are wrong, what is missing or where it shouldn't be; then every injury in turn, the old ones too: the \
-list of what they took through the fight, the finisher's and the aftermath's as you have just told them. For each, \
+list of what they took through the fight, what was done to the body since, the finisher's and the aftermath's as you \
+have just told them. For each, \
 show what the eye finds: where it is, how big (against a hand, a coin, a fist), its shape and edges, how far it gapes \
 and what shows inside, the colours and how they change from the middle outwards, the wet and the dry, the shine, the \
 texture, the swelling, what hangs, sags, sticks out or has caved in; the blood, where it ran, pooled, smeared or \
@@ -131,8 +134,12 @@ anyone would use: bone, rib, skull, throat, gut, fat, muscle; no medical or Lati
 exact names, and no explaining what a wound did to the body's workings. A comparison is welcome when it makes \
 the look of a thing plainer. Work out each wound from the blow, the weapon and the kind of harm: a light blow leaves a \
 bruise or a split lip, not a ruin. A creature or a machine looks like what its profile says, inside too. Show no \
-injury that nothing given or told accounts for. Nobody examines the body and there is no table, no doctor and no \
+injury that nothing given or told accounts for. When the request says they are still alive, it is how they look now, \
+hurt and breathing: the same close look, with what the pain does to their face, their breath and their hands; they \
+don't die of it. Nobody examines \
+the body and there is no table, no doctor and no \
 report: it is the narrator looking closely, in prose. The dead feel nothing, and nothing more is done to them.
+- When the request has no exchange to narrate, the aftermath, the autopsy or the two of them are the whole passage.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
@@ -158,13 +165,15 @@ class Window:
 
     `through` is the number (`n`) of the last entry picked: what the `tell` entry records, and where the next window
     starts. An empty window (nothing played since the last line) has no picks and `through` None. `alone`: one turn
-    picked by the player (turn_window()), told as things stood then.
+    picked by the player (turn_window()), told as things stood then. `still`: no turn at all (still_window()), an
+    aftermath or an autopsy as things are now; `earlier` is then whether turns are still to be told.
     """
 
     picks: tuple[int, ...]
     earlier: int = 0
     through: int | None = None
     alone: bool = False
+    still: bool = False
 
 
 def number(entries: Sequence[Mapping], i: int) -> int:
@@ -173,8 +182,8 @@ def number(entries: Sequence[Mapping], i: int) -> int:
 
 
 def is_alone(e: Mapping) -> bool:
-    """Whether `e` is a line told of one turn picked by the player: it doesn't move the window of the next one."""
-    return e["op"] == S.TELL_OP and e.get("first") is not None
+    """Whether `e` is a line told of one turn picked by the player, or of none: it doesn't move the next window."""
+    return e["op"] == S.TELL_OP and (e.get("first") is not None or bool(e.get("still")))
 
 
 def untold(entries: Sequence[Mapping], upto: int, through: int | None = None) -> list[int]:
@@ -184,7 +193,7 @@ def untold(entries: Sequence[Mapping], upto: int, through: int | None = None) ->
     tells = [e for e in entries[:upto] if e["op"] == S.TELL_OP]
     since = next((int(e.get("through") or 0) for e in reversed(tells) if not is_alone(e)), 0)
     since = max(since, edited_at(entries, through))
-    told_alone = [(int(e["first"]), int(e.get("through") or 0)) for e in tells if is_alone(e)]
+    told_alone = [(int(e["first"]), int(e.get("through") or 0)) for e in tells if e.get("first") is not None]
     return [
         i
         for i, e in enumerate(entries)
@@ -222,6 +231,27 @@ def window(entries: Sequence[Mapping]) -> Window:
 def turn_window(entries: Sequence[Mapping], i: int) -> Window:
     """The window of one turn alone, the played entry `entries[i]`."""
     return Window((i,), 0, number(entries, i), alone=True)
+
+
+def still_window(entries: Sequence[Mapping], upto: int | None = None, through: int | None = None) -> Window:
+    """The window of a passage about no turn: how things are after the last played entry or edit by hand.
+
+    For a line already told: what the entry `entries[upto]` covered, up to its `through`.
+    """
+    if through is None:
+        last = next(
+            (i for i in reversed(range(len(entries))) if entries[i]["op"] in PLAYED or is_edit(entries[i])), None
+        )
+        if last is None:
+            return Window(())
+        through = number(entries, last)
+    left = untold(entries, len(entries) if upto is None else upto, through)
+    return Window((), len(left), through, still=True)
+
+
+def is_edit(e: Mapping) -> bool:
+    """Whether `e` is a fighter edited by hand."""
+    return e["op"] == S.EDIT_OP
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,9 +292,11 @@ def last_tell(entries: Sequence[Mapping]) -> int | None:
 
 def retold_window(entries: Sequence[Mapping], k: int) -> Window:
     """The window the `tell` entry `entries[k]` covered: the played entries not told before it, up to its `through`
-    (a retry asks for the same turns), or the one turn it is about.
+    (a retry asks for the same turns), or the one turn, or none, it is about.
     """  # noqa: D205  the summary is one sentence over two lines
     through = int(entries[k].get("through") or 0)
+    if entries[k].get("still"):
+        return still_window(entries, k, through)
     if is_alone(entries[k]):
         at = next((i for i, e in enumerate(entries) if e["op"] in PLAYED and number(entries, i) == through), None)
         return Window(()) if at is None else turn_window(entries, at)
@@ -273,6 +305,104 @@ def retold_window(entries: Sequence[Mapping], k: int) -> Window:
         return Window(())
     picks = tuple(played[-RECAP_MAX:])
     return Window(picks, len(played) - len(picks), through)
+
+
+def state_at(session: Session, win: Window) -> FightState:
+    """How things stand for the passage on `win`: now, or just after the one turn it is about."""
+    end = win.picks[-1] + 1 if win.alone else len(session.entries)
+    return session.state_before(end) if end < len(session.entries) else session.state
+
+
+# --------------------------------------------------------------------------- what the player asked for
+
+
+@dataclass(frozen=True, slots=True)
+class Finisher:
+    """A death the model is asked to make a finisher of: who kills whom, with which action (names)."""
+
+    killer: str
+    victim: str
+    action: str
+    idea: str | None = None  # a finisher idea of the action's or the killer's, else the model invents one
+
+
+@dataclass(frozen=True, slots=True)
+class Aftermath:
+    """Something done to a dead fighter's body, for the story alone: `who` does `text` to `target` (ids; a request
+    has their names). `earlier`: what was done to it before, oldest first (a request's).
+    """  # noqa: D205  the summary is one sentence over two lines
+
+    who: str
+    target: str
+    text: str
+    earlier: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Choices:
+    """What the player picked for a passage (`L`): its finishers (None: rolled), an aftermath, whose autopsy (an id).
+
+    It is kept in the passage's `tell` entry, so a retry asks for the same.
+    """
+
+    finishers: tuple[Finisher, ...] | None = None
+    aftermath: Aftermath | None = None
+    autopsy: str | None = None
+
+    def record(self) -> dict:
+        """The keys of a `tell` entry that hold them (choices_of() reads them back); none for what wasn't picked."""
+        out: dict = {}
+        if self.finishers is not None:
+            out["finishers"] = [dataclasses.asdict(f) for f in self.finishers]
+        if (a := self.aftermath) is not None:
+            out["aftermath"] = {"who": a.who, "target": a.target, "text": a.text}
+        if self.autopsy is not None:
+            out["autopsy"] = self.autopsy
+        return out
+
+
+def choices_of(entry: Mapping) -> Choices:
+    """The choices the `tell` entry `entry` was asked with."""
+    finishers, after = entry.get("finishers"), entry.get("aftermath")
+    return Choices(
+        None if finishers is None else tuple(Finisher(**f) for f in finishers),
+        None if after is None else Aftermath(**after),
+        entry.get("autopsy"),
+    )
+
+
+def deeds(session: Session, body: str, through: int, upto: int | None = None) -> tuple[str, ...]:
+    """What the aftermaths told so far did to fighter `body`, oldest first ("Ghoul 1: feeds on the belly").
+
+    Those as of entry number `through`, told before entry `upto` (None: all), and since the last edit by hand.
+    """
+    cut = edited_at(session.entries, through)
+    sheets = session.state.defs.sheets
+    return tuple(
+        f"{(sheets.get(a.who) or {}).get('name', a.who)}: {a.text}"
+        for e in session.entries[:upto]
+        if e["op"] == S.TELL_OP
+        and cut <= int(e.get("through") or 0) <= through
+        and (a := choices_of(e).aftermath) is not None
+        and a.target == body
+    )
+
+
+def killer_of(session: Session, body: str) -> str | None:
+    """The id of who killed fighter `body`: the actor of the turn they died in, when the session played that turn
+    itself (a resumed fight's earlier turns would need a replay: None), None for a death with no killer.
+    """  # noqa: D205  the summary is one sentence over two lines
+    entries = session.entries
+    for i in range(len(entries) - 1, -1, -1):
+        if not session.kept(i):
+            return None
+        state = session.state_before(i)
+        if body not in state.ids():
+            return None
+        if not R.dead_status(state.status(body)):  # the entry they died in
+            who = (entries[i].get("command") or {}).get("actor") if entries[i]["op"] == "act" else None
+            return who if who != body else None
+    return None
 
 
 # --------------------------------------------------------------------------- the request
@@ -300,7 +430,8 @@ class Request:
     finishers: tuple[Finisher, ...] = ()  # the deaths the model makes finishers of
     place: str | None = None  # the map's description
     around: tuple[str, ...] = ()  # the map's features and the objects near the fighters ("the shelf", "a bottle")
-    autopsies: tuple[Autopsy, ...] = ()  # the dead whose injuries the passage ends on
+    autopsies: tuple[Autopsy, ...] = ()  # the bodies the passage ends on
+    aftermath: Aftermath | None = None  # what is done to a body after the rest (names)
 
     def prompt(self) -> str:
         """The whole request as one text: the context, then the message."""
@@ -323,7 +454,7 @@ class Request:
         return "\n".join(out)
 
     def message(self) -> str:
-        """What changes from one press to the next: what is around, the story so far, the exchanges, the finishers."""
+        """What changes from one press to the next: what is around, the story so far, the exchanges, what was picked."""
         out: list[str] = []
         if self.around:
             out.append("Around the fighters: " + ", ".join(self.around))
@@ -336,12 +467,20 @@ class Request:
                 ),
                 *(f"- {line}" for line in self.last_lines),
             ]
+        alone = " and ".join(
+            x for x, asked in (("the aftermath", self.aftermath), ("the autopsy", self.autopsies)) if asked
+        )
+        told_still = bool(alone) and not self.turns  # no exchange: what was picked is the passage
         if self.standing:
-            out += ["", "Where things stand before the exchanges below:", *(f"- {s}" for s in self.standing)]
+            when = "now" if told_still else "before the exchanges below"
+            out += ["", f"Where things stand {when}:", *(f"- {s}" for s in self.standing)]
         out.append("")
         if self.earlier:
             out.append(f"Before these come {EARLIER}: where things stand already includes them; don't tell them.")
-        out.append("The exchanges to narrate, oldest first:" if len(self.turns) > 1 else "The exchange to narrate:")
+        if told_still:
+            out.append(f"There is no exchange to narrate: the passage is {alone} alone, as things are now.")
+        else:
+            out.append("The exchanges to narrate, oldest first:" if len(self.turns) > 1 else "The exchange to narrate:")
         for k, t in enumerate(self.turns, 1):
             out.append(f"{k}. {t.summary}")
             if t.events:
@@ -357,18 +496,12 @@ class Request:
             out += [
                 f"- {f.killer} kills {f.victim} with {f.action}"
                 + (f'; an idea to start from, to vary and never copy: "{f.idea}"' if f.idea else "")
-                + aftermath_asked(f)
                 for f in self.finishers
             ]
+        if self.aftermath is not None:
+            out += aftermath_lines(self.aftermath)
         for a in self.autopsies:
-            out += [
-                "",
-                f"End the passage with an autopsy of {a.victim}, in a long paragraph of its own, after all the rest.",
-            ]
-            if a.inside:
-                out.append(f"Where {a.victim} is opened there is {a.inside}, not blood.")
-            if a.wounds:
-                out += [f"What {a.victim} took through the fight, oldest first:", *(f"- {w}" for w in a.wounds)]
+            out += a.lines()
         return "\n".join(out)
 
 
@@ -379,17 +512,25 @@ class Autopsy:
     victim: str
     wounds: tuple[str, ...] = ()  # the summary of each turn that hurt them, with the kinds of harm, oldest first
     inside: str | None = None  # their `gore` material when it isn't blood
+    state: str | None = None  # how they are now ("B is dead", "B is badly hurt, is bleeding")
+    done: tuple[str, ...] = ()  # what earlier aftermaths did to the body (deeds())
 
-
-@dataclass(frozen=True, slots=True)
-class Finisher:
-    """A death the model is asked to make a finisher of: who kills whom, with which action (names)."""
-
-    killer: str
-    victim: str
-    action: str
-    idea: str | None = None  # a finisher idea of the action's or the killer's, else the model invents one
-    aftermath: str | None = None  # what follows the death is told too: a suggestion, "" for none (None: no aftermath)
+    def lines(self) -> list[str]:
+        """What the request's message asks for it."""
+        out: list[str] = []
+        out += [
+            "",
+            f"End the passage with an autopsy of {self.victim}, in a long paragraph of its own, after all the rest.",
+        ]
+        if self.state:
+            out.append(f"Now {self.state}.")
+        if self.inside:
+            out.append(f"Where {self.victim} is opened there is {self.inside}, not blood.")
+        if self.wounds:
+            out += [f"What {self.victim} took through the fight, oldest first:", *(f"- {w}" for w in self.wounds)]
+        if self.done:
+            out += ["What was done to the body after death, oldest first:", *(f"- {d}" for d in self.done)]
+        return out
 
 
 def named(event: Event, names: Mapping[str, str]) -> dict:
@@ -594,9 +735,12 @@ def ends_fight(session: Session, kill: Kill) -> bool:
     return not any(R.can_act(c) and not R.fixed(c) and not R.allied(killer, c, sides) for c in scene)
 
 
-def autopsies(session: Session, through: int, victims: Sequence[str]) -> tuple[Autopsy, ...]:
-    """The autopsies of `victims` (ids): every turn up to entry number `through` that hurt each, told or not, since
-    the last edit by hand (edited_at()).
+def autopsies(
+    session: Session, through: int, victims: Sequence[str], state: FightState | None = None, upto: int | None = None
+) -> tuple[Autopsy, ...]:
+    """The autopsies of `victims` (ids) as they are in `state` (None: now): every turn up to entry number `through`
+    that hurt each, told or not, since the last edit by hand (edited_at()), and what the aftermaths told before entry
+    `upto` did to them (deeds()).
     """  # noqa: D205  the summary is one sentence over two lines
     if not victims:
         return ()
@@ -613,10 +757,24 @@ def autopsies(session: Session, through: int, victims: Sequence[str]) -> tuple[A
                 kinds = dict.fromkeys(kind for e in hurt for kind, _ in e.parts)
                 lines.append(N.summary(o) + (f" (harm: {', '.join(kinds)})" if kinds else ""))
     sheets = session.state.defs.sheets
+    now = states_of(session.state if state is None else state)
     return tuple(
-        Autopsy(sheets[v].get("name", v), tuple(lines), M.gore_of(session.state, v).get("gore"))
+        Autopsy(
+            sheets[v].get("name", v),
+            tuple(lines),
+            M.gore_of(session.state, v).get("gore"),
+            now.get(v),
+            deeds(session, v, through, upto),
+        )
         for v, lines in wounds.items()
     )
+
+
+def states_of(state: FightState) -> dict[str, str]:
+    """How each fighter present stands in `state` (standing()), by id, the dead first."""
+    scene = state.scene()
+    said = dict(zip((c["_id"] for c in scene), standing(state), strict=True))
+    return {c["_id"]: said[c["_id"]] for c in sorted(scene, key=lambda c: not R.dead(c))}
 
 
 def finishers(
@@ -624,7 +782,7 @@ def finishers(
 ) -> tuple[tuple[Finisher, ...], tuple[str, ...]]:
     """The deaths of the window made finishers: each one an `act` entry's actor caused, kept when `roll()` (in [0, 1))
     falls under `chance` percent. Deaths with no killer (bleeding out, burning) are never finishers. The last of them
-    that ends the fight (ends_fight()) has an aftermath, and its victim's id comes second, for an autopsy.
+    that ends the fight (ends_fight()) gets an autopsy: its victim's id comes second.
     """  # noqa: D205  the summary is one sentence over two lines
     out: list[Finisher] = []
     made: list[Kill] = []
@@ -632,11 +790,8 @@ def finishers(
         if roll() * 100 < chance:
             out.append(Finisher(k.killer, k.victim, k.action, pick_idea(k.ideas, roll)))
             made.append(k)
-    last = next((n for n in reversed(range(len(made))) if ends_fight(session, made[n])), None)
-    if last is None:
-        return tuple(out), ()
-    out[last] = dataclasses.replace(out[last], aftermath="")
-    return tuple(out), (made[last].victim_id,)
+    last = next((k for k in reversed(made) if ends_fight(session, k)), None)
+    return tuple(out), () if last is None else (last.victim_id,)
 
 
 def request(
@@ -648,27 +803,29 @@ def request(
     finisher_chance: float = 0,
     roll: Callable[[], float] = random.random,
     upto: int | None = None,
-    chosen: Sequence[Finisher] | None = None,
-    autopsied: Sequence[str] = (),
+    choices: Choices | None = None,
 ) -> Request:
     """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`; each
     death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
     so far is the lines told before entry `upto` (a retry leaves out the line it rewrites), else all of them, but
     none of turns played before a fighter was edited by hand (edited_at()).
+    A window of no turn (`win.still`) has no exchange, only what `choices` asks for.
     A turn told alone (`win.alone`) gets only the lines that end before it, and the scene as it was just after it.
-    `chosen` (the player's pick, `L`) replaces the rolls: exactly those finishers. `autopsied`: the ids of the dead
-    the passage ends on an autopsy of; a rolled finisher that ends the fight has its aftermath and autopsy unasked.
+    `choices` (the player's, `L`): its finishers replace the rolls, its aftermath and autopsy come after them; a rolled
+    finisher that ends the fight has an autopsy unasked.
     """  # noqa: D205  the summary is one sentence over two lines
     entries = session.entries
     span = range(win.picks[0], win.picks[-1] + 1) if win.picks else ()
     played = [i for i in span if entries[i]["op"] in PLAYED]
     by_entry = dict(zip(played, outcomes(session, played), strict=True))
     outs = [by_entry[i] for i in win.picks]
-    end = win.picks[-1] + 1 if win.alone else len(entries)
-    now = session.state_before(end) if end < len(entries) else session.state
+    now = state_at(session, win)
+    choices = choices or Choices()
+    chosen, after = choices.finishers, choices.aftermath
+    autopsied = () if choices.autopsy is None else (choices.autopsy,)
     if chosen is None:
         chosen, ended = finishers(session, win.picks, outs, finisher_chance, roll)
-        autopsied = (*autopsied, *(v for v in ended if v not in autopsied))
+        autopsied = (*(v for v in ended if v not in autopsied), *autopsied)
     sheets = session.state.defs.sheets
     ids = list(now.ids())
     for out in outs:
@@ -685,12 +842,15 @@ def request(
         events = tuple(named(e, given) for e in out.events) if k >= detail_from else ()
         turns.append(Turn(N.summary(out), events))
     cut = edited_at(entries, win.through)  # a line from before an edit by hand isn't this story's
-    lines = [e for e in entries[:upto] if int(e.get("through") or 0) > cut]
+    lines = [e for e in entries[:upto] if int(e.get("through") or 0) >= cut]
     if win.alone:  # nor is what was told of the turns after it
         lines = [e for e in lines if int(e.get("through") or 0) < number(entries, win.picks[0])]
     last = tuple(told(lines)[-CONTEXT_LINES:])
     first = session.state_before(win.picks[0]) if win.picks else session.state
-    before = standing(first) if win.picks else ()
+    before = standing(first) if win.picks or win.still else ()
+    if after is not None:
+        done = deeds(session, after.target, win.through or 0, upto)
+        after = Aftermath(names.get(after.who, after.who), names.get(after.target, after.target), after.text, done)
     return Request(
         style,
         tuple(fighter(sheets[i]) for i in ids),
@@ -702,7 +862,8 @@ def request(
         tuple(chosen),
         session.state.defs.grid.get("description"),
         surroundings(first, now),
-        autopsies(session, win.through or 0, autopsied),
+        autopsies(session, win.through or 0, autopsied, now, upto),
+        after,
     )
 
 
@@ -808,23 +969,30 @@ def narrate(provider: Provider, req: Request) -> Reply:
     return Reply(text)
 
 
-def aftermath_asked(f: Finisher) -> str:
-    """The request's words for a finisher's aftermath ("" when none is asked)."""
-    if f.aftermath is None:
-        return ""
-    idea = f', from this suggestion, to vary and never copy: "{f.aftermath}"' if f.aftermath else ""
-    return f"; after the death, tell the aftermath too, in another full paragraph{idea}"
+def aftermath_lines(a: Aftermath) -> list[str]:
+    """What the request's message asks for an aftermath (its fighters by name)."""
+    out = [
+        "",
+        (
+            "After all that, and before any autopsy, tell this aftermath in a full paragraph of its own. What happens, "
+            "to vary in the telling and never copy:"
+        ),
+        f'- {a.who}, to the body of {a.target}: "{a.text}"',
+    ]
+    if a.earlier:
+        out += [f"Already done to the body of {a.target}, oldest first:", *(f"- {d}" for d in a.earlier)]
+    return out
 
 
 def finisher_note(f: Finisher) -> str:
-    """The log's note of a finisher asked for: who kills whom, the idea given or that the model invents it, and the
-    aftermath when one is asked.
-    """  # noqa: D205  the summary is one sentence over two lines
+    """The log's note of a finisher asked for: who kills whom, the idea given or that the model invents it."""
     idea = f'the idea "{f.idea}"' if f.idea else "no idea: the narrator invents it"
-    after = (
-        "" if f.aftermath is None else f', then the aftermath "{f.aftermath}"' if f.aftermath else ", then an aftermath"
-    )
-    return f"# Finisher asked: {f.killer} kills {f.victim} with {f.action}, {idea}{after}"
+    return f"# Finisher asked: {f.killer} kills {f.victim} with {f.action}, {idea}"
+
+
+def aftermath_note(a: Aftermath) -> str:
+    """The log's note of an aftermath asked for (its fighters by name)."""
+    return f'# Aftermath asked: {a.who}, to the body of {a.target}: "{a.text}"'
 
 
 def autopsy_note(a: Autopsy) -> str:

@@ -35,7 +35,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `h` | Show or hide blocked actions |
 | `u` `^z` | Take the last turn back |
 | `l` | The narrator (Claude) tells the turns since its last line, in prose |
-| `L` | As l, but first pick the turns (or any one turn), then each kill's finisher |
+| `L` | Pick the turns (or none), each kill's finisher, an aftermath on a body, an autopsy |
 
 ### Panes
 

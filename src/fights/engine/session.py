@@ -43,6 +43,7 @@ COMMANDS = "fight.commands"  # in a fight's folder: JSON lines, the header then 
 COMMANDS_FORMAT = 1
 BOOKKEEPING = frozenset({"say", "tell", "turn", "edited"})  # entries that change no marks (marks_before())
 EDIT_OP = "edited"  # a fighter edited by hand (arrange()), after its entries: the narrator starts afresh from here
+ABOUT = frozenset({"still", "finishers", "aftermath", "autopsy"})  # a told line's keys: what the player asked of it
 TELL_OP = "tell"  # a narrated line (llm-narration): its text, the entry its window covers through, the model
 
 
@@ -599,25 +600,28 @@ class Session:
         """A narrator line the fight screen kept: an entry with no change of state (what an undo takes back)."""
         self._apply({"op": "say", "text": text})
 
-    def tell(self, text: str, through: int, model: str, first: int | None = None) -> None:
+    def tell(self, text: str, through: int, model: str, first: int | None = None, about: Mapping | None = None) -> None:
         """A narrated line (llm-narration): bookkeeping, covering the played entries up to number `through`.
 
         `first`: the number of the first one when the line is about that turn alone (picked with `L`); else it goes
-        on from the line before.
+        on from the line before. `about`: what the player asked of it, as the entry's own keys (`still`: it tells no
+        turn; narrator.Choices.record()'s).
         """
-        alone = {} if first is None else {"first": first}
-        self._apply({"op": TELL_OP, "text": text, "through": through, **alone, "model": model})
+        extra = {} if first is None else {"first": first}
+        self._apply({"op": TELL_OP, "text": text, "through": through, **extra, **(about or {}), "model": model})
 
-    def retell(self, i: int, text: str, model: str) -> None:
+    def retell(self, i: int, text: str, model: str, about: Mapping | None = None) -> None:
         """The `tell` entry `entries[i]` rewritten: `text` by `model`, at its place, covering the same turns.
 
-        A `tell` changes no state, so nothing is replayed: the entry is replaced and the log written again.
+        `about`: what was asked of it this time (tell()'s), in place of what the entry had. A `tell` changes no state,
+        so nothing is replayed: the entry is replaced and the log written again.
         """
         old = self.entries[i]
         if old["op"] != TELL_OP:
             msg = f"entry {old.get('n')} is a {old['op']!r}, not a told line"
             raise ValueError(msg)
-        self.entries[i] = {**old, "text": text, "model": model}
+        kept = {k: v for k, v in old.items() if k not in ABOUT}
+        self.entries[i] = {**kept, "text": text, **(about or {}), "model": model}
         if self.folder is not None and self.log_on:
             self._rewrite_log()
 

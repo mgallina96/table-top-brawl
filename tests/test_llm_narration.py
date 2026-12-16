@@ -6,6 +6,7 @@ test that would make the real one."""
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import shutil
 from pathlib import Path
@@ -17,6 +18,7 @@ import pytest
 from conftest import ScriptedDice, common, initiative, sheet
 from fight_harness import HarnessFight, press, settled, start, until
 
+from fights.engine import arrange as AR
 from fights.engine import balance as B
 from fights.engine import llm as LLM
 from fights.engine import narrator as NR
@@ -25,6 +27,8 @@ from fights.engine import resolve as R
 from fights.engine import session as S
 from fights.engine import settings as SET
 from fights.present.fight import narrate as NA
+from fights.present.fight import narratepanel as PN
+from fights.present.fight.narratepanel import NarratePanel as NP
 from fights.present.fight.text import TELL_STYLE
 from fights.web import replay as RP
 
@@ -388,7 +392,7 @@ def test_finisher_noted(duo, monkeypatch):
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "l")
-        note = "# Finisher asked: A kills B with jab, no idea: the narrator invents it, then an aftermath"
+        note = "# Finisher asked: A kills B with jab, no idea: the narrator invents it"
         assert (note, NA.NOTE_STYLE) in app.logged
         assert NR.finisher_note(NR.Finisher("A", "B", "jab", "stamps")) == (
             '# Finisher asked: A kills B with jab, the idea "stamps"'
@@ -685,14 +689,14 @@ def killed(tmp_path: Path, chance: float, roll: float = 0.5, folder: str = "x") 
 def test_a_finisher(tmp_path):
     """Scenario "A finisher": at 100% a kill is asked to be made a finisher: who, whom, the action."""
     req = killed(tmp_path, 100, roll=0.99)
-    assert req.finishers == (NR.Finisher("A", "B", "jab", aftermath=""),)
+    assert req.finishers == (NR.Finisher("A", "B", "jab"),)
     prompt = req.prompt()
     assert "Make these deaths finishers" in prompt and "then the death):\n- A kills B with jab" in prompt
 
 
 def test_the_finisher_that_ends_the_fight(tmp_path):
-    """Scenario "The finisher that ends the fight": with an enemy still able to act, a finisher has no aftermath and no
-    autopsy; the last one's has both, told again too; a kill not made a finisher has neither."""
+    """Scenario "The finisher that ends the fight": with an enemy still able to act, a finisher has no autopsy;
+    the last one has it, told again too; a kill not made a finisher hasn't. None has an aftermath by itself."""
     session, a, b = duel(tmp_path)
     c = session.join(R.load(str(write_sheet(tmp_path, "C", "c-fighter"))))
     session.set_range(a, c, "striking")
@@ -701,9 +705,9 @@ def test_the_finisher_that_ends_the_fight(tmp_path):
         return NR.request(session, NR.window(session.entries), finisher_chance=chance, roll=lambda: 0.5)
 
     jab(session, a, dying(session, b))
-    assert [f.aftermath for f in req().finishers] == [None] and req().autopsies == ()
+    assert len(req().finishers) == 1 and req().autopsies == ()
     jab(session, a, dying(session, c))
-    assert [f.aftermath for f in req().finishers] == [None, ""] and [x.victim for x in req().autopsies] == ["C"]
+    assert len(req().finishers) == 2 and [x.victim for x in req().autopsies] == ["C"] and req().aftermath is None
     assert req(0).finishers == () and req(0).autopsies == ()
     session.tell("A line.", len(session.entries), "scripted")
     again = NR.retold_window(session.entries, len(session.entries) - 1)
@@ -717,7 +721,7 @@ def test_an_ally_left_doesnt_keep_the_fight_going(tmp_path):
     session.set_sides({a["_id"]: "us", c["_id"]: "us"})
     jab(session, a, dying(session, b))
     req = NR.request(session, NR.window(session.entries), finisher_chance=100)
-    assert req.finishers[0].aftermath == "" and len(req.autopsies) == 1
+    assert len(req.finishers) == 1 and len(req.autopsies) == 1
 
 
 def test_the_chance(tmp_path):
@@ -781,7 +785,7 @@ def test_ideas_of_the_action_and_the_killer(tmp_path):
     session.act(R.Command(actor=b, action=R.find_action(b, "bite"), target=a, others=()), ScriptedDice(HIT))
     win = NR.window(session.entries)
     req = NR.request(session, win, finisher_chance=100, roll=lambda: 0.1)  # under the bite's share (80 of 160 * 0.8)
-    assert req.finishers == (NR.Finisher("B", "A", "bite", "worries the throat", aftermath=""),)
+    assert req.finishers == (NR.Finisher("B", "A", "bite", "worries the throat"),)
     assert 'an idea to start from, to vary and never copy: "worries the throat"' in req.prompt()
     late = NR.request(session, win, finisher_chance=100, roll=lambda: 0.5)  # past the bite's 40, under 80: B's own
     assert late.finishers[0].idea == "drinks deep"
@@ -998,96 +1002,184 @@ def killing(make_char):
     return [a, b]
 
 
+def panel(pilot):
+    """The panel, opened with `L`."""
+    h = pilot.harness
+    h.press("L")
+    assert isinstance(h.presenter, NP)
+    return h
+
+
+FIN, OWN = f"{NP.FINISHER}0", f"{NP.OWN}0"
+
+
+async def narrate(pilot) -> None:
+    """The panel's Narrate, and the answer arrived."""
+    pilot.harness.click(NP.GO)
+    await settled(pilot)
+
+
 def test_choosing_an_idea(killing):
-    """Scenario "Choosing the finisher": L lists, for the kill, no finisher, an invented one and each idea; the one
-    picked is the request's, whatever the chance."""
-    from fights.present.fight.screens import TargetPick  # noqa: PLC0415  only these tests open it
+    """Scenario "Choosing the finisher": the panel has, for the kill, no finisher, an invented one, the player's own
+    and each idea; the one picked is the request's, whatever the chance, and a retry with `l` asks for it again."""
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "L", "enter")
-        assert isinstance(app.screen, TargetPick) and "A killing B with jab" in app.screen.title
-        assert [i for i, _ in app.screen.shown] == [NA.NO_FINISHER, NA.INVENTED, NA.CUSTOM, f"{NA.IDEA}0"]
-        await press(pilot, "down", "down", "down", "enter")
-        (req,) = provider(app).requests
-        assert req.finishers == (NR.Finisher("A", "B", "jab", "stamps the skull in"),)
+        h = panel(pilot)
+        assert [v for _, v in h.find(FIN).options] == [PN.NO_FINISHER, PN.INVENTED, PN.CUSTOM, f"{PN.IDEA}0"]
+        h.pick(FIN, f"{PN.IDEA}0")
+        await narrate(pilot)
+        await press(pilot, "l")
+        stamp = NR.Finisher("A", "B", "jab", "stamps the skull in")
+        assert [r.finishers for r in provider(app).requests] == [(stamp,), (stamp,)]
+        h = panel(pilot)
+        h.highlight(NP.LIST, NA.SAME)  # the last passage again: as it was asked
+        assert h.presenter.values[FIN] == f"{PN.IDEA}0"
 
-    run(make_app(killing, ["A kills."]), t)
+    run(make_app(killing, ["A kills.", "Again."]), t)
 
 
 def test_writing_a_finisher(killing):
-    """Scenario "Writing a finisher": the line typed is the request's idea, offered again on a retry, saved nowhere;
-    Esc or an empty line goes back to the list."""
-    from fights.present.fight.screens import TargetPick, TextAsk  # noqa: PLC0415  only these tests open them
+    """Scenario "Writing a finisher": the line typed is the request's idea, offered again later, saved nowhere; an
+    empty one isn't asked."""
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "L", "enter", "down", "down", "enter")
-        assert isinstance(app.screen, TextAsk) and "A killing B" in app.screen.title
-        await press(pilot, "enter")  # nothing typed
-        assert isinstance(app.screen, TargetPick)
-        await press(pilot, "down", "down", "enter", "escape")
-        assert isinstance(app.screen, TargetPick) and provider(app).requests == []
-        await press(pilot, "down", "down", "enter", *"bites", "enter")
+        h = panel(pilot)
+        h.pick(FIN, PN.CUSTOM)
+        assert h.focused == OWN
+        await narrate(pilot)
+        assert h.text("nrmsg") == PN.NO_CUSTOM.format("B") and provider(app).requests == []
+        h.set_field(OWN, "bites")
+        await narrate(pilot)
         (req,) = provider(app).requests
         assert req.finishers == (NR.Finisher("A", "B", "jab", "bites"),)
         assert '"bites"' in req.prompt() and any('the idea "bites"' in x for x, _ in app.logged)
-        await press(pilot, "L", "enter", "down", "down", "enter")
-        assert app.screen.values[TextAsk.FIELD] == "bites"
-        await press(pilot, "enter")
-        assert provider(app).requests[-1].finishers == req.finishers
+        h = panel(pilot)
+        h.highlight(NP.LIST, NA.SAME)
+        assert (h.presenter.values[FIN], h.presenter.values[OWN]) == (PN.CUSTOM, "bites")
         assert killing[0]["finishers"] == [{"text": "stamps the skull in", "chance": 10}]
 
-    run(make_app(killing, ["One.", "Two."]), t)
+    run(make_app(killing, ["One."]), t)
 
 
 def test_an_aftermath(killing):
-    """Scenario "An aftermath": ticked, the field shows and the request asks for what follows the death, with the
-    suggestion or without; not ticked, or with no finisher, it doesn't."""
-    from fights.present.fight.screens import FinisherPick as FP  # noqa: PLC0415  only this test needs it
+    """Scenario "An aftermath": who, to which of the dead and what, told after the exchange and before the autopsy of
+    the same body; the line typed is required; the state of the fight never changes."""
+    a, b = (R.fid(c) for c in killing)
 
     async def t(app, pilot):
-        h = pilot.harness
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "L", "enter")
-        assert h.find(FP.NOTE).style["display"] == "none"
-        h.tick(FP.TICK)
-        assert h.find(FP.NOTE).style["display"] == "block" and h.focused == FP.NOTE
-        await press(pilot, *"feeds", "enter")  # "no finisher" was highlighted: the invented one took its place
-        req = provider(app).requests[-1]
-        assert req.finishers == (NR.Finisher("A", "B", "jab", None, "feeds"),)
-        assert "tell the aftermath too, in another full paragraph, from this suggestion" in req.prompt()
-        assert any('then the aftermath "feeds"' in x for x, _ in app.logged)
+        before = app.session.state
+        h = panel(pilot)
+        assert h.find(NP.TEXT) is None
+        h.tick(NP.AFTER)
+        assert h.focused == NP.TEXT and h.find(NP.BODY).options == (("B", b),)
+        assert (h.find(NP.WHO).options, h.find(NP.WHO).value) == ((("A", a),), a)
+        await narrate(pilot)
+        assert h.text("nrmsg") == PN.NO_TEXT and provider(app).requests == []
+        h.tick(NP.AUTOPSY)
+        assert h.find(NP.WHOSE) is None and h.text("nrsame").startswith("B")
+        h.set_field(NP.TEXT, "feeds on the belly")
+        await narrate(pilot)
+        (req,) = provider(app).requests
+        assert len(req.turns) == 1 and req.finishers == ()
+        assert req.aftermath == NR.Aftermath("A", "B", "feeds on the belly") and [x.victim for x in req.autopsies] == ["B"]
+        said = req.message()
+        assert said.index("The exchange to narrate") < said.index('A, to the body of B: "feeds') < said.index("autopsy of B")
+        assert any(x == '# Aftermath asked: A, to the body of B: "feeds on the belly"' for x, _ in app.logged)
+        (told,) = tells(app)
+        assert told["aftermath"] == {"who": a, "target": b, "text": "feeds on the belly"} and told["autopsy"] == b
+        assert app.session.state.fighters == before.fighters
 
-        await press(pilot, "L", "enter")  # a new press: unticked, the suggestion still there
-        assert not app.screen.ticked and app.screen.values[FP.NOTE] == "feeds"
-        h.tick(FP.TICK)
-        h.presenter.values[FP.NOTE] = ""
-        await press(pilot, "down", "enter", "escape")  # write your own, and back: still ticked
-        assert app.screen.ticked and app.screen.values[FP.NOTE] == ""  # cleared: it stays so
-        await press(pilot, "down", "down", "enter", *"bites", "enter")
-        req = provider(app).requests[-1]
-        assert req.finishers[0].idea == "bites" and req.finishers[0].aftermath == ""
+    run(make_app(killing, ["One."]), t)
 
-        await press(pilot, "L", "enter", "down", "enter")
-        req = provider(app).requests[-1]
-        assert req.finishers[0].aftermath is None and "aftermath" not in req.prompt().split("Make these deaths")[1]
-        await press(pilot, "L", "enter")
-        h.tick(FP.TICK)
-        await press(pilot, "up", "enter")  # no finisher: no aftermath either
-        assert provider(app).requests[-1].finishers == ()
 
-    run(make_app(killing, ["One.", "Two.", "Three.", "Four."]), t)
-    assert NR.finisher_note(NR.Finisher("A", "B", "jab", None, "")).endswith(", then an aftermath")
+def test_any_number_of_aftermaths(killing):
+    """Scenario "One after the other": with no turn, each aftermath is a new passage that knows what the ones before
+    did to the body, and so does a later autopsy; `l` writes the last one again as it was asked."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        for text in ("feeds", "drags the body off"):
+            h = panel(pilot)
+            assert h.presenter.offer.id == NA.STILL  # nothing new to tell: no turn comes first
+            h.tick(NP.AFTER)
+            h.set_field(NP.TEXT, text)
+            await narrate(pilot)
+        req = provider(app).requests[-1]
+        assert req.turns == () and req.aftermath.earlier == ("A: feeds",)
+        assert "the passage is the aftermath alone" in req.message() and "A: feeds" in req.message()
+        assert [(e["text"], e.get("still")) for e in tells(app)] == [("Kill.", None), ("One.", True), ("Two.", True)]
+
+        await press(pilot, "l")
+        assert provider(app).requests[-1].aftermath == req.aftermath
+        assert [e["text"] for e in tells(app)] == ["Kill.", "One.", "Two again."]
+
+        h = panel(pilot)
+        h.tick(NP.AUTOPSY)
+        await narrate(pilot)
+        (body,) = provider(app).requests[-1].autopsies
+        assert body.done == ("A: feeds", "A: drags the body off") and len(body.wounds) == 1
+        assert "What was done to the body after death" in provider(app).requests[-1].message()
+
+    run(make_app(killing, ["Kill.", "One.", "Two.", "Two again.", "Body."]), t)
+
+
+def test_aftermath_without_a_body(duo):
+    """Scenario "Nobody dead": no aftermath to tick, no finisher; with no turn and nothing ticked nothing is asked."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        h = panel(pilot)
+        assert h.find(NP.AFTER) is None and h.find(FIN) is None
+        h.highlight(NP.LIST, NA.STILL)
+        assert h.text("nrleft") == PN.LEFT_OUT.format(1)
+        await narrate(pilot)
+        assert h.text("nrmsg") == PN.NOTHING and provider(app).requests == []
+
+    run(make_app(duo), t)
+
+
+def test_an_older_turn_knows_its_own_dead(tmp_path):
+    """Scenario "An older turn's dead": for a turn picked, the dead and who can act are those just after it."""
+    session, a, b = duel(tmp_path)
+    c = session.join(R.load(str(write_sheet(tmp_path, "C", "c-fighter"))))
+    session.set_range(a, c, "striking")
+    jab(session, a, c)
+    jab(session, a, dying(session, b))
+    fight = SimpleNamespace(session=session, teller=SimpleNamespace(after="", custom=""))
+    turns = [t.entry for t in NR.played_turns(session)]
+    offers = [NA.Offer(str(i), "", NR.turn_window(session.entries, i)) for i in turns]
+    assert NP(fight, offers).dead == {}
+    later = NP(fight, offers[1:])
+    assert later.dead == {b["_id"]: "B"} and set(later.able) == {a["_id"], c["_id"]}
+    assert later.values[NP.WHO] == a["_id"]
+
+
+def test_a_set_up_body(tmp_path):
+    """Scenario "A body set up by hand": after an edit, with no turn played, an aftermath can be asked; what was told
+    before the edit is another story's."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, b)
+    after = NR.Choices(aftermath=NR.Aftermath(a["_id"], b["_id"], "feeds"))
+    session.tell("Old.", NR.still_window(session.entries).through, "scripted", about={"still": True, **after.record()})
+    top = b.status["max_hp"]
+    session.arrange(b["_id"], dataclasses.replace(AR.read(b), hp=AR.brink(top) - 1))
+    for earlier in ((), ("A: feeds",)):
+        win = NR.still_window(session.entries)
+        req = NR.request(session, win, choices=after)
+        assert win.still and req.aftermath.earlier == earlier and "B is dead" in req.standing
+        assert req.last_lines == (("New.",) if earlier else ())
+        session.tell("New.", win.through, "scripted", about={"still": True, **after.record()})
 
 
 def test_an_autopsy(killing):
-    """Scenario "An autopsy": ticked, the request ends on it, after the finisher and its aftermath, with what the
-    victim took before the turns narrated too; with "No finisher" it is still asked; a new `L` starts unticked."""
-    from fights.present.fight.screens import FinisherPick as FP  # noqa: PLC0415  only this test needs it
+    """Scenario "An autopsy": ticked, the request ends on it, with what the victim took before the turns narrated too;
+    unticked at every new `L`."""
 
     async def t(app, pilot):
-        h = pilot.harness
         app.session.set_status(killing[1], {**killing[1].status, "hp": killing[1].status["max_hp"]})
         app.session.act(
             R.Command(actor=killing[0], action=R.find_action(killing[0], "jab"), target=killing[1], others=()),
@@ -1096,38 +1188,27 @@ def test_an_autopsy(killing):
         app.session.tell("An older line.", len(app.session.entries), "scripted")  # that jab is told already
         app.session.set_status(killing[1], {**killing[1].status, "hp": -(killing[1].status["max_hp"] // 2)})
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "L", "enter")
-        h.tick(FP.AUTOPSY)
-        assert h.focused == FP.FIELD
-        h.tick(FP.TICK)
-        await press(pilot, "down", "enter", "escape")  # write your own, and back: both still ticked
-        assert app.screen.examined and app.screen.ticked
-        await press(pilot, "down", "enter")
+        h = panel(pilot)
+        h.pick(FIN, PN.INVENTED)
+        h.tick(NP.AUTOPSY)
+        assert h.find(NP.WHOSE).value == R.fid(killing[1])
+        await narrate(pilot)
         req = provider(app).requests[-1]
         (body,) = req.autopsies
         assert body.victim == "B" and len(req.turns) == 1 and len(body.wounds) == 2
         assert all("(harm: " in w for w in body.wounds)
-        told = req.message()
-        assert told.index("Make these deaths") < told.index("the aftermath too") < told.index("an autopsy of B")
+        assert req.message().index("Make these deaths") < req.message().index("an autopsy of B")
         assert any(x == "# Autopsy asked: B" for x, _ in app.logged)
+        assert not panel(pilot).presenter.ticked(NP.AUTOPSY)
 
-        await press(pilot, "L", "enter")
-        assert not app.screen.examined
-        h.tick(FP.AUTOPSY)
-        await press(pilot, "enter")  # no finisher
-        req = provider(app).requests[-1]
-        assert req.finishers == () and [a.victim for a in req.autopsies] == ["B"]
-        await press(pilot, "L", "enter", "down", "enter")
-        assert provider(app).requests[-1].autopsies == () and "autopsy" not in provider(app).requests[-1].message()
-
-    run(make_app(killing, ["One.", "Two.", "Three."]), t)
+    run(make_app(killing, ["One."]), t)
 
 
 def test_an_autopsy_knows_what_is_inside(tmp_path):
     """Scenario "An autopsy of something not flesh": the victim's gore material is in the request."""
     session, a, b = duel(tmp_path, gore="oil")
     jab(session, a, dying(session, b))
-    req = NR.request(session, NR.window(session.entries), autopsied=[b["_id"]])
+    req = NR.request(session, NR.window(session.entries), choices=NR.Choices(autopsy=b["_id"]))
     assert req.autopsies[0].inside == "oil" and "Where B is opened there is oil, not blood" in req.message()
 
 
@@ -1147,29 +1228,18 @@ def test_a_malformed_finishers_file_is_a_notice(killing, tmp_path, monkeypatch):
 
 
 def test_choosing_none_or_cancelling(killing, monkeypatch):
-    """No finisher picked: none asked, even at 100%; Esc: no request at all."""
+    """No finisher picked: none asked, even at 100% and on a retry; Esc: no request at all."""
     monkeypatch.setattr(SET, "finisher_chance", lambda: 100)
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "L", "enter", "escape")
+        await press(pilot, "L", "escape")
         assert provider(app).requests == [] and tells(app) == []
-        await press(pilot, "L", "enter", "enter")  # the first option: no finisher
-        (req,) = provider(app).requests
-        assert req.finishers == ()
+        await press(pilot, "L", "enter")  # the first offer, as it is
+        await press(pilot, "l")
+        assert [r.finishers for r in provider(app).requests] == [(), ()]
 
-    run(make_app(killing, ["A kills."]), t)
-
-
-def test_choosing_with_no_kill(duo):
-    """L with no kill in the turns: a notice, and the narration goes on as l's."""
-
-    async def t(app, pilot):
-        await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "L", "enter")
-        assert NA.NO_KILL in app.notes and len(provider(app).requests) == 1
-
-    run(make_app(duo, ["A jabs."]), t)
+    run(make_app(killing, ["A kills.", "Again."]), t)
 
 
 # =========================================================================== picking the turn (L)
@@ -1182,18 +1252,19 @@ def told_of(app) -> list[tuple]:
 def test_one_turn_alone(duo):
     """Scenario "One turn alone": the list has what `l` would tell, then every turn, newest first; the one picked is
     asked alone, as things stood then, and `l` then tells the others, that one only marked as told."""
-    from fights.present.fight.screens import TurnPick  # noqa: PLC0415  only this test opens it
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
         await play(app, pilot, "jab", "A", HIT)
         await play(app, pilot, "jab", "B", HIT)
         acts = [e["n"] for e in app.session.entries if e["op"] == "act"]
-        await press(pilot, "L")
-        assert isinstance(app.screen, TurnPick)
-        labels = [label.plain for _, label in app.screen.shown]
-        assert labels[0] == NA.SINCE.format(3) and [x[:7] for x in labels[1:]] == ["Turn 3:", "Turn 2:", "Turn 1:"]
-        await press(pilot, "down", "down", "enter")
+        h = panel(pilot)
+        labels = h.options(NP.LIST)
+        assert labels[:2] == [NA.SINCE.format(3), NA.NO_TURN]
+        assert [x[:7] for x in labels[2:]] == ["Turn 3:", "Turn 2:", "Turn 1:"]
+        h.set_field(NP.FILTER, "turn 2")  # the list and the form follow the filter
+        assert len(h.options(NP.LIST)) == 1
+        await narrate(pilot)
         req = provider(app).requests[-1]
         assert len(req.turns) == 1 and req.turns[0].summary.startswith("B") and req.last_lines == ()
         assert told_of(app) == [("Two alone.", acts[1], acts[1])]
@@ -1205,9 +1276,9 @@ def test_one_turn_alone(duo):
         assert "Already told" in req.turns[1].summary and req.last_lines == ("Two alone.",)
         assert told_of(app)[-1] == ("The rest.", None, acts[2])
 
-        await press(pilot, "L")  # turn 2 has a passage of its own: it is written again, with no later line before it
-        assert NA.HAS_PASSAGE in app.screen.shown[2][1].plain and NA.HAS_PASSAGE not in app.screen.shown[1][1].plain
-        await press(pilot, "down", "down", "enter")
+        h = panel(pilot)  # turn 2 has a passage of its own: it is written again, with no later line before it
+        assert [NA.HAS_PASSAGE in x for x in h.options(NP.LIST)] == [False, False, False, True, False]
+        await press(pilot, "down", "down", "down", "enter")
         assert provider(app).requests[-1].last_lines == ()
         assert told_of(app) == [("Two again.", acts[1], acts[1]), ("The rest.", None, acts[2])]
         assert (NA.TURN_RETOLD.format(2), NA.NOTE_STYLE) in app.logged
@@ -1236,7 +1307,7 @@ def test_undo_keeps_an_older_turns_line(duo, tmp_path):
         app.log_strip.narration.path = tmp_path / "narration.txt"
         await play(app, pilot, "jab", "B", HIT)
         await play(app, pilot, "jab", "A", HIT)
-        await press(pilot, "L", "down", "down", "enter")
+        await press(pilot, "L", "down", "down", "down", "enter")
         await press(pilot, "u")
         assert [e["text"] for e in tells(app)] == ["One alone."]
         lines = [e[1].plain for e in app.log_strip.strip_buf["summary"]]
@@ -1260,3 +1331,33 @@ def test_the_turns_of_a_log(tmp_path):
     session.join(R.load(str(write_sheet(tmp_path, "C", "c-fighter"))))
     req = NR.request(session, NR.turn_window(session.entries, one.entry))
     assert [f["name"] for f in req.fighters] == ["A", "B"] and len(req.turns) == 1
+
+
+def test_an_autopsy_alone(killing):
+    """Scenario "An autopsy alone": anyone can be picked, the dead first; the request is the body alone; the recap
+    window never moves."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        h = panel(pilot)
+        h.highlight(NP.LIST, NA.STILL)
+        h.tick(NP.AUTOPSY)
+        assert [said for said, _ in h.find(NP.WHOSE).options] == ["B is dead", "A is unhurt"]
+        await narrate(pilot)
+        req = provider(app).requests[-1]
+        assert req.turns == () and req.finishers == () and [a.victim for a in req.autopsies] == ["B"]
+        assert "the passage is the autopsy alone" in req.message() and "Now B is dead." in req.message()
+        b = R.fid(killing[1])
+        assert [(e["text"], e.get("autopsy"), e.get("still")) for e in tells(app)] == [("Body.", b, True)]
+
+        await press(pilot, "l")  # the kill itself was never told
+        assert len(provider(app).requests[-1].turns) == 1 and "autopsy" not in tells(app)[-1]
+
+        h = panel(pilot)
+        h.tick(NP.AUTOPSY)
+        h.pick(NP.WHOSE, R.fid(killing[0]))  # someone alive
+        await narrate(pilot)
+        assert "Now A is unhurt." in provider(app).requests[-1].message()
+        assert [e["text"] for e in tells(app)] == ["Body.", "The kill.", "Alive."]
+
+    run(make_app(killing, ["Body.", "The kill.", "Alive."]), t)

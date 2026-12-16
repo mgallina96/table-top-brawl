@@ -209,13 +209,13 @@ with no killer (an `upkeep`: bleeding out, burning) SHALL never be one. The chan
 percent, 0 to 100) of the nearest `setting.json` along the active chain that names one, else 40, read on every press.
 The roll is made when the request is built and is not recorded; the passage is.
 With `l`, a finisher that ends the fight (when the next turn begins, no enemy of the killer's can act, fixtures aside)
-SHALL have an aftermath, with no suggestion, and an autopsy without being asked; with several, the last one only.
+SHALL have an autopsy without being asked; with several, the last one only.
 
 #### Scenario: The finisher that ends the fight
 
 - **WHEN** A kills B with C, another enemy, still standing, then kills C, both made finishers
-- **THEN** only C's has the aftermath and the autopsy, on a retry too; an ally of A's left standing changes nothing, and
-  a kill not made a finisher has neither
+- **THEN** only C's has the autopsy, on a retry too; an ally of A's left standing changes nothing, and
+  a kill not made a finisher has none
 
 #### Scenario: A finisher
 
@@ -240,9 +240,13 @@ SHALL have an aftermath, with no suggestion, and an autopsy without being asked;
 
 ### Requirement: Picking the turn
 
-`L` SHALL first list what can be told: the turns `l` would tell (or the last passage again), highlighted, then every
-played turn, newest first, with its number in the log and its narrator line, filtered by what is typed. Esc SHALL make
-no request. A turn picked SHALL be asked alone, with how things stood before and after it and, as the story so far, only
+`L` SHALL open a panel that lists what can be told: the turns `l` would tell, when there are any, then no turn, the last
+passage again when no turn is new, and every played turn, newest first, with its number in the log and its narrator
+line, filtered by what is typed; the first is highlighted. A form beside the list SHALL give what goes with the one
+highlighted: the finisher of each kill in its turns, an aftermath, an autopsy. Esc SHALL make no request. No turn needs
+an aftermath or an autopsy; it SHALL say how many turns stay untold, its `tell` entry SHALL carry `still` and never
+move the recap window, and it SHALL always be a new passage. What was picked SHALL be in the `tell` entry: `l` as a
+retry asks for the same again, and the panel starts from it when that passage is picked to be written again. A turn picked SHALL be asked alone, with how things stood before and after it and, as the story so far, only
 the passages that end before it. Its `tell` entry SHALL carry `first`, the number of the turn's entry: such a line
 doesn't move the recap window, but `l` SHALL leave its turn out, giving it, when it falls between others, only as
 already told. A turn that has a passage of its own SHALL be marked in the list, and picking it SHALL replace that
@@ -265,27 +269,17 @@ A picked idea SHALL be named in the request as a starting point to vary and neve
 the finisher. `L` SHALL let the player choose each kill's finisher instead (none, invented, a line the
 player writes, or one of its ideas). A written line SHALL be used as a picked idea is and saved nowhere but the
 log's note; the field SHALL offer the last one again while the fight is open.
-With `L`, a tick SHALL ask for the finisher's aftermath and show a field for an optional suggestion: the passage
-is then told as the action, the finisher, the death and the aftermath, the last with a full paragraph of its own on
-top of the finisher's. It is unticked on every `L`, and "No finisher" has no aftermath.
-
-#### Scenario: An aftermath
-
-- **WHEN** the player presses `L` after a kill, ticks "Aftermath", types a suggestion and picks a finisher
-- **THEN** the request asks for that finisher's aftermath with the suggestion (without one when the field is empty)
-  and the log's note says so; unticked, or with "No finisher", the request asks for none
-
 #### Scenario: Choosing the finisher
 
 - **WHEN** the player presses `L` after a kill whose killer has an idea, and picks that idea
-- **THEN** the request makes that death a finisher with that idea, whatever the chance; picking "No finisher" asks
-  none, Esc makes no request, and with no kill `L` narrates as `l` does
+- **THEN** the request makes that death a finisher with that idea, whatever the chance, and so does the retry; picking "No
+  finisher" asks none, Esc makes no request, and with no kill there is no finisher to pick
 
 #### Scenario: Writing a finisher
 
 - **WHEN** the player presses `L` after a kill, picks "Write your own" and types a line
-- **THEN** the request names that line as the finisher's idea and no sheet or action changes; Esc or an empty line
-  goes back to the list, and the next time the field holds the last line
+- **THEN** the request names that line as the finisher's idea and no sheet or action changes; an empty line is asked for
+  before anything is sent, and the next time the field holds the last line
 
 #### Scenario: An idea by its chance
 
@@ -307,21 +301,64 @@ top of the finisher's. It is unticked on every `L`, and "No finisher" has no aft
 - **WHEN** an idea has no text, a digit in it, or a chance of 0
 - **THEN** the file is malformed
 
+### Requirement: Aftermath
+
+The panel SHALL offer, when someone is dead and someone else can act, an aftermath: one of those who can act (the body's
+killer first), one of the dead, and a line saying what is done, which is required. The request SHALL ask for it in a full
+paragraph of its own after the exchanges, the finishers and the deaths, and before the autopsy, which is then of the same
+body. It SHALL be the story's alone: no status, position or dice change, wherever the two are on the map, and the fixed
+prompt lets bystanders react but nobody living be hurt or put out of the fight. For an older turn picked, the dead and
+those who can act SHALL be the ones just after it. The `tell` entry SHALL record who, to whom and what; every later
+aftermath on that body SHALL be given what was done to it before, since the last edit by hand. There is no limit to
+them, and a death needs no finisher to have one. It starts unticked, with the last line typed in the field, and the log
+SHALL note it.
+
+#### Scenario: An aftermath
+
+- **WHEN** the player presses `L` after a kill, ticks the aftermath, types "feeds on the belly" and ticks the autopsy
+- **THEN** the request tells the kill, then the killer feeding on the body, then the body's autopsy, and the fight's state
+  is as it was; with the line empty nothing is asked
+
+#### Scenario: One after the other
+
+- **WHEN** two aftermaths are asked with no turn, then `l` is pressed, then an autopsy of the body is asked
+- **THEN** the second is given what the first did, each is a passage of its own, `l` writes the second again as it was
+  asked, and the autopsy lists both after the wounds
+
+#### Scenario: Nobody dead
+
+- **WHEN** the panel opens with nobody dead, and no turn is picked with nothing ticked
+- **THEN** it offers no aftermath, and says what to tick instead of asking
+
+#### Scenario: An older turn's dead
+
+- **WHEN** C is jabbed, then B is killed, and the first turn is picked
+- **THEN** there is nobody to pick for an aftermath; for the second turn there is B, with the killer to act
+
+#### Scenario: A body set up by hand
+
+- **WHEN** a fighter is edited to be dead and no turn is played after it
+- **THEN** an aftermath on them can be asked, knowing nothing told before the edit
+
 ### Requirement: Autopsy
 
-In `L`'s list, a second tick SHALL ask for an autopsy of that kill's victim, whichever option is picked, "No
-finisher" too. It is unticked on every `L`, kept when "Write your own" goes back to the list, and noted in the log. The
-request SHALL then ask, after everything else, for a last paragraph on how the body and each injury look, in plain words without medical terms, the
-longest and most detailed of the passage, telling no action; it SHALL give the summary and the kinds of harm of every turn
-that hurt the victim in the fight, turns told before included (since the last edit by hand), and what is in
-the body when their `gore` isn't blood.
+The panel SHALL offer an autopsy of anyone in the fight, dead or alive, the dead first, or of the aftermath's body when
+there is one. It is unticked at every `L` and noted in the log. The request SHALL then ask, after everything else, for a
+last paragraph on how the body and each injury look, in plain words without medical terms, the longest and most detailed
+of the passage, telling no action; it SHALL give how they are, the summary and the kinds of harm of every turn that hurt
+them in the fight, turns told before included (since the last edit by hand), what the aftermaths told so far did to
+them, and what is in the body when their `gore` isn't blood. The `tell` entry SHALL carry the fighter's id as `autopsy`.
 
 #### Scenario: An autopsy
 
-- **WHEN** B, hurt in a turn already told, is killed, and the player presses `L`, ticks "Autopsy" and "Aftermath" and
-  picks a finisher
-- **THEN** the request asks for the autopsy of B after the finisher and its aftermath, with both turns that hurt B, and
-  the log notes it; with "No finisher" it is asked too, and the next `L` starts unticked
+- **WHEN** B, hurt in a turn already told, is killed, and the player presses `L`, ticks the autopsy and picks a finisher
+- **THEN** the request asks for the autopsy of B after the finisher, with both turns that hurt B, and the log notes it;
+  the next `L` starts unticked
+
+#### Scenario: An autopsy alone
+
+- **WHEN** A kills B and the player presses `L`, picks no turn and B's autopsy, then presses `l`
+- **THEN** the first request has no exchange and B's autopsy, and the second tells the kill
 
 #### Scenario: An autopsy of something not flesh
 

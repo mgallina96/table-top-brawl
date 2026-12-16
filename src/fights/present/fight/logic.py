@@ -2110,29 +2110,8 @@ class FightLogic:
         """The target list (T); `done(the id picked, None: cancelled)`."""
         raise NotImplementedError
 
-    def open_text(self, title: str, value: str, placeholder: str, done: Callable[[str | None], None]) -> None:
-        """A line of text asked for, `value` in the field; `done(the text, None: cancelled)`."""
-        raise NotImplementedError
-
-    def open_turn_pick(self, items: list, title: str, done: Callable[[str | None], None]) -> None:
-        """The turns to narrate picked from a list; `done(the option's id, None: cancelled)`."""
-        raise NotImplementedError
-
-    def open_finisher(
-        self,
-        items: list,
-        title: str,
-        none: str,
-        done: Callable[[tuple | None], None],
-        *,
-        aftermath: str | None,
-        text: str,
-        autopsy: bool,
-    ) -> None:
-        """A kill's finisher picked (FinisherPick's arguments).
-
-        `done((the id, the aftermath, the autopsy), None: cancelled)`.
-        """
+    def open_narrate(self, offers: list, done: Callable[[object], None]) -> None:
+        """The narrator's panel (L) over what can be told (narrate.Offer); `done(the one picked, None: cancelled)`."""
         raise NotImplementedError
 
     def open_sides(self, done: Callable[[], None], sides: object = None) -> None:

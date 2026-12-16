@@ -265,28 +265,37 @@ italics, shows in the big map's strip, and goes into `narration.txt` under its r
 arrives only says "The narrator is still writing". Pressing it when nothing was played since its last passage is a
 **retry**: the narrator writes the same turns again, and the new passage replaces the old one in the fight's record,
 `narration.txt` and the strip (the log pane keeps both, under "# The narrator rewrote its last passage:"). Retry as
-often as you like; each one rolls the finisher again. When a passage comes with a finisher, the log notes it first:
+often as you like; each one rolls the finisher again, unless you picked it (`L`, below). When a passage comes with a finisher, the log notes it first:
 `# Finisher asked: A kills B with jab, the idea "..."` (or "no idea: the narrator invents it").
 
-**Picking the turn (`L`).** `L` (shift+l) first lists the turns: everything `l` would tell (Enter takes it), then each
-turn of the fight, newest first, with its number in the log. Type to filter ("turn 12", a name), Enter picks, Esc
-cancels. A turn you pick is told by itself, as things stood then, whenever it was played. The next `l` still tells the
-turns around it and skips that one. Pick it again (the list marks it "told") and its passage is written again in place.
-In `narration.txt` the passage goes under the round you asked it in.
+**Choosing what is told (`L`).** `L` (shift+l) opens a panel: what to tell on the left, what goes with it on the right.
+Enter, or the Narrate button, asks for the passage; Tab goes through the panel; Esc closes it and nothing is asked. On
+the left:
 
-**Choosing the finisher (`L`).** Then, for each kill in those turns, a list asks for its finisher (no finisher, one the
-narrator invents, one you write, or one of the ideas of the action and the killer), and the setting's chance is skipped. "Write your own" opens a text field: what you type is
-used like an idea, for this passage only. It is never saved on the sheet or the action, but the field offers it
-again the next time, until the fight is closed; Esc goes back to the list. Tick "Aftermath" (Tab to it, then Space,
-or click it) to have the passage go on after the death: the action, the finisher, the death, then what follows, in a
-paragraph of its own. The tick shows a field for a suggestion ("feeds on what's left"), which you can leave empty;
-Enter there picks the highlighted finisher. It is for this passage only: the next `L` starts unticked, with your last
-suggestion still in the field, and "No finisher" has no aftermath. Esc on a list cancels the narration. Tick "Autopsy" to end the
-passage on the body: one long last paragraph, after everything else, that shows how every injury the victim took in the
-whole fight looks, in plain words, far closer than the rest of the passage. It works with any option, "No finisher" too,
-and starts unticked at every `L`. `l` adds both by itself
-to a finisher that ends the fight, the one that leaves the killer no enemy able to act. With no kill in those turns
-it narrates as `l` does. Like `l`, it rewrites the last passage when nothing was played since.
+- everything since the last passage, what `l` would tell;
+- no turn: an aftermath or an autopsy alone, as things are now. The turns not told yet stay for `l`;
+- the last passage again, when nothing is new, with what you had picked for it;
+- each turn of the fight, newest first, with its number in the log. It is told by itself, as things stood then. The next
+  `l` still tells the turns around it and skips that one. A turn marked "told" has its passage written again in place.
+
+The field above filters the list ("turn 12", a name). In `narration.txt` a passage goes under the round you asked it in.
+
+**Finisher.** Shown for each kill in those turns: no finisher, one the narrator invents, one you write, or one of the
+ideas of the action and the killer. The setting's chance is skipped. What you write is for this passage only: it is never
+saved on the sheet or the action, but the field offers it again until the fight is closed.
+
+**Aftermath.** Shown when someone is dead: something done to a body, for the story alone. Pick who does it (the killer
+comes first), to which of the dead, and write what happens ("feeds on what's left"). It gets a paragraph of its own after
+the rest. Nothing changes in the fight: nobody heals, moves or is frightened by it on the map, however far apart the two
+are. Ask for as many as you like, one a passage: the narrator remembers what was already done to a body. You don't need
+a finisher for one.
+
+**Autopsy.** One long last paragraph that shows how every injury of the whole fight looks, in plain words, and what was
+done to the body since. With an aftermath it is of the same body; else pick anyone, the dead first, the living too. `l`
+adds it by itself to a finisher that ends the fight, the one that leaves the killer no enemy able to act.
+
+Pressing `l` with nothing new played writes the last passage again with the same finisher, aftermath and autopsy you
+picked for it.
 
 **Setting up a situation (`E`).** To see how the narrator tells something in particular, don't play up to it: press
 `E` (shift+e), change the fighters, then play the one turn and press `l` or `L` ([Editing a

@@ -993,6 +993,7 @@ def test_the_fights_keys_pass_the_audit():
     browser keeps (no second key needed), and ctrl+z, ctrl+c and ctrl+r are guarded (the client forwards them)."""
     from fights.present.fight import screens as FD
     from fights.present.fight.fighteredit import FighterEdit
+    from fights.present.fight.narratepanel import NarratePanel
     from fights.present.loop import PlayLoop
     from fights.present.scenario import ScenarioPick, Slots
     from test_web_shell import GUARDED, KEPT
@@ -1005,11 +1006,9 @@ def test_the_fights_keys_pass_the_audit():
         FD.RosterDialog,
         FD.Spawn,
         FD.TargetPick,
-        FD.TurnPick,
-        FD.FinisherPick,
         FD.SceneTags,
-        FD.TextAsk,
         FighterEdit,
+        NarratePanel,
         ScenarioPick,
         Slots,
     ]
