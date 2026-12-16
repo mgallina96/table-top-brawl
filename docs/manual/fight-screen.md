@@ -146,7 +146,9 @@ lists the AI's four best moves with their reasons.
 
 ## The log
 
-`N` focuses the log, and PgUp / PgDn scroll it; Esc goes back to the actions.
+`N` focuses the log, and PgUp / PgDn scroll it; Esc goes back to the actions. `N` again shows the log on the whole
+screen, where it stays while the AI plays and holds its place when you scroll up; `N` or Esc brings the panes back, and
+so does playing a move (`x`) or going to another pane. From the big map's strip it works the same, back to the big map.
 
 Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
 

@@ -163,6 +163,13 @@ class TargetPick(Presenter):
         self.action_cancel()
 
 
+class TurnPick(TargetPick):
+    """L: the turns the narrator tells, from a list filtered by what is typed; gives the option's id, None for Esc."""
+
+    HELP_GROUP = "Choose turn"
+    WIDTH = "100"
+
+
 class FinisherPick(TargetPick):
     """L: a kill's finisher from a list, with a tick for an aftermath and one for an autopsy.
 

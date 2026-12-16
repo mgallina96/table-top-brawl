@@ -149,6 +149,11 @@ SHALL NOT call a provider. The line SHALL also be written to the fight folder's 
 Undoing a turn SHALL take back the `tell` entries recorded after it. A reply whose `through` is past the log's end
 when it arrives (its turns were undone meanwhile) SHALL be dropped with a notice.
 
+#### Scenario: Undo keeps an older turn's line
+
+- **WHEN** two turns are played, the first is told alone with `L`, and the player undoes the second
+- **THEN** the line stays in the command log, narration.txt and the strip, and the second turn's own line goes
+
 #### Scenario: Resume shows the line
 
 - **WHEN** a fight with a `tell` entry is closed and resumed
@@ -232,6 +237,23 @@ SHALL have an aftermath, with no suggestion, and an autopsy without being asked;
 - **WHEN** no setting of the chain names `finisher_chance`, then the parent names 10, then the child names 100
 - **THEN** the chance is 40, then 10, then 100, each read without a restart; a value outside 0 to 100 is a malformed
   `setting.json`
+
+### Requirement: Picking the turn
+
+`L` SHALL first list what can be told: the turns `l` would tell (or the last passage again), highlighted, then every
+played turn, newest first, with its number in the log and its narrator line, filtered by what is typed. Esc SHALL make
+no request. A turn picked SHALL be asked alone, with how things stood before and after it and, as the story so far, only
+the passages that end before it. Its `tell` entry SHALL carry `first`, the number of the turn's entry: such a line
+doesn't move the recap window, but `l` SHALL leave its turn out, giving it, when it falls between others, only as
+already told. A turn that has a passage of its own SHALL be marked in the list, and picking it SHALL replace that
+passage as a retry does. The log SHALL note which turn a passage is about.
+
+#### Scenario: One turn alone
+
+- **WHEN** three turns are played and the player presses `L` and picks the second, then `l`, then `L` and the second
+  again
+- **THEN** the first request carries that turn alone; the second the other two, and between them the second as already
+  told; the third that turn again, without the later passage, and its line is replaced
 
 ### Requirement: Finisher ideas
 

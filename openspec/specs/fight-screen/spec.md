@@ -2373,7 +2373,10 @@ The fight screen SHALL let the user focus every panel from the keyboard and SHAL
 panel's border title in parentheses. A panel is a focusable widget that is more than one control. The keys SHALL be:
 `a` the action list ("Action (a)"), `m` the map, `F` the fighters (`Fighters (F)`; in a big fight `Fighters (F) · by
 distance (v)`), `D` the details (`Details (D)`) and `N` the log (`Log (N)`); with the map big (`M`) `N` SHALL focus the
-log strip, which carries the same title on a top border. The one-line choices SHALL keep `t`, `o` and `c`, shown in the
+log strip, which carries the same title on a top border. `N` on the focused log or strip SHALL show the log on the
+whole screen, between the header and the footer, with the focus; there it SHALL hold its place while scrolled up, and
+a turn that starts SHALL leave it up. `N` again or Esc SHALL give the panes back, at the log's newest line, the actions
+focused (the big map, when it was opened from its strip); so SHALL any key that acts, or that focuses another pane. The one-line choices SHALL keep `t`, `o` and `c`, shown in the
 line. A focused fighters, details or log pane SHALL have the same lit border as the focused map. The log SHALL stay
 unfocused by a click, so selecting its text with the mouse does not take the focus from the turn panel. A key whose
 pane is hidden (the big map hides the fighters, the details and the log; a narrow terminal hides some) SHALL not move
@@ -2388,6 +2391,17 @@ the focus and SHALL say so in a toast.
 
 - **WHEN** the user presses `N`
 - **THEN** the log has the focus, and PgUp scrolls it
+
+#### Scenario: The log on the whole screen
+
+- **WHEN** the log has the focus and the user presses `N`
+- **THEN** the log takes the whole screen and keeps it while the AI plays turns; `N` or Esc brings the panes back with
+  the actions focused, and `x`, `F` or `m` bring them back and do what they do
+
+#### Scenario: The big log over the big map
+
+- **WHEN** the map is big, its strip has the focus and the user presses `N` twice
+- **THEN** the log takes the whole screen, then the big map is back with the focus on the map
 
 #### Scenario: A click does not focus the log
 

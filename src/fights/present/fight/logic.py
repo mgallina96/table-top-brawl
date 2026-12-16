@@ -263,6 +263,7 @@ class FightLogic:
         self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
         self.map_tall = False  # m's step: the map takes the turn panel's and the details' rows (both hidden)
         self.expanded = False  # M: the map takes the whole screen
+        self.log_tall = False  # N on the focused log: the log takes the whole screen (over the big map too)
         # the log strip under the expanded map: the narrator's lines ("summary") or every line ("all", B), b's height
         self.strip_mode = "summary"
         self.strip_size = 0  # index in STRIP_SIZES
@@ -759,8 +760,12 @@ class FightLogic:
             self.drain_maps()
 
     def action_expand(self) -> None:
-        """M: the big map in, or back out unchanged."""
+        """M: the big map in, or back out unchanged (from the big log: the big map, whatever it covered)."""
         if self.panes_up():
+            if self.log_tall:
+                self.set_log_tall(on=False)
+                self.board.set_expanded(on=True)
+                return
             self.board.set_expanded(on=not self.expanded)
 
     def action_status_order(self) -> None:
@@ -775,6 +780,8 @@ class FightLogic:
         view = self.board.map_view()
         if view is None:
             return
+        if self.log_tall:
+            self.set_log_tall(on=False)
         if self.expanded:
             self.board.set_expanded(on=False)
             self.board.show_map(on=False)
@@ -951,7 +958,7 @@ class FightLogic:
         self.board.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         self.show_turn_start()
-        if not self.expanded:  # on the big map the map keeps the focus
+        if not (self.expanded or self.log_tall):  # the big map and the big log keep the focus
             self.part("actions").focus()
         self.autoplay.start_auto()
         return None
@@ -977,7 +984,7 @@ class FightLogic:
         self.teller.press()
 
     def action_narrate_choosing(self) -> None:
-        """L: the same, each kill's finisher chosen from a list first (for testing finishers)."""
+        """L: the same, the turns (or one turn) and each kill's finisher chosen from lists first."""
         self.teller.press(choose=True)
 
     def cleanup(self) -> None:
@@ -2006,12 +2013,14 @@ class FightLogic:
         return self.thinking and self.actor is not None and R.fid(self.actor) in self.auto
 
     def action_act(self) -> None:
-        """`x`: act (from the big map too, which gives the panes back)."""
+        """`x`: act (from the big map and the big log too, which give the panes back)."""
+        self.set_log_tall(on=False)
         self.board.set_expanded(on=False)  # x and d work from the big map too, and bring the panes back
         self.do_action(dry=False)
 
     def action_dry_run(self) -> None:
-        """`d`: dry run (from the big map too, which gives the panes back)."""
+        """`d`: dry run (from the big map and the big log too, which give the panes back)."""
+        self.set_log_tall(on=False)
         self.board.set_expanded(on=False)
         self.do_action(dry=True)
 
@@ -2034,6 +2043,10 @@ class FightLogic:
 
     def apply_layout(self, sizes: dict) -> None:
         """The widths and heights of screen_layout() (`sizes`) given to the parts (the log's height too)."""
+        raise NotImplementedError
+
+    def set_log_tall(self, *, on: bool) -> None:
+        """The log on the whole screen (`on`), or back in its pane."""
         raise NotImplementedError
 
     def show_expanded(self, *, on: bool) -> None:
@@ -2099,6 +2112,10 @@ class FightLogic:
 
     def open_text(self, title: str, value: str, placeholder: str, done: Callable[[str | None], None]) -> None:
         """A line of text asked for, `value` in the field; `done(the text, None: cancelled)`."""
+        raise NotImplementedError
+
+    def open_turn_pick(self, items: list, title: str, done: Callable[[str | None], None]) -> None:
+        """The turns to narrate picked from a list; `done(the option's id, None: cancelled)`."""
         raise NotImplementedError
 
     def open_finisher(

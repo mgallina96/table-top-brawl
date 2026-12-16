@@ -92,6 +92,55 @@ def test_the_log_scrolls_once_focused(duo):
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
 
+def test_the_log_on_the_whole_screen(duo):
+    """Scenario "The log on the whole screen": N again on the log, and once more or Esc back; what needs the panes
+    gives them back."""
+
+    async def t(app, pilot):
+        h = app.harness
+
+        def big() -> bool:
+            assert (h.find("main").style.get("display") == "none") == app.log_tall
+            assert (h.find("logpane").style["height"] == "1fr") == app.log_tall
+            return app.log_tall
+
+        await press(pilot, "N")
+        assert app.focused == "log" and not big()
+        await press(pilot, "N")
+        assert app.focused == "log" and big()
+        await press(pilot, "N")
+        assert app.focused == "actions" and not big()
+        for key, focus in (("escape", "actions"), ("F", "side"), ("m", "map")):
+            await press(pilot, "a", "N", "N")
+            assert big()
+            await press(pilot, key)
+            assert app.focused == focus and not big()
+        await press(pilot, "a", "N", "N")
+        app.begin_turn()
+        assert app.focused == "log" and big()  # a turn that starts leaves it
+        await press(pilot, "x")
+        assert not big()
+
+    drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
+
+
+def test_the_big_log_over_the_big_map(duo):
+    """Scenario "The big log over the big map": N on the strip, and N again back to the big map."""
+
+    async def t(app, pilot):
+        h = app.harness
+        await press(pilot, "M", "N")
+        assert app.focused == "strip"
+        await press(pilot, "N")
+        assert app.log_tall and app.expanded and app.focused == "log"
+        assert "display" not in h.find("logpane").style
+        await press(pilot, "N")
+        assert app.expanded and not app.log_tall and app.focused == "map"
+        assert h.find("logpane").style["display"] == "none"
+
+    drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
+
+
 def test_a_click_does_not_focus_the_log(duo):
     async def t(app, pilot):
         log = app.harness.find("log")

@@ -904,6 +904,7 @@ class Board:
             not self.fight.callouts
             or view is None
             or not view.display
+            or self.fight.log_tall
             or not (self.fight.expanded or self.fight.pane_shown())
         ):
             return []
@@ -920,7 +921,7 @@ class Board:
 
     def animates(self) -> bool:
         """A played turn is animated: motion on (Z, --motion) and the map pane showing."""
-        if not self.fight.motion:
+        if not self.fight.motion or self.fight.log_tall:
             return False
         view = self.map_view()
         return view is not None and view.display and (self.fight.expanded or self.fight.pane_shown())

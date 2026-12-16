@@ -43,6 +43,7 @@ DETAIL_MAX = 12  # the last turns given with their events; the ones before them,
 CONTEXT_LINES = 3  # the last lines told, given back so the model doesn't repeat itself
 PLAYED = frozenset({"act", "upkeep"})  # the entries a line narrates
 EARLIER = "earlier exchanges that went untold"
+TOLD_ALONE = "(Already told in a passage of yours, only for the order of things, don't tell it again: {})"
 SCRIPTED_MODEL = "scripted"
 
 
@@ -156,12 +157,42 @@ class Window:
     """The entries a line covers: `picks` (indices into the log, oldest first), `earlier` (older ones not given).
 
     `through` is the number (`n`) of the last entry picked: what the `tell` entry records, and where the next window
-    starts. An empty window (nothing played since the last line) has no picks and `through` None.
+    starts. An empty window (nothing played since the last line) has no picks and `through` None. `alone`: one turn
+    picked by the player (turn_window()), told as things stood then.
     """
 
     picks: tuple[int, ...]
     earlier: int = 0
     through: int | None = None
+    alone: bool = False
+
+
+def number(entries: Sequence[Mapping], i: int) -> int:
+    """The number (`n`) of `entries[i]`."""
+    return int(entries[i].get("n", i + 1))
+
+
+def is_alone(e: Mapping) -> bool:
+    """Whether `e` is a line told of one turn picked by the player: it doesn't move the window of the next one."""
+    return e["op"] == S.TELL_OP and e.get("first") is not None
+
+
+def untold(entries: Sequence[Mapping], upto: int, through: int | None = None) -> list[int]:
+    """The played entries (up to number `through`) no line of `entries[:upto]` covers: those after the last line that
+    isn't of one turn alone and after the last edit by hand (edited_at()), but the turns told alone.
+    """  # noqa: D205  the summary is one sentence over two lines
+    tells = [e for e in entries[:upto] if e["op"] == S.TELL_OP]
+    since = next((int(e.get("through") or 0) for e in reversed(tells) if not is_alone(e)), 0)
+    since = max(since, edited_at(entries, through))
+    told_alone = [(int(e["first"]), int(e.get("through") or 0)) for e in tells if is_alone(e)]
+    return [
+        i
+        for i, e in enumerate(entries)
+        if e["op"] in PLAYED
+        and since < (n := number(entries, i))
+        and (through is None or n <= through)
+        and not any(a <= n <= b for a, b in told_alone)
+    ]
 
 
 def edited_at(entries: Sequence[Mapping], through: int | None = None) -> int:
@@ -180,16 +211,48 @@ def edited_at(entries: Sequence[Mapping], through: int | None = None) -> int:
 
 
 def window(entries: Sequence[Mapping]) -> Window:
-    """The window of a log's `entries`: the played ones after the last `tell`'s `through` and after the last edit by
-    hand (edited_at()), the last RECAP_MAX.
-    """  # noqa: D205  the summary is one sentence over two lines
-    since = next((int(e.get("through") or 0) for e in reversed(entries) if e["op"] == S.TELL_OP), 0)
-    since = max(since, edited_at(entries))
-    played = [i for i, e in enumerate(entries) if e["op"] in PLAYED and int(e.get("n", i + 1)) > since]
+    """The window of a log's `entries`: the last RECAP_MAX of the played ones not told yet (untold())."""
+    played = untold(entries, len(entries))
     if not played:
         return Window(())
     picks = tuple(played[-RECAP_MAX:])
-    return Window(picks, len(played) - len(picks), int(entries[picks[-1]].get("n", picks[-1] + 1)))
+    return Window(picks, len(played) - len(picks), number(entries, picks[-1]))
+
+
+def turn_window(entries: Sequence[Mapping], i: int) -> Window:
+    """The window of one turn alone, the played entry `entries[i]`."""
+    return Window((i,), 0, number(entries, i), alone=True)
+
+
+@dataclass(frozen=True, slots=True)
+class Played:
+    """A played turn as `L` lists it: its index in the log, its number on the screen and what happened."""
+
+    entry: int
+    no: int
+    text: str
+
+
+def played_turns(session: Session) -> list[Played]:
+    """Every played turn of the log, oldest first, read from the entries alone (nothing is replayed): the narrator
+    line kept after it, else who did what.
+    """  # noqa: D205  the summary is one sentence over two lines
+    entries, sheets = session.entries, session.state.defs.sheets
+    out: list[Played] = []
+    no, begun, said = 0, False, True
+    for i, e in enumerate(entries):
+        if e["op"] == "turn" and e.get("begin"):
+            no, begun = int(e.get("no") or no + 1), True
+        elif e["op"] in PLAYED:
+            no, begun, said = no if begun else no + 1, False, False  # a skipped turn has a number and no beginning
+            command = e.get("command") or {}
+            who = command.get("actor") or e.get("id")
+            action = command.get("action")
+            did = action.get("name") if isinstance(action, dict) else action
+            out.append(Played(i, no, f"{(sheets.get(who) or {}).get('name', who)}: {did or 'no move'}"))
+        elif e["op"] == "say" and not (begun or said):  # the first one after a turn is its own
+            out[-1], said = dataclasses.replace(out[-1], text=str(e["text"])), True
+    return out
 
 
 def last_tell(entries: Sequence[Mapping]) -> int | None:
@@ -198,13 +261,14 @@ def last_tell(entries: Sequence[Mapping]) -> int | None:
 
 
 def retold_window(entries: Sequence[Mapping], k: int) -> Window:
-    """The window the `tell` entry `entries[k]` covered: the played entries after the `tell` before it, up to its
-    `through` (a retry asks for the same turns).
+    """The window the `tell` entry `entries[k]` covered: the played entries not told before it, up to its `through`
+    (a retry asks for the same turns), or the one turn it is about.
     """  # noqa: D205  the summary is one sentence over two lines
-    since = next((int(e.get("through") or 0) for e in reversed(entries[:k]) if e["op"] == S.TELL_OP), 0)
     through = int(entries[k].get("through") or 0)
-    since = max(since, edited_at(entries, through))
-    played = [i for i, e in enumerate(entries) if e["op"] in PLAYED and since < int(e.get("n", i + 1)) <= through]
+    if is_alone(entries[k]):
+        at = next((i for i, e in enumerate(entries) if e["op"] in PLAYED and number(entries, i) == through), None)
+        return Window(()) if at is None else turn_window(entries, at)
+    played = untold(entries, k, through)
     if not played:
         return Window(())
     picks = tuple(played[-RECAP_MAX:])
@@ -591,28 +655,39 @@ def request(
     death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
     so far is the lines told before entry `upto` (a retry leaves out the line it rewrites), else all of them, but
     none of turns played before a fighter was edited by hand (edited_at()).
+    A turn told alone (`win.alone`) gets only the lines that end before it, and the scene as it was just after it.
     `chosen` (the player's pick, `L`) replaces the rolls: exactly those finishers. `autopsied`: the ids of the dead
     the passage ends on an autopsy of; a rolled finisher that ends the fight has its aftermath and autopsy unasked.
     """  # noqa: D205  the summary is one sentence over two lines
-    outs = outcomes(session, win.picks)
+    entries = session.entries
+    span = range(win.picks[0], win.picks[-1] + 1) if win.picks else ()
+    played = [i for i in span if entries[i]["op"] in PLAYED]
+    by_entry = dict(zip(played, outcomes(session, played), strict=True))
+    outs = [by_entry[i] for i in win.picks]
+    end = win.picks[-1] + 1 if win.alone else len(entries)
+    now = session.state_before(end) if end < len(entries) else session.state
     if chosen is None:
         chosen, ended = finishers(session, win.picks, outs, finisher_chance, roll)
         autopsied = (*autopsied, *(v for v in ended if v not in autopsied))
     sheets = session.state.defs.sheets
-    ids = list(session.state.ids())
+    ids = list(now.ids())
     for out in outs:
         ids += [i for i in (out.names if out is not None else {}) if i not in ids and i in sheets]
     names = {i: s.get("name", i) for i, s in sheets.items()}
     turns = []
     detail_from = len(outs) - DETAIL_MAX  # the turns before it are given by their summary alone
-    for k, out in enumerate(outs):
+    for k, (i, out) in enumerate(zip(win.picks, outs, strict=True)):
+        between = played[played.index(win.picks[k - 1]) + 1 : played.index(i)] if k else ()
+        turns += [Turn(TOLD_ALONE.format(N.summary(o))) for j in between if (o := by_entry[j]) is not None]
         if out is None:  # it no longer resolves (an edited sheet): left out
             continue
         given = {**names, **out.names}
         events = tuple(named(e, given) for e in out.events) if k >= detail_from else ()
         turns.append(Turn(N.summary(out), events))
-    cut = edited_at(session.entries, win.through)  # a line from before an edit by hand isn't this story's
-    lines = [e for e in session.entries[:upto] if int(e.get("through") or 0) > cut]
+    cut = edited_at(entries, win.through)  # a line from before an edit by hand isn't this story's
+    lines = [e for e in entries[:upto] if int(e.get("through") or 0) > cut]
+    if win.alone:  # nor is what was told of the turns after it
+        lines = [e for e in lines if int(e.get("through") or 0) < number(entries, win.picks[0])]
     last = tuple(told(lines)[-CONTEXT_LINES:])
     first = session.state_before(win.picks[0]) if win.picks else session.state
     before = standing(first) if win.picks else ()
@@ -626,7 +701,7 @@ def request(
         before,
         tuple(chosen),
         session.state.defs.grid.get("description"),
-        surroundings(first, session.state),
+        surroundings(first, now),
         autopsies(session, win.through or 0, autopsied),
     )
 

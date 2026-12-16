@@ -35,7 +35,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `h` | Show or hide blocked actions |
 | `u` `^z` | Take the last turn back |
 | `l` | The narrator (Claude) tells the turns since its last line, in prose |
-| `L` | As l, but each kill's finisher is chosen first: none, invented, your own, or an idea |
+| `L` | As l, but first pick the turns (or any one turn), then each kill's finisher |
 
 ### Panes
 
@@ -49,7 +49,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `y` | Next target of the second blow (a spread action) |
 | `F` | Fighters |
 | `D` | Details |
-| `N` | Log |
+| `N` | The log; N again: on the whole screen; N again: back |
 | `esc` | Back to the actions |
 
 ### AI

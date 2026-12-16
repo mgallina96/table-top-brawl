@@ -159,6 +159,12 @@ class FightPresenter(FightLogic, Presenter):
         """screen_layout()'s sizes, kept for the view."""
         self.sizes = dict(sizes)
 
+    def set_log_tall(self, *, on: bool) -> None:
+        """The log on the whole screen, with the focus, or back in its pane (the actions focused, or the big map)."""
+        if self.log_tall != on:
+            self.focused = "log" if on else "map" if self.expanded else "actions"
+            self.log_tall = on
+
     def show_expanded(self, *, on: bool) -> None:
         """The big map in or out (the view reads `expanded`)."""
 
@@ -249,6 +255,11 @@ class FightPresenter(FightLogic, Presenter):
         if self.ctx is not None:
             self.ctx.push(FD.TextAsk(title, value, placeholder), done)
 
+    def open_turn_pick(self, items: list, title: str, done: Callable[[str | None], None]) -> None:
+        """The turns to narrate picked (TurnPick); `done(the option's id, None: cancelled)`."""
+        if self.ctx is not None:
+            self.ctx.push(FD.TurnPick(items, None, title), done)
+
     def open_finisher(
         self,
         items: list,
@@ -331,15 +342,29 @@ class FightPresenter(FightLogic, Presenter):
             self.notify("Select some log text to copy (ctrl+q quits)")
 
     def action_focus_pane(self, wid: str) -> None:
-        """A panel key: the pane `wid` focused (`log|strip`: whichever is shown), or a warning it isn't shown."""
+        """A panel key: the pane `wid` focused (`log|strip`: whichever is shown), or a warning it isn't shown.
+
+        The log's key on the focused log makes it take the whole screen, and gives the panes back the next time; any
+        other panel's key gives them back first.
+        """
+        if self.log_tall:
+            self.set_log_tall(on=False)
+            if wid == FK.LOG.id:
+                return
+        elif wid == FK.LOG.id and self.focused in {"log", "strip"}:
+            self.set_log_tall(on=True)
+            return
         self.action_focus_panel(wid)
 
     def action_home_pane(self) -> None:
         """Esc: back to the action list from the fighters, the details, the log and the one-line choices.
 
-        From the big map's log strip it goes back to the map (whose own Esc leaves the big map).
+        From the big map's log strip it goes back to the map (whose own Esc leaves the big map); the big log goes
+        back in its pane.
         """
-        if self.focused == "strip":
+        if self.log_tall:
+            self.set_log_tall(on=False)
+        elif self.focused == "strip":
             if self.parts["map"].display:
                 self.focused = "map"
         elif self.focused in HOME_FROM:
@@ -431,10 +456,15 @@ class FightPresenter(FightLogic, Presenter):
 
     @focused.setter
     def focused(self, target: str | None) -> None:
-        """The focus moved; leaving the map ends picking the away cell (Board.map_blurred()) and redraws it."""
+        """The focus moved; leaving the map ends picking the away cell (Board.map_blurred()) and redraws it.
+
+        Whatever takes the focus from the big log (the map for `w`, a suggestion's Act) gives the panes back.
+        """
         old = Presenter.focused.fget(self)  # type: ignore[union-attr]
         Presenter.focused.fset(self, target)  # type: ignore[union-attr]
         parts = getattr(self, "parts", None)
+        if target not in {None, "log"}:
+            self.log_tall = False
         if parts is None or old == target or "map" not in (old, target):
             return
         if old == "map":
@@ -501,22 +531,31 @@ class FightPresenter(FightLogic, Presenter):
             id="right",
             style={"width": "1fr", "height": "1fr"},
         )
+        tall = self.log_tall  # the big log holds its place while it is scrolled up, to be read while the AI plays
+        lines = K.Log(
+            buffer=p["log"].buffer,
+            wrap=True,
+            follow=K.FOLLOW_BOTTOM if tall else K.FOLLOW_END,
+            selectable=True,
+            id="log",
+            style={"height": "1fr"},
+        )
         log = K.Pane(
             title=FK.LOG.title,
             key=FK.LOG.key,
-            body=(K.Log(buffer=p["log"].buffer, wrap=True, selectable=True, id="log", style={"height": "1fr"}),),
+            body=(lines,),
             id="logpane",
             focus_style={"background-tint": "$foreground 5%"},  # `#logpane:focus-within` (FIGHT_CSS)
             style={
-                **pane_style("1fr", str(sizes["log"]), "$secondary", "0"),
+                **pane_style("1fr", "1fr" if tall else str(sizes["log"]), "$secondary", "0"),
                 "background": "$surface",  # RichLog's
                 "scrollbar-size-vertical": "1",
-                **hide,
+                **({} if tall else hide),
             },
         )
         return K.Root(
             K.Header(title=TITLE, sub_title=self.sub_title),
-            K.Row(side, right, id="main", style={"height": "1fr"}),
+            K.Row(side, right, id="main", style={"height": "1fr", **({"display": "none"} if tall else {})}),
             log,
             K.Footer(),
         )

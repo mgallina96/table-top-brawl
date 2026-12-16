@@ -21,6 +21,7 @@ import os
 import sys
 import tempfile
 from dataclasses import dataclass, replace
+from itertools import dropwhile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -56,6 +57,7 @@ class Undone:
     no: int
     actor: str | None
     entries: list[dict]
+    tail: tuple[tuple[str, bool], ...] = ()  # the narrator lines from the first dropped one on, and whether each stays
 
     def says(self) -> list[str]:
         """The narrator lines the dropped entries held (`say` and `tell`), oldest first."""
@@ -597,9 +599,14 @@ class Session:
         """A narrator line the fight screen kept: an entry with no change of state (what an undo takes back)."""
         self._apply({"op": "say", "text": text})
 
-    def tell(self, text: str, through: int, model: str) -> None:
-        """A narrated line (llm-narration): bookkeeping, covering the played entries up to number `through`."""
-        self._apply({"op": TELL_OP, "text": text, "through": through, "model": model})
+    def tell(self, text: str, through: int, model: str, first: int | None = None) -> None:
+        """A narrated line (llm-narration): bookkeeping, covering the played entries up to number `through`.
+
+        `first`: the number of the first one when the line is about that turn alone (picked with `L`); else it goes
+        on from the line before.
+        """
+        alone = {} if first is None else {"first": first}
+        self._apply({"op": TELL_OP, "text": text, "through": through, **alone, "model": model})
 
     def retell(self, i: int, text: str, model: str) -> None:
         """The `tell` entry `entries[i]` rewritten: `text` by `model`, at its place, covering the same turns.
@@ -820,10 +827,12 @@ class Session:
         kept = [e for e in dropped if e["op"] == TELL_OP and int(e.get("through") or 0) <= len(self.entries)]
         for e in kept:  # a narrated line of turns still played stays (it was written once the next turn had begun)
             self._apply({k: v for k, v in e.items() if k != "n"})
+        texts = [(str(e["text"]), any(e is k for k in kept)) for e in dropped if e["op"] in {"say", TELL_OP}]
+        tail = tuple(dropwhile(lambda t: t[1], texts))
         dropped = [e for e in dropped if not any(e is k for k in kept)]
         turns = self.state.turns
         actor = turns.order[turns.at] if turns is not None and turns.at < len(turns.order) else None
-        return Undone(turns.no if turns is not None else 0, actor, dropped)
+        return Undone(turns.no if turns is not None else 0, actor, dropped, tail)
 
     def can_undo_turn(self) -> bool:
         """There is a played turn to take back (`undo_turn()` would do something)."""

@@ -140,6 +140,9 @@ fails on the unknown op (acceptable: builds only move forward).
   `autopsies`, with every wound of the fight. The fixed prompt lifts the style's limits on detail for it.
   It describes how the wounds look in plain words, not their anatomy: technical terms read as a report. MAX_TOKENS is
   8192 for it.
+- **Picking the turn (`L`)** (2026-12-16): `L` starts with a list of turns, so one from before can be told by itself.
+  Its `tell` has a `first` and is a side note: the next `l` still covers the untold turns around it, and gives it as
+  already told so the order of things holds. The list is read from the entries, never replayed, so it opens at once.
 - **Choosing the finisher (`L`)** (2026-12-15): for testing, `L` asks each kill's finisher from a list (the
   target list, `TargetPick`, with its own title) and passes them as `request(chosen=...)`, skipping the rolls.
 - **Numbers aren't refused** (2026-12-15): the digit check was meant for the game's numbers, but a profile's

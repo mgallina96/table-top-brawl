@@ -8,8 +8,9 @@ entry its window ended at is no longer in the log) is dropped. Pressed when noth
 `l` is a retry: the same turns asked again, and the new line replaces the last one in the log of commands,
 narration.txt and the strip (the log pane keeps both, with a note). Each finisher asked for is noted in the log pane
 and log.txt (narrator.finisher_note()),
-and each autopsy (autopsy_note()). `show_told()` writes the recorded lines again when a fight is resumed;
-nothing is ever asked again.
+and each autopsy (autopsy_note()). `L` first lists the turns: the ones `l` would tell, or one alone (its line has a
+`first`, and is rewritten when that turn is picked again), then asks each kill's finisher. `show_told()` writes the
+recorded lines again when a fight is resumed; nothing is ever asked again.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from rich.text import Text
 
 from fights.engine import narrator as NR
 from fights.engine import settings as SET
-from fights.engine.session import ReplayError
+from fights.engine.session import TELL_OP, ReplayError
 from fights.present.fight.text import TELL_STYLE
 
 if TYPE_CHECKING:
@@ -37,9 +38,16 @@ NOTHING_NEW = "Nothing new to narrate"
 ASKED = "The narrator is writing"
 DROPPED = "The narrator's line didn't fit and was dropped"
 UNDONE = "The narrator's line was dropped: its turns were taken back"
-RETRYING = "The narrator is rewriting its last passage"
+RETRYING = "The narrator is rewriting its passage"
 RETOLD = "# The narrator rewrote its last passage:"
 RETRY_GONE = "The narrator's line was dropped: the passage it rewrites was taken back"
+TURN_TOLD = "# The narrator on turn {} alone:"
+TURN_RETOLD = "# The narrator rewrote its passage on turn {}:"
+TURN_TITLE = "Narrate which turns? Type to filter, Enter picks, Esc cancels"
+RECENT = "recent"  # the turn list's first option: what `l` would tell
+SINCE = "Everything since the last passage (turns: {})"
+AGAIN = "The last passage again"
+HAS_PASSAGE = " (told: writes its passage again)"
 NOTE_STYLE = "dim"
 NO_KILL = "No kill in these turns: narrating as usual"
 PICK_TITLE = "Finisher for {killer} killing {victim} with {action} (Enter picks, Esc cancels the narration)"
@@ -80,8 +88,9 @@ class Narrate:
     def press(self, *, choose: bool = False) -> None:
         """`l`: a request for the turns since the last line, unless one is out or nothing was played since.
 
-        `choose` (`L`): each kill of those turns gets its finisher from a list first (none, invented, the
-        player's own words, or one of its ideas) instead of the rolls; Esc on a list cancels the narration.
+        `choose` (`L`): the turns are picked from a list first (those, or any one turn), then each kill of theirs gets
+        its finisher from a list (none, invented, the player's own words, or one of its ideas) instead of the
+        rolls; Esc on a list cancels the narration.
         """
         f = self.fight
         if self.busy:
@@ -92,12 +101,42 @@ class Narrate:
         if not win.picks:  # nothing new: a retry of the last line, when there is one
             retry = NR.last_tell(entries)
             win = NR.retold_window(entries, retry) if retry is not None else win
-        if not win.picks:
+        if choose:
+            self.choose_turn(win, retry)
+        elif win.picks:
+            self.ask(win, retry)
+        else:
+            f.notify(NOTHING_NEW)
+
+    def choose_turn(self, win: NR.Window, retry: int | None) -> None:
+        """The turns to tell picked from a list: what `l` would (`win`, `retry`) first, then each turn, newest first."""
+        f = self.fight
+        entries = f.session.entries
+        turns = {str(t.entry): t for t in NR.played_turns(f.session)}
+        if not turns:
             f.notify(NOTHING_NEW)
             return
-        if not choose:
-            self.ask(win, retry)
-            return
+        # a turn's own passage is written again: the last one about it and nothing else
+        tells = [(k, NR.retold_window(entries, k).picks) for k, e in enumerate(entries) if e["op"] == TELL_OP]
+        own = {str(picks[0]): k for k, picks in tells if len(picks) == 1}
+        items = [(RECENT, Text(AGAIN if retry is not None else SINCE.format(len(win.picks))))] if win.picks else []
+        items += [
+            (i, Text(f"Turn {t.no}{HAS_PASSAGE if i in own else ''}: {t.text}")) for i, t in reversed(turns.items())
+        ]
+
+        def picked(option: str | None) -> None:
+            if option is None:
+                return
+            if option == RECENT:
+                self.choose_finishers(win, retry)
+                return
+            self.choose_finishers(NR.turn_window(entries, int(option)), own.get(option), turns[option].no)
+
+        f.open_turn_pick(items, TURN_TITLE, picked)
+
+    def choose_finishers(self, win: NR.Window, retry: int | None, turn: int | None = None) -> None:
+        """Each kill of `win` given its finisher from a list, then the request (`turn`: the one picked)."""
+        f = self.fight
         try:
             kills = NR.kills(f.session, win.picks, NR.outcomes(f.session, win.picks))
         except (ReplayError, SystemExit) as e:  # SystemExit: a malformed finishers file
@@ -105,9 +144,9 @@ class Narrate:
             return
         if not kills:
             f.notify(NO_KILL)
-            self.ask(win, retry)
+            self.ask(win, retry, turn=turn)
             return
-        self.choose(list(kills), Choices(), lambda chosen: self.ask(win, retry, chosen))
+        self.choose(list(kills), Choices(), lambda chosen: self.ask(win, retry, chosen, turn=turn))
 
     def choose(
         self,
@@ -171,9 +210,9 @@ class Narrate:
             items, title, NO_FINISHER, picked, aftermath=aftermath, text=self.after, autopsy=autopsy
         )
 
-    def ask(self, win: NR.Window, retry: int | None, chosen: Choices | None = None) -> None:
+    def ask(self, win: NR.Window, retry: int | None, chosen: Choices | None = None, *, turn: int | None = None) -> None:
         """The request for `win` (a retry of the line at `retry`) sent to the provider in the worker; `chosen`: the
-        finishers and autopsies picked (`L`), else the setting's chance rolls them.
+        finishers and autopsies picked (`L`), else the setting's chance rolls them; `turn`: the one turn picked.
         """  # noqa: D205  the summary is one sentence over two lines
         f = self.fight
         entries = f.session.entries
@@ -201,21 +240,22 @@ class Narrate:
         f.in_worker(
             WORKER,
             lambda: NR.narrate(provider, req),
-            lambda result: self.arrived(result, win.through, entry, model, notes=notes, retry=(retry, told)),
+            lambda result: self.arrived(result, win, entry, model, notes=notes, retry=(retry, told), turn=turn),
         )
 
     def arrived(
         self,
         result: object,
-        through: int,
+        win: NR.Window,
         entry: dict,
         model: str,
         *,
         notes: tuple[str, ...] = (),
         retry: tuple[int | None, dict | None] = (None, None),
+        turn: int | None = None,
     ) -> None:
         """The worker's result: a line recorded (or the last one rewritten, `retry`: its index and entry) and shown,
-        with the `notes` of what was asked for, or a notice why not (nothing recorded).
+        with the `notes` of what was asked for, or a notice why not (nothing recorded). `turn`: the one it is about.
         """  # noqa: D205  the summary is one sentence over two lines
         self.busy = False
         f = self.fight
@@ -231,7 +271,7 @@ class Narrate:
             else:
                 f.notify(FAILED.format(reason), severity=WARNING)
             return
-        entries = f.session.entries
+        entries, through = f.session.entries, win.through or 0
         if through > len(entries) or entries[through - 1] is not entry:
             log.warning("narrator: the line came after its turns were taken back")
             f.notify(UNDONE, severity=WARNING)
@@ -245,13 +285,15 @@ class Narrate:
             log.info("narrator: %s", note)
             f.log_line(note, NOTE_STYLE)
         if k is None or told is None:
-            f.session.tell(result.text, through, model)
+            f.session.tell(result.text, through, model, through if win.alone else None)
+            if turn is not None:
+                f.log_line(TURN_TOLD.format(turn), NOTE_STYLE)
             f.log_line(result.text, TELL_STYLE)
             f.log_strip.narration.add(f.round_no, result.text)
             return
         old = str(told["text"])
         f.session.retell(k, result.text, model)
-        f.log_line(RETOLD, NOTE_STYLE)
+        f.log_line(RETOLD if turn is None else TURN_RETOLD.format(turn), NOTE_STYLE)
         self.pane_line(result.text)
         f.log_strip.replace_summary(old, Text(result.text, style=TELL_STYLE))
         if not f.log_strip.narration.replace(old, result.text):

@@ -819,6 +819,38 @@ def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
             poll(page, lambda: not fp.map_tall)
 
 
+@pytest.mark.web
+def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
+    """fight-screen, "The log on the whole screen": N, N: the log's box fills the page between the header and the
+    footer; scrolled up it holds while lines come; N again: its pane, at the newest line."""
+    from fights.web import server as SV
+    from web_browser import serving
+
+    scroller = "let e = document.querySelector('[data-id=log]'); while (e.scrollHeight <= e.clientHeight) "
+    scroller += "e = e.firstElementChild;"
+    at_end = f"() => {{ {scroller} return e.scrollTop + e.clientHeight >= e.scrollHeight - 2 }}"
+    server = SV.Server(lambda: FightProgram(setup_of(tmp_path, "--motion", "off", "--callouts", "off")))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 910})
+        page.goto(url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        fp = next(iter(server.sessions.by_id.values())).presenter
+        for i in range(120):
+            fp.log_line(f"line {i}")
+        pane = page.locator("[data-id=logpane]")
+        small = pane.bounding_box()["height"]
+        page.keyboard.press("N")
+        poll(page, lambda: fp.focused == "log")
+        page.keyboard.press("N")
+        poll(page, lambda: pane.bounding_box()["height"] > 800)
+        page.wait_for_function(at_end, timeout=15000)
+        page.keyboard.press("PageUp")
+        page.wait_for_function(f"() => !({at_end})()", timeout=15000)
+        page.keyboard.press("N")
+        poll(page, lambda: abs(pane.bounding_box()["height"] - small) < 1)
+        page.wait_for_function(at_end, timeout=15000)
+
+
 def cell_size(page) -> tuple[float, float]:
     """A character cell's width and height in the page (the client's `--cell` and `--line`)."""
     return page.evaluate(
@@ -973,6 +1005,7 @@ def test_the_fights_keys_pass_the_audit():
         FD.RosterDialog,
         FD.Spawn,
         FD.TargetPick,
+        FD.TurnPick,
         FD.FinisherPick,
         FD.SceneTags,
         FD.TextAsk,

@@ -76,6 +76,9 @@ key's flow). Behaviour: the `llm-narration` spec.
   resume, a fork and the replay viewer show the recorded text and never call the model. Its `through` is the
   number of the last entry its window covers; the next window starts after it, since the line itself is appended
   later than the turns it tells (play goes on while the model writes).
+- **A line about one turn (`L`) is a side note**: its `tell` has `first`, so `narrator.untold()` skips that turn and
+  leaves the window where it was. `Undone.tail` is for it: it may be written after the narrator line of a turn that is
+  taken back, so the undo takes both off narration.txt and writes it again.
 - **An autopsy looks past the window**: `NR.autopsies()` re-derives every turn since the last edit by hand, not only the
   ones narrated, so a wound told three passages ago is on the body. That is a replay of the whole log, done only when
   `L` asks for one.
