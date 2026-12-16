@@ -4,32 +4,420 @@
     {
       "id": "last_breath",
       "text": "bears down on the victim with all their weight until the last breath is pressed out",
+      "tags_not": [
+        "tiny",
+        "trap",
+        "draconic",
+        "war_machine",
+        "long_range"
+      ],
       "chance": 10
     },
     {
       "id": "stamp_on_the_neck",
       "text": "rolls the victim over with a foot, then stamps down on the neck",
-      "tags_any": ["male", "female"],
-      "tags_not": ["ghoul"],
+      "tags_any": [
+        "male",
+        "female"
+      ],
+      "tags_not": [
+        "ghoul",
+        "civilian",
+        "long_range"
+      ],
       "chance": 10
     },
     {
       "id": "practised_end",
       "text": "kneels on the victim's back, pulls the head up by the hair and ends it with one cold, practised movement",
-      "tags_any": ["soldier", "resistance"],
+      "tags_any": [
+        "soldier",
+        "resistance"
+      ],
+      "tags_not": [
+        "long_range"
+      ],
       "chance": 20
     },
     {
       "id": "feeds_first",
       "text": "pins the victim's arms and feeds from them while they can still feel it",
-      "tags": ["ghoul"],
+      "tags": [
+        "ghoul"
+      ],
       "chance": 20
     },
     {
       "id": "leader_takes_the_throat",
       "text": "hauls the victim up by the jaw for the pack to see, then bites through the throat",
-      "tags_any": [["ghoul", "pack_leader"]],
+      "tags_any": [
+        [
+          "ghoul",
+          "pack_leader"
+        ]
+      ],
       "chance": 30
+    },
+    {
+      "id": "ribs_pulled_open",
+      "text": "digs its fingers in between the ribs, pulls them apart and pushes its face into the gap",
+      "tags": [
+        "ghoul"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "hooked_and_emptied",
+      "text": "hooks its claws in low in the belly and drags them up to the breastbone, then pulls out what spills",
+      "tags": [
+        "ghoul"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "fingers_then_throat",
+      "text": "bites off the fingers that push at its face, one after another, then goes for the throat they were guarding",
+      "tags": [
+        "ghoul"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "shaken_like_a_rag",
+      "text": "clamps its jaws on the neck and shakes the victim like a rag until something in it parts",
+      "tags": [
+        "predator"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "belly_opened",
+      "text": "goes for the belly, digs in with teeth and claws and drags out what it finds",
+      "tags": [
+        "predator"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "throat_held",
+      "text": "locks its jaws on the throat and hangs on, growling low, until the kicking stops",
+      "tags": [
+        "canine"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "face_torn_away",
+      "text": "seizes the victim by the face, twists and pulls until it comes away, then takes the bared throat",
+      "tags": [
+        "canine"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "burned_from_the_feet_up",
+      "text": "pins the victim under one claw and burns them from the feet up, without hurry",
+      "tags": [
+        "draconic"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "fire_down_the_throat",
+      "text": "lowers its head until its teeth touch the victim's face and breathes fire into the screaming mouth",
+      "tags": [
+        "draconic"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "tossed_and_bitten_through",
+      "text": "flings the victim up in the air, catches them across the middle and bites through",
+      "tags": [
+        "draconic"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "goes_for_the_eyes",
+      "text": "clings to the victim's face, where the hands can't tear it off, and goes in through the eyes",
+      "tags": [
+        "tiny"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "down_the_throat",
+      "text": "forces its way into the open mouth and on down the throat until no air gets past it",
+      "tags": [
+        "tiny"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "gnaws_the_pulse",
+      "text": "gnaws at the side of the neck where the pulse beats, a little at a time, until it bursts",
+      "tags": [
+        "rodent"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "eats_into_the_wound",
+      "text": "burrows into the open wound and eats its way inward, its tail whipping in the blood",
+      "tags": [
+        "rodent"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "under_the_clothes",
+      "text": "runs up under the clothes, biting at everything soft, until it opens the big vein of the thigh",
+      "tags": [
+        "rodent"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "drowned_in_ooze",
+      "text": "flows over the victim's mouth and nose and down inside, and stays until the lungs are full of it",
+      "tags": [
+        "blob"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "eats_in_through_the_belly",
+      "text": "eats through the skin of the belly and pours itself into the hole",
+      "tags": [
+        "blob"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "swells_in_the_wound",
+      "text": "squeezes into the open wound and swells there until the flesh splits around it",
+      "tags": [
+        "blob"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "dissolved_in_plain_sight",
+      "text": "draws the victim in whole, and they can be seen through it, still moving, as it takes the skin and then the rest",
+      "tags": [
+        "blob"
+      ],
+      "tags_not": [
+        "tiny"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "limb_by_limb_to_the_bone",
+      "text": "closes around the arms and legs and eats them down to the bone, working in toward the middle",
+      "tags": [
+        "blob"
+      ],
+      "tags_not": [
+        "tiny"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "same_blow_again",
+      "text": "repeats the same blow, with the same force and the same rhythm, until the body under it stops answering",
+      "tags": [
+        "machine"
+      ],
+      "tags_not": [
+        "tiny"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "full_weight_lowered",
+      "text": "sets one foot on the victim and lowers its full weight on it, slowly, hydraulics hissing",
+      "tags": [
+        "war_machine"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "closed_in_a_steel_fist",
+      "text": "lifts the victim off the ground in one steel fist and closes it",
+      "tags": [
+        "war_machine"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "barrels_on_the_chest",
+      "text": "presses its gun barrels to the victim's chest and fires until there is nothing left to aim at",
+      "tags": [
+        "war_machine"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "cooked_against_the_hull",
+      "text": "holds the victim against its glowing vents and cooks them there, skin sticking to the plate",
+      "tags": [
+        "war_machine"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "resets_and_strikes_again",
+      "text": "resets with a clank and strikes the same wound again, and again, until nothing moves in front of it",
+      "tags": [
+        "trap"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "caught_in_the_works",
+      "text": "catches the victim's clothes and flesh in its works and keeps running, pulling in more of them with every turn",
+      "chance": 20,
+      "tags": [
+        "trap",
+        "grinder"
+      ]
+    },
+    {
+      "id": "burning_palm",
+      "text": "lays a burning palm on the victim's chest and presses until the hand sinks in to the heart",
+      "tags": [
+        "fiend"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "breath_taken",
+      "text": "draws the last breath out of the victim's mouth, and the body withers grey and dry as it goes",
+      "tags": [
+        "fiend"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "whisper_and_tear",
+      "text": "whispers in the victim's ear what is waiting for them, then tears the throat open in the middle of the scream",
+      "tags": [
+        "fiend"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "head_on_the_edge",
+      "text": "drags the victim to the nearest hard edge and beats the head against it until it goes soft",
+      "tags_any": [
+        "street",
+        "resistance"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "choked_from_behind",
+      "text": "gets an arm around the victim's neck from behind and squeezes, talking low in their ear until they go limp",
+      "tags": [
+        "street"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "whatever_lies_closest",
+      "text": "grabs the hardest thing within reach and breaks the victim's face in with it",
+      "tags": [
+        "street"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "open_throat_in_one_breath",
+      "text": "steps behind the victim, tilts the head back and opens the throat in one breath",
+      "tags": [
+        "ninja"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "under_the_skull",
+      "text": "slides a thin blade in under the back of the skull and gives it a quarter turn",
+      "tags": [
+        "ninja"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "neck_turned",
+      "text": "takes the chin in one hand and the back of the head in the other and breaks the neck without a sound",
+      "tags": [
+        "ninja"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "sobbing_blows",
+      "text": "keeps hitting with eyes shut, sobbing, blow after blow, until nothing comes back",
+      "tags": [
+        "civilian"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "make_it_stop",
+      "text": "grabs the victim's head and beats it on the ground, screaming at them to stop moving",
+      "tags": [
+        "civilian"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "looking_away",
+      "text": "gets both hands around the victim's throat and squeezes, looking away, until the hands at their wrists let go",
+      "tags": [
+        "civilian"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "blind_panic",
+      "text": "falls on the victim biting and clawing in blind panic until the neck is open",
+      "tags": [
+        "civilian"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "like_a_machine",
+      "text": "goes at the victim as if at a machine: finds what keeps it running, gets both hands in and rips it out",
+      "tags": [
+        "resistance"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "face_in_the_dirt",
+      "text": "drives the victim's face into the ground with a knee on the neck and holds it there until the back stops heaving",
+      "tags": [
+        "soldier"
+      ],
+      "tags_not": [
+        "long_range"
+      ],
+      "chance": 20
+    },
+    {
+      "id": "beaten_with_the_kit",
+      "text": "beats the victim's skull in with the hardest piece of kit at hand, in short, tired strokes",
+      "tags": [
+        "soldier"
+      ],
+      "tags_not": [
+        "long_range"
+      ],
+      "chance": 20
     }
   ]
 }

@@ -15,7 +15,8 @@
         "NRV": 5
       },
       "tags": [
-        "male"
+        "male",
+        "street"
       ],
       "actions": [
         {
@@ -94,6 +95,12 @@
           "bundle": 100,
           "count": 15
         }
+      ],
+      "finishers": [
+        {
+          "text": "holds the victim up by the collar and puts his fist through the same spot of the face until the bone stops pushing back",
+          "chance": 25
+        }
       ]
     },
     {
@@ -110,7 +117,8 @@
         "NRV": 5
       },
       "tags": [
-        "female"
+        "female",
+        "street"
       ],
       "actions": [
         {
@@ -176,6 +184,12 @@
             }
           ]
         }
+      ],
+      "finishers": [
+        {
+          "text": "cups the victim's face in both hands, smiling, and pushes her nails in through the eyes",
+          "chance": 25
+        }
       ]
     },
     {
@@ -192,7 +206,8 @@
         "NRV": 5
       },
       "tags": [
-        "female"
+        "female",
+        "street"
       ],
       "actions": [
         {
@@ -258,6 +273,12 @@
             }
           ]
         }
+      ],
+      "finishers": [
+        {
+          "text": "pulls off a shoe and drives the heel in at the temple",
+          "chance": 25
+        }
       ]
     },
     {
@@ -275,7 +296,8 @@
       },
       "speed": 5,
       "tags": [
-        "male"
+        "male",
+        "ninja"
       ],
       "actions": [
         {
@@ -444,6 +466,12 @@
             }
           ]
         }
+      ],
+      "finishers": [
+        {
+          "text": "drives the short sword straight down behind the collarbone, to the heart",
+          "chance": 25
+        }
       ]
     },
     {
@@ -461,7 +489,8 @@
       },
       "speed": 5,
       "tags": [
-        "female"
+        "female",
+        "ninja"
       ],
       "actions": [
         {
@@ -654,6 +683,16 @@
               "cond": "off_balance"
             }
           ]
+        }
+      ],
+      "finishers": [
+        {
+          "text": "loops the cord around the neck, sets a knee between the shoulder blades and leans back",
+          "chance": 25
+        },
+        {
+          "text": "draws a needle from her hair and pushes it in through the ear, all the way",
+          "chance": 25
         }
       ]
     },

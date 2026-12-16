@@ -96,6 +96,16 @@
       "tags": [
         "machine",
         "male"
+      ],
+      "finishers": [
+        {
+          "text": "closes a hand on the throat and tightens it by even steps until the neck gives",
+          "chance": 25
+        },
+        {
+          "text": "looks the victim over, finds the weakest point of the skull and pushes its fingers through it",
+          "chance": 25
+        }
       ]
     },
     {
@@ -237,7 +247,22 @@
       "size": "small",
       "tags": [
         "machine",
-        "swarm"
+        "swarm",
+        "tiny"
+      ],
+      "finishers": [
+        {
+          "text": "clamps onto the temple and drills in",
+          "chance": 25
+        },
+        {
+          "text": "empties its whole charge into the base of the skull, legs locked in the hair",
+          "chance": 25
+        },
+        {
+          "text": "loops its snare around the neck and lets its little motor wind it in",
+          "chance": 25
+        }
       ]
     },
     {
@@ -542,7 +567,14 @@
         }
       ],
       "tags": [
-        "machine"
+        "machine",
+        "war_machine"
+      ],
+      "finishers": [
+        {
+          "text": "takes the victim by the waist in its crusher claw and shears them through",
+          "chance": 25
+        }
       ]
     },
     {
@@ -566,7 +598,8 @@
       "size": "huge",
       "willing_to_yield": false,
       "tags": [
-        "machine"
+        "machine",
+        "war_machine"
       ],
       "resistant": [
         "piercing",
@@ -804,6 +837,12 @@
               "turns": 2
             }
           ]
+        }
+      ],
+      "finishers": [
+        {
+          "text": "brings its hammer fist down and grinds it from side to side until there is only a stain under it",
+          "chance": 25
         }
       ]
     }

@@ -88,6 +88,12 @@
           },
           "value": 4
         }
+      ],
+      "finishers": [
+        {
+          "text": "twists the bayonet, sets a boot on the victim's chest and drags the blade up through the ribs",
+          "chance": 25
+        }
       ]
     },
     {
@@ -106,7 +112,8 @@
       "hp": 20,
       "tags": [
         "male",
-        "soldier"
+        "soldier",
+        "long_range"
       ],
       "actions": [
         {
@@ -174,6 +181,28 @@
           },
           "value": 4
         }
+      ],
+      "finishers": [
+        {
+          "text": "works the bolt without hurry and puts the last round in through the eye",
+          "chance": 25
+        },
+        {
+          "text": "shoots out a knee, waits for the head to come up with the scream, and takes it",
+          "chance": 25
+        },
+        {
+          "text": "puts a round low in the belly, watches through the scope for a while, then puts one through the throat",
+          "chance": 25
+        },
+        {
+          "text": "shoots the hand that presses on the wound, and through it",
+          "chance": 25
+        },
+        {
+          "text": "waits until the crawling victim almost reaches shelter, then breaks the spine with one shot",
+          "chance": 25
+        }
       ]
     },
     {
@@ -192,7 +221,8 @@
       "hp": 20,
       "tags": [
         "male",
-        "soldier"
+        "soldier",
+        "long_range"
       ],
       "actions": [
         {
@@ -304,6 +334,28 @@
             ]
           },
           "value": 4
+        }
+      ],
+      "finishers": [
+        {
+          "text": "walks the next round straight onto the victim as they crawl out of the crater",
+          "chance": 25
+        },
+        {
+          "text": "drops another shell in the same smoking hole before the dust has settled, and it comes down on their back",
+          "chance": 25
+        },
+        {
+          "text": "a last shell lands between the victim's legs and takes the lower half away",
+          "chance": 25
+        },
+        {
+          "text": "brackets the victim short, then long, and lets them understand before the one in the middle falls on them",
+          "chance": 25
+        },
+        {
+          "text": "the next burst opens the victim from groin to chin with a single long splinter",
+          "chance": 25
         }
       ]
     }

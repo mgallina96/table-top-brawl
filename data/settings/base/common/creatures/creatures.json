@@ -137,6 +137,10 @@
             }
           ]
         }
+      ],
+      "tags": [
+        "predator",
+        "canine"
       ]
     },
     {
@@ -311,7 +315,18 @@
           ]
         }
       ],
-      "willing_to_yield": false
+      "willing_to_yield": false,
+      "tags": [
+        "predator",
+        "canine",
+        "pack_leader"
+      ],
+      "finishers": [
+        {
+          "text": "plants its forepaws on the victim's chest, holds their eyes for a moment, then bites through the windpipe",
+          "chance": 25
+        }
+      ]
     },
     {
       "id": "bear",
@@ -426,6 +441,23 @@
             }
           ]
         }
+      ],
+      "tags": [
+        "predator"
+      ],
+      "finishers": [
+        {
+          "text": "rears up and comes down on the chest with both forepaws, again and again, until the ribs cave in",
+          "chance": 25
+        },
+        {
+          "text": "takes the whole head in its jaws and closes them",
+          "chance": 25
+        },
+        {
+          "text": "rakes the face off the skull with one swipe of its paw",
+          "chance": 25
+        }
       ]
     },
     {
@@ -531,6 +563,16 @@
             }
           ]
         }
+      ],
+      "tags": [
+        "predator",
+        "canine"
+      ],
+      "finishers": [
+        {
+          "text": "drags the victim along the ground by the throat, as if back to its chain, until they stop pulling",
+          "chance": 25
+        }
       ]
     },
     {
@@ -587,7 +629,17 @@
           ]
         }
       ],
-      "size": "small"
+      "size": "small",
+      "tags": [
+        "rodent",
+        "tiny"
+      ],
+      "finishers": [
+        {
+          "text": "bites through the lips and the tongue, its filth bubbling in the blood the victim chokes on",
+          "chance": 25
+        }
+      ]
     },
     {
       "id": "rat",
@@ -652,7 +704,11 @@
           ]
         }
       ],
-      "size": "small"
+      "size": "small",
+      "tags": [
+        "rodent",
+        "tiny"
+      ]
     }
   ]
 }

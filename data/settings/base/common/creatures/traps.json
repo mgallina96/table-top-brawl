@@ -51,6 +51,24 @@
             }
           ]
         }
+      ],
+      "tags": [
+        "trap",
+        "grinder"
+      ],
+      "finishers": [
+        {
+          "text": "the blade comes back on the return swing, lower, and opens the victim from hip to shoulder",
+          "chance": 25
+        },
+        {
+          "text": "the blade sticks in the victim's body, hangs there creaking, then tears loose under its own weight",
+          "chance": 25
+        },
+        {
+          "text": "the blade passes over the neck, slower each time and a little deeper each time",
+          "chance": 25
+        }
       ]
     },
     {
@@ -96,6 +114,27 @@
               "dice": "2d4"
             }
           ]
+        }
+      ],
+      "tags": [
+        "trap"
+      ],
+      "finishers": [
+        {
+          "text": "the drum winds back with slow clicks the victim can count, and the next bolt goes in through the eye",
+          "chance": 25
+        },
+        {
+          "text": "nails the crawling victim to the ground through the back, then puts the next bolt in the neck",
+          "chance": 25
+        },
+        {
+          "text": "puts a bolt through each hand the victim holds up, then one through the open mouth",
+          "chance": 25
+        },
+        {
+          "text": "follows the victim on its swivel as they drag themselves away, and shoots them through the spine",
+          "chance": 25
         }
       ]
     },
@@ -155,6 +194,24 @@
               "cond": "prone"
             }
           ]
+        }
+      ],
+      "tags": [
+        "trap",
+        "grinder"
+      ],
+      "finishers": [
+        {
+          "text": "slams the victim against what is behind them and stays there, pushing, until the chest gives",
+          "chance": 25
+        },
+        {
+          "text": "draws back into its slot, and the next stroke finds the head",
+          "chance": 25
+        },
+        {
+          "text": "drives the same broken ribs in deeper with every stroke until they come out at the back",
+          "chance": 25
         }
       ]
     },
@@ -282,6 +339,24 @@
             }
           ]
         }
+      ],
+      "tags": [
+        "trap",
+        "grinder"
+      ],
+      "finishers": [
+        {
+          "text": "the hooks set in, the chains pull in different directions, and the victim comes apart between them",
+          "chance": 25
+        },
+        {
+          "text": "a chain winds around the neck and the drum in the floor keeps reeling",
+          "chance": 25
+        },
+        {
+          "text": "the chains draw the victim down into the hole they came out of, though they don't fit",
+          "chance": 25
+        }
       ]
     },
     {
@@ -327,6 +402,9 @@
             }
           ]
         }
+      ],
+      "tags": [
+        "trap"
       ]
     }
   ]

@@ -1414,7 +1414,13 @@
         "WIT": 6,
         "NRV": 9
       },
-      "tags": ["male"],
+      "tags": ["male", "fiend"],
+      "finishers": [
+        {
+          "text": "drives both horns up under the ribs and lifts the victim off the ground on them",
+          "chance": 25
+        }
+      ],
       "actions": [
         {
           "id": "hellfire_claw",
@@ -1523,7 +1529,7 @@
         "WIT": 9,
         "NRV": 7
       },
-      "tags": ["female"],
+      "tags": ["female", "fiend"],
       "finishers": [
         {
           "text": "holds the target in a kiss that asphyxiates it",
@@ -1626,6 +1632,7 @@
     },
     {
       "id": "drake",
+      "tags": ["predator", "draconic"],
       "icon": "drake",
       "name": "Drake",
       "creature_type": "beast",
@@ -1712,6 +1719,17 @@
     },
     {
       "id": "dragon",
+      "tags": ["predator", "draconic"],
+      "finishers": [
+        {
+          "text": "leans on the victim with one foreclaw, a little more at a time, watching their face as they break",
+          "chance": 25
+        },
+        {
+          "text": "takes the victim in from the head down to the waist and bites off what it wants",
+          "chance": 25
+        }
+      ],
       "icon": "dragon",
       "name": "Dragon",
       "creature_type": "beast",
@@ -2598,7 +2616,7 @@
       "willing_to_yield": false,
       "side": "blobs",
       "immune": ["acid"],
-      "tags": ["blob"],
+      "tags": ["blob", "tiny"],
       "actions": [
         {
           "id": "clinging_nibble",
