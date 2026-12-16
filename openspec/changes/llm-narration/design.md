@@ -120,7 +120,8 @@ fails on the unknown op (acceptable: builds only move forward).
   40, `setting.json`, read on every press), named in the request as a finisher; the fixed prompt lets the model carry
   that killing blow through past the kill. The roll happens when the request is built (`random.random`, injectable)
   and isn't recorded: the passage is, so replays and undo never roll again.
-- **Aftermath on demand** (2026-12-15): what follows the death (a ghoul feeding) is a tick in `L`'s list, never rolled,
+- **Aftermath on demand** (2026-12-15): what follows the death (a ghoul feeding) is a tick in `L`'s list, never rolled
+  (but see the last finisher, below),
   so a plain finisher doesn't drift back into rage on a corpse. It has its own paragraph, on top of the finisher's.
 - **Action, finisher, death** (2026-12-15): told after the death, a finisher was rage on a corpse. The action now
   leaves the victim broken but alive, the finisher is done to them living, and it is what kills them.
@@ -131,6 +132,9 @@ fails on the unknown op (acceptable: builds only move forward).
   fixed one's "the last things they see", the style's "eyes looking for help that isn't coming", "a dying light" and
   its sample). The examples are gone; a death's last moment comes from the profile, the action and the place, and the
   fixed prompt names those stock images as banned.
+- **The last finisher gets both** (2026-12-16): with `l`, a rolled finisher after which no enemy of the killer's can act
+  has an aftermath (no suggestion) and an autopsy; `L` still starts unticked. It is a guess about the prose only: the
+  program still never ends a fight, and the model isn't told it is over.
 - **Autopsy on demand** (2026-12-16): a second tick in `L`'s list, for a last paragraph on the body alone, the most
   detailed of the passage. It isn't part of a finisher (a plain death has one too), so it is the request's own
   `autopsies`, with every wound of the fight. The fixed prompt lifts the style's limits on detail for it.

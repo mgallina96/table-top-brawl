@@ -203,6 +203,14 @@ victim dies of it; it adds no exchange and changes no outcome. A death
 with no killer (an `upkeep`: bleeding out, burning) SHALL never be one. The chance SHALL be `finisher_chance` (a
 percent, 0 to 100) of the nearest `setting.json` along the active chain that names one, else 40, read on every press.
 The roll is made when the request is built and is not recorded; the passage is.
+With `l`, a finisher that ends the fight (when the next turn begins, no enemy of the killer's can act, fixtures aside)
+SHALL have an aftermath, with no suggestion, and an autopsy without being asked; with several, the last one only.
+
+#### Scenario: The finisher that ends the fight
+
+- **WHEN** A kills B with C, another enemy, still standing, then kills C, both made finishers
+- **THEN** only C's has the aftermath and the autopsy, on a retry too; an ally of A's left standing changes nothing, and
+  a kill not made a finisher has neither
 
 #### Scenario: A finisher
 
@@ -235,7 +243,7 @@ A picked idea SHALL be named in the request as a starting point to vary and neve
 the finisher. `L` SHALL let the player choose each kill's finisher instead (none, invented, a line the
 player writes, or one of its ideas). A written line SHALL be used as a picked idea is and saved nowhere but the
 log's note; the field SHALL offer the last one again while the fight is open.
-With `L` only, a tick SHALL ask for the finisher's aftermath and show a field for an optional suggestion: the passage
+With `L`, a tick SHALL ask for the finisher's aftermath and show a field for an optional suggestion: the passage
 is then told as the action, the finisher, the death and the aftermath, the last with a full paragraph of its own on
 top of the finisher's. It is unticked on every `L`, and "No finisher" has no aftermath.
 

@@ -480,6 +480,8 @@ class Kill:
     action: str
     ideas: tuple[Mapping, ...] = ()
     victim_id: str = ""
+    killer_id: str = ""
+    entry: int = 0  # the index of the `act` entry in the log
 
 
 def kills(session: Session, picks: Sequence[int], outs: Sequence[Outcome | None]) -> tuple[Kill, ...]:
@@ -492,8 +494,25 @@ def kills(session: Session, picks: Sequence[int], outs: Sequence[Outcome | None]
         for e in o.events:
             if isinstance(e, EV.Died) and e.who != o.actor:
                 ideas = tuple(ideas_of(session.state, o.actor, o.action))
-                out.append(Kill(name(o.actor, o.actor), name(e.who, e.who), o.action_name or o.action, ideas, e.who))
+                who, whom = name(o.actor, o.actor), name(e.who, e.who)
+                out.append(Kill(who, whom, o.action_name or o.action, ideas, e.who, o.actor, i))
     return tuple(out)
+
+
+def ends_fight(session: Session, kill: Kill) -> bool:
+    """Whether `kill` left nobody to fight: no enemy of the killer's can act (a fixture doesn't count).
+
+    As things stand when the next turn begins, so what a death brings in (a creature that splits) counts.
+    """
+    entries = session.entries
+    after = next((i for i in range(kill.entry + 1, len(entries)) if entries[i]["op"] in PLAYED), None)
+    state = session.state if after is None else session.state_before(after)
+    scene = state.scene()
+    killer = next((c for c in scene if c["_id"] == kill.killer_id), None)
+    if killer is None:
+        return False
+    sides = dict(state.sides)
+    return not any(R.can_act(c) and not R.fixed(c) and not R.allied(killer, c, sides) for c in scene)
 
 
 def autopsies(session: Session, through: int, victims: Sequence[str]) -> tuple[Autopsy, ...]:
@@ -523,15 +542,22 @@ def autopsies(session: Session, through: int, victims: Sequence[str]) -> tuple[A
 
 def finishers(
     session: Session, picks: Sequence[int], outs: Sequence[Outcome | None], chance: float, roll: Callable[[], float]
-) -> tuple[Finisher, ...]:
+) -> tuple[tuple[Finisher, ...], tuple[str, ...]]:
     """The deaths of the window made finishers: each one an `act` entry's actor caused, kept when `roll()` (in [0, 1))
-    falls under `chance` percent. Deaths with no killer (bleeding out, burning) are never finishers.
+    falls under `chance` percent. Deaths with no killer (bleeding out, burning) are never finishers. The last of them
+    that ends the fight (ends_fight()) has an aftermath, and its victim's id comes second, for an autopsy.
     """  # noqa: D205  the summary is one sentence over two lines
-    return tuple(
-        Finisher(k.killer, k.victim, k.action, pick_idea(k.ideas, roll))
-        for k in kills(session, picks, outs)
-        if roll() * 100 < chance
-    )
+    out: list[Finisher] = []
+    made: list[Kill] = []
+    for k in kills(session, picks, outs):
+        if roll() * 100 < chance:
+            out.append(Finisher(k.killer, k.victim, k.action, pick_idea(k.ideas, roll)))
+            made.append(k)
+    last = next((n for n in reversed(range(len(made))) if ends_fight(session, made[n])), None)
+    if last is None:
+        return tuple(out), ()
+    out[last] = dataclasses.replace(out[last], aftermath="")
+    return tuple(out), (made[last].victim_id,)
 
 
 def request(
@@ -551,9 +577,12 @@ def request(
     so far is the lines told before entry `upto` (a retry leaves out the line it rewrites), else all of them, but
     none of turns played before a fighter was edited by hand (edited_at()).
     `chosen` (the player's pick, `L`) replaces the rolls: exactly those finishers. `autopsied`: the ids of the dead
-    the passage ends on an autopsy of.
+    the passage ends on an autopsy of; a rolled finisher that ends the fight has its aftermath and autopsy unasked.
     """  # noqa: D205  the summary is one sentence over two lines
     outs = outcomes(session, win.picks)
+    if chosen is None:
+        chosen, ended = finishers(session, win.picks, outs, finisher_chance, roll)
+        autopsied = (*autopsied, *(v for v in ended if v not in autopsied))
     sheets = session.state.defs.sheets
     ids = list(session.state.ids())
     for out in outs:
@@ -580,7 +609,7 @@ def request(
         tuple(turns),
         win.earlier,
         before,
-        tuple(chosen) if chosen is not None else finishers(session, win.picks, outs, finisher_chance, roll),
+        tuple(chosen),
         session.state.defs.grid.get("description"),
         surroundings(first, session.state),
         autopsies(session, win.through or 0, autopsied),

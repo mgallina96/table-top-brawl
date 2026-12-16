@@ -387,7 +387,7 @@ def test_finisher_noted(duo, monkeypatch):
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "l")
-        note = "# Finisher asked: A kills B with jab, no idea: the narrator invents it"
+        note = "# Finisher asked: A kills B with jab, no idea: the narrator invents it, then an aftermath"
         assert (note, NA.NOTE_STYLE) in app.logged
         assert NR.finisher_note(NR.Finisher("A", "B", "jab", "stamps")) == (
             '# Finisher asked: A kills B with jab, the idea "stamps"'
@@ -684,9 +684,39 @@ def killed(tmp_path: Path, chance: float, roll: float = 0.5, folder: str = "x") 
 def test_a_finisher(tmp_path):
     """Scenario "A finisher": at 100% a kill is asked to be made a finisher: who, whom, the action."""
     req = killed(tmp_path, 100, roll=0.99)
-    assert req.finishers == (NR.Finisher("A", "B", "jab"),)
+    assert req.finishers == (NR.Finisher("A", "B", "jab", aftermath=""),)
     prompt = req.prompt()
     assert "Make these deaths finishers" in prompt and "then the death):\n- A kills B with jab" in prompt
+
+
+def test_the_finisher_that_ends_the_fight(tmp_path):
+    """Scenario "The finisher that ends the fight": with an enemy still able to act, a finisher has no aftermath and no
+    autopsy; the last one's has both, told again too; a kill not made a finisher has neither."""
+    session, a, b = duel(tmp_path)
+    c = session.join(R.load(str(write_sheet(tmp_path, "C", "c-fighter"))))
+    session.set_range(a, c, "striking")
+
+    def req(chance: float = 100) -> NR.Request:
+        return NR.request(session, NR.window(session.entries), finisher_chance=chance, roll=lambda: 0.5)
+
+    jab(session, a, dying(session, b))
+    assert [f.aftermath for f in req().finishers] == [None] and req().autopsies == ()
+    jab(session, a, dying(session, c))
+    assert [f.aftermath for f in req().finishers] == [None, ""] and [x.victim for x in req().autopsies] == ["C"]
+    assert req(0).finishers == () and req(0).autopsies == ()
+    session.tell("A line.", len(session.entries), "scripted")
+    again = NR.retold_window(session.entries, len(session.entries) - 1)
+    assert [x.victim for x in NR.request(session, again, finisher_chance=100).autopsies] == ["C"]
+
+
+def test_an_ally_left_doesnt_keep_the_fight_going(tmp_path):
+    """Scenario "The finisher that ends the fight": the killer's ally still standing, the fight is over all the same."""
+    session, a, b = duel(tmp_path)
+    c = session.join(R.load(str(write_sheet(tmp_path, "C", "c-fighter"))))
+    session.set_sides({a["_id"]: "us", c["_id"]: "us"})
+    jab(session, a, dying(session, b))
+    req = NR.request(session, NR.window(session.entries), finisher_chance=100)
+    assert req.finishers[0].aftermath == "" and len(req.autopsies) == 1
 
 
 def test_the_chance(tmp_path):
@@ -750,7 +780,7 @@ def test_ideas_of_the_action_and_the_killer(tmp_path):
     session.act(R.Command(actor=b, action=R.find_action(b, "bite"), target=a, others=()), ScriptedDice(HIT))
     win = NR.window(session.entries)
     req = NR.request(session, win, finisher_chance=100, roll=lambda: 0.1)  # under the bite's share (80 of 160 * 0.8)
-    assert req.finishers == (NR.Finisher("B", "A", "bite", "worries the throat"),)
+    assert req.finishers == (NR.Finisher("B", "A", "bite", "worries the throat", aftermath=""),)
     assert 'an idea to start from, to vary and never copy: "worries the throat"' in req.prompt()
     late = NR.request(session, win, finisher_chance=100, roll=lambda: 0.5)  # past the bite's 40, under 80: B's own
     assert late.finishers[0].idea == "drinks deep"

@@ -279,7 +279,8 @@ Enter there picks the highlighted finisher. It is for this passage only: the nex
 suggestion still in the field, and "No finisher" has no aftermath. Esc on a list cancels the narration. Tick "Autopsy" to end the
 passage on the body: one long last paragraph, after everything else, that shows how every injury the victim took in the
 whole fight looks, in plain words, far closer than the rest of the passage. It works with any option, "No finisher" too,
-and starts unticked at every `L`. With no kill in those turns
+and starts unticked at every `L`. `l` adds both by itself
+to a finisher that ends the fight, the one that leaves the killer no enemy able to act. With no kill in those turns
 it narrates as `l` does. Like `l`, it rewrites the last passage when nothing was played since.
 
 **Setting up a situation (`E`).** To see how the narrator tells something in particular, don't play up to it: press
