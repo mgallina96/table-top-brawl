@@ -12,5 +12,5 @@ fighters by name; use a pronoun only when it can't be mistaken.
 
 A sample, for the voice only (never quote it or reuse its words):
 
-> Mara steps inside the swing and drives her shoulder into his chest. He folds against the bar, breath gone, and
+> Sarah steps inside the swing and drives her shoulder into his chest. He folds against the bar, breath gone, and
 > her second punch finds only the wood where his head had been.
