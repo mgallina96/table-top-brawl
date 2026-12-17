@@ -103,6 +103,10 @@ key's flow), `narratepanel.py` (what `L` asks) and `narrationpane.py` (the panel
 - **An autopsy looks past the window**: `NR.autopsies()` re-derives every turn since the last edit by hand, not only the
   ones narrated, so a wound told three passages ago is on the body. That is a replay of the whole log, done only when
   `L` asks for one.
+- **The overkill isn't a `Finisher` field** (`narrator.Ruin`): `Choices.record()` writes the finishers into the `tell`
+  field by field, so one more would be in the log and an older entry would lack it. `replayed()` works it out with every
+  request, from the state before each entry, with the marks' own arithmetic (`marks.overkills()` and the lumps share one
+  tally), so the prose and the floor can't disagree. The words are in `BANDS`; the model never gets the share.
 - **Common finishers aren't in the `Library`** (`R.common_finishers()`): no rule reads them and they are read on every
   press, so a text is tuned with the fight open (`l` again is a retry). Their tag keys are an action's
   `self_tags*` ones, matched by the same `tags_problem()`.

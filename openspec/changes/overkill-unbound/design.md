@@ -47,3 +47,18 @@ the marks and their recorded values, `severity()`'s words in the summary, any ru
 - [390 drops and 36 lumps are slower to draw] → settled marks are baked; look at a crowd of such kills once in the
   browser. If it stutters, lower the raised caps (never today's).
 - [The model overdoes ordinary kills] → under 0.25 it is told nothing new, and the prompt says the band is the measure.
+
+## What changed in practice
+
+- **The raised caps stayed as designed.** Twelve kills at the raised caps landing at once ran at a median of 60 frames
+  a second on a laptop's integrated GPU, the slowest frames at about 40 ms while they landed (about 25 to 30 with the
+  flag off), smooth once settled. Without a GPU (software rendering) the same crowd is slow with the flag off too
+  (about 230 ms a frame, 340 with it on). One kill at a time shows no difference on the GPU.
+- **`toEdge()` looks a cell up once,** when a drop's way enters it, and not at all on a map with no raised cell: the
+  drops' long flights asked it thousands of times a frame. The point it gives is the same.
+- **`sprayReach()` adds a little past a scale of 5.2:** a drop's streak grows with its distance, and the old formula
+  would have cut the farthest one's tip.
+- **The share is the mark's,** rounded to two decimals, so the bands and the lumps' `over` read the same figure.
+- **A finisher is matched to its death by the victim's name,** all an older log's entry has: a fighter dies once in a
+  window.
+- **The harm is named as the events name it** ("slashing harm", "fire harm"), as the autopsy's list already did.

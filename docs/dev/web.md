@@ -466,6 +466,15 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   are CUT_FAT (2) times the prototype's: alone at the prototype's size, a light slash inked a quarter of a blunt hit's
   pixels once rastered into the mosaic and a stab a seventh, most of their drops under a braille dot's threshold, so the
   bloodiest blows looked the cleanest (invisible, in fact).
+- **Raised caps, not other curves (overkill-unbound).** `gore_overkill` only swaps CAPS for RAISED (`gore.ts`): the
+  same expressions, the same draws from the seed in the same order, another bound on each factor, so a mark under
+  today's caps can't change with the flag, and a spray past one factor's cap grows by that factor alone. Keep it so: a
+  new term or an extra random draw for big kills would move the small ones' drops. Past CONE_FLAT (the scale at today's
+  caps) the count goes on with the scale but the reach only with its cube root (coneReach()): the two factors
+  multiply, and a reach in step with the count would cross the map. The boxes (sprayReach(), lumpReach()) come
+  from the flattened reach: from the count's scale they would be twice as wide, and every young cluster that much
+  slower to raster. Looked at with twelve such kills landing at once: about 40 ms a frame at worst on a laptop's GPU
+  while they land (25 with the flag off), nothing once settled.
 - **Bursts ride with the motion's effects.** `marks.bursts()` → `build_animation(gore=)` puts each on a frame (the first
   ACT frame, or the last) → `layers.gore_effects()` turns them into `effects` beside the flames, with their `at`.
   The client hands every effect to the fire layer, the burst layer (`bursts.ts`) and the shot layer (`shots.ts`);
