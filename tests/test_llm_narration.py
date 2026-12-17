@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import anthropic
 import httpx2 as httpx  # the SDK's HTTP client (its errors carry its requests and responses)
 import pytest
-from conftest import ScriptedDice, common, initiative, sheet
+from conftest import ScriptedDice, action, common, initiative, sheet
 from fight_harness import HarnessFight, press, settled, start, until
 
 from fights.engine import arrange as AR
@@ -1301,6 +1301,126 @@ def test_choosing_none_or_cancelling(killing, monkeypatch):
         assert [r.finishers for r in provider(app).requests] == [(), ()]
 
     run(make_app(killing, ["A kills.", "Again."]), t)
+
+
+# =========================================================================== the overkill (overkill-unbound)
+
+MISS = {"attack": 2, "defense": 9}
+FAR = "far more than it took to kill"
+OPENED = "torn open or broken apart"
+LITTLE = "little of the body was left whole"
+END = "The blow itself is the end"
+
+
+def slay(session: S.Session, a: dict, b: dict, over: float, kind: str = "blunt") -> None:
+    """A kills B (unhurt) with a blow of `kind` that goes `over` of B's max HP past the death line."""
+    top = b.status["max_hp"]
+    session.set_status(b, {**b.status, "hp": top})
+    act = action(on_hit=[{"step": "damage", "dice": "9d60", "type": kind}])
+    dice = ScriptedDice({"attack": 7, "defense": 6, "damage": top + top // 2 + round(over * top)}, otherwise=1)
+    session.act(R.Command(actor=a, action=act, target=b, others=()), dice)
+
+
+def slain(tmp_path: Path, over: float, chance: float = 0, folder: str = "x", kind: str = "blunt") -> NR.Request:
+    session, a, b = duel(tmp_path, folder)
+    slay(session, a, b, over, kind)
+    return NR.request(session, NR.window(session.entries), finisher_chance=chance, roll=lambda: 0.0)
+
+
+def ruin_line(req: NR.Request) -> str:
+    """The request's line on how far past death B's killing went ("" without one)."""
+    return next((x for x in req.message().splitlines() if x.startswith("- B: the blow that killed them")), "")
+
+
+def test_the_bands(tmp_path):
+    """Scenario "The bands": 0.2 says nothing of it; 0.25, 1.0 and 2.5 each their own words, the victim and the harm,
+    with no digit; Scenario "Without one, under the line": 0.6 carries its band's line, and the blow isn't the end."""
+    quiet = slain(tmp_path, 0.2, folder="0")
+    assert quiet.ruins == () and "past death" not in quiet.message()
+    for over, words in ((0.25, FAR), (0.6, FAR), (1.0, OPENED), (2.5, LITTLE)):
+        req = slain(tmp_path, over, folder=str(over), kind="slashing")
+        line = ruin_line(req)
+        assert [r.share for r in req.ruins] == [over]
+        assert words in line and "slashing harm" in line and not any(ch.isdigit() for ch in line)
+        assert [w for w in (FAR, OPENED, LITTLE) if w in req.message()] == [words]
+        assert (END in line) is (over >= 1)
+    assert "the measure of the injuries" in NR.SYSTEM
+
+
+def test_the_overkill_with_gore_off(tmp_path, monkeypatch):
+    """Scenario "Gore off": both flags false, the line is there all the same."""
+    for flag in ("gore", "gore_overkill"):
+        monkeypatch.setattr(SET, flag, lambda _data=None: False)
+    assert OPENED in ruin_line(slain(tmp_path, 1.2))
+
+
+def test_several_dead(tmp_path):
+    """Scenario "Several dead": one action kills B at 1.2 and C at 0.1: a line for B, none for C."""
+    session, a, b = duel(tmp_path)
+    c = session.join(R.load(str(write_sheet(tmp_path, "C", "c-fighter"))))
+    session.set_range(a, c, "striking")
+    both = action(damage="9d60", hits=2, spread=True)
+    top = b.status["max_hp"]
+    dice = ScriptedDice(
+        {"attack": [7, 7], "defense": [6, 6], "damage": [round(2.7 * top), round(1.6 * top)]}, otherwise=1
+    )
+    session.act(R.Command(actor=a, action=both, target=b, others=(), targets=(R.fid(b), R.fid(c))), dice)
+    req = NR.request(session, NR.window(session.entries))
+    assert all(R.dead(x) for x in (b, c))
+    assert [(r.victim, r.share) for r in req.ruins] == [("B", 1.2)]
+
+
+def test_the_overkill_scales_a_finisher(tmp_path):
+    """Scenario "With a finisher": it is still asked, with its idea, its intensity said, the blow not the end."""
+    session, a, b = duel(tmp_path)
+    slay(session, a, b, 1.4)
+    picked = NR.Choices((NR.Finisher("A", "B", "test hit", "A stamps on the throat"),))
+    req = NR.request(session, NR.window(session.entries), choices=picked)
+    message = req.message()
+    assert 'A kills B with test hit; an idea to start from, to vary and never copy: "A stamps on the throat"' in message
+    assert OPENED in ruin_line(req) and "as devastating as that" in ruin_line(req) and END not in message
+    rolled = slain(tmp_path, 1.4, chance=100, folder="rolled")
+    assert rolled.finishers and END not in rolled.message() and "as devastating as that" in rolled.message()
+
+
+def test_the_blow_is_the_end(tmp_path):
+    """Scenario "Without one": no finisher at 1.4: the blow itself is the end, in a full paragraph, no second act."""
+    req = slain(tmp_path, 1.4)
+    line = ruin_line(req)
+    assert not req.finishers and "Make these deaths" not in req.message()
+    assert END in line and "full paragraph" in line and "nothing more is done to them" in line
+
+
+def test_an_older_log(tmp_path):
+    """Scenario "An older log": an entry told with a picked finisher and nothing of the overkill is asked again with
+    both; the overkill is never written in the entry."""
+    session, a, b = duel(tmp_path)
+    slay(session, a, b, 1.4)
+    picked = NR.Choices((NR.Finisher("A", "B", "test hit", "an idea"),))
+    old = {"finishers": [{"killer": "A", "victim": "B", "action": "test hit", "idea": "an idea"}]}
+    assert picked.record() == old
+    session.tell("A line.", NR.window(session.entries).through, "scripted", about=old)
+    k = len(session.entries) - 1
+    choices = NR.choices_of(session.entries[k])
+    req = NR.request(session, NR.retold_window(session.entries, k), upto=k, choices=choices)
+    assert choices == picked and req.finishers == picked.finishers
+    assert OPENED in ruin_line(req)
+
+
+def test_an_old_body(tmp_path):
+    """Scenario "An old body": an autopsy alone, three turns later: the killing turn's line says little was left."""
+    session, a, b = duel(tmp_path)
+    c = session.join(R.load(str(write_sheet(tmp_path, "C", "c-fighter"))))
+    session.set_range(a, c, "striking")
+    jab(session, a, b)
+    slay(session, a, b, 2.6, "slashing")
+    for _ in range(3):
+        jab(session, a, c, MISS)
+    session.tell("All of it.", len(session.entries), "scripted")
+    req = NR.request(session, NR.still_window(session.entries), choices=NR.Choices(autopsy=b["_id"]))
+    first, killing_turn = req.autopsies[0].wounds
+    assert LITTLE in killing_turn and "slashing harm" in killing_turn and "killed them" not in first
+    assert not req.ruins and LITTLE in req.message()
 
 
 # =========================================================================== picking the turn (L)

@@ -798,6 +798,7 @@ class Map(Component):
     flames: tuple = ()  # standing-flames: the cells whose tile has `flames` (the window's and one cell round)
     cold: tuple = ()  # gore-effects: the cells whose tile is `cold` (the window's and one cell round)
     gore: bool = False  # gore-effects: the client draws the gore effects (settings.gore())
+    gore_overkill: bool = False  # overkill-unbound: ... past the overkill's usual caps (settings.gore_overkill())
     paths: tuple = ()
     effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
     figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`

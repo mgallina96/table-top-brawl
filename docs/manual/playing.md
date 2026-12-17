@@ -290,6 +290,12 @@ the rest. Nothing changes in the fight: nobody heals, moves or is frightened by 
 are. Ask for as many as you like, one a passage: the narrator remembers what was already done to a body. You don't need
 a finisher for one.
 
+**How hard a kill was.** The narrator is told, in words, how far past death a blow took someone and by what kind of harm,
+and fits the injuries to it: far more than it took to kill, the body torn open or broken apart, little of it left whole.
+A finisher stays a finisher, and the harder the kill the more devastating it is. Without one, a blow that goes past the
+point of death by the victim's whole health or more is told as the end itself, in a full paragraph. An autopsy shows it
+too. It works the same whatever the gore settings.
+
 **Autopsy.** One long last paragraph that shows how every injury of the whole fight looks, in plain words, and what was
 done to the body since. It goes along the body part by part, whatever the order of the blows, and ends on the cause of
 death when they are dead. With an aftermath it is of the same body; else pick anyone, the dead first, the living too. `l`

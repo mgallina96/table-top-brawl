@@ -221,6 +221,10 @@ a mark on the floor.
 
 - **Lumps:** a kill that goes a quarter of the victim's health or more past the point of death throws three to eight
   lumps (clots or splats) away from the blow, and the spray reaches farther the further past death it goes.
+- **Far past death:** with `"gore_overkill": true` too ([Settings](settings.md#gore_overkill)), a devastating kill goes
+  on growing where the others stop: up to some thirty-five lumps, landing farther off, and nearly three times the
+  drops. It still has a limit, at about five times the victim's health past the point of death for the lumps, and
+  nearer two for the spray.
 - **The blow's shape:** a slashing hit's blood flies off in two curved swooshes of drops; a stab's critical hit
   spurts three times, a short way ahead.
 - **Against a wall:** a spray's drops pile up along the wall's edge instead of being cut off.

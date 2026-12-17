@@ -509,6 +509,16 @@ def test_the_gore_flag(tmp_path, text, on):
 
 def test_no_settings_file_is_off(tmp_path):
     assert SET.gore(tmp_path) is False
+    assert SET.gore_overkill(tmp_path) is False
+
+
+@pytest.mark.parametrize(("value", "on"), [("true", True), ('"yes"', False), ("1", False), ("false", False), (None, False)])
+def test_the_overkill_flag(tmp_path, value, on):
+    """Scenario "Anything but true" (overkill-unbound): left out or "yes" is false; gore() doesn't read it."""
+    extra = "" if value is None else f', "gore_overkill": {value}'
+    (tmp_path / "settings.json").write_text(f'{{"default": "modern-city"{extra}}}', encoding="utf-8")
+    assert SET.gore_overkill(tmp_path) is on
+    assert SET.gore(tmp_path) is False
 
 
 def test_the_same_fight_either_way(make_char, fight, tmp_path, monkeypatch):

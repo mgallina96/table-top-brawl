@@ -25,7 +25,7 @@ data/settings/modern-city/
 ```
 
 A folder a setting doesn't need can be left out. `data/settings.json` names the default setting:
-`{"default": "modern-city", "gore": true, "narrator_model": "claude-sonnet-5-5"}`.
+`{"default": "modern-city", "gore": true, "gore_overkill": true, "narrator_model": "claude-sonnet-5-5"}`.
 
 ### Gore
 
@@ -34,6 +34,13 @@ A folder a setting doesn't need can be left out. `data/settings.json` names the 
 where someone burned to death, and more. It is a viewer's preference for every setting: the shipped file turns it on,
 and `false` (or leaving the key out, or any other value) brings back the plain look. The marks behind it are kept
 whatever the flag, so a fight replays the same either way; the terminal's map, the rules and the AI never read it.
+
+### `gore_overkill`
+
+`"gore_overkill": true` lets a kill far past the point of death look the part: more lumps, more blood, thrown farther,
+where the gore above stops growing ([The map](map.md#gore)). A blow within the usual limits looks exactly the same with
+it on or off. It is a viewer's preference like `gore`, does nothing when `gore` is off, and the shipped file turns it
+on; `false`, leaving it out or any other value is off. The narrator's prose doesn't depend on either.
 
 ### `narrator_model`
 

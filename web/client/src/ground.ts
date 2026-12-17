@@ -244,7 +244,7 @@ function drip(r: () => number, c: [number, number], dir: [number, number], ink: 
 }
 
 /** A spray's drops `q` of the way out (1: landed) as [x, y, rx, ry, rotation], and its main splash. `big` scales the
- * count and the reach (an overkill's, gore on); with `edge` (gore on: the raised cells) a drop whose way out crosses
+ * count and, flattening past today's most (GO.coneReach()), the reach (an overkill's, gore on); with `edge` (gore on: the raised cells) a drop whose way out crosses
  * a raised cell stops at its edge, wider along it. Without either, today's spray. */
 export function sprayDrops(r: () => number, c: [number, number], dir: [number, number], big = 1, edge: Set<string> | null = null) {
   const aimed = !!(dir[0] || dir[1]);
@@ -253,10 +253,11 @@ export function sprayDrops(r: () => number, c: [number, number], dir: [number, n
   const len = Math.hypot(dir[0], dir[1]) || 1;
   const o: [number, number] = aimed ? [c[0] - (dir[0] / len) * 0.62, c[1] - (dir[1] / len) * 0.62] : c; // the struck one
   const main = Array.from({ length: 6 }, () => [(r() - 0.5) * 0.26, (r() - 0.5) * 0.26, 0.09 + r() * 0.11]);
+  const far = GO.coneReach(big);
   const drops = Array.from({ length: Math.round(26 * big) }, () => {
     const an = base + (r() + r() + r() - 1.5) * spread;
-    const dist = ((aimed ? 0.4 : 0.15) + Math.pow(r(), 1.6) * 1.7) * big;
-    return [an, dist, 0.11 * (1 - dist / (2.4 * big)) + 0.02, 1 + dist * 0.8];
+    const dist = ((aimed ? 0.4 : 0.15) + Math.pow(r(), 1.6) * 1.7) * far;
+    return [an, dist, 0.11 * (1 - dist / (2.4 * far)) + 0.02, 1 + dist * 0.8];
   });
   const at = (q: number): [number, number, number, number, number][] =>
     drops.map(([an, dist, rr, st]) => {
@@ -271,9 +272,11 @@ export function sprayDrops(r: () => number, c: [number, number], dir: [number, n
 }
 
 /** How many cells past its own a spray scaled by `big` reaches (sprayDrops(): its farthest drop, on either axis, and
- * its size): REACH at 1, more for an overkill's or a heavy blow's, whose drops a box of REACH cut away. */
+ * its size): REACH at 1, more for an overkill's or a heavy blow's, whose drops a box of REACH cut away.
+ * Past CONE_FLAT a drop's streak, longer the farther it flies, takes a little more. */
 export function sprayReach(big: number): number {
-  return Math.max(REACH, Math.ceil(2.1 * big - 0.7));
+  const far = GO.coneReach(big);
+  return Math.max(REACH, Math.ceil(2.1 * far - 0.7 + 0.06 * Math.max(0, far - GO.CONE_FLAT)));
 }
 
 function spray(r: () => number, c: [number, number], dir: [number, number], ink: Inks, big = 1, edge: Set<string> | null = null, mat = ""): Pick<Shape, "under" | "over" | "reach"> {
@@ -577,21 +580,21 @@ function goreShape(
   const settle = ink.rate !== 1 ? (DRY_FROM_S + DRY_S) / ink.rate : undefined;
   const stain = { layer: "blood" as const, ...base, settle };
   const plain = !mat && env === "";
+  const caps = GO.capsOf(scene);
   switch (kind) {
     case "spray": {
       // a harder blow (share: its damage over the target's max HP) draws more blood, a kill past the death line (over)
       // a bigger cone; a blade's cast-off or a stab's spurts lie over a cone of their own (its own seed): alone, their
       // thin drops mostly fell through the mosaic (a braille dot or nothing), the bloodiest blows the cleanest
       const target = GO.targetOf(c, dir, scene.raised);
-      const heavy = GO.heavyScale(f.share);
-      const burst = f.over ? GO.sprayScale(f.over) : 1;
+      const big = GO.coneScale(f, caps);
       const cut = f.cut === "slash" ? GO.castoff : f.cut === "stab" ? GO.fountain : null;
       if (cut && mat !== "bone") {
-        const blade = cut(r, target, dir, blood, heavy);
-        const { under: cone, reach } = spray(rng(seed ^ 0x5bd1), c, dir, ink, burst * (1 + 0.5 * (heavy - 1)), scene.raised, mat);
+        const blade = cut(r, target, dir, blood, GO.heavyScale(f.share, caps));
+        const { under: cone, reach } = spray(rng(seed ^ 0x5bd1), c, dir, ink, big, scene.raised, mat);
         return { ...stain, reach, under: (g, a) => (cone(g, a), blade(g, a)) };
       }
-      return { ...stain, ...spray(r, c, dir, ink, burst * (1 + 0.5 * (heavy - 1)), scene.raised, mat) };
+      return { ...stain, ...spray(r, c, dir, ink, big, scene.raised, mat) };
     }
     case "pool": {
       if (charredAt.has(`${col},${row}`)) return null; // the char hides it
@@ -607,8 +610,10 @@ function goreShape(
       const at: [number, number] = [c[0] + (r() - 0.5) * 0.2, c[1] + (r() - 0.5) * 0.2];
       return { ...stain, under: lobes(r, at, 6, 0.4, 0.25, 0.14, ink, 1.6) };
     }
-    case "lumps":
-      return { ...stain, under: GO.lumps(seed, rng, c, dir, f.over ?? GO.LUMP_SHARE, blood, mat) };
+    case "lumps": {
+      const over = f.over ?? GO.LUMP_SHARE;
+      return { ...stain, reach: Math.max(REACH, GO.lumpReach(over, caps)), under: GO.lumps(seed, rng, c, dir, over, blood, mat, caps) };
+    }
     case "smear":
       return { ...stain, under: GO.smear(r, c, dir, blood) };
     case "track":
@@ -1050,10 +1055,10 @@ export class Ground {
     this.cloudStep = null;
   }
 
-  /** The gore scene's part of a cluster's cache key: the flag, and the cells where blood dries otherwise. */
+  /** The gore scene's part of a cluster's cache key: its flags, and the cells where blood dries otherwise. */
   private goreKey(): string {
     const s = this.gore;
-    return s.on ? `|gore:${[...s.heat].join(";")}|${[...s.cold].join(";")}` : "";
+    return s.on ? `|gore${s.overkill ? "+" : ""}:${[...s.heat].join(";")}|${[...s.cold].join(";")}` : "";
   }
 
   private dirtyFrom(before: Placed[], style: MarkStyle): Box[] | null {

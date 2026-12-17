@@ -590,6 +590,46 @@ class TestBursts:
         assert MK.bursts(fight.state, out) == (("dust", (3, 2), None, "act"), ("dust", (2, 3), None, "end"))
 
 
+# =========================================================================== the overkill (overkill-unbound)
+
+
+class TestOverkill:
+    def test_a_hard_kill(self, make_char, fight, open_room):
+        """Scenario "A hard kill": B (30 of 30) hit for 75 blunt: overkill 1.0 by blunt harm, as the lumps carry."""
+        a, b = make_char("A", lethality="dead"), make_char("B", current={"hp": 30, "max_hp": 30})
+        put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
+        before = fight.state
+        out = fight.act(
+            R.Command(actor=a, action=action(damage="20d6"), target=b, others=()),
+            ScriptedDice({**HIT, "damage": 75}, otherwise=1),
+        )
+        assert out.has(EV.Died, who="B") and out.first(EV.Damaged, cause="hit").amount == 75
+        assert MK.overkills(before, out) == {"B": MK.Overkill(1.0, "blunt")}
+        assert [m["over"] for m in of_kind(fight, "lumps")] == [1.0]
+
+    def test_a_flurry_on_the_body(self, make_char, fight, open_room):
+        """Scenario "A flurry on the body": 5 HP past the line of 20, then 10 more: 0.75; the harm is the killing
+        hit's largest part."""
+        put(fight, open_room, (make_char("A"), (3, 5)), (make_char("B"), (4, 5)))
+
+        def hit(amount, *parts):
+            return EV.Damaged(who="B", amount=amount, cause="hit", max_hp=20, parts=parts)
+
+        events = (hit(35, ("fire", 5), ("slashing", 30)), EV.Died(who="B"), hit(10, ("blunt", 10)))
+        out = EV.Outcome(actor="A", target="B", events=events)
+        assert MK.overkills(fight.state, out) == {"B": MK.Overkill(0.75, "slashing")}
+        (lumps,) = made(MK.stain(fight.state, fight.state, out), "lumps")
+        assert lumps["over"] == 0.75
+
+    def test_bled_out(self, make_char, fight, open_room):
+        """Scenario "Bled out": a death by bleeding has no overkill."""
+        b = make_char("B", current={"hp": -10, "conditions": {"down": None, "bleeding": [3]}})
+        put(fight, open_room, (b, (4, 5)))
+        before = fight.state
+        out = fight.upkeep(b, ScriptedDice({}, otherwise=1))
+        assert out.has(EV.Died, who="B") and MK.overkills(before, out) == {}
+
+
 # =========================================================================== blood on cover (gore-stains)
 
 SANDBAGS = {"name": "sandbags", "tags": [], "blocks": True, "opaque": False, "cover": 2}

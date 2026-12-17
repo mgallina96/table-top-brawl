@@ -45,6 +45,13 @@ PLAYED = frozenset({"act", "upkeep"})  # the entries a line narrates
 EARLIER = "earlier exchanges that went untold"
 TOLD_ALONE = "(Already told in a passage of yours, only for the order of things, don't tell it again: {})"
 SCRIPTED_MODEL = "scripted"
+WHOLE_END = 1.0  # an overkill from which a blow with no finisher is itself what finishes them
+# how far past death a killing went, by its overkill (marks.Overkill.share) at least: "the blow that killed them ..."
+BANDS = (
+    (2.5, "went so far past death that little of the body was left whole"),
+    (WHOLE_END, "went so far past death that the body was torn open or broken apart"),
+    (0.25, "was far more than it took to kill"),
+)
 AUTOPSY_MARK = "[autopsy: {}]"  # the line the model writes before an autopsy (split_autopsies() takes it out)
 AUTOPSY_LINE = re.compile(r"^[\s*_#]*\[\s*autopsy\s*:\s*(.*?)\s*\][\s*_]*$", re.IGNORECASE | re.MULTILINE)
 PARAGRAPHS = re.compile(r"\n\s*\n")
@@ -111,6 +118,21 @@ the crawl away). The exact detail of the wound and the victim's reaction to it c
 a sentence that is only anatomy is half a sentence. At least half of the paragraph is the victim: what they do, \
 what their body does without them, the sounds they make, the terror, until it kills them. Every sentence adds \
 something that happens or something seen; none repeats or pads.
+- The request may say how far past death a killing went, and by what kind of harm: that is the measure of the \
+injuries, so fit them to it, by that kind of harm. Far more than it took to kill: a wound far worse than a death \
+needs, deep, wide, crushed or burnt through, and the body thrown or folded by the force. Torn open or broken apart: \
+the body itself gives way, and what is inside shows, spills or comes off. Little of the body left whole: it is \
+destroyed, parts of it gone, scattered or beyond telling apart. A creature or a machine comes apart in its own way. \
+Never soften it, never go past it, and never say how far it went as a fact of its own: the injuries show it. When the \
+request says nothing of it, the killing was an ordinary one for that blow: don't make more of it.
+- A finisher the request asks for always stays, however far past death the killing went, with its idea when it has \
+one: the measure sets how devastating it is. When the body is torn open, broken apart or worse, the action already \
+ruins it to that degree and leaves them only a short last moment, alive and aware, in which the finisher comes, as \
+terrible as the measure says.
+- When the request says that the blow itself is the end, there is no finisher and no second act by the killer: the \
+blow that lands is what finishes them. It has the room of a finisher, a full paragraph of six to ten sentences on top \
+of the lengths below, told as closely: the blow arriving, what gives in the body stage by stage, what the victim's \
+body and voice do in the instant they have, what is left and how it falls.
 - An aftermath, only when the request asks for one, is something done to the dead after their death: the request says \
 who does it, to whose body, and what. It comes after the exchanges, the finishers and the deaths, and before the \
 autopsy when there is one. It has a full paragraph of its own, six to ten sentences, on top of everything else, which \
@@ -434,6 +456,39 @@ class Turn:
 
 
 @dataclass(frozen=True, slots=True)
+class Ruin:
+    """A death of the passage whose killing went far past it: whose (a name), how far, by what kind of harm.
+
+    Worked out with every request from the log (marks.overkills()), never kept in a `tell` entry.
+    """
+
+    victim: str
+    share: float
+    harm: str | None = None
+    finisher: bool = False  # it is asked as a finisher, which the overkill only scales
+
+    def line(self) -> str:
+        """What the request's message says of it."""
+        said = f"- {self.victim}: {killing_blow(M.Overkill(self.share, self.harm))}."
+        if self.finisher:
+            return said + " Their finisher stays what it is, and is as devastating as that."
+        if self.share >= WHOLE_END:
+            said += (
+                " The blow itself is the end: tell it in a full paragraph of its own, and nothing more is"
+                " done to them by the killer."
+            )
+        return said
+
+
+def killing_blow(kill: M.Overkill | None) -> str | None:
+    """How far past death `kill` went, in words with no number (BANDS); None under the first band, or with no kill."""
+    words = None if kill is None else next((w for least, w in BANDS if kill.share >= least), None)
+    if words is None:
+        return None
+    return "the blow that killed them" + (f" ({kill.harm} harm) " if kill.harm else " ") + words
+
+
+@dataclass(frozen=True, slots=True)
 class Request:
     """What the model is given beside the fixed prompt (SYSTEM); `prompt()` is the user message."""
 
@@ -449,6 +504,7 @@ class Request:
     around: tuple[str, ...] = ()  # the map's features and the objects near the fighters ("the shelf", "a bottle")
     autopsies: tuple[Autopsy, ...] = ()  # the bodies the passage ends on
     aftermath: Aftermath | None = None  # what is done to a body after the rest (names)
+    ruins: tuple[Ruin, ...] = ()  # the deaths of these exchanges whose killing went far past it
 
     def prompt(self) -> str:
         """The whole request as one text: the context, then the message."""
@@ -515,6 +571,9 @@ class Request:
                 + (f'; an idea to start from, to vary and never copy: "{f.idea}"' if f.idea else "")
                 for f in self.finishers
             ]
+        if self.ruins:
+            out += ["", "How far past death these killings went, the measure of the injuries:"]
+            out += [r.line() for r in self.ruins]
         if self.aftermath is not None:
             out += aftermath_lines(self.aftermath)
         for a in self.autopsies:
@@ -527,7 +586,9 @@ class Autopsy:
     """A body the passage ends on, how it looks in close detail: whose, and what it went through in the whole fight."""
 
     victim: str
-    wounds: tuple[str, ...] = ()  # the summary of each turn that hurt them, with the kinds of harm, oldest first
+    # the summary of each turn that hurt them, with the kinds of harm and how far past death the killing one went,
+    # oldest first
+    wounds: tuple[str, ...] = ()
     inside: str | None = None  # their `gore` material when it isn't blood
     state: str | None = None  # how they are now ("B is dead", "B is badly hurt, is bleeding")
     done: tuple[str, ...] = ()  # what earlier aftermaths did to the body (deeds())
@@ -572,7 +633,15 @@ def named(event: Event, names: Mapping[str, str]) -> dict:
 
 
 def outcomes(session: Session, picks: Sequence[int]) -> list[Outcome | None]:
-    """The outcomes of the entries `picks`, re-derived from the log (the states in memory, else one replay forward)."""
+    """The outcomes of the entries `picks`, re-derived from the log."""
+    return [o for o, _ in replayed(session, picks)]
+
+
+def replayed(session: Session, picks: Sequence[int]) -> list[tuple[Outcome | None, dict[str, M.Overkill]]]:
+    """The outcome of each of the entries `picks` and the overkill of those a hit killed in it, by id.
+
+    Re-derived from the log: the states in memory, else one replay forward.
+    """
     if not picks:
         return []
     entries = session.entries
@@ -582,7 +651,8 @@ def outcomes(session: Session, picks: Sequence[int]) -> list[Outcome | None]:
         if i > picks[0]:
             state = session.state_before(i) if session.kept(i) else S.apply_entry(state, entries[i - 1])
         if i in wanted:
-            out.append(S.entry_outcome(state, entries[i]))
+            o = S.entry_outcome(state, entries[i])
+            out.append((o, {} if o is None else M.overkills(state, o)))
     return out
 
 
@@ -771,7 +841,7 @@ def autopsies(
     since = edited_at(entries, through)
     picks = [i for i, e in enumerate(entries) if e["op"] in PLAYED and since < int(e.get("n", i + 1)) <= through]
     wounds: dict[str, list[str]] = {v: [] for v in victims}
-    for o in outcomes(session, picks):
+    for o, over in replayed(session, picks):
         if o is None:
             continue
         for v, lines in wounds.items():
@@ -779,6 +849,8 @@ def autopsies(
             if hurt:
                 kinds = dict.fromkeys(kind for e in hurt for kind, _ in e.parts)
                 lines.append(N.summary(o) + (f" (harm: {', '.join(kinds)})" if kinds else ""))
+                if (blow := killing_blow(over.get(v))) is not None:
+                    lines[-1] += f"; {blow}"
     sheets = session.state.defs.sheets
     state = session.state if state is None else state
     now = states_of(state)
@@ -836,6 +908,7 @@ def request(
     death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
     so far is the lines not hidden told before entry `upto` (a retry leaves out the line it rewrites), else all, but
     none of turns played before a fighter was edited by hand (edited_at()).
+    Each death of the window a hit caused far past the death line says so (Ruin), finisher or not.
     A window of no turn (`win.still`) has no exchange, only what `choices` asks for.
     A turn told alone (`win.alone`) gets only the lines that end before it, and the scene as it was just after it.
     `choices` (the player's, `L`): its finishers replace the rolls, its aftermath and autopsy come after them; a rolled
@@ -844,7 +917,8 @@ def request(
     entries = session.entries
     span = range(win.picks[0], win.picks[-1] + 1) if win.picks else ()
     played = [i for i in span if entries[i]["op"] in PLAYED]
-    by_entry = dict(zip(played, outcomes(session, played), strict=True))
+    told = dict(zip(played, replayed(session, played), strict=True))
+    by_entry = {i: o for i, (o, _) in told.items()}
     outs = [by_entry[i] for i in win.picks]
     now = state_at(session, win)
     choices = choices or Choices()
@@ -858,7 +932,9 @@ def request(
     for out in outs:
         ids += [i for i in (out.names if out is not None else {}) if i not in ids and i in sheets]
     names = {i: s.get("name", i) for i, s in sheets.items()}
-    turns = []
+    asked = {f.victim for f in chosen}
+    turns: list[Turn] = []
+    ruins: list[Ruin] = []
     detail_from = len(outs) - DETAIL_MAX  # the turns before it are given by their summary alone
     for k, (i, out) in enumerate(zip(win.picks, outs, strict=True)):
         between = played[played.index(win.picks[k - 1]) + 1 : played.index(i)] if k else ()
@@ -868,6 +944,11 @@ def request(
         given = {**names, **out.names}
         events = tuple(named(e, given) for e in out.events) if k >= detail_from else ()
         turns.append(Turn(N.summary(out), events))
+        ruins += [
+            Ruin(given.get(v, v), kill.share, kill.harm, out.names.get(v, v) in asked)
+            for v, kill in told[i][1].items()
+            if killing_blow(kill) is not None
+        ]
     cut = edited_at(entries, win.through)  # a line from before an edit by hand isn't this story's
     lines = [e for e in remembered(entries, upto) if int(e.get("through") or 0) >= cut]
     if win.alone:  # nor is what was told of the turns after it
@@ -891,6 +972,7 @@ def request(
         surroundings(first, now),
         autopsies(session, win.through or 0, autopsied, now, upto),
         after,
+        tuple(ruins),
     )
 
 

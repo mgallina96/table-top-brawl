@@ -103,7 +103,8 @@ def ground_layers(
     element is the mark's gore fields (GORE_FIELDS, {} without any), each living entry's 4th the fighter's soil
     (soil_shares(), fighter-soil; a lying entry's 5th, after its side) and its last, the fighter's material and colour
     when not plain blood (stain_look()),
-    `cold` the cells whose tile is cold (as `flames`), `gore` the data root's flag (settings.gore()); a
+    `cold` the cells whose tile is cold (as `flames`), `gore` the data root's flag (settings.gore()) and
+    `gore_overkill` the one that raises its caps (settings.gore_overkill()); a
     motion's gore bursts are `effects` too (gore_effects()). `spills` (spills): the state's spills, sent as
     `spills` (spill_cells()); a motion's sprays and burns are `effects` (spray_effects()).
     Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the
@@ -216,6 +217,7 @@ def ground_layers(
         "flames": flame_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "cold": cold_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "gore": SET.gore(),
+        "gore_overkill": SET.gore_overkill(),
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
         "light": light_field(grid, tileset, window, (dx0, dy0)),

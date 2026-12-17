@@ -20,6 +20,7 @@ export interface GoreFields {
 /** What the gore shapes need of the map: the flag, the raised, burning, cold and water cells ("col,row"). */
 export interface GoreScene {
   on: boolean;
+  overkill?: boolean; // the `gore_overkill` flag: past today's caps an overkill's effects go on growing (RAISED)
   raised: Set<string>;
   heat: Set<string>; // the flame cells and the cells round them (a blood mark there dries fast)
   cold: Set<string>;
@@ -89,10 +90,10 @@ export function oval(g: G, x: number, y: number, rx: number, ry: number, rot: nu
 const keyed = (cells: [number, number][]) => new Set(cells.map(([c, r]) => `${c},${r}`));
 
 /** The gore scene of a map: its flag, raised cells, the cells within one of a flame cell, its cold and water cells. */
-export function sceneOf(on: boolean, raised: [number, number][], flames: [number, number][], cold: [number, number][], water: [number, number][]): GoreScene {
+export function sceneOf(on: boolean, raised: [number, number][], flames: [number, number][], cold: [number, number][], water: [number, number][], overkill = false): GoreScene {
   const heat = new Set<string>();
   for (const [c, r] of flames) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) heat.add(`${c + dx},${r + dy}`);
-  return { on, raised: keyed(raised), heat, cold: keyed(cold), water: keyed(water) };
+  return { on, overkill: on && overkill, raised: keyed(raised), heat, cold: keyed(cold), water: keyed(water) };
 }
 
 export const NO_GORE: GoreScene = sceneOf(false, [], [], [], []);
@@ -111,12 +112,33 @@ export function fieldsOf(m: readonly unknown[]): GoreFields {
   return f && typeof f === "object" ? (f as GoreFields) : {};
 }
 
+// ------------------------------------------------------------------------------------------------ the caps
+
+/** Where the overkill's effects stop growing (overkill-unbound), each in its own formula's terms. Only these bounds
+ * differ between the flag on and off, so whatever is within CAPS is drawn alike with either. */
+export interface Caps {
+  lumps: number; // lumpCount()'s k (over: 0.25 + 0.75 k)
+  over: number; // what sprayScale() adds to 1 (over: a 2.5th of it)
+  heavy: number; // heavyScale()'s way to HEAVY_FULL, 1 being there (share: 0.25 + 1.25 of it)
+}
+export const CAPS: Caps = { lumps: 1, over: 1.6, heavy: 1 }; // over 1 and 0.64, share 1.5
+export const RAISED: Caps = { lumps: 19 / 3, over: 4, heavy: 2 }; // over 5 and 1.6, share 2.75
+export const capsOf = (scene: GoreScene): Caps => (scene.on && scene.overkill ? RAISED : CAPS);
+export const CONE_FLAT = 5.2; // a cone's scale at CAPS (2.6 x 2): past it the reach grows only by its cube root
+
+/** How far a cone of scale `big` reaches, as a scale: `big` up to CONE_FLAT, then flattening (its count doesn't). */
+export const coneReach = (big: number) => (big <= CONE_FLAT ? big : CONE_FLAT * Math.cbrt(big / CONE_FLAT));
+
+const within = (t: number, most: number) => Math.max(0, Math.min(most, t));
+
 // ------------------------------------------------------------------------------------------------ lumps
 
-/** How many lumps a kill `over` past the line throws, `u` in [-1, 1] the mark's own give or take. */
-export function lumpCount(over: number, u: number): number {
-  const k = clamp01((over - LUMP_SHARE) / (1 - LUMP_SHARE));
-  return Math.max(2, Math.min(10, Math.round(3 + 5 * k + 1.5 * u)));
+/** How far past LUMP_SHARE a kill `over` past the line is: 0 there, 1 at a whole max HP, at most `caps.lumps`. */
+const lumpGrowth = (over: number, caps: Caps) => within((over - LUMP_SHARE) / (1 - LUMP_SHARE), caps.lumps);
+/** How many lumps a kill `over` past the line throws, `u` in [-1, 1] the mark's own give or take: 2 to 10, to 36 at
+ * the RAISED caps. */
+export function lumpCount(over: number, u: number, caps = CAPS): number {
+  return Math.max(2, Math.round(3 + 5 * lumpGrowth(over, caps) + 1.5 * u));
 }
 
 export interface Lump {
@@ -127,17 +149,26 @@ export interface Lump {
   style: "clot" | "splat";
 }
 
-/** A `lumps` mark's lumps: `u` first from the seed, then each lump thrown away from `c` along `dir`, 0.3 to 1 cell. */
 export const LUMP_FAT = 2; // a lump, this many times the prototype's: smaller, the mosaic left a few specks
 export const LUMP_NEAR = 0.55; // a lump lands this far from the body at least (past the pool's edge) ...
-export const LUMP_FAR = 1.3; // ... and this far at most, in cells
+export const LUMP_FAR = 1.3; // ... and this far at most, in cells, at CAPS ...
+const LUMP_EXTENT = 0.93; // ... a splat's farthest spike, from where it landed
 
-export function lumpPlan(r: () => number, c: Pt, dir: Pt, over: number): { u: number; lumps: Lump[] } {
+/** How much farther past LUMP_NEAR the lumps land than at CAPS: 1 there and under, then the root of their growth. */
+const lumpThrow = (over: number, caps: Caps) => Math.sqrt(Math.max(1, lumpGrowth(over, caps)));
+
+/** How many cells past its own a `lumps` mark's lumps may reach (lumpPlan()'s farthest, drawn whole). */
+export const lumpReach = (over: number, caps = CAPS) => Math.ceil(LUMP_NEAR + (LUMP_FAR - LUMP_NEAR) * lumpThrow(over, caps) + LUMP_EXTENT - 0.5);
+
+/** A `lumps` mark's lumps: `u` first from the seed, then each lump thrown away from `c` along `dir`, LUMP_NEAR to
+ * LUMP_FAR cells, farther past today's cap. */
+export function lumpPlan(r: () => number, c: Pt, dir: Pt, over: number, caps = CAPS): { u: number; lumps: Lump[] } {
   const u = r() * 2 - 1;
   const base = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
-  const lumps = Array.from({ length: lumpCount(over, u) }, (): Lump => {
+  const far = lumpThrow(over, caps);
+  const lumps = Array.from({ length: lumpCount(over, u, caps) }, (): Lump => {
     const ang = base + (r() - 0.5) * 1.6;
-    const dist = LUMP_NEAR + r() * (LUMP_FAR - LUMP_NEAR);
+    const dist = LUMP_NEAR + r() * (LUMP_FAR - LUMP_NEAR) * far;
     return { x: c[0] + Math.cos(ang) * dist, y: c[1] + Math.sin(ang) * dist, r: (0.11 + r() * 0.07) * LUMP_FAT, ang, style: r() < 0.5 ? "splat" : "clot" };
   });
   return { u, lumps };
@@ -196,8 +227,8 @@ function drawLump(g: G, l: Lump, x: number, y: number, k: number, ink: string, m
 }
 
 /** A `lumps` mark: its lumps flying out from `c` and landing within LUMP_FLIGHT_S when fresh, landed otherwise. */
-export function lumps(seed: number, rng: (s: number) => () => number, c: Pt, dir: Pt, over: number, ink: (age: number) => string, mat: string) {
-  const { lumps: plan } = lumpPlan(rng(seed), c, dir, over);
+export function lumps(seed: number, rng: (s: number) => () => number, c: Pt, dir: Pt, over: number, ink: (age: number) => string, mat: string, caps = CAPS) {
+  const { lumps: plan } = lumpPlan(rng(seed), c, dir, over, caps);
   return (g: G, age: number) => {
     const t = clamp01(age / LUMP_FLIGHT_S);
     const p = ease(t);
@@ -228,12 +259,12 @@ export interface Drop {
 }
 
 /** How much bigger a spray's blood is for a blow taking `share` of the target's max HP: 1 up to a quarter (the
- * prototype's look), then growing to HEAVY_MAX at a blow of HEAVY_FULL times their max HP. */
+ * prototype's look), then growing to HEAVY_MAX at a blow of HEAVY_FULL times their max HP (5 at 2.75 times, RAISED). */
 export const HEAVY_FULL = 1.5;
 export const HEAVY_MAX = 3;
 export const CUT_FAT = 2; // a cut's drops and splats, this many times the prototype's: thinner, the mosaic drops them
-export const heavyScale = (share: number | undefined) =>
-  1 + (HEAVY_MAX - 1) * clamp01(((share ?? 0) - 0.25) / (HEAVY_FULL - 0.25));
+export const heavyScale = (share: number | undefined, caps = CAPS) =>
+  1 + (HEAVY_MAX - 1) * within(((share ?? 0) - 0.25) / (HEAVY_FULL - 0.25), caps.heavy);
 
 /** A blade's cast-off: three small splats on the target, two swooshes of drops from its edge bending to one side.
  * `big` (heavyScale()) adds swooshes and splats, lengthens the swooshes and fattens the drops; at 1 it is exactly the
@@ -320,16 +351,23 @@ export function fountain(r: () => number, target: Pt, dir: Pt, ink: (age: number
 }
 
 /** The overkill's scaling of a spray's drop count and reach. */
-export const sprayScale = (over: number) => 1 + Math.min(1.6, 2.5 * over);
+export const sprayScale = (over: number, caps = CAPS) => 1 + Math.min(caps.over, 2.5 * over);
 
-/** The farthest floor point from (x0, y0) toward (x1, y1): whether a raised cell stopped it. */
+/** The scale of a spray mark's cone: the overkill's and half of the blow's weight; each stops at its own cap. */
+export const coneScale = (f: GoreFields, caps = CAPS) => (f.over ? sprayScale(f.over, caps) : 1) * (1 + 0.5 * (heavyScale(f.share, caps) - 1));
+
+/** The farthest floor point from (x0, y0) toward (x1, y1): whether a raised cell stopped it. A cell is looked up once,
+ * when the way enters it: the cone of a huge kill asks this for hundreds of long flights a frame. */
 export function toEdge(x0: number, y0: number, x1: number, y1: number, raised: Set<string>): [number, number, boolean] {
   const d = Math.hypot(x1 - x0, y1 - y0);
   const n = Math.max(1, Math.ceil(d / 0.02));
-  let [lx, ly] = [x0, y0];
+  if (!raised.size) return [x1, y1, false];
+  let [lx, ly, cx, cy] = [x0, y0, NaN, NaN];
   for (let i = 1; i <= n; i++) {
     const [x, y] = [lerp(x0, x1, i / n), lerp(y0, y1, i / n)];
-    if (raised.has(`${Math.floor(x)},${Math.floor(y)}`)) return [lx, ly, true];
+    const [fx, fy] = [Math.floor(x), Math.floor(y)];
+    if ((fx !== cx || fy !== cy) && raised.has(`${fx},${fy}`)) return [lx, ly, true];
+    [cx, cy] = [fx, fy];
     [lx, ly] = [x, y];
   }
   return [x1, y1, false];

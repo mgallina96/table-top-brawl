@@ -927,6 +927,122 @@ describe("gore effects (gore-effects)", () => {
   });
 });
 
+describe("raised overkill caps (overkill-unbound)", () => {
+  const SEEDS = [1, 7, 42, 1234, 987654];
+  const scene = (overkill: boolean, on = true) => GO.sceneOf(on, [[9, 5]], [], [], [], overkill);
+  const mark = (kind: string, seed: number, gore: GO.GoreFields, dir: [number, number] = [1, 0]): GroundMark => [6, 6, kind, seed, dir[0], dir[1], -1, -1, 0, "", gore];
+  type Dot = [number, number, number, number, number, string];
+  /** Everything the shape of `m` draws under `s`, `age` s in: each disc and oval, its colour; and its box's reach. */
+  function drawn(m: GroundMark, s: GO.GoreScene, age = 100): { dots: Dot[]; reach: number } {
+    const dots: Dot[] = [];
+    const g = {
+      fillStyle: "",
+      globalAlpha: 1,
+      beginPath() {},
+      fill() {},
+      arc(x: number, y: number, r: number) {
+        dots.push([x, y, r, r, 0, g.fillStyle]);
+      },
+      ellipse(x: number, y: number, rx: number, ry: number, rot: number) {
+        dots.push([x, y, rx, ry, rot, g.fillStyle]);
+      },
+      fillRect(x: number, y: number, w: number, h: number) {
+        dots.push([x + w / 2, y + h / 2, w / 2, h / 2, 0, g.fillStyle]);
+      },
+    };
+    const made = GS.shapes([m], STYLE, s);
+    for (const shape of made) shape.under(g as unknown as CanvasRenderingContext2D, age);
+    return { dots, reach: made[0]?.reach ?? GS.REACH };
+  }
+
+  it("Under the caps nothing changes: sprays of over 0.64 and share 1.5, lumps of over 1, alike drop for drop", () => {
+    const at = { over: 0.64, share: 1.5 };
+    const under = [at, { over: 0.3, share: 0.8 }, { ...at, cut: "slash" }, { ...at, cut: "stab" }];
+    for (const seed of SEEDS) {
+      const marks = [...under.map((f) => mark("spray", seed, f)), ...[0.25, 0.6, 1].map((over) => mark("lumps", seed, { over })), mark("pool", seed, {})];
+      for (const m of marks)
+        for (const age of [0.1, 100]) {
+          const [on, off] = [drawn(m, scene(true), age), drawn(m, scene(false), age)];
+          expect(off.dots.length).toBeGreaterThan(0);
+          expect(on).toEqual(off);
+        }
+    }
+  });
+
+  it("Each factor passes its own cap: a spray past it by `over` alone or by `share` alone grows", () => {
+    for (const f of [{ over: 1.2, share: 0.5 }, { share: 2.5 }]) {
+      const [on, off] = [drawn(mark("spray", 7, f), scene(true)), drawn(mark("spray", 7, f), scene(false))];
+      expect(on.dots.length).toBeGreaterThan(off.dots.length);
+    }
+  });
+
+  it("Past the caps it grows: over 1.6 and share 2.75 draw 390 drops for 135, lumps of over 5 at least 33 for 10", () => {
+    const f = { over: 1.6, share: 2.75 };
+    const MAIN = 6; // the main splash's discs, drawn with the cone's drops
+    for (const seed of SEEDS) {
+      expect(drawn(mark("spray", seed, f), scene(true)).dots).toHaveLength(MAIN + 390);
+      expect(drawn(mark("spray", seed, f), scene(false)).dots).toHaveLength(MAIN + 135);
+      const plan = (caps: GO.Caps) => GO.lumpPlan(rng(seed), [6.5, 6.5], [1, 0], 5, caps).lumps;
+      expect(plan(GO.RAISED).length).toBeGreaterThanOrEqual(33);
+      expect(plan(GO.CAPS).length).toBeLessThanOrEqual(10);
+      const far = (ls: GO.Lump[]) => Math.max(...ls.map((l) => Math.hypot(l.x - 6.5, l.y - 6.5)));
+      expect(far(plan(GO.RAISED))).toBeGreaterThan(GO.LUMP_FAR);
+      expect(drawn(mark("lumps", seed, { over: 5 }), scene(true)).dots.length).toBeGreaterThan(2 * drawn(mark("lumps", seed, { over: 5 }), scene(false)).dots.length);
+    }
+  });
+
+  it("The caps hold: over 50 and share 4 draw what over 1.6 and share 2.75 do; lumps of over 50 are at most 36", () => {
+    for (const seed of SEEDS) {
+      expect(drawn(mark("spray", seed, { over: 50, share: 4 }), scene(true))).toEqual(drawn(mark("spray", seed, { over: 1.6, share: 2.75 }), scene(true)));
+      expect(GO.lumpPlan(rng(seed), [6.5, 6.5], [1, 0], 50, GO.RAISED).lumps.length).toBeLessThanOrEqual(36);
+    }
+    expect(GO.lumpCount(50, 1, GO.RAISED)).toBe(36);
+  });
+
+  it("Nothing cut at the box: every drop and lump of a mark at or under its raised caps lies inside it", () => {
+    for (const dir of [[1, 0], [1, 1], [0, 0]] as [number, number][])
+      for (const over of [1, 1.2, 1.4, 1.6, 2, 3, 5])
+        for (const seed of SEEDS)
+          for (const m of [mark("spray", seed, { over, share: 2.75 }, dir), mark("spray", seed, { over, share: 2.75, cut: "slash" }, dir), mark("lumps", seed, { over }, dir)]) {
+            const { dots, reach } = drawn(m, scene(true));
+            let past = 0; // how far the worst one sticks out
+            for (const [x, y, rx, ry, rot] of dots) {
+              const [hw, hh] = [Math.hypot(rx * Math.cos(rot), ry * Math.sin(rot)), Math.hypot(rx * Math.sin(rot), ry * Math.cos(rot))];
+              past = Math.max(past, 6 - reach - (x - hw), 6 - reach - (y - hh), x + hw - 7 - reach, y + hh - 7 - reach);
+            }
+            expect(past).toBe(0);
+          }
+    // the farthest a drop can fly, whatever the seed: its way out and its streak, from the struck one's centre
+    for (let big = GO.CONE_FLAT; big <= 15; big += 0.01) {
+      const far = 2.1 * GO.coneReach(big);
+      expect(far + (0.11 * (1 - 2.1 / 2.4) + 0.02) * (1 + 0.8 * far) - 0.62).toBeLessThanOrEqual(GS.sprayReach(big) + 0.5);
+    }
+  });
+
+  it("Gore off: the overkill flag alone draws nothing more", () => {
+    const list = [mark("spray", 7, { over: 1.6, share: 2.75 }), mark("lumps", 8, { over: 5 })];
+    for (const m of list) expect(drawn(m, scene(true, false))).toEqual(drawn(m, scene(false, false)));
+    expect(GO.capsOf(scene(true, false))).toBe(GO.CAPS);
+  });
+
+  it("Toggled: a map already drawn, sent again with only the flag changed, draws its marks past the caps anew", () => {
+    const list = [mark("spray", 7, { over: 1.6, share: 2.75 }), mark("lumps", 8, { over: 5 })];
+    const g = new Ground();
+    const draw = (overkill: boolean) => {
+      g.setGore(scene(overkill));
+      g.update(list, STYLE, 0);
+      const under = make(COLS * CELL, ROWS * CELL);
+      g.compose(under, make(COLS * CELL, ROWS * CELL), place, [], rect, 100_000, make);
+      return inked(under);
+    };
+    const off = draw(false);
+    const on = draw(true);
+    expect(g.dirty()).toBeNull(); // the whole map again
+    expect(on).toBeGreaterThan(off);
+    expect(draw(false)).toBe(off);
+  });
+});
+
 describe("soiled labels (gore-effects, fighter-soil)", () => {
   it("a look's coat: none below 0.05, more the higher its share, full at 0.5", () => {
     expect(coatLevel(0.04)).toBe(0);
