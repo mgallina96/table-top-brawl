@@ -126,20 +126,33 @@ all at the end). The action is over: it tells nothing that happens, only how the
 fourteen to twenty sentences on top of every other length here, and by far the most detailed part of the passage: \
 the limits on detail and on sentence length that these rules or the style set for the rest don't hold for it; the \
 style's voice does. It is a close, slow look, for someone who has to see it: first the whole of it, how it lies, the \
-angles that are wrong, what is missing or where it shouldn't be; then every injury in turn, the old ones too: the \
+angles that are wrong, what is missing or where it shouldn't be; then every injury, the old ones too: the \
 list of what they took through the fight, what was done to the body since, the finisher's and the aftermath's as you \
-have just told them. For each, \
+have just told them. Go over the body in the order of the body, never in the order of the blows: the list is in the \
+order things happened only so that nothing is missed. Before writing, sort the injuries by where they are, then move \
+along the body once, one way, each part next to the last: the head and the face, the throat, the shoulders, the arms \
+down to the hands, the chest, the belly, the back, the hips, the legs down to the feet (the other way round, or from \
+the worst wound outwards, when how the body lies asks for it; a creature or a machine by the parts it has). Everything \
+about a part is said while you are there: all its injuries, old and new, with the blood, the hair and the clothes on \
+it, both arms and both hands together. Once you leave a part you don't come back to it, and the first look at the \
+whole gives only the pose, not the wounds. Wounds that lie on top of each other are one ruin to look at, not two \
+visits. Don't say when in the fight a wound came or which blow made it. For each, \
 show what the eye finds: where it is, how big (against a hand, a coin, a fist), its shape and edges, how far it gapes \
 and what shows inside, the colours and how they change from the middle outwards, the wet and the dry, the shine, the \
 texture, the swelling, what hangs, sags, sticks out or has caved in; the blood, where it ran, pooled, smeared or \
 dried, the hair and the clothes stuck in it; the face and what is left of its expression, the hands. Plain words \
 anyone would use: bone, rib, skull, throat, gut, fat, muscle; no medical or Latin terms, whatever the style says of \
-exact names, and no explaining what a wound did to the body's workings. A comparison is welcome when it makes \
-the look of a thing plainer. Work out each wound from the blow, the weapon and the kind of harm: a light blow leaves a \
-bruise or a split lip, not a ruin. A creature or a machine looks like what its profile says, inside too. Show no \
-injury that nothing given or told accounts for. When the request says they are still alive, it is how they look now, \
+exact names, and no explaining what a wound did to the body's workings before the end. A comparison is welcome when it \
+makes the look of a thing plainer. Work out each wound from the blow, the weapon and the kind of harm: a light blow \
+leaves a bruise or a split lip, not a ruin. A creature or a machine looks like what its profile says, inside too. \
+Show no injury that nothing given or told accounts for. When the request says they are still alive, \
+it is how they look now, \
 hurt and breathing: the same close look, with what the pain does to their face, their breath and their hands; they \
-don't die of it. Nobody examines \
+don't die of it. When they are dead, the last one or two sentences are the cause of death, and nothing comes after \
+them: which of these injuries killed them and how, said plainly in the same voice (the throat crushed shut, so no air; \
+the blood gone out through the thigh). It is the one place where what a wound did inside is explained, and the one \
+exception to never going back to a part. It is the injury of the killing blow, or of the finisher when there was one, \
+never something done to the body after death. Someone still alive has no cause of death. Nobody examines \
 the body and there is no table, no doctor and no \
 report: it is the narrator looking closely, in prose. The dead feel nothing, and nothing more is done to them. The \
 line the request gives for it, in square brackets, goes alone on the line before the autopsy, exactly as given: it \
@@ -520,6 +533,7 @@ class Autopsy:
     state: str | None = None  # how they are now ("B is dead", "B is badly hurt, is bleeding")
     done: tuple[str, ...] = ()  # what earlier aftermaths did to the body (deeds())
     victim_id: str = ""
+    dead: bool = False  # it closes on the cause of death
 
     def lines(self) -> list[str]:
         """What the request's message asks for it."""
@@ -537,6 +551,9 @@ class Autopsy:
             out += [f"What {self.victim} took through the fight, oldest first:", *(f"- {w}" for w in self.wounds)]
         if self.done:
             out += ["What was done to the body after death, oldest first:", *(f"- {d}" for d in self.done)]
+        out.append("Tell the injuries part by part along the body, each part once, not in the order of these lists.")
+        if self.dead:
+            out.append(f"Its last words are the cause of death: what killed {self.victim}.")
         return out
 
 
@@ -764,7 +781,9 @@ def autopsies(
                 kinds = dict.fromkeys(kind for e in hurt for kind, _ in e.parts)
                 lines.append(N.summary(o) + (f" (harm: {', '.join(kinds)})" if kinds else ""))
     sheets = session.state.defs.sheets
-    now = states_of(session.state if state is None else state)
+    state = session.state if state is None else state
+    now = states_of(state)
+    dead = {c["_id"] for c in state.scene() if R.dead(c)}
     return tuple(
         Autopsy(
             sheets[v].get("name", v),
@@ -773,6 +792,7 @@ def autopsies(
             now.get(v),
             deeds(session, v, through, upto),
             v,
+            v in dead,
         )
         for v, lines in wounds.items()
     )

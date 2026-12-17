@@ -348,6 +348,8 @@ last paragraph on how the body and each injury look, in plain words without medi
 of the passage, telling no action; it SHALL give how they are, the summary and the kinds of harm of every turn that hurt
 them in the fight, turns told before included (since the last edit by hand), what the aftermaths told so far did to
 them, and what is in the body when their `gore` isn't blood. The `tell` entry SHALL carry the fighter's id as `autopsy`.
+The request SHALL ask for the injuries part by part along the body, not in the order of the blows, and, when the fighter
+is dead, for the cause of death at the end.
 
 #### Scenario: An autopsy
 
@@ -359,6 +361,11 @@ them, and what is in the body when their `gore` isn't blood. The `tell` entry SH
 
 - **WHEN** A kills B and the player presses `L`, picks no turn and B's autopsy, then presses `l`
 - **THEN** the first request has no exchange and B's autopsy, and the second tells the kill
+
+#### Scenario: The cause of death
+
+- **WHEN** an autopsy of B, dead, is asked, then one of A, alive
+- **THEN** both requests ask for the injuries part by part, and only B's asks for the cause of death
 
 #### Scenario: The mark
 

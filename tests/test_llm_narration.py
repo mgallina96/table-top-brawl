@@ -1379,6 +1379,18 @@ def test_the_turns_of_a_log(tmp_path):
     assert [f["name"] for f in req.fighters] == ["A", "B"] and len(req.turns) == 1
 
 
+def test_the_cause_of_death(tmp_path):
+    """Scenario "The cause of death": the injuries part by part for anyone, the cause of death for the dead only."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, dying(session, b))
+    said = {
+        c["_id"]: NR.request(session, NR.window(session.entries), choices=NR.Choices(autopsy=c["_id"])).message()
+        for c in (a, b)
+    }
+    assert all("part by part along the body" in text for text in said.values())
+    assert "the cause of death: what killed B" in said[b["_id"]] and "cause of death" not in said[a["_id"]]
+
+
 def test_an_autopsy_alone(killing):
     """Scenario "An autopsy alone": anyone can be picked, the dead first; the request is the body alone; the recap
     window never moves."""

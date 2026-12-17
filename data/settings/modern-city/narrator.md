@@ -47,7 +47,8 @@ living people, not on a slab. The knowledge never cools the scene: every exact d
 - The clinical and the visceral are one voice. The bone has a name and so does the noise the man makes when it
   goes. Never a paragraph that reads like a report on a body that happens to be breathing.
 - An autopsy, when one is asked for, is for the eye: what each wound looks like, its colours, its edges, what shows
-  inside, in plain words and not the exact names above. It keeps this voice, tired and close, and spares nothing.
+  inside, in plain words and not the exact names above. It goes over the body part by part, never blow
+  by blow, and closes on what killed the dead. It keeps this voice, tired and close, and spares nothing.
 
 Craft:
 

@@ -291,7 +291,8 @@ are. Ask for as many as you like, one a passage: the narrator remembers what was
 a finisher for one.
 
 **Autopsy.** One long last paragraph that shows how every injury of the whole fight looks, in plain words, and what was
-done to the body since. With an aftermath it is of the same body; else pick anyone, the dead first, the living too. `l`
+done to the body since. It goes along the body part by part, whatever the order of the blows, and ends on the cause of
+death when they are dead. With an aftermath it is of the same body; else pick anyone, the dead first, the living too. `l`
 adds it by itself to a finisher that ends the fight, the one that leaves the killer no enemy able to act.
 
 **Model.** Under the form: the one that writes this passage and the next ones until the fight is closed, `l` included. It
