@@ -166,7 +166,7 @@ class FightPresenter(FightLogic, Presenter):
 
     def reading(self) -> bool:
         """The narration panel has the whole screen: focused, with no room beside the fight."""
-        return self.narration_on and self.focused == NN.NARRATION.id and not self.narration_beside()
+        return self.narration_on and NN.inside(self.focused) and not self.narration_beside()
 
     def covered(self) -> bool:
         """The log or the narration panel has the whole screen."""
@@ -188,7 +188,7 @@ class FightPresenter(FightLogic, Presenter):
 
     def action_narration(self) -> None:
         """`V`: the narration panel opened and focused, at its last passage; focused, closed."""
-        if self.narration_on and self.focused == NN.NARRATION.id:
+        if self.narration_on and NN.inside(self.focused):
             self.leave_narration()
             self.narration_on = False
             self.fit_map()
@@ -200,10 +200,10 @@ class FightPresenter(FightLogic, Presenter):
             self.scroll_to(NN.passage_id(told[-1].entry), top=True)
 
     def action_narration_all(self) -> None:
-        """`X`: the passages rewritten or taken back shown in the panel (opened if it wasn't), or hidden again."""
+        """`X`: the hidden passages shown in the panel (opened if it wasn't), or hidden again."""
         self.narration_all = not (self.narration_on and self.narration_all)
         self.open_narration()
-        if not self.narration_beside():
+        if not self.narration_beside() or NN.inside(self.focused):  # a passage's button may be gone
             self.focused = NN.NARRATION.id
 
     def leave_narration(self) -> None:
@@ -403,7 +403,7 @@ class FightPresenter(FightLogic, Presenter):
         From the big map's log strip it goes back to the map (whose own Esc leaves the big map); the big log goes
         back in its pane.
         """
-        if self.focused == NN.NARRATION.id:
+        if NN.inside(self.focused):
             self.leave_narration()
         elif self.log_tall:
             self.set_log_tall(on=False)
@@ -424,7 +424,7 @@ class FightPresenter(FightLogic, Presenter):
 
     def press(self, key: str) -> bool:
         """A key (the host has called input_seen() first); Esc is the presenter's only from the panes it leaves."""
-        if key == KY.ESCAPE and self.focused not in HOME_FROM:
+        if key == KY.ESCAPE and self.focused not in HOME_FROM and not NN.inside(self.focused):
             return False
         return super().press(key)
 
@@ -447,7 +447,11 @@ class FightPresenter(FightLogic, Presenter):
             part.pick(event.value)
 
     def on_pressed(self, event: EV.Pressed) -> None:
-        """Act or Dry run pressed."""
+        """Act or Dry run pressed, or a passage's Hide or Restore (the focus back to the panel: the button may go)."""
+        if (entry := NN.button_entry(event.target)) is not None:
+            NN.toggle(self, entry)
+            self.focused = NN.NARRATION.id
+            return
         self.actions.pressed(event.target)
 
     def on_click(self, event: EV.Click) -> None:
@@ -506,7 +510,7 @@ class FightPresenter(FightLogic, Presenter):
         old = Presenter.focused.fget(self)  # type: ignore[union-attr]
         Presenter.focused.fset(self, target)  # type: ignore[union-attr]
         parts = getattr(self, "parts", None)
-        if target not in {None, "log", NN.NARRATION.id}:
+        if target not in {None, "log"} and not NN.inside(target):
             self.log_tall = False
         if parts is None or old == target or "map" not in (old, target):
             return

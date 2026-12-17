@@ -51,6 +51,11 @@ SHELVED_OP = "shelved"  # a narrated line no longer told: the `tell` entry's key
 REWRITTEN, TAKEN_BACK = "rewritten", "taken back"
 
 
+def is_hidden(e: Mapping) -> bool:
+    """Whether the narrated line `e` is out of sight: as the player set it (Session.hide()), else once shelved."""
+    return bool(e.get("hidden", e["op"] == SHELVED_OP))
+
+
 class ReplayError(Exception):
     """A replay that can't follow its log (a die the log doesn't have, an entry that won't apply)."""
 
@@ -625,7 +630,7 @@ class Session:
         if old["op"] != TELL_OP:
             msg = f"entry {old.get('n')} is a {old['op']!r}, not a told line"
             raise ValueError(msg)
-        kept = {k: v for k, v in old.items() if k not in ABOUT}
+        kept = {k: v for k, v in old.items() if k not in ABOUT and k != "hidden"}
         self.entries[i] = {**kept, "text": text, **(about or {}), "model": model}
         if self.folder is not None and self.log_on:
             self._rewrite_log()
@@ -634,9 +639,24 @@ class Session:
     def shelve(self, told: Mapping, why: str) -> None:
         """The `tell` entry `told`, rewritten or taken back (`why`), kept as a `shelved` one: to be read, no more.
 
-        The narrator never reads it, it changes no state, and an undo leaves it in the log.
+        It changes no state and an undo leaves it in the log. It is hidden, and the narrator doesn't read it, unless
+        the player had restored it (hide()) and it is shelved again for the same reason.
         """
-        self._apply({**{k: v for k, v in told.items() if k != "n"}, "op": SHELVED_OP, "why": why})
+        left = {"n"} if told.get("why") == why else {"n", "hidden"}
+        self._apply({**{k: v for k, v in told.items() if k not in left}, "op": SHELVED_OP, "why": why})
+
+    def hide(self, i: int, *, on: bool) -> None:
+        """The narrated line `entries[i]` (told or shelved) hidden by the player, or restored, and the log written.
+
+        The entry itself is changed, not replaced: a retry on its way still finds the line it rewrites.
+        """
+        e = self.entries[i]
+        if e["op"] not in {TELL_OP, SHELVED_OP}:
+            msg = f"entry {e.get('n')} is a {e['op']!r}, not a narrated line"
+            raise ValueError(msg)
+        e["hidden"] = on
+        if self.folder is not None and self.log_on:
+            self._rewrite_log()
 
     def kept(self, i: int) -> bool:
         """The state before `entries[i]` is in memory (`history`): the session played that entry."""
@@ -831,7 +851,8 @@ class Session:
         """Take the last played turn back: the state just after its `begin` entry, everything logged since dropped.
 
         But a `tell` entry whose window ends before that turn: it is written again after the `begin` entry, as it was.
-        Any other `tell` is shelved (shelve()), and the ones shelved before stay so.
+        Any other `tell` is shelved (shelve()), and the ones shelved before stay so (a restored one
+        whose turns go is hidden again).
 
         With `a` the last `act` entry and `b` the last `turn` entry with `begin` before it, the entries up to `b` stay.
         None, nothing changed, when there is no act or no `begin` before it (a turn played before turn entries, or by
@@ -848,7 +869,8 @@ class Session:
             self._apply({k: v for k, v in e.items() if k != "n"})
         for e in dropped:
             if e["op"] == SHELVED_OP:
-                self.shelve(e, e["why"])
+                gone = not is_hidden(e) and int(e.get("through") or 0) > seq  # restored, and its turns go now
+                self.shelve(e, TAKEN_BACK if gone else e["why"])
             elif e["op"] == TELL_OP and not any(e is k for k in kept):
                 self.shelve(e, TAKEN_BACK)
         texts = [(str(e["text"]), any(e is k for k in kept)) for e in dropped if e["op"] in {"say", TELL_OP}]

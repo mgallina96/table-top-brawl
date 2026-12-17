@@ -51,7 +51,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `D` | Details |
 | `N` | The log; N again: on the whole screen; N again: back |
 | `V` | The narrator's passages; V again: closed |
-| `X` | In the narration: show or hide the passages rewritten or whose turns were taken back |
+| `X` | In the narration: show or hide the hidden passages (rewritten, taken back, hidden by you) |
 | `esc` | Back to the actions |
 
 ### AI

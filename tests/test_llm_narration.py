@@ -408,7 +408,9 @@ def test_finisher_noted(duo, monkeypatch):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "l")
         note = "Finisher asked: A kills B with jab, no idea: the narrator invents it"
-        assert tells(app)[0]["notes"] == [note, "Autopsy asked: B"] and note in pilot.harness.text(f"{shown_id(app)}notes")
+        assert tells(app)[0]["notes"] == [note, "Autopsy asked: B"] and note in pilot.harness.text(
+            f"{shown_id(app)}notes"
+        )
         assert not any("Finisher" in x for x, _ in app.logged)
         assert NR.finisher_note(NR.Finisher("A", "B", "jab", "stamps")) == (
             'Finisher asked: A kills B with jab, the idea "stamps"'
@@ -931,7 +933,13 @@ def test_a_bad_finisher_idea():
     sheet_ = {**sheet("X"), "finishers": [{"text": "stamps down"}]}
     sheet_.pop("_id")
     assert not schema.errors(schema.Sheet, sheet_)
-    for bad in ({"text": "stamps down twice, 2 times"}, {"text": ""}, {"text": "ok", "chance": 0}, {"chance": 5}, {"text": "ok", "id": "x"}):
+    for bad in (
+        {"text": "stamps down twice, 2 times"},
+        {"text": ""},
+        {"text": "ok", "chance": 0},
+        {"chance": 5},
+        {"text": "ok", "id": "x"},
+    ):
         assert schema.errors(schema.Sheet, {**sheet_, "finishers": [bad]}), bad
 
 
@@ -1131,9 +1139,15 @@ def test_an_aftermath(killing):
         await narrate(pilot)
         (req,) = provider(app).requests
         assert len(req.turns) == 1 and req.finishers == ()
-        assert req.aftermath == NR.Aftermath("A", "B", "feeds on the belly") and [x.victim for x in req.autopsies] == ["B"]
+        assert req.aftermath == NR.Aftermath("A", "B", "feeds on the belly") and [x.victim for x in req.autopsies] == [
+            "B"
+        ]
         said = req.message()
-        assert said.index("The exchange to narrate") < said.index('A, to the body of B: "feeds') < said.index("autopsy of B")
+        assert (
+            said.index("The exchange to narrate")
+            < said.index('A, to the body of B: "feeds')
+            < said.index("autopsy of B")
+        )
         assert 'Aftermath asked: A, to the body of B: "feeds on the belly"' in tells(app)[-1]["notes"]
         (told,) = tells(app)
         assert told["aftermath"] == {"who": a, "target": b, "text": "feeds on the belly"} and told["autopsy"] == b
@@ -1443,6 +1457,73 @@ def test_the_panel_toggles(duo):
         assert not pilot.harness.find(NN.NARRATION.id).shown
 
     run(make_app(duo), t)
+
+
+def told_button(pilot, text: str) -> str:
+    """The id of the button of the passage that says `text`."""
+    p = next(p for p in NR.passages(pilot.harness.presenter.session) if p.text == text)
+    return f"{NN.passage_id(p.entry)}{NN.BUTTON}"
+
+
+@pytest.mark.parametrize("size", [(180, 60), (110, 45)])
+def test_hidden_by_hand(duo, size):
+    """Scenario "Hidden by hand": Hide takes the passage off the panel and out of the story so far, its turns still
+    told; Restore brings it back, after a resume too."""
+
+    async def t(app, pilot):
+        app.size = size
+        h = pilot.harness
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l", "V")
+        h.click(told_button(pilot, "One."))
+        assert read(pilot) == [] and h.text("toldempty") == NN.ALL_HIDDEN
+        assert app.focused == NN.NARRATION.id and h.find(NN.NARRATION.id).subtitle == "1 hidden (X)"
+        (p,) = NR.passages(R.open_fight(app.session.folder))
+        assert p.hidden and p.why is None
+        await press(pilot, "escape")
+        await play(app, pilot)
+        await press(pilot, "l")
+        two = provider(app).requests[-1]
+        assert two.last_lines == () and len(two.turns) == 1
+        await press(pilot, "V", "X")
+        assert [text for _, text, _ in read(pilot)] == ["One.", "Two."]
+        assert NN.BY_HAND in h.text(f"{NN.passage_id(p.entry)}head")
+        h.click(told_button(pilot, "One."))
+        await press(pilot, "X")
+        assert [text for _, text, _ in read(pilot)] == ["One.", "Two."]
+        assert not any(q.hidden for q in NR.passages(R.open_fight(app.session.folder)))
+
+    run(make_app(duo, ["One.", "Two."]), t)
+
+
+def test_the_older_version_restored(duo):
+    """Scenarios "The older version restored" and "A restored passage's turns taken back"."""
+
+    async def t(app, pilot):
+        h = pilot.harness
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        await press(pilot, "l")
+        await press(pilot, "X")
+        h.click(told_button(pilot, "Old."))
+        h.click(told_button(pilot, "New."))
+        await press(pilot, "X")
+        assert read(pilot) == [("Turn 1", "Old.", S.REWRITTEN)]
+        data = RP.ReplayData.load(app.session.folder)
+        assert [x.plain for lines in data.lines for x in lines if x.plain in {"Old.", "New."}] == ["Old."]
+        await press(pilot, "escape")
+        await play(app, pilot)
+        await press(pilot, "l")
+        assert provider(app).requests[-1].last_lines == ("Old.",)
+        await press(pilot, "l")  # a retry: what came before its turns is still there
+        assert provider(app).requests[-1].last_lines == ("Old.",)
+        await press(pilot, "u")
+        assert read(pilot) == [("Turn 1", "Old.", S.REWRITTEN)]
+        await press(pilot, "u")
+        assert read(pilot) == []
+        assert next(p.why for p in NR.passages(app.session) if p.text == "Old.") == S.TAKEN_BACK
+
+    run(make_app(duo, ["Old.", "New.", "Next.", "Next again."]), t)
 
 
 def test_the_panels_width():

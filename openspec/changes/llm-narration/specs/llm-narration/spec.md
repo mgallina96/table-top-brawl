@@ -391,8 +391,10 @@ SHALL open it at that passage, the focus staying where it was. Without the room 
 while it has the focus and be hidden otherwise, an arriving passage being a notice. Each passage SHALL be shown under the
 turn or the range of turns it is about, with its model, in the order of the story; an autopsy SHALL be in a box of its own
 with whose it is. A passage rewritten, or whose turns are taken back, SHALL be kept in the log as a `shelved` entry,
-which changes no state, is never given to the narrator and outlives later undos and a resume. The panel SHALL say how
-many there are, and `X` SHALL show them dimmed, with why, or hide them again.
+which changes no state, is hidden and outlives later undos and a resume. Each passage SHALL have a button that hides it,
+or restores a hidden one, kept in the log. A hidden passage SHALL never be given to the narrator, its turns still counting
+as told; a restored one SHALL be given again, unless its turns were taken back. The panel SHALL say how many are hidden,
+and `X` SHALL show them dimmed, with why, or hide them again.
 
 #### Scenario: The panel toggles
 
@@ -409,6 +411,22 @@ many there are, and `X` SHALL show them dimmed, with why, or hide them again.
 
 - **WHEN** a passage on two turns is told, both turns are undone one after the other, and the fight is resumed
 - **THEN** the passage is there once, shelved as taken back, with its turns' numbers, and the next window ignores it
+
+#### Scenario: Hidden by hand
+
+- **WHEN** the player presses Hide on a passage, plays a turn and presses `l`, then `X` and Restore on the hidden one
+- **THEN** it leaves the panel, the request has the new turn only and not the hidden passage, and it is back as it was,
+  after a resume too
+
+#### Scenario: The older version restored
+
+- **WHEN** a passage is written again, the new version is hidden and the old one restored, and a turn is narrated
+- **THEN** the panel shows the old version, and the request's story so far has it and not the new one
+
+#### Scenario: A restored passage's turns taken back
+
+- **WHEN** the old version of a passage is restored and its turn is undone
+- **THEN** it is hidden again, as taken back
 
 #### Scenario: An autopsy stands out
 

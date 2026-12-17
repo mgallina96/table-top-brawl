@@ -1,8 +1,9 @@
 """The narration panel (`V`): the narrator's passages beside the fight, apart from the log (llm-narration).
 
 `pane()` draws what `narrator.passages()` reads from the fight's log, in the story's order: each passage under the
-turns it is about and the model that wrote it, its autopsies boxed (a colour of their own). The ones rewritten or
-taken back are left out until `X` shows them, dimmed. `narration_width()` is the room the panel takes: beside the fight
+turns it is about and the model that wrote it, its autopsies boxed (a colour of their own). The hidden ones (rewritten,
+taken back, or hidden with their button) are left out until `X` shows them, dimmed; each passage has a button that hides
+or restores it (`toggle()`), kept in the log. `narration_width()` is the room the panel takes: beside the fight
 when the fight keeps BESIDE_MIN columns, else none, and the panel takes the whole screen while it has the focus.
 Nothing is kept here: the fight holds whether the panel is open (`narration_on`) and whether it shows them all
 (`narration_all`).
@@ -15,7 +16,7 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 
 from fights.engine import narrator as NR
-from fights.engine.session import REWRITTEN, TAKEN_BACK
+from fights.engine.session import REWRITTEN, TAKEN_BACK, is_hidden
 from fights.present import kit as K
 from fights.present.keys import Panel
 from fights.present.map.draw import NARROW
@@ -27,9 +28,12 @@ NARRATION = Panel("narration", "Narration", "V")
 SHARE, WIDTH_MIN, WIDTH_MAX = 0.38, 46, 88  # the panel's width (columns): a line no longer than reads well
 BESIDE_MIN = NARROW  # columns the fight keeps beside it (its map hides under that)
 EMPTY = "Nothing told yet: l tells the turns so far, L lets you choose what is told"
-ALL_HIDDEN = "Every passage was taken back: X shows them"
+ALL_HIDDEN = "Every passage is hidden: X shows them"
 WRITING = "The narrator is writing..."
 WHY = {REWRITTEN: "rewritten", TAKEN_BACK: "turns taken back"}
+BY_HAND = "hidden"  # the note of one hidden with its button
+HIDE, RESTORE = "Hide", "Restore"
+BUTTON = "hide"  # the end of a passage's button's id
 HEAD_STYLE = "bold #ffc27a"
 AUTOPSY_LOOK = {"border": "round $error", "background": "$error 12%"}
 SHELVED_LOOK = {"border": "round $secondary"}
@@ -46,10 +50,27 @@ def passage_id(entry: int) -> str:
     return f"told{entry}"
 
 
+def button_entry(cid: str | None) -> int | None:
+    """The log index of the passage whose button is component `cid`; None when it isn't one."""
+    number = (cid or "").removeprefix("told").removesuffix(BUTTON)
+    return int(number) if number.isdecimal() and cid == f"{passage_id(int(number))}{BUTTON}" else None
+
+
+def inside(cid: str | None) -> bool:
+    """Whether component `cid` is the panel or a passage's button in it."""
+    return cid == NARRATION.id or button_entry(cid) is not None
+
+
+def toggle(fight: FightLogic, entry: int) -> None:
+    """The passage at log index `entry` hidden, or restored when it was."""
+    session = fight.session
+    session.hide(entry, on=not is_hidden(session.entries[entry]))
+
+
 def shown(fight: FightLogic) -> tuple[list[NR.Passage], int]:
-    """The passages the panel shows, in the story's order, and how many are told no more (shown or not)."""
+    """The passages the panel shows, in the story's order, and how many are hidden (shown or not)."""
     every = NR.passages(fight.session)
-    told = [p for p in every if p.why is None]
+    told = [p for p in every if not p.hidden]
     return (every if fight.narration_all else told), len(every) - len(told)
 
 
@@ -67,15 +88,23 @@ def pieces(p: NR.Passage) -> list[tuple[str | None, str]]:
 
 
 def passage(fight: FightLogic, p: NR.Passage) -> K.Column:
-    """One passage: its turns and model, what was asked for, its prose and its autopsies."""
-    dim = "dim" if p.why else ""
-    head = Text(p.title(), style="dim bold" if p.why else HEAD_STYLE)
+    """One passage: its turns, model and button, what was asked for, its prose and its autopsies."""
+    dim = "dim" if p.hidden else ""
+    head = Text(p.title(), style="dim bold" if p.hidden else HEAD_STYLE)
     if p.model:
         head.append(f"  {p.model.removeprefix('claude-')}", "dim not bold")
-    if p.why:
-        head.append(f"  ({WHY.get(p.why, p.why)})", "dim not bold italic")
+    if p.why or p.hidden:
+        head.append(f"  ({WHY.get(p.why, p.why) if p.why else BY_HAND})", "dim not bold italic")
     cid = passage_id(p.entry)
-    items: list[K.Component] = [K.Static(head, id=f"{cid}head")]
+    button = K.Button(
+        label=RESTORE if p.hidden else HIDE,
+        compact=True,
+        id=f"{cid}{BUTTON}",
+        tooltip="Bring this passage back" if p.hidden else "Hide this passage: the narrator forgets it, X shows it",
+        style={"width": "auto", "min-width": "6"},
+    )
+    title = K.Static(head, id=f"{cid}head", style={"width": "1fr", "height": "auto"})
+    items: list[K.Component] = [K.Row(title, button, style={"height": "auto"})]
     if p.notes:
         items.append(K.Static(Text("\n".join(p.notes), style="dim italic"), id=f"{cid}notes"))
     sheets = fight.session.state.defs.sheets
@@ -90,7 +119,7 @@ def passage(fight: FightLogic, p: NR.Passage) -> K.Column:
                 body=(line,),
                 id=f"{cid}autopsy{n}",
                 classes="",
-                style={"height": "auto", "padding": "0 1", **(SHELVED_LOOK if p.why else AUTOPSY_LOOK)},
+                style={"height": "auto", "padding": "0 1", **(SHELVED_LOOK if p.hidden else AUTOPSY_LOOK)},
             )
         )
     return K.Column(*items, id=cid, style={"height": "auto", "margin": "0 0 1 0"})

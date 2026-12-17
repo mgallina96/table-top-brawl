@@ -82,7 +82,7 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
                 "X",
                 "narration_all",
                 "Hidden passages",
-                tooltip="In the narration: show or hide the passages rewritten or whose turns were taken back",
+                tooltip="In the narration: show or hide the hidden passages (rewritten, taken back, hidden by you)",
                 show=False,
             ),
             KY.Binding("escape", "home_pane", "Back to the actions", show=False),

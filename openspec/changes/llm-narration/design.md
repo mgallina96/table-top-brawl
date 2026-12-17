@@ -188,6 +188,8 @@ fails on the unknown op (acceptable: builds only move forward).
 - **A panel of its own** (2026-12-17): passages mixed with the rolls made both hard to read, on lines as wide as the
   screen. They are read from the command log, beside the fight (`V`), in the story's order. Rewritten and taken back ones
   are kept as `shelved` entries rather than flagged `tell`s, so nothing that reads `tell`s has to skip them.
+- **Hiding by hand** (2026-12-17): a `hidden` key on the entry, not a `tell` turned into a `shelved`: the turns stay told,
+  so `l` goes on from them instead of telling them again, and restoring needs no place to put the line back in.
 - **The model in `data/settings.json`** (2026-12-17): the environment variable stays, as an override for one run. The
   choice in `L` lasts for the fight and writes no file: it is for trying models.
 - **Autopsies by a mark** (2026-12-17): the panel and the roster need to know where one starts, and "the last paragraph"

@@ -299,7 +299,8 @@ adds it by itself to a finisher that ends the fight, the one that leaves the kil
 starts on the one of the settings ([below](#the-narrator-in-prose-l)).
 
 Pressing `l` with nothing new played writes the last passage again with the same finisher, aftermath and autopsy you
-picked for it. The old one is hidden, not lost: `X` in the narration panel shows it, so you can compare two models.
+picked for it. The old one is hidden, not lost: `X` in the narration panel shows it, so you can compare two models,
+and restores it if you liked it better ([The narration panel](fight-screen.md#the-narration-panel)).
 
 **Setting up a situation (`E`).** To see how the narrator tells something in particular, don't play up to it: press
 `E` (shift+e), change the fighters, then play the one turn and press `l` or `L` ([Editing a

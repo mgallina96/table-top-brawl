@@ -101,7 +101,7 @@ class ReplayData:
         for e in entries:
             out = _outcome(state, e)
             outcomes.append(out)
-            if e["op"] == S.TELL_OP:  # a narrated line, recorded: shown at its place, never written again
+            if e["op"] in {S.TELL_OP, S.SHELVED_OP} and not S.is_hidden(e):  # a narrated line, at its place in the log
                 lines.append([Text(str(e.get("text", "")), style=TELL_STYLE)])
             else:
                 lines.append([Text(f"[{N.summary(out)}]", style=SUMMARY_STYLE)] if out is not None else [])

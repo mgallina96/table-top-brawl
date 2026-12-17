@@ -398,9 +398,8 @@ def deeds(session: Session, body: str, through: int, upto: int | None = None) ->
     sheets = session.state.defs.sheets
     return tuple(
         f"{(sheets.get(a.who) or {}).get('name', a.who)}: {a.text}"
-        for e in session.entries[:upto]
-        if e["op"] == S.TELL_OP
-        and cut <= int(e.get("through") or 0) <= through
+        for e in remembered(session.entries, upto)
+        if cut <= int(e.get("through") or 0) <= through
         and (a := choices_of(e).aftermath) is not None
         and a.target == body
     )
@@ -835,7 +834,7 @@ def request(
 ) -> Request:
     """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`; each
     death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
-    so far is the lines told before entry `upto` (a retry leaves out the line it rewrites), else all of them, but
+    so far is the lines not hidden told before entry `upto` (a retry leaves out the line it rewrites), else all, but
     none of turns played before a fighter was edited by hand (edited_at()).
     A window of no turn (`win.still`) has no exchange, only what `choices` asks for.
     A turn told alone (`win.alone`) gets only the lines that end before it, and the scene as it was just after it.
@@ -870,10 +869,10 @@ def request(
         events = tuple(named(e, given) for e in out.events) if k >= detail_from else ()
         turns.append(Turn(N.summary(out), events))
     cut = edited_at(entries, win.through)  # a line from before an edit by hand isn't this story's
-    lines = [e for e in entries[:upto] if int(e.get("through") or 0) >= cut]
+    lines = [e for e in remembered(entries, upto) if int(e.get("through") or 0) >= cut]
     if win.alone:  # nor is what was told of the turns after it
         lines = [e for e in lines if int(e.get("through") or 0) < number(entries, win.picks[0])]
-    last = tuple(told(lines)[-CONTEXT_LINES:])
+    last = tuple(str(e["text"]) for e in lines[-CONTEXT_LINES:])
     first = session.state_before(win.picks[0]) if win.picks else session.state
     before = standing(first) if win.picks or win.still else ()
     if after is not None:
@@ -1078,6 +1077,7 @@ class Passage:
     notes: tuple[str, ...] = ()
     model: str = ""
     why: str | None = None  # why it is told no more (session.REWRITTEN, TAKEN_BACK); None: it still is
+    hidden: bool = False  # out of sight: told no more and not restored, or hidden by the player
 
     def title(self) -> str:
         """The turns it is about: "Turn 4", "Turns 2-5", "After turn 5"."""
@@ -1123,15 +1123,31 @@ def passages(session: Session) -> list[Passage]:
         first, last = span or (None, None)
         notes, why = tuple(e.get("notes") or ()), e.get("why") if shelved else None
         still, model = bool(e.get("still")), str(e.get("model") or "")
-        out.append(Passage(i, text, first, last, still, found, notes, model, why))
+        out.append(Passage(i, text, first, last, still, found, notes, model, why, S.is_hidden(e)))
     return sorted(out, key=Passage.order)
 
 
 def last_autopsy(told: Sequence[Passage], body: str) -> tuple[Passage, str] | None:
-    """The latest autopsy of fighter `body` in the passages `told` (passages()) and its text; None without one."""
-    return next(((p, p.autopsies[body]) for p in reversed(told) if p.why is None and body in p.autopsies), None)
+    """The latest autopsy of fighter `body` in the passages `told` (passages()) and its text; None without one.
+
+    Neither a hidden one nor one whose turns were taken back.
+    """
+    seen = (p for p in reversed(told) if not p.hidden and p.why != S.TAKEN_BACK)
+    return next(((p, p.autopsies[body]) for p in seen if body in p.autopsies), None)
 
 
-def told(entries: Iterable[Mapping]) -> list[str]:
-    """The lines recorded in a log's `tell` entries, oldest first."""
-    return [str(e["text"]) for e in entries if e["op"] == S.TELL_OP]
+def remembered(entries: Sequence[Mapping], upto: int | None = None) -> list[Mapping]:
+    """The narrated lines the narrator goes on from, oldest first: the ones told before entry `upto` (None: all) and
+    not hidden, and each rewritten one the player restored, after the lines that end where it does.
+    """  # noqa: D205  the summary is one sentence over two lines
+
+    def through(e: Mapping) -> int:
+        return int(e.get("through") or 0)
+
+    out = [e for e in entries[:upto] if e["op"] == S.TELL_OP and not S.is_hidden(e)]
+    for e in entries:
+        if e["op"] != S.SHELVED_OP or e["why"] != S.REWRITTEN or S.is_hidden(e):
+            continue
+        if upto is None or through(e) < through(entries[upto]):  # a shelved line is logged late: its turns say when
+            out.insert(next((i for i, t in enumerate(out) if through(t) > through(e)), len(out)), e)
+    return out

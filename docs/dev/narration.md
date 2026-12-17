@@ -86,6 +86,11 @@ key's flow), `narratepanel.py` (what `L` asks) and `narrationpane.py` (the panel
 - **The passages aren't in the log**: the panel draws `narrator.passages()` at every view, so a resume or an undo has
   nothing to keep in step. The panel takes its columns off `FightPresenter.screen_size()`, so the fight's own layout knows
   nothing of it; with no room for both it covers the fight only while it has the focus (`covered()`).
+- **Hidden is a key of the entry** (`Session.hide()`, read by `is_hidden()`): a `tell` is in sight and a `shelved` one is not, unless
+  its `hidden` says otherwise. It moves no window (a hidden `tell` still covers its turns), but `narrator.remembered()`,
+  what the request and `deeds()` read, skips the hidden ones and takes in a restored rewritten one, by its `through`.
+  One taken back is never remembered: its turns didn't happen. The entry is changed in place, since a retry on its way
+  checks that its line is the same object.
 - **An autopsy is found by a mark.** The request gives the line `[autopsy: NAME]` to write before it; `split_autopsies()`
   takes it out and keeps each autopsy by fighter id in the `tell`. With no mark (or an older log) the last paragraphs are
   taken, unless that would be a whole passage that was asked for more.

@@ -265,7 +265,7 @@ class FightLogic:
         self.expanded = False  # M: the map takes the whole screen
         self.log_tall = False  # N on the focused log: the log takes the whole screen (over the big map too)
         self.narration_on = False  # V: the narration panel is open
-        self.narration_all = False  # X: it shows the passages rewritten or taken back too
+        self.narration_all = False  # X: it shows the hidden passages too
         # the log strip under the expanded map: the narrator's lines ("summary") or every line ("all", B), b's height
         self.strip_mode = "summary"
         self.strip_size = 0  # index in STRIP_SIZES
@@ -998,7 +998,7 @@ class FightLogic:
         raise NotImplementedError
 
     def action_narration_all(self) -> None:
-        """X: the passages rewritten or taken back shown in the narration panel, or hidden again."""
+        """X: the hidden passages shown in the narration panel, or hidden again."""
         raise NotImplementedError
 
     def cleanup(self) -> None:

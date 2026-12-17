@@ -187,3 +187,8 @@ never in the log. It opens by itself on each passage that arrives, without takin
   screen (`f`), under their summary.
 - A passage you had written again, or whose turns you took back, is hidden; the panel's bottom edge says how many are.
   `X` shows them, dimmed and in their place, and hides them again.
+- **Hide** beside a passage's title hides it by hand, and **Restore** (on a hidden one, after `X`) brings it back; Tab
+  reaches the buttons, Enter presses them. The narrator forgets a hidden passage, so the next ones don't go on from it,
+  but its turns still count as told: `l` doesn't tell them again. To keep the older of two versions, hide the new one
+  and restore the old one. A restored passage whose turns you took back is only there to be read. The choice is saved
+  with the fight; `narration.txt` isn't changed by it.
