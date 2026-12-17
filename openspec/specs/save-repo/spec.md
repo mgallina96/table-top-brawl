@@ -82,10 +82,12 @@ error.
 ### Requirement: Sync around a web session
 
 When `fight --web` starts with a saves root that is a repo, the system SHALL commit whatever is uncommitted with the
-message `Saves left uncommitted, found at launch`, then, when the branch has an upstream, pull with fast-forward
-only, before the server takes connections. When the server stops, it SHALL commit what the session wrote with the
+message `Saves left uncommitted, found at launch`, then, when the branch has an upstream, take in the upstream's
+commits and push its own, before the server takes connections. A saves root that isn't a repo, or whose branch has no
+upstream, SHALL be named on the console as staying on this machine. When the server stops, it SHALL close the log
+files of the fights still open, then commit what the session wrote with the
 message `Play session <date> <start>–<end> on <host>` (the body naming each top-level folder touched) and, when the
-branch has an upstream, push. Nothing to commit SHALL make no commit. A failed pull or push SHALL be a warning on the
+branch has an upstream, take in what was pushed meanwhile and push. Nothing to commit SHALL make no commit. A failed pull or push SHALL be a warning on the
 console and, for the launch, on the start menu's message line; the session SHALL go on. `fights-web --replay` and
 `--icons` SHALL NOT sync. Every git call SHALL run with `GIT_TERMINAL_PROMPT=0` and a timeout.
 
@@ -111,21 +113,38 @@ console and, for the launch, on the start menu's message line; the session SHALL
 - **THEN** the session plays, the close commit is made locally, the console warns twice, and the next close with the
   remote back pushes both
 
+#### Scenario: A fight still open when the server stops
+
+- **WHEN** the server is stopped with a fight open in a tab
+- **THEN** its log file is closed before the close commit, the commit holds the whole log, and nothing is left
+  uncommitted
+
+#### Scenario: Not synced
+
+- **WHEN** `fight --web` starts with a saves root that isn't a git repo, or one with no remote
+- **THEN** the console says that these saves stay on this machine
+
 #### Scenario: Nothing played
 
 - **WHEN** the start menu is opened and the server stopped with no fight played
 - **THEN** no commit is made
 
-### Requirement: Divergence is never merged
+### Requirement: A save is never merged
 
-When the local branch and its upstream have both moved on, the system SHALL NOT merge or rebase: the launch SHALL
-warn that the two machines have diverged and name `git -C <root> pull` and `fights-saves sync`, the session SHALL go
-on with the local saves, and the close SHALL commit without pushing.
+When the local branch and its upstream have both moved on, the system SHALL merge them when no top-level save folder
+changed on both sides. Otherwise (or when git can't merge them) it SHALL leave the branch as it was: the launch SHALL
+warn that the two machines have diverged, naming the folders, `git -C <root> pull` and `fights-saves sync`, the
+session SHALL go on with the local saves, and the close SHALL commit without pushing.
 
-#### Scenario: Played on two machines
+#### Scenario: Different fights on two machines
 
-- **WHEN** the remote has a commit the local repo lacks, the local repo has one the remote lacks, and `fight --web`
-  starts and stops
+- **WHEN** the remote has a fight's folder the local repo lacks, the local repo has another one the remote lacks, and
+  `fight --web` starts
+- **THEN** both folders are in the saves root, and the remote's branch points at a commit that holds both
+
+#### Scenario: The same fight on two machines
+
+- **WHEN** the same fight's folder was changed here and on the remote, and `fight --web` starts and stops
 - **THEN** no merge commit exists, the start menu's message line names the divergence, the session's commit is local
   only, and the remote's branch is unchanged
 

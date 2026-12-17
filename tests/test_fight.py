@@ -1076,21 +1076,13 @@ class TestMain:
             F.main()
         assert "names must be unique" in capsys.readouterr().err
 
-    def test_finished_fight_refused(self, monkeypatch, ran, make_char, capsys):
-        a = make_char("A")
-        b = make_char("B", current={"hp": -30})
-        self.argv(monkeypatch, "--resume", resumable_here(a, b))
-        with pytest.raises(SystemExit):
-            F.main()
-        assert "the fight is already over" in capsys.readouterr().err
-
-    def test_nobody_standing_refused(self, monkeypatch, ran, make_char, capsys):
-        a = make_char("A", current={"hp": 0})
-        b = make_char("B", current={"hp": -1})
-        self.argv(monkeypatch, "--resume", resumable_here(a, b))
-        with pytest.raises(SystemExit):
-            F.main()
-        assert "nobody standing" in capsys.readouterr().err
+    @pytest.mark.parametrize("hp", [(30, -30), (0, -1), (-30, -30)])
+    def test_finished_fight_resumes(self, monkeypatch, ran, make_char, hp):
+        """fight-screen, "A finished fight is resumed": one left, nobody standing or everybody dead, it opens."""
+        chars = [make_char(n, current={"hp": v}) for n, v in zip("AB", hp, strict=True)]
+        self.argv(monkeypatch, "--resume", resumable_here(*chars))
+        F.main()
+        assert len(ran) == 1
 
     def test_a_new_fight_is_fresh(self, monkeypatch, ran, make_char, tmp_path, fight):
         """Whatever an earlier fight left them in (or a sheet's leftover says), a new fight starts them fresh."""

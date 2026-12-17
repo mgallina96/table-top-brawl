@@ -177,8 +177,12 @@ else the per-user data folder). Content (sheets, maps, the settings) is the repo
   and move between machines. Ignoring them in `.gitignore` did the first, not the others.
 - **Why only a repo root syncs** (`saverepo.is_repo_root()`): a `--logs` inside another work tree (the checkout's
   `data/logs`) would otherwise commit play into the game's repo. Nothing in `saverepo.py` raises: a sync step is a
-  `SyncReport`, so the server never fails to start or stop because of git. Divergence is reported, never merged: fight
-  logs are append-only files a merge would corrupt.
+  `SyncReport`, so the server never fails to start or stop because of git. Two machines that both moved on
+  are merged only when no save folder changed on both (`saverepo.join()`): fight logs are append-only files a merge
+  would corrupt.
+- **Why the server closes the fights' logs before the close commit** (`Server.stopped()`): git on Windows can read a
+  file still open for writing as empty. The log then came in a commit of its own at the next launch, which made every
+  switch of machine a divergence.
 - **Portable paths** (`FN.portable()` on write, `FN.located()` on read, re-exported by `fightfiles`): a path in a save
   is `$DATA/...`, `$FIGHT/...` (the save's own folder) or `$SAVES/...`, else absolute. They live in `filenames.py`
   because `session.py`, `tournament.py` and `world.py` import it and `fightfiles` imports them. The fight log walks

@@ -14,7 +14,8 @@ folder), with optional scene tags (`--env`), seed, and alternative common action
 the fight's folder (`<saves>/<date>_<time>/`, or the `--resume` folder) as the fight whose state is read and saved, with
 `--no-log` too. A new fight SHALL start every fighter on their starting status with an empty ground. It SHALL refuse
 to start with fewer than two characters, with two characters of the same name, or when fewer than two are alive or
-nobody is standing. `--reset` with `--resume` SHALL first put every fighter back on their starting status and empty
+nobody is standing. A saved fight that is over SHALL resume at its end, as it was left (the outcome said again, no
+new round counted, the narrator, undo, edits and joiners available), unless nobody at all is left in it. `--reset` with `--resume` SHALL first put every fighter back on their starting status and empty
 the ground; without `--resume` it SHALL change nothing and say on stderr that a new fight always starts fresh.
 
 #### Scenario: Needs two
@@ -22,10 +23,10 @@ the ground; without `--resume` it SHALL change nothing and say on stderr that a 
 - **WHEN** only one sheet is given
 - **THEN** it exits with "need at least two characters" and no app runs
 
-#### Scenario: A finished fight is refused
+#### Scenario: A finished fight is resumed
 
 - **WHEN** a fight in which one of two fighters died is resumed
-- **THEN** it exits saying the fight is already over (use --reset)
+- **THEN** it opens over, in the same round, the narrator can tell its turns, and undo takes the last one back
 
 #### Scenario: Reset first
 

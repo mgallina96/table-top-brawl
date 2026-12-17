@@ -430,14 +430,16 @@ def _open_main_fight(args: argparse.Namespace, grid: dict | None = None) -> R.Se
 
 
 def _main_sheets(p: argparse.ArgumentParser, args: argparse.Namespace) -> list[dict]:
-    """main(): the sheets loaded and checked for a fight that can go on (before anything is written)."""
+    """main(): the sheets loaded and checked (before anything is written); a saved fight may be down to one."""
     sheets = [R.load(f) for f in args.files]
     if len({c["name"] for c in sheets}) != len(sheets):
         p.error("character names must be unique")
     if err := R.check_scene(sheets):
         p.error(err)
     templates = [R.creature_template(cid) for cid in args.creature]  # unknown id: exits with the known ones
-    if sum(not R.fixed(c) for c in sheets + templates) < MIN_FIGHTERS:  # a trap doesn't make a fight
+    if (
+        not args.resume and sum(not R.fixed(c) for c in sheets + templates) < MIN_FIGHTERS
+    ):  # a trap doesn't make a fight
         p.error("need at least two characters")
     return sheets
 
@@ -445,7 +447,10 @@ def _main_sheets(p: argparse.ArgumentParser, args: argparse.Namespace) -> list[d
 def _main_chars(
     p: argparse.ArgumentParser, args: argparse.Namespace, session: R.Session, sheets: list[dict]
 ) -> list[dict]:
-    """main(): the sheets joined and the creatures spawned and joined, checked for a fight that can go on."""
+    """main(): the sheets joined and the creatures spawned and joined, checked for a fight that can start.
+
+    A resumed one may be over already: it opens at its end (FightLogic.after_placement()).
+    """
     creature_dir = session.folder
     chars = [session.join(c) for c in sheets]
     if args.resume:
@@ -453,10 +458,11 @@ def _main_chars(
             print(f"{R.STATE}: no sheet for {i} (deleted?), its entry is kept", file=sys.stderr)  # noqa: T201  main() reports on stderr, as in fight.py
     for cid in args.creature:
         chars += [session.join(c) for c in R.spawn_creature(cid, creature_dir, [c["name"] for c in chars])]
-    if sum(not R.dead(c) and not R.fixed(c) for c in chars) < MIN_FIGHTERS or not any(
-        standing(c) and not R.fixed(c) for c in chars
+    if not args.resume and (
+        sum(not R.dead(c) and not R.fixed(c) for c in chars) < MIN_FIGHTERS
+        or not any(standing(c) and not R.fixed(c) for c in chars)
     ):
-        p.error("the fight is already over: fewer than two characters alive, or nobody standing (use --reset)")
+        p.error("the fight would be over at once: fewer than two characters alive, or nobody standing")
     return chars
 
 
@@ -648,7 +654,10 @@ def fight_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSe
     saved = default_settings()
     if args.resume:
         saved = _resume_settings(args)
-    if len(args.files) + len(args.creature) < MIN_FIGHTERS:
+    given = len(args.files) + len(args.creature)
+    if args.resume and not given:
+        p.error("nobody is left in that fight")
+    if not args.resume and given < MIN_FIGHTERS:
         p.error("need at least two characters")
     map_path, catalog = _main_map(p, args, saved)
     grid = R.load_map(map_path)

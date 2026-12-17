@@ -28,7 +28,7 @@ the arrow keys move between them, `n` and `r` press them from anywhere on the ho
 
 Enter opens the highlighted entry: a saved one goes on exactly as `--resume` on its folder would. Esc goes back to the
 home; ctrl+q quits. When a fight, a scenario, a tournament or a campaign started from the menu ends or is quit, the menu comes back, its list
-read again (the fight you just left is at the top). Something that can't start (a fight already over, a sheet gone)
+read again (the fight you just left is at the top). Something that can't start (a fight nobody is left in, a setting gone)
 says why on the menu's last line.
 
 The command-line options are shortcuts: they skip the menu, and the program ends with the fight. The options the menu
@@ -375,7 +375,8 @@ To start the same fight over, with everyone fresh and the ground empty:
 uv run fight --resume <saves>/<date>_<time> --reset
 ```
 
-A fight that is already over (only one left alive) can't be resumed without `--reset`.
+A fight that is already over opens at its end, as you left it: the narrator goes on with its aftermath (`l`, `L`), `u`
+takes the last turn back, `E` edits a fighter, and `f` brings someone in and the fight goes on.
 
 ## Your saves on another machine
 
@@ -389,11 +390,12 @@ The saves root can be a git repository of its own, with a private remote (a repo
 example): then `fight --web` keeps it in step by itself.
 
 - When it starts, it commits whatever was left uncommitted (a fight the command line played, a session that was
-  killed) and pulls what another machine pushed.
+  killed), takes in what another machine pushed and pushes what it lacks. The console says *up to date*, or that these
+  saves stay on this machine (no git repository, or no remote).
 - When you stop it (ctrl+c), it commits the session (`Play session <date> <start>–<end> on <machine>`) and pushes.
 - Offline, or with no remote, it says so on the console and you play on: the next close pushes everything.
-- Played on two machines without syncing in between, the two have both moved on: nothing is merged. The start
-  menu's message line says so; play goes on with this machine's saves, and its commits stay here. Reconcile once by
+- Different fights played on two machines without syncing in between are put together by themselves. The *same* fight
+  (or campaign, or chronicle) played on both is never merged. The start menu's message line names it; play goes on with this machine's saves, and its commits stay here. Reconcile once by
   hand (`git -C <saves> pull`, or `pull --rebase`), then run `uv run fights-saves sync`.
 
 What is never committed: the chronicle's lock and the DM's presence file, saves being written, the chronicles'

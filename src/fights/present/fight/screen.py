@@ -339,14 +339,18 @@ class FightPresenter(FightLogic, Presenter):
 
     def close(self) -> None:
         """The fight is left: the round so far to the narration log, the log file closed, its timers dropped."""
-        self.log_strip.narration.write()
-        if self.log_file:
-            self.log_file.close()
-            self.log_file = None
+        self.server_stopped()
         for name in list(self.pending_timers):
             _Timer(self, name).stop()
         self.autoplay.drop_stream()
         self.is_running = False
+
+    def server_stopped(self) -> None:
+        """The server stops: the round so far to the narration log, the log file closed (it is committed next)."""
+        self.log_strip.narration.write()
+        if self.log_file:
+            self.log_file.close()
+            self.log_file = None
 
     def action_close_fight(self) -> None:
         """ctrl+q: the fight closed, the program ends (the start menu comes back on the web's play loop)."""

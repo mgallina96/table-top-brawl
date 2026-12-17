@@ -591,6 +591,32 @@ def test_resume_shows_the_line(duo):
     run(again, second)
 
 
+def test_a_finished_fight_is_resumed(duo):
+    """fight-screen, "A finished fight is resumed": killed, closed and resumed twice: over, the same round, the
+    aftermath narrated again, and the kill can be taken back."""
+    dying(duo[0].session, duo[1])
+
+    async def kill(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        assert app.over
+
+    async def reopened(app, pilot):
+        assert app.over and app.round_no == rounds[0]
+        assert any("Fight over: A" in text for text, _ in app.logged)
+        if app.narrator.answers:
+            await press(pilot, "l")
+            assert [t["text"] for t in tells(app)] == [LINE]
+
+    async def undone(app, pilot):
+        await press(pilot, "u")
+        assert not app.over
+
+    rounds = [run(make_app(duo), kill).round_no]
+    run(make_app(duo, [LINE], init=()), reopened)
+    run(make_app(duo, init=()), reopened)
+    run(make_app(duo, init=()), undone)
+
+
 # =========================================================================== the key
 
 

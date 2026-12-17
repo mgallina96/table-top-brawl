@@ -366,15 +366,77 @@ def test_nothing_played(served, repo):
 
 
 @needs_git
-def test_played_on_two_machines(tmp_path, served, repo):
-    """save-repo, "Played on two machines": both sides moved on; no merge, the start menu's line names it, the
-    session's commit stays local, the remote's branch is unchanged."""
+def test_different_fights_on_two_machines(tmp_path, served, repo):
+    """save-repo, "Different fights on two machines": both sides moved on, in folders of their own: joined and pushed
+    at launch, and again at close when the other machine pushed meanwhile."""
     root, bare = repo
     other = clone_of(bare, tmp_path / "other")
+
+    def from_the_laptop(name: str) -> None:
+        g(other, "pull", "--quiet")
+        fight_in(other / name)
+        commit_all(other, name)
+        g(other, "push", "--quiet")
+
+    from_the_laptop("on-the-laptop")
+    fight_in(root / "on-the-desktop")
+    reports = []
+
+    def play() -> None:
+        assert (root / "on-the-laptop" / "fight.commands").is_file()
+        assert branch_of(bare, root) == g(root, "rev-parse", "HEAD")  # the leftovers are pushed at launch already
+        from_the_laptop("meanwhile")
+        fight_in(root / "this-session")
+
+    served(root, play, launched=reports.append)
+    assert not reports[0].warnings
+    assert (root / "meanwhile").is_dir()
+    assert branch_of(bare, root) == g(root, "rev-parse", "HEAD")
+
+
+@needs_git
+def test_the_log_is_closed_before_the_commit(served, repo, monkeypatch):
+    """save-repo, "A fight still open when the server stops": its log file is closed before the close commit, which
+    holds the whole log."""
+    root, _ = repo
+    servers = []
+    make = WEB.Server
+    monkeypatch.setattr(WEB, "Server", lambda *a: servers.append(make(*a)) or servers[-1])
+
+    def play() -> None:
+        servers[0].sessions.by_id["tab"] = WH.Session(FightProgram(setup_of(root)), SIZE)
+
+    served(root, play)
+    fight = servers[0].sessions.by_id["tab"].stack[0].presenter
+    assert fight.log_file is None
+    name = fight.log_path.relative_to(root).as_posix()
+    assert "Fight started" in g(root, "show", f"HEAD:{name}")
+    assert not SR.dirty(root)
+
+
+@needs_git
+def test_not_synced_is_said(tmp_path, served, capsys):
+    """save-repo, "Not synced": a saves root that isn't a repo, or has no remote, says so on the console."""
+    root = tmp_path / "plain"
+    root.mkdir()
+    served(root)
+    assert SR.NOT_A_REPO in capsys.readouterr().out
+    assert SR.init(root) == 0
+    served(root)
+    assert SR.NO_UPSTREAM in capsys.readouterr().out
+
+
+@needs_git
+def test_played_on_two_machines(tmp_path, served, repo):
+    """save-repo, "The same fight on two machines": one folder changed on both sides; no merge, the start menu's line
+    names it, the session's commit stays local, the remote's branch is unchanged."""
+    root, bare = repo
+    other = clone_of(bare, tmp_path / "other")
+    fight_in(other / "the-same")
     fight_in(other / "on-the-laptop")
     commit_all(other, "the laptop's")
     g(other, "push", "--quiet")
-    fight_in(root / "on-the-desktop")
+    fight_in(root / "the-same")
     commit_all(root, "the desktop's")
     remote = branch_of(bare, root)
     notes: list[str] = []
@@ -387,7 +449,8 @@ def test_played_on_two_machines(tmp_path, served, repo):
         fight_in(root / "this-session")
 
     served(root, play, launched=lambda r: notes.append(r.note))
-    assert "both moved on" in menu["line"] and f"git -C {root} pull" in menu["line"] and "fights-saves sync" in menu["line"]
+    assert "both moved on" in menu["line"] and "the-same" in menu["line"]
+    assert f"git -C {root} pull" in menu["line"] and "fights-saves sync" in menu["line"]
     assert g(root, "rev-list", "--merges", "--count", "HEAD") == "0"
     assert subjects(root)[0].startswith("Play session ")
     assert branch_of(bare, root) == remote

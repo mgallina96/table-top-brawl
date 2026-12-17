@@ -97,10 +97,15 @@ class Server:
         return session
 
     def stopped(self) -> None:
-        """The server stops: each session's program is told (`server_stopped()`: the DM app's heartbeat removed)."""
+        """The server stops: each session's program and screens are told (`server_stopped()`).
+
+        The DM app's heartbeat is removed, a fight's log file closed: the saves repo commits right after, and git on
+        Windows can read a file still open for writing as empty.
+        """
         for session in list(self.sessions.by_id.values()):
-            if (stop := getattr(session.program, "server_stopped", None)) is not None:
-                stop()
+            for told in (session.program, *(frame.presenter for frame in session.stack)):
+                if (stop := getattr(told, "server_stopped", None)) is not None:
+                    stop()
 
     async def index(self, _request: Request) -> FileResponse | PlainTextResponse:
         """`GET /`: the client page from the committed bundle."""

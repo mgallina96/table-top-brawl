@@ -64,7 +64,7 @@ def test_the_home_in_a_tab(tmp_path, monkeypatch, capsys):
         sys, "argv", ["fight", "--web", "--no-browser", "--port", "8766", "--logs", str(tmp_path / "logs")]
     )
     assert F.main() == 0
-    assert capsys.readouterr().out.strip() == "http://127.0.0.1:8766/"
+    assert capsys.readouterr().out.splitlines()[-1] == "http://127.0.0.1:8766/"  # after the saves root's line
     assert served[0].port == 8766
     with TestClient(served[0].app) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "session": "tab", "cols": 160, "rows": 45})

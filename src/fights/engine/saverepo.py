@@ -5,7 +5,7 @@ waits for typing) and a timeout on every call. A root is a saves repo only when 
 folder inside another work tree (the game's checkout) is never committed to, pulled or pushed. Every outcome is a
 value (`SyncReport`), never an exception: the web server prints it and goes on.
 
-    launch(root)            # before the server takes connections: commit leftovers, pull --ff-only
+    launch(root)            # before the server takes connections: commit leftovers, take in the remote's saves, push
     close(root, started)    # after it stops: commit the session, push
 """
 
@@ -33,6 +33,8 @@ SESSION = "Play session {date} {start}–{end} on {host}"
 MIGRATED = "Saves moved in from {src}"
 FIRST = "Saves repo"
 NO_GIT = "git not found: the saves aren't synced"
+NOT_A_REPO = "isn't a git repo: these saves stay on this machine (fights-saves init or clone)"
+NO_UPSTREAM = "has no remote: these saves stay on this machine (fights-saves init --remote URL)"
 OLD_SAVES = "Your saves are still in data/logs: run fights-saves migrate"
 CLI = "cli"  # the CLI's scratch fight (resolve.CLI_FIGHT's folder name under the saves root)
 IGNORED = (  # never committed: the lock and heartbeat, saves being written, the autosave slots, the CLI's scratch
@@ -174,22 +176,65 @@ def commit(root: Path, message: str, *, listing: bool = False) -> tuple[list[str
     return touched, None
 
 
-def diverged(root: Path, up: str) -> str:
-    """The warning for a branch and its upstream that have both moved on: never merged, the commands to reconcile."""
+def diverged(root: Path, up: str, why: str) -> str:
+    """The warning for a branch and its upstream that can't be joined (`why`), with the commands to reconcile them."""
     return (
-        f"the saves here and on {up} have both moved on (played on two machines): nothing was merged. "
+        f"the saves here and on {up} have both moved on and can't be joined ({why}): nothing was merged. "
         f"Reconcile them by hand with git -C {root} pull (or pull --rebase), then run fights-saves sync"
     )
+
+
+def _moved(root: Path, revs: str) -> set[str]:
+    """The top-level entries changed over `revs` (`a...b`: on b's side since the two parted), the own files aside."""
+    names = git(root, "diff", "--name-only", "-z", revs).stdout.split("\0")
+    return {n.split("/", 1)[0] for n in names if n} - set(OWN_FILES)
+
+
+def join(root: Path, up: str) -> str | None:
+    """The upstream, fetched already, brought into the branch: None, or the warning why it wasn't.
+
+    Fast-forwarded when it can be. When both sides moved on they are merged, but only when no save folder changed on
+    both: a fight's log and state are whole files, and lines of two different plays must never be mixed.
+    """
+    ahead, behind = ahead_behind(root) or (0, 0)
+    if not behind:
+        return None
+    if not ahead:
+        proc = git(root, "merge", "--ff-only", "--quiet", "@{u}")
+        return None if proc.returncode == 0 else f"couldn't take in the saves from {up} ({_why(proc)})"
+    if git(root, "merge-base", "HEAD", "@{u}").returncode != 0:
+        return diverged(root, up, "they don't come from the same saves repo")
+    if both := sorted(_moved(root, "@{u}...HEAD") & _moved(root, "HEAD...@{u}")):
+        return diverged(root, up, f"played on two machines: {', '.join(both)}")
+    proc = git(root, *_identity(root), "merge", "--no-edit", "--quiet", "@{u}")
+    if proc.returncode != 0:
+        git(root, "merge", "--abort")
+        return diverged(root, up, _why(proc))
+    return None
+
+
+def _push(root: Path, up: str, report: SyncReport) -> None:
+    """The commits the upstream lacks pushed (nothing when there are none), into `report`."""
+    ahead, _ = ahead_behind(root) or (0, 0)
+    if not ahead:
+        return
+    proc = git(root, "push", "--quiet", timeout=NETWORK_S)
+    if proc.returncode == 0:
+        report.done.append(f"pushed to {up}")
+    else:
+        report.warnings.append(
+            f"couldn't push the saves to {up} ({_why(proc)}): they are committed here, the next sync pushes them"
+        )
 
 
 # --------------------------------------------------------------------------- the two steps
 
 
 def launch(root: str | Path) -> SyncReport:
-    """Before a web session: commit what was left uncommitted, then pull (fast-forward only) when there is an upstream.
+    """Before a web session: commit what was left uncommitted, take in the upstream's saves, push what it lacks.
 
-    No git: one warning. Not a repo root: nothing. A pull that can't fast-forward because both sides moved on is the
-    divergence warning; any other failed pull (offline) a warning too. Play goes on with the local saves.
+    No git: one warning. Not a repo root, or no upstream: a line saying the saves stay on this machine. A failed fetch
+    (offline) or a divergence join() can't settle is a warning. Play goes on with the local saves.
     """
     root = Path(root)
     report = SyncReport(root)
@@ -197,6 +242,7 @@ def launch(root: str | Path) -> SyncReport:
         report.warnings.append(NO_GIT)
         return report
     if not is_repo_root(root):
+        report.done.append(f"{root} {NOT_A_REPO}")
         return report
     touched, err = commit(root, LEFTOVERS)
     if err:
@@ -205,23 +251,27 @@ def launch(root: str | Path) -> SyncReport:
         report.done.append(f"committed what was left uncommitted ({', '.join(touched)})")
     up = upstream(root)
     if up is None:
+        report.done.append(f"{root} {NO_UPSTREAM}")
         return report
-    proc = git(root, "pull", "--ff-only", "--no-rebase", "--quiet", timeout=NETWORK_S)
-    counts = ahead_behind(root)
-    if proc.returncode == 0:
-        report.done.append(f"up to date with {up}")
-    elif counts is not None and min(counts) > 0:
-        report.warnings.append(diverged(root, up))
-    else:
+    proc = git(root, "fetch", "--quiet", timeout=NETWORK_S)
+    if proc.returncode != 0:
         report.warnings.append(f"couldn't pull the saves from {up} ({_why(proc)}): playing on the local saves")
+        return report
+    if warning := join(root, up):
+        report.warnings.append(warning)
+        return report
+    _push(root, up, report)
+    if not report.warnings:
+        report.done.append(f"up to date with {up}")
     return report
 
 
 def close(root: str | Path, started: dt.datetime, ended: dt.datetime | None = None) -> SyncReport:
     """After a web session: commit what it wrote (one `Play session ...` commit), then push when there is an upstream.
 
-    Nothing to commit makes no commit. No push when the branch has diverged from its upstream (the warning says so);
-    a failed push is a warning (the commit stays here, the next close pushes it). No git or no repo root: nothing.
+    Nothing to commit makes no commit. What another machine pushed meanwhile is taken in first (join()); no push when
+    it can't be (the warning says so). A failed push is a warning (the commit stays here, the next sync pushes it). No
+    git or no repo root: nothing.
     """
     root = Path(root)
     report = SyncReport(root)
@@ -237,20 +287,12 @@ def close(root: str | Path, started: dt.datetime, ended: dt.datetime | None = No
     elif touched:
         report.done.append(f"committed the session ({', '.join(touched)})")
     up = upstream(root)
-    counts = ahead_behind(root) if up else None
-    if up is None or counts is None:
+    if up is None or not (ahead_behind(root) or (0, 0))[0]:
         return report
-    ahead, behind = counts
-    if ahead and behind:
-        report.warnings.append(f"not pushed: {diverged(root, up)}")
-    elif ahead:
-        proc = git(root, "push", "--quiet", timeout=NETWORK_S)
-        if proc.returncode == 0:
-            report.done.append(f"pushed to {up}")
-        else:
-            report.warnings.append(
-                f"couldn't push the saves to {up} ({_why(proc)}): they are committed here, the next close pushes them"
-            )
+    if git(root, "fetch", "--quiet", timeout=NETWORK_S).returncode == 0 and (warning := join(root, up)):
+        report.warnings.append(f"not pushed: {warning}")
+        return report
+    _push(root, up, report)
     return report
 
 

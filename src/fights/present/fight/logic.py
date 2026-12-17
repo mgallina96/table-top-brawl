@@ -481,6 +481,11 @@ class FightLogic:
             )
         if self.objectives is not None:
             self.sc.start(self.chars, self.sides)  # who each side has at the start (a resumed state keeps its own)
+        elif not self.sc.peace and (self.too_few() or self.nobody_left_to_act()):
+            # a resumed fight that had ended: no new round is counted
+            self.finish()
+            self.next_up = False  # resume_order() has gone past the last actor already
+            return
         self.begin_turn()
 
     def suggest_cell(self, c: dict) -> tuple:

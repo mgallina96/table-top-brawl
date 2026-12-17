@@ -731,7 +731,7 @@ tooltip). A text field is the browser's own: type, select, paste and undo in it 
 note can be selected and copied. New fight, New scenario
 and Resume of a fight open their screens in the same tab, as in the terminal (the fighter picker, then the map picker
 and placement; the scenario picker and its slots; the fight); quitting the fight (ctrl+q) brings the menu back, its
-Resume list read again, and a fight that can't start (a saved fight already over) says why on the menu's message
+Resume list read again, and a fight that can't start (a saved fight nobody is left in) says why on the menu's message
 line. New tournament, New campaign and Resume of their folders open the bracket, or the party picker and the
 campaign screen, in the same tab too; quitting the run (ctrl+q on the bracket, the campaign screen or a fight, Esc on
 the party picker) brings the menu back. New world and Resume of a chronicle (and `l` on one: its Load screen, the

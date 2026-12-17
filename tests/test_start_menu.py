@@ -743,12 +743,8 @@ def test_no_usable_scenario(monkeypatch, tmp_path):
 
 
 def test_an_error_comes_back_to_the_menu(monkeypatch, tmp_path):
-    """A saved fight that is already over: the menu comes back saying so, the program goes on."""
-    folder = fight_folder(tmp_path / "logs", "2026-10-22_090000", "aida_grassi", "zoie_ross")
-    session = R.open_fight(folder)
-    for n in ("aida_grassi", "zoie_ross"):
-        session.edit(session.join(R.load(fighter(n))))["hp"] = -30
-    session.save()
+    """A saved fight nobody is left in: the menu comes back saying so, the program goes on."""
+    fight_folder(tmp_path / "logs", "2026-10-22_090000")
     shown = {}
 
     def pick(h):
@@ -763,7 +759,20 @@ def test_an_error_comes_back_to_the_menu(monkeypatch, tmp_path):
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FS.StartApp, FS.StartApp]
-    assert "the fight is already over" in shown["message"]
+    assert "nobody is left in that fight" in shown["message"]
+
+
+def test_resuming_a_fight_that_is_over(monkeypatch, tmp_path):
+    """web-shell / fight-screen, "A finished fight is resumed": it opens from the menu at its end."""
+    folder = fight_folder(tmp_path / "logs", "2026-10-22_090000", "aida_grassi", "zoie_ross")
+    session = R.open_fight(folder)
+    for n, hp in (("aida_grassi", 5), ("zoie_ross", -90)):
+        session.edit(session.join(R.load(fighter(n))))["hp"] = hp
+    session.save()
+    h = play_loop(monkeypatch, tmp_path)
+    highlight(h, "run0")
+    h.press("enter")
+    assert isinstance(h.presenter, FightPresenter) and h.presenter.over
 
 
 def test_the_keys_reference_has_the_start_group():
