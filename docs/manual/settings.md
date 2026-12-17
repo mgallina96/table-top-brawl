@@ -25,7 +25,7 @@ data/settings/modern-city/
 ```
 
 A folder a setting doesn't need can be left out. `data/settings.json` names the default setting:
-`{"default": "modern-city", "gore": true}`.
+`{"default": "modern-city", "gore": true, "narrator_model": "claude-sonnet-5-5"}`.
 
 ### Gore
 
@@ -34,6 +34,12 @@ A folder a setting doesn't need can be left out. `data/settings.json` names the 
 where someone burned to death, and more. It is a viewer's preference for every setting: the shipped file turns it on,
 and `false` (or leaving the key out, or any other value) brings back the plain look. The marks behind it are kept
 whatever the flag, so a fight replays the same either way; the terminal's map, the rules and the AI never read it.
+
+### `narrator_model`
+
+The Claude model that writes the narrator's prose (`l`), in every setting: any model id, read at every press, so a change
+needs no restart. Left out, it is `claude-sonnet-5-5`. `L` offers the others for one fight without touching the file, and the
+`FIGHTS_NARRATOR_MODEL` environment variable, when set, goes before it ([Playing](playing.md#the-narrator-in-prose-l)).
 
 ### Icons
 

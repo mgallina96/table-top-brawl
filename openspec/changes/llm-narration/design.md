@@ -185,3 +185,10 @@ fails on the unknown op (acceptable: builds only move forward).
   fixed prompt keeps the game's sense out ("this turn", "on her turn"), and only a digit is refused.
 - **Resume** writes every recorded line into the log pane at the start, after the scenario's intro.
 - The SDK (anthropic 2.20) carries its own HTTP layer, `httpx2`; a test building an SDK error uses it.
+- **A panel of its own** (2026-12-17): passages mixed with the rolls made both hard to read, on lines as wide as the
+  screen. They are read from the command log, beside the fight (`V`), in the story's order. Rewritten and taken back ones
+  are kept as `shelved` entries rather than flagged `tell`s, so nothing that reads `tell`s has to skip them.
+- **The model in `data/settings.json`** (2026-12-17): the environment variable stays, as an override for one run. The
+  choice in `L` lasts for the fight and writes no file: it is for trying models.
+- **Autopsies by a mark** (2026-12-17): the panel and the roster need to know where one starts, and "the last paragraph"
+  fails as soon as the model breaks it in two.

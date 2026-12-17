@@ -27,9 +27,11 @@ from fights.engine import resolve as R
 from fights.engine import session as S
 from fights.engine import settings as SET
 from fights.present.fight import narrate as NA
-from fights.present.fight import narratepanel as PN
-from fights.present.fight.narratepanel import NarratePanel as NP
 from fights.present.fight.text import TELL_STYLE
+from fights.present.fight import narratepanel as PN
+from fights.present.fight import narrationpane as NN
+from fights.present.fight import screen as SC
+from fights.present.fight.narratepanel import NarratePanel as NP
 from fights.web import replay as RP
 
 HIT = {"attack": 9, "defense": 5, "damage": 3}
@@ -167,6 +169,19 @@ async def release(pilot, held: list) -> None:
 
 def tells(app) -> list[dict]:
     return [e for e in app.session.entries if e["op"] == "tell"]
+
+
+def shown_id(app) -> str:
+    """The id of the last passage's component."""
+    return NN.passage_id(NR.passages(app.session)[-1].entry)
+
+
+def read(pilot) -> list[tuple]:
+    """What the narration panel shows: each passage's turns, text and why it is told no more."""
+    app = pilot.harness.presenter
+    ids = [c.id for c in pilot.harness.find(NN.NARRATION.id).body]
+    told = {NN.passage_id(p.entry): (p.title(), p.text, p.why) for p in NR.passages(app.session)}
+    return [told[i] for i in ids if i in told]
 
 
 def provider(app) -> NR.ScriptedProvider:
@@ -334,7 +349,7 @@ def test_nothing_new(duo, tmp_path):
 
 def test_a_retry(duo):
     """Scenario "A retry": `l` again with nothing played since: the same turns asked again, without the old line in
-    the story so far; the new line replaces it in the log and the strip; the pane keeps both, with a note."""
+    the story so far; the new line replaces it in the command log and the old one is shelved, hidden until `X`."""
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
@@ -346,9 +361,9 @@ def test_a_retry(duo):
         assert again["text"] == "Two." and again["through"] == first["through"] and again["n"] == first["n"]
         one, two = provider(app).requests
         assert two.turns == one.turns and "One." not in two.last_lines
-        assert (NA.RETOLD, NA.NOTE_STYLE) in app.logged and ("One.", TELL_STYLE) in app.logged
-        strip = [e[1].plain for e in app.log_strip.strip_buf["summary"]]
-        assert "Two." in strip and "One." not in strip
+        assert read(pilot) == [("Turn 1", "Two.", None)]
+        await press(pilot, "X")
+        assert read(pilot) == [("Turn 1", "One.", S.REWRITTEN), ("Turn 1", "Two.", None)]
         on_disk = [json.loads(x) for x in (app.session.folder / S.COMMANDS).read_text(encoding="utf-8").splitlines()]
         assert [e["text"] for e in on_disk if e.get("op") == "tell"] == ["Two."]
 
@@ -383,7 +398,7 @@ def test_narration_txt_replace(tmp_path):
 
 
 def test_finisher_noted(duo, monkeypatch):
-    """Scenario "The finisher noted": a finisher asked for is noted in the log: who, whom, the idea or none."""
+    """Scenario "The finisher noted": a finisher asked for is noted with the passage: who, whom, the idea or none."""
     monkeypatch.setattr(SET, "finisher_chance", lambda: 100)
     monkeypatch.setattr(NR.random, "random", lambda: 0.5)
     b = duo[1]
@@ -392,10 +407,11 @@ def test_finisher_noted(duo, monkeypatch):
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "l")
-        note = "# Finisher asked: A kills B with jab, no idea: the narrator invents it"
-        assert (note, NA.NOTE_STYLE) in app.logged
+        note = "Finisher asked: A kills B with jab, no idea: the narrator invents it"
+        assert tells(app)[0]["notes"] == [note, "Autopsy asked: B"] and note in pilot.harness.text(f"{shown_id(app)}notes")
+        assert not any("Finisher" in x for x, _ in app.logged)
         assert NR.finisher_note(NR.Finisher("A", "B", "jab", "stamps")) == (
-            '# Finisher asked: A kills B with jab, the idea "stamps"'
+            'Finisher asked: A kills B with jab, the idea "stamps"'
         )
 
     run(make_app(duo, ["A kills."]), t)
@@ -532,7 +548,9 @@ def test_undo_takes_it_back(duo):
         assert [e["text"] for e in tells(app)] == ["One.", "Two."]
         await press(pilot, "u")
         assert [e["text"] for e in tells(app)] == ["One."] and app.turn_no == 2
-        assert ("Two.", TELL_STYLE) in app.logged  # the pane keeps its lines; the session doesn't
+        assert read(pilot) == [("Turn 1", "One.", None)]
+        await press(pilot, "X")
+        assert read(pilot) == [("Turn 1", "One.", None), ("Turn 2", "Two.", S.TAKEN_BACK)]
         await play(app, pilot, "wait")
         await press(pilot, "l")
         assert provider(app).requests[-1].last_lines == ("One.",)
@@ -556,7 +574,7 @@ def test_a_reply_after_its_turns_were_undone(duo):
 
 
 def test_resume_shows_the_line(duo):
-    """Scenario "Resume shows the line": a fight with a `tell` entry closed and resumed: the line in the log, no
+    """Scenario "Resume shows the line": a fight with a `tell` entry closed and resumed: the line in the panel, no
     request."""
 
     async def first(app, pilot):
@@ -567,7 +585,8 @@ def test_resume_shows_the_line(duo):
     again = make_app(duo, init=())
 
     async def second(app, pilot):
-        assert (LINE, TELL_STYLE) in app.logged and provider(app).requests == []
+        await press(pilot, "V")
+        assert read(pilot) == [("Turn 1", LINE, None)] and provider(app).requests == []
 
     run(again, second)
 
@@ -576,15 +595,17 @@ def test_resume_shows_the_line(duo):
 
 
 def test_a_line_after_one_exchange(duo):
-    """Scenario "A line after one exchange": the log's last line is the reply in the narrator's colour, and
+    """Scenario "A line after one exchange": the panel opens on the reply, the log and the strip have none of it, and
     fight.commands ends with a `tell` entry of that text."""
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "l")
-        assert app.logged[-1] == (LINE, TELL_STYLE)
+        assert read(pilot) == [("Turn 1", LINE, None)] and app.focused == "actions"
+        assert pilot.harness.scrolled[-1] == (shown_id(app), True)
+        assert not any(LINE in x for x, _ in app.logged)
         assert app.session.entries[-1]["op"] == "tell" and app.session.entries[-1]["text"] == LINE
-        assert app.log_strip.strip_buf["summary"][-1][1].plain == LINE  # the big map's strip shows it too
+        assert LINE not in [e[1].plain for e in app.log_strip.strip_buf["summary"]]
         (req,) = provider(app).requests
         assert len(req.turns) == 1
 
@@ -1054,7 +1075,7 @@ def test_writing_a_finisher(killing):
         await narrate(pilot)
         (req,) = provider(app).requests
         assert req.finishers == (NR.Finisher("A", "B", "jab", "bites"),)
-        assert '"bites"' in req.prompt() and any('the idea "bites"' in x for x, _ in app.logged)
+        assert '"bites"' in req.prompt() and any('the idea "bites"' in x for x in tells(app)[-1]["notes"])
         h = panel(pilot)
         h.highlight(NP.LIST, NA.SAME)
         assert (h.presenter.values[FIN], h.presenter.values[OWN]) == (PN.CUSTOM, "bites")
@@ -1087,7 +1108,7 @@ def test_an_aftermath(killing):
         assert req.aftermath == NR.Aftermath("A", "B", "feeds on the belly") and [x.victim for x in req.autopsies] == ["B"]
         said = req.message()
         assert said.index("The exchange to narrate") < said.index('A, to the body of B: "feeds') < said.index("autopsy of B")
-        assert any(x == '# Aftermath asked: A, to the body of B: "feeds on the belly"' for x, _ in app.logged)
+        assert 'Aftermath asked: A, to the body of B: "feeds on the belly"' in tells(app)[-1]["notes"]
         (told,) = tells(app)
         assert told["aftermath"] == {"who": a, "target": b, "text": "feeds on the belly"} and told["autopsy"] == b
         assert app.session.state.fighters == before.fighters
@@ -1149,7 +1170,7 @@ def test_an_older_turn_knows_its_own_dead(tmp_path):
     session.set_range(a, c, "striking")
     jab(session, a, c)
     jab(session, a, dying(session, b))
-    fight = SimpleNamespace(session=session, teller=SimpleNamespace(after="", custom=""))
+    fight = SimpleNamespace(session=session, teller=SimpleNamespace(after="", custom="", provider=NR.ScriptedProvider))
     turns = [t.entry for t in NR.played_turns(session)]
     offers = [NA.Offer(str(i), "", NR.turn_window(session.entries, i)) for i in turns]
     assert NP(fight, offers).dead == {}
@@ -1198,7 +1219,7 @@ def test_an_autopsy(killing):
         assert body.victim == "B" and len(req.turns) == 1 and len(body.wounds) == 2
         assert all("(harm: " in w for w in body.wounds)
         assert req.message().index("Make these deaths") < req.message().index("an autopsy of B")
-        assert any(x == "# Autopsy asked: B" for x, _ in app.logged)
+        assert "Autopsy asked: B" in tells(app)[-1]["notes"]
         assert not panel(pilot).presenter.ticked(NP.AUTOPSY)
 
     run(make_app(killing, ["One."]), t)
@@ -1268,7 +1289,7 @@ def test_one_turn_alone(duo):
         req = provider(app).requests[-1]
         assert len(req.turns) == 1 and req.turns[0].summary.startswith("B") and req.last_lines == ()
         assert told_of(app) == [("Two alone.", acts[1], acts[1])]
-        assert (NA.TURN_TOLD.format(2), NA.NOTE_STYLE) in app.logged
+        assert ("Turn 2", None) in [(title, why) for title, _, why in read(pilot)]
 
         await press(pilot, "l")
         req = provider(app).requests[-1]
@@ -1281,7 +1302,6 @@ def test_one_turn_alone(duo):
         await press(pilot, "down", "down", "down", "enter")
         assert provider(app).requests[-1].last_lines == ()
         assert told_of(app) == [("Two again.", acts[1], acts[1]), ("The rest.", None, acts[2])]
-        assert (NA.TURN_RETOLD.format(2), NA.NOTE_STYLE) in app.logged
 
     run(make_app(duo, ["Two alone.", "The rest.", "Two again."]), t)
 
@@ -1300,7 +1320,7 @@ def test_one_turn_alone_cancelled_or_none(duo):
 
 
 def test_undo_keeps_an_older_turns_line(duo, tmp_path):
-    """Scenario "Undo keeps an older turn's line": told after the turn taken back, it stays in the log, the strip and
+    """Scenario "Undo keeps an older turn's line": told after the turn taken back, it stays in the log, the panel and
     narration.txt, and that turn's own line goes."""
 
     async def t(app, pilot):
@@ -1311,7 +1331,7 @@ def test_undo_keeps_an_older_turns_line(duo, tmp_path):
         await press(pilot, "u")
         assert [e["text"] for e in tells(app)] == ["One alone."]
         lines = [e[1].plain for e in app.log_strip.strip_buf["summary"]]
-        assert lines[-1] == "One alone." and len(lines) == 2
+        assert len(lines) == 1 and read(pilot) == [("Turn 1", "One alone.", None)]
         log = app.log_strip.narration
         log.write()
         kept = log.path.read_text(encoding="utf-8")
@@ -1361,3 +1381,161 @@ def test_an_autopsy_alone(killing):
         assert [e["text"] for e in tells(app)] == ["Body.", "The kill.", "Alive."]
 
     run(make_app(killing, ["Body.", "The kill.", "Alive."]), t)
+
+
+# =========================================================================== the narration panel
+
+
+BODY = "B lies on one side, the jaw broken."
+
+
+def test_the_panel_toggles(duo):
+    """Scenario "The panel toggles": `V` opens the panel beside the fight with the focus, `V` there closes it."""
+
+    async def t(app, pilot):
+        wide = app.screen_size()[0]
+        assert not pilot.harness.find(NN.NARRATION.id).shown
+        await press(pilot, "V")
+        assert app.focused == NN.NARRATION.id and pilot.harness.text("toldempty") == NN.EMPTY
+        assert app.screen_size()[0] == wide - NN.narration_width(wide) and pilot.harness.find("fight").shown
+        await press(pilot, "escape")
+        assert app.focused == "actions" and pilot.harness.find(NN.NARRATION.id).shown
+        await press(pilot, "V", "V")
+        assert app.focused == "actions" and app.screen_size()[0] == wide
+        assert not pilot.harness.find(NN.NARRATION.id).shown
+
+    run(make_app(duo), t)
+
+
+def test_the_panels_width():
+    """The panel never goes under its least width nor over its most, and leaves the fight its columns."""
+    assert NN.narration_width(NN.BESIDE_MIN + NN.WIDTH_MIN - 1) == 0
+    for columns in range(NN.BESIDE_MIN + NN.WIDTH_MIN, 400, 7):
+        width = NN.narration_width(columns)
+        assert NN.WIDTH_MIN <= width <= NN.WIDTH_MAX and columns - width >= NN.BESIDE_MIN
+
+
+def test_a_narrow_screen(duo):
+    """Scenario "A narrow screen": a passage is only said to be there; `V` reads it on the whole screen, where a turn
+    starting leaves it, and Esc gives the panes back."""
+
+    async def t(app, pilot):
+        app.size = (110, 45)
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        assert app.notes[-1] == SC.WRITTEN and not app.reading() and pilot.harness.find("fight").shown
+        await press(pilot, "V")
+        assert app.reading() and not pilot.harness.find("fight").shown and read(pilot) == [("Turn 1", LINE, None)]
+        app.begin_turn()
+        assert app.reading()
+        await press(pilot, "escape")
+        assert app.focused == "actions" and pilot.harness.find("fight").shown
+
+    run(make_app(duo, [LINE]), t)
+
+
+def test_undone_passages_outlive_undos_and_resumes(tmp_path):
+    """Scenario "Kept through undos": a passage taken back stays shelved, once, through later undos and a resume."""
+    session, a, b = duel(tmp_path)
+    for who, whom in ((a, b), (b, a)):
+        session.turn(order=["a-fighter", "b-fighter"], keys={}, at=0, no=1, due=False, scenario=None, begin=True)
+        jab(session, who, whom)
+    session.tell("Both.", last_act_n(session), "scripted", None, {"turns": [1, 2]})
+    for _ in range(2):
+        assert session.undo_turn().says() in (["Both."], [])
+    again = R.open_fight(session.folder)
+    for s in (session, again):
+        (p,) = NR.passages(s)
+        assert (p.text, p.title(), p.why) == ("Both.", "Turns 1-2", S.TAKEN_BACK)
+        assert NR.window(s.entries).picks == ()
+
+
+@pytest.mark.parametrize(
+    ("reply", "text", "found"),
+    [
+        (f"He falls.\n\n[autopsy: B]\n{BODY}\n\nMore.", f"He falls.\n\n{BODY}\n\nMore.", {"b": f"{BODY}\n\nMore."}),
+        (f"**[Autopsy: b]**\n\n{BODY}", BODY, {"b": BODY}),
+        ("X.\n[autopsy: C]\nOne.\n[autopsy: B]\nTwo.", "X.\n\nOne.\n\nTwo.", {"c": "One.", "b": "Two."}),
+        (f"He falls.\n\n{BODY}\n\nAnd C.", f"He falls.\n\n{BODY}\n\nAnd C.", {"b": BODY, "c": "And C."}),
+        ("[autopsy: B]", "", {}),
+    ],
+)
+def test_finding_the_autopsies(reply, text, found):
+    """Scenario "The mark": the line before an autopsy is taken out and what follows it is the autopsy; with no mark,
+    the last paragraphs are."""
+    asked = [NR.Autopsy("B", victim_id="b"), NR.Autopsy("C", victim_id="c")]
+    assert NR.split_autopsies(reply, asked) == (text, found)
+    assert NR.split_autopsies("No autopsy.", []) == ("No autopsy.", {})
+    assert NR.split_autopsies("Only the fight.", asked[:1]) == ("Only the fight.", {})  # it may have been left out
+    assert NR.split_autopsies("Only the body.", asked[:1], alone=True) == ("Only the body.", {"b": "Only the body."})
+
+
+def test_an_autopsy_is_boxed_and_on_the_roster(killing):
+    """Scenarios "An autopsy stands out" and "The latest autopsy": it has a box of its own in the panel, and the
+    roster (`f`) shows the latest one under the fighter it is of; the request gives the mark to write."""
+
+    async def ask(app, pilot):
+        h = panel(pilot)
+        h.highlight(NP.LIST, NA.STILL)
+        h.tick(NP.AUTOPSY)
+        await narrate(pilot)
+
+    def summary(h, who):
+        h.press("f")
+        h.highlight("rosterlist", f"l{who}")
+        text = h.text("rosterdetail")
+        h.press("escape")
+        return text
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        a, b = (R.fid(c) for c in killing)
+        assert "Latest autopsy" not in summary(pilot.harness, b)
+        await ask(app, pilot)
+        assert "[autopsy: B]" in provider(app).requests[0].prompt()
+        box = pilot.harness.find(f"{shown_id(app)}autopsy0")
+        assert box.title == "Autopsy: B" and box.body[0].text.plain == BODY and box.style["border"] == "round $error"
+        assert tells(app)[0]["text"] == BODY and tells(app)[0]["autopsies"] == {b: BODY}
+        assert f"Latest autopsy (after turn 1)\n{BODY}" in summary(pilot.harness, b)
+        assert "Latest autopsy" not in summary(pilot.harness, a)
+        await ask(app, pilot)
+        assert "Colder now." in summary(pilot.harness, b) and BODY not in summary(pilot.harness, b)
+
+    run(make_app(killing, [f"[autopsy: B]\n{BODY}", "[autopsy: B]\nColder now."]), t)
+
+
+def test_the_settings_model(tmp_path, monkeypatch):
+    """Scenario "The settings' model": `narrator_model` of settings.json, read at every request; the environment's
+    name goes before it, the default is for a file without one."""
+    monkeypatch.delenv(LLM.MODEL_ENV, raising=False)
+    monkeypatch.setattr(paths, "DATA", tmp_path)
+    client = LLM.Client(make=Stub)
+    assert client.model == LLM.DEFAULT_MODEL
+    for text, model in (
+        ('{"narrator_model": "claude-haiku-5-5"}', "claude-haiku-5-5"),
+        ('{"narrator_model": 3}', LLM.DEFAULT_MODEL),
+        ("not json", LLM.DEFAULT_MODEL),
+        ('{"narrator_model": "claude-opus-5-5"}', "claude-opus-5-5"),
+    ):
+        (tmp_path / "settings.json").write_text(text, encoding="utf-8")
+        assert client.model == model
+    monkeypatch.setenv(LLM.MODEL_ENV, "claude-other-1")
+    assert client.model == "claude-other-1"
+
+
+def test_picking_the_model(duo):
+    """Scenario "Picking the model": the panel starts on the model in use; another one writes the passage and the
+    next ones of the fight."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        h = panel(pilot)
+        assert h.presenter.values[NP.MODEL] == NR.SCRIPTED_MODEL
+        assert [v for _, v in h.find(NP.MODEL).options] == [*LLM.MODELS, NR.SCRIPTED_MODEL]
+        h.pick(NP.MODEL, "claude-opus-5-5")
+        await narrate(pilot)
+        await press(pilot, "l")
+        assert tells(app)[0]["model"] == "claude-opus-5-5"
+        assert "opus-5-5" in pilot.harness.text(f"{shown_id(app)}head")
+
+    run(make_app(duo, ["One.", "Two."]), t)

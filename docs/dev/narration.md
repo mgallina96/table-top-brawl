@@ -65,8 +65,8 @@ A fact nobody reports yet gets its event from the change that needs it.
 
 `l` on the fight screen asks a language model for a passage about the turns since its last one. The pieces:
 `llm.py` (the client: one request, every failure a reason, the SDK imported at the first call so the engine loads
-without it), `narrator.py` (the window, the request, the checks, the providers) and `present/fight/narrate.py` (the
-key's flow). Behaviour: the `llm-narration` spec.
+without it), `narrator.py` (the window, the request, the checks, the providers) `present/fight/narrate.py` (the
+key's flow), `narratepanel.py` (what `L` asks) and `narrationpane.py` (the panel the passages are read in, `V`). Behaviour: the `llm-narration` spec.
 
 - **The model only ever sees facts the engine already says.** Each turn of the window is re-derived from its log
   entry (`session.entry_outcome()`, shared with the replay viewer): its `summary()` and its events with names for
@@ -79,6 +79,18 @@ key's flow). Behaviour: the `llm-narration` spec.
 - **A line about one turn (`L`) is a side note**: its `tell` has `first`, so `narrator.untold()` skips that turn and
   leaves the window where it was. `Undone.tail` is for it: it may be written after the narrator line of a turn that is
   taken back, so the undo takes both off narration.txt and writes it again.
+- **Nothing written is lost.** A passage rewritten (`Session.retell()`) or taken back (`Session.undo_turn()`) becomes a
+  `shelved` entry, bookkeeping that every undo leaves in the log; only `narrator.passages()` reads it. It carries its
+  turns' numbers because the turns themselves may be gone. Since an undo writes entries again after the rewind,
+  `Undone.seq`, not the session's count, says which strip lines to drop.
+- **The passages aren't in the log**: the panel draws `narrator.passages()` at every view, so a resume or an undo has
+  nothing to keep in step. The panel takes its columns off `FightPresenter.screen_size()`, so the fight's own layout knows
+  nothing of it; with no room for both it covers the fight only while it has the focus (`covered()`).
+- **An autopsy is found by a mark.** The request gives the line `[autopsy: NAME]` to write before it; `split_autopsies()`
+  takes it out and keeps each autopsy by fighter id in the `tell`. With no mark (or an older log) the last paragraphs are
+  taken, unless that would be a whole passage that was asked for more.
+- **The model** is `llm.model_name()`, looked up at every request: the environment's, else `narrator_model` of
+  `data/settings.json`, else `DEFAULT_MODEL`. `L` overrides it on the fight's provider alone.
 - **What the player picked is in the `tell` entry** (`narrator.Choices.record()`, read back by `choices_of()`): a retry asks
   for the same, and `deeds()` finds every aftermath told on a body, however many passages ago. An aftermath changes no
   state. A passage about no turn has `still` and, like one with `first`, leaves the window where it was; its `through` can

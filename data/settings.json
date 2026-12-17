@@ -1,4 +1,5 @@
 {
   "default": "modern-city",
-  "gore": true
+  "gore": true,
+  "narrator_model": "claude-sonnet-5-5"
 }

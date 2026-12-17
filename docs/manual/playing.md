@@ -193,7 +193,7 @@ and ranged weapons.
 `f` opens the roster screen. Enter on a fighter makes them leave (only someone standing, not clinched, and not when it
 would leave fewer than two in the fight). Enter on a sheet brings it in: they roll initiative and are placed by an
 exit. Enter on a creature spawns a new one ("Wolf 1", "Wolf 2"...). `r` toggles whether a joiner comes back fresh or
-as they left.
+as they left. Beside the list, a fighter's summary ends with their latest autopsy, when the narrator wrote one.
 
 `g` opens the sides screen: each fighter's side (the same name means allies; empty means on their own), their
 lethality (how far the AI goes with them), their attitude (how the AI plays them: aggressive, defensive, passive,
@@ -294,8 +294,11 @@ a finisher for one.
 done to the body since. With an aftermath it is of the same body; else pick anyone, the dead first, the living too. `l`
 adds it by itself to a finisher that ends the fight, the one that leaves the killer no enemy able to act.
 
+**Model.** Under the form: the one that writes this passage and the next ones until the fight is closed, `l` included. It
+starts on the one of the settings ([below](#the-narrator-in-prose-l)).
+
 Pressing `l` with nothing new played writes the last passage again with the same finisher, aftermath and autopsy you
-picked for it.
+picked for it. The old one is hidden, not lost: `X` in the narration panel shows it, so you can compare two models.
 
 **Setting up a situation (`E`).** To see how the narrator tells something in particular, don't play up to it: press
 `E` (shift+e), change the fighters, then play the one turn and press `l` or `L` ([Editing a
@@ -328,14 +331,15 @@ and was dropped"), and nothing is recorded; press `l` again for another try.
   `ANTHROPIC_API_KEY` or the active `ant` profile, like any program using the API; avoid setting `ANTHROPIC_API_KEY`
   for your whole account, since Claude Code would use it too. In PowerShell, for one terminal:
   `$env:FIGHTS_ANTHROPIC_API_KEY = "sk-ant-..."; uv run fight`. Without credentials, offline, or when the API fails,
-  `l` says why and the fight goes on untouched. `FIGHTS_NARRATOR_MODEL` names another model than the default
-  `claude-sonnet-5-5`: `claude-haiku-5-5` is about twenty times cheaper and faster, but softens grim finishers;
-  `claude-opus-5-5` is about twice the price.
+  `l` says why and the fight goes on untouched.
+- **The model.** `"narrator_model"` in `data/settings.json` ([Settings](settings.md#narrator_model)), or another one picked
+  in `L` for this fight. It ships as `claude-sonnet-5-5`: `claude-haiku-5-5` is about twenty times cheaper and faster, but
+  softens grim finishers; `claude-opus-5-5` is about twice the price and `claude-fable-5-2` four times.
 - **The cost.** A passage is one request: about a cent with Sonnet, so a long fight costs well under a dollar.
 
 A passage is written once and kept in the fight's log (`fight.commands`): resuming, replaying (`uv run fights-web
 --replay DIR`) or forking the fight shows it again and never asks the model. Taking a turn back with `u` takes back
-the passages that told it; a passage still being written when its turns are taken back is dropped.
+the passages that told it (hidden in the panel, where `X` shows them; the narrator forgets them); a passage still being written when its turns are taken back is dropped.
 
 ## Saving and resuming
 

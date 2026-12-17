@@ -41,10 +41,14 @@ if TYPE_CHECKING:
 
 COMMANDS = "fight.commands"  # in a fight's folder: JSON lines, the header then one entry per change
 COMMANDS_FORMAT = 1
-BOOKKEEPING = frozenset({"say", "tell", "turn", "edited"})  # entries that change no marks (marks_before())
+BOOKKEEPING = frozenset({"say", "tell", "shelved", "turn", "edited"})  # entries that change no marks (marks_before())
 EDIT_OP = "edited"  # a fighter edited by hand (arrange()), after its entries: the narrator starts afresh from here
-ABOUT = frozenset({"still", "finishers", "aftermath", "autopsy"})  # a told line's keys: what the player asked of it
+# a told line's keys beside its text: what the player asked of it, then what the screen shows of it (its turns' numbers,
+# the autopsies found in it, what was asked for in words)
+ABOUT = frozenset({"still", "finishers", "aftermath", "autopsy", "turns", "autopsies", "notes"})
 TELL_OP = "tell"  # a narrated line (llm-narration): its text, the entry its window covers through, the model
+SHELVED_OP = "shelved"  # a narrated line no longer told: the `tell` entry's keys and `why` (REWRITTEN or TAKEN_BACK)
+REWRITTEN, TAKEN_BACK = "rewritten", "taken back"
 
 
 class ReplayError(Exception):
@@ -59,6 +63,7 @@ class Undone:
     actor: str | None
     entries: list[dict]
     tail: tuple[tuple[str, bool], ...] = ()  # the narrator lines from the first dropped one on, and whether each stays
+    seq: int = 0  # the log's entries just after the rewind, before the narrated lines were written again
 
     def says(self) -> list[str]:
         """The narrator lines the dropped entries held (`say` and `tell`), oldest first."""
@@ -614,7 +619,7 @@ class Session:
         """The `tell` entry `entries[i]` rewritten: `text` by `model`, at its place, covering the same turns.
 
         `about`: what was asked of it this time (tell()'s), in place of what the entry had. A `tell` changes no state,
-        so nothing is replayed: the entry is replaced and the log written again.
+        so nothing is replayed: the entry is replaced and the log written again. The old line is shelved (shelve()).
         """
         old = self.entries[i]
         if old["op"] != TELL_OP:
@@ -624,6 +629,14 @@ class Session:
         self.entries[i] = {**kept, "text": text, **(about or {}), "model": model}
         if self.folder is not None and self.log_on:
             self._rewrite_log()
+        self.shelve(old, REWRITTEN)
+
+    def shelve(self, told: Mapping, why: str) -> None:
+        """The `tell` entry `told`, rewritten or taken back (`why`), kept as a `shelved` one: to be read, no more.
+
+        The narrator never reads it, it changes no state, and an undo leaves it in the log.
+        """
+        self._apply({**{k: v for k, v in told.items() if k != "n"}, "op": SHELVED_OP, "why": why})
 
     def kept(self, i: int) -> bool:
         """The state before `entries[i]` is in memory (`history`): the session played that entry."""
@@ -818,6 +831,7 @@ class Session:
         """Take the last played turn back: the state just after its `begin` entry, everything logged since dropped.
 
         But a `tell` entry whose window ends before that turn: it is written again after the `begin` entry, as it was.
+        Any other `tell` is shelved (shelve()), and the ones shelved before stay so.
 
         With `a` the last `act` entry and `b` the last `turn` entry with `begin` before it, the entries up to `b` stay.
         None, nothing changed, when there is no act or no `begin` before it (a turn played before turn entries, or by
@@ -828,15 +842,21 @@ class Session:
         if begin is None:
             return None
         dropped = self._rewind(begin + 1)
-        kept = [e for e in dropped if e["op"] == TELL_OP and int(e.get("through") or 0) <= len(self.entries)]
+        seq = len(self.entries)
+        kept = [e for e in dropped if e["op"] == TELL_OP and int(e.get("through") or 0) <= seq]
         for e in kept:  # a narrated line of turns still played stays (it was written once the next turn had begun)
             self._apply({k: v for k, v in e.items() if k != "n"})
+        for e in dropped:
+            if e["op"] == SHELVED_OP:
+                self.shelve(e, e["why"])
+            elif e["op"] == TELL_OP and not any(e is k for k in kept):
+                self.shelve(e, TAKEN_BACK)
         texts = [(str(e["text"]), any(e is k for k in kept)) for e in dropped if e["op"] in {"say", TELL_OP}]
         tail = tuple(dropwhile(lambda t: t[1], texts))
-        dropped = [e for e in dropped if not any(e is k for k in kept)]
+        dropped = [e for e in dropped if e["op"] != SHELVED_OP and not any(e is k for k in kept)]
         turns = self.state.turns
         actor = turns.order[turns.at] if turns is not None and turns.at < len(turns.order) else None
-        return Undone(turns.no if turns is not None else 0, actor, dropped, tail)
+        return Undone(turns.no if turns is not None else 0, actor, dropped, tail, seq)
 
     def can_undo_turn(self) -> bool:
         """There is a played turn to take back (`undo_turn()` would do something)."""
@@ -1055,6 +1075,7 @@ OPS: dict[str, Callable[[FightState, Mapping, D.Dice], FightState]] = {
     "turn": lambda s, e, _d: _turned(s, e),
     "say": lambda s, _e, _d: s,
     TELL_OP: lambda s, _e, _d: s,
+    SHELVED_OP: lambda s, _e, _d: s,
     EDIT_OP: lambda s, _e, _d: s,
     "cleanup": lambda s, _e, _d: R.cleanup(s)[0],
     "place": lambda s, e, _d: R.place(s, e["id"], R.to_cell(e["cell"], s.defs.grid)),

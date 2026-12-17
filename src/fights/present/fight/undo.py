@@ -11,12 +11,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from rich.text import Text
-
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine.session import ReplayError
-from fights.present.fight.text import TELL_STYLE
 
 if TYPE_CHECKING:
     from fights.engine.session import Undone
@@ -106,7 +103,7 @@ class Undo:
         f.board.follow_actor()
         f.show_turn_start()
         f.update_subtitle()
-        if not (f.expanded or f.log_tall):
+        if not (f.expanded or f.covered()):
             f.part("actions").focus()
         self.take_back_logs(undone)
         if f.auto:
@@ -119,10 +116,9 @@ class Undo:
         for text in f.log_strip.narration.take_back([text for text, _ in undone.tail]):
             f.log_line(f"# narration.txt: could not take back: {text}", "dim")
         stay = [text for text, stays in undone.tail if stays]  # told of an older turn after these: written again
-        f.log_strip.drop_summaries_after(f.session.seq - len(stay))
+        f.log_strip.drop_summaries_after(undone.seq)
         for text in stay:
             f.log_strip.narration.add(f.round_no, text)
-            f.log_strip.strip_add("summary", Text(text, style=TELL_STYLE))
         who = next((c["name"] for c in f.chars if R.fid(c) == undone.actor), "?")
         msg = f"Undone: back to the start of turn {undone.no} ({who}'s turn)"
         f.log_line(f"# {msg}", "dim")

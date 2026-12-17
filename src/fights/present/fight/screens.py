@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 
 from fights.engine import ai as AI
+from fights.engine import narrator as NR
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine.fightfiles import map_file
@@ -518,6 +519,10 @@ def roster_summary(fight: FightLogic, oid: str, paths: list[tuple[dict, str]], *
     out.append(why or ok, "red" if why else "green")
     if note and not why:
         out.append("\n" + note, "dim")
+    if oid[0] == "l" and (found := NR.last_autopsy(NR.passages(fight.session), oid[1:])) is not None:
+        told, text = found
+        out.append(f"\n\nLatest autopsy ({told.title().lower()})\n", "bold #ffc27a")
+        out.append(text)
     return out
 
 

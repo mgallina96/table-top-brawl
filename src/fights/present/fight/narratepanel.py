@@ -3,8 +3,9 @@
 `NarratePanel` lists what a passage can be about (narrate.Offer: the turns not told yet, no turn, the last passage
 again, any one turn) beside a form: the finisher of each kill in those turns, an aftermath (who does what to which of
 the dead) and an autopsy, of the aftermath's body when there is one. The form starts afresh on every offer, or as a
-passage already told was asked. Enter or Narrate gives the offer with its narrator.Choices; Esc closes with None.
-Nothing here changes the fight: an aftermath is the story's alone.
+passage already told was asked. Under them, the model asked: a change holds for the rest of the fight. Enter or Narrate
+gives the offer with its narrator.Choices; Esc closes with None. Nothing here changes the fight: an aftermath is the
+story's alone.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from rich.text import Text
 
+from fights.engine import llm as LLM
 from fights.engine import narrator as NR
 from fights.engine import resolve as R
 from fights.engine.session import TELL_OP, ReplayError
@@ -50,7 +52,7 @@ class NarratePanel(FightDialog):
     FILTER, LIST, FINISHER, OWN = "nrfilter", "nrlist", "nrfin", "nrown"  # FINISHER and OWN: one per kill (a number)
     AFTER, WHO, BODY, TEXT = "nrafter", "nrwho", "nrbody", "nrtext"
     AUTOPSY, WHOSE = "nrautopsy", "nrwhose"
-    GO, CLOSE = "nrgo", "nrclose"
+    GO, CLOSE, MODEL = "nrgo", "nrclose", "nrmodel"
 
     def __init__(self, fight: FightLogic, offers: list[Offer]) -> None:
         """The panel over `fight`, on the first of `offers`."""
@@ -61,6 +63,8 @@ class NarratePanel(FightDialog):
         self.values[self.FILTER] = ""
         self.highlighted[self.LIST] = 0
         self.note = ""
+        self.values[self.MODEL] = fight.teller.provider().model
+        self.models = tuple(dict.fromkeys((*LLM.MODELS, self.values[self.MODEL])))
         self.load(offers[0])
         self.focused = self.LIST
 
@@ -180,6 +184,7 @@ class NarratePanel(FightDialog):
         except ValueError as e:
             self.note = str(e)
             return
+        self.fight.teller.use_model(self.values[self.MODEL])
         if self.ctx is not None:
             self.ctx.pop(picked)
 
@@ -202,6 +207,7 @@ class NarratePanel(FightDialog):
                 K.Static(HINT),
                 K.Row(offers, self.form(), id="nrrow", style={"height": "1fr"}),
                 K.Static(Text(self.note), id="nrmsg", style={"height": "auto", "color": "$warning"}),
+                self.line("model", self.choice(self.MODEL, [(m.removeprefix("claude-"), m) for m in self.models])),
                 K.Row(
                     K.Button(label="Narrate", compact=True, id=self.GO),
                     K.Button(label="Close", compact=True, id=self.CLOSE),

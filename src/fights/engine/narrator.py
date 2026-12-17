@@ -45,6 +45,9 @@ PLAYED = frozenset({"act", "upkeep"})  # the entries a line narrates
 EARLIER = "earlier exchanges that went untold"
 TOLD_ALONE = "(Already told in a passage of yours, only for the order of things, don't tell it again: {})"
 SCRIPTED_MODEL = "scripted"
+AUTOPSY_MARK = "[autopsy: {}]"  # the line the model writes before an autopsy (split_autopsies() takes it out)
+AUTOPSY_LINE = re.compile(r"^[\s*_#]*\[\s*autopsy\s*:\s*(.*?)\s*\][\s*_]*$", re.IGNORECASE | re.MULTILINE)
+PARAGRAPHS = re.compile(r"\n\s*\n")
 
 
 SYSTEM = """\
@@ -138,7 +141,9 @@ injury that nothing given or told accounts for. When the request says they are s
 hurt and breathing: the same close look, with what the pain does to their face, their breath and their hands; they \
 don't die of it. Nobody examines \
 the body and there is no table, no doctor and no \
-report: it is the narrator looking closely, in prose. The dead feel nothing, and nothing more is done to them.
+report: it is the narrator looking closely, in prose. The dead feel nothing, and nothing more is done to them. The \
+line the request gives for it, in square brackets, goes alone on the line before the autopsy, exactly as given: it \
+only marks where it starts, it is the one thing in your reply that isn't prose, and you write it nowhere else.
 - When the request has no exchange to narrate, the aftermath, the autopsy or the two of them are the whole passage.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
@@ -514,6 +519,7 @@ class Autopsy:
     inside: str | None = None  # their `gore` material when it isn't blood
     state: str | None = None  # how they are now ("B is dead", "B is badly hurt, is bleeding")
     done: tuple[str, ...] = ()  # what earlier aftermaths did to the body (deeds())
+    victim_id: str = ""
 
     def lines(self) -> list[str]:
         """What the request's message asks for it."""
@@ -521,6 +527,7 @@ class Autopsy:
         out += [
             "",
             f"End the passage with an autopsy of {self.victim}, in a long paragraph of its own, after all the rest.",
+            f"The line alone before it: {AUTOPSY_MARK.format(self.victim)}",
         ]
         if self.state:
             out.append(f"Now {self.state}.")
@@ -765,6 +772,7 @@ def autopsies(
             M.gore_of(session.state, v).get("gore"),
             now.get(v),
             deeds(session, v, through, upto),
+            v,
         )
         for v, lines in wounds.items()
     )
@@ -920,7 +928,7 @@ class Provider(Protocol):
 
 
 class AnthropicProvider:
-    """The narrator on Claude (llm.Client): the fixed prompt, then the request; the model from the environment."""
+    """The narrator on Claude (llm.Client): the fixed prompt, then the request; the model as llm.model_name()."""
 
     def __init__(self, client: LLM.Client | None = None) -> None:
         """The provider over `client` (None: a Client of llm.model_name(), its SDK client made at the first call)."""
@@ -930,6 +938,11 @@ class AnthropicProvider:
     def model(self) -> str:
         """The model asked."""
         return self.client.model
+
+    @model.setter
+    def model(self, model: str) -> None:
+        """Ask `model` from now on (the one picked in the panel)."""
+        self.client.model = model
 
     def write(self, request: Request) -> Reply:
         """One request to the model."""
@@ -969,6 +982,36 @@ def narrate(provider: Provider, req: Request) -> Reply:
     return Reply(text)
 
 
+def split_autopsies(text: str, asked: Sequence[Autopsy], *, alone: bool = False) -> tuple[str, dict[str, str]]:
+    """A passage without the marks before its autopsies (AUTOPSY_MARK), and each autopsy `asked` for, by fighter id.
+
+    An autopsy runs from its mark to the next one, or the end. A name nobody was asked of takes the first one left.
+    With no mark at all, the last paragraphs, one for each asked (last_paragraphs(); `alone`: nothing else was asked).
+    """
+    marks = list(AUTOPSY_LINE.finditer(text))
+    if not marks:
+        return text, last_paragraphs(text, [a.victim_id for a in asked], alone=alone)
+    parts = [text[: marks[0].start()].strip()]
+    found: dict[str, str] = {}
+    left = list(asked)
+    for m, end in zip(marks, [*(n.start() for n in marks[1:]), len(text)], strict=True):
+        body = text[m.end() : end].strip()
+        parts.append(body)
+        a = next((a for a in left if a.victim.lower() == m.group(1).lower()), left[0] if left else None)
+        if a is not None and body:
+            left.remove(a)
+            found[a.victim_id] = body
+    return "\n\n".join(p for p in parts if p), found
+
+
+def last_paragraphs(text: str, ids: Sequence[str], *, alone: bool) -> dict[str, str]:
+    """The last paragraphs of `text`, one for each of `ids` in order: none when it hasn't as many, nor when they would
+    be the whole of a passage that tells something else too (not `alone`).
+    """  # noqa: D205  the summary is one sentence over two lines
+    paras = [p.strip() for p in PARAGRAPHS.split(text) if p.strip()]
+    return dict(zip(ids, paras[-len(ids) :], strict=True)) if ids and len(paras) >= len(ids) + (not alone) else {}
+
+
 def aftermath_lines(a: Aftermath) -> list[str]:
     """What the request's message asks for an aftermath (its fighters by name)."""
     out = [
@@ -985,19 +1028,88 @@ def aftermath_lines(a: Aftermath) -> list[str]:
 
 
 def finisher_note(f: Finisher) -> str:
-    """The log's note of a finisher asked for: who kills whom, the idea given or that the model invents it."""
+    """The panel's note of a finisher asked for: who kills whom, the idea given or that the model invents it."""
     idea = f'the idea "{f.idea}"' if f.idea else "no idea: the narrator invents it"
-    return f"# Finisher asked: {f.killer} kills {f.victim} with {f.action}, {idea}"
+    return f"Finisher asked: {f.killer} kills {f.victim} with {f.action}, {idea}"
 
 
 def aftermath_note(a: Aftermath) -> str:
-    """The log's note of an aftermath asked for (its fighters by name)."""
-    return f'# Aftermath asked: {a.who}, to the body of {a.target}: "{a.text}"'
+    """The panel's note of an aftermath asked for (its fighters by name)."""
+    return f'Aftermath asked: {a.who}, to the body of {a.target}: "{a.text}"'
 
 
 def autopsy_note(a: Autopsy) -> str:
-    """The log's note of an autopsy asked for."""
-    return f"# Autopsy asked: {a.victim}"
+    """The panel's note of an autopsy asked for."""
+    return f"Autopsy asked: {a.victim}"
+
+
+@dataclass(frozen=True, slots=True)
+class Passage:
+    """A narrated line as the narration panel shows it: the numbers of its first and last turn (None: not known), its
+    text, the autopsies in it (fighter id -> text, each a part of the text), what was asked for, the model.
+    """  # noqa: D205  the summary is one sentence over two lines
+
+    entry: int  # its index in the log
+    text: str
+    first: int | None = None
+    last: int | None = None
+    still: bool = False  # about no turn: how things were after the last one
+    autopsies: Mapping[str, str] = field(default_factory=dict)
+    notes: tuple[str, ...] = ()
+    model: str = ""
+    why: str | None = None  # why it is told no more (session.REWRITTEN, TAKEN_BACK); None: it still is
+
+    def title(self) -> str:
+        """The turns it is about: "Turn 4", "Turns 2-5", "After turn 5"."""
+        if self.last is None:
+            return "Earlier turns"
+        if self.still:
+            return f"After turn {self.last}" if self.last else "Before the first turn"
+        return f"Turn {self.last}" if self.first == self.last else f"Turns {self.first}-{self.last}"
+
+    def order(self) -> tuple:
+        """Its place in the story: by its last turn; about no turn after the ones that are; told no more first."""
+        last = self.last or 0
+        return last, self.still, self.first or last, self.why is None, self.entry
+
+
+def turn_span(session: Session, win: Window) -> list[int] | None:
+    """The numbers of the first and last turn `win` covers; about no turn, the last one played before it (0: none)."""
+    played = played_turns(session)
+    if win.picks:
+        nos = [p.no for p in played if p.entry in win.picks]
+        return [nos[0], nos[-1]]
+    if win.through is None:
+        return None
+    last = next((p.no for p in reversed(played) if number(session.entries, p.entry) <= win.through), 0)
+    return [last, last]
+
+
+def passages(session: Session) -> list[Passage]:
+    """Every narrated line of the log, the ones rewritten or taken back too, in the story's order (Passage.order())."""
+    out = []
+    for i, e in enumerate(session.entries):
+        if e["op"] not in {S.TELL_OP, S.SHELVED_OP}:
+            continue
+        shelved = e["op"] == S.SHELVED_OP
+        span = e.get("turns")
+        if span is None and not shelved:  # told before its turns were recorded (a shelved one's may be gone)
+            span = turn_span(session, retold_window(session.entries, i))
+        text = str(e["text"])
+        found = e.get("autopsies")
+        if found is None:
+            alone = bool(e.get("still")) and not e.get("aftermath")
+            found = last_paragraphs(text, [e["autopsy"]] if e.get("autopsy") else [], alone=alone)
+        first, last = span or (None, None)
+        notes, why = tuple(e.get("notes") or ()), e.get("why") if shelved else None
+        still, model = bool(e.get("still")), str(e.get("model") or "")
+        out.append(Passage(i, text, first, last, still, found, notes, model, why))
+    return sorted(out, key=Passage.order)
+
+
+def last_autopsy(told: Sequence[Passage], body: str) -> tuple[Passage, str] | None:
+    """The latest autopsy of fighter `body` in the passages `told` (passages()) and its text; None without one."""
+    return next(((p, p.autopsies[body]) for p in reversed(told) if p.why is None and body in p.autopsies), None)
 
 
 def told(entries: Iterable[Mapping]) -> list[str]:

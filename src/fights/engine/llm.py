@@ -12,13 +12,16 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from fights.engine import settings as SET
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-MODEL_ENV = "FIGHTS_NARRATOR_MODEL"  # names another model than DEFAULT_MODEL
+MODEL_ENV = "FIGHTS_NARRATOR_MODEL"  # names another model than settings.json's, for one run
 KEY_ENV = "FIGHTS_ANTHROPIC_API_KEY"  # the game's own API key: no other credential is read when it is set
 PROFILE_ENV = "FIGHTS_ANTHROPIC_PROFILE"  # the game's own `ant auth login --profile NAME` profile, likewise
 DEFAULT_MODEL = "claude-sonnet-5-5"  # Haiku 5.5 softened the grim finishers the settings ask for; about a cent a line
+MODELS = ("claude-haiku-5-5", DEFAULT_MODEL, "claude-opus-5-5", "claude-fable-5-2")  # offered by L, cheapest first
 MAX_TOKENS = 8192  # a crowd's recap with a finisher, an aftermath and an autopsy; thinking counts against it
 EFFORT = "low"  # a retelling needs no deliberation; it keeps the wait to a few seconds
 
@@ -46,8 +49,8 @@ class Answer:
 
 
 def model_name() -> str:
-    """The model asked: FIGHTS_NARRATOR_MODEL's, else DEFAULT_MODEL."""
-    return os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
+    """The model asked: FIGHTS_NARRATOR_MODEL's, else `narrator_model` of data/settings.json, else DEFAULT_MODEL."""
+    return os.environ.get(MODEL_ENV, "").strip() or SET.narrator_model() or DEFAULT_MODEL
 
 
 def credentials() -> dict[str, str]:
@@ -105,14 +108,25 @@ def _message(error: BaseException) -> str:
 class Client:
     """One model's client: `ask()` sends a request; the SDK's client is made at the first one.
 
-    `make` builds the SDK's client (tests give a stub; None: sdk_client()); `model` None: model_name().
+    `make` builds the SDK's client (tests give a stub; None: sdk_client()); `model` None: model_name(),
+    looked up at every request, so a change of settings.json needs no restart.
     """
 
     def __init__(self, model: str | None = None, make: Callable[[], object] | None = None) -> None:
         """A client of `model` (None: model_name()), its SDK client made by `make` (None: sdk_client())."""
-        self.model = model or model_name()
+        self._model = model
         self._make = make or sdk_client
         self._sdk: object | None = None
+
+    @property
+    def model(self) -> str:
+        """The model asked."""
+        return self._model or model_name()
+
+    @model.setter
+    def model(self, model: str | None) -> None:
+        """Ask `model` from now on (None: model_name())."""
+        self._model = model
 
     def ask(self, system: str, user: str, context: str = "") -> Answer:
         """One request: `system` and `context` (each cached: what stays the same through a fight) then the user

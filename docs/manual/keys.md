@@ -35,7 +35,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `h` | Show or hide blocked actions |
 | `u` `^z` | Take the last turn back |
 | `l` | The narrator (Claude) tells the turns since its last line, in prose |
-| `L` | Pick the turns (or none), each kill's finisher, an aftermath on a body, an autopsy |
+| `L` | Pick the turns (or none), each kill's finisher, an aftermath on a body, an autopsy, the model |
 
 ### Panes
 
@@ -50,6 +50,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `F` | Fighters |
 | `D` | Details |
 | `N` | The log; N again: on the whole screen; N again: back |
+| `V` | The narrator's passages; V again: closed |
+| `X` | In the narration: show or hide the passages rewritten or whose turns were taken back |
 | `esc` | Back to the actions |
 
 ### AI

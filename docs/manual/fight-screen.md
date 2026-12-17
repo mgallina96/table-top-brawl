@@ -39,7 +39,7 @@ scene tag `dark` with the others (`e`).
 
 Every pane has a key, written at the end of its border title: `a` the action list, `m` the map, `F` the fighters, `D`
 the details and `N` the log (with the big map, `M`, `N` goes to the log strip under it, which carries the same
-title). The one-line choices keep `t`, `o` and `c`, shown in the line. These are plain keys, so they work whenever
+title), and `V` the narration panel ([below](#the-narration-panel)). The one-line choices keep `t`, `o` and `c`, shown in the line. These are plain keys, so they work whenever
 you are not typing in a text field; the roster dialog's path field is the one text field here, and Esc leaves it
 first, then the key works. A focused pane has the same lit border as the focused map. The mouse still works as it
 did: a click on the log selects text and leaves the focus where it was.
@@ -158,9 +158,7 @@ Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
   on its own line, "margin -1 -> miss" (or "margin 2 -> hit, damage 3"), and any checks the same way ("nerve check:
   6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED"). [Rules](rules.md#rolls) lists the terms;
 - the narrator line, in brackets and its own colour: the turn in plain words, with no numbers, for you to turn into
-  prose. `s` copies it;
-- the narrator's prose, in italics in a lighter shade of that colour, when you pressed `l` for it: a language model's
-  passage about the turns since its last one ([Playing a fight](playing.md#the-narrator-in-prose-l)).
+  prose. `s` copies it.
 
 Dry runs are tagged `DRY RUN`. Everything in the log is also written to the fight's log file, `log.txt` in its folder in `<saves>/`, next to `fight.state` (everyone's status and the ground, as the fight stands) and `fight.commands` (every turn and change, with its dice: what resumes and replays the fight)
 (the narrator lines alone go to `narration.txt` beside it: [Playing a fight](playing.md#the-narrators-lines)). `log.txt` only
@@ -174,3 +172,18 @@ Big events also pop up as toasts: the end of the fight, someone fleeing or joini
 
 The layout adapts to the terminal's size. Under 100 columns or 30 rows the map starts hidden (`m` shows it). When
 the details don't fit beside the turn panel they go under it. `M` gives the whole screen to the map.
+
+## The narration panel
+
+The narrator's prose ([Playing a fight](playing.md#the-narrator-in-prose-l)) has a panel of its own beside the fight,
+never in the log. It opens by itself on each passage that arrives, without taking the keys away from the fight.
+
+- `V` opens it and moves to it, so the arrows, PgUp and PgDn scroll it; `V` again closes it, and Esc leaves it open and
+  goes back to the fight. On a screen too narrow for both it takes the whole screen while you are in it, and a passage
+  that arrives is only announced.
+- Each passage says which turns it tells ("Turn 4", "Turns 2-5", "After turn 5" for an aftermath or an autopsy alone), the
+  model that wrote it and, dimmed, the finisher, aftermath or autopsy it was asked for. They are in the story's order.
+- An autopsy is in a red box with the name of whose body it is. The latest one of each fighter is also in the roster
+  screen (`f`), under their summary.
+- A passage you had written again, or whose turns you took back, is hidden; the panel's bottom edge says how many are.
+  `X` shows them, dimmed and in their place, and hides them again.

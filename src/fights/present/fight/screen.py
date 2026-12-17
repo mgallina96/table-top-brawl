@@ -24,6 +24,7 @@ from fights.present import kit as K
 from fights.present.fight import keys as FK
 from fights.present.fight import fighteredit as FE
 from fights.present.fight import narratepanel as NP
+from fights.present.fight import narrationpane as NN
 from fights.present.fight import screens as FD
 from fights.present.fight.layout import DETAIL_STACKED
 from fights.present.fight.log import STRIP_KEEP
@@ -52,8 +53,10 @@ HOME_FROM = (
     "compel",
     *HIT_PARTS,
     "strip",
+    NN.NARRATION.id,
 )  # Esc goes back to the actions from these
 TITLE = "Brawl"
+WRITTEN = "The narrator has written: V reads it"  # no room for the panel beside the fight
 
 
 class _Timer:
@@ -153,8 +156,59 @@ class FightPresenter(FightLogic, Presenter):
         return self.focused == pid
 
     def screen_size(self) -> tuple[int, int]:
-        """The screen's (columns, rows)."""
-        return tuple(self.size or SIZE)  # type: ignore[return-value]
+        """The (columns, rows) the fight's panes have: the screen's, less the narration panel beside them."""
+        w, h = self.size or SIZE
+        return w - self.narration_beside(), h
+
+    def narration_beside(self) -> int:
+        """The columns the open narration panel takes beside the fight (0: closed, or no room for both)."""
+        return NN.narration_width((self.size or SIZE)[0]) if self.narration_on else 0
+
+    def reading(self) -> bool:
+        """The narration panel has the whole screen: focused, with no room beside the fight."""
+        return self.narration_on and self.focused == NN.NARRATION.id and not self.narration_beside()
+
+    def covered(self) -> bool:
+        """The log or the narration panel has the whole screen."""
+        return self.log_tall or self.reading()
+
+    def show_passage(self, entry: int) -> None:
+        """A passage written: the narration panel opened on it, the focus left where it is."""
+        self.open_narration()
+        if self.narration_beside() or self.reading():
+            self.scroll_to(NN.passage_id(entry), top=True)
+        else:
+            self.notify(WRITTEN)
+
+    def open_narration(self) -> None:
+        """The narration panel open, the fight laid out beside it."""
+        if not self.narration_on:
+            self.narration_on = True
+            self.fit_map()
+
+    def action_narration(self) -> None:
+        """`V`: the narration panel opened and focused, at its last passage; focused, closed."""
+        if self.narration_on and self.focused == NN.NARRATION.id:
+            self.leave_narration()
+            self.narration_on = False
+            self.fit_map()
+            return
+        fresh = not self.narration_beside()  # it wasn't on the screen
+        self.open_narration()
+        self.focused = NN.NARRATION.id
+        if fresh and (told := NN.shown(self)[0]):
+            self.scroll_to(NN.passage_id(told[-1].entry), top=True)
+
+    def action_narration_all(self) -> None:
+        """`X`: the passages rewritten or taken back shown in the panel (opened if it wasn't), or hidden again."""
+        self.narration_all = not (self.narration_on and self.narration_all)
+        self.open_narration()
+        if not self.narration_beside():
+            self.focused = NN.NARRATION.id
+
+    def leave_narration(self) -> None:
+        """The focus from the narration panel back to the big log, the big map or the actions."""
+        self.focused = "log" if self.log_tall else "map" if self.expanded else "actions"
 
     def apply_layout(self, sizes: dict) -> None:
         """screen_layout()'s sizes, kept for the view."""
@@ -162,6 +216,8 @@ class FightPresenter(FightLogic, Presenter):
 
     def set_log_tall(self, *, on: bool) -> None:
         """The log on the whole screen, with the focus, or back in its pane (the actions focused, or the big map)."""
+        if not on and self.reading():  # the whole-screen narration gives the panes back too
+            self.leave_narration()
         if self.log_tall != on:
             self.focused = "log" if on else "map" if self.expanded else "actions"
             self.log_tall = on
@@ -343,7 +399,9 @@ class FightPresenter(FightLogic, Presenter):
         From the big map's log strip it goes back to the map (whose own Esc leaves the big map); the big log goes
         back in its pane.
         """
-        if self.log_tall:
+        if self.focused == NN.NARRATION.id:
+            self.leave_narration()
+        elif self.log_tall:
             self.set_log_tall(on=False)
         elif self.focused == "strip":
             if self.parts["map"].display:
@@ -444,7 +502,7 @@ class FightPresenter(FightLogic, Presenter):
         old = Presenter.focused.fget(self)  # type: ignore[union-attr]
         Presenter.focused.fset(self, target)  # type: ignore[union-attr]
         parts = getattr(self, "parts", None)
-        if target not in {None, "log"}:
+        if target not in {None, "log", NN.NARRATION.id}:
             self.log_tall = False
         if parts is None or old == target or "map" not in (old, target):
             return
@@ -534,10 +592,20 @@ class FightPresenter(FightLogic, Presenter):
                 **({} if tall else hide),
             },
         )
+        beside, reading = self.narration_beside(), self.reading()
         return K.Root(
             K.Header(title=TITLE, sub_title=self.sub_title),
-            K.Row(side, right, id="main", style={"height": "1fr", **({"display": "none"} if tall else {})}),
-            log,
+            K.Row(
+                K.Column(
+                    K.Row(side, right, id="main", style={"height": "1fr", **({"display": "none"} if tall else {})}),
+                    log,
+                    id="fight",
+                    style={"width": "1fr", "height": "1fr", **({"display": "none"} if reading else {})},
+                ),
+                NN.pane(self, "1fr" if reading else str(beside), on=bool(reading or beside)),
+                id="screen",
+                style={"height": "1fr"},
+            ),
             K.Footer(),
         )
 

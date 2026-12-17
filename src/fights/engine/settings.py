@@ -229,6 +229,20 @@ def gore(data: str | Path | None = None) -> bool:
     return isinstance(value, dict) and value.get("gore") is True
 
 
+def narrator_model(data: str | Path | None = None) -> str | None:
+    """`narrator_model` of the data root's `settings.json` (llm-narration): the model the narrator asks, read now.
+
+    None: no file, no such key or anything but a text (the program's default, llm.DEFAULT_MODEL).
+    """
+    root = _data(data)
+    try:
+        value = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return None
+    found = value.get("narrator_model") if isinstance(value, dict) else None
+    return (found.strip() or None) if isinstance(found, str) else None
+
+
 def chain(setting: Setting, known: dict[str, Setting]) -> list[Setting]:
     """The setting and its ancestors, its own first; an unknown parent or a cycle is a SystemExit."""
     out = [setting]

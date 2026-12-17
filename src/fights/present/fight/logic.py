@@ -40,7 +40,7 @@ from fights.present.fight.narrate import Narrate
 from fights.present.fight.roster import RosterPanel, side_words
 from fights.present.fight.setup import misfits, zone_problem
 from fights.present.fight.stream import Stream
-from fights.present.fight.text import NARRATOR_STYLES, SELF, fmt_initiative, fmt_roll, is_self, out_label
+from fights.present.fight.text import SELF, SUMMARY_STYLE, fmt_initiative, fmt_roll, is_self, out_label
 from fights.present.fight.turn import TurnPanel
 from fights.present.map.draw import (
     MOTION_SPEEDS,
@@ -264,6 +264,8 @@ class FightLogic:
         self.map_tall = False  # m's step: the map takes the turn panel's and the details' rows (both hidden)
         self.expanded = False  # M: the map takes the whole screen
         self.log_tall = False  # N on the focused log: the log takes the whole screen (over the big map too)
+        self.narration_on = False  # V: the narration panel is open
+        self.narration_all = False  # X: it shows the passages rewritten or taken back too
         # the log strip under the expanded map: the narrator's lines ("summary") or every line ("all", B), b's height
         self.strip_mode = "summary"
         self.strip_size = 0  # index in STRIP_SIZES
@@ -392,7 +394,6 @@ class FightLogic:
         for line in self.pending_log:
             self.log_line(line)
         self.pending_log = []
-        self.teller.show_told()  # a resumed fight's narrated lines, as recorded
         if not self.resume_order():
             self.roll_order()
         self.log_line("Order: " + self.order_text())
@@ -623,7 +624,7 @@ class FightLogic:
         self.part("log").write(Text(text, style=style))
         if self.log_file:
             self.log_file.write(text + "\n")
-        self.log_strip.strip_add("summary" if style in NARRATOR_STYLES else "detail", Text(text, style=style))
+        self.log_strip.strip_add("summary" if style == SUMMARY_STYLE else "detail", Text(text, style=style))
 
     # ------------------------------------------------------------------ the log strip (expanded map)
     def action_strip_size(self) -> None:
@@ -958,7 +959,7 @@ class FightLogic:
         self.board.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         self.show_turn_start()
-        if not (self.expanded or self.log_tall):  # the big map and the big log keep the focus
+        if not (self.expanded or self.covered()):  # the big map and the big log keep the focus
             self.part("actions").focus()
         self.autoplay.start_auto()
         return None
@@ -986,6 +987,14 @@ class FightLogic:
     def action_narrate_choosing(self) -> None:
         """L: the same, the turns (or one turn) and each kill's finisher chosen from lists first."""
         self.teller.press(choose=True)
+
+    def action_narration(self) -> None:
+        """V: the narration panel opened and focused; focused, closed."""
+        raise NotImplementedError
+
+    def action_narration_all(self) -> None:
+        """X: the passages rewritten or taken back shown in the narration panel, or hidden again."""
+        raise NotImplementedError
 
     def cleanup(self) -> None:
         """The dead let go of everyone, and anyone who can't act stops pinning.
@@ -2047,6 +2056,14 @@ class FightLogic:
 
     def set_log_tall(self, *, on: bool) -> None:
         """The log on the whole screen (`on`), or back in its pane."""
+        raise NotImplementedError
+
+    def covered(self) -> bool:
+        """The log or the narration panel has the whole screen: the panes are hidden and the focus stays there."""
+        return self.log_tall
+
+    def show_passage(self, entry: int) -> None:
+        """The passage just written at log index `entry` shown in the narration panel."""
         raise NotImplementedError
 
     def show_expanded(self, *, on: bool) -> None:

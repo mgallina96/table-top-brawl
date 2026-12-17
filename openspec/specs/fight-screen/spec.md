@@ -872,7 +872,7 @@ SHALL NOT get a footer of their own.
 
 The fight screen SHALL open, on `?`, a keys screen listing every key of the fight screen in groups, in this order:
 General (`?`, `ctrl+c`, `ctrl+q`, and `ctrl+p` for the command palette), Turn (`x`, `d`, `w`, `r`, `h`, `u` and
-`ctrl+z`), Panes (`t`, `T`, `a`, `o`, `c`, `F`, `D`, `N` and `Esc`), AI (`i`, `A`, `p`, `.`, `+` and `=`, `-`), Map (`m`,
+`ctrl+z`), Panes (`t`, `T`, `a`, `o`, `c`, `F`, `D`, `N`, `V`, `X` and `Esc`), AI (`i`, `A`, `p`, `.`, `+` and `=`, `-`), Map (`m`,
 `M`, `v`, `O`, `R`, `b`, `B`, `Z`, then the keys of the focused map: arrows and `h j k l`, `H J K L` and shift+arrows,
 PgUp and PgDn, Enter, Esc, `c`, `[` and `]`, `<` and `>`, `z`) and Fight (`f`, `g`, `e`, `n`, `s`, `P`, `K`), one row
 per description with every key bound to it. Opened over a modal screen, it SHALL list that screen's keys first. Esc, `?`

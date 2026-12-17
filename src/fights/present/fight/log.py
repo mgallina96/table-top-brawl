@@ -219,15 +219,6 @@ class LogStrip:
         kinds = ("summary", "detail") if self.fight.strip_mode == "all" else ("summary",)
         return [e[1] for e in sorted((e for k in kinds for e in self.strip_buf[k]), key=lambda e: e[0])]
 
-    def replace_summary(self, old: str, new: Text) -> None:
-        """The strip's last narrator line `old` replaced by `new` (a line rewritten), the strip redrawn."""
-        buf = self.strip_buf["summary"]
-        for k in range(len(buf) - 1, -1, -1):
-            if buf[k][1].plain == old:
-                buf[k] = (buf[k][0], new, buf[k][2])
-                self.redraw_strip()
-                return
-
     def drop_summaries_after(self, seq: int) -> None:
         """The narrator lines the strip kept after log entry `seq` dropped (a turn taken back), the strip redrawn.
 

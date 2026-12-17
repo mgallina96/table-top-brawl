@@ -21,8 +21,7 @@ from fights.present.map.draw import standing
 SELF = "__self__"
 
 SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line uses
-TELL_STYLE = "italic #ffc27a"  # a narrated line (llm-narration, `l`): the narrator's colour, lighter, in italics
-NARRATOR_STYLES = frozenset({SUMMARY_STYLE, TELL_STYLE})  # the lines the big map's strip shows in its narrator mode
+TELL_STYLE = "italic #ffc27a"  # a narrated line (llm-narration) in the replay viewer's log: lighter, in italics
 
 
 def fmt_parts(parts: list) -> str:

@@ -4,14 +4,14 @@
 
 The fight screen SHALL have a key, `l` ("Narrate"), that asks the narrator provider for one passage about the turns
 of the recap window, off the screen (the fight goes on while it writes). When the passage arrives and passes the
-checks, it SHALL be recorded as a `tell` entry and shown in the fight log in the narrator's colour. Pressing the key
+checks, it SHALL be recorded as a `tell` entry and shown in the narration panel, never in the log or the big map's strip. Pressing the key
 while a request is running SHALL only show the notice "The narrator is still writing".
 
 #### Scenario: A line after one exchange
 
 - **WHEN** A jabs B and the player presses `l`, the scripted provider answering "A snaps a jab into B's face."
-- **THEN** the log's last line is "A snaps a jab into B's face." in the narrator's colour, and `fight.commands` ends
-  with a `tell` entry of that text
+- **THEN** the narration panel opens on "A snaps a jab into B's face." under "Turn 1" with the focus left where it was,
+  the log has none of it, and `fight.commands` ends with a `tell` entry of that text
 
 #### Scenario: A second press while it writes
 
@@ -25,11 +25,11 @@ there is none), at most the last 60; older ones SHALL be given to the model only
 went untold". Every turn of the window SHALL be given by its summary; only the last 12 SHALL also carry their
 events. A `tell` entry SHALL record `through`, the number of the last entry its window covers. An empty window SHALL
 be a retry of the last `tell` when there is one: the turns it covered asked again, its own text left out of the story
-so far, and the new line SHALL replace its text in place (same `through`, the command log rewritten, narration.txt and
-the strip changed; the log pane keeps both under the note "# The narrator rewrote its last passage:"). A retry whose
+so far, and the new line SHALL replace its text in place (same `through`, the command log rewritten, narration.txt
+changed), the old one being shelved (see "The narration panel"). A retry whose
 line was taken back meanwhile SHALL be dropped with a notice. With no `tell` at all, an empty window SHALL show the
-notice "Nothing new to narrate" and make no request. Each finisher asked for SHALL be noted in the log pane and
-log.txt when its passage arrives: "# Finisher asked: A kills B with jab, the idea "..."", or "no idea: the narrator
+notice "Nothing new to narrate" and make no request. Each finisher asked for SHALL be noted with its passage,
+in the `tell` entry's `notes` and in the panel: "Finisher asked: A kills B with jab, the idea "..."", or "no idea: the narrator
 invents it".
 
 A fighter edited by hand (an `edited` entry) SHALL start the story afresh: the turns played before the last one, and
@@ -62,12 +62,12 @@ the passages told of them, are given to the model neither as turns nor as the st
 
 - **WHEN** the player presses `l` right after a line was recorded
 - **THEN** the same turns are asked again without that line in the story so far, and the new line replaces it in the
-  command log, narration.txt and the strip, the log pane keeping both with a note
+  command log and narration.txt, the old one being shelved
 
 #### Scenario: The finisher noted
 
 - **WHEN** a passage arrives whose request asked for a finisher
-- **THEN** the log notes who kills whom with what, and the idea given or that none was
+- **THEN** the passage notes who kills whom with what, and the idea given or that none was
 
 #### Scenario: A long fight
 
@@ -146,18 +146,18 @@ the notice "The narrator's line didn't fit and was dropped", the reason going to
 A `tell` entry (`op`, `text`, `through`, `model`) SHALL be a bookkeeping entry: it SHALL change no state and no
 marks. Resuming a fight, replaying it (the web replay viewer included) and forking it SHALL show the recorded text and
 SHALL NOT call a provider. The line SHALL also be written to the fight folder's `narration.txt` under its round.
-Undoing a turn SHALL take back the `tell` entries recorded after it. A reply whose `through` is past the log's end
+Undoing a turn SHALL take back the `tell` entries about it, shelving them. A reply whose `through` is past the log's end
 when it arrives (its turns were undone meanwhile) SHALL be dropped with a notice.
 
 #### Scenario: Undo keeps an older turn's line
 
 - **WHEN** two turns are played, the first is told alone with `L`, and the player undoes the second
-- **THEN** the line stays in the command log, narration.txt and the strip, and the second turn's own line goes
+- **THEN** the line stays in the command log, narration.txt and the panel, and the second turn's own line goes
 
 #### Scenario: Resume shows the line
 
 - **WHEN** a fight with a `tell` entry is closed and resumed
-- **THEN** the log shows the recorded line and no provider is asked
+- **THEN** the narration panel shows the recorded line and no provider is asked
 
 #### Scenario: The replay viewer
 
@@ -167,7 +167,7 @@ when it arrives (its turns were undone meanwhile) SHALL be dropped with a notice
 #### Scenario: Undo takes it back
 
 - **WHEN** a turn is played, `l` records a line, and the player undoes
-- **THEN** both the turn and the `tell` entry are gone, and the next press narrates from the previous `tell`
+- **THEN** both the turn and the `tell` entry are gone (the line shelved), and the next press narrates from the previous `tell`
 
 #### Scenario: A reply after its turns were undone
 
@@ -250,7 +250,7 @@ retry asks for the same again, and the panel starts from it when that passage is
 the passages that end before it. Its `tell` entry SHALL carry `first`, the number of the turn's entry: such a line
 doesn't move the recap window, but `l` SHALL leave its turn out, giving it, when it falls between others, only as
 already told. A turn that has a passage of its own SHALL be marked in the list, and picking it SHALL replace that
-passage as a retry does. The log SHALL note which turn a passage is about.
+passage as a retry does.
 
 #### Scenario: One turn alone
 
@@ -268,7 +268,7 @@ their chances, scaled down when they add up to more than 80 so that at least 20 
 A picked idea SHALL be named in the request as a starting point to vary and never copy; with none, the model invents
 the finisher. `L` SHALL let the player choose each kill's finisher instead (none, invented, a line the
 player writes, or one of its ideas). A written line SHALL be used as a picked idea is and saved nowhere but the
-log's note; the field SHALL offer the last one again while the fight is open.
+passage's note; the field SHALL offer the last one again while the fight is open.
 #### Scenario: Choosing the finisher
 
 - **WHEN** the player presses `L` after a kill whose killer has an idea, and picks that idea
@@ -310,8 +310,8 @@ body. It SHALL be the story's alone: no status, position or dice change, whereve
 prompt lets bystanders react but nobody living be hurt or put out of the fight. For an older turn picked, the dead and
 those who can act SHALL be the ones just after it. The `tell` entry SHALL record who, to whom and what; every later
 aftermath on that body SHALL be given what was done to it before, since the last edit by hand. There is no limit to
-them, and a death needs no finisher to have one. It starts unticked, with the last line typed in the field, and the log
-SHALL note it.
+them, and a death needs no finisher to have one. It starts unticked, with the last line typed in the field, and the
+passage SHALL note it.
 
 #### Scenario: An aftermath
 
@@ -343,7 +343,7 @@ SHALL note it.
 ### Requirement: Autopsy
 
 The panel SHALL offer an autopsy of anyone in the fight, dead or alive, the dead first, or of the aftermath's body when
-there is one. It is unticked at every `L` and noted in the log. The request SHALL then ask, after everything else, for a
+there is one. It is unticked at every `L` and noted with the passage. The request SHALL then ask, after everything else, for a
 last paragraph on how the body and each injury look, in plain words without medical terms, the longest and most detailed
 of the passage, telling no action; it SHALL give how they are, the summary and the kinds of harm of every turn that hurt
 them in the fight, turns told before included (since the last edit by hand), what the aftermaths told so far did to
@@ -352,7 +352,7 @@ them, and what is in the body when their `gore` isn't blood. The `tell` entry SH
 #### Scenario: An autopsy
 
 - **WHEN** B, hurt in a turn already told, is killed, and the player presses `L`, ticks the autopsy and picks a finisher
-- **THEN** the request asks for the autopsy of B after the finisher, with both turns that hurt B, and the log notes it;
+- **THEN** the request asks for the autopsy of B after the finisher, with both turns that hurt B, and the passage notes it;
   the next `L` starts unticked
 
 #### Scenario: An autopsy alone
@@ -360,10 +360,53 @@ them, and what is in the body when their `gore` isn't blood. The `tell` entry SH
 - **WHEN** A kills B and the player presses `L`, picks no turn and B's autopsy, then presses `l`
 - **THEN** the first request has no exchange and B's autopsy, and the second tells the kill
 
+#### Scenario: The mark
+
+- **WHEN** the reply has the line "[autopsy: B]" before its last paragraph
+- **THEN** the line is taken out of the passage, and what follows it is kept as B's autopsy in the `tell` entry's
+  `autopsies`; with no such line the last paragraph is, unless it is all there is of a passage asked to tell more
+
+#### Scenario: The latest autopsy
+
+- **WHEN** two passages have an autopsy of B and the player opens the roster (`f`) on B
+- **THEN** B's summary ends with the later one and the turns it is about; a fighter with none shows nothing
+
 #### Scenario: An autopsy of something not flesh
 
 - **WHEN** the victim's sheet has `gore: oil`
 - **THEN** the request says there is oil in B, not blood
+
+### Requirement: The narration panel
+
+The fight screen SHALL have a panel for the passages, beside the fight, at most 88 columns wide and leaving the fight at
+least 100. `V` SHALL open and focus it, and close it when it has the focus; Esc SHALL leave it open. A passage that arrives
+SHALL open it at that passage, the focus staying where it was. Without the room for both, it SHALL take the whole screen
+while it has the focus and be hidden otherwise, an arriving passage being a notice. Each passage SHALL be shown under the
+turn or the range of turns it is about, with its model, in the order of the story; an autopsy SHALL be in a box of its own
+with whose it is. A passage rewritten, or whose turns are taken back, SHALL be kept in the log as a `shelved` entry,
+which changes no state, is never given to the narrator and outlives later undos and a resume. The panel SHALL say how
+many there are, and `X` SHALL show them dimmed, with why, or hide them again.
+
+#### Scenario: The panel toggles
+
+- **WHEN** the player presses `V`, Esc, `V` and `V`
+- **THEN** the panel opens focused, stays open with the actions focused, is focused again, and closes
+
+#### Scenario: A narrow screen
+
+- **WHEN** a passage arrives on a screen 110 columns wide and the player presses `V`
+- **THEN** a notice says it is there, then the panel has the whole screen, a turn that starts leaves it there, and Esc
+  gives the panes back
+
+#### Scenario: Kept through undos
+
+- **WHEN** a passage on two turns is told, both turns are undone one after the other, and the fight is resumed
+- **THEN** the passage is there once, shelved as taken back, with its turns' numbers, and the next window ignores it
+
+#### Scenario: An autopsy stands out
+
+- **WHEN** a passage ends with an autopsy of B
+- **THEN** the panel shows it in a box titled "Autopsy: B"
 
 ### Requirement: Common finishers
 
@@ -427,6 +470,16 @@ blocked or changed. Tests SHALL NOT construct the Anthropic provider.
 - **WHEN** `FIGHTS_ANTHROPIC_API_KEY` is set and so is `ANTHROPIC_API_KEY`
 - **THEN** the SDK's client is given the game's key and never reads `ANTHROPIC_API_KEY`; with only
   `FIGHTS_ANTHROPIC_PROFILE` set, it is given that profile; with neither, no credential argument
+
+#### Scenario: The settings' model
+
+- **WHEN** `data/settings.json` has `"narrator_model": "claude-haiku-5-5"` and no environment variable names one
+- **THEN** that model is asked, read at every request; with no such key, or one that isn't text, `claude-sonnet-5-5` is
+
+#### Scenario: Picking the model
+
+- **WHEN** the player presses `L` and picks another model in its list
+- **THEN** that model writes the passage, and the next ones of the fight, `l` included, and no file changes
 
 #### Scenario: The model's name
 
