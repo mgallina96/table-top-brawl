@@ -153,7 +153,8 @@ list of what they took through the fight, what was done to the body since, the f
 have just told them. Go over the body in the order of the body, never in the order of the blows: the list is in the \
 order things happened only so that nothing is missed. Before writing, sort the injuries by where they are, then move \
 along the body once, one way, each part next to the last: the head and the face, the throat, the shoulders, the arms \
-down to the hands, the chest, the belly, the back, the hips, the legs down to the feet (the other way round, or from \
+down to the hands, the chest and the breasts, the belly, the back, the hips, the groin and the buttocks, the legs \
+down to the feet (the other way round, or from \
 the worst wound outwards, when how the body lies asks for it; a creature or a machine by the parts it has). Everything \
 about a part is said while you are there: all its injuries, old and new, with the blood, the hair and the clothes on \
 it, both arms and both hands together. Once you leave a part you don't come back to it, and the first look at the \

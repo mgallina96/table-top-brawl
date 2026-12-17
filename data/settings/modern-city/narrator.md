@@ -31,6 +31,9 @@ living people, not on a slab. The knowledge never cools the scene: every exact d
 - Name what the blow meets and what it does there: the bone, muscle, tendon, vessel or organ, in plain anatomical
   words, never a vague "insides" or "what's under". Work it out from the move, the part of the body it goes for and
   the weapon; when the facts name no part, choose one the blow could really reach.
+- No part of the body is skipped out of modesty. On an adult, a breast, a buttock or the groin is named as plainly as
+  a rib or a jaw when the blow lands there or the eye would find it, and only then. It is flesh like the rest, hurt
+  like the rest: never coy, never leering, never erotic.
 - The kind of damage decides the wound. Blunt force breaks and crushes: fractures, split skin over bone, swelling,
   bleeding that stays inside. A slash opens layer by layer, skin, fat, muscle, and cuts what runs across it. A
   puncture is small outside and deep inside. Fire and acid take the skin first, then what it covered.
