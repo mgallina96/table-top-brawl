@@ -1,0 +1,553 @@
+{
+  "_doc": "People with powers, comics style: they look like anybody, fight bare-handed, and kill an ordinary person with one blow. The drifter (raw strength) leans hero, the gentleman (speed and precision) leans villain; neither belongs to a side.",
+  "creatures": [
+    {
+      "id": "drifter",
+      "name": "Drifter",
+      "creature_type": "humanoid",
+      "description": "an ordinary man in a worn canvas jacket, tired eyes and big quiet hands, who could put one of them through a bank vault",
+      "stats": {
+        "STR": 16,
+        "AGI": 10,
+        "END": 14,
+        "TEC": 7,
+        "WIT": 6,
+        "NRV": 15
+      },
+      "hp": 160,
+      "stamina": 45,
+      "speed": 6,
+      "willing_to_yield": false,
+      "resistant": [
+        "blunt",
+        "slashing",
+        "piercing"
+      ],
+      "immune": [
+        "rattled"
+      ],
+      "tags": [
+        "male"
+      ],
+      "notes": "Superhuman strength and a body that shrugs off knives and bullets, behind a face nobody remembers. Takes no side and wants to be left alone, but leans towards the decent thing: he warns first, pulls his punches when he remembers to, and can't stand by when someone near him gets hurt. He has never quite learned how fragile people are.",
+      "traits": [
+        {
+          "id": "enough",
+          "name": "enough",
+          "description": "Stops holding back when someone on his side goes down nearby.",
+          "on": "down",
+          "who": {
+            "side": "ally"
+          },
+          "gives": {
+            "cond": "bloodlust"
+          },
+          "text": "goes very quiet, and stops holding back"
+        },
+        {
+          "id": "enough_dead",
+          "name": "too late",
+          "description": "Stops holding back when someone on his side dies nearby.",
+          "on": "died",
+          "who": {
+            "side": "ally"
+          },
+          "gives": {
+            "cond": "bloodlust"
+          },
+          "text": "looks at the body, and stops holding back"
+        }
+      ],
+      "actions": [
+        {
+          "id": "pulled_punch",
+          "name": "pulled punch",
+          "description": "stops his fist an inch short of full force, trying only to put them to sleep",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6"
+            },
+            {
+              "step": "condition",
+              "cond": "unconscious",
+              "min_margin": 3,
+              "turns": 3
+            }
+          ]
+        },
+        {
+          "id": "full_swing",
+          "name": "full swing",
+          "description": "forgets to hold back and throws a plain right hand with everything behind it",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 4,
+          "finishers": [
+            {
+              "text": "puts the fist clean through the chest and looks at his own arm as if it belonged to someone else",
+              "chance": 25
+            },
+            {
+              "text": "takes the head half off the shoulders with one plain punch",
+              "chance": 25
+            }
+          ],
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "10d10",
+              "stat": "STR"
+            },
+            {
+              "step": "push",
+              "cells": 3,
+              "min_margin": 3
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "freight_train",
+          "name": "freight train",
+          "description": "lowers a shoulder and comes across the floor like something off its rails",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 6,
+          "before": [
+            {
+              "step": "dash"
+            }
+          ],
+          "finishers": [
+            {
+              "text": "carries the victim on his shoulder into the nearest hard thing and doesn't slow down for it",
+              "chance": 25
+            }
+          ],
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "10d10",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "prone"
+            },
+            {
+              "step": "condition",
+              "cond": "winded"
+            }
+          ]
+        },
+        {
+          "id": "one_hand_slam",
+          "name": "one-hand slam",
+          "description": "lifts them by the shirt with one hand and swings them at the floor",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 4,
+          "finishers": [
+            {
+              "text": "swings the victim overhead by one arm and brings them down on the floor until nothing in them is straight",
+              "chance": 25
+            }
+          ],
+          "roll": {
+            "attack": "STR",
+            "defense": "STR|TEC"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "12d8",
+              "stat": "STR"
+            },
+            {
+              "step": "throw"
+            },
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "thunderclap",
+          "name": "thunderclap",
+          "description": "claps his hands once, hard enough to hit everyone near him with the air",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 2
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "STR",
+            "defense": "END"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "dazed"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance",
+              "min_margin": 3
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "shake_it_off",
+          "name": "shake it off",
+          "description": "rolls his shoulders, lets out a long breath and picks a bit of metal out of his sleeve",
+          "category": "recovery",
+          "target": "self",
+          "cost": 0,
+          "on_hit": [
+            {
+              "step": "catch_breath",
+              "stamina": 15
+            }
+          ]
+        }
+      ],
+      "finishers": [
+        {
+          "text": "closes one hand round the skull, looks away, and squeezes",
+          "chance": 25
+        },
+        {
+          "text": "drives a palm into the breastbone and stops the heart under it",
+          "chance": 25
+        },
+        {
+          "text": "folds the victim backwards over his knee until the spine goes",
+          "chance": 25
+        },
+        {
+          "text": "presses the victim down with one hand on the chest until the ribs let go, and says he's sorry",
+          "chance": 25
+        },
+        {
+          "text": "breaks the neck with a flick of the wrist, quick, the way a farmer would",
+          "chance": 25
+        }
+      ]
+    },
+    {
+      "id": "gentleman",
+      "name": "Gentleman",
+      "creature_type": "humanoid",
+      "description": "a pleasant, forgettable man in a good grey suit, never in a hurry, whose hands are sometimes already somewhere else",
+      "stats": {
+        "STR": 10,
+        "AGI": 16,
+        "END": 10,
+        "TEC": 14,
+        "WIT": 12,
+        "NRV": 12
+      },
+      "hp": 80,
+      "stamina": 45,
+      "speed": 9,
+      "willing_to_yield": false,
+      "resistant": [
+        "blunt",
+        "bleed"
+      ],
+      "immune": [
+        "rattled"
+      ],
+      "tags": [
+        "male"
+      ],
+      "lethality": "dead",
+      "notes": "Moves faster than an eye can follow, with fingers that go through bone as if it were bread. Works for himself and has no cause and no grudge: he keeps his word, leaves alone whoever stays out of his way, and will take a side if the price is right. But other people's lives weigh nothing to him, and he enjoys the moment they understand it.",
+      "traits": [
+        {
+          "id": "warms_to_it",
+          "name": "warms to it",
+          "description": "A kill among his enemies nearby puts him in a good mood.",
+          "on": "died",
+          "who": {
+            "side": "foe"
+          },
+          "gives": {
+            "cond": "bolstered"
+          },
+          "text": "smiles and straightens his cuffs"
+        }
+      ],
+      "actions": [
+        {
+          "id": "two_fingers",
+          "name": "two fingers",
+          "description": "reaches out, almost politely, to drive two fingers through the breastbone",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "finishers": [
+            {
+              "text": "slides two fingers in under the breastbone and stops the heart like a man stopping a watch",
+              "chance": 25
+            },
+            {
+              "text": "puts a finger through the eye to the knuckle, then wipes it on the victim's collar",
+              "chance": 25
+            }
+          ],
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "12d8",
+              "stat": "TEC",
+              "type": "piercing"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "passing_by",
+          "name": "passing by",
+          "description": "is across the room and then behind them, the edge of his hand out as he goes by",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 5,
+          "before": [
+            {
+              "step": "dash"
+            }
+          ],
+          "finishers": [
+            {
+              "text": "is already past, flicking red off his fingers, when the head finally tips from the neck",
+              "chance": 25
+            }
+          ],
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "12d8",
+              "stat": "AGI",
+              "type": "slashing"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "round_of_introductions",
+          "name": "round of introductions",
+          "description": "goes round everyone within reach in a single blink, a touch for each",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "cost": 6,
+          "finishers": [
+            {
+              "text": "touches the victim once on the chest and has moved on before the ribs burst inwards",
+              "chance": 25
+            }
+          ],
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "8d10",
+              "stat": "TEC"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
+          "id": "by_the_jaw",
+          "name": "by the jaw",
+          "description": "takes their chin between finger and thumb, as if to look at them better, and turns",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 4,
+          "finishers": [
+            {
+              "text": "turns the head by the chin until it faces the wrong way, watching the eyes the whole time",
+              "chance": 25
+            }
+          ],
+          "roll": {
+            "attack": "TEC",
+            "defense": "STR|TEC"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "14d8",
+              "stat": "TEC"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ]
+        },
+        {
+          "id": "quiet_word",
+          "name": "quiet word",
+          "description": "leans in and tells them, very kindly, what is about to happen to them",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking",
+            "clinch"
+          ],
+          "cost": 1,
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "rattled"
+            },
+            {
+              "step": "condition",
+              "cond": "rooted",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "adjust_the_cuffs",
+          "name": "adjust the cuffs",
+          "description": "stops, shoots his cuffs and breathes, as if nobody else were there",
+          "category": "recovery",
+          "target": "self",
+          "cost": 0,
+          "on_hit": [
+            {
+              "step": "catch_breath",
+              "stamina": 15
+            }
+          ]
+        }
+      ],
+      "finishers": [
+        {
+          "text": "opens the throat with a thumbnail and steps back to keep his shoes clean",
+          "chance": 25
+        },
+        {
+          "text": "takes the heart out and gives the victim time to see it",
+          "chance": 25
+        },
+        {
+          "text": "breaks the victim joint by joint, faster than the scream can start",
+          "chance": 25
+        },
+        {
+          "text": "pushes his whole hand in under the ribs and closes it, chatting all the while",
+          "chance": 25
+        },
+        {
+          "text": "lays a palm on the forehead and shakes it, so fast that everything behind it turns to soup",
+          "chance": 25
+        }
+      ]
+    }
+  ]
+}
