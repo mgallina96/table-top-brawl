@@ -51,8 +51,8 @@ the marks and their recorded values, `severity()`'s words in the summary, any ru
 ## What changed in practice
 
 - **The raised caps stayed as designed.** Twelve kills at the raised caps landing at once ran at a median of 60 frames
-  a second on a laptop's integrated GPU, the slowest frames at about 40 ms while they landed (about 25 to 30 with the
-  flag off), smooth once settled. Without a GPU (software rendering) the same crowd is slow with the flag off too
+  a second on a laptop's integrated GPU, one frame in twenty over 40 ms while they landed (over 25 to 30 with the
+  flag off) and the worst single frame at about 55 to 115 ms (about 35 with it off). Without a GPU (software rendering) the same crowd is slow with the flag off too
   (about 230 ms a frame, 340 with it on). One kill at a time shows no difference on the GPU.
 - **`toEdge()` looks a cell up once,** when a drop's way enters it, and not at all on a map with no raised cell: the
   drops' long flights asked it thousands of times a frame. The point it gives is the same.

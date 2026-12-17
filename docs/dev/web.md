@@ -473,8 +473,8 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   caps) the count goes on with the scale but the reach only with its cube root (coneReach()): the two factors
   multiply, and a reach in step with the count would cross the map. The boxes (sprayReach(), lumpReach()) come
   from the flattened reach: from the count's scale they would be twice as wide, and every young cluster that much
-  slower to raster. Looked at with twelve such kills landing at once: about 40 ms a frame at worst on a laptop's GPU
-  while they land (25 with the flag off), nothing once settled.
+  slower to raster. Looked at with twelve such kills landing at once on a laptop's GPU: one frame in twenty over 40 ms
+  while they land (over 25 to 30 with the flag off), the worst single one about 110.
 - **Bursts ride with the motion's effects.** `marks.bursts()` → `build_animation(gore=)` puts each on a frame (the first
   ACT frame, or the last) → `layers.gore_effects()` turns them into `effects` beside the flames, with their `at`.
   The client hands every effect to the fire layer, the burst layer (`bursts.ts`) and the shot layer (`shots.ts`);
