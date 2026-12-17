@@ -221,12 +221,25 @@ def gore(data: str | Path | None = None) -> bool:
 
     A viewer preference: only what the web client draws depends on it, never a rule, a mark or a saved state.
     """
+    return _flag("gore", data)
+
+
+def gore_overkill(data: str | Path | None = None) -> bool:
+    """`gore_overkill` of the data root's `settings.json` (overkill-unbound), read as gore(): true only when `true`.
+
+    With gore() on, the web client draws what passes the overkill's usual caps bigger; nothing without it.
+    """
+    return _flag("gore_overkill", data)
+
+
+def _flag(key: str, data: str | Path | None) -> bool:
+    """Whether `key` of the data root's `settings.json` is exactly `true`."""
     root = _data(data)
     try:
         value = json.loads((root / "settings.json").read_text(encoding="utf-8"))
     except OSError, ValueError:
         return False
-    return isinstance(value, dict) and value.get("gore") is True
+    return isinstance(value, dict) and value.get(key) is True
 
 
 def narrator_model(data: str | Path | None = None) -> str | None:

@@ -107,6 +107,7 @@
   const lightData = $derived((n.light as LightData | undefined) ?? null);
   // gore-effects: the flag (missing, an old server: off) and the cells where blood dries slowly
   const goreOn = $derived(n.gore === true);
+  const overkillOn = $derived(n.gore_overkill === true); // overkill-unbound: its effects' raised caps
   // side-overlay: every living fighter's side drawn above every layer (the key, or a pick under way)
   const sideOn = $derived(n.side_overlay === true);
   const coldCells = $derived((n.cold as [number, number][] | undefined) ?? EMPTY);
@@ -655,7 +656,7 @@
     const wetCells = liquidField;
     const puddles = wetField;
     const spills = spillsField;
-    const scene = sceneOf(layered && goreOn, raised, flameCells, coldCells, wetCells?.water ?? []); // gore-effects
+    const scene = sceneOf(layered && goreOn, raised, flameCells, coldCells, wetCells?.water ?? [], overkillOn); // gore-effects
     void [raised, layered];
     untrack(() => {
       ground.setLiquid(layered ? wetCells : null); // no mark settles on a liquid (liquid-surfaces)

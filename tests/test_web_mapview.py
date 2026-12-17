@@ -2013,6 +2013,21 @@ def test_the_gore_flag_sent_with_the_map(tmp_path, monkeypatch):
     assert map_node(s)["gore"] is True
 
 
+def test_the_overkill_flag_sent_beside_gore(tmp_path, monkeypatch):
+    """Scenario "Sent beside gore" (overkill-unbound): both true in settings.json: both true in the map's fields."""
+    from fights.engine import settings as SET
+
+    s = layered_fight(tmp_path)
+    with_marks(s)
+    assert map_node(s)["gore_overkill"] is False
+    (tmp_path / "settings.json").write_text('{"gore": true, "gore_overkill": true}', encoding="utf-8")
+    on = {f.__name__: f(tmp_path) for f in (SET.gore, SET.gore_overkill)}
+    for name, value in on.items():
+        monkeypatch.setattr(SET, name, lambda _data=None, value=value: value)
+    with_marks(s)
+    assert (map_node(s)["gore"], map_node(s)["gore_overkill"]) == (True, True)
+
+
 def test_a_slash_on_the_wire(tmp_path):
     """Scenario "A slash on the wire": a spray at 5,5 with dir [1, 0], cut slash and over 0.3: dx 1, dy 0, and
     {"cut": "slash", "over": 0.3} last; Scenario "A plain mark": a pool's entry ends with {}."""
