@@ -271,6 +271,86 @@ def spill_areas(before: FightState, outcome: EV.Outcome, command: Command | None
     return tuple(out)
 
 
+class Overkill(NamedTuple):
+    """How far past death a hit's kill went (overkills()): HP past the death line over max HP, and the killing hit's
+    largest damage type (None: it had none).
+    """  # noqa: D205  the summary is one sentence over two lines
+
+    share: float
+    harm: str | None = None
+
+
+def share_of(n: float, max_hp: int) -> float:
+    """`n` HP over `max_hp`, two decimals, as a mark's `over` carries it (0 without a max HP)."""
+    return round(n / max_hp, 2) if max_hp > 0 else 0.0
+
+
+class _Body(NamedTuple):
+    """One a hit of the turn took past the death line: the HP past it so far, their max HP, that hit's main harm."""
+
+    over: float
+    max_hp: int
+    harm: str | None
+
+
+class _Tally:
+    """The overkill of one turn's kills, its events given in order: the marks' lumps and `over`, and overkills().
+
+    The hit that takes someone past the death line (R.dead(): -max_hp / 2) waits in `kills` for their `Died`; from then
+    on (`bodies`) the action's later blows on the body add to it.
+    """
+
+    def __init__(self, before: FightState) -> None:
+        self.before = before
+        self.hp: dict[str, int] = {}  # each fighter's HP as the turn's hits take it (from `before`)
+        self.kills: dict[str, _Body] = {}
+        self.bodies: dict[str, _Body] = {}
+
+    def hp_before(self, fid: str) -> int | None:
+        """`fid`'s HP before this hit: from `before`, less the turn's earlier damage (None: not known)."""
+        if fid not in self.hp:
+            hp = _status(self.before, fid).get("hp")
+            if not _whole(hp):
+                return None
+            self.hp[fid] = hp
+        return self.hp[fid]
+
+    def damaged(self, e: EV.Damaged) -> bool:
+        """Take the damage in: whether it is the hit that kills."""
+        hp, kills = self.hp_before(e.who), False
+        if e.cause == "hit" and e.amount > 0:
+            if (body := self.bodies.get(e.who)) is not None:
+                self.bodies[e.who] = body._replace(over=body.over + e.amount)
+            line = -e.max_hp / 2  # R.dead(): dead below it
+            kills = hp is not None and hp >= line > hp - e.amount
+            if kills:  # the HP past the line is the overkill
+                harm = max(e.parts, key=lambda p: p[1])[0] if e.parts else None
+                self.kills[e.who] = _Body(line - (hp - e.amount), e.max_hp, harm)
+        if e.amount > 0 and hp is not None:
+            self.hp[e.who] = hp - e.amount
+        return kills
+
+    def died(self, who: str) -> _Body | None:
+        """`who` died: the hit that killed them, None when no hit did."""
+        if (kill := self.kills.pop(who, None)) is not None:
+            self.bodies[who] = kill
+        return kill
+
+
+def overkills(before: FightState, outcome: EV.Outcome) -> dict[str, Overkill]:
+    """The overkill of everyone a hit killed in the turn played from `before`, by id (the lumps' `over`).
+
+    The action's later blows on the body count. A death no hit caused (bleeding, burning, a hold, a fall) has none.
+    """
+    tally = _Tally(before)
+    for e in outcome.events:
+        if isinstance(e, EV.Damaged):
+            tally.damaged(e)
+        elif isinstance(e, EV.Died):
+            tally.died(e.who)
+    return {who: Overkill(share_of(b.over, b.max_hp), b.harm) for who, b in tally.bodies.items()}
+
+
 class _Marks:
     """The marks one turn makes (`made`), from the states before and after it, its outcome and its command.
 
@@ -291,9 +371,9 @@ class _Marks:
         }
         self.made: list[dict] = []
         self.crits: set[str] = set()  # the targets of this turn's crits (their damage sprays, _damaged())
-        self.hp: dict[str, int] = {}  # each fighter's HP as the turn's hits take it (from `before`)
-        self.kills: dict[str, tuple[float, int, dict | None]] = {}  # a killing hit: (overkill, max HP, its spray)
-        self.bodies: dict[str, dict] = {}  # who died this turn: their overkill so far, max HP, cell (lumps at the end)
+        self.tally = _Tally(before)
+        self.sprays: dict[str, dict | None] = {}  # the spray of each killing hit, for its `over` (_died())
+        self.fallen: dict[str, tuple] = {}  # where each one a hit killed this turn lies (lumps() at the end)
 
     def add(self, kind: str, cell: Sequence[int] | None, **extra: object) -> dict | None:
         """A mark of `kind` on `cell` with `extra` (none on a blocking cell, off the map or without a cell).
@@ -362,15 +442,6 @@ class _Marks:
         colour = blood_of(self.after, fid) or blood_of(self.before, fid)
         return {**colour, **(gore_of(self.after, fid) or gore_of(self.before, fid))}
 
-    def hp_before(self, fid: str) -> int | None:
-        """`fid`'s HP before this hit: from `before`, less the turn's earlier damage (None: not known)."""
-        if fid not in self.hp:
-            hp = _status(self.before, fid).get("hp")
-            if not isinstance(hp, int) or isinstance(hp, bool):
-                return None
-            self.hp[fid] = hp
-        return self.hp[fid]
-
 
 def _pools(state: FightState) -> set[tuple]:
     return {tuple(mark["at"]) for mark in state.marks if mark.get("kind") == "pool"}
@@ -411,28 +482,23 @@ def _damaged(m: _Marks, e: EV.Damaged) -> None:
     The spray carries `share`, the hit's damage over the target's max HP (at most MAX_SHARE, two decimals): the
     browser draws a harder blow's blood bigger.
 
-    The hit that takes them past the death line (R.dead(): -max_hp / 2) is kept with its overkill, the HP past that
-    line, which _died() turns into lumps and the spray's `over`.
+    The hit that takes them past the death line is tallied with its overkill (_Tally), which lumps() and _died() turn
+    into the lumps and the spray's `over`.
     """
-    hp = m.hp_before(e.who)
+    kills = m.tally.damaged(e)
     if e.cause == "bleeding":
         m.add("blood", m.where(e.who), **m.blood(e.who))
     elif e.cause == FIRE:
         m.add("singe", m.where(e.who))
     elif e.cause == "hit" and e.amount > 0:
-        body = m.bodies.get(e.who)  # a later blow of the action on the body of one it killed: the overkill grows
-        if body is not None:
-            body["over"] += e.amount
+        body = m.tally.bodies.get(e.who)  # a later blow of the action on the body of one it killed
         spray = None
         if e.who in m.crits or e.amount * HEAVY_SHARE >= e.max_hp > 0:
             share = round(min(MAX_SHARE, e.amount / e.max_hp), 2) if e.max_hp > 0 else 0.0
-            over = {"over": round(body["over"] / e.max_hp, 2)} if body is not None and e.max_hp > 0 else {}
+            over = {"over": share_of(body.over, e.max_hp)} if body is not None and e.max_hp > 0 else {}
             spray = m.spray(e.who, share=share, **over, **_cut(e.parts, crit=e.who in m.crits))
-        line = -e.max_hp / 2  # R.dead(): dead below it
-        if hp is not None and hp >= line > hp - e.amount:  # the hit that kills: the HP past the line is the overkill
-            m.kills[e.who] = (line - (hp - e.amount), e.max_hp, spray)
-    if e.amount > 0 and e.who in m.hp:
-        m.hp[e.who] -= e.amount
+        if kills:
+            m.sprays[e.who] = spray
 
 
 def _attacked(m: _Marks, e: EV.Attacked) -> None:
@@ -444,18 +510,17 @@ def _attacked(m: _Marks, e: EV.Attacked) -> None:
 def _died(m: _Marks, e: EV.Died) -> None:
     """A pool where they died, `over` on the killing spray, a char when they burned to death; the lumps wait.
 
-    The killing hit's overkill is kept (`bodies`): the action's later blows on the body add to it, and lumps() throws
-    the lumps for the whole of it once the turn's events are done.
+    The action's later blows on the body add to the overkill, so lumps() throws the lumps for the whole of it once the
+    turn's events are done.
     """
     died = _status(m.after, e.who).get("died_at")
     at = died if died else m.where(e.who)
     m.add("pool", at, **m.blood(e.who))
-    if (kill := m.kills.pop(e.who, None)) is not None and at is not None:
-        over, max_hp, spray = kill
-        share = round(over / max_hp, 2) if max_hp > 0 else 0.0
+    if (kill := m.tally.died(e.who)) is not None and at is not None:
+        spray, share = m.sprays.get(e.who), share_of(kill.over, kill.max_hp)
         if spray is not None and share > 0:
             spray["over"] = share
-        m.bodies[e.who] = {"over": over, "max_hp": max_hp, "at": at}
+        m.fallen[e.who] = at
     if _burning(_status(m.before, e.who)):
         m.add("charred", at)
 
@@ -465,11 +530,10 @@ def lumps(m: _Marks) -> None:
 
     For its whole overkill: the killing hit's and the later blows' on the body.
     """
-    for who, body in m.bodies.items():
-        over, max_hp, at = body["over"], body["max_hp"], body["at"]
+    for who, at in m.fallen.items():
+        over, max_hp, _ = m.tally.bodies[who]
         if over >= LUMP_MIN and over >= LUMP_SHARE * max_hp:
-            share = round(over / max_hp, 2) if max_hp > 0 else 0.0
-            m.add("lumps", at, dir=m.away(who, at), over=share, **m.blood(who))
+            m.add("lumps", at, dir=m.away(who, at), over=share_of(over, max_hp), **m.blood(who))
 
 
 def _dragged(m: _Marks, e: EV.Dragged) -> None:
