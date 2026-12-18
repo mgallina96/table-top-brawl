@@ -7,6 +7,7 @@ name, so every part below is known in advance.
 
 from __future__ import annotations
 
+from fights.present.fight import text as PF_TEXT
 from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine.vocab import CONDITIONS
@@ -83,7 +84,7 @@ class TestModParts:
         )
         assert ev["attack_parts"] == [["d10", 9], ["AGI", 5], ["winded", -1], ["out of stamina", -2]]
         assert ev["attack_roll"] == 11
-        assert F.fmt_roll(ev["attack_roll"], ev["attack_parts"]) == "11 (d10 9 + AGI 5 - 1 winded - 2 out of stamina)"
+        assert PF_TEXT.fmt_roll(ev["attack_roll"], ev["attack_parts"]) == "11 (d10 9 + AGI 5 - 1 winded - 2 out of stamina)"
 
     def test_a_fresh_fighter_has_none(self, make_char):
         assert R.mod_parts(make_char("A"), "attack") == [] == R.mod_parts(make_char("B"), "defense")
@@ -123,8 +124,8 @@ class TestActionParts:
         assert ev["defense_parts"] == [["d10", 2], ["AGI", 5]] and ev["defense_roll"] == 7
         assert ev["margin"] == 2 and ev["damage"] == 3
         line = (
-            f"attack {F.fmt_roll(ev['attack_roll'], ev['attack_parts'])} "
-            f"vs defense {F.fmt_roll(ev['defense_roll'], ev['defense_parts'])}"
+            f"attack {PF_TEXT.fmt_roll(ev['attack_roll'], ev['attack_parts'])} "
+            f"vs defense {PF_TEXT.fmt_roll(ev['defense_roll'], ev['defense_parts'])}"
         )
         assert line == "attack 9 (d10 5 + AGI 5 - 1 rattled) vs defense 7 (d10 2 + AGI 5)"
 
@@ -191,7 +192,7 @@ class TestActionParts:
         )
         assert ev["result"] == "miss" and ev["flanked_by"] == "F"
         assert ev["attack_parts"] == [["d10", 1], ["STR", 5], ["flanked by F", 1]]
-        line = f"attack {F.fmt_roll(ev['attack_roll'], ev['attack_parts'])}"
+        line = f"attack {PF_TEXT.fmt_roll(ev['attack_roll'], ev['attack_parts'])}"
         assert line == "attack 7 (d10 1 + STR 5 + 1 flanked by F)"
 
 
@@ -233,15 +234,15 @@ class TestCheckParts:
 
 class TestLogFormat:
     def test_fmt_parts(self):
-        assert F.fmt_parts([["d10", 5], ["AGI", 5], ["dazed", -2]]) == "d10 5 + AGI 5 - 2 dazed"
-        assert F.fmt_parts([["d10", 2], ["AGI", 5], ["guarding", 3]]) == "d10 2 + AGI 5 + 3 guarding"
-        assert F.fmt_parts([["d10", 3], ["NRV", 5], ["rattled", -2]]) == "d10 3 + NRV 5 - 2 rattled"
+        assert PF_TEXT.fmt_parts([["d10", 5], ["AGI", 5], ["dazed", -2]]) == "d10 5 + AGI 5 - 2 dazed"
+        assert PF_TEXT.fmt_parts([["d10", 2], ["AGI", 5], ["guarding", 3]]) == "d10 2 + AGI 5 + 3 guarding"
+        assert PF_TEXT.fmt_parts([["d10", 3], ["NRV", 5], ["rattled", -2]]) == "d10 3 + NRV 5 - 2 rattled"
 
     def test_fmt_roll(self):
-        assert F.fmt_roll(8, [["d10", 5], ["AGI", 5], ["dazed", -2]]) == "8 (d10 5 + AGI 5 - 2 dazed)"
-        assert F.fmt_roll(8, None) == "8"  # a record from before the parts
+        assert PF_TEXT.fmt_roll(8, [["d10", 5], ["AGI", 5], ["dazed", -2]]) == "8 (d10 5 + AGI 5 - 2 dazed)"
+        assert PF_TEXT.fmt_roll(8, None) == "8"  # a record from before the parts
 
     def test_fmt_initiative(self):
-        assert F.fmt_initiative(4, (10, 6, 0.5)) == "10 (d10 4 + 6)"
-        assert F.fmt_initiative(4, (4, 0, 0.5)) == "4 (d10 4)"
-        assert F.fmt_initiative(4, (3, -1, 0.5)) == "3 (d10 4 - 1)"
+        assert PF_TEXT.fmt_initiative(4, (10, 6, 0.5)) == "10 (d10 4 + 6)"
+        assert PF_TEXT.fmt_initiative(4, (4, 0, 0.5)) == "4 (d10 4)"
+        assert PF_TEXT.fmt_initiative(4, (3, -1, 0.5)) == "3 (d10 4 - 1)"

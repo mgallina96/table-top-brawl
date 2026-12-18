@@ -1,9 +1,8 @@
 """The fight screen's dialogs as presenters: the target list, the scene tags, the add-object screen, the roster.
 
-Each is the dialog FightApp's ModalScreen was (`fights.fight`'s TargetScreen, EnvScreen, SpawnScreen), with the same
-ids, texts, keys and CSS, over the fight (`fight`: the FightLogic of the screen below, what the ModalScreen reached
-as `self.app`). FightApp pushes them through the adapter (its TargetScreen ... are their screens) and the fight
-presenter through its context, so the browser and the harness have them too.
+Each is the dialog the TUI's ModalScreen was (TargetScreen, EnvScreen, SpawnScreen), with the same ids, texts, keys
+and CSS, over the fight (`fight`: the FightLogic of the screen below). The fight presenter pushes them through its
+context.
 """
 
 from __future__ import annotations
@@ -37,16 +36,16 @@ if TYPE_CHECKING:
 
 SCREEN = (160, 45)  # a dialog's screen until the host says (Resized)
 DIALOG = {"align": "center middle"}  # a dialog's screen: its box in the middle
-LIST_FOCUS = {"border": "round $warning"}  # FightApp's `OptionList:focus` (its CSS for the fight's screens)
+LIST_FOCUS = {"border": "round $warning"}  # the TUI FightApp's `OptionList:focus` (its CSS for the fight's screens)
 
 
 KEYS = KY.Binding("question_mark", "keys", "Keys", show=False)  # a dialog's ?: its keys, then the fight's
 
 
 class FightDialog(Presenter):
-    """A dialog over the fight (`fight`, its FightLogic): `?` shows its keys first, then the fight's (FightApp's).
+    """A dialog over the fight (`fight`, its FightLogic): `?` shows its keys first, then the fight's.
 
-    In Textual the app's own `?` answers first (a priority binding); in a text field `?` is typed.
+    In a text field `?` is typed.
     """
 
     MODAL = True

@@ -4,7 +4,7 @@ the world screen. The rules are tested in tests/test_money.py."""
 from __future__ import annotations
 
 import pytest
-from textual.widgets import Static
+from widget_kinds import Static
 
 from conftest import ScriptedDice
 from fights.engine import resolve as R
@@ -12,7 +12,7 @@ from test_fight import choose, drive, duo  # noqa: F401  (fixtures)
 from loop_scripts import argv, world_scripted
 from test_peace_screens import door, quit_app
 from fights import fight as F
-from fight_harness import settled  # Textual's pilot or the harness's
+from fight_harness import settled
 
 MONEY = {"name": "money", "tags": ["light", "stackable", "money"], "weight": 1, "bundle": 100}
 

@@ -1,5 +1,5 @@
 """The DOM client (the web-client spec): protocol v2's trees and patches on the host, the client's components in
-Chromium, focus, typing, the mouse, sizes, toasts, every screen group in the DOM, and the side-by-side page's recipes;
+Chromium, focus, typing, the mouse, sizes, toasts and every screen group in the DOM;
 and the ui-presenters scenarios of the harness without cells.
 
 The host tests drive a `host.Session` (no marker); the browser tests carry `web`, share one Chromium per module and
@@ -372,7 +372,7 @@ class Scrolled(Presenter):
 @pytest.mark.web
 def test_the_placer_scrolled_to_the_top_in_chromium(chromium):
     """Scenario "The placer scrolled to the top" (Chromium): `scroll_to` on the placer with `top`: its first row is
-    the scroll pane's first shown row (the adapter's half: tests/test_kit_maps.py)."""
+    the scroll pane's first shown row."""
     from web_browser import serving
 
     with serving(SV.Server(lambda: One(Scrolled())).app()) as url:
@@ -677,17 +677,3 @@ def test_the_dm_app_in_the_browser(chromium, tmp_path):
         server.stopped()
     assert "DM" in header
     assert titles and any(t.endswith(")") for t in titles)  # a pane's title with its panel key
-
-
-# =========================================================================== the look, side by side
-
-
-def test_the_page_made():
-    """Scenario "The page made": the side-by-side tool's recipes are docs/manual/screenshots.py's, each named by its
-    recipe (the page itself is written to .scratch/web-dom-client/parity.html when the tool runs)."""
-    import web_side_by_side as WS
-
-    assert WS.recipe_names() == WS.manual_recipe_names()
-    page = WS.page([(name, f"{name}.svg", f"{name}.png") for name in WS.recipe_names()])
-    for name in WS.recipe_names():
-        assert f'id="{name}"' in page and f"{name}.svg" in page and f"{name}.png" in page

@@ -12,12 +12,10 @@ import shutil
 from pathlib import Path
 
 import pytest
-from textual.widgets import Tree
 
-from fights import editor as E
+from fights.present.editor import mapform as PE_MAPFORM
 from fights.engine import filenames as FN
 from fights.engine import paths
-from fights.ui.editor import folders as EF
 from test_editor import data, drive, fewer_sims, make_app, notes, owner  # noqa: F401  (fixtures)
 from test_editor_records import ask, ask_error, tree_to
 from fight_harness import click, press, settled, until
@@ -54,7 +52,7 @@ def move_file(path: Path, folder: Path) -> Path:
 
 async def pick_folder(app, pilot, rel: str) -> None:
     """The open FolderPickScreen picks `rel` ("" the kind's root; on the harness its presenter)."""
-    pick = EH.FolderPickScreen if EH.is_harness(app) else EF.FolderPickScreen
+    pick = EH.FolderPickScreen if EH.is_harness(app) else EH.FolderPickScreen
     assert isinstance(app.screen, pick)
     app.screen.dismiss(pick.option_id(rel))
     await settled(pilot)
@@ -115,7 +113,6 @@ def test_tilesets_in_a_subfolder(data):
 # --------------------------------------------------------------------------- New and Copy in a folder
 
 
-@pytest.mark.tui_editor
 def test_new_in_a_folder(data):
     """editor, "New in a folder": the new map's file is in data/maps/harbour/."""
     (data / "maps" / "harbour").mkdir()
@@ -125,7 +122,7 @@ def test_new_in_a_folder(data):
         await tree_to(app, pilot, folder_node(app, "map", "harbour"))
         await until(pilot, lambda: app.target_kind() == "map")
         await press(pilot, "ctrl+n")
-        assert isinstance(app.presenter, E.NewMapPresenter)  # New map, drawn from the presenter
+        assert isinstance(app.screen, PE_MAPFORM.NewMapPresenter)  # New map, drawn from the presenter
         app.screen.query_one("#newmap-name").value = "Quay"
         await settled(pilot)
         await click(pilot, "#newmap-create")
@@ -155,7 +152,6 @@ def test_new_fighter_in_a_folder(data):
     assert made[0].parent == data / "fighters" / "act_one" and made[0].is_file()
 
 
-@pytest.mark.tui_editor
 def test_copy_next_to_the_original(data):
     """editor, "Copy next to the original": the copy's file is in data/scenarios/act_one/."""
     move_file(data / "scenarios" / "death_match.json", data / "scenarios" / "act_one")
@@ -225,7 +221,6 @@ def test_bad_folder_names(data):
     assert sorted(p.name for p in (data / "maps").iterdir() if p.is_dir()) == ["city"]
 
 
-@pytest.mark.tui_editor
 def test_renaming_a_folder_follows_the_links(data):
     """editor, "Renaming a folder": the map in data/maps/harbour/, the scenario's map names it, it still loads."""
     move_file(data / "maps" / "alley.json", data / "maps" / "harbor")
@@ -281,7 +276,6 @@ def test_deleting_a_folder_keeps_its_records(fdata):
     assert cup["participants"][0]["sheet"] == "fighters/aida_grassi.json"
 
 
-@pytest.mark.tui_editor
 def test_deleting_a_folder_merges_and_refuses_a_clash(data):
     (data / "maps" / "city" / "old").mkdir(parents=True)
     (data / "maps" / "old").mkdir()
@@ -352,7 +346,6 @@ def test_marks_stay_one_kind(fdata):
     drive(editor_app(fdata), test)
 
 
-@pytest.mark.tui_editor
 def test_moving_several_sheets(fdata):
     """editor, "Moving several sheets at once": files in act_one, every scenario and tournament names them there."""
     data = fdata
@@ -400,7 +393,6 @@ def test_moving_several_sheets(fdata):
     assert (data / "scenarios" / "death_match.json").read_bytes() == death  # names none of them: not written
 
 
-@pytest.mark.tui_editor
 def test_moving_a_map_a_scenario_uses(data):
     """editor, "Moving a map a scenario uses": the scenario names it in "city", its lint is clean."""
     FN.migrate(data)  # uuid names, as the editor makes them
@@ -421,7 +413,6 @@ def test_moving_a_map_a_scenario_uses(data):
     drive(make_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_moving_with_nothing_marked(data):
     """editor, "Nothing marked": the highlighted tournament moves into "finals"."""
     (data / "tournaments" / "finals").mkdir()

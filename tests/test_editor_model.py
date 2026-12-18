@@ -1,13 +1,9 @@
-"""The editor's model out of Textual (`fights.present.editor`): the moved names re-exported where they were, the
-value codec held to every rule `FieldRow` had, and a record edited and saved without Textual.
-
-No app starts here: no marker. The Textual side of the codec (FieldRow on it) is exercised by every `tui_editor`
-form test.
+"""The editor's model (`fights.present.editor`): the value codec held to every rule the TUI's `FieldRow` had,
+and a record edited and saved with no textual module loaded.
 """
 
 from __future__ import annotations
 
-import importlib
 import json
 import subprocess
 import sys
@@ -19,143 +15,15 @@ from fights.engine import resolve as R
 from fights.engine import tilesets as T
 from fights.present import kit as K
 from fights.present.editor import codec as CD
-from fights.present.editor import dialogs as PDL
 from fights.present.editor import docs as PD
 from fights.present.editor import fields as PF
 from fights.present.editor import folders as PFO
 from fights.present.editor import legend as LG
 from fights.present.editor import model as PM
-from fights.present.editor import records as PR
 from fights.present.editor import steps as PS
 from fights.present.editor import tree as PT
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.mark.parametrize(
-    ("new", "old"), [(PD, "docs"), (PF, "fields"), (PS, "steps"), (PR, "records"), (PDL, "dialogs")]
-)
-def test_the_moved_names_are_re_exported(new, old):
-    """Every name defined in the new module is the same object under the old module's name."""
-    ui = importlib.import_module(f"fights.ui.editor.{old}")
-    defined = [
-        n
-        for n, v in vars(new).items()
-        if not n.startswith("__")
-        and getattr(v, "__module__", new.__name__) == new.__name__
-        and n not in {"annotations", "TYPE_CHECKING"}
-        and not isinstance(v, type(sys))
-        and (callable(v) or not n.startswith("_"))
-    ]  # a module-level loop's variables aside
-    assert len(defined) > (0 if new is PDL else 5)  # the dialogs: Ask alone so far
-    missing = [n for n in defined if getattr(ui, n, None) is not getattr(new, n)]
-    assert missing == []
-
-
-def defined_in(new) -> list[str]:
-    """The names a module of the model defines (a function, a class, a table), its imports aside."""
-    return [
-        n
-        for n, v in vars(new).items()
-        if not n.startswith("__")
-        and getattr(v, "__module__", new.__name__) == new.__name__
-        and n not in {"annotations", "TYPE_CHECKING"}
-        and not isinstance(v, type(sys))
-    ]
-
-
-def test_the_map_side_names_are_re_exported():
-    """web-editor-maps: every name of the maps' and tilesets' model is the same object where it was (maps.py,
-    legend.py, tiles.py; layers.py whole).
-    """
-    from fights.present.editor import layers as PLY
-    from fights.present.editor import maps as PMP
-
-    olds = [importlib.import_module(f"fights.ui.editor.{m}") for m in ("maps", "legend", "tiles")]
-    names = defined_in(PMP)
-    assert len(names) > 60
-    missing = [n for n in names if not any(getattr(ui, n, None) is getattr(PMP, n) for ui in olds)]
-    assert missing == []
-    ui_layers = importlib.import_module("fights.ui.editor.layers")
-    assert [n for n in defined_in(PLY) if getattr(ui_layers, n, None) is not getattr(PLY, n)] == []
-
-
-def test_the_campaign_names_are_re_exported():
-    """web-editor-scenarios: every name of the campaign form's model is the same object in ui/editor/campaigns.py,
-    which holds no Textual widget any more.
-    """
-    from fights.present.editor import campaigns as PCM
-
-    ui = importlib.import_module("fights.ui.editor.campaigns")
-    names = defined_in(PCM)
-    assert len(names) > 20
-    assert [n for n in names if getattr(ui, n, None) is not getattr(PCM, n)] == []
-    assert not any(getattr(v, "__module__", "").startswith("textual") for v in vars(ui).values())
-
-
-def test_the_tournament_names_are_re_exported():
-    """web-editor-scenarios: every name of the tournament form's model is the same object where it was."""
-    from fights.present.editor import tournaments as PTN
-    from fights.ui.editor import tournaments as UTN
-
-    names = defined_in(PTN)
-    assert len(names) > 20
-    assert [n for n in names if getattr(UTN, n, None) is not getattr(PTN, n)] == []
-
-
-@pytest.mark.parametrize(
-    ("new", "old"),
-    [
-        ("worlds", "worlds"),
-        ("world_placer", "world_placer"),
-        ("groups", "world_groups"),
-        ("arcs", "world_arcs"),
-        ("npcs", "npcs"),
-        ("mappick", "mappick"),
-    ],
-)
-def test_the_world_names_are_re_exported(new, old):
-    """web-editor-scenarios: every name of the world form's model (the world, its placer's drawing, the groups,
-    the stories, the people, the map picker) is the same object where it was; no Textual widget is left there.
-    """
-    model = importlib.import_module(f"fights.present.editor.{new}")
-    ui = importlib.import_module(f"fights.ui.editor.{old}")
-    names = [n for n in defined_in(model) if n != "MapPickPresenter" or old == "mappick"]
-    assert names
-    assert [n for n in names if getattr(ui, n, None) is not getattr(model, n)] == []
-    assert not any(getattr(v, "__module__", "").startswith("textual") for v in vars(ui).values())
-
-
-def test_the_folder_helpers_are_re_exported():
-    from fights import editor as E
-    from fights.ui.editor import folders as UF
-    from fights.ui.editor import inherit as UI
-
-    for name in (
-        "KINDS",
-        "ROOT_ATTR",
-        "NODE_KEY",
-        "SOURCE_KIND",
-        "WORDS",
-        "MARK",
-        "ROOT_LABEL",
-        "parent_rel",
-        "join_rel",
-        "under",
-        "moved_rel",
-        "disk_dirs",
-    ):
-        assert getattr(UF, name) is getattr(PFO, name), name
-    assert UI.note is PFO.note
-    assert E.root_of is PM.root_of and E.MODE_KIND is PM.MODE_KIND and E.ERRORS_SHOWN == PM.ERRORS_SHOWN
-
-
-def test_the_widgets_stay_in_the_textual_modules():
-    from fights.ui.editor import docs, fields, steps
-
-    assert {"ConfirmScreen", "_put_problems"} <= set(vars(docs))
-    assert "FieldRow" in vars(fields) and "FieldRow" not in vars(PF)
-    assert {"StepBlock", "StepList"} <= set(vars(steps)) and "StepList" not in vars(PS)
 
 
 # ---------------------------------------------------------------------- the codec
@@ -603,10 +471,11 @@ def test_the_tree_ids_are_unique_and_stable():
 
 
 def test_the_app_reads_and_sets_the_model():
-    """EditorApp's records and selection are its model's (properties over it), so the map side reads them as before."""
-    from fights import editor as E
+    """The editor's records and selection are its model's (properties over it), so the map side reads them as before."""
+    import editor_views as EV_
+    from editor_harness import HarnessEditor
 
-    app = E.EditorApp(
+    app = HarnessEditor(
         R.COMMON_PATH,
         R.COMMON_CREATURES_PATH,
         R.FIGHTERS_PATH,
@@ -621,7 +490,7 @@ def test_the_app_reads_and_sets_the_model():
     app.gen += 1
     assert app.model.gen == 1
     assert app.model.folders is app.folders
-    assert set(E.MODEL_ATTRS) <= set(vars(app.model))
+    assert set(EV_.MODEL_ATTRS) <= set(vars(app.model))
 
 
 def test_a_tiles_liquid_field():

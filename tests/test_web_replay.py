@@ -6,9 +6,9 @@ test carries `web` and is skipped when no Chromium starts (tests/web_browser.py)
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -21,13 +21,14 @@ from fights import fight as F
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.present import kit as K
-from fights.ui.fight.layout import screen_layout
-from fights.ui.mapview import Viewport, map_text
+from fights.present.fight.layout import screen_layout
+from fights.present.map.draw import Viewport
+from fights.present.map.draw import map_text
 from fights.web import host as H
 from fights.web import replay as RP
 from fights.web import server as SV
 from fights.web import spans as SP
-from tui import start
+from fight_harness import run_fight, served_fights
 from web_fight import ENTRIES, dogs_fight
 from web_tree import node, ops_of, words
 
@@ -77,27 +78,25 @@ def test_a_fight_opens_at_its_last_entry(data):
     assert f"dogs · entry {ENTRIES} of {ENTRIES}" in header_text(s.view_message())
 
 
-@pytest.mark.tui_fight
 def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
-    """Scenario "The same roster as the fight screen": the viewer's roster is the Textual roster's text, span for
-    span. The Textual screen resumes a copy (its start begins the next turn, an entry of its own), and the viewer opens
-    that copy as the screen left it; the screen's selected target is cleared first, since a replay has none."""
+    """Scenario "The same roster as the fight screen": the viewer's roster is the fight screen's text, span for span.
+    The fight screen resumes a copy (its start begins the next turn, an entry of its own), and the viewer opens that
+    copy as the screen left it; the screen's selected target is cleared first, since a replay has none."""
     copy = tmp_path / "copy"
     shutil.copytree(folder, copy)
     apps = []
-    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+    served_fights(monkeypatch, apps)
     monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(copy), "--tiles", "dark"])
     assert F.main() == 0
-    app = apps[0]
+    shown = {}
 
-    async def go():
-        async with app.run_test(size=SIZE) as pilot:
-            await start(app, pilot)
-            app.fight.target_id = None
-            app.fight.roster.refresh_roster_text()
-            return app.fight.roster_text
+    async def look(app, pilot):
+        app.target_id = None
+        app.roster.refresh_roster_text()
+        shown["roster"] = app.roster_text
 
-    shown = asyncio.run(go())
+    run_fight(apps[0], look, size=SIZE)
+    shown = shown["roster"]
     s = session(RP.ReplayData.load(copy))
     roster = K.find(s.presenter.view(), "sidetext")
     assert SP.text_lines(roster.text) == SP.text_lines(shown)
@@ -317,13 +316,8 @@ def test_spans_resolve_colours_as_textual_does(snapshot):
 
     import frozen as FZ
 
-    def textual():
-        from textual._ansi_theme import MONOKAI as TEXTUAL_MONOKAI  # noqa: PLC0415  the freeze only
-
-        return [tuple(c) for c in TEXTUAL_MONOKAI.ansi_colors]
-
     colours = [tuple(c) for c in MONOKAI.ansi_colors]
-    FZ.check(snapshot, list(range(len(colours))), colours, textual)
+    FZ.check(snapshot, list(range(len(colours))), colours)
     wire = [SP.resolve(Style.parse(s), "#e0e0e0", "#121212") for s in ("magenta", "dim", "reverse #ff0000 on #0000ff")]
     assert wire == [
         {"fg": "#f4005f", "bg": "#121212"},
@@ -353,13 +347,25 @@ def test_the_maps_cells_are_cut_as_rich_renders_them(data):
     assert SP.cells(text) == by_rich
 
 
-def test_the_theme_is_textuals():
-    from fights.web import theme as TH
+def theme_disagreements(tokens: dict[str, str], css: str) -> list[str]:
+    """The tokens of theme.json whose value theme.css doesn't hold: "name: theme.json X, theme.css Y"."""
+    declared = dict(re.findall(r"--([\w-]+):\s*([^;]+);", css))
+    return [
+        f"{name}: theme.json {value.lower()}, theme.css {declared.get(name, 'missing')}"
+        for name, value in tokens.items()
+        if declared.get(name, "").lower() != value.lower()
+    ]
 
-    written = json.loads(TH.JSON_PATH.read_text(encoding="utf-8"))
-    assert written == {"theme": TH.THEME, "tokens": TH.tokens()}
-    assert TH.CSS_PATH.read_text(encoding="utf-8") == TH.css(TH.all_variables())
-    assert TH.CLIENT_JSON.read_text(encoding="utf-8") == TH.client_json(TH.all_variables())  # style.ts composes with it
+
+def test_the_two_theme_files_agree():
+    """web-app, "The two theme files agree": the server's theme.json and the client's theme.css hold the same value
+    for every token; one changed alone is named with both values."""
+    from fights.web import spans as SP  # noqa: PLC0415
+
+    tokens = json.loads(SP.THEME_JSON.read_text(encoding="utf-8"))["tokens"]
+    css = (paths.ROOT / "web" / "client" / "src" / "theme.css").read_text(encoding="utf-8")
+    assert theme_disagreements(tokens, css) == []
+    assert theme_disagreements({**tokens, "primary": "#0178d5"}, css) == ["primary: theme.json #0178d5, theme.css #0178d4"]
 
 
 def sources_hash(src: Path) -> str:
@@ -409,7 +415,7 @@ def test_twelve_of_twenty_in_the_browser(chromium, data):
     from rich.text import Text
 
     from fights.present.presenter import Presenter, Program
-    from fights.ui.fight.roster import METER_W, meter
+    from fights.present.fight.roster import METER_W, meter
     from web_browser import serving
 
     bar = meter(12, 20, ["#d84a4a", "#d8a84a", "#4ad86a"])

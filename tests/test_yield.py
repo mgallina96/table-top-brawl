@@ -11,7 +11,7 @@ import asyncio
 import json
 
 import pytest
-from textual.widgets import OptionList
+from widget_kinds import OptionList
 
 from fights.engine import resolve as R
 from conftest import ScriptedDice, action, common, initiative, sheet, spawn_creature, rec, put

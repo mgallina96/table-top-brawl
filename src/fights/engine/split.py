@@ -3,7 +3,7 @@
 The rules only emit a `Split` (resolve.fire_splits()) with the pieces in placement order (`pieces()`); a host (the fight
 presenter, the playout, `fights-resolve act`) takes the parent out and brings each piece in on the square `packed()`
 gives it, inside the parent's footprint. The lint packs the same way on an empty footprint (`fits()`), so what the
-lint passes always finds room. Engine only: no Textual.
+lint passes always finds room. Engine only.
 """
 
 from __future__ import annotations

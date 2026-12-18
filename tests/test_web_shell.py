@@ -346,45 +346,54 @@ def test_the_lan_token(tmp_path):
 
 CHECK = """
 import importlib, json, pkgutil, sys
+from pathlib import Path
 import fights.present
 for m in pkgutil.walk_packages(fights.present.__path__, "fights.present."):
     importlib.import_module(m.name)
-for name in json.loads(sys.argv[1]):
-    importlib.import_module(name)
+web_free = not any(n == "fights.web" or n.startswith("fights.web.") for n in sys.modules)
+from fights import editor as E, fight as F
+from fights.engine import settings as SET
 from fights.web import host as H
 from fights.present.start import screens as PS
-from pathlib import Path
-s = H.Session(PS.StartMenu(logs=Path(sys.argv[2]), fighters=Path("."), scenarios=Path("."),
+from fights.present.fight.screen import FightProgram
+from fights.present.fight.setup import web_setup
+from fights.present.editor.presenter import EditorProgram
+logs = sys.argv[1]
+s = H.Session(PS.StartMenu(logs=Path(logs), fighters=Path("."), scenarios=Path("."),
               tournaments=Path("."), only_menu=True), (160, 45))
 assert s.view_message()["type"] == "view"
-print(json.dumps(sorted(n for n in sys.modules if n == "textual" or n.startswith("textual."))))
+p = F.parser()
+args = p.parse_args(["Aida Grassi", "Zoie Ross", "--auto-place", "--no-log", "--logs", logs])
+F.apply_setting(p, args)
+F._apply_paths(p, args)
+s = H.Session(FightProgram(web_setup(p, args)), (160, 45))
+assert s.view_message()["type"] == "view"
+ep = E.parser()
+eargs = ep.parse_args(["--no-mirror"])
+SET.activate_from(ep, eargs)
+for k, (module, attr) in E.FOLDER_OPTIONS.items():
+    setattr(eargs, k, getattr(sys.modules[module], attr))
+s = H.Session(EditorProgram(E.web_model(eargs)), (200, 50))
+assert s.view_message()["type"] == "view"
+loaded = sorted(n for n in sys.modules if n.split(".")[0] == "textual" or n == "fights.ui" or n.startswith("fights.ui."))
+print(json.dumps({"web_free": web_free, "loaded": loaded}))
 """
 
 
-def textual_loaded(tmp_path, *extra: str) -> list[str]:
-    """The textual modules a fresh interpreter has after importing every presenter module (and `extra`), the web
-    host, and drawing a start-menu session."""
+def test_every_program_without_textual(tmp_path):
+    """web-app, "Every program without Textual": a fresh interpreter importing every module of fights.present (no
+    fights.web module loaded by them: ui-presenters), fights.fight, fights.editor and the web host, and drawing a
+    start-menu, a fight and an editor session, has no textual or fights.ui module."""
     out = subprocess.run(
-        [sys.executable, "-c", CHECK, json.dumps(list(extra)), str(tmp_path / "logs")],
+        [sys.executable, "-c", CHECK, str(tmp_path / "logs")],
         capture_output=True,
         text=True,
-        check=True,
+        check=False,
         cwd=ROOT,
     )
-    return json.loads(out.stdout.strip().splitlines()[-1])
-
-
-def test_a_fresh_interpreter(tmp_path):
-    """Scenario "A fresh interpreter": importing the web host and the start menu's presenters and running the home in
-    a session loads no textual module."""
-    assert textual_loaded(tmp_path) == []
-
-
-def test_textual_through_the_back_door(tmp_path):
-    """Scenario "Textual through the back door": a presenter module importing fights.fight would load Textual, and
-    the check names what got loaded."""
-    loaded = textual_loaded(tmp_path, "fights.fight")
-    assert "textual" in loaded and "textual.app" in loaded
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout.strip().splitlines()[-1])
+    assert got == {"web_free": True, "loaded": []}
 
 
 # =========================================================================== the key audit
@@ -443,9 +452,9 @@ def test_the_audit_catches_one():
 def test_the_editors_new():
     """Scenario "The editor's New": ctrl+n (New) has a second key a browser delivers, and the key reference lists
     both."""
-    from fights import editor as E
+    from fights.present.editor.presenter import EditorPresenter
 
-    news = [b for b in E.EditorApp.BINDINGS if b.action == "new"]
+    news = [b for b in EditorPresenter.BINDINGS if b.action == "new"]
     assert [b.key for b in news] == ["ctrl+n", "alt+n"]
     assert "alt+n" not in KEPT | GUARDED
     reference = (ROOT / "docs" / "manual" / "keys.md").read_text(encoding="utf-8")
@@ -491,7 +500,7 @@ def test_the_same_steps_on_the_host(dogs):
 def test_twelve_of_twenty():
     """The roster's bars on the host: a fighter at 12 of 20 HP: the bar's text is "12/20" centred as meter() makes it
     in a component with the class `exact`, the filled part's spans bold and the rest regular."""
-    from fights.ui.fight.roster import METER_W, meter
+    from fights.present.fight.roster import METER_W, meter
 
     bar = meter(12, 20, ["#d84a4a", "#d8a84a", "#4ad86a"])
 
@@ -582,12 +591,7 @@ def test_a_typed_character_is_named_as_textual_names_it(snapshot):
 
     chars = list(string.printable.strip() + " ")
 
-    def textual():
-        from textual.keys import _character_to_key  # noqa: PLC0415  the freeze only
-
-        return [_character_to_key(ch) for ch in chars]
-
-    FZ.check(snapshot, chars, [key_of_char(ch) for ch in chars], textual)
+    FZ.check(snapshot, chars, [key_of_char(ch) for ch in chars])
 
 
 def test_ctrl_c_stops_the_server_quietly(monkeypatch):

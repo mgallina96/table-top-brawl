@@ -3,9 +3,9 @@ them and the start menu's campaigns, from the campaigns and fight-screen specs.
 
 The flow runs on the presenter harness (`loop_scripts.flow_scripted()`): every screen it shows is driven by the next
 script of the test's list, so fight.main() runs as it does for a player, with no app. The campaign is the fixtures'
-Fixture Night (the alley, then the park; Zoie Ross joins after the alley) or one written in tmp_path. The menu to the
-party picker in Textual is the one adapter test (`tui_fight`). The world's tests import the Textual loop's helpers
-from here (`scripted`, `argv`, `pick`, `win_step`, `text_of`, `new_state`, `party_lines`: tests/loop_scripts.py)."""
+Fixture Night (the alley, then the park; Zoie Ross joins after the alley) or one written in tmp_path. The world's
+tests import the loop's helpers from here (`argv`, `pick`, `win_step`, `text_of`, `new_state`, `party_lines`:
+tests/loop_scripts.py)."""
 
 from __future__ import annotations
 
@@ -14,6 +14,9 @@ from pathlib import Path
 
 import pytest
 
+from fights.present.campaign import Party
+from fights.engine import fightfiles as FIGHTFILES
+from fights.present.start import runs as PS_RUNS
 from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import paths
@@ -22,8 +25,6 @@ from fights.present import campaign as PC
 from fights.present import kit as K
 from fights.present.scenario import Slots
 from fights.present.start import screens as PS
-from fights.ui.fight import campaign as FC
-from fights.ui.fight import start as FS
 from fight_harness import press, settled, until
 from loop_scripts import (  # noqa: F401  the world's tests import them from here
     AIDA,
@@ -34,7 +35,6 @@ from loop_scripts import (  # noqa: F401  the world's tests import them from her
     flow_scripted,
     new_state,
     pick,
-    scripted,
     survive_step,
     text_of,
     win_step,
@@ -61,7 +61,7 @@ async def slots(app, pilot) -> Slots:
 
 
 def picks_of(screen) -> list[str | None]:
-    return [None if v == K.BLANK else F.sheet_name(v) for v in screen.picks()]
+    return [None if v == K.BLANK else FIGHTFILES.sheet_name(v) for v in screen.picks()]
 
 
 def offered(screen) -> list[str]:
@@ -320,7 +320,7 @@ def test_after_the_ending(monkeypatch, tmp_path):
     argv(monkeypatch, tmp_path, "--resume", state.folder)
     assert F.main() == 0
     assert "The end: a loss" in shown["next"] and "You limp home." in shown["next"]
-    assert shown["msg"] == FC.OVER and shown["screens"] == 1  # nothing can be played
+    assert shown["msg"] == PC.OVER and shown["screens"] == 1  # nothing can be played
 
 
 def test_the_ai_toggle_is_saved(monkeypatch, tmp_path):
@@ -340,44 +340,36 @@ def test_the_ai_toggle_is_saved(monkeypatch, tmp_path):
 # =========================================================================== the start menu
 
 
-@pytest.mark.tui_fight
 def test_starting_a_campaign(monkeypatch, tmp_path):
-    """The menu to the party picker and back, in Textual (the adapter: PartyApp over the Party presenter)."""
-    from textual.widgets import OptionList  # noqa: PLC0415
-
-    import tui  # noqa: PLC0415
+    """The menu to the party picker and back (the play loop: the Party presenter, then the menu again)."""
+    from test_start_menu import highlight, menu_ids  # noqa: PLC0415
 
     shown = {}
 
-    async def menu(app, pilot):
-        await tui.press(pilot, "n")
-        await tui.until(pilot, lambda: isinstance(app.presenter, PS.Menu))
-        ol = app.screen.query_one("#menu", OptionList)
-        shown["ids"] = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
-        ol.highlighted = ol.get_option_index("new_campaign")
-        await tui.settled(pilot)
-        await tui.press(pilot, "enter")
-        await tui.until(pilot, lambda: isinstance(app.presenter, PS.CampaignPick))
-        await tui.settled(pilot)
-        shown["summary"] = app.presenter.summary.plain
-        await tui.press(pilot, "enter")
+    def menu(h):
+        highlight(h, "new_campaign")
+        shown["ids"] = menu_ids(h)
+        h.press("enter")
+        assert isinstance(h.presenter, PS.CampaignPick)
+        shown["summary"] = h.presenter.summary.plain
+        h.press("enter")
 
     async def party(app, pilot):
         shown["party"] = (type(app.screen), app.record["name"])
-        await tui.press(pilot, "space")
-        shown["crew"] = str(app.screen.query_one("#crewtext").render()).split("\n")[0]
-        await tui.press(pilot, "escape")
+        await press(pilot, "space")
+        shown["crew"] = text_of(app, "#crewtext").split("\n")[0]
+        await press(pilot, "escape")
 
-    async def menu_again(app, pilot):
-        shown["home"] = type(app.presenter)
-        await tui.press(pilot, "ctrl+q")
+    def menu_again(h):
+        shown["home"] = type(h.presenter)
+        h.press("ctrl+q")
 
-    seen = scripted(monkeypatch, [menu, party, menu_again])
+    seen = flow_scripted(monkeypatch, [menu, party, menu_again])
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FS.StartApp, FC.PartyApp, FS.StartApp]
+    assert [type(a) for a in seen] == [PS.Home, Party, PS.Home]
     assert shown["ids"][-3:] == ["new_tournament", "new_campaign", "new_world"]  # New world after New campaign
-    assert shown["party"] == (FC.PartyScreen, "Fixture Night")
+    assert shown["party"] == (Party, "Fixture Night")
     assert shown["crew"] == "1 of 2"
     for words in ("Fixture Night", "Party: 2 fighters", "any fighter or creature", "Steps: 2, with 2 endings"):
         assert words in shown["summary"], words
@@ -399,35 +391,20 @@ def test_a_campaign_to_resume(tmp_path):
         {"side": "players", "result": "win", "text": "done"}, {n: state.fresh(n) for n in state.current["fighters"]}, {}
     )
     assert state.next == "warehouse"
-    run = next(r for r in FS.saved_runs(tmp_path / "logs") if Path(r["path"]) == state.folder)
+    run = next(r for r in PS_RUNS.saved_runs(tmp_path / "logs") if Path(r["path"]) == state.folder)
     assert (run["kind"], run["name"], run["progress"]) == ("campaign", "Fixture Night", "next: Warehouse Brawl")
     assert run["started"] == "30 Oct 10:15"
-    assert "campaign · Default · 30 Oct 10:15 · next: Warehouse Brawl" in FS.run_label(run).plain  # its setting
-    assert "Party: Aida Grassi, Wolf, Zoie Ross" in FS.run_detail(run).plain
+    assert "campaign · Default · 30 Oct 10:15 · next: Warehouse Brawl" in PS_RUNS.run_label(run).plain  # its setting
+    assert "Party: Aida Grassi, Wolf, Zoie Ross" in PS_RUNS.run_detail(run).plain
 
 
-# =========================================================================== the old names
-
-
-def test_the_old_names_still_work():
-    from fights.present import tournament as PT  # noqa: PLC0415
-    from fights.ui.fight import tournament as FT  # noqa: PLC0415
-
-    for name in ("fighter_line", "StepRun", "fight_app", "resumed_app", "PartyApp", "PartyScreen", "CAMPAIGN_CSS"):
-        assert getattr(FC, name) is not None, name
-    for name in ("bracket_text", "fighter_hp", "screen_options"):
-        assert getattr(FT, name) is getattr(PT, name), name
-    for name in ("fighter_line", "story_text", "next_text", "candidates", "StepRun", "CAMPAIGN_CSS"):
-        assert getattr(FC, name) is getattr(PC, name), name
+# =========================================================================== the place's override
 
 
 def test_a_place_still_records_through_its_override():
     """fight-screen's "A place still records through its override" (web-world: the override is the place's
-    presenter's): PlaceFight overrides StepFight's record_step(), and the Textual PlaceApp hands no hook any more.
-    (The world's screen tests play places to their outcome and read the chronicle.)"""
+    presenter's): PlaceFight overrides StepFight's record_step(). (The world's screen tests play places to their
+    outcome and read the chronicle.)"""
     from fights.present.world.place import PlaceFight  # noqa: PLC0415
-    from fights.ui.fight import world as FW  # noqa: PLC0415
 
     assert PlaceFight.record_step is not PC.StepFight.record_step
-    assert FW.PlaceApp.PRESENTER is PlaceFight
-    assert not any("record_step" in vars(cls) for cls in FW.PlaceApp.__mro__ if issubclass(cls, F.FightApp))

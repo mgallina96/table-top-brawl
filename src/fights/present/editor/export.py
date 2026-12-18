@@ -1,4 +1,4 @@
-"""The editor's Export without Textual: which record it writes, where, and the writing.
+"""The editor's Export: which record it writes, where, and the writing.
 
 Fighters, maps, scenarios, tournaments and tilesets live in `<uuid4>.json` files (filenames.py); Export writes the
 open one, as it stands in the editor (unsaved edits too), to `<slug of its name>.json` (`_2`, `_3`, ... when taken)

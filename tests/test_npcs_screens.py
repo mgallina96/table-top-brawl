@@ -16,8 +16,6 @@ from fights import fight as F
 from fights.engine import dice as D
 from fights.engine import resolve as R
 from fights.engine import world as W
-from fights.ui.fight import peace as FP
-from fights.ui.fight import trade as FTR
 from tavern import DEZ, VINCE, at_the_npc_tavern
 from loop_scripts import argv, world_scripted
 from test_peace_screens import BY_THE_BAR, BY_THE_BOUNCER, no_rolls, quit_app, walk, walk_in

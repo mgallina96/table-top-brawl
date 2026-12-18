@@ -1,6 +1,6 @@
 """A scenario's objectives and reinforcement waves: when a scenario fight ends, and who comes in when.
 
-Engine only (no Textual): the fight screen (fight.py) keeps a `ScenarioState`, calls `due_waves()` and
+Engine only: the fight screen (fights.present.fight.logic) keeps a `ScenarioState`, calls `due_waves()` and
 `check_outcome()` after every played or skipped turn and at the start of every round, brings the waves in and
 stops the fight on an outcome. Records are a scenario's `objectives` and `waves` (schema.Objective / schema.Wave),
 as plain dicts.

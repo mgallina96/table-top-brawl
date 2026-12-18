@@ -9,14 +9,15 @@ from __future__ import annotations
 import json
 
 import pytest
-from textual.widgets import Input, Select
+from widget_kinds import Input, Select
 
+from fights.present.editor import campaigns as PE_CAMPAIGNS
 from fights.engine import paths
-from fights.ui.editor import campaigns as EC
+from fights.present.editor import cpform as PE_CPFORM
 from editor_harness import editor_app
 from fight_harness import press, settled, until
-from test_editor import data, drive, fewer_sims, notes
-from tui import tree_label, tree_labels
+from test_editor import data, drive, fewer_sims, notes  # noqa: F401  (fixtures)
+from editor_harness import tree_label, tree_labels
 
 
 def write(path, data_) -> None:
@@ -194,7 +195,7 @@ def test_steps_roster_and_endings(night):
         await settled(pilot)
         assert [s["id"] for s in doc.data["steps"]] == ["alley", "rooftop", "warehouse"]
         form.add_roster()
-        await until(pilot, lambda: isinstance(app.screen, EC.ParticipantPickScreen))
+        await until(pilot, lambda: isinstance(app.screen, PE_CPFORM.PersonPickPresenter))
         await settled(pilot)
         await press(pilot, "enter")  # the first: the one fighter of the copies
         await settled(pilot)
@@ -240,8 +241,8 @@ def test_the_park_step(data):
 
 
 def test_when_text_round_trip():
-    assert EC.parse_when("alive: boss") == {"alive": "boss"}
-    assert EC.when_text({"alive": "boss"}) == "alive: boss"
-    assert EC.parse_when(" win ") == "win"
-    assert EC.parse_flags("a, b c") == ["a", "b", "c"]
-    assert EC.flags_text(["a", "b"]) == "a, b"
+    assert PE_CAMPAIGNS.parse_when("alive: boss") == {"alive": "boss"}
+    assert PE_CAMPAIGNS.when_text({"alive": "boss"}) == "alive: boss"
+    assert PE_CAMPAIGNS.parse_when(" win ") == "win"
+    assert PE_CAMPAIGNS.parse_flags("a, b c") == ["a", "b", "c"]
+    assert PE_CAMPAIGNS.flags_text(["a", "b"]) == "a, b"

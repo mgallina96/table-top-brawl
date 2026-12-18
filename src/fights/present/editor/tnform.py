@@ -1,7 +1,7 @@
 """The tournament form on the editor presenter (`web-editor-scenarios`).
 
-`TournamentArea` is the Textual `TournamentForm` as an area of the editor presenter (`fights.present.editor.area`):
-it builds the Form tab's tournament form under `form-tournament` with the widget ids it had in Textual (`tn-name`,
+`TournamentArea` is the TUI's `TournamentForm` as an area of the editor presenter (`fights.present.editor.area`):
+it builds the Form tab's tournament form under `form-tournament` with the widget ids it had in the TUI (`tn-name`,
 `tn-people`, `tn-rounds`, ...; a round's row `tn-round-<kind>-<i>`, its extra turns `tn-risk-<kind>-<i>`, its x
 `tn-drop-<kind>-<i>`) and answers their events: the name, the seed, the round limit, the format, full recovery, the
 entrants (participants or teams, from the editor's fighters and creatures), the rounds with their extra turns, the
@@ -33,7 +33,7 @@ FORM_ID = "form-tournament"
 PEOPLE = "tn-people"
 ROUND, RISK, DROP = "tn-round-", "tn-risk-", "tn-drop-"  # a round row's pick button, extra turns field, x
 
-# EditorApp.CSS's tournament rules, as the components' styles
+# the TUI editor's CSS (its tournament rules), as the components' styles
 FORM_STYLE = {"padding": "0 1", "scrollbar-size-vertical": "2"}
 LINE = {"height": "1", "margin": "0 0 1 0"}  # .tnline
 LABEL = {"width": "14"}  # .tnline Label

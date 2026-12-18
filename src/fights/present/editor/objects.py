@@ -1,8 +1,7 @@
-"""The editor's common objects without Textual: what one does in a fight, its lint and summary, New, Copy and Delete.
+"""The editor's common objects: what one does in a fight, its lint and summary, New, Copy and Delete.
 
 A common object (<setting>/common/objects/*.json, an entry of a file's `objects` list) is what a fighter can pick up,
-swing or throw. These are the object area's operations on the model; the Textual `ObjectForm`
-(`fights.ui.editor.objects`, which re-exports `object_words()`) and the editor presenter draw around them.
+swing or throw. These are the object area's operations on the model; the editor presenter draws around them.
 """
 
 from __future__ import annotations

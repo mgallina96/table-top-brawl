@@ -1,4 +1,4 @@
-"""Night without Textual (the `night-that-matters` change), from the night, worlds, scenarios and shops specs.
+"""Night (the `night-that-matters` change), from the night, worlds, scenarios and shops specs.
 
 Sight at night is played on a one-map world written into tmp_path (the fixtures' Ashford Town, turn 1, sight 2; the
 party at 4,6) and on a town over a long-turn region. People at night are the tavern's of tests/tavern.py (a regular
@@ -13,6 +13,7 @@ import copy
 import json
 
 from conftest import ScriptedDice, action
+from fights.present.fight import setup as PF_SETUP
 from fights.engine import balance as B
 from fights.engine import campaign as C
 from fights.engine import dialogue as DL
@@ -343,7 +344,7 @@ def test_ignored_in_a_straight_fight(tmp_path):
     path = write(tmp_path / "scenarios" / "tavern.json", with_people(regular="absent", barman="asleep"))
     sc = R.load_scenario(str(path))
     session = R.open_fight(tmp_path / "fight")
-    _, _, _, _, _, _, _, _, refs = F.scenario_setup(session, sc, [], tmp_path / "fight", R.load_map(sc["map_path"]))
+    _, _, _, _, _, _, _, _, refs = PF_SETUP.scenario_setup(session, sc, [], tmp_path / "fight", R.load_map(sc["map_path"]))
     assert "regular" in refs
     assert not session.state.fighters[refs["barman"]].get("asleep")
 

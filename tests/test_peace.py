@@ -1,4 +1,4 @@
-"""Peaceful places without Textual, from the peace-mode, worlds, chronicles and scenarios specs' scenarios.
+"""Peaceful places, from the peace-mode, worlds, chronicles and scenarios specs' scenarios.
 
 The world is tests/tavern.py's: the fixtures' Ashford with the peaceful tavern (a passive barman with a greeting, a
 defensive bouncer, a trigger zone behind the counter). A visit's entries are written as the fight screen writes them
@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import json
 
+from fights.present.fight import setup as PF_SETUP
 from fights.engine import balance as B
 from fights.engine import peace as PC
 from fights.engine import resolve as R
@@ -168,7 +169,7 @@ def tavern_state(tmp_path, chron: W.Chronicle):
 
     m = chron.open_place()
     grid = R.load_map(m["scenario"]["map_path"])
-    _, _, _, _, _, _, _, _, refs = F.scenario_setup(m["session"], m["scenario"], m["files"], m["folder"], grid)
+    _, _, _, _, _, _, _, _, refs = PF_SETUP.scenario_setup(m["session"], m["scenario"], m["files"], m["folder"], grid)
     return m["session"], refs
 
 

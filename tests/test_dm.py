@@ -1,4 +1,4 @@
-"""The DM's tools without Textual (dm-tools): the DM commands, hidden notes, undo by author, replays, fights-world.
+"""The DM's tools (dm-tools): the DM commands, hidden notes, undo by author, replays, fights-world.
 
 From the dm-tools and chronicles specs' scenarios. The world is the fixtures' Ashford (test_worlds' helpers: the
 region with the way down to the town at 10,4, the town's Anchor at 3,2), the peaceful tavern of tests/tavern.py for a
@@ -12,6 +12,7 @@ import re
 
 import pytest
 
+from fights.present.world import text as PW_TEXT
 from fights import dmcli
 from fights.engine import dialogue as DL
 from fights.engine import dm as DM
@@ -243,15 +244,14 @@ def test_the_dm_speaks(tmp_path):
 
 def test_a_secret(tmp_path):
     """The fixtures have no key: the hidden gift is a painkiller (the spec's "a key")."""
-    from fights.ui.fight import world as FW
 
     chron = start(tmp_path)
     assert dm(chron, DM.DM_GIVE, fighter=AIDA_ID, item="painkillers", hidden=True, note="for the cellar") is None
     assert painkillers(chron) == 1
     assert words(chron) == []
-    player = FW.log_text(chron).plain
+    player = PW_TEXT.log_text(chron).plain
     assert "for the cellar" not in player and "painkiller" not in player
-    shown = FW.log_text(chron, dm=True)
+    shown = PW_TEXT.log_text(chron, dm=True)
     line = next(s for s in shown.spans if "for the cellar" in shown.plain[s.start : s.end])
     assert line.style == "dim"
 

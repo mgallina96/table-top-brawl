@@ -1,4 +1,4 @@
-"""Arcs (arcs): a world's stories, each a campaign file whose steps happen at the world's places; free of Textual.
+"""Arcs (arcs): a world's stories, each a campaign file whose steps happen at the world's places.
 
 A world's `arcs` name a campaign (unchanged, still playable on its own), how it starts (`start`: a talk's
 `start_arc`, the chronicle's beginning, a flag set, or the party entering a place) and where each of its steps happens

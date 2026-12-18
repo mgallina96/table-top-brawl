@@ -11,7 +11,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from fight_harness import served_fights
 
+from fights.engine import fightfiles as FIGHTFILES
+from fights.present.fight import setup as PF_SETUP
 from fights import fight as F
 from fights.engine import filenames as FN
 from fights.engine import paths
@@ -151,9 +154,7 @@ class TestFightByName:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(
-            F.FightApp, "run", lambda self: apps.append(self.fight)
-        )  # the presenter: the fight it built
+        served_fights(monkeypatch, apps)  # the fight main() would serve, not started
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -254,7 +255,7 @@ def settings_folder(data: Path, *sheets: str, **more) -> Path:
         "auto": [],
         **more,
     }
-    (folder / F.SETTINGS).write_text(json.dumps(body, indent=2), encoding="utf-8")
+    (folder / FIGHTFILES.SETTINGS).write_text(json.dumps(body, indent=2), encoding="utf-8")
     return folder
 
 
@@ -269,15 +270,15 @@ def test_resuming_a_migrated_fight(data, monkeypatch):
         elsewhere=os.path.abspath(data.parent / "fighters" / "aida_grassi.json"),
     )
     renames = FN.migrate(data)
-    saved = F.load_settings(folder)
+    saved = FIGHTFILES.load_settings(folder)
     aida = renamed(renames, data / "fighters" / "aida_grassi.json")
     assert saved["sheets"][0] == os.path.abspath(aida) and all(Path(s).is_file() for s in saved["sheets"])
     assert saved["map"] == os.path.abspath(renamed(renames, data / "maps" / "bar.json"))
     assert saved["scenario"] == os.path.abspath(renamed(renames, data / "scenarios" / "death_match.json"))
-    raw = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+    raw = json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))
     assert raw["elsewhere"] == os.path.abspath(data.parent / "fighters" / "aida_grassi.json")  # outside data: as is
     apps = []
-    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
+    served_fights(monkeypatch, apps)  # the fight main() would serve, not started
     monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log"])
     assert F.main() == 0
     assert [c["name"] for c in apps[0].chars] == ["Aida Grassi", "Zoya Mitchell"]
@@ -350,10 +351,10 @@ def test_the_map_picker_leaves_uuid_file_names_out(tmp_path):
     shutil.copy(paths.DATA / "maps" / "warehouse.json", uuid_map)
     shutil.copy(paths.DATA / "maps" / "warehouse.json", maps / "warehouse.json")
     assert (
-        F.file_note(str(uuid_map), maps) == "" and F.file_note(str(maps / "warehouse.json"), maps) == "  warehouse.json"
+        PF_SETUP.file_note(str(uuid_map), maps) == "" and PF_SETUP.file_note(str(maps / "warehouse.json"), maps) == "  warehouse.json"
     )
     entry = next(m for m in R.map_catalog(maps) if m["path"] == str(uuid_map))
-    assert F.map_preview(entry, [], 60, 20, maps).plain.split("\n")[0] == "Warehouse  50x50"
+    assert PF_SETUP.map_preview(entry, [], 60, 20, maps).plain.split("\n")[0] == "Warehouse  50x50"
 
 
 def test_a_high_risk_rounds_stem_follows(data):

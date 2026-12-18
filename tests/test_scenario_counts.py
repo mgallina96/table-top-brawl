@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from fights.present.fight import setup as PF_SETUP
 from fights import fight as F
 from fights.engine import balance as B
 from fights.engine import dice as D
@@ -55,7 +56,7 @@ def setup(tmp_path, _fight):
     def go(data: dict, files: tuple = ()) -> tuple:
         sc = load(tmp_path, data)
         grid = R.load_map(sc["map_path"])
-        return sc, grid, F.scenario_setup(_fight, sc, [str(f) for f in files], _fight.folder, grid)
+        return sc, grid, PF_SETUP.scenario_setup(_fight, sc, [str(f) for f in files], _fight.folder, grid)
 
     return go
 

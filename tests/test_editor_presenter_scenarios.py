@@ -1,6 +1,6 @@
-"""The web editor's scenarios not covered elsewhere (`web-editor-records`, task 6.4), on the harness without Textual.
+"""The web editor's scenarios not covered elsewhere (`web-editor-records`, task 6.4), on the harness.
 
-The same copies in tmp_path as tests/test_editor.py, the editor presenter as `editor --web` serves it. Beside these:
+The same copies in tmp_path as tests/test_editor.py, the editor presenter as `editor` serves it. Beside these:
 tests/test_editor_presenter.py, test_editor_presenter_more.py, test_web_editor.py and test_web_editor_code.py.
 """
 

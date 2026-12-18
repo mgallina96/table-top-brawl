@@ -12,7 +12,7 @@ chain over DEFAULT_LIGHTING (lighting()).
 activate() points every module constant a command line or a test reassigns at a setting's layers: the one place that
 knows them all (`TARGETS`).
 
-Engine only: no Textual here.
+Engine only.
 """
 
 from __future__ import annotations
@@ -80,7 +80,6 @@ TARGETS = (
     ("fights.engine.resolve", "WORLDS_PATH", "worlds"),
     ("fights.engine.tilesets", "TILES_PATH", "tiles"),
     ("fights.engine.icons", "ICONS_PATH", "icons"),
-    ("fights.ui.mapview", "TILES_PATH", "tiles"),
     ("fights.fight", "FIGHTERS_PATH", "fighters"),
     ("fights.editor", "FIGHTERS_PATH", "fighters"),
     ("fights.editor", "TILESETS_PATH", "tiles"),

@@ -1,6 +1,6 @@
 """The map widget's state and keys as plain Python: `MapState`, one implementation for every host.
 
-`MapState` holds what `fights.ui.mapview.MapView` held (the grid, the window, the shading, the cursor, the overview,
+`MapState` holds what the TUI's MapView held (the grid, the window, the shading, the cursor, the overview,
 the levels, the hover, the motion and the held callouts) and does each of its actions (`step()`, `pan()`, `page()`,
 `recentre()`, `jump()`, `level_step()`, `z()`, `pick()`, `clear()`, `focus()`, `blur()`, the mouse's `click()`,
 `wheel()`, `hover()`, `press()` / `release()`, the motion's `play()` / `finish_motion()`, the callouts'
@@ -11,8 +11,8 @@ severity)` (a toast), `set_timer(seconds, kind)` (a handle with `stop()`; the ho
 due). The owner's data the widget asked for through callbacks (`actor_cell()`, `fighter_cells()`) is set on the state
 before an action needs it: `actor`, `fighters`.
 
-`MapView` (Textual) forwards its bindings, mouse events and timers to a `MapState`; a presenter keeps one per map
-(`Presenter.add_map()`), and the router sends a focused map its keys first (`fights.present.behave.map_key()`).
+A presenter keeps one per map (`Presenter.add_map()`), the host hands it the mouse events and timers, and the router
+sends a focused map its keys first (`fights.present.behave.map_key()`).
 """
 
 from __future__ import annotations
@@ -35,8 +35,8 @@ FOG_TICK_S = 1.0  # ... every this many seconds, while a map with fog shows (wha
 MOTION_SLACK = 3.0  # seconds a host-paced motion waits past its frames' total for the client's `played` (a silent tab)
 ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)  # a zoomable map's zooms (ctrl+plus / minus on the web), 1 the terminal's
 
-# MapView's keys (Textual's names and descriptions): the keys screen's Map group and the manual's key reference read
-# them through MapView.BINDINGS; the arrows first, then the letters (the keys screen shows one row in this order)
+# the map's keys: the keys screen's Map group and the manual's key reference read them; the arrows first, then the
+# letters (the keys screen shows one row in this order)
 MAP_BINDINGS: tuple[KY.Binding, ...] = (
     *(
         KY.Binding(keys[i], f"step({dx},{dy})", "Move the cursor (overview: move the window)", show=False)

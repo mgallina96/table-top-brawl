@@ -526,7 +526,7 @@ def test_kept_by_the_editor(data):
     from editor_harness import editor_app  # noqa: PLC0415  the editor's harness, for this test only
     from fight_harness import press, until  # noqa: PLC0415
     from test_editor import drive, owner  # noqa: PLC0415
-    from textual.widgets import Input  # noqa: PLC0415
+    from widget_kinds import Input  # noqa: PLC0415
 
     before = next(
         t for _, t in R.load_entries(data / "common_creatures", "creatures", lambda t: t["id"]) if t["id"] == "blob"

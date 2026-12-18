@@ -4,8 +4,8 @@
 `CampaignFlow.new()`: the party is picked, the campaign's state starts in a new folder, then the campaign screen,
 which hands over the next step with the fighters picked for its slots (the slot screen, restricted to the living
 party), the step's fight (a `StepFight`, ending at its outcome), then the campaign screen again. `--resume` on a
-campaign's folder (`resume_campaign()`) opens the campaign screen, or the step in progress. Textual runs the flow one
-app per screen (`fights.ui.fight.campaign`), the web host in one tab. The campaign's state is the engine's
+campaign's folder (`resume_campaign()`) opens the campaign screen, or the step in progress. The web host runs the
+flow in one tab. The campaign's state is the engine's
 `CampaignState` (src/fights/engine/campaign.py), saved in the campaign's folder. A world's place builds on the step
 (`StepRun`, `StepFight`) and starts with the party picker.
 """

@@ -296,7 +296,7 @@ def warm_up() -> None:
 def start_tracker() -> None:
     """Start multiprocessing's resource tracker before an app owns stderr (POSIX only; only with more than one job).
 
-    The workers need it on POSIX, and it can't start once Textual has taken over stderr (as for the ratings).
+    The workers need it on POSIX; `fight` starts it up front, before the server runs (as for the ratings).
     """
     if jobs() > 1 and os.name == "posix":
         from multiprocessing import resource_tracker  # noqa: PLC0415  POSIX only, and only with jobs

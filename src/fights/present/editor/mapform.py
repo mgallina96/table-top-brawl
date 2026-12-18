@@ -1,9 +1,9 @@
 """The map form on the editor presenter (`web-editor-maps`): the painter, the palette, the legend, layers, levels.
 
-`MapArea` is the Textual `MapForm` (with its `MapPainter`, `LegendPanel` and `LevelBar`) as an area of the editor
+`MapArea` is the TUI's `MapForm` (with its `MapPainter`, `LegendPanel` and `LevelBar`) as an area of the editor
 presenter: it holds the form's state (the glyph painted, the layer, the risk digit and the area painted), the
 painter's `MapState` (`painter`, kept on the presenter's `maps`), builds the Form tab's map form under `form-map` with
-the widget ids it has in Textual, and answers the events of its ids. Its writes go to the model (the map's data, its
+the widget ids it had in the TUI, and answers the events of its ids. Its writes go to the model (the map's data, its
 unsaved mark) and to the presenter's right column, help line and sub-title. The pure helpers are
 `fights.present.editor.maps`'.
 """
@@ -44,7 +44,7 @@ PAINTER = "painter"
 MAP_PANEL = KY.Panel("painter|placer|wd-placer", "Map", "M")  # the presenter's EDITOR_PANELS rows
 GLYPHS_PANEL = KY.Panel("palette", "Glyphs", "g")
 PALETTE = "palette"
-TILESET = "dark"  # the drawing tileset (EditorApp's --tiles default on a dark theme)
+TILESET = "dark"  # the drawing tileset (--tiles' default)
 
 # the painter's own keys (MapPainter.BINDINGS): tried before MapView's while it has the focus
 PAINTER_BINDINGS = (
@@ -59,7 +59,7 @@ PAINTER_BINDINGS = (
 )
 FORM_BINDINGS = (KY.Binding("ctrl+z", "map_undo", "Undo"), KY.Binding("ctrl+y", "map_redo", "Redo"))
 
-# EditorApp.CSS (the map form's rules) and LevelBar.DEFAULT_CSS, as the components' styles
+# the TUI editor's CSS (the map form's rules) and LevelBar.DEFAULT_CSS, as the components' styles
 FORM_STYLE = {"padding": "0 1", "scrollbar-size-vertical": "2"}
 MAPLINE = {"height": "1"}
 MLABEL = {"width": "8", "color": "$text-muted"}
@@ -94,7 +94,7 @@ LSELECT = {"width": "1fr"}
 LTICK = {"width": "1fr", "background": "transparent"}
 LBUTTON = {"min-width": "3", "margin": "0 1 0 0"}
 HIDE = {"display": "none"}
-MORE_WIDTH = {"width": "7"}  # Textual lays the button out at its first label, "more…", and keeps that width
+MORE_WIDTH = {"width": "7"}  # the TUI laid the button out at its first label, "more…", and keeps that width
 
 LAYER_TIPS = {
     LY.CELLS: "paint the map's cells (the legend)",
@@ -160,7 +160,7 @@ FIELD_TIPS = {
 
 
 def drawing_tileset(model: object) -> dict:
-    """The tileset the map side draws with (the model's: --tiles or the theme's, its unsaved edits shown)."""
+    """The tileset the map side draws with (the model's: --tiles or dark, its unsaved edits shown)."""
     return model.drawing_tileset()  # type: ignore[attr-defined]
 
 
@@ -1775,7 +1775,6 @@ class NewMapPresenter(Presenter):
     """New map (NewMapScreen): a name, a width, a height and walls around; Create once `check` agrees, or Cancel."""
 
     MODAL = True
-    INLINE_STYLES = True
     BINDINGS = (
         KY.Binding("escape", "cancel", "Cancel"),
         KY.Binding("enter", "create", "Create", show=False),  # Enter in a field

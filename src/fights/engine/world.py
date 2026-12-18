@@ -1,6 +1,6 @@
 """Worlds and chronicles: a tree of overworld maps with places to enter, and one playthrough of it as a log of facts.
 
-Engine only (no Textual): the fight screen (ui/fight/world.py) shows the world screen and plays each place as a
+Engine only: the presenters (fights.present.world) show the world screen and plays each place as a
 scenario fight; this module decides everything that isn't a turn.
 
 - `load_world(path)`: a world file (schema.World, linted by balance.world_lint()) with its maps and scenarios

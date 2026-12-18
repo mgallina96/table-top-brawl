@@ -1,10 +1,9 @@
-"""The editor's files and documents, free of Textual: what it loads, edits in memory and writes on ctrl+s.
+"""The editor's files and documents: what it loads, edits in memory and writes on ctrl+s.
 
 A Source is one JSON file read raw (its indent, newline style and layout kept); an Owner is whoever an action list
 belongs to (a common file, a creature template, a fighter sheet); ObjectDoc, MapDoc, ScenarioDoc and TilesetDoc are
 the records the forms edit, with their undo history. The compact writers give maps, scenarios and tilesets the
-shipped files' layout. Moved out of `fights.ui.editor.docs` (which re-exports every name) so the editor presenter
-and the web host use them without Textual.
+shipped files' layout.
 """
 
 from __future__ import annotations

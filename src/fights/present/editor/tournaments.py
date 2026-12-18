@@ -1,6 +1,6 @@
-"""The tournament form's model without Textual (`web-editor-scenarios`): its tables, its words, its lint.
+"""The tournament form's model (`web-editor-scenarios`): its tables, its words, its lint.
 
-The pure halves of the old `TournamentForm` (re-exported by `fights.ui.editor.tournaments`): the buttons' and
+The pure halves of the TUI's old `TournamentForm`: the buttons' and
 choices' tables, the rounds-needed lines, the entrants list's rows and labels, the scenario picker's rows with each
 scenario's eligibility, the summary, and the lint (balance.tournament_errors() on what the editor holds).
 """

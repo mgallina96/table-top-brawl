@@ -1,7 +1,7 @@
-"""The editor's record half without Textual: the figures' and the rating's text, the field rules, New / Copy / Delete.
+"""The editor's record half: the figures' and the rating's text, the field rules, New / Copy / Delete.
 
-What the record area (actions, fighters, creatures) does to the model, free of widgets, for the Textual editor's
-`Records` (`fights.ui.editor.records`, which re-exports these names) and the editor presenter alike: the right
+What the record area (actions, fighters, creatures) does to the model, free of widgets, for the
+editor presenter: the right
 column's text (`render_stats()`, `render_rating()`, `lint_text()`, `info_text()`), a field's change written into the
 open record (`apply_action_field()`, `apply_char_field()`: a section switched on from the stash, the area following
 the target, HP following END), which rows and lists an action shows, the figures' and the rating's computations

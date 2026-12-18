@@ -5,7 +5,7 @@ them and never renamed (other files link to them by path). People refer to them 
 the command lines' lookup, after trying the argument as a path. `migrate()` (`fights-uuid-names`) gives every file
 whose stem isn't a uuid4 a new uuid4 name and rewrites every link to it, in the data and in the fight folders.
 
-Engine only: no Textual here.
+Engine only.
 """
 
 from __future__ import annotations

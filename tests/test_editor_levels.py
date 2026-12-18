@@ -8,14 +8,13 @@ from __future__ import annotations
 import copy
 import json
 
-import pytest
+from widget_kinds import Checkbox, OptionList
 from rich.console import Console
-from textual.widgets import Input, Select
+from widget_kinds import Input, Select
 
-from fights import editor as E
+from fights.present.editor import docs as PE_DOCS
+from fights.present.editor import maps as PE_MAPS
 from fights.engine import resolve as R
-from fights.ui.editor import docs as ED
-from fights.ui.editor import maps as EM
 from test_editor import data, drive, make_app, notes, open_map, open_scenario, select_entry, legend_panel  # noqa: F401
 from fight_harness import click, press, settled, until
 import editor_harness as EH
@@ -103,7 +102,7 @@ def test_the_keys_follow_the_bar(data):
         await press(pilot, "greater_than_sign", "greater_than_sign")
         assert shown_x() > x and p.level == 2
         assert all("on the left / right" in str(b.tooltip) for b in bar.picks)
-        assert "on the left / right" in EM.PAINTER_HELP or "left / right" in EM.PAINTER_HELP
+        assert "on the left / right" in PE_MAPS.PAINTER_HELP or "left / right" in PE_MAPS.PAINTER_HELP
 
     drive(editor_app(data), test)
 
@@ -260,13 +259,13 @@ def test_undo_covers_dark_and_the_ground_name(data):
 
     async def test(app, pilot):
         doc = await open_map(app, pilot, LOFT)
-        app.main.query_one("#map-dark", E.Checkbox).value = True
+        app.main.query_one("#map-dark", Checkbox).value = True
         await settled(pilot)
         assert doc.data["dark"] is True
         app.map_form.action_map_undo()
         await settled(pilot)
         assert "dark" not in doc.data
-        assert app.main.query_one("#map-dark", E.Checkbox).value is False
+        assert app.main.query_one("#map-dark", Checkbox).value is False
 
     drive(editor_app(data), test)
 
@@ -380,7 +379,7 @@ def test_a_stair(data):
         panel.between.value = "up"
         await settled(pilot)
         assert doc.data["legend"][g]["up"] is True
-        assert "stair up" in EM.terrain_words(doc.data["legend"][g])
+        assert "stair up" in PE_MAPS.terrain_words(doc.data["legend"][g])
         await press(pilot, "ctrl+s")
         assert on_disk(path)["legend"][g]["up"] is True
         panel.between.value = Select.NULL
@@ -437,16 +436,16 @@ def test_a_stair_on_the_top_level_and_open_air_on_the_ground(data):
 def test_a_compact_leveled_map_round_trips():
     """map_json_compact() writes `levels` with their rows one per line; its text reads back to the same text."""
     data = json.loads((R.MAPS_PATH / LOFT_FILE).read_text(encoding="utf-8"))
-    text = ED.map_json_compact(data)
+    text = PE_DOCS.map_json_compact(data)
     assert '  "levels": [\n    {\n      "name": "the mezzanine",\n      "rows": [\n        "##########",\n' in text
     assert json.loads(text) == data
-    assert ED.map_json_compact(json.loads(text)) == text
+    assert PE_DOCS.map_json_compact(json.loads(text)) == text
 
 
 def test_a_compact_leveled_map_saves_byte_for_byte(data):
     """A compact leveled map, edited and edited back, is saved byte for byte as it was."""
     path = loft_path(data)
-    path.write_text(ED.map_json_compact(on_disk(path)) + "\n", encoding="utf-8")
+    path.write_text(PE_DOCS.map_json_compact(on_disk(path)) + "\n", encoding="utf-8")
     raw = path.read_bytes()
 
     async def test(app, pilot):
@@ -474,12 +473,12 @@ def test_a_compact_leveled_map_saves_byte_for_byte(data):
 def test_cell_of_and_zone_of_with_a_level():
     """cell_of() / zone_of(): 3 / 5 numbers as engine cells on the leveled grid; as written without one."""
     grid = R.grid_of(json.loads((R.MAPS_PATH / LOFT_FILE).read_text(encoding="utf-8")))
-    assert ED.cell_of({"at": [3, 2, 1]}, grid) == (3, 9)
-    assert ED.cell_of({"at": [3, 2]}, grid) == (3, 2)
-    assert ED.cell_of({"at": [3, 2, 1]}) == (3, 2, 1)
-    assert ED.cell_of({"at": [3, 2, 2]}, grid) is None  # no level 2
-    assert ED.zone_of({"zone": [3, 3, 1, 1, 1]}, grid) == (1, 8, 3, 10)
-    assert ED.zone_of({"zone": [3, 3, 1, 1, 1]}) == (1, 1, 3, 3, 1)
+    assert PE_DOCS.cell_of({"at": [3, 2, 1]}, grid) == (3, 9)
+    assert PE_DOCS.cell_of({"at": [3, 2]}, grid) == (3, 2)
+    assert PE_DOCS.cell_of({"at": [3, 2, 1]}) == (3, 2, 1)
+    assert PE_DOCS.cell_of({"at": [3, 2, 2]}, grid) is None  # no level 2
+    assert PE_DOCS.zone_of({"zone": [3, 3, 1, 1, 1]}, grid) == (1, 8, 3, 10)
+    assert PE_DOCS.zone_of({"zone": [3, 3, 1, 1, 1]}) == (1, 1, 3, 3, 1)
 
 
 # ---------------------------------------------------------------------------- the placer
@@ -497,7 +496,7 @@ def test_read_back(data):
         assert any(R.st(c)["position"] == [7, 4 + h] for c in p.stubs)
         assert {(x, y + h) for x in range(1, 4) for y in range(1, 4)} <= p.zones  # Blue's zone, upstairs
         assert not {(x, y) for x in range(1, 4) for y in range(1, 4)} & p.zones
-        labels = [str(o.prompt) for o in app.main.query_one("#entries", E.OptionList).options]
+        labels = [str(o.prompt) for o in app.main.query_one("#entries", OptionList).options]
         assert any("beer bottle 2,1,1" in s for s in labels)
 
     drive(editor_app(data), test)

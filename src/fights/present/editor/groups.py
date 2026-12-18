@@ -1,8 +1,8 @@
-"""The world form's roaming groups without Textual (`web-editor-scenarios`): the group fields' tables and writes.
+"""The world form's roaming groups (`web-editor-scenarios`): the group fields' tables and writes.
 
 A group is made with `g` on the world placer and selected there (`("group", id)`); its details hold its id, name,
 scenario, home, `at`, `count`, `pace`, `sight` and `respawn` (blank: the default, unwritten), `when` and `chase`. The
-fields are `fights.present.editor.wdform.WorldArea`'s; re-exported by `fights.ui.editor.world_groups`.
+fields are `fights.present.editor.wdform.WorldArea`'s.
 """
 
 from __future__ import annotations

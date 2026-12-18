@@ -18,7 +18,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fights import fight as F
+from fights.engine import fightfiles as FIGHTFILES
+from fights.present.fight import setup as PF_SETUP
+from fights.present.fight.screen import FightPresenter
+from fights.present.fight.setup import FightSetup
 from fights.engine import dice as D
 from fights.engine import objectives as OB
 from fights.engine import paths
@@ -38,30 +41,34 @@ def dogs_fight(folder: Path) -> Path:
     """Write the fight folder (see the module's docstring) and return it."""
     folder = Path(folder)
     session = R.open_fight(folder)
-    sc = R.load_scenario(F.find_scenario("Dogs in the Alley", R.SCENARIOS_PATH))
+    sc = R.load_scenario(PF_SETUP.find_scenario("Dogs in the Alley", R.SCENARIOS_PATH))
     grid = R.load_map(sc["map_path"])
     slots = [str(paths.FIGHTERS / "aida_grassi.json"), str(paths.FIGHTERS / "zoie_ross.json")]
-    chars, sides, lethal, _auto, zones, env, map_path, _intro, refs = F.scenario_setup(session, sc, slots, folder, grid)
-    app = F.FightApp(
-        chars,
-        env,
-        SEED,
-        None,
-        folder,
-        sides=sides,
-        lethal=lethal,
-        auto=(),
-        delay=0,
-        map_path=map_path,
-        zones=zones,
-        tiles="dark",
-        scenario=sc["path"],
-        scenario_name=sc["name"],
-        objectives=OB.defaults(sc),
-        waves=sc["waves"],
-        scenario_state={"refs": refs},
+    chars, sides, lethal, _auto, zones, env, map_path, _intro, refs = PF_SETUP.scenario_setup(
+        session, sc, slots, folder, grid
     )
-    (folder / F.SETTINGS).write_text(json.dumps(app.fight.settings(), indent=2), encoding="utf-8")
+    fight = FightPresenter(
+        FightSetup(
+            chars=chars,
+            env=env,
+            seed=SEED,
+            log_path=None,
+            creature_dir=folder,
+            sides=sides,
+            lethal=lethal,
+            auto=(),
+            delay=0,
+            map_path=map_path,
+            zones=zones,
+            tiles="dark",
+            scenario=sc["path"],
+            scenario_name=sc["name"],
+            objectives=OB.defaults(sc),
+            waves=sc["waves"],
+            scenario_state={"refs": refs},
+        )
+    )
+    (folder / FIGHTFILES.SETTINGS).write_text(json.dumps(fight.settings(), indent=2), encoding="utf-8")
     by_name = {c["name"]: c for c in session.chars}
     aida, zoie = by_name["Aida Grassi"], by_name["Zoie Ross"]
     dogs = [R.fid(c) for c in session.chars if c not in (aida, zoie)]

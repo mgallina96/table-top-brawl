@@ -1,28 +1,28 @@
-"""Worlds on the fight screen: the world screen (WorldApp), a place's fight (PlaceApp), the loop between them and the
+"""Worlds on the fight screen: the world screen (WorldScreen), a place's fight (PlaceFight), the loop between them and the
 start menu's worlds and chronicles, from the chronicles and fight-screen specs.
 
-Every app the loop opens runs on the presenter harness through loop_scripts' `world_scripted()`: App.run() of a
-PresenterApp runs its program in a Harness driven by the next script (the world screen, the place's StepFight, the
-party picker are the scripts' `app`). The adapter's tests (`tui_fight`: the first look, the start menu's New world)
-run the apps in Textual. The world is the fixtures' Ashford; a chronicle is started by the engine in tmp_path's logs
+What fight.main() serves runs on the presenter harness through loop_scripts' `world_scripted()`: each screen of the
+flow (the world screen, the place's StepFight, the party picker: the scripts' `app`) is driven by the next script.
+The world is the fixtures' Ashford; a chronicle is started by the engine in tmp_path's logs
 folder and walked there with its commands, then resumed through fight.main()."""
 
 from __future__ import annotations
 
 import pytest
-from textual.widgets import OptionList
 
+from fights.present.campaign import Party
+from fights.present.world.place import PlaceFight
+from fights.present.world.screen import WorldScreen
+from fights.present.start import runs as PS_RUNS
 from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import world as W
-from fights.ui.fight import campaign as FC
 from fights.present.start import screens as PS
-from fights.ui.fight import start as FS
-from fights.ui.fight import world as FW
 from fights.present.scenario import Slots
 from fight_harness import settled
-from loop_scripts import argv, pick, press, scripted, text_of, until, win_step, world_scripted
+from loop_scripts import argv, pick, press, text_of, until, win_step, world_scripted
+from test_start_menu import highlight, menu_ids
 
 ASHFORD = paths.DATA / "worlds" / "ashford.json"
 AIDA = {"sheet": "fighters/aida_grassi.json"}
@@ -63,7 +63,6 @@ async def quit_app(app, pilot):
 # =========================================================================== the world screen
 
 
-@pytest.mark.tui_fight
 def test_the_first_look(monkeypatch, tmp_path):
     shown = {}
 
@@ -73,13 +72,13 @@ def test_the_first_look(monkeypatch, tmp_path):
         shown["party"] = cell_text(app, 4, 6)
         shown["near"] = cell_text(app, 6, 6)
         shown["far"] = cell_text(app, 7, 6)
-        shown["title"] = app.title
+        shown["title"] = app.harness.program.TITLE
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [lambda app, pilot: pick(app, pilot, "Aida Grassi", "Pete Rammer"), look])
+    seen = world_scripted(monkeypatch, [lambda app, pilot: pick(app, pilot, "Aida Grassi", "Pete Rammer"), look])
     argv(monkeypatch, tmp_path, "--world", "Ashford")
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FC.PartyApp, FW.WorldApp]
+    assert [type(a) for a in seen] == [Party, WorldScreen]
     assert "Ashford Region" in shown["info"] and "Day 1, day" in shown["info"] and "pace 3" in shown["info"]
     assert shown["party"] == "@@" and shown["near"].strip() and shown["far"] == "  "
     assert shown["title"] == "Brawl"
@@ -169,7 +168,7 @@ def test_winning_the_anchor_and_done_is_done(monkeypatch, tmp_path):
     seen = world_scripted(monkeypatch, [enter, win_step, back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FW.WorldApp, FW.PlaceApp, FW.WorldApp]
+    assert [type(a) for a in seen] == [WorldScreen, PlaceFight, WorldScreen]
     assert "The Anchor: won" in shown["log"] and "The rat is gone and the landlord pours a round." in shown["log"]
     assert shown["again"] == "The bar is quiet now."
     again = W.Chronicle.load(chron.folder)
@@ -203,7 +202,7 @@ def test_quit_mid_fight(monkeypatch, tmp_path):
     seen = world_scripted(monkeypatch, [resumed])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert type(seen[0]) is FW.PlaceApp and shown["round"] == 3
+    assert type(seen[0]) is PlaceFight and shown["round"] == 3
 
 
 def test_nobody_left(monkeypatch, tmp_path):
@@ -227,37 +226,31 @@ def test_nobody_left(monkeypatch, tmp_path):
 # =========================================================================== the start menu
 
 
-@pytest.mark.tui_fight
 def test_starting_a_world(monkeypatch, tmp_path):
     shown = {}
 
-    async def menu(app, pilot):
-        await press(pilot, "n")
-        await until(pilot, lambda: isinstance(app.presenter, PS.Menu))
-        ol = app.screen.query_one("#menu", OptionList)
-        shown["ids"] = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
-        ol.highlighted = ol.get_option_index("new_world")
-        await settled(pilot)
-        await press(pilot, "enter")
-        await until(pilot, lambda: isinstance(app.presenter, PS.WorldPick))
-        await settled(pilot)
-        shown["summary"] = app.presenter.summary.plain
-        await press(pilot, "enter")
+    def menu(h):
+        highlight(h, "new_world")
+        shown["ids"] = menu_ids(h)
+        h.press("enter")
+        assert isinstance(h.presenter, PS.WorldPick)
+        shown["summary"] = h.presenter.summary.plain
+        h.press("enter")
 
     async def party(app, pilot):
         shown["party"] = (type(app.screen), app.record["name"])
         await press(pilot, "escape")
 
-    async def menu_again(app, pilot):
-        shown["home"] = type(app.presenter)
-        await press(pilot, "ctrl+q")
+    def menu_again(h):
+        shown["home"] = type(h.presenter)
+        h.press("ctrl+q")
 
-    seen = scripted(monkeypatch, [menu, party, menu_again])
+    seen = world_scripted(monkeypatch, [menu, party, menu_again])
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FS.StartApp, FC.PartyApp, FS.StartApp]
+    assert [type(a) for a in seen] == [PS.Home, Party, PS.Home]
     assert shown["ids"][-2:] == ["new_campaign", "new_world"]
-    assert shown["party"] == (FC.PartyScreen, "Ashford")
+    assert shown["party"] == (Party, "Ashford")
     for words in ("Ashford", "Party: 2 fighters", "Maps: 2, with 1 place", "Start: Ashford Region"):
         assert words in shown["summary"], words
     assert shown["home"] is PS.Home
@@ -267,7 +260,7 @@ def test_a_chronicle_to_resume(tmp_path):
     chron = at_the_bar(tmp_path)
     chron.write({"op": W.RECONCILE, "by": W.DM, "changes": {"clock": 5}})  # the DM sets the clock
     assert chron.state["clock"] == 5
-    run = next(r for r in FS.saved_runs(tmp_path / "logs") if r["path"] == str(chron.folder))
+    run = next(r for r in PS_RUNS.saved_runs(tmp_path / "logs") if r["path"] == str(chron.folder))
     assert (run["kind"], run["name"], run["progress"]) == ("chronicle", "Ashford", "Ashford Town, day 3, night")
-    assert "chronicle · Default · 2 Nov 20:15 · Ashford Town, day 3, night" in FS.run_label(run).plain
-    assert "Party: Aida Grassi, Pete Rammer" in FS.run_detail(run).plain
+    assert "chronicle · Default · 2 Nov 20:15 · Ashford Town, day 3, night" in PS_RUNS.run_label(run).plain
+    assert "Party: Aida Grassi, Pete Rammer" in PS_RUNS.run_detail(run).plain

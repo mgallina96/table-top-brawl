@@ -5,7 +5,7 @@ fixtures' worlds, maps and scenarios).
 
 from __future__ import annotations
 
-from textual.widgets import Input
+from widget_kinds import Input
 
 from editor_harness import editor_app as make_app
 from test_editor import data, drive, notes  # noqa: F401  (fixtures)

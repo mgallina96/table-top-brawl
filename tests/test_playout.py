@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from conftest import ScriptedDice
+from fights.present.fight import setup as PF_SETUP
 from fights import fight as F
 from fights.engine import balance as B
 from fights.engine import dice as D
@@ -100,7 +101,7 @@ class TestSetup:
         files = [str(FIGHTERS / f"{s}.json") for s in ("aida_grassi", "zoie_ross", "pete_rammer")]
         pl = PO.setup(sc, [R.load(f) for f in files])
         grid = R.load_map(sc["map_path"])
-        chars, *_ = F.scenario_setup(fight, sc, files, fight.folder, grid)
+        chars, *_ = PF_SETUP.scenario_setup(fight, sc, files, fight.folder, grid)
         screen = {c["name"]: R.position(c) for c in chars}
         engine = {c["name"]: R.position(c) for c in pl.state.view().fighters}
         assert screen == engine

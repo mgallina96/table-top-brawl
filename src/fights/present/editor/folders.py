@@ -1,8 +1,8 @@
-"""The editor's folders without Textual: the one-file kinds, their folders' paths, a record's folder and label marks.
+"""The editor's folders: the one-file kinds, their folders' paths, a record's folder and label marks.
 
 Fighters, maps, scenarios, tournaments, campaigns, worlds and tilesets are one record per file; their folders hold
-subfolders. These are the pure parts the Textual editor's `Folders` (`fights.ui.editor.folders`, which re-exports
-them) and the tree computed from the model (`fights.present.editor.tree`) share: folder paths as posix strings
+subfolders. These are the pure parts the tree computed from the model (`fights.present.editor.tree`) and the
+moves (`fights.present.editor.moves`) share: folder paths as posix strings
 relative to the kind's folder ("" its root), which folder a record is in, and a record's label with its marks.
 """
 

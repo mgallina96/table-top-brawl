@@ -14,6 +14,8 @@ import re
 
 import pytest
 
+from fights.present.fight import text as PF_TEXT
+from fights.present.map import draw as PM_DRAW
 from fights.engine import ai as AI
 from fights.engine import events as EV
 from fights.engine import paths
@@ -859,7 +861,6 @@ class TestTraps:
 
     def test_no_trace_before_it_is_revealed(self, make_char, ground, bars, capsys, tmp_path, fight):
         from fights import fight as F
-        from fights.ui import mapview as MV
 
         g, plain = bars
         chars = [make_char("Aida"), make_char("Bo"), make_char("Cy")]
@@ -867,33 +868,33 @@ class TestTraps:
         for c in chars:
             c.session.save()
         # the map pane, the overview, the legend: as on the bar without a plate
-        assert MV.map_text(g, chars) == MV.map_text(plain, chars)
-        assert MV.overview_text(g, chars) == MV.overview_text(plain, chars)
-        assert MV.legend_text(g, chars, None, {}, 60) == MV.legend_text(plain, chars, None, {}, 60)
+        assert PM_DRAW.map_text(g, chars) == PM_DRAW.map_text(plain, chars)
+        assert PM_DRAW.overview_text(g, chars) == PM_DRAW.overview_text(plain, chars)
+        assert PM_DRAW.legend_text(g, chars, None, {}, 60) == PM_DRAW.legend_text(plain, chars, None, {}, 60)
         for ts in ("dark", "light"):  # with tiles too: the plate's cell is the floor's tile, variant and checker
-            assert MV.map_text(g, chars, tileset=ts) == MV.map_text(plain, chars, tileset=ts)
-            assert MV.overview_text(g, chars, tileset=ts, cols=12, rows=4) == MV.overview_text(
+            assert PM_DRAW.map_text(g, chars, tileset=ts) == PM_DRAW.map_text(plain, chars, tileset=ts)
+            assert PM_DRAW.overview_text(g, chars, tileset=ts, cols=12, rows=4) == PM_DRAW.overview_text(
                 plain, chars, tileset=ts, cols=12, rows=4
             )
-            assert MV.legend_text(g, chars, None, {}, 60, tileset=ts) == MV.legend_text(
+            assert PM_DRAW.legend_text(g, chars, None, {}, 60, tileset=ts) == PM_DRAW.legend_text(
                 plain, chars, None, {}, 60, tileset=ts
             )
-            assert MV.tile_of(g, PLATE_CELL, ts) == MV.tile_of(plain, PLATE_CELL, ts)
+            assert PM_DRAW.tile_of(g, PLATE_CELL, ts) == PM_DRAW.tile_of(plain, PLATE_CELL, ts)
             # with the overlays on (threat, sight, the fireplace's light) and a path across the plate
             drawn = []
             for grid in (g, plain):
-                look = MV.overlay_for(
+                look = PM_DRAW.overlay_for(
                     ("threat", "sight"),
                     AI.threat_cells(chars[0], chars, grid),
-                    MV.seen_cells(R.position(chars[0]), grid),
+                    PM_DRAW.seen_cells(R.position(chars[0]), grid),
                 )
                 path = R.path_to(R.reachable(chars[0], chars, grid, paths=True)[1], (19, 2))
                 drawn.append(
-                    MV.map_text(
-                        grid, chars, actor=chars[0], overlay=look, tileset=ts, marks=MV.preview_marks(path=path)
+                    PM_DRAW.map_text(
+                        grid, chars, actor=chars[0], overlay=look, tileset=ts, marks=PM_DRAW.preview_marks(path=path)
                     )
                 )
-                drawn.append(MV.legend_text(grid, chars, None, {}, 60, tileset=ts, overlays=("threat", "sight")))
+                drawn.append(PM_DRAW.legend_text(grid, chars, None, {}, 60, tileset=ts, overlays=("threat", "sight")))
             assert drawn[:2] == drawn[2:]
         # places and the positions line
         for cell in g["cells"]:
@@ -903,7 +904,7 @@ class TestTraps:
         assert "a pressure plate" not in [i["name"] for i in R.features(g)["instances"]]
         # the details of a move onto it
         wait = common("wait")
-        assert F.terrain_risks(wait, chars[0], chars, g, None, to=PLATE_CELL) == []
+        assert PF_TEXT.terrain_risks(wait, chars[0], chars, g, None, to=PLATE_CELL) == []
         # the CLI
         paths = [str(tmp_path / f"{n}.json") for n in ("Aida", "Bo", "Cy")]
         assert R.main(["--map", str(BAR), "options", paths[0], paths[1], "--with", paths[2]]) == 0
@@ -915,11 +916,11 @@ class TestTraps:
         assert not re.search(r"plate|sprung|trap", out)
         # and once revealed it shows
         spring_trap(fight, revealed=PLATE_CELL)
-        assert MV.tile_of(g, PLATE_CELL, "dark")[0] == "pressure_plate"
+        assert PM_DRAW.tile_of(g, PLATE_CELL, "dark")[0] == "pressure_plate"
         assert (
-            "pp" in MV.map_text(g, chars).plain and "a pressure plate" in MV.legend_text(g, chars, None, {}, 60).plain
+            "pp" in PM_DRAW.map_text(g, chars).plain and "a pressure plate" in PM_DRAW.legend_text(g, chars, None, {}, 60).plain
         )
         assert "a pressure plate" in [i["name"] for i in R.features(g)["instances"]]
-        assert F.terrain_risks(wait, chars[0], chars, g, None, to=PLATE_CELL) == [
+        assert PF_TEXT.terrain_risks(wait, chars[0], chars, g, None, to=PLATE_CELL) == [
             "on a pressure plate: AGI 7 or prone, 1d6 damage, ending the turn there"
         ]

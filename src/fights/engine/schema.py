@@ -1958,7 +1958,7 @@ class LegendEntry(Strict):
     tile: Annotated[str, AfterValidator(_snake)] | None = None  # how it is drawn (a tileset's tile; display only)
     under: Annotated[str, AfterValidator(_snake)] | None = None  # a wet tile's floor (wet-surfaces; display only)
     light: LightRadius | None = None  # it lights the cells it sees within this many cells (drawn only, no rule)
-    light_color: LightColour | None = None  # the light's colour (default mapview.LIGHT_COLOR)
+    light_color: LightColour | None = None  # the light's colour (default: the map drawing's LIGHT_COLOR)
     cover: Literal[1, 2] | None = None  # low (1) or high (2) cover: + to the defense against a shot or throw over it
     slide: bool = False  # a pushed fighter keeps skidding across it (resolve.push_way(), at most SLIDE_MAX cells)
     soft: Literal[1, 2] | None = None  # padding: thrown, pushed or knocked down onto it hurts this much less
@@ -2102,7 +2102,7 @@ class CeilingLight(Strict):
 
     kind: Literal["fire", "lamp"]
     light: LightRadius
-    color: LightColour | None = None  # default mapview.LIGHT_COLOR
+    color: LightColour | None = None  # default: the map drawing's LIGHT_COLOR
     blink: bool = False  # a lamp that fails at random in the browser (always on for the rules)
 
     @model_validator(mode="after")
@@ -2321,7 +2321,7 @@ class Tileset(Strict):
 
 
 def tileset_error(data: object) -> str | None:
-    """Why a tileset file is malformed (mapview.load_tileset()), or None."""
+    """Why a tileset file is malformed (tilesets.load_tileset()), or None."""
     if not isinstance(data, dict):
         return "a tileset must be a JSON object"
     return first(Tileset, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})

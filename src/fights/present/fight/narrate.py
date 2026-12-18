@@ -1,4 +1,4 @@
-"""The fight screen's narrator key, free of Textual (llm-narration): `l` asks for a passage about the recent turns.
+"""The fight screen's narrator key (llm-narration): `l` asks for a passage about the recent turns.
 
 `Narrate.press()` snapshots the window (narrator.window()) and builds the request on the screen's thread, then runs the
 provider in the worker `narrate`; play goes on meanwhile, one request at a time. `arrived()` records a line that passed

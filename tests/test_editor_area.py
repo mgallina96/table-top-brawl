@@ -6,12 +6,10 @@ from __future__ import annotations
 
 import json
 
-import pytest
-from textual.widgets import Input, Select, Static
+from widget_kinds import Input, Select, Static
 
 from test_editor import common_file, data, drive, fewer_sims, make_app, pick  # noqa: F401  (fixtures)
 from fight_harness import press, settled
-import editor_harness as EH
 from editor_harness import editor_app
 
 

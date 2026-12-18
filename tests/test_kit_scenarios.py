@@ -1,21 +1,16 @@
 """The kit's piece for the editor's scenarios (`web-editor-scenarios`): `CodeEditor`'s `soft_wrap`.
 
-A soft-wrapped code editor is Textual's `TextArea(soft_wrap=True)` in the adapter, and a `CodeEditor` with `wrap` on
-the web host, whose client wraps its lines where Textual does (Textual's own `compute_wrap_offsets()`). The adapter's
-test starts an app (`tui_fight`); the browser's carries `web`.
+A soft-wrapped code editor is a `CodeEditor` with `wrap` on the web host, whose client wraps its lines where Textual
+did (Textual's own `compute_wrap_offsets()`, its starts frozen here); the browser's test carries `web`.
 """
 
 from __future__ import annotations
 
-import asyncio
 
 import pytest
-from textual.widgets import TextArea
 
 from fights.present import kit as K
 from fights.present.presenter import Presenter, Program
-from fights.ui import presenter_host as PH
-from tui import until
 
 SENTENCE = "The alley behind the bar is dark, and the dogs are hungry tonight: hold the door until the rest come back."
 SAMPLES = (
@@ -44,27 +39,6 @@ class Brief(Presenter):
 class One(Program):
     def first(self) -> Presenter:
         return Brief()
-
-
-@pytest.mark.tui_fight
-def test_a_wrapping_briefing_in_textual():
-    """Scenario "A wrapping briefing in Textual": the TextArea has `soft_wrap`, the long line takes several rows,
-    and the renderer draws the rows Textual wraps."""
-    app = PH.PresenterApp(One())
-
-    async def go():
-        async with app.run_test(size=(60, 20)) as pilot:
-            await until(pilot, lambda: app.ready)
-            w = app.screen.query_one("#brief", TextArea)
-            assert w.soft_wrap
-            await until(pilot, lambda: w.wrapped_document.height > 1)
-            rows = w.wrapped_document.height
-            starts = [0, *w.wrapped_document.get_offsets(0)]
-            assert rows == len(starts) >= 3  # noqa: PLR2004  100 characters in 39 cells
-            assert w.wrap_width == WRAP
-            assert starts[1:] == TEXTUAL_STARTS
-
-    asyncio.run(go())
 
 
 WRAP = 35  # 40 cells, less TextArea's border and padding (36 of text), less the cursor's cell

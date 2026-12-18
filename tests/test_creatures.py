@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from textual.widgets import OptionList
+from widget_kinds import OptionList
 
 from fights import fight as F
 from fights.engine import filenames as FN
@@ -28,7 +28,7 @@ from conftest import (
     Events,
     use_grid,
 )
-from fight_harness import press, settled, start
+from fight_harness import press, served_fights, settled, start
 
 HIT = {"attack": 6, "defense": 5}
 
@@ -514,9 +514,7 @@ class TestMain:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(
-            F.FightApp, "run", lambda self: apps.append(self.fight)
-        )  # the presenter: the fight it built
+        served_fights(monkeypatch, apps)  # the fight main() would serve, not started
         return apps
 
     def test_creatures_before_the_fight(self, monkeypatch, ran, make_char, tmp_path):

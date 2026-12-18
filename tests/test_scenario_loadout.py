@@ -10,6 +10,7 @@ import pytest
 
 from conftest import initiative
 from fight_harness import RecordingFight, harness_for
+from fights.present.fight import setup as PF_SETUP
 from fights import fight as F
 from fights.engine import balance as B
 from fights.engine import dice as D
@@ -61,7 +62,7 @@ class TestStart:
             tmp_path, scenario([{"creature": "ghoul", "count": 3, "zone": ZONE, "holding": common("kitchen knife")}, FOE], slots=())
         )
         grid = R.load_map(sc["map_path"])
-        chars, *_ = F.scenario_setup(_fight, sc, [], _fight.folder, grid)
+        chars, *_ = PF_SETUP.scenario_setup(_fight, sc, [], _fight.folder, grid)
         three = [c for c in chars if c["name"].startswith("Ghoul")]
         held = [_fight.state.fighters[R.fid(c)]["holding"] for c in three]
         assert len(three) == 3 and all(h["name"] == "kitchen knife" for h in held)

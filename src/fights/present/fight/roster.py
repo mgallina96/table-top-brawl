@@ -1,9 +1,9 @@
-"""The fight screen's roster, free of Textual: the sidebar's fighters, their bars, distance, side and conditions.
+"""The fight screen's roster: the sidebar's fighters, their bars, distance, side and conditions.
 
 roster_text() draws the roster as a pure function of the fight (a fighter's lines with the actor's mark, the map
 label, HP and stamina bars, the distance, then their side and every condition), so the web replay presenter draws
 the same lines. RosterPanel is the sidebar's logic (`app.roster`): it draws the roster with roster_text() from what
-the fight holds and makes a clicked opponent the target; the widgets (#side, #status) are fights.ui.fight.roster's.
+the fight holds and makes a clicked opponent the target.
 """
 
 from __future__ import annotations
@@ -37,10 +37,9 @@ METER_W = 7  # the roster's bars (cells), "27/30" written over them
 
 METER_BG = "#3a3a3a"  # the empty part of a bar
 
-# the roster's backgrounds, by dark theme: the stripe, the actor, the target
-ROSTER_BG = {True: ("#1d2128", "#1f3a5c", "#4a3a14"), False: ("#eef0f3", "#d4e3f7", "#f7e7bf")}
+ROSTER_BG = ("#1d2128", "#1f3a5c", "#4a3a14")  # the roster's backgrounds: the stripe, the actor, the target
 
-ROSTER_BASE = {True: "#121212", False: "#ffffff"}  # what a fading flash blends over on a row with no background
+ROSTER_BASE = "#121212"  # what a fading flash blends over on a row with no background (the theme's background)
 
 ROSTER_NAME_MIN = 14  # under this many characters for the name the roster puts the bars on their own line
 
@@ -215,7 +214,6 @@ def roster_text(
     mode: str = "initiative",
     target: str | None = None,
     auto: Collection[str] = (),
-    dark: bool = True,
     lines: list | None = None,
     flash: dict | None = None,
 ) -> Text:
@@ -227,7 +225,7 @@ def roster_text(
     them and the distance to `actor` in steps, then their side and every condition in full (timers, holds,
     compulsions), wrapped to the sidebar's `width` (its columns, border included). The dead come last; big fights:
     the order `mode` picks (status_order()). `target`: the selected target's id (marked
-    and lit). `dark`: the theme's backgrounds. `lines`, when given, gets the fighter id each line is about (None for
+    and lit). `lines`, when given, gets the fighter id each line is about (None for
     the header). `flash`: {id: colour, or (colour, share) fading} the map's hit or crit flash on that fighter, as
     their lines' background.
     """
@@ -247,13 +245,13 @@ def roster_text(
         head += " " + "HP".center(METER_W) + " " + "Stamina".center(METER_W)
     out = Text(head + " " + "dist".rjust(4), style="dim")
     ids: list = [None]  # the fighter (id) each line of the roster is about (roster_click())
-    stripe, mine, aimed = ROSTER_BG[dark]
+    stripe, mine, aimed = ROSTER_BG
     for i, c in enumerate(rows):
         row = _roster_row(c, look)
         # every other fighter on a stripe; the actor and the target each lit in their own colour
         bg = mine if c is actor else aimed if R.fid(c) == target else stripe if i % 2 else None
         if flash and (lit := flash.get(R.fid(c))) is not None:
-            bg = fade_over(*lit, bg or ROSTER_BASE[dark]) if isinstance(lit, tuple) else lit
+            bg = fade_over(*lit, bg or ROSTER_BASE) if isinstance(lit, tuple) else lit
         for line in row.split("\n"):
             ids.append(R.fid(c))
             line.pad_right(inner - line.cell_len)
@@ -361,7 +359,6 @@ class RosterPanel:
             mode=f.status_mode,
             target=f.target_id,
             auto=f.auto,
-            dark=f.dark_theme(),
             lines=lines,
             flash=(flash := f.roster_flash),
         )

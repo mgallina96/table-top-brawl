@@ -1,4 +1,4 @@
-"""The fight's setup, free of Textual: the command line's and the start menu's paths to a fight.
+"""The fight's setup: the command line's and the start menu's paths to a fight.
 
 Zones and placement checked, the scenario's fighters and sides set up, the sheets loaded, the fight's folder opened,
 the map picker's preview. Moved from `fights.fight` (web-fight), which re-exports every name and runs the apps.
@@ -576,16 +576,15 @@ def _scenario_state(session: R.Session, saved: dict, *, reset: bool = False) -> 
     return {"round": 1} if reset else saved["scenario_state"] or {"round": saved["round"]}
 
 
-# ---------------------------------------------------------------------------- the setup: what FightApp is built with
+# ---------------------------------------------------------------------------- the setup: what a fight is built with
 
 
 @dataclass
 class FightSetup:
-    """The arguments a fight screen is built with (FightApp's, FightPresenter's), Textual-free.
+    """The arguments a fight screen (FightPresenter) is built with.
 
-    A mapping too, so `FightApp(**setup)` builds the app: the first five are FightApp's positional arguments, given
-    by keyword. `delay` None is the fight screen's default (`DELAY`, read where the screen is built, so a test that
-    patches it is heard); `motion_speed` None is 1.
+    A mapping too (`**setup`). `delay` None is the fight screen's default (`DELAY`, read where the screen is built, so a
+    test that patches it is heard); `motion_speed` None is 1.
     """
 
     chars: list[dict]

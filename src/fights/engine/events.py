@@ -5,7 +5,7 @@ beat, the legacy flags and the record the command line prints) and the other rea
 animation, the AI, the rating, the balance figures, the tests) read them by type. Fighters are referenced by id (the
 sheet's id, `v2-fighter-ids`); `Outcome.names` says who each id was at resolve time.
 
-A module of the engine: no Textual, no rules, no prose. A new kind of fact is a new `Event` subclass here plus its
+A module of the engine: no rules, no prose. A new kind of fact is a new `Event` subclass here plus its
 `Tell` in narration.py (`tests/test_events.py` fails for one without).
 """
 

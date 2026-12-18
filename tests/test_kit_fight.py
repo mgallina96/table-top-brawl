@@ -1,31 +1,23 @@
 """The fight's kit components (`web-fight`): `Selector` and `Log`, the focus style, the clipboard through the context.
 
-The parity tests drive Textual (the adapter's widget, or Textual's own) and the kit with the same input and compare
-after each step; they start an app, so they carry `tui_fight`. The rest run on the harness or the web host, no
-marker.
+The parity tests compare the kit's states with Textual's, frozen as syrupy snapshots (tests/frozen.py); the rest run
+on the harness or the web host.
 """
 
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 from rich.text import Text
-from textual.widgets import Select
 
 from fights.present import behave as BH
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present import style as ST
 from fights.present.presenter import Presenter, Program
-from fights.ui import presenter_host as PH
 from fights.web import host as WH
 from present import Harness
 from web_tree import node, words
 import frozen as FZ
-from test_presenters import drive_textual
-from tui import press, settled, until
 
 SIZE = (100, 30)
 TARGETS = tuple((f"t{i}", Text(f"Fighter {i}")) for i in range(4))
@@ -81,7 +73,6 @@ class Panel(Presenter):
 class PanelProgram(Program):
     TITLE = "Panel"
     BINDINGS = ()
-    PALETTE = False
 
     def __init__(self, presenter: Panel) -> None:
         self.presenter = presenter
@@ -90,34 +81,9 @@ class PanelProgram(Program):
         return self.presenter
 
 
-class PanelApp(PH.PresenterApp):
-    """The panel under the adapter, with the fight app's scrollbars (`* { scrollbar-size-vertical: 1; }`)."""
-
-    CSS = f"* {{ scrollbar-size-vertical: {ST.SCROLLBAR_SIZE}; }}"
-
-
-def run_textual(presenter: Panel, steps) -> list:
-    """`presenter` under the adapter at SIZE; each step `(pilot, app) -> awaitable` then a read of the app."""
-    app = PanelApp(PanelProgram(presenter))
-    seen: list = []
-
-    async def go():
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready)
-            await settled(pilot)
-            for step, read in steps:
-                await step(pilot, app)
-                await settled(pilot)
-                seen.append(read(app))
-
-    asyncio.run(go())
-    return seen
-
-
 # ---------------------------------------------------------------------- the select (the sides screen's lethality)
 
 
-@pytest.mark.tui_fight
 def test_picking_a_lethality(snapshot):
     options = (("unconscious", "unconscious"), ("down", "down"), ("dead", "dead"))
     keys = ["enter", "down", "enter"]
@@ -133,29 +99,15 @@ def test_picking_a_lethality(snapshot):
             elif isinstance(event, EV.Changed):
                 select.value = event.value
         kit.append((select.expanded, select.value))
-    FZ.check(
-        snapshot,
-        keys,
-        kit,
-        lambda: drive_textual(
-            Select(options, value="down", allow_blank=False, id="lethal"), keys, lambda w: (w.expanded, w.value)
-        ),
-    )
+    FZ.check(snapshot, keys, kit)
     assert kit[-1] == (False, "dead")
 
 
 # ---------------------------------------------------------------------- the selector
 
 
-def halves() -> tuple[tuple[int, int], tuple[int, int]]:
-    """A cell on the left half and one on the right half of the selector at the top of the panel (SIZE wide)."""
-    return (3, 0), (SIZE[0] - 3, 0)
-
-
-@pytest.mark.tui_fight
 def test_the_selectors_halves(snapshot):
     h = Harness(PanelProgram(Panel()), SIZE)
-    left, right = halves()
     kit = []
     h.click("targets", K.RIGHT_HALF)  # the half the web client works out from the click's place
     kit.append(h.find("targets").index)
@@ -164,22 +116,8 @@ def test_the_selectors_halves(snapshot):
     h.click("targets", K.LEFT_HALF)
     kit.append(h.find("targets").index)
 
-    def read(app):
-        return app.presenter.view().children[0].index
-
-    async def right_key(pilot, _app):
-        await press(pilot, "right")
-
-    async def at_right(pilot, _app):
-        await pilot.click(offset=right)
-
-    async def at_left(pilot, _app):
-        await pilot.click(offset=left)
-
     inputs = ["click right half", "right", "click left half"]
-    FZ.check(
-        snapshot, inputs, kit, lambda: run_textual(Panel(), [(at_right, read), (right_key, read), (at_left, read)])
-    )
+    FZ.check(snapshot, inputs, kit)
     assert kit == [1, 2, 1]
 
 
@@ -238,11 +176,10 @@ def test_the_log_on_the_web_host():
     assert session.presenter.values["targets"] == "t1"
 
 
-# ---------------------------------------------------------------------- drawn as Textual draws them
+# ---------------------------------------------------------------------- the focus style
 
 
 def test_a_focus_style_outside_the_subset_is_refused():
     with pytest.raises(ValueError, match="focused"):
         K.Static("x", id="x", focus_style={"opacity": "50%"})
-    css = PH.stylesheet(K.Root(K.Static("x", id="x", focus_style={"background": "$boost"})), "S")
-    assert "#x:focus { background: $boost; }" in css
+    assert K.Static("x", id="x", focus_style={"background": "$boost"}).focus_style == {"background": "$boost"}

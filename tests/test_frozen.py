@@ -42,7 +42,6 @@ def test_a_trace(snapshot):
 def pytest_run(*args: str, cwd: Path, extra_path: Path | None = None) -> subprocess.CompletedProcess:
     """`pytest args` in a fresh interpreter (xdist and the cache off), tests/ (and `extra_path`) importable."""
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(str(p) for p in (TESTS, extra_path) if p is not None)}
-    env.pop("FIGHTS_FREEZE_FROM", None)
     return subprocess.run(
         [
             sys.executable,
@@ -65,6 +64,7 @@ def pytest_run(*args: str, cwd: Path, extra_path: Path | None = None) -> subproc
     )
 
 
+# two pytest runs in fresh interpreters
 @pytest.mark.timeout(240)
 def test_a_behaviour_drifts(tmp_path):
     """Scenario "A behaviour drifts": the option list stops wrapping on up; the thirty options' test fails at the up
@@ -78,6 +78,7 @@ def test_a_behaviour_drifts(tmp_path):
     assert "'up: 29'" in out and "'up: 0'" in out, out  # the frozen highlight and the kit's, at that input
 
 
+# three pytest runs in fresh interpreters
 @pytest.mark.timeout(240)
 def test_refrozen_on_purpose(tmp_path):
     """Scenario "Refrozen on purpose": --snapshot-update on one file after an intended change, then a plain run

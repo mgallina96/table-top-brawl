@@ -12,6 +12,7 @@ import sys
 
 import pytest
 
+from fights.present.fight import text as PF_TEXT
 from fights import fight as F
 from fights.engine import resolve as R
 from fights.present import events as EV
@@ -108,6 +109,38 @@ def test_a_scenarios_slots_first(monkeypatch, tmp_path, served):
     assert {"Aida Grassi", "Zoie Ross"} <= {c["name"] for c in fight.chars}
     key(session, "ctrl+q")
     assert session.exited
+
+
+def test_no_palette(tmp_path):
+    """web-app, "No palette": ctrl+p on the fight screen opens nothing and changes nothing, the footer draws no
+    palette key, and no binding of any presenter (nor the host's own keys) names ctrl+p."""
+    import pkgutil
+
+    import fights.present
+    from fights.present import keys as KY
+    from fights.present.fight import keys as FK
+    from fights.present.presenter import Presenter
+    from fights.web import tree as TR
+
+    session = WH.Session(FightProgram(setup_of(tmp_path)), SIZE)
+    fp = session.presenter
+    before = (fp.session.state, list(fp.parts["log"].buffer.plain), fp.actor["name"])
+    key(session, "ctrl+p")
+    assert session.presenter is fp and not session.exited
+    assert (fp.session.state, list(fp.parts["log"].buffer.plain), fp.actor["name"]) == before
+    nodes = list(walk(session.view_message()["screens"][-1]["root"]))
+    assert any("keys" in n for n in nodes) and all("palette" not in n for n in nodes)  # the footer, no palette
+    for m in pkgutil.walk_packages(fights.present.__path__, "fights.present."):
+        __import__(m.name)
+    classes, todo = [], [Presenter]
+    while todo:
+        c = todo.pop()
+        classes.append(c)
+        todo.extend(c.__subclasses__())
+    bindings = [b for c in classes for b in getattr(c, "BINDINGS", ())]
+    bindings += [b for _, g in FK.KEY_GROUPS for b in g] + list(TR.APP_KEYS)
+    assert all(isinstance(b, KY.Binding) for b in bindings)
+    assert not [b for b in bindings if "ctrl+p" in b.keys], "a binding names ctrl+p"
 
 
 def test_a_fight_is_here(tmp_path):
@@ -562,11 +595,11 @@ def test_the_target_list_in_the_harness(tmp_path):
     h.press("T")
     assert isinstance(h.presenter, TargetPick) and h.focused == "tgtfilter"
     h.set_field("tgtfilter", "self")
-    assert h.option_ids("tgtlist") == [F.SELF]
+    assert h.option_ids("tgtlist") == [PF_TEXT.SELF]
     h.press("enter")
-    assert h.presenter is fp and fp.target_id == F.SELF
+    assert h.presenter is fp and fp.target_id == PF_TEXT.SELF
     h.press("T", "escape")
-    assert h.presenter is fp and fp.target_id == F.SELF
+    assert h.presenter is fp and fp.target_id == PF_TEXT.SELF
     h.press("T")
     h.highlight("tgtlist", R.fid(other))
     h.press("enter")
@@ -622,7 +655,7 @@ def test_the_tall_map_fills_its_column(tmp_path):
 
 
 def test_a_resize_lays_it_out_again(tmp_path):
-    """A narrow screen hides the map (as the Textual screen does under MAP_MIN_ROWS rows)."""
+    """A narrow screen hides the map (as the TUI did under MAP_MIN_ROWS rows)."""
     fp = FightPresenter(setup_of(tmp_path))
     h = Harness(fp, SIZE)
     fp.handle(EV.Resized(100, 28))
@@ -909,30 +942,6 @@ def test_the_scenario_screens_then_the_fight_in_chromium(chromium, tmp_path, mon
         page.keyboard.press("Control+q")
         poll(page, lambda: isinstance(session.presenter, PS.Home))
         assert fight.log_file is None and not session.exited
-
-
-@pytest.mark.tui_fight
-def test_the_keys_screen_has_the_fight_screens_groups(tmp_path):
-    """`?` opens the keys screen with FightApp's groups and rows (the Command palette row, Textual's only, left out)."""
-    import asyncio
-
-    from fights.present.presenter import KeysPresenter
-    from tui import start
-
-    app = F.FightApp(**setup_of(tmp_path))
-    want = {}
-
-    async def go():
-        async with app.run_test(size=SIZE) as pilot:
-            await start(app, pilot)
-            want["rows"] = F.key_rows(app)
-
-    asyncio.run(go())
-    h = Harness(FightProgram(setup_of(tmp_path)), SIZE)
-    h.press("question_mark")
-    assert isinstance(h.presenter, KeysPresenter)
-    palette = [(name, [r for r in rows if r[1] != "Command palette"]) for name, rows in want["rows"]]
-    assert h.presenter.groups == palette
 
 
 def test_the_turn_panels_components(tmp_path):

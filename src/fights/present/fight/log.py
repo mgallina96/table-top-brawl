@@ -1,12 +1,11 @@
-"""The fight screen's log, free of Textual: the log file, the narration log and the expanded map's log strip.
+"""The fight screen's log: the log file, the narration log and the expanded map's log strip.
 
 The app writes every line through its log_line() (the pane, the file, the strip); LogStrip opens the fight's log
 file (LOG_FILE in the fight's folder) and keeps the strip under the big map: its buffers (the last STRIP_KEEP lines
 of each kind), its mode (the narrator's lines or all of them, B), its size (b) and the "N new" note while it is
 scrolled up. NarrationLog writes the narration-only log (NARRATION_FILE beside it), one paragraph per round.
 What it draws goes to the fight's parts `strip` (the strip: `write()`, `clear()`, `scroll_end()`, `at_bottom()`,
-`set_rows()`, `display`) and `stripnote`. Moved from `fights.ui.fight.log` (web-fight), which re-exports every
-name and keeps the widgets (StripLog, the log pane).
+`set_rows()`, `display`) and `stripnote`.
 """
 
 from __future__ import annotations

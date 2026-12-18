@@ -10,9 +10,9 @@ from __future__ import annotations
 import copy
 import json
 
-from textual.widgets import Input, Select, Static
+from widget_kinds import Input, Select, Static
 
-from fights.ui.editor import npcs as EN
+from fights.present.editor import npcs as PE_NPCS
 from tavern import VINCE
 from editor_harness import editor_app as make_app
 from test_editor import data, drive  # noqa: F401  (fixtures)
@@ -33,13 +33,13 @@ def with_vince(data):
 
 
 def test_the_stock_line():
-    stock = EN.parse_stock("painkillers x2; hip flask x3 daily;  ; beer bottle")
+    stock = PE_NPCS.parse_stock("painkillers x2; hip flask x3 daily;  ; beer bottle")
     assert stock == [
         {"object": "painkillers", "count": 2},
         {"object": "hip flask", "count": 3, "daily": True},
         {"object": "beer bottle", "count": 1},
     ]
-    assert EN.stock_text(stock) == "painkillers x2; hip flask x3 daily; beer bottle x1"
+    assert PE_NPCS.stock_text(stock) == "painkillers x2; hip flask x3 daily; beer bottle x1"
 
 
 def test_stocking_up(data):

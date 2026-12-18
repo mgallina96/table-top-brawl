@@ -1,64 +1,52 @@
-"""The UI benchmark: the Textual screens' baselines against the web host's, the fight's replay and the start menu.
+"""The UI benchmark: the web host's and Chromium's times for the fight's replay, the start menu and every screen.
 
     uv run python tests/bench_ui.py                    # every measurement, 50 runs each, on the fixture fight
-    uv run python tests/bench_ui.py -n 10 --only web   # fewer runs; textual, server or browser (web: both)
-    uv run python tests/bench_ui.py -n 20 --only start # the start menu: Textual against the web host
+    uv run python tests/bench_ui.py -n 10 --only web   # fewer runs; server or browser (web: both)
+    uv run python tests/bench_ui.py -n 20 --only start # the start menu on the web host
     uv run python tests/bench_ui.py -n 20 --map        # the map: cursor, pan, overview, an animation's frames
     uv run python tests/bench_ui.py -n 20 --fight      # the fight screen: start-up, keys, act, undo, an AI turn
     uv run python tests/bench_ui.py -n 10 --campaign-tournament  # the bracket, a match, the campaign screen
     uv run python tests/bench_ui.py -n 10 --world                # the world screen, its keys, a peaceful step
+    uv run python tests/bench_ui.py -n 20 --editor               # the editor's records and its map side
     uv run python tests/bench_ui.py -n 20 --marks                # 3000 marks: a mark added, a new round
-    uv run python tests/bench_ui.py --parity --shipped # the parity page (.scratch/web-spike/parity.html)
 
 On demand, like the other bench_*.py: no gate. The fight is tests/web_fight.py's (Dogs in the Alley, four entries),
-made in a scratch folder, at 160x45 cells. Each measurement reports its median and p95 over the runs and the whole
-result goes to a JSON beside the printout (--out).
+made in a scratch folder, at 160x45 cells. Each measurement reports its median and p95 over the runs, printed beside
+the budget (a key to its paint within a frame, 16.7 ms, at p95), and the whole result goes to a JSON beside the
+printout (--out). The Textual baselines these rows were once held to are gone with Textual (v3-cutover).
 
-- Textual, headless (App.run_test() at 160x45, a fresh copy of the folder per run, `--resume`): start-up (run_test()
-  entered to app.ready), a map cursor move (the map focused, `right`, until settled), an undo step (`u`, until
-  settled). Headless times the Python side only: a real terminal adds its own drawing, so these are a floor.
 - The viewer's server: a host Session's handle() for a step (←/→ in turn) and for a resize (two sizes in turn), and
   the JSON of a patch and of a whole view.
 - The viewer in Chromium (Playwright): start-up (navigation to the map's first paint), key to the next paint (←/→ in
   turn: to just after the paint, and `key_frame` to the start of that frame), a resize to the full relayout drawn;
   read from the client's timing hooks (window.__fights).
-- The start menu (`--only start`, and in a full run): Textual's StartApp headless (start-up to the first write after
-  `ready`; `down` in the New list to its last write) against the web host's (a Session's handle() of `down`, and in
-  Chromium start-up to the first paint and `down` / `up` in the New list to the next paint). The budget
-  (next_features/10_web_v3_roadmap.md): start-up no slower than Textual's, key to paint within a frame (16.7 ms) at p95.
+- The start menu (`--only start`, and in a full run): the web host's (a Session's start-up and handle() of `down`)
+  and in Chromium start-up to the first paint and `down` / `up` in the New list to the next paint.
 
---map (the map, web-mapview): the Textual fight screen's map (resumed, focused) against the viewer's, for a cursor
-move (`right` / `left`), a pan (`L` / `H`) and the overview's toggle (`z`): Textual's to its last write, the host's
-handle(), and Chromium's key to the next paint; then the intervals between an animation's painted frames in Chromium
-(Aida's step, entry 3 to 4) and a `play` message's size. Each row is printed beside the budget: a frame (16.7 ms)
-at p95 for a key, 60 frames a second for an animation.
+--map (the map, web-mapview): the viewer's map for a cursor move (`right` / `left`), a pan (`L` / `H`) and the
+overview's toggle (`z`): the host's handle() and Chromium's key to the next paint; then the intervals between an
+animation's painted frames in Chromium (Aida's step, entry 3 to 4) and a `play` message's size.
 
 --fight (web-fight): the fight screen of the fixture duo on the Night Alley (side by side, motion and callouts off)
-in Textual (FightApp headless, each key to its last write) against the web host (a Session's handle() of the key)
-and Chromium (key to the next paint): start-up, `down` in the action list, `t`, a dry run (`d`), a jab (`x`), its
-undo (`u`), and an AI turn from its worker's result to the paint.
+on the web host (a Session's handle() of the key) and in Chromium (key to the next paint): start-up, `down` in the
+action list, `t`, a dry run (`d`), a jab (`x`), its undo (`u`), and an AI turn from its worker's result to the paint.
 
 --campaign-tournament (web-campaign-tournament): the Back Alley Cup's bracket (every fighter the player's) start-up
-and `a`, the Round Robin Cup's start-up and `right`, Enter on the bracket to the match's first paint (in Textual the
-match app's start-up), Fixture Night's campaign screen start-up and Enter to its slot screen; Textual headless to
-the last write, the host's Session (start-up to the first view, a key's handle()), Chromium to the paint.
+and `a`, the Round Robin Cup's start-up and `right`, Enter on the bracket to the match's first paint, Fixture Night's
+campaign screen start-up and Enter to its slot screen; the host's Session (start-up to the first view, a key's
+handle()), Chromium to the paint.
 
---editor (web-editor-records): the editor at 200x50 on the fixture data, Textual's EditorApp headless (the editor
-presenter under the adapter, each step to its last write) against the web host (a Session's handle()) and Chromium
-(key to the next paint): start-up, `down` in the tree onto the next action, a character typed into the `name` field,
-`enter` on the closed Requirements section, Pete Rammer's sheet opened, the Form tab to the JSON tab (`n` / `F`).
-The map side's rows (web-editor-maps, `maps_*`): Night Alley opened (Textual and the host), the painter's cursor
-(`right` / `left`), a stroke (`space` after the cursor moved, `#` painted), an outline's presses (`o`, `o`) and the
-tileset form's tile list cursor (`down` / `up` on `dark`); in Chromium the same keys to the next paint.
+--editor (web-editor-records): the editor at 200x50 on the fixture data, the web host (a Session's handle()) and
+Chromium (key to the next paint): start-up, `down` in the tree onto the next action, a character typed into the
+`name` field, `enter` on the closed Requirements section, Pete Rammer's sheet opened, the Form tab to the JSON tab
+(`n` / `F`). The map side's rows (web-editor-maps, `maps_*`): Night Alley opened, the painter's cursor (`right` /
+`left`), a stroke (`space` after the cursor moved, `#` painted), an outline's presses (`o`, `o`) and the tileset
+form's tile list cursor (`down` / `up` on `dark`); in Chromium the same keys to the next paint.
 
 --marks (stacking-marks): the web host's fight on the Night Alley with MANY_MARKS marks on its floor, in a `layers`
 session: a mark added (the patch is a `ground` op of one entry, not the window's whole `ground`) and a new round (the
 node's `round` only), each from the state changed to its patch, with the patches' sizes. The client's side (the
 floor baked once a round, a turn's mark drawn over it) is `web/client/test/stacking.test.ts`'s.
-
---parity runs the manual's `fight` screenshot recipe (the shipped data, as the manual does: --shipped), opens its
-fight folder in the viewer at 160x45 cells in Chromium, shoots it at the SVG's cell size (12.2 x 24.4 px), shoots the
-SVG's terminal area too, and writes the side-by-side page with both.
 """
 
 from __future__ import annotations
@@ -66,7 +54,6 @@ from __future__ import annotations
 import bench_data  # noqa: F401  sets FIGHTS_DATA before anything imports fights
 
 import argparse
-import asyncio
 import json
 import math
 import shutil
@@ -80,7 +67,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCRATCH = ROOT / ".scratch" / "web-spike"
 SIZE = (160, 45)
-CELL_PX = (12.2, 24.4)  # a cell in Textual's SVG export
 FONT_PX = 16  # the client's font size
 CELL_CSS = (FONT_PX * 1200 / 1950, FONT_PX * 2400 / 1950)  # a cell in CSS px: Fira Code's advance, a line twice that
 VIEWPORT = {"width": math.ceil(SIZE[0] * CELL_CSS[0]), "height": math.ceil(SIZE[1] * CELL_CSS[1])}
@@ -106,67 +92,6 @@ def make_fight(work: Path) -> Path:
     return dogs_fight(work / "dogs")
 
 
-# --------------------------------------------------------------------------- Textual
-
-
-def bench_textual(folder: Path, runs: int, work: Path) -> dict:
-    """Start-up, a map cursor move and an undo step of the Textual fight screen, a fresh copy of the fight per run.
-
-    Each sample ends at the screen's last write to the (headless) terminal the event caused (App._display(), hooked),
-    so the test helpers' polling adds nothing: start-up ends at the first write after start() set `ready`.
-    """
-    from fights import fight as F  # noqa: PLC0415
-    from tui import settled, until  # noqa: PLC0415
-
-    out: dict[str, list[float]] = {"startup": [], "cursor": [], "undo": []}
-    apps: list = []
-    F.FightApp.run = lambda self: apps.append(self)  # main() builds the app; the benchmark runs it headless
-
-    async def timed(pilot: object, key: str, writes: list[float]) -> float:
-        writes.clear()
-        t0 = time.perf_counter()
-        await pilot.press(key)
-        await settled(pilot, timeout=30)
-        assert writes, f"{key}: the screen wrote nothing"
-        return 1000 * (writes[-1] - t0)
-
-    async def one(app: F.FightApp) -> None:
-        writes: list[float] = []
-        ready: list[float] = []
-        display, begin = app._display, app.start  # noqa: SLF001  the hook: when the screen is written
-
-        def hooked_display(screen: object, renderable: object) -> None:
-            writes.append(time.perf_counter())
-            display(screen, renderable)
-
-        def hooked_start() -> None:
-            begin()
-            ready.append(time.perf_counter())
-
-        app._display, app.start = hooked_display, hooked_start  # noqa: SLF001
-        t0 = time.perf_counter()
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            await settled(pilot, timeout=30)
-            first = next(w for w in writes if w >= ready[0])
-            out["startup"].append(1000 * (first - t0))
-            await pilot.press("m")  # the map focused: its cursor moves
-            await settled(pilot, timeout=30)
-            out["cursor"].append(await timed(pilot, "right", writes))
-            await pilot.press("escape")
-            await settled(pilot, timeout=30)
-            before = len(app.fight.session.entries)
-            out["undo"].append(await timed(pilot, "u", writes))
-            assert len(app.fight.session.entries) < before, "the undo took nothing back"
-
-    for i in range(runs):
-        copy = work / f"textual-{i}"
-        shutil.copytree(folder, copy)
-        apps.clear()
-        sys.argv = ["fight.py", "--resume", str(copy), "--tiles", "dark"]
-        F.main()
-        asyncio.run(one(apps[0]))
-    return {k: summary(v) for k, v in out.items()}
 
 
 # --------------------------------------------------------------------------- the viewer's server
@@ -285,47 +210,6 @@ MAP_KEYS = {"cursor": ("right", "left"), "pan": ("L", "H"), "overview": ("z", "z
 BROWSER_KEYS = {"right": "ArrowRight", "left": "ArrowLeft", "L": "Shift+L", "H": "Shift+H", "z": "z"}
 
 
-def bench_map_textual(folder: Path, runs: int, work: Path) -> dict:
-    """The Textual fight screen's map (resumed at its last entry, the map focused): a cursor move, a pan and the
-    overview's toggle, each to the screen's last write (App._display(), hooked)."""
-    from fights import fight as F  # noqa: PLC0415
-    from tui import settled, until  # noqa: PLC0415
-
-    out: dict[str, list[float]] = {k: [] for k in MAP_KEYS}
-    apps: list = []
-    F.FightApp.run = lambda self: apps.append(self)
-
-    async def one(app: F.FightApp) -> None:
-        writes: list[float] = []
-        display = app._display  # noqa: SLF001  the hook: when the screen is written
-
-        def hooked_display(screen: object, renderable: object) -> None:
-            writes.append(time.perf_counter())
-            display(screen, renderable)
-
-        app._display = hooked_display  # noqa: SLF001
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            await settled(pilot, timeout=30)
-            await pilot.press("m")
-            await settled(pilot, timeout=30)
-            for i in range(runs):
-                for what, keys in MAP_KEYS.items():
-                    writes.clear()
-                    t0 = time.perf_counter()
-                    await pilot.press(keys[i % 2])
-                    await settled(pilot, timeout=30)
-                    if writes:
-                        out[what].append(1000 * (writes[-1] - t0))
-
-    copy = work / "textual-map"
-    shutil.copytree(folder, copy)
-    sys.argv = ["fight.py", "--resume", str(copy), "--tiles", "dark"]
-    F.main()
-    asyncio.run(one(apps[0]))
-    return {k: summary(v) for k, v in out.items() if v}
-
-
 def bench_map_server(folder: Path, runs: int) -> dict:
     """The viewer's host on the map: handle() of a cursor move, a pan, the overview, and the size of a `play`."""
     from fights.web.host import Session  # noqa: PLC0415
@@ -385,9 +269,8 @@ def bench_map_browser(folder: Path, runs: int) -> dict | None:
 
 
 def bench_map(folder: Path, runs: int, work: Path) -> dict:
-    """The map's rows (--map): Textual against the web, beside the budget."""
+    """The map's rows (--map): the web host and Chromium, beside the budget."""
     return {
-        "map_textual": bench_map_textual(folder, runs, work),
         "map_server": bench_map_server(folder, runs),
         "map_browser": bench_map_browser(folder, runs),
     }
@@ -421,84 +304,6 @@ def jab_first(fight: object) -> None:
     """The actor's action set to the jab, so `x` plays one and `u` takes it back."""
     fight.action_id = "jab"  # type: ignore[attr-defined]
     fight.actions.rebuild_actions()  # type: ignore[attr-defined]
-
-
-def bench_fight_textual(runs: int, work: Path) -> dict:
-    """The Textual fight screen (FightApp, headless at 160x45): start-up, then each key to its last write; an AI turn
-    from the worker's result (AutoPlay.thought()) to the last write."""
-    from fights import fight as F  # noqa: PLC0415
-    from tui import settled, until  # noqa: PLC0415
-
-    out: dict[str, list[float]] = {"startup": [], "ai_turn": [], **{FIGHT_ROWS[k]: [] for k in FIGHT_KEYS}}
-
-    def hook(app: F.FightApp, writes: list[float]) -> None:
-        display = app._display  # noqa: SLF001  the hook: when the screen is written
-
-        def hooked(screen: object, renderable: object) -> None:
-            writes.append(time.perf_counter())
-            display(screen, renderable)
-
-        app._display = hooked  # noqa: SLF001
-
-    async def keys(app: F.FightApp) -> None:
-        writes: list[float] = []
-        hook(app, writes)
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            await settled(pilot, timeout=30)
-            jab_first(app.fight)
-            app.redrawn()
-            await settled(pilot, timeout=30)
-            for _ in range(runs):
-                for k in FIGHT_KEYS:
-                    if k == "x":
-                        jab_first(app.fight)
-                        app.redrawn()
-                        await settled(pilot, timeout=30)
-                    writes.clear()
-                    t0 = time.perf_counter()
-                    await pilot.press(k)
-                    await settled(pilot, timeout=30)
-                    if writes:
-                        out[FIGHT_ROWS[k]].append(1000 * (writes[-1] - t0))
-
-    async def startup(app: F.FightApp) -> None:
-        writes: list[float] = []
-        hook(app, writes)
-        t0 = time.perf_counter()
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            await settled(pilot, timeout=30)
-            out["startup"].append(1000 * (writes[-1] - t0))
-
-    async def ai(app: F.FightApp) -> None:
-        writes: list[float] = []
-        hook(app, writes)
-        landed: list[float] = []
-        thought = app.fight.autoplay.thought
-
-        def timed(*a: object) -> None:
-            landed.append(time.perf_counter())
-            writes.clear()
-            thought(*a)
-
-        app.fight.autoplay.thought = timed
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            for _ in range(runs):
-                landed.clear()
-                app.fight.autoplay.think(then="schedule")
-                await until(pilot, lambda: bool(landed) and not app.thinking, timeout=60, what="the pick")
-                await settled(pilot, timeout=30)
-                if writes:
-                    out["ai_turn"].append(1000 * (writes[-1] - landed[0]))
-                app.fight.autoplay.cancel_auto()
-
-    for i in range(max(3, runs // 5)):
-        asyncio.run(startup(F.FightApp(**fight_setup(work, 100 + i))))
-    asyncio.run(keys(F.FightApp(**fight_setup(work, 1))))
-    asyncio.run(ai(F.FightApp(**fight_setup(work, 2, "--auto", "Zoie Ross", "--delay", "60"))))
-    return {k: summary(v) for k, v in out.items() if v}
 
 
 def bench_fight_server(runs: int, work: Path) -> dict:
@@ -580,9 +385,8 @@ def bench_fight_browser(runs: int, work: Path) -> dict | None:
 
 
 def bench_fight(runs: int, work: Path) -> dict:
-    """The fight screen's rows (--fight): Textual against the web host and Chromium."""
+    """The fight screen's rows (--fight): the web host and Chromium."""
     return {
-        "fight_textual": bench_fight_textual(runs, work),
         "fight_server": bench_fight_server(runs, work),
         "fight_browser": bench_fight_browser(runs, work),
     }
@@ -625,60 +429,6 @@ def night_state(work: Path, n: int) -> object:
     record = PC.campaign_record(p, args)
     picks = [C.entry(e, paths.DATA) for e in ({"sheet": "fighters/aida_grassi.json"}, {"creature": "wolf"})]
     return C.CampaignState.start(work / f"camp{n}", record, picks), args
-
-
-def textual_timed(app: object) -> list[float]:
-    """The app's screen writes' times (App._display hooked), a list the caller reads."""
-    writes: list[float] = []
-    display = app._display  # noqa: SLF001  the hook: when the screen is written
-
-    def hooked(screen: object, renderable: object) -> None:
-        writes.append(time.perf_counter())
-        display(screen, renderable)
-
-    app._display = hooked  # noqa: SLF001
-    return writes
-
-
-def bench_runs_textual(runs: int, work: Path) -> dict:
-    """The bracket, a match and the campaign screen in Textual (headless at 160x45, each to its last write)."""
-    from fights.present import tournament as PT  # noqa: PLC0415
-    from fights.ui.fight import campaign as FC  # noqa: PLC0415
-    from fights.ui.fight import tournament as FT  # noqa: PLC0415
-    from tui import settled, until  # noqa: PLC0415
-
-    out: dict[str, list[float]] = {k: [] for k in CT_ROWS}
-    count = iter(range(1000, 100_000))
-
-    async def started(app: object, row: str, keys: tuple[tuple[str, str], ...] = ()) -> None:
-        writes = textual_timed(app)
-        t0 = time.perf_counter()
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            await settled(pilot, timeout=30)
-            out[row].append(1000 * (writes[-1] - t0))
-            for key, key_row in keys:
-                writes.clear()
-                t0 = time.perf_counter()
-                await pilot.press(key)
-                await settled(pilot, timeout=30)
-                if writes:
-                    out[key_row].append(1000 * (writes[-1] - t0))
-        if hasattr(app, "fight"):
-            app.fight.close()
-
-    for _ in range(runs):
-        state, _ = cup_state(work, next(count))
-        asyncio.run(started(FT.TournamentApp(state, countdown=3600), "bracket_startup", (("a", "bracket_a"),)))
-        robin, _ = cup_state(work, next(count), "Round Robin Cup")
-        asyncio.run(
-            started(FT.TournamentApp(robin, countdown=3600), "bracket_startup_rr", (("right", "bracket_right"),))
-        )
-        state, args = cup_state(work, next(count))
-        asyncio.run(started(FT.MatchApp(presenter=PT.match_fight(state, 0, 0, args, paused=True)), "match_start"))
-        camp, args = night_state(work, next(count))
-        asyncio.run(started(FC.CampaignApp(camp, tiles="dark"), "campaign_startup", (("enter", "slot_screen"),)))
-    return {k: summary(v) for k, v in out.items() if v}
 
 
 def bench_runs_server(runs: int, work: Path) -> dict:
@@ -778,9 +528,8 @@ CT_ROWS = ("bracket_startup", "bracket_a", "bracket_startup_rr", "bracket_right"
 
 
 def bench_runs(runs: int, work: Path) -> dict:
-    """The runs' rows (--campaign-tournament): Textual against the web host and Chromium."""
+    """The runs' rows (--campaign-tournament): the web host and Chromium."""
     return {
-        "runs_textual": bench_runs_textual(runs, work),
         "runs_server": bench_runs_server(runs, work),
         "runs_browser": bench_runs_browser(runs, work),
     }
@@ -818,39 +567,6 @@ def peace_fight(work: Path, n: int) -> object:
     return WL.place_fight(chron, args)
 
 
-def bench_world_textual(runs: int, work: Path) -> dict:
-    """The world screen and a peaceful place in Textual (headless at 160x45, each to its last write)."""
-    from fights.ui.fight import peace as FP  # noqa: PLC0415
-    from fights.ui.fight import world as FW  # noqa: PLC0415
-    from tui import settled, until  # noqa: PLC0415
-
-    out: dict[str, list[float]] = {k: [] for k in WORLD_ROWS}
-    count = iter(range(1000, 100_000))
-
-    async def started(app: object, row: str, keys: tuple) -> None:
-        writes = textual_timed(app)
-        t0 = time.perf_counter()
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            await settled(pilot, timeout=30)
-            out[row].append(1000 * (writes[-1] - t0))
-            for key, key_row in keys:
-                writes.clear()
-                t0 = time.perf_counter()
-                await pilot.press(key)
-                await settled(pilot, timeout=30)
-                if writes and key_row:
-                    out[key_row].append(1000 * (writes[-1] - t0))
-        if "fight" in app.__dict__:
-            app.fight.close()
-
-    for _ in range(runs):
-        asyncio.run(started(FW.WorldApp(world_chronicle(work, next(count))), "world_startup", WORLD_KEYS))
-        fight = peace_fight(work, next(count))
-        asyncio.run(started(FP.PeaceApp(presenter=fight), "peace_startup", (("Y", "peace_step"),)))
-    return {k: summary(v) for k, v in out.items() if v}
-
-
 def bench_world_server(runs: int, work: Path) -> dict:
     """The same on the web host: a Session's start-up to its first view, each key's handle() to its frame."""
     from fights.present.campaign import TITLE  # noqa: PLC0415, F401  the presenters loaded before the clock
@@ -861,7 +577,7 @@ def bench_world_server(runs: int, work: Path) -> dict:
     count = iter(range(2000, 100_000))
 
     class One:
-        TITLE, SUB_TITLE, HELP_GROUP, PALETTE, BINDINGS = "Brawl", "", None, True, ()
+        TITLE, SUB_TITLE, HELP_GROUP, BINDINGS = "Brawl", "", None, ()
 
         def __init__(self, presenter: object) -> None:
             self.presenter = presenter
@@ -936,9 +652,8 @@ def bench_world_browser(runs: int, work: Path) -> dict | None:
 
 
 def bench_world(runs: int, work: Path) -> dict:
-    """The world's rows (--world): Textual against the web host and Chromium."""
+    """The world's rows (--world): the web host and Chromium."""
     return {
-        "world_textual": bench_world_textual(runs, work),
         "world_server": bench_world_server(runs, work),
         "world_browser": bench_world_browser(runs, work),
     }
@@ -961,41 +676,11 @@ def start_menu_kw(work: Path) -> dict:
 
 
 def bench_start(runs: int, work: Path) -> dict:
-    """The start menu: Textual's start-up and `down` in the New list against the web host's, server and browser."""
+    """The start menu: start-up and `down` in the New list on the web host, server and browser."""
     from fights.present.start.screens import StartMenu  # noqa: PLC0415
-    from fights.ui.fight.start import StartApp  # noqa: PLC0415
     from fights.web.host import Session  # noqa: PLC0415
-    from tui import settled, until  # noqa: PLC0415
 
     kw = start_menu_kw(work)
-    textual: dict[str, list[float]] = {"startup": [], "key": []}
-
-    async def one() -> None:
-        app = StartApp(**kw)
-        writes: list[float] = []
-        display = app._display  # noqa: SLF001  the hook: when the screen is written
-
-        def hooked(screen: object, renderable: object) -> None:
-            writes.append(time.perf_counter())
-            display(screen, renderable)
-
-        app._display = hooked  # noqa: SLF001
-        t0 = time.perf_counter()
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            await settled(pilot, timeout=30)
-            textual["startup"].append(1000 * (writes[-1] - t0))
-            await pilot.press("n")
-            await settled(pilot, timeout=30)
-            for i in range(5):
-                writes.clear()
-                t0 = time.perf_counter()
-                await pilot.press("down" if i % 2 == 0 else "up")
-                await settled(pilot, timeout=30)
-                textual["key"].append(1000 * (writes[-1] - t0))
-
-    for _ in range(runs):
-        asyncio.run(one())
     server: dict[str, list[float]] = {"startup": [], "key": []}
     for _ in range(runs):
         t0 = time.perf_counter()
@@ -1007,10 +692,7 @@ def bench_start(runs: int, work: Path) -> dict:
         t0 = time.perf_counter()
         session.handle({"type": "key", "key": "down" if i % 2 == 0 else "up"})
         server["key"].append(1000 * (time.perf_counter() - t0))
-    out = {
-        "textual": {k: summary(v) for k, v in textual.items()},
-        "web_server": {k: summary(v) for k, v in server.items()},
-    }
+    out = {"web_server": {k: summary(v) for k, v in server.items()}}
     browser = bench_start_browser(runs, kw)
     if browser is not None:
         out["web_browser"] = browser
@@ -1074,7 +756,7 @@ def editor_data(work: Path) -> Path:
 
 
 def editor_folders(d: Path) -> tuple[list, dict]:
-    """EditorApp's and EditorModel's arguments over `d`."""
+    """EditorModel's arguments over `d`."""
     args = [d / "common_actions", d / "common_creatures", d / "fighters", d / "refs" / "common_actions", d / "maps"]
     kw = {"scenarios": d / "scenarios", "objects": d / "objects", "tilesets": d / "tiles", "logs": d / "logs",
           "tournaments": d / "tournaments", "campaigns": d / "campaigns", "worlds": d / "worlds"}  # fmt: skip
@@ -1082,76 +764,17 @@ def editor_folders(d: Path) -> tuple[list, dict]:
 
 
 def bench_editor(runs: int, work: Path) -> dict:
-    """The editor: Textual's EditorApp against the web host's Session and Chromium (see the module's docstring)."""
+    """The editor: the web host's Session and Chromium (see the module's docstring)."""
     from fights.present.editor import presenter as EP  # noqa: PLC0415
 
     EP.EditorPresenter.compute_rating = lambda self: None  # the figures' workers aren't what is measured
     EP.EditorPresenter.compute_stats = lambda self: None
     d = editor_data(work)
-    out = {"editor_textual": bench_editor_textual(runs, d), "editor_server": bench_editor_server(runs, d)}
+    out = {"editor_server": bench_editor_server(runs, d)}
     browser = bench_editor_browser(runs, d)
     if browser is not None:
         out["editor_browser"] = browser
     return out | bench_editor_maps(runs, editor_data(d.parent))
-
-
-def bench_editor_textual(runs: int, d: Path) -> dict:
-    """EditorApp headless: each step to the screen's last write."""
-    from fights import editor as E  # noqa: PLC0415
-    from tui import settled, until  # noqa: PLC0415
-
-    times: dict[str, list[float]] = {k: [] for k in EDITOR_STEPS}
-    args, kw = editor_folders(d)
-
-    async def one(*, first: bool) -> None:
-        app = E.EditorApp(*args, **kw)
-        writes: list[float] = []
-        display = app._display  # noqa: SLF001  the hook: when the screen is written
-
-        def hooked(screen: object, renderable: object) -> None:
-            writes.append(time.perf_counter())
-            display(screen, renderable)
-
-        app._display = hooked  # noqa: SLF001
-
-        async def step(name: str, act: object) -> None:
-            await settled(pilot, timeout=60)
-            writes.clear()
-            t0 = time.perf_counter()
-            await act()  # type: ignore[operator]
-            await settled(pilot, timeout=60)
-            if writes:
-                times[name].append(1000 * (writes[-1] - t0))
-
-        t0 = time.perf_counter()
-        async with app.run_test(size=EDITOR_SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            await settled(pilot, timeout=60)
-            if first:
-                times["startup"].append(1000 * (writes[-1] - t0))
-            app.main.query_one("#tree").focus()
-            await step("tree_down", lambda: pilot.press("down"))
-            name = app.main.query_one("#f-name")
-            name.focus()
-            await settled(pilot, timeout=60)
-            await step("typed", lambda: pilot.press("x"))
-            app.ed.focused = "sec-requirements"
-            app.redraw()
-            await step("section", lambda: pilot.press("enter"))
-            pete = next(o for o in app.owners if o.scope == "sheet" and o.label == "Pete Rammer")
-
-            async def sheet() -> None:
-                app.select_char(pete)
-
-            await step("sheet", sheet)
-            app.main.query_one("#tree").focus()
-            await step("tab", lambda: pilot.press("n"))
-            app.main.query_one("#tree").focus()
-            await step("tab", lambda: pilot.press("F"))
-
-    for _ in range(runs):
-        asyncio.run(one(first=True))
-    return {k: summary(v) for k, v in times.items() if v}
 
 
 def bench_editor_server(runs: int, d: Path) -> dict:
@@ -1279,71 +902,12 @@ ALLEY = "Night Alley"
 
 
 def bench_editor_maps(runs: int, d: Path) -> dict:
-    """The map side's rows: Textual's EditorApp against the web host's Session and Chromium (see the docstring)."""
-    out = {"maps_textual": bench_maps_textual(runs, d), "maps_server": bench_maps_server(runs, d)}
+    """The map side's rows: the web host's Session and Chromium (see the docstring)."""
+    out = {"maps_server": bench_maps_server(runs, d)}
     browser = bench_maps_browser(runs, d)
     if browser is not None:
         out["maps_browser"] = browser
     return out
-
-
-def bench_maps_textual(runs: int, d: Path) -> dict:
-    """EditorApp headless: Night Alley opened, the painter's cursor, a stroke, an outline, the tile list's cursor."""
-    from fights import editor as E  # noqa: PLC0415
-    from tui import settled, until  # noqa: PLC0415
-
-    times: dict[str, list[float]] = {k: [] for k in MAP_STEPS}
-    args, kw = editor_folders(d)
-
-    async def one() -> None:
-        app = E.EditorApp(*args, **kw)
-        writes: list[float] = []
-        display = app._display  # noqa: SLF001  the hook: when the screen is written
-
-        def hooked(screen: object, renderable: object) -> None:
-            writes.append(time.perf_counter())
-            display(screen, renderable)
-
-        app._display = hooked  # noqa: SLF001
-
-        async def step(name: str, act: object) -> None:
-            await settled(pilot, timeout=60)
-            writes.clear()
-            t0 = time.perf_counter()
-            await act()  # type: ignore[operator]
-            await settled(pilot, timeout=60)
-            if writes:
-                times[name].append(1000 * (writes[-1] - t0))
-
-        async with app.run_test(size=EDITOR_SIZE) as pilot:
-            await until(pilot, lambda: app.ready, timeout=60, what="ready")
-            alley = next(m for m in app.maps if m.name == ALLEY)
-
-            async def open_alley() -> None:
-                app.map_form.select_map(alley)
-
-            await step("open_alley", open_alley)
-            app.main.query_one("#painter").focus()
-            app.ed.map_area.glyph = "#"
-            for key in ("right", "left", "right", "left"):
-                await step("painter_key", lambda key=key: pilot.press(key))
-            for _ in range(2):
-                await pilot.press("right")
-                x, y = app.ed.maps["painter"].cursor
-                app.ed.map_area.glyph = "." if alley.data["rows"][y][x] == "#" else "#"  # a stroke that changes it
-                await step("stroke", lambda: pilot.press("space"))
-            await step("outline", lambda: pilot.press("o"))
-            await step("outline", lambda: pilot.press("o"))
-            dark = next(t for t in app.tilesets if t.name == "dark")
-            app.tileset_form.select_tileset(dark)
-            await settled(pilot, timeout=60)
-            app.main.query_one("#ts-tiles").focus()
-            for key in ("down", "up", "down", "up"):
-                await step("tile_key", lambda key=key: pilot.press(key))
-
-    for _ in range(runs):
-        asyncio.run(one())
-    return {k: summary(v) for k, v in times.items() if v}
 
 
 def bench_maps_server(runs: int, d: Path) -> dict:
@@ -1448,84 +1012,8 @@ def bench_maps_browser(runs: int, d: Path) -> dict | None:
     return {k: summary(v) for k, v in out.items() if v}
 
 
-# --------------------------------------------------------------------------- the parity page
 
 
-def parity(out_dir: Path) -> Path:
-    """The manual's `fight` recipe shot by Textual and its fight folder shot by the viewer, side by side."""
-    from playwright.sync_api import sync_playwright  # noqa: PLC0415
-
-    sys.path.insert(0, str(ROOT / "docs" / "manual"))
-    import screenshots as SS  # noqa: PLC0415  the manual's recipes
-
-    from fights.engine import settings as SET  # noqa: PLC0415
-
-    SET.activate(SET.choose(env=False))
-    work = out_dir / "parity-work"
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
-    svg = asyncio.run(SS.shoot(SS.BY_NAME["fight"], out_dir, work))
-    folder = work / "fight"
-    scale = CELL_PX[0] / CELL_CSS[0]  # the viewer's cell at the SVG's 12.2 px
-    with sync_playwright() as p, Served(folder) as served:
-        browser = chromium(p)
-        if browser is None:
-            msg = "the parity page needs Playwright's Chromium"
-            raise SystemExit(msg)
-        page = browser.new_page(viewport=VIEWPORT, device_scale_factor=scale)
-        page.goto(served.url)
-        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
-        page.screenshot(path=str(out_dir / "web.png"))
-        shot = browser.new_page(viewport={"width": 1970, "height": 1148})
-        shot.goto(svg.resolve().as_uri())
-        shot.wait_for_timeout(500)  # the SVG's web font
-        shot.screenshot(path=str(out_dir / "textual.png"), clip={"x": 9, "y": 41, "width": 1952, "height": 1098})
-        browser.close()
-    page_path = out_dir / "parity.html"
-    page_path.write_text(PARITY_PAGE, encoding="utf-8")
-    return page_path
-
-
-PARITY_PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Web spike parity</title>
-<style>
-body { background: #0b0b0b; color: #ddd; font: 14px system-ui, sans-serif; margin: 16px; }
-h1 { font-size: 18px; } p { max-width: 70em; color: #aaa; }
-.modes button { margin-right: 8px; } .pair { display: flex; gap: 12px; flex-wrap: wrap; }
-figure { margin: 0; } figcaption { color: #aaa; margin: 4px 0; } img { width: 100%; max-width: 976px; }
-.stack { position: relative; max-width: 1952px; } .stack img { position: absolute; left: 0; top: 0; max-width: none; }
-.diff #web { mix-blend-mode: difference; }
-</style></head><body>
-<h1>Web spike: the fight screen at 160x45, Textual (left) and the web viewer (right)</h1>
-<p>Textual: the manual's <code>fight</code> recipe (Dogs in the Alley, six turns in), exported as SVG and shot in
-Chromium. Web: the same fight folder in <code>fights-web --replay</code>, at the last entry, 160x45 cells at the SVG's
-cell size (12.2 x 24.4 px). Expected differences, by design: the header's sub-title (the folder and the entry), the
-footer's keys, the turn panel's and the details' content (a replay plays nothing), the log (the narrator's lines
-only), and the live screen's selection (the target, the action's preview on the map). Look at the header line, the
-borders and titles, the roster and the map: their characters, colours and places should match.</p>
-<p class="modes">Show: <button onclick="mode('pair')">side by side</button><button onclick="mode('flip')">flip
-(click the image)</button><button onclick="mode('diff')">difference</button></p>
-<div id="view"></div>
-<script>
-function mode(m) {
-  const v = document.getElementById('view');
-  if (m === 'pair') {
-    v.className = 'pair';
-    v.innerHTML = '<figure><figcaption>Textual</figcaption><img src="textual.png"></figure>' +
-                  '<figure><figcaption>Web</figcaption><img src="web.png"></figure>';
-  } else {
-    v.className = 'stack' + (m === 'diff' ? ' diff' : '');
-    v.innerHTML = '<img id="textual" src="textual.png"><img id="web" src="web.png">';
-    v.style.height = '1098px';
-    if (m === 'flip') {
-      const w = document.getElementById('web');
-      v.onclick = () => { w.style.visibility = w.style.visibility === 'hidden' ? 'visible' : 'hidden'; };
-    } else { v.onclick = null; }
-  }
-}
-mode('pair');
-</script></body></html>
-"""
 
 
 # --------------------------------------------------------------------------- many marks (--marks)
@@ -1575,26 +1063,22 @@ def bench_marks(runs: int, work: Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the measurements (or the parity page) and print them; returns the exit code."""
+    """Run the measurements and print them; returns the exit code."""
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("-n", "--runs", type=int, default=50, help="runs per measurement (default 50)")
-    p.add_argument("--only", choices=("textual", "server", "browser", "web", "start"), help="one side only")
+    p.add_argument("--only", choices=("server", "browser", "web", "start"), help="one side only")
     p.add_argument("--out", type=Path, default=SCRATCH / "bench_ui.json", help="the JSON of the results")
-    p.add_argument("--parity", action="store_true", help="write the parity page instead (use with --shipped)")
     p.add_argument("--shipped", action="store_true", help=bench_data.SHIPPED_HELP)
-    p.add_argument("--map", action="store_true", help="the map's rows only (Textual against the web)")
-    p.add_argument("--fight", action="store_true", help="the fight screen's rows only (Textual against the web)")
+    p.add_argument("--map", action="store_true", help="the map's rows only")
+    p.add_argument("--fight", action="store_true", help="the fight screen's rows only")
     p.add_argument(
         "--campaign-tournament", action="store_true", help="the bracket's, a match's and the campaign's rows only"
     )
     p.add_argument("--world", action="store_true", help="the world screen's and a peaceful place's rows only")
-    p.add_argument("--editor", action="store_true", help="the editor's rows only (Textual against the web)")
+    p.add_argument("--editor", action="store_true", help="the editor's rows only")
     p.add_argument("--marks", action="store_true", help="the many-marks rows only (the web host, stacking-marks)")
     args = p.parse_args(argv)
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    if args.parity:
-        print(parity(SCRATCH))
-        return 0
     results: dict = {"size": list(SIZE), "runs": args.runs}
     with tempfile.TemporaryDirectory(prefix="fights_bench_ui_") as tmp:
         work = Path(tmp)
@@ -1617,8 +1101,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.marks:
             results |= bench_marks(args.runs, work)
             args.only = "marks"
-        if args.only in (None, "textual"):
-            results["textual"] = bench_textual(folder, args.runs, work)
         if args.only in (None, "server", "web"):
             results["server"] = bench_server(folder, args.runs)
         if args.only in (None, "browser", "web"):

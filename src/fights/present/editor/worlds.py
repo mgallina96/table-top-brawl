@@ -1,6 +1,6 @@
-"""The world form's model without Textual (`web-editor-scenarios`): its tables, words, lookups, lint and summary.
+"""The world form's model (`web-editor-scenarios`): its tables, words, lookups, lint and summary.
 
-The pure halves of `fights.ui.editor.worlds` (re-exported there): a world's cells and zones as the form shows and
+The pure halves of the world form: a world's cells and zones as the form shows and
 reads them, where an entry leads, the editor's map a world map names, the marks on a map (its entries, road ends and
 group homes, numbered alike by the world placer and the map picker), the unplaced places and maps, the lint
 (`world_problems()`: balance.world_lint() on what the editor holds) and the right column's summary. The placer's

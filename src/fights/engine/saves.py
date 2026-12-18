@@ -1,6 +1,6 @@
 """Save games of a chronicle: whole copies of its folder, kept in its own `saves/` folder (the `save-games` change).
 
-Engine only (no Textual). A save is everything in the chronicle's folder but `saves/`, the lock and the DM's
+Engine only. A save is everything in the chronicle's folder but `saves/`, the lock and the DM's
 heartbeat (the log, the state, every place's fight folder, a fight in progress included), copied into
 `saves/<kind>-<id>/` beside a `meta.json` written last. Kinds: `auto` (one per day, `auto-day<day>`, the last KEEP
 kept), `quick` (one slot), `backup` (one slot: the chronicle as it stood before the last load) and `named` (a slug of

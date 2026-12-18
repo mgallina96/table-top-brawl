@@ -1,7 +1,7 @@
-"""The presenter harness: a presenter (or a whole Program) run with no Textual app, for tests.
+"""The presenter harness: a presenter (or a whole Program) run with no browser, for tests.
 
     h = Harness(StartMenu(...), size=(160, 45))   # or Harness(SomePresenter())
-    h.press("n", "down", "enter")                  # keys go where Textual would send them (fights.present.keys.route)
+    h.press("n", "down", "enter")                  # keys go where the router sends them (fights.present.keys.route)
     h.click("home-resume")                         # a click on a component (option=...: on one of its options)
     h.click_node("tree", "group:map")              # a click on a tree's node (h.click_tab: on a tab)
     h.map_mouse("map", "down", 9, 3)               # the mouse on a map at a place on its text (characters, lines)
@@ -138,7 +138,7 @@ class Harness:
     workers: list[_Worker] = field(default_factory=list)
     now: float = 0.0
     exited: bool = False
-    watch: object = None  # until()'s condition, tried after each progress a worker posts (what Textual would show)
+    watch: object = None  # until()'s condition, tried after each progress a worker posts (what a screen would show)
     watched: object = None  # its first true value seen there
     return_value: object = None
     pages: dict = field(default_factory=dict)  # each component's reported height (a list's page), by id

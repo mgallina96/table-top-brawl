@@ -1,6 +1,6 @@
 """The editor's tree computed from the model: every record by kind, as the kit's `TreeNode`s with stable ids.
 
-The groups in the Textual editor's order (Common actions, Creatures, Fighters, Objects, Maps, Scenarios, Tournaments,
+The groups in the TUI editor's order (Common actions, Creatures, Fighters, Objects, Maps, Scenarios, Tournaments,
 Campaigns, Worlds, Tilesets); an owner's actions under a node per category (alphabetical, a count in the label), its
 actions sorted by id; a creatures file's templates under the file's node; the objects under a node per file when
 there are several; the one-file kinds' folders first (nested, by name in any case, a count of what they hold), then
@@ -66,7 +66,7 @@ def doc_id(kind: str, doc: object) -> str:
 
 
 def default_expanded(model: EditorModel) -> set[str]:
-    """The nodes the Textual editor opens at the start: Common actions, each common file, each creatures file."""
+    """The nodes the editor opens at the start: Common actions, each common file, each creatures file."""
     out = {group_id("common")}
     out |= {owner_id(o) for o in model.owners if o.scope == "common"}
     out |= {f"file:creature:{o.source.path}" for o in model.owners if o.scope == "creature"}
@@ -95,7 +95,7 @@ class TreeBuilder:
         return nid if n == 1 else f"{nid}~{n}"
 
     def node(self, nid: str, label: str, children: Iterable[K.TreeNode] = (), *, leaf: bool = False) -> K.TreeNode:
-        """A node (`leaf`: it never opens, Textual's add_leaf(); else add(), which can open even when empty)."""
+        """A node (`leaf`: it never opens; else it can open even when empty)."""
         nid = self.unique(nid)
         return K.TreeNode(nid, label, tuple(children), expanded=nid in self.expanded, allow_expand=not leaf)
 

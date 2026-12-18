@@ -1,12 +1,10 @@
-"""The fight screen's map pane, free of Textual: Board, what the map shows and what a pick on it does.
+"""The fight screen's map pane: Board, what the map shows and what a pick on it does.
 
-The map pane is the fight's part `map` (a MapView in Textual: its MapState's fields, `update()`, the titles, `focus()`,
-`display`); Board draws it (refresh_map(): the fight, the selection's
-shading, the destination, the path and the overlays), answers its hover and keys (describe_cell(), map_pick(),
-map_clear()) and holds the turn's cells: the destination, the away cell and the move after the action (to_for(),
-then_for(), shade_cells(), away_cells()), the big map (set_expanded()) and the turn's motion and callouts. The
-fight's state (the fighters, the selection, the cells picked) is the fight's. Moved from `fights.ui.fight.map`
-(web-fight), which re-exports every name.
+The map pane is the fight's part `map` (its MapState's fields, `update()`, the titles, `focus()`, `display`); Board
+draws it (refresh_map(): the fight, the selection's shading, the destination, the path and the overlays), answers its
+hover and keys (describe_cell(), map_pick(), map_clear()) and holds the turn's cells: the destination, the away cell and
+the move after the action (to_for(), then_for(), shade_cells(), away_cells()), the big map (set_expanded()) and the
+turn's motion and callouts. The fight's state (the fighters, the selection, the cells picked) is the fight's.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """The tileset form on the editor presenter (`web-editor-maps`): the tileset's fields, its tiles, rules and colours.
 
-`TilesetArea` is the Textual `TilesetForm` (with its `TileList` and `RuleRow`s) as an area of the editor presenter:
-it builds the Form tab's tileset form under `form-tileset` with the widget ids it had in Textual (`ts-name`,
+`TilesetArea` is the TUI's `TilesetForm` (with its `TileList` and `RuleRow`s) as an area of the editor presenter:
+it builds the Form tab's tileset form under `form-tileset` with the widget ids it had in the TUI (`ts-name`,
 `ts-tiles`, `tile-fg`, ...; a rule row's fields `rule-<list>-<i>-<field>`, classed as the old row's widgets were),
 and answers the events of its ids. The open tileset and the selected tile are the model's (`tileset_doc`,
 `tile_sel`); an edit is one undo step of the tileset (`TilesetDoc`), unsaved unless back to what is on disk, and
@@ -50,7 +50,7 @@ SECTIONS = (
     ("ts-colours-box", "Side and overview colours"),
 )
 
-# EditorApp.CSS (the tileset form's rules), as the components' styles
+# the TUI editor's CSS (the tileset form's rules), as the components' styles
 FORM_STYLE = {"padding": "0 1"}  # #form-tileset
 MAPLINE = {"height": "1"}  # .mapline
 LABEL = {"width": "8", "color": "$text-muted"}  # .mapline Label
@@ -537,9 +537,7 @@ class TilesetArea:
         t.append("Named by the maps, missing here ", "bold").append(", ".join(named) or "none", "" if named else "dim")
         if doc is m.drawing_doc():  # type: ignore[attr-defined]
             t.append("\n\nThe editor draws with this tileset: the painter and the placer show unsaved edits.", "dim")
-        t.append(
-            "\n\nDisplay only: no rule reads a tileset. The shipped dark, light and ascii can't be deleted.\n", "dim"
-        )
+        t.append("\n\nDisplay only: no rule reads a tileset. The shipped dark and ascii can't be deleted.\n", "dim")
         return t
 
     def edited(self, *, rules: bool = False) -> None:
@@ -611,7 +609,7 @@ class TilesetArea:
         del event
 
     def help_of(self, cid: str) -> Text | None:
-        """The help line for a field of the form: none (Textual's tileset form left the line as it was)."""
+        """The help line for a field of the form: none (the TUI's tileset form left the line as it was)."""
         del cid
 
     # ------------------------------------------------------------------ the fields

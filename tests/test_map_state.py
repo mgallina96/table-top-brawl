@@ -1,29 +1,28 @@
 """The map's logic free of Textual (web-mapview spec): the drawing in `fights.present.map`, MapState's keys and mouse,
-the map's events, a drag marking a zone, a motion on the harness's clock, and the map in the Textual adapter.
+the map's events, a drag marking a zone, a motion on the harness's clock.
 
-Every test but the adapter's runs a `MapFixture` (tests/map_fixture.py) in the harness: no app, no `tui_*` marker.
+The tests run a `MapFixture` (tests/map_fixture.py) or the fight in the harness.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import textwrap
+from pathlib import Path
 
 import pytest
 
-from fights import fight as F
 from fights.engine import dice as D
 from fights.present import events as EV
-from fights.present import map as PM
 from fights.present.map import draw as MD
 from fights.present.map import state as MS
-from fights.ui import mapview as MV
 from fights.web import replay as RP
 from fight_harness import fight_app, run_fight, start
-from map_fixture import MapApp, MapFixture, fixture_map
+from map_fixture import MapFixture, fixture_map
 from present import Harness
 from web_fight import dogs_fight
 
@@ -79,13 +78,29 @@ def test_a_fresh_interpreter_draws_a_map(dogs):
     assert mods == "[]"
 
 
-def test_the_old_names_still_work():
-    """Scenario "The old names still work": fights.ui.mapview's and fights.fight's names are fights.present.map's."""
-    assert MV.map_text is PM.map_text
-    assert MV.Viewport is PM.Viewport
-    assert F.build_animation is PM.build_animation
-    assert MV._mix is MD._mix  # a private name the tests read, too
-    assert [b.key for b in MV.MapView.BINDINGS] == [b.key for b in PM.MAP_BINDINGS]
+def imports_of_map_names(text: str) -> list[str]:
+    """The modules a source imports `map_text`, `Viewport` or `build_animation` from (`from X import ...` lines)."""
+    found = []
+    for line in re.finditer(r"^[ \t]*from[ \t]+([\w.]+)[ \t]+import[ \t]+(\([^)]*\)|[^\n]*)", text, re.M):
+        names = {n.strip().split(" as ")[0] for n in line.group(2).strip("()").replace("\n", ",").split(",")}
+        if names & {"map_text", "Viewport", "build_animation"}:
+            found.append(line.group(1))
+    return found
+
+
+def test_one_home_for_the_maps_names():
+    """web-mapview, "One home for the map's names": every import of map_text, Viewport or build_animation under
+    src/, tests/ and docs/ is from fights.present.map."""
+    root = Path(__file__).resolve().parents[1]
+    wrong = [
+        f"{path.relative_to(root)}: {module}"
+        for folder in ("src", "tests", "docs")
+        for path in (root / folder).rglob("*.py")
+        for module in imports_of_map_names(path.read_text(encoding="utf-8"))
+        if not (module == "fights.present.map" or module.startswith("fights.present.map."))
+    ]
+    assert wrong == []
+    assert imports_of_map_names("from fights.ui.mapview import (\n    Viewport,\n    other,\n)\n") == ["fights.ui.mapview"]
 
 
 # =========================================================================== keys
@@ -291,37 +306,6 @@ def test_a_key_during_a_motion_finishes_it_first(alley):
     assert p.state.held
     h.advance(MD.CALLOUT_HOLD + 0.01)
     assert p.state.held == ()
-
-
-# =========================================================================== the Textual adapter
-
-
-@pytest.mark.tui_fight
-def test_a_map_in_textual(alley):
-    """Scenario "A map in Textual": the adapter's MapView shows the presenter's text; `right` moves the cursor one
-    shaded cell east in the presenter's MapState."""
-    import asyncio
-
-    from fights.ui.presenter_host import PresenterMap
-    from tui import press, settled, until
-
-    grid, chars = alley
-    p = MapFixture(grid, chars)
-    p.state.shade = {(5, 4), (6, 4), (8, 4)}
-    p.state.home = (5, 4)
-    app = MapApp(p)
-
-    async def go():
-        async with app.run_test(size=(100, 30)) as pilot:
-            await until(pilot, lambda: app.ready)
-            await settled(pilot)
-            view = app.screen.query_one("#map", PresenterMap)
-            assert view.has_focus and view.state is p.state and p.state.cursor == (5, 4)
-            await press(pilot, "right")
-            assert p.state.cursor == (6, 4)
-            assert view.shown is not None and view.shown.text.plain == p.detail(None).plain
-
-    asyncio.run(go())
 
 
 # =========================================================================== the fog's drift (map-effects)

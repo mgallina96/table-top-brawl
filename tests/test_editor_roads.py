@@ -11,10 +11,10 @@ from __future__ import annotations
 import json
 
 import pytest
-from textual.widgets import Button, Input
+from widget_kinds import Button, Input
 
-from fights.ui.editor.mappick import MapPickScreen
-from fights.ui.editor.worlds import FarMapPickScreen
+from fights.present.editor.mappick import MapPickPresenter as MapPickScreen
+from fights.present.editor.wdform import FarMapPickPresenter as FarMapPickScreen
 from editor_harness import drag, editor_app as make_app
 from test_editor import data, drive, open_scenario  # noqa: F401  (fixtures)
 from test_editor_worlds import enter_at, open_world, pick_option, select_at, show_map, type_in, wdoc

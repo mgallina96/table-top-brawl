@@ -3,26 +3,23 @@
 cut, map_text(callouts=) drawing them as the top layer, their timing with an Animation (callout_frames()), the
 hidden plate (nothing before it springs) and the fight screen showing, holding and clearing them.
 
-Sheets live in tmp_path; rolls are scripted; the app tests use tiny timings and the tests/tui.py helpers.
+Sheets live in tmp_path; rolls are scripted; the fight's tests run on the presenter harness.
 """
 
 from __future__ import annotations
 
 import asyncio
-import copy
 import json
-from pathlib import Path
 
 import pytest
 
 from fights import fight as F
-from fights.ui import mapview as M
 from fights.present.map import draw as MD  # the module that reads the motion and callout constants
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps.migrate import migrate_action
 from conftest import use_grid, ScriptedDice, common, initiative, Ground, made, rec
-from fight_harness import HarnessFight, RecordingFight, fight_app, press, settled, start, until
+from fight_harness import served_fights, HarnessFight, fight_app, press, settled, start, until
 
 BAR = paths.MAPS / "bar.json"
 PLATE_CELL = (20, 1)
@@ -50,7 +47,7 @@ def specs_of(ev, chars, action=None):
     cell = lambda n: (
         R.position(by[n]) or (tuple(R.st(by[n])["died_at"]) if R.st(by[n]).get("died_at") else None) if n else None
     )
-    return M.callout_specs(ev.out, cell(ev["actor"]), cell(ev.get("target")), "#e69f00", action)
+    return MD.callout_specs(ev.out, cell(ev["actor"]), cell(ev.get("target")), "#e69f00", action)
 
 
 def row_text(text, y: int) -> str:
@@ -85,7 +82,7 @@ class TestLabels:
         )
         assert ev["result"] == "miss"
         specs = specs_of(ev, [a, b])
-        assert texts(specs) == {"actor": "jab", "target": "miss"} and specs[1][3] == M.CALLOUT_MISS
+        assert texts(specs) == {"actor": "jab", "target": "miss"} and specs[1][3] == MD.CALLOUT_MISS
 
     def test_a_crit(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
@@ -133,13 +130,13 @@ class TestLabels:
                 "flags": ["B:unconscious"],
             }
         )
-        assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "out cold"
+        assert texts(MD.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "out cold"
         ev |= {"target_conditions": ["prone"], "flags": []}
-        assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "prone"
+        assert texts(MD.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "prone"
         ev |= {"target_conditions": ["off_balance"]}
-        assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "off balance"
+        assert texts(MD.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "off balance"
         ev |= {"target_conditions": ["prone", "dazed"], "result": "crit"}  # two: the result instead
-        assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "crit!"
+        assert texts(MD.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "crit!"
 
     def test_a_tackle_puts_them_down(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (5, 4)])
@@ -176,11 +173,11 @@ class TestLabels:
         assert texts(specs_of(ev, [a, b], shove)) == {"actor": "shove", "target": "miss"}
 
     def test_a_skipped_turn_says_nothing(self):
-        assert M.callout_specs(made(actor="A", skipped=True), (1, 1), None) == []
+        assert MD.callout_specs(made(actor="A", skipped=True), (1, 1), None) == []
 
     def test_the_twelve_character_cut(self):
-        assert M.cut("close the distance") == "close the d…" and len(M.cut("close the distance")) == 12
-        assert M.cut("haymaker") == "haymaker"
+        assert MD.cut("close the distance") == "close the d…" and len(MD.cut("close the distance")) == 12
+        assert MD.cut("haymaker") == "haymaker"
         ev = {
             "actor": "A",
             "action": "x",
@@ -190,7 +187,7 @@ class TestLabels:
             "result": "auto",
             "flags": [],
         }
-        (spec,) = M.callout_specs(made(**ev), (1, 1), None)
+        (spec,) = MD.callout_specs(made(**ev), (1, 1), None)
         assert spec[2] == "a very long…"
 
     def test_no_numbers(self, make_char, ground):
@@ -214,7 +211,7 @@ class TestLabels:
                 {"name": "A", "feature": "plate", "when": "enter", "at": [6, 5]},
             ],
         }
-        assert M.callout_specs(made(**ev), (5, 5), None) == [("trap", (5, 5), "trap!", M.CALLOUT_TRAP)]
+        assert MD.callout_specs(made(**ev), (5, 5), None) == [("trap", (5, 5), "trap!", MD.CALLOUT_TRAP)]
 
 
 # =========================================================================== where they go
@@ -226,23 +223,23 @@ def grid(w=10, h=10):
 
 class TestPlacement:
     def test_above_by_default(self):
-        (c,) = M.place_callouts([("actor", (4, 5), "jab", "s")], grid())
+        (c,) = MD.place_callouts([("actor", (4, 5), "jab", "s")], grid())
         assert c.cell == (4, 4) and c.side == "above" and c.anchor == (4, 5)
 
     def test_below_on_the_top_row(self):
-        (c,) = M.place_callouts([("actor", (4, 0), "jab", "s")], grid())
+        (c,) = MD.place_callouts([("actor", (4, 0), "jab", "s")], grid())
         assert c.cell == (4, 1) and c.side == "below"
-        win = M.Viewport(0, 3, 10, 5, w=10, h=10)  # the window's top row, not the map's
-        (c,) = M.place_callouts([("actor", (4, 3), "jab", "s")], grid(), win)
+        win = MD.Viewport(0, 3, 10, 5, w=10, h=10)  # the window's top row, not the map's
+        (c,) = MD.place_callouts([("actor", (4, 3), "jab", "s")], grid(), win)
         assert c.cell == (4, 4) and c.side == "below"
 
     def test_moved_left_at_the_right_edge(self):
-        (c,) = M.place_callouts([("actor", (9, 5), "haymaker", "s")], grid())  # 4 cells
+        (c,) = MD.place_callouts([("actor", (9, 5), "haymaker", "s")], grid())  # 4 cells
         assert c.cell == (6, 4) and all(0 <= x < 10 for x in range(6, 10))
 
     def test_never_over_the_actor_or_the_target(self):
         specs = [("actor", (3, 5), "haymaker", "s"), ("target", (4, 4), "hit", "s")]
-        calls = M.place_callouts(specs, grid())
+        calls = MD.place_callouts(specs, grid())
         covered = {k: set(cells(c)) for k, c in ((c.kind, c) for c in calls)}
         assert (3, 5) not in covered["actor"] | covered["target"]
         assert (4, 4) not in covered["actor"] | covered["target"]
@@ -250,27 +247,27 @@ class TestPlacement:
         assert calls[0].side == "below"  # the row above held the target
 
     def test_overlap_goes_below(self):
-        calls = M.place_callouts([("actor", (3, 5), "jab", "s"), ("target", (4, 5), "hit", "s")], grid())
+        calls = MD.place_callouts([("actor", (3, 5), "jab", "s"), ("target", (4, 5), "hit", "s")], grid())
         assert [c.side for c in calls] == ["above", "below"]
 
     def test_beside_when_above_and_below_are_out(self):
-        (c,) = M.place_callouts([("actor", (2, 0), "jab", "s")], grid(10, 1))
+        (c,) = MD.place_callouts([("actor", (2, 0), "jab", "s")], grid(10, 1))
         assert c.side == "right" and c.cell == (3, 0)
-        (c,) = M.place_callouts([("actor", (9, 0), "jab", "s")], grid(10, 1))
+        (c,) = MD.place_callouts([("actor", (9, 0), "jab", "s")], grid(10, 1))
         assert c.side == "left" and c.cell == (7, 0)
 
     def test_off_the_window_is_left_out(self):
-        win = M.Viewport(0, 0, 5, 5, w=10, h=10)
-        assert M.place_callouts([("actor", (7, 7), "jab", "s")], grid(), win) == []
+        win = MD.Viewport(0, 0, 5, 5, w=10, h=10)
+        assert MD.place_callouts([("actor", (7, 7), "jab", "s")], grid(), win) == []
 
     def test_every_placement_stays_in_the_window_and_off_the_anchors(self):
-        win = M.Viewport(2, 2, 6, 5, w=10, h=10)
+        win = MD.Viewport(2, 2, 6, 5, w=10, h=10)
         for ax in range(2, 8):
             for ay in range(2, 7):
                 for tx, ty in ((ax + 1, ay), (ax, ay - 1), (ax - 1, ay + 1)):
                     if not win.contains((tx, ty)):
                         continue
-                    calls = M.place_callouts(
+                    calls = MD.place_callouts(
                         [("actor", (ax, ay), "a long name…", "s"), ("target", (tx, ty), "crit!", "s")], grid(), win
                     )
                     seen = set()
@@ -291,18 +288,18 @@ class TestDrawing:
     def test_drawn_over_the_composed_cells(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
         g = R.default_grid()
-        plain = M.map_text(g, [a, b])
-        calls = M.place_callouts([("actor", (3, 4), "jab", "bold #fff"), ("target", (4, 4), "hit", "bold #f00")], g)
-        text = M.map_text(g, [a, b], callouts=calls)
+        plain = MD.map_text(g, [a, b])
+        calls = MD.place_callouts([("actor", (3, 4), "jab", "bold #fff"), ("target", (4, 4), "hit", "bold #f00")], g)
+        text = MD.map_text(g, [a, b], callouts=calls)
         assert row_text(text, 3)[6:10] == "jab " and row_text(text, 5)[8:12] == "hit "
         assert row_text(text, 4) == row_text(plain, 4)  # the fighters' row untouched
         start = len("\n".join(text.plain.split("\n")[:3])) + 1 + 6
-        assert any(s.start <= start < s.end and f"on {M.CALLOUT_BG}" in str(s.style) for s in text.spans)
+        assert any(s.start <= start < s.end and f"on {MD.CALLOUT_BG}" in str(s.style) for s in text.spans)
 
     def test_no_callouts_draw_as_before(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
         g = R.default_grid()
-        assert M.map_text(g, [a, b], callouts=[]) == M.map_text(g, [a, b])
+        assert MD.map_text(g, [a, b], callouts=[]) == MD.map_text(g, [a, b])
 
     def test_the_callouts_end_before_the_move_after(self, make_char, ground):
         """A jab, then a step: the hit, its callouts read for CALLOUT_HOLD in position (the action's own animation),
@@ -316,13 +313,13 @@ class TestDrawing:
                 ScriptedDice({"attack": 9, "defense": 2, "damage": 3}),
             )
         )
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
         specs = specs_of(ev, [a, b])
-        held = M.callout_frames(anim, specs, ev.out.actor, ev.out.target)
+        held = MD.callout_frames(anim, specs, ev.out.actor, ev.out.target)
         actor = R.fid(a)
-        assert [f.phase for f in anim] == [M.ACT] * (len(anim) - 1) + [M.AFTER]
+        assert [f.phase for f in anim] == [MD.ACT] * (len(anim) - 1) + [MD.AFTER]
         beat = anim[-2]
-        assert beat.duration == M.CALLOUT_HOLD and beat.fighters[actor] == (3, 2) and not beat.flash  # in position
+        assert beat.duration == MD.CALLOUT_HOLD and beat.fighters[actor] == (3, 2) and not beat.flash  # in position
         assert [s[0] for s in beat.calls] == ["actor", "target"]
         assert all(next(s[1] for s in f.calls if s[0] == "actor") == (3, 2) for f in anim[:-1])
         assert anim[-1].fighters[actor] == (4, 1) and anim[-1].calls == ()  # walking: no callout
@@ -340,9 +337,9 @@ class TestDrawing:
             )
         )
         assert ev["result"] == "miss" and ev["moved_after"]["path"] == [[4, 1]]
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
-        M.callout_frames(anim, specs_of(ev, [a, b]), ev.out.actor, ev.out.target)
-        assert [(f.phase, f.duration) for f in anim] == [(M.ACT, M.CALLOUT_HOLD), (M.AFTER, M.MOVE_STEP)]
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
+        MD.callout_frames(anim, specs_of(ev, [a, b]), ev.out.actor, ev.out.target)
+        assert [(f.phase, f.duration) for f in anim] == [(MD.ACT, MD.CALLOUT_HOLD), (MD.AFTER, MD.MOVE_STEP)]
         assert texts(anim[0].calls) == {"actor": "jab", "target": "miss"}  # at the action, before the step
         assert anim[1].calls == ()
         assert anim[0].fighters[R.fid(a)] == (3, 2) and anim[1].fighters[R.fid(a)] == (4, 1)
@@ -352,8 +349,8 @@ class TestDrawing:
         a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (8, 4)])
         before = R.copy_fighters([a, b])
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=[a, b]), ScriptedDice({})))
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
-        assert anim and all(f.phase == M.MOVE and f.duration != M.ACT_BEAT for f in anim)
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
+        assert anim and all(f.phase == MD.MOVE and f.duration != MD.ACT_BEAT for f in anim)
 
     def test_a_beat_between_the_sections(self, make_char, ground):
         """Scenario "A beat between the sections": a walk up and a jab hold ACT_BEAT between the last step and the
@@ -362,16 +359,16 @@ class TestDrawing:
         before = R.copy_fighters([a, b])
         cmd = R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(5, 4))
         ev = rec(a.session.resolve(cmd, ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
-        steps = [i for i, f in enumerate(anim) if f.phase == M.MOVE]
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
+        steps = [i for i, f in enumerate(anim) if f.phase == MD.MOVE]
         beat = anim[steps[-1]]
-        assert beat.duration == M.ACT_BEAT and beat.fighters[R.fid(a)] == (5, 4) and not beat.flash
-        assert anim[steps[-1] + 1].phase == M.ACT and anim[steps[-1] + 1].flash
+        assert beat.duration == MD.ACT_BEAT and beat.fighters[R.fid(a)] == (5, 4) and not beat.flash
+        assert anim[steps[-1] + 1].phase == MD.ACT and anim[steps[-1] + 1].flash
         before = R.copy_fighters([a, b])
         cmd = R.Command(actor=a, action=common("jab"), target=b, others=[a, b])  # beside them now: no move
         ev = rec(a.session.resolve(cmd, ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
-        assert [f.duration for f in anim] == [M.HIT_FLASH] + [M.HIT_FADE_STEP] * len(M.HIT_FADE)
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
+        assert [f.duration for f in anim] == [MD.HIT_FLASH] + [MD.HIT_FADE_STEP] * len(MD.HIT_FADE)
 
     def test_timed_with_the_frames(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (6, 4)])
@@ -382,12 +379,12 @@ class TestDrawing:
                 ScriptedDice({"attack": 6, "defense": 4, "damage": 1}),
             )
         )
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
         specs = specs_of(ev, [a, b])
-        M.callout_frames(anim, specs)
+        MD.callout_frames(anim, specs)
         kinds = [[s[0] for s in f.calls] for f in anim]
-        hit = len(anim) - 1 - len(M.HIT_FADE)  # the hit's flash, then its fading frames
-        assert all(f.phase == M.MOVE for f in anim[:hit]) and all(k == [] for k in kinds[:hit])  # walking: none yet
+        hit = len(anim) - 1 - len(MD.HIT_FADE)  # the hit's flash, then its fading frames
+        assert all(f.phase == MD.MOVE for f in anim[:hit]) and all(k == [] for k in kinds[:hit])  # walking: none yet
         assert all(k == ["actor", "target"] for k in kinds[hit:])  # the action: the actor's, the target's from the hit
         ev = rec(
             b.session.resolve(
@@ -395,8 +392,8 @@ class TestDrawing:
                 ScriptedDice({"attack": 1, "defense": 10}),
             )
         )  # a miss, no frame of its own
-        anim = M.Animation([M.Frame(0.1, {"Dario": (6, 4)}), M.Frame(0.1, {"Dario": (6, 4)})])
-        M.callout_frames(anim, specs_of(ev, [a, b]))
+        anim = MD.Animation([MD.Frame(0.1, {"Dario": (6, 4)}), MD.Frame(0.1, {"Dario": (6, 4)})])
+        MD.callout_frames(anim, specs_of(ev, [a, b]))
         assert [[s[0] for s in f.calls] for f in anim] == [["actor"], ["actor", "target"]]  # the last frame
 
 
@@ -425,10 +422,10 @@ class TestHiddenPlate:
                 )
             )
             assert "terrain" not in ev
-            calls = M.place_callouts(specs_of(ev, [aida, bo]), g)
+            calls = MD.place_callouts(specs_of(ev, [aida, bo]), g)
             assert not any(PLATE_CELL in cells(c) for c in calls) and not any(c.kind == "trap" for c in calls)
             placed.append(calls)
-            drawn.append(M.map_text(g, [aida, bo], actor=aida, tileset="dark", callouts=calls))
+            drawn.append(MD.map_text(g, [aida, bo], actor=aida, tileset="dark", callouts=calls))
         assert R.unrevealed(bar, PLATE_CELL)
         assert placed[0] == placed[1] and drawn[0] == drawn[1]
 
@@ -443,7 +440,7 @@ class TestHiddenPlate:
             )
         )
         assert not R.unrevealed(g, PLATE_CELL)
-        assert ("trap", PLATE_CELL, "trap!", M.CALLOUT_TRAP) in specs_of(ev, [aida])
+        assert ("trap", PLATE_CELL, "trap!", MD.CALLOUT_TRAP) in specs_of(ev, [aida])
 
     def test_the_ai_playouts_record_nothing(self, make_char, ground):
         g = R.load_map(str(BAR))
@@ -455,7 +452,7 @@ class TestHiddenPlate:
             ScriptedDice(),
         )
         ev = rec(ev)
-        assert M.callout_specs(ev.out, PLATE_CELL, None) == []
+        assert MD.callout_specs(ev.out, PLATE_CELL, None) == []
 
 
 # =========================================================================== the fight screen
@@ -640,9 +637,7 @@ class TestScreen:
 
     def test_main_passes_callouts(self, scene, monkeypatch):
         apps = []
-        monkeypatch.setattr(
-            F.FightApp, "run", lambda self: apps.append(self.fight)
-        )  # the presenter: the fight it built
+        served_fights(monkeypatch, apps)  # the fight main() would serve, not started
         for argv, want in (([], True), (["--callouts", "off"], False), (["--callouts", "on"], True)):
             monkeypatch.setattr(
                 "sys.argv",

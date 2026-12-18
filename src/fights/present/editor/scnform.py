@@ -1,9 +1,9 @@
 """The scenario form on the editor presenter (`web-editor-scenarios`): fields, briefing, placer, entries.
 
-`ScenarioArea` is the Textual `ScenarioForm` (with its `ScenarioPlacer` and `ScenarioRating`) as an area of the
+`ScenarioArea` is the TUI's `ScenarioForm` (with its `ScenarioPlacer` and `ScenarioRating`) as an area of the
 editor presenter, as `MapArea` is the map form's: it holds the form's state (the zone being marked, the side
 colours, the difficulty shown), the placer's `MapState` (`placer`, on the presenter's `maps`), builds the Form tab's
-scenario form under `form-scenario` with the widget ids it has in Textual, and answers the events of its ids; the
+scenario form under `form-scenario` with the widget ids it had in the TUI, and answers the events of its ids; the
 selected entry is the model's `entry`. Its writes go to the scenario (one undo step each), the model's unsaved
 marks and the presenter's right column, help line and sub-title. The words, the entries, the placer's layers, the
 lint and the difficulty's work are `fights.present.editor.scenarios`'.
@@ -71,7 +71,7 @@ PLACER_BINDINGS = (
 )
 FORM_BINDINGS = (KY.Binding("ctrl+z", "scn_undo", "Undo"), KY.Binding("ctrl+y", "scn_redo", "Redo"))
 
-# EditorApp.CSS (the scenario form's rules), as the components' styles
+# the TUI editor's CSS (the scenario form's rules), as the components' styles
 FORM_STYLE = {"padding": "0 1", "scrollbar-size-vertical": "2"}
 MAPLINE = {"height": "1"}
 MLABEL = {"width": "8", "color": "$text-muted"}
@@ -98,7 +98,7 @@ ENTRIES_BOX_STACKED = {"width": "1fr", "height": "1fr", "layout": "horizontal"}
 ENTRY_SIDE = {"height": "auto"}
 ENTRY_SIDE_STACKED = {"width": "52", "height": "1fr", "padding": "0 0 0 1"}
 ENTRIES = {"height": "1fr", "border": "round $secondary"}
-ENTRIES_STACKED = {"width": "1fr"}  # in the stacked body's row (Textual's default width there)
+ENTRIES_STACKED = {"width": "1fr"}  # in the stacked body's row (the TUI's default width there)
 WARN_FOCUS = {"border": "round $warning"}
 ENTRY_FIELDS = {"height": "auto", "max-height": "18", "border": "round $secondary", "scrollbar-size-vertical": "2"}
 ENTRY_FIELDS_STACKED = {"max-height": "100%"}
@@ -198,7 +198,7 @@ class ScenarioArea:
         self.grid: dict | None = None
         self.rows: list | None = None
         self.empty = "No map to draw."
-        self.sides: tuple | None = None  # the sides the side fields suggest: as before the last edit (Textual's)
+        self.sides: tuple | None = None  # the sides the side fields suggest: as before the last edit (as the TUI's)
         state = ed.add_map(PLACER, PM.MapState())
         state.fitted = True
         state.redraw = ed.touch  # a key the map answers itself changes the view
@@ -960,7 +960,7 @@ class ScenarioArea:
         old = e.get(key, default)
         if new == old:
             return
-        self.sides = tuple(SC.scenario_sides(doc.data))  # Textual's suggester asked before the field is shown again
+        self.sides = tuple(SC.scenario_sides(doc.data))  # as the TUI's suggester: asked before the field is shown again
         doc.snapshot()
         if new == default or new is None:
             e.pop(key, None)
@@ -1610,7 +1610,6 @@ class NewScenarioPresenter(Presenter):
     """New scenario (NewScenarioScreen): a name and a map; Create once `check(name)` agrees, or Cancel."""
 
     MODAL = True
-    INLINE_STYLES = True
     BINDINGS = (
         KY.Binding("escape", "cancel", "Cancel"),
         KY.Binding("enter", "create", "Create", show=False),  # Enter in the name

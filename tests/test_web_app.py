@@ -51,6 +51,7 @@ def test_the_start_menu_on_a_port(tmp_path, monkeypatch, capsys):
     assert view["focus"] == "home-new"
 
 
+# a real server and a websocket: a server that never stops fails sooner than the default
 @pytest.mark.timeout(60)
 def test_quit_ends_the_process(tmp_path, monkeypatch, capsys):
     """Scenario "Quit ends the process": a fight served for real; ctrl+q in the tab: the tab is told the program

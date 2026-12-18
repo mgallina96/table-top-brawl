@@ -1,6 +1,6 @@
 """The saves repo: the saves root as a git repository of its own, synced around a web session (`fights-saves`).
 
-Engine only (no Textual). Git runs as a subprocess, with `GIT_TERMINAL_PROMPT=0` (a missing credential fails, it never
+Engine only. Git runs as a subprocess, with `GIT_TERMINAL_PROMPT=0` (a missing credential fails, it never
 waits for typing) and a timeout on every call. A root is a saves repo only when it is the top of its own work tree: a
 folder inside another work tree (the game's checkout) is never committed to, pulled or pushed. Every outcome is a
 value (`SyncReport`), never an exception: the web server prints it and goes on.

@@ -1,10 +1,9 @@
-"""The world placer's drawing without Textual (`web-editor-scenarios`): the map shown with what lies on it.
+"""The world placer's drawing (`web-editor-scenarios`): the map shown with what lies on it.
 
 `world_placer_text()` draws one of a world's maps (the editor's record of its map file, unsaved edits included) with
 the world's marks on it (`fights.present.editor.mappick.Mark`s: entries, road ends, group homes) shaded and numbered,
 the selected one highlighted, the start cell as `@@` and the zone being marked; `placer_hint()` is the line above
 it. The placer itself is a `kit.Map` of `fights.present.editor.wdform.WorldArea`, its keys `PLACER_BINDINGS`.
-Re-exported by `fights.ui.editor.world_placer`.
 """
 
 from __future__ import annotations

@@ -1,8 +1,8 @@
 """The world form on the editor presenter (`web-editor-scenarios`): the world, its maps on the placer, its people.
 
-`WorldArea` is the Textual `WorldForm` (with its `WorldPlacer`, `GroupFields`, `NpcSection` and `ArcSection`) as an
+`WorldArea` is the TUI's `WorldForm` (with its `WorldPlacer`, `GroupFields`, `NpcSection` and `ArcSection`) as an
 area of the editor presenter (`fights.present.editor.area`): it builds the Form tab's world form under `form-world`
-with the widget ids the Textual form had (a road end's fields `wd-endzone-0`, a step's place `wd-arcplace-<id>`)
+with the widget ids the TUI's form had (a road end's fields `wd-endzone-0`, a step's place `wd-arcplace-<id>`)
 and answers their events. It holds the map shown (`at_map`), the selection on the placer (`(kind, key...)` by ids:
 `("entry", id)`, `("road", id, end)`, `("group", id)`, `("place", id)`, `("map", id)`), what p / m / r / g / z is
 making while its zone and pickers are under way (`making`, then the pickers in turn and one edit at the end), the
@@ -51,7 +51,7 @@ FORM_ID = "form-world"
 PLACER = WP.PLACER
 MAP_PANEL = KY.Panel("painter|placer|wd-placer", "Map", "M")
 
-# EditorApp.CSS (the world form's rules and the `.tnline` / `.tnhead` / `.cp*` ones it shares), as the styles
+# the TUI editor's CSS (the world form's rules and the `.tnline` / `.tnhead` / `.cp*` ones it shares), as the styles
 FORM_STYLE = {"padding": "0 1", "scrollbar-size-vertical": "2"}
 LINE = {"height": "1", "margin": "0 0 1 0"}  # .tnline
 LABEL = {"width": "14"}  # .tnline Label
@@ -848,7 +848,7 @@ class WorldArea(FormArea):
             ),
             K.Column(*rows, id="wd-npcbox", classes=self.opened_class("npc"), style={} if n is not None else HIDE),
             id="wd-npcs",
-        )  # fmt: skip  (no height of their own: Textual's Vertical, as NpcSection's were)
+        )  # fmt: skip  (no height of their own, as the TUI's NpcSection's were)
 
     def campaign_doc(self, raw: object) -> object:
         """The editor's campaign an arc names (by file stem, file name or name), or None."""
@@ -925,7 +925,7 @@ class WorldArea(FormArea):
             ),
             K.Column(*rows, id="wd-arcbox", style={} if a is not None else HIDE),
             id="wd-arcs",
-        )  # fmt: skip  (no height of their own: Textual's Vertical, as ArcSection's were)
+        )  # fmt: skip  (no height of their own, as the TUI's ArcSection's were)
 
     def help_of(self, cid: str) -> Text | None:
         """The help line for the world placer (its keys), else None."""

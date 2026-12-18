@@ -1,4 +1,4 @@
-"""The editor presenter: the Textual editor's shell and its record half (actions, fighters, creatures) as a presenter.
+"""The editor presenter: the editor's shell and its record half (actions, fighters, creatures) as a presenter.
 
 `EditorProgram` runs `EditorPresenter` over an `EditorModel`: the tree computed from the model on the left
 (`fights.present.editor.tree`, ids by record) with the tool buttons under it, the Form and JSON tabs in the middle
@@ -6,8 +6,7 @@
 matchup, the checks and the figures. What an edit does to a record is `fights.present.editor.records`'; the figures
 and the rating run as workers posting their progress, a stale result dropped by the model's `gen`. The map side's
 kinds are its areas (`MapArea`, `TilesetArea`, `ScenarioArea`, `TournamentArea`, `CampaignArea`, `WorldArea`: one
-form each, `self.areas` by kind), drawn by every host. The web host serves it for `uv run editor --web`; the
-Textual editor (`fights.editor.EditorApp`) is a shell running it.
+form each, `self.areas` by kind), drawn by every host. The web host serves it for `uv run editor`.
 """
 
 from __future__ import annotations
@@ -100,10 +99,10 @@ EDITOR_PANELS = (
 )
 NO_PANEL = "No {} for this record"
 
-# EditorApp.CSS, as the components' styles
+# the TUI editor's CSS, as the components' styles
 MAIN = {"height": "1fr"}
 LEFT = {"width": "42"}
-SCROLLBAR = {"scrollbar-size-vertical": "2"}  # Textual's (EditorApp has no `*` rule making it 1)
+SCROLLBAR = {"scrollbar-size-vertical": "2"}  # Textual's (the TUI editor had no `*` rule making it 1)
 TREE_STYLE = {"height": "1fr", "border": "round $primary"} | SCROLLBAR
 TOOLS = {"height": "2", "grid-size": "4", "grid-columns": "1fr", "grid-gutter": "0 1"}
 TOOL = {"width": "100%", "min-width": "6", "content-align": "left middle", "text-align": "left"}
@@ -171,25 +170,21 @@ def editor_title() -> str:
 
 
 class EditorProgram(Program):
-    """The editor as a program: its model, opening on the editor presenter (the program's own keys are none).
-
-    `host`: what draws the record half's dialogs as its own screens (the Textual editor; see `EditorPresenter`).
-    """
+    """The editor as a program: its model, opening on the editor presenter (the program's own keys are none)."""
 
     TITLE = TITLE
     HELP_GROUP = "Editor"
     BINDINGS = ()  # ctrl+q is the editor's own (it asks first when something is unsaved)
 
-    def __init__(self, model: EditorModel, host: object | None = None) -> None:
+    def __init__(self, model: EditorModel) -> None:
         """The program over `model`."""
         self.model = model
-        self.host = host
         self.editor: EditorPresenter | None = None
 
     def first(self) -> EditorPresenter:
         """The editor (made once: a host reaches it through `editor`)."""
         if self.editor is None:
-            self.editor = EditorPresenter(self.model, self.host)
+            self.editor = EditorPresenter(self.model)
         return self.editor
 
 
@@ -198,7 +193,6 @@ class EditorPresenter(Presenter):
 
     PANELS = EDITOR_PANELS
     HELP_GROUP = "Editor"
-    INLINE_STYLES = True  # the Textual adapter: the forms change with the record, their styles go inline
     REDRAW_ON_FOCUS = True  # the help line and the footer follow the focus
     SIZED = True  # the painter's window is fitted to its size (Sized)
     BINDINGS = (
@@ -222,16 +216,10 @@ class EditorPresenter(Presenter):
         KY.Binding("escape", "clear_marks", "Clear marks", tooltip="clear every mark"),
     )
 
-    def __init__(self, model: EditorModel, host: object | None = None) -> None:
-        """The editor over `model`: nothing open until it is mounted.
-
-        `host`: a host that shows the record half's dialogs (New fighter, a confirmation, Move's folders) as its own
-        screens of the same spec (the Textual editor's `dialog(d, then)`), or None: every dialog is pushed as a
-        presenter. Every form is the presenter's own (its areas).
-        """
+    def __init__(self, model: EditorModel) -> None:
+        """The editor over `model`: nothing open until it is mounted. Every form is the presenter's own (its areas)."""
         super().__init__()
         self.model = model
-        self.host = host
         self.tree_hidden = False  # ctrl+b: the left column is hidden, for more room
         self.inherit = Inherit(model)
         if not isinstance(model.folders, MV.FolderModel):  # the folders, the marks, the moves (the model's unsaved)
@@ -777,7 +765,7 @@ class EditorPresenter(Presenter):
         return ConfirmPresenter(text, yes)
 
     def cursor_on(self, kind: str, doc: object) -> None:
-        """The tree's cursor on a one-file record of `kind`, its folder and group opened (EditorApp.tree_cursor())."""
+        """The tree's cursor on a one-file record of `kind`, its folder and group opened."""
         rel = self.folders.rel_dir(kind, doc)
         self.open_folder(kind, rel if rel in self.folders.dirs.get(kind, set()) else "")
         self.cursors["tree"] = TR.doc_id(kind, doc)
@@ -1358,15 +1346,9 @@ class EditorPresenter(Presenter):
         self.show(AskPresenter(asks, heading, check, create), lambda v: done(v) if v else None)  # type: ignore[operator]
 
     def show(self, dialog: Presenter, then: object) -> None:
-        """A dialog, its answer to `then(value)` and the view built again.
-
-        A host that draws dialogs itself shows it as its own of the same spec (`host.dialog()`, the Textual
-        editor's AskScreen, ConfirmScreen, FolderPickScreen), else it is pushed as a presenter.
-        """
+        """A dialog pushed as a presenter, its answer to `then(value)` and the view built again."""
         done = lambda v: self.answered(lambda: then(v))  # type: ignore[operator]  # noqa: E731
-        if self.host is not None:
-            self.host.dialog(dialog, done)  # type: ignore[attr-defined]
-        elif self.ctx is not None:
+        if self.ctx is not None:
             self.ctx.push(dialog, done)
 
     def answered(self, then: object) -> None:
@@ -1491,7 +1473,7 @@ class EditorPresenter(Presenter):
         self.focused = FO.field_pane(self.view(), self.focused or "") or "tree"
 
     def leave_field(self) -> None:
-        """Esc in a text field: the focus to the pane that holds it, else the tree (as the Textual editor's Esc)."""
+        """Esc in a text field: the focus to the pane that holds it, else the tree (as the TUI editor's Esc)."""
         from fights.present import focus as FO  # noqa: PLC0415  the base presenter's helper
 
         if self.focused:
@@ -1586,7 +1568,7 @@ class EditorPresenter(Presenter):
         self.touch()
 
     def view(self) -> K.Root:
-        """The editor's screen (EditorApp.compose()), built once per change of the state (touch())."""
+        """The editor's screen (as the TUI's EditorApp composed it), built once per change of the state (touch())."""
         version = getattr(self, "version", 0)
         cached = getattr(self, "cached_view", None)
         if cached is not None and cached[0] == version:
@@ -1641,7 +1623,7 @@ class EditorPresenter(Presenter):
                             id="json",
                             text=self.json_text,
                             version=self.json_version,
-                            soft_wrap=True,  # Textual's TextArea() wraps by default: the JSON tab always did
+                            soft_wrap=True,  # the TUI's TextArea wrapped by default: the JSON tab always did
                             style=JSON_STYLE,
                         ),
                         K.Row(
@@ -1923,7 +1905,7 @@ ASKCHOICE = {
     "label-value": FM.CHOICE["label-value"],
     "overlay": FM.CHOICE["overlay"],
     "arrow": {"width": "16", "padding": "1 0 0 0", "color": "$text-muted"},
-}  # with the editor's own looks (EditorApp.CSS reaches the dialogs too)
+}  # with the editor's own looks (the TUI editor's CSS reached the dialogs too)
 CONFIRMBOX = {"width": "64", "height": "auto", "border": "thick $warning", "background": "$surface", "padding": "1 2"}
 CONFIRMROW = {"height": "3", "margin": "1 0 0 0"}
 
@@ -1932,7 +1914,6 @@ class ConfirmPresenter(Presenter):
     """A yes / cancel question (ConfirmScreen): pops True for yes; Esc cancels."""
 
     MODAL = True
-    INLINE_STYLES = True
     BINDINGS = (KY.Binding("escape", "no", "Cancel"),)
 
     def __init__(self, question: str, yes: str = "Yes") -> None:
@@ -1966,10 +1947,9 @@ class AskPresenter(Presenter):
     """A dialog asking for its `asks` (AskScreen): Create (or Enter in a field) once `check()` agrees, or Cancel."""
 
     MODAL = True
-    INLINE_STYLES = True
     BINDINGS = (
         KY.Binding("escape", "cancel", "Cancel"),
-        KY.Binding("enter", "submit", "Create", show=False),  # Enter in a field (Input.Submitted in Textual)
+        KY.Binding("enter", "submit", "Create", show=False),  # Enter in a field (Submitted)
     )
 
     def __init__(self, asks: list[Ask], heading: str, check: object, create: str = "Create") -> None:

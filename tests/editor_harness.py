@@ -1,20 +1,20 @@
-"""The editor on the presenter harness, for the record half's tests moved off Textual (web-editor-records, section 5).
+"""The editor on the presenter harness, for the editor's tests (web-editor-records, section 5).
 
 The tests keep their shape, as `tests/fight_harness.py` keeps the fight's: `editor_app(d)` (or `HarnessEditor` with
-`EditorApp`'s arguments) builds the editor presenter on the model `EditorApp` builds, and `drive(app, test, size)`
+the old `EditorApp`'s arguments) builds the editor presenter on the model the editor builds, and `drive(app, test, size)`
 puts it in a `tests/present.py` Harness at `size` and runs `await test(app, pilot)`, `pilot` a `HarnessPilot` that
-`fight_harness`'s `press()`, `settled()`, `until()` and `click()` take as `tests/tui.py`'s take Textual's pilot.
+`fight_harness`'s `press()`, `settled()`, `until()` and `click()` take.
 
 The app the tests read is `HarnessEditor`: the model's attributes (`owners`, `action`, `gen`, ...), the presenter
-(`ed`), and the views `EditorApp` keeps for them (`rows`, `char_rows`, `step_lists`, `records`, `object_form`,
-`groups`, the records' tree `nodes`). What a test read off a widget it reads off the component drawn under that id
+(`ed`), and the views the old `EditorApp` kept for them (`tests/editor_views.py`: `rows`, `char_rows`, `step_lists`,
+`records`, `object_form`, `groups`, the records' tree `nodes`). What a test read off a widget it reads off the component drawn under that id
 (`EView`): `app.rows["cost"].query_one(Input).value = "3"` is the field's Changed, `.press()` a button's Pressed,
 `app.query_one(Tree).cursor_node` the tree's cursor as a node (`NodeView`, one per node id, so `is` holds as it did
-for Textual's nodes). `app.screen` is the presenter on top (a dialog's as a `ScreenView`), and `ConfirmScreen`,
+for the TUI's nodes). `app.screen` is the presenter on top (a dialog's as a `ScreenView`), and `ConfirmScreen`,
 `AskScreen`, `NewFighterScreen`, `NewCreatureScreen`, `FolderPickScreen` here answer isinstance() for it.
 
-Every form of the map side is the presenter's area here as in Textual (`app.map_form`, `app.tileset_form`,
-`app.scenario_form`, `app.tournament_form`, `app.campaign_form`, `app.world_form`: EditorApp's views), and a picker's
+Every form of the map side is the presenter's area (`app.map_form`, `app.tileset_form`, `app.scenario_form`,
+`app.tournament_form`, `app.campaign_form`, `app.world_form`: the old EditorApp's views), and a picker's
 old screen class (`RoundPickScreen`, ...) is its presenter's, which `app.screen` answers isinstance() for.
 """
 
@@ -25,8 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from rich.text import Text
-from textual.css.query import NoMatches
-from textual.geometry import Region
+from widget_kinds import NoMatches
+from widget_kinds import Region
 
 from fights import editor as E
 from fights.engine import paths
@@ -37,16 +37,18 @@ from fights.present.editor import folders as FO
 from fights.present.editor import forms as FM
 from fights.present.editor import objects as PO
 from fights.present.editor import presenter as PE
+from fights.present.editor import tree as TR
 from fights.present.editor.legend import LegendDetail
 from fights.present.editor.mapform import NewMapPresenter
 from fights.present.editor.model import EditorModel
 from fights.present.presenter import Presenter
+import editor_views as EV_
 from fight_harness import HarnessPilot
 from present import Harness, HarnessContext, tree_path
 
 SIZE = (200, 60)  # the old tests' terminal
 
-KINDS = {  # a Textual widget class's name -> the kit's component drawn for it
+KINDS = {  # a TUI widget class's name (as the tests query it) -> the kit's component drawn for it
     "Input": K.Input,
     "Select": K.Select,
     "Checkbox": K.Checkbox,
@@ -118,7 +120,7 @@ class EditorHarness(Harness):
 
 
 class _ScreenKind(type):
-    """A stand-in for one of the editor's Textual screens: isinstance() asks the presenter on top."""
+    """A stand-in for one of the old editor's screens: isinstance() asks the presenter on top."""
 
     def __instancecheck__(cls, obj) -> bool:
         p = obj.presenter if isinstance(obj, ScreenView) else obj
@@ -194,9 +196,7 @@ class ScreenView:
         if name == "maps" and hasattr(self.presenter, "map_rows"):  # New scenario's choices (its maps: map states)
             return self.presenter.map_rows
         if name == "view" and hasattr(self.presenter, "map_view"):  # the map picker's map (the old screen's view)
-            from fights.ui.editor.views import MapStateView  # noqa: PLC0415
-
-            return MapStateView(self.app, self.presenter, "mp-map")
+            return EV_.MapStateView(self.app, self.presenter, "mp-map")
         return getattr(self.presenter, name)
 
     def effect_rows(self) -> list:
@@ -671,8 +671,8 @@ K_EMPTY = _Empty()
 # ---------------------------------------------------------------------------- the app
 
 
-class HarnessEditor:
-    """EditorApp's interface on the editor presenter, for the harness (see the module's docstring)."""
+class HarnessEditor(EV_.EditorViews):
+    """The old EditorApp's interface on the editor presenter, for the harness (see the module's docstring)."""
 
     title_of = staticmethod(PE.editor_title)
 
@@ -709,13 +709,13 @@ class HarnessEditor:
         )
         d = self.__dict__
         d["model"] = model
-        model.folders = E.TreeFolders(model, self)  # the folders, finding their nodes in the tree (`node()`)
+        model.folders = EV_.TreeFolders(model, self)  # the folders, finding their nodes in the tree (`node()`)
         d["program"] = PE.EditorProgram(model)
         d["ed"] = self.program.first()
         d["folders"] = self.ed.folders
         d["inherit"] = self.ed.inherit
-        d["records"] = E.RecordsShim(self)
-        model.tiles, model.theme_tiles = tiles, "dark"
+        d["records"] = EV_.RecordsShim(self)
+        model.tiles = tiles
         d["harness"] = None
         d["_views"] = {}
         d["_nodes"] = {}
@@ -725,12 +725,12 @@ class HarnessEditor:
 
     # ------------------------------------------------------------------ the model's attributes
     def __getattr__(self, name: str):
-        if name in E.MODEL_ATTRS:
+        if name in EV_.MODEL_ATTRS:
             return getattr(self.model, name)
         raise AttributeError(name)
 
     def __setattr__(self, name: str, value) -> None:
-        if name in E.MODEL_ATTRS:
+        if name in EV_.MODEL_ATTRS:
             setattr(self.model, name, value)
         elif isinstance(getattr(type(self), name, None), property):
             object.__setattr__(self, name, value)
@@ -784,22 +784,12 @@ class HarnessEditor:
         wrapped = self.__dict__.get("_selects", {}).get(cid)  # a legend choice as the old Select was read
         return wrapped if wrapped is not None and wrapped.widget is view else view
 
-    @property
-    def theme(self) -> str:
-        return "textual-light" if self.model.theme_tiles == "light" else "textual-dark"
-
-    @theme.setter
-    def theme(self, name: str) -> None:
-        """A light theme draws the map side with `light`, as EditorApp.pick_tiles() does."""
-        self.model.theme_tiles = "light" if "light" in name else "dark"
-        self.model.refresh_tileset()
-
     def redraw(self) -> None:
         self.ed.touch()
         self.sync()
 
     def sync(self) -> None:
-        """The records' tree nodes (`o.nodes`, `doc.node`) after the view changed, as EditorApp.sync_nodes().
+        """The records' tree nodes (`o.nodes`, `doc.node`) after the view changed, as the TUI's sync_nodes() did.
 
         Nothing is laid out on the harness: a size-reporting component's size (the painter's) is what a test
         reported (`Harness.report()`).
@@ -907,56 +897,6 @@ class HarnessEditor:
     def tree_node(self, nid: str) -> NodeView | None:
         return self.node(nid) if self.kit_node(nid) is not None else None
 
-    groups = E.EditorApp.groups
-    maps_node = E.EditorApp.maps_node
-    scenarios_node = E.EditorApp.scenarios_node
-    creature_files = E.EditorApp.creature_files
-
-    # ------------------------------------------------------------------ EditorApp's own, on the presenter
-    rows = E.EditorApp.rows
-    char_rows = E.EditorApp.char_rows
-    step_lists = E.EditorApp.step_lists
-    object_form = E.EditorApp.object_form
-    tree_pane = E.EditorApp.tree_pane
-    select = E.EditorApp.select
-    select_char = E.EditorApp.select_char
-    json_view = E.EditorApp.json_view
-    show_json = E.EditorApp.show_json
-    mark_dirty = E.EditorApp.mark_dirty
-    show_dirty = E.EditorApp.show_dirty
-    file_docs = E.EditorApp.file_docs
-    entry_sources = E.EditorApp.entry_sources
-    pending_deletes = E.EditorApp.pending_deletes
-    unsaved = E.EditorApp.unsaved
-    common_actions = E.EditorApp.common_actions
-    problems_box = E.EditorApp.problems_box
-    stats_box = E.EditorApp.stats_box
-    write_field = E.EditorApp.write_field
-    field_changed = E.EditorApp.field_changed
-    sheet_owners = E.EditorApp.sheet_owners
-    creature_owners = E.EditorApp.creature_owners
-    used_by = E.EditorApp.used_by
-    clear_panel = E.EditorApp.clear_panel
-    object_templates = E.EditorApp.object_templates
-    drawing_doc = E.EditorApp.drawing_doc
-    tileset = E.EditorApp.tileset
-    map_form = E.EditorApp.map_form
-    tileset_form = E.EditorApp.tileset_form
-    scenario_form = E.EditorApp.scenario_form
-    tournament_form = E.EditorApp.tournament_form
-    campaign_form = E.EditorApp.campaign_form
-    world_form = E.EditorApp.world_form
-    target_kind = E.EditorApp.target_kind
-    action_new = E.EditorApp.action_new
-    action_copy = E.EditorApp.action_copy
-    action_export = E.EditorApp.action_export
-    action_delete = E.EditorApp.action_delete
-    action_save = E.EditorApp.action_save
-    action_focus_panel = E.EditorApp.action_focus_panel
-    confirm_delete = E.EditorApp.confirm_delete
-
-    changed = E.EditorApp.changed
-
     def apply_json(self) -> None:
         self.ed.apply_json()
         self.redraw()
@@ -993,7 +933,7 @@ def _parent_ids(root: K.Component) -> dict[str, str]:
 
 
 def editor_app(d: Path, tiles: str | None = None) -> HarnessEditor:
-    """The editor on test_editor's copies in `d`, on the harness (test_editor.make_app()'s, without Textual)."""
+    """The editor on test_editor's copies in `d`, on the harness (test_editor.make_app()'s)."""
     app = HarnessEditor(
         d / "common_actions", d / "common_creatures", d / "fighters", d / "refs" / "common_actions", d / "maps",
         tiles=tiles, scenarios=d / "scenarios", objects=d / "objects", tilesets=d / "tiles", logs=d / "logs",
@@ -1020,7 +960,7 @@ def drive(app: HarnessEditor, test, size=SIZE) -> HarnessEditor:
 
 
 def is_harness(app) -> bool:
-    """Whether `app` is the editor on the harness (else Textual's EditorApp)."""
+    """Whether `app` is the editor on the harness (always, since v3: the TUI's EditorApp is gone)."""
     return isinstance(app, HarnessEditor)
 
 
@@ -1029,16 +969,11 @@ def is_harness(app) -> bool:
 
 async def drag(pilot, view, a, b) -> None:
     """A mouse drag on a map view (a placer's, a picker's): the button down on cell `a`, up on cell `b`, then the
-    click Textual sends on the release, as `tui.drag()` does on a MapView (in Textual: tui's).
+    click the release sends.
     """
     from fight_harness import settled  # noqa: PLC0415
     from fights.present import behave as BH  # noqa: PLC0415
 
-    if not isinstance(pilot, HarnessPilot):
-        from tui import drag as tui_drag  # noqa: PLC0415
-
-        await tui_drag(pilot, view, a, b)
-        return
     h = pilot.harness
     owner = h.presenter
     cid = view.id
@@ -1058,10 +993,31 @@ async def drag(pilot, view, a, b) -> None:
     await settled(pilot)
 
 
+def node_id(app, rec, kind: str | None = None) -> str:
+    """The tree node id of a record: an owner (its node), an object, or a one-file record of `kind` (map, ...)."""
+    if getattr(rec, "scope", None) is not None:
+        return TR.owner_id(rec)
+    if getattr(rec, "obj", None) is not None:
+        return f"object:{rec.source.path}:{rec.name}"
+    return TR.doc_id(kind or app.folders.kind_of(rec), rec)
+
+
+def tree_labels(app, nid: str) -> list[str]:
+    """The labels of node `nid`'s children as the presenter's tree has them."""
+    path = tree_path(app.ed.tree().nodes, nid)
+    assert path is not None, f"no node {nid!r}"
+    return [str(n.label) for n in path[-1].children]
+
+
+def tree_label(app, nid: str) -> str:
+    """Node `nid`'s label as the presenter's tree has it."""
+    path = tree_path(app.ed.tree().nodes, nid)
+    assert path is not None, f"no node {nid!r}"
+    return str(path[-1].label)
+
+
 async def tree_to(app: HarnessEditor, pilot, nid) -> EView:
     """The tree focused and its cursor on node `nid` (a NodeView, a record or an id), its parents opened first."""
-    from tui import node_id  # noqa: PLC0415
-
     if isinstance(nid, NodeView):
         nid = nid.nid
     elif not isinstance(nid, str):

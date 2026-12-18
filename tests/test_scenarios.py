@@ -10,6 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from fights.engine import playout as PLAYOUT
+from fights.present.fight import setup as PF_SETUP
+from fights.present.map import draw as PM_DRAW
+from fights.present import scenario as P_SCENARIO
 from fights.engine import balance as B
 from fights.engine import fightfiles as FF
 from fights import fight as F
@@ -533,7 +537,7 @@ def setup(tmp_path, _fight):
     def go(data, files=(), **kw):
         sc = R.load_scenario(write(tmp_path / "scenarios" / "s.json", data))
         grid = R.load_map(sc["map_path"])
-        return sc, grid, F.scenario_setup(_fight, sc, [str(f) for f in files], _fight.folder, grid, **kw)
+        return sc, grid, PF_SETUP.scenario_setup(_fight, sc, [str(f) for f in files], _fight.folder, grid, **kw)
 
     return go
 
@@ -550,11 +554,11 @@ class TestAttitudes:
             ]
         )
         sc, _, (chars, *_, refs) = setup(data, [a, b])
-        attitudes = F.scenario_attitudes(sc, chars)
+        attitudes = PF_SETUP.scenario_attitudes(sc, chars)
         hostage = next(c for c in chars if R.fid(c) == refs["hostage"])
         assert attitudes == {R.fid(hostage): "follow"}
         assert AI.attitude_of(hostage, attitudes) == "follow"
-        assert F.scenario_attitudes(sc, chars, {"A": "defensive"})["a"] == "defensive"  # the command line's on top
+        assert PF_SETUP.scenario_attitudes(sc, chars, {"A": "defensive"})["a"] == "defensive"  # the command line's on top
 
     def test_a_typo(self):
         errors, _ = lint(dogs(fighters=[{"creature": "guard_dog", "at": [29, 4], "attitude": "scared"}]))
@@ -574,7 +578,7 @@ class TestSetup:
         assert [c["name"] for c in chars] == ["Guard dog 1", "Guard dog 2", "A", "B"]
         cells = {c["name"]: R.position(c) for c in chars}
         assert cells["Guard dog 1"] == (29, 4) and cells["Guard dog 2"] == (28, 5)
-        assert all(F.in_zone(cells[n], (1, 3, 3, 5)) for n in "AB") and cells["A"] != cells["B"]
+        assert all(PLAYOUT.in_zone(cells[n], (1, 3, 3, 5)) for n in "AB") and cells["A"] != cells["B"]
         assert cells["A"] == (2, 4)  # the zone's centre first
         dog1, dog2 = (R.fid(c) for c in chars[:2])  # spawned: uuid ids; a.json and b.json: "a" and "b"
         assert sides == {dog1: "dogs", dog2: "dogs", "a": "players", "b": "players"}
@@ -663,16 +667,16 @@ class TestHelpers:
     def test_find_scenario(self, tmp_path):
         write(tmp_path / "dogs_in_town.json", dogs(name="Hounds"))
         path = str((tmp_path / "dogs_in_town.json").resolve())
-        assert F.find_scenario("dogs_in_town", tmp_path) == path
-        assert F.find_scenario("HOUNDS", tmp_path) == path
-        assert F.find_scenario(str(tmp_path / "dogs_in_town.json"), tmp_path / "x") == path
-        assert F.find_scenario("cats", tmp_path) is None
-        assert F.find_scenario("cats", tmp_path / "missing") is None
+        assert PF_SETUP.find_scenario("dogs_in_town", tmp_path) == path
+        assert PF_SETUP.find_scenario("HOUNDS", tmp_path) == path
+        assert PF_SETUP.find_scenario(str(tmp_path / "dogs_in_town.json"), tmp_path / "x") == path
+        assert PF_SETUP.find_scenario("cats", tmp_path) is None
+        assert PF_SETUP.find_scenario("cats", tmp_path / "missing") is None
 
     def test_entries_fold_the_lint_in(self, tmp_path):
         write(tmp_path / "a.json", dogs())
         write(tmp_path / "b.json", dogs(objects=[{"name": "laser", "at": [6, 6]}]))
-        found = F.scenario_entries(tmp_path)
+        found = FF.scenario_entries(tmp_path)
         assert found[0]["error"] is None and found[0]["scenario"] is not None
         assert found[1]["error"] == "objects: unknown object 'laser'"
 
@@ -682,7 +686,7 @@ class TestHelpers:
         write(tmp_path / "b.json", dogs(name="Market"))
         write(tmp_path / "c.json", dogs(name="Alley"))
         write(tmp_path / "d.json", "not json")
-        found = F.scenario_entries(tmp_path)
+        found = FF.scenario_entries(tmp_path)
         assert [(e["scenario"] or {}).get("name") or Path(e["path"]).name for e in found] == [
             "Alley",
             "d.json",
@@ -694,17 +698,17 @@ class TestHelpers:
         """Scenarios spec: with no usable scenario the menu says so, with the real loading error."""
         write(tmp_path / "a.json", dogs(name="Market", objects=[{"name": "laser", "at": [6, 6]}]))
         write(tmp_path / "b.json", dogs(name="Alley", objects=[{"name": "laser", "at": [6, 6]}]))
-        _, problem = F.picker_scenarios(tmp_path)
+        _, problem = FF.picker_scenarios(tmp_path)
         assert problem == f"no usable scenario in {tmp_path}: Alley: objects: unknown object 'laser' (and 1 more)"
         write(tmp_path / "c.json", dogs())
-        assert F.picker_scenarios(tmp_path)[1] is None
-        assert F.picker_scenarios(tmp_path / "missing")[1].startswith(f"no usable scenario in {tmp_path / 'missing'}: ")
+        assert FF.picker_scenarios(tmp_path)[1] is None
+        assert FF.picker_scenarios(tmp_path / "missing")[1].startswith(f"no usable scenario in {tmp_path / 'missing'}: ")
 
         def broken_pool(path, **kw):
             raise SystemExit("monsters.json: great_blob: duplicate action id 'acid_burst'")
 
         monkeypatch.setattr(FF, "lint_scenario_file", broken_pool)
-        assert F.picker_scenarios(tmp_path)[1] == (
+        assert FF.picker_scenarios(tmp_path)[1] == (
             f"no usable scenario in {tmp_path}: monsters.json: great_blob: duplicate action id 'acid_burst'"
         )
 
@@ -712,18 +716,18 @@ class TestHelpers:
         """The list asks the lint for errors only: the map's slow warnings (its regions) aren't looked for."""
         write(tmp_path / "a.json", dogs())
         monkeypatch.setattr(B, "map_regions", lambda grid: pytest.fail("the list walked the map's regions"))
-        assert F.scenario_entries(tmp_path)[0]["error"] is None
+        assert FF.scenario_entries(tmp_path)[0]["error"] is None
 
     def test_sheet_options(self, tmp_path):
         sheet_file(tmp_path / "f", "Zed")
         sheet_file(tmp_path / "f" / "sub", "Amy")
         write(tmp_path / "f" / "junk.json", {"name": "Junk"})
-        assert [n for n, _ in F.sheet_options(tmp_path / "f")] == ["Amy", "Zed"]
-        assert F.sheet_options(tmp_path / "none") == []
+        assert [n for n, _ in FF.sheet_options(tmp_path / "f")] == ["Amy", "Zed"]
+        assert FF.sheet_options(tmp_path / "none") == []
 
     def test_briefing(self, tmp_path):
         sc = R.load_scenario(write(tmp_path / "s.json", dogs()))
-        text = F.scenario_briefing(sc).plain
+        text = P_SCENARIO.scenario_briefing(sc).plain
         lines = text.split("\n")
         assert lines[0] == "Dogs off the chain."
         # no objectives in the file: last_side for each side (OB.defaults()), in the order they appear
@@ -737,8 +741,8 @@ class TestHelpers:
 
     def test_briefing_of_wolves_in_the_park(self):
         sc = R.load_scenario(R.SCENARIOS_PATH / "wolves_in_the_park.json")
-        colors = F.scenario_colors(sc)
-        text = F.scenario_briefing(sc, colors)
+        colors = P_SCENARIO.scenario_colors(sc)
+        text = P_SCENARIO.scenario_briefing(sc, colors)
         lines = text.plain.split("\n")
         assert lines[0].startswith("A pack came down from the hills")
         assert "  players  survive 8 rounds · they held out until the wardens came" in lines
@@ -749,12 +753,12 @@ class TestHelpers:
         # each side in its colour, the same the map gives it
         players = text.plain.index("players  survive")
         assert any(s.start == players and colors["players"] in str(s.style) for s in text.spans)
-        palette = F.palette_of(None)
+        palette = PM_DRAW.palette_of(None)
         assert colors == {"pack": palette[0], "players": palette[1]}
 
     def test_briefing_of_a_bare_scenario(self, tmp_path):
         sc = R.load_scenario(write(tmp_path / "s.json", {"name": "Bare", "map": "alley.json"}))
-        assert F.scenario_briefing(sc).plain == "Slots\n  none"
+        assert P_SCENARIO.scenario_briefing(sc).plain == "Slots\n  none"
 
     @pytest.mark.parametrize(
         "when, words",
@@ -767,7 +771,7 @@ class TestHelpers:
         ids=["round", "entered", "down", "down-one"],
     )
     def test_wave_when(self, when, words):
-        assert F.wave_when(when) == words
+        assert P_SCENARIO.wave_when(when) == words
 
     @pytest.mark.parametrize(
         "wave, words",
@@ -780,7 +784,7 @@ class TestHelpers:
         ids=["once", "times-one", "every-two", "every-round"],
     )
     def test_wave_repeat(self, wave, words):
-        assert F.wave_repeat(wave) == words
+        assert P_SCENARIO.wave_repeat(wave) == words
 
     def test_wave_arrivals(self, tmp_path):
         ann = sheet_file(tmp_path / "f", "Ann")
@@ -790,8 +794,8 @@ class TestHelpers:
             {"creature": "wolf", "side": "pack"},
             {"creature": "guard_dog", "side": "dogs"},
         ]
-        assert F.wave_arrivals(fighters) == "Wolf ×2, Ann, Guard dog (pack, dogs)"
-        assert F.wave_arrivals([{"creature": "ghoul"}]) == "Ghoul"
+        assert P_SCENARIO.wave_arrivals(fighters) == "Wolf ×2, Ann, Guard dog (pack, dogs)"
+        assert P_SCENARIO.wave_arrivals([{"creature": "ghoul"}]) == "Ghoul"
 
     @pytest.mark.parametrize(
         "goal, words",
@@ -808,7 +812,7 @@ class TestHelpers:
         ],
     )
     def test_goal_text(self, goal, words):
-        assert F.goal_text({"side": "s", **goal}, {"boss": "Big Boss"}) == words
+        assert P_SCENARIO.goal_text({"side": "s", **goal}, {"boss": "Big Boss"}) == words
 
     def test_scenario_map(self, tmp_path):
         sc = R.load_scenario(
@@ -823,29 +827,29 @@ class TestHelpers:
             )
         )
         grid = R.load_map(sc["map_path"])
-        assert F.place_cells(sc["slots"][0], grid) == {(x, y) for x in range(1, 4) for y in range(3, 6)}
-        assert F.place_cells(sc["slots"][1], grid) == {(5, 5)}
-        assert F.place_cells({"label": "x"}, grid) == set()
-        text, full = F.scenario_map(sc, grid, 2 * grid["w"], grid["h"], lit=sc["slots"])
+        assert P_SCENARIO.place_cells(sc["slots"][0], grid) == {(x, y) for x in range(1, 4) for y in range(3, 6)}
+        assert P_SCENARIO.place_cells(sc["slots"][1], grid) == {(5, 5)}
+        assert P_SCENARIO.place_cells({"label": "x"}, grid) == set()
+        text, full = P_SCENARIO.scenario_map(sc, grid, 2 * grid["w"], grid["h"], lit=sc["slots"])
         assert full and len(text.plain.split("\n")) == grid["h"]
         rows = text.plain.split("\n")
         assert rows[4][58:60] == "G1" and rows[5][56:58] == "G2"  # the dogs, the fight's markers
         assert rows[5][10:12] == "Lo"  # a slot with a cell: its label
-        plain, _ = F.scenario_map(sc, grid, 2 * grid["w"], grid["h"])
+        plain, _ = P_SCENARIO.scenario_map(sc, grid, 2 * grid["w"], grid["h"])
         assert text.plain == plain.plain and text.spans != plain.spans  # the slots' cells only tinted
-        small, full = F.scenario_map(sc, grid, 40, 6)
+        small, full = P_SCENARIO.scenario_map(sc, grid, 40, 6)
         assert not full and len(small.plain.split("\n")) <= 6 and max(map(len, small.plain.split("\n"))) <= 40
 
     def test_bottom_rows(self):
         grid = {"w": 40, "h": 24}
-        assert F.bottom_rows(43, 124, 15, grid) == 15  # the map fits full size above it
-        assert F.bottom_rows(43, 124, 30, grid) == 17  # what the full-size map leaves
-        assert F.bottom_rows(30, 124, 30, grid) == 15  # too little left: half, the map in its overview
-        assert F.bottom_rows(43, 60, 30, grid) == 21  # too narrow for full size
-        assert F.bottom_rows(43, 124, 30, None) == 21
+        assert P_SCENARIO.bottom_rows(43, 124, 15, grid) == 15  # the map fits full size above it
+        assert P_SCENARIO.bottom_rows(43, 124, 30, grid) == 17  # what the full-size map leaves
+        assert P_SCENARIO.bottom_rows(30, 124, 30, grid) == 15  # too little left: half, the map in its overview
+        assert P_SCENARIO.bottom_rows(43, 60, 30, grid) == 21  # too narrow for full size
+        assert P_SCENARIO.bottom_rows(43, 124, 30, None) == 21
 
     def test_sheet_card(self):
-        card = F.sheet_card(F.FIGHTERS_PATH / "aida_grassi.json").plain.replace(F.NBSP, " ")
+        card = FF.sheet_card(F.FIGHTERS_PATH / "aida_grassi.json").plain.replace(FF.NBSP, " ")
         assert card.split("\n") == [
             "Aida Grassi",
             "average · dodger",
@@ -855,8 +859,8 @@ class TestHelpers:
             "holding hardback library book",
             "4 own actions",
         ]
-        assert F.sheet_card(None).plain == "(choose a sheet)"
+        assert FF.sheet_card(None).plain == "(choose a sheet)"
 
     def test_sheet_card_of_a_bad_file(self, tmp_path):
-        assert F.sheet_card(write(tmp_path / "x.json", "{")).plain.startswith("can't read x.json")
-        assert F.sheet_card(write(tmp_path / "y.json", {"name": "Y"})).plain.startswith("y.json: ")
+        assert FF.sheet_card(write(tmp_path / "x.json", "{")).plain.startswith("can't read x.json")
+        assert FF.sheet_card(write(tmp_path / "y.json", {"name": "Y"})).plain.startswith("y.json: ")

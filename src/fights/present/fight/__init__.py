@@ -1,1 +1,1 @@
-"""The fight screen's logic, free of Textual (web-fight): its setup so far; its presenter and areas next."""
+"""The fight screen (web-fight): its setup, its logic, its presenter and areas, its dialogs."""

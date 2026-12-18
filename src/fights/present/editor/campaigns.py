@@ -1,6 +1,6 @@
-"""The campaign form's model without Textual (`web-editor-scenarios`): its words, its rows, its lint and summary.
+"""The campaign form's model (`web-editor-scenarios`): its words, its rows, its lint and summary.
 
-The pure halves of the old `CampaignForm` (`fights.ui.editor.campaigns` re-exports them): a `when` and flags as the
+The pure halves of the TUI's old `CampaignForm`: a `when` and flags as the
 form shows and reads them, a free id, the step shown, the scenario a step names, an entry's label, and the campaign's
 lint (balance.campaign_lint() on what the editor holds) and summary.
 """

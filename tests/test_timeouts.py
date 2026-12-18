@@ -11,25 +11,23 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
 
-# a test file run in a child pytest with the project's own configuration: a TUI wait that never ends, then a test
+# a test file run in a child pytest with the project's own configuration: a wait that never ends, then a test
 # that passes (the run must go on past the hang)
 HUNG = """
 import asyncio
 
 import pytest
 
-from tui import until
 
-
-class Pilot:
-    async def pause(self):
-        await asyncio.sleep(0)
+async def until(cond):
+    while not cond():
+        await asyncio.sleep(0.01)
 
 
 # far shorter than the default: the hang is the point
 @pytest.mark.timeout(2)
 def test_a_wait_that_never_ends():
-    asyncio.run(until(Pilot(), lambda: False, timeout=3600))
+    asyncio.run(until(lambda: False))
 
 
 def test_after_the_hang():

@@ -10,6 +10,7 @@ import copy
 import json
 
 from conftest import ScriptedDice, common, put
+from fights.present.fight import turn as PF_TURN
 from fights.engine import balance as B
 from fights.engine import campaign as C
 from fights.engine import events as EV
@@ -159,9 +160,8 @@ def test_twice_a_day(make_char, _fight):
     put(a, stamina=10)
     assert refusal(a, "field_dressing", b) == "no charges left until a sleep"
     assert R.charges_left(a, dressing) == 0
-    from fights.ui.fight import actions as FA
 
-    assert "0/2" in FA.charges_text(a, dressing)
+    assert "0/2" in PF_TURN.charges_text(a, dressing)
 
 
 def test_spent_on_a_miss(pair):

@@ -29,7 +29,6 @@ class PickPresenter(Presenter):
     """  # noqa: D205  two lines
 
     MODAL = True
-    INLINE_STYLES = True
     BINDINGS = (KY.Binding("escape", "cancel", "Cancel"),)
     PREFIX = ""
     TITLE_TEXT = ""  # a kind's own title (else the one given)
@@ -51,7 +50,7 @@ class PickPresenter(Presenter):
             id="picklist", options=options, highlighted=self.highlighted.get("picklist"), style={"height": "1fr"}
         )
         box = K.Column(K.Static(self.title_text), lst, id="pickbox", style=PICKBOX)
-        return K.Root(box)  # top left, as Textual draws the PickScreen kinds (their align is never applied)
+        return K.Root(box)  # top left, as the TUI drew the PickScreen kinds (their align was never applied)
 
     def on_selected(self, event: EV.Selected) -> None:
         """Enter or a click: the option picked."""

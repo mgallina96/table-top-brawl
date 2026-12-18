@@ -1,4 +1,4 @@
-"""Roaming groups on a world's maps, without Textual (the `roaming-encounters` change).
+"""Roaming groups on a world's maps (the `roaming-encounters` change).
 
 Scenarios of the roaming-encounters spec and the worlds spec's groups. The world is a county written into tmp_path:
 `county` (the start map, twenty by twelve, woods at 10,2 to 14,5, a river at y 9, a lane at y 2 walled above, the way

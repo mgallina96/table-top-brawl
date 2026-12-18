@@ -7,13 +7,14 @@ from __future__ import annotations
 import json
 
 import pytest
-from textual.widgets import Input, Static
+from widget_kinds import OptionList, Tree
+from widget_kinds import Input, Static
 
-from fights import editor as E
+from fights.present.map import draw as PM_DRAW
 from fights.engine import filenames as FN
 from fights.engine import tilesets as T
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
-from tui import node_id, tree_labels, tree_to
+from editor_harness import node_id, tree_labels, tree_to
 from fight_harness import click, press, settled, until
 import editor_harness as EH
 from editor_harness import editor_app
@@ -35,7 +36,7 @@ def problems_text(app) -> str:
 
 
 async def pick_tile(app, pilot, name):
-    ol = app.main.query_one("#ts-tiles", E.OptionList)
+    ol = app.main.query_one("#ts-tiles", OptionList)
     ol.focus()
     ol.highlighted = [ol.get_option_at_index(i).id for i in range(ol.option_count)].index(name)
     await until(pilot, lambda: app.tile_sel == name)
@@ -53,7 +54,7 @@ async def ask(app, pilot, **values):
 def test_tilesets_in_the_tree(data):
     async def test(app, pilot):
         assert tree_labels(app, "group:tileset") == ["ascii", "dark", "light"]
-        assert str(app.main.query_one(E.Tree).root.children[-1].label) == "Tilesets"  # the last group
+        assert str(app.main.query_one(Tree).root.children[-1].label) == "Tilesets"  # the last group
         await tree_to(app, pilot, node_id(app, tsdoc(app, "light")))
         await until(pilot, lambda: app.mode == "tileset" and app.tileset_doc.name == "light")
         assert app.main.query_one("#forms").current == "form-tileset"
@@ -108,7 +109,7 @@ def test_a_pool_table_in_both_tilesets(data):
         bar = next(m for m in app.maps if m.name == "The Bar")
         app.map_form.select_map(bar)
         await settled(pilot)
-        pal = app.main.query_one("#palette", E.OptionList)
+        pal = app.main.query_one("#palette", OptionList)
         pal.highlighted = next(i for i in range(pal.option_count) if pal.get_option_at_index(i).id == "T")
         row = app.map_form.panel()
         await until(pilot, lambda: row.glyph == "T")
@@ -136,7 +137,7 @@ def test_live_preview_in_the_painter(data):
         await settled(pilot)
         p = app.map_form.painter()
         cell = next(c for c, e in p.grid["cells"].items() if e["name"] == "a table")
-        drawn = E.MV.map_text(p.grid, [], rows=bar.data["rows"], tileset=app.tileset)
+        drawn = PM_DRAW.map_text(p.grid, [], rows=bar.data["rows"], tileset=app.tileset)
         at = sum(len(line) + 1 for line in drawn.plain.split("\n")[: cell[1]]) + 2 * cell[0]
         assert any("#ff00aa" in str(s.style) for s in drawn.spans if s.start <= at < s.end)
 
@@ -220,7 +221,7 @@ def test_a_shipped_tileset(data):
         seen = notes(app)
         await open_tileset(app, pilot)
         await click(pilot, "#delete")
-        assert any("The shipped tilesets (dark, light, ascii) can't be deleted" in m for m in seen)
+        assert any("The shipped tilesets (dark, ascii) can't be deleted" in m for m in seen)
         assert not isinstance(app.screen, EH.ConfirmScreen) and tsdoc(app, "dark") in app.tilesets
 
     drive(editor_app(data, tiles="dark"), test)

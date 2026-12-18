@@ -12,10 +12,10 @@ import copy
 
 import pytest
 
+from fights.present.map import draw as PM_DRAW
 from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine import world as W
-from fights.ui.fight import peace as FP
 from tavern import TAVERN, VINCE, at_the_npc_tavern, at_the_tavern, tavern_world
 from loop_scripts import argv, world_scripted
 from test_peace_screens import BARMAN, BOUNCER, BY_THE_BAR, BY_THE_BOUNCER, no_rolls, quit_app, walk, walk_in
@@ -62,7 +62,7 @@ def test_asleep_behind_the_bar_on_the_screen(monkeypatch, tmp_path):
         shown["dark"] = R.DARK in app.session.state.env
         await walk(app, pilot, AIDA, BY_THE_BAR)
         shown["partners"] = [R.fid(o) for o in app.trade_partners(app.actor)]
-        text = F.map_text(app.grid, app.chars)
+        text = PM_DRAW.map_text(app.grid, app.chars)
         i = 5 * (2 * app.grid["w"] + 1) + 2 * 12  # the barman's cell, 12,5: two characters a cell, a line a row
         shown["label"] = text.plain[i : i + 2]
         await quit_app(app, pilot)

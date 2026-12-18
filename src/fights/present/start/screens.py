@@ -2,10 +2,10 @@
 
 The home, the New and Resume lists, the setting and fighter pickers, the tournament, campaign and world pickers.
 
-`StartMenu` is the program: the folders, the settings, the saved runs and the note the menu opens with; each
-presenter is given it. A presenter ends the app with a `Choice` (`ctx.exit()`), which `fights.ui.fight.start.menu()`
-runs through the command line's paths. The Textual app is `fights.ui.fight.start.StartApp`; a test runs these in
-`tests/present.py`'s harness.
+`StartMenu` is the program: the folders, the settings, the saved runs and the note the menu opens with; each presenter
+is given it. A presenter ends the program with a `Choice` (`ctx.exit()`), which the play loop
+(`fights.present.loop.PlayLoop`) runs through the command line's paths; a test runs these in `tests/present.py`'s
+harness.
 """
 
 from __future__ import annotations

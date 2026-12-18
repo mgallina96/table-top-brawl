@@ -193,7 +193,7 @@ def test_a_seeded_fight_is_unchanged(proc, screen_uses, tmp_path, make_char, mon
     monkeypatch.setattr(AI, "FIGHT", AI.FIGHT._replace(runs=2, top=2))  # played out, and quicker (sent as a value)
     names = ["Wolf 1", "Wolf 2", "Wolf 3", "Wolf 4"]
     (on, h_on), (off, h_off) = two_fights(tmp_path, make_char, names, auto=names, seed=11)
-    on.streams = off.streams = False  # the Textual screen's way: a pick when each turn begins
+    on.streams = off.streams = False  # no stream: a pick when each turn begins
     sent = proc.sent
     screen_uses(proc)
     play(on, h_on, 20)

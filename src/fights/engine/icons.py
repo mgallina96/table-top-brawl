@@ -11,7 +11,7 @@ entity is ever expanded and nothing external is fetched).
 The root may carry BASELINE_ATTR (glyph-icons): the icon's own baseline in view box units, 0 to 100 (where its feet
 are; DEFAULT_BASELINE when absent), which the browser puts on the bottom row's baseline (baseline()).
 
-Display only, engine side (no Textual): `balance` lints a sheet's icon with it. While `lent()` is open, the icons it
+Display only, engine side: `balance` lints a sheet's icon with it. While `lent()` is open, the icons it
 lends stand for the setting's files of those names (icon-preview: the last good read of a file being edited).
 """
 

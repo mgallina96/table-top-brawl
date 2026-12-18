@@ -1,4 +1,4 @@
-"""NPCs, dialogue and shops without Textual (npcs-and-shops), from the npcs, dialogue, shops, trade, worlds and
+"""NPCs, dialogue and shops (npcs-and-shops), from the npcs, dialogue, shops, trade, worlds and
 chronicles specs' scenarios.
 
 The world is tests/tavern.py's tavern with its people: Vince the barman (a shop: hip flask x3 daily, painkillers x2,

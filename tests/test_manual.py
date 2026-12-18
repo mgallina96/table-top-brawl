@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from fights.present.fight import setup as PF_SETUP
 from fights.engine import paths
 from fights.engine import resolve as R
 
@@ -136,13 +137,13 @@ def test_generate_rewrites_only_between_the_markers(tmp_path):
 
 def test_the_key_reference_follows_the_bindings(monkeypatch):
     """A binding added to a group of KEY_GROUPS shows up under that group."""
-    from fights import fight as F
-    from textual.binding import Binding
+    from fights.present import keys as KY
+    from fights.present.fight import keys as FK
 
     G = load("generate")
-    groups = [(name, list(bs)) for name, bs in F.KEY_GROUPS]
-    groups[[n for n, _ in groups].index("Fight")][1].append(Binding("Y", "noop", "A brand new key", show=False))
-    monkeypatch.setattr(F, "KEY_GROUPS", groups)
+    groups = [(name, list(bs)) for name, bs in FK.KEY_GROUPS]
+    groups[[n for n, _ in groups].index("Fight")][1].append(KY.Binding("Y", "noop", "A brand new key", show=False))
+    monkeypatch.setattr(FK, "KEY_GROUPS", groups)
     section = G.render("keys")
     fight = section.split("### Fight", 1)[1].split("##", 1)[0]
     assert "| `Y` | A brand new key |" in fight
@@ -178,13 +179,13 @@ def test_a_new_step_type_appears_in_the_reference(monkeypatch):
 def test_an_undocumented_step_field_is_refused(monkeypatch):
     """A step field with no help stops the generator, naming the step and the field, before anything is written."""
     G = load("generate")
-    real = G.ES.step_fields
+    real = G.editor_steps.step_fields
 
     def blank(kind):
         fields = real(kind)
         return [type(f)(**{**f.__dict__, "help": ""}) if i == 0 else f for i, f in enumerate(fields)]
 
-    monkeypatch.setattr(G.ES, "step_fields", blank)
+    monkeypatch.setattr(G.editor_steps, "step_fields", blank)
     with pytest.raises(SystemExit, match="no description or help"):
         G.render("action-steps")
 
@@ -258,12 +259,13 @@ def test_the_contents_has_both_paths():
 
 def test_every_image_is_used_and_has_a_recipe():
     S = load("screenshots")
-    used = {(p.parent / t).resolve() for p in all_docs() for t in links(p) if t.endswith(".svg")}
-    images = sorted(IMAGES.glob("*.svg"))
+    used = {(p.parent / t).resolve() for p in all_docs() for t in links(p) if t.endswith(".png")}
+    images = sorted(IMAGES.glob("*.png"))
     assert images, "no screenshots in docs/manual/images"
     assert not [i.name for i in images if i.resolve() not in used], "unused screenshots"
     assert not [i.stem for i in images if i.stem not in S.BY_NAME], "screenshots without a recipe"
-    assert not [n for n in S.BY_NAME if not (IMAGES / f"{n}.svg").exists()], "recipes without a screenshot"
+    assert not [n for n in S.BY_NAME if not (IMAGES / f"{n}.png").exists()], "recipes without a screenshot"
+    assert not list(IMAGES.glob("*.svg")), "the terminal's SVG screenshots are gone: the manual's are PNGs"
 
 
 # --------------------------------------------------------------------------- commands in code blocks
@@ -391,7 +393,7 @@ def missing_named_files(shipped: Path) -> list[str]:
                 if not (shipped / Path(a).relative_to("data")).exists():  # one-letter stems are placeholders
                     missing.append(f"{page}: {a}")
             prev = args[i - 1] if i else ""
-            if prev == "--scenario" and F.find_scenario(a, SET.layers(setting, "scenarios", known)) is None:
+            if prev == "--scenario" and PF_SETUP.find_scenario(a, SET.layers(setting, "scenarios", known)) is None:
                 missing.append(f"{page}: scenario {a}")
             if prev == "--creature" and a not in creatures:
                 missing.append(f"{page}: creature {a}")
@@ -450,13 +452,35 @@ def test_the_readme_is_current():
 # --------------------------------------------------------------------------- screenshots
 
 
-@pytest.mark.tui_fight
-def test_a_screenshot_recipe_runs(tmp_path):
-    """The cheapest recipe, into tmp_path: the script hasn't rotted, and docs/manual/images is left alone."""
+def png_size(path: Path) -> tuple[int, int]:
+    """A PNG's width and height in pixels (its IHDR chunk)."""
+    head = path.read_bytes()[:24]
+    assert head[:8] == b"\x89PNG\r\n\x1a\n", f"{path.name} is not a PNG"
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+@pytest.mark.web
+def test_a_screenshot_recipe_runs(tmp_path, chromium):
+    """The cheapest recipe, twice, into tmp_path: the script hasn't rotted, a shot is a PNG of the recipe's size (its
+    cells times the client's measured cell) with the same bytes on a rerun, and docs/manual/images is left alone."""
     S = load("screenshots")
     before = {p.name: p.stat().st_mtime_ns for p in IMAGES.glob("*")}
-    written = S.run(["scenario-picker"], tmp_path)
-    assert written == [tmp_path / "scenario-picker.svg"]
-    svg = written[0].read_text(encoding="utf-8")
-    assert svg.startswith("<svg") and "Wolves" in svg
+    first = S.run(["scenario-picker"], tmp_path, chromium)
+    assert first == [tmp_path / "scenario-picker.png"]
+    recipe = S.BY_NAME["scenario-picker"]
+    camera = S.Camera(chromium)  # the same shot again, the camera kept to read the cell it measured
+    S.SET.activate(S.SET.choose(env=False))
+    camera.shoot(S.session_of(S.drive(recipe, tmp_path / "work")), recipe.size, tmp_path / "again.png")
+    cw, lh = camera.cell
+    assert png_size(first[0]) == (round(recipe.size[0] * cw), round(recipe.size[1] * lh))
+    assert first[0].read_bytes() == (tmp_path / "again.png").read_bytes()
     assert {p.name: p.stat().st_mtime_ns for p in IMAGES.glob("*")} == before
+
+
+def test_a_broken_recipe_fails(tmp_path, monkeypatch):
+    """A recipe whose step never comes true stops the run with what it waited for (no picture taken, no browser)."""
+    S = load("screenshots")
+    monkeypatch.setattr(S, "Camera", lambda _browser=None: pytest.fail("the browser started for a broken recipe"))
+    broken = S.Recipe("broken", "never", S.scenario_picker, steps=[S.Wait(lambda _s: False, "a thing", timeout=1)])
+    with pytest.raises(TimeoutError, match="a thing"):
+        S.drive(broken, tmp_path)

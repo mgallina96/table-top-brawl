@@ -2,10 +2,10 @@
 
 `fight --tournament NAME|PATH` (and `--resume` on a tournament's folder, the start menu's New tournament) starts the
 tournament's state (`start_tournament()`, `resume_tournament()`) and runs `TournamentFlow`: the bracket, the match it
-hands over (the fight screen on the round's scenario with the two entrants' fighters in its slots, a `MatchFight`),
-then the bracket again. Auto-play's pause is one switch for the whole run: on at the start, carried from the bracket
-into each match and back. Textual runs the flow one app per screen (`fights.ui.fight.tournament`), the web host in one
-tab. The tournament's state is the engine's `TournamentState` (src/fights/engine/tournament.py), saved in its folder.
+hands over (the fight screen on the round's scenario with the two entrants' fighters in its slots, a `MatchFight`), then
+the bracket again. Auto-play's pause is one switch for the whole run: on at the start, carried from the bracket into
+each match and back. The web host runs the flow in one tab. The tournament's state is the engine's `TournamentState`
+(src/fights/engine/tournament.py), saved in its folder.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-MIN_TIMER = 0.01  # seconds: Textual's timers refuse 0 (an AI delay of 0 still waits this long)
+MIN_TIMER = 0.01  # seconds: an AI delay of 0 still waits this long (as the TUI's timers, which refused 0)
 RETURN_FACTOR = 3  # an unattended match goes back to the bracket this many AI delays after its outcome
 COUNTDOWN = 5  # seconds the bracket counts down before an all-AI next match starts by itself
 SIDES_LOCKED = "sides are set by the match"
@@ -535,7 +535,7 @@ class Bracket(Presenter):
         self.armed = False  # the automatic start is pending (its timer `start`)
         self.left = 0.0  # the countdown's seconds left (one less at each `tick`)
         self.day: int | None = None  # the round robin's matchday shown (from 0), None: the current one
-        if not state.round_robin:  # left and right only for a round robin (Textual's check_action() hid them)
+        if not state.round_robin:  # left and right only for a round robin (check_action() hides them)
             self.BINDINGS = [b for b in type(self).BINDINGS if b.key not in DAY_KEYS]
         self.highlighted[PEOPLE] = 0 if state.fighters_in() else None
         self.focused = PEOPLE

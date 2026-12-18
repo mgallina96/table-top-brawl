@@ -1,4 +1,4 @@
-"""Dialogue (npcs-and-shops): what an NPC says, what the player may answer, what an answer does, free of Textual.
+"""Dialogue (npcs-and-shops): what an NPC says, what the player may answer, what an answer does.
 
 A talk gets each node through a provider (`Provider.reply(ctx)`): the authored tree today (`AuthoredProvider`), an
 LLM later, both answering `{line, choices}` shaped as a tree's node. Every reply is validated against the world

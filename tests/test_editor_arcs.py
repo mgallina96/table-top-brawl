@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from textual.widgets import Input, Select, Static
+from widget_kinds import Input, Select, Static
 
 from editor_harness import editor_app
 from fight_harness import settled, until

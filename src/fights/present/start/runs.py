@@ -1,7 +1,7 @@
 """The start menu's data: what can be started and resumed, and the lines and summaries the menu shows for each.
 
 Pure functions over the folders (the logs, the tournaments, campaigns and worlds) and the `Choice` the menu ends
-with; the presenters (`fights.present.start.screens`) and `fights.ui.fight.start` (which re-exports them) call them.
+with; the presenters (`fights.present.start.screens`) call them.
 """
 
 from __future__ import annotations

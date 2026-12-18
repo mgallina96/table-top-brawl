@@ -319,7 +319,7 @@ def warm_up() -> None:
 def start_tracker() -> None:
     """Start multiprocessing's resource tracker before an app owns stderr (POSIX only; only when the process is on).
 
-    The worker (and its playout pool) need it on POSIX, and it can't start once Textual has taken over stderr.
+    The worker (and its playout pool) need it on POSIX; `fight` starts it up front, before the server runs.
     """
     if enabled() and os.name == "posix":
         from multiprocessing import resource_tracker  # noqa: PLC0415  POSIX only, and only when on

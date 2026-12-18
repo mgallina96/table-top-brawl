@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import json
 
-from textual.widgets import Input, Select
+from widget_kinds import Input, Select
 
 from editor_harness import editor_app
 from fight_harness import press, settled, until
 from fights.engine import resolve as R
-from fights.ui.editor.dialogs import Tick
+from widget_kinds import Tick
 from test_editor import common_file, data, drive, owner, pick  # noqa: F401  (fixtures)
 
 

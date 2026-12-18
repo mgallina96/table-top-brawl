@@ -1,6 +1,6 @@
 """The world screen and the DM app as presenters: `WorldScreen`, `DMWorld` and their programs.
 
-`WorldScreen` holds what the Textual `WorldApp` held (the chronicle, the cursor, the DM view and its overlay, the
+`WorldScreen` holds what the TUI's `WorldApp` held (the chronicle, the cursor, the DM view and its overlay, the
 danger results, the message line, `entering`, `encounter`) and shows the header, the world map (a focusable static
 with the four arrows as its own bindings, in a scroll pane), the info, the party, the ways in, the log, the message
 line and the footer. The arrows move the cursor (the cells the party reaches this turn shaded) and Enter moves there;
@@ -80,7 +80,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
     PANELS = PANELS
     BINDINGS = KY.LiveBindings(
         (
-            KY.Binding("ctrl+q", "quit", "Quit", priority=True),  # first: where the App's own ctrl+q put it in Textual
+            KY.Binding("ctrl+q", "quit", "Quit", priority=True),  # first, where the TUI's App put its own ctrl+q
             KY.Binding("enter", "move", "Move there", priority=True),
             KY.Binding("e", "enter_entry", "Enter"),
             KY.Binding("x", "leave", "Leave"),

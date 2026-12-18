@@ -1,7 +1,7 @@
 """Tilesets (<setting>/tiles/*.json, schema.Tileset): how the map's cells are drawn.
 
-Display only, and no Textual here, so balance.lint_map() can check a map's named tiles; mapview draws with them
-(mapview.load_tileset() is this one).
+Display only, in the engine so balance.lint_map() can check a map's named tiles; the map's drawing
+(fights.present.map.draw) draws with them.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from fights.engine import filenames as FN
 from fights.engine import paths, schema
 
 TILES_PATH = paths.TILES
-TILESETS = ("dark", "light", "ascii")  # shipped in <setting>/tiles/, found by their `name`
+TILESETS = ("dark", "ascii")  # shipped in <setting>/tiles/, found by their `name`
 _TILESETS: dict = {}  # name or path as given -> loaded tileset
 _FROM: dict = {}  # name or path as given -> the file it was read from (forget())
 

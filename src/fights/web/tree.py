@@ -123,10 +123,7 @@ WIDGET_KEYS = {
         "ctrl+y,super+y",
     ),
 }
-APP_KEYS = (  # Textual's App bindings under every program's (none shown but the palette, which the client draws)
-    KY.Binding("ctrl+c", "help_quit", show=False),
-    KY.Binding("ctrl+p", "command_palette", "palette", show=False, priority=True),
-)
+APP_KEYS = (KY.Binding("ctrl+c", "help_quit", show=False),)  # under every program's bindings, as the TUI had it
 MAP_KIND = "map"
 CODE_KEPT = ("escape",)  # the keys a code editor sends on (with the program's priority bindings), not its own
 TEXT_CACHE_SIZE = 8192  # wire texts kept (a view is built again after every event; its texts mostly aren't new)
@@ -325,7 +322,6 @@ class Serializer:
             case K.Footer():
                 rows = footer_bindings(p, self.program.BINDINGS, self.view)
                 out["keys"] = [[KY.key_display(b), b.description, b.keys[0]] for b in rows]
-                out["palette"] = 1 if self.program.PALETTE else 0
             case K.Map():
                 self.map_fields(c, out)
 

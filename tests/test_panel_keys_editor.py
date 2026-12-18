@@ -1,17 +1,14 @@
 """The editor's panel keys (ui-keyboard-polish): every record kind's panels have a key on their border (or tab), the key
 works whenever no text field has the focus, and Esc leaves a field to its panel first. On copies in tmp_path
 (test_editor's `data` fixture): every kind on the presenter harness (tests/editor_harness.py, its own `problems()`),
-the presenter's table seen whole; the tool buttons' alignment in Textual (`tui_editor`)."""
+the presenter's table seen whole."""
 
 from __future__ import annotations
 
 import pytest
-from textual.widgets import Input, Select, TabbedContent, TextArea
+from widget_kinds import Input, Select, TabbedContent, TextArea
 
-from fights import editor as E
 from fights.present.editor import presenter as PE
-import panel_check as PC
-from panel_check import ids_of
 from test_editor import data, drive, fewer_sims, make_app, open_map, open_scenario, pick  # noqa: F401
 from test_editor_records import open_object
 from test_editor_tilesets import open_tileset
@@ -25,15 +22,15 @@ SEEN: set[str] = set()  # the table's ids that had a widget in some run (checked
 
 
 def problems(app) -> list[str]:
-    return EH.problems(app) if EH.is_harness(app) else PC.problems(app)
+    return EH.problems(app)
 
 
 def shown_rows(app) -> list:
-    return EH.shown_rows(app) if EH.is_harness(app) else PC.shown_rows(app)
+    return EH.shown_rows(app)
 
 
 def title_of(app, panel) -> str:
-    return EH.title_of(app, panel) if EH.is_harness(app) else PC.title_of(app, panel)
+    return EH.title_of(app, panel)
 
 
 def in_field(app) -> bool:
@@ -84,7 +81,7 @@ def focused_in(app, panel) -> bool:
         return active_tab(app) == "formtab" and f is not None and "forms" in {a.id for a in f.ancestors_with_self}
     if panel.title == "JSON":
         return active_tab(app) == "jsontab" and f.id == "json"
-    return f is not None and f.id in ids_of(panel)
+    return f is not None and f.id in panel.id.split("|")
 
 
 KINDS = ["action", "sheet", "creature", "object", "map", "scenario", "tileset", "tournament", "campaign", "world"]
@@ -229,25 +226,3 @@ def test_esc_in_a_dialog_still_cancels(data):
         assert len(app.screen_stack) == 1 and app.is_running
 
     drive(editor_app(data), t)
-
-
-@pytest.mark.tui_editor
-def test_the_tree_buttons_line_up(data):
-    """Only Textual shows it: each tool button's label starts at the same cell (Button's own rendering)."""
-
-    async def t(app, pilot):
-        buttons = {b.id: b for b in app.main.query("#tools Button")}
-        assert len(buttons) == 7
-        for b in buttons.values():
-            assert str(b.styles.text_align) == "left"
-        # each label starts at the same cell offset in its button, whatever its length and column
-        from textual.geometry import Region
-
-        def offset(b):
-            lines = [s.text for s in b.render_lines(Region(0, 0, b.size.width, b.size.height))]
-            return next(t.index(str(b.label).strip()) for t in lines if str(b.label).strip() in t)
-
-        start = {i: offset(b) for i, b in buttons.items()}
-        assert len(set(start.values())) == 1, start
-
-    drive(make_app(data), t, size=(160, 50))

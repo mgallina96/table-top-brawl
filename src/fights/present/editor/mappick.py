@@ -1,4 +1,4 @@
-"""The editor's map picker without Textual (`web-editor-scenarios`): a cell or a zone of a map, picked on the map.
+"""The editor's map picker (`web-editor-scenarios`): a cell or a zone of a map, picked on the map.
 
 `MapPickPresenter` (MapPickScreen) shows a map (the editor's record of it, unsaved edits included) with a cursor and
 the zones it is told about (a world's entries and road ends on that map) shaded and numbered, their labels listed
@@ -134,7 +134,6 @@ class MapPickPresenter(Presenter):
     """
 
     MODAL = True
-    INLINE_STYLES = True
     SIZED = True  # the map's window is fitted to its size
     HELP_GROUP = "Map picker"
 

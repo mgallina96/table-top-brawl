@@ -287,7 +287,7 @@ def test_from_one_session_to_another(tmp_path):
 
 
 def test_the_dm_in_a_terminal_and_the_players_in_a_browser(tmp_path):
-    """The Textual DM app's command (another process) is in the tab after the server's look, within a second."""
+    """The DM app's command (another process) is in the tab after the server's look, within a second."""
     chron = start(tmp_path)
     tab = world_session(chron)
     hub = ChronicleWatch(WH.Sessions(lambda size: None))
@@ -355,19 +355,6 @@ assert not loaded, loaded
     env = os.environ | {"FIGHTS_DATA": os.environ.get("FIGHTS_DATA", "")}
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, check=False)
     assert done.returncode == 0, done.stderr
-
-
-def test_the_old_names_still_work():
-    """ "The old names still work": the Textual modules re-export the apps, the loop and the drawing helpers."""
-    from fights.ui.fight import peace as FP  # noqa: PLC0415
-    from fights.ui.fight import saves as FSV  # noqa: PLC0415
-    from fights.ui.fight import world as FW  # noqa: PLC0415
-
-    for name in ("WorldApp", "DMApp", "PlaceApp", "play", "world_map_text"):
-        assert hasattr(FW, name), name
-    assert FP.PeaceApp and FSV.SAVE_BINDINGS
-    for name in ("world_map_text", "info_text", "party_line", "entries_text", "log_text", "journal_text"):
-        assert getattr(FW, name) is getattr(TX, name), name
 
 
 # =========================================================================== editing the world from the browser

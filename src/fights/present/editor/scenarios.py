@@ -1,10 +1,10 @@
-"""The scenario form's model, free of Textual (`web-editor-scenarios`): words, entries, the placer's layers, lint.
+"""The scenario form's model (`web-editor-scenarios`): words, entries, the placer's layers, lint.
 
-What the scenario form (`fights.present.editor.scnform.ScenarioArea`, and the Textual `ScenarioForm` until it goes)
+What the scenario form (`fights.present.editor.scnform.ScenarioArea`)
 computes from a scenario and the editor's model: an objective's and a wave's words, the entry list's lines and
 order, who stands where (the placer's stand-ins, objects, zones and selection: `placer_layers()`, drawn by
 `placer_text()`), why an entry can't stand on a cell, the lint, the right column's summary and the difficulty
-panel's text, the status line. `fights.ui.editor.scenarios` re-exports every name it had.
+panel's text, the status line.
 """
 
 from __future__ import annotations
@@ -217,7 +217,7 @@ def parse_answers(text: str) -> list[dict]:
 def entry_lines(e: dict | None, kind: str | None, *, people: bool) -> tuple[dict, object, dict | None, str | None]:
     """Which lines of the scenario's entry fields show for entry `e` of `kind`.
 
-    Which lines of the scenario's entry fields show for entry `e` of `kind` (EditorApp.show_entry_fields), with
+    Which lines of the scenario's entry fields show for entry `e` of `kind`, with
     an objective's type, and a wave's trigger and its kind.
     """
     e = e or {}
@@ -262,7 +262,7 @@ def entry_lines(e: dict | None, kind: str | None, *, people: bool) -> tuple[dict
 
 
 def people_label(e: dict, kind: str, names: dict, sel: tuple) -> str:
-    """EditorApp.entry_label() of a slot, a wave fighter or a preset."""
+    """The entry list's label of a slot, a wave fighter or a preset."""
     bits = [e["side"]] if isinstance(e.get("side"), str) and e.get("side") else []
     bits += ["AI"] if e.get("auto", kind != "slots") else []
     bits += [e["lethality"]] if e.get("lethality") else []
@@ -331,7 +331,7 @@ def scenario_sides(data: dict) -> list:
 def entry_field(wid: str, value: object, kind: str) -> tuple | None:  # noqa: PLR0911  one return per field
     """The key, new value and default of the entry field `wid` showing `value`, or None when `kind` doesn't take it.
 
-    EditorApp.entry_field_changed(): a choice's blank is None, a text field's stripped text (empty: None), the
+    An entry field's change: a choice's blank is None, a text field's stripped text (empty: None), the
     label as typed, the AI tick's bool.
     """
     text = value.strip() if isinstance(value, str) else value

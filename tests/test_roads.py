@@ -1,4 +1,4 @@
-"""Roads between a world's maps, without Textual (the `sibling-exits-and-zone-painting` change, world-roads spec).
+"""Roads between a world's maps (the `sibling-exits-and-zone-painting` change, world-roads spec).
 
 The world is a coast written into tmp_path: a county map (`county`, turn 14) with an entry down to each of two cities,
 `harbor` (twenty cells wide, its east edge open at 19,4 to 19,6, the door `bar_door` into the Anchor at 3,2) and

@@ -1,7 +1,6 @@
-"""The scenario screens' Textual-free helpers: a scenario's map with its slots lit, its briefing, the panes' rows.
+"""The scenario screens' helpers: a scenario's map with its slots lit, its briefing, the panes' rows.
 
-Moved from `fights.fight` (web-fight), which re-exports every name; and the scenario picker's and the slot screen's
-presenters (ScenarioPick, Slots, their program ScenarioProgram), which ScenarioApp draws in Textual.
+And the scenario picker's and the slot screen's presenters (ScenarioPick, Slots, their program ScenarioProgram).
 """
 
 from __future__ import annotations
@@ -412,7 +411,7 @@ class ScenarioPick(ScenarioPanes):
     PANELS = PICK_PANELS
     BINDINGS = (
         KY.Binding("enter", "play", "Play", tooltip="Fill the highlighted scenario's slots", priority=True),
-        KY.Binding("escape", "leave", "Quit"),  # not the app's `quit` (its own row in the footer, as Textual's)
+        KY.Binding("escape", "leave", "Quit"),  # not the app's `quit` (its own row in the footer)
         *KY.panel_bindings(PICK_PANELS),
     )
     LIST, BRIEF = "scnlist", "scnbrief"
@@ -592,7 +591,7 @@ class Slots(ScenarioPanes):
         for i in range(len(sc["slots"])):
             self.values[f"slot{i}"] = self.given[i] if i < len(self.given) else K.BLANK
         self.grid = R.load_map(sc["map_path"])
-        self.focused = "slotlist" if sc["slots"] else None  # the pane, as Textual focuses it first (Tab: a slot)
+        self.focused = "slotlist" if sc["slots"] else None  # the pane, focused first as the TUI did (Tab: a slot)
         self.show()
 
     def sub_title(self) -> str:
@@ -731,7 +730,7 @@ class ScenarioProgram(Program):
     """The scenario picker and the slot screen (ScenarioApp's, and the web's): it ends with (path, sheet paths).
 
     `entries` for the picker, or `scenario` (a loaded one, with --scenario) to go straight to its slots with `given`.
-    ? lists the screen's keys and these (General, with the command palette in Textual).
+    ? lists the screen's keys and these (General).
     """
 
     TITLE = TITLE

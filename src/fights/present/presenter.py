@@ -69,7 +69,7 @@ class Context(Protocol):
         """The keys screen: this presenter's keys, then the program's."""
 
     def copy(self, text: str) -> None:
-        """Put `text` on the clipboard (the terminal's in Textual, the browser's on the web host)."""
+        """Put `text` on the clipboard (the browser's on the web host)."""
 
     def watch(self, paths: Iterable[str | Path], name: str) -> None:
         """Watch `paths`: a FilesChanged(name) event when one's size or modification time changed since last looked."""
@@ -103,7 +103,7 @@ class Presenter:
         self.maps: dict[str, MapState] = {}  # each map's state, by the id of its `kit.Map`
         self._focused: str | None = None
         self.field_selected: str | None = None  # the text field whose whole text is selected (Input's select_on_focus)
-        self.validated: set[str] = set()  # the fields Textual has run its validators on (changed, or left)
+        self.validated: set[str] = set()  # the fields whose validators have run (changed, or left)
         self.highlighted: dict[str, int | None] = {}
         self.selected: dict[str, list[str]] = {}
         self.values: dict[str, str] = {}
@@ -200,7 +200,7 @@ class Presenter:
         """Whether the host's client draws a map's ground marks and fog as layers of its own (web-ground-layers).
 
         Its maps are then drawn with neither, and carry them as fields (fights.present.map.layers). A context that
-        doesn't say (Textual's, the harness's) draws them in the cells.
+        doesn't say (the harness's) draws them in the cells.
         """
         return bool(getattr(self.ctx, "layers", False))
 
@@ -508,7 +508,6 @@ class Program:
     TITLE: ClassVar[str] = ""
     SUB_TITLE: ClassVar[str] = ""
     HELP_GROUP: ClassVar[str | None] = None
-    PALETTE: ClassVar[bool] = True  # the footer shows the command palette's key, as a Textual app's does
     BINDINGS: ClassVar[tuple[KY.Binding, ...]] = (
         KY.Binding("ctrl+q", "quit", "Quit", priority=True),
         KY.Binding("question_mark", "keys", "Keys"),

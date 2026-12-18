@@ -1,7 +1,4 @@
-"""The editor's field specs, free of Textual: `Field`, each form's section tables (`FORMS`), the holding options.
-
-Moved out of `fights.ui.editor.fields` (which keeps the widget row, `FieldRow`, and re-exports every name).
-"""
+"""The editor's field specs: `Field`, each form's section tables (`FORMS`), the holding options."""
 
 from __future__ import annotations
 
@@ -433,7 +430,7 @@ class SettingIcons(Sequence):
 ICON_HELP = (
     "The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole "
     "footprint as block and braille characters in their label's look (side colour, reversed on their turn, "
-    "flashing when hit), with no label. Blank = their label, as in the terminal (which always shows the label). "
+    "flashing when hit), with no label. Blank = their label. "
     "Only drawn: it changes no rule."
 )
 BLOOD_HELP = (

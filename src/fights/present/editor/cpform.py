@@ -1,7 +1,7 @@
 """The campaign form on the editor presenter (`web-editor-scenarios`): name, party, roster, the step shown, endings.
 
-`CampaignArea` is the Textual `CampaignForm` as an area of the editor presenter (`fights.present.editor.area`): it
-builds the Form tab's campaign form under `form-campaign` with the widget ids the Textual form had (a row's fields
+`CampaignArea` is the TUI's `CampaignForm` as an area of the editor presenter (`fights.present.editor.area`): it
+builds the Form tab's campaign form under `form-campaign` with the widget ids the TUI's form had (a row's fields
 by their old names: `cp-setflag-0`, `cp-nextgo-1`, `cp-drop-endings-0`, ...) and answers their events. It holds
 the step shown (`at`); every edit is one undo step of the campaign, then the JSON, the checks and the summary
 follow. The words, the rows, the lint and the summary are `fights.present.editor.campaigns`'.
@@ -32,7 +32,8 @@ if TYPE_CHECKING:
 
 FORM_ID = "form-campaign"
 
-# EditorApp.CSS (the campaign form's rules and the `.tnline` / `.tnhead` ones it shares), as the components' styles
+# the TUI editor's CSS (the campaign form's rules and the `.tnline` / `.tnhead` ones it shares), as the components'
+# styles
 FORM_STYLE = {"padding": "0 1", "scrollbar-size-vertical": "2"}
 LINE = {"height": "1", "margin": "0 0 1 0"}  # .tnline
 LABEL = {"width": "14"}  # .tnline Label

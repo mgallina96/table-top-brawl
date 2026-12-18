@@ -1,8 +1,7 @@
 """What the world screen shows, as text: the map, the info, the party, the ways in, the log, the journal, the tend list.
 
-Moved out of `fights.ui.fight.world` (which re-exports every name) so both front ends draw the same text: the world
-screen (`fights.present.world.screen`), its dialogs and the manual's pictures. Built on the fight map's drawing
-(`fights.present.map.draw`).
+Drawn by the world screen (`fights.present.world.screen`), its dialogs and the manual's pictures. Built on the fight
+map's drawing (`fights.present.map.draw`).
 """
 
 from __future__ import annotations

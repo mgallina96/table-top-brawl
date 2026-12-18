@@ -234,7 +234,6 @@ class TestAI:
 # =========================================================================== the fight screen
 
 
-@pytest.mark.tui_fight
 class TestAiming:
     def test_a_long_shot(self, make_char, tmp_path):
         import asyncio  # noqa: PLC0415

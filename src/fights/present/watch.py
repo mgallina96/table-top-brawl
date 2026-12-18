@@ -2,7 +2,7 @@
 
 `Watches` is one presenter's watches: each name's paths with the size and modification time last seen; `look()`
 stats them and answers the names whose files changed since. Every host keeps one per presenter and looks when its
-clock says (the Textual adapter every `REFRESH` second, the web host once a second and after each event, the harness
+clock says (the web host once a second and after each event, the harness
 after every event and on every advance). `stamp()` is the look itself, shared with the web server's watch.
 
 `call_worker()` calls a progress worker as the context's `run_worker(fn, name, progress=True)` promises: `fn(post)`,

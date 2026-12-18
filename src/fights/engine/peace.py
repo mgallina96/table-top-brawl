@@ -1,4 +1,4 @@
-"""Peaceful places (peace-mode): the rules of a place that opens in peace, free of Textual.
+"""Peaceful places (peace-mode): the rules of a place that opens in peace.
 
 A world's place with `peace` opens its scenario on the fight screen in a peace state (the scenario record's `peace`,
 `objectives.ScenarioState`): no initiative, the party walks freely, talks, picks things up and tends itself, until

@@ -339,7 +339,7 @@ class TestRecord:
 
 
 def details(app) -> str:
-    from textual.widgets import Static  # noqa: PLC0415  only the screen tests read the details
+    from widget_kinds import Static  # noqa: PLC0415  only the screen tests read the details
 
     return str(app.query_one("#detail", Static).render())
 
@@ -361,7 +361,6 @@ def run_screen(chars, test):
     asyncio.run(go())
 
 
-@pytest.mark.tui_fight
 class TestAimingOnTheScreen:
     def test_aiming_across_the_gap(self, make_char):
         from fight_harness import settled  # noqa: PLC0415

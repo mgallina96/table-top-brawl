@@ -1,6 +1,6 @@
 """The legend dialog on the presenter (`web-editor-maps`): one legend entry's cell effects, spent name and light.
 
-`LegendDetail` is the Textual `LegendDetailScreen` (with its `EffectRow`s and their condition lists) as a modal
+`LegendDetail` is the TUI's `LegendDetailScreen` (with its `EffectRow`s and their condition lists) as a modal
 presenter: Apply pops the whole new entry (only the keys whose value changed rewritten, the others the entry's own),
 Cancel and Esc pop None; the schema's messages for the entry show live and block Apply.
 """
@@ -132,7 +132,6 @@ class LegendDetail(Presenter):
     """A legend entry's effects, spent name, light and its colour (see the module's docstring)."""
 
     MODAL = True
-    INLINE_STYLES = True
     BINDINGS = (KY.Binding("escape", "cancel", "Cancel"),)
 
     def __init__(self, glyph: str, entry: dict) -> None:

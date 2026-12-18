@@ -1,9 +1,9 @@
-"""Tournaments and campaigns in the browser (web-campaign-tournament): `fight --web` with a tournament or a campaign,
+"""Tournaments and campaigns in the browser (web-campaign-tournament): `fight` with a tournament or a campaign,
 the web start menu's tournaments and campaigns (the play loop handing over to their flows), the runs' logic free of
 Textual, and the browser smoke tests.
 
 The web host's `Session` is driven as the client drives it (its messages); the server isn't started: `serve` is
-replaced by a function that keeps the program factory `fight --web` would serve. The start menu's loop runs on the
+replaced by a function that keeps the program factory `fight` would serve. The start menu's loop runs on the
 presenter harness (tests/present.py)."""
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from fights import fight as F
+from fights.present.start import runs as PS_RUNS
 from fights.engine import campaign as C
 from fights.engine import resolve as R
 from fights.engine import tournament as T
@@ -24,7 +25,6 @@ from fights.present.loop import PlayLoop
 from fights.present.presenter import KeysPresenter
 from fights.present.scenario import Slots
 from fights.present.start import screens as PS
-from fights.ui.fight import start as FS
 from fights.web import host as WH
 from fights.web.tree import walk
 from fights.web import server as WEB
@@ -54,7 +54,7 @@ def down_foes(fight, keep: list[str]) -> None:
 
 
 def play_loop(monkeypatch, tmp_path, *extra: str) -> Harness:
-    """`fight --web`'s play loop on the harness, its logs in tmp_path."""
+    """`fight`'s play loop on the harness, its logs in tmp_path."""
     monkeypatch.setattr(PT, "COUNTDOWN", 0)
     monkeypatch.setattr(
         sys,
@@ -89,7 +89,7 @@ def pick_in(h: Harness, item: str, listing: str, name: str) -> None:
     h.press("enter")
 
 
-# =========================================================================== `fight --web` with a run
+# =========================================================================== `fight` with a run
 
 
 def test_a_cup_in_a_tab(monkeypatch, tmp_path, served):
@@ -192,7 +192,7 @@ def test_a_cup_from_the_menu(monkeypatch, tmp_path):
     assert isinstance(h.presenter, PT.Bracket) and h.presenter is not bracket
     h.press("ctrl+q")
     assert isinstance(h.presenter, PS.Home) and not h.exited
-    open_list(h, FS.RESUME_MENU)
+    open_list(h, PS_RUNS.RESUME_MENU)
     assert menu_prompts(h)[0].startswith("Back Alley Cup\n")
 
 
@@ -209,7 +209,7 @@ def test_a_campaign_to_resume(monkeypatch, tmp_path):
     Harness(saved, SIZE)
     saved.close()
     h = play_loop(monkeypatch, tmp_path)
-    open_list(h, FS.RESUME_MENU)
+    open_list(h, PS_RUNS.RESUME_MENU)
     run = next(i for i, r in enumerate(h.program.menu.runs) if Path(r["path"]) == state.folder)
     highlight(h, f"run{run}")
     h.press("enter")
@@ -291,15 +291,10 @@ print(sorted(m for m in sys.modules if m == "textual" or m.startswith("textual."
 
 
 def test_the_flows_live_in_the_presenters():
-    """The runs' presenters, text and flows are fights.present's, re-exported by the Textual modules."""
-    from fights.ui.fight import campaign as FC  # noqa: PLC0415
-    from fights.ui.fight import tournament as FT  # noqa: PLC0415
-
+    """The runs' presenters, text and flows are fights.present's."""
     for name in ("Bracket", "MatchFight", "TournamentFlow", "match_lines", "stage_columns", "start_tournament"):
-        assert getattr(FT, name) is getattr(PT, name)
         assert getattr(PT, name).__module__ == "fights.present.tournament"
     for name in ("Party", "Campaign", "StepFight", "CampaignFlow", "fighter_line", "step_setup"):
-        assert getattr(FC, name) is getattr(PC, name)
         assert getattr(PC, name).__module__ == "fights.present.campaign"
 
 

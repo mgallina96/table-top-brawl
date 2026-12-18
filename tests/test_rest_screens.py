@@ -8,11 +8,13 @@ import json
 
 import pytest
 
+from fights.present.world.place import PlaceFight
+from fights.present.world.screen import WorldScreen
+from fights.present.world import text as PW_TEXT
 from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import world as W
-from fights.ui.fight import world as FW
 from loop_scripts import argv, text_of, win_step, world_scripted
 from fight_harness import press, settled, until
 from fights.present.world.screens import Tend
@@ -60,7 +62,7 @@ def test_the_docks_glow(monkeypatch, tmp_path):
         app.cursor = (9, 4)
         app.draw()
         await settled(pilot)
-        drawn = FW.world_map_text(app.chron, dm=True, tileset=app.tileset)
+        drawn = PW_TEXT.world_map_text(app.chron, dm=True, tileset=app.tileset)
         line = drawn.split("\n", include_separator=False)[4]
         shown["dock"] = [s.style for s in line.spans if s.start <= 2 * 9 < s.end]
         shown["street"] = [s.style for s in line.spans if s.start <= 2 * 2 < s.end]
@@ -113,7 +115,7 @@ def test_waiting_and_an_ambush_from_the_world_screen(monkeypatch, tmp_path):
     seen = world_scripted(monkeypatch, [rest, fight, back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FW.WorldApp, FW.PlaceApp, FW.WorldApp]
+    assert [type(a) for a in seen] == [WorldScreen, PlaceFight, WorldScreen]
     assert shown["waited"][0] == 4 + 15 and W.TOLD["short_rest"] in shown["waited"][1]
     assert shown["fight"][1] == {"aida_grassi": [3, 2]}
     assert W.TOLD["ambushed"] in shown["log"] and W.TOLD["slept"] in shown["log"]

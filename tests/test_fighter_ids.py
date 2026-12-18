@@ -14,8 +14,10 @@ import uuid
 from pathlib import Path
 
 import pytest
+from fight_harness import served_fights
 
 from conftest import ScriptedDice, action, common, state_of, made, rec
+from fights.engine import fightfiles as FIGHTFILES
 from fights import fight as F
 from fights.engine import ai as AI
 from fights.engine import filenames as FN
@@ -360,7 +362,7 @@ class TestMigration:
         luz = copy_sheet(tmp_path, LUZ, "lucia", name="Lucia")
         aida = copy_sheet(tmp_path, AIDA)
         old_state(folder, {"Lucia": entry(luz, hp=5), "Aida Grassi": entry(aida)})
-        (folder / F.SETTINGS).write_text(json.dumps({"sheets": [str(luz), str(aida)]}), encoding="utf-8")
+        (folder / FIGHTFILES.SETTINGS).write_text(json.dumps({"sheets": [str(luz), str(aida)]}), encoding="utf-8")
         session = R.open_fight(folder, sheets=[str(luz), str(aida)])
         session.join(R.load(str(aida)))
         session.save()
@@ -387,7 +389,7 @@ class TestMigration:
         data |= {"name": "Marco", "current_status": entry(fixture(LUZ), hp=6, range={"Dario": "striking"})}
         marco = tmp_path / "marco.json"
         marco.write_text(json.dumps(data), encoding="utf-8")
-        (folder / F.SETTINGS).write_text(json.dumps({"sheets": [str(marco), str(dario)]}), encoding="utf-8")
+        (folder / FIGHTFILES.SETTINGS).write_text(json.dumps({"sheets": [str(marco), str(dario)]}), encoding="utf-8")
         session = R.open_fight(folder, sheets=[str(marco), str(dario)])
         c = session.join(R.load(str(marco)))
         assert R.st(c)["hp"] == 6 and "range" not in R.st(c)  # the leftover's range is not kept: nothing stores one
@@ -397,7 +399,7 @@ class TestMigration:
         folder = tmp_path / "old"
         folder.mkdir()
         luz, aida = copy_sheet(tmp_path, LUZ), copy_sheet(tmp_path, AIDA)
-        (folder / F.SETTINGS).write_text(
+        (folder / FIGHTFILES.SETTINGS).write_text(
             json.dumps(
                 {
                     "sheets": [str(luz), str(aida)],
@@ -410,9 +412,7 @@ class TestMigration:
             encoding="utf-8",
         )
         apps = []
-        monkeypatch.setattr(
-            F.FightApp, "run", lambda self: apps.append(self.fight)
-        )  # the presenter: the fight it built
+        served_fights(monkeypatch, apps)  # the fight main() would serve, not started
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log"])
         assert F.main() == 0
         app = apps[0]
@@ -427,7 +427,7 @@ class TestMigration:
         folder = tmp_path / "old"
         folder.mkdir()
         aida = copy_sheet(tmp_path, AIDA)
-        (folder / F.SETTINGS).write_text(
+        (folder / FIGHTFILES.SETTINGS).write_text(
             json.dumps(
                 {
                     "sheets": [str(aida)],
@@ -442,7 +442,7 @@ class TestMigration:
             ),
             encoding="utf-8",
         )
-        st = OB.ScenarioState.from_json(F.load_settings(folder)["scenario_state"])
+        st = OB.ScenarioState.from_json(FIGHTFILES.load_settings(folder)["scenario_state"])
         assert st.refs == {"aida": AIDA} and st.fled == [AIDA] and st.seen == {AIDA: "players"}
         assert st.started == {"players": [AIDA]} and st.names == {AIDA: "Aida Grassi"}
 
@@ -522,7 +522,7 @@ def test_a_fight_state_follows_the_rename(tmp_path, monkeypatch, fight):
     a, z = session.join(R.load(str(aida))), session.join(R.load(str(zoie)))
     session.set_range(a, z, "clinch")
     session.set_status(a, {**R.st(a), "hp": 6})
-    (folder / F.SETTINGS).write_text(
+    (folder / FIGHTFILES.SETTINGS).write_text(
         json.dumps(
             {
                 "version": 2,
@@ -544,7 +544,7 @@ def test_a_fight_state_follows_the_rename(tmp_path, monkeypatch, fight):
     log = (folder / "fight.commands").read_text(encoding="utf-8")
     assert AIDA not in log, re.findall(r".{50}aida_grassi.{50}", log)[:3]
     assert new_aida in log and f"$DATA/fighters/{renames[aida].name}" in log  # the log follows too (portable)
-    settings = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+    settings = json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))
     assert settings["sides"] == {new_aida: "red"} and settings["auto"] == [new_zoie]
     back = R.open_fight(folder).join(R.load(str(renames[aida])))
     assert R.st(back)["hp"] == 6 and R.clinch_partners(back) == [new_zoie]
@@ -562,13 +562,13 @@ def test_a_renamed_sheet_resumes(tmp_path, monkeypatch, capsys, fight):
     session.place(b, (8, 4))
     session.set_status(a, {**R.st(a), "hp": 6})
     session.set_sides({"luz": "cops"})
-    (folder / F.SETTINGS).write_text(
+    (folder / FIGHTFILES.SETTINGS).write_text(
         json.dumps({"version": 2, "sheets": [str(luz), str(aida)], "sides": {"luz": "cops"}}), encoding="utf-8"
     )
     data = json.loads(luz.read_text(encoding="utf-8"))
     luz.write_text(json.dumps(data | {"name": "Luz Avalos"}), encoding="utf-8")
     apps = []
-    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
+    served_fights(monkeypatch, apps)  # the fight main() would serve, not started
     monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log"])
     assert F.main() == 0
     c = apps[0].by_id("luz")

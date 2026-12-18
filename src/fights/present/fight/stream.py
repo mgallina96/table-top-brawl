@@ -10,8 +10,8 @@ wrong guess costs time, never a different fight. Nothing is saved or logged ahea
 `Stream` is the screen's side: the picks posted, the generation (a dropped stream's posts are ignored), the cancel
 flag (`ai.suggest(cancel=)`), the tail a stream stopped at `STREAM_AHEAD` picks beyond the screen's turn (where the
 next one goes on)
-and the lock that keeps one stream at a time on the fight's `PotentialCache`. Free of Textual, `fights.ui` and
-`fights.web` (`tests/test_layout.py`).
+and the lock that keeps one stream at a time on the fight's `PotentialCache`. Free of `fights.web`
+(`tests/test_layout.py`).
 """
 
 from __future__ import annotations

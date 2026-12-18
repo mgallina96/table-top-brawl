@@ -2,8 +2,8 @@
 `line`, a terrain record's `at`), the frames build_animation() makes of them, map_text(frame=), and the fight
 screen playing them (motion off by default, any key finishes, the auto-play delay after the animation, `Z`).
 
-Sheets live in tmp_path; rolls are scripted; the app tests use tiny timings (mapview.MOVE_STEP, FLY_STEP, FLASH)
-and the tests/tui.py helpers.
+Sheets live in tmp_path; rolls are scripted; the screen tests use tiny timings (the map drawing's MOVE_STEP, FLY_STEP,
+FLASH) and the harness's helpers (tests/fight_harness.py).
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ from pathlib import Path
 import pytest
 
 from fights import fight as F
-from fights.present.fight import board as FM  # the module that draws the map pane (moved from ui/fight/map.py)
+from fights.present.fight import board as FM  # the module that draws the map pane
+from fights.present.fight import keys as FK
 from fights.present.fight import roster as FR
-from fights.ui import mapview as M
 from fights.present.map import state as MS
 from fights.present.map import draw as MD  # the module that reads the motion and callout constants
 from fights.engine import events as EV
@@ -28,7 +28,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import narration as N
 from conftest import use_grid, Dice, ScriptedDice, common, initiative, Ground, made, rec
-from fight_harness import HarnessFight, RecordingFight, fight_app, press, settled, start, until
+from fight_harness import HarnessFight, RecordingFight, fight_app, press, served_fights, settled, start, until
 
 BAR = paths.MAPS / "bar.json"
 PLATE_CELL = (20, 1)
@@ -95,10 +95,10 @@ class TestRecord:
         path = walked(ev, (2, 4), (6, 4), 4)  # the start left out, the end last
         assert path == R.move_path(before[0], (6, 4), before, budget=6)  # the engine's own way there
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
         assert [f.fighters["A"] for f in anim] == path
         assert {f.fighters["B"] for f in anim} == {(7, 4)}
-        assert [f.duration for f in anim] == [M.MOVE_STEP] * 4 and not any(f.flash for f in anim)  # auto: no roll
+        assert [f.duration for f in anim] == [MD.MOVE_STEP] * 4 and not any(f.flash for f in anim)  # auto: no roll
 
     def test_a_dash_on_the_bar_keeps_to_the_row(self, make_char, ground):
         """straight-paths: 4,8 -> 10,8 on the bar walks along row 8 (the search alone zigzags up to row 6)."""
@@ -113,7 +113,7 @@ class TestRecord:
         )
         row = [(x, 8) for x in range(5, 11)]
         assert walked(ev, (4, 8), (10, 8), 6) == row
-        anim = M.build_animation(ev.out, before, [a, b], bar)
+        anim = MD.build_animation(ev.out, before, [a, b], bar)
         assert [f.fighters["A"] for f in anim] == row
 
     def test_a_free_move_then_a_jab(self, make_char, ground):
@@ -128,12 +128,12 @@ class TestRecord:
         path = walked(ev, (2, 4), (5, 4), 3)
         assert ev["result"] == "crit"
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
-        fades = len(M.HIT_FADE)
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
+        fades = len(MD.HIT_FADE)
         assert [f.fighters["A"] for f in anim] == [*path, *[(5, 4)] * (2 + fades)]  # arrived: ACT_BEAT, the hit
         hit = anim[-1 - fades]
-        assert hit.flash == {(6, 4): M.CRIT_BG} and hit.duration == M.HIT_FLASH  # bright for a crit
-        assert [f.flash for f in anim[-fades:]] == [{(6, 4): (M.CRIT_BG, s)} for s in M.HIT_FADE]  # then it fades
+        assert hit.flash == {(6, 4): MD.CRIT_BG} and hit.duration == MD.HIT_FLASH  # bright for a crit
+        assert [f.flash for f in anim[-fades:]] == [{(6, 4): (MD.CRIT_BG, s)} for s in MD.HIT_FADE]  # then it fades
 
     def test_a_jab_then_a_move(self, make_char, ground):
         """The hit's flash first, then the step along `moved_after.path`."""
@@ -147,7 +147,7 @@ class TestRecord:
         )
         assert ev["result"] in ("hit", "crit") and ev["moved_after"]["path"] == [[4, 1]] and "moved" not in ev
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
         flash = next(i for i, f in enumerate(anim) if f.flash)
         step = next(i for i, f in enumerate(anim) if f.fighters["A"] == (4, 1))
         assert flash < step and anim[flash].fighters["A"] == (3, 2)
@@ -176,13 +176,13 @@ class TestRecord:
         assert ev["result"] == "hit" and ev["line"] == [[3, 4], [4, 4], [5, 4]]
         assert "moved" not in ev
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid(), tileset=None, objects=fight.state.ground)
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid(), tileset=None, objects=fight.state.ground)
         flight, hit = anim[:3], anim[3]
-        glyph = M.object_rule(None, bottle())["glyph"]
+        glyph = MD.object_rule(None, bottle())["glyph"]
         assert [list(f.glyphs) for f in flight] == [[(3, 4)], [(4, 4)], [(5, 4)]]
         assert {f.glyphs[c][0] for f in flight for c in f.glyphs} == {glyph}
-        assert {f.duration for f in flight} == {M.FLY_STEP}
-        assert hit.flash == {(6, 4): M.HIT_BG} and len(anim) == 4 + len(M.HIT_FADE)
+        assert {f.duration for f in flight} == {MD.FLY_STEP}
+        assert hit.flash == {(6, 4): MD.HIT_BG} and len(anim) == 4 + len(MD.HIT_FADE)
 
     def test_a_miss_flies_and_doesnt_flash(self, make_char, ground, fight):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
@@ -195,7 +195,7 @@ class TestRecord:
             )
         )
         assert ev["result"] == "miss" and len(ev["line"]) == 3
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid(), tileset=None, objects=fight.state.ground)
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid(), tileset=None, objects=fight.state.ground)
         assert len(anim) == 3 and not any(f.flash for f in anim)
 
     def test_a_shot(self, make_char, ground):
@@ -210,8 +210,8 @@ class TestRecord:
         )
         assert ev["line"] == [[3, 4], [4, 4]]
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
-        assert [f.glyphs for f in anim] == [{(3, 4): M.SHOT_GLYPH}, {(4, 4): M.SHOT_GLYPH}]
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
+        assert [f.glyphs for f in anim] == [{(3, 4): MD.SHOT_GLYPH}, {(4, 4): MD.SHOT_GLYPH}]
 
     def test_no_line_next_to_them(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (3, 4)])
@@ -235,9 +235,9 @@ class TestRecord:
         )
         assert (ev["pushed_from"], ev["pushed_to"]) == ([4, 4], [5, 4])
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
-        assert anim[0].flash == {(4, 4): M.HIT_BG} and anim[0].fighters["B"] == (4, 4)  # struck where they stood
-        slide = anim[1 + len(M.HIT_FADE) :]  # the flash fades where they were struck, then the push
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
+        assert anim[0].flash == {(4, 4): MD.HIT_BG} and anim[0].fighters["B"] == (4, 4)  # struck where they stood
+        slide = anim[1 + len(MD.HIT_FADE) :]  # the flash fades where they were struck, then the push
         assert [f.fighters["B"] for f in slide] == [(5, 4)] and not slide[0].flash
 
     def test_a_push_into_the_wall_records_no_slide(self, make_char, ground):
@@ -263,9 +263,9 @@ class TestRecord:
         )
         assert ev["landed_from"] == [5, 4] and ev["landed"] == [3, 4]  # behind the thrower
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
-        assert anim[0].flash == {(5, 4): M.HIT_BG}
-        assert [f.fighters["B"] for f in anim[1 + len(M.HIT_FADE) :]] == [(4, 4), (3, 4)]  # a straight slide (over the thrower)
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
+        assert anim[0].flash == {(5, 4): MD.HIT_BG}
+        assert [f.fighters["B"] for f in anim[1 + len(MD.HIT_FADE) :]] == [(4, 4), (3, 4)]  # a straight slide (over the thrower)
 
     def test_a_drag_moves_the_pair(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
@@ -279,7 +279,7 @@ class TestRecord:
         )
         assert ev["moved"]["path"] == [[3, 4], [2, 4]] and R.position(b) == (3, 4)
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
         assert [(f.fighters["A"], f.fighters["B"]) for f in anim[:2]] == [((3, 4), (4, 4)), ((2, 4), (3, 4))]
 
     def test_fleeing_records_the_way_out(self, make_char, ground):
@@ -294,7 +294,7 @@ class TestRecord:
         assert ev.get("fled") and R.position(a) is None
         assert ev["fled_path"] == [[4, 8]] and "moved" not in ev
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        anim = MD.build_animation(ev.out, before, [a, b], R.default_grid())
         assert anim[0].fighters["A"] == (4, 8)
 
     def test_a_terrain_record_has_its_cell(self, make_char, ground):
@@ -310,14 +310,14 @@ class TestRecord:
         )
         assert ev["terrain"][0]["at"] == list(PLATE_CELL) and ev["moved"]["path"][-1] == list(PLATE_CELL)
         same_summary(ev)
-        anim = M.build_animation(ev.out, before, [aida], g)
-        assert anim[-1].flash == {PLATE_CELL: M.TRAP_BG} and anim[-1].duration == M.FLASH
+        anim = MD.build_animation(ev.out, before, [aida], g)
+        assert anim[-1].flash == {PLATE_CELL: MD.TRAP_BG} and anim[-1].duration == MD.FLASH
 
     def test_a_self_action_without_a_move_shows_nothing(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
         before = R.copy_fighters([a, b])
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("guard"), others=[a, b]), ScriptedDice()))
-        assert M.build_animation(ev.out, before, [a, b], R.default_grid()) == []
+        assert MD.build_animation(ev.out, before, [a, b], R.default_grid()) == []
 
     def test_a_long_move_at_the_same_speed(self):
         """Scenario "A long move at the same speed": 24 cells take 24 x MOVE_STEP, each step MOVE_STEP; 6 cells too."""
@@ -327,12 +327,12 @@ class TestRecord:
             "result": "auto",
             "moved": {"from": [0, 1], "to": [24, 1], "path": [[x, 1] for x in range(1, 25)]},
         }
-        anim = M.build_animation(made(**ev), {"A": (0, 1)}, [], R.default_grid())
-        assert len(anim) == 24 and anim.duration == pytest.approx(24 * M.MOVE_STEP) == pytest.approx(1.2)
-        assert {f.duration for f in anim} == {M.MOVE_STEP}
+        anim = MD.build_animation(made(**ev), {"A": (0, 1)}, [], R.default_grid())
+        assert len(anim) == 24 and anim.duration == pytest.approx(24 * MD.MOVE_STEP) == pytest.approx(1.2)
+        assert {f.duration for f in anim} == {MD.MOVE_STEP}
         six = {**ev, "moved": {**ev["moved"], "path": [[x, 1] for x in range(1, 7)]}}
-        assert {f.duration for f in M.build_animation(made(**six), {"A": (0, 1)}, [], R.default_grid())} == {
-            M.MOVE_STEP
+        assert {f.duration for f in MD.build_animation(made(**six), {"A": (0, 1)}, [], R.default_grid())} == {
+            MD.MOVE_STEP
         }
 
     def test_a_long_shot_takes_longer(self):
@@ -341,9 +341,9 @@ class TestRecord:
         def flight(n: int) -> float:
             cells = tuple((x, 1) for x in range(1, n + 1))
             out = EV.Outcome(actor="A", action="throw", target=None, result="miss", events=(EV.Flew(by="A", cells=cells),))
-            return M.build_animation(out, {"A": (0, 1)}, [], R.default_grid()).duration
+            return MD.build_animation(out, {"A": (0, 1)}, [], R.default_grid()).duration
 
-        assert flight(12) - flight(4) == pytest.approx(8 * M.FLY_STEP)
+        assert flight(12) - flight(4) == pytest.approx(8 * MD.FLY_STEP)
 
     def test_twice_as_fast(self):
         """Scenario "Twice as fast": at motion speed 2 each step of a 4-cell walk lasts MOVE_STEP / 2 (25 ms)."""
@@ -353,8 +353,8 @@ class TestRecord:
             "result": "auto",
             "moved": {"from": [0, 1], "to": [4, 1], "path": [[x, 1] for x in range(1, 5)]},
         }
-        anim = M.build_animation(made(**ev), {"A": (0, 1)}, [], R.default_grid(), speed=2)
-        assert len(anim) == 4 and [f.duration for f in anim] == pytest.approx([M.MOVE_STEP / 2] * 4)
+        anim = MD.build_animation(made(**ev), {"A": (0, 1)}, [], R.default_grid(), speed=2)
+        assert len(anim) == 4 and [f.duration for f in anim] == pytest.approx([MD.MOVE_STEP / 2] * 4)
         assert anim[0].duration == pytest.approx(0.025) and anim.speed == 2
 
     def test_the_speed_divides_every_duration(self, make_char, ground):
@@ -367,9 +367,9 @@ class TestRecord:
             "moved": {"from": [0, 1], "to": [3, 1], "path": [[1, 1], [2, 1], [3, 1]]},
         }
         cells = {"A": (0, 1), "B": (4, 1)}
-        slow = M.build_animation(made(**ev), cells, [], R.default_grid())
-        fast = M.build_animation(made(**ev), cells, [], R.default_grid(), speed=1.5)
-        assert len(slow) == len(fast) and any(f.duration == M.ACT_BEAT for f in slow)
+        slow = MD.build_animation(made(**ev), cells, [], R.default_grid())
+        fast = MD.build_animation(made(**ev), cells, [], R.default_grid(), speed=1.5)
+        assert len(slow) == len(fast) and any(f.duration == MD.ACT_BEAT for f in slow)
         assert [f.duration for f in fast] == pytest.approx([f.duration / 1.5 for f in slow])
 
 
@@ -380,23 +380,23 @@ class TestFrames:
     def test_a_mover_is_drawn_on_the_frame_cell(self, make_char, ground):
         grid = R.default_grid()
         a, b = put([make_char("A"), make_char("B")], [(6, 4), (7, 4)])
-        real = M.map_text(grid, [a, b])
-        frame = M.Frame(0.1, {"A": (3, 4), "B": (7, 4)})
-        drawn = M.map_text(grid, [a, b], frame=frame)
-        empty = M.map_text(grid, [b])
+        real = MD.map_text(grid, [a, b])
+        frame = MD.Frame(0.1, {"A": (3, 4), "B": (7, 4)})
+        drawn = MD.map_text(grid, [a, b], frame=frame)
+        empty = MD.map_text(grid, [b])
         line = drawn.plain.split("\n")[4]
         assert line[6:8] == "A " and line[12:14] == empty.plain.split("\n")[4][12:14]  # their own cell: the floor
         assert drawn.plain.split("\n")[4][14:16] == "B "
-        assert M.map_text(grid, [a, b], frame=None) == real
+        assert MD.map_text(grid, [a, b], frame=None) == real
 
     def test_glyphs_and_flashes(self, make_char, ground):
         grid = R.default_grid()
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
-        frame = M.Frame(0.1, {}, glyphs={(4, 4): ("x ", "bold")}, flash={(6, 4): M.HIT_BG})
-        drawn = M.map_text(grid, [a, b], frame=frame, cursor=(6, 4))
+        frame = MD.Frame(0.1, {}, glyphs={(4, 4): ("x ", "bold")}, flash={(6, 4): MD.HIT_BG})
+        drawn = MD.map_text(grid, [a, b], frame=frame, cursor=(6, 4))
         assert drawn.plain.split("\n")[4][8:10] == "x "
         styles = [str(s.style) for s in drawn.spans if s.start <= 4 * 21 + 12 < s.end]
-        assert any(st.endswith(f"on {M.HIT_BG}") for st in styles)  # over the selection
+        assert any(st.endswith(f"on {MD.HIT_BG}") for st in styles)  # over the selection
 
     def test_a_hit_fades_over_the_cells_own_background(self, make_char, ground):
         """A fading frame's flash, (colour, share), is that colour laid at the share over the cell as drawn without it:
@@ -413,14 +413,14 @@ class TestFrames:
             got = next((st.bgcolor for st in reversed(styles) if st.bgcolor is not None), None)
             return got.get_truecolor() if got is not None else None
 
-        own = bg(M.map_text(grid, [a, b], frame=M.Frame(0.1, {}))) or Color.parse(M.FADE_BASE).get_truecolor()
-        top = Color.parse(M.HIT_BG).get_truecolor()
+        own = bg(MD.map_text(grid, [a, b], frame=MD.Frame(0.1, {}))) or Color.parse(MD.FADE_BASE).get_truecolor()
+        top = Color.parse(MD.HIT_BG).get_truecolor()
         shades = []
-        for share in M.HIT_FADE:
-            got = bg(M.map_text(grid, [a, b], frame=M.Frame(0.1, {}, flash={(6, 4): (M.HIT_BG, share)})))
+        for share in MD.HIT_FADE:
+            got = bg(MD.map_text(grid, [a, b], frame=MD.Frame(0.1, {}, flash={(6, 4): (MD.HIT_BG, share)})))
             assert got == tuple(round(u + (t - u) * share) for t, u in zip(top, own, strict=True))
             shades.append(got)
-        assert shades[0] != shades[-1] and sorted(M.HIT_FADE, reverse=True) == list(M.HIT_FADE)  # fading out
+        assert shades[0] != shades[-1] and sorted(MD.HIT_FADE, reverse=True) == list(MD.HIT_FADE)  # fading out
 
     def test_the_dead_are_drawn_alive_until_the_end(self, make_char, ground):
         grid = R.default_grid()
@@ -428,10 +428,10 @@ class TestFrames:
         R.st(b)["hp"] = -30  # dead: buried, where they fell
         R.cleanup_scene([a, b])
         assert R.position(b) is None and R.st(b)["died_at"] == [3, 4]
-        after = M.map_text(grid, [a, b])
-        assert any(str(s.style) == M.DEAD_STYLE for s in after.spans)
-        during = M.map_text(grid, [a, b], frame=M.Frame(0.1, {"A": (2, 4), "B": (3, 4)}))
-        assert not any(str(s.style).startswith(M.DEAD_STYLE) for s in during.spans)
+        after = MD.map_text(grid, [a, b])
+        assert any(str(s.style) == MD.DEAD_STYLE for s in after.spans)
+        during = MD.map_text(grid, [a, b], frame=MD.Frame(0.1, {"A": (2, 4), "B": (3, 4)}))
+        assert not any(str(s.style).startswith(MD.DEAD_STYLE) for s in during.spans)
         assert during.plain.split("\n")[4][6:8] == "B "
 
 
@@ -463,10 +463,10 @@ class TestHiddenTraps:
                 )
             )
             assert "terrain" not in ev and list(PLATE_CELL) not in ev["moved"]["path"]
-            anim = M.build_animation(ev.out, before, [aida, bo], g, tileset="dark")
-            assert not any(M.TRAP_BG in f.flash.values() for f in anim)
+            anim = MD.build_animation(ev.out, before, [aida, bo], g, tileset="dark")
+            assert not any(MD.TRAP_BG in f.flash.values() for f in anim)
             for ts in ("dark", "ascii"):
-                drawn.append([M.map_text(g, [aida, bo], actor=aida, tileset=ts, frame=f) for f in anim])
+                drawn.append([MD.map_text(g, [aida, bo], actor=aida, tileset=ts, frame=f) for f in anim])
         assert drawn[:2] == drawn[2:]
 
     def test_a_path_across_it_springs_it_and_then_it_flashes(self, make_char, ground, tmp_path):
@@ -482,8 +482,8 @@ class TestHiddenTraps:
         )
         assert ev["moved"]["path"] == [list(PLATE_CELL), [20, 0]]  # over the plate to the back door
         assert not R.unrevealed(g, PLATE_CELL)  # sprung (jumped clear): revealed
-        anim = M.build_animation(ev.out, before, [aida], g)
-        assert anim[-1].flash == {PLATE_CELL: M.TRAP_BG}
+        anim = MD.build_animation(ev.out, before, [aida], g)
+        assert anim[-1].flash == {PLATE_CELL: MD.TRAP_BG}
 
     def test_the_ai_playouts_record_no_flash(self, make_char, ground):
         g = R.load_map(str(BAR))
@@ -502,11 +502,11 @@ class TestHiddenTraps:
 
 
 class App(HarnessFight):
-    """FightApp that keeps what it logged and every animation it played (with when it started and ended)."""
+    """The fight that keeps what it logged and every animation it played (with when it started and ended)."""
 
     def __init__(self, *args, **kw):
         self.logged: list[str] = []
-        self.played: list[tuple[float, M.Animation]] = []
+        self.played: list[tuple[float, MD.Animation]] = []
         self.ended: list[float] = []
         super().__init__(*args, **kw)
 
@@ -547,7 +547,7 @@ def run(app, test, *, init=(5, 5), rng=None, size=(180, 60)):
     real = MS.MapState.play  # the motion plays on the map's state (the presenter's; the widget draws it)
 
     def spy(view, anim, done=None):
-        app.played.append((app.harness.now if app.harness else 0.0, M.Animation(anim)))
+        app.played.append((app.harness.now if app.harness else 0.0, MD.Animation(anim)))
         real(view, anim, done)
 
     async def go():
@@ -585,7 +585,7 @@ class TestScreen:
 
     def test_a_dash_plays_and_ends_on_the_real_state(self, scene, quick, monkeypatch):
         seen = []
-        real = F.map_text
+        real = MD.map_text
 
         def spy(*a, **kw):
             seen.append(kw.get("frame"))
@@ -657,7 +657,7 @@ class TestScreen:
             start = sum(len(line) + 1 for line in out.plain.split("\n")[:row])
             return {str(sp.style) for sp in out.spans if sp.start <= start < sp.end}
 
-        stripe = FR.ROSTER_BG[True][0]
+        stripe = FR.ROSTER_BG[0]
         assert f"on {stripe}" in bg_of({})
         assert f"on {MD.HIT_BG}" in bg_of({"B": MD.HIT_BG})
         assert f"on {FR.fade_over(MD.HIT_BG, 0.45, stripe)}" in bg_of({"B": (MD.HIT_BG, 0.45)})
@@ -758,16 +758,14 @@ class TestScreen:
         run(App(scene, "", None), t)
 
     def test_z_is_in_the_map_group_and_not_the_footer(self):
-        group = dict(F.KEY_GROUPS)["Map"]
+        group = dict(FK.KEY_GROUPS)["Map"]
         z = next(b for b in group if b.key == "Z")
         assert z.action == "toggle_motion" and not z.show
-        assert "Z" not in {b.key for b in F.MapView.BINDINGS}  # the map's own z (overview) is lower case
+        assert "Z" not in {b.key for b in MS.MAP_BINDINGS}  # the map's own z (overview) is lower case
 
     def test_main_passes_motion(self, scene, monkeypatch, tmp_path):
         apps = []
-        monkeypatch.setattr(
-            F.FightApp, "run", lambda self: apps.append(self.fight)
-        )  # the presenter: the fight it built
+        served_fights(monkeypatch, apps)  # the fight main() would serve, not started
         for argv, want in (([], True), (["--motion", "off"], False), (["--motion", "on"], True)):
             monkeypatch.setattr(
                 "sys.argv",

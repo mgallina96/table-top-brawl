@@ -1,16 +1,14 @@
 """The editor's kit components (`web-editor-records`): their behaviour held to Textual's, scoped bindings, worker
 progress, no native slot, the harness's editor helpers.
 
-The parity tests drive Textual's widget and `fights.present.behave` with the same keys and compare after each one;
-they start an app, so they carry `tui_fight` like the adapter's tests. The rest run on the harness, no marker.
+The parity tests compare `fights.present.behave` with Textual's widgets' states, frozen as syrupy snapshots
+(tests/frozen.py); the rest run on the harness.
 """
 
 from __future__ import annotations
 
 import asyncio
 
-import pytest
-from textual.widgets import Input, Static, Tree
 
 from fights.present import behave as BH
 from fights.present import events as EV
@@ -18,10 +16,7 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.presenter import Presenter, Program
 import frozen as FZ
-from fights.ui import presenter_host as PH
 from present import Harness
-from test_presenters import drive_textual
-from tui import settled, until
 
 # ---------------------------------------------------------------------- the tree
 
@@ -59,23 +54,6 @@ class KitTree:
         return self.cursor, sorted(self.open)
 
 
-def textual_tree() -> Tree:
-    tree = Tree("root", id="probe")
-    tree.show_root = False
-    tree.root.expand()
-    for g, n, opened in GROUPS:
-        node = tree.root.add(g, data=g, expand=opened)
-        for i in range(n):
-            node.add_leaf(f"leaf {i}", data=f"{g}.{i}")
-    return tree
-
-
-def read_textual_tree(w: Tree) -> tuple:
-    cursor = w.cursor_node.data if w.cursor_node is not None else None
-    opened = sorted(n.data for n in w.root.children if n.is_expanded)
-    return cursor, opened
-
-
 def drive_tree(keys: list[str]) -> list:
     """The keys on the kit's tree; each one's (cursor, open nodes) after it."""
     kit, seen = KitTree(), []
@@ -85,14 +63,12 @@ def drive_tree(keys: list[str]) -> list:
     return seen
 
 
-@pytest.mark.tui_fight
 def test_forty_nodes_two_closed(snapshot):
     keys = ["down"] * 5 + ["space"] + ["down"] * 3 + ["shift+up", "enter", "up"]
-    FZ.check(snapshot, keys, drive_tree(keys), lambda: drive_textual(textual_tree(), keys, read_textual_tree))
+    FZ.check(snapshot, keys, drive_tree(keys))
     assert sum(n for _, n, _ in GROUPS) + len(GROUPS) == 40
 
 
-@pytest.mark.tui_fight
 def test_the_trees_other_keys(snapshot):
     keys = [
         "down",
@@ -112,7 +88,7 @@ def test_the_trees_other_keys(snapshot):
         "up",
         "pageup",
     ]
-    FZ.check(snapshot, keys, drive_tree(keys), lambda: drive_textual(textual_tree(), keys, read_textual_tree))
+    FZ.check(snapshot, keys, drive_tree(keys))
 
 
 def test_a_click_on_a_node_and_on_its_arrow():
@@ -128,7 +104,6 @@ def test_a_click_on_a_node_and_on_its_arrow():
 # ---------------------------------------------------------------------- an integer field
 
 
-@pytest.mark.tui_fight
 def test_letters_in_a_number(snapshot):
     keys = ["1", "a", "minus", "2"]
     field, kit = K.Input(id="n", type=K.INTEGER), []
@@ -136,7 +111,7 @@ def test_letters_in_a_number(snapshot):
         for event in BH.answer(field, key) or []:
             field.value = event.value
         kit.append(field.value)
-    FZ.check(snapshot, keys, kit, lambda: drive_textual(Input(type="integer", id="probe"), keys, lambda w: w.value))
+    FZ.check(snapshot, keys, kit)
     assert kit[-1] == "12"
 
 
@@ -262,36 +237,12 @@ def test_progress_before_the_result_on_the_web_host():
     assert asyncio.run(asyncio.wait_for(go(), 5)) == EXPECTED
 
 
-class LadderApp(PH.PresenterApp):
-    def __init__(self) -> None:
-        class One(Program):
-            def first(self) -> Presenter:
-                return Ladder()
-
-        super().__init__(One())
-
-
-@pytest.mark.tui_fight
-def test_progress_before_the_result_in_textual():
-    app = LadderApp()
-
-    async def go():
-        async with app.run_test(size=(60, 20)) as pilot:
-            await until(pilot, lambda: app.ready)
-            await until(pilot, lambda: len(app.presenter.seen) == len(EXPECTED))
-            assert app.presenter.seen == EXPECTED
-
-    asyncio.run(go())
-
-
 # ---------------------------------------------------------------------- no native slot
 
 
 def test_no_native_slot():
-    """ui-presenters, "No native slot" (web-editor-scenarios): the kit has no Native component and the adapter fills
-    no slot with an app's widget."""
+    """ui-presenters, "No native slot" (web-editor-scenarios): the kit has no Native component."""
     assert not hasattr(K, "Native")
-    assert not hasattr(PH.PresenterScreen, "native") and not hasattr(PH.PresenterScreen, "native_widgets")
 
 
 # ---------------------------------------------------------------------- the harness's helpers
@@ -338,11 +289,11 @@ def test_the_harness_drives_the_editors_components():
     assert h.presenter.values["stat"] == K.BLANK and h.presenter.opened["stat"] is False
 
 
-# ---------------------------------------------------------------------- the adapter draws them
+# ---------------------------------------------------------------------- every component in one view
 
 
 class EditorKit(Presenter):
-    """Every editor component in one view, their state kept as a presenter keeps it (the adapter's probe)."""
+    """Every editor component in one view, their state kept as a presenter keeps it."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -435,15 +386,6 @@ class EditorKit(Presenter):
         )
 
 
-class KitApp(PH.PresenterApp):
-    def __init__(self) -> None:
-        class One(Program):
-            def first(self) -> Presenter:
-                return EditorKit()
-
-        super().__init__(One())
-
-
 # (focus, keys): the same in Textual's widgets and the kit's behaviours
 STEPS = [
     ("tree", ["down", "down", "m", "enter", "down", "m"]),
@@ -456,7 +398,6 @@ STEPS = [
 ]
 
 
-@pytest.mark.tui_fight
 def test_the_adapter_draws_the_editors_components(snapshot):
     """The same keys on the editor's components leave the presenter in the state Textual's widgets left it in."""
     h = Harness(EditorKit(), size=(100, 30))
@@ -465,114 +406,20 @@ def test_the_adapter_draws_the_editors_components(snapshot):
         h.presenter.focused = focus
         h.press(*keys)
         seen_kit.append(h.presenter.state())
-    FZ.check(snapshot, [f"{focus} {' '.join(keys)}" for focus, keys in STEPS], seen_kit, lambda: textual_states())
+    FZ.check(snapshot, [f"{focus} {' '.join(keys)}" for focus, keys in STEPS], seen_kit)
     assert seen_kit[-1][7] == ["g0.0", "g0.1"] and seen_kit[-1][3] == 1 and seen_kit[-1][5] == "DEX"
 
 
-def textual_states() -> list:
-    """STEPS in the adapter's app: each component is its Textual widget (by id); the presenter's state after each."""
-    from textual.containers import Grid
-    from textual.widgets import Collapsible, ContentSwitcher, Select, TabbedContent, TextArea
-
-    from fights.ui.ticks import Tick
-
-    app = KitApp()
-    seen_textual = []
-
-    async def go():
-        async with app.run_test(size=(100, 30)) as pilot:
-            await until(pilot, lambda: app.ready)
-            await settled(pilot)
-            kinds = {
-                "tree": Tree,
-                "sec": Collapsible,
-                "tick": Tick,
-                "stat": Select,
-                "cost": Input,
-                "tabs": TabbedContent,
-                "forms": ContentSwitcher,
-                "json": TextArea,
-                "tools": Grid,
-            }
-            for cid, kind in kinds.items():
-                assert isinstance(app.screen.query_one(f"#{cid}"), kind), cid
-            for focus, keys in STEPS:
-                app.presenter.focused = focus
-                app.screen.redraw()
-                await settled(pilot)
-                for key in keys:
-                    await pilot.press(key)
-                    await settled(pilot)
-                seen_textual.append(app.presenter.state())
-
-    asyncio.run(go())
-    return seen_textual
-
-
-@pytest.mark.tui_fight
-def test_the_view_drives_the_widgets():
-    """A state the presenter sets is the widgets': the cursor, an opened node, a section, a tick, a choice, a tab,
-    a new text (its version up); then a tree with a new node rebuilt in the same widget, the cursor on it."""
-    from textual.widgets import Collapsible, Select, TabbedContent, TextArea
-
-    from fights.ui.ticks import Tick
-
-    app = KitApp()
-
-    async def go():
-        async with app.run_test(size=(100, 30)) as pilot:
-            await until(pilot, lambda: app.ready)
-            await settled(pilot)
-            p = app.presenter
-            p.cursors["tree"] = "g0.2"
-            p.expanded["tree"] = {"g0", "g1"}
-            p.opened["sec"] = False
-            p.selected["tick"] = ["tick"]
-            p.values["stat"] = "DEX"
-            p.values["json"] = '{"cost": 4}'
-            p.version = 2
-            p.highlighted["tabs"] = 1
-            app.screen.redraw()
-            await settled(pilot)
-            tree = app.screen.query_one("#tree", Tree)
-            assert tree.cursor_node.data == "g0.2"
-            assert [n.is_expanded for n in tree.root.children] == [True, True]
-            assert app.screen.query_one("#sec", Collapsible).collapsed
-            assert app.screen.query_one("#tick", Tick).value is True
-            assert app.screen.query_one("#stat", Select).value == "DEX"
-            assert app.screen.query_one("#tabs", TabbedContent).active == "jsontab"
-            assert app.screen.query_one("#json", TextArea).text == '{"cost": 4}'
-            state = p.state()
-            assert state[4] is True and state[5] == "DEX" and state[3] == 1  # no echo changed them back
-            p.extra = (K.TreeNode("g2", "g2 (new)", allow_expand=False),)
-            p.cursors["tree"] = "g2"
-            app.screen.redraw()
-            await settled(pilot)
-            assert [str(n.label) for n in tree.root.children] == ["g0", "g1", "g2 (new)"]
-            assert tree.cursor_node.data == "g2"
-            assert app.screen.query_one("#tree", Tree) is tree
-
-    asyncio.run(go())
-
-
-@pytest.mark.tui_fight
 def test_a_focused_field_has_its_text_selected(snapshot):
     """Focused, a field's text is selected (Textual's select_on_focus): a refused key keeps it, a digit replaces it,
     then typing adds; backspace on a selected text empties it."""
     keys = ["a", "7", "1", "backspace"]
-
-    def refocus(w: Input) -> None:  # the value in, then the focus in again (Textual selects on that focus)
-        w.value = "34"
-        w.screen.set_focus(None)
-        w.focus()
 
     field, kit, selected = K.Input(id="n", type=K.INTEGER, value="34"), [], True
     for key in keys:
         for event in BH.answer(field, key, selected=selected) or []:
             field.value, selected = event.value, False
         kit.append(field.value)
-    FZ.check(
-        snapshot, keys, kit, lambda: drive_textual(Input(type="integer", id="probe"), keys, lambda w: w.value, refocus)
-    )
+    FZ.check(snapshot, keys, kit)
     assert kit == ["34", "7", "71", "7"]
     assert BH.answer(K.Input(id="t", value="jab"), "backspace", selected=True) == [EV.Changed("t", "")]

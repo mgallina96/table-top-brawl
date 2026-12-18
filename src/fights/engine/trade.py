@@ -1,4 +1,4 @@
-"""Trade (the trade change): giving between companions, buying and selling with anyone else, free of Textual.
+"""Trade (the trade change): giving between companions, buying and selling with anyone else.
 
 Trade is not a rules action: no roll, no step, no turn, and the AI never trades. Two inventories (the held object
 and the pack; worn gear is not traded) are laid side by side and items are moved from one to the other: between

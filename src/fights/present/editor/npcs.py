@@ -1,7 +1,7 @@
-"""The world form's people without Textual (`web-editor-scenarios`): the NPC fields' tables, the stock line, the
+"""The world form's people (`web-editor-scenarios`): the NPC fields' tables, the stock line, the
 dialogue's outline.
 
-The section is `fights.present.editor.wdform.WorldArea`'s; re-exported by `fights.ui.editor.npcs`.
+The section is `fights.present.editor.wdform.WorldArea`'s.
 """  # noqa: D205  two lines
 
 from __future__ import annotations

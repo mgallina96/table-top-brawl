@@ -1,7 +1,7 @@
 """The component kit: what a screen shows, as plain data a host draws.
 
 A presenter's `view()` returns a `Root` holding components, each with an id (the host finds its widget by it) and its
-layout as a small subset of Textual CSS (`STYLE_KEYS`), which the Textual adapter applies as a stylesheet keyed by id.
+layout as a small subset of Textual CSS (`STYLE_KEYS`), which the web client lays out.
 Containers: `Row`, `Column` and `Pane` (a border, a title and the panel key shown in it). Leaves: `Static` (Rich text),
 `Button`, `OptionList`, `SelectionList`, `Input`, `Header`, `Footer` and `Map` (a map as drawn, with its MapState on
 the presenter). The editor's (`web-editor-records`):

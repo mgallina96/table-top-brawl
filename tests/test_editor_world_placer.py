@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import json
 
-from textual.widgets import Button, Input, OptionList
+from widget_kinds import Button, Input, OptionList
 
-from fights.ui.editor.campaigns import StepScenarioPickScreen
-from fights.ui.editor.mappick import MapPickScreen, mark_cells, mark_numbers
-from fights.ui.editor.worlds import NO_FILE, FarMapPickScreen, MapFilePickScreen
+from fights.present.editor.cpform import StepScenarioPickPresenter as StepScenarioPickScreen
+from fights.present.editor.mappick import MapPickPresenter as MapPickScreen
+from fights.present.editor.mappick import mark_cells
+from fights.present.editor.mappick import mark_numbers
+from fights.present.editor.worlds import NO_FILE
+from fights.present.editor.wdform import FarMapPickPresenter as FarMapPickScreen
+from fights.present.editor.wdform import MapFilePickPresenter as MapFilePickScreen
 from editor_harness import editor_app as make_app
 from test_editor import data, drive, notes  # noqa: F401  (fixtures)
 from test_editor_roam import woods  # noqa: F401  (fixture)

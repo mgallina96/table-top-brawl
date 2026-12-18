@@ -187,12 +187,11 @@ def test_a_skipped_turn_played_ahead(make_char, spy):
     assert len(spy.calls) == n and app.auto_best is not None and app.auto_best[1] == app.turn_no
 
 
-def test_not_in_the_textual_screen(make_char, spy):
-    from fights.fight import FightApp  # noqa: PLC0415  Textual: imported only for this check
-
-    assert FightApp.streams is False and FightLogic.streams is False
+def test_without_the_stream(make_char, spy):
+    """FightLogic's default (the reference the stream's tests compare with): each pick when its turn begins."""
+    assert FightLogic.streams is False
     chars = wolves(make_char, "Wolf 1", "Wolf 2")
-    app, h = start(chars, auto={"Wolf 1", "Wolf 2"}, streams=False)  # the Textual app's way, on the harness
+    app, h = start(chars, auto={"Wolf 1", "Wolf 2"}, streams=False)
     h.run_workers()
     assert [c["actor"] for c in spy.calls] == ["Wolf 1"]  # each pick when its turn begins
     h.advance(DELAY)

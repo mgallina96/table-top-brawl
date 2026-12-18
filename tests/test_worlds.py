@@ -1,4 +1,4 @@
-"""Worlds and chronicles without Textual, from the worlds and chronicles specs' scenarios.
+"""Worlds and chronicles, from the worlds and chronicles specs' scenarios.
 
 The world is the fixtures' Ashford (`worlds/ashford.json`: the map `region`, turn 14, with the entry `to_town` down
 to the map `town`, turn 1, whose entry `bar_door` goes into the place `anchor`, Bar Brawl). A test that changes the
