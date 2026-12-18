@@ -8,6 +8,7 @@ nothing about what the content says (tests-independent-of-data).
 - balance.scenario() makes every shipped action legal somewhere;
 - smoke fights: a few seeded random legal fights between each setting's fighters on each of its maps, to the end or
   a round cap, with nothing asserted about the outcome (only the software's own invariants, invariants.fight());
+- every shipped file passes its JSON Schema (schemas/), and each has one;
 - the shipped tilesets are dark and ascii, and `--tiles light` is refused before anything is served.
 
 Every other test reads tests/fixtures/data/ (conftest sets FIGHTS_DATA).
@@ -23,9 +24,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import jsonschema
 import platformdirs
 import pytest
 from invariants import RandomChooser, fresh, play, start
+from test_json_schemas import G, validator
 
 from fights.engine import balance as B
 from fights.engine import campaign as C
@@ -217,6 +220,18 @@ def test_every_shipped_world_loads(path):
     """A shipped world loads as the fight screen loads it (its maps and places' scenarios the setting's)."""
     world = W.load_world(path)
     assert world["maps"] and all(p["scenario_name"] for p in world["places"].values())
+
+
+def test_every_shipped_file_passes_its_json_schema():
+    checked = set()
+    for kind, glob in G.FILES.items():
+        check = validator(kind)
+        for path in paths.SHIPPED.glob(glob):
+            assert path not in checked, f"{path} has two schemas"
+            checked.add(path)
+            problem = jsonschema.exceptions.best_match(check.iter_errors(read(path)))
+            assert problem is None, f"{path}: {problem.json_path}: {problem.message[:200]}"
+    assert checked == set(paths.SHIPPED.rglob("*.json"))
 
 
 @pytest.mark.parametrize("folder", ["actions", "objects"])

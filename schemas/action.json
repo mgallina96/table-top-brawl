@@ -1,0 +1,2919 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Common actions",
+  "type": "object",
+  "properties": {
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "description": "The actions of this file."
+    }
+  },
+  "required": [
+    "actions"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^_": {
+      "description": "A note: any key starting with _ is ignored."
+    }
+  },
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "Unique snake_case id. On a sheet, an id equal to a common action replaces that common action for this character."
+        },
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "Short label, used in beats and in the turn summary (\"tries: rugby tackle\")."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How this character does it, for the narrator (required for peculiar actions). Shown in the fight TUI. Over 100 characters without a narration: a warning (the narrator line shows it in parentheses)."
+        },
+        "narration": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "Optional: what the turn summary says about the move instead of description. No numbers, no game words like 'turn'. Keep it to 100 characters."
+        },
+        "narration_hit": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "Optional: what the turn summary adds when the move lands, after how hard it hit: a clause like 'the claws coming out sideways'. No numbers, no game words like 'turn'."
+        },
+        "narration_crit": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "Optional: the same on a crit, in place of narration on hit (without it, a crit says narration on hit and that it was perfectly placed)."
+        },
+        "finishers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FinisherEntry"
+          },
+          "type": "array",
+          "description": "Optional finisher ideas for the prose narrator (l) when this kills: [{\"text\": \"tears the throat out with its teeth\", \"chance\": 30}]. The chance is the percent the idea is given (absent: 25); the action's and the killer's ideas are pooled, and there is always a chance none is given and the narrator invents one. The narrator varies an idea, never copies it. No digits. An entry can name one of the setting's common finishers instead of a text, whatever its tags: {\"id\": \"last_breath\"}, with a chance of its own or that finisher's."
+        },
+        "hit_spot": {
+          "default": false,
+          "description": "The player may say where on the body it is aimed (the jaw, the ribs) when they take it. Only the narrator's words follow it: the roll and the damage are the same. For a blow that doesn't say where it goes (a punch, a kick). Opponent actions only.",
+          "type": "boolean"
+        },
+        "category": {
+          "enum": [
+            "strike",
+            "grapple",
+            "movement",
+            "defense",
+            "dirty",
+            "improvised",
+            "recovery"
+          ],
+          "type": "string",
+          "description": "strike, grapple, movement, defense, dirty, improvised or recovery. Stances react to it: guarding absorbs strike/improvised/dirty, bracing absorbs grapple/movement (+3 defense, then consumed). Compulsions can ask for a category."
+        },
+        "target": {
+          "enum": [
+            "self",
+            "opponent",
+            "area"
+          ],
+          "type": "string",
+          "description": "opponent: aimed at someone (rolls attack vs defense unless auto). self: never rolls (except vs_clinchers) and needs no defender. area: one attack against everyone in an area (the Area section), allies included, each defending on their own; no range."
+        },
+        "area": {
+          "$ref": "#/$defs/Area",
+          "description": "The cells an area action (target area) catches."
+        },
+        "range": {
+          "default": [],
+          "items": {
+            "enum": [
+              "apart",
+              "striking",
+              "clinch"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Distances at which an opponent action is usable (empty = any)."
+        },
+        "cost": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer",
+          "description": "Stamina paid up front, hit or miss (0-6 for new actions). Everyone regains +1 at the start of their turn (not while winded); at 0 stamina, -2 attack and defense."
+        },
+        "charges": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many times it can be played between two recharges (hit or miss), like a spell slot: they come back at a fight's start, between campaign steps and tournament rounds, and after a full sleep in a world. Empty: no limit. Give a heal charges, or the lint warns."
+        },
+        "roll": {
+          "$ref": "#/$defs/RollParams",
+          "description": "Ticked: the action rolls attack against defense. Unticked: it just works (no roll, no crit; a self action never rolls except against clinchers)."
+        },
+        "requires": {
+          "$ref": "#/$defs/Requires",
+          "default": {
+            "min_stat": {},
+            "self_has": [],
+            "self_not": [],
+            "target_has": [],
+            "target_has_any": [],
+            "target_not": [],
+            "env_tag": null,
+            "holding_tag": null,
+            "not_holding": false,
+            "pack_tag": null,
+            "pack_not_empty": false,
+            "not_clinched": false,
+            "target_pinned_by_self": false,
+            "target_holding": false,
+            "target_pins_someone": false,
+            "not_in_reach": false,
+            "clinched": false,
+            "self_type": null,
+            "target_type": null,
+            "self_tags": [],
+            "self_tags_any": [],
+            "self_tags_not": [],
+            "target_tags": [],
+            "target_tags_any": [],
+            "target_tags_not": [],
+            "self_near": null,
+            "target_near": null,
+            "self_size": null,
+            "target_size": null,
+            "target_vs_self": null
+          },
+          "description": "What must hold for the action to be taken. Absent: nothing."
+        },
+        "allow_prone": {
+          "default": false,
+          "type": "boolean",
+          "description": "Usable while on the ground (prone, down)."
+        },
+        "allow_pinned": {
+          "default": false,
+          "type": "boolean",
+          "description": "Usable while pinned."
+        },
+        "before": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps played before the roll."
+        },
+        "always": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps played whatever the roll."
+        },
+        "on_hit": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps played on a success (a self action with no roll: always)."
+        },
+        "on_crit": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps a critical adds to on_hit's."
+        },
+        "on_miss": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps played on a miss."
+        },
+        "light": {
+          "$ref": "#/$defs/EffectLight",
+          "description": "How its flames light the map, over the setting's lighting.json. Display only."
+        },
+        "hits": {
+          "anyOf": [
+            {
+              "maximum": 6,
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Several hits in one action (2 to 6): each its own attack, defense and damage, the cost and the actor's own steps once. An area plays its whole area that many times (shells). Empty: one hit."
+        },
+        "spread": {
+          "default": false,
+          "description": "With hits: each hit may go to a fighter of its own (an area: each shell to a cell of its own), chosen when the action is taken; the ones not chosen go to the first.",
+          "type": "boolean"
+        },
+        "precision": {
+          "default": 0,
+          "description": "Added to the precision check of an area aimed at a cell (-5 to 5): d10 + the attack stat + this + the held weapon's precision, against a DC that grows with the distance. Empty: 0.",
+          "maximum": 5,
+          "minimum": -5,
+          "type": "integer"
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "const": "death",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "death: a death action, never taken in play; it fires by itself when its fighter dies (not when they go down, pass out or want to yield), as an `around` area from the cells they died on, those cells included (size 0: only them). It costs nothing, ignores requires and charges, and rolls on its attack stat and to_hit alone. Empty: an ordinary action."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "target"
+      ],
+      "type": "object"
+    },
+    "Area": {
+      "additionalProperties": false,
+      "properties": {
+        "shape": {
+          "description": "burst: every cell within size of an aimed cell (thrown). around: every cell within size of the actor (no aim). line: size cells straight from the actor toward the aimed cell, stopped by a wall. cone: the cells within size of the actor in a quarter turn toward the aimed cell.",
+          "enum": [
+            "burst",
+            "around",
+            "line",
+            "cone"
+          ],
+          "type": "string"
+        },
+        "size": {
+          "description": "How far the area reaches, in cells: the burst's radius, the ring around the actor, the line's length, the cone's depth. 1 or more; 0 only for a death action (its own cells alone).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "aim_range": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A burst only (and needed there): how many cells from the actor the aimed cell may be."
+        }
+      },
+      "required": [
+        "shape",
+        "size"
+      ],
+      "type": "object"
+    },
+    "BreakHeldStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "break_held",
+          "type": "string",
+          "description": "What the actor holds breaks on a hit when it is breakable."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "BreakHoldsStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "break_holds",
+          "type": "string",
+          "description": "The defender is holding someone down: everyone they hold is released."
+        },
+        "range": {
+          "default": "striking",
+          "description": "Distance between the holder and each released character (clinch breaks the hold but keeps the grapple).",
+          "enum": [
+            "apart",
+            "striking",
+            "clinch"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "CatchBreathStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "catch_breath",
+          "type": "string",
+          "description": "A self action: regain stamina."
+        },
+        "stamina": {
+          "description": "Regain this + END // 4 stamina. Leaves them off balance if an opponent is in reach.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step",
+        "stamina"
+      ],
+      "type": "object"
+    },
+    "ClinchStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "clinch",
+          "type": "string",
+          "description": "The pair ends up in a clinch."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "CloseInStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "close_in",
+          "type": "string",
+          "description": "From 2 cells away the actor steps next to the defender before the roll."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "CompelStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "compel",
+          "type": "string",
+          "description": "A mind game: the defender may only use the given kind of action on their next turns."
+        },
+        "category": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "strike",
+                  "grapple",
+                  "movement",
+                  "defense",
+                  "dirty",
+                  "improvised",
+                  "recovery"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "enum": [
+                "strike",
+                "grapple",
+                "movement",
+                "defense",
+                "dirty",
+                "improvised",
+                "recovery"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": [],
+          "description": "Categories the defender may use."
+        },
+        "actions": {
+          "default": [],
+          "description": "Action ids the defender may use (close_in, back_off).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "target": {
+          "default": "free",
+          "description": "free: any target. actor: must go after the compeller (provoking). choose: the compeller names who, when acting (never the defender).",
+          "enum": [
+            "free",
+            "actor",
+            "choose"
+          ],
+          "type": "string"
+        },
+        "turns": {
+          "default": 1,
+          "description": "How many of the defender's turns it lasts (1-5). The first is always obeyed, so N turns give N-1 resist checks.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "fallback": {
+          "default": "free",
+          "description": "When nothing they are compelled to do is legal: free = act normally that turn, skip = lose it.",
+          "enum": [
+            "free",
+            "skip"
+          ],
+          "type": "string"
+        },
+        "resist": {
+          "$ref": "#/$defs/Resist",
+          "description": "How they shake it off."
+        },
+        "broken_by_damage": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A hit of this much damage snaps them out of it (empty = never)."
+        }
+      },
+      "required": [
+        "step",
+        "resist"
+      ],
+      "type": "object"
+    },
+    "ConditionStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "condition",
+          "type": "string",
+          "description": "A condition on the defender, or on the actor."
+        },
+        "cond": {
+          "description": "The condition (dazed, prone, pinned, bleeding, ...).",
+          "enum": [
+            "dazed",
+            "winded",
+            "off_balance",
+            "blinded",
+            "rattled",
+            "cornered",
+            "prone",
+            "bleeding",
+            "burning",
+            "poisoned",
+            "wet",
+            "pinned",
+            "down",
+            "unconscious",
+            "wounded",
+            "compelled",
+            "guarding",
+            "bracing",
+            "bolstered",
+            "slowed",
+            "rooted",
+            "hastened",
+            "bloodlust",
+            "demoralized",
+            "resist_blunt",
+            "resist_slashing",
+            "resist_piercing",
+            "resist_fire",
+            "resist_poison",
+            "resist_bleed",
+            "resist_acid"
+          ]
+        },
+        "on": {
+          "default": "target",
+          "description": "Who gets it: the defender (target), or the actor (self: the price of a miss, a stance).",
+          "enum": [
+            "target",
+            "self"
+          ],
+          "type": "string"
+        },
+        "turns": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances."
+        }
+      },
+      "required": [
+        "step",
+        "cond"
+      ],
+      "type": "object"
+    },
+    "DamagePart": {
+      "additionalProperties": false,
+      "properties": {
+        "dice": {
+          "description": "Its dice, 'NdS'; nothing is added to them.",
+          "examples": [
+            "1d4",
+            "1d6",
+            "1d8",
+            "2d6"
+          ],
+          "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+          "type": "string"
+        },
+        "type": {
+          "description": "Its damage type.",
+          "enum": [
+            "blunt",
+            "slashing",
+            "piercing",
+            "fire",
+            "poison",
+            "bleed",
+            "acid"
+          ]
+        }
+      },
+      "required": [
+        "dice",
+        "type"
+      ],
+      "type": "object"
+    },
+    "DamageStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "damage",
+          "type": "string",
+          "description": "Damage to the defender: the action's dice, or the held object's, plus a stat bonus (+2 on a crit)."
+        },
+        "dice": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "2d6"
+              ],
+              "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dice on a hit, 'NdS' (S in 4, 6, 8, 10, 12). Minimum 1 damage; +2 on a crit. With held: the dice used when nothing is held."
+        },
+        "stat": {
+          "anyOf": [
+            {
+              "enum": [
+                "STR",
+                "AGI",
+                "END",
+                "TEC",
+                "WIT",
+                "NRV"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, -1 at 2-3. A single stat."
+        },
+        "held": {
+          "default": false,
+          "description": "Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy 1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag.",
+          "type": "boolean"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: piercing for a ranged object, slashing for a sharp one or a hit that makes them bleed, else blunt). A held object's own type replaces it."
+        },
+        "also": {
+          "default": [],
+          "description": "Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first. A held object's own extra parts replace these.",
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "DashStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "dash",
+          "type": "string",
+          "description": "The action is the turn's movement: up to twice the speed, zone of control applies."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "DisarmStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "disarm",
+          "type": "string",
+          "description": "The defender drops what they hold (pair with requires.target_holding)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "DisengageStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "disengage",
+          "type": "string",
+          "description": "On a hit the actor gets away: up to the speed, free of the enemies next to them."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "DragStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "drag",
+          "type": "string",
+          "description": "A clinch action: the actor moves ahead and the defender follows into the cell behind, still clinched."
+        },
+        "cells": {
+          "description": "How many cells the actor moves, to the chosen cell (drag: 2).",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step",
+        "cells"
+      ],
+      "type": "object"
+    },
+    "DrawStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "draw",
+          "type": "string",
+          "description": "A self action: the pack item the command names goes into the hand; what was held goes into the pack first."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "EffectLight": {
+      "additionalProperties": false,
+      "properties": {
+        "brightness": {
+          "description": "How bright the flames are: their peak times it and their reach times its square root (a light b times brighter carries sqrt(b) times as far); 1 the shipped look, 0 no light (0 to 100).",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "color": {
+          "description": "The flames' light, '#rrggbb'.",
+          "pattern": "^(?:#[0-9a-fA-F]{6})$",
+          "type": "string"
+        },
+        "radius": {
+          "description": "Each flame cell's light radius, like a map light's N: at brightness 1 it reaches 3.5 times it (above 0, at most 20).",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "FinisherEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "pattern": "^\\D*[^\\d\\s]\\D*$",
+          "type": "string",
+          "description": "An idea of its own: how the killer finishes a victim the action has broken (no digits). Or an id."
+        },
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The id of a common finisher, in place of a text."
+        },
+        "chance": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "type": "number",
+          "description": "The percent it is the idea given to the narrator (above 0, at most 100)."
+        }
+      },
+      "type": "object"
+    },
+    "FleeStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "flee",
+          "type": "string",
+          "description": "On a hit the actor gets away and leaves the fight."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "HealStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "heal",
+          "type": "string",
+          "description": "Hit points back for the targeted character (an ally), up to their maximum."
+        },
+        "dice": {
+          "description": "Restores HP on a hit. Capped at max HP; a downed target pushed above 0 gets up but stays wounded. Keep it small (common help: 1d4).",
+          "examples": [
+            "1d4",
+            "1d6",
+            "1d8",
+            "2d6"
+          ],
+          "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "dice"
+      ],
+      "type": "object"
+    },
+    "Hold": {
+      "additionalProperties": false,
+      "properties": {
+        "stamina": {
+          "default": 0,
+          "description": "Stamina the locked defender loses at the end of each of their turns.",
+          "type": "integer"
+        },
+        "damage": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "2d6"
+              ],
+              "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Damage the locked defender takes at the end of each of their turns (can down them)."
+        },
+        "damage_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: blunt)."
+        },
+        "damage_also": {
+          "default": [],
+          "description": "Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first.",
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array"
+        },
+        "conditions": {
+          "default": [],
+          "description": "Conditions the locked defender gets at the end of each of their turns. One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances.",
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "cond": {
+                    "enum": [
+                      "dazed",
+                      "winded",
+                      "off_balance",
+                      "blinded",
+                      "rattled",
+                      "cornered",
+                      "prone",
+                      "bleeding",
+                      "burning",
+                      "poisoned",
+                      "wet",
+                      "pinned",
+                      "down",
+                      "unconscious",
+                      "wounded",
+                      "compelled",
+                      "guarding",
+                      "bracing",
+                      "bolstered",
+                      "slowed",
+                      "rooted",
+                      "hastened",
+                      "bloodlust",
+                      "demoralized",
+                      "resist_blunt",
+                      "resist_slashing",
+                      "resist_piercing",
+                      "resist_fire",
+                      "resist_poison",
+                      "resist_bleed",
+                      "resist_acid"
+                    ]
+                  },
+                  "min_margin": {
+                    "type": "integer"
+                  },
+                  "turns": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "cond"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "JumpStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "jump",
+          "type": "string",
+          "description": "A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement. On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing falls. Aimed at open air it is a drop: no checks, a fall from there."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "LootStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "loot",
+          "type": "string",
+          "description": "A self action: the content the command names goes from an open container into the pack (as much as fits)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "MendCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "description": "The actor's stat (d10 + stat, the roll 'mend_check').",
+          "enum": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV"
+          ]
+        },
+        "dc": {
+          "description": "Meeting it mends; below it nothing is mended.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stat",
+        "dc"
+      ],
+      "type": "object"
+    },
+    "MendStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "mend",
+          "type": "string",
+          "description": "Wounds (knockdowns) taken off the targeted character, `wounded` dropped at none; once between two sleeps."
+        },
+        "wounds": {
+          "default": 1,
+          "description": "Knockdowns taken off (never below 0); `wounded` goes when none is left. Refused on someone with no knockdown, or mended since their last full sleep (the status key `mended`).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MendCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "{stat, dc}: the actor rolls d10 + stat ('mend_check'); below the dc nothing is mended."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "PassOut": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "From this hit on (at least lock_at), each hit forces a check: d10 + the check stat against dc + (progress - at). A fail knocks them unconscious.",
+          "type": "integer"
+        },
+        "turns": {
+          "default": 3,
+          "description": "How many of their own turns they stay unconscious (default 3).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "check": {
+          "default": "END",
+          "description": "Stat for the pass-out check (default END).",
+          "enum": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV"
+          ]
+        },
+        "dc": {
+          "default": 10,
+          "description": "Difficulty of the pass-out check (default 10).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "type": "object"
+    },
+    "PickUpStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "pick_up",
+          "type": "string",
+          "description": "A self action: the actor picks up an object from the ground pool (or a new scene object)."
+        },
+        "into": {
+          "default": "hand",
+          "description": "hand: the hands must be free (the default). pack: it goes into the pack whatever they hold, if it fits (not bulky, within 2 x STR + 2).",
+          "enum": [
+            "hand",
+            "pack"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "PushStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "push",
+          "type": "string",
+          "description": "The defender is pushed straight away from the actor, stopping before a wall or someone else."
+        },
+        "cells": {
+          "description": "How many cells the defender is pushed (shove: 1).",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step",
+        "cells"
+      ],
+      "type": "object"
+    },
+    "PutInStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "put_in",
+          "type": "string",
+          "description": "A self action: what the actor holds goes into the open container the command names (no capacity)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "RemoveStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "remove",
+          "type": "string",
+          "description": "Conditions taken off the defender or the actor."
+        },
+        "conds": {
+          "description": "The conditions taken off. unconscious wakes the defender (dazed); compelled ends a compulsion; pinned on the actor releases the pin.",
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "on": {
+          "default": "target",
+          "description": "From whom: the defender (target) or the actor (self).",
+          "enum": [
+            "target",
+            "self"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "conds"
+      ],
+      "type": "object"
+    },
+    "Requires": {
+      "additionalProperties": false,
+      "properties": {
+        "min_stat": {
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "STR": {
+              "type": "integer"
+            },
+            "AGI": {
+              "type": "integer"
+            },
+            "END": {
+              "type": "integer"
+            },
+            "TEC": {
+              "type": "integer"
+            },
+            "WIT": {
+              "type": "integer"
+            },
+            "NRV": {
+              "type": "integer"
+            }
+          },
+          "type": "object",
+          "description": "The attacker needs at least these stats (empty = no gate). Use it for skilled moves (throw TEC 5, kick AGI 4, compel WIT 7)."
+        },
+        "self_has": {
+          "default": [],
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array",
+          "description": "The attacker must have all of these conditions."
+        },
+        "self_not": {
+          "default": [],
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array",
+          "description": "The attacker must have none of these."
+        },
+        "target_has": {
+          "default": [],
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array",
+          "description": "The defender must have all of these (down: aim at someone at 0 HP; prone counts down and unconscious too)."
+        },
+        "target_has_any": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "items": {
+                  "enum": [
+                    "dazed",
+                    "winded",
+                    "off_balance",
+                    "blinded",
+                    "rattled",
+                    "cornered",
+                    "prone",
+                    "bleeding",
+                    "burning",
+                    "poisoned",
+                    "wet",
+                    "pinned",
+                    "down",
+                    "unconscious",
+                    "wounded",
+                    "compelled",
+                    "guarding",
+                    "bracing",
+                    "bolstered",
+                    "slowed",
+                    "rooted",
+                    "hastened",
+                    "bloodlust",
+                    "demoralized",
+                    "resist_blunt",
+                    "resist_slashing",
+                    "resist_piercing",
+                    "resist_fire",
+                    "resist_poison",
+                    "resist_bleed",
+                    "resist_acid"
+                  ]
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The defender needs at least one group. Groups are separated by commas, conditions within a group joined with +: 'prone+dazed, unconscious'."
+        },
+        "target_not": {
+          "default": [],
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array",
+          "description": "The defender must have none of these."
+        },
+        "env_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A scene tag that must be present (standard: wall, blinding, dark: a world's fight that starts at night; anything else must be passed with --env)."
+        },
+        "holding_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The attacker must hold an object with this tag."
+        },
+        "not_holding": {
+          "default": false,
+          "type": "boolean",
+          "description": "The attacker's hands must be empty."
+        },
+        "pack_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Something in the attacker's pack must have this tag (use_packed: consumable); the command names which item."
+        },
+        "pack_not_empty": {
+          "default": false,
+          "type": "boolean",
+          "description": "The attacker must carry something (draw)."
+        },
+        "not_clinched": {
+          "default": false,
+          "type": "boolean",
+          "description": "The attacker must not be in a clinch."
+        },
+        "target_pinned_by_self": {
+          "default": false,
+          "type": "boolean",
+          "description": "The defender must be pinned by the attacker (pair with submissions)."
+        },
+        "target_holding": {
+          "default": false,
+          "type": "boolean",
+          "description": "The defender must be holding something."
+        },
+        "target_pins_someone": {
+          "default": false,
+          "type": "boolean",
+          "description": "The defender is holding someone down (pin or submission). Implied by interrupt."
+        },
+        "not_in_reach": {
+          "default": false,
+          "type": "boolean",
+          "description": "Nobody is within striking range or in a clinch with the attacker (flee)."
+        },
+        "clinched": {
+          "default": false,
+          "type": "boolean",
+          "description": "The attacker must be in a clinch with someone."
+        },
+        "self_type": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "humanoid",
+                  "beast",
+                  "construct"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The attacker must be one of these creature types. A common action whose self_type excludes a character isn't in their pool at all."
+        },
+        "target_type": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "humanoid",
+                  "beast",
+                  "construct"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The defender must be one of these creature types."
+        },
+        "self_tags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The attacker must carry all of these tags (a fighter's or creature's `tags`: undead, armored, wolf...). Comma separated."
+        },
+        "self_tags_any": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^(?:[a-z0-9_]+)$",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^(?:[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The attacker needs at least one group of tags. Groups are separated by commas, tags within a group joined with +: 'undead+large, boss'."
+        },
+        "self_tags_not": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The attacker must carry none of these tags (a beast that won't bite its own: wolf). Comma separated."
+        },
+        "target_tags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The defender must carry all of these tags. Comma separated."
+        },
+        "target_tags_any": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^(?:[a-z0-9_]+)$",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^(?:[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The defender needs at least one group of tags: 'undead+large, boss' = undead and large, or a boss."
+        },
+        "target_tags_not": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The defender must carry none of these tags (poison that does nothing to the undead: undead). Comma separated."
+        },
+        "self_near": {
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "description": "Map feature tags (wall, exit, tree...): the attacker stands on or next to a cell with every one of them. Comma separated; warned when no shipped map has the tag."
+        },
+        "target_near": {
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "description": "The same for the defender: next to every one of these features (wall_slam: wall)."
+        },
+        "self_size": {
+          "$ref": "#/$defs/SizeSpan",
+          "description": "The attacker's size must be within these (min and max both inclusive, either may be left empty): a stomp only the large can make, min large."
+        },
+        "target_size": {
+          "$ref": "#/$defs/SizeSpan",
+          "description": "The defender's size must be within these (min and max both inclusive, either may be left empty)."
+        },
+        "target_vs_self": {
+          "anyOf": [
+            {
+              "enum": [
+                "smaller",
+                "not_larger",
+                "same",
+                "not_smaller",
+                "larger"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The defender's size against the attacker's: smaller, not_larger, same, not_smaller or larger (empty = any). Throws, drags, pushes, pins and holds already refuse anyone bigger than the attacker."
+        }
+      },
+      "type": "object"
+    },
+    "Resist": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "default": "NRV",
+          "description": "End of each compelled turn but the last: d10 + this stat against dc shakes it off (default NRV).",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "dc": {
+          "default": 8,
+          "description": "Difficulty to shake it off (default 8). A low dc makes a long duration fair.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "RollParams": {
+      "additionalProperties": false,
+      "properties": {
+        "attack": {
+          "description": "Attacker's stat: d10 + stat + to_hit + modifiers. 'A|B' uses the better of the two.",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "defense": {
+          "description": "Defender's stat: d10 + stat + modifiers. Ties go to the defender; a margin of 5+ is a crit (+2 damage and the on_crit steps). AGI defense is 2 lower when cornered.",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "to_hit": {
+          "default": 0,
+          "description": "Attacker modifier, -3..3 for new actions. Each point is about 10% hit chance at even stats.",
+          "type": "integer"
+        },
+        "charge": {
+          "default": false,
+          "description": "+1 attack and +1 damage when this turn's move covered 2 or more cells in a straight line and ended next to the defender (tackle, lunge, ram).",
+          "type": "boolean"
+        },
+        "against": {
+          "default": "target",
+          "description": "target: the defender. clinchers: a self action rolling against every opponent clinched with the actor (scramble up); it works only if it beats them all. Needs requires.clinched.",
+          "enum": [
+            "target",
+            "clinchers"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "attack",
+        "defense"
+      ],
+      "type": "object"
+    },
+    "SelfDamageStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "self_damage",
+          "type": "string",
+          "description": "The actor loses hit points (never below 1)."
+        },
+        "hp": {
+          "description": "The HP the actor loses (never below 1).",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step",
+        "hp"
+      ],
+      "type": "object"
+    },
+    "SizeSpan": {
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "anyOf": [
+            {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "huge"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The smallest size that fits."
+        },
+        "max": {
+          "anyOf": [
+            {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "huge"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest size that fits."
+        }
+      },
+      "type": "object"
+    },
+    "SlipAwayStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "slip_away",
+          "type": "string",
+          "description": "The actor steps one cell out of reach (or stays put, out of the grip, when there is no room)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "SpillCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "description": "The stat of whoever enters the spill (d10 + stat, the roll 'cell_check').",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "dc": {
+          "description": "Meeting it avoids the spill's damage; below it the damage is rolled.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stat",
+        "dc"
+      ],
+      "type": "object"
+    },
+    "SpillStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "spill",
+          "type": "string",
+          "description": "A spill (spills): every floor cell of the area coated, hit or miss, hurting whoever enters it for a while."
+        },
+        "kind": {
+          "const": "acid",
+          "description": "What is spilled: acid (eats at whoever steps in it).",
+          "type": "string"
+        },
+        "turns": {
+          "description": "How many of the actor's own turns it lasts (1-20); once they are gone or dead, it dries a turn at the end of everyone's turn. Dried acid leaves an etch on the floor.",
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpillCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "d10 + stat meeting dc avoids it, rolled on every spill cell entered, shoved onto or where a turn starts, once a cell a turn (empty: END against 11)."
+        },
+        "damage": {
+          "description": "The damage of a failed check, 'NdS', through immunity and resistance.",
+          "examples": [
+            "1d4",
+            "1d6",
+            "1d8",
+            "2d6"
+          ],
+          "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+          "type": "string"
+        },
+        "damage_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: acid)."
+        },
+        "damage_also": {
+          "default": [],
+          "description": "Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first.",
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "step",
+        "kind",
+        "turns",
+        "damage"
+      ],
+      "type": "object"
+    },
+    "StowStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "stow",
+          "type": "string",
+          "description": "A self action: what the actor holds goes into their pack, if it fits."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "SubmissionStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "submission",
+          "type": "string",
+          "description": "A hold: each hit adds 1 to the defender's progress; at lock_at they are locked."
+        },
+        "lock_at": {
+          "default": 2,
+          "description": "Hits needed to lock it (default 2).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "escape_penalty": {
+          "default": 0,
+          "description": "To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked.",
+          "type": "integer"
+        },
+        "hold": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hold"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the locked hold does at the end of each of their turns."
+        },
+        "pass_out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PassOut"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From this hit on a check can knock them out cold."
+        },
+        "yield_check": {
+          "default": false,
+          "description": "One nerve check (d10 + NRV against 8) the moment the lock closes; a fail makes them want to yield.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "TakeOffStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "take_off",
+          "type": "string",
+          "description": "A self action: the worn piece the command names goes into the pack."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "ThrowHeldStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "throw_held",
+          "type": "string",
+          "description": "What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "ThrowStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "throw",
+          "type": "string",
+          "description": "A throw: the grapple ends and the defender lands next to the thrower."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "UnclinchStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "unclinch",
+          "type": "string",
+          "description": "Every grapple between the pair ends: they stand at striking range."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "UnlockStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "unlock",
+          "type": "string",
+          "description": "A self action: the actor tries the lock of the container the command names (lock_check against its dc). Met: the lock is gone for good. Missed: the actor can't open that lock (each fighter gets one try)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "UseHeldStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "use_held",
+          "type": "string",
+          "description": "The held consumable is used (its `use`): on the actor in a self action, on the defender otherwise."
+        },
+        "from": {
+          "default": "hand",
+          "description": "hand: the held object (the default). pack: the pack item the command names (`item`), the hand untouched.",
+          "enum": [
+            "hand",
+            "pack"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "WearStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "wear",
+          "type": "string",
+          "description": "A self action: the pack item the command names, a piece of equipment, is put on (its slot must be free)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    }
+  }
+}

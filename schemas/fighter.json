@@ -1,0 +1,5053 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Fighter sheet",
+  "additionalProperties": true,
+  "properties": {
+    "name": {
+      "pattern": "\\S",
+      "type": "string",
+      "description": "The fighter's name. Names are identities in a fight (distance, pins, holds, compulsions), so two fighters in the same fight can't share one."
+    },
+    "stats": {
+      "additionalProperties": false,
+      "properties": {
+        "STR": {
+          "description": "Strength: attack and damage of most blows and grapples (damage_stat adds (STR - 4) // 2), holding and escaping holds, heavy objects.",
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "AGI": {
+          "description": "Agility: the usual defense against strikes and grabs, kicks, getting away; twice in the initiative formula.",
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "END": {
+          "description": "Endurance: HP (18 + 2 x END) and stamina (10 + END), defense against body shots, staying conscious in a choke, catching breath.",
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "TEC": {
+          "description": "Technique: trained strikes (jab, cross), throws, chokes and locks, disarming, shooting.",
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "WIT": {
+          "description": "Wits: in the initiative formula; mind games (compel actions are gated on WIT 7).",
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "NRV": {
+          "description": "Nerve: defense against taunts and fear, the nerve check below 30% HP (wanting to yield), shaking off compulsions.",
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "STR",
+        "AGI",
+        "END",
+        "TEC",
+        "WIT",
+        "NRV"
+      ],
+      "type": "object",
+      "description": "The six stats."
+    },
+    "actions": {
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "type": "array",
+      "description": "Their own actions, on top of the common pool. No two ids alike."
+    },
+    "starting_status": {
+      "$ref": "#/$defs/Status",
+      "description": "How they start a fight: fresh, at full HP and with no conditions."
+    },
+    "current_status": {
+      "$ref": "#/$defs/Status",
+      "description": "A leftover of older sheets."
+    },
+    "creature_type": {
+      "default": "humanoid",
+      "enum": [
+        "humanoid",
+        "beast",
+        "construct"
+      ],
+      "type": "string",
+      "description": "humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves."
+    },
+    "size": {
+      "default": "medium",
+      "enum": [
+        "small",
+        "medium",
+        "large",
+        "huge"
+      ],
+      "type": "string",
+      "description": "small, medium (the default: no key), large (2x2 cells on the map) or huge (3x3). Nobody can throw, drag, push, pin or hold someone bigger than themselves; size changes no roll."
+    },
+    "tags": {
+      "default": [],
+      "items": {
+        "pattern": "^(?:[a-z0-9_]+)$",
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any): undead, armored, cop, ... Comma separated."
+    },
+    "pronoun": {
+      "anyOf": [
+        {
+          "enum": [
+            "he",
+            "she",
+            "it",
+            "they"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the narrator calls them: he, she, it or they. Empty: the narrator uses their name, and 'they' when it must."
+    },
+    "side": {
+      "pattern": "\\S",
+      "type": "string",
+      "description": "The team they start a fight on (any name: bar, cops, ...). Same side = allies for the AI; empty = on their own. The fight screen can change it for one fight."
+    },
+    "lethality": {
+      "enum": [
+        "unconscious",
+        "down",
+        "dead"
+      ],
+      "type": "string",
+      "description": "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight."
+    },
+    "attitude": {
+      "enum": [
+        "aggressive",
+        "defensive",
+        "passive",
+        "avoiding",
+        "follow"
+      ],
+      "type": "string",
+      "description": "How the AI plays them: aggressive = goes after the enemy (the default), defensive = holds its ground and hits back only at someone in reach or who attacked them, passive = never attacks (covers up, steps away, gives up when cornered and hit), avoiding = never attacks and heads for the exit, follow = never attacks and stays next to the nearest aggressive or defensive ally (avoiding without one). The fight screen can change it for one fight."
+    },
+    "ai_style": {
+      "enum": [
+        "brawler",
+        "grappler",
+        "dodger",
+        "trickster",
+        "tank"
+      ],
+      "type": "string",
+      "description": "How the AI plays them, when it should differ from the style: brawler (more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays neutral. Strength ratings ignore it."
+    },
+    "speed": {
+      "minimum": 1,
+      "type": "integer",
+      "description": "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form."
+    },
+    "fixed": {
+      "default": false,
+      "type": "boolean",
+      "description": "Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action."
+    },
+    "blood": {
+      "pattern": "^(?:#[0-9a-fA-F]{6})$",
+      "type": "string",
+      "description": "The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#1a4fd0' for a robot's oil). Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). Only drawn: it changes no rule."
+    },
+    "gore": {
+      "anyOf": [
+        {
+          "enum": [
+            "blood",
+            "ichor",
+            "oil",
+            "bone",
+            "ash"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What they are made of, as the browser draws them with gore on (data/settings.json): blood (the default: no key), ichor (green, with green clots), oil (a machine's: its blood colour, bolts for lumps), bone (no liquid: chips and a heap of bones), ash (grey drops and a grey heap). Only drawn: it changes no rule."
+    },
+    "icon": {
+      "anyOf": [
+        {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label. Only drawn: it changes no rule."
+    },
+    "resistant": {
+      "default": [],
+      "items": {
+        "enum": [
+          "blunt",
+          "slashing",
+          "piercing",
+          "fire",
+          "poison",
+          "bleed",
+          "acid"
+        ]
+      },
+      "type": "array",
+      "description": "Damage types halved, rounded down and at least 1; more than one source doesn't halve twice."
+    },
+    "immune": {
+      "default": [],
+      "items": {
+        "enum": [
+          "blunt",
+          "slashing",
+          "piercing",
+          "fire",
+          "poison",
+          "bleed",
+          "acid",
+          "dazed",
+          "winded",
+          "off_balance",
+          "blinded",
+          "rattled",
+          "cornered",
+          "prone",
+          "bleeding",
+          "burning",
+          "poisoned",
+          "wet",
+          "unconscious",
+          "guarding",
+          "bracing",
+          "bolstered",
+          "slowed",
+          "rooted",
+          "hastened",
+          "bloodlust",
+          "demoralized",
+          "resist_blunt",
+          "resist_slashing",
+          "resist_piercing",
+          "resist_fire",
+          "resist_poison",
+          "resist_bleed",
+          "resist_acid"
+        ]
+      },
+      "type": "array",
+      "description": "Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the condition that deals it (fire: burning)."
+    },
+    "traits": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Trait"
+      },
+      "type": "array",
+      "description": "Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked)."
+    },
+    "split": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Split"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What they become when they go down or die, as a JSON record: {into: a list of pieces, each {creature (a creature template's id), count (1 to 9, default 1)}, text (the narrator's words after their name, no digits)}. They leave the fight and the pieces take their place, on their side, inside their footprint (the largest first): the pieces must fit in it. Empty: they just fall."
+    },
+    "finishers": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/FinisherEntry"
+      },
+      "type": "array",
+      "description": "Optional finisher ideas for the prose narrator (l) when this kills: [{\"text\": \"tears the throat out with its teeth\", \"chance\": 30}]. The chance is the percent the idea is given (absent: 25); the action's and the killer's ideas are pooled, and there is always a chance none is given and the narrator invents one. The narrator varies an idea, never copies it. No digits. An entry can name one of the setting's common finishers instead of a text, whatever its tags: {\"id\": \"last_breath\"}, with a chance of its own or that finisher's."
+    },
+    "initiative": {
+      "type": "integer",
+      "description": "Added to a d10 for the turn order. The builder sets (2 x AGI + WIT) // 3, adjusted by -2..+2 with a reason; empty = the formula."
+    },
+    "willing_to_yield": {
+      "default": true,
+      "type": "boolean",
+      "description": "Unticked: never wants out, whatever the nerve check says (the low-HP check can't make them yield)."
+    },
+    "tier": {
+      "description": "The builder's stat budget: frail 24, average 30, fit 33, trained 36, elite 40 (the stats should sum to it). Compare with the strength rating on the right."
+    },
+    "style": {
+      "description": "How they fight (brawler, grappler, dodger, trickster, tank): the builder's budget, a note for the narrator, and how the AI plays them unless AI style says otherwise."
+    },
+    "notes": {
+      "description": "Free notes for the narrator."
+    },
+    "initiative_reason": {
+      "description": "Why the initiative differs from the formula."
+    },
+    "schema_version": {
+      "description": "The version of the sheet's format."
+    },
+    "reasons": {
+      "description": "Why each stat is what it is, by stat."
+    }
+  },
+  "required": [
+    "name",
+    "stats",
+    "actions",
+    "starting_status"
+  ],
+  "type": "object",
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "Unique snake_case id. On a sheet, an id equal to a common action replaces that common action for this character."
+        },
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "Short label, used in beats and in the turn summary (\"tries: rugby tackle\")."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How this character does it, for the narrator (required for peculiar actions). Shown in the fight TUI. Over 100 characters without a narration: a warning (the narrator line shows it in parentheses)."
+        },
+        "narration": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "Optional: what the turn summary says about the move instead of description. No numbers, no game words like 'turn'. Keep it to 100 characters."
+        },
+        "narration_hit": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "Optional: what the turn summary adds when the move lands, after how hard it hit: a clause like 'the claws coming out sideways'. No numbers, no game words like 'turn'."
+        },
+        "narration_crit": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "Optional: the same on a crit, in place of narration on hit (without it, a crit says narration on hit and that it was perfectly placed)."
+        },
+        "finishers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FinisherEntry"
+          },
+          "type": "array",
+          "description": "Optional finisher ideas for the prose narrator (l) when this kills: [{\"text\": \"tears the throat out with its teeth\", \"chance\": 30}]. The chance is the percent the idea is given (absent: 25); the action's and the killer's ideas are pooled, and there is always a chance none is given and the narrator invents one. The narrator varies an idea, never copies it. No digits. An entry can name one of the setting's common finishers instead of a text, whatever its tags: {\"id\": \"last_breath\"}, with a chance of its own or that finisher's."
+        },
+        "hit_spot": {
+          "default": false,
+          "description": "The player may say where on the body it is aimed (the jaw, the ribs) when they take it. Only the narrator's words follow it: the roll and the damage are the same. For a blow that doesn't say where it goes (a punch, a kick). Opponent actions only.",
+          "type": "boolean"
+        },
+        "category": {
+          "enum": [
+            "strike",
+            "grapple",
+            "movement",
+            "defense",
+            "dirty",
+            "improvised",
+            "recovery"
+          ],
+          "type": "string",
+          "description": "strike, grapple, movement, defense, dirty, improvised or recovery. Stances react to it: guarding absorbs strike/improvised/dirty, bracing absorbs grapple/movement (+3 defense, then consumed). Compulsions can ask for a category."
+        },
+        "target": {
+          "enum": [
+            "self",
+            "opponent",
+            "area"
+          ],
+          "type": "string",
+          "description": "opponent: aimed at someone (rolls attack vs defense unless auto). self: never rolls (except vs_clinchers) and needs no defender. area: one attack against everyone in an area (the Area section), allies included, each defending on their own; no range."
+        },
+        "area": {
+          "$ref": "#/$defs/Area",
+          "description": "The cells an area action (target area) catches."
+        },
+        "range": {
+          "default": [],
+          "items": {
+            "enum": [
+              "apart",
+              "striking",
+              "clinch"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Distances at which an opponent action is usable (empty = any)."
+        },
+        "cost": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer",
+          "description": "Stamina paid up front, hit or miss (0-6 for new actions). Everyone regains +1 at the start of their turn (not while winded); at 0 stamina, -2 attack and defense."
+        },
+        "charges": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many times it can be played between two recharges (hit or miss), like a spell slot: they come back at a fight's start, between campaign steps and tournament rounds, and after a full sleep in a world. Empty: no limit. Give a heal charges, or the lint warns."
+        },
+        "roll": {
+          "$ref": "#/$defs/RollParams",
+          "description": "Ticked: the action rolls attack against defense. Unticked: it just works (no roll, no crit; a self action never rolls except against clinchers)."
+        },
+        "requires": {
+          "$ref": "#/$defs/Requires",
+          "default": {
+            "min_stat": {},
+            "self_has": [],
+            "self_not": [],
+            "target_has": [],
+            "target_has_any": [],
+            "target_not": [],
+            "env_tag": null,
+            "holding_tag": null,
+            "not_holding": false,
+            "pack_tag": null,
+            "pack_not_empty": false,
+            "not_clinched": false,
+            "target_pinned_by_self": false,
+            "target_holding": false,
+            "target_pins_someone": false,
+            "not_in_reach": false,
+            "clinched": false,
+            "self_type": null,
+            "target_type": null,
+            "self_tags": [],
+            "self_tags_any": [],
+            "self_tags_not": [],
+            "target_tags": [],
+            "target_tags_any": [],
+            "target_tags_not": [],
+            "self_near": null,
+            "target_near": null,
+            "self_size": null,
+            "target_size": null,
+            "target_vs_self": null
+          },
+          "description": "What must hold for the action to be taken. Absent: nothing."
+        },
+        "allow_prone": {
+          "default": false,
+          "type": "boolean",
+          "description": "Usable while on the ground (prone, down)."
+        },
+        "allow_pinned": {
+          "default": false,
+          "type": "boolean",
+          "description": "Usable while pinned."
+        },
+        "before": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps played before the roll."
+        },
+        "always": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps played whatever the roll."
+        },
+        "on_hit": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps played on a success (a self action with no roll: always)."
+        },
+        "on_crit": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps a critical adds to on_hit's."
+        },
+        "on_miss": {
+          "default": [],
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/HealStep"
+              },
+              {
+                "$ref": "#/$defs/MendStep"
+              },
+              {
+                "$ref": "#/$defs/SelfDamageStep"
+              },
+              {
+                "$ref": "#/$defs/CatchBreathStep"
+              },
+              {
+                "$ref": "#/$defs/ConditionStep"
+              },
+              {
+                "$ref": "#/$defs/RemoveStep"
+              },
+              {
+                "$ref": "#/$defs/ClinchStep"
+              },
+              {
+                "$ref": "#/$defs/UnclinchStep"
+              },
+              {
+                "$ref": "#/$defs/SlipAwayStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowStep"
+              },
+              {
+                "$ref": "#/$defs/CloseInStep"
+              },
+              {
+                "$ref": "#/$defs/DashStep"
+              },
+              {
+                "$ref": "#/$defs/DisengageStep"
+              },
+              {
+                "$ref": "#/$defs/PushStep"
+              },
+              {
+                "$ref": "#/$defs/DragStep"
+              },
+              {
+                "$ref": "#/$defs/FleeStep"
+              },
+              {
+                "$ref": "#/$defs/JumpStep"
+              },
+              {
+                "$ref": "#/$defs/DisarmStep"
+              },
+              {
+                "$ref": "#/$defs/PickUpStep"
+              },
+              {
+                "$ref": "#/$defs/StowStep"
+              },
+              {
+                "$ref": "#/$defs/DrawStep"
+              },
+              {
+                "$ref": "#/$defs/WearStep"
+              },
+              {
+                "$ref": "#/$defs/TakeOffStep"
+              },
+              {
+                "$ref": "#/$defs/UnlockStep"
+              },
+              {
+                "$ref": "#/$defs/LootStep"
+              },
+              {
+                "$ref": "#/$defs/PutInStep"
+              },
+              {
+                "$ref": "#/$defs/ThrowHeldStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHeldStep"
+              },
+              {
+                "$ref": "#/$defs/UseHeldStep"
+              },
+              {
+                "$ref": "#/$defs/SubmissionStep"
+              },
+              {
+                "$ref": "#/$defs/BreakHoldsStep"
+              },
+              {
+                "$ref": "#/$defs/CompelStep"
+              },
+              {
+                "$ref": "#/$defs/SpillStep"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The steps played on a miss."
+        },
+        "light": {
+          "$ref": "#/$defs/EffectLight",
+          "description": "How its flames light the map, over the setting's lighting.json. Display only."
+        },
+        "hits": {
+          "anyOf": [
+            {
+              "maximum": 6,
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Several hits in one action (2 to 6): each its own attack, defense and damage, the cost and the actor's own steps once. An area plays its whole area that many times (shells). Empty: one hit."
+        },
+        "spread": {
+          "default": false,
+          "description": "With hits: each hit may go to a fighter of its own (an area: each shell to a cell of its own), chosen when the action is taken; the ones not chosen go to the first.",
+          "type": "boolean"
+        },
+        "precision": {
+          "default": 0,
+          "description": "Added to the precision check of an area aimed at a cell (-5 to 5): d10 + the attack stat + this + the held weapon's precision, against a DC that grows with the distance. Empty: 0.",
+          "maximum": 5,
+          "minimum": -5,
+          "type": "integer"
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "const": "death",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "death: a death action, never taken in play; it fires by itself when its fighter dies (not when they go down, pass out or want to yield), as an `around` area from the cells they died on, those cells included (size 0: only them). It costs nothing, ignores requires and charges, and rolls on its attack stat and to_hit alone. Empty: an ordinary action."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "target"
+      ],
+      "type": "object"
+    },
+    "Area": {
+      "additionalProperties": false,
+      "properties": {
+        "shape": {
+          "description": "burst: every cell within size of an aimed cell (thrown). around: every cell within size of the actor (no aim). line: size cells straight from the actor toward the aimed cell, stopped by a wall. cone: the cells within size of the actor in a quarter turn toward the aimed cell.",
+          "enum": [
+            "burst",
+            "around",
+            "line",
+            "cone"
+          ],
+          "type": "string"
+        },
+        "size": {
+          "description": "How far the area reaches, in cells: the burst's radius, the ring around the actor, the line's length, the cone's depth. 1 or more; 0 only for a death action (its own cells alone).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "aim_range": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A burst only (and needed there): how many cells from the actor the aimed cell may be."
+        }
+      },
+      "required": [
+        "shape",
+        "size"
+      ],
+      "type": "object"
+    },
+    "BreakHeldStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "break_held",
+          "type": "string",
+          "description": "What the actor holds breaks on a hit when it is breakable."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "BreakHoldsStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "break_holds",
+          "type": "string",
+          "description": "The defender is holding someone down: everyone they hold is released."
+        },
+        "range": {
+          "default": "striking",
+          "description": "Distance between the holder and each released character (clinch breaks the hold but keeps the grapple).",
+          "enum": [
+            "apart",
+            "striking",
+            "clinch"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "CarriedObject": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "What it is called: in the narrator's words, the fight's ground list and a scenario's objects (by name, any case). Two objects can't share a name."
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue), equipment (worn: needs a Wear), stackable (a count of them: money, bolts), container (holds Contents, lies on the ground: a till, a locker), money (what the purse counts). Actions ask for them (requires.holding_tag)."
+        },
+        "requires": {
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "STR": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "AGI": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "END": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "TEC": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "WIT": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "NRV": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object",
+          "description": "Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing."
+        },
+        "damage": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "1d10",
+                "1d12"
+              ],
+              "pattern": "^(?:\\d*d(?:4|6|8|10|12))$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6)."
+        },
+        "damage_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its damage type (empty: piercing if ranged, slashing if sharp or it bleeds, else blunt)."
+        },
+        "damage_also": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array",
+          "description": "Extra parts of other types, plain dice each (1d4 fire, 1d6 poison); bonuses go on the first."
+        },
+        "damage_stat": {
+          "anyOf": [
+            {
+              "examples": [
+                "STR",
+                "AGI",
+                "END",
+                "TEC",
+                "WIT",
+                "NRV",
+                "STR|AGI",
+                "STR|END",
+                "STR|TEC",
+                "STR|WIT",
+                "STR|NRV",
+                "AGI|END",
+                "AGI|TEC",
+                "AGI|WIT",
+                "AGI|NRV",
+                "END|TEC",
+                "END|WIT",
+                "END|NRV",
+                "TEC|WIT",
+                "TEC|NRV",
+                "WIT|NRV"
+              ],
+              "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A|B' for the better of two."
+        },
+        "bleeds": {
+          "default": false,
+          "type": "boolean",
+          "description": "Ticked: a hit makes the target bleed (sharp objects always do)."
+        },
+        "inflicts": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "cond": {
+                    "enum": [
+                      "dazed",
+                      "winded",
+                      "off_balance",
+                      "blinded",
+                      "rattled",
+                      "cornered",
+                      "prone",
+                      "bleeding",
+                      "burning",
+                      "poisoned",
+                      "wet",
+                      "pinned",
+                      "down",
+                      "unconscious",
+                      "wounded",
+                      "compelled",
+                      "guarding",
+                      "bracing",
+                      "bolstered",
+                      "slowed",
+                      "rooted",
+                      "hastened",
+                      "bloodlust",
+                      "demoralized",
+                      "resist_blunt",
+                      "resist_slashing",
+                      "resist_piercing",
+                      "resist_fire",
+                      "resist_poison",
+                      "resist_bleed",
+                      "resist_acid"
+                    ]
+                  },
+                  "min_margin": {
+                    "type": "integer"
+                  },
+                  "turns": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "cond"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The conditions a hit with it gives, after the action's own (a torch burns, a bucket soaks). One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances."
+        },
+        "range_mod": {
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "apart": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            },
+            "striking": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            },
+            "clinch": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            },
+            "far": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            }
+          },
+          "type": "object",
+          "description": "A ranged object's to-hit change by distance, -10..3: apart, striking, clinch, and far for 6 cells or more; empty = none."
+        },
+        "use": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UseEffect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What using it does (use_item, use_item_on): needs the tag consumable."
+        },
+        "uses": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many times it can be used (absent: once); the last use leaves the hand empty."
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How much it weighs in a pack (absent: 1 if light, 8 if heavy, else 1 + its STR requirement, at least 2)."
+        },
+        "wear": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Wear"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What wearing it does (wear, take_off): its slot and effects; needs the tag equipment."
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many there are in this stack (absent: 1); needs the tag stackable. Equal stacks merge in a pack, on a cell and in a container."
+        },
+        "bundle": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many of the stack weigh as one (absent: 1): a stack weighs its weight times count / bundle, rounded up; needs the tag stackable."
+        },
+        "contents": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CarriedObject"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the container holds, a list of objects (possibly empty); needs the tag container, and the tag needs it. A container lies on the ground and is never picked up."
+        },
+        "lock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A container's lock: {stat, dc}; try the lock (unlock) rolls d10 + the stat ('A|B': the higher) against the dc, and meeting it removes the lock for good."
+        },
+        "tried": {
+          "default": [],
+          "description": "The fighters (ids) who failed this container's lock: each gets one try (kept with the place).",
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it is worth in the setting's currency, per unit of a stack (absent: worthless; it can be given, and on someone else's side it is not for sale). Money has none: it is the measure."
+        },
+        "precision": {
+          "default": 0,
+          "description": "Added to the precision check of an area aimed at a cell made with it in hand (-5 to 5): a scoped rifle +2, a crude tube -1. Empty: 0.",
+          "maximum": 5,
+          "minimum": -5,
+          "type": "integer"
+        },
+        "debris": {
+          "anyOf": [
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The colour of the bits it leaves on the floor when it breaks (absent: grey-green); drawn only in the browser, with gore on."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "CatchBreathStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "catch_breath",
+          "type": "string",
+          "description": "A self action: regain stamina."
+        },
+        "stamina": {
+          "description": "Regain this + END // 4 stamina. Leaves them off balance if an opponent is in reach.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step",
+        "stamina"
+      ],
+      "type": "object"
+    },
+    "ClinchStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "clinch",
+          "type": "string",
+          "description": "The pair ends up in a clinch."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "CloseInStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "close_in",
+          "type": "string",
+          "description": "From 2 cells away the actor steps next to the defender before the roll."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "CompelStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "compel",
+          "type": "string",
+          "description": "A mind game: the defender may only use the given kind of action on their next turns."
+        },
+        "category": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "strike",
+                  "grapple",
+                  "movement",
+                  "defense",
+                  "dirty",
+                  "improvised",
+                  "recovery"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "enum": [
+                "strike",
+                "grapple",
+                "movement",
+                "defense",
+                "dirty",
+                "improvised",
+                "recovery"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": [],
+          "description": "Categories the defender may use."
+        },
+        "actions": {
+          "default": [],
+          "description": "Action ids the defender may use (close_in, back_off).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "target": {
+          "default": "free",
+          "description": "free: any target. actor: must go after the compeller (provoking). choose: the compeller names who, when acting (never the defender).",
+          "enum": [
+            "free",
+            "actor",
+            "choose"
+          ],
+          "type": "string"
+        },
+        "turns": {
+          "default": 1,
+          "description": "How many of the defender's turns it lasts (1-5). The first is always obeyed, so N turns give N-1 resist checks.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "fallback": {
+          "default": "free",
+          "description": "When nothing they are compelled to do is legal: free = act normally that turn, skip = lose it.",
+          "enum": [
+            "free",
+            "skip"
+          ],
+          "type": "string"
+        },
+        "resist": {
+          "$ref": "#/$defs/Resist",
+          "description": "How they shake it off."
+        },
+        "broken_by_damage": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A hit of this much damage snaps them out of it (empty = never)."
+        }
+      },
+      "required": [
+        "step",
+        "resist"
+      ],
+      "type": "object"
+    },
+    "ConditionStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "condition",
+          "type": "string",
+          "description": "A condition on the defender, or on the actor."
+        },
+        "cond": {
+          "description": "The condition (dazed, prone, pinned, bleeding, ...).",
+          "enum": [
+            "dazed",
+            "winded",
+            "off_balance",
+            "blinded",
+            "rattled",
+            "cornered",
+            "prone",
+            "bleeding",
+            "burning",
+            "poisoned",
+            "wet",
+            "pinned",
+            "down",
+            "unconscious",
+            "wounded",
+            "compelled",
+            "guarding",
+            "bracing",
+            "bolstered",
+            "slowed",
+            "rooted",
+            "hastened",
+            "bloodlust",
+            "demoralized",
+            "resist_blunt",
+            "resist_slashing",
+            "resist_piercing",
+            "resist_fire",
+            "resist_poison",
+            "resist_bleed",
+            "resist_acid"
+          ]
+        },
+        "on": {
+          "default": "target",
+          "description": "Who gets it: the defender (target), or the actor (self: the price of a miss, a stance).",
+          "enum": [
+            "target",
+            "self"
+          ],
+          "type": "string"
+        },
+        "turns": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances."
+        }
+      },
+      "required": [
+        "step",
+        "cond"
+      ],
+      "type": "object"
+    },
+    "DamagePart": {
+      "additionalProperties": false,
+      "properties": {
+        "dice": {
+          "description": "Its dice, 'NdS'; nothing is added to them.",
+          "examples": [
+            "1d4",
+            "1d6",
+            "1d8",
+            "2d6"
+          ],
+          "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+          "type": "string"
+        },
+        "type": {
+          "description": "Its damage type.",
+          "enum": [
+            "blunt",
+            "slashing",
+            "piercing",
+            "fire",
+            "poison",
+            "bleed",
+            "acid"
+          ]
+        }
+      },
+      "required": [
+        "dice",
+        "type"
+      ],
+      "type": "object"
+    },
+    "DamageStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "damage",
+          "type": "string",
+          "description": "Damage to the defender: the action's dice, or the held object's, plus a stat bonus (+2 on a crit)."
+        },
+        "dice": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "2d6"
+              ],
+              "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dice on a hit, 'NdS' (S in 4, 6, 8, 10, 12). Minimum 1 damage; +2 on a crit. With held: the dice used when nothing is held."
+        },
+        "stat": {
+          "anyOf": [
+            {
+              "enum": [
+                "STR",
+                "AGI",
+                "END",
+                "TEC",
+                "WIT",
+                "NRV"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, -1 at 2-3. A single stat."
+        },
+        "held": {
+          "default": false,
+          "description": "Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy 1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag.",
+          "type": "boolean"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: piercing for a ranged object, slashing for a sharp one or a hit that makes them bleed, else blunt). A held object's own type replaces it."
+        },
+        "also": {
+          "default": [],
+          "description": "Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first. A held object's own extra parts replace these.",
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "DashStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "dash",
+          "type": "string",
+          "description": "The action is the turn's movement: up to twice the speed, zone of control applies."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "DisarmStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "disarm",
+          "type": "string",
+          "description": "The defender drops what they hold (pair with requires.target_holding)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "DisengageStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "disengage",
+          "type": "string",
+          "description": "On a hit the actor gets away: up to the speed, free of the enemies next to them."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "DragStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "drag",
+          "type": "string",
+          "description": "A clinch action: the actor moves ahead and the defender follows into the cell behind, still clinched."
+        },
+        "cells": {
+          "description": "How many cells the actor moves, to the chosen cell (drag: 2).",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step",
+        "cells"
+      ],
+      "type": "object"
+    },
+    "DrawStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "draw",
+          "type": "string",
+          "description": "A self action: the pack item the command names goes into the hand; what was held goes into the pack first."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "EffectLight": {
+      "additionalProperties": false,
+      "properties": {
+        "brightness": {
+          "description": "How bright the flames are: their peak times it and their reach times its square root (a light b times brighter carries sqrt(b) times as far); 1 the shipped look, 0 no light (0 to 100).",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "color": {
+          "description": "The flames' light, '#rrggbb'.",
+          "pattern": "^(?:#[0-9a-fA-F]{6})$",
+          "type": "string"
+        },
+        "radius": {
+          "description": "Each flame cell's light radius, like a map light's N: at brightness 1 it reaches 3.5 times it (above 0, at most 20).",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "FinisherEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "pattern": "^\\D*[^\\d\\s]\\D*$",
+          "type": "string",
+          "description": "An idea of its own: how the killer finishes a victim the action has broken (no digits). Or an id."
+        },
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The id of a common finisher, in place of a text."
+        },
+        "chance": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "type": "number",
+          "description": "The percent it is the idea given to the narrator (above 0, at most 100)."
+        }
+      },
+      "type": "object"
+    },
+    "FleeStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "flee",
+          "type": "string",
+          "description": "On a hit the actor gets away and leaves the fight."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "GameObject": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "What it is called: in the narrator's words, the fight's ground list and a scenario's objects (by name, any case). Two objects can't share a name."
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue), equipment (worn: needs a Wear), stackable (a count of them: money, bolts), container (holds Contents, lies on the ground: a till, a locker), money (what the purse counts). Actions ask for them (requires.holding_tag)."
+        },
+        "requires": {
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "STR": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "AGI": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "END": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "TEC": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "WIT": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "NRV": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object",
+          "description": "Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing."
+        },
+        "damage": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "1d10",
+                "1d12"
+              ],
+              "pattern": "^(?:\\d*d(?:4|6|8|10|12))$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6)."
+        },
+        "damage_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its damage type (empty: piercing if ranged, slashing if sharp or it bleeds, else blunt)."
+        },
+        "damage_also": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array",
+          "description": "Extra parts of other types, plain dice each (1d4 fire, 1d6 poison); bonuses go on the first."
+        },
+        "damage_stat": {
+          "anyOf": [
+            {
+              "examples": [
+                "STR",
+                "AGI",
+                "END",
+                "TEC",
+                "WIT",
+                "NRV",
+                "STR|AGI",
+                "STR|END",
+                "STR|TEC",
+                "STR|WIT",
+                "STR|NRV",
+                "AGI|END",
+                "AGI|TEC",
+                "AGI|WIT",
+                "AGI|NRV",
+                "END|TEC",
+                "END|WIT",
+                "END|NRV",
+                "TEC|WIT",
+                "TEC|NRV",
+                "WIT|NRV"
+              ],
+              "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A|B' for the better of two."
+        },
+        "bleeds": {
+          "default": false,
+          "type": "boolean",
+          "description": "Ticked: a hit makes the target bleed (sharp objects always do)."
+        },
+        "inflicts": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "cond": {
+                    "enum": [
+                      "dazed",
+                      "winded",
+                      "off_balance",
+                      "blinded",
+                      "rattled",
+                      "cornered",
+                      "prone",
+                      "bleeding",
+                      "burning",
+                      "poisoned",
+                      "wet",
+                      "pinned",
+                      "down",
+                      "unconscious",
+                      "wounded",
+                      "compelled",
+                      "guarding",
+                      "bracing",
+                      "bolstered",
+                      "slowed",
+                      "rooted",
+                      "hastened",
+                      "bloodlust",
+                      "demoralized",
+                      "resist_blunt",
+                      "resist_slashing",
+                      "resist_piercing",
+                      "resist_fire",
+                      "resist_poison",
+                      "resist_bleed",
+                      "resist_acid"
+                    ]
+                  },
+                  "min_margin": {
+                    "type": "integer"
+                  },
+                  "turns": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "cond"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The conditions a hit with it gives, after the action's own (a torch burns, a bucket soaks). One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances."
+        },
+        "range_mod": {
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "apart": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            },
+            "striking": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            },
+            "clinch": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            },
+            "far": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            }
+          },
+          "type": "object",
+          "description": "A ranged object's to-hit change by distance, -10..3: apart, striking, clinch, and far for 6 cells or more; empty = none."
+        },
+        "use": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UseEffect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What using it does (use_item, use_item_on): needs the tag consumable."
+        },
+        "uses": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many times it can be used (absent: once); the last use leaves the hand empty."
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How much it weighs in a pack (absent: 1 if light, 8 if heavy, else 1 + its STR requirement, at least 2)."
+        },
+        "wear": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Wear"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What wearing it does (wear, take_off): its slot and effects; needs the tag equipment."
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many there are in this stack (absent: 1); needs the tag stackable. Equal stacks merge in a pack, on a cell and in a container."
+        },
+        "bundle": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many of the stack weigh as one (absent: 1): a stack weighs its weight times count / bundle, rounded up; needs the tag stackable."
+        },
+        "contents": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CarriedObject"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the container holds, a list of objects (possibly empty); needs the tag container, and the tag needs it. A container lies on the ground and is never picked up."
+        },
+        "lock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A container's lock: {stat, dc}; try the lock (unlock) rolls d10 + the stat ('A|B': the higher) against the dc, and meeting it removes the lock for good."
+        },
+        "tried": {
+          "default": [],
+          "description": "The fighters (ids) who failed this container's lock: each gets one try (kept with the place).",
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it is worth in the setting's currency, per unit of a stack (absent: worthless; it can be given, and on someone else's side it is not for sale). Money has none: it is the measure."
+        },
+        "precision": {
+          "default": 0,
+          "description": "Added to the precision check of an area aimed at a cell made with it in hand (-5 to 5): a scoped rifle +2, a crude tube -1. Empty: 0.",
+          "maximum": 5,
+          "minimum": -5,
+          "type": "integer"
+        },
+        "debris": {
+          "anyOf": [
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The colour of the bits it leaves on the floor when it breaks (absent: grey-green); drawn only in the browser, with gore on."
+        },
+        "at": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "type": "array",
+          "description": "The cell it lies on, [x, y] or [x, y, level]."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "GearResist": {
+      "additionalProperties": false,
+      "properties": {
+        "cond": {
+          "description": "The condition resisted (dazed, slowed, poisoned, ...).",
+          "enum": [
+            "dazed",
+            "winded",
+            "off_balance",
+            "blinded",
+            "rattled",
+            "cornered",
+            "prone",
+            "bleeding",
+            "burning",
+            "poisoned",
+            "wet",
+            "unconscious",
+            "guarding",
+            "bracing",
+            "bolstered",
+            "slowed",
+            "rooted",
+            "hastened",
+            "bloodlust",
+            "demoralized",
+            "resist_blunt",
+            "resist_slashing",
+            "resist_piercing",
+            "resist_fire",
+            "resist_poison",
+            "resist_bleed",
+            "resist_acid"
+          ]
+        },
+        "check": {
+          "$ref": "#/$defs/UseCheck",
+          "description": "The check (the roll gear_check: d10 + stat) that keeps it off."
+        }
+      },
+      "required": [
+        "cond",
+        "check"
+      ],
+      "type": "object"
+    },
+    "HealStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "heal",
+          "type": "string",
+          "description": "Hit points back for the targeted character (an ally), up to their maximum."
+        },
+        "dice": {
+          "description": "Restores HP on a hit. Capped at max HP; a downed target pushed above 0 gets up but stays wounded. Keep it small (common help: 1d4).",
+          "examples": [
+            "1d4",
+            "1d6",
+            "1d8",
+            "2d6"
+          ],
+          "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "dice"
+      ],
+      "type": "object"
+    },
+    "Hold": {
+      "additionalProperties": false,
+      "properties": {
+        "stamina": {
+          "default": 0,
+          "description": "Stamina the locked defender loses at the end of each of their turns.",
+          "type": "integer"
+        },
+        "damage": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "2d6"
+              ],
+              "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Damage the locked defender takes at the end of each of their turns (can down them)."
+        },
+        "damage_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: blunt)."
+        },
+        "damage_also": {
+          "default": [],
+          "description": "Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first.",
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array"
+        },
+        "conditions": {
+          "default": [],
+          "description": "Conditions the locked defender gets at the end of each of their turns. One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances.",
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "cond": {
+                    "enum": [
+                      "dazed",
+                      "winded",
+                      "off_balance",
+                      "blinded",
+                      "rattled",
+                      "cornered",
+                      "prone",
+                      "bleeding",
+                      "burning",
+                      "poisoned",
+                      "wet",
+                      "pinned",
+                      "down",
+                      "unconscious",
+                      "wounded",
+                      "compelled",
+                      "guarding",
+                      "bracing",
+                      "bolstered",
+                      "slowed",
+                      "rooted",
+                      "hastened",
+                      "bloodlust",
+                      "demoralized",
+                      "resist_blunt",
+                      "resist_slashing",
+                      "resist_piercing",
+                      "resist_fire",
+                      "resist_poison",
+                      "resist_bleed",
+                      "resist_acid"
+                    ]
+                  },
+                  "min_margin": {
+                    "type": "integer"
+                  },
+                  "turns": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "cond"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "JumpStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "jump",
+          "type": "string",
+          "description": "A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement. On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing falls. Aimed at open air it is a drop: no checks, a fall from there."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "Lock": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "description": "The stat the fighter rolls with (d10 + stat); 'A|B' takes the higher.",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "dc": {
+          "description": "Meeting it opens the lock for good.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stat",
+        "dc"
+      ],
+      "type": "object"
+    },
+    "LootStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "loot",
+          "type": "string",
+          "description": "A self action: the content the command names goes from an open container into the pack (as much as fits)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "MendCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "description": "The actor's stat (d10 + stat, the roll 'mend_check').",
+          "enum": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV"
+          ]
+        },
+        "dc": {
+          "description": "Meeting it mends; below it nothing is mended.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stat",
+        "dc"
+      ],
+      "type": "object"
+    },
+    "MendStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "mend",
+          "type": "string",
+          "description": "Wounds (knockdowns) taken off the targeted character, `wounded` dropped at none; once between two sleeps."
+        },
+        "wounds": {
+          "default": 1,
+          "description": "Knockdowns taken off (never below 0); `wounded` goes when none is left. Refused on someone with no knockdown, or mended since their last full sleep (the status key `mended`).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MendCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "{stat, dc}: the actor rolls d10 + stat ('mend_check'); below the dc nothing is mended."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "PassOut": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "From this hit on (at least lock_at), each hit forces a check: d10 + the check stat against dc + (progress - at). A fail knocks them unconscious.",
+          "type": "integer"
+        },
+        "turns": {
+          "default": 3,
+          "description": "How many of their own turns they stay unconscious (default 3).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "check": {
+          "default": "END",
+          "description": "Stat for the pass-out check (default END).",
+          "enum": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV"
+          ]
+        },
+        "dc": {
+          "default": 10,
+          "description": "Difficulty of the pass-out check (default 10).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "type": "object"
+    },
+    "PickUpStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "pick_up",
+          "type": "string",
+          "description": "A self action: the actor picks up an object from the ground pool (or a new scene object)."
+        },
+        "into": {
+          "default": "hand",
+          "description": "hand: the hands must be free (the default). pack: it goes into the pack whatever they hold, if it fits (not bulky, within 2 x STR + 2).",
+          "enum": [
+            "hand",
+            "pack"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "PushStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "push",
+          "type": "string",
+          "description": "The defender is pushed straight away from the actor, stopping before a wall or someone else."
+        },
+        "cells": {
+          "description": "How many cells the defender is pushed (shove: 1).",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step",
+        "cells"
+      ],
+      "type": "object"
+    },
+    "PutInStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "put_in",
+          "type": "string",
+          "description": "A self action: what the actor holds goes into the open container the command names (no capacity)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "RemoveStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "remove",
+          "type": "string",
+          "description": "Conditions taken off the defender or the actor."
+        },
+        "conds": {
+          "description": "The conditions taken off. unconscious wakes the defender (dazed); compelled ends a compulsion; pinned on the actor releases the pin.",
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "on": {
+          "default": "target",
+          "description": "From whom: the defender (target) or the actor (self).",
+          "enum": [
+            "target",
+            "self"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "conds"
+      ],
+      "type": "object"
+    },
+    "Requires": {
+      "additionalProperties": false,
+      "properties": {
+        "min_stat": {
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "STR": {
+              "type": "integer"
+            },
+            "AGI": {
+              "type": "integer"
+            },
+            "END": {
+              "type": "integer"
+            },
+            "TEC": {
+              "type": "integer"
+            },
+            "WIT": {
+              "type": "integer"
+            },
+            "NRV": {
+              "type": "integer"
+            }
+          },
+          "type": "object",
+          "description": "The attacker needs at least these stats (empty = no gate). Use it for skilled moves (throw TEC 5, kick AGI 4, compel WIT 7)."
+        },
+        "self_has": {
+          "default": [],
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array",
+          "description": "The attacker must have all of these conditions."
+        },
+        "self_not": {
+          "default": [],
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array",
+          "description": "The attacker must have none of these."
+        },
+        "target_has": {
+          "default": [],
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array",
+          "description": "The defender must have all of these (down: aim at someone at 0 HP; prone counts down and unconscious too)."
+        },
+        "target_has_any": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "items": {
+                  "enum": [
+                    "dazed",
+                    "winded",
+                    "off_balance",
+                    "blinded",
+                    "rattled",
+                    "cornered",
+                    "prone",
+                    "bleeding",
+                    "burning",
+                    "poisoned",
+                    "wet",
+                    "pinned",
+                    "down",
+                    "unconscious",
+                    "wounded",
+                    "compelled",
+                    "guarding",
+                    "bracing",
+                    "bolstered",
+                    "slowed",
+                    "rooted",
+                    "hastened",
+                    "bloodlust",
+                    "demoralized",
+                    "resist_blunt",
+                    "resist_slashing",
+                    "resist_piercing",
+                    "resist_fire",
+                    "resist_poison",
+                    "resist_bleed",
+                    "resist_acid"
+                  ]
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The defender needs at least one group. Groups are separated by commas, conditions within a group joined with +: 'prone+dazed, unconscious'."
+        },
+        "target_not": {
+          "default": [],
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array",
+          "description": "The defender must have none of these."
+        },
+        "env_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A scene tag that must be present (standard: wall, blinding, dark: a world's fight that starts at night; anything else must be passed with --env)."
+        },
+        "holding_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The attacker must hold an object with this tag."
+        },
+        "not_holding": {
+          "default": false,
+          "type": "boolean",
+          "description": "The attacker's hands must be empty."
+        },
+        "pack_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Something in the attacker's pack must have this tag (use_packed: consumable); the command names which item."
+        },
+        "pack_not_empty": {
+          "default": false,
+          "type": "boolean",
+          "description": "The attacker must carry something (draw)."
+        },
+        "not_clinched": {
+          "default": false,
+          "type": "boolean",
+          "description": "The attacker must not be in a clinch."
+        },
+        "target_pinned_by_self": {
+          "default": false,
+          "type": "boolean",
+          "description": "The defender must be pinned by the attacker (pair with submissions)."
+        },
+        "target_holding": {
+          "default": false,
+          "type": "boolean",
+          "description": "The defender must be holding something."
+        },
+        "target_pins_someone": {
+          "default": false,
+          "type": "boolean",
+          "description": "The defender is holding someone down (pin or submission). Implied by interrupt."
+        },
+        "not_in_reach": {
+          "default": false,
+          "type": "boolean",
+          "description": "Nobody is within striking range or in a clinch with the attacker (flee)."
+        },
+        "clinched": {
+          "default": false,
+          "type": "boolean",
+          "description": "The attacker must be in a clinch with someone."
+        },
+        "self_type": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "humanoid",
+                  "beast",
+                  "construct"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The attacker must be one of these creature types. A common action whose self_type excludes a character isn't in their pool at all."
+        },
+        "target_type": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "humanoid",
+                  "beast",
+                  "construct"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The defender must be one of these creature types."
+        },
+        "self_tags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The attacker must carry all of these tags (a fighter's or creature's `tags`: undead, armored, wolf...). Comma separated."
+        },
+        "self_tags_any": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^(?:[a-z0-9_]+)$",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^(?:[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The attacker needs at least one group of tags. Groups are separated by commas, tags within a group joined with +: 'undead+large, boss'."
+        },
+        "self_tags_not": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The attacker must carry none of these tags (a beast that won't bite its own: wolf). Comma separated."
+        },
+        "target_tags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The defender must carry all of these tags. Comma separated."
+        },
+        "target_tags_any": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^(?:[a-z0-9_]+)$",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^(?:[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The defender needs at least one group of tags: 'undead+large, boss' = undead and large, or a boss."
+        },
+        "target_tags_not": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The defender must carry none of these tags (poison that does nothing to the undead: undead). Comma separated."
+        },
+        "self_near": {
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "description": "Map feature tags (wall, exit, tree...): the attacker stands on or next to a cell with every one of them. Comma separated; warned when no shipped map has the tag."
+        },
+        "target_near": {
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "description": "The same for the defender: next to every one of these features (wall_slam: wall)."
+        },
+        "self_size": {
+          "$ref": "#/$defs/SizeSpan",
+          "description": "The attacker's size must be within these (min and max both inclusive, either may be left empty): a stomp only the large can make, min large."
+        },
+        "target_size": {
+          "$ref": "#/$defs/SizeSpan",
+          "description": "The defender's size must be within these (min and max both inclusive, either may be left empty)."
+        },
+        "target_vs_self": {
+          "anyOf": [
+            {
+              "enum": [
+                "smaller",
+                "not_larger",
+                "same",
+                "not_smaller",
+                "larger"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The defender's size against the attacker's: smaller, not_larger, same, not_smaller or larger (empty = any). Throws, drags, pushes, pins and holds already refuse anyone bigger than the attacker."
+        }
+      },
+      "type": "object"
+    },
+    "Resist": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "default": "NRV",
+          "description": "End of each compelled turn but the last: d10 + this stat against dc shakes it off (default NRV).",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "dc": {
+          "default": 8,
+          "description": "Difficulty to shake it off (default 8). A low dc makes a long duration fair.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "RollParams": {
+      "additionalProperties": false,
+      "properties": {
+        "attack": {
+          "description": "Attacker's stat: d10 + stat + to_hit + modifiers. 'A|B' uses the better of the two.",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "defense": {
+          "description": "Defender's stat: d10 + stat + modifiers. Ties go to the defender; a margin of 5+ is a crit (+2 damage and the on_crit steps). AGI defense is 2 lower when cornered.",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "to_hit": {
+          "default": 0,
+          "description": "Attacker modifier, -3..3 for new actions. Each point is about 10% hit chance at even stats.",
+          "type": "integer"
+        },
+        "charge": {
+          "default": false,
+          "description": "+1 attack and +1 damage when this turn's move covered 2 or more cells in a straight line and ended next to the defender (tackle, lunge, ram).",
+          "type": "boolean"
+        },
+        "against": {
+          "default": "target",
+          "description": "target: the defender. clinchers: a self action rolling against every opponent clinched with the actor (scramble up); it works only if it beats them all. Needs requires.clinched.",
+          "enum": [
+            "target",
+            "clinchers"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "attack",
+        "defense"
+      ],
+      "type": "object"
+    },
+    "SelfDamageStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "self_damage",
+          "type": "string",
+          "description": "The actor loses hit points (never below 1)."
+        },
+        "hp": {
+          "description": "The HP the actor loses (never below 1).",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "step",
+        "hp"
+      ],
+      "type": "object"
+    },
+    "SizeSpan": {
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "anyOf": [
+            {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "huge"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The smallest size that fits."
+        },
+        "max": {
+          "anyOf": [
+            {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "huge"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest size that fits."
+        }
+      },
+      "type": "object"
+    },
+    "SlipAwayStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "slip_away",
+          "type": "string",
+          "description": "The actor steps one cell out of reach (or stays put, out of the grip, when there is no room)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "SpillCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "description": "The stat of whoever enters the spill (d10 + stat, the roll 'cell_check').",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "dc": {
+          "description": "Meeting it avoids the spill's damage; below it the damage is rolled.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stat",
+        "dc"
+      ],
+      "type": "object"
+    },
+    "SpillStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "spill",
+          "type": "string",
+          "description": "A spill (spills): every floor cell of the area coated, hit or miss, hurting whoever enters it for a while."
+        },
+        "kind": {
+          "const": "acid",
+          "description": "What is spilled: acid (eats at whoever steps in it).",
+          "type": "string"
+        },
+        "turns": {
+          "description": "How many of the actor's own turns it lasts (1-20); once they are gone or dead, it dries a turn at the end of everyone's turn. Dried acid leaves an etch on the floor.",
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpillCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "d10 + stat meeting dc avoids it, rolled on every spill cell entered, shoved onto or where a turn starts, once a cell a turn (empty: END against 11)."
+        },
+        "damage": {
+          "description": "The damage of a failed check, 'NdS', through immunity and resistance.",
+          "examples": [
+            "1d4",
+            "1d6",
+            "1d8",
+            "2d6"
+          ],
+          "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+          "type": "string"
+        },
+        "damage_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: acid)."
+        },
+        "damage_also": {
+          "default": [],
+          "description": "Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first.",
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "step",
+        "kind",
+        "turns",
+        "damage"
+      ],
+      "type": "object"
+    },
+    "Split": {
+      "additionalProperties": false,
+      "properties": {
+        "into": {
+          "description": "The pieces, each {creature, count}; they stand inside its footprint, the largest first.",
+          "items": {
+            "$ref": "#/$defs/SplitPiece"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "pattern": "^\\D*[^\\d\\s]\\D*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The narrator's words after its name when it splits (no digits); empty: the plain line."
+        }
+      },
+      "required": [
+        "into"
+      ],
+      "type": "object"
+    },
+    "SplitPiece": {
+      "additionalProperties": false,
+      "properties": {
+        "creature": {
+          "description": "The id of the creature template the pieces are (a common creature).",
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string"
+        },
+        "count": {
+          "default": 1,
+          "description": "How many pieces of it (1 to 9, default 1).",
+          "maximum": 9,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "creature"
+      ],
+      "type": "object"
+    },
+    "Status": {
+      "additionalProperties": true,
+      "properties": {
+        "hp": {
+          "type": "integer",
+          "description": "HP now. A starting status: max_hp."
+        },
+        "max_hp": {
+          "type": "integer",
+          "description": "HP at full health."
+        },
+        "stamina": {
+          "type": "integer",
+          "description": "Stamina now, at most max_stamina."
+        },
+        "max_stamina": {
+          "type": "integer",
+          "description": "Stamina when rested."
+        },
+        "conditions": {
+          "propertyNames": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "object",
+          "description": "The conditions on them. A starting status: none."
+        },
+        "holding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GameObject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "An object in hand when the fight starts (from <setting>/common/objects/), or nothing. A personal object written by the builder is kept as is."
+        },
+        "low_hp_checked": {
+          "type": "boolean",
+          "description": "Whether the low-HP check was made. A starting status: false."
+        },
+        "pack": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/GameObject"
+          },
+          "type": "array",
+          "description": "What they carry but don't hold when the fight starts: common objects by name, comma separated (bandage, pocket knife); a personal object already there is kept by its name. The pack holds 2 x STR + 2 of weight (a light object 1, a heavy one 8, else 1 + its STR requirement, at least 2); nothing bulky. Empty: nothing."
+        },
+        "worn": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/GameObject"
+          },
+          "type": "array",
+          "description": "The equipment they wear when the fight starts: common objects tagged equipment by name, comma separated (motorcycle helmet, leather jacket); a personal piece already there is kept by its name. One piece per slot (head, body, hands, feet), two accessories; worn pieces weigh in the pack's load. Empty: nothing."
+        },
+        "position": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "type": "array",
+          "description": "Their cell, [x, y]. Absent: not placed."
+        }
+      },
+      "required": [
+        "hp",
+        "max_hp",
+        "stamina",
+        "max_stamina",
+        "conditions",
+        "holding",
+        "low_hp_checked"
+      ],
+      "type": "object"
+    },
+    "StowStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "stow",
+          "type": "string",
+          "description": "A self action: what the actor holds goes into their pack, if it fits."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "SubmissionStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "submission",
+          "type": "string",
+          "description": "A hold: each hit adds 1 to the defender's progress; at lock_at they are locked."
+        },
+        "lock_at": {
+          "default": 2,
+          "description": "Hits needed to lock it (default 2).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "escape_penalty": {
+          "default": 0,
+          "description": "To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked.",
+          "type": "integer"
+        },
+        "hold": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hold"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the locked hold does at the end of each of their turns."
+        },
+        "pass_out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PassOut"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From this hit on a check can knock them out cold."
+        },
+        "yield_check": {
+          "default": false,
+          "description": "One nerve check (d10 + NRV against 8) the moment the lock closes; a fail makes them want to yield.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "TakeOffStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "take_off",
+          "type": "string",
+          "description": "A self action: the worn piece the command names goes into the pack."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "ThrowHeldStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "throw_held",
+          "type": "string",
+          "description": "What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "ThrowStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "throw",
+          "type": "string",
+          "description": "A throw: the grapple ends and the defender lands next to the thrower."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "Trait": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Unique snake_case id among the fighter's traits.",
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, shown in the fight.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "description": {
+          "description": "What it is, shown in the fight beside its name.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "on": {
+          "description": "What it listens to: died (someone dies) or down (someone goes down, passes out or wants to yield, without dying).",
+          "enum": [
+            "died",
+            "down"
+          ],
+          "type": "string"
+        },
+        "who": {
+          "$ref": "#/$defs/TraitWho",
+          "description": "Whom it must happen to; the bearer never counts."
+        },
+        "within": {
+          "default": 5,
+          "description": "Cells from the bearer to where it happened (1 to 30, default 5).",
+          "maximum": 30,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "gives": {
+          "$ref": "#/$defs/TraitGives",
+          "description": "The condition the bearer gets; one they have already is refreshed."
+        },
+        "text": {
+          "anyOf": [
+            {
+              "pattern": "^\\D*[^\\d\\s]\\D*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The narrator's words after the bearer's name (no digits); empty: the condition's own."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "on",
+        "gives"
+      ],
+      "type": "object"
+    },
+    "TraitGives": {
+      "additionalProperties": false,
+      "properties": {
+        "cond": {
+          "description": "A condition of the conditions table.",
+          "enum": [
+            "dazed",
+            "winded",
+            "off_balance",
+            "blinded",
+            "rattled",
+            "cornered",
+            "prone",
+            "bleeding",
+            "burning",
+            "poisoned",
+            "wet",
+            "pinned",
+            "down",
+            "unconscious",
+            "wounded",
+            "compelled",
+            "guarding",
+            "bracing",
+            "bolstered",
+            "slowed",
+            "rooted",
+            "hastened",
+            "bloodlust",
+            "demoralized",
+            "resist_blunt",
+            "resist_slashing",
+            "resist_piercing",
+            "resist_fire",
+            "resist_poison",
+            "resist_bleed",
+            "resist_acid"
+          ]
+        },
+        "turns": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many of the bearer's turns it lasts (empty: the condition's own)."
+        }
+      },
+      "required": [
+        "cond"
+      ],
+      "type": "object"
+    },
+    "TraitWho": {
+      "additionalProperties": false,
+      "properties": {
+        "side": {
+          "default": "any",
+          "description": "ally, foe or any (the default): their side as the bearer sees it, the fight's sides first.",
+          "enum": [
+            "ally",
+            "foe",
+            "any"
+          ],
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "description": "They have at least one of these tags (empty: any).",
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "not_tags": {
+          "default": [],
+          "description": "They have none of these tags.",
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "creature_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "humanoid",
+                "beast",
+                "construct"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Their creature type (empty: any)."
+        }
+      },
+      "type": "object"
+    },
+    "UnclinchStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "unclinch",
+          "type": "string",
+          "description": "Every grapple between the pair ends: they stand at striking range."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "UnlockStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "unlock",
+          "type": "string",
+          "description": "A self action: the actor tries the lock of the container the command names (lock_check against its dc). Met: the lock is gone for good. Missed: the actor can't open that lock (each fighter gets one try)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "UseCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "description": "The stat the person rolls with (d10 + stat); 'A|B' takes the higher.",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "dc": {
+          "description": "Meeting it avoids the downside.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stat",
+        "dc"
+      ],
+      "type": "object"
+    },
+    "UseEffect": {
+      "additionalProperties": false,
+      "properties": {
+        "heal": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "2d6"
+              ],
+              "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dice of HP back (the roll 'use'), capped at max HP; lifts a downed person back up."
+        },
+        "stamina": {
+          "anyOf": [
+            {
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stamina back, capped at the maximum; a negative number takes stamina (to 0 at the least)."
+        },
+        "remove": {
+          "default": [],
+          "description": "Conditions it ends (bleeding, poisoned, dazed, unconscious, ...).",
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array"
+        },
+        "gives": {
+          "default": [],
+          "description": "Conditions it gives, good or bad: a name or {cond, turns, check}; a check (d10 + stat meeting dc) avoids that one.",
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "$ref": "#/$defs/UseGives"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "hurt": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/UseHurt"
+            }
+          ],
+          "description": "HP it costs (never below 1): a number, or {hp, check} with a check that avoids it."
+        },
+        "mend": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Wounds (knockdowns) it takes off, `wounded` dropped at none, as the mend step: once per person between two sleeps (`mended`)."
+        }
+      },
+      "type": "object"
+    },
+    "UseGives": {
+      "additionalProperties": false,
+      "properties": {
+        "cond": {
+          "description": "The condition given (slowed, hastened, poisoned, ...).",
+          "enum": [
+            "dazed",
+            "winded",
+            "off_balance",
+            "blinded",
+            "rattled",
+            "cornered",
+            "prone",
+            "bleeding",
+            "burning",
+            "poisoned",
+            "wet",
+            "pinned",
+            "down",
+            "unconscious",
+            "wounded",
+            "compelled",
+            "guarding",
+            "bracing",
+            "bolstered",
+            "slowed",
+            "rooted",
+            "hastened",
+            "bloodlust",
+            "demoralized",
+            "resist_blunt",
+            "resist_slashing",
+            "resist_piercing",
+            "resist_fire",
+            "resist_poison",
+            "resist_bleed",
+            "resist_acid"
+          ]
+        },
+        "turns": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Overrides how long it lasts."
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UseCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A check that avoids it."
+        }
+      },
+      "required": [
+        "cond"
+      ],
+      "type": "object"
+    },
+    "UseHeldStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "use_held",
+          "type": "string",
+          "description": "The held consumable is used (its `use`): on the actor in a self action, on the defender otherwise."
+        },
+        "from": {
+          "default": "hand",
+          "description": "hand: the held object (the default). pack: the pack item the command names (`item`), the hand untouched.",
+          "enum": [
+            "hand",
+            "pack"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "UseHurt": {
+      "additionalProperties": false,
+      "properties": {
+        "hp": {
+          "description": "The HP lost (never below 1).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UseCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A check that avoids it."
+        }
+      },
+      "required": [
+        "hp"
+      ],
+      "type": "object"
+    },
+    "Wear": {
+      "additionalProperties": false,
+      "properties": {
+        "slot": {
+          "description": "Where it is worn: head, body, hands, feet (one piece each) or accessory (two).",
+          "enum": [
+            "head",
+            "body",
+            "hands",
+            "feet",
+            "accessory"
+          ],
+          "type": "string"
+        },
+        "stats": {
+          "additionalProperties": false,
+          "default": {},
+          "description": "Bonuses or penalties to the wearer's stats ({\"AGI\": -1}), -3 to +3.",
+          "properties": {
+            "STR": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "AGI": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "END": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "TEC": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "WIT": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "NRV": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "resistant": {
+          "default": [],
+          "description": "Damage types it halves (rounded down, at least 1); more than one source doesn't halve twice.",
+          "items": {
+            "enum": [
+              "blunt",
+              "slashing",
+              "piercing",
+              "fire",
+              "poison",
+              "bleed",
+              "acid"
+            ]
+          },
+          "type": "array"
+        },
+        "mods": {
+          "additionalProperties": false,
+          "default": {},
+          "description": "To-hit (attack) and defense terms by action category, shot (from 2 or more cells) or all, -3 to +3, named after the piece in the roll.",
+          "properties": {
+            "attack": {
+              "additionalProperties": false,
+              "properties": {
+                "strike": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "grapple": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "movement": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "defense": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "dirty": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "improvised": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "recovery": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "shot": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "all": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                }
+              },
+              "type": "object",
+              "description": "To-hit terms by the action's category, shot (from 2 or more cells) or all, -3 to +3, named after the piece in the roll (brass knuckles: strike +1)."
+            },
+            "defense": {
+              "additionalProperties": false,
+              "properties": {
+                "strike": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "grapple": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "movement": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "defense": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "dirty": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "improvised": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "recovery": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "shot": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "all": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                }
+              },
+              "type": "object",
+              "description": "Defense terms against an action of the category, shot or all, -3 to +3, named after the piece."
+            }
+          },
+          "type": "object"
+        },
+        "immune": {
+          "default": [],
+          "description": "Conditions it stops outright (Resisted) and damage types it reduces to nothing.",
+          "items": {
+            "enum": [
+              "blunt",
+              "slashing",
+              "piercing",
+              "fire",
+              "poison",
+              "bleed",
+              "acid",
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "unconscious",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array"
+        },
+        "resist": {
+          "default": [],
+          "description": "Conditions it lets the wearer resist with a check {stat, dc} (the roll gear_check).",
+          "items": {
+            "$ref": "#/$defs/GearResist"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "slot"
+      ],
+      "type": "object"
+    },
+    "WearStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "wear",
+          "type": "string",
+          "description": "A self action: the pack item the command names, a piece of equipment, is put on (its slot must be free)."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    }
+  }
+}

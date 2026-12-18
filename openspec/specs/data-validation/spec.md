@@ -713,3 +713,29 @@ out of range, naming the key:
 - **WHEN** a `lighting.json` has `"exposure": 2`
 - **THEN** it is refused, naming `exposure`
 
+### Requirement: JSON Schemas for text editors
+
+The repository SHALL hold a JSON Schema for every kind of `.json` file under `data/`, generated from the data models,
+and the project's Zed and VS Code settings SHALL tie each kind of file to its schema. A schema SHALL give
+every field a description and list the words a field takes, and SHALL refuse unknown fields where the models do. A
+schema SHALL NOT refuse what the programs accept; it MAY accept what a rule between fields or files refuses.
+
+#### Scenario: Shipped files
+
+- **WHEN** every `.json` file under `data/` is checked against its schema
+- **THEN** each has exactly one, and none has an error
+
+#### Scenario: A slip in an action
+
+- **WHEN** an action has an unknown field, an unknown category, or a step with a misspelled parameter
+- **THEN** the action schema reports it
+
+#### Scenario: Never stricter
+
+- **WHEN** a schema refuses an altered file
+- **THEN** the programs refuse it too
+
+#### Scenario: The models change
+
+- **WHEN** a model changes and the schemas aren't regenerated, or a field has no help or a validator no known shape
+- **THEN** the tests fail, or the generator stops, naming it

@@ -69,6 +69,8 @@ ignore = [
 "src/fights/engine/balance.py" = ["T201"]
 "src/fights/fight.py" = ["T201"]  # main() reports bad arguments and the log's path before and after the app
 "docs/manual/*.py" = ["T201", "INP001"]  # ... and these are scripts run by path, not a package
+# the same, and its tables are about the private validators of fights.engine.schema, one by one
+"schemas/*.py" = ["T201", "INP001", "SLF001"]
 "src/fights/engine/steps/migrate.py" = ["T201"]  # `fights-migrate-actions` says what it rewrote
 ".claude/skills/brawl-character/scripts/*.py" = ["T201"]
 

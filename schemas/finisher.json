@@ -1,0 +1,95 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Common finishers",
+  "type": "object",
+  "properties": {
+    "finishers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CommonFinisher"
+      },
+      "description": "The finishers of this file."
+    }
+  },
+  "required": [
+    "finishers"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^_": {
+      "description": "A note: any key starting with _ is ignored."
+    }
+  },
+  "$defs": {
+    "CommonFinisher": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "pattern": "^\\D*[^\\d\\s]\\D*$",
+          "type": "string",
+          "description": "How the killer finishes a victim the action has broken, for the prose narrator (no digits)."
+        },
+        "chance": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "type": "number",
+          "description": "The percent it is the idea given to the narrator (above 0, at most 100)."
+        },
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "Its id (snake_case): what a finishers list names it by."
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The killer must have all of these tags. Absent: anyone."
+        },
+        "tags_any": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^(?:[a-z0-9_]+)$",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^(?:[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The killer must have one of these: a tag, or a [tag, tag] group that must all be there."
+        },
+        "tags_not": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The killer must have none of these tags."
+        }
+      },
+      "required": [
+        "text",
+        "id"
+      ],
+      "type": "object",
+      "patternProperties": {
+        "^_": {
+          "description": "A note: any key starting with _ is ignored."
+        }
+      }
+    }
+  }
+}

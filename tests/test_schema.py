@@ -66,6 +66,7 @@ def test_field_sets_come_from_the_models():
         ({"on_hit": [{"step": "catch_breath", "stamina": 2}]}, "on_hit[0] catch_breath: only on a self action"),
         ({"before": [{"step": "dash"}], "on_hit": [{"step": "unclinch"}]}, "dash and unclinch can't be combined"),
         ({"on_hit": [{"step": "condition", "cond": "sleepy"}]}, "on_hit[0] condition: unknown condition 'sleepy'"),
+        ({"on_hit": [{"step": "condition", "cond": ["prone"]}]}, "on_hit[0] condition: unknown condition ['prone']"),
         ({"on_crit": [{"step": "condition", "cond": "dazed", "for": 2}]}, "on_crit[0] condition: unknown keys ['for']"),
         (
             {"on_hit": [{"step": "condition", "cond": "dazed", "turns": 0}]},

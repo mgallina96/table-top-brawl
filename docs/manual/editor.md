@@ -492,6 +492,19 @@ a tile that isn't there) block the save; a tile another tileset has and this one
 one always catches first, are warnings. When the editor draws with the tileset you edit (`--tiles`, or `dark` by
 default), the map painter, the placer and the tile pickers show your unsaved changes.
 
+## In a text editor
+
+For a quick change it can be faster to open the file itself. Zed and VS Code know the shape of every `.json`
+file under `data/` once you open the project's folder in them (its settings tie each kind of file to a JSON Schema in
+`schemas/`): they offer the fields and the words each one takes (a step's type, a condition, a stat), show a field's
+help when you hover it, and underline a misspelled field, a wrong word or a number out of range as you type.
+
+They check one field at a time. What ties fields or files together (a burst needs an `aim_range`, a map's rows are all
+as long, a scenario's map exists) is for the editor's own checks, or for `uv run fights-balance --lint` over the whole
+library. Another text editor works too if it reads JSON Schema: point it at the same files.
+Zed's settings (`.zed/settings.json`) name the schemas by their whole address (`file:///C:/...`), because on Windows it
+can't load them by a relative one: change it there if the project's folder moves.
+
 ## Options
 
 ```bash

@@ -1,0 +1,1144 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Common objects",
+  "type": "object",
+  "properties": {
+    "objects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CarriedObject"
+      },
+      "description": "The objects of this file."
+    }
+  },
+  "required": [
+    "objects"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^_": {
+      "description": "A note: any key starting with _ is ignored."
+    }
+  },
+  "$defs": {
+    "CarriedObject": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "What it is called: in the narrator's words, the fight's ground list and a scenario's objects (by name, any case). Two objects can't share a name."
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue), equipment (worn: needs a Wear), stackable (a count of them: money, bolts), container (holds Contents, lies on the ground: a till, a locker), money (what the purse counts). Actions ask for them (requires.holding_tag)."
+        },
+        "requires": {
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "STR": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "AGI": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "END": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "TEC": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "WIT": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "NRV": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object",
+          "description": "Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing."
+        },
+        "damage": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "1d10",
+                "1d12"
+              ],
+              "pattern": "^(?:\\d*d(?:4|6|8|10|12))$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6)."
+        },
+        "damage_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its damage type (empty: piercing if ranged, slashing if sharp or it bleeds, else blunt)."
+        },
+        "damage_also": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array",
+          "description": "Extra parts of other types, plain dice each (1d4 fire, 1d6 poison); bonuses go on the first."
+        },
+        "damage_stat": {
+          "anyOf": [
+            {
+              "examples": [
+                "STR",
+                "AGI",
+                "END",
+                "TEC",
+                "WIT",
+                "NRV",
+                "STR|AGI",
+                "STR|END",
+                "STR|TEC",
+                "STR|WIT",
+                "STR|NRV",
+                "AGI|END",
+                "AGI|TEC",
+                "AGI|WIT",
+                "AGI|NRV",
+                "END|TEC",
+                "END|WIT",
+                "END|NRV",
+                "TEC|WIT",
+                "TEC|NRV",
+                "WIT|NRV"
+              ],
+              "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A|B' for the better of two."
+        },
+        "bleeds": {
+          "default": false,
+          "type": "boolean",
+          "description": "Ticked: a hit makes the target bleed (sharp objects always do)."
+        },
+        "inflicts": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "cond": {
+                    "enum": [
+                      "dazed",
+                      "winded",
+                      "off_balance",
+                      "blinded",
+                      "rattled",
+                      "cornered",
+                      "prone",
+                      "bleeding",
+                      "burning",
+                      "poisoned",
+                      "wet",
+                      "pinned",
+                      "down",
+                      "unconscious",
+                      "wounded",
+                      "compelled",
+                      "guarding",
+                      "bracing",
+                      "bolstered",
+                      "slowed",
+                      "rooted",
+                      "hastened",
+                      "bloodlust",
+                      "demoralized",
+                      "resist_blunt",
+                      "resist_slashing",
+                      "resist_piercing",
+                      "resist_fire",
+                      "resist_poison",
+                      "resist_bleed",
+                      "resist_acid"
+                    ]
+                  },
+                  "min_margin": {
+                    "type": "integer"
+                  },
+                  "turns": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "cond"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The conditions a hit with it gives, after the action's own (a torch burns, a bucket soaks). One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances."
+        },
+        "range_mod": {
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "apart": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            },
+            "striking": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            },
+            "clinch": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            },
+            "far": {
+              "maximum": 3,
+              "minimum": -10,
+              "type": "integer"
+            }
+          },
+          "type": "object",
+          "description": "A ranged object's to-hit change by distance, -10..3: apart, striking, clinch, and far for 6 cells or more; empty = none."
+        },
+        "use": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UseEffect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What using it does (use_item, use_item_on): needs the tag consumable."
+        },
+        "uses": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many times it can be used (absent: once); the last use leaves the hand empty."
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How much it weighs in a pack (absent: 1 if light, 8 if heavy, else 1 + its STR requirement, at least 2)."
+        },
+        "wear": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Wear"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What wearing it does (wear, take_off): its slot and effects; needs the tag equipment."
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many there are in this stack (absent: 1); needs the tag stackable. Equal stacks merge in a pack, on a cell and in a container."
+        },
+        "bundle": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many of the stack weigh as one (absent: 1): a stack weighs its weight times count / bundle, rounded up; needs the tag stackable."
+        },
+        "contents": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CarriedObject"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the container holds, a list of objects (possibly empty); needs the tag container, and the tag needs it. A container lies on the ground and is never picked up."
+        },
+        "lock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A container's lock: {stat, dc}; try the lock (unlock) rolls d10 + the stat ('A|B': the higher) against the dc, and meeting it removes the lock for good."
+        },
+        "tried": {
+          "default": [],
+          "description": "The fighters (ids) who failed this container's lock: each gets one try (kept with the place).",
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it is worth in the setting's currency, per unit of a stack (absent: worthless; it can be given, and on someone else's side it is not for sale). Money has none: it is the measure."
+        },
+        "precision": {
+          "default": 0,
+          "description": "Added to the precision check of an area aimed at a cell made with it in hand (-5 to 5): a scoped rifle +2, a crude tube -1. Empty: 0.",
+          "maximum": 5,
+          "minimum": -5,
+          "type": "integer"
+        },
+        "debris": {
+          "anyOf": [
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The colour of the bits it leaves on the floor when it breaks (absent: grey-green); drawn only in the browser, with gore on."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "DamagePart": {
+      "additionalProperties": false,
+      "properties": {
+        "dice": {
+          "description": "Its dice, 'NdS'; nothing is added to them.",
+          "examples": [
+            "1d4",
+            "1d6",
+            "1d8",
+            "2d6"
+          ],
+          "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+          "type": "string"
+        },
+        "type": {
+          "description": "Its damage type.",
+          "enum": [
+            "blunt",
+            "slashing",
+            "piercing",
+            "fire",
+            "poison",
+            "bleed",
+            "acid"
+          ]
+        }
+      },
+      "required": [
+        "dice",
+        "type"
+      ],
+      "type": "object"
+    },
+    "GearResist": {
+      "additionalProperties": false,
+      "properties": {
+        "cond": {
+          "description": "The condition resisted (dazed, slowed, poisoned, ...).",
+          "enum": [
+            "dazed",
+            "winded",
+            "off_balance",
+            "blinded",
+            "rattled",
+            "cornered",
+            "prone",
+            "bleeding",
+            "burning",
+            "poisoned",
+            "wet",
+            "unconscious",
+            "guarding",
+            "bracing",
+            "bolstered",
+            "slowed",
+            "rooted",
+            "hastened",
+            "bloodlust",
+            "demoralized",
+            "resist_blunt",
+            "resist_slashing",
+            "resist_piercing",
+            "resist_fire",
+            "resist_poison",
+            "resist_bleed",
+            "resist_acid"
+          ]
+        },
+        "check": {
+          "$ref": "#/$defs/UseCheck",
+          "description": "The check (the roll gear_check: d10 + stat) that keeps it off."
+        }
+      },
+      "required": [
+        "cond",
+        "check"
+      ],
+      "type": "object"
+    },
+    "Lock": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "description": "The stat the fighter rolls with (d10 + stat); 'A|B' takes the higher.",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "dc": {
+          "description": "Meeting it opens the lock for good.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stat",
+        "dc"
+      ],
+      "type": "object"
+    },
+    "UseCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "description": "The stat the person rolls with (d10 + stat); 'A|B' takes the higher.",
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string"
+        },
+        "dc": {
+          "description": "Meeting it avoids the downside.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stat",
+        "dc"
+      ],
+      "type": "object"
+    },
+    "UseEffect": {
+      "additionalProperties": false,
+      "properties": {
+        "heal": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "2d6"
+              ],
+              "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dice of HP back (the roll 'use'), capped at max HP; lifts a downed person back up."
+        },
+        "stamina": {
+          "anyOf": [
+            {
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Stamina back, capped at the maximum; a negative number takes stamina (to 0 at the least)."
+        },
+        "remove": {
+          "default": [],
+          "description": "Conditions it ends (bleeding, poisoned, dazed, unconscious, ...).",
+          "items": {
+            "enum": [
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "pinned",
+              "down",
+              "unconscious",
+              "wounded",
+              "compelled",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array"
+        },
+        "gives": {
+          "default": [],
+          "description": "Conditions it gives, good or bad: a name or {cond, turns, check}; a check (d10 + stat meeting dc) avoids that one.",
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "$ref": "#/$defs/UseGives"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "hurt": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/UseHurt"
+            }
+          ],
+          "description": "HP it costs (never below 1): a number, or {hp, check} with a check that avoids it."
+        },
+        "mend": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Wounds (knockdowns) it takes off, `wounded` dropped at none, as the mend step: once per person between two sleeps (`mended`)."
+        }
+      },
+      "type": "object"
+    },
+    "UseGives": {
+      "additionalProperties": false,
+      "properties": {
+        "cond": {
+          "description": "The condition given (slowed, hastened, poisoned, ...).",
+          "enum": [
+            "dazed",
+            "winded",
+            "off_balance",
+            "blinded",
+            "rattled",
+            "cornered",
+            "prone",
+            "bleeding",
+            "burning",
+            "poisoned",
+            "wet",
+            "pinned",
+            "down",
+            "unconscious",
+            "wounded",
+            "compelled",
+            "guarding",
+            "bracing",
+            "bolstered",
+            "slowed",
+            "rooted",
+            "hastened",
+            "bloodlust",
+            "demoralized",
+            "resist_blunt",
+            "resist_slashing",
+            "resist_piercing",
+            "resist_fire",
+            "resist_poison",
+            "resist_bleed",
+            "resist_acid"
+          ]
+        },
+        "turns": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Overrides how long it lasts."
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UseCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A check that avoids it."
+        }
+      },
+      "required": [
+        "cond"
+      ],
+      "type": "object"
+    },
+    "UseHurt": {
+      "additionalProperties": false,
+      "properties": {
+        "hp": {
+          "description": "The HP lost (never below 1).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UseCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A check that avoids it."
+        }
+      },
+      "required": [
+        "hp"
+      ],
+      "type": "object"
+    },
+    "Wear": {
+      "additionalProperties": false,
+      "properties": {
+        "slot": {
+          "description": "Where it is worn: head, body, hands, feet (one piece each) or accessory (two).",
+          "enum": [
+            "head",
+            "body",
+            "hands",
+            "feet",
+            "accessory"
+          ],
+          "type": "string"
+        },
+        "stats": {
+          "additionalProperties": false,
+          "default": {},
+          "description": "Bonuses or penalties to the wearer's stats ({\"AGI\": -1}), -3 to +3.",
+          "properties": {
+            "STR": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "AGI": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "END": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "TEC": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "WIT": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            },
+            "NRV": {
+              "maximum": 3,
+              "minimum": -3,
+              "not": {
+                "const": 0
+              },
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "resistant": {
+          "default": [],
+          "description": "Damage types it halves (rounded down, at least 1); more than one source doesn't halve twice.",
+          "items": {
+            "enum": [
+              "blunt",
+              "slashing",
+              "piercing",
+              "fire",
+              "poison",
+              "bleed",
+              "acid"
+            ]
+          },
+          "type": "array"
+        },
+        "mods": {
+          "additionalProperties": false,
+          "default": {},
+          "description": "To-hit (attack) and defense terms by action category, shot (from 2 or more cells) or all, -3 to +3, named after the piece in the roll.",
+          "properties": {
+            "attack": {
+              "additionalProperties": false,
+              "properties": {
+                "strike": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "grapple": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "movement": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "defense": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "dirty": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "improvised": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "recovery": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "shot": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "all": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                }
+              },
+              "type": "object",
+              "description": "To-hit terms by the action's category, shot (from 2 or more cells) or all, -3 to +3, named after the piece in the roll (brass knuckles: strike +1)."
+            },
+            "defense": {
+              "additionalProperties": false,
+              "properties": {
+                "strike": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "grapple": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "movement": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "defense": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "dirty": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "improvised": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "recovery": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "shot": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                },
+                "all": {
+                  "maximum": 3,
+                  "minimum": -3,
+                  "not": {
+                    "const": 0
+                  },
+                  "type": "integer"
+                }
+              },
+              "type": "object",
+              "description": "Defense terms against an action of the category, shot or all, -3 to +3, named after the piece."
+            }
+          },
+          "type": "object"
+        },
+        "immune": {
+          "default": [],
+          "description": "Conditions it stops outright (Resisted) and damage types it reduces to nothing.",
+          "items": {
+            "enum": [
+              "blunt",
+              "slashing",
+              "piercing",
+              "fire",
+              "poison",
+              "bleed",
+              "acid",
+              "dazed",
+              "winded",
+              "off_balance",
+              "blinded",
+              "rattled",
+              "cornered",
+              "prone",
+              "bleeding",
+              "burning",
+              "poisoned",
+              "wet",
+              "unconscious",
+              "guarding",
+              "bracing",
+              "bolstered",
+              "slowed",
+              "rooted",
+              "hastened",
+              "bloodlust",
+              "demoralized",
+              "resist_blunt",
+              "resist_slashing",
+              "resist_piercing",
+              "resist_fire",
+              "resist_poison",
+              "resist_bleed",
+              "resist_acid"
+            ]
+          },
+          "type": "array"
+        },
+        "resist": {
+          "default": [],
+          "description": "Conditions it lets the wearer resist with a check {stat, dc} (the roll gear_check).",
+          "items": {
+            "$ref": "#/$defs/GearResist"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "slot"
+      ],
+      "type": "object"
+    }
+  }
+}

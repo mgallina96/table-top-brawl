@@ -1,0 +1,517 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Tileset",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "pattern": "\\S",
+      "type": "string",
+      "description": "The tileset's name: what --tiles finds it by."
+    },
+    "tiles": {
+      "minProperties": 1,
+      "patternProperties": {
+        "^(?:[a-z0-9_]+)$": {
+          "$ref": "#/$defs/Tile"
+        }
+      },
+      "type": "object",
+      "description": "The tiles, by name."
+    },
+    "defaults": {
+      "items": {
+        "$ref": "#/$defs/TileRule"
+      },
+      "minItems": 1,
+      "type": "array",
+      "description": "Which tile draws a legend entry that names none: the first rule that fits. The last has no tags."
+    },
+    "floor": {
+      "pattern": "^(?:[a-z0-9_]+)$",
+      "type": "string",
+      "description": "The floor's tile."
+    },
+    "objects": {
+      "items": {
+        "$ref": "#/$defs/ObjectRule"
+      },
+      "minItems": 1,
+      "type": "array",
+      "description": "How a ground object is drawn: the first rule that fits. The last has no tags."
+    },
+    "sides": {
+      "anyOf": [
+        {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "default"
+                ]
+              },
+              {
+                "pattern": "^(?:#[0-9a-fA-F]{6})$",
+                "type": "string"
+              }
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The sides' colours, in order."
+    },
+    "side_sample": {
+      "default": "label",
+      "enum": [
+        "label",
+        "square"
+      ],
+      "type": "string",
+      "description": "How the legend shows a side: a sample label, or a square."
+    },
+    "braille": {
+      "default": true,
+      "type": "boolean",
+      "description": "Whether a big map's overview may use braille (default true)."
+    },
+    "overview": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OverviewColours"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The overview's colours, over the tiles' own."
+    },
+    "marks": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TileMarks"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How the marks on the ground (blood, scorch) look."
+    }
+  },
+  "required": [
+    "name",
+    "tiles",
+    "defaults",
+    "floor",
+    "objects"
+  ],
+  "type": "object",
+  "patternProperties": {
+    "^_": {
+      "description": "A note: any key starting with _ is ignored."
+    }
+  },
+  "$defs": {
+    "ObjectRule": {
+      "additionalProperties": false,
+      "properties": {
+        "tags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The object must have all of these."
+        },
+        "glyph": {
+          "maxLength": 2,
+          "minLength": 2,
+          "type": "string",
+          "description": "2 characters, each single-width in a terminal."
+        },
+        "fg": {
+          "anyOf": [
+            {
+              "enum": [
+                "default"
+              ]
+            },
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The glyph's colour: #rrggbb, or default."
+        }
+      },
+      "required": [
+        "glyph"
+      ],
+      "type": "object"
+    },
+    "OverviewColours": {
+      "additionalProperties": false,
+      "properties": {
+        "floor": {
+          "anyOf": [
+            {
+              "enum": [
+                "default"
+              ]
+            },
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The floor's colour."
+        },
+        "block": {
+          "anyOf": [
+            {
+              "enum": [
+                "default"
+              ]
+            },
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The colour of what blocks."
+        },
+        "feature": {
+          "anyOf": [
+            {
+              "enum": [
+                "default"
+              ]
+            },
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The colour of every other feature."
+        }
+      },
+      "type": "object"
+    },
+    "Tile": {
+      "additionalProperties": false,
+      "properties": {
+        "glyph": {
+          "anyOf": [
+            {
+              "maxLength": 2,
+              "minLength": 2,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "2 characters, each single-width in a terminal (empty: the map's glyph doubled, the ascii look)"
+        },
+        "fg": {
+          "anyOf": [
+            {
+              "enum": [
+                "default"
+              ]
+            },
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the glyph's colour: #rrggbb, or default (empty: the terminal's)"
+        },
+        "bg": {
+          "anyOf": [
+            {
+              "enum": [
+                "default"
+              ]
+            },
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the cell's background: #rrggbb, or default (empty: none)"
+        },
+        "variants": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 2,
+                "minLength": 2,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "floor variants: 2-character glyphs in quotes, comma separated (\"· \", \"  \", \" .\"), picked per cell by a stable hash; empty: none"
+        },
+        "checker": {
+          "anyOf": [
+            {
+              "enum": [
+                "default"
+              ]
+            },
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "a background on cells where x + y is odd (#rrggbb); empty: none"
+        },
+        "join": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "a group (snake_case): box-drawing lines towards the neighbours of the same group (walls, counters)"
+        },
+        "lines": {
+          "anyOf": [
+            {
+              "enum": [
+                "double",
+                "single",
+                "heavy"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "a joined tile's line style (unset: double)"
+        },
+        "light": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "a cell drawn with it lights what it sees within this many cells (1-20); empty: none"
+        },
+        "light_color": {
+          "anyOf": [
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the light's colour (#rrggbb; empty: the default warm light)"
+        },
+        "liquid": {
+          "anyOf": [
+            {
+              "enum": [
+                "water",
+                "lava"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the browser draws its cells as moving water or lava, and no mark settles on them (unset: solid ground)"
+        },
+        "flames": {
+          "anyOf": [
+            {
+              "const": "fire",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the browser draws flames licking over its cells (unset: none)"
+        },
+        "cold": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Snow or ice: blood dries slowly on it in the browser."
+        },
+        "wet": {
+          "anyOf": [
+            {
+              "enum": [
+                "water",
+                "oil"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "a shallow puddle or spill: the browser draws a still film of water or oil over the floor its legend entry names in `under` (unset: dry; not with liquid)"
+        }
+      },
+      "type": "object"
+    },
+    "TileMarks": {
+      "additionalProperties": false,
+      "properties": {
+        "opacity": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How opaque the marks are, 0 to 1."
+        },
+        "blood": {
+          "anyOf": [
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The blood's colour (#rrggbb)."
+        },
+        "scorch": {
+          "anyOf": [
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The scorch marks' colour (#rrggbb)."
+        },
+        "glyphs": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "maxLength": 2,
+                  "minLength": 2,
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "propertyNames": {
+                "enum": [
+                  "drip",
+                  "blood",
+                  "spray",
+                  "pool",
+                  "scorch",
+                  "singe"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The glyphs of each kind of mark."
+        }
+      },
+      "type": "object"
+    },
+    "TileRule": {
+      "additionalProperties": false,
+      "properties": {
+        "tags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "The legend entry must have all of these."
+        },
+        "blocks": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The legend entry must block, or must not. Absent: either."
+        },
+        "tile": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The tile's name."
+        }
+      },
+      "required": [
+        "tile"
+      ],
+      "type": "object"
+    }
+  }
+}

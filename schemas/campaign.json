@@ -1,0 +1,414 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Campaign",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "pattern": "\\S",
+      "type": "string",
+      "description": "The campaign's name (the campaign screen's title; --campaign finds it by name too)."
+    },
+    "briefing": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the campaign is about, shown on the start menu and above the story."
+    },
+    "party": {
+      "$ref": "#/$defs/Party",
+      "description": "The party the player brings: `size` and an optional `roster`."
+    },
+    "start": {
+      "pattern": "^(?:[a-z0-9_]+)$",
+      "type": "string",
+      "description": "The id of the first step."
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/Step"
+      },
+      "minItems": 1,
+      "type": "array",
+      "description": "The steps, each a scenario fight; the order in the file doesn't matter, `start` and `next` do."
+    },
+    "endings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Ending"
+      },
+      "type": "array",
+      "description": "How the campaign can end: `{\"id\", \"result\": \"win\" | \"lose\", \"text\"}`. A party with nobody left alive ends at the built-in `party_lost`."
+    }
+  },
+  "required": [
+    "name",
+    "party",
+    "start",
+    "steps"
+  ],
+  "type": "object",
+  "patternProperties": {
+    "^_": {
+      "description": "A note: any key starting with _ is ignored."
+    }
+  },
+  "$defs": {
+    "CampaignEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A fighter sheet, as a path under the setting's folder: fighters/<file>.json."
+        },
+        "creature": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A common creature's id (wolf)."
+        }
+      },
+      "type": "object"
+    },
+    "Ending": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The ending's id (snake_case): unique among the steps and the endings."
+        },
+        "result": {
+          "enum": [
+            "win",
+            "lose"
+          ],
+          "type": "string",
+          "description": "`win` or `lose`: how the campaign screen says it ended."
+        },
+        "text": {
+          "type": "string",
+          "description": "What the campaign screen says at the end."
+        }
+      },
+      "required": [
+        "id",
+        "result",
+        "text"
+      ],
+      "type": "object"
+    },
+    "FlagRule": {
+      "additionalProperties": false,
+      "properties": {
+        "flag": {
+          "pattern": "^(?:[a-z0-9_]+(\\.[a-z0-9_]+)?)$",
+          "type": "string",
+          "description": "The flag set."
+        },
+        "when": {
+          "anyOf": [
+            {
+              "enum": [
+                "win",
+                "lose",
+                "always"
+              ]
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "alive": {
+                  "pattern": "^(?:[a-z0-9_]+)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "alive"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "dead": {
+                  "pattern": "^(?:[a-z0-9_]+)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "dead"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "fled": {
+                  "pattern": "^(?:[a-z0-9_]+)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fled"
+              ],
+              "type": "object"
+            }
+          ],
+          "description": "When it is set: win, lose, always, or a preset's fate ({\"alive\": id}, {\"dead\": id}, {\"fled\": id})."
+        }
+      },
+      "required": [
+        "flag",
+        "when"
+      ],
+      "type": "object"
+    },
+    "Join": {
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A fighter sheet, as a path under the setting's folder: fighters/<file>.json."
+        },
+        "creature": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A common creature's id (wolf)."
+        },
+        "when": {
+          "anyOf": [
+            {
+              "enum": [
+                "win",
+                "lose",
+                "always"
+              ]
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "flag": {
+                  "pattern": "^(?:[a-z0-9_]+(\\.[a-z0-9_]+)?)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "flag"
+              ],
+              "type": "object"
+            }
+          ],
+          "default": "win",
+          "description": "When they join: win (the default), lose, always or {\"flag\": a flag}."
+        }
+      },
+      "type": "object"
+    },
+    "NextOption": {
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "anyOf": [
+            {
+              "enum": [
+                "win",
+                "lose",
+                "late"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The step's result it is for. Absent: a win or a loss."
+        },
+        "flags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+(\\.[a-z0-9_]+)?)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Flags that must all be set."
+        },
+        "not_flags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+(\\.[a-z0-9_]+)?)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Flags none of which may be set."
+        },
+        "go": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The id of the step or ending it goes to."
+        }
+      },
+      "required": [
+        "go"
+      ],
+      "type": "object"
+    },
+    "Party": {
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "maximum": 6,
+          "minimum": 1,
+          "type": "integer",
+          "description": "How many fighters the player picks at the start, 1 to 6."
+        },
+        "roster": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CampaignEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The fighters to choose from (each a `sheet` or a `creature`); without one, any sheet of the fighters folder or common creature. It needs at least `size` entries."
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The step's id (snake_case): unique among the steps and the endings."
+        },
+        "scenario": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The step's scenario, by file name, name or path (like --scenario). Every slot of it must be on the party's side."
+        },
+        "side": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The party's side in the scenario (default: the side of its first slot)."
+        },
+        "briefing": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the campaign screen says before the step."
+        },
+        "win_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the story says when the party wins the step (default: the outcome's own text)."
+        },
+        "lose_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the story says when the party loses the step (default: the outcome's own text)."
+        },
+        "sets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FlagRule"
+          },
+          "type": "array",
+          "description": "Flags the step sets at its end: `{\"flag\": name, \"when\": ...}`, `when` being \"win\", \"lose\", \"always\", or a preset's fate `{\"alive\" | \"dead\" | \"fled\": preset id}` (down and out cold count as alive). Flags only accumulate."
+        },
+        "joins": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Join"
+          },
+          "type": "array",
+          "description": "Fighters who join the party at the step's end: `{\"sheet\": ...}` or `{\"creature\": ...}`, with `when` \"win\" (the default), \"lose\", \"always\" or `{\"flag\": name}`. They join fresh, played by you."
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/NextOption"
+          },
+          "minItems": 1,
+          "type": "array",
+          "description": "Where the campaign goes after the step, tried in order: `{\"result\": \"win\" | \"lose\" | \"late\", \"flags\": [...], \"not_flags\": [...], \"go\": id}`; the first whose result (absent: win or lose) matches, whose flags are all set and whose not_flags none, goes to its step or ending. Every step needs an option without flags for a win and one for a loss. A `late` option is taken only in a world, when the step missed its `deadline`; played on its own, a campaign never takes one."
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whole days (at least 1) the step waits once it is pending in a world's arc: past them it is late (its `late` option, else the built-in ending `too_late`). Played on its own, a campaign ignores it."
+        }
+      },
+      "required": [
+        "id",
+        "scenario",
+        "next"
+      ],
+      "type": "object"
+    }
+  }
+}

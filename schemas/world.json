@@ -1,0 +1,1195 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "World",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "pattern": "\\S",
+      "type": "string",
+      "description": "The world's name (the world screen's title; --world finds it by name too)."
+    },
+    "briefing": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the world is about, shown on the start menu and the party screen."
+    },
+    "party": {
+      "$ref": "#/$defs/Party",
+      "description": "The party the player brings, as a campaign's: `size` and an optional `roster`."
+    },
+    "start": {
+      "$ref": "#/$defs/WorldStart",
+      "description": "Where a chronicle starts: `{\"map\": a map id, \"at\": [x, y]}`, a cell to stand on."
+    },
+    "maps": {
+      "items": {
+        "$ref": "#/$defs/WorldMap"
+      },
+      "minItems": 1,
+      "type": "array",
+      "description": "The overworld maps: each map other than the start map is reached by exactly one entry, so they form a tree under the start map."
+    },
+    "places": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Place"
+      },
+      "type": "array",
+      "description": "The places: each a scenario fight, entered from exactly one entry."
+    },
+    "roads": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Road"
+      },
+      "type": "array",
+      "description": "Roads between two maps that need not be parent and child (two neighbouring cities): each is taken both ways, from either end's zone to the other end's `arrive`. Roads are not entries: the maps stay a tree, and leaving a map reached by a road goes up to its tree parent."
+    },
+    "npcs": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Npc"
+      },
+      "type": "array",
+      "description": "The world's people: each lives in a place, in place of one of its scenario's presets or on a cell of its own, until they die, flee, hold a grudge or join the party. What becomes of them is remembered world-wide."
+    },
+    "arcs": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Arc"
+      },
+      "type": "array",
+      "description": "The world's stories: each a campaign file (unchanged, still playable on its own) whose steps happen at the world's places. Several can run at once; a pending step replaces its place's own fight."
+    }
+  },
+  "required": [
+    "name",
+    "party",
+    "start",
+    "maps"
+  ],
+  "type": "object",
+  "patternProperties": {
+    "^_": {
+      "description": "A note: any key starting with _ is ignored."
+    }
+  },
+  "$defs": {
+    "Arc": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The arc's id (snake_case): unique among the world's ids, and the prefix of its flags (`night_shift.boss_spared`)."
+        },
+        "campaign": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The arc's campaign, by file name, name or path (like --campaign)."
+        },
+        "start": {
+          "anyOf": [
+            {
+              "enum": [
+                "talk",
+                "begin"
+              ]
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "flag": {
+                  "pattern": "^(?:[a-z0-9_]+(\\.[a-z0-9_]+)?)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "flag"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "enter": {
+                  "pattern": "^(?:[a-z0-9_]+)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "enter"
+              ],
+              "type": "object"
+            }
+          ],
+          "default": "talk",
+          "description": "How the arc starts: `\"talk\"` (the default: only a dialogue's `start_arc`), `\"begin\"` (with the chronicle), `{\"flag\": name}` (when that flag is set; an arc's flag by its full name) or `{\"enter\": place id}` (when the party enters that place: its first step there is played at once)."
+        },
+        "places": {
+          "additionalProperties": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Where each step of the campaign happens: an object mapping every step id to a place id of the world."
+        }
+      },
+      "required": [
+        "id",
+        "campaign",
+        "places"
+      ],
+      "type": "object"
+    },
+    "CampaignEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A fighter sheet, as a path under the setting's folder: fighters/<file>.json."
+        },
+        "creature": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A common creature's id (wolf)."
+        }
+      },
+      "type": "object"
+    },
+    "ChoiceNeeds": {
+      "additionalProperties": false,
+      "properties": {
+        "flags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+(\\.[a-z0-9_]+)?)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "World flags that must all be set for the choice to show (an arc's flag by its full name, `night_shift.boss_spared`)."
+        },
+        "not_flags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+(\\.[a-z0-9_]+)?)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "World flags none of which may be set for the choice to show (arc flags by their full name)."
+        },
+        "items": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ItemNeed"
+          },
+          "type": "array",
+          "description": "Objects the talking fighter must carry, `[{object, count}]` (else greyed out)."
+        },
+        "money": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Money the talking fighter must carry (else greyed out)."
+        }
+      },
+      "type": "object"
+    },
+    "Dialogue": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The node a talk starts at."
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/DialogueNode"
+          },
+          "minItems": 1,
+          "type": "array",
+          "description": "The dialogue's nodes, each `{id, line, choices}`."
+        }
+      },
+      "required": [
+        "start",
+        "nodes"
+      ],
+      "type": "object"
+    },
+    "DialogueChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "What the player says."
+        },
+        "needs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChoiceNeeds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the choice needs: `flags` and `not_flags` (else it is hidden), `items` (`[{object, count}]`) and `money` (else it is greyed out with the reason)."
+        },
+        "effects": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DialogueEffect"
+          },
+          "type": "array",
+          "description": "What the choice does, in order, all or none: `set_flag {flag}`, `give {object, count}`, `take {object, count}` or `take {money}`, `trade`, `join`, `start_fight`, `reveal_place {place}`, `start_arc {arc}`, `end`."
+        },
+        "go": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The node the talk goes on to (absent: the talk ends after the effects)."
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "DialogueEffect": {
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "enum": [
+            "set_flag",
+            "give",
+            "take",
+            "trade",
+            "join",
+            "start_fight",
+            "reveal_place",
+            "end",
+            "start_arc"
+          ],
+          "type": "string",
+          "description": "The effect's kind: set_flag, give, take, trade, join, start_fight, reveal_place, start_arc or end."
+        },
+        "flag": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+(\\.[a-z0-9_]+)?)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "set_flag: the world flag set (snake_case; only an arc's flags have a dot)."
+        },
+        "object": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "give, take: the object (by name) that changes hands."
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "give, take: how many (default 1)."
+        },
+        "money": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "take: the money the fighter pays the NPC."
+        },
+        "place": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "reveal_place: the place whose entries the party now knows (their cells seen on the map)."
+        },
+        "arc": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "start_arc: the arc of the world the choice starts (greyed out once it has started: you already know about it)."
+        }
+      },
+      "required": [
+        "effect"
+      ],
+      "type": "object"
+    },
+    "DialogueNode": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The node's id (snake_case, unique in the dialogue)."
+        },
+        "line": {
+          "default": "",
+          "type": "string",
+          "description": "What the NPC says (at most 400 characters are shown)."
+        },
+        "choices": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DialogueChoice"
+          },
+          "type": "array",
+          "description": "The player's answers (at most six are shown); none: one that ends the talk."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "EncounterEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "scenario": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The encounter's scenario, by file name, name or path."
+        },
+        "weight": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer",
+          "description": "How likely it is beside the table's other entries (default 1)."
+        },
+        "when": {
+          "anyOf": [
+            {
+              "enum": [
+                "day",
+                "night"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The only half of the day it happens. Absent: any time."
+        }
+      },
+      "required": [
+        "scenario"
+      ],
+      "type": "object"
+    },
+    "ItemNeed": {
+      "additionalProperties": false,
+      "properties": {
+        "object": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The object's name."
+        },
+        "count": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer",
+          "description": "How many (default 1)."
+        }
+      },
+      "required": [
+        "object"
+      ],
+      "type": "object"
+    },
+    "Npc": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The NPC's id (snake_case, unique among the world's NPCs). A chronicle stores it."
+        },
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The NPC's name, as the fight screen and the history say it."
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The NPC's sheet (a path, like a roster's); give a sheet or a `creature`."
+        },
+        "creature": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A common creature's id the NPC is made from (named by `name`); give a creature or a `sheet`."
+        },
+        "home": {
+          "$ref": "#/$defs/NpcHome",
+          "description": "Where the NPC lives: `{\"place\", \"preset\"}` (standing in for that preset of the place's scenario, which plays on its own with its plain preset) or `{\"place\", \"at\", \"side\"}` (a cell and a side of its own)."
+        },
+        "pronoun": {
+          "anyOf": [
+            {
+              "enum": [
+                "he",
+                "she",
+                "it",
+                "they"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the words say the NPC: he, she, it or they (default they)."
+        },
+        "attitude": {
+          "anyOf": [
+            {
+              "enum": [
+                "aggressive",
+                "defensive",
+                "passive",
+                "avoiding",
+                "follow"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the AI plays the NPC (default: the preset's, else the sheet's); aggressive once it holds a grudge."
+        },
+        "dialogue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dialogue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the NPC says when talked to in peace: `{start, nodes}`, a tree of lines and choices."
+        },
+        "shop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shop"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the NPC sells and buys: prices, money and stock (none: not a shopkeeper)."
+        },
+        "night": {
+          "anyOf": [
+            {
+              "enum": [
+                "present",
+                "absent",
+                "asleep"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the NPC is when its place opens in peace at night: `present` (the default), `absent` (gone home: not there, nothing remembered against them) or `asleep` (there, prone; talking wakes them, a fight wakes them prone and dazed)."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "home"
+      ],
+      "type": "object"
+    },
+    "NpcHome": {
+      "additionalProperties": false,
+      "properties": {
+        "place": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The place the NPC lives in."
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The preset of the place's scenario the NPC stands in for (its cell, side and slot)."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The NPC's own cell in the place, `[x, y]` (with `side`, and no `preset`)."
+        },
+        "side": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The NPC's side on its own cell."
+        }
+      },
+      "required": [
+        "place"
+      ],
+      "type": "object"
+    },
+    "Party": {
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "maximum": 6,
+          "minimum": 1,
+          "type": "integer",
+          "description": "How many fighters the player picks at the start, 1 to 6."
+        },
+        "roster": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CampaignEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The fighters to choose from (each a `sheet` or a `creature`); without one, any sheet of the fighters folder or common creature. It needs at least `size` entries."
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "type": "object"
+    },
+    "Place": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The place's id (snake_case): unique among the maps, entries and places."
+        },
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The place's name (the history keeps it as it was)."
+        },
+        "scenario": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The place's scenario, by file name, name or path (like --scenario). Every slot of it must be on the party's side."
+        },
+        "side": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The party's side in the scenario (default: the side of its first slot)."
+        },
+        "briefing": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the fight screen says before the place's fight."
+        },
+        "win_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the history says when the party wins (default: the outcome's own text)."
+        },
+        "lose_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the history says when the party loses (default: the outcome's own text)."
+        },
+        "once": {
+          "default": true,
+          "type": "boolean",
+          "description": "Done after a win (default true): entering it again is refused. False: it can be played again."
+        },
+        "done_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What entering a done place says (default: nothing more happens here)."
+        },
+        "peace": {
+          "default": false,
+          "type": "boolean",
+          "description": "The place opens in peace (default false): no initiative, the party walks, talks, picks things up and tends itself until someone starts a fight on the same map; the fight calms down back to peace, and the party leaves by an exit cell. A peaceful place is never done (`once` and `done_text` mean nothing) and remembers its dead, its gone, who holds a grudge and what lies on its floor."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "scenario"
+      ],
+      "type": "object"
+    },
+    "Road": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The road's id (snake_case): unique among the maps, entries, places and roads."
+        },
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The road's name, as the world screen shows it."
+        },
+        "ends": {
+          "items": {
+            "$ref": "#/$defs/RoadEnd"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array",
+          "description": "The road's two ends, each `{map, zone, arrive}`, on two different maps."
+        },
+        "turn": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer",
+          "description": "How many half-days the crossing takes (default 0: a seam between neighbour maps). Above 1, the crossing is a long turn: it rolls for an encounter against `risk` and sleeps the nights."
+        },
+        "risk": {
+          "default": 0,
+          "maximum": 9,
+          "minimum": 0,
+          "type": "integer",
+          "description": "The chance of an encounter on a long crossing, a digit 0 to 9 (ten times it in percent; default 0)."
+        },
+        "encounters": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EncounterEntry"
+          },
+          "type": "array",
+          "description": "The long crossing's encounter table, as a map's (default: the destination map's own table)."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "ends"
+      ],
+      "type": "object"
+    },
+    "RoadEnd": {
+      "additionalProperties": false,
+      "properties": {
+        "map": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The map id this end is on."
+        },
+        "zone": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "description": "The cells of this end, `[x1, y1, x2, y2]`: the party takes the road from any of them. It may not overlap an entry or another road end on the same map."
+        },
+        "arrive": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array",
+          "description": "Where the party lands on this end's map when it comes from the other end, a cell to stand on."
+        }
+      },
+      "required": [
+        "map",
+        "zone",
+        "arrive"
+      ],
+      "type": "object"
+    },
+    "Shop": {
+      "additionalProperties": false,
+      "properties": {
+        "markup": {
+          "default": 1.5,
+          "minimum": 1,
+          "type": "number",
+          "description": "The shop sells at value times this, rounded up (at least 1, default 1.5)."
+        },
+        "discount": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number",
+          "description": "The shop buys at value times this, rounded down (0 to 1, default 0.5)."
+        },
+        "money": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer",
+          "description": "The shop's money: what it starts with, and what it is back to every new day."
+        },
+        "stock": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StockEntry"
+          },
+          "type": "array",
+          "description": "What the shop sells: `[{object, count, daily}]`; a `daily` entry is filled back up to its count every new day, the others are sold for good."
+        },
+        "haggle_dc": {
+          "default": 8,
+          "minimum": 0,
+          "type": "integer",
+          "description": "What a haggle (d10 + WIT, once a visit) must reach to halve the gap to the value (default 8)."
+        },
+        "hours": {
+          "default": "day",
+          "enum": [
+            "day",
+            "night",
+            "always"
+          ],
+          "type": "string",
+          "description": "When the shop trades: `day` (the default), `night` or `always`. A closed shop refuses to trade (its keeper still talks)."
+        }
+      },
+      "type": "object"
+    },
+    "StockEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "object": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The object sold (by name, from the setting's objects)."
+        },
+        "count": {
+          "minimum": 1,
+          "type": "integer",
+          "description": "How many the shop has (at least 1)."
+        },
+        "daily": {
+          "default": false,
+          "type": "boolean",
+          "description": "Refilled to `count` every new day (default false: sold is gone for good)."
+        }
+      },
+      "required": [
+        "object",
+        "count"
+      ],
+      "type": "object"
+    },
+    "WorldEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The entry's id (snake_case): unique among the maps, entries and places."
+        },
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The entry's name, as the world screen shows it."
+        },
+        "zone": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "description": "The cells of the entry, `[x1, y1, x2, y2]`: the party enters from any of them."
+        },
+        "to": {
+          "$ref": "#/$defs/WorldLink",
+          "description": "Where it leads: `{\"map\": a map id}` (down to a child map) or `{\"place\": a place id}`."
+        },
+        "arrive": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For a map: the party's cell on arrival (default: the child map's first exit cell, else its first cell to stand on)."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "zone",
+        "to"
+      ],
+      "type": "object"
+    },
+    "WorldGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The group's id (snake_case): unique among the maps, entries, places, roads and groups. Its tokens are `<id>`, `<id>_2`, ..."
+        },
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The group's name, as the world screen and the chronicle say it (\"the wolves\")."
+        },
+        "scenario": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The group's fight, by file name, name or path, found like an encounter table's scenario: it needs a slot and a `party_zone` six fighters fit in."
+        },
+        "home": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "description": "The zone the group's tokens never leave, `[x1, y1, x2, y2]`: a token chasing the party stops at its edge."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The first token's start cell, in the home (default: the home's first free cells, row by row)."
+        },
+        "count": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer",
+          "description": "How many tokens the group has (default 1); each is beaten and comes back on its own."
+        },
+        "pace": {
+          "default": 2,
+          "minimum": 1,
+          "type": "integer",
+          "description": "How far a token goes in one map turn, in the map's step costs (default 2)."
+        },
+        "sight": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far a token sees the party, in cells (default: the map's `sight`)."
+        },
+        "chase": {
+          "default": true,
+          "type": "boolean",
+          "description": "Whether a token that sees the party walks towards it (default true); otherwise it only wanders."
+        },
+        "when": {
+          "anyOf": [
+            {
+              "enum": [
+                "day",
+                "night"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`day` or `night`: the only half of the day the group is out (default: always)."
+        },
+        "respawn": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Days before a beaten token comes back on its home (default: never)."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "scenario",
+        "home"
+      ],
+      "type": "object"
+    },
+    "WorldLink": {
+      "additionalProperties": false,
+      "properties": {
+        "map": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of a child map."
+        },
+        "place": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of a place."
+        }
+      },
+      "type": "object"
+    },
+    "WorldMap": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The map's id (snake_case): unique among the maps, entries and places. A chronicle stores it."
+        },
+        "map": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The map file, by file name, name or path (like --map). An overworld map has no levels; its cells' `blocks` and `cost` count, their effects, objects and cover don't."
+        },
+        "turn": {
+          "minimum": 1,
+          "type": "integer",
+          "description": "How many half-days one move turn takes on this map: 14 for a region where a turn is a week, 1 for a city."
+        },
+        "sight": {
+          "default": 2,
+          "minimum": 0,
+          "type": "integer",
+          "description": "How far the party sees on this map, in cells (default 2): the cells within it are seen."
+        },
+        "night_sight": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far the party sees at night on a half-day map (`turn` 1), from 1 to `sight` (default: half the sight, rounded down, at least 1). A move made at night, and an arrival at night, see only that far. A long-turn map has no night of its own and always uses `sight`."
+        },
+        "entries": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WorldEntry"
+          },
+          "type": "array",
+          "description": "The zones of the map that lead down to a child map or into a place."
+        },
+        "groups": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WorldGroup"
+          },
+          "type": "array",
+          "description": "The roaming groups of the map: visible trouble that walks a home zone as tokens; touching one starts its scenario's fight, as an encounter."
+        }
+      },
+      "required": [
+        "id",
+        "map",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "WorldStart": {
+      "additionalProperties": false,
+      "properties": {
+        "map": {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string",
+          "description": "The start map's id: the root of the tree of maps."
+        },
+        "at": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array",
+          "description": "The party's first cell on the start map."
+        }
+      },
+      "required": [
+        "map",
+        "at"
+      ],
+      "type": "object"
+    }
+  }
+}

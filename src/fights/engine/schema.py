@@ -169,7 +169,7 @@ def _dice(v: object) -> str:
 
 
 def _cond(v: object) -> str:
-    if v not in CONDITIONS:
+    if not isinstance(v, str) or v not in CONDITIONS:
         fail(f"unknown condition {v!r}")
     return v
 
@@ -1127,7 +1127,7 @@ def _loose_steps(name: str) -> Callable[[object], object]:
                 [s.get("cond")] if s.get("step") == "condition" else s.get("conds") if s.get("step") == "remove" else []
             )
             for c in conds if isinstance(conds, list) else []:
-                if c not in CONDITIONS:
+                if not isinstance(c, str) or c not in CONDITIONS:
                     fail(f"{where_}unknown condition {c!r}", whole=True)
             hold = s.get("hold") if s.get("step") == "submission" else None
             if isinstance(hold, dict):
@@ -2801,7 +2801,8 @@ class Tournament(Strict):
 
 def _check_teams(teams: list[dict]) -> None:
     """Tournament: every team the same size, no two with one name."""
-    sizes = sorted({len(t.get("members") or []) for t in teams})
+    members = [t.get("members") for t in teams]
+    sizes = sorted({len(m) if isinstance(m, list) else 0 for m in members})
     if len(sizes) > 1:
         fail(f"teams: every team needs the same number of members ({', '.join(map(str, sizes))})", whole=True)
     names = [t.get("name") for t in teams]
