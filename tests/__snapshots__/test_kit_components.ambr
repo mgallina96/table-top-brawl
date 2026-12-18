@@ -1,0 +1,64 @@
+# serializer version: 1
+# name: test_a_focused_field_has_its_text_selected
+  list([
+    "a: '34'",
+    "7: '7'",
+    "1: '71'",
+    "backspace: '7'",
+  ])
+# ---
+# name: test_forty_nodes_two_closed
+  list([
+    "down: ('g0', ['g0', 'g2'])",
+    "down: ('g0.0', ['g0', 'g2'])",
+    "down: ('g0.1', ['g0', 'g2'])",
+    "down: ('g0.2', ['g0', 'g2'])",
+    "down: ('g0.3', ['g0', 'g2'])",
+    "space: ('g0.3', ['g0', 'g2'])",
+    "down: ('g0.4', ['g0', 'g2'])",
+    "down: ('g0.5', ['g0', 'g2'])",
+    "down: ('g0.6', ['g0', 'g2'])",
+    "shift+up: ('g0.5', ['g0', 'g2'])",
+    "enter: ('g0.5', ['g0', 'g2'])",
+    "up: ('g0.4', ['g0', 'g2'])",
+  ])
+# ---
+# name: test_letters_in_a_number
+  list([
+    "1: '1'",
+    "a: '1'",
+    "minus: '1'",
+    "2: '12'",
+  ])
+# ---
+# name: test_the_adapter_draws_the_editors_components
+  list([
+    "tree down down m enter down m: ('g0.1', ['g0'], True, 0, False, '', '', ['g0.0', 'g0.1'], [])",
+    "sec enter enter: ('g0.1', ['g0'], True, 0, False, '', '', ['g0.0', 'g0.1'], [])",
+    "tick space: ('g0.1', ['g0'], True, 0, True, '', '', ['g0.0', 'g0.1'], [])",
+    "cost 1 a 2: ('g0.1', ['g0'], True, 0, True, '', '12', ['g0.0', 'g0.1'], [])",
+    "stat enter down down enter: ('g0.1', ['g0'], True, 0, True, 'DEX', '12', ['g0.0', 'g0.1'], [])",
+    "new enter: ('g0.1', ['g0'], True, 0, True, 'DEX', '12', ['g0.0', 'g0.1'], ['new'])",
+    "tabs right: ('g0.1', ['g0'], True, 1, True, 'DEX', '12', ['g0.0', 'g0.1'], ['new'])",
+  ])
+# ---
+# name: test_the_trees_other_keys
+  list([
+    "down: ('g0', ['g0', 'g2'])",
+    "shift+down: ('g1', ['g0', 'g2'])",
+    "shift+down: ('g2', ['g0', 'g2'])",
+    "shift+down: ('g0', ['g0', 'g2'])",
+    "shift+right: ('g0', ['g0', 'g2'])",
+    "end: ('g2.10', ['g0', 'g2'])",
+    "shift+left: ('g2', ['g0', 'g2'])",
+    "space: ('g2', ['g0'])",
+    "pagedown: ('g2', ['g0'])",
+    "home: ('g0', ['g0'])",
+    "shift+space: ('g0', [])",
+    "shift+space: ('g0', ['g0', 'g1', 'g2'])",
+    "down: ('g0.0', ['g0', 'g1', 'g2'])",
+    "space: ('g0.0', ['g0', 'g1', 'g2'])",
+    "up: ('g0', ['g0', 'g1', 'g2'])",
+    "pageup: ('g0', ['g0', 'g1', 'g2'])",
+  ])
+# ---

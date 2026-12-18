@@ -1,0 +1,15 @@
+# serializer version: 1
+# name: test_picking_a_lethality
+  list([
+    "enter: (True, 'down')",
+    "down: (True, 'down')",
+    "enter: (False, 'dead')",
+  ])
+# ---
+# name: test_the_selectors_halves
+  list([
+    'click right half: 1',
+    'right: 2',
+    'click left half: 1',
+  ])
+# ---

@@ -17,6 +17,7 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.presenter import Presenter, Program
+import frozen as FZ
 from fights.ui import presenter_host as PH
 from present import Harness
 from test_presenters import drive_textual
@@ -75,26 +76,24 @@ def read_textual_tree(w: Tree) -> tuple:
     return cursor, opened
 
 
-def drive_tree(keys: list[str]) -> tuple[list, list]:
-    """The same keys on Textual's Tree and on the kit's; each one's (cursor, open nodes) after it."""
-    textual = drive_textual(textual_tree(), keys, read_textual_tree)
+def drive_tree(keys: list[str]) -> list:
+    """The keys on the kit's tree; each one's (cursor, open nodes) after it."""
     kit, seen = KitTree(), []
     for key in keys:
         kit.apply(BH.answer(kit.view(), key, 18) or [])  # the probe app's tree is 18 lines high (60x20, no border)
         seen.append(kit.read())
-    return textual, seen
+    return seen
 
 
 @pytest.mark.tui_fight
-def test_forty_nodes_two_closed():
+def test_forty_nodes_two_closed(snapshot):
     keys = ["down"] * 5 + ["space"] + ["down"] * 3 + ["shift+up", "enter", "up"]
-    textual, kit = drive_tree(keys)
-    assert kit == textual
+    FZ.check(snapshot, keys, drive_tree(keys), lambda: drive_textual(textual_tree(), keys, read_textual_tree))
     assert sum(n for _, n, _ in GROUPS) + len(GROUPS) == 40
 
 
 @pytest.mark.tui_fight
-def test_the_trees_other_keys():
+def test_the_trees_other_keys(snapshot):
     keys = [
         "down",
         "shift+down",
@@ -113,8 +112,7 @@ def test_the_trees_other_keys():
         "up",
         "pageup",
     ]
-    textual, kit = drive_tree(keys)
-    assert kit == textual
+    FZ.check(snapshot, keys, drive_tree(keys), lambda: drive_textual(textual_tree(), keys, read_textual_tree))
 
 
 def test_a_click_on_a_node_and_on_its_arrow():
@@ -131,15 +129,14 @@ def test_a_click_on_a_node_and_on_its_arrow():
 
 
 @pytest.mark.tui_fight
-def test_letters_in_a_number():
+def test_letters_in_a_number(snapshot):
     keys = ["1", "a", "minus", "2"]
-    textual = drive_textual(Input(type="integer", id="probe"), keys, lambda w: w.value)
     field, kit = K.Input(id="n", type=K.INTEGER), []
     for key in keys:
         for event in BH.answer(field, key) or []:
             field.value = event.value
         kit.append(field.value)
-    assert kit == textual
+    FZ.check(snapshot, keys, kit, lambda: drive_textual(Input(type="integer", id="probe"), keys, lambda w: w.value))
     assert kit[-1] == "12"
 
 
@@ -460,19 +457,25 @@ STEPS = [
 
 
 @pytest.mark.tui_fight
-def test_the_adapter_draws_the_editors_components():
-    """Each component is its Textual widget (by id), and the same keys leave the presenter in the same state."""
-    from textual.containers import Grid
-    from textual.widgets import Collapsible, ContentSwitcher, Select, TabbedContent, TextArea
-
-    from fights.ui.ticks import Tick
-
+def test_the_adapter_draws_the_editors_components(snapshot):
+    """The same keys on the editor's components leave the presenter in the state Textual's widgets left it in."""
     h = Harness(EditorKit(), size=(100, 30))
     seen_kit = []
     for focus, keys in STEPS:
         h.presenter.focused = focus
         h.press(*keys)
         seen_kit.append(h.presenter.state())
+    FZ.check(snapshot, [f"{focus} {' '.join(keys)}" for focus, keys in STEPS], seen_kit, lambda: textual_states())
+    assert seen_kit[-1][7] == ["g0.0", "g0.1"] and seen_kit[-1][3] == 1 and seen_kit[-1][5] == "DEX"
+
+
+def textual_states() -> list:
+    """STEPS in the adapter's app: each component is its Textual widget (by id); the presenter's state after each."""
+    from textual.containers import Grid
+    from textual.widgets import Collapsible, ContentSwitcher, Select, TabbedContent, TextArea
+
+    from fights.ui.ticks import Tick
+
     app = KitApp()
     seen_textual = []
 
@@ -503,8 +506,7 @@ def test_the_adapter_draws_the_editors_components():
                 seen_textual.append(app.presenter.state())
 
     asyncio.run(go())
-    assert seen_textual == seen_kit
-    assert seen_kit[-1][7] == ["g0.0", "g0.1"] and seen_kit[-1][3] == 1 and seen_kit[-1][5] == "DEX"
+    return seen_textual
 
 
 @pytest.mark.tui_fight
@@ -554,7 +556,7 @@ def test_the_view_drives_the_widgets():
 
 
 @pytest.mark.tui_fight
-def test_a_focused_field_has_its_text_selected():
+def test_a_focused_field_has_its_text_selected(snapshot):
     """Focused, a field's text is selected (Textual's select_on_focus): a refused key keeps it, a digit replaces it,
     then typing adds; backspace on a selected text empties it."""
     keys = ["a", "7", "1", "backspace"]
@@ -564,11 +566,13 @@ def test_a_focused_field_has_its_text_selected():
         w.screen.set_focus(None)
         w.focus()
 
-    textual = drive_textual(Input(type="integer", id="probe"), keys, lambda w: w.value, refocus)
     field, kit, selected = K.Input(id="n", type=K.INTEGER, value="34"), [], True
     for key in keys:
         for event in BH.answer(field, key, selected=selected) or []:
             field.value, selected = event.value, False
         kit.append(field.value)
-    assert kit == textual == ["34", "7", "71", "7"]
+    FZ.check(
+        snapshot, keys, kit, lambda: drive_textual(Input(type="integer", id="probe"), keys, lambda w: w.value, refocus)
+    )
+    assert kit == ["34", "7", "71", "7"]
     assert BH.answer(K.Input(id="t", value="jab"), "backspace", selected=True) == [EV.Changed("t", "")]

@@ -19,6 +19,7 @@ from fights.present.world.screen import WorldProgram, WorldScreen
 from fights.present.world.trade import Count
 from fights.ui import presenter_host as PH
 from fights.ui.fight import world as FW
+import frozen as FZ
 from present import Harness
 from test_worlds import start
 from tui import press, settled, until
@@ -52,64 +53,75 @@ class DialogApp(PH.PresenterApp):
         return F.drawn_screen(presenter) or super().screen_of(presenter)
 
 
-def test_the_world_maps_arrows_in_textual(tmp_path):
-    """ "The world map's arrows": right moves the cursor east in both; after p and left the party list has the focus."""
-    chron = start(tmp_path)
-    shown = {}
+def test_the_world_maps_arrows_in_textual(tmp_path, snapshot):
+    """ "The world map's arrows": right moves the cursor east; after p and left the party list has the focus."""
 
-    async def script(app, pilot):
-        await press(pilot, "right")
-        shown["right"] = (app.cursor, app.focused.id)
-        await press(pilot, "p", "left")
-        shown["left"] = (app.cursor, app.focused.id)
+    def textual():
+        shown = []
 
-    in_textual(FW.WorldApp(chron), script)
+        async def script(app, pilot):
+            await press(pilot, "right")
+            shown.append((app.cursor, app.focused.id))
+            await press(pilot, "p", "left")
+            shown.append((app.cursor, app.focused.id))
+
+        in_textual(FW.WorldApp(start(tmp_path)), script)
+        return shown
+
     h = Harness(WorldProgram(WorldScreen(start(tmp_path / "again"))), SIZE)
     h.press("right")
-    kit_right = (h.presenter.cursor, h.focused)
+    kit = [(h.presenter.cursor, h.focused)]
     h.press("p", "left")
-    assert shown["right"] == kit_right == ((5, 6), "worldmap")
-    assert shown["left"] == (h.presenter.cursor, h.focused) == ((5, 6), "party")
+    kit.append((h.presenter.cursor, h.focused))
+    FZ.check(snapshot, ["right", "p left"], kit, textual)
+    assert kit == [((5, 6), "worldmap"), ((5, 6), "party")]
 
 
-def test_enter_in_a_field_in_textual():
-    """ "Enter in a field": "docks" typed in the save-as name and Enter: both answer "docks"."""
-    shown = {}
+def test_enter_in_a_field_in_textual(snapshot):
+    """ "Enter in a field": "docks" typed in the save-as name and Enter: the answer is "docks"."""
 
-    async def script(app, pilot):
-        await press(pilot, *"docks")
-        await press(pilot, "enter")
-        await until(pilot, lambda: app.return_value is not None or not app.is_running, what="the name")
+    def textual():
+        async def script(app, pilot):
+            await press(pilot, *"docks")
+            await press(pilot, "enter")
+            await until(pilot, lambda: app.return_value is not None or not app.is_running, what="the name")
 
-    app = DialogApp(NameSave())
-    popped = []
+        app = DialogApp(NameSave())
+        popped = []
 
-    def done(value):  # the first screen has nobody to pop to: the answer ends the app
-        popped.append(value)
-        app.exit(value)
+        def done(value):  # the first screen has nobody to pop to: the answer ends the app
+            popped.append(value)
+            app.exit(value)
 
-    app.dialog.on_submitted = lambda e: done(e.value.strip() or None)
-    in_textual(app, script)
-    shown["textual"] = popped
+        app.dialog.on_submitted = lambda e: done(e.value.strip() or None)
+        in_textual(app, script)
+        return [popped]
+
     h = Harness(NameSave(), SIZE)
     kit = []
     h.stack[-1].on_result = kit.append
     h.press(*"docks", "enter")
-    assert shown["textual"] == kit == ["docks"]
+    FZ.check(snapshot, ["docks enter"], [kit], textual)
+    assert kit == ["docks"]
 
 
-def test_only_digits_in_textual():
-    """ "Only digits": the count field holding "3" gets backspace, x, 2: "2" in both."""
-    shown = {}
+def test_only_digits_in_textual(snapshot):
+    """ "Only digits": the count field holding "3" gets backspace, x, 2: "2"."""
 
-    async def script(app, pilot):
-        await press(pilot, "backspace", "x", "2")
-        shown["value"] = app.screen.query_one("#countin").value
+    def textual():
+        shown = []
 
-    in_textual(DialogApp(Count("bandage", 3)), script)
+        async def script(app, pilot):
+            await press(pilot, "backspace", "x", "2")
+            shown.append(app.screen.query_one("#countin").value)
+
+        in_textual(DialogApp(Count("bandage", 3)), script)
+        return shown
+
     h = Harness(Count("bandage", 3), SIZE)
     h.press("backspace", "x", "2")
-    assert shown["value"] == h.presenter.values["countin"] == "2"
+    FZ.check(snapshot, ["backspace x 2"], [h.presenter.values["countin"]], textual)
+    assert h.presenter.values["countin"] == "2"
 
 
 def test_the_terminal_waits(tmp_path, monkeypatch):

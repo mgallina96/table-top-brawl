@@ -25,6 +25,7 @@ from fights.ui import presenter_host as PH
 from map_fixture import fixture_map
 from present import Harness
 from web_tree import node
+import frozen as FZ
 from test_presenters import drive_textual
 from tui import settled, until
 
@@ -52,34 +53,39 @@ def textual_state(w: Input) -> tuple[str, str, bool]:
 
 
 @pytest.mark.tui_fight
-def test_a_suggestion_taken():
+def test_a_suggestion_taken(snapshot):
     keys = ["d", "backspace", "p", "l", "right"]
     words = ["players", "dogs"]
-    textual = drive_textual(
-        Input(id="probe", suggester=SuggestFromList(words, case_sensitive=False)), keys, textual_state
-    )
     kit = drive_field(K.Input(id="sides", suggestions=tuple(words)), keys)
-    assert [k[:2] for k in kit] == [t[:2] for t in textual]
+
+    def textual():
+        field = Input(id="probe", suggester=SuggestFromList(words, case_sensitive=False))
+        return [t[:2] for t in drive_textual(field, keys, textual_state)]
+
+    FZ.check(snapshot, keys, [k[:2] for k in kit], textual)
     assert [k[1] for k in kit[:4]] == ["ogs", "", "layers", "ayers"]
     assert kit[-1][0] == "players"
 
 
 @pytest.mark.tui_fight
-def test_two_characters_at_most():
+def test_two_characters_at_most(snapshot):
     keys = ["number_sign"] * 3
-    textual = drive_textual(Input(id="probe", max_length=2), keys, lambda w: w.value)
     kit = [v for v, _, _ in drive_field(K.Input(id="glyph", max_length=2), keys)]
-    assert kit == textual == ["#", "##", "##"]
+    FZ.check(snapshot, keys, kit, lambda: drive_textual(Input(id="probe", max_length=2), keys, lambda w: w.value))
+    assert kit == ["#", "##", "##"]
 
 
 @pytest.mark.tui_fight
-def test_out_of_range():
+def test_out_of_range(snapshot):
     keys = ["1", "1"]
-    textual = drive_textual(
-        Input(id="probe", type="integer", validators=[Integer(0, 10)]), keys, lambda w: not w.has_class("-invalid")
-    )
     kit = [ok for _, _, ok in drive_field(K.Input(id="turns", type=K.INTEGER, valid_range=(0, 10)), keys)]
-    assert kit == textual == [True, False]
+
+    def textual():
+        field = Input(id="probe", type="integer", validators=[Integer(0, 10)])
+        return drive_textual(field, keys, lambda w: not w.has_class("-invalid"))
+
+    FZ.check(snapshot, keys, kit, textual)
+    assert kit == [True, False]
     assert drive_field.changes[-1] == EV.Changed("turns", "11", valid=False)  # type: ignore[attr-defined]
 
 

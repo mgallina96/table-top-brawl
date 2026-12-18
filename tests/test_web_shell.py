@@ -595,16 +595,22 @@ def test_quick_save_stays_in_the_page(chromium, tmp_path):
     assert got == ["f5"]
 
 
-def test_a_typed_character_is_named_as_textual_names_it():
-    """Every printable ASCII character typed outside a text field becomes the key Textual would name (`>`: a level)."""
+def test_a_typed_character_is_named_as_textual_names_it(snapshot):
+    """Every printable ASCII character typed outside a text field becomes the key Textual named it (`>`: a level),
+    frozen from Textual's `_character_to_key()`."""
     import string
 
-    from textual.keys import _character_to_key
-
+    import frozen as FZ
     from fights.web.host import key_of_char
 
-    for ch in string.printable.strip() + " ":
-        assert key_of_char(ch) == _character_to_key(ch), ch
+    chars = list(string.printable.strip() + " ")
+
+    def textual():
+        from textual.keys import _character_to_key  # noqa: PLC0415  the freeze only
+
+        return [_character_to_key(ch) for ch in chars]
+
+    FZ.check(snapshot, chars, [key_of_char(ch) for ch in chars], textual)
 
 
 def test_ctrl_c_stops_the_server_quietly(monkeypatch):

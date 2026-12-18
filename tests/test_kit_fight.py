@@ -23,6 +23,7 @@ from fights.ui import presenter_host as PH
 from fights.web import host as WH
 from present import Harness
 from web_tree import node, words
+import frozen as FZ
 from test_presenters import drive_textual
 from tui import press, settled, until
 
@@ -117,12 +118,9 @@ def run_textual(presenter: Panel, steps) -> list:
 
 
 @pytest.mark.tui_fight
-def test_picking_a_lethality():
+def test_picking_a_lethality(snapshot):
     options = (("unconscious", "unconscious"), ("down", "down"), ("dead", "dead"))
     keys = ["enter", "down", "enter"]
-    textual = drive_textual(
-        Select(options, value="down", allow_blank=False, id="lethal"), keys, lambda w: (w.expanded, w.value)
-    )
     select = K.Select(id="lethal", options=options, value="down", allow_blank=False)
     highlighted = None
     kit = []
@@ -135,7 +133,14 @@ def test_picking_a_lethality():
             elif isinstance(event, EV.Changed):
                 select.value = event.value
         kit.append((select.expanded, select.value))
-    assert kit == textual
+    FZ.check(
+        snapshot,
+        keys,
+        kit,
+        lambda: drive_textual(
+            Select(options, value="down", allow_blank=False, id="lethal"), keys, lambda w: (w.expanded, w.value)
+        ),
+    )
     assert kit[-1] == (False, "dead")
 
 
@@ -148,7 +153,7 @@ def halves() -> tuple[tuple[int, int], tuple[int, int]]:
 
 
 @pytest.mark.tui_fight
-def test_the_selectors_halves():
+def test_the_selectors_halves(snapshot):
     h = Harness(PanelProgram(Panel()), SIZE)
     left, right = halves()
     kit = []
@@ -171,8 +176,11 @@ def test_the_selectors_halves():
     async def at_left(pilot, _app):
         await pilot.click(offset=left)
 
-    textual = run_textual(Panel(), [(at_right, read), (right_key, read), (at_left, read)])
-    assert kit == textual == [1, 2, 1]
+    inputs = ["click right half", "right", "click left half"]
+    FZ.check(
+        snapshot, inputs, kit, lambda: run_textual(Panel(), [(at_right, read), (right_key, read), (at_left, read)])
+    )
+    assert kit == [1, 2, 1]
 
 
 def test_a_selector_steps_round_and_reports_its_id():
@@ -238,5 +246,3 @@ def test_a_focus_style_outside_the_subset_is_refused():
         K.Static("x", id="x", focus_style={"opacity": "50%"})
     css = PH.stylesheet(K.Root(K.Static("x", id="x", focus_style={"background": "$boost"})), "S")
     assert "#x:focus { background: $boost; }" in css
-
-

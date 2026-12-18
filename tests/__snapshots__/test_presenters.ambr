@@ -1,0 +1,53 @@
+# serializer version: 1
+# name: test_multi_line_options_page_alike
+  list([
+    'down: 1',
+    'pagedown: 6',
+    'pagedown: 11',
+    'pageup: 6',
+    'end: 19',
+    'pageup: 14',
+  ])
+# ---
+# name: test_the_keys_are_shown_as_textual_shows_them
+  list([
+    "ctrl+q: '^q'",
+    "question_mark: '?'",
+    "escape: 'esc'",
+    "enter: '⏎'",
+    "plus: '+'",
+    "minus: '-'",
+    "space: 'space'",
+    "left: '←'",
+    "f5: 'f5'",
+    "ctrl+l: '^l'",
+    "n: 'n'",
+    "pagedown: 'pgdn'",
+    "slash: '/'",
+    "underscore: '_'",
+    "full_stop: '.'",
+    "less_than_sign: '<'",
+    "shift+tab: 'shift+tab'",
+    "ctrl+shift+z: 'shift+^z'",
+  ])
+# ---
+# name: test_thirty_options_one_disabled
+  list([
+    'down: 1',
+    'down: 3',
+    'pagedown: 13',
+    'end: 29',
+    'up: 28',
+    'home: 0',
+    'up: 29',
+  ])
+# ---
+# name: test_ticking_a_fighter
+  list([
+    'down: []',
+    "space: ['f1']",
+    'space: []',
+    'down: []',
+    "space: ['f2']",
+  ])
+# ---

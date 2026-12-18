@@ -18,6 +18,7 @@ from textual.widgets import OptionList, SelectionList
 from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection
 
+import frozen as FZ
 from fights import fight as F
 from fights.engine import resolve as R
 from fights.present import behave as BH
@@ -139,48 +140,57 @@ def drive_kit(component, keys, read, page=10) -> list:
 
 
 @pytest.mark.tui_fight
-def test_thirty_options_one_disabled():
-    keys = ["down", "down", "pagedown", "end", "up", "home"]
+def test_thirty_options_one_disabled(snapshot):
+    keys = ["down", "down", "pagedown", "end", "up", "home", "up"]  # the last: up from the first wraps
     labels = [f"option {i}" for i in range(30)]
-    widget = OptionList(*(Option(t, id=f"o{i}", disabled=i == 2) for i, t in enumerate(labels)), id="probe")
-    textual = drive_textual(widget, keys, lambda w: w.highlighted)
     options = tuple(K.Option(f"o{i}", t, disabled=i == 2) for i, t in enumerate(labels))
     kit = drive_kit(
         K.OptionList(id="probe", options=options, highlighted=BH.first_enabled(options)), keys, lambda c: c.highlighted
     )
-    assert kit == textual
+
+    def textual():
+        widget = OptionList(*(Option(t, id=f"o{i}", disabled=i == 2) for i, t in enumerate(labels)), id="probe")
+        return drive_textual(widget, keys, lambda w: w.highlighted)
+
+    FZ.check(snapshot, keys, kit, textual)
     assert 2 not in kit
-    assert kit == [1, 3, 13, 29, 28, 0]
+    assert kit == [1, 3, 13, 29, 28, 0, 29]
 
 
 @pytest.mark.tui_fight
-def test_ticking_a_fighter():
+def test_ticking_a_fighter(snapshot):
     keys = ["down", "space", "space", "down", "space"]
     names = ["Aida Grassi", "Zoie Ross", "Pete Rammer"]
-    widget = TickList(*(Selection(n, f"f{i}") for i, n in enumerate(names)), id="probe")  # built on the first
-    textual = drive_textual(widget, keys, lambda w: sorted(w.selected))
     kit = drive_kit(
         K.SelectionList(id="probe", options=tuple(K.Option(f"f{i}", n) for i, n in enumerate(names)), highlighted=0),
         keys,
         lambda c: sorted(c.selected),
     )
-    assert kit == textual
+
+    def textual():
+        widget = TickList(*(Selection(n, f"f{i}") for i, n in enumerate(names)), id="probe")  # built on the first
+        return drive_textual(widget, keys, lambda w: sorted(w.selected))
+
+    FZ.check(snapshot, keys, kit, textual)
     assert kit[-1] == ["f2"]
 
 
 @pytest.mark.tui_fight
-def test_multi_line_options_page_alike():
+def test_multi_line_options_page_alike(snapshot):
     """A page counts lines, not options: two-line options (the start menu's) page as Textual's do."""
     keys = ["down", "pagedown", "pagedown", "pageup", "end", "pageup"]
-    widget = OptionList(*(Option(f"run {i}\nline", id=f"r{i}") for i in range(20)), id="probe")
-    textual = drive_textual(widget, keys, lambda w: w.highlighted)
     options = tuple(K.Option(f"r{i}", f"run {i}\nline") for i in range(20))
     kit = drive_kit(K.OptionList(id="probe", options=options, highlighted=0), keys, lambda c: c.highlighted)
-    assert kit == textual
+
+    def textual():
+        widget = OptionList(*(Option(f"run {i}\nline", id=f"r{i}") for i in range(20)), id="probe")
+        return drive_textual(widget, keys, lambda w: w.highlighted)
+
+    FZ.check(snapshot, keys, kit, textual)
 
 
 @pytest.mark.tui_fight
-def test_the_keys_are_shown_as_textual_shows_them():
+def test_the_keys_are_shown_as_textual_shows_them(snapshot):
     keys = [
         "ctrl+q",
         "question_mark",
@@ -201,9 +211,13 @@ def test_the_keys_are_shown_as_textual_shows_them():
         "shift+tab",
         "ctrl+shift+z",
     ]
-    app = App()
-    for key in keys:
-        assert KY.key_display(KY.Binding(key, "x")) == app.get_key_display(PH.textual_binding(KY.Binding(key, "x")))
+    kit = [KY.key_display(KY.Binding(key, "x")) for key in keys]
+
+    def textual():
+        app = App()
+        return [app.get_key_display(PH.textual_binding(KY.Binding(key, "x"))) for key in keys]
+
+    FZ.check(snapshot, keys, kit, textual)
 
 
 def test_a_button_and_a_field():

@@ -309,14 +309,21 @@ def test_hello_carries_the_size(data):
 # =========================================================================== spans, the theme, the bundle
 
 
-def test_spans_resolve_colours_as_textual_does():
-    """Named colours through MONOKAI (Textual's dark terminal theme), dim blended 66% toward the background, reverse
-    swapped, the default colours the pane's."""
+def test_spans_resolve_colours_as_textual_does(snapshot):
+    """Named colours through MONOKAI (Textual's dark terminal theme, frozen), dim blended 66% toward the background,
+    reverse swapped, the default colours the pane's."""
     from rich.style import Style
     from rich.terminal_theme import MONOKAI
-    from textual._ansi_theme import MONOKAI as TEXTUAL_MONOKAI
 
-    assert list(MONOKAI.ansi_colors) == list(TEXTUAL_MONOKAI.ansi_colors)
+    import frozen as FZ
+
+    def textual():
+        from textual._ansi_theme import MONOKAI as TEXTUAL_MONOKAI  # noqa: PLC0415  the freeze only
+
+        return [tuple(c) for c in TEXTUAL_MONOKAI.ansi_colors]
+
+    colours = [tuple(c) for c in MONOKAI.ansi_colors]
+    FZ.check(snapshot, list(range(len(colours))), colours, textual)
     wire = [SP.resolve(Style.parse(s), "#e0e0e0", "#121212") for s in ("magenta", "dim", "reverse #ff0000 on #0000ff")]
     assert wire == [
         {"fg": "#f4005f", "bg": "#121212"},

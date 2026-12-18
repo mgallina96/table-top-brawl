@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from textual._wrap import compute_wrap_offsets
 from textual.widgets import TextArea
 
 from fights.present import kit as K
@@ -63,12 +62,13 @@ def test_a_wrapping_briefing_in_textual():
             starts = [0, *w.wrapped_document.get_offsets(0)]
             assert rows == len(starts) >= 3  # noqa: PLR2004  100 characters in 39 cells
             assert w.wrap_width == WRAP
-            assert starts[1:] == compute_wrap_offsets(SENTENCE, WRAP, tab_size=4)
+            assert starts[1:] == TEXTUAL_STARTS
 
     asyncio.run(go())
 
 
 WRAP = 35  # 40 cells, less TextArea's border and padding (36 of text), less the cursor's cell
+TEXTUAL_STARTS = [34, 67, 101]  # Textual's compute_wrap_offsets(SENTENCE, WRAP, tab_size=4), frozen at v3
 
 
 def test_a_wrapping_region_on_the_host():
@@ -113,4 +113,4 @@ def test_a_wrapping_region_in_chromium(chromium):
         page.goto(url + "?cols=60&rows=20")
         page.wait_for_function("window.__fights && document.querySelector('.cm-content')", timeout=15000)
         starts = settled(page, lambda: page.evaluate(VISUAL_STARTS))  # after the editor's first measure
-    assert starts == compute_wrap_offsets(SENTENCE, WRAP, tab_size=4)
+    assert starts == TEXTUAL_STARTS
