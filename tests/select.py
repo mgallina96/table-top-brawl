@@ -1,11 +1,13 @@
-"""Which tests a change needs, from the paths it changes: the core always, plus the UI groups those paths can affect.
+"""Which tests a change needs, from the paths it changes: the core always, plus the `web` tests those paths can affect.
 
     uv run python tests/select.py                      # what this branch needs (its diff against origin/main)
-    uv run python tests/select.py --paths src/fights/ui/editor/maps.py data/maps/bar.json
+    uv run python tests/select.py --paths src/fights/present/editor/maps.py data/maps/bar.json
     uv run python tests/select.py --base origin/main --print   # the pytest arguments, for CI
     uv run python tests/select.py --run [--full ...]   # run them: pytest -n auto --dist worksteal, plus the extras
 
-The core is every test that is neither `tui_editor`, `tui_fight` nor `slow` (the markers are in pyproject.toml). A
+The core is every test that is neither `web` nor `slow` (the markers are in pyproject.toml): the engine, the CLI, the
+presenters on the harness, the layout, the data and the manual. `web` drives a program in Playwright's Chromium; a
+path under the presenters, the web package or the client (or the shared test machinery, the dependencies) adds it. A
 selection never includes `slow`: only the full runs do (`pytest --full`, no `-m`: nightly, on dispatch, and on a PR
 labelled `full-tests`). The rules are one table, RULES, checked by tests/test_select.py.
 
@@ -44,135 +46,45 @@ import time
 from collections.abc import Iterable
 from fnmatch import fnmatchcase
 
-EDITOR, FIGHT = "tui_editor", "tui_fight"
-GROUPS = (EDITOR, FIGHT)
-BOTH = frozenset(GROUPS)
-CORE = "not tui_editor and not tui_fight and not slow"
+WEB = "web"
+GROUPS = (WEB,)
+CORE = "not web and not slow"
 RUNNER = ["-n", "auto", "--dist", "worksteal"]
 BUDGET_S = 300  # a change's selection, wall clock (the project rule: five minutes, whatever the project's size)
 OVER_BUDGET = 3  # the exit status of a run stopped by, or finished past, BUDGET_S
 GRACE_S = 30  # after pytest's own stop at the budget, how long a test still running gets before the tree is killed
 DURATIONS = "--durations=15"  # the slowest tests, printed by every --run
 
+ONLY_WEB = frozenset({WEB})
+NOTHING: frozenset[str] = frozenset()
+
 # (glob, groups): every rule a path matches adds its groups. Globs are fnmatch on POSIX paths from the project root
-# (`*` crosses folders). A path under src/ that no rule matches adds both groups (the safe default); any other
-# unmatched path (data/, docs/, openspec/, .claude/, .github/, the other tests) adds nothing beyond the core.
+# (`*` crosses folders). A path under src/ that no rule matches adds `web` (the safe default); any other unmatched
+# path (data/, docs/, openspec/, .claude/, .github/, the other tests) adds nothing beyond the core.
 RULES: list[tuple[str, frozenset[str]]] = [
-    # the editor and what it shows
-    ("src/fights/editor.py", frozenset({EDITOR})),
-    ("src/fights/ui/editor/*", frozenset({EDITOR})),
-    ("src/fights/engine/balance.py", frozenset({EDITOR})),
-    ("src/fights/engine/difficulty.py", frozenset({EDITOR})),  # the scenario form's difficulty panel
-    ("src/fights/engine/playout.py", BOTH),  # the fight screen's placement and turn order; the editor's panel
-    ("tests/test_editor*", frozenset({EDITOR})),
-    ("tests/test_panel_keys_editor.py", frozenset({EDITOR})),
-    # the fight screen and the engine behind it
-    ("src/fights/fight.py", frozenset({FIGHT})),
-    ("src/fights/ui/fight/*", frozenset({FIGHT})),
-    ("src/fights/ui/mapview.py", frozenset({FIGHT})),
-    ("src/fights/engine/resolve.py", frozenset({FIGHT})),
-    ("src/fights/engine/light.py", frozenset({FIGHT})),  # the light model behind lit_cells(): the rules, the fight's map
-    ("src/fights/engine/events.py", frozenset({FIGHT})),  # the typed events the fight screen's log and animation read
-    ("src/fights/engine/narration.py", frozenset({FIGHT})),  # the summary, the beat and the narration line
-    ("src/fights/engine/state.py", frozenset({FIGHT})),
-    ("src/fights/engine/soil.py", frozenset({FIGHT})),  # fighter-soil: written by the rules, drawn on the fight map
-    ("src/fights/engine/session.py", frozenset({FIGHT})),
-    ("src/fights/engine/split.py", frozenset({FIGHT})),  # creature-split: where the pieces stand
-    ("src/fights/engine/ai.py", frozenset({FIGHT})),
-    ("src/fights/engine/expect.py", frozenset({FIGHT})),  # what a move would do: the AI's quick score
-    ("src/fights/engine/playpool.py", frozenset({FIGHT})),  # the AI's playout workers (its tests are core)
-    ("src/fights/engine/pickproc.py", frozenset({FIGHT})),  # the fight screen's pick process (its tests are core)
-    ("src/fights/engine/steps/*", BOTH),  # how an action reads: both screens' action forms and details
-    ("src/fights/engine/dice.py", frozenset({FIGHT})),  # the fight screen rolls initiative and every turn
-    ("src/fights/engine/objectives.py", frozenset({FIGHT})),
-    ("src/fights/engine/marks.py", frozenset({FIGHT})),  # the ground marks the session writes, the map draws
-    # the test files whose tests carry tui_fight (tests/test_select.py checks the list against the markers)
-    ("tests/test_fight.py", frozenset({FIGHT})),
-    ("tests/test_fight_adapter.py", frozenset({FIGHT})),  # the fight's screens under the adapter
-    ("tests/test_jumping.py", frozenset({FIGHT})),  # aiming a jump on the fight screen
-    ("tests/test_area_precision.py", frozenset({FIGHT})),  # a burst's precision on the aiming line
-    ("tests/test_obstacle_courses.py", frozenset({FIGHT})),  # finishing a course on the fight screen
-    ("tests/test_manual.py", frozenset({FIGHT})),  # a screenshot recipe runs the fight screen
-    ("tests/test_start_menu.py", frozenset({FIGHT})),
-    ("tests/test_start_menu_settings.py", frozenset({FIGHT})),
-    ("tests/test_summary.py", frozenset({FIGHT})),
-    ("tests/test_panel_keys_fight.py", frozenset({FIGHT})),
-    ("tests/test_ticks.py", frozenset({FIGHT})),
-    ("tests/test_tournament_screens.py", frozenset({FIGHT})),
-    ("tests/test_campaign_screens.py", frozenset({FIGHT})),
-    ("tests/loop_scripts.py", frozenset({FIGHT})),  # the runs' flows on the harness, the world's Textual loop
-    ("tests/test_world_screens.py", frozenset({FIGHT})),
-    ("tests/test_trade_screens.py", frozenset({FIGHT})),
-    ("tests/test_dm_screens.py", frozenset({FIGHT})),
-    ("tests/test_world_adapter.py", frozenset({FIGHT})),  # the world's screens under the adapter
-    ("tests/test_tui.py", frozenset({FIGHT})),
-    ("tests/test_web_replay.py", frozenset({FIGHT})),  # the roster drawn by both the fight screen and the viewer
-    ("tests/test_presenters.py", frozenset({FIGHT})),  # the behaviours' parity with Textual, the adapter
-    ("tests/test_kit_components.py", frozenset({FIGHT})),  # the editor's components' parity with Textual
-    ("tests/test_kit_maps.py", frozenset({FIGHT})),  # the map side's kit pieces held to Textual (web-editor-maps)
-    ("tests/test_kit_scenarios.py", frozenset({FIGHT})),  # a soft-wrapped code editor in Textual (web-editor-scenarios)
-    ("tests/test_shipped_data.py", frozenset({FIGHT})),  # the start menu's shots drawn again (test_the_same_pictures)
-    # the presenters (the start menu so far), the Textual adapter that draws them, the harness that runs them
-    ("src/fights/present/*", frozenset({FIGHT})),
-    ("src/fights/present/fight/stream.py", frozenset({FIGHT})),  # the AI turn stream: the web fight's auto-play
-    ("tests/test_ai_stream.py", frozenset()),  # the stream on the harness: core tests, no app
-    (
-        "src/fights/present/editor/*",
-        frozenset({EDITOR}),
-    ),  # the editor's documents, specs and codec (FieldRow runs on it)
-    ("src/fights/present/map/*", BOTH),  # the map's drawing and MapState: the fight's MapView and the editor's maps
-    ("tests/test_map_state.py", frozenset({FIGHT})),  # a map in the Textual adapter
-    ("tests/map_fixture.py", frozenset({FIGHT})),
-    ("src/fights/ui/presenter_host.py", frozenset({FIGHT})),
-    ("src/fights/ui/widgets.py", frozenset({FIGHT})),  # the fight's Selector and log widgets, the adapter's too
-    ("tests/test_kit_fight.py", frozenset({FIGHT})),  # the fight's components' parity with Textual (web-fight)
-    ("tests/test_web_fight.py", frozenset({FIGHT})),  # the fight presenter beside FightApp (web-fight)
-    ("tests/present.py", frozenset({FIGHT})),
-    # the web replay viewer: its presenter calls the fight screen's drawing functions (roster_text(), map_text())
-    ("src/fights/web/*", frozenset({FIGHT})),
-    ("src/fights/web/iconlab.py", frozenset()),  # the icon preview: its tests (test_web_iconlab.py) are core
-    ("tests/web_fight.py", frozenset({FIGHT})),
-    # the browser tests' Chromium and server
-    ("tests/web_browser.py", frozenset({FIGHT})),
-    ("src/fights/engine/llm.py", frozenset({FIGHT})),  # the model's client, behind the fight screen's `l` (its tests are core)
-    ("src/fights/engine/arrange.py", frozenset({FIGHT})),  # a fighter edited by hand: the fight screen's `E`
-    ("src/fights/engine/narrator.py", frozenset({FIGHT})),  # the narrator's window, request and providers: `l`
-    ("src/fights/engine/fightfiles.py", frozenset({FIGHT})),  # the start menu's and the fight screen's helpers
-    # both: the engine modules both screens read, the shared test machinery, the dependencies
-    ("src/fights/engine/schema.py", BOTH),
-    ("src/fights/engine/vocab.py", BOTH),
-    ("src/fights/engine/tilesets.py", BOTH),
-    ("src/fights/engine/icons.py", BOTH),  # the fighters' icons: the web fight map draws them, the editor picks one
-    ("src/fights/engine/paths.py", BOTH),
-    ("src/fights/engine/settings.py", BOTH),  # the active setting: both apps' folders and libraries
-    ("src/fights/ui/panels.py", BOTH),  # the panel keys of both apps
-    ("src/fights/ui/ticks.py", BOTH),  # the checkboxes and selection lists of both apps
-    ("src/fights/engine/tournament.py", BOTH),  # the bracket and the editor's tournament form
-    ("src/fights/engine/campaign.py", BOTH),  # the campaign screen and the editor's campaign form
-    ("src/fights/engine/world.py", BOTH),
-    ("src/fights/engine/roam.py", frozenset({FIGHT})),  # the world screen's roaming groups (pure: no editor form)
-    ("src/fights/engine/saves.py", frozenset({FIGHT})),
-    ("src/fights/engine/saverepo.py", frozenset({FIGHT})),  # the saves repo: the start menu's note, fight --web  # a chronicle's saves: the world screen, places, the start menu
-    (
-        "src/fights/engine/rest.py",
-        BOTH,
-    ),  # the world screen's rest and encounters, the editor's world lint  # the world screen and the editor's world form
-    ("src/fights/engine/peace.py", BOTH),  # a peaceful place's rules: the fight screen, the editor's lint
-    ("src/fights/engine/trade.py", frozenset({FIGHT})),  # the trade panel's rules: the peaceful place, the world screen
-    ("tests/tavern.py", BOTH),  # the peaceful tavern of the peace screens' tests (its people: the editor's too)
-    ("src/fights/engine/npcs.py", BOTH),  # the world's people: the peaceful place, the editor's world form and lint
-    ("src/fights/engine/dialogue.py", BOTH),  # the talk screen's dialogue, the editor's world lint
-    ("src/fights/engine/arcs.py", BOTH),  # a world's stories: the world screen's journal, the editor's world lint
-    ("src/fights/engine/dm.py", frozenset({FIGHT})),  # the DM's commands: the world screen's DM menu and DM app
-    ("src/fights/dmcli.py", frozenset({FIGHT})),  # fights-world: the DM commands the world screen shows
-    ("tests/arcs_world.py", BOTH),  # the arc tests' town (its screens' tests too)
-    ("src/fights/engine/filenames.py", BOTH),  # uuid names (the editor's New / Copy), lookups by name (the fight's)
-    ("tests/panel_check.py", BOTH),  # the panel-key tests' helper
-    ("tests/conftest.py", BOTH),
-    ("tests/tui.py", BOTH),
-    ("tests/fixtures/*", BOTH),
-    ("pyproject.toml", BOTH),
-    ("uv.lock", BOTH),
+    # what the browser shows: the presenters, the web host and the client
+    ("src/fights/present/*", ONLY_WEB),
+    ("src/fights/web/*", ONLY_WEB),
+    ("web/client/*", ONLY_WEB),
+    ("src/fights/fight.py", ONLY_WEB),  # the command line that serves the programs
+    ("src/fights/editor.py", ONLY_WEB),
+    ("docs/manual/screenshots.py", ONLY_WEB),  # the manual's shots, taken in Chromium
+    # the browser tests themselves and the machinery they share
+    ("tests/test_web_*", ONLY_WEB),
+    ("tests/web_*", ONLY_WEB),  # web_browser.py (Chromium, the server), web_fight.py
+    ("tests/test_editor_scenarios_web.py", ONLY_WEB),  # the files with a browser test outside test_web_*
+    ("tests/test_editor_step_fold.py", ONLY_WEB),
+    ("tests/test_kit_scenarios.py", ONLY_WEB),
+    ("tests/test_manual.py", ONLY_WEB),  # a screenshot recipe run in Chromium
+    ("tests/conftest.py", ONLY_WEB),
+    ("tests/present.py", ONLY_WEB),
+    ("tests/fixtures/*", ONLY_WEB),
+    ("pyproject.toml", ONLY_WEB),
+    ("uv.lock", ONLY_WEB),
+    # the engine: its tests are core, whatever screen reads it
+    ("src/fights/engine/*", NOTHING),
+    ("src/fights/__init__.py", NOTHING),
+    ("src/fights/*cli.py", NOTHING),  # fights-resolve, fights-world, ...: the command lines without a screen
 ]
 
 
@@ -185,16 +97,16 @@ def posix(path: str) -> str:
 
 
 def groups_of(path: str) -> set[str]:
-    """The UI groups one changed path adds: those of every rule it matches, both for an unmatched src/ path."""
+    """The groups one changed path adds: those of every rule it matches, `web` for an unmatched src/ path."""
     path = posix(path)
     hits = [groups for glob, groups in RULES if fnmatchcase(path, glob)]
     if not hits:
-        return set(BOTH) if path.startswith("src/") else set()
+        return {WEB} if path.startswith("src/") else set()
     return set().union(*hits)
 
 
 def select(paths: Iterable[str]) -> set[str]:
-    """The UI groups (out of tui_editor, tui_fight) the changed `paths` need on top of the core."""
+    """The groups (`web` or none) the changed `paths` need on top of the core."""
     out: set[str] = set()
     for path in paths:
         if path.strip():
