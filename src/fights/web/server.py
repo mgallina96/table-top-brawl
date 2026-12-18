@@ -1,10 +1,11 @@
-"""The web server: a presenter program served to browser tabs over protocol v2 (`fights-web`, `fight --web`).
+"""The web server: a presenter program served to browser tabs over protocol v2 (`fight`, `editor`, `fights-web`).
 
     uv run fights-web --replay <saves>/<fight folder>          # a free port on 127.0.0.1, opens the browser
     uv run fights-web --icons --creature dragon                # the icon preview (fights.web.iconlab)
     uv run fights-web --replay DIR --port 8765 --no-browser    # a fixed port, no browser
     uv run fights-web --replay DIR --lan                       # every interface, with a token in the address
-    uv run fight --web                                         # the start menu (fight's flags, and the three above)
+    uv run fight                                               # the start menu (fight's flags, and the three above)
+    uv run editor                                              # the editor (editor's flags, and the three above)
 
 Starlette on uvicorn (with websockets): `GET /` serves the client page from src/fights/web/static/ (the committed
 bundle: running it never needs Node), `/ws` speaks protocol v2, one websocket per tab, each tab a `host.Session` of
@@ -14,6 +15,11 @@ without the token is closed with code 4401 before any view is sent. Then the tab
 `input`, `map`, `sizes`, `resize` and a code editor's `edit` and `focus`, and gets `view`, `patch`, `exit` and
 `error` back (with `play`, `copy` and `scroll` before a frame), plus the patches a timer, a worker or a toast going
 makes on its own.
+
+The process ends when the program does: once every session's program has ended (ctrl+q in its tab, or the run's own
+end) and no tab is still attached to one that hasn't, the server stops and `serve()` returns 0. A closed tab doesn't
+end its session: it waits for a reconnect, and counts as ended once IDLE_SECONDS passed with no tab. ctrl+c in the
+terminal stops the server at once and `serve()` returns 130.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ import secrets
 import socket
 import sys
 import threading
+import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -62,6 +69,9 @@ TOKEN_BYTES = 16
 WORKERS = 4  # the threads the sessions' workers share
 STOP_WAIT = 2  # seconds the server waits for open tabs when stopped
 WIRE = (",", ":")  # json.dumps's separators for the socket: no spaces (about 11% fewer bytes)
+ENDED_POLL = 0.25  # seconds between two looks at whether every program has ended
+LAST_WORD = 0.5  # seconds the server stays up after the programs ended, so the tab gets the exit message
+INTERRUPTED = 130  # the exit status after ctrl+c (128 + SIGINT), as a shell gives it
 
 
 class FreshFiles(StaticFiles):
@@ -95,6 +105,12 @@ class Server:
         session = H.Session(self.make_program(), size, pool=self.pool)
         session.hub = self.watch
         return session
+
+    def finished(self) -> bool:
+        """Every session's program has ended (or its tab left it longer than the host's expiry); none: False."""
+        sessions = list(self.sessions.by_id.values())
+        now = self.sessions.clock()
+        return bool(sessions) and all(s.exited or (s.tabs == 0 and now - s.used > H.IDLE_SECONDS) for s in sessions)
 
     def stopped(self) -> None:
         """The server stops: each session's program and screens are told (`server_stopped()`).
@@ -278,7 +294,7 @@ def serve(
     saves: str | Path | None = None,
     launched: Callable[[SyncReport], None] | None = None,
 ) -> int:
-    """Serve `make_program()` to every tab until interrupted (prints the address); returns the exit code.
+    """Serve `make_program()` to every tab until its programs end or ctrl+c (prints the address); the exit status.
 
     `saves` (the `fight --web` paths: their --logs; None for the replay, the icons and the DM app): the saves repo's
     launch step runs before the server takes connections (its report printed, then handed to `launched`, which puts
@@ -311,15 +327,29 @@ def serve(
     running = uvicorn.Server(config)
     if browser:
         threading.Thread(target=_open_when_up, args=(running, url), daemon=True).start()
+    done = threading.Event()
+    threading.Thread(target=_stop_when_ended, args=(server, running, done), daemon=True).start()
+    status = 0
     try:
         running.run()
     except KeyboardInterrupt, asyncio.CancelledError:  # ctrl+c: uvicorn stopped, then raised it again
         print("stopped", flush=True)  # noqa: T201  the command line says it is done
+        status = INTERRUPTED
     finally:
+        done.set()
         server.stopped()
         if saves is not None:
             _report(SR.close(saves, started))
-    return 0
+    return status
+
+
+def _stop_when_ended(server: Server, running: uvicorn.Server, done: threading.Event) -> None:
+    """Tell uvicorn to stop once every program has ended (Server.finished()), the exit message sent first."""
+    while not done.wait(ENDED_POLL):
+        if server.finished():
+            time.sleep(LAST_WORD)
+            running.should_exit = True
+            return
 
 
 def _report(report: SyncReport) -> None:

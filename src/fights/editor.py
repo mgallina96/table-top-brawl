@@ -1619,14 +1619,9 @@ def parser() -> argparse.ArgumentParser:
         help=f"how the painter draws maps: a tileset's name ({', '.join(MV.TILESETS)}) or a file "
         "(default: dark or light, following the theme)",
     )
-    p.add_argument(
-        "--web", action="store_true", help="the editor in the browser: every kind of record, the folders, --open"
-    )
-    p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
-    p.add_argument(
-        "--lan", action="store_true", help="with --web: serve on every interface, with a token in the address"
-    )
-    p.add_argument("--no-browser", action="store_true", help="with --web: don't open the browser")
+    p.add_argument("--port", type=int, default=0, help="the port to serve on (default: a free one)")
+    p.add_argument("--lan", action="store_true", help="serve on every interface, with a token in the address")
+    p.add_argument("--no-browser", action="store_true", help="don't open the browser: only print the address")
     SET.add_argument(p)
     return p
 
@@ -1645,25 +1640,7 @@ def main(argv: list[str] | None = None) -> int:
         except SystemExit as e:
             p.error(f"--tiles: {e}")
     R.use_library(R.library(args.common, args.objects, args.creatures))
-    if args.web:
-        return run_web(args)
-    app = EditorApp(
-        args.common,
-        args.creatures,
-        args.fighters,
-        None if args.no_mirror else Path(args.mirror),
-        args.maps,
-        tiles=args.tiles,
-        scenarios=args.scenarios,
-        objects=args.objects,
-        tilesets=args.tilesets,
-        tournaments=args.tournaments,
-        campaigns=args.campaigns,
-        worlds=args.worlds,
-    )
-    app.open_at = args.open
-    app.run()
-    return 0
+    return run_web(args)
 
 
 def web_model(args: argparse.Namespace) -> EditorModel:
@@ -1687,7 +1664,7 @@ def web_model(args: argparse.Namespace) -> EditorModel:
 
 
 def run_web(args: argparse.Namespace) -> int:
-    """`editor --web`: the editor presenter served to the browser, a model of its own for each tab."""
+    """The editor presenter served to the browser, a model of its own for each tab."""
     from fights.present.editor.presenter import EditorProgram  # noqa: PLC0415  the web host only when asked for
     from fights.web import server as WEB  # noqa: PLC0415
 

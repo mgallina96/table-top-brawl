@@ -70,6 +70,7 @@ ARROWS = (
 PANELS = (KY.Panel(MAP, "Map", "m"), KY.Panel(PARTY, "Party", "p"), KY.Panel(LOG, "Log", "l"))
 DM_ONLY = ("dm_menu", "overlay", "edit_world")  # the actions of the DM view only
 NO_CONSOLE = "run `uv run editor {args}` in a terminal: the world is read again once saved"
+EDITOR_TAB = "the editor opens in a new tab: the world is read again once saved"
 
 
 class WorldScreen(PS.SaveKeys, Presenter):
@@ -742,7 +743,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
             if self.ctx is not None:
                 self.ctx.copy(command)
         elif not waited:
-            self.say("editing the world... (it is read again once saved)")
+            self.say(EDITOR_TAB)
         self.watch_world()
 
 

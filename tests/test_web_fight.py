@@ -1,8 +1,8 @@
-"""The fight in the browser (web-fight): `fight --web` with a fight, the fight presenter on the web host and in the
+"""The fight in the browser (web-fight): `fight` with a fight, the fight presenter on the web host and in the
 harness, the AI's worker and the delay through the context, copying, and what isn't in the web version yet.
 
 The web host's `Session` is driven as the client drives it (its messages); the server isn't started: `serve` is
-replaced by a function that keeps the program factory `fight --web` would serve.
+replaced by a function that keeps the program factory `fight` would serve.
 """
 
 from __future__ import annotations
@@ -29,15 +29,15 @@ ALLEY = str(R.MAPS_PATH / "alley.json")
 
 @pytest.fixture
 def served(monkeypatch):
-    """What `fight --web` serves: the program factories handed to WEB.serve()."""
+    """What `fight` serves: the program factories handed to WEB.serve()."""
     made = []
     monkeypatch.setattr(WEB, "serve", lambda make, **kw: made.append(make) or 0)
     return made
 
 
 def web_main(monkeypatch, tmp_path, *argv: str) -> int:
-    """`fight --web <argv>` with its logs in tmp_path."""
-    monkeypatch.setattr(sys, "argv", ["fight", "--web", "--no-browser", "--logs", str(tmp_path / "logs"), *argv])
+    """`fight <argv>` with its logs in tmp_path."""
+    monkeypatch.setattr(sys, "argv", ["fight", "--no-browser", "--logs", str(tmp_path / "logs"), *argv])
     return F.main()
 
 

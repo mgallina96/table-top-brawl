@@ -59,13 +59,13 @@ class One(Program):
 
 
 def test_the_home_as_a_tree(tmp_path, monkeypatch):
-    """Scenario "The home as a tree": `fight --web` at 160x45: a Root with a Header, `home-new` ("New", primary) and
+    """Scenario "The home as a tree": `fight` at 160x45: a Root with a Header, `home-new` ("New", primary) and
     `home-resume` ("Resume"), and a Footer, and no message carries rows of cells."""
     from starlette.testclient import TestClient
 
     served = []
     monkeypatch.setattr(SV.uvicorn.Server, "run", lambda self: served.append(self.config))
-    monkeypatch.setattr(sys, "argv", ["fight", "--web", "--no-browser", "--logs", str(tmp_path / "logs")])
+    monkeypatch.setattr(sys, "argv", ["fight", "--no-browser", "--logs", str(tmp_path / "logs")])
     assert F.main() == 0
     with TestClient(served[0].app) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "session": "tab", "cols": 160, "rows": 45})
@@ -662,7 +662,7 @@ def test_the_editors_kinds(chromium, data):
 
 @pytest.mark.web
 def test_the_dm_app_in_the_browser(chromium, tmp_path):
-    """Every screen in the DOM, the DM app: `fight --web --dm DIR`'s screen in Chromium, its header and its panes
+    """Every screen in the DOM, the DM app: `fight --dm DIR`'s screen in Chromium, its header and its panes
     titled with their keys."""
     from fights.present.world.screen import DMProgram
     from test_world_screens import new_chronicle

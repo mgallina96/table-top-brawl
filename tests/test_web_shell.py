@@ -1,4 +1,4 @@
-"""The web host (the web-shell spec): `fight --web`, sessions, the context, the key audit, no Textual in the host's
+"""The web host (the web-shell spec): `fight`, sessions, the context, the key audit, no Textual in the host's
 start menu; clicks and typing on the host (protocol v2); and the replay viewer on the host (web-replay).
 
 Most tests drive a `host.Session` directly or the server through Starlette's test client: no app, no marker. The
@@ -56,13 +56,11 @@ def toasts(session: H.Session) -> list[str]:
 
 
 def test_the_home_in_a_tab(tmp_path, monkeypatch, capsys):
-    """Scenario "The home in a tab": `fight --web --no-browser --port 8766` serves the start menu; a client at 160x45
+    """Scenario "The home in a tab": `fight --no-browser --port 8766` serves the start menu; a client at 160x45
     is first shown the home: the title, New focused and Resume beside it."""
     served = []
     monkeypatch.setattr(SV.uvicorn.Server, "run", lambda self: served.append(self.config))
-    monkeypatch.setattr(
-        sys, "argv", ["fight", "--web", "--no-browser", "--port", "8766", "--logs", str(tmp_path / "logs")]
-    )
+    monkeypatch.setattr(sys, "argv", ["fight", "--no-browser", "--port", "8766", "--logs", str(tmp_path / "logs")])
     assert F.main() == 0
     assert capsys.readouterr().out.splitlines()[-1] == "http://127.0.0.1:8766/"  # after the saves root's line
     assert served[0].port == 8766
@@ -79,36 +77,15 @@ def test_the_home_in_a_tab(tmp_path, monkeypatch, capsys):
 
 
 def test_web_plays_what_fight_plays(monkeypatch, capsys):
-    """web-fight: `fight --web` with something to play reads it as `fight` does (one sheet: `fight`'s own error)."""
-    monkeypatch.setattr(sys, "argv", ["fight", "--web", "--no-browser", "Aida Grassi"])
+    """web-fight: `fight` with something to play reads it as `fight` does (one sheet: `fight`'s own error)."""
+    monkeypatch.setattr(sys, "argv", ["fight", "--no-browser", "Aida Grassi"])
     with pytest.raises(SystemExit):
         F.main()
     assert "need at least two characters" in capsys.readouterr().err
 
 
-def test_not_here_yet(tmp_path):
-    """Scenario "Not here yet": New, then New fight: a warning says it isn't in the web version yet, and the New list
-    is still shown."""
-    s = H.Session(menu(tmp_path), SIZE)
-    s.handle({"type": "key", "key": "n"})
-    patch = s.handle({"type": "key", "key": "enter"})
-    assert toasts(s) == ["New fight isn't in the web version yet: run `uv run fight` for it"]
-    assert s.toasts[0].severity == "warning"
-    assert isinstance(s.presenter, PS.Menu) and s.presenter.kind == PS.RN.NEW_MENU
-    assert patch["type"] == "patch" and any("web version yet" in str(t) for t in patch["toasts"])
-
-
-def test_a_saved_run_isnt_here_either(tmp_path):
-    runs(tmp_path / "logs", 2)
-    s = H.Session(menu(tmp_path), SIZE)
-    s.handle({"type": "key", "key": "r"})
-    s.handle({"type": "key", "key": "enter"})
-    assert toasts(s) == ["Resume isn't in the web version yet: run `uv run fight` for it"]
-    assert not s.exited
-
-
 def test_the_terminal_menu_still_leaves(tmp_path):
-    """Without only_menu (the Textual menu) the choices leave the menu as before."""
+    """Without only_menu (the menu `fight` serves) a choice leaves the menu with its Choice."""
     from present import Harness
 
     h = Harness(
@@ -614,7 +591,7 @@ def test_a_typed_character_is_named_as_textual_names_it(snapshot):
 
 
 def test_ctrl_c_stops_the_server_quietly(monkeypatch):
-    """ctrl+c on a serving command: uvicorn stops and raises it again; serve() returns 0 and the server is stopped."""
+    """ctrl+c on a serving command: uvicorn stops and raises it again; serve() returns 130 and the server is stopped."""
     stopped = []
     monkeypatch.setattr(SV.Server, "stopped", lambda self: stopped.append(self))
 
@@ -622,7 +599,7 @@ def test_ctrl_c_stops_the_server_quietly(monkeypatch):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(SV.uvicorn.Server, "run", interrupted)
-    assert SV.serve(lambda: None, browser=False) == 0  # type: ignore[arg-type, return-value]
+    assert SV.serve(lambda: None, browser=False) == 130  # type: ignore[arg-type, return-value]  # noqa: PLR2004
     assert len(stopped) == 1
 
 

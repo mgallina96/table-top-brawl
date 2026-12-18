@@ -1,4 +1,4 @@
-"""`editor --web` (`web-editor-records`, section 6): the editor presenter on the web host.
+"""`editor` (`web-editor-records`, section 6): the editor presenter on the web host.
 
 Driven through `host.Session` and the server's test client (no app, no marker): the same copies of the data as
 tests/test_editor.py. The browser test carries `web` and skips when no Chromium starts (tests/web_browser.py).
@@ -46,11 +46,11 @@ def folder_args(d) -> list[str]:
 
 
 def test_the_first_action_in_a_tab(data, monkeypatch, capsys):
-    """Scenario "The first action in a tab": `editor --web --no-browser --port 8767` serves the editor; a client at
+    """Scenario "The first action in a tab": `editor --no-browser --port 8767` serves the editor; a client at
     200x50 is shown the tree with Common actions open and the first action's form, the tree focused."""
     served = []
     monkeypatch.setattr(SV.uvicorn.Server, "run", lambda self: served.append(self.config))
-    monkeypatch.setattr(sys, "argv", ["editor", "--web", "--no-browser", "--port", "8767", *folder_args(data)])
+    monkeypatch.setattr(sys, "argv", ["editor", "--no-browser", "--port", "8767", *folder_args(data)])
     assert E.main() == 0
     assert capsys.readouterr().out.strip() == "http://127.0.0.1:8767/"
     with TestClient(served[0].app) as client, client.websocket_connect("/ws") as ws:
@@ -171,7 +171,7 @@ def test_the_painter_after_a_field(data):
 
 @pytest.mark.web
 def test_the_editor_in_chromium(chromium, data):
-    """`editor --web` in Chromium (task 7.2): the tree's `down` opens the next action, `F` the form, Tab its first
+    """`editor` in Chromium (task 7.2): the tree's `down` opens the next action, `F` the form, Tab its first
     field with the text selected so the typed id replaces it (`-`, a punctuation key, through the client), Esc out
     of the field, a click on Delete asks first and Esc cancels."""
     from web_browser import field_focused, poll

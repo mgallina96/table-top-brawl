@@ -1332,17 +1332,9 @@ def parser() -> argparse.ArgumentParser:
         default=FIGHTERS_PATH,  # the object itself: apply_setting() tells it from a folder given
         help="the sheets the slot screen offers (default: <setting>/fighters/)",
     )
-    p.add_argument(
-        "--web",
-        action="store_true",
-        help="play in the browser instead of the terminal: the start menu, or the fight, tournament or campaign "
-        "given (sheets, --resume, --scenario, --tournament, --campaign); worlds and the DM aren't there yet",
-    )
-    p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
-    p.add_argument(
-        "--lan", action="store_true", help="with --web: serve on every interface, with a token in the address"
-    )
-    p.add_argument("--no-browser", action="store_true", help="with --web: don't open the browser")
+    p.add_argument("--port", type=int, default=0, help="the port to serve on (default: a free one)")
+    p.add_argument("--lan", action="store_true", help="serve on every interface, with a token in the address")
+    p.add_argument("--no-browser", action="store_true", help="don't open the browser: only print the address")
     SET.add_argument(p)
     return p
 
@@ -1411,19 +1403,13 @@ def main() -> int:
         args.resume = args.dm
     apply_setting(p, args)
     _apply_paths(p, args)
-    playpool.start_tracker()  # the playout workers' tracker, before an app owns stderr
+    playpool.start_tracker()  # the playout workers' tracker, before the server runs
     pickproc.start_tracker()  # the pick process's (and its playout pool's)
-    if args.web:
-        return run_web(p, args)
-    if not has_target(args):
-        from fights.ui.fight import start as FS  # noqa: PLC0415  it builds on this module (the paths below)
-
-        return FS.menu(p, args)
-    return run_target(p, args)
+    return run_web(p, args)
 
 
 def run_web(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """`fight --web`: the start menu, or the fight, tournament, campaign, world or DM app the command line gives.
+    """The start menu, or the fight, tournament, campaign, world or DM app the command line gives, in the browser.
 
     A fight's setup (web_setup()) or a run's flow (a tournament's, a campaign's, a world's: run_flow_for()) is built
     once from the command line, its errors `p.error()`'s, before anything is served; each further tab gets a new one
