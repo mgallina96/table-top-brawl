@@ -253,7 +253,9 @@ SHALL have an autopsy without being asked; with several, the last one only.
 `L` SHALL open a panel that lists what can be told: the turns `l` would tell, when there are any, then no turn, the last
 passage again when no turn is new, and every played turn, newest first, with its number in the log and its narrator
 line, filtered by what is typed; the first is highlighted. A form beside the list SHALL give what goes with the one
-highlighted: the finisher of each kill in its turns, an aftermath, an autopsy. Esc SHALL make no request. No turn needs
+highlighted: the finisher of each kill in its turns, an aftermath, an autopsy. Only the panel's Narrate button SHALL
+make the request: a click or Enter on the list picks what to tell, and there or in a field Enter moves the focus to the
+button. Esc SHALL make no request. No turn needs
 an aftermath or an autopsy; it SHALL say how many turns stay untold, its `tell` entry SHALL carry `still` and never
 move the recap window, and it SHALL always be a new passage. What was picked SHALL be in the `tell` entry: `l` as a
 retry asks for the same again, and the panel starts from it when that passage is picked to be written again. A turn picked SHALL be asked alone, with how things stood before and after it and, as the story so far, only
@@ -268,6 +270,12 @@ passage as a retry does.
   again
 - **THEN** the first request carries that turn alone; the second the other two, and between them the second as already
   told; the third that turn again, without the later passage, and its line is replaced
+
+#### Scenario: Only the button asks
+
+- **WHEN** the player presses `L`, clicks a turn, presses Enter on the list and in the filter, then presses Narrate
+- **THEN** nothing is asked and the panel stays open, the focus on Narrate, until the button is pressed; the request
+  then carries the turn clicked
 
 ### Requirement: Finisher ideas
 

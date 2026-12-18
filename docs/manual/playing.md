@@ -269,8 +269,9 @@ often as you like; each one rolls the finisher again, unless you picked it (`L`,
 `# Finisher asked: A kills B with jab, the idea "..."` (or "no idea: the narrator invents it").
 
 **Choosing what is told (`L`).** `L` (shift+l) opens a panel: what to tell on the left, what goes with it on the right.
-Enter, or the Narrate button, asks for the passage; Tab goes through the panel; Esc closes it and nothing is asked. On
-the left:
+Only the **Narrate** button asks for the passage: a click on a turn just picks it, and Enter in the list or in a field
+goes to the button (Enter again presses it). Tab goes through the panel; Esc closes it and nothing is asked. On the
+left:
 
 - everything since the last passage, what `l` would tell;
 - no turn: an aftermath or an autopsy alone, as things are now. The turns not told yet stay for `l`;

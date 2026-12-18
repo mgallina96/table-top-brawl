@@ -3,8 +3,9 @@
 `NarratePanel` lists what a passage can be about (narrate.Offer: the turns not told yet, no turn, the last passage
 again, any one turn) beside a form: the finisher of each kill in those turns, an aftermath (who does what to which of
 the dead) and an autopsy, of the aftermath's body when there is one. The form starts afresh on every offer, or as a
-passage already told was asked. Under them, the model asked: a change holds for the rest of the fight. Enter or Narrate
-gives the offer with its narrator.Choices; Esc closes with None. Nothing here changes the fight: an aftermath is the
+passage already told was asked. Under them, the model asked: a change holds for the rest of the fight. Only the
+Narrate button gives the offer with its narrator.Choices: a click or Enter on the list picks what to tell, and Enter
+there or in a field goes to the button. Esc closes with None. Nothing here changes the fight: an aftermath is the
 story's alone.
 """
 
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
     from fights.present.fight.logic import FightLogic
     from fights.present.fight.narrate import Offer
 
-HINT = "What should the narrator tell? Enter or Narrate asks for it, Tab goes through the form, Esc closes"
+HINT = "What should the narrator tell? Pick it, then press Narrate; Tab goes through the form, Esc closes"
 HEAD = {"color": "$text-muted"}
 LINE = {"height": "auto"}
 LABEL = {"width": "12", "color": "$text-muted"}
@@ -209,8 +210,8 @@ class NarratePanel(FightDialog):
                 K.Static(Text(self.note), id="nrmsg", style={"height": "auto", "color": "$warning"}),
                 self.line("model", self.choice(self.MODEL, [(m.removeprefix("claude-"), m) for m in self.models])),
                 K.Row(
-                    K.Button(label="Narrate", compact=True, id=self.GO),
-                    K.Button(label="Close", compact=True, id=self.CLOSE),
+                    K.Button(label="Narrate", variant="primary", id=self.GO),
+                    K.Button(label="Close", id=self.CLOSE),
                     style=LINE,
                 ),
                 id="nrbox",
@@ -316,14 +317,14 @@ class NarratePanel(FightDialog):
             self.focused = self.TEXT
 
     def on_selected(self, event: EV.Selected) -> None:
-        """Enter on something to tell: asked for."""
+        """Enter or a click on something to tell: it is picked, not asked for; on to the button that asks."""
         if event.target == self.LIST:
-            self.ask()
+            self.focused = self.GO
 
     def on_submitted(self, event: EV.Submitted) -> None:
-        """Enter in a field: asked for."""
+        """Enter in a field: on to the button that asks."""
         del event
-        self.ask()
+        self.focused = self.GO
 
     def on_pressed(self, event: EV.Pressed) -> None:
         """Narrate or Close."""

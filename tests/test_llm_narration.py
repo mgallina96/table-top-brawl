@@ -1284,7 +1284,7 @@ def test_a_malformed_finishers_file_is_a_notice(killing, tmp_path, monkeypatch):
     async def test(app, pilot):
         await play(app, pilot, "jab", R.fid(killing[1]), HIT)
         app.teller.press()
-        await press(pilot, "L", "enter")
+        await press(pilot, "L", "enter", "enter")
         assert sum("some.json" in n for n in app.notes) == 2 and not provider(app).requests
 
     run(app, test)
@@ -1298,7 +1298,7 @@ def test_choosing_none_or_cancelling(killing, monkeypatch):
         await play(app, pilot, "jab", "B", HIT)
         await press(pilot, "L", "escape")
         assert provider(app).requests == [] and tells(app) == []
-        await press(pilot, "L", "enter")  # the first offer, as it is
+        await press(pilot, "L", "enter", "enter")  # the first offer, as it is
         await press(pilot, "l")
         assert [r.finishers for r in provider(app).requests] == [(), ()]
 
@@ -1592,11 +1592,37 @@ def test_one_turn_alone(duo):
 
         h = panel(pilot)  # turn 2 has a passage of its own: it is written again, with no later line before it
         assert [NA.HAS_PASSAGE in x for x in h.options(NP.LIST)] == [False, False, False, True, False]
-        await press(pilot, "down", "down", "down", "enter")
+        await press(pilot, "down", "down", "down", "enter", "enter")
         assert provider(app).requests[-1].last_lines == ()
         assert told_of(app) == [("Two again.", acts[1], acts[1]), ("The rest.", None, acts[2])]
 
     run(make_app(duo, ["Two alone.", "The rest.", "Two again."]), t)
+
+
+def test_only_the_button_asks(duo):
+    """Scenario "Only the button asks": a click on a turn, Enter on the list and Enter in a field ask nothing and go to
+    the Narrate button, which asks for the turn picked."""
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await play(app, pilot, "jab", "A", HIT)
+        h = panel(pilot)
+        turn = h.option_ids(NP.LIST)[-1]
+        h.click(NP.LIST, turn)
+        assert h.presenter.offer.id == turn and h.focused == NP.GO
+        h.presenter.focused = NP.LIST
+        h.press("enter")
+        assert h.focused == NP.GO
+        h.presenter.focused = NP.FILTER
+        h.press("enter")
+        assert h.focused == NP.GO
+        await settled(pilot)
+        assert isinstance(h.presenter, NP) and provider(app).requests == []
+        await press(pilot, "enter")
+        (req,) = provider(app).requests
+        assert len(req.turns) == 1 and req.turns[0].summary.startswith("A")
+
+    run(make_app(duo, ["One alone."]), t)
 
 
 def test_one_turn_alone_cancelled_or_none(duo):
@@ -1620,7 +1646,7 @@ def test_undo_keeps_an_older_turns_line(duo, tmp_path):
         app.log_strip.narration.path = tmp_path / "narration.txt"
         await play(app, pilot, "jab", "B", HIT)
         await play(app, pilot, "jab", "A", HIT)
-        await press(pilot, "L", "down", "down", "down", "enter")
+        await press(pilot, "L", "down", "down", "down", "enter", "enter")
         await press(pilot, "u")
         assert [e["text"] for e in tells(app)] == ["One alone."]
         lines = [e[1].plain for e in app.log_strip.strip_buf["summary"]]
