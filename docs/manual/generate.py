@@ -153,6 +153,7 @@ FIGHT_OTHER: list[tuple[str | None, str | tuple]] = [
     (None, "Spawn"),
     ("Choices in the turn panel (target, object, compel target)", SELECTOR_KEYS),
     (None, "TargetPick"),
+    (None, "SpotPick"),
     (None, "SceneTags"),
     (None, "RosterDialog"),
     (None, "FighterEdit"),

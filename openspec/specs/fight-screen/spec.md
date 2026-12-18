@@ -67,6 +67,28 @@ narrator line, and moving on; the dead are skipped without upkeep.
 - **WHEN** it is the turn of a fighter at 0 HP
 - **THEN** the log says they are down and skip the turn, and the next fighter is up
 
+### Requirement: Choosing where a blow hits
+
+While the highlighted action has `hit_spot`, the turn panel SHALL show a line with where it hits, "anywhere" at the start
+of every turn. `C` SHALL open a list of the parts of the body that filters as the player types and offers what they typed
+as a place of its own, refusing words the summary can't hold; Esc SHALL change nothing. The choice SHALL stay while the
+player moves between actions, be used by those with `hit_spot` only, and never be set by the AI's picks.
+
+#### Scenario: A place from the list
+
+- **WHEN** the player highlights the jab, presses `C`, types "jaw", presses Enter and acts
+- **THEN** the line says "the jaw", the turn's summary has "aimed at the jaw", and the next turn starts at "anywhere"
+
+#### Scenario: The player's own words
+
+- **WHEN** the player types "just under the left eye", or "rib 3"
+- **THEN** the first is the choice, and the second is refused with the reason, the list still open
+
+#### Scenario: An action that takes none
+
+- **WHEN** the highlighted action has no `hit_spot`
+- **THEN** the line is hidden and `C` only says so
+
 ### Requirement: Acting and dry runs
 
 The system SHALL check legality for the selected action, target, object and compel target and report why it is

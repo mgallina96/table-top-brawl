@@ -393,6 +393,7 @@ class AutoPlay:
         self.fight.aim = tuple(best["aim"]) if best.get("aim") else None
         self.fight.shells = [tuple(c) for c in (best.get("aims") or ())[1:]]  # a spread area's later shells
         self.fight.hit_ids = {k: R.fid(t) for k, t in enumerate((best.get("targets") or ())[1:], 2)}
+        self.fight.spot = None  # the AI never says where: the narrator chooses
         self.fight.last_action[R.fid(self.fight.actor)] = self.fight.action_id
         if best["compel_target"] is not None:
             self.fight.compel_id = R.fid(best["compel_target"])

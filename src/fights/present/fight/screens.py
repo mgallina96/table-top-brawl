@@ -24,7 +24,7 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight.setup import file_note, map_preview, sheet_files
-from fights.present.fight.text import TELL_STYLE, obj_details, obj_label
+from fights.present.fight.text import ANYWHERE, TELL_STYLE, obj_details, obj_label
 from fights.present.map.draw import Viewport, label_of, legend_text, map_text, offscreen, offscreen_text
 from fights.present.map.state import MapState
 from fights.present.presenter import WARNING, KeysPresenter, Presenter
@@ -88,6 +88,7 @@ class TargetPick(Presenter):
     FIELD, LIST = "tgtfilter", "tgtlist"
 
     TITLE = "Target: type to filter, Enter picks, Esc cancels"
+    PLACEHOLDER = "name"
 
     def __init__(self, items: list, current: str | None, title: str = TITLE) -> None:
         """The list of `items` ([(id, label)]) with `current` highlighted, the filter focused, `title` above it (the
@@ -111,7 +112,7 @@ class TargetPick(Presenter):
         return K.Root(
             K.Column(
                 K.Static(self.title),
-                K.Input(id=self.FIELD, value=self.values[self.FIELD], placeholder="name"),
+                K.Input(id=self.FIELD, value=self.values[self.FIELD], placeholder=self.PLACEHOLDER),
                 K.OptionList(
                     id=self.LIST,
                     options=tuple(K.Option(i, label) for i, label in self.shown),
@@ -155,6 +156,54 @@ class TargetPick(Presenter):
     def leave_field(self) -> None:
         """Esc in the filter: closed without a pick (the field is all there is to leave)."""
         self.action_cancel()
+
+
+class SpotPick(TargetPick):
+    """C: where a blow hits, from the parts of the body or in the player's own words; Enter picks, Esc cancels."""
+
+    HELP_GROUP = "Choose where it hits"
+    BINDINGS = (
+        KY.Binding("escape", "cancel", "Cancel"),
+        KY.Binding("up", "move(-1)", "Previous place", show=False),
+        KY.Binding("down", "move(1)", "Next place", show=False),
+        KY.Binding("enter", "pick", "Pick it", show=False),
+    )
+    TITLE = "Where it hits: pick a place or write your own, Enter picks, Esc cancels"
+    PLACEHOLDER = "the left side of the jaw"
+
+    def __init__(self, items: list, current: str | None, action: dict) -> None:
+        """The places `items` for `action`, with `current` highlighted (None: anywhere)."""
+        self.action = action
+        super().__init__(items, current or ANYWHERE, self.TITLE)
+
+    def fill(self, text: str) -> None:
+        """The places filtered by `text`, then `text` itself when it isn't one of them."""
+        super().fill(text)
+        own = " ".join(text.split())
+        self.title = self.TITLE
+        if own and own.lower() not in {i.lower() for i, _ in self.items}:
+            self.shown.append((own, Text(f'"{own}"', style="italic")))
+            if self.highlighted[self.LIST] is None:
+                self.highlighted[self.LIST] = 0
+
+    def take(self, spot: str) -> None:
+        """`spot` picked, or the title says why it can't be."""
+        why = None if spot == ANYWHERE else R.spot_problem(self.action, spot)
+        if why:
+            self.title = why
+        elif self.ctx is not None:
+            self.ctx.pop(spot)
+
+    def action_pick(self) -> None:
+        """Enter: the highlighted place is picked."""
+        h = self.highlighted.get(self.LIST)
+        if h is not None:
+            self.take(self.shown[h][0])
+
+    def on_selected(self, event: EV.Selected) -> None:
+        """Enter or a click on a place: it is picked."""
+        if event.target == self.LIST and event.option is not None:
+            self.take(event.option)
 
 
 class SceneTags(Presenter):

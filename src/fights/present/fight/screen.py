@@ -52,6 +52,7 @@ HOME_FROM = (
     "targets",
     "pool",
     "compel",
+    "spot",
     *HIT_PARTS,
     "strip",
     NN.NARRATION.id,
@@ -124,6 +125,7 @@ class FightPresenter(FightLogic, Presenter):
             "targets": SelectorPart(self, "targets", "Target", "t"),
             "pool": SelectorPart(self, "pool", "Object", "o"),
             "compel": SelectorPart(self, "compel", "Compel", "c"),
+            "spot": SelectorPart(self, "spot", "Hits", "C"),
             **{p: SelectorPart(self, p, f"Blow {p[3:]}", "y" if p == "hit2" else "") for p in HIT_PARTS},
             "actions": ListPart(self, "actions"),
             "act": ButtonPart(self, "act"),
@@ -139,7 +141,7 @@ class FightPresenter(FightLogic, Presenter):
         }
         self.parts["strip"].display = False
         self.parts["stripnote"].display = False
-        for p in HIT_PARTS:
+        for p in ("spot", *HIT_PARTS):
             self.parts[p].display = False
         self.setup_fight(**args)
 
@@ -307,6 +309,11 @@ class FightPresenter(FightLogic, Presenter):
         """The target list (TargetPick); `done(the id picked, None: cancelled)`."""
         if self.ctx is not None:
             self.ctx.push(FD.TargetPick(self.actions.target_items(), self.target_id), done)
+
+    def open_spot_pick(self, done: Callable[[str | None], None]) -> None:
+        """The list of where the selected action may hit (SpotPick); `done(the words, None: cancelled)`."""
+        if self.ctx is not None:
+            self.ctx.push(FD.SpotPick(self.actions.spot_items(), self.spot, self.selected_action()), done)
 
     def open_sides(self, done: Callable[[], None], sides: FD.Sides | None = None) -> None:
         """The sides screen (`sides`, None: the fight's Sides, nothing locked), then `done()`."""
@@ -550,7 +557,7 @@ class FightPresenter(FightLogic, Presenter):
         if f == "actions":
             acts = p["actions"]
             return K.OptionList(options=tuple(acts.options), highlighted=acts.highlighted, id="actions")
-        if f in {"targets", "pool", "compel", *HIT_PARTS}:
+        if f in {"targets", "pool", "compel", "spot", *HIT_PARTS}:
             return p[f].component()
         if f == "map":
             return K.Map(id="map")
@@ -749,6 +756,7 @@ class FightPresenter(FightLogic, Presenter):
             ),
             p["pool"].component(),
             p["compel"].component(),
+            p["spot"].component(),
             *(p[h].component() for h in HIT_PARTS),
             K.Row(
                 K.Button(label="Act x", variant="success", id="act"),

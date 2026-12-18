@@ -133,6 +133,33 @@ GEAR_MOD_KEYS = ("shot", "all")
 GEAR_UNSTOPPABLE = ("down", "wounded", "pinned", "compelled")
 
 
+SPOTS = (  # where a blow may be aimed, as the fight screen offers it (an action's `hit_spot`); any other words do too
+    "the face",
+    "the jaw",
+    "the nose",
+    "the mouth",
+    "the eye",
+    "the temple",
+    "the ear",
+    "the back of the head",
+    "the throat",
+    "the shoulder",
+    "the arm",
+    "the hand",
+    "the chest",
+    "the ribs",
+    "the belly",
+    "the side",
+    "the back",
+    "the hip",
+    "the groin",
+    "the thigh",
+    "the knee",
+    "the shin",
+    "the foot",
+)
+SPOT_MAX = 80  # characters of the player's own words for it
+
 SEVERITY = (  # damage as a share of the target's max HP -> how the narrator should hear it
     (0.1, "a glancing blow"),
     (0.2, "a solid hit"),

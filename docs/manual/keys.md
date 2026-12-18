@@ -45,6 +45,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `a` | Actions |
 | `o` | Next object on the ground |
 | `c` | Next compel target |
+| `C` | For a punch or a kick: the jaw, the ribs, or your own words; the narrator follows it |
 | `y` | Next target of the second blow (a spread action) |
 | `F` | Fighters |
 | `D` | Details |
@@ -216,6 +217,15 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `esc` | Cancel |
 | `↑` | Previous target |
 | `↓` | Next target |
+| `⏎` | Pick it |
+
+### Choose where it hits
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Cancel |
+| `↑` | Previous place |
+| `↓` | Next place |
 | `⏎` | Pick it |
 
 ### Scene tags

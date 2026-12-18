@@ -66,6 +66,13 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
             KY.Binding("a", "focus_pane('actions')", "Actions", show=False),
             KY.Binding("o", "cycle('pool')", "Next object on the ground", show=False),
             KY.Binding("c", "cycle('compel')", "Next compel target", show=False),
+            KY.Binding(
+                "C",
+                "pick_spot",
+                "Choose where it hits",
+                tooltip="For a punch or a kick: the jaw, the ribs, or your own words; the narrator follows it",
+                show=False,
+            ),
             KY.Binding("y", "cycle('hit2')", "Next target of the second blow (a spread action)", show=False),
             KY.Binding("F", "focus_pane('side')", "Fighters", show=False),
             KY.Binding("D", "focus_pane('detailbox')", "Details", show=False),

@@ -12,6 +12,7 @@ An action is action-level fields, an optional `roll`, `requires`, and up to five
 | narration_hit | str | optional: a clause the turn summary adds when the move lands, after how hard it hit ("the claws tearing out sideways"); the place to say the result. No numbers |
 | narration_crit | str | optional: the same on a crit, in place of `narration_hit` |
 | finishers | list of {text, chance} | optional: ideas for the prose narrator when this action kills (`chance`: percent, 25 when absent); the narrator varies them, never copies. No numbers in the text. `{id, chance}` names one of the setting's common finishers instead of a text, whatever its tags |
+| hit_spot | bool | optional: the player may say where on the body it is aimed ("the jaw") when they take it, for the narrator's words only. `true` for a blow that doesn't say where it goes (a punch, a kick, a stab); leave it out when the name or the description already does |
 | category | strike, grapple, movement, defense, dirty, improvised, recovery | stances react to it (see below) |
 | target | "opponent" (default) or "self" | self actions never roll, except against clinchers (`roll.against`) |
 | range | list of apart, striking, clinch | where an opponent action is usable |

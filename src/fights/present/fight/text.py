@@ -18,6 +18,8 @@ from fights.engine.vocab import STATS
 from fights.present.map.describe import out_label, risk_text  # re-exported: the fight screen's names
 from fights.present.map.draw import standing
 
+ANYWHERE = "anywhere"  # the choice of where a blow hits that leaves it to the narrator
+NO_SPOT = "{} doesn't take where it hits (the action's hit_spot)"
 SELF = "__self__"
 
 SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line uses

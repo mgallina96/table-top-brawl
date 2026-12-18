@@ -506,7 +506,8 @@ class Command:
     everyone present); `to`, `then`, `away`, `land` and `aim` (the cell an area action is aimed at) are engine cells;
     `env` the scene tags for this command (None: the state's). `targets` is the target of each hit of an action of
     several hits, in order (the ones it leaves out go to `target`; `target` is its first when only it is given),
-    `aims` the cell of each shell of an area of several hits beside `aim` the same way (multi-hit-actions).
+    `aims` the cell of each shell of an area of several hits beside `aim` the same way (multi-hit-actions). `spot` is
+    where on the body the player aims an action with `hit_spot`, in words ("the jaw"): for the narrator alone.
     """
 
     actor: str
@@ -525,6 +526,7 @@ class Command:
     content: int | None = None
     targets: tuple[str, ...] | None = None
     aims: tuple[tuple, ...] | None = None
+    spot: str | None = None
 
     def __post_init__(self) -> None:
         """Turn fighters into ids, cells into tuples, `others` into a tuple and `env` into a frozenset.
@@ -551,6 +553,8 @@ class Command:
                 setter(self, k, tuple(getattr(self, k)))
         if self.env is not None:
             setter(self, "env", frozenset(self.env))
+        if self.spot is not None:
+            setter(self, "spot", " ".join(self.spot.split()) or None)
 
     def record(self, grid: dict | None = None) -> dict:
         """The command as the log writes it: only what is set, cells as files write them (with the level)."""
@@ -577,6 +581,8 @@ class Command:
             out["targets"] = list(self.targets)  # "all on the target" is what an absent one says
         if self.aims is not None and any(c != self.aim for c in self.aims):
             out["aims"] = [R.from_cell(c, grid) for c in self.aims]
+        if self.spot is not None:
+            out["spot"] = self.spot
         return out
 
     @classmethod
@@ -584,7 +590,7 @@ class Command:
         """The command a log entry wrote (`record()` read back)."""
         from fights.engine import resolve as R  # noqa: PLC0415  resolve imports this module
 
-        keys = ("actor", "action", "target", "compel_target", "object", "item", "content")
+        keys = ("actor", "action", "target", "compel_target", "object", "item", "content", "spot")
         kw: dict = {k: rec[k] for k in keys if k in rec}
         if "others" in rec:
             kw["others"] = tuple(rec["others"])

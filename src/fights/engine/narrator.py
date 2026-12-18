@@ -70,6 +70,9 @@ Rules you never break:
 an injury, a death, a surrender or an ending that the facts don't have, and never leave out a decisive one they do \
 have: a death, someone going down, out cold, pinned or giving up, a perfectly placed blow. Who did what to \
 whom stays exactly as given.
+- When a blow is said to be aimed at a part of the body, that is where it goes: landing, it lands there and the injury \
+is there; missing, it was meant for there. Never move it elsewhere; a finisher may go on from there. When nothing says \
+where, choose a place that fits the blow.
 - When an attack is described as an attempt, its result is the one the facts give, nothing more.
 - The fight's end is never yours to decide: don't conclude it, don't announce a winner, don't foreshadow one.
 - No game numbers and no game words: nothing the dice or the rules count (hits, wounds, how hurt someone is, \

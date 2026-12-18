@@ -56,6 +56,10 @@ Read it as: a strike at an opponent next to you, costing 3 stamina; STR + d10 âˆ
   that none is given and the narrator invents the finisher. An entry can also name
   a common finisher by `id` instead of a `text` ([Exceptions](settings.md#common-finishers)). It never copies an idea: it keeps the gist and changes
   the words and the details. No digits.
+- `hit_spot` (optional, yes or no): the player may say where on the body it is aimed when they take it
+  ([The turn panel](fight-screen.md#the-turn-panel)). Turn it on for a blow that doesn't say where it goes (a punch, a
+  kick); a leg kick already does. Only the narrator's words follow it, never the roll or the damage, and the AI never
+  says where. Opponent actions only.
 
 ### Cost and roll
 
@@ -386,6 +390,7 @@ with its help text.
 | narration on hit (`narration_hit`) | text | Optional: what the turn summary adds when the move lands, after how hard it hit: a clause like 'the claws coming out sideways'. No numbers, no game words like 'turn'. |
 | narration on crit (`narration_crit`) | text | Optional: the same on a crit, in place of narration on hit (without it, a crit says narration on hit and that it was perfectly placed). |
 | `finishers` | JSON (a list of records, or one record) | Optional finisher ideas for the prose narrator (l) when this kills: [{"text": "tears the throat out with its teeth", "chance": 30}]. The chance is the percent the idea is given (absent: 25); the action's and the killer's ideas are pooled, and there is always a chance none is given and the narrator invents one. The narrator varies an idea, never copies it. No digits. An entry can name one of the setting's common finishers instead of a text, whatever its tags: {"id": "last_breath"}, with a chance of its own or that finisher's. |
+| choose where it hits (`hit_spot`) | yes / no | The player may say where on the body it is aimed (the jaw, the ribs) when they take it. Only the narrator's words follow it: the roll and the damage are the same. For a blow that doesn't say where it goes (a punch, a kick). Opponent actions only. |
 
 ### Area
 

@@ -113,6 +113,7 @@ ACTION_KEYS = {
     "narration_hit",
     "narration_crit",
     "finishers",
+    "hit_spot",
     "category",
     "target",
     "area",
@@ -321,6 +322,8 @@ def _check_fields(a: dict, p: str, errors: list) -> None:
     for k in ("narration_hit", "narration_crit"):
         if k in a and not (isinstance(a[k], str) and a[k].strip()):
             errors.append(f"{p}: {k} must be a non-empty string")
+    if "hit_spot" in a and not (a["hit_spot"] is False or (a["hit_spot"] is True and a.get("target") == "opponent")):
+        errors.append(f"{p}: hit_spot is true or false, and only for an opponent action")
     ideas = a.get("finishers", [])
     for idea in ideas if isinstance(ideas, list) else [None]:
         given = [idea[k] for k in ("text", "id") if k in idea] if isinstance(idea, dict) else []

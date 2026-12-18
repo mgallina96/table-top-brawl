@@ -141,6 +141,7 @@ SECTIONS = [
                 "and that it was perfectly placed).",
             ),
             Field("finishers", "json", "finishers", FINISHERS_HELP),
+            Field("hit_spot", "bool", "choose where it hits", S.Action.model_fields["hit_spot"].description),
         ],
     ),
     (

@@ -125,6 +125,16 @@ be stored per turn.
 - **THEN** the scripted provider's request has the style text, A and B by name, "Opening line." among the last lines,
   the turn's summary, and a knockdown event naming B (no fighter id)
 
+### Requirement: Where the blows are aimed
+
+What the player said of where a blow is aimed SHALL reach the narrator with the turn's summary, and with an autopsy's
+list of what the body took; the fixed prompt SHALL ask for a landing blow to land there and nowhere else.
+
+#### Scenario: A blow aimed
+
+- **WHEN** A lands a jab aimed at the jaw on B, then the turn and an autopsy of B are asked
+- **THEN** both the exchange and the autopsy's list have "aimed at the jaw"
+
 ### Requirement: The reply's checks
 
 A reply SHALL be stripped of surrounding whitespace. A reply that is empty, a refusal or a reply cut off by the

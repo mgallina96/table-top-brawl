@@ -68,6 +68,30 @@ and `conditions` includes `pinned` while a pin holds them.
 - **THEN** the target state's `range` has A as clinch and no entry for C, and the summary says "they are locked
   together"
 
+### Requirement: Where a blow is aimed
+
+An opponent action with `hit_spot` SHALL take a `spot` with its command: where on the body it is aimed, in words. The
+summary SHALL say it after the action and its object (" aimed at the jaw"), on a hit and on a miss, once for an action of
+several hits. It SHALL be kept in the log and change no roll, damage or condition. A `spot` SHALL be refused for an action
+without `hit_spot`, and when it is over 80 characters or has a digit, a full stop or the words "turn" or "round".
+`hit_spot` on any other action SHALL be refused by validation. The AI SHALL never give one.
+
+#### Scenario: Aimed at the jaw
+
+- **WHEN** A jabs B with `spot` "the jaw", landing, then missing
+- **THEN** the summaries have "jab aimed at the jaw against B: " and "jab aimed at the jaw against B, but it misses", with
+  the same dice, events and states as without it, and a replay of the log says the same
+
+#### Scenario: Several blows
+
+- **WHEN** a flurry is thrown with `spot` "the ribs"
+- **THEN** the summary says "aimed at the ribs" once
+
+#### Scenario: A spot refused
+
+- **WHEN** a `spot` is given to an action without `hit_spot`, or has a digit, a full stop, "turn" or over 80 characters
+- **THEN** the command isn't legal and the reason says why
+
 ### Requirement: Summary for a narrator
 
 The system SHALL build the summary as a few plain sentences, each starting with a capital and ending the whole

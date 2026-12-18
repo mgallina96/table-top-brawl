@@ -76,6 +76,7 @@ ONE_PANEL = {
     "FighterEdit": "a form: Tab goes through its fields, as the DM's forms",
     "SceneTags": "one panel, the tags field",
     "NarratePanel": "a form: Tab goes through its fields, as the DM's forms",
+    "SpotPick": "one field and its list, the places",
     "AskPanel": "one field, the question",
     "Spawn": "one panel, the object list",
     "KeysPresenter": "one scroll area",

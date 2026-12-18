@@ -214,6 +214,7 @@
     {
       "id": "jab",
       "name": "jab",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -242,6 +243,7 @@
     {
       "id": "cross",
       "name": "straight punch",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -275,6 +277,7 @@
       "id": "flurry",
       "name": "flurry of blows",
       "description": "a quick run of punches, one after another, at whoever is closest",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -305,6 +308,7 @@
     {
       "id": "haymaker",
       "name": "haymaker",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -376,6 +380,7 @@
     {
       "id": "kick",
       "name": "kick",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -444,6 +449,7 @@
     {
       "id": "stomp",
       "name": "stomp on downed opponent",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -478,6 +484,7 @@
     {
       "id": "up_kick",
       "name": "kick from the ground",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -516,6 +523,7 @@
     {
       "id": "headbutt",
       "name": "headbutt",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -551,6 +559,7 @@
     {
       "id": "elbow",
       "name": "elbow",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -582,6 +591,7 @@
     {
       "id": "knee",
       "name": "knee",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -616,6 +626,7 @@
     {
       "id": "ground_pound",
       "name": "punches on a pinned opponent",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -1291,6 +1302,7 @@
     {
       "id": "slap",
       "name": "slap",
+      "hit_spot": true,
       "category": "strike",
       "target": "opponent",
       "range": [
@@ -1638,6 +1650,7 @@
     {
       "id": "swing_object",
       "name": "swing held object",
+      "hit_spot": true,
       "category": "improvised",
       "target": "opponent",
       "range": [
@@ -1679,6 +1692,7 @@
     {
       "id": "throw_object",
       "name": "throw held object",
+      "hit_spot": true,
       "category": "improvised",
       "target": "opponent",
       "range": [
@@ -1712,6 +1726,7 @@
       "id": "shoot",
       "name": "shoot",
       "description": "takes aim with the held ranged weapon and fires; ammunition is not tracked, and how well it works up close depends on the weapon",
+      "hit_spot": true,
       "category": "improvised",
       "target": "opponent",
       "range": [
@@ -1849,6 +1864,7 @@
     {
       "id": "stab",
       "name": "stab with held object",
+      "hit_spot": true,
       "category": "improvised",
       "target": "opponent",
       "range": [

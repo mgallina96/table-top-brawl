@@ -350,6 +350,7 @@ def _summary_head(e: dict, a: str, t: str | None, res: str) -> str:
         e["action_name"]
         + (f" ({desc})" if (desc := e.get("narration") or e.get("description")) else "")  # the name alone may not say
         + (f" with the {e['object']}" if e.get("object") else "")
+        + (f" aimed at {e['spot']}" if e.get("spot") else "")
     )
     prep = {"movement": "facing", "recovery": "on"}.get(e.get("category"), "against")
     head = f"{a}: {what}" + (_aimed_at(e, t, prep) if t else "")
@@ -678,7 +679,7 @@ def _hits_sentences(e: dict, a: str, say: Callable[..., str]) -> list:
                 out += [f"{r['name']} {R.BEAT_COND[c]}" for c in r["conditions"] if c in R.BEAT_COND]
             continue
         t, res = h.get("target"), h["result"]
-        head = _summary_head(h, a, t, res)
+        head = _summary_head({**h, "spot": None} if i else h, a, t, res)  # where they aim is said once, for them all
         tail = head[len(f"{a}: {what}" + (f" with the {h['object']}" if h.get("object") else "")) :]
         if i == 0:
             out[0] = head
@@ -1603,7 +1604,7 @@ def _core(out: Outcome) -> dict:
             "action_name": out.action_name,
             "description": out.description,
             "narration": out.narration,
-            **{k: v for k in ("narration_hit", "narration_crit") if (v := getattr(out, k))},  # only when set
+            **{k: v for k in ("narration_hit", "narration_crit", "spot") if (v := getattr(out, k))},  # only when set
             "source": out.source,
             "category": out.category,
             "aimed": out.aimed,

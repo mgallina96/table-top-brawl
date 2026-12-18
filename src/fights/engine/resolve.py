@@ -119,6 +119,8 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     SLOTS,
     SPEED,
     SPILL_KINDS,
+    SPOT_MAX,
+    SPOTS,
     SPREAD_DC,
     STACKING,
     TRAIT_WITHIN,
@@ -9489,7 +9491,7 @@ def resolve(state: FightState, command: Command, dice: D.Dice) -> tuple[FightSta
             land=command.land,
             **_command_args(scene, command),
         )
-    return scene.freeze(), out_
+    return scene.freeze(), dataclasses.replace(out_, spot=command.spot)
 
 
 def step(state: FightState, command: Command, dice: D.Dice) -> tuple[FightState, EV.Outcome]:
@@ -9510,14 +9512,14 @@ def step(state: FightState, command: Command, dice: D.Dice) -> tuple[FightState,
             **_command_args(scene, command),
         )
         notes = cleanup_scene(scene.fighters)
-    return scene.freeze(), dataclasses.replace(out_, cleanup=tuple(notes))
+    return scene.freeze(), dataclasses.replace(out_, cleanup=tuple(notes), spot=command.spot)
 
 
 def why_not(state: FightState, command: Command, *, skip_base: bool = False) -> str | None:
     """Why the command isn't legal on `state` (None: it is). Nothing is changed."""
     scene, actor, target = _command_scene(state, command, copy_it=False)
     a = _command_action(actor, command)
-    if why := hits_shape_problem(a, command):
+    if why := hits_shape_problem(a, command) or spot_problem(a, command.spot):
         return why
     with seen_traps(scene.traps):
 
@@ -9548,6 +9550,26 @@ def why_not(state: FightState, command: Command, *, skip_base: bool = False) -> 
             if aim != command.aim and (why := one(target, aim)):
                 return f"the shell on {fmt_cell(aim)}: {why}"
         return None
+
+
+SPOT_REFUSED = re.compile(r"\d|[.!?;:\n]|\b(?:turn|round)s?\b", re.IGNORECASE)
+
+
+def spot_problem(a: dict, spot: str | None) -> str | None:
+    """Why `spot` can't say where action `a` is aimed on the body (None: it can, or there is none).
+
+    Only an action with `hit_spot` takes one, and it is a few words the narrator's summary can hold: no digit, no game
+    word, no sentence of its own.
+    """
+    if spot is None:
+        return None
+    if not a.get("hit_spot"):
+        return f"{a['id']} doesn't take where it hits (hit_spot)"
+    if len(spot) > SPOT_MAX:
+        return f"where it hits: keep it to {SPOT_MAX} characters"
+    if SPOT_REFUSED.search(spot):
+        return "where it hits: a few words, with no numbers, no full stops and no 'turn' or 'round'"
+    return None
 
 
 ONE_TARGET = "this action strikes one target"
@@ -9867,6 +9889,7 @@ def cmd_act(args: argparse.Namespace) -> int:
         content=content,
         targets=targets,
         aims=aims,
+        spot=args.spot,
     )
     reason = why_not(state, command)
     if reason and not args.force:
@@ -10246,6 +10269,11 @@ def _add_act(sub: argparse._SubParsersAction) -> None:
         metavar="X,Y",
         help="the cell an area action is aimed at (a burst's centre, a line's or a cone's direction; X,Y,LEVEL above "
         "the ground level); not for an around",
+    )
+    s.add_argument(
+        "--spot",
+        metavar="WORDS",
+        help="where on the body the blow is aimed ('the jaw'), for an action with hit_spot: the narrator's words only",
     )
     s.add_argument(
         "--targets",

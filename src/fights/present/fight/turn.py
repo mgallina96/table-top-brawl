@@ -18,7 +18,16 @@ from fights.engine import steps as ST
 from fights.engine.steps import query as Q
 from fights.present import kit as K
 from fights.present.fight.keys import ACTIONS, DETAILS
-from fights.present.fight.text import SELF, is_self, obj_label, out_label, requires_text, terrain_risks, trait_lines
+from fights.present.fight.text import (
+    ANYWHERE,
+    SELF,
+    is_self,
+    obj_label,
+    out_label,
+    requires_text,
+    terrain_risks,
+    trait_lines,
+)
 from fights.present.keys import title_with_key
 from fights.present.map.draw import standing
 
@@ -269,6 +278,29 @@ class TurnPanel:
         """The compel selector changed: `fid` is the compel target's id."""
         self.fight.compel_id = fid
 
+    # ------------------------------------------------------------------ where it hits
+
+    def chosen_spot(self, a: dict | None) -> str | None:
+        """Where on the body action `a` is aimed, in words: the player's choice, None for an action that takes none."""
+        return self.fight.spot if a and a.get("hit_spot") else None
+
+    def spot_items(self) -> list[tuple[str, Text]]:
+        """The choices of where a blow hits: anywhere, the player's own words when they wrote some, the body's parts."""
+        own = [] if self.fight.spot in (None, *R.SPOTS) else [self.fight.spot]
+        return [(ANYWHERE, Text(ANYWHERE, style="dim")), *((s, Text(s)) for s in (*own, *R.SPOTS))]
+
+    def rebuild_spot(self) -> None:
+        """The selector of where the selected action hits again, hidden for an action without `hit_spot`."""
+        sel = self.fight.part("spot")
+        sel.changed = self.set_spot
+        sel.set_items(self.spot_items(), self.fight.spot or ANYWHERE)
+        a = self.fight.selected_action()
+        sel.display = bool(a and a.get("hit_spot"))
+
+    def set_spot(self, spot: str | None) -> None:
+        """Where the blow hits changed: `spot`, in words (ANYWHERE: the narrator's choice)."""
+        self.fight.spot = None if spot in (None, ANYWHERE) else spot
+
     # ------------------------------------------------------------------ the hits of a spread action
 
     def hit_rows(self, a: dict | None) -> int:
@@ -389,6 +421,7 @@ class TurnPanel:
                 content=content,
                 targets=targets,
                 aims=aims,
+                spot=self.chosen_spot(a) if real else None,
             ),
         )
 
@@ -545,6 +578,7 @@ class TurnPanel:
         self.update_detail()
         self.rebuild_pool()
         self.rebuild_compel()
+        self.rebuild_spot()
         self.rebuild_hits()
         self.fight.board.refresh_map()
 
@@ -562,6 +596,7 @@ class TurnPanel:
         self.update_detail()
         self.rebuild_pool()
         self.rebuild_compel()
+        self.rebuild_spot()
         self.rebuild_hits()
         self.fight.board.refresh_map()
         return None

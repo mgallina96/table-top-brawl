@@ -166,6 +166,8 @@ Options of `act`:
   pack, or the first one of that name (any case); for `take_off`, the worn piece (its index among what they wear). A
   name not there stops with what is.
 - `--compel-target NAME`: who a compulsion that lets the compeller choose sends the defender after.
+- `--spot WORDS`: where on the body the blow is aimed (`--spot "the jaw"`), for an action with `hit_spot`: the summary
+  says it, nothing else changes.
 - `--targets A,B,...`: each hit's target of an action of several hits that spreads them (names or ids, in the
   scene); the ones left out go to the first. `--aims X,Y;X,Y;...`: each shell's cell of a spread area.
 - `--seed N`: repeatable dice; `--dry-run`: print the outcome, save nothing; `--force`: skip the legality checks.

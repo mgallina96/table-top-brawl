@@ -98,6 +98,9 @@ key's flow), `narratepanel.py` (what `L` asks), `askpanel.py` (a question on an 
   whole message, with the autopsy worked out again as of the passage's `through`, not as of now. The answer goes in the
   entry's `questions` (`Session.add_answer()`, in place as `hide()`), and `told_text()` gives it back with the passage.
   It is found again by its text when it comes: an undo may have logged the passage again meanwhile.
+- **Where a blow is aimed** (`Command.spot`, an action's `hit_spot`) reaches the narrator through `N.summary()` alone, so
+  the turns told and an autopsy's list of wounds both have it, re-derived from the log. The rules never read it but to
+  refuse it (`R.spot_problem()`): the words go into the summary, which has no digits and never says "turn".
 - **The model** is `llm.model_name()`, looked up at every request: the environment's, else `narrator_model` of
   `data/settings.json`, else `DEFAULT_MODEL`. `L` overrides it on the fight's provider alone.
 - **What the player picked is in the `tell` entry** (`narrator.Choices.record()`, read back by `choices_of()`): a retry asks

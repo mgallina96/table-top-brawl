@@ -40,7 +40,7 @@ from fights.present.fight.narrate import Narrate
 from fights.present.fight.roster import RosterPanel, side_words
 from fights.present.fight.setup import misfits, zone_problem
 from fights.present.fight.stream import Stream
-from fights.present.fight.text import SELF, SUMMARY_STYLE, fmt_initiative, fmt_roll, is_self, out_label
+from fights.present.fight.text import NO_SPOT, SELF, SUMMARY_STYLE, fmt_initiative, fmt_roll, is_self, out_label
 from fights.present.fight.turn import TurnPanel
 from fights.present.map.draw import (
     MOTION_SPEEDS,
@@ -255,6 +255,7 @@ class FightLogic:
         self.aim: tuple | None = None  # where an area action is aimed (picked on the map while it is highlighted)
         self.shells: list[tuple] = []  # a spread area's shells after the first: their aims, picked in turn on the map
         self.hit_ids: dict[int, str] = {}  # a spread action's blows (2 and up) the user sent to a fighter: their ids
+        self.spot: str | None = None  # where on the body an action with `hit_spot` is aimed, in words (None: anywhere)
         self.away_mode = False  # the map cursor is picking `away` (w) instead of `dest`
         self.then: tuple | None = None  # where the actor moves after the action (W; None = no move after it)
         self.then_mode = False  # the map cursor is picking `then` (W) instead of `dest`
@@ -959,7 +960,7 @@ class FightLogic:
         self.log_strip.undo.sync_turns(begin=True)  # where taking this turn back goes to
         self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
         self.then, self.then_mode, self.aim = None, False, None
-        self.shells, self.hit_ids = [], {}
+        self.shells, self.hit_ids, self.spot = [], {}, None
         self.board.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         self.show_turn_start()
@@ -1262,7 +1263,7 @@ class FightLogic:
         self.auto_best = self.ai_note = None  # picked for how things stood before
         self.dest, self.away, self.away_mode = None, None, False
         self.then, self.then_mode, self.aim = None, False, None
-        self.shells, self.hit_ids = [], {}
+        self.shells, self.hit_ids, self.spot = [], {}, None
         stuck = self.too_few() or self.nobody_left_to_act()
         if self.over:
             if stuck or (self.sc.outcome and not self.sc.done):
@@ -1306,6 +1307,22 @@ class FightLogic:
                 self.board.refresh_map()
 
         self.open_target_pick(done)
+
+    def action_pick_spot(self) -> None:
+        """C: where the selected action hits, from a list or in the player's own words (an action with `hit_spot`)."""
+        if self.over or not self.panes_up():
+            return
+        a = self.selected_action()
+        if not a or not a.get("hit_spot"):
+            self.notify(NO_SPOT.format(a["name"] if a else "This action"))
+            return
+
+        def done(spot: str | None) -> None:
+            if spot is not None:
+                self.actions.set_spot(spot)
+                self.actions.rebuild_spot()
+
+        self.open_spot_pick(done)
 
     # ------------------------------------------------------------------ detail
     # ------------------------------------------------------------------ AI
@@ -1798,6 +1815,7 @@ class FightLogic:
             content=self.actions.chosen_content(),
             targets=self.actions.chosen_targets(a),
             aims=self.shell_aims(a),
+            spot=self.actions.chosen_spot(a),
         )
         if dry:  # a plain step on the state: its result is shown and dropped, nothing to put back
             after, ev = R.step(state, command, self.dice)
@@ -2129,6 +2147,10 @@ class FightLogic:
 
     def open_target_pick(self, done: Callable[[str | None], None]) -> None:
         """The target list (T); `done(the id picked, None: cancelled)`."""
+        raise NotImplementedError
+
+    def open_spot_pick(self, done: Callable[[str | None], None]) -> None:
+        """The list of where a blow may hit (C); `done(the words, ANYWHERE, None: cancelled)`."""
         raise NotImplementedError
 
     def open_narrate(self, offers: list, done: Callable[[object], None]) -> None:

@@ -998,6 +998,12 @@ class Action(Strict):
     narration_hit: Narration = None  # the summary's words when it lands
     narration_crit: Narration = None  # ... on a crit (else narration_hit)
     finishers: Finishers = []  # finisher ideas for the prose narrator when it kills (llm-narration)
+    hit_spot: bool = Field(
+        False,  # noqa: FBT003  a field's default
+        description="The player may say where on the body it is aimed (the jaw, the ribs) when they take it. Only the "
+        "narrator's words follow it: the roll and the damage are the same. For a blow that doesn't say where it goes "
+        "(a punch, a kick). Opponent actions only.",
+    )
     category: Category
     target: Literal["self", "opponent", "area"]
     area: Area = None  # target "area" only (and needed there); an explicit null is an error
@@ -1047,6 +1053,8 @@ class Action(Strict):
             fail(why, whole=True)
         if why := self._hits_problem():
             fail(why, whole=True)
+        if self.hit_spot and self.target != "opponent":
+            fail("hit_spot is for an opponent action", whole=True)
         if why := self._death_problem():
             fail(why, whole=True)
         if roll is not None:

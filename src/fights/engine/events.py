@@ -950,6 +950,7 @@ class Outcome:
     narration: str | None = None
     narration_hit: str | None = None  # the summary's words when it lands
     narration_crit: str | None = None  # ... and on a crit (else narration_hit)
+    spot: str | None = None  # where on the body the player aimed it, in words (Command.spot)
     source: str | None = None
     category: str | None = None
     aimed: bool = False
@@ -992,7 +993,7 @@ class Outcome:
     def to_json(self) -> dict:
         """The outcome as JSON data: the header, `events` (each `to_json()`), the states, `names`, `cleanup`."""
         out = {f.name: getattr(self, f.name) for f in dataclasses.fields(self)}
-        for k in ("narration_hit", "narration_crit"):  # only when set: an outcome without them reads as before
+        for k in ("narration_hit", "narration_crit", "spot"):  # only when set: an outcome without them reads as before
             if out[k] is None:
                 del out[k]
         out["events"] = [e.to_json() for e in self.events]
