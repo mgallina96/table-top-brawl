@@ -143,5 +143,5 @@
   the `web` tests: Chromium installed locally), `uv run pytest -q tests/test_docs.py tests/test_manual.py`
 - [x] 7.2 A fresh clone: `uv sync --locked && uv run fight --no-browser --port 8766` serves the start menu with no
   Node and no Textual
-- [ ] 7.3 After the merge: tag the merge commit `v3.0` on `main` and push the tag; archive the change
+- [x] 7.3 After the merge: tag the merge commit `v3.0` on `main` and push the tag; archive the change
   (`/opsx:archive v3-cutover`)

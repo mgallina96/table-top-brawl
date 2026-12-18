@@ -340,15 +340,16 @@ The apps SHALL be the entry points `fight` and `editor` (`uv run fight`, `uv run
 All Python source code SHALL live in the package `fights` under `src/` (`src/fights/`), and the tests in `tests/`:
 - the engine modules (`resolve`, `ai`, `rating`, `balance`, `schema`, `vocab`, `tilesets`, `objectives`, `paths`) in
   `fights.engine`, which SHALL import no Textual code;
-- the shared Textual code (the map widget `mapview`, the editor's form modules) in `fights.ui`;
-- the two apps as `fights.fight` and `fights.editor`.
+- the screens' presenters, the map's drawing and state and the editor's model in `fights.present`;
+- the web host, the server, the replay viewer and the committed client bundle in `fights.web`;
+- the two programs' entry points as `fights.fight` and `fights.editor`;
+- no `fights.ui` package.
 
 No Python module of the program SHALL remain at the project folder's root. The data SHALL stay at the project folder's
 root, and every default data location SHALL be under `data/`:
 - `data/common/actions/`, `data/common/objects/`, `data/common/creatures/`;
 - `data/fighters/`, `data/maps/`, `data/scenarios/`, `data/tiles/`;
-- not the fight folders and logs: they are in the saves root, `<saves>/` (`paths.SAVES`, outside the project
-  folder; the `save-repo` capability).
+- fight folders and logs in `data/logs/`.
 
 All of them SHALL be derived from one module (`src/fights/engine/paths.py`), whose project root is the folder holding
 `pyproject.toml` and `data/`, found from the package's location in the editable install that `uv sync` makes.
@@ -356,18 +357,19 @@ All of them SHALL be derived from one module (`src/fights/engine/paths.py`), who
 #### Scenario: The engine without Textual
 
 - **WHEN** every `fights.engine` module is imported in a fresh interpreter
-- **THEN** `textual` is not among the loaded modules
+- **THEN** `textual` is not among the loaded modules, and isn't installed
 
 #### Scenario: Defaults under data
 
 - **WHEN** no location option is given
 - **THEN** `R.COMMON_PATH` is `data/common/actions`, `R.MAPS_PATH` is `data/maps`, `R.SCENARIOS_PATH` is
-  `data/scenarios` and `R.CLI_FIGHT` is `<saves>/cli` (the saves root's), the others under the project folder (not under `src/`)
+  `data/scenarios` and `R.CLI_FIGHT` is `data/logs/cli`, all under the project folder (not under `src/`)
 
 #### Scenario: Nothing left at the root
 
 - **WHEN** the project folder's root is listed
-- **THEN** it holds no `.py` file, and `src/fights/` holds `fight.py`, `editor.py`, `engine/` and `ui/`
+- **THEN** it holds no `.py` file, and `src/fights/` holds `fight.py`, `editor.py`, `engine/`, `present/` and `web/`
+  and no `ui/`
 
 ### Requirement: Sheets and maps by name
 `fights-resolve`, `fights-rating` and `fights-balance` SHALL accept a fighter's display name wherever they accept a sheet file, and `--map` SHALL accept a map's display name, as in "Finding an item by name" (data-file-names). With no map given, the default map SHALL be the map of the maps folder named "Arena", or `arena.json` there when no map has that name.

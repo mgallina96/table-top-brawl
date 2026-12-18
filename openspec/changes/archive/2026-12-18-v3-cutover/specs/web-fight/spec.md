@@ -35,14 +35,6 @@ SHALL end when that fight is quit. `--tournament`, `--campaign` and `--resume` o
 
 ## REMOVED Requirements
 
-### Requirement: The fight's tests on the presenters, counted
-
-**Reason**: The count compared the harness tests plus the adapter's `tui_fight` tests with the Textual suite before
-wave 4; the adapter's tests and the `tui_fight` marker are deleted with Textual.
-
-**Migration**: The fight's tests stay on the presenter harness, unmarked; the counts per screen recorded in
-`docs/dev/testing.md` by wave 4 stay as history.
-
 ### Requirement: The start menu's fights in the browser
 
 **Reason**: Its text and scenarios were about `fight --web` and the screens not yet in the web version; with the web the only front end and every screen in it, the requirement is restated without them.

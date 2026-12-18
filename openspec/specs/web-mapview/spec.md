@@ -3,26 +3,6 @@
 ## Purpose
 TBD - created by archiving change web-mapview. Update Purpose after archive.
 ## Requirements
-### Requirement: The map's drawing and state free of Textual
-
-The system SHALL keep the map's drawing free of Textual: the drawing (`map_text()`, `draw_cell()`, `Viewport`, `overview_text()`, `legend_text()`, `offscreen()`,
-`ruled()`, `build_animation()`, `Frame`, `Animation`, the callouts) and the widget's state and actions (`MapState`)
-SHALL live in the package `fights.present.map`, which loads no `textual` module. `src/fights/ui/mapview.py` SHALL
-re-export every public name it held before this change, and `MapView` SHALL keep its bindings, its callbacks and its
-behaviour, doing each action through a `MapState`.
-
-#### Scenario: A fresh interpreter draws a map
-
-- **WHEN** a fresh Python imports `fights.present.map` and draws `map_text()` for the fixture map `alley.json` with two
-  fighters on it
-- **THEN** the drawing has a line per row of the map and no module whose name starts with `textual` is in
-  `sys.modules`
-
-#### Scenario: The old names still work
-
-- **WHEN** a test reads `fights.ui.mapview.map_text`, `fights.ui.mapview.Viewport` and `fights.fight.build_animation`
-- **THEN** they are the objects of `fights.present.map` of the same name
-
 ### Requirement: Map keys as MapView answers them
 
 A focused map SHALL answer the keys of `MapView.BINDINGS` through `MapState`, one source for both hosts: the arrows
@@ -1581,4 +1561,24 @@ SHALL append an op's entries to the node's `ground`.
 
 - **WHEN** a client holding a node's `ground` of 300 entries applies a `ground` op adding 2
 - **THEN** its `ground` holds 302 entries, the old 300 first and unchanged
+
+### Requirement: The map's drawing and state in `fights.present.map`
+
+The map's drawing (`map_text()`, `draw_cell()`, `Viewport`, `overview_text()`, `legend_text()`, `offscreen()`,
+`ruled()`, `build_animation()`, `Frame`, `Animation`, the callouts) and the map's state and actions (`MapState`)
+SHALL live in the package `fights.present.map`, which loads no `textual` module, and every module that draws or
+moves a map SHALL import them from there.
+
+#### Scenario: A fresh interpreter draws a map
+
+- **WHEN** a fresh Python imports `fights.present.map` and draws `map_text()` for the fixture map `alley.json` with two
+  fighters on it
+- **THEN** the drawing has a line per row of the map and no module whose name starts with `textual` is in
+  `sys.modules`
+
+#### Scenario: One home for the map's names
+
+- **WHEN** the modules under `src/`, `tests/` and `docs/` are searched for an import of `map_text`, `Viewport` or
+  `build_animation`
+- **THEN** every one imports it from `fights.present.map`
 

@@ -5,18 +5,18 @@ TBD - created by archiving change web-world. Update Purpose after archive.
 ## Requirements
 ### Requirement: A world in the browser
 
-`uv run fight --web` SHALL play in a browser tab, through the web host, what `uv run fight` plays in the terminal for a
-world: `--world NAME|PATH` (the party picker, then a new chronicle and its world screen), `--resume` of a chronicle's
-folder (its world screen, or the place in progress) with `--auto`, and in the web start menu New world (the world
-picker, the party picker, the world screen) and Resume of a chronicle (and `l` on it: its Load screen, the save loaded,
-then the chronicle resumed). In one tab the world screen, the place or encounter it hands over, its fight or peaceful
-visit and the world screen again SHALL follow one another as `play()` runs them in the terminal, a save loaded on any
-of them reopening what it holds. Quitting the world screen (ctrl+q) SHALL end a program started from the command line
-and bring the start menu back, with its resume list read again, in a program started from it.
+`uv run fight` SHALL play in a browser tab, through the web host, a world: `--world NAME|PATH` (the party picker,
+then a new chronicle and its world screen), `--resume` of a chronicle's folder (its world screen, or the place in
+progress) with `--auto`, and in the start menu New world (the world picker, the party picker, the world screen) and
+Resume of a chronicle (and `l` on it: its Load screen, the save loaded, then the chronicle resumed). In one tab the
+world screen, the place or encounter it hands over, its fight or peaceful visit and the world screen again SHALL follow
+one another as `play()` runs them, a save loaded on any of them reopening what it holds. Quitting the world screen
+(ctrl+q) SHALL end a program started from the command line and bring the start menu back, with its resume list read
+again, in a program started from it.
 
 #### Scenario: Ashford in a tab
 
-- **WHEN** `fight --web --no-browser --resume <a new chronicle of Ashford>` runs and a client connects at 160×45
+- **WHEN** `fight --no-browser --resume <a new chronicle of Ashford>` runs and a client connects at 160×45
 - **THEN** the first screen is the world screen of `region` with the party at 4,6, "Day 1, day" in the sub-title, the
   map focused and the cells within 2 of 4,6 drawn
 
@@ -29,27 +29,26 @@ and bring the start menu back, with its resume list read again, in a program sta
 
 #### Scenario: New world from the menu
 
-- **WHEN** in the web start menu New is opened, New world chosen, Ashford started and the party picker's first two
+- **WHEN** in the start menu New is opened, New world chosen, Ashford started and the party picker's first two
   fighters picked
 - **THEN** the world screen of a new chronicle opens in the tab, and its folder is in the logs folder
 
 #### Scenario: Back to the menu
 
-- **WHEN** a chronicle resumed from the web start menu's Resume list is quit with ctrl+q on its world screen
+- **WHEN** a chronicle resumed from the start menu's Resume list is quit with ctrl+q on its world screen
 - **THEN** the start menu's home is back, and its Resume list has that chronicle at the top
 
 ### Requirement: The DM app in the browser
 
-`uv run fight --web --dm DIR` SHALL serve the DM app of the chronicle in `DIR` on a server of its own (with `--port`,
+`uv run fight --dm DIR` SHALL serve the DM app of the chronicle in `DIR` on a server of its own (with `--port`,
 `--lan` and `--no-browser`, and its own token under `--lan`): every tab connected to it SHALL run the DM app, the world
-screen in the DM view locked on with the DM's keys only, as `fight --dm` runs it in the terminal. Its heartbeat
-(`chronicle.dm`) SHALL be written when it opens and every 10 seconds while at least one tab is connected to its
-session, no longer once the last tab has gone, again as soon as a tab reconnects, and removed when the server stops
-or the DM app is quit.
+screen in the DM view locked on with the DM's keys only. Its heartbeat (`chronicle.dm`) SHALL be written when it opens
+and every 10 seconds while at least one tab is connected to its session, no longer once the last tab has gone, again
+as soon as a tab reconnects, and removed when the server stops or the DM app is quit.
 
 #### Scenario: The DM's own address
 
-- **WHEN** `fight --web --no-browser --lan --dm <a chronicle's folder>` runs
+- **WHEN** `fight --no-browser --lan --dm <a chronicle's folder>` runs
 - **THEN** it prints an address with a token of its own, and a client connecting with it gets the DM app titled
   "Brawl · DM"
 
@@ -66,10 +65,10 @@ or the DM app is quit.
 ### Requirement: Table play over the server
 
 Each tab SHALL be a session of its own with its own program and its own `Chronicle` on a chronicle's folder; sessions
-SHALL share a chronicle only through its files (the log under its lock, the state, the heartbeat, the saves), as
-terminals do, so sessions of one server, of two servers and terminals SHALL play one chronicle together. A command one
-session appends SHALL be on every other session's screen on the same server after that session's event is handled,
-and on a session of another process within 2 seconds of the append.
+SHALL share a chronicle only through its files (the log under its lock, the state, the heartbeat, the saves), so
+sessions of one server and of two servers SHALL play one chronicle together. A command one session appends SHALL be on
+every other session's screen on the same server after that session's event is handled, and on a session of another
+process within 2 seconds of the append.
 
 #### Scenario: Two tabs on one chronicle
 
@@ -78,7 +77,8 @@ and on a session of another process within 2 seconds of the append.
 
 #### Scenario: The DM in a terminal, the players in a browser
 
-- **WHEN** the Textual DM app on a chronicle gives Aida Grassi painkillers while a browser tab shows its world screen
+- **WHEN** the DM app of `fight --dm`, started from a terminal, on a chronicle gives Aida Grassi painkillers while a tab of another `fight`
+  process shows its world screen
 - **THEN** within 2 seconds the tab's party panel shows the painkillers and its log says "A stranger presses
   painkillers into Aida Grassi's hand."
 
@@ -91,9 +91,9 @@ and on a session of another process within 2 seconds of the append.
 
 The world screen SHALL watch its chronicle's log and heartbeat and its world file through its host and read them
 (`refresh()`, the world's reload, `DM.present()`) when one of them changed, and check the DM's presence every 10
-seconds; it SHALL no longer read the log on a timer. The Textual adapter SHALL look at the watched files every second,
-the web server once a second for all its sessions and at once after any of its sessions' events, the harness after
-every event and on every advance of its clock.
+seconds; it SHALL no longer read the log on a timer. The web server SHALL look at the watched files once a second for
+all its sessions and at once after any of its sessions' events, the harness after every event and on every advance of
+its clock.
 
 #### Scenario: Nothing changed, nothing read
 
@@ -104,27 +104,6 @@ every event and on every advance of its clock.
 
 - **WHEN** a second `Chronicle` on the folder appends a move and the harness's clock is advanced 1 second
 - **THEN** the world screen shows the party where that move put it
-
-### Requirement: The world's logic free of Textual
-
-The world's logic SHALL live in `fights.present` and load no `textual` module: the world screen's and the DM app's
-presenters, the journal, the tend screen, the trade panel with its count and partner screens, the talk screen, the DM
-menu and form, the save keys, the save-as name, the Load screen, a place's fight and a peaceful place's presenters,
-and the world's loop (`WorldFlow`). `fights.ui.fight.world`, `peace`, `trade`, `dm` and `saves` SHALL re-export every name another
-module of `src/` imports from them.
-
-#### Scenario: A move in a fresh interpreter
-
-- **WHEN** a fresh Python imports `fights.web.host` and `fights.present.world`, opens the world screen of a new
-  chronicle of Ashford in a web session at 160×45, moves the cursor right three times and presses Enter
-- **THEN** the party stands at 7,6, the log's last line is the move's, and no module whose name starts with `textual`
-  is in `sys.modules`
-
-#### Scenario: The old names still work
-
-- **WHEN** a test reads `fights.ui.fight.world.WorldApp`, `DMApp`, `PlaceApp`, `play`, `world_map_text`,
-  `fights.ui.fight.peace.PeaceApp` and `fights.ui.fight.saves.SAVE_BINDINGS`
-- **THEN** each is defined, and the drawing helpers are the objects of `fights.present.world.text` of the same name
 
 ### Requirement: The save keys in the browser
 
@@ -144,27 +123,39 @@ address bar) prevented. They SHALL need no second key.
 
 ### Requirement: Editing the world from the browser
 
-In the DM view in the browser, `E` SHALL start the web editor on the world (`editor --web` with the arguments `fight`
-gives the editor: `--open world:<world>/<place or entry>`, the setting) as a child process, which opens the world's
-form in a new browser tab; where it can't be started, the message line SHALL say "run `uv run editor --open
-world:<world>/<id>` in a terminal: the world is read again once saved" and the command SHALL be copied to the
-clipboard. The world screen SHALL read the world again once its file changes, whichever way the editor ran.
-
-#### Scenario: The web editor in a new tab
-
-- **WHEN** the DM view in a web session has the cursor in the Ashford `to_town` entry and `E` is pressed
-- **THEN** `editor --web --open world:Ashford/to_town` is started as a child process, the message line says "editing
-  the world... (it is read again once saved)" and nothing is copied
+In the DM view, `E` SHALL start the editor on the world (`--open world:<world>/<place or entry>`, the setting) as a
+child process that serves the editor and opens it in a tab of its own, without waiting for it, and the message line
+SHALL say "the editor opens in a new tab: the world is read again once saved". The world screen SHALL read the world
+again once its file changes.
 
 #### Scenario: No console to open
 
-- **WHEN** the DM view in a web session can't start the editor, the cursor in the Ashford `to_town` entry, and `E`
-  is pressed
-- **THEN** the message line says "run `uv run editor --open world:Ashford/to_town` in a terminal: the world is read
-  again once saved" and the client receives a `copy` of that command
+- **WHEN** the DM view in a session on Linux has the cursor in the Ashford `to_town` entry and `E` is pressed, with the
+  launcher faked
+- **THEN** no console was asked for, the launcher was given `--open world:Ashford/to_town` and the setting, the screen didn't wait, and the
+  message line says "the editor opens in a new tab: the world is read again once saved"
 
 #### Scenario: A place added from the browser
 
 - **WHEN** the DM presses `E` in the browser and the (fake) launcher adds a place `cellar` with an entry on `town`
 - **THEN** the town map offers the `cellar` entry without the tab being reloaded
+
+### Requirement: The world's logic in `fights.present`
+
+The world screen's and the DM app's presenters, the journal, the tend screen, the trade panel with its count and
+partner screens, the talk screen, the DM menu and form, the save keys, the save-as name, the Load screen, a place's
+fight and a peaceful place's presenters, and the world's loop (`next_screen()`) SHALL live in `fights.present` and load
+no `textual` module, and every module of `src/`, `tests/` and `docs/manual/` SHALL import them from there.
+
+#### Scenario: A move in a fresh interpreter
+
+- **WHEN** a fresh Python imports `fights.web.host` and `fights.present.world`, opens the world screen of a new
+  chronicle of Ashford in a web session at 160×45, moves the cursor right three times and presses Enter
+- **THEN** the party stands at 7,6, the log's last line is the move's, and no module whose name starts with `textual`
+  is in `sys.modules`
+
+#### Scenario: The drawing helpers' one home
+
+- **WHEN** `docs/manual/screenshots.py` and the tests are searched for `world_map_text`
+- **THEN** each import of it is from `fights.present.world.text`
 

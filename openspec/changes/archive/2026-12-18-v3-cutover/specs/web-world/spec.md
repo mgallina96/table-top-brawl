@@ -123,14 +123,6 @@ again once its file changes.
 
 ## REMOVED Requirements
 
-### Requirement: The world's tests on the presenters, counted
-
-**Reason**: The count compared the harness tests plus the adapter's `tui_fight` tests with the Textual suite before
-wave 5; the adapter's tests and the marker are deleted with Textual.
-
-**Migration**: The world's tests stay on the presenter harness, unmarked; the counts recorded in `docs/dev/testing.md`
-stay as history.
-
 ### Requirement: The world's logic free of Textual
 
 **Reason**: It required `fights.ui.fight.world`, `peace`, `trade`, `dm` and `saves` to re-export the moved names; `src/fights/ui/` is deleted.

@@ -36,14 +36,6 @@ deleted whole, as the requirement foresaw.
 **Migration**: What a match, a step, a place or a peaceful place does differently lives in its presenter
 (`MatchFight`, `StepFight` and the world's place and peace presenters), overriding the fight presenter's methods.
 
-### Requirement: The runs' tests on the presenters, counted
-
-**Reason**: The count compared the harness tests plus the adapter's `tui_fight` tests with the Textual suite before
-wave 5; the adapter's tests and the marker are deleted with Textual.
-
-**Migration**: The runs' tests stay on the presenter harness, unmarked; the counts recorded in `docs/dev/testing.md`
-stay as history.
-
 ### Requirement: Tournaments and campaigns in the browser
 
 **Reason**: Its text and scenarios were about `fight --web` and the screens not yet in the web version; with the web the only front end and every screen in it, the requirement is restated without them.
