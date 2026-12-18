@@ -163,6 +163,7 @@ def test_an_old_marker_fails_collection(tmp_path):
     f = tmp_path / "test_old.py"
     f.write_text("import pytest\n\n\n@pytest.mark.tui_fight\ndef test_old():\n    pass\n", encoding="utf-8")
     args = [sys.executable, "-m", "pytest", str(f), "-p", "no:cacheprovider", "-q", "-c", str(ROOT / "pyproject.toml")]
+    args += ["--confcutdir", str(tmp_path)]  # else it lists the shared temp folder, whose folders come and go
     out = subprocess.run(args, capture_output=True, text=True, cwd=ROOT, check=False)
     assert out.returncode != 0
     assert "'tui_fight' not found in `markers` configuration option" in out.stdout + out.stderr

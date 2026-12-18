@@ -23,5 +23,21 @@
     ".vscode": "Vscode",
     ".claude": "Claude",
     "openspec": "Scripts"
-  }
+  },
+  "json.schemas": [
+    { "fileMatch": ["data/settings/*/common/actions/**/*.json"], "url": "./schemas/action.json" },
+    { "fileMatch": ["data/settings/*/common/objects/**/*.json"], "url": "./schemas/object.json" },
+    { "fileMatch": ["data/settings/*/common/creatures/**/*.json"], "url": "./schemas/creature.json" },
+    { "fileMatch": ["data/settings/*/common/finishers/**/*.json"], "url": "./schemas/finisher.json" },
+    { "fileMatch": ["data/settings/*/fighters/**/*.json"], "url": "./schemas/fighter.json" },
+    { "fileMatch": ["data/settings/*/maps/**/*.json"], "url": "./schemas/map.json" },
+    { "fileMatch": ["data/settings/*/scenarios/**/*.json"], "url": "./schemas/scenario.json" },
+    { "fileMatch": ["data/settings/*/tournaments/**/*.json"], "url": "./schemas/tournament.json" },
+    { "fileMatch": ["data/settings/*/campaigns/**/*.json"], "url": "./schemas/campaign.json" },
+    { "fileMatch": ["data/settings/*/worlds/**/*.json"], "url": "./schemas/world.json" },
+    { "fileMatch": ["data/settings/*/tiles/**/*.json"], "url": "./schemas/tileset.json" },
+    { "fileMatch": ["data/settings/*/setting.json"], "url": "./schemas/setting.json" },
+    { "fileMatch": ["data/settings/*/lighting.json"], "url": "./schemas/lighting.json" },
+    { "fileMatch": ["data/settings.json"], "url": "./schemas/settings.json" }
+  ]
 }

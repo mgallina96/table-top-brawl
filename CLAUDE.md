@@ -59,6 +59,7 @@ uv run fights-web --replay DIR                         # a fight folder replayed
 uv run fights-web --icons --creature cyclops            # an icon as a fight draws it, redrawn on every save
 uv run fights-saves where                              # the saves root; init, clone, migrate, sync: its own git repo
 uv run python tests/select.py --run                    # the tests the branch's changed paths need
+uv run python schemas/generate.py                      # the data files' JSON Schemas (text editors), from the models
 uv run ruff format . && uv run ruff check --fix .      # before every commit
 ```
 
@@ -90,6 +91,8 @@ Every flag of every command is in `docs/manual/command-line.md`.
 - A new effect step, event type, condition or status key follows its recipe in `docs/dev/engine.md` and
   `docs/dev/narration.md`; the manual's generated lists refuse an undocumented one.
 - A new `requires` key or step that needs setup is taught to `balance.scenario()`.
+- A field or a validator added to `schema.py`: rerun `schemas/generate.py` (it names what it needs: a shape, a help
+  text); `tests/test_json_schemas.py` checks.
 - The narrator's `summary` has no digits and never says "turn".
 - Editing base's common actions or objects (`data/settings/base/common/actions/`, `objects/`): mirror the folder into
   the skill's `references/common_actions/` / `references/common_objects/` (`test_shipped_data.py` checks); other

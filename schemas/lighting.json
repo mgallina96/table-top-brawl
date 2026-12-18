@@ -1,0 +1,100 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Lighting",
+  "additionalProperties": false,
+  "properties": {
+    "eye": {
+      "$ref": "#/$defs/Eye",
+      "description": "The eye: `key`, `min`, `max`, `open_s`, `close_s`."
+    },
+    "ambient": {
+      "description": "How bright a dark map is where no light reaches: 0 black, 1 not darkened (0 to 1).",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "glow": {
+      "description": "How strongly lights glow over the map, in their colour (0 to 1).",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "tint": {
+      "description": "How much a light's colour tints the cells it lights: 0 white light, 1 its full hue (0 to 1).",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "effects": {
+      "$ref": "#/$defs/EffectLight",
+      "description": "How an action's flames light the map, unless the action's own `light` says: `brightness`, `color`, `radius`."
+    }
+  },
+  "type": "object",
+  "patternProperties": {
+    "^_": {
+      "description": "A note: any key starting with _ is ignored."
+    }
+  },
+  "$defs": {
+    "EffectLight": {
+      "additionalProperties": false,
+      "properties": {
+        "brightness": {
+          "description": "How bright the flames are: their peak times it and their reach times its square root (a light b times brighter carries sqrt(b) times as far); 1 the shipped look, 0 no light (0 to 100).",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "color": {
+          "description": "The flames' light, '#rrggbb'.",
+          "pattern": "^(?:#[0-9a-fA-F]{6})$",
+          "type": "string"
+        },
+        "radius": {
+          "description": "Each flame cell's light radius, like a map light's N: at brightness 1 it reaches 3.5 times it (above 0, at most 20).",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Eye": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "The mean brightness the eye adapts to show: higher, a brighter picture (above 0, below 1).",
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "min": {
+          "description": "The eye's narrowest opening (above 0, at most max): how far a bright scene is dimmed.",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "type": "number"
+        },
+        "max": {
+          "description": "The eye's widest opening (at most 100): how far a dark scene is brightened.",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "type": "number"
+        },
+        "open_s": {
+          "description": "Seconds the eye takes to open up to a darker scene (above 0, at most 10).",
+          "exclusiveMinimum": 0,
+          "maximum": 10,
+          "type": "number"
+        },
+        "close_s": {
+          "description": "Seconds the eye takes to close down at a flash (above 0, at most 10).",
+          "exclusiveMinimum": 0,
+          "maximum": 10,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,821 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Map",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "pattern": "\\S",
+      "type": "string",
+      "description": "The map's name: what --map and a scenario find it by."
+    },
+    "description": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The place in a line or two, for the prose narrator."
+    },
+    "rows": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array",
+      "description": "The cells, a string per row, all the same length. '.' is floor; every other glyph is in legend."
+    },
+    "legend": {
+      "additionalProperties": {
+        "$ref": "#/$defs/LegendEntry"
+      },
+      "propertyNames": {
+        "maxLength": 1,
+        "minLength": 1
+      },
+      "type": "object",
+      "description": "What each glyph of the rows is, by its character."
+    },
+    "tags": {
+      "default": [],
+      "items": {
+        "pattern": "^(?:[a-z0-9_]+)$",
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Scene tags of the whole map."
+    },
+    "dark": {
+      "default": false,
+      "type": "boolean",
+      "description": "true: only the legend's lights light it, and a shot at someone in the dark is harder."
+    },
+    "levels": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Level"
+      },
+      "type": "array",
+      "description": "The floors above rows (the ground level), the lowest first, each the same size."
+    },
+    "ground_name": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The ground level's name when the map has levels. Absent: the ground floor."
+    },
+    "risk": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "An overworld map's chance of an encounter per cell, in rows: a digit (x 10%) or '.'."
+    },
+    "areas": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MapAreas"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "An overworld map's painted areas, each with its encounter table."
+    },
+    "encounters": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EncounterEntry"
+      },
+      "type": "array",
+      "description": "An overworld map's default encounter table."
+    },
+    "fog": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Fog"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Fog drifting over the map. Display only."
+    },
+    "ceiling": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MapCeiling"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Lights over the cells, blocking nothing."
+    }
+  },
+  "required": [
+    "name",
+    "rows",
+    "legend"
+  ],
+  "type": "object",
+  "$defs": {
+    "CeilingLight": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "fire",
+            "lamp"
+          ],
+          "type": "string",
+          "description": "A fire flickers; a lamp is steady."
+        },
+        "light": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer",
+          "description": "How far it lights, in cells."
+        },
+        "color": {
+          "anyOf": [
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The light's colour (#rrggbb). Absent: the default warm light."
+        },
+        "blink": {
+          "default": false,
+          "type": "boolean",
+          "description": "A lamp that fails at random. Display only."
+        }
+      },
+      "required": [
+        "kind",
+        "light"
+      ],
+      "type": "object"
+    },
+    "CellEffect": {
+      "additionalProperties": false,
+      "properties": {
+        "when": {
+          "enum": [
+            "enter",
+            "stay",
+            "shoved"
+          ],
+          "type": "string",
+          "description": "enter: they step on it on their own turn. stay: they end their turn on it. shoved: they are forced onto it."
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The roll that avoids it."
+        },
+        "conditions": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dazed",
+                  "winded",
+                  "off_balance",
+                  "blinded",
+                  "rattled",
+                  "cornered",
+                  "prone",
+                  "bleeding",
+                  "burning",
+                  "poisoned",
+                  "wet",
+                  "pinned",
+                  "down",
+                  "unconscious",
+                  "wounded",
+                  "compelled",
+                  "guarding",
+                  "bracing",
+                  "bolstered",
+                  "slowed",
+                  "rooted",
+                  "hastened",
+                  "bloodlust",
+                  "demoralized",
+                  "resist_blunt",
+                  "resist_slashing",
+                  "resist_piercing",
+                  "resist_fire",
+                  "resist_poison",
+                  "resist_bleed",
+                  "resist_acid"
+                ]
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "cond": {
+                    "enum": [
+                      "dazed",
+                      "winded",
+                      "off_balance",
+                      "blinded",
+                      "rattled",
+                      "cornered",
+                      "prone",
+                      "bleeding",
+                      "burning",
+                      "poisoned",
+                      "wet",
+                      "pinned",
+                      "down",
+                      "unconscious",
+                      "wounded",
+                      "compelled",
+                      "guarding",
+                      "bracing",
+                      "bolstered",
+                      "slowed",
+                      "rooted",
+                      "hastened",
+                      "bloodlust",
+                      "demoralized",
+                      "resist_blunt",
+                      "resist_slashing",
+                      "resist_piercing",
+                      "resist_fire",
+                      "resist_poison",
+                      "resist_bleed",
+                      "resist_acid"
+                    ]
+                  },
+                  "min_margin": {
+                    "type": "integer"
+                  },
+                  "turns": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "cond"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array",
+          "description": "The conditions it gives."
+        },
+        "damage": {
+          "anyOf": [
+            {
+              "examples": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "2d6"
+              ],
+              "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its damage dice (1d6)."
+        },
+        "damage_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "blunt",
+                "slashing",
+                "piercing",
+                "fire",
+                "poison",
+                "bleed",
+                "acid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The damage's type. Absent: blunt."
+        },
+        "damage_also": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DamagePart"
+          },
+          "type": "array",
+          "description": "Extra parts of the damage, each with its own dice and type."
+        },
+        "text": {
+          "pattern": "^\\D*[^\\d\\s]\\D*$",
+          "type": "string",
+          "description": "What the narrator says it does (no digits): steps on broken glass."
+        },
+        "once": {
+          "default": false,
+          "type": "boolean",
+          "description": "A trap: spent on a cell the first time it sets off there, check met or not."
+        },
+        "avoid_text": {
+          "pattern": "^\\D*[^\\d\\s]\\D*$",
+          "type": "string",
+          "description": "What the narrator says when the check is met (no digits): jumps clear."
+        },
+        "push": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PushSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "It throws them some cells one way (not with shoved)."
+        }
+      },
+      "required": [
+        "when"
+      ],
+      "type": "object"
+    },
+    "DamagePart": {
+      "additionalProperties": false,
+      "properties": {
+        "dice": {
+          "description": "Its dice, 'NdS'; nothing is added to them.",
+          "examples": [
+            "1d4",
+            "1d6",
+            "1d8",
+            "2d6"
+          ],
+          "pattern": "^(?:\\d*[dD]0*[1-9]\\d*)$",
+          "type": "string"
+        },
+        "type": {
+          "description": "Its damage type.",
+          "enum": [
+            "blunt",
+            "slashing",
+            "piercing",
+            "fire",
+            "poison",
+            "bleed",
+            "acid"
+          ]
+        }
+      },
+      "required": [
+        "dice",
+        "type"
+      ],
+      "type": "object"
+    },
+    "EffectCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "stat": {
+          "examples": [
+            "STR",
+            "AGI",
+            "END",
+            "TEC",
+            "WIT",
+            "NRV",
+            "STR|AGI",
+            "STR|END",
+            "STR|TEC",
+            "STR|WIT",
+            "STR|NRV",
+            "AGI|END",
+            "AGI|TEC",
+            "AGI|WIT",
+            "AGI|NRV",
+            "END|TEC",
+            "END|WIT",
+            "END|NRV",
+            "TEC|WIT",
+            "TEC|NRV",
+            "WIT|NRV"
+          ],
+          "pattern": "^(?:(?:STR|AGI|END|TEC|WIT|NRV)(?:\\|(?:STR|AGI|END|TEC|WIT|NRV))*)$",
+          "type": "string",
+          "description": "The stat they roll with (d10 + stat); A|B takes the higher."
+        },
+        "dc": {
+          "type": "integer",
+          "description": "Meeting it avoids the effect."
+        }
+      },
+      "required": [
+        "stat",
+        "dc"
+      ],
+      "type": "object"
+    },
+    "EncounterEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "scenario": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The encounter's scenario, by file name, name or path."
+        },
+        "weight": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer",
+          "description": "How likely it is beside the table's other entries (default 1)."
+        },
+        "when": {
+          "anyOf": [
+            {
+              "enum": [
+                "day",
+                "night"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The only half of the day it happens. Absent: any time."
+        }
+      },
+      "required": [
+        "scenario"
+      ],
+      "type": "object"
+    },
+    "Fog": {
+      "additionalProperties": false,
+      "properties": {
+        "density": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number",
+          "description": "How thick it is (above 0, at most 1)."
+        },
+        "color": {
+          "anyOf": [
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its colour (#rrggbb). Absent: #b8c2ca."
+        }
+      },
+      "required": [
+        "density"
+      ],
+      "type": "object"
+    },
+    "LegendEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "What the cell is, as the narrator says it."
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[a-z0-9_]+)$",
+            "type": "string"
+          },
+          "type": "array",
+          "description": "What it counts as (snake_case), for the actions that need something near."
+        },
+        "blocks": {
+          "default": false,
+          "type": "boolean",
+          "description": "Nobody can stand on it."
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The steps it takes to enter (default 1). On a blocking cell: it can be crossed for that many."
+        },
+        "opaque": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "It blocks sight. Absent: as blocks."
+        },
+        "effects": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CellEffect"
+          },
+          "type": "array",
+          "description": "What it does to whoever is on it."
+        },
+        "hidden": {
+          "default": false,
+          "type": "boolean",
+          "description": "Drawn and named as the floor until one of its effects sets off."
+        },
+        "spent_name": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its name once each of its once effects is spent (a sprung trap)."
+        },
+        "tile": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tileset's tile it is drawn with. Display only."
+        },
+        "under": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9_]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The floor tile under a wet tile. Display only."
+        },
+        "light": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "It lights the cells it sees within this many cells."
+        },
+        "light_color": {
+          "anyOf": [
+            {
+              "pattern": "^(?:#[0-9a-fA-F]{6})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The light's colour (#rrggbb). Absent: the default warm light."
+        },
+        "cover": {
+          "anyOf": [
+            {
+              "enum": [
+                1,
+                2
+              ],
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cover against a shot or a throw over it: 1 low, 2 high."
+        },
+        "slide": {
+          "default": false,
+          "type": "boolean",
+          "description": "A pushed fighter keeps skidding across it."
+        },
+        "soft": {
+          "anyOf": [
+            {
+              "enum": [
+                1,
+                2
+              ],
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Padding: being thrown, pushed or knocked down onto it hurts this much less."
+        },
+        "open": {
+          "default": false,
+          "type": "boolean",
+          "description": "Open air, on a level above the ground only: whoever is put there falls."
+        },
+        "up": {
+          "default": false,
+          "type": "boolean",
+          "description": "A stair top, a ladder or a hatch: linked to the cell right above it."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "Level": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The floor's name, said as written (the mezzanine)."
+        },
+        "rows": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "description": "Its cells, the same size as the map's rows."
+        },
+        "ceiling": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its ceiling lights, in rows: glyphs of the map's ceiling legend, or '.' for none."
+        }
+      },
+      "required": [
+        "name",
+        "rows"
+      ],
+      "type": "object"
+    },
+    "MapArea": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The area's name."
+        },
+        "encounters": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EncounterEntry"
+          },
+          "type": "array",
+          "description": "The area's own encounter table."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "MapAreas": {
+      "additionalProperties": false,
+      "properties": {
+        "rows": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "description": "The areas, in rows the size of the map: a glyph of legend, or '.' for none."
+        },
+        "legend": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MapArea"
+          },
+          "default": {},
+          "type": "object",
+          "description": "What each glyph of the rows is, by its character."
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "type": "object"
+    },
+    "MapCeiling": {
+      "additionalProperties": false,
+      "properties": {
+        "rows": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "description": "The lights, in rows the size of the map: a glyph of legend, or '.' for none."
+        },
+        "legend": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CeilingLight"
+          },
+          "default": {},
+          "type": "object",
+          "description": "What each glyph of the rows is, by its character."
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "type": "object"
+    },
+    "PushSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "cells": {
+          "minimum": 1,
+          "type": "integer",
+          "description": "How many cells they are thrown."
+        },
+        "dir": {
+          "enum": [
+            "n",
+            "ne",
+            "e",
+            "se",
+            "s",
+            "sw",
+            "w",
+            "nw"
+          ],
+          "type": "string",
+          "description": "Which way: a compass direction."
+        }
+      },
+      "required": [
+        "cells",
+        "dir"
+      ],
+      "type": "object"
+    }
+  }
+}

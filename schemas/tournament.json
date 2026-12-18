@@ -1,0 +1,166 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Tournament",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "pattern": "\\S",
+      "type": "string",
+      "description": "The tournament's name (the bracket screen's title; --tournament finds it by name too)."
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The draws' seed: the same seed and the same results give the same pairs and slots. Without one, a random seed is picked when the tournament starts and kept in its state."
+    },
+    "round_limit": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Scenario rounds per match: a match with no outcome when the next round would begin is decided by the referee (the larger share of max HP left, then a coin). Without one, a match goes on until its outcome."
+    },
+    "format": {
+      "default": "knockout",
+      "enum": [
+        "knockout",
+        "round_robin"
+      ],
+      "type": "string",
+      "description": "`knockout` (the default: pairs drawn each round, the loser leaves) or `round_robin` (everyone meets everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff)."
+    },
+    "full_recovery": {
+      "default": false,
+      "type": "boolean",
+      "description": "true: every match starts everyone fresh, a death included (but one in a high-risk round). false (the default): half max HP back between rounds, knockdowns healing one a round, and the dead forfeit."
+    },
+    "participants": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, a round robin 3 to 16."
+    },
+    "teams": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The crews, one entrant each (instead of `participants`): every team the same size, at least 2. A team match is one fight with both teams in the scenario's slots."
+    },
+    "rounds": {
+      "items": {
+        "anyOf": [
+          {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/TournamentRound"
+          }
+        ]
+      },
+      "type": "array",
+      "description": "One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as many as the entrants when odd). Each must have its slots on two sides, a team's size on each. An entry may be `{\"scenario\": ..., \"high_risk\": N}`: a high-risk round, where everyone fights to the death and each fighter has N more turns after the outcome (N from 1 to 10; `true` is 1, 0 a normal round); a death there sticks, full recovery or not."
+    },
+    "playoff": {
+      "anyOf": [
+        {
+          "enum": [
+            2,
+            4,
+            8
+          ],
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A round robin only: 2, 4 or 8 of the table's top go into a knockout seeded by the table (1 v 4, 2 v 3), whose final's winner wins the tournament. Without one, the table's top wins."
+    },
+    "playoff_rounds": {
+      "default": [],
+      "items": {
+        "anyOf": [
+          {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/TournamentRound"
+          }
+        ]
+      },
+      "type": "array",
+      "description": "One scenario per playoff round (log2 of the playoff: 2: 1, 4: 2, 8: 3), each a string or `{\"scenario\": ..., \"high_risk\": N}` like a round."
+    }
+  },
+  "required": [
+    "name",
+    "rounds"
+  ],
+  "type": "object",
+  "patternProperties": {
+    "^_": {
+      "description": "A note: any key starting with _ is ignored."
+    }
+  },
+  "$defs": {
+    "TournamentRound": {
+      "additionalProperties": false,
+      "properties": {
+        "scenario": {
+          "pattern": "\\S",
+          "type": "string",
+          "description": "The round's scenario, by file name, name or path."
+        },
+        "high_risk": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "Turns each fighter still has after the outcome, to the death (true is 1; 0 a normal round)."
+        }
+      },
+      "required": [
+        "scenario"
+      ],
+      "type": "object"
+    }
+  }
+}

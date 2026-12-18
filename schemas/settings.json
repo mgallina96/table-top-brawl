@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Settings of the data folder",
+  "type": "object",
+  "properties": {
+    "default": {
+      "type": "string",
+      "description": "The setting the programs open with no --setting: a setting's folder name."
+    },
+    "gore": {
+      "type": "boolean",
+      "description": "Whether the browser draws gore (default false)."
+    },
+    "gore_overkill": {
+      "type": "boolean",
+      "description": "With gore: an overkill is drawn past the usual caps (default false)."
+    },
+    "narrator_model": {
+      "type": "string",
+      "description": "The model the prose narrator asks. $FIGHTS_NARRATOR_MODEL wins over it."
+    }
+  }
+}
