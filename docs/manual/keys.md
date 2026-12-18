@@ -257,6 +257,13 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `esc` | Close |
 | `?` | Keys |
 
+### Ask about an autopsy
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Close |
+| `?` | Keys |
+
 ### Map pick
 
 | Keys | What they do |

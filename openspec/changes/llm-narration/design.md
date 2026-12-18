@@ -143,6 +143,9 @@ fails on the unknown op (acceptable: builds only move forward).
   8192 for it.
 - **The model isn't told "autopsy"** (2026-12-18): the word made it write as a coroner hours later (dried blood, a cold
   body). It is asked for a "close look", as of now, with every wound fresh. The player still reads "Autopsy".
+- **Questions about an autopsy** (2026-12-18): an answer is kept beside the autopsy, never merged into its text, so what
+  was told stays as it was and a retry drops only its own answers. The narrator is given the answers with the passage:
+  a detail settled by one holds in the passages after it.
 - **Picking the turn (`L`)** (2026-12-16): `L`'s panel lists the turns, so one from before can be told by itself.
   Its `tell` has a `first` and is a side note: the next `l` still covers the untold turns around it, and gives it as
   already told so the order of things holds. The list is read from the entries, never replayed, so it opens at once.

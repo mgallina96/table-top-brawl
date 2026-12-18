@@ -300,6 +300,8 @@ too. It works the same whatever the gore settings.
 in plain words, and what was done to the body since. It goes along the body part by part, whatever the order of the blows, and ends on the cause of
 death when they are dead. With an aftermath it is of the same body; else pick anyone, the dead first, the living too. `l`
 adds it by itself to a finisher that ends the fight, the one that leaves the killer no enemy able to act.
+If something in it is vague or missing, **Ask about it** under it puts a question to the narrator
+([The narration panel](fight-screen.md#the-narration-panel)).
 
 **Model.** Under the form: the one that writes this passage and the next ones until the fight is closed, `l` included. It
 starts on the one of the settings ([below](#the-narrator-in-prose-l)).
@@ -325,7 +327,7 @@ the fight. The one thing it may add is a finisher: now and then (the setting's `
 told in a paragraph of its own. A passage that comes back empty is dropped ("The narrator's line didn't fit
 and was dropped"), and nothing is recorded; press `l` again for another try.
 
-- **What it sends, and to whom.** Only when you press `l`: the fighters' names and the facts of the turns, to
+- **What it sends, and to whom.** Only when you press `l` or ask something about an autopsy: the fighters' names and the facts of the turns, to
   Anthropic's API. Nothing is sent otherwise.
 - **Credentials.** The narrator uses the Claude API, billed to a Claude Console account (platform.claude.com), not
   a Claude Pro or Max subscription. Give the game its own credential, so nothing else on the machine (Claude Code,

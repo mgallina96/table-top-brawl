@@ -24,7 +24,7 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight.setup import file_note, map_preview, sheet_files
-from fights.present.fight.text import obj_details, obj_label
+from fights.present.fight.text import TELL_STYLE, obj_details, obj_label
 from fights.present.map.draw import Viewport, label_of, legend_text, map_text, offscreen, offscreen_text
 from fights.present.map.state import MapState
 from fights.present.presenter import WARNING, KeysPresenter, Presenter
@@ -522,6 +522,9 @@ def roster_summary(fight: FightLogic, oid: str, paths: list[tuple[dict, str]], *
         told, text = found
         out.append(f"\n\nLatest autopsy ({told.title().lower()})\n", "bold #ffc27a")
         out.append(text)
+        for q in (q for q in told.questions if q.who == oid[1:]):
+            out.append(f"\n\n{q.question}\n", TELL_STYLE)
+            out.append(q.answer)
     return out
 
 

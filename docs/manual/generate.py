@@ -158,6 +158,7 @@ FIGHT_OTHER: list[tuple[str | None, str | tuple]] = [
     (None, "FighterEdit"),
     (None, "Sides"),
     (None, "NarratePanel"),
+    (None, "AskPanel"),
     (None, "MapPick"),
     (None, "ScenarioPick"),
     (None, "Slots"),

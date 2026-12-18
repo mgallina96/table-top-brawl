@@ -31,6 +31,8 @@ from fights.present.fight.text import TELL_STYLE
 from fights.present.fight import narratepanel as PN
 from fights.present.fight import narrationpane as NN
 from fights.present.fight import screen as SC
+from fights.present.fight.askpanel import NO_QUESTION
+from fights.present.fight.askpanel import AskPanel as AP
 from fights.present.fight.narratepanel import NarratePanel as NP
 from fights.web import replay as RP
 
@@ -1421,6 +1423,137 @@ def test_an_old_body(tmp_path):
     first, killing_turn = req.autopsies[0].wounds
     assert LITTLE in killing_turn and "slashing harm" in killing_turn and "killed them" not in first
     assert not req.ruins and LITTLE in req.message()
+
+
+# =========================================================================== asking about an autopsy
+
+
+async def told_autopsy(app, pilot) -> str:
+    """B killed and their autopsy told alone, the narration panel open; the id of its Ask button."""
+    await play(app, pilot, "jab", "B", HIT)
+    h = panel(pilot)
+    h.highlight(NP.LIST, NA.STILL)
+    h.tick(NP.AUTOPSY)
+    await narrate(pilot)
+    return f"{shown_id(app)}ask0"
+
+
+async def question(pilot, button: str, text: str) -> None:
+    """`text` asked with an autopsy's Ask, and the answer arrived."""
+    h = pilot.harness
+    h.click(button)
+    assert isinstance(h.presenter, AP)
+    h.set_field(AP.FIELD, text)
+    h.click(AP.GO)
+    await settled(pilot)
+
+
+def test_a_question_on_an_autopsy(killing):
+    """Scenarios "A question" and "Another question": the facts, the autopsy and what was answered are in the request;
+    the answers are under the autopsy, in the roster, in the story so far and there after a resume."""
+
+    async def t(app, pilot):
+        h = pilot.harness
+        a, b = (R.fid(c) for c in killing)
+        button = await told_autopsy(app, pilot)
+        await question(pilot, button, "And the hands?")
+        req = provider(app).requests[-1]
+        said = req.message()
+        assert "Now B is dead." in said and "What B took through the fight" in said and BODY in said
+        assert 'The question: "And the hands?"' in said and "already answered" not in said
+        assert "End the passage" not in said and "autopsy" not in said.lower()
+        box = h.find(f"{shown_id(app)}autopsy0")
+        assert box.body[1].text.plain == "And the hands?\nOpen, palms up."
+        await question(pilot, button, "Both?")
+        assert '- "And the hands?": Open, palms up.' in provider(app).requests[-1].message()
+        (told,) = tells(app)
+        assert told["text"] == BODY and [q["answer"] for q in told["questions"]] == ["Open, palms up.", "Both."]
+        (p,) = NR.passages(R.open_fight(app.session.folder))
+        assert p.questions == (
+            NR.Asked(b, "And the hands?", "Open, palms up.", NR.SCRIPTED_MODEL),
+            NR.Asked(b, "Both?", "Both.", NR.SCRIPTED_MODEL),
+        )
+        h.press("f")
+        h.highlight("rosterlist", f"l{b}")
+        assert "And the hands?\nOpen, palms up." in h.text("rosterdetail")
+        h.press("escape")
+        await press(pilot, "l")  # the kill, untold so far
+        assert "you answered: Open, palms up." in provider(app).requests[-1].message()
+
+    run(make_app(killing, [BODY, "Open, palms up.", "Both.", "He falls."]), t)
+
+
+def test_no_question(killing):
+    """Scenario "Nothing asked": an empty field says so, Esc asks nothing; a failure records nothing and the next Ask
+    still has the question."""
+
+    async def t(app, pilot):
+        h = pilot.harness
+        button = await told_autopsy(app, pilot)
+        h.click(button)
+        h.click(AP.GO)
+        assert h.text("askmsg") == NO_QUESTION
+        h.press("escape")
+        assert not isinstance(h.presenter, AP) and len(provider(app).requests) == 1
+        await question(pilot, button, "And the hands?")
+        assert "questions" not in tells(app)[0] and any(LLM.OFFLINE in n for n in app.notes)
+        h.click(button)
+        assert h.presenter.values[AP.FIELD] == "And the hands?"
+
+    run(make_app(killing, [BODY, NR.Reply(None, LLM.OFFLINE)]), t)
+
+
+def test_a_question_is_about_then(tmp_path):
+    """Scenario "The body as it was then": what is done to the body after the autopsy isn't in the request."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, dying(session, b))
+    win = NR.still_window(session.entries)
+    about = {"still": True, "autopsy": b["_id"], "autopsies": {b["_id"]: BODY}}
+    session.tell(BODY, win.through, "scripted", None, about)
+    k = len(session.entries) - 1
+    after = {"aftermath": {"who": a["_id"], "target": b["_id"], "text": "feeds on the belly"}, "still": True}
+    session.tell("Later.", len(session.entries), "scripted", None, after)
+    req = NR.question_request(session, k, b["_id"], "And the hands?")
+    assert "feeds on the belly" not in req.message() and len(req.autopsies[0].wounds) == 1
+    assert req.autopsies[0].dead
+    with pytest.raises(ValueError, match="no autopsy"):
+        NR.question_request(session, k, a["_id"], "And the hands?")
+
+
+def test_an_answer_after_an_undo(killing):
+    """Scenario "Its turns taken back": the answer is kept with the shelved passage, which can't be asked about any
+    more; a hidden one has no Ask either."""
+
+    async def t(app, pilot):
+        h = pilot.harness
+        button = await told_autopsy(app, pilot)
+        await press(pilot, "V")
+        h.click(told_button(pilot, BODY))
+        await press(pilot, "X")
+        assert h.find(f"{shown_id(app)}autopsy0") and h.find(button) is None
+        h.click(told_button(pilot, BODY))
+        h.click(button)
+        h.set_field(AP.FIELD, "And the hands?")
+        h.click(AP.GO)
+        held = hold(pilot)
+        await press(pilot, "escape", "u")
+        await release(pilot, held)
+        (p,) = NR.passages(app.session)
+        assert p.why == S.TAKEN_BACK and [q.answer for q in p.questions] == ["Open."]
+        assert h.find(f"{NN.passage_id(p.entry)}said0x0") and h.find(f"{NN.passage_id(p.entry)}ask0") is None
+
+    run(make_app(killing, [BODY, "Open."]), t)
+
+
+def test_written_again_without_its_answers(tmp_path):
+    """Scenario "Written again": the new version starts with no answers, the old one keeps its own."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, b)
+    session.tell(BODY, len(session.entries), "scripted", None, {"autopsy": b["_id"], "autopsies": {b["_id"]: BODY}})
+    k = len(session.entries) - 1
+    session.add_answer(k, {"who": b["_id"], "question": "Q?", "answer": "A.", "model": "scripted"})
+    session.retell(k, "New.", "scripted")
+    assert {p.text: len(p.questions) for p in NR.passages(session)} == {BODY: 1, "New.": 0}
 
 
 # =========================================================================== picking the turn (L)

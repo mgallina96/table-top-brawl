@@ -2070,6 +2070,10 @@ class FightLogic:
         """The passage just written at log index `entry` shown in the narration panel."""
         raise NotImplementedError
 
+    def show_answer(self, entry: int, who: str) -> None:
+        """The answer just given on the autopsy of `who` in the passage `entry` shown in the narration panel."""
+        raise NotImplementedError
+
     def show_expanded(self, *, on: bool) -> None:
         """The big map in (`on`) or out: the sidebar, the work row and the log hidden or shown."""
         raise NotImplementedError
@@ -2129,6 +2133,10 @@ class FightLogic:
 
     def open_narrate(self, offers: list, done: Callable[[object], None]) -> None:
         """The narrator's panel (L) over what can be told (narrate.Offer); `done(the one picked, None: cancelled)`."""
+        raise NotImplementedError
+
+    def open_ask(self, name: str, body: str, asked: list, done: Callable[[str | None], None]) -> None:
+        """The panel for a question on the autopsy of `name` (`body`); `done(the question, None: cancelled)`."""
         raise NotImplementedError
 
     def open_sides(self, done: Callable[[], None], sides: object = None) -> None:
