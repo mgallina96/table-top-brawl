@@ -1,15 +1,18 @@
-"""The manual's screenshots: each recipe drives fight.py or editor.py headless and writes an SVG.
+"""The manual's screenshots: each recipe drives a program's presenters and Chromium takes the picture (a PNG).
 
     uv run python docs/manual/screenshots.py               # every shot, into docs/manual/images/
     uv run python docs/manual/screenshots.py --only keys   # one shot (repeatable)
     uv run python docs/manual/screenshots.py --list        # the recipes
     uv run python docs/manual/screenshots.py --out DIR     # somewhere else (the tests use a temporary folder)
 
-A recipe is a name, the app it builds (in a scratch folder: the fight's state, spawned creatures and logs never
-reach data/fighters/ or the saves), a terminal size and steps: keys to press, a condition to wait for, a call to
-make. The apps run through Textual's run_test() and export_screenshot(), waiting through the tests' helpers
-(tests/tui.py: start, press, until, settled), never on a timed pause. Every recipe uses a fixed seed, the dark
-tileset, and motion and callouts off, so a rerun on unchanged code (and the same Textual version) gives the same files.
+A recipe is a name, the program it builds (in a scratch folder: the fight's state, spawned creatures and logs never
+reach data/fighters/ or the saves), a size in cells and steps: keys to press, a condition to wait for, a call to make.
+The steps run on the presenter harness (tests/present.py): nothing runs by itself there, so a step's wait runs the
+workers and then the clock until its condition holds, never a timed pause. At the shot, the presenters on the
+harness's stack are handed to a web host session, served, and Playwright's Chromium draws them (the DOM client, as a
+player sees it) at the recipe's size: a viewport of the client's measured cell times the cells, device scale 1. The
+picture is taken once the page's DOM has settled. Every recipe uses a fixed seed, the dark tileset, and motion and
+callouts off, so a rerun on unchanged code (with the same Chromium, which uv.lock pins) gives the same files.
 
 Offline, like the benchmarks: run it when a screen a shot shows changes (the house rule in openspec/config.yaml).
 """
@@ -17,143 +20,178 @@ Offline, like the benchmarks: run it when a screen a shot shows changes (the hou
 from __future__ import annotations
 
 import argparse
-import asyncio
+import contextlib
 import json
 import shutil
 import sys
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests"))  # tests/tui.py: the TUI test helpers
+sys.path.insert(0, str(ROOT / "tests"))  # tests/present.py (the harness) and tests/web_browser.py (the browser)
 
 from fights import editor as E  # noqa: E402
-from fights import fight as F  # noqa: E402
 from fights.engine import campaign as C  # noqa: E402  after tests/ is on the path, like the others
 from fights.engine import dice as D  # noqa: E402
 from fights.engine import difficulty as DF  # noqa: E402
+from fights.engine import dm as DM  # noqa: E402
+from fights.engine import fightfiles as FF  # noqa: E402
 from fights.engine import filenames as FN  # noqa: E402
 from fights.engine import objectives as OB  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 from fights.engine import settings as SET  # noqa: E402
 from fights.engine import tournament as T  # noqa: E402
-from fights.ui.fight import campaign as FC  # noqa: E402  after tests/ is on the path, like the others
-from fights.ui.fight import world as FW  # noqa: E402  after tests/ is on the path, like the others
-from fights.ui.fight import dm as FD  # noqa: E402  after tests/ is on the path, like the others
-from fights.engine import dm as DM  # noqa: E402  after tests/ is on the path, like the others
-from fights.ui.fight import trade as FTR  # noqa: E402  after tests/ is on the path, like the others
-from fights.engine import world as W  # noqa: E402  after tests/ is on the path, like the others
+from fights.engine import world as W  # noqa: E402
+from fights.present import campaign as PC  # noqa: E402
 from fights.present import events as PEV  # noqa: E402
-from fights.present.start import screens as PS  # noqa: E402
-from fights.ui.fight import start as FS  # noqa: E402
-from fights.ui.fight import tournament as FT  # noqa: E402
+from fights.present import kit as K  # noqa: E402
+from fights.present import tournament as PT  # noqa: E402
 from fights.present.editor import scnform as SCF  # noqa: E402
-from textual.widgets import OptionList, Select, Tree  # noqa: E402
-from tui import settled, start, until  # noqa: E402
+from fights.present.editor.legend import LegendDetail  # noqa: E402
+from fights.present.editor.presenter import EditorProgram  # noqa: E402
+from fights.present.fight import screens as FD  # noqa: E402
+from fights.present.fight import setup as FS  # noqa: E402
+from fights.present.fight.screen import FightPresenter, FightProgram  # noqa: E402
+from fights.present.presenter import KeysPresenter, Presenter, Program  # noqa: E402
+from fights.present.scenario import ScenarioPick, ScenarioProgram, Slots  # noqa: E402
+from fights.present.start import screens as PS  # noqa: E402
+from fights.present.world import loop as WL  # noqa: E402
+from fights.present.world import screens as WS  # noqa: E402
+from fights.present.world import text as WT  # noqa: E402
+from fights.present.world.dm import DMMenu  # noqa: E402
+from fights.present.world.screen import DMWorld, WorldScreen  # noqa: E402
+from fights.present.world.trade import Trade  # noqa: E402
+from present import Harness  # noqa: E402
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
-    from textual.app import App
-    from textual.pilot import Pilot
-    from textual.widgets.tree import TreeNode
+    from collections.abc import Callable
 
 IMAGES = Path(__file__).resolve().parent / "images"
 SEED = 7
 DANGER_RUNS = 8  # the danger overlay's playouts per rating in its shot (the game plays difficulty.RUNS)
 FIGHT_SIZE = (160, 45)
 EDITOR_SIZE = (200, 50)
+TICK = 0.1  # the harness's clock moves this far at a time while a step waits
+QUIET = 0.5  # seconds the page's DOM stays the same before the picture is taken
+PAINT_TIMEOUT = 60_000  # milliseconds the first paint may take
+
+
+# --------------------------------------------------------------------------- driving the harness
+
+
+def settle(h: Harness) -> None:
+    """Run the workers started and the timers due now, until neither is left (what a step leaves pending)."""
+    for _ in range(10_000):
+        ran = h.run_workers()
+        if any(t.due <= h.now + 1e-9 for t in h.timers):
+            h.advance(0)
+            continue
+        if not ran:
+            return
+
+
+def wait(h: Harness, cond: Callable[[], bool], what: str, timeout: float = 60) -> None:
+    """Until `cond()` holds: the workers, then the clock a TICK at a time (`timeout`: of the harness's clock)."""
+    deadline = h.now + timeout
+    while True:
+        settle(h)
+        if cond():
+            return
+        if h.now >= deadline:
+            msg = f"never reached: {what}"
+            raise TimeoutError(msg)
+        h.advance(TICK)
+
+
+@dataclass
+class Shot:
+    """A recipe's run: the harness, and what the steps read (the presenter on top, the screen under the dialogs)."""
+
+    h: Harness
+
+    @property
+    def top(self) -> Presenter:
+        """The presenter on top (a dialog's, or the screen)."""
+        return self.h.presenter
+
+    @property
+    def base(self) -> Presenter:
+        """The presenter at the bottom of the stack (the fight, the editor, the world screen)."""
+        return self.h.screens[0]
 
 
 # --------------------------------------------------------------------------- steps
 
 
-@dataclass
 class Press:
-    """Press keys, then wait until nothing is pending (`settle=False`: don't, for a fight the AI is playing)."""
+    """Press keys, then let what they started run."""
 
-    keys: tuple
-    settle: bool = True
+    def __init__(self, *keys: str) -> None:
+        """Set up the step: press `keys`, then settle."""
+        self.keys = keys
 
-    def __init__(self, *keys: str, settle: bool = True) -> None:
-        """Set up the step: press `keys`, then wait until settled (unless `settle` is False)."""
-        self.keys, self.settle = keys, settle
-
-    async def run(self, _app: App, pilot: Pilot) -> None:
-        """Press the keys, then wait until nothing is pending."""
-        await pilot.press(*self.keys)
-        if self.settle:
-            await settled(pilot, timeout=30)
+    def run(self, s: Shot) -> None:
+        """Press the keys, then settle."""
+        s.h.press(*self.keys)
+        settle(s.h)
 
 
 @dataclass
 class Wait:
-    """Wait until `cond(app)` holds."""
+    """Wait until `cond(shot)` holds."""
 
     cond: Callable
     what: str
-    timeout: float = 30
+    timeout: float = 60
 
-    async def run(self, app: App, pilot: Pilot) -> None:
-        """Wait until `cond(app)` holds."""
-        await until(pilot, lambda: self.cond(app), timeout=self.timeout, what=self.what)
+    def run(self, s: Shot) -> None:
+        """Wait until `cond(shot)` holds."""
+        wait(s.h, lambda: self.cond(s), self.what, self.timeout)
 
 
 @dataclass
 class Do:
-    """Call `fn(app)` (it may be async), then wait until nothing is pending (`workers` False: but the workers)."""
+    """Call `fn(shot)`, then settle (`workers` False: don't run the workers it started yet)."""
 
     fn: Callable
     workers: bool = True
 
-    async def run(self, app: App, pilot: Pilot) -> None:
-        """Call `fn(app)` (awaited when async), then wait until nothing is pending."""
-        result = self.fn(app)
-        if asyncio.iscoroutine(result):
-            await result
-        if isinstance(app, F.FightApp):
-            app.redrawn()  # what `fn` did to the fight's presenter, drawn
-        await settled(pilot, timeout=30, workers=self.workers)
+    def run(self, s: Shot) -> None:
+        """Call `fn(shot)`, then settle."""
+        self.fn(s)
+        if self.workers:
+            settle(s.h)
 
 
 @dataclass
 class Turns:
-    """Play `n` of the user's turns, each as the AI would (i, then x); the AI-played fighters answer in between.
-
-    Waits for the user's next turn after each one, so the shot is taken where nothing is pending.
-    """
+    """Play `n` of the user's turns, each as the AI would (i, then x); the AI-played fighters answer in between."""
 
     n: int
 
-    async def run(self, app: F.FightApp, pilot: Pilot) -> None:
+    def run(self, s: Shot) -> None:
         """Play the turns, waiting for the user's turn after each."""
         for _ in range(self.n):
-            await until(pilot, lambda: users_turn(app), timeout=60, what="the user's turn")
-            await settled(pilot, timeout=30)
-            before = fight_of(app).turn_no
-            await pilot.press("i")
-            await settled(pilot, timeout=30)
-            await pilot.press("x")
-            await until(
-                pilot,
-                lambda before=before: users_turn(app) and fight_of(app).turn_no > before,
-                timeout=60,
-                what="the user's next turn",
-            )
-        await settled(pilot, timeout=30)
+            wait(s.h, lambda: users_turn(s), "the user's turn")
+            before = fight_of(s).turn_no
+            s.h.press("i")
+            settle(s.h)
+            s.h.press("x")
+            wait(s.h, lambda before=before: users_turn(s) and fight_of(s).turn_no > before, "the user's next turn")
 
 
-def fight_of(app: App) -> F.FightPresenter:
-    """The fight presenter a fight's app draws (`app.fight`)."""
-    return app.fight  # type: ignore[attr-defined]
+def fight_of(s: Shot) -> FightPresenter:
+    """The fight presenter under the dialogs."""
+    return s.base  # type: ignore[return-value]
 
 
-def users_turn(app: F.FightApp) -> bool:
+def users_turn(s: Shot) -> bool:
     """A turn the user plays, with no AI pick or auto turn pending."""
-    fight = fight_of(app)
+    fight = fight_of(s)
     return (
         bool(fight.order)
         and fight.turn_no > 0
@@ -161,10 +199,25 @@ def users_turn(app: F.FightApp) -> bool:
         and not fight.thinking
         and fight.auto_timer is None
         and fight.actor["name"] not in fight.auto
+        and s.top is fight
     )
 
 
-# --------------------------------------------------------------------------- apps
+# --------------------------------------------------------------------------- programs
+
+
+class One(Program):
+    """A program of one presenter, under a title."""
+
+    def __init__(self, presenter: Presenter, title: str, help_group: str | None = None) -> None:
+        """The program of `presenter`."""
+        self.presenter = presenter
+        self.TITLE = title
+        self.HELP_GROUP = help_group
+
+    def first(self) -> Presenter:
+        """The presenter."""
+        return self.presenter
 
 
 def by_name(name: str, folder: Path) -> str:
@@ -181,10 +234,16 @@ def sheet(name: str) -> str:
     return by_name(name, R.FIGHTERS_PATH)
 
 
+def fight_program(chars: list[dict], folder: Path, **kw: object) -> FightProgram:
+    """A fight program on `chars` (the shots' seed, the dark tileset, no motion or callouts, blocked actions folded)."""
+    kw = {"env": "", "delay": 0, "tiles": "dark", "motion": False, "callouts": False, "fold_blocked": True, **kw}
+    return FightProgram(FS.FightSetup(chars=chars, seed=SEED, creature_dir=folder, **kw))  # type: ignore[arg-type]
+
+
 FOGGY_ALLEY_FOG = {"density": 0.45}  # the ground-marks shot's fog over Night Alley
 
 
-def foggy_alley(work: Path) -> F.FightApp:
+def foggy_alley(work: Path) -> Program:
     """Aida Grassi and Zoie Ross in Night Alley with fog over it (a copy of the map in the scratch folder)."""
     src = Path(by_name("Night Alley", R.MAPS_PATH))
     rec = json.loads(src.read_text(encoding="utf-8"))
@@ -193,17 +252,19 @@ def foggy_alley(work: Path) -> F.FightApp:
     folder = work / "fight"
     session = R.open_fight(folder)
     chars = [session.join(R.load(sheet(s))) for s in ("Aida Grassi", "Zoie Ross")]
-    return F.FightApp(chars, "", SEED, None, folder, delay=0, map_path=str(path), tiles="dark", motion=False,
-                      callouts=False, fold_blocked=True)  # fmt: skip
+    return fight_program(chars, folder, map_path=str(path))
 
 
-def a_bloody_minute(app: F.FightApp) -> None:
+SHOT = "the manual's shot"  # why a_bloody_minute()'s acts are played whatever their legality
+
+
+def a_bloody_minute(s: Shot) -> None:
     """Zoie bleeds across the alley, Aida lands a crit on her and lobs a firebomb past her (scripted dice).
 
     The fog's clock is stopped first, so the shot doesn't depend on how long the run took, and the turn's reach isn't
     shaded, so the marks under it show.
     """
-    fight = fight_of(app)
+    fight = fight_of(s)
     fight.board.fog_shown = lambda _view: False
     fight.board.shade_cells = set
     fight.part("map").fog_clock(on=False)
@@ -224,38 +285,28 @@ def a_bloody_minute(app: F.FightApp) -> None:
     fight.board.refresh_map()
 
 
-SHOT = "the manual's shot"  # why a_bloody_minute()'s acts are played whatever their legality
+def scenario_fight(name: str, *stems: str) -> Callable[[Path], Program]:
+    """The fight screen on a shipped scenario, its slots filled with these sheets (as the slot screen does)."""
 
-
-def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
-    """The fight screen on a shipped scenario, its slots filled with these sheets (as run_scenario() does)."""
-
-    def build(work: Path) -> F.FightApp:
-        sc = R.load_scenario(F.find_scenario(name, R.SCENARIOS_PATH))
+    def build(work: Path) -> Program:
+        sc = R.load_scenario(FS.find_scenario(name, R.SCENARIOS_PATH))
         folder = work / "fight"
         session = R.open_fight(folder)
         grid = R.load_map(sc["map_path"])
-        chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(
+        chars, sides, lethal, auto, zones, env, map_path, intro, refs = FS.scenario_setup(
             session, sc, [sheet(s) for s in stems], folder, grid
         )
-        return F.FightApp(
+        return fight_program(
             chars,
-            env,
-            SEED,
-            None,
             folder,
+            env=env,
             sides=sides,
             lethal=lethal,
-            attitudes=F.scenario_attitudes(sc, chars),
+            attitudes=FS.scenario_attitudes(sc, chars),
             auto=auto,
-            delay=0,
             map_path=map_path,
             placement=False,
             zones=zones,
-            tiles="dark",
-            motion=False,
-            callouts=False,
-            fold_blocked=True,
             intro=intro,
             scenario=sc["path"],
             scenario_name=sc["name"],
@@ -269,62 +320,53 @@ def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
 
 def free_fight(
     map_name: str | None, *stems: str, placement: bool = False, pick_map: bool = False, sides: dict | None = None
-) -> Callable[[Path], F.FightApp]:
+) -> Callable[[Path], Program]:
     """The fight screen on sheets from fighters/ (a free fight, nobody AI-played).
 
     `pick_map`: the map picker first; `sides`: name -> side for this fight.
     """
 
-    def build(work: Path) -> F.FightApp:
+    def build(work: Path) -> Program:
         folder = work / "fight"
         session = R.open_fight(folder)
         chars = [session.join(R.load(sheet(s))) for s in stems]
-        catalog = R.map_catalog(R.MAPS_PATH) if pick_map else None
-        return F.FightApp(
+        return fight_program(
             chars,
-            "",
-            SEED,
-            None,
             folder,
             sides=sides,
-            delay=0,
             map_path=None if map_name is None else by_name(map_name, R.MAPS_PATH),
             placement=placement,
-            maps=catalog,
+            maps=R.map_catalog(R.MAPS_PATH) if pick_map else None,
             maps_folder=str(R.MAPS_PATH) if pick_map else None,
-            tiles="dark",
-            motion=False,
-            callouts=False,
-            fold_blocked=True,
         )
 
     return build
 
 
-def bracket(work: Path) -> FT.TournamentApp:
+def bracket(work: Path) -> Program:
     """The Back Alley Cup's bracket after its first match (won by the first slot, a third of their HP left)."""
     state = T.TournamentState.start(
         work / "tournament", T.load_tournament(by_name("Back Alley Cup", R.TOURNAMENTS_PATH))
     )
     winner, loser = state.match(0, 0)["slots"]
     win_id, lose_id = state.find(winner), state.find(loser)  # the slots are names, the statuses are by id
-    _, top = FT.fighter_hp(state, win_id)
+    _, top = PT.fighter_hp(state, win_id)
     status = R.fresh_status(R.read_json(Path(state.sheet_for(win_id)), [])) | {"hp": top // 3}
     outcome = {"type": "last_side", "text": "Red win: red walks out of the pit"}
     state.record_result(0, 0, winner, outcome, {win_id: status, lose_id: {**status, "hp": -5}})
-    return FT.TournamentApp(state, countdown=3600)  # no automatic start while the shot is taken
+    return One(PT.Bracket(state, countdown=3600), PT.TITLE, "Bracket")  # no automatic start while it is shot
 
 
-def bracket_round_robin(work: Path) -> FT.TournamentApp:
+def bracket_round_robin(work: Path) -> Program:
     """The Roster Round Robin's bracket after its first matchday (each match won by its first slot)."""
     record = T.load_tournament(by_name("Roster Round Robin", R.TOURNAMENTS_PATH))
     state = T.TournamentState.start(work / "tournament", record, seed=7)
     for mi, m in enumerate(state.stages[0]["matches"]):
         state.record_result(0, mi, m["slots"][0], {"type": "last_side", "text": "Red win: red walks out"}, {})
-    return FT.TournamentApp(state, countdown=3600)  # no automatic start while the shot is taken
+    return One(PT.Bracket(state, countdown=3600), PT.TITLE, "Bracket")
 
 
-def campaign_screen(work: Path) -> FC.CampaignApp:
+def campaign_screen(work: Path) -> Program:
     """Night Shift's campaign screen after its first step, won: Aida Grassi hurt, Zoie Ross joined."""
     record = C.load_campaign(by_name("Night Shift", R.CAMPAIGNS_PATH))
     picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Pete Rammer")]
@@ -334,25 +376,28 @@ def campaign_screen(work: Path) -> FC.CampaignApp:
     aida = state.find("Aida Grassi")
     end[aida] = end[aida] | {"hp": 3, "knockdowns": 1}
     state.record_step({"side": "players", "result": "win", "text": "the dogs are done"}, end, {})
-    return FC.CampaignApp(state, tiles="dark")
+    return One(PC.Campaign(state, tiles="dark"), PC.TITLE, "Campaign")
 
 
-def world_screen(work: Path) -> FW.WorldApp:
-    """Harbor County's world screen: the party three weeks up the county, over the old bridge."""
+def harbor(work: Path, *names: str) -> W.Chronicle:
+    """A chronicle of Harbor County with these fighters (the shots' seed)."""
     world = W.load_world(by_name("Harbor County", R.WORLDS_PATH))
-    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Pete Rammer")]
-    chron = W.Chronicle.start(work / "chronicle", world, picks, seed=7)
+    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in names]
+    return W.Chronicle.start(work / "chronicle", world, picks, seed=SEED)
+
+
+def world_screen(work: Path) -> Program:
+    """Harbor County's world screen: the party three weeks up the county, over the old bridge."""
+    chron = harbor(work, "Aida Grassi", "Pete Rammer")
     for cell in ((6, 9), (9, 7), (10, 4)):
         if why := chron.do({"op": W.MOVE, "to": list(cell)}):
             raise SystemExit(why)
-    return FW.WorldApp(chron, tiles="dark")
+    return One(WorldScreen(chron, tiles="dark"), WT.TITLE)
 
 
-def journal(work: Path) -> FW.WorldApp:
+def journal(work: Path) -> Program:
     """Harbor County with Night Shift under way: the back alley won (Zoie Ross joined), the park pending."""
-    world = W.load_world(by_name("Harbor County", R.WORLDS_PATH))
-    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Pete Rammer")]
-    chron = W.Chronicle.start(work / "chronicle", world, picks, seed=SEED)
+    chron = harbor(work, "Aida Grassi", "Pete Rammer")
     arcs = {"night_shift": {"step": "alley", "since": 0, "history": [], "ending": None, "stalled": False}}
     at = {"map": "city", "cell": [4, 4]}
     chron.write({"op": W.RECONCILE, "by": W.DM, "changes": {"at": at, "arcs": arcs}, "notes": []})
@@ -360,54 +405,51 @@ def journal(work: Path) -> FW.WorldApp:
         raise SystemExit(why)
     statuses = {n: chron.fresh(n) for n in chron.state["current"]["fighters"]}
     chron.record_place({"side": "players", "result": "win", "text": "the dogs are done"}, statuses, {})
-    return FW.WorldApp(chron, tiles="dark")
+    return One(WorldScreen(chron, tiles="dark"), WT.TITLE)
 
 
-def dm_app(work: Path) -> FW.DMApp:
+def dm_app(work: Path) -> Program:
     """Harbor County's DM app: the party in Harbor City, the danger ratings played short (a few runs each)."""
-    world = W.load_world(by_name("Harbor County", R.WORLDS_PATH))
-    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Pete Rammer")]
-    chron = W.Chronicle.start(work / "chronicle", world, picks, seed=SEED)
+    chron = harbor(work, "Aida Grassi", "Pete Rammer")
     chron.write({"op": W.RECONCILE, "by": W.DM, "changes": {"at": {"map": "city", "cell": [6, 5]}}, "notes": []})
 
     def rate(job: dict, party: list, statuses: dict, **kw: object) -> dict | None:
         return DM.rate(job, party, statuses, runs=DANGER_RUNS, **kw)  # type: ignore[arg-type]
 
-    return FW.DMApp(chron, tiles="dark", rater=rate)
+    return One(DMWorld(chron, tiles="dark", rater=rate), WT.DM_APP_TITLE, "DM")
 
 
-def all_rated(app: FW.WorldApp) -> bool:
+def all_rated(s: Shot) -> bool:
     """Every danger job of the map rated."""
-    jobs, results = app.danger.get("jobs") or [], app.danger.get("results") or {}
+    world = s.base
+    jobs, results = world.danger.get("jobs") or [], world.danger.get("results") or {}  # type: ignore[attr-defined]
     return bool(jobs) and all(
         "band" in (results.get(k) or {}) or "error" in (results.get(k) or {}) for k in range(len(jobs))
     )
 
 
-def peace_place(work: Path) -> F.FightApp:
+def peace_place(work: Path) -> Program:
     """Harbor County's Lantern in peace: Aida Grassi and Zoie Ross walked in (the party put at the Lantern's door)."""
-    world = W.load_world(by_name("Harbor County", R.WORLDS_PATH))
-    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Zoie Ross")]
-    chron = W.Chronicle.start(work / "chronicle", world, picks, seed=SEED)
+    chron = harbor(work, "Aida Grassi", "Zoie Ross")
     chron.write({"op": W.RECONCILE, "by": W.DM, "changes": {"at": {"map": "city", "cell": [9, 1]}}, "notes": []})
-    if why := chron.do(FW.enter_command(chron, "lantern_door", ("peace",))):
+    if why := chron.do(WL.enter_command(chron, "lantern_door", ("peace",))):
         raise SystemExit(why)
     args = argparse.Namespace(
         env="", seed=SEED, no_log=False, delay=0, auto_place=True, tiles="dark", motion="off", callouts="off"
     )
-    return FW.place_app(chron, args)
+    return One(WL.place_fight(chron, args), WT.TITLE)
 
 
-def walk_to_the_bar(app: F.FightApp) -> None:
+def walk_to_the_bar(s: Shot) -> None:
     """In peace: Aida Grassi walks up to the barman, Zoie Ross to a booth."""
-    fight = fight_of(app)
+    fight = fight_of(s)
     fight.select_party(fight.by_name("Zoie Ross")["_id"])
     fight.walk((6, 3))
     fight.select_party(fight.by_name("Aida Grassi")["_id"])
     fight.walk((12, 3))
 
 
-def start_menu(work: Path) -> FS.StartApp:
+def start_menu(work: Path) -> Program:
     """The start menu over a logs folder built for the shot: a tournament, a scenario fight and a free fight."""
     logs = work / "logs"
     T.TournamentState.start(
@@ -431,82 +473,80 @@ def start_menu(work: Path) -> FS.StartApp:
     }
     for stamp, settings in saved.items():
         (logs / stamp).mkdir(parents=True)
-        (logs / stamp / F.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
-    return FS.StartApp(logs=logs, fighters=R.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH, tournaments=R.TOURNAMENTS_PATH)
+        (logs / stamp / FF.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
+    return PS.StartMenu(logs=logs, fighters=R.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH, tournaments=R.TOURNAMENTS_PATH)
 
 
-def scenario_picker(_work: Path) -> F.ScenarioApp:
-    """The scenario picker on the shipped scenarios (fight.py with no sheets)."""
-    return F.ScenarioApp(
-        F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(R.FIGHTERS_PATH), folder=R.SCENARIOS_PATH, tiles="dark"
-    )
+def scenario_picker(_work: Path) -> Program:
+    """The scenario picker on the shipped scenarios (fight with no sheets: New scenario)."""
+    return ScenarioProgram(
+        FF.scenario_entries(R.SCENARIOS_PATH), FF.sheet_options(R.FIGHTERS_PATH), folder=R.SCENARIOS_PATH,
+        tileset="dark",
+    )  # fmt: skip
 
 
-def editor(_work: Path) -> E.EditorApp:
-    """The editor on the project's own folders, mirror off. Nothing is saved: no recipe presses ctrl+s."""
-    app = E.EditorApp(
-        R.COMMON_PATH,
-        R.COMMON_CREATURES_PATH,
-        R.FIGHTERS_PATH,
-        None,
-        R.MAPS_PATH,
-        tiles="dark",
+def tiles_folder() -> Path:
+    """The active tilesets folder (read at call time: settings.activate() sets it)."""
+    from fights.engine import tilesets  # noqa: PLC0415  its constant as settings.activate() left it
+
+    return tilesets.TILES_PATH
+
+
+def editor_args(**folders: Path) -> argparse.Namespace:
+    """The editor's command line on the setting's folders (these replaced), mirror off."""
+    args = argparse.Namespace(
+        common=R.COMMON_PATH,
+        creatures=R.COMMON_CREATURES_PATH,
+        fighters=R.FIGHTERS_PATH,
+        objects=R.COMMON_OBJECTS_PATH,
+        no_mirror=True,
+        mirror=None,
+        maps=R.MAPS_PATH,
         scenarios=R.SCENARIOS_PATH,
+        tilesets=tiles_folder(),
         tournaments=R.TOURNAMENTS_PATH,
         campaigns=R.CAMPAIGNS_PATH,
+        worlds=R.WORLDS_PATH,
+        open=None,
     )
+    for k, v in folders.items():
+        setattr(args, k, v)
+    return args
+
+
+def editor(_work: Path) -> Program:
+    """The editor on the setting's own folders, mirror off. Nothing is saved: no recipe presses ctrl+s."""
     SCF.ScenarioArea.AUTO = False  # a scenario's difficulty panel only where a recipe shows it (its runs take minutes)
-    return instrumented(app)
+    return EditorProgram(E.web_model(editor_args()))
 
 
-def editor_rating(work: Path) -> E.EditorApp:
+def editor_rating(work: Path) -> Program:
     """The editor, its scenario form rating the open scenario (the difficulty panel's shot)."""
-    app = editor(work)
+    program = editor(work)
     SCF.ScenarioArea.AUTO = True
-    return app
+    return program
 
 
-def rate_for(names: str) -> Callable[[E.EditorApp], None]:
+def rate_for(names: str) -> Callable[[Shot], None]:
     """Type `names` in the scenario form's "rate for" field."""
-
-    def fn(app: E.EditorApp) -> None:
-        app.main.query_one("#scn-ratefor").value = names
-
-    return fn
+    return lambda s: s.h.set_field("scn-ratefor", names)
 
 
-def rated_for_party(app: E.EditorApp) -> bool:
+def rated_for_party(s: Shot) -> bool:
     """The scenario panel shows both the level and the whole difficulty for the party typed."""
-    shown = app.scenario_form.rating.shown
+    shown = s.base.scenario_area.rating  # type: ignore[attr-defined]
     d = shown.get("difficulty")
     return bool(shown.get("level")) and d is not None and d.get("runs") == DF.RUNS
 
 
-def instrumented(app: E.EditorApp) -> E.EditorApp:
-    """The editor app, telling which edit the figures and the rating on screen are for (stats_gen, rating_gen)."""
-    done = app.ed.on_worker_done
-
-    def shown(event: object) -> None:  # which edit the figures on screen are for (as tests/test_editor.py does)
-        done(event)  # type: ignore[arg-type]
-        result = getattr(event, "result", None)
-        if isinstance(result, tuple) and result[0] == app.gen:
-            if getattr(event, "name", "") == "rating":
-                app.rating_gen = app.gen
-            else:
-                app.stats_gen = app.gen
-
-    progress = app.ed.show_rating
-
-    def rated(r: object) -> None:  # a rating shown at once (cached, or with no duels to fight)
-        progress(r)  # type: ignore[arg-type]
-        app.rating_gen = app.gen
-
-    app.stats_gen, app.ed.on_worker_done = None, shown
-    app.rating_gen, app.ed.show_rating = None, rated
-    return app
+def show_difficulty(s: Shot) -> None:
+    """Scroll the figures pane down to the scenario's difficulty (its last lines)."""
+    lines = s.base.stats.plain.splitlines()  # type: ignore[attr-defined]
+    first = next(i for i, line in enumerate(lines) if line.startswith("Difficulty"))
+    s.base.ctx.scroll_to("stats", lines=(first, len(lines) - first))
 
 
-def editor_folders(work: Path) -> E.EditorApp:
+def editor_folders(work: Path) -> Program:
     """The editor on a copy of the data with folders.
 
     Three fighters in fighters/act_one/ (one of them in act_one/extras/), two maps in maps/city/; the scenarios and
@@ -528,19 +568,15 @@ def editor_folders(work: Path) -> E.EditorApp:
         moved_into(Path(by_name(name, data / "fighters")), data / "fighters" / folder)
     for name in ("Night Alley", "The Bar"):
         moved_into(Path(by_name(name, data / "maps")), data / "maps" / "city")
-    app = E.EditorApp(
-        R.COMMON_PATH,
-        R.COMMON_CREATURES_PATH,
-        data / "fighters",
-        None,
-        data / "maps",
-        tiles="dark",
+    SCF.ScenarioArea.AUTO = False
+    args = editor_args(
+        fighters=data / "fighters",
+        maps=data / "maps",
         scenarios=data / "scenarios",
         tournaments=data / "tournaments",
         tilesets=data / "tiles",
-        logs=None,
     )
-    return instrumented(app)
+    return EditorProgram(E.web_model(args))
 
 
 def moved_into(path: Path, folder: Path) -> None:
@@ -549,33 +585,27 @@ def moved_into(path: Path, folder: Path) -> None:
     path.replace(folder / path.name)
 
 
-def mark_fighters(*names: str) -> Callable[[E.EditorApp], None]:
-    """Fold the common actions, open the Fighters' folders, mark these fighters (as m does).
+def mark_fighters(*names: str) -> Callable[[Shot], None]:
+    """Fold the common actions, open the Fighters' folders, mark these fighters (as m does)."""
 
-    The cursor goes on act_one in a step of its own (`cursor_on()`), once the tree is drawn again: Textual's tree
-    keeps its cursor's line through a redraw that moves the lines, and its highlight of whatever is on that line
-    would land after this and take the presenter's cursor along.
-    """
-
-    def fn(app: E.EditorApp) -> None:
-        tree_open = app.ed.expanded["tree"]
+    def fn(s: Shot) -> None:
+        ed = s.base
+        tree_open = ed.expanded["tree"]  # type: ignore[attr-defined]
         tree_open.discard("group:common")
         tree_open.add("group:sheet")
-        tree_open.update(f"folder:fighter:{rel}" for rel in app.folders.dirs["fighter"])
+        tree_open.update(f"folder:fighter:{rel}" for rel in ed.folders.dirs["fighter"])  # type: ignore[attr-defined]
         for name in names:
-            app.folders.marks.append(next(x for x in app.sheet_owners() if x.label == name))
-        app.redraw()
+            ed.folders.marks.append(next(x for x in ed.model.sheet_owners() if x.label == name))  # type: ignore[attr-defined]
 
     return fn
 
 
-def cursor_on(kind: str, rel: str) -> Callable[[E.EditorApp], None]:
+def cursor_on(kind: str, rel: str) -> Callable[[Shot], None]:
     """The tree's cursor on folder `rel` of `kind` (New goes into it)."""
 
-    def fn(app: E.EditorApp) -> None:
-        app.ed.cursors["tree"] = f"folder:{kind}:{rel}"
-        app.ed.folders.highlight_folder(kind, rel)
-        app.redraw()
+    def fn(s: Shot) -> None:
+        s.base.cursors["tree"] = f"folder:{kind}:{rel}"  # type: ignore[attr-defined]
+        s.base.folders.highlight_folder(kind, rel)  # type: ignore[attr-defined]
 
     return fn
 
@@ -583,32 +613,29 @@ def cursor_on(kind: str, rel: str) -> Callable[[E.EditorApp], None]:
 # --------------------------------------------------------------------------- step helpers
 
 
-def highlight(selector: str, match: Callable[[str], bool]) -> Callable[[App], None]:
-    """Highlight the first option of the OptionList `selector` on the current screen for which `match(text)`."""
+def highlight(cid: str, match: Callable[[str], bool]) -> Callable[[Shot], None]:
+    """Highlight the first option of list `cid` on the presenter on top for which `match(label)`."""
 
-    def fn(app: App) -> None:
-        ol = app.screen.query_one(selector, OptionList)
-        ol.highlighted = next(i for i in range(ol.option_count) if match(str(ol.get_option_at_index(i).prompt)))
+    def fn(s: Shot) -> None:
+        oid = next(i for i, label in zip(s.h.option_ids(cid), s.h.options(cid), strict=True) if match(label))
+        s.h.highlight(cid, oid)
 
     return fn
 
 
-def fill_slots(*stems: str) -> Callable[[App], None]:
+def fill_slots(*stems: str) -> Callable[[Shot], None]:
     """Fill the slot screen's slots with these sheets, in order."""
 
-    def fn(app: App) -> None:
-        for i, s in enumerate(stems):
-            app.screen.query_one(f"#slot{i}", Select).value = str(Path(sheet(s)).resolve())
+    def fn(s: Shot) -> None:
+        for i, stem in enumerate(stems):
+            s.h.pick(f"slot{i}", str(Path(sheet(stem)).resolve()))
 
     return fn
 
 
-def node_data(app: E.EditorApp, nid: object) -> dict:
-    """A tree node's record as the tests below read it: {"owner": o, "action": a}, {"map": doc}, ...
-
-    The editor's tree is the presenter's: a node's data is its kit id, its record the presenter's `refs`.
-    """
-    ref = app.ed.refs.get(str(nid))
+def node_data(ed: Presenter, nid: str) -> dict:
+    """A tree node's record: {"owner": o, "action": a}, {"map": doc}, ... (the presenter's `refs`)."""
+    ref = ed.refs.get(nid)  # type: ignore[attr-defined]
     if not ref:
         return {}
     kind = ref[0]
@@ -623,32 +650,18 @@ def node_data(app: E.EditorApp, nid: object) -> dict:
     return {kind: ref[1]} if len(ref) > 1 else {}
 
 
-def tree_node(app: E.EditorApp, test: Callable[[dict], bool]) -> tuple[Tree, TreeNode]:
-    """The editor tree's first node whose data passes `test`, its parents expanded."""
-    tree = app.query_one(Tree)
-    stack = [tree.root]
-    while stack:
-        node = stack.pop(0)
-        if node is not tree.root and test(node_data(app, node.data)):
-            parent = node.parent
-            while parent is not None:
-                parent.expand()
-                parent = parent.parent
-            return tree, node
-        stack.extend(node.children)
-    msg = "no such node in the editor's tree"
-    raise LookupError(msg)
+def open_node(test: Callable[[dict], bool]) -> Callable[[Shot], None]:
+    """Move the editor tree's cursor to the first node whose record passes `test` (as the arrows do), opening it."""
 
-
-def open_node(test: Callable[[dict], bool]) -> Callable[[E.EditorApp], Awaitable[None]]:
-    """Move the editor tree's cursor to a node (what the user does with the arrows), which opens it."""
-
-    async def fn(app: E.EditorApp) -> None:
-        tree, node = tree_node(app, test)
-        tree.focus()
-        await asyncio.sleep(0)
-        tree.move_cursor(node)
-        tree.scroll_to_node(node, animate=False)
+    def fn(s: Shot) -> None:
+        ed = s.base
+        ed.focused = "tree"
+        ed.view()  # the tree's nodes and their records (`refs`), as they are now
+        nid = next((n for n in ed.refs if test(node_data(ed, n))), None)  # type: ignore[attr-defined]
+        if nid is None:
+            msg = "no such node in the editor's tree"
+            raise LookupError(msg)
+        s.h.tree_to("tree", nid)
 
     return fn
 
@@ -669,73 +682,38 @@ def owner_node(label: str) -> Callable[[dict], bool]:
     )
 
 
-def map_node(name: str) -> Callable[[dict], bool]:
-    """A tree test: the map named `name`."""
-    return lambda d: d.get("map") is not None and d["map"].data.get("name") == name
+def doc_node(kind: str, name: str) -> Callable[[dict], bool]:
+    """A tree test: the map, scenario, tournament or campaign named `name`."""
+    return lambda d: d.get(kind) is not None and d[kind].data.get("name") == name
 
 
-def scenario_node(name: str) -> Callable[[dict], bool]:
-    """A tree test: the scenario named `name`."""
-    return lambda d: d.get("scenario") is not None and d["scenario"].data.get("name") == name
+def named_node(kind: str, name: str) -> Callable[[dict], bool]:
+    """A tree test: the object or tileset named `name`."""
+    return lambda d: d.get(kind) is not None and d[kind].name == name
 
 
-def tournament_node(name: str) -> Callable[[dict], bool]:
-    """A tree test: the tournament named `name`."""
-    return lambda d: d.get("tournament") is not None and d["tournament"].data.get("name") == name
+def legend_more(glyph: str) -> Callable[[Shot], None]:
+    """Highlight `glyph` in the open map's palette and press the legend panel's more… (its effects and light)."""
 
-
-def campaign_node(name: str) -> Callable[[dict], bool]:
-    """A tree test: the campaign named `name`."""
-    return lambda d: d.get("campaign") is not None and d["campaign"].data.get("name") == name
-
-
-def object_node(name: str) -> Callable[[dict], bool]:
-    """A tree test: the object named `name`."""
-    return lambda d: d.get("object") is not None and d["object"].name == name
-
-
-def tileset_node(name: str) -> Callable[[dict], bool]:
-    """A tree test: the tileset named `name`."""
-    return lambda d: d.get("tileset") is not None and d["tileset"].name == name
-
-
-def legend_more(glyph: str) -> Callable[[E.EditorApp], None]:
-    """Highlight `glyph` in the open map's palette and press the legend panel's button (its effects and light)."""
-
-    def fn(app: E.EditorApp) -> None:
-        pal = app.main.query_one("#palette", OptionList)
-        pal.highlighted = [pal.get_option_at_index(i).id for i in range(pal.option_count)].index(glyph)
-        app.map_form.show_legend_entry(glyph)
-        app.map_form.panel().more.press()
+    def fn(s: Shot) -> None:
+        s.h.highlight("palette", glyph)
+        settle(s.h)
+        s.h.presenter.handle(PEV.Pressed("lg-more"))
 
     return fn
 
 
-def tile(name: str) -> Callable[[E.EditorApp], None]:
-    """Highlight a tile in the open tileset's tile list."""
-
-    def fn(app: E.EditorApp) -> None:
-        ol = app.main.query_one("#ts-tiles", OptionList)
-        ol.highlighted = [ol.get_option_at_index(i).id for i in range(ol.option_count)].index(name)
-
-    return fn
-
-
-def cursor_east(app: F.FightApp) -> None:
+def cursor_east(s: Shot) -> None:
     """Put the focused map's cursor on the reachable cell farthest east (the actor's row first)."""
-    view = app.query_one("#map", F.MapView)
-    y0 = R.st(fight_of(app).actor)["position"][1]
-    view.cursor = max(view.shade, key=lambda c: (c[0], -abs(c[1] - y0)))
-    view.reveal(view.cursor)
-    view.redraw()
+    state = fight_of(s).maps["map"]
+    y0 = R.st(fight_of(s).actor)["position"][1]
+    state.cursor = max(state.shade, key=lambda c: (c[0], -abs(c[1] - y0)))
+    state.reveal(state.cursor)
 
 
-def next_to_the_target(app: F.FightApp) -> None:
-    """The destination on the free cell next to the selected target nearest the actor.
-
-    The destination on the free cell next to the selected target nearest the actor (none when next to them already).
-    """
-    fight = fight_of(app)
+def next_to_the_target(s: Shot) -> None:
+    """The destination on the free cell next to the selected target nearest the actor (none when next already)."""
+    fight = fight_of(s)
     t = fight.selected_target()
     tp, here = R.position(t), R.position(fight.actor)
     if R.cell_dist(here, tp) > 1:
@@ -743,38 +721,47 @@ def next_to_the_target(app: F.FightApp) -> None:
         fight.board.map_pick(min(cells, key=lambda d: (R.cell_dist(d, here), d[1], d[0])))
 
 
-def then_cursor(app: F.FightApp) -> None:
+def then_cursor(s: Shot) -> None:
     """Put the focused map's cursor on the second-destination cell farthest from the action cell."""
-    view = app.query_one("#map", F.MapView)
-    home = fight_of(app).board.action_cell(fight_of(app).selected_action())
-    view.cursor = max(view.shade, key=lambda c: (R.cell_dist(c, home), -c[1], -c[0]))
-    view.reveal(view.cursor)
-    view.redraw()
+    fight = fight_of(s)
+    state = fight.maps["map"]
+    home = fight.board.action_cell(fight.selected_action())
+    state.cursor = max(state.shade, key=lambda c: (R.cell_dist(c, home), -c[1], -c[0]))
+    state.reveal(state.cursor)
 
 
-def select_entry(kind: str, i: int) -> Callable[[E.EditorApp], None]:
+def select_entry(kind: str, i: int) -> Callable[[Shot], None]:
     """Highlight entry `i` of `kind` in the open scenario's entry list."""
-
-    def fn(app: E.EditorApp) -> None:
-        ol = app.main.query_one("#entries", OptionList)
-        ol.highlighted = [ol.get_option_at_index(j).id for j in range(ol.option_count)].index(f"{kind}:{i}")
-
-    return fn
+    return lambda s: s.h.highlight("entries", f"{kind}:{i}")
 
 
-def world_open(app: E.EditorApp) -> None:
-    """Harbor County's world form (its widgets mounted before the next step shows another map; the tree as it was)."""
-    app.ed.world_area.open(next(d for d in app.worlds if d.name == "Harbor County"))
-    app.redraw()
+def world_open(s: Shot) -> None:
+    """Harbor County's world form."""
+    ed = s.base
+    ed.world_area.open(next(d for d in ed.model.worlds if d.name == "Harbor County"))  # type: ignore[attr-defined]
 
 
-def world_on_city(app: E.EditorApp) -> None:
-    """Harbor County's world form on its city map, The Lantern's door selected and the placer in view."""
-    form = app.world_form
-    form.show_map(1, ("entry", "lantern_door"))
-    form.placer.cursor = (9, 1)
-    form.placer.focus()
-    form.call_after_refresh(form.scroll_to_widget, form.placer, animate=False, top=True)
+def world_on_city(s: Shot) -> None:
+    """Harbor County's world form on its city map, The Lantern's door selected and the placer in view at the top."""
+    area = s.base.world_area  # type: ignore[attr-defined]
+    area.show_map(1, ("entry", "lantern_door"))
+    area.placer.cursor = (9, 1)
+    s.base.focused = "wd-placer"
+    s.base.ctx.scroll_to("wd-placer", top=True)
+
+
+def mode_is(mode: str, name: str) -> Callable[[Shot], bool]:
+    """The editor's open record: `mode` (map, scenario, ...) and its name."""
+
+    def ok(s: Shot) -> bool:
+        m = s.base.model  # type: ignore[attr-defined]
+        if m.mode != mode:
+            return False
+        doc = getattr(m, mode, None)
+        data = getattr(doc, "data", None)
+        return (data.get("name") if isinstance(data, dict) else getattr(doc, "name", None)) == name
+
+    return ok
 
 
 # --------------------------------------------------------------------------- recipes
@@ -782,15 +769,13 @@ def world_on_city(app: E.EditorApp) -> None:
 
 @dataclass
 class Recipe:
-    """A shot: its name, what it shows, the app it builds, the size, the steps, a first screen, the title."""
+    """A shot: its name, what it shows, the program it builds, the size in cells, the steps."""
 
     name: str
     what: str  # what the shot shows (--list)
-    app: Callable  # builds the app in a scratch folder
+    app: Callable  # builds the program in a scratch folder
     size: tuple = FIGHT_SIZE
     steps: list = field(default_factory=list)
-    ready: type | None = None  # a screen the app's start may stop on (a picker before the fight)
-    title: str = "fight.py"
 
 
 DOGS = scenario_fight("Dogs in the Alley", "Aida Grassi", "Zoie Ross")
@@ -799,7 +784,7 @@ TWO_SIDES = {"Aida Grassi": "red", "Zoie Ross": "red", "Pete Rammer": "blue", "L
 
 RECIPES = [
     Recipe(
-        "start-menu", "fight.py with nothing to play: the start menu's home, its title over New and Resume", start_menu
+        "start-menu", "fight with nothing to play: the start menu's home, its title over New and Resume", start_menu
     ),
     Recipe(
         "start-resume",
@@ -807,60 +792,45 @@ RECIPES = [
         start_menu,
         steps=[
             Press("r"),
-            Wait(lambda app: isinstance(app.presenter, PS.Menu), "the Resume list"),
-            Do(highlight("#menu", lambda t: t.startswith("Dogs in the Alley"))),
+            Wait(lambda s: isinstance(s.top, PS.Menu), "the Resume list"),
+            Do(highlight("menu", lambda t: t.startswith("Dogs in the Alley"))),
         ],
     ),
     Recipe(
         "scenario-picker",
         "the start menu's New scenario: the scenario picker, Wolves in the Park highlighted",
         scenario_picker,
-        ready=F.ScenarioPickScreen,
         steps=[
-            Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
-            Wait(
-                lambda app: (app.screen.query_one("#scnmappane").border_title or "").startswith("City Park"),
-                "the map and briefing of Wolves in the Park",
-            ),
+            Wait(lambda s: isinstance(s.top, ScenarioPick), "the scenario picker"),
+            Do(highlight("scnlist", lambda t: t.startswith("Wolves in the Park"))),
         ],
     ),
     Recipe(
         "slot-screen",
         "the slot screen of Wolves in the Park, two of its three slots filled",
         scenario_picker,
-        ready=F.ScenarioPickScreen,
         steps=[
-            Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
+            Do(highlight("scnlist", lambda t: t.startswith("Wolves in the Park"))),
             Press("enter"),
-            Wait(lambda app: isinstance(app.screen, F.SlotScreen), "the slot screen"),
+            Wait(lambda s: isinstance(s.top, Slots), "the slot screen"),
             Do(fill_slots("Aida Grassi", "Zoie Ross")),
-            Wait(
-                lambda app: str(app.screen.query_one("#slotcardtext").content).startswith("Aida Grassi"),
-                "the Fighter pane on the first slot",
-            ),
         ],
     ),
     Recipe(
         "map-picker",
         "the map picker of a free fight, the warehouse highlighted",
         free_fight(None, "Aida Grassi", "Zoie Ross", pick_map=True),
-        ready=F.MapPickScreen,
         steps=[
-            Wait(lambda app: isinstance(app.screen, F.MapPickScreen), "the map picker"),
-            Do(highlight("#picklist", lambda t: t.startswith("Warehouse"))),
-            Wait(
-                lambda app: app.screen.shown is not None and "Warehouse" in app.screen.shown.plain,
-                "the preview of the warehouse",
-            ),
+            Wait(lambda s: isinstance(s.top, FD.MapPick), "the map picker"),
+            Do(highlight("picklist", lambda t: t.startswith("Warehouse"))),
         ],
     ),
     Recipe(
         "placement",
         "the placement screen on the bar: the first fighter placed, the second on the cursor",
         free_fight("The Bar", *BAR_FOUR, placement=True),
-        ready=F.PlacementScreen,
         steps=[
-            Wait(lambda app: isinstance(app.screen, F.PlacementScreen), "the placement screen"),
+            Wait(lambda s: isinstance(s.top, FD.Placement), "the placement screen"),
             Press("enter"),
             Press("left", "left", "up"),
         ],
@@ -879,11 +849,7 @@ RECIPES = [
         steps=[
             Turns(1),
             Do(next_to_the_target),
-            Do(
-                lambda app: setattr(
-                    q := app.query_one("#actions", OptionList), "highlighted", q.get_option_index("jab")
-                )
-            ),
+            Do(lambda s: s.h.highlight("actions", "jab")),
             Press("W"),
             Do(then_cursor),
             Press("enter"),
@@ -933,7 +899,7 @@ RECIPES = [
         steps=[
             Wait(users_turn, "the first turn"),
             Press("question_mark"),
-            Wait(lambda app: isinstance(app.screen, F.KeysScreen), "the keys screen"),
+            Wait(lambda s: isinstance(s.top, KeysPresenter), "the keys screen"),
         ],
     ),
     Recipe(
@@ -941,11 +907,9 @@ RECIPES = [
         "the editor on the common haymaker, with its balance figures",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
             Do(open_node(action_node("haymaker"))),
-            Wait(lambda app: app.action is not None and app.action.get("id") == "haymaker", "the haymaker"),
-            Wait(lambda app: app.stats_gen == app.gen, "the haymaker's figures", timeout=300),
+            Wait(lambda s: (s.base.model.action or {}).get("id") == "haymaker", "the haymaker"),
         ],
     ),
     Recipe(
@@ -953,15 +917,10 @@ RECIPES = [
         "the editor on Pete Rammer's sheet, with the strength panel",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
             Do(open_node(owner_node("Pete Rammer"))),
-            Wait(lambda app: app.mode == "sheet" and app.char.get("name") == "Pete Rammer", "Pete's sheet"),
-            Wait(
-                lambda app: app.rating_gen == app.gen and "roster" in (app.last_rating or {}),
-                "Pete's rating and roster line",
-                timeout=900,
-            ),
+            Wait(lambda s: s.base.model.mode == "sheet" and s.base.model.char.get("name") == "Pete Rammer", "Pete"),
+            Wait(lambda s: "roster" in (s.base.model.last_rating or {}), "Pete's rating and roster line", 900),
         ],
     ),
     Recipe(
@@ -969,23 +928,18 @@ RECIPES = [
         "the editor's map painter on Night Alley",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
-        steps=[
-            Do(open_node(map_node("Night Alley"))),
-            Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "Night Alley", "the alley's map"),
-        ],
+        steps=[Do(open_node(doc_node("map", "Night Alley"))), Wait(mode_is("map", "Night Alley"), "the alley's map")],
     ),
     Recipe(
         "map-levels",
         "the editor's map painter on the Mezzanine Bar's mezzanine: the level bar, the bar floor faint through the gap",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Do(open_node(map_node("Mezzanine Bar"))),
-            Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "Mezzanine Bar", "the bar's map"),
-            Do(lambda app: app.map_form.level_bar().select_level(1)),
-            Wait(lambda app: app.map_form.level_bar().level == 1, "the mezzanine"),
+            Do(open_node(doc_node("map", "Mezzanine Bar"))),
+            Wait(mode_is("map", "Mezzanine Bar"), "the bar's map"),
+            Do(lambda s: s.base.map_area.select_level(1)),
+            Wait(lambda s: s.base.map_area.painter.level == 1, "the mezzanine"),
         ],
     ),
     Recipe(
@@ -993,28 +947,21 @@ RECIPES = [
         "the editor's scenario placer on Dogs in the Alley, a slot selected",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Do(open_node(scenario_node("Dogs in the Alley"))),
-            Wait(
-                lambda app: app.mode == "scenario" and app.scenario.data.get("name") == "Dogs in the Alley",
-                "the scenario",
-            ),
+            Do(open_node(doc_node("scenario", "Dogs in the Alley"))),
+            Wait(mode_is("scenario", "Dogs in the Alley"), "the scenario"),
             Do(select_entry("slots", 0)),
-            Wait(lambda app: app.entry == ("slots", 0), "the first slot"),
+            Wait(lambda s: s.base.scenario_area.entry == ("slots", 0), "the first slot"),
         ],
     ),
-]
-RECIPES += [
     Recipe(
         "editor-object",
         "the editor's object form on the katana",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Do(open_node(object_node("katana"))),
-            Wait(lambda app: app.mode == "object" and app.object.name == "katana", "the katana"),
+            Do(open_node(named_node("object", "katana"))),
+            Wait(lambda s: s.base.model.mode == "object" and s.base.model.object.name == "katana", "the katana"),
         ],
     ),
     Recipe(
@@ -1022,12 +969,11 @@ RECIPES += [
         "the legend dialog of the bar's pressure plate: its trap effect and spent name",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Do(open_node(map_node("The Bar"))),
-            Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "The Bar", "the bar's map"),
+            Do(open_node(doc_node("map", "The Bar"))),
+            Wait(mode_is("map", "The Bar"), "the bar's map"),
             Do(legend_more("p")),
-            Wait(lambda app: isinstance(getattr(app.screen, "presenter", None), E.LegendDetail), "the legend dialog"),
+            Wait(lambda s: isinstance(s.top, LegendDetail), "the legend dialog"),
         ],
     ),
     Recipe(
@@ -1035,15 +981,11 @@ RECIPES += [
         "Wolves in the Park in the scenario form, its survive objective selected",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Do(open_node(scenario_node("Wolves in the Park"))),
-            Wait(
-                lambda app: app.mode == "scenario" and app.scenario.data.get("name") == "Wolves in the Park",
-                "the scenario",
-            ),
+            Do(open_node(doc_node("scenario", "Wolves in the Park"))),
+            Wait(mode_is("scenario", "Wolves in the Park"), "the scenario"),
             Do(select_entry("objectives", 0)),
-            Wait(lambda app: app.entry == ("objectives", 0), "the first objective"),
+            Wait(lambda s: s.base.scenario_area.entry == ("objectives", 0), "the first objective"),
         ],
     ),
     Recipe(
@@ -1051,11 +993,11 @@ RECIPES += [
         "Dogs in the Alley in the scenario form, rated for Aida Grassi and Zoie Ross: its level and difficulty",
         editor_rating,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Do(open_node(scenario_node("Dogs in the Alley")), workers=False),  # its level is rated for minutes
+            Do(open_node(doc_node("scenario", "Dogs in the Alley")), workers=False),  # its level is rated for minutes
             Do(rate_for("Aida Grassi, Zoie Ross"), workers=False),
             Wait(rated_for_party, "the level and the difficulty", timeout=1800),
+            Do(show_difficulty),
         ],
     ),
     Recipe(
@@ -1063,16 +1005,13 @@ RECIPES += [
         "the editor's tileset form on dark, the wooden table selected",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Do(open_node(tileset_node("dark"))),
-            Wait(lambda app: app.mode == "tileset" and app.tileset_doc.name == "dark", "the dark tileset"),
-            Do(tile("wood_table")),
-            Wait(lambda app: app.tile_sel == "wood_table", "the wooden table"),
+            Do(open_node(named_node("tileset", "dark"))),
+            Wait(lambda s: s.base.model.mode == "tileset" and s.base.model.tileset_doc.name == "dark", "dark"),
+            Do(lambda s: s.h.highlight("ts-tiles", "wood_table")),
+            Wait(lambda s: s.base.model.tile_sel == "wood_table", "the wooden table"),
         ],
     ),
-]
-RECIPES += [
     Recipe("bracket", "the Back Alley Cup's bracket screen after its first match", bracket),
     Recipe(
         "bracket-round-robin", "the Roster Round Robin's table and matchday 2 after matchday 1", bracket_round_robin
@@ -1082,26 +1021,22 @@ RECIPES += [
         "the editor's tournament form on the Back Alley Cup",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Do(open_node(tournament_node("Back Alley Cup"))),
-            Wait(lambda app: app.mode == "tournament" and app.tournament.name == "Back Alley Cup", "the cup"),
+            Do(open_node(doc_node("tournament", "Back Alley Cup"))),
+            Wait(mode_is("tournament", "Back Alley Cup"), "the cup"),
         ],
     ),
-]
-RECIPES += [
     Recipe("campaign-screen", "Night Shift's campaign screen after its first step, won", campaign_screen),
     Recipe(
         "editor-campaign",
         "the editor's campaign form on Night Shift, its park step shown",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Do(open_node(campaign_node("Night Shift"))),
-            Wait(lambda app: app.mode == "campaign" and app.campaign.name == "Night Shift", "the campaign"),
-            Do(lambda app: (app.ed.handle(PEV.Changed("cp-step", "1")), app.redraw())),  # the step choice
-            Wait(lambda app: app.campaign_form.at == 1, "the park step"),
+            Do(open_node(doc_node("campaign", "Night Shift"))),
+            Wait(mode_is("campaign", "Night Shift"), "the campaign"),
+            Do(lambda s: s.h.pick("cp-step", "1")),  # the step choice
+            Wait(lambda s: s.base.campaign_area.at == 1, "the park step"),
         ],
     ),
     Recipe(
@@ -1109,55 +1044,37 @@ RECIPES += [
         "the editor's world form on Harbor County's city map, The Lantern selected on the world placer",
         editor,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
             Do(world_open),
-            Wait(lambda app: app.mode == "world" and app.world.name == "Harbor County", "Harbor County"),
+            Wait(lambda s: s.base.model.mode == "world", "Harbor County"),
             Do(world_on_city),
-            Wait(
-                lambda app: (
-                    app.mode == "world"
-                    and app.world_form.selection == ("entry", "lantern_door")
-                    and app.world_form.placer.grid is not None
-                ),
-                "the city map with The Lantern selected",
-            ),
+            Wait(lambda s: s.base.world_area.selection == ("entry", "lantern_door"), "The Lantern selected"),
         ],
     ),
-]
-RECIPES += [Recipe("world-screen", "Harbor County's world screen after three moves", world_screen)]
-RECIPES += [
+    Recipe("world-screen", "Harbor County's world screen after three moves", world_screen),
     Recipe(
         "dm-menu",
         "the DM app on Harbor City with its DM menu open",
         dm_app,
-        steps=[Press("M"), Wait(lambda app: isinstance(app.screen, FD.DMMenuScreen), "the DM menu")],
+        steps=[Press("M"), Wait(lambda s: isinstance(s.top, DMMenu), "the DM menu")],
     ),
     Recipe(
         "danger-overlay",
         "the DM app's danger overlay on Harbor City, every place and table rated for the party",
         dm_app,
-        steps=[
-            Press("R", settle=False),
-            Wait(all_rated, "the danger ratings", timeout=600),
-            Do(lambda app: app.draw()),
-        ],
+        steps=[Press("R"), Wait(all_rated, "the danger ratings", timeout=600)],
     ),
-]
-RECIPES += [
     Recipe(
         "journal",
         "the journal on Harbor County's world screen: Night Shift with the alley won and the park pending",
         journal,
-        steps=[Press("j"), Wait(lambda app: isinstance(app.screen, FW.JournalScreen), "the journal")],
-    )
-]
-RECIPES += [
+        steps=[Press("j"), Wait(lambda s: isinstance(s.top, WS.Journal), "the journal")],
+    ),
     Recipe(
         "peace",
         "a peaceful place: Harbor County's Lantern in peace, Aida Grassi at the bar by the barman",
         peace_place,
-        steps=[Do(walk_to_the_bar), Wait(lambda app: fight_of(app).in_peace, "the peace state")],
+        steps=[Do(walk_to_the_bar), Wait(lambda s: fight_of(s).in_peace, "the peace state")],
     ),
     Recipe(
         "trade",
@@ -1165,66 +1082,199 @@ RECIPES += [
         peace_place,
         steps=[
             Do(walk_to_the_bar),
-            Wait(lambda app: fight_of(app).in_peace, "the peace state"),
+            Wait(lambda s: fight_of(s).in_peace, "the peace state"),
             Press("T"),
-            Wait(lambda app: isinstance(app.screen, FTR.TradeScreen), "the trade panel"),
+            Wait(lambda s: isinstance(s.top, Trade), "the trade panel"),
             Press("b", "left"),
         ],
     ),
-]
-RECIPES += [
     Recipe(
         "editor-folders",
         "the editor's tree with folders: fighters in act_one (two marked to move), maps in city",
         editor_folders,
         EDITOR_SIZE,
-        title="editor.py",
         steps=[
-            Wait(lambda app: app.stats_gen == app.gen, "the first action's figures", timeout=300),
             Do(open_node(lambda d: d.get("folder") == ("map", "city"))),
-            Do(lambda app: app.main.query_one(Tree).focus()),
             Do(mark_fighters("Aida Grassi", "Zoie Ross")),
             Do(cursor_on("fighter", "act_one")),
-            Wait(lambda app: app.folders.folder_at == ("fighter", "act_one"), "the cursor on act_one"),
+            Wait(lambda s: s.base.folders.folder_at == ("fighter", "act_one"), "the cursor on act_one"),
         ],
-    )
+    ),
 ]
 BY_NAME = {r.name: r for r in RECIPES}
+
+
+# --------------------------------------------------------------------------- the browser
+
+
+class Blank(Presenter):
+    """A presenter showing nothing: the web session's first, replaced by the harness's stack."""
+
+    def view(self) -> K.Root:
+        """Nothing."""
+        return K.Root()
+
+
+def session_of(h: Harness) -> object:
+    """A web host session holding the harness's stack (the presenters as the steps left them)."""
+    from fights.web import host as H  # noqa: PLC0415  the web host only to shoot
+
+    stack = h.screens
+    program = h.program
+
+    class Held(Program):
+        """The program's title and keys; the stack given."""
+
+        TITLE = program.TITLE
+        SUB_TITLE = program.SUB_TITLE
+        HELP_GROUP = program.HELP_GROUP
+        BINDINGS = program.BINDINGS
+
+        def first(self) -> Presenter:
+            return Blank()  # the session mounts its first presenter: never one of the stack's, started already
+
+    s = H.Session(Held(), h.size)
+    s.stack.clear()
+    for p in stack:
+        p.attach(H.WebContext(s, p))
+        if callable(getattr(p, "touch", None)):
+            p.touch()
+        s.stack.append(H.Frame(p))
+    s.shot_scrolls = list(h.scrolled)  # what the steps scrolled into view: done in the page once it is drawn
+    return s
+
+
+def settled(page: object) -> None:
+    """Until the page's DOM has stayed the same for QUIET seconds (the sizes it reported answered, the fonts in)."""
+    page.evaluate("document.fonts.ready.then(() => true)")  # type: ignore[attr-defined]
+    read = "document.body.innerHTML.length + ':' + document.body.innerHTML.slice(-4000)"
+    frame = "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    deadline = time.monotonic() + 30
+    last, since = page.evaluate(read), time.monotonic()  # type: ignore[attr-defined]
+    while time.monotonic() - since < QUIET and time.monotonic() < deadline:
+        page.evaluate(frame)  # type: ignore[attr-defined]
+        now = page.evaluate(read)  # type: ignore[attr-defined]
+        if now != last:
+            last, since = now, time.monotonic()
+
+
+SCROLL = """([cid, top, lines]) => {
+  const el = document.querySelector(`[data-id="${cid}"]`);
+  if (!el) return;
+  let pane = el.parentElement;
+  while (pane && pane.scrollHeight <= pane.clientHeight) pane = pane.parentElement;
+  if (!pane) return;
+  const line = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--line'));
+  const at = el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+  if (lines) pane.scrollTop += at + lines[0] * line - Math.max(0, pane.clientHeight - lines[1] * line);
+  else if (top) pane.scrollTop += at;
+  else el.scrollIntoView({block: 'nearest'});
+}"""  # a scroll the steps asked for (ctx.scroll_to()): the client's own came before the page was drawn
+
+
+class Camera:
+    """Chromium and a server, started once for a run: `shoot(session, size, path)` writes the picture of a session."""
+
+    def __init__(self, browser: object = None) -> None:
+        """Start the server, Playwright and Chromium (SystemExit when it's missing), or use `browser`."""
+        from fights.web import server as SV  # noqa: PLC0415  the web server only to shoot
+        from web_browser import serving  # noqa: PLC0415
+
+        camera = self
+        self.session: object = None  # the session the next page opens on
+
+        class Given(SV.Server):
+            def new_session(self, _size: tuple[int, int]) -> object:
+                camera.session.hub = self.watch  # type: ignore[attr-defined]
+                return camera.session
+
+        self.stack = contextlib.ExitStack()
+        self.cell: tuple[float, float] | None = None
+        self.url = self.stack.enter_context(serving(Given(lambda: None).app()))  # type: ignore[arg-type]
+        self.browser = browser
+        if browser is not None:
+            return
+        from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+        from web_browser import launch  # noqa: PLC0415
+
+        p = self.stack.enter_context(sync_playwright())
+        self.browser, why = launch(p)
+        if self.browser is None:
+            self.stack.close()
+            raise SystemExit(why)
+        self.stack.callback(self.browser.close)  # type: ignore[attr-defined]
+
+    def close(self) -> None:
+        """Stop the Chromium it started, Playwright and the server (a browser given is left open)."""
+        self.stack.close()
+
+    def page(self, query: str, **kw: object) -> object:
+        """A page on the session given, painted once."""
+        page = self.browser.new_page(**kw)  # type: ignore[attr-defined]
+        page.goto(self.url + query)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=PAINT_TIMEOUT)
+        return page
+
+    @staticmethod
+    def closed(page: object) -> None:
+        """Close a page, its socket closed first (navigated away), so the server never shuts down on a closing one."""
+        page.goto("about:blank")  # type: ignore[attr-defined]
+        page.close()  # type: ignore[attr-defined]
+
+    def shoot(self, session: object, size: tuple[int, int], path: Path) -> None:
+        """Serve `session` and write Chromium's picture of it at `size` in cells to `path`."""
+        self.session = session
+        query = f"?cols={size[0]}&rows={size[1]}"
+        if self.cell is None:  # the client's cell in pixels, measured once
+            probe = self.page(query)
+            css = "getComputedStyle(document.documentElement)"
+            cell = probe.evaluate(f"['--cell', '--line'].map(v => parseFloat({css}.getPropertyValue(v)))")  # type: ignore[attr-defined]
+            self.cell = (cell[0], cell[1])
+            self.closed(probe)
+        cw, lh = self.cell
+        viewport = {"width": round(size[0] * cw), "height": round(size[1] * lh)}
+        page = self.page(query + "&contrast=0", viewport=viewport, device_scale_factor=1)
+        settled(page)
+        for cid, top, *lines in getattr(session, "shot_scrolls", ()):
+            page.evaluate(SCROLL, [cid, bool(top), list(lines[0]) if lines else None])  # type: ignore[attr-defined]
+        settled(page)
+        page.screenshot(path=str(path))  # type: ignore[attr-defined]
+        self.closed(page)
 
 
 # --------------------------------------------------------------------------- running
 
 
-async def shoot(recipe: Recipe, out: Path, work: Path) -> Path:
-    """Run one recipe and write `out / <name>.svg`."""
-    app = recipe.app(work)
-    async with app.run_test(size=recipe.size) as pilot:
-        await start(app, pilot, timeout=60, screen=recipe.ready)
-        for step in recipe.steps:
-            await step.run(app, pilot)
-        app.clear_notifications()  # toasts come and go with time: never in a shot
-        await settled(pilot, timeout=30)
-        svg = app.export_screenshot(title=recipe.title)
-    path = out / f"{recipe.name}.svg"
-    path.write_text(svg, encoding="utf-8", newline="\n")
-    return path
+def drive(recipe: Recipe, work: Path) -> Harness:
+    """Build the recipe's program in `work` and run its steps on the harness; the harness as they left it."""
+    h = Harness(recipe.app(work), recipe.size)
+    shot = Shot(h)
+    settle(h)
+    for step in recipe.steps:
+        step.run(shot)
+    h.notifications.clear()  # toasts come and go with time: never in a shot
+    return h
 
 
-def tiles_folder() -> Path:
-    """The active tilesets folder (read at call time: settings.activate() sets it)."""
-    from fights.engine import tilesets  # noqa: PLC0415  its constant as settings.activate() left it
+def run(names: list[str], out: Path, browser: object = None) -> list[Path]:
+    """Shoot the named recipes (in RECIPES order) into `out`, each in its own scratch folder, in the default setting.
 
-    return tilesets.TILES_PATH
-
-
-def run(names: list[str], out: Path) -> list[Path]:
-    """Shoot the named recipes (in RECIPES order) into `out`, each in its own scratch folder, in the default setting."""
+    `browser`: Chromium already started (anything with Playwright's `new_page()`), else one of its own.
+    """
     SET.activate(SET.choose(env=False))  # as a program opens it: the default setting's library
     out.mkdir(parents=True, exist_ok=True)
     written = []
-    for recipe in [r for r in RECIPES if r.name in names]:
-        with tempfile.TemporaryDirectory(prefix="fights_shot_") as tmp:
-            written.append(asyncio.run(shoot(recipe, out, Path(tmp))))
+    camera = Camera(browser)
+    try:
+        for recipe in [r for r in RECIPES if r.name in names]:
+            with tempfile.TemporaryDirectory(prefix="fights_shot_", ignore_cleanup_errors=True) as tmp:
+                h = drive(recipe, Path(tmp))
+                path = out / f"{recipe.name}.png"
+                camera.shoot(session_of(h), recipe.size, path)
+                written.append(path)
+    finally:
+        camera.close()
     return written
 
 
@@ -1239,7 +1289,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=list(BY_NAME),
         help="regenerate only this shot (repeatable)",
     )
-    p.add_argument("--out", type=Path, default=IMAGES, help="the folder the SVGs go to (default docs/manual/images)")
+    p.add_argument("--out", type=Path, default=IMAGES, help="the folder the PNGs go to (default docs/manual/images)")
     p.add_argument("--list", action="store_true", help="list the recipes and exit")
     args = p.parse_args(argv)
     if args.list:
@@ -1247,7 +1297,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{r.name:<18} {r.size[0]}x{r.size[1]}  {r.what}")
         return 0
     for path in run(args.only or list(BY_NAME), args.out):
-        print(path)
+        print(path, flush=True)
     return 0
 
 
