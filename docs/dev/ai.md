@@ -153,8 +153,8 @@ of one move share). The fight's definitions travel by name (`persistent_id`): pi
 worker and kept, so a worker's caches keyed on the map (paths, sight, cover) and its own lasting `PotentialCache`
 (one per caller's cache token) stay warm. A `LiveFighter` pickles as a plain `Fighter` of the current state. A pool
 that breaks (`BrokenProcessPool`) is dropped by `shared()` and the call plays in-process; a task that fails plays
-this call in-process. Workers are `spawn`ed (no fork of a Textual process) and never write to the terminal; the
-tracker starts in `fight.py`'s `main()` before an app owns stderr (`start_tracker()`), the pool on a big fight's
+this call in-process. Workers are `spawn`ed (no fork of the server's process) and never write to the terminal; the
+tracker starts in `fight.py`'s `main()` before the server runs (`start_tracker()`), the pool on a big fight's
 `start()` in a thread (`warm_up()`); `action_ai_suggest()` on the main thread takes `ready()` and never waits.
 The tests set `FIGHTS_AI_JOBS=1` (conftest): only `tests/test_playpool.py` makes a pool, one per module.
 
@@ -191,7 +191,8 @@ sends the whole `ai.suggest()` to one spawned worker per program and only waits 
 
 ## The AI turn stream (ai-turn-stream)
 
-In a presenter host (`FightLogic.streams`: `FightPresenter` sets it, `FightApp` clears it) the AI's picks for the
+In a presenter host (`FightLogic.streams`: `FightPresenter` sets it; a bare `FightLogic`, as the reference tests
+build it, leaves it off) the AI's picks for the
 turns ahead are computed while the current turn animates and waits: `src/fights/present/fight/stream.py`, driven by
 `AutoPlay.stream_think()` and friends in `auto.py`.
 
@@ -239,7 +240,7 @@ turns ahead are computed while the current turn animates and waits: `src/fights/
   `Tail`'s error when there is one. (Counting from where the stream started made a caught-up screen race the
   stream's end at every limit, and the race read as a broken stream.)
 - **The delay counts from the turn's start** in a presenter host: `start_auto()` starts the delay's timer, and a pick
-  landing after it ran out plays at once (`delay_over`). The Textual app keeps the delay after the pick.
+  landing after it ran out plays at once (`delay_over`).
 
 ## Determinism
 
@@ -356,8 +357,7 @@ moves any pick moves `tests/test_frozen_ai.py`.
   (`FIXED_UNRATED`).
 - **Parallel.** `rate(..., jobs=)` plays a rung's duels in a `ProcessPoolExecutor`; `duel_task()` takes everything in
   its arguments, so there is no module state to ship. Results keep duel order, so `jobs` never changes the rating. The
-  editor rates in a worker thread after a debounce, `RATING_JOBS` processes (and starts multiprocessing's resource
-  tracker before Textual owns stderr); editor tests rate only through the `rating` fixture.
+  editor rates in a worker thread after a debounce, `RATING_JOBS` processes; editor tests rate only through the `rating` fixture.
 - **Calibration**: `tests/test_rating.py`; `uv run fights-rating --report` lists the roster.
 - **`skirmish()` sits beside `duel()`, never instead of it** (`src/fights/engine/playout.py`). A duel as the
   one-member case of a skirmish would draw its dice in another order and move every rating on the roster; the two

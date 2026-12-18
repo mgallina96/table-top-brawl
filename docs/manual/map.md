@@ -13,7 +13,7 @@ The destination shows as `[]`, the way there as a row of `∙`, and the bottom b
 is rebuilt as if the fighter stood there: a jab becomes usable once you are next to someone, a throw becomes blocked
 when you can't see the target. Act and Dry run move first, then act.
 
-![A destination picked on the map](images/move-preview.svg)
+![A destination picked on the map](images/move-preview.png)
 
 What limits a move:
 
@@ -66,7 +66,7 @@ it, Esc clears it. The details say "Then moves to X,Y", and the map marks the wa
 - **Not every action.** A dash, a back-off, a drag, a tackle or another action that steps in, and an action that slips
   out of reach carry the whole move themselves: `W` says so.
 
-![A second destination after a jab](images/then-preview.svg)
+![A second destination after a jab](images/then-preview.png)
 
 ### Movement actions
 
@@ -114,7 +114,7 @@ The roster names everyone's level, and the turn panel says when a target is on a
 A fall shows on the level it starts from: the faller goes onto the open air, "falls" is called out there, and their
 landing flashes on the level below.
 
-![The mezzanine of the Mezzanine Bar, the bar floor seen through the railing gap](images/levels.svg)
+![The mezzanine of the Mezzanine Bar, the bar floor seen through the railing gap](images/levels.png)
 
 ### The overview
 
@@ -123,7 +123,7 @@ looking at outlined. The arrows move the window; Enter or a click jumps there; `
 drawn in braille dots. A map with levels shows them side by side, each named above it; Enter or a click on one shows
 that level.
 
-![The overview of the warehouse](images/overview.svg)
+![The overview of the warehouse](images/overview.png)
 
 ### The big map
 
@@ -135,18 +135,18 @@ Along the bottom of the big map runs a strip of the latest narrator lines, handy
 between the narrator's lines and the whole log, `b` between 4 lines, 8 lines and hidden. Scroll it up to read back; it
 holds its place and counts the new lines ("↓ 2 new") until you scroll down again.
 
-![The big map and its log strip](images/big-map.svg)
+![The big map and its log strip](images/big-map.png)
 
-### Zoom (in the browser)
+### Zoom
 
-In the browser, ctrl+plus and ctrl+minus zoom the map (the numpad's too, on any keyboard layout; the browser's own
+ctrl+plus and ctrl+minus zoom the map (the numpad's too, on any keyboard layout; the browser's own
 page zoom is left alone), from 50% to 300%: zoomed in, the cells are drawn bigger and the window holds fewer of them;
 zoomed out, more of the map fits. The wheel never zooms, even with ctrl held. The line under the map says the zoom
 when it isn't 100%. `0` zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and kept
 fitted when the window is resized ("zoom fit" under the map); `0` again goes back to 100%, and ctrl+plus or
 ctrl+minus step on from the fit. Hold the middle button (the wheel) and drag to pan: the map follows the mouse
 while the button is held, and settles on the nearest cell when you let go.
-The terminal has no zoom: its overview (`z`) shows a big map whole instead.
+The overview (`z`) shows a big map whole too.
 
 ## Overlays
 
@@ -156,7 +156,7 @@ The terminal has no zoom: its overview (`z`) shows a big map whole instead.
   and what they can shoot at. Darker where two or more enemies reach.
 - **Sight** dims every cell the fighter whose turn it is can't see. Fighters there are still drawn, dimmed.
 
-![The threat overlay on the bar](images/threat-overlay.svg)
+![The threat overlay on the bar](images/threat-overlay.png)
 
 ### Sides (in the browser)
 
@@ -209,9 +209,9 @@ darker drops; the part of a stain off the puddle is drawn as on any floor, and a
 settled look at once. Marks are only drawn: they change no rule, and undo takes them back with the
 turn. A tileset can draw them fainter or not at all ([Maps](maps.md#tiles-and-tilesets)).
 
-In the browser every mark on a cell is drawn, the newest on top, and blood ages: a fresh mark dries to dark red in
+Every mark on a cell is drawn, the newest on top, and blood ages: a fresh mark dries to dark red in
 seven seconds, then darkens a little more every round, to a brown-black twelve rounds later, which it keeps (it never
-fades away). Oil, ichor, ash and bone, scorch and soot don't age. The terminal shows a cell's newest mark only.
+fades away). Oil, ichor, ash and bone, scorch and soot don't age.
 
 ### Gore
 
@@ -256,8 +256,6 @@ a mark on the floor.
 - **What they are made of:** a fighter's `gore` ([Characters](characters.md)) draws ichor green, a machine's oil in
   its colour with bolts for lumps, bones as chips with no blood, ash as grey heaps.
 
-The terminal's map draws none of these, flag or not.
-
 ## Fog
 
 A map or a scenario can have fog ([Maps](maps.md#a-map-file), [Scenarios](scenarios.md#the-fields)): a pale veil
@@ -265,7 +263,7 @@ over the whole map, thicker in some places than others, that drifts slowly while
 `░░` on bare floor; a fighter's label keeps most of its colour so you can still read it, and the cursor and the
 destination stay clear on top. Fog is only drawn: it hides nobody, and it changes no rule and no line of sight.
 
-In the browser (`fight --web`) the marks are drawn as shapes (drops, sprays, pools, charred bursts that flash as they
+The marks are drawn as shapes (drops, sprays, pools, charred bursts that flash as they
 land), made of characters as the creature figures are: shade and quadrant blocks where the stain is thick, braille dots
 on its soft edges and faint parts, each in the stain's colour, the same characters at every zoom. The fighters stand
 over them: no stain or glow shows through a fighter's cells (a body lies among the stains as before), and only the
@@ -276,7 +274,7 @@ area, darkest near where it started. The flames never cross a wall the area stop
 little under a second; a key cuts it short).
 
 The way you plan is drawn as a line there, over everything on the map: from the fighter through each step, with a dot
-on every step and a ring on the destination, in the colours of the terminal's `∙` (pale for the move, green for the
+on every step and a ring on the destination, in the colours of the path's `∙` (pale for the move, green for the
 move after the action). A throw's or a shot's line is one straight amber line from where you throw to the target (or
 to where something blocks it). A shove's arrow stays an arrow.
 
@@ -295,7 +293,7 @@ plays them; on their turn the whole footprint is reversed, and a hit's flash or 
 covers all of it. They walk with the turn's motion, and lie down and get up as the labels do: the whole picture turns on its
 side. A fighter standing on a dead one's picture is drawn over it.
 
-![Blood, scorch and fog after a short fight](images/ground-marks.svg)
+![Blood, scorch and fog after a short fight](images/ground-marks.png)
 
 ## Motion and callouts
 
@@ -322,7 +320,7 @@ the fighter moves on after the action, the callouts show with them still in plac
 
 ## Tiles
 
-The map is drawn with a tileset: `dark` or `light` (following the terminal's theme) or `ascii` for fonts without
-box-drawing characters. `--tiles light` picks one. In the browser, water ripples with foam along its banks and lava's
+The map is drawn with a tileset: `dark` (the default) or `ascii`, the map's own characters, for a look without
+box-drawing characters. `--tiles ascii` picks it, `--tiles PATH` a tileset file of your own. Water ripples with foam along its banks and lava's
 crust drifts over its glow, with a bubble here and there; a cell with something on it keeps its plain look.
 [Maps](maps.md#tiles-and-tilesets) explains tilesets for creators.

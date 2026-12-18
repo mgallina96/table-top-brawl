@@ -169,7 +169,7 @@ dollars"), when it doesn't fit the receiver's pack ("no room: pack 10/10"; a bul
 worthless on someone else's side ("not for sale": it can be given to them, never taken). Enter closes the panel and
 settles the trade; Escape puts everything back.
 
-![The trade panel: Aida Grassi buying a hip flask at the Lantern](images/trade.svg)
+![The trade panel: Aida Grassi buying a hip flask at the Lantern](images/trade.png)
 
 ## Containers and locks
 

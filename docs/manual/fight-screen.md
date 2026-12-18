@@ -1,6 +1,6 @@
 # The fight screen
 
-![The fight screen in Dogs in the Alley](images/fight.svg)
+![The fight screen in Dogs in the Alley](images/fight.png)
 
 From the top:
 
@@ -33,7 +33,7 @@ dimmed as the prone are, their label's second letter a "z" ("Lz"); `y` next to t
 and a fight that breaks out wakes every sleeper prone and dazed for a turn. A fight that starts at night shows the
 scene tag `dark` with the others (`e`).
 
-![A peaceful place: the Lantern in peace](images/peace.svg)
+![A peaceful place: the Lantern in peace](images/peace.png)
 
 ## From the keyboard
 
@@ -46,7 +46,7 @@ did: a click on the log selects text and leaves the focus where it was.
 
 Esc takes you back to the action list from the fighters, the details, the log and the one-line choices. On the map
 it keeps its own meaning (drop the destination, "Stay"). A key whose pane isn't on screen (the big map hides the
-fighters, the details and the log; a narrow terminal hides some) says so in a toast and leaves the focus alone.
+fighters, the details and the log; a narrow window hides some) says so in a toast and leaves the focus alone.
 
 ## The roster
 
@@ -168,9 +168,9 @@ what you selected with the mouse.
 
 Big events also pop up as toasts: the end of the fight, someone fleeing or joining, the AI pausing, the fight stalling.
 
-## Small terminals
+## Small windows
 
-The layout adapts to the terminal's size. Under 100 columns or 30 rows the map starts hidden (`m` shows it). When
+The layout adapts to the window's size in cells (the page's font, at the browser's zoom). Under 100 columns or 30 rows the map starts hidden (`m` shows it). When
 the details don't fit beside the turn panel they go under it. `M` gives the whole screen to the map.
 
 ## The narration panel

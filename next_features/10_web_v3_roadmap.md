@@ -133,7 +133,7 @@ implementers at `-n 8` at most).
 | 7a | `web-editor-maps` | Maps (painter, palette and legend panel, layer and level bars, legend dialog), tilesets; the kit and context the map side needs (`Map`'s `bindings` and `fit`, `Sized`, `scroll_to()`, `Input`'s options, an option's tooltip) | 3, 6 |
 | 7b | `web-editor-scenarios` | Scenarios (placer, entries, briefing, rating), tournaments, campaigns, worlds (placer, groups, NPCs, arcs), the map picker; the `Native` slot and the hooks removed; the editor's parity row closed  **Done (2026-11-04, PRs #129 and #130)**: every map-side kind an area of the editor presenter, `Native` and the hooks gone, `EditorApp` a shell, 131 tests on the harness (`docs/dev/testing.md`'s wave 7b table), `E` in the web DM view opening `editor --web`; benchmarks, new cell parity and the side-by-side page skipped (superseded by `web-dom-client`) | 7a |
 | 7c | `web-dom-client` | The course correction: protocol v2 (the component tree and its patches), a web component per kit kind built from real elements, the style subset as CSS in cell units, the harness without cells; the layout engine, the renderer and the cell-parity tests deleted. **Done (2026-11-04, PRs #131 and #132)**: the side-by-side page (`.scratch/web-dom-client/parity.html`) to sign off | 7b |
-| 8 | `v3-cutover` | The web becomes the default; the screenshots and the manual come from the web client; the Textual apps, the adapter and the `textual` dependency are deleted; `docs/dev/ui.md` becomes the web's, `test_layout.py`'s rules and CLAUDE.md are updated. Tag `v3.0` | all |
+| 8 | `v3-cutover` | The web becomes the default; the screenshots and the manual come from the web client; the Textual apps, the adapter and the `textual` dependency are deleted; `docs/dev/ui.md` becomes the web's, `test_layout.py`'s rules and CLAUDE.md are updated. Tag `v3.0`. **Done (2026-12-18)**: the parity gate waived by the user (see "Wave 8: the cut-over") | all |
 
 ## Rules while it lasts
 
@@ -144,6 +144,8 @@ implementers at `-n 8` at most).
 - **Data doesn't change.** Fight folders, chronicles and saves open in either front end, since both drive the same
   `Session`.
 - **The parity table** (below) is updated by each change; a screen leaves Textual only when its row is all ticked.
+  Kept as the record since the cut-over: the gate was waived by the user, 2026-12-18; the TUI deprecated since
+  2026-12-01 (`tui-last`).
 
 | Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
 |--------|-----------|--------------------|---------------------|---------------|-------|
@@ -453,6 +455,18 @@ hooks removed), the 119 map-side `tui_editor` tests moved (counts unchanged: 191
 
 The speed rows (`bench_ui.py --editor`'s placer and Ashford rows, the host's share): skipped, superseded by
 `web-dom-client` (the user, 2026-11-04: the cell renderer is to be replaced by a DOM client).
+
+## Wave 8: the cut-over (v3-cutover, 2026-12-18)
+
+Done. The parity gate (every row of the parity table ticked, the DOM page signed off) was waived by the user,
+2026-12-18; the TUI deprecated since 2026-12-01 (`tui-last`), so the rows left "to sign off" above stay as they were,
+the record of where each screen stood. Before Textual was removed its behaviours were frozen as syrupy snapshots
+(`tests/frozen.py`); the commit before the change is tagged `v2-last`.
+
+In: `fight` and `editor` serve their programs in the browser (`--port`, `--lan`, `--no-browser`; `--web` gone), the
+manual's screenshots are PNGs taken in Chromium, the Textual apps, the adapter, `src/fights/ui/`'s package and the
+`textual` dependency are deleted (`rich` is declared), one dark theme (no `light` tileset), the `tui_editor` and
+`tui_fight` markers gone (the core and `web`), version 3.0.0. The Textual figures in the waves above stay the speed bar.
 
 ## Open questions for the spike (closed 2026-11-03)
 

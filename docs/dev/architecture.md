@@ -26,14 +26,14 @@ The doc map, one file per area:
 - [grid.md](grid.md): derived range, grapple relations, movement, levels
 - [narration.md](narration.md): events to words, adding an event type, the no-digits rule
 - [ai.md](ai.md): scoring from the rules, budgets, the frozen snapshots, the rating
-- [ui.md](ui.md): the two Textual apps, timers, drawing, the editor
+- [ui.md](ui.md): the web's screens (a presenter per screen, the host), the fight screen, map drawing, the editor
 - [scenarios.md](scenarios.md): objectives, waves, tournaments
-- [testing.md](testing.md): tiers, fixtures, named rolls, TUI helpers, snapshots, benchmarks
+- [testing.md](testing.md): tiers (core, web, slow), fixtures, named rolls, the harness, snapshots, benchmarks
 - [web.md](web.md): the web front end (the web host, protocol v2: the component tree and its patches, the DOM
   client and its kit, the style subset as CSS, how parity is judged, the key audit, the replay viewer): its layout,
   building the client, what bit
-- [presenters.md](presenters.md): screens as presenters (kit, keys, focus, context), the Textual adapter, the
-  harness, the recipe for moving a screen
+- [presenters.md](presenters.md): screens as presenters (kit, keys, focus, context), the harness, the recipe for
+  a new screen
 
 ## The model
 
@@ -74,7 +74,7 @@ fighters, used by the AI's inner loop and by the rules); the one without is the 
 
 All the program is the package `fights` under `src/fights/` (editable install by `uv sync`, with uv's build backend
 ). Imports are package-qualified with short aliases (`from fights.engine import resolve as R`, `ai as AI`,
-`schema as S`, `from fights.ui import mapview as MV`, `from fights import fight as F`).
+`schema as S`, `from fights.present.map import draw as MD`, `from fights import fight as F`).
 
 | Module | Role |
 |---|---|
@@ -92,18 +92,15 @@ All the program is the package `fights` under `src/fights/` (editable install by
 | `engine/rating.py`, `balance.py` | the strength rating (duels between AIs); the lint and action analysis |
 | `engine/objectives.py`, `tournament.py`, `campaign.py`, `tilesets.py`, `filenames.py` | scenario objectives; tournaments; campaigns; tilesets; `<uuid4>.json` names and `fights-uuid-names` |
 | `engine/world.py` | worlds (overworld maps, entries, places) and chronicles: the log of facts, its commands, the load check |
-| `ui/mapview.py`, `ui/ticks.py` | the map widget and the shared timers |
-| `ui/fight/`, `ui/editor/` | the areas of the fight screen and of the editor |
-| `present/` | presenters: the component kit, behaviours, keys and focus, `Presenter` and its context; `present/start/` the start menu |
-| `ui/presenter_host.py` | the Textual adapter: a presenter drawn with native widgets (`PresenterScreen`, `PresenterApp`) |
-| `fight.py`, `editor.py` | the two Textual apps |
-| `web/` | the web host (`host.py`: a presenter program per browser tab; `tree.py`: its views as component trees and their patches), its server (`fights-web --replay`, `fight --web`), the replay program, spans, the built client in `web/static/`; the client's sources (a Svelte component per kit kind) are `web/client/` at the root |
+| `present/` | presenters: the component kit, behaviours, keys and focus, `Presenter` and its context; `present/start/` the start menu, `present/fight/` the fight screen and its areas, `present/map/` the map's drawing and `MapState`, `present/world/` the world, `present/editor/` the editor; the runs' flows (`tournament.py`, `campaign.py`, `loop.py`) |
+| `fight.py`, `editor.py` | the two command lines: they parse the arguments and serve the program on the web host |
+| `web/` | the web host (`host.py`: a presenter program per browser tab; `tree.py`: its views as component trees and their patches), its server (`serve()`: `fight`, `editor`, `fights-web --replay`), the replay program, spans, the theme's tokens (`theme.json`), the built client in `web/static/`; the client's sources (a Svelte component per kit kind) are `web/client/` at the root |
 
-Import rules, all checked by `tests/test_layout.py`: `engine/` never imports Textual (a fresh interpreter proves it);
-`ui/editor/` never imports `fights.ui.fight` or `fights.fight`, nor the reverse (any import, lazy or
-`TYPE_CHECKING` too); code both apps need goes in `ui/` itself or the engine; `present/` imports neither Textual,
-`fights.ui`, `fights.web`, `fights.fight` nor `fights.editor`, and the engine imports nothing of it; `web/host.py`
-imports no app (a fresh interpreter proves the web start menu loads no Textual); no path is built from a module's `__file__`. There is no complexity or coupling gate (pyscn is an on-demand tool).
+Import rules, all checked by `tests/test_layout.py`: nothing in `src/`, `tests/` or `docs/` imports `textual` (any
+import, lazy or `TYPE_CHECKING` too), and `pyproject.toml` names `rich`, not Textual; `engine/` imports no presenter; `present/` imports neither `fights.web`, `fights.fight` nor
+`fights.editor`; `web/host.py` imports no command line, nor the replay or the server; a fresh interpreter runs a
+start-menu, a fight and an editor session with no `fights.web` module in the presenters; no path is built from a
+module's `__file__`. There is no complexity or coupling gate (pyscn is an on-demand tool).
 
 Library use, from the repository root: `session = R.open_fight(folder)`, `session.join(R.load(path))`,
 `session.act(R.Command(actor, action, target, ...), dice)` plays and logs one turn (resolve then cleanup).
@@ -137,7 +134,7 @@ first, then its ancestors', with what each setting hides.
   uuid stem (`find_moved()`).
 - The library cache (`R.library()`) is keyed by every folder and hide of the layers: two settings sharing `base` get
   two libraries.
-- The editor's side (inherited records, overrides on save, hides on delete) is `ui/editor/inherit.py` (see
+- The editor's side (inherited records, overrides on save, hides on delete) is `present/editor/inherit.py` (see
   [ui.md](ui.md)).
 
 ## One turn, end to end

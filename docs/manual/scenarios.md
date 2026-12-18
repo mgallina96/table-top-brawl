@@ -84,7 +84,7 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
    is its [goal](#goals) (drawn on the placer while it is selected, and said in its fields); `A` clears it.
 8. ctrl+s saves it, in a new uuid file of `data/settings/modern-city/scenarios/`. The right panel's checks must show no errors first.
 
-![The scenario placer on Dogs in the Alley](images/scenario-placer.svg)
+![The scenario placer on Dogs in the Alley](images/scenario-placer.png)
 
 Every edit is one undo step: ctrl+z and ctrl+y. Changing an objective's type drops the fields the new type doesn't
 take (ctrl+z brings them back).

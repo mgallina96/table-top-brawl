@@ -61,7 +61,8 @@ Follow the conventions in CLAUDE.md and `docs/dev/testing.md`:
 
 - synthetic sheets from `conftest.py` and `ScriptedDice` (dice scripted by roll name);
 - every test gets a fight in `tmp_path`, so nothing reaches `data/`;
-- TUI tests wait through `tests/tui.py`, never a bare pause.
+- screen tests run the presenter on `tests/present.py`'s harness; browser tests carry `web` and wait on the
+  client's paints, never a bare pause.
 
 Commit them, or fold them into the first implementation commit. There is no write-first-and-see-them-fail step.
 
@@ -84,7 +85,7 @@ Work through `tasks.md` (the `openspec-apply-change` skill's flow), ticking each
 Then run the selection for the branch's diff until it passes:
 
 ```bash
-uv run python tests/select.py --run            # the core, plus the UI groups the changed paths can affect
+uv run python tests/select.py --run            # the core, plus the web tests the changed paths can affect
 ```
 
 The run must also fit the test budget: five minutes of wall clock (`docs/dev/testing.md`, "The budget"). `--run`
@@ -92,7 +93,7 @@ stops at the budget and exits 3 (a slow run is a failed run), and the change isn
 it prints, never raise `BUDGET_S`, and say in the report how long the final run took.
 `tests/select.py` (no `--run`) prints what it would run. No `--full` run, and no rerun after a rebase, unless you are
 chasing a specific failure. Don't weaken a test to get green: a test may change only when the spec changed the
-behaviour it checks. A flaky fight-screen test is fixed or skipped when it fails; don't loop on it.
+behaviour it checks. A flaky `web` test is fixed or skipped when it fails; don't loop on it.
 The frozen AI snapshots are a tripwire: if the change meant to alter the AI's decisions, refreeze them
 (`uv run pytest tests/test_frozen_ai.py --snapshot-update`, that file only, never under `-n`), with no rating rerun.
 Rerun the screenshots only when a screen visibly changes.
@@ -110,7 +111,7 @@ uv run ruff check --fix .
 - **Format:** the tree stays formatted.
 - **Lint:** `ruff check .` ends with no finding. Every new function is annotated and has a Google-style docstring.
   `uv run ruff check --fix` is fine; check its edits with `git diff`. A finding that can't be fixed without breaking a
-  project rule (a name the tests or the data use, an API, a signature Textual imposes) gets a `# noqa: CODE` with a
+  project rule (a name the tests or the data use, an API, a signature a library imposes) gets a `# noqa: CODE` with a
   reason on the same line.
 - Use the repository's ruff configuration as it is; don't change it.
 - Keep each file's own newline style (some files are CRLF in the working tree).
@@ -118,7 +119,7 @@ uv run ruff check --fix .
 ## 5. Fix and go on
 
 If the selection fails, fix the code (or the test, if it is wrong about the spec), run `ruff format .` and
-`ruff check --fix .`, and rerun only what the fix can affect. `tests/stress.sh` stays a tool, not a ritual.
+`ruff check --fix .`, and rerun only what the fix can affect.
 
 ## 6. Commit, push, PR
 

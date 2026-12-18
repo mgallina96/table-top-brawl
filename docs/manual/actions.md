@@ -352,7 +352,7 @@ The editor's right panel, for the highlighted action: reach, hit and crit chance
 the chance of the conditions it gives, a grid of hit chances at stats 3, 5 and 7, and the common actions of the same
 category for comparison. Pick the attacker and defender at its top (every stat at N, or a real sheet).
 
-![The editor on the haymaker, with its figures](images/editor-action.svg)
+![The editor on the haymaker, with its figures](images/editor-action.png)
 
 The same figures for the whole common pool, from the command line:
 

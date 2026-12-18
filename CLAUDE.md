@@ -7,7 +7,8 @@ code, then the `docs/dev/` file for the area.
 
 A dice-based brawl resolver for fiction. Characters are JSON sheets in `data/settings/modern-city/fighters/`; a fight is played one action at a time, on a
 grid map, and every turn ends with a narrator's line in plain words. The program never decides when a fight ends; it
-only raises flags. Dependencies are managed with `uv` (add a package when it makes things better).
+only raises flags. Its front end is the web: `uv run fight` serves the screens to a browser tab (the Textual UI ended
+with v2, tag `v2-last`). Dependencies are managed with `uv` (add a package when it makes things better).
 
 ## The model (V2)
 
@@ -28,13 +29,13 @@ mutable thing, so any fight replays, undoes or forks. Details and the module map
 All the Python is the package `fights` under `src/`, installed by `uv sync` (editable). Modules import each other
 package-qualified with short aliases (`from fights.engine import resolve as R`).
 
-- `src/fights/fight.py`, `src/fights/editor.py`: the two Textual apps; their areas are `src/fights/ui/fight/` and
-  `src/fights/ui/editor/`, shared drawing in `src/fights/ui/`.
-- `src/fights/present/`: presenters (a screen's state, keys and view in plain Python; the start menu so far), drawn
-  in Textual by `src/fights/ui/presenter_host.py` and tested in `tests/present.py`'s harness (`docs/dev/presenters.md`).
+- `src/fights/fight.py`, `src/fights/editor.py`: the two command lines (`fight`, `editor`); each serves its program
+  on the web host.
+- `src/fights/present/`: presenters (every screen's state, keys and view in plain Python: the start menu, the fight,
+  the runs, the world, the editor), tested in `tests/present.py`'s harness (`docs/dev/presenters.md`).
 - `src/fights/web/`: the web front end (the host serving presenter programs to a browser tab, the server, the replay
-  viewer, the committed client bundle); its client's sources are in `web/client/` (`docs/dev/web.md`).
-- `src/fights/engine/`: the rules and everything else free of Textual; `paths.py` is the single source of every
+  viewer, the committed client bundle); its client's sources are in `web/client/` (`docs/dev/web.md`, `docs/dev/ui.md`).
+- `src/fights/engine/`: the rules and everything else free of the screens; `paths.py` is the single source of every
   default location (never build a path from a module's `__file__`).
 - `data/settings/<setting>/` (one folder per setting, laid out alike: common actions, objects, creatures, fighters,
   maps, scenarios, tournaments, campaigns, tiles; `setting.json` names it, the setting it extends and what it hides):
@@ -48,12 +49,12 @@ package-qualified with short aliases (`from fights.engine import resolve as R`).
 ## Commands
 
 ```bash
-uv run fight                                           # the start menu; --scenario NAME, --resume DIR, --tournament NAME
+uv run fight                                           # the start menu in the browser; --scenario NAME, --resume DIR, ...
+uv run fight --no-browser --port 8766 [--lan]          # only print the address (a free port by default)
 uv run editor                                          # actions, sheets, creatures, objects, maps, scenarios, tilesets
 uv run fight --setting base                            # every program takes --setting NAME (else $FIGHTS_SETTING, the default)
 uv run fights-resolve act A jab B [--to 4,5] [--seed N]    # one action, outcome as JSON; options, status, undo, reset, ...
 uv run fights-rating "Aida Grassi" -n 30               # strength rating;   fights-balance: lint and action figures
-uv run fight --web                                     # the start menu in the browser (the screens moved so far)
 uv run fights-web --replay DIR                         # a fight folder replayed in the browser
 uv run fights-web --icons --creature cyclops            # an icon as a fight draws it, redrawn on every save
 uv run fights-saves where                              # the saves root; init, clone, migrate, sync: its own git repo
@@ -79,9 +80,13 @@ Every flag of every command is in `docs/manual/command-line.md`.
 - Tests never read `data/`: `conftest.py` sets `FIGHTS_DATA` to `tests/fixtures/data/`, and opens a fight in `tmp_path`
   for every test. Use `make_char` or a fixture; only `tests/test_shipped_data.py` reads `data/`, for validity.
 - Dice in tests are `ScriptedDice` by roll name; an unscripted roll or a scripted value never rolled fails the test.
-- A test that starts an app carries `tui_editor` (EditorApp) or `tui_fight` (anything else); TUI tests wait through
-  `tests/tui.py`, never a bare pause, and timers go through `ManualTimers`. A flaky fight-screen test is fixed or
-  skipped when it fails (`tests/stress.sh` is a tool for hunting one).
+- A screen's test runs its presenter on the harness (`tests/present.py`: synchronous, its own clock and workers, so
+  it asserts at once). A test that drives the browser takes the `chromium` fixture and carries `web` (the conftest
+  guard fails it otherwise); it waits on the client's paints, never a bare pause. A flaky `web` test is fixed or
+  skipped when it fails.
+- Textual's behaviours are frozen as syrupy snapshots (`tests/frozen.py`, `tests/__snapshots__/`): a reference, not a
+  tripwire to silence. After an intended change, refresh that file's snapshots alone
+  (`uv run pytest tests/test_presenters.py --snapshot-update`, never under `-n`).
 - A new effect step, event type, condition or status key follows its recipe in `docs/dev/engine.md` and
   `docs/dev/narration.md`; the manual's generated lists refuse an undocumented one.
 - A new `requires` key or step that needs setup is taught to `balance.scenario()`.
@@ -89,8 +94,9 @@ Every flag of every command is in `docs/manual/command-line.md`.
 - Editing base's common actions or objects (`data/settings/base/common/actions/`, `objects/`): mirror the folder into
   the skill's `references/common_actions/` / `references/common_objects/` (`test_shipped_data.py` checks); other
   settings' common files aren't mirrored.
-- `src/fights/engine/` never imports Textual; `ui/editor/` and `ui/fight/` never import each other or their app;
-  `src/fights/present/` imports neither Textual, `fights.ui` nor `fights.web` (`tests/test_layout.py` checks).
+- Nothing imports Textual (`rich` is the dependency); `src/fights/engine/` imports no presenter;
+  `src/fights/present/` imports neither `fights.web`, `fights.fight` nor `fights.editor`; the web host imports no
+  command line (`tests/test_layout.py` checks).
 - The frozen AI snapshots are a tripwire: after an intended change to the AI's decisions, refreeze them with one
   command (`uv run pytest tests/test_frozen_ai.py --snapshot-update`, that file only, never under `-n`). No
   justification, no roster rerating, no strength or speed gate (the benchmarks in `tests/bench_*.py` are on demand).

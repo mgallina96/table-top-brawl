@@ -9,7 +9,7 @@ uv sync
 ```
 
 That installs the project, everything the fight screen and the editor need, and the commands this manual uses:
-`fight` (the fight screen), `editor`, and `fights-resolve`, `fights-rating` and `fights-balance` for the command
+`fight` (the fight screen, in your browser), `editor`, and `fights-resolve`, `fights-rating` and `fights-balance` for the command
 line. Every command starts with `uv run`, which runs it with those packages. After updating the project:
 
 ```bash
@@ -20,18 +20,22 @@ uv run fights-uuid-names   # uuid file names for anything you added by hand, and
 
 `fights-uuid-names` is explained under [File names](command-line.md#file-names); `--dry-run` shows what it would do.
 
-The screens draw the map with box-drawing and braille characters. If your terminal font shows boxes or question marks
-instead, add `--tiles ascii` to the command (see [Maps](maps.md#tiles-and-tilesets)).
+`fight` and `editor` open in your web browser: the command prints an address (`http://127.0.0.1:<port>/`) and opens a
+tab on it; keep the command running while you play, and close it with ctrl+q in the tab (or ctrl+c in the console).
+`--no-browser` only prints the address, `--port N` picks the port, and `--lan` lets another device on your network
+open it ([In the browser](command-line.md#in-the-browser-serving-ports-and-tabs)). The screens draw the map with
+box-drawing and braille characters in the page's own font; `--tiles ascii` draws it with plain characters (see
+[Maps](maps.md#tiles-and-tilesets)).
 
 ## The start menu
 
-Start the fight screen with nothing else and it opens the **start menu**:
+Start the fight screen with nothing else and it opens the **start menu** in a browser tab:
 
 ```bash
 uv run fight
 ```
 
-![The start menu](images/start-menu.svg)
+![The start menu](images/start-menu.png)
 
 Under the **TTBrawl** title are two buttons. **New** lists what you can start: **New fight**, **New scenario** and
 **New tournament**. **Resume** lists the fights and tournaments you can go on with, newest first, each with when it
@@ -48,7 +52,7 @@ A scenario is a ready-made fight: a map, some opponents already standing on it, 
 come with the project: **Dogs in the Alley**, **Wolves in the Park** and **Death Match**. Pick **New**, then **New
 scenario** in the start menu and they are listed:
 
-![The scenario picker](images/scenario-picker.svg)
+![The scenario picker](images/scenario-picker.png)
 
 The list is on the left; on the right are the highlighted scenario's map (the slots lit in their side's colour) and
 its briefing: the story, each side's goals, the waves of reinforcements, who is already there and the slots. Pick one
@@ -113,7 +117,7 @@ on it with the city's fighters, maps and scenarios, and is the one the programs 
 | `data/settings/base/common/actions/` | the moves every fighter shares |
 | `data/settings/base/common/objects/` | weapons and other objects |
 | `data/settings/base/common/creatures/` | wolves, dogs, traps and other creatures |
-| `data/settings/base/tiles/` | how maps are drawn: the `dark`, `light` and `ascii` tilesets |
+| `data/settings/base/tiles/` | how maps are drawn: the `dark` and `ascii` tilesets |
 | `<saves>/` | the saves root, outside the checkout (`fights-saves where` prints it): every fight's folder, its log and narration log, statuses, settings, spawned creatures; tournaments, campaigns, chronicles |
 | `data/exports/` | readable copies the editor's Export writes |
 
