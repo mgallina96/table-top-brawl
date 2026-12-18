@@ -18,17 +18,9 @@
       "stamina": 45,
       "speed": 6,
       "willing_to_yield": false,
-      "resistant": [
-        "blunt",
-        "slashing",
-        "piercing"
-      ],
-      "immune": [
-        "rattled"
-      ],
-      "tags": [
-        "male"
-      ],
+      "resistant": ["blunt", "slashing", "piercing"],
+      "immune": ["rattled"],
+      "tags": ["male"],
       "notes": "Superhuman strength and a body that shrugs off knives and bullets, behind a face nobody remembers. Takes no side and wants to be left alone, but leans towards the decent thing: he warns first, pulls his punches when he remembers to, and can't stand by when someone near him gets hurt. He has never quite learned how fragile people are.",
       "traits": [
         {
@@ -65,10 +57,7 @@
           "description": "stops his fist an inch short of full force, trying only to put them to sleep",
           "category": "strike",
           "target": "opponent",
-          "range": [
-            "striking",
-            "clinch"
-          ],
+          "range": ["striking", "clinch"],
           "cost": 2,
           "roll": {
             "attack": "STR",
@@ -93,10 +82,7 @@
           "description": "forgets to hold back and throws a plain right hand with everything behind it",
           "category": "strike",
           "target": "opponent",
-          "range": [
-            "striking",
-            "clinch"
-          ],
+          "range": ["striking", "clinch"],
           "cost": 4,
           "finishers": [
             {
@@ -132,15 +118,32 @@
           ]
         },
         {
+          "id": "tap",
+          "name": "tap",
+          "description": "a 'tap' on the back that hits with the weight of a cruise ship at sonic speed",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 8,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "30d12",
+              "stat": "STR"
+            }
+          ]
+        },
+        {
           "id": "freight_train",
           "name": "freight train",
           "description": "lowers a shoulder and comes across the floor like something off its rails",
           "category": "strike",
           "target": "opponent",
-          "range": [
-            "apart",
-            "striking"
-          ],
+          "range": ["apart", "striking"],
           "cost": 6,
           "before": [
             {
@@ -179,9 +182,7 @@
           "description": "lifts them by the shirt with one hand and swings them at the floor",
           "category": "grapple",
           "target": "opponent",
-          "range": [
-            "clinch"
-          ],
+          "range": ["clinch"],
           "cost": 4,
           "finishers": [
             {
@@ -301,16 +302,9 @@
       "stamina": 45,
       "speed": 9,
       "willing_to_yield": false,
-      "resistant": [
-        "blunt",
-        "bleed"
-      ],
-      "immune": [
-        "rattled"
-      ],
-      "tags": [
-        "male"
-      ],
+      "resistant": ["blunt", "bleed"],
+      "immune": ["rattled"],
+      "tags": ["male"],
       "lethality": "dead",
       "notes": "Moves faster than an eye can follow, with fingers that go through bone as if it were bread. Works for himself and has no cause and no grudge: he keeps his word, leaves alone whoever stays out of his way, and will take a side if the price is right. But other people's lives weigh nothing to him, and he enjoys the moment they understand it.",
       "traits": [
@@ -335,10 +329,7 @@
           "description": "reaches out, almost politely, to drive two fingers through the breastbone",
           "category": "strike",
           "target": "opponent",
-          "range": [
-            "striking",
-            "clinch"
-          ],
+          "range": ["striking", "clinch"],
           "cost": 3,
           "finishers": [
             {
@@ -375,10 +366,7 @@
           "description": "is across the room and then behind them, the edge of his hand out as he goes by",
           "category": "strike",
           "target": "opponent",
-          "range": [
-            "apart",
-            "striking"
-          ],
+          "range": ["apart", "striking"],
           "cost": 5,
           "before": [
             {
@@ -455,9 +443,7 @@
           "description": "takes their chin between finger and thumb, as if to look at them better, and turns",
           "category": "grapple",
           "target": "opponent",
-          "range": [
-            "clinch"
-          ],
+          "range": ["clinch"],
           "cost": 4,
           "finishers": [
             {
@@ -489,11 +475,7 @@
           "description": "leans in and tells them, very kindly, what is about to happen to them",
           "category": "dirty",
           "target": "opponent",
-          "range": [
-            "apart",
-            "striking",
-            "clinch"
-          ],
+          "range": ["apart", "striking", "clinch"],
           "cost": 1,
           "roll": {
             "attack": "WIT",
