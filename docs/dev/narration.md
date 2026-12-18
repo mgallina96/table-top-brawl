@@ -66,7 +66,7 @@ A fact nobody reports yet gets its event from the change that needs it.
 `l` on the fight screen asks a language model for a passage about the turns since its last one. The pieces:
 `llm.py` (the client: one request, every failure a reason, the SDK imported at the first call so the engine loads
 without it), `narrator.py` (the window, the request, the checks, the providers) `present/fight/narrate.py` (the
-key's flow), `narratepanel.py` (what `L` asks) and `narrationpane.py` (the panel the passages are read in, `V`). Behaviour: the `llm-narration` spec.
+key's flow), `narratepanel.py` (what `L` asks), `askpanel.py` (a question on an autopsy) and `narrationpane.py` (the panel the passages are read in, `V`). Behaviour: the `llm-narration` spec.
 
 - **The model only ever sees facts the engine already says.** Each turn of the window is re-derived from its log
   entry (`session.entry_outcome()`, shared with the replay viewer): its `summary()` and its events with names for
@@ -94,6 +94,10 @@ key's flow), `narratepanel.py` (what `L` asks) and `narrationpane.py` (the panel
 - **An autopsy is found by a mark.** The request gives the line `[close look: NAME]` to write before it (the model is
   never told "autopsy": it then writes as a coroner, hours later); `split_autopsies()` takes it out and keeps each autopsy by fighter id in the `tell`. With no mark (or an older log) the last paragraphs are
   taken, unless that would be a whole passage that was asked for more.
+- **A question on an autopsy** (`askpanel.py`, `narrator.question_request()`) is a `Request` whose `question` replaces the
+  whole message, with the autopsy worked out again as of the passage's `through`, not as of now. The answer goes in the
+  entry's `questions` (`Session.add_answer()`, in place as `hide()`), and `told_text()` gives it back with the passage.
+  It is found again by its text when it comes: an undo may have logged the passage again meanwhile.
 - **The model** is `llm.model_name()`, looked up at every request: the environment's, else `narrator_model` of
   `data/settings.json`, else `DEFAULT_MODEL`. `L` overrides it on the fight's provider alone.
 - **What the player picked is in the `tell` entry** (`narrator.Choices.record()`, read back by `choices_of()`): a retry asks

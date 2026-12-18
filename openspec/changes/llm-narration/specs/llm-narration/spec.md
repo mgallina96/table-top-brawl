@@ -390,6 +390,47 @@ fresh, never as found later, and SHALL call it a close look: the word "autopsy" 
 - **WHEN** the victim's sheet has `gore: oil`
 - **THEN** the request says there is oil in B, not blood
 
+### Requirement: Questions about an autopsy
+
+Every autopsy in sight in the narration panel SHALL have an Ask button, unless its turns were taken back. It SHALL open a
+panel with the autopsy, what was already asked about it and a field; Enter or Ask SHALL send the question to the narrator,
+one request at a time as for a passage, and Esc SHALL ask nothing. The request SHALL give the body as the autopsy knew it
+(how they were then, what they took, what was done to them before), the passage, the earlier answers and the question, and
+ask for the answer alone: no new injury, nothing against the facts or what was told. The question and the answer SHALL be
+kept in the passage's log entry as `questions`, shown under the autopsy in the panel and in the roster, and given to the
+narrator with the passage from then on. They SHALL NOT be in `narration.txt`.
+
+#### Scenario: A question
+
+- **WHEN** the player presses Ask on B's autopsy and asks "And the hands?"
+- **THEN** the request has B's wounds, the autopsy and the question, and the answer is under the autopsy, in B's summary in
+  the roster, in the next passage's story so far, and there after a resume
+
+#### Scenario: Another question
+
+- **WHEN** a second question is asked about the same autopsy
+- **THEN** the request has the first one with its answer, and both stay under the autopsy
+
+#### Scenario: Nothing asked
+
+- **WHEN** the player presses Ask with an empty field, then Esc, or the request fails
+- **THEN** nothing is recorded; after a failure the field still has the question
+
+#### Scenario: The body as it was then
+
+- **WHEN** an aftermath is told on the body after its autopsy, then a question is asked about that autopsy
+- **THEN** the request doesn't have that aftermath
+
+#### Scenario: Its turns taken back
+
+- **WHEN** the turn is undone while the narrator is answering
+- **THEN** the answer is kept with the shelved passage, which has no Ask button
+
+#### Scenario: Written again
+
+- **WHEN** a passage whose autopsy has an answer is written again
+- **THEN** the new version has no answers and the old one keeps its own
+
 ### Requirement: The narration panel
 
 The fight screen SHALL have a panel for the passages, beside the fight, at most 88 columns wide and leaving the fight at

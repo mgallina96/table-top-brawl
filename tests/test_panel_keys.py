@@ -76,6 +76,7 @@ ONE_PANEL = {
     "FighterEdit": "a form: Tab goes through its fields, as the DM's forms",
     "SceneTags": "one panel, the tags field",
     "NarratePanel": "a form: Tab goes through its fields, as the DM's forms",
+    "AskPanel": "one field, the question",
     "Spawn": "one panel, the object list",
     "KeysPresenter": "one scroll area",
     "LoadSaves": "one panel, the chronicle's saves (the start menu's Load screen)",

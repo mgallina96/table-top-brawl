@@ -3,7 +3,8 @@
 `pane()` draws what `narrator.passages()` reads from the fight's log, in the story's order: each passage under the
 turns it is about and the model that wrote it, its autopsies boxed (a colour of their own). The hidden ones (rewritten,
 taken back, or hidden with their button) are left out until `X` shows them, dimmed; each passage has a button that hides
-or restores it (`toggle()`), kept in the log. `narration_width()` is the room the panel takes: beside the fight
+or restores it (`toggle()`), kept in the log, and each autopsy in sight one that asks a question on it
+(`ask_target()`), over the answers so far. `narration_width()` is the room the panel takes: beside the fight
 when the fight keeps BESIDE_MIN columns, else none, and the panel takes the whole screen while it has the focus.
 Nothing is kept here: the fight holds whether the panel is open (`narration_on`) and whether it shows them all
 (`narration_all`).
@@ -11,6 +12,7 @@ Nothing is kept here: the fight holds whether the panel is open (`narration_on`)
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from rich.text import Text
@@ -18,6 +20,7 @@ from rich.text import Text
 from fights.engine import narrator as NR
 from fights.engine.session import REWRITTEN, TAKEN_BACK, is_hidden
 from fights.present import kit as K
+from fights.present.fight.askpanel import answers
 from fights.present.keys import Panel
 from fights.present.map.draw import NARROW
 
@@ -34,6 +37,8 @@ WHY = {REWRITTEN: "rewritten", TAKEN_BACK: "turns taken back"}
 BY_HAND = "hidden"  # the note of one hidden with its button
 HIDE, RESTORE = "Hide", "Restore"
 BUTTON = "hide"  # the end of a passage's button's id
+ASK = "Ask about it"  # no tooltip: it would hang over the answer
+ASK_ID = re.compile(r"told(\d+)ask(\d+)")  # an autopsy's button: its passage's log index, its place in pieces()
 HEAD_STYLE = "bold #ffc27a"
 AUTOPSY_LOOK = {"border": "round $error", "background": "$error 12%"}
 SHELVED_LOOK = {"border": "round $secondary"}
@@ -57,8 +62,25 @@ def button_entry(cid: str | None) -> int | None:
 
 
 def inside(cid: str | None) -> bool:
-    """Whether component `cid` is the panel or a passage's button in it."""
-    return cid == NARRATION.id or button_entry(cid) is not None
+    """Whether component `cid` is the panel or a button in it."""
+    return cid == NARRATION.id or button_entry(cid) is not None or ASK_ID.fullmatch(cid or "") is not None
+
+
+def ask_target(fight: FightLogic, cid: str | None) -> tuple[int, str] | None:
+    """The log index of the passage and the fighter whose autopsy's Ask is component `cid`; None when it isn't one."""
+    if (m := ASK_ID.fullmatch(cid or "")) is None:
+        return None
+    entry, n = int(m[1]), int(m[2])
+    told = next((p for p in NR.passages(fight.session) if p.entry == entry), None)
+    who = next((who for i, (who, _) in enumerate(pieces(told)) if i == n), None) if told is not None else None
+    return None if who is None else (entry, who)
+
+
+def answer_id(fight: FightLogic, entry: int, who: str) -> str:
+    """The id of the component of the last answer on the autopsy of `who` in the passage at log index `entry`."""
+    told = next(p for p in NR.passages(fight.session) if p.entry == entry)
+    n = next((i for i, (w, _) in enumerate(pieces(told)) if w == who), 0)
+    return f"{passage_id(entry)}said{n}x{sum(q.who == who for q in told.questions) - 1}"
 
 
 def toggle(fight: FightLogic, entry: int) -> None:
@@ -113,10 +135,20 @@ def passage(fight: FightLogic, p: NR.Passage) -> K.Column:
         if who is None:
             items.append(line)
             continue
+        body: list[K.Component] = [line, *answers([q for q in p.questions if q.who == who], f"{cid}said{n}x", dim)]
+        if not p.hidden and p.why != TAKEN_BACK:  # its turns are gone: nothing left to answer from
+            body.append(
+                K.Button(
+                    label=ASK,
+                    compact=True,
+                    id=f"{cid}ask{n}",
+                    style={"width": "auto", "min-width": "14", "margin": "1 0 0 0"},
+                )
+            )
         items.append(
             K.Pane(
                 title=f"Autopsy: {(sheets.get(who) or {}).get('name', who)}",
-                body=(line,),
+                body=tuple(body),
                 id=f"{cid}autopsy{n}",
                 classes="",
                 style={"height": "auto", "padding": "0 1", **(SHELVED_LOOK if p.hidden else AUTOPSY_LOOK)},

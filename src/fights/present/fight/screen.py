@@ -23,6 +23,7 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight import keys as FK
 from fights.present.fight import fighteredit as FE
+from fights.present.fight import askpanel as AP
 from fights.present.fight import narratepanel as NP
 from fights.present.fight import narrationpane as NN
 from fights.present.fight import screens as FD
@@ -56,6 +57,7 @@ HOME_FROM = (
     NN.NARRATION.id,
 )  # Esc goes back to the actions from these
 TITLE = "Brawl"
+ANSWERED = "The narrator has answered: V reads it"
 WRITTEN = "The narrator has written: V reads it"  # no room for the panel beside the fight
 
 
@@ -179,6 +181,14 @@ class FightPresenter(FightLogic, Presenter):
             self.scroll_to(NN.passage_id(entry), top=True)
         else:
             self.notify(WRITTEN)
+
+    def show_answer(self, entry: int, who: str) -> None:
+        """An answer on an autopsy written: the narration panel opened on it, the focus left where it is."""
+        self.open_narration()
+        if self.narration_beside() or self.reading():
+            self.scroll_to(NN.answer_id(self, entry, who))
+        else:
+            self.notify(ANSWERED)
 
     def open_narration(self) -> None:
         """The narration panel open, the fight laid out beside it."""
@@ -307,6 +317,11 @@ class FightPresenter(FightLogic, Presenter):
         """The narrator's panel (NarratePanel); `done(the offer picked, None: cancelled)`."""
         if self.ctx is not None:
             self.ctx.push(NP.NarratePanel(self, offers), done)
+
+    def open_ask(self, name: str, body: str, asked: list, done: Callable[[str | None], None]) -> None:
+        """The panel for a question on an autopsy (AskPanel); `done(the question, None: cancelled)`."""
+        if self.ctx is not None:
+            self.ctx.push(AP.AskPanel(self, name, body, asked), done)
 
     def open_spawn(self) -> None:
         """The add-object screen (Spawn)."""
@@ -443,7 +458,12 @@ class FightPresenter(FightLogic, Presenter):
             part.pick(event.value)
 
     def on_pressed(self, event: EV.Pressed) -> None:
-        """Act or Dry run pressed, or a passage's Hide or Restore (the focus back to the panel: the button may go)."""
+        """Act or Dry run pressed, or a passage's Hide or Restore (the focus back to the panel: the button may go) or
+        an autopsy's Ask.
+        """  # noqa: D205  the summary is one sentence over two lines
+        if (asked := NN.ask_target(self, event.target)) is not None:
+            self.teller.press_ask(*asked)
+            return
         if (entry := NN.button_entry(event.target)) is not None:
             NN.toggle(self, entry)
             self.focused = NN.NARRATION.id

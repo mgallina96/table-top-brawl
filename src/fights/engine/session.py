@@ -45,7 +45,7 @@ BOOKKEEPING = frozenset({"say", "tell", "shelved", "turn", "edited"})  # entries
 EDIT_OP = "edited"  # a fighter edited by hand (arrange()), after its entries: the narrator starts afresh from here
 # a told line's keys beside its text: what the player asked of it, then what the screen shows of it (its turns' numbers,
 # the autopsies found in it, what was asked for in words)
-ABOUT = frozenset({"still", "finishers", "aftermath", "autopsy", "turns", "autopsies", "notes"})
+ABOUT = frozenset({"still", "finishers", "aftermath", "autopsy", "turns", "autopsies", "notes", "questions"})
 TELL_OP = "tell"  # a narrated line (llm-narration): its text, the entry its window covers through, the model
 SHELVED_OP = "shelved"  # a narrated line no longer told: the `tell` entry's keys and `why` (REWRITTEN or TAKEN_BACK)
 REWRITTEN, TAKEN_BACK = "rewritten", "taken back"
@@ -655,6 +655,18 @@ class Session:
             msg = f"entry {e.get('n')} is a {e['op']!r}, not a narrated line"
             raise ValueError(msg)
         e["hidden"] = on
+        if self.folder is not None and self.log_on:
+            self._rewrite_log()
+
+    def add_answer(self, i: int, asked: Mapping) -> None:
+        """A question on the autopsy of the narrated line `entries[i]` and its answer (narrator.Asked's keys), kept in
+        the entry after the earlier ones, and the log written. As hide(), the entry is changed, not replaced.
+        """  # noqa: D205  the summary is one sentence over two lines
+        e = self.entries[i]
+        if e["op"] not in {TELL_OP, SHELVED_OP}:
+            msg = f"entry {e.get('n')} is a {e['op']!r}, not a narrated line"
+            raise ValueError(msg)
+        e["questions"] = [*(e.get("questions") or ()), dict(asked)]
         if self.folder is not None and self.log_on:
             self._rewrite_log()
 

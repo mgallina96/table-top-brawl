@@ -10,6 +10,8 @@ one in the log of commands and narration.txt, with what was picked for it (the o
 panel). `L` opens the panel (narratepanel.py), which offers the turns `l` would tell, no turn at all, the last passage
 again or any one turn (`offers()`), and gives back the one picked with its narrator.Choices. The model is the
 provider's (llm.model_name()) until another is picked in that panel: `use_model()` keeps it for the rest of the fight.
+An autopsy's Ask button (narrationpane.py) opens askpanel.py: `question()` sends what was asked the same way, and
+`answered()` keeps the answer in the entry of the passage, under the autopsy.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from fights.engine import narrator as NR
 from fights.engine import settings as SET
-from fights.engine.session import TELL_OP, ReplayError
+from fights.engine.session import SHELVED_OP, TELL_OP, ReplayError
 
 if TYPE_CHECKING:
     from fights.present.fight.owner import Fight
@@ -41,6 +43,8 @@ HAS_PASSAGE = " (told: writes its passage again)"
 NOTE_STYLE = "dim"
 FAILED = "The narrator couldn't write: {}"
 WARNING = "warning"
+ASKING = "The narrator is answering"
+ANSWER_GONE = "The narrator's answer was dropped: the passage it is about is gone"
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +70,7 @@ class Narrate:
         self.busy = False  # a request is out
         self.custom = ""  # the last finisher the player wrote, offered again (never saved on a sheet)
         self.after = ""  # the last aftermath they wrote, likewise
+        self.question = ""  # the last question on an autopsy, until it is answered
 
     def provider(self) -> NR.Provider:
         """The fight's provider: the one it was given (`narrator`), else Claude, made once."""
@@ -174,6 +179,79 @@ class Narrate:
             lambda result: self.arrived(result, offer, entry, model, notes=notes, told=told, autopsies=req.autopsies),
         )
 
+    def written(self, result: object) -> str | None:
+        """The worker is done: the text it gives, or None with a notice why there is none."""
+        self.busy = False
+        f = self.fight
+        if isinstance(result, BaseException):
+            log.warning("narrator: %s", result)
+            f.notify(FAILED.format(f"{type(result).__name__}: {result}"), severity=WARNING)
+            return None
+        if isinstance(result, NR.Reply) and result.text is not None:
+            return result.text
+        reason = getattr(result, "reason", None) or "no reply"
+        if getattr(result, "unfit", False):
+            log.warning("narrator: the line was dropped: %s", reason)
+            f.notify(DROPPED, severity=WARNING)
+        else:
+            f.notify(FAILED.format(reason), severity=WARNING)
+        return None
+
+    def press_ask(self, entry: int, who: str) -> None:
+        """Ask pressed on the autopsy of fighter `who` in the passage at log index `entry`: the panel for a question,
+        unless a request is out.
+        """  # noqa: D205  the summary is one sentence over two lines
+        f = self.fight
+        if self.busy:
+            f.notify(STILL_WRITING)
+            return
+        told = next(p for p in NR.passages(f.session) if p.entry == entry)
+        name = (f.session.state.defs.sheets.get(who) or {}).get("name", who)
+        asked = [q for q in told.questions if q.who == who]
+        f.open_ask(name, told.autopsies[who], asked, lambda text: self.ask_about(entry, who, text))
+
+    def ask_about(self, k: int, who: str, text: str | None) -> None:
+        """The question `text` on the autopsy of `who` in the passage `entries[k]` sent to the provider in the worker
+        (None: the panel was closed).
+        """  # noqa: D205  the summary is one sentence over two lines
+        if text is None:
+            return
+        f = self.fight
+        self.question = text
+        try:
+            req = NR.question_request(f.session, k, who, text, style=SET.narrator_style(), map_name=f.grid.get("name"))
+        except (ReplayError, ValueError) as e:
+            f.notify(FAILED.format(e), severity=WARNING)
+            return
+        provider = self.provider()
+        told, model = f.session.entries[k], provider.model
+        self.busy = True
+        f.notify(ASKING)
+        f.in_worker(
+            WORKER, lambda: NR.narrate(provider, req), lambda result: self.answered(result, told, who, text, model)
+        )
+
+    def answered(self, result: object, told: dict, who: str, question: str, model: str) -> None:
+        """The worker's answer to `question`, kept in the passage `told`: it may have been shelved or logged again by an
+        undo meanwhile, so it is found by what it says.
+        """  # noqa: D205  the summary is one sentence over two lines
+        f = self.fight
+        if (answer := self.written(result)) is None:
+            return
+        same = [
+            i
+            for i, e in enumerate(f.session.entries)
+            if e["op"] in {TELL_OP, SHELVED_OP} and (e["text"], e.get("through")) == (told["text"], told.get("through"))
+        ]
+        if not same:
+            log.warning("narrator: an answer came after its passage was gone")
+            f.notify(ANSWER_GONE, severity=WARNING)
+            return
+        k = next((i for i in same if f.session.entries[i] is told), same[-1])
+        f.session.add_answer(k, {"who": who, "question": question, "answer": answer, "model": model})
+        self.question = ""
+        f.show_answer(k, who)
+
     def arrived(
         self,
         result: object,
@@ -188,19 +266,8 @@ class Narrate:
         """The worker's result: a line recorded (or the one `offer` rewrites, whose entry was `told`) and shown, with
         the `notes` of what was asked for and the `autopsies` found in it, or a notice why not (nothing recorded).
         """  # noqa: D205  the summary is one sentence over two lines
-        self.busy = False
         f = self.fight
-        if isinstance(result, BaseException):
-            log.warning("narrator: %s", result)
-            f.notify(FAILED.format(f"{type(result).__name__}: {result}"), severity=WARNING)
-            return
-        if not isinstance(result, NR.Reply) or result.text is None:
-            reason = getattr(result, "reason", None) or "no reply"
-            if getattr(result, "unfit", False):
-                log.warning("narrator: the line was dropped: %s", reason)
-                f.notify(DROPPED, severity=WARNING)
-            else:
-                f.notify(FAILED.format(reason), severity=WARNING)
+        if (written := self.written(result)) is None:
             return
         win = offer.win
         entries, through = f.session.entries, win.through or 0
@@ -214,7 +281,7 @@ class Narrate:
             f.notify(RETRY_GONE, severity=WARNING)
             return
         alone = win.still and offer.choices.aftermath is None
-        text, bodies = NR.split_autopsies(result.text, autopsies, alone=alone)
+        text, bodies = NR.split_autopsies(written, autopsies, alone=alone)
         if not text:  # nothing but an autopsy's mark
             f.notify(DROPPED, severity=WARNING)
             return

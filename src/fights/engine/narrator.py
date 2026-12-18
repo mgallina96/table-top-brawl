@@ -202,8 +202,18 @@ never with their phrases.
 - The place is the one given: its description and what is around the fighters. Keep to it and to what your last \
 passages said of it; never move the fight somewhere else.
 - Write in the setting's style when one is given. Its sample passages show the voice: never quote or reuse them.
+- A question, only when the request is one, comes from your reader, about a close look you have told: something vague, \
+unclear or left out. There is then no passage to write, and your whole reply is the answer: one to six sentences of \
+prose, straight to what is asked, in the same voice and the same plain words, as close and as exact as the close look \
+itself and bound by the same rules, its length and its order apart. It is still that same moment, everything as \
+fresh as it was. What you have told and already answered stands: add to it, make it clearer, never go against it, \
+unless it goes against the facts given, which win. What was left out you work out from the blows, the weapon, the kind \
+of harm and who they are, and it is settled from then on. A part that nothing given or told has hurt is unhurt: say so \
+and show how it looks, never invent an injury to have something to say. When nothing given or told can answer, say in \
+a sentence what can't be seen. Don't tell the close look again, don't repeat the question, don't speak to the reader, \
+write no line in square brackets.
 
-Reply with the passage only."""
+Reply with the passage only, or with the answer only when the request is a question."""
 
 
 # --------------------------------------------------------------------------- the window
@@ -515,6 +525,7 @@ class Request:
     autopsies: tuple[Autopsy, ...] = ()  # the bodies the passage ends on
     aftermath: Aftermath | None = None  # what is done to a body after the rest (names)
     ruins: tuple[Ruin, ...] = ()  # the deaths of these exchanges whose killing went far past it
+    question: Question | None = None  # asked about the one autopsy of `autopsies`: the request is that alone
 
     def prompt(self) -> str:
         """The whole request as one text: the context, then the message."""
@@ -537,7 +548,11 @@ class Request:
         return "\n".join(out)
 
     def message(self) -> str:
-        """What changes from one press to the next: what is around, the story so far, the exchanges, what was picked."""
+        """What changes from one press to the next: a question's (Question.lines()) or a passage's (telling())."""
+        return self.telling() if self.question is None else "\n".join(self.question.lines(self.autopsies[0]))
+
+    def telling(self) -> str:
+        """What a passage is asked with: what is around, the story so far, the exchanges, what was picked."""
         out: list[str] = []
         if self.around:
             out.append("Around the fighters: " + ", ".join(self.around))
@@ -613,7 +628,16 @@ class Autopsy:
             f"End the passage with a close look at {self.victim}, in a long paragraph of its own, after all the rest.",
             "It is how they look right now, moments after the last thing that happened: all fresh, not dried or cold.",
             f"The line alone before it: {AUTOPSY_MARK.format(self.victim)}",
+            *self.facts(),
         ]
+        out.append("Tell the injuries part by part along the body, each part once, not in the order of these lists.")
+        if self.dead:
+            out.append(f"Its last words are the cause of death: what killed {self.victim}.")
+        return out
+
+    def facts(self) -> list[str]:
+        """What is known of the body: how they are, what is inside, what they took and what was done to them since."""
+        out: list[str] = []
         if self.state:
             out.append(f"Now {self.state}.")
         if self.inside:
@@ -622,10 +646,50 @@ class Autopsy:
             out += [f"What {self.victim} took through the fight, oldest first:", *(f"- {w}" for w in self.wounds)]
         if self.done:
             out += ["What was done to the body after death, oldest first:", *(f"- {d}" for d in self.done)]
-        out.append("Tell the injuries part by part along the body, each part once, not in the order of these lists.")
-        if self.dead:
-            out.append(f"Its last words are the cause of death: what killed {self.victim}.")
         return out
+
+
+@dataclass(frozen=True, slots=True)
+class Asked:
+    """A question the player asked about an autopsy and its answer, as the passage's log entry keeps it."""
+
+    who: str  # the id of whose autopsy
+    question: str
+    answer: str
+    model: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Question:
+    """A question on an autopsy already told: the passage it is in, its own text, what was asked about it before."""
+
+    text: str
+    passage: str
+    body: str
+    asked: tuple[Asked, ...] = ()
+
+    def lines(self, a: Autopsy) -> list[str]:
+        """The request's message: the facts of the autopsy `a`, what was told and answered, the question."""
+        out = [f"There is no passage to write: this is a question about your close look at {a.victim}.", ""]
+        out += a.facts()
+        if self.passage != self.body:
+            out += ["", "The passage you told, which ends on the close look:", self.passage]
+        out += ["", f"Your close look at {a.victim}:", self.body]
+        if self.asked:
+            out += ["", "What you have already answered about it, oldest first:"]
+            out += [f'- "{q.question}": {q.answer}' for q in self.asked]
+        return [*out, "", f'The question: "{self.text}"', "Reply with the answer alone."]
+
+
+def asked_of(entry: Mapping) -> tuple[Asked, ...]:
+    """The questions asked about the autopsies of the narrated line `entry`, oldest first."""
+    return tuple(Asked(**q) for q in entry.get("questions") or ())
+
+
+def told_text(entry: Mapping, names: Mapping[str, str]) -> str:
+    """The narrated line `entry` as the story so far has it: its text, then what was answered about its autopsies."""
+    said = [f"(Asked more of {names.get(q.who, q.who)}, you answered: {q.answer})" for q in asked_of(entry)]
+    return "\n".join([str(entry["text"]), *said])
 
 
 def named(event: Event, names: Mapping[str, str]) -> dict:
@@ -964,7 +1028,7 @@ def request(
     lines = [e for e in remembered(entries, upto) if int(e.get("through") or 0) >= cut]
     if win.alone:  # nor is what was told of the turns after it
         lines = [e for e in lines if int(e.get("through") or 0) < number(entries, win.picks[0])]
-    last = tuple(str(e["text"]) for e in lines[-CONTEXT_LINES:])
+    last = tuple(told_text(e, names) for e in lines[-CONTEXT_LINES:])
     first = session.state_before(win.picks[0]) if win.picks else session.state
     before = standing(first) if win.picks or win.still else ()
     if after is not None:
@@ -984,6 +1048,33 @@ def request(
         autopsies(session, win.through or 0, autopsied, now, upto),
         after,
         tuple(ruins),
+    )
+
+
+def question_request(
+    session: Session, k: int, who: str, text: str, *, style: str = "", map_name: str | None = None
+) -> Request:
+    """The request for the question `text` on the autopsy of fighter `who` in the narrated line `entries[k]`, given
+    what that autopsy knew: the body as it was then, not as it is now. ValueError when the line has no such autopsy.
+    """  # noqa: D205  the summary is one sentence over two lines
+    entry = session.entries[k]
+    told = next(p for p in passages(session) if p.entry == k)
+    if who not in told.autopsies:
+        msg = f"entry {entry.get('n')} has no autopsy of {who!r}"
+        raise ValueError(msg)
+    through = int(entry.get("through") or 0)
+    then = session.state_before(through) if through < len(session.entries) else session.state
+    sheets = session.state.defs.sheets
+    asked = tuple(q for q in told.questions if q.who == who)
+    return Request(
+        style,
+        tuple(fighter(sheets[i]) for i in then.ids()),
+        map_name,
+        (),
+        (),
+        place=session.state.defs.grid.get("description"),
+        autopsies=autopsies(session, through, (who,), then, k),
+        question=Question(text, told.text, told.autopsies[who], asked),
     )
 
 
@@ -1171,6 +1262,7 @@ class Passage:
     model: str = ""
     why: str | None = None  # why it is told no more (session.REWRITTEN, TAKEN_BACK); None: it still is
     hidden: bool = False  # out of sight: told no more and not restored, or hidden by the player
+    questions: tuple[Asked, ...] = ()  # what was asked about its autopsies, oldest first
 
     def title(self) -> str:
         """The turns it is about: "Turn 4", "Turns 2-5", "After turn 5"."""
@@ -1216,7 +1308,7 @@ def passages(session: Session) -> list[Passage]:
         first, last = span or (None, None)
         notes, why = tuple(e.get("notes") or ()), e.get("why") if shelved else None
         still, model = bool(e.get("still")), str(e.get("model") or "")
-        out.append(Passage(i, text, first, last, still, found, notes, model, why, S.is_hidden(e)))
+        out.append(Passage(i, text, first, last, still, found, notes, model, why, S.is_hidden(e), asked_of(e)))
     return sorted(out, key=Passage.order)
 
 

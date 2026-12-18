@@ -185,6 +185,10 @@ never in the log. It opens by itself on each passage that arrives, without takin
   model that wrote it and, dimmed, the finisher, aftermath or autopsy it was asked for. They are in the story's order.
 - An autopsy is in a red box with the name of whose body it is. The latest one of each fighter is also in the roster
   screen (`f`), under their summary.
+- **Ask about it** at the bottom of an autopsy is for what it left vague, unclear or out ("what do the hands look like?"). Type the
+  question and press Enter; Esc asks nothing. The answer goes under the autopsy, and in the roster screen. Ask as many as
+  you like: the narrator remembers its answers, there and in the next passages. It answers about the body as it was at
+  that autopsy; for how it looks now, ask for a new one (`L`). Writing the passage again starts it with no answers.
 - A passage you had written again, or whose turns you took back, is hidden; the panel's bottom edge says how many are.
   `X` shows them, dimmed and in their place, and hides them again.
 - **Hide** beside a passage's title hides it by hand, and **Restore** (on a hidden one, after `X`) brings it back; Tab
