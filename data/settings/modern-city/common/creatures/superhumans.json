@@ -120,11 +120,12 @@
         {
           "id": "tap",
           "name": "tap",
-          "description": "a 'tap' on the back that hits with the weight of a cruise ship at sonic speed",
+          "description": "a 'tap' that hits with the weight of a cruise ship at sonic speed",
           "category": "strike",
           "target": "opponent",
           "range": ["striking", "clinch"],
           "cost": 8,
+          "hit_spot": true,
           "roll": {
             "attack": "STR",
             "defense": "AGI"
