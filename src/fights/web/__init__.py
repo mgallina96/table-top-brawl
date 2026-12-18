@@ -1,6 +1,7 @@
-"""The web front end (web spike, wave 0 of next_features/10_web_v3_roadmap.md): a read-only replay viewer.
+"""The web front end, the programs' only one since v3: the host serving presenter programs to browser tabs.
 
-server.py serves the committed client bundle (static/) and protocol v0 on /ws; replay.py is the replay presenter;
-spans.py puts Rich text on the wire; theme.py exports Textual's textual-dark tokens at build time. Spike code: waves 1
-to 3 reshape it. The package never imports Textual itself (theme.py, a build-time tool, aside).
+host.py runs a program's presenters for a tab; server.py serves the committed client bundle (static/) and the
+protocol on /ws; tree.py and spans.py put the presenters' views and Rich text on the wire; replay.py is the fight
+folder viewer, iconlab.py the icon preview. theme.json holds the one theme's tokens (Textual's textual-dark, frozen at
+the cut-over; web/client/src/theme.css holds the same values).
 """

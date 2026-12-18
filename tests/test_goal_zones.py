@@ -23,6 +23,7 @@ from fights.engine import paths
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.present.fight import setup as FS
+from fights.present.fight.screen import FightPresenter
 from test_path import make_map, open_map
 
 ENV: set = set()
@@ -342,7 +343,7 @@ class TestResume:
         F.apply_setting(p, args)
         sc = FS.scenario_given(p, FS.scenario_file(p, args), list(args.files))
         setup = FS.scenario_fight_setup(p, args, sc, list(args.files))
-        return F.FightApp(**setup).fight
+        return FightPresenter(setup)
 
     def resume(self, folder: Path):
         p = F.parser()

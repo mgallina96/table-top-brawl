@@ -1,8 +1,8 @@
 """Save games on the fight screen: the save keys of the world screen and a place's fight, the Load screen, the start
 menu's `l`, from the save-games and fight-screen specs.
 
-Every app the loop opens runs through test_campaign_screens' `scripted()`. The world is the fixtures' Ashford; a
-chronicle is started by the engine in tmp_path's logs folder (test_world_screens' `new_chronicle()` and
+What fight.main() serves runs on the harness through loop_scripts' `world_scripted()`. The world is the fixtures'
+Ashford; a chronicle is started by the engine in tmp_path's logs folder (test_world_screens' `new_chronicle()` and
 `at_the_bar()`), its saves made by engine/saves.py where a test needs them already there, then resumed through
 fight.main(). The DM app is the heartbeat file (dm.beat()) and a load made from outside the players' screen.
 """
@@ -10,17 +10,20 @@ fight.main(). The DM app is the heartbeat file (dm.beat()) and a load made from 
 from __future__ import annotations
 
 import pytest
-from textual.widgets import Input, OptionList
+from widget_kinds import Input, OptionList
 
+from fights.present.start import runs as PS_RUNS
+from fights.present.world.place import PlaceFight
+from fights.present.world.screen import DMWorld
+from fights.present.world.screen import WorldScreen
+from fights.present import saves as P_SAVES
+from fights.present.world import place as PW_PLACE
 from fights import fight as F
 from fights.engine import dm as DM
 from fights.engine import saves as SV
 from fights.engine import world as W
-from fights.ui.fight import saves as FSV
 from fights.present.saves import LoadSaves
 from fights.present.start import screens as PS
-from fights.ui.fight import start as FS
-from fights.ui.fight import world as FW
 from loop_scripts import argv, new_state, text_of, win_step, world_scripted
 from test_start_menu import fight_folder
 from test_start_menu import highlight, menu_ids, open_list
@@ -138,7 +141,7 @@ def test_the_keys_screen_lists_the_save_keys(monkeypatch, tmp_path):
     assert F.main() == 0
     for words in ("Quick-save", "Quick-load", "Save as (a name)", "Load a save"):
         assert words in shown["world"] and words in shown["rows"], words
-    assert shown["place"][:2] == ["General", FSV.SAVES_GROUP]
+    assert shown["place"][:2] == ["General", P_SAVES.SAVES_GROUP]
 
 
 # =========================================================================== loading
@@ -168,9 +171,9 @@ def test_into_a_fight(monkeypatch, tmp_path):
     seen = world_scripted(monkeypatch, [enter_the_bar, fight, world, resumed])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FW.WorldApp, FW.PlaceApp, FW.WorldApp, FW.PlaceApp]
+    assert [type(a) for a in seen] == [WorldScreen, PlaceFight, WorldScreen, PlaceFight]
     assert shown["saved"] and shown["done"] == ["anchor"]
-    assert shown["kind"] is FW.PlaceFight and shown["round"] == 3
+    assert shown["kind"] is PW_PLACE.PlaceFight and shown["round"] == 3
     assert "Loaded: day" in shown["log"]
     assert W.Chronicle.load(chron.folder).state["current"]["place"] == "anchor"
     assert SV.find(chron.folder, SV.BACKUP_ID)["place"] is None  # the backup: back on the map, the bar won
@@ -271,7 +274,7 @@ def test_loading_from_the_load_screen(monkeypatch, tmp_path):
     seen = world_scripted(monkeypatch, [go, again])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FW.WorldApp, FW.WorldApp]
+    assert [type(a) for a in seen] == [WorldScreen, WorldScreen]
     assert shown["said"] == "Loaded: day 3, by day." and "Day 3, day" in shown["info"]
     assert SV.find(chron.folder, SV.BACKUP_ID)["day"] == 5
 
@@ -301,10 +304,10 @@ def test_from_the_start_menu(monkeypatch, tmp_path):
     def menu_again(h):
         h.press("ctrl+q")
 
-    seen = world_scripted(monkeypatch, [menu, world, menu_again], menu=True)
+    seen = world_scripted(monkeypatch, [menu, world, menu_again])
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FS.StartApp, FW.WorldApp, FS.StartApp]
+    assert [type(a) for a in seen] == [PS.Home, WorldScreen, PS.Home]
     assert "Day 3, day" in shown["info"]
     assert SV.find(chron.folder, SV.BACKUP_ID)["day"] == 6
 
@@ -335,7 +338,7 @@ def test_a_chronicles_saves_from_the_start_menu(monkeypatch, tmp_path):
     shown = {}
 
     def menu(h):
-        resume = open_list(h, FS.RESUME_MENU)
+        resume = open_list(h, PS_RUNS.RESUME_MENU)
         h.press("down", "up")  # to the chronicle, the newest run
         shown["before"] = h.find("menu").highlighted
         h.press("l")
@@ -349,7 +352,7 @@ def test_a_chronicles_saves_from_the_start_menu(monkeypatch, tmp_path):
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
     assert shown["listed"] == [SV.QUICK_ID] and "quick-save" in shown["row"].lower()
-    assert shown["back"] == (True, shown["before"], FS.CHRONICLE)
+    assert shown["back"] == (True, shown["before"], PS_RUNS.CHRONICLE)
 
 
 # =========================================================================== the DM at the table
@@ -418,7 +421,7 @@ def test_the_dm_app_loads_in_place(monkeypatch, tmp_path):
     seen = world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--dm", chron.folder)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FW.DMApp]
+    assert [type(a) for a in seen] == [DMWorld]
     assert shown["said"] == "Loaded: day 2, by day." and "Day 2, day" in shown["info"]
     assert SV.find(chron.folder, SV.BACKUP_ID)["day"] == 4
 

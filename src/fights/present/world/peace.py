@@ -155,8 +155,8 @@ PEACE_ROWS: tuple[KY.Binding, ...] = (
 
 
 def merged(base: Iterable[KY.Binding], more: Iterable[KY.Binding]) -> tuple[KY.Binding, ...]:
-    """`more` merged into `base` as Textual merges a subclass's BINDINGS: a key already bound keeps its place (the
-    new row first there), a new key goes at the end; the footer and the router then read them in Textual's order.
+    """`more` merged into `base` as the TUI (Textual) merged a subclass's BINDINGS: a key already bound keeps its
+    place (the new row first there), a new key goes at the end; the footer and the router then read them in that order.
     """  # noqa: D205  the summary is one sentence over two lines
     out = list(base)
     for b in more:

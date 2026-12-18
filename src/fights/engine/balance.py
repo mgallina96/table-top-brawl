@@ -231,7 +231,7 @@ def lint_map(
     cells link regions), a legend glyph no row uses (`.` aside), a `.` entry that blocks, terrain that can't work
     (terrain_warnings()), a feature or scene tag no action in `asked` (a list of actions) asks for, and a `name` one of
     `others` (other maps' names, or map records) also has; with a `tileset` (a loaded one, or a name:
-    mapview.load_tileset()), a legend `tile` it lacks (drawn as its default). `warn` False: the errors only (no
+    tilesets.load_tileset()), a legend `tile` it lacks (drawn as its default). `warn` False: the errors only (no
     warnings looked for: the regions' walk is the slow part of a map's lint).
     """
     if not isinstance(data, dict):

@@ -9,15 +9,15 @@ from __future__ import annotations
 import json
 import shutil
 
-import pytest
-from textual.widgets import Input, OptionList, Select, Static
+from widget_kinds import Input, OptionList, Select, Static
 
+from fights.present.editor import tournaments as PE_TOURNAMENTS
 from fights.engine import filenames as FN
 from fights.engine import paths
-from fights.ui.editor import tournaments as ET
-from fights.ui.editor.dialogs import Tick
-from test_editor import data, drive, fewer_sims, notes
-from tui import tree_label, tree_labels
+from fights.present.editor import tnform as PE_TNFORM
+from widget_kinds import Tick
+from test_editor import data, drive, fewer_sims, notes  # noqa: F401  (fixtures)
+from editor_harness import tree_label, tree_labels
 from fight_harness import press, settled, until
 import editor_harness as EH
 from editor_harness import editor_app
@@ -83,7 +83,7 @@ def test_an_ineligible_scenario(data):
     async def test(app, pilot):
         await open_cup(app, pilot)
         app.tournament_form.pick_round(0)
-        await until(pilot, lambda: isinstance(app.screen, ET.RoundPickScreen))
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.RoundPickPresenter))
         await settled(pilot)
         ol = app.screen.query_one("#picklist", OptionList)
         prompts = [
@@ -109,7 +109,7 @@ def test_rounds_follow_the_participants(data):
         await until(pilot, lambda: len(rows(app)) == 3)
         assert rows(app)[2] == "Round 3: (pick a scenario)"
         form.pick_round(2)
-        await until(pilot, lambda: isinstance(app.screen, ET.RoundPickScreen))
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.RoundPickPresenter))
         await settled(pilot)
         await press(pilot, "enter")  # the first: the eligible duel
         assert doc.data["rounds"] == ["tournament_duel", "tournament_duel", "tournament_duel"]
@@ -125,7 +125,7 @@ def test_a_fighter_enters_once(data):
 
         async def picker():
             form.add_participant()
-            await until(pilot, lambda: isinstance(app.screen, ET.ParticipantPickScreen))
+            await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.ParticipantPickPresenter))
             await settled(pilot)
             ol = app.screen.query_one("#picklist", OptionList)
             opts = {ol.get_option_at_index(i).id: ol.get_option_at_index(i) for i in range(ol.option_count)}
@@ -192,7 +192,7 @@ def test_new_copy_delete_and_save(data):
         form.got_participant("creature:rat")
         form.got_participant("creature:wolf")
         form.pick_round(0)
-        await until(pilot, lambda: isinstance(app.screen, ET.RoundPickScreen))
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.RoundPickPresenter))
         await settled(pilot)
         await press(pilot, "enter")
         assert new.data["rounds"] == ["tournament_duel"]
@@ -241,11 +241,11 @@ def test_json_apply(data):
 
 
 def test_rounds_line():
-    assert ET.rounds_line(4, 2) == "4 participants: 2 rounds"
-    assert ET.rounds_line(2, 1) == "2 participants: 1 round"
-    assert ET.rounds_line(8, 2) == "8 participants: 3 rounds (1 to fill)"
-    assert ET.rounds_line(4, 3) == "4 participants: 2 rounds (1 too many)"
-    assert ET.rounds_line(6, 2).startswith("6 is not a power of 2")
+    assert PE_TOURNAMENTS.rounds_line(4, 2) == "4 participants: 2 rounds"
+    assert PE_TOURNAMENTS.rounds_line(2, 1) == "2 participants: 1 round"
+    assert PE_TOURNAMENTS.rounds_line(8, 2) == "8 participants: 3 rounds (1 to fill)"
+    assert PE_TOURNAMENTS.rounds_line(4, 3) == "4 participants: 2 rounds (1 too many)"
+    assert PE_TOURNAMENTS.rounds_line(6, 2).startswith("6 is not a power of 2")
 
 
 # =========================================================================== formats, playoffs and teams (generalize-tournaments)
@@ -289,7 +289,7 @@ def test_teams_pick_team_sized_scenarios(data):
         await open_cup(app, pilot, "Crew Cup")
         assert need(app) == "4 teams: 2 rounds"
         app.tournament_form.pick_round(0)
-        await until(pilot, lambda: isinstance(app.screen, ET.RoundPickScreen))
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.RoundPickPresenter))
         await settled(pilot)
         ol = app.screen.query_one("#picklist", OptionList)
         prompts = [
@@ -367,10 +367,10 @@ def test_full_recovery_tick(data):
 
 
 def test_lines():
-    assert ET.rounds_line(5, 4, "round_robin") == "5 participants: 5 matchdays (1 to fill)"
-    assert ET.rounds_line(4, 3, "round_robin", "teams") == "4 teams: 3 matchdays"
-    assert ET.rounds_line(2, 1, "round_robin") == "2 participants: a round robin needs 3 to 16"
-    assert ET.playoff_line(4, 1) == "playoff of 4: 2 rounds (1 to fill)"
+    assert PE_TOURNAMENTS.rounds_line(5, 4, "round_robin") == "5 participants: 5 matchdays (1 to fill)"
+    assert PE_TOURNAMENTS.rounds_line(4, 3, "round_robin", "teams") == "4 teams: 3 matchdays"
+    assert PE_TOURNAMENTS.rounds_line(2, 1, "round_robin") == "2 participants: a round robin needs 3 to 16"
+    assert PE_TOURNAMENTS.playoff_line(4, 1) == "playoff of 4: 2 rounds (1 to fill)"
 
 
 def risk_field(app, i: int, kind: str = "round") -> Input:
@@ -401,7 +401,7 @@ def test_the_extra_turns_field(data):
         await save(app, pilot, doc)
         form = app.tournament_form
         form.pick_round(1)  # another pick keeps the number
-        await until(pilot, lambda: isinstance(app.screen, ET.RoundPickScreen))
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.RoundPickPresenter))
         await settled(pilot)
         await press(pilot, "enter")
         await settled(pilot)
@@ -515,7 +515,7 @@ def test_a_fighter_already_in(data):
     async def test(app, pilot):
         await open_cup(app, pilot)
         app.main.query_one("#tn-add").press()
-        await until(pilot, lambda: isinstance(app.screen, ET.ParticipantPickScreen))
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.ParticipantPickPresenter))
         ol = app.screen.query_one("#picklist", OptionList)
         opts = [ol.get_option_at_index(i) for i in range(ol.option_count)]
         aida = next(o for o in opts if str(o.prompt).startswith("fighter: Aida Grassi"))

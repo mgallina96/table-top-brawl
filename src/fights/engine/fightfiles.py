@@ -1,9 +1,7 @@
-"""The fight folder's files and the start menu's helpers, free of Textual.
+"""The fight folder's files and the start menu's helpers.
 
 What the start menu's presenters read (a fight folder's saved settings, a sheet's name and its card, the sheets and
-scenarios a folder offers, a file as a picker shows it) and the constants they share with the fight screen. They
-lived in `fights.fight`, which loads Textual; `fights.fight` re-exports every name here, so `F.load_settings()` and
-the others keep working.
+scenarios a folder offers, a file as a picker shows it) and the constants they share with the fight screen.
 """
 
 from __future__ import annotations

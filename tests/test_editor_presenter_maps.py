@@ -374,7 +374,9 @@ def test_a_spring_plate():
     h.pick("ef-0-pdir", "s")
     dialog = h.presenter
     assert dialog.problems() == []
-    assert dialog.result()["effects"] == [{"when": "enter", "check": {"stat": "AGI", "dc": 7}, "push": {"cells": 2, "dir": "s"}}]
+    assert dialog.result()["effects"] == [
+        {"when": "enter", "check": {"stat": "AGI", "dc": 7}, "push": {"cells": 2, "dir": "s"}}
+    ]
     assert MP.terrain_words(dialog.result()) == "enter: AGI 7 or pushed 2 s"
 
 

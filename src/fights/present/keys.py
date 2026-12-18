@@ -1,11 +1,10 @@
-"""Keys: binding rows as data, panel keys, how a key is shown, and the router that sends a key where Textual would.
+"""Keys: binding rows as data, panel keys, how a key is shown, and the router that sends a key where it goes.
 
-A presenter's `BINDINGS` are `Binding` rows (Textual's fields: key, action, description, show, priority), so a
-screen's table carries over unchanged and the Textual adapter maps each row to a Textual binding. `Panel` rows are a
-screen's panel keys (moved here from `fights.ui.panels`, which re-exports them): a plain letter that focuses a pane,
+A presenter's `BINDINGS` are `Binding` rows (the TUI's Textual fields: key, action, description, show, priority), so
+the screens' tables carried over unchanged. `Panel` rows are a screen's panel keys: a plain letter that focuses a pane,
 shown in the pane's border (`title_with_key()`).
 
-`route()` is the order Textual sends a key in, for the hosts without Textual: the priority bindings (the program's,
+`route()` is the order the TUI (Textual) sent a key in, kept by every host: the priority bindings (the program's,
 then the presenter's), the focused component's own keys (`fights.present.behave`; a text field takes every printable
 key, and Esc leaves it for its pane), the bindings of the panes holding it (`Pane.bindings`, the innermost first), the
 presenter's bindings, the program's, then Tab and shift+Tab.
@@ -46,7 +45,7 @@ TAB, SHIFT_TAB, ESCAPE = "tab", "shift+tab", "escape"
 
 @dataclass(frozen=True)
 class Binding:
-    """A key binding as data: Textual's Binding fields, so the adapter and the keys screen read it as they read one.
+    """A key binding as data (Textual's Binding fields): the router, the footer and the keys screen read it.
 
     `key` may name several keys joined by commas. `action` is a presenter's `action_<name>` with literal arguments
     (`count(1)`, `focus_panel('menu')`), or a program's (`quit`, `keys`).
@@ -190,8 +189,8 @@ class LiveBindings:
     """A presenter's `BINDINGS` that follow its state: the class reads every row, an instance the live ones.
 
     `BINDINGS = KY.LiveBindings(rows)`: `Presenter.binding_live(action)` says whether a row's action is live now (the
-    world screen's DM keys only in the DM view), so the router, the footer, the keys screen and the adapter's
-    check_action() (all reading the instance's BINDINGS) follow it, as Textual's check_action() does.
+    world screen's DM keys only in the DM view), so the router, the footer and the keys screen (all reading the
+    instance's BINDINGS) follow it, as Textual's check_action() did.
     """
 
     def __init__(self, rows: Iterable[Binding]) -> None:

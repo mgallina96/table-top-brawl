@@ -6,12 +6,13 @@
 A generated section lies between `<!-- generated: NAME -->` and `<!-- end generated -->` in a page; only that part
 is rewritten. NAME is one of:
 
-- `keys` (keys.md): the fight screen's key table (fight.KEY_GROUPS through fight.key_rows(), by group, the map's
-  own keys under Map), the fight's other screens (every class of fight.py with a HELP_GROUP), then the editor's app
-  and screens (their BINDINGS);
+- `keys` (keys.md): the fight screen's key table (fights.present.fight.keys.KEY_GROUPS as the fight's keys screen
+  rows them, the map's own keys under Map), the fight's other screens (every presenter of `fights.present` with a
+  HELP_GROUP and keys of its own, and the programs' app-level keys), then the editor's presenter, panes and dialogs
+  (their BINDINGS);
 - `action-fields` (actions.md), `sheet-fields` (characters.md), `creature-fields` (creatures.md), `object-fields`
-  (objects.md): the editor's form sections (editor.SECTIONS, SHEET_SECTIONS, CREATURE_SECTIONS, OBJECT_SECTIONS),
-  each field's label, kind and help text;
+  (objects.md): the editor's form sections (fights.present.editor.fields: SECTIONS, SHEET_SECTIONS,
+  CREATURE_SECTIONS, OBJECT_SECTIONS), each field's label, kind and help text;
 - `action-steps` (actions.md, and the brawl-character skill's references/action_schema.md): every effect step type
   of an action (schema.STEP_MODELS, the steps registry): what it does, where it goes, its fields with kind and help;
 - `event-types` (command-line.md): every event class of the outcome (events.Event.REGISTRY): its `type` as written
@@ -34,51 +35,40 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import importlib
 import inspect
+import pkgutil
 import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from textual.app import App
-
-from fights import editor as E
-from fights import fight as F
-from fights.ui.editor import dialogs as editor_dialogs
-from fights.ui.editor import docs as editor_docs
-from fights.present.editor import mappick as editor_mappick
-from fights.present.editor import scnform as editor_scnform
-from fights.present.editor import world_placer as editor_world_placer
-from fights.present.editor import legend as editor_legend
-from fights.present.editor import mapform as editor_mapform
-from fights.present.editor import presenter as editor_presenter
-from fights.present.editor import tileform as editor_tileform
-from fights.present.map.state import MAP_BINDINGS
+import fights.present
+from fights.engine import campaign as C
 from fights.engine import events as EV
 from fights.engine import schema as S
 from fights.engine import settings as SET
 from fights.engine import steps as ST
-from fights.ui.editor import steps as ES
 from fights.engine import tournament as T
-from fights.engine import campaign as C
 from fights.engine import world as W
-from fights.ui.fight import actions as FA
-from fights.ui import widgets as UW
-from fights.present.start import screens as PS
-from fights.ui.fight import start as FS
-from fights.ui.fight import tournament as FT
-from fights.ui.fight import campaign as FC
-from fights.ui.fight import world as FW
-from fights.ui.fight import peace as FP
-from fights.ui.fight import dm as FD
-from fights.ui.fight import saves as FSV
-from fights.ui import mapview as MV
+from fights.present import keys as KY
+from fights.present.campaign import PartyPicker
+from fights.present.editor import fields as editor_fields
+from fights.present.editor import mappick as editor_mappick
+from fights.present.editor import scnform as editor_scnform
+from fights.present.editor import steps as editor_steps
+from fights.present.editor import world_placer as editor_world_placer
+from fights.present.fight.screen import FightPresenter
+from fights.present.map.state import MAP_BINDINGS
+from fights.present.presenter import Program
+from fights.present.scenario import ScenarioProgram
+from fights.present.start.screens import StartMenu
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from types import ModuleType
 
-    from textual.binding import Binding
+    from fights.present.keys import Binding
 
 ROOT = Path(__file__).resolve().parents[2]
 MANUAL = Path(__file__).resolve().parent
@@ -125,25 +115,20 @@ def key_table(rows: Iterable[tuple[str, str]]) -> list[str]:
     return out
 
 
-def merged(app: App, bindings: Iterable[Binding]) -> list[tuple[str, str]]:
-    """Bindings with the same description on one row, as the fight screen's keys screen shows them."""
+def merged(bindings: Iterable[Binding]) -> list[tuple[str, str]]:
+    """Bindings with the same description on one row, as the keys screen shows them (each key once)."""
     rows: dict[str, list[str]] = {}
     for b in bindings:
         keys = rows.setdefault(b.tooltip or b.description, [])
-        if (shown := app.get_key_display(b)) not in keys:  # the dialogs share Esc "Cancel"
+        if (shown := KY.key_display(b)) not in keys:  # the dialogs share Esc "Cancel"
             keys.append(shown)
     return [(" ".join(k), d) for d, k in rows.items()]
 
 
-def bindings_of(cls: type) -> list:
-    """A class's bindings as Textual binds them: its own, then those of its bases for keys it doesn't rebind."""
-    out, keys = [], set()
-    for klass in cls.__mro__:
-        for b in klass.__dict__.get("BINDINGS", ()):
-            if b.key not in keys:
-                keys.add(b.key)
-                out.append(b)
-    return out
+def modules(package: ModuleType) -> list[ModuleType]:
+    """Every module of `package`, imported, in name order."""
+    found = [importlib.import_module(m.name) for m in pkgutil.walk_packages(package.__path__, f"{package.__name__}.")]
+    return sorted(found, key=lambda m: m.__name__)
 
 
 def defined(module: ModuleType, test: Callable[[type], object]) -> list:
@@ -152,68 +137,51 @@ def defined(module: ModuleType, test: Callable[[type], object]) -> list:
     return sorted(found, key=lambda c: inspect.getsourcelines(c)[1])
 
 
-FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel target)"}
-FIGHT_MODULES = (
-    F,
-    FA,
-    FT,
-    FC,
-    FW,
-    FP,
-    FS,
-    PS,
-    FD,
-    FSV,
-    UW,
-)  # fight.py and the widget modules with keys (Selector; bracket, campaign, world, peace, menu, DM, saves)
-FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
-    "StartApp",
-    "Home",
-    "SettingPick",
-    "Menu",
-    "FighterPick",
-    "TournamentPick",
-    "CampaignPick",
-    "WorldPick",
-    "PlacementScreen",
-    "SpawnScreen",
-    "Selector",
-    "TargetScreen",
-    "EnvScreen",
-    "RosterScreen",
-    "SidesScreen",
-    "MapPickScreen",
-    "ScenarioPickScreen",
-    "SlotScreen",
-    "ScenarioApp",
-    "BracketScreen",
-    "PartyScreen",
-    "PartyApp",
-    "CampaignScreen",
-    "WorldMapScreen",
-    "TendScreen",
-    "JournalScreen",
-    "DMMapScreen",
-    "DMMenuScreen",
-    "DMFormScreen",
-    "PeaceApp",
-    "TalkScreen",
-    "LoadScreen",
-    "NameScreen",
-    "SureScreen",
+# the kit's Selector (the turn panel's target, object and compel lines) steps on left and right (fights.present.behave)
+SELECTOR_KEYS = (KY.Binding("left", "step(-1)", "Previous choice"), KY.Binding("right", "step(1)", "Next choice"))
+# the fight's other screens and the programs' keys, in the manual's order: (title, class name or a key list)
+FIGHT_OTHER: list[tuple[str | None, str | tuple]] = [
+    ("Start menu", "StartMenu"),
+    (None, "Home"),
+    (None, "SettingPick"),
+    (None, "Menu"),
+    (None, "FighterPick"),
+    (None, "TournamentPick"),
+    (None, "CampaignPick"),
+    (None, "WorldPick"),
+    (None, "Placement"),
+    (None, "Spawn"),
+    ("Choices in the turn panel (target, object, compel target)", SELECTOR_KEYS),
+    (None, "TargetPick"),
+    (None, "SceneTags"),
+    (None, "RosterDialog"),
+    (None, "FighterEdit"),
+    (None, "Sides"),
+    (None, "NarratePanel"),
+    (None, "MapPick"),
+    (None, "ScenarioPick"),
+    (None, "Slots"),
+    ("Scenario screens", "ScenarioProgram"),
+    (None, "Bracket"),
+    (None, "Party"),
+    ("Party picker", "PartyPicker"),
+    (None, "Campaign"),
+    (None, "WorldScreen"),
+    (None, "Tend"),
+    (None, "Journal"),
+    (None, "DMWorld"),
+    (None, "DMMenu"),
+    (None, "DMForm"),
+    (None, "PeaceFight"),
+    (None, "Talk"),
+    (None, "PartnerPick"),
+    (None, "Trade"),
+    (None, "Count"),
+    (None, "LoadSaves"),
+    (None, "NameSave"),
+    (None, "Sure"),
 ]
-EDITOR_MODULES = (
-    E,
-    editor_docs,
-    editor_mapform,
-    editor_mappick,
-    editor_world_placer,
-    editor_scnform,
-    editor_tileform,
-    editor_dialogs,
-    editor_legend,
-    editor_presenter,
-)
+PROGRAMS = {"StartMenu": StartMenu, "ScenarioProgram": ScenarioProgram, "PartyPicker": PartyPicker}
 EDITOR_SCREENS = [
     ("Everywhere", ["EditorPresenter"]),
     ("The tree", ["EditorPresenter.TREE_BINDINGS"]),
@@ -226,42 +194,70 @@ EDITOR_SCREENS = [
     ("The tileset form", ["TilesetArea.FORM_BINDINGS"]),
     (
         "Dialogs",
-        ["ConfirmScreen", "NewMapPresenter", "PickScreen", "NewScenarioPresenter", "AskScreen", "LegendDetail"],
+        [
+            "ConfirmPresenter",
+            "NewMapPresenter",
+            "PickPresenter",
+            "NewScenarioPresenter",
+            "AskPresenter",
+            "LegendDetail",
+        ],
     ),
 ]
-SHOWN_ONLY = {"NewMapPresenter", "NewScenarioPresenter"}  # a dialog presenter's hidden keys aren't listed
-OWNER_MAPS = {  # a map's owner keys, then the map's it doesn't rebind (as Textual merges a MapView subclass's)
+SHOWN_ONLY = {"NewMapPresenter", "NewScenarioPresenter", "AskPresenter"}  # a dialog's hidden keys aren't listed
+OWNER_MAPS = {  # a map's owner keys, then the map's it doesn't rebind (as a map's owner keys are merged over it)
     "SCENARIO_PLACER": lambda: editor_scnform.PLACER_BINDINGS,
     "WORLD_PLACER": lambda: editor_world_placer.PLACER_BINDINGS,
-}  # the map picker: its own two keys only, as PickMap listed them
+}  # the map picker: its own two keys only
 
 
-def other_screens() -> list[type]:
-    """The fight's other screens and widgets with keys, in FIGHT_OTHER's order (one missing there stops the run)."""
-    found = {
+def fight_classes() -> dict[str, type]:
+    """The presenters of `fights.present` (but the editor's) with a HELP_GROUP and keys of their own, by name."""
+    return {
         c.__name__: c
-        for m in FIGHT_MODULES
+        for m in modules(fights.present)
+        if not m.__name__.startswith("fights.present.editor")
         for c in defined(m, lambda c: getattr(c, "HELP_GROUP", None) and "BINDINGS" in c.__dict__)
-        if c is not MV.MapView
+        if not issubclass(c, Program)
     }
-    if missing := sorted(set(found) - set(FIGHT_OTHER)):
-        msg = f"generate.py: fight classes with keys and no place in FIGHT_OTHER: {missing}"
+
+
+def other_screens() -> list[tuple[str, list]]:
+    """The fight's other screens' tables, (title, bindings) in FIGHT_OTHER's order (one missing there stops the run)."""
+    found = fight_classes()
+    listed = {name for _, name in FIGHT_OTHER if isinstance(name, str)}
+    if missing := sorted(set(found) - listed):
+        msg = f"generate.py: presenters with keys and no place in FIGHT_OTHER: {missing}"
         raise SystemExit(msg)
-    return [found[n] for n in FIGHT_OTHER if n in found]
+    out = []
+    for title, name in FIGHT_OTHER:
+        if not isinstance(name, str):
+            out.append((title, list(name)))
+            continue
+        cls = PROGRAMS.get(name) or found[name]
+        out.append((title or cls.HELP_GROUP, list(cls.BINDINGS) if name in PROGRAMS else own_bindings(cls)))
+    return out
 
 
-# classes whose keys are another's (the key reference shows them once): EditorApp holds the editor presenter's as
-# the app's; the presenter's dialogs are drawn in Textual as the editor's own dialogs of the same spec
+def own_bindings(cls: type) -> list:
+    """A presenter's keys; a fight screen's own (a peaceful place's) but those listed for the fight screen above."""
+    if not issubclass(cls, FightPresenter):
+        return list(cls.__dict__["BINDINGS"])
+    fight = {(b.key, b.action, b.description) for _, bindings in fight_groups() for b in bindings}
+    return [b for b in cls.__dict__["BINDINGS"] if (b.key, b.action, b.description) not in fight]
+
+
+# classes whose keys are another's or none of their own (the key reference shows them once)
 SAME_KEYS = {
-    "EditorApp": "EditorPresenter",
     "EditorProgram": None,  # the program's own keys: none (ctrl+q is the editor presenter's)
-    "ConfirmPresenter": "ConfirmScreen",
-    "AskPresenter": None,  # AskScreen's Esc, and Enter in a field creates (Input.Submitted in Textual)
-    "FolderPickPresenter": None,  # Move's picker: Esc cancels, as FolderPickScreen (no table of its own)
-    "PickPresenter": "PickScreen",  # the pickers (web-editor-scenarios): PickScreen's Esc
-    "DimPickScreen": "PickScreen",  # Move's folder picker's base: PickScreen's Esc
+    "FolderPickPresenter": None,  # Move's picker: Esc cancels (no table of its own)
     "MapPickPresenter": None,  # its keys are its map's (MAP_PICKER) and Esc
 }
+
+
+def editor_modules() -> list[ModuleType]:
+    """The editor's presenter modules."""
+    return modules(importlib.import_module("fights.present.editor"))
 
 
 def editor_bindings(name: str) -> list:
@@ -272,7 +268,7 @@ def editor_bindings(name: str) -> list:
         own = list(OWNER_MAPS[name]())
         return own + [b for b in MAP_BINDINGS if b.key not in {x.key for x in own}]
     cls_name, _, attr = name.partition(".")
-    cls = next(getattr(m, cls_name) for m in EDITOR_MODULES if hasattr(m, cls_name))
+    cls = next(getattr(m, cls_name) for m in editor_modules() if cls_name in vars(m))
     if name == "MapArea.PAINTER_BINDINGS":  # the painter's own keys, then the map's it doesn't rebind
         own = list(cls.PAINTER_BINDINGS)
         return own + [b for b in MAP_BINDINGS if b.key not in {x.key for x in own}]
@@ -291,7 +287,7 @@ def same_keys(a: list, b: list) -> bool:
 def editor_tables() -> list[tuple[str, list]]:
     """The editor's tables: (title, bindings), in EDITOR_SCREENS' order (a class with keys missing there stops it)."""
     named = {n.partition(".")[0] for _, cs in EDITOR_SCREENS for n in cs}
-    found = [c for m in EDITOR_MODULES for c in defined(m, lambda c: "BINDINGS" in c.__dict__)]
+    found = [c for m in editor_modules() for c in defined(m, lambda c: "BINDINGS" in c.__dict__)]
     missing = [c.__name__ for c in found if c.__name__ not in named and c.__name__ not in SAME_KEYS]
     for c in found:
         other = SAME_KEYS.get(c.__name__)
@@ -303,36 +299,35 @@ def editor_tables() -> list[tuple[str, list]]:
     return [(title, [b for n in names for b in editor_bindings(n)]) for title, names in EDITOR_SCREENS]
 
 
+def fight_groups() -> list[tuple[str, list]]:
+    """The fight screen's groups as bindings (the map's own keys at the end of Map)."""
+    from fights.present.fight import keys as FK  # noqa: PLC0415
+
+    return [(name, [*bindings, *(MAP_BINDINGS if name == "Map" else [])]) for name, bindings in FK.KEY_GROUPS]
+
+
 def binding_tables() -> list[tuple[str, str, list]]:
     """Every table of the key reference as bindings: (part, title, bindings), in the reference's order.
 
-    The browser-key audit (tests/test_web_shell.py) reads every binding of every app from here.
+    The browser-key audit (tests/test_web_shell.py) reads every binding of every program from here.
     """
-    out = [
-        ("The fight screen", name, [*bindings, *(MV.MapView.BINDINGS if name == "Map" else [])])
-        for name, bindings in F.KEY_GROUPS
-    ]
-    out += [
-        ("The fight's other screens", FIGHT_SCREENS.get(c.__name__, c.HELP_GROUP), list(c.__dict__["BINDINGS"]))
-        for c in other_screens()
-    ]
+    out = [("The fight screen", name, bindings) for name, bindings in fight_groups()]
+    out += [("The fight's other screens", title, bindings) for title, bindings in other_screens()]
     out += [("The editor", title, bindings) for title, bindings in editor_tables()]
     return out
 
 
 def keys_section() -> list[str]:
-    """The `keys` section: the fight screen's keys, the fight's other screens, then the editor's."""
-    app = App()
+    """The `keys` section: the fight screen's keys (as its keys screen shows them), its other screens, the editor's."""
     out = ["## The fight screen", ""]
-    for group, rows in F.key_rows(app):
+    for group, rows in FightPresenter.key_rows(None):  # type: ignore[arg-type]  it reads no state
         out += [f"### {group}", "", *key_table(rows), ""]
     out += ["## The fight's other screens", ""]
-    for cls in other_screens():
-        title = FIGHT_SCREENS.get(cls.__name__, cls.HELP_GROUP)
-        out += [f"### {title}", "", *key_table(merged(app, cls.__dict__["BINDINGS"])), ""]
+    for title, bindings in other_screens():
+        out += [f"### {title}", "", *key_table(merged(bindings)), ""]
     out += ["## The editor", ""]
     for title, bindings in editor_tables():
-        out += [f"### {title}", "", *key_table(merged(app, bindings)), ""]
+        out += [f"### {title}", "", *key_table(merged(bindings)), ""]
     return out[:-1]
 
 
@@ -360,7 +355,7 @@ KINDS = {
 MANY_CHOICES = 10  # more choices than this: named ("the conditions"), not listed
 
 
-def kind_of(f: E.Field) -> str:  # noqa: PLR0911  one return per kind of field
+def kind_of(f: editor_fields.Field) -> str:  # noqa: PLR0911  one return per kind of field
     """What kind of value a form field takes, in words (its choices listed when few)."""
     if words := getattr(f.choices, "words", None):  # choices read from the data (the setting's icons)
         return words
@@ -379,7 +374,7 @@ def kind_of(f: E.Field) -> str:  # noqa: PLR0911  one return per kind of field
     return KINDS.get(f.kind, f.kind)
 
 
-def fields_section(sections: Iterable[tuple[str, list[E.Field]]]) -> list[str]:
+def fields_section(sections: Iterable[tuple[str, list[editor_fields.Field]]]) -> list[str]:
     """A field reference: a table per form section, each field's name, kind and help."""
     out = []
     for title, fields in sections:
@@ -401,7 +396,7 @@ def undocumented_steps() -> list[str]:
     for kind, model in S.STEP_MODELS.items():
         if not (model.__doc__ or "").strip():
             found.append(kind)
-        found += [f"{kind}.{f.path}" for f in ES.step_fields(kind) if not f.help.strip()]
+        found += [f"{kind}.{f.path}" for f in editor_steps.step_fields(kind) if not f.help.strip()]
     return found
 
 
@@ -430,7 +425,7 @@ def steps_section() -> list[str]:
             "| Field | Kind | What it does |",
             "| --- | --- | --- |",
         ]
-        for f in ES.step_fields(kind):
+        for f in editor_steps.step_fields(kind):
             out.append(f"| `{f.path}` | {cell(kind_of(f))} | {cell(f.help)} |")
         out.append("")
     return out[:-1]
@@ -562,12 +557,12 @@ def world_fields_section() -> list[str]:
 
 SECTIONS = {
     "keys": keys_section,
-    "action-fields": lambda: fields_section(E.SECTIONS),
+    "action-fields": lambda: fields_section(editor_fields.SECTIONS),
     "action-steps": steps_section,
     "event-types": event_types_section,
-    "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
-    "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
-    "object-fields": lambda: fields_section(E.OBJECT_SECTIONS),
+    "sheet-fields": lambda: fields_section(editor_fields.SHEET_SECTIONS),
+    "creature-fields": lambda: fields_section(editor_fields.CREATURE_SECTIONS),
+    "object-fields": lambda: fields_section(editor_fields.OBJECT_SECTIONS),
     "tournament-fields": tournament_fields_section,
     "campaign-fields": campaign_fields_section,
     "world-fields": world_fields_section,

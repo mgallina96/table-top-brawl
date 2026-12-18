@@ -1,4 +1,4 @@
-"""The editor's folders, marks and moves on the model, without Textual (what `Folders` did on the tree's nodes).
+"""The editor's folders, marks and moves on the model (what the TUI's `Folders` did on the tree's nodes).
 
 `FolderModel` keeps each one-file kind's folders as staged until ctrl+s (`dirs`) beside the folders on disk
 (`disk`), the marked records, and where New puts a record (`here`, the folder of the node last highlighted). A
@@ -6,8 +6,7 @@ moved record's `Source.path` is its new place and `Source.moved_from` its file o
 folders are made, the links the editor holds to a moved file are rewritten (`LinkRewriter`: a scenario's `map`, a
 preset's and wave fighter's `sheet`, a tournament's, a campaign's and a world's people's `sheet`), each moved file is
 copied to its new place, the records are written, then the old files go and the emptied folders are removed (never
-recursively). The editor presenter asks and tells around it (its dialogs, its notices); the Textual editor's
-`Folders` (`fights.ui.editor.folders`) is this with the tree's nodes.
+recursively). The editor presenter asks and tells around it (its dialogs, its notices).
 """
 
 from __future__ import annotations

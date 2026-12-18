@@ -30,8 +30,8 @@ Textual was removed.
 
 #### Scenario: Thirty options, one disabled
 
-- **WHEN** an option list of 30 options whose third is disabled gets `down`, `down`, `pagedown`, `end`, `up`, `home`
-  in a pane 10 lines high
+- **WHEN** an option list of 30 options whose third is disabled gets `down`, `down`, `pagedown`, `end`, `up`, `home`,
+  `up` in a pane 10 lines high
 - **THEN** after each key the highlighted index equals the frozen trace's, and the third option is never highlighted
 
 #### Scenario: Ticking a fighter

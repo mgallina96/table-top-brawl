@@ -1,4 +1,4 @@
-"""Tournaments without Textual: files and their lint, eligible scenarios, the draw, a match's winner, the tiebreak,
+"""Tournaments: files and their lint, eligible scenarios, the draw, a match's winner, the tiebreak,
 recovery between rounds, the state and its control, and a whole tournament played by the AI.
 
 Tournament files live in tmp_path; their sheets and scenarios are the fixtures' (`fighters/x.json` resolves under
@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from fights.present.fight import setup as PF_SETUP
+from fights.present.start import runs as PS_RUNS
 from fights import fight as F
 from fights.engine import ai as AI
 from fights.engine import balance as B
@@ -331,7 +333,7 @@ def open_first(state: T.TournamentState):
     """Match 1 of the state's stage, set up as the fight screen does (scenario_setup() in its folder)."""
     m = state.open_match(0, 0)
     grid = R.load_map(m["scenario"]["map_path"])
-    chars, sides, *_ = F.scenario_setup(m["session"], m["scenario"], m["files"], m["folder"], grid)
+    chars, sides, *_ = PF_SETUP.scenario_setup(m["session"], m["scenario"], m["files"], m["folder"], grid)
     return m, chars, sides, grid
 
 
@@ -550,7 +552,7 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: Dice, limit: int
     sc = m["scenario"]
     grid = R.load_map(sc["map_path"])
     session = m["session"]
-    chars, sides, lethal, *_ = F.scenario_setup(session, sc, m["files"], m["folder"], grid)
+    chars, sides, lethal, *_ = PF_SETUP.scenario_setup(session, sc, m["files"], m["folder"], grid)
     session.set_sides(sides)
     objectives = OB.defaults(sc)
     sst = OB.ScenarioState()
@@ -1092,7 +1094,7 @@ class TestRecoveryModes:
         assert state.match(si, mi)["how"] is None  # no walkover: they play on
         assert fight_status(state, si, mi, fid) is None  # fresh: nothing carried into the fight
         m = state.open_match(si, mi)
-        chars, *_ = F.scenario_setup(
+        chars, *_ = PF_SETUP.scenario_setup(
             m["session"], m["scenario"], m["files"], m["folder"], R.load_map(m["scenario"]["map_path"])
         )
         c = next(x for x in chars if R.fid(x) == fid)
@@ -1176,7 +1178,7 @@ class TestTeams:
         assert m["entrant_sides"] == {a: "red", b: "blue"}
         assert m["fighters"] == {a: state.members(a), b: state.members(b)}
         grid = R.load_map(m["scenario"]["map_path"])
-        chars, sides, *_ = F.scenario_setup(m["session"], m["scenario"], m["files"], m["folder"], grid)
+        chars, sides, *_ = PF_SETUP.scenario_setup(m["session"], m["scenario"], m["files"], m["folder"], grid)
         by = {R.fid(c): c for c in chars}
         assert [R.position(by[n]) for n in state.members(a)] == [(2, 2), (2, 4)]
         assert [R.position(by[n]) for n in state.members(b)] == [(7, 7), (7, 5)]
@@ -1287,10 +1289,9 @@ class TestHighRiskFiles:
         assert S.tournament_errors(cup(rounds=[{"scenario": DUEL, "high_risk": S.HIGH_RISK_MAX}, DUEL])) == []
 
     def test_the_start_menus_summary(self, tmp_path):
-        from fights.ui.fight import start as FS
 
         rec = T.load_tournament(tfile(tmp_path, rounds=[RISKY, {"scenario": DUEL, "high_risk": 2}]))
-        lines = [ln for ln in FS.tournament_summary(rec).plain.splitlines() if ln.startswith("  ")]
+        lines = [ln for ln in PS_RUNS.tournament_summary(rec).plain.splitlines() if ln.startswith("  ")]
         assert lines[-2].endswith("Duel  (high risk)") and lines[-1].endswith("  (high risk, 2 extra turns)")
 
     def test_a_round_object_with_only_a_number(self):

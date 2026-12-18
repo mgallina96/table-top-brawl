@@ -1,6 +1,6 @@
 """The DM's tools on a chronicle (dm-tools): DM commands as chronicle entries, the DM's presence, danger ratings.
 
-Engine only (no Textual). A DM command is an ordinary chronicle entry with `by: "dm"`: world.py's `why_not()`,
+Engine only. A DM command is an ordinary chronicle entry with `by: "dm"`: world.py's `why_not()`,
 `apply()` and `told()` dispatch every `dm_*` op here, and the Chronicle plans the ones that need sheets or dice
 (`plan()`: the statuses after a gift, the encounter a spawn meets), so the entry carries its facts and a replay only
 copies them.

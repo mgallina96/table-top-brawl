@@ -1,8 +1,8 @@
 """The editor's record forms as the kit's components, generated from the field specs (`web-editor-records`).
 
-What `FieldRow`, `CondList`, `StepBlock` and `StepList` compose in Textual, as data: a row per `Field` (a `Static`
+What the TUI's `FieldRow`, `CondList`, `StepBlock` and `StepList` composed, as data: a row per `Field` (a `Static`
 label, 22 cells, then the components of its kind, `compact` as the editor builds them), each with an id from the
-field's path, styled as `EditorApp.CSS` styles them. A field's state is a `FieldState`: its codec `Parts` (and a
+field's path, styled as the TUI editor's CSS styled them. A field's state is a `FieldState`: its codec `Parts` (and a
 condition list's rows), written from the record when it opens and changed by its components' events; `value()` reads
 it back through `fights.present.editor.codec`. `FormIndex` finds the field (and the part) behind a component's id.
 """
@@ -19,7 +19,7 @@ from fights.present.editor.fields import STAT_SPECS
 if TYPE_CHECKING:
     from fights.present.editor.fields import Field
 
-# EditorApp.CSS, as the components' styles and parts
+# the TUI editor's CSS, as the components' styles and parts
 LABEL = {"width": "22", "color": "$text-muted"}  # .flabel
 LINE = {"height": "auto"}  # .line, .fieldrow
 WIDE = {"width": "1fr"}  # .line Input, .line Select
@@ -30,7 +30,9 @@ PLACEHOLDER = {"placeholder": {"color": "$text-disabled", "text-style": "italic"
 CHOICE = {
     "label": {"color": "$text-disabled", "text-style": "italic"},  # SelectCurrent Static#label
     "label-value": {"color": "$foreground", "text-style": "none"},  # SelectCurrent.-has-value Static#label
-    "overlay": {"scrollbar-size-vertical": "2"},  # SelectOverlay: Textual's (EditorApp has no `*` rule making it 1)
+    "overlay": {
+        "scrollbar-size-vertical": "2"
+    },  # SelectOverlay: Textual's (the TUI editor had no `*` rule making it 1)
 }
 TICK = {
     "button": {"color": "$text-muted", "background": "transparent"},
@@ -43,7 +45,7 @@ GRID_TICK = {"width": "1fr", "background": "transparent"}  # .ticks Tick
 TICKS = {"grid-size": "4", "grid-gutter": "0 1", "height": "auto", "width": "1fr"}  # .ticks
 COND_LIST = {"width": "1fr", "height": "auto"}  # .condlist
 STEPS = {"height": "auto"}  # .steplist, .stepblock, .stephead: a section's step list as tall as its steps (a Column's
-# 1fr is no height at all inside a section in the browser, and the rest of the screen in Textual)
+# 1fr is no height at all inside a section in the browser)
 STEP_HEAD = STEPS | {"background": "$boost"}  # .stephead: a step's title line, a faint band over its fields
 STEP_TITLE = {"width": "1fr"}  # .steptitle: the rest of its line, the x after it (auto would leave the x no room)
 STEP_TITLE_FOCUS = {  # .steptitle:focus: a section title's focused look (CollapsibleTitle:focus)
@@ -54,7 +56,7 @@ COND_ROW = {"height": "1"}  # .condrow
 COND_SELECT = {"width": "22"}  # .condrow Select
 COND_INPUT = {"width": "12", "margin": "0 0 0 1"}  # .condrow Input.small
 COND_BUTTON = {"margin": "0 0 0 1", "min-width": "3"}  # .condrow Button
-SECTION = {"height": "auto", "padding": "0"}  # Collapsible { padding-bottom: 0 }: Textual zeroes every side
+SECTION = {"height": "auto", "padding": "0"}  # Collapsible { padding-bottom: 0 }: the TUI zeroed every side
 SECTION_PARTS = {"contents": {"padding": "0 0 0 1"}}  # Collapsible > Contents
 HIDDEN = {"display": "none"}
 DEL, ADD = "del", "add"  # a condition row's x, a condition list's + add condition

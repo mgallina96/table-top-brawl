@@ -9,9 +9,9 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from textual.widgets import OptionList
+from widget_kinds import OptionList
 
-from fights import fight as F
+from fights.present.fight import text as PF_TEXT
 from fights.present.fight.screen import FightPresenter
 from fights.engine import narration as N
 from fights.engine import resolve as R
@@ -222,76 +222,10 @@ class TestTUI:
             assert summaries == ["[A covers up.]", "[B is down.]"]
             i = app.logged.index("[A covers up.]")
             assert app.logged[i + 1].startswith("--- Turn 2: B")  # the last line of A's turn
-            assert {s for x, s in styles if is_summary(x)} == {F.SUMMARY_STYLE}
-            assert all(s != F.SUMMARY_STYLE for x, s in styles if not is_summary(x))
+            assert {s for x, s in styles if is_summary(x)} == {PF_TEXT.SUMMARY_STYLE}
+            assert all(s != PF_TEXT.SUMMARY_STYLE for x, s in styles if not is_summary(x))
 
         self.drive([a, b, c], t, init=(1, 1, 1))
-
-    def textual_drive(self, chars, test, init=()):
-        """drive() on FightApp under the adapter: the log's mouse selection is Textual's (the adapter's tests)."""
-        from test_fight import TextualApp
-        from tui import start as tstart
-
-        app = TextualApp(chars, "", None)
-        app.fight.dice = initiative(chars, init)
-
-        async def go():
-            async with app.run_test(size=(180, 60)) as pilot:
-                await tstart(app, pilot)
-                await test(app, pilot)
-
-        asyncio.run(go())
-        return app
-
-    @pytest.mark.tui_fight
-    def test_log_text_can_be_selected_and_copied(self, make_char):
-        a, b = make_char("A", initiative=9), make_char("B", initiative=1)
-
-        async def t(app, pilot):
-            log = app.query_one("#log", F.SelectableLog)
-            log.clear()
-            app.fight.log_line("[A covers up.]", F.SUMMARY_STYLE)
-            app.fight.log_line("second line")
-            app.redrawn()
-            await settled(pilot)
-            # drag over the first row of text (inside the border) from its first cell to the end of "covers"
-            await pilot.mouse_down(app.query_one("#logpane"), offset=(1, 1))
-            await pilot.hover(app.query_one("#logpane"), offset=(9, 1))
-            await pilot.mouse_up(app.query_one("#logpane"), offset=(9, 1))
-            await settled(pilot)
-            assert app.screen.get_selected_text() == "[A covers"
-            highlight = app.screen.get_component_rich_style("screen--selection").bgcolor
-            row = list(log.render_line(0))  # the selected part is highlighted but keeps the summary's color
-            picked = "".join(seg.text for seg in row if seg.style.bgcolor == highlight)
-            assert picked == "[A covers"
-            assert {seg.style.color.name for seg in row if seg.style.bgcolor == highlight} == {"#ff9e3d"}
-            await press(pilot, "ctrl+c")  # copies instead of quitting while something is selected
-            assert app.clipboard == "[A covers"
-            assert app.is_running and app.screen.get_selected_text() is None
-
-        self.textual_drive([a, b], t, init=(1, 1))
-
-    @pytest.mark.tui_fight
-    def test_selection_starting_past_a_short_line(self, make_char):
-        a, b = make_char("A", initiative=9), make_char("B", initiative=1)
-
-        async def t(app, pilot):
-            log = app.query_one("#log", F.SelectableLog)
-            log.clear()
-            app.fight.log_line("short")
-            app.fight.log_line("a much longer second line")
-            app.redrawn()
-            await settled(pilot)
-            # from past the end of "short" to the start of the next line: used to crash while rendering
-            await pilot.mouse_down(app.query_one("#logpane"), offset=(20, 1))
-            await pilot.hover(app.query_one("#logpane"), offset=(1, 2))
-            await pilot.mouse_up(app.query_one("#logpane"), offset=(1, 2))
-            await settled(pilot)
-            for y in range(3):
-                log.render_line(y)
-            assert app.screen.get_selected_text().endswith("a")
-
-        self.textual_drive([a, b], t, init=(1, 1))
 
     def test_s_copies_the_latest_summary(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)

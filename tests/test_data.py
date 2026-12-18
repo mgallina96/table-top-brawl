@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from fights.present.map import draw as PM_DRAW
 from fights.engine import balance as B
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -276,7 +277,8 @@ TILESETS = [str(f) for f in R.data_files(paths.DATA / "tiles")]
 def test_the_shipped_tilesets():
     from fights.engine import tilesets as T
 
-    assert sorted(Path(p).stem for p in TILESETS) == sorted(T.TILESETS)
+    # the fixture keeps a `light` of its own: a creator's tileset beside the shipped names (dark, ascii)
+    assert set(T.TILESETS) <= {Path(p).stem for p in TILESETS}
 
 
 @pytest.mark.parametrize("path", TILESETS, ids=lambda p: Path(p).stem)
@@ -297,15 +299,15 @@ def test_dark_and_light_have_the_same_tiles():
 def test_every_feature_resolves_to_a_tile(path):
     """Every cell of every shipped map gets a tile from every shipped tileset (the cell as the fight sees it and as
     the editor does), and dark and light have every tile a map names."""
-    from fights.ui import mapview as MV
+    from fights.engine import tilesets as T
 
     grid = R.load_map(path)
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     for name in ("dark", "light", "ascii"):
-        ts = MV.load_tileset(name)
+        ts = T.load_tileset(name)
         for cell in grid["cells"]:
             for shown in (True, False):
-                tile, look = MV.tile_of(grid, cell, ts, shown=shown)
+                tile, look = PM_DRAW.tile_of(grid, cell, ts, shown=shown)
                 assert ts["tiles"][tile] is look
         if name != "ascii":  # ascii has no named tiles: they draw as their default, the look before tiles
             assert not [w for w in B.lint_map(data, tileset=ts)[1] if "tileset" in w]

@@ -1,9 +1,8 @@
-"""A presenter holding one map, for the map's tests (no test here): `MapFixture`, its Textual app, the fixture maps.
+"""A presenter holding one map, for the map's tests (no test here): `MapFixture` and the fixture maps.
 
 `MapFixture(grid, chars)` shows a pane (`mappane`, titled with the map's name, its subtitle the cursor's cell) holding
 a `kit.Map` (`map`) of `grid` with `chars` on it, through a window of WINDOW cells, the map focused; it records the
-map's events in `got` and answers a hovered cell with its words (`describe_cell()`) as the tooltip. `MapApp` runs it
-under the Textual adapter (the start app's pane CSS). The fixture fight is tests/web_fight.py's (the alley, Aida
+map's events in `got` and answers a hovered cell with its words (`describe_cell()`) as the tooltip. The fixture fight is tests/web_fight.py's (the alley, Aida
 Grassi, Zoie Ross and three dogs).
 """
 
@@ -14,11 +13,9 @@ from rich.text import Text
 from fights.engine import resolve as R
 from fights.present import events as EV
 from fights.present import kit as K
-from fights.present import style as ST
 from fights.present.map import MapState, Viewport, describe_cell, map_text, overview_text, place_callouts
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
-from fights.ui.presenter_host import PresenterApp
 
 WINDOW = (30, 12)  # the map's window, in cells
 TILESET = "dark"
@@ -125,22 +122,9 @@ class MapProgram(Program):
 
     TITLE = "Map"
     BINDINGS = ()
-    PALETTE = False
 
     def __init__(self, presenter: MapFixture) -> None:
         self.presenter = presenter
 
     def first(self) -> MapFixture:
         return self.presenter
-
-
-class MapApp(PresenterApp):
-    """The fixture under the Textual adapter, with the start app's pane CSS."""
-
-    CSS = f"""
-    .pane {{ border: {ST.PANE_STYLE["border"]}; padding: {ST.PANE_STYLE["padding"]}; }}
-    .pane:focus, .pane:focus-within {{ border: {ST.PANE_FOCUS_BORDER}; }}
-    """
-
-    def __init__(self, presenter: MapFixture) -> None:
-        super().__init__(MapProgram(presenter))

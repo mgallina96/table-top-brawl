@@ -10,11 +10,13 @@ import copy
 
 import pytest
 
+from fights.present.world.place import PlaceFight
+from fights.present.world.screen import WorldScreen
+from fights.present.world import text as PW_TEXT
 from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import world as W
-from fights.ui.fight import world as FW
 from loop_scripts import argv, text_of, win_step, world_scripted
 from test_roam import ZOIE, county, fix, one, world_file
 from fight_harness import press, settled
@@ -36,12 +38,12 @@ def test_out_there_in_the_dark(monkeypatch, tmp_path):
     shown = {}
 
     async def look(app, pilot):
-        shown["player"] = FW.world_map_text(app.chron, tileset=app.tileset).plain, text_of(app, "#entries")
+        shown["player"] = PW_TEXT.world_map_text(app.chron, tileset=app.tileset).plain, text_of(app, "#entries")
         await press(pilot, "D")
         app.cursor = (10, 2)
         app.draw()
         await settled(pilot)
-        shown["dm"] = FW.world_map_text(app.chron, dm=True, tileset=app.tileset).plain, text_of(app, "#entries")
+        shown["dm"] = PW_TEXT.world_map_text(app.chron, dm=True, tileset=app.tileset).plain, text_of(app, "#entries")
         shown["info"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
@@ -64,7 +66,7 @@ def test_a_group_seen_and_named_under_the_cursor(monkeypatch, tmp_path):
         app.cursor = (10, 2)
         app.draw()
         await settled(pilot)
-        shown["map"] = FW.world_map_text(app.chron, tileset=app.tileset).plain
+        shown["map"] = PW_TEXT.world_map_text(app.chron, tileset=app.tileset).plain
         shown["info"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
@@ -101,7 +103,7 @@ def test_the_wolves_catch_up(monkeypatch, tmp_path):
     seen = world_scripted(monkeypatch, [wait, fight, back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FW.WorldApp, FW.PlaceApp, FW.WorldApp]
+    assert [type(a) for a in seen] == [WorldScreen, PlaceFight, WorldScreen]
     assert "The wolves catch up with the party." in shown["log"]
     assert "The wolves won't trouble the road for a while." in shown["log"]
     again = W.Chronicle.load(chron.folder)

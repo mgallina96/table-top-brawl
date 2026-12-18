@@ -5,14 +5,12 @@ from __future__ import annotations
 
 import json
 
-import pytest
-from textual.widgets import Input
+from widget_kinds import Input
 
 from test_editor import data, make_app  # noqa: F401  (fixtures)
 from test_editor import drive as drive_editor
 from test_editor_records import obj_row, objects_file, open_object, problems_text
 from fight_harness import press, settled, until
-import editor_harness as EH
 from editor_harness import editor_app
 
 

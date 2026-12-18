@@ -6,14 +6,12 @@ from __future__ import annotations
 
 import json
 
-import pytest
-from textual.widgets import Input
+from widget_kinds import Input
 
-from fights.ui.editor import layers as LY
-from test_campaign_screens import text_of
+from fights.present.editor import layers as PE_LAYERS
+from loop_scripts import text_of
 from test_editor import data, drive, make_app, open_map, open_scenario  # noqa: F401  (fixtures)
 from fight_harness import click, press, settled
-import editor_harness as EH
 from editor_harness import editor_app
 
 
@@ -79,14 +77,16 @@ def test_an_area_table(data):
 
 
 def test_a_table_as_text():
-    entries, why = LY.parse_table("Dogs in the Alley x2 night; Road Ambush", lambda n: n.lower().replace(" ", "_"))
+    entries, why = PE_LAYERS.parse_table(
+        "Dogs in the Alley x2 night; Road Ambush", lambda n: n.lower().replace(" ", "_")
+    )
     assert why is None and entries == [
         {"scenario": "dogs_in_the_alley", "weight": 2, "when": "night"},
         {"scenario": "road_ambush"},
     ]
-    assert LY.table_text(entries, lambda s: s) == "dogs_in_the_alley x2 night; road_ambush"
-    assert LY.parse_table("Nowhere", lambda _n: None) == ([], "no scenario 'Nowhere'")
-    assert LY.new_area_glyph("the docks", "a") == "d" and LY.new_area_glyph("the docks", "d") == "a"
+    assert PE_LAYERS.table_text(entries, lambda s: s) == "dogs_in_the_alley x2 night; road_ambush"
+    assert PE_LAYERS.parse_table("Nowhere", lambda _n: None) == ([], "no scenario 'Nowhere'")
+    assert PE_LAYERS.new_area_glyph("the docks", "a") == "d" and PE_LAYERS.new_area_glyph("the docks", "d") == "a"
 
 
 def test_marking_the_camp(data):

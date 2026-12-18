@@ -174,7 +174,7 @@ _PLAYWRIGHT_LOOP: list = []  # while the session's browser lives: the event loop
 @pytest.fixture(autouse=True)
 def _playwright_loop_hidden(request):
     """Between its calls Playwright's sync API leaves its own loop marked as the thread's running loop, so a later
-    test's asyncio.run() (a Textual app, a web session) would refuse to start: a test that doesn't take `chromium`
+    test's asyncio.run() (a web session, a harness) would refuse to start: a test that doesn't take `chromium`
     runs with the mark lifted, put back after it."""
     loop = _PLAYWRIGHT_LOOP[0] if _PLAYWRIGHT_LOOP else None
     if loop is None or "chromium" in request.fixturenames:
@@ -212,32 +212,20 @@ def sample(items, key, full: bool = False) -> list:
     return [item for i, item in enumerate(items) if i in keep]
 
 
-def app_marker(app) -> str:
-    """The marker a test that starts `app` must carry: tui_editor for EditorApp (or a subclass), else tui_fight."""
-    return "tui_editor" if any(c.__name__ == "EditorApp" for c in type(app).__mro__) else "tui_fight"
-
-
-def check_app_marker(node, app) -> None:
-    """Fail the test `node` if it starts `app` without the marker for it, naming the marker."""
-    need = app_marker(app)
-    if node.get_closest_marker(need) is None:
-        pytest.fail(f"this test starts {type(app).__name__}: mark it {need}", pytrace=False)
+def check_web_marker(node, fixtures) -> None:
+    """Fail the test `node` if it takes the `chromium` fixture (among `fixtures`, its fixture names) without the `web`
+    marker, naming it: the selection (tests/select.py) and the core (`-m "not web"`) rely on it."""
+    if "chromium" in fixtures and node.get_closest_marker("web") is None:
+        pytest.fail(
+            f"{node.name if hasattr(node, 'name') else 'this test'} uses the chromium fixture: mark it web",
+            pytrace=False,
+        )
 
 
 @pytest.fixture(autouse=True)
-def _app_marker_guard(request, monkeypatch):
-    """Every App.run_test() checks that the running test carries the marker for its app (tui_editor, tui_fight), so
-    the selection by changed paths (tests/select.py) never leaves a UI test out by mistake."""
-    from textual.app import App
-
-    original = App.run_test
-
-    def run_test(self, *args, **kw):
-        check_app_marker(request.node, self)
-        return original(self, *args, **kw)
-
-    monkeypatch.setattr(App, "run_test", run_test)
-    yield
+def _web_marker_guard(request):
+    """Every test that takes `chromium` carries `web`: checked before any fixture launches the browser."""
+    check_web_marker(request.node, request.fixturenames)
 
 
 @pytest.fixture(autouse=True)

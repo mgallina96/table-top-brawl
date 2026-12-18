@@ -7,12 +7,12 @@ from __future__ import annotations
 import copy
 
 import pytest
-from textual.widgets import Static
+from widget_kinds import Static
 
 from conftest import ScriptedDice, status
+from fights.present.map import draw as PM_DRAW
 from fights.engine import events as EV
 from fights.engine import resolve as R
-from fights.ui import mapview as MV
 from test_fight import choose, drive, on_map
 from fight_harness import settled, until
 
@@ -44,8 +44,8 @@ def test_aiming_the_firebomb(make_char):
         assert set(cells) == {(x, y) for x in (4, 5, 6) for y in (4, 5, 6)}
         assert [R.fid(c) for c in caught] == ["B", "C"]
         look = app.board.map_overlay(app.actor, app.chars)
-        assert look((6, 6)).tint == MV.AREA_WARN and look((5, 5)).tint == MV.AREA_FOE
-        assert look((4, 4)).tint == MV.AREA_BG
+        assert look((6, 6)).tint == PM_DRAW.AREA_WARN and look((5, 5)).tint == PM_DRAW.AREA_FOE
+        assert look((4, 4)).tint == PM_DRAW.AREA_BG
         text = details(app)
         assert "B (foe):" in text and "C (ally):" in text and "to be hit" in text
 

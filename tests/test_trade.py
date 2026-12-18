@@ -1,4 +1,4 @@
-"""Trade without Textual (the trade change), from the trade, objects, scenarios, peace-mode and chronicles specs.
+"""Trade (the trade change), from the trade, objects, scenarios, peace-mode and chronicles specs.
 
 Scenarios: objects ("A stack's worth", "Money has no price"), scenarios ("Stock behind the bar", "Free stock"), trade
 ("The barman serves", "Not with the angry ones", "Not with a dog", "Too far", "Companions on the road", "Buying

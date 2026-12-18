@@ -1,10 +1,9 @@
-"""The fight screen's undo, free of Textual: taking the last played turn back, and keeping the fight state's turn order.
+"""The fight screen's undo: taking the last played turn back, and keeping the fight state's turn order.
 
 `Undo` writes the app's turn bookkeeping (the order, whose turn it is, the turn number, the round and the scenario's
 progress) into the fight's state through `Session.turn()` (`sync_turns()`), and on `u` / `ctrl+z` takes the last
 played turn back (`Session.undo_turn()`) and reads that bookkeeping back (`restore()`). A plain controller, not a
 widget; LogStrip builds it (`app.log_strip.undo`) because it trims the strip and the narration log the undo touches.
-Moved from `fights.ui.fight.undo` (web-fight), which re-exports it.
 """
 
 from __future__ import annotations

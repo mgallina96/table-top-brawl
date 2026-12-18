@@ -1,14 +1,13 @@
-"""The world's loop as one logic both front ends ask: the world screen, the place it hands over, the world screen again.
+"""The world's loop as one logic: the world screen, the place it hands over, the world screen again.
 
-`WorldFlow` is a `Program` that goes on (`first()`, then `next(value)` after each screen, as the campaign's flow):
-for a new world the party picker first (Esc: nothing started), then the chronicle started from its picks; then
-`screen()`, what the chronicle holds now: an encounter's fight (begun, or opened from its folder), the place in
-progress (resumed from its fight folder; one never begun is taken back), else the world screen with the notice a
-load left. What a screen ends with decides the next: the world screen's slot-screen picks or ("peace",) enter the
-place (`enter_command()`) and open its fight, ("encounter",) and (LOADED,) look again, (LOAD, id) rewinds the
-chronicle to that save (`load_save()`) and opens what it holds, a place's CAMPAIGN goes back to the world screen;
-anything else (ctrl+q, None) ends the run. Textual's `play()` runs one app per screen of it
-(`presenter_host.run_flow()`), the web's play loop the screens in one tab. `--dm` is `DMProgram` (screen.py).
+`WorldFlow` is a `Program` that goes on (`first()`, then `next(value)` after each screen, as the campaign's flow): for a
+new world the party picker first (Esc: nothing started), then the chronicle started from its picks; then `screen()`,
+what the chronicle holds now: an encounter's fight (begun, or opened from its folder), the place in progress (resumed
+from its fight folder; one never begun is taken back), else the world screen with the notice a load left. What a screen
+ends with decides the next: the world screen's slot-screen picks or ("peace",) enter the place (`enter_command()`) and
+open its fight, ("encounter",) and (LOADED,) look again, (LOAD, id) rewinds the chronicle to that save (`load_save()`)
+and opens what it holds, a place's CAMPAIGN goes back to the world screen; anything else (ctrl+q, None) ends the run.
+The web's play loop runs the screens in one tab. `--dm` is `DMProgram` (screen.py).
 """
 
 from __future__ import annotations

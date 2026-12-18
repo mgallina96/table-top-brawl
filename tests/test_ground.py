@@ -14,11 +14,11 @@ import re
 import pytest
 
 from conftest import use_grid, ScriptedDice, common, Ground, rec, clinch
+from fights.present.map import draw as PM_DRAW
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import light as LT
 from fights.engine import resolve as R
-from fights.ui import mapview as MV
 
 MAPS = paths.DATA / "maps"
 BOTTLE = {"name": "beer bottle", "tags": ["light", "throwable", "breakable"]}
@@ -132,7 +132,7 @@ class TestSlide:
         way = R.push_way((2, 4), b, 1, scene, g)
         assert way == R.PushWay([(4, 4), (5, 4)], (6, 4), 1)
         assert R.shove_cells(a, b, common("shove"), scene, g) == [((4, 4), False), ((5, 4), False), ((6, 4), True)]
-        assert MV.push_cells((2, 4), b, scene, g, 1) == [(4, 4), (5, 4)]
+        assert PM_DRAW.push_cells((2, 4), b, scene, g, 1) == [(4, 4), (5, 4)]
 
     def test_a_fighter_stops_the_slide(self, make_char):
         g = grid("slide_floor")
@@ -490,23 +490,23 @@ def cell_style(text, g, cell) -> str:
 class TestDrawing:
     def test_unlit_cells_are_dimmer(self, tmp_path):
         dark, lit = grid("dark_room"), variant(tmp_path, "dark_room", dark=None)
-        on_dark, on_lit = MV.map_text(dark, [], tileset="dark"), MV.map_text(lit, [], tileset="dark")
+        on_dark, on_lit = PM_DRAW.map_text(dark, [], tileset="dark"), PM_DRAW.map_text(lit, [], tileset="dark")
         assert cell_style(on_dark, dark, (8, 5)) != cell_style(on_lit, lit, (8, 5))  # no light reaches it
         assert cell_style(on_dark, dark, (3, 1)) == cell_style(on_lit, lit, (3, 1))  # under the bulb
-        assert "unlit" in MV.legend_text(dark, [], None, {}, 80, tileset="dark").plain
-        assert "unlit" not in MV.legend_text(lit, [], None, {}, 80, tileset="dark").plain
+        assert "unlit" in PM_DRAW.legend_text(dark, [], None, {}, 80, tileset="dark").plain
+        assert "unlit" not in PM_DRAW.legend_text(lit, [], None, {}, 80, tileset="dark").plain
 
     def test_terrain_marks(self):
         slide, soft = grid("slide_floor"), grid("soft_mat")
-        assert MV.terrain_mark(slide["cells"][(4, 2)]) == " (slides)"
-        assert MV.terrain_mark(soft["cells"][(3, 2)]) == " (soft 2)"
-        assert "the mat (soft 2)" in MV.legend_text(soft, [], None, {}, 80).plain
+        assert PM_DRAW.terrain_mark(slide["cells"][(4, 2)]) == " (slides)"
+        assert PM_DRAW.terrain_mark(soft["cells"][(3, 2)]) == " (soft 2)"
+        assert "the mat (soft 2)" in PM_DRAW.legend_text(soft, [], None, {}, 80).plain
 
     def test_the_push_preview_slides(self, make_char):
         g = grid("slide_floor")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (2, 2)), (b, (3, 2)))
-        assert MV.push_cells((2, 2), b, scene, g, 1) == [(4, 2), (5, 2), (6, 2), (7, 2)]
+        assert PM_DRAW.push_cells((2, 2), b, scene, g, 1) == [(4, 2), (5, 2), (6, 2), (7, 2)]
 
 
 def test_a_faint_share_left_out(tmp_path):

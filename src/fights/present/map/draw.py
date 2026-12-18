@@ -1,10 +1,9 @@
-"""The map's drawing, free of Textual: the map as text, its window, the overview, the motion and the callouts.
+"""The map's drawing: the map as text, its window, the overview, the motion and the callouts.
 
 The map drawn as text (map_text(), draw_cell(), legend_text(), ruled()), the window on it (Viewport), the overview
 (overview_text()), the off-screen counts (offscreen()), a turn's motion (Frame, Animation, build_animation()) and
 its callouts (callout_specs(), place_callouts(), callout_frames()). No engine state is written here and nothing of a
-screen: `fights.ui.mapview` (the Textual widget) and `fights.fight` re-export all of it (M.map_text, F.MapView ...),
-and the presenters draw with it (`fights.present.map`).
+screen: the presenters draw with it (`fights.present.map`).
 """
 
 from __future__ import annotations
@@ -1813,7 +1812,7 @@ FALL_BG = "#c0603a"  # where a faller lands (a level below the open air they wen
 SHOT_GLYPH = ("• ", "bold #ffe08a")  # what flies along a shot's line
 ACT_BEAT = 0.3  # seconds a turn holds between its sections: the move before, the action, the move after it
 MOVE, ACT, AFTER = "move", "act", "after"  # a frame's phase: the move before the action, the action, what follows
-FRAME_MIN = 0.001  # Textual timers can't take 0
+FRAME_MIN = 0.001  # a frame's shortest wait (the TUI's timers couldn't take 0)
 MS_PER_S = 1000
 FIRE_MS = 900  # milliseconds a fiery area's flames hold the motion (web-fire-areas: a host that draws them)
 SPRAY_MS = 450  # milliseconds a spill's spray holds the motion before its hit lands (spills: a host that draws it)
@@ -2553,8 +2552,7 @@ class Viewport:
     A window of whole cells on a map: the top-left cell `x0, y0`, `cols` x `rows` cells, always inside the `w` x `h`
     map. On a map with levels (`levels` > 1) the window stays inside one level's band of the stacked grid: rows `y_min`
     to `y_min + h - 1` (`h` one level's height, level z's band starting at z * (h + 1)); centre_on() and reveal() go to
-    the cell's level, show_level() to another one. No Textual here: the map pane (MapView) keeps one and draws only its
-    cells.
+    the cell's level, show_level() to another one. A map's MapState keeps one and the host draws only its cells.
     """
 
     def __init__(

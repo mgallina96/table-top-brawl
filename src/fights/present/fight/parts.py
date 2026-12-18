@@ -1,9 +1,9 @@
 """The fight presenter's parts: what the areas draw to, each with the interface of the widget it stands for.
 
-`fight.part(id)` gives the areas (fights.present.fight.owner) a widget in Textual; on the presenter it gives one of
-these, which hold what the widget would show (a selector's items, the action list's options and highlight, a
-static's text, a button's state, a log's lines, the map's text over its MapState) and which the presenter's view
-reads back. A part's `focus()` moves the presenter's focus to its id.
+`fight.part(id)` gives the areas (fights.present.fight.owner) one of these, which hold what the widget would show (a
+selector's items, the action list's options and highlight, a static's text, a button's state, a log's lines, the map's
+text over its MapState) and which the presenter's view reads back. A part's `focus()` moves the presenter's focus to its
+id.
 """
 
 from __future__ import annotations
@@ -142,7 +142,7 @@ class LogPart(Part):
         """To the last line (the host's Log follows the end)."""
 
     def at_bottom(self) -> bool:
-        """At its last line (as the host said: the Textual adapter tells; the others follow the end)."""
+        """At its last line (the hosts follow the end)."""
         return self.bottom
 
     def set_rows(self, rows: int) -> None:

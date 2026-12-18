@@ -12,7 +12,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from fight_harness import served_fights
 
+from fights.engine import fightfiles as FIGHTFILES
+from fights.present.fight import setup as PF_SETUP
 from fights import fight as F
 from fights.engine import balance as B
 from fights.engine import filenames as FN
@@ -155,11 +158,11 @@ def test_a_saved_fight_after_a_move(uuid_data, monkeypatch):
         "auto": [],
         "map": os.path.abspath(bar),
     }
-    (folder / F.SETTINGS).write_text(json.dumps(body, indent=2), encoding="utf-8")
+    (folder / FIGHTFILES.SETTINGS).write_text(json.dumps(body, indent=2), encoding="utf-8")
     new_aida = move(aida, data / "fighters" / "act_one")
     new_bar = move(bar, data / "maps" / "city")
     apps = []
-    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
+    served_fights(monkeypatch, apps)  # the fight main() would serve, not started
     monkeypatch.setattr(
         sys,
         "argv",
@@ -191,7 +194,7 @@ def test_unknown_entries_read_subfolders(tmp_path, monkeypatch):
     (fighters / "act_one" / "x.json").write_text(json.dumps({"name": "Fled Fighter"}), encoding="utf-8")
     session = R.open_fight(tmp_path / "fight")
     session.state = session.state.replace(fighters={"x": {}})  # Fled Fighter's id: the stem of act_one/x.json
-    assert "x" not in F.unknown_entries(session, [], fighters)
+    assert "x" not in PF_SETUP.unknown_entries(session, [], fighters)
 
 
 def test_feature_tags_read_subfolders(tmp_path, monkeypatch):

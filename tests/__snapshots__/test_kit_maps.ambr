@@ -1,0 +1,23 @@
+# serializer version: 1
+# name: test_a_suggestion_taken
+  list([
+    "d: ('d', 'ogs')",
+    "backspace: ('', '')",
+    "p: ('p', 'layers')",
+    "l: ('pl', 'ayers')",
+    "right: ('players', '')",
+  ])
+# ---
+# name: test_out_of_range
+  list([
+    '1: True',
+    '1: False',
+  ])
+# ---
+# name: test_two_characters_at_most
+  list([
+    "number_sign: '#'",
+    "number_sign: '##'",
+    "number_sign: '##'",
+  ])
+# ---

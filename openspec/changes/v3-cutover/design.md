@@ -208,3 +208,59 @@ Written into the spec as defaults, for the user to confirm:
   parity rule until after the tag).
 - One PR of ordered commits (written); or a series (freeze; defaults; screenshots; deletion; docs and tag), each its
   own PR.
+
+## What changed in practice
+
+Implemented 2026-12-18, about 180 commits after the artifacts were written. The decisions taken on the way:
+
+- **The gate (0.1) was waived by the user** (2026-12-18): the TUI is deprecated since 2026-12-01 (`tui-last`). The
+  parity page wasn't regenerated; the roadmap's parity table records the waiver. Step 1 (the freeze) was still done
+  first, committed alone, and `v2-last` tags the branch's parent (49a95ce2).
+- **The freeze** holds a few more traces than the spec lists (the key names a typed character gets, the code
+  editor's MONOKAI colours, the soft-wrap starts, the world kit's behaviours), and the thirty-options trace ends on an
+  extra `up` (from the first option it wraps to the last): the ui-presenters scenario says so now.
+  `tests/test_world_adapter.py` became `tests/test_world_frozen.py` (its frozen tests only); `tests/frozen.py`'s
+  `check()` lost its Textual reader once the snapshots were recorded.
+- **The server's end**: `serve()` ends when every session's program has ended (with a short grace for the last
+  message to reach the tab), or when its sessions expired with no tab; ctrl+c exits 130 for every `serve()` user. The
+  editor `launch()`ed from a running program is a detached child with its own tab, the DM view's message line says
+  so. The start menu's `only_menu` / `refuse` hooks stay (the command line's single programs use them).
+- **What stays in `fights.fight` and `fights.editor`**: the parsers and `main()`, plus the helpers the command line
+  and the tests share (`apply_setting`, `_apply_paths`, `run_web`, `FOLDER_OPTIONS`, `FIGHTERS_PATH`, `LOG_DIR`; the
+  editor's `web_model`, `run_web` and its path constants). The settings table keeps their rows; a per-folder option
+  now imports its module (`importlib.import_module`) instead of reading `sys.modules`, which no longer holds the
+  module when `fights.fight` runs as `__main__`.
+- **Test seams for programs that used to run a Textual app**: `tests/fight_harness.py`'s `served_fights()` replaces
+  `fights.web.server.serve_fight` (the command line's fights are recorded, scenario slots answered on the harness);
+  `tests/loop_scripts.py`'s `served()` replaces `serve()` and runs the program on one harness, each screen driven by
+  the next script (`flow_scripted()` and `world_scripted()` are its aliases). `tests/widget_kinds.py` names the
+  widget kinds the old tests asserted (`Input`, `MapView`, `Selector`, `Tick`, ...) by name only.
+- **`tests/panel_check.py` was rewritten, not deleted** (task 4.3 said delete): the test-suite spec still requires the
+  panel checks, now over the kit's components on the harness.
+- **Deleted tests** that proved only what Textual drew or how the adapter forwarded: `tests/tui.py`, `test_tui.py`,
+  `stress.sh`, `test_editor_adapter.py`, `test_fight_adapter.py`, `web_side_by_side.py`, `test_ticks.py`,
+  `test_editor_tree.py`, the re-export ("old names still work") tests, the log-selection tests of `test_summary.py`
+  (Textual's mouse selection), the "Not here yet" tests, `test_the_same_pictures` (SVGs redrawn through Textual),
+  `test_the_keys_screen_has_the_fight_screens_groups` (FightApp's rows); the scenario tests that went through the
+  Textual menu run on `served()`.
+- **The keys reference** (`docs/manual/keys.md`) is generated from the presenters: besides the command palette's row
+  it gained the dialogs' `?` and Enter rows and the tables of screens the Textual reader never reached (Edit a
+  fighter, Narrate, Trade, How many), and the peaceful place's rows are in the presenter's order.
+- **`FightLogic.streams`** stays: the harness runs without the AI turn stream as the reference path
+  (`test_ai_stream.py`'s `test_without_the_stream`).
+- **The palette**: `Program.PALETTE` and the footer's `palette` field are gone, so the client draws no `^p palette`
+  (the client's `Footer.svelte` still reads an absent field as none); the host's own `ctrl+p` binding (`APP_KEYS`) is gone too, so ctrl+p does nothing.
+- **Hooks only the Textual host read** are gone: `INLINE_STYLES`, the editor's `host` parameter,
+  `FightPresenter.markup_titles`, `EditorModel.theme_tiles` (the editor draws `dark` unless `--tiles` says otherwise).
+- **The theme**: `src/fights/web/theme.py` is deleted; `theme.json` and `theme.css` are kept by hand and a test holds
+  them equal. The roster's light backgrounds and `dark_theme()` are gone with the light tileset.
+- **`tests/select.py`**: the core plus `web`; an unmatched `src/` path adds `web` (the safe default), the engine and
+  the screenless command lines (`*cli.py`) add nothing, and the test files with a browser test outside `test_web_*`
+  have their own rows. The guard is `conftest.check_web_marker()`, run before the `chromium` fixture launches anything.
+- **The screenshots** are PNGs from Chromium (`docs/manual/screenshots.py` drives each recipe on the harness, then
+  serves it); `scenario-difficulty`'s Figures pane can't scroll in the client, so its Difficulty block is cut off in
+  the shot (a client fix for later).
+- The test fixture's `tests/fixtures/data/tiles/light.json` stays, as a creator's own tileset beside the shipped
+  `dark` and `ascii` (the editor's tileset tests use it); `fight` and `serve()` stopped by ctrl+c return 130 in the
+  saves tests too.
+- The intermediate commits aren't each green: the suite passes at the branch's head.

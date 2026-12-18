@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
+from fights.engine import tilesets as TILESETS
+from fights.present.map import draw as PM_DRAW
 from fights.engine import balance as B
-from fights.ui import mapview as MV
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import schema as S
@@ -192,15 +193,15 @@ def test_forget_map_rereads_a_changed_file(tmp_path):
 def test_map_text_from_rows_in_memory():
     data = arena()
     grid = R.load_map(str(ARENA))
-    assert MV.map_text(R.grid_of(data), (), rows=data["rows"]).plain == MV.map_text(grid, ()).plain
+    assert PM_DRAW.map_text(R.grid_of(data), (), rows=data["rows"]).plain == PM_DRAW.map_text(grid, ()).plain
     edited = paint(copy.deepcopy(data), (4, 4), "#")
-    text = MV.map_text(R.grid_of(edited), (), rows=edited["rows"]).plain
+    text = PM_DRAW.map_text(R.grid_of(edited), (), rows=edited["rows"]).plain
     assert text.splitlines()[4] == "##· · · ##· · · · ##"
     names = {g: e["name"] for g, e in edited["legend"].items()}
-    legend = MV.legend_text(R.grid_of(edited), (), None, {}, 80, rows=edited["rows"], names=names).plain
+    legend = PM_DRAW.legend_text(R.grid_of(edited), (), None, {}, 80, rows=edited["rows"], names=names).plain
     assert "the wall" in legend and "the door" in legend
-    ov, _ = MV.overview_text(R.grid_of(edited), (), glyph_rows=edited["rows"])
-    assert ov.plain == MV.overview_text(grid, ())[0].plain  # 4,4 and the walls are both grey
+    ov, _ = PM_DRAW.overview_text(R.grid_of(edited), (), glyph_rows=edited["rows"])
+    assert ov.plain == PM_DRAW.overview_text(grid, ())[0].plain  # 4,4 and the walls are both grey
 
 
 # --------------------------------------------------------------------------- feature names without digits
@@ -227,7 +228,7 @@ def test_a_tile_the_tileset_lacks_warns():
     data["legend"]["D"]["tile"] = "door"
     assert not any("tile" in w for w in B.lint_map(data, tileset="dark")[1])
     assert any("isn't in the ascii tileset" in w for w in B.lint_map(data, tileset="ascii")[1])
-    assert B.lint_map(data, tileset=MV.load_tileset("light")) == B.lint_map(data, tileset="light")
+    assert B.lint_map(data, tileset=TILESETS.load_tileset("light")) == B.lint_map(data, tileset="light")
 
 
 def puddled(entry: dict) -> dict:
@@ -266,11 +267,11 @@ def test_map_text_from_rows_in_memory_with_tiles():
     data = arena()
     paint(data, (2, 2), "#")  # a lone wall in the room: a cap
     grid = R.grid_of(data)
-    text = MV.map_text(grid, [], rows=data["rows"], tileset="dark")
+    text = PM_DRAW.map_text(grid, [], rows=data["rows"], tileset="dark")
     assert text.plain.split("\n")[2][4:6] == "■ "
     data["legend"]["#"]["tile"] = "crate"  # what the painter shows once the picker names a tile
     grid = R.grid_of(data)
-    assert MV.map_text(grid, [], rows=data["rows"], tileset="dark").plain.split("\n")[2][4:6] == "▣ "
+    assert PM_DRAW.map_text(grid, [], rows=data["rows"], tileset="dark").plain.split("\n")[2][4:6] == "▣ "
 
 
 def test_cover_on_an_opaque_cell_never_applies():

@@ -1,6 +1,7 @@
-"""The project's layout (src-layout-and-lint): all the program's Python in the package `fights` under src/, installed
-by `uv sync` with its entry points; the engine in fights.engine (no Textual), the shared Textual code in fights.ui;
-every default location from fights/engine/paths.py, under data/ and never under src/."""
+"""The project's layout (src-layout-and-lint, web-app): all the program's Python in the package `fights` under src/,
+installed by `uv sync` with its entry points; the engine in fights.engine, the presenters in fights.present, the web
+host in fights.web, and no Textual anywhere; every default location from fights/engine/paths.py, under data/ and
+never under src/."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -60,8 +62,7 @@ def entry(name: str, *args) -> subprocess.CompletedProcess:
 
 
 def test_engine_imports_no_textual():
-    """Importing every engine module (in a fresh interpreter) loads no Textual module: the UI lives in fights.ui and
-    the two apps."""
+    """Importing every engine module (in a fresh interpreter) loads no Textual module."""
     code = (
         "import sys; "
         + "; ".join(f"import fights.engine.{m}" for m in ENGINE)
@@ -103,49 +104,53 @@ def imported_names(path: Path, root: Path = PACKAGE.parent) -> set[str]:
     return names
 
 
-@pytest.mark.parametrize(("area", "other"), [("editor", "fight"), ("fight", "editor")])
-def test_the_apps_areas_do_not_import_each_other(area, other):
-    """No module under src/fights/ui/<area>/ imports the other app's areas (fights.ui.<other> or anything under it) or
-    the other app (fights.<other>). Every import counts wherever it is: at the top, inside a function (a lazy import)
-    or under `if TYPE_CHECKING:` (a type-only import still ties the packages together); `from fights.ui import fight`
-    and relative imports are resolved to the module they name. Shared code goes in fights.ui (mapview, ticks) or the
-    engine."""
-    banned = (f"fights.ui.{other}", f"fights.{other}")
-    found = sorted(
-        f"{f.relative_to(PACKAGE)}: {name}"
-        for f in (PACKAGE / "ui" / area).rglob("*.py")
-        for name in imported_names(f)
-        if any(name == b or name.startswith(b + ".") for b in banned)
+NO_TEXTUAL = ("textual", "fights.ui")  # web-app, "No Textual": gone with the cut-over
+
+
+def textual_imports(*folders: Path) -> list[str]:
+    """Every import of textual or fights.ui in the .py files under `folders`: "file: module", lazy and TYPE_CHECKING
+    imports included."""
+    return sorted(
+        f"{f.relative_to(folder.parent).as_posix()}: {name}"
+        for folder in folders
+        for f in folder.rglob("*.py")
+        if "node_modules" not in f.parts
+        for name in imported_names(f, f.parent)
+        if any(name == b or name.startswith(b + ".") for b in NO_TEXTUAL)
     )
-    assert found == []
 
 
-def test_the_web_package_never_imports_textual():
-    """fights.web (the web host, the server, the replay program and spans) imports no Textual module itself, lazily or
-    under TYPE_CHECKING either; the replay may import fights.ui.mapview and fights.ui.fight.roster for their drawing
-    functions, which still sit beside Textual widgets until web-mapview and web-fight. theme.py, the build-time tool
-    that asks Textual for its theme's variables, is the one exception."""
-    found = sorted(
-        f"{f.relative_to(PACKAGE)}: {name}"
-        for f in (PACKAGE / "web").rglob("*.py")
-        if f.name != "theme.py"
-        for name in imported_names(f)
-        if name == "textual" or name.startswith("textual.")
-    )
-    assert found == []
+def test_no_textual_anywhere():
+    """web-app, "No Textual": no module under src/, tests/ or docs/ imports textual or fights.ui, and src/fights/ui/
+    doesn't exist."""
+    assert textual_imports(*(paths.ROOT / d for d in ("src", "tests", "docs"))) == []
+    assert not (PACKAGE / "ui").exists()
 
 
-def test_the_web_package_imports_nothing_of_fights_ui():
-    """fights.web imports nothing of fights.ui (web-fight): the replay viewer reads the fight screen's layout, roster,
-    panels and words from fights.present.fight. theme.py, the build-time tool, is the one exception."""
-    found = sorted(
-        f"{f.relative_to(PACKAGE)}: {name}"
-        for f in (PACKAGE / "web").rglob("*.py")
-        if f.name != "theme.py"
-        for name in imported_names(f)
-        if name == "fights.ui" or name.startswith("fights.ui.")
-    )
-    assert found == []
+def test_an_import_left_behind(tmp_path):
+    """Scenario "An import left behind": a test file importing Textual is named, with what it imports."""
+    folder = tmp_path / "tests"
+    folder.mkdir()
+    (folder / "test_old.py").write_text("from textual.widgets import OptionList\n", encoding="utf-8")
+    (folder / "test_fine.py").write_text("from fights.present import kit as K\n", encoding="utf-8")
+    assert textual_imports(folder) == [
+        "tests/test_old.py: textual.widgets",
+        "tests/test_old.py: textual.widgets.OptionList",
+    ]
+
+
+def test_the_dependencies_name_rich_and_not_textual():
+    """web-app, "The lock file": pyproject.toml's dependencies name rich and not textual; uv.lock holds a rich package
+    and no textual one."""
+    project = tomllib.loads((paths.ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    named = list(project["project"]["dependencies"]) + [
+        d for group in project.get("dependency-groups", {}).values() for d in group if isinstance(d, str)
+    ]
+    names = {re.split(r"[<>=!~\[; ]", d, maxsplit=1)[0].lower() for d in named}
+    assert "rich" in names and "textual" not in names
+    lock = tomllib.loads((paths.ROOT / "uv.lock").read_text(encoding="utf-8"))
+    packages = {pkg["name"] for pkg in lock["package"]}
+    assert "rich" in packages and "textual" not in packages
 
 
 def test_the_fights_setup_is_under_the_presenters_rule():
@@ -196,6 +201,15 @@ def test_a_presenter_that_imports_textual(tmp_path):
     ]
 
 
+def test_textual_through_the_back_door(tmp_path):
+    """ui-presenters, "Textual through the back door": a presenter module importing fights.fight inside a function
+    is named with fights.fight (the entry points serve the programs; the presenters never import them)."""
+    folder = tmp_path / "fights" / "present" / "start"
+    folder.mkdir(parents=True)
+    (folder / "door.py").write_text("def f():\n    from fights import fight as F\n", encoding="utf-8")
+    assert present_imports(tmp_path) == ["fights.present.start.door: fights.fight"]
+
+
 def test_the_map_is_under_the_presenters_rule(tmp_path):
     """fights.present.map (the map's drawing, MapState) is checked as every presenter module is: a module of it that
     imports the Textual widget fails, and the real package imports none."""
@@ -211,10 +225,9 @@ def test_the_map_is_under_the_presenters_rule(tmp_path):
 
 
 def test_the_web_host_imports_no_textual_app():
-    """fights.web.host (the web host) imports neither Textual nor the apps nor the replay (which draws with the fight
-    screen's Textual-side functions): a web start menu loads no Textual (tests/test_web_shell.py's fresh interpreter
-    checks the whole chain)."""
-    banned = ("textual", "fights.ui", "fights.fight", "fights.editor", "fights.web.replay", "fights.web.server")
+    """fights.web.host (the web host) imports neither the entry points, nor the replay, nor the server: the host serves
+    any program it is given (tests/test_web_shell.py's fresh interpreter checks the whole chain)."""
+    banned = ("fights.fight", "fights.editor", "fights.web.replay", "fights.web.server")
     found = sorted(
         name
         for name in imported_names(PACKAGE / "web" / "host.py")
@@ -235,9 +248,8 @@ def test_the_engine_imports_no_presenter():
 
 
 def test_no_test_waits_real_time():
-    """No test waits a set time (a pause with a number of seconds): an app's timers go through tests/tui.py's
-    ManualTimers, and "nothing happened" is asserted on the state that rules it out, so how fast the machine is
-    decides nothing."""
+    """No test waits a set time (a pause with a number of seconds): a presenter's timers run on the harness's clock,
+    and "nothing happened" is asserted on the state that rules it out, so how fast the machine is decides nothing."""
     timed = re.compile(r"pilot\.pause\(\s*[0-9.]")
     found = [
         f"{f.name}:{n}"
@@ -246,24 +258,6 @@ def test_no_test_waits_real_time():
         if timed.search(line)
     ]
     assert found == []
-
-
-RAW_TICKS = ("Checkbox(", "SelectionList(", "SelectionList[", "RadioButton(", "RadioSet(")
-
-
-def test_ticks_are_drawn_as_brackets():
-    """Every checkbox and selection list is fights.ui.ticks's Tick / TickList ([x] / [ ]): Textual's own draw an X that
-    is always there, on or off, and only recolour it. fights.present and fights.web are left out: the kit's
-    SelectionList is plain data (it imports no Textual), drawn as a TickList by the adapter and as a list of
-    `[x]` / `[ ]` rows by the web client."""
-    raw = [
-        f"{f.relative_to(PACKAGE)}: {s}"
-        for f in sorted(PACKAGE.rglob("*.py"))
-        if f.name != "ticks.py" and not {"present", "web"} & set(f.relative_to(PACKAGE).parts)
-        for s in RAW_TICKS
-        if s in f.read_text(encoding="utf-8").replace("class Tick(Checkbox)", "")
-    ]
-    assert raw == []
 
 
 FOLDERS = (
@@ -356,14 +350,13 @@ def test_the_entry_points_read_the_fixtures(tmp_path):
 
 
 def test_nothing_left_at_the_root():
-    """No Python module of the program at the project folder's root; src/fights/ holds the apps, engine/ and ui/."""
+    """No Python module of the program at the project folder's root; src/fights/ holds the command lines, engine/,
+    present/ and web/."""
     assert not sorted(p.name for p in paths.ROOT.glob("*.py"))
     assert (PACKAGE / "__init__.py").is_file()
     assert (PACKAGE / "fight.py").is_file() and (PACKAGE / "editor.py").is_file()
-    assert (PACKAGE / "engine" / "__init__.py").is_file() and (PACKAGE / "ui" / "__init__.py").is_file()
-    assert (PACKAGE / "ui" / "editor" / "__init__.py").is_file() and (
-        PACKAGE / "ui" / "fight" / "__init__.py"
-    ).is_file()
+    for package in ("engine", "present", "web"):
+        assert (PACKAGE / package / "__init__.py").is_file(), package
     assert {f"{m}.py" for m in ENGINE} <= {p.name for p in (PACKAGE / "engine").glob("*.py")}
     assert not (paths.ROOT / "engine").exists() and not (paths.ROOT / "ui").exists()
 

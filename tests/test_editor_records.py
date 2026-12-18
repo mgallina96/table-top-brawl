@@ -10,14 +10,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-from textual.widgets import Input, Select, Static, Tree
+from widget_kinds import Input, Select, Static, Tree
 
+from fights.engine import paths as PATHS
+from fights.present.editor import fields as PE_FIELDS
+from fights.present.editor import records as PE_RECORDS
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
-from fights import editor as E
-from fights.ui.editor.dialogs import Tick
+from widget_kinds import Tick
 from test_editor import data, drive, fewer_sims, fresh_sheet, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
 from fight_harness import click, press, settled, until
 import editor_harness as EH
@@ -161,9 +162,9 @@ def test_new_fighter_saved(data):
 
 def test_new_fighter_without_the_skill(monkeypatch):
     """No builder: the same sheet, made here."""
-    with_skill = E.new_sheet_data("Dock Worker", "trained", "grappler")
+    with_skill = PE_RECORDS.new_sheet_data("Dock Worker", "trained", "grappler")
     monkeypatch.setattr(B, "builder", lambda: None)
-    without = E.new_sheet_data("Dock Worker", "trained", "grappler")
+    without = PE_RECORDS.new_sheet_data("Dock Worker", "trained", "grappler")
     assert without["stats"] == with_skill["stats"] and sum(without["stats"].values()) == 36
     assert without["starting_status"] == with_skill["starting_status"]
     assert B.lint_sheet(without)[0] == []
@@ -414,7 +415,7 @@ def test_a_new_throwable(data, monkeypatch):
         obj_row(app, "damage").query_one(Input).value = "1d4"
         await until(pilot, lambda: doc.obj.get("damage") == "1d4" and len(doc.obj["tags"]) == 3)
         # the in-memory object is offered at once: the holding field and the placer's picker
-        assert ("glass ashtray", "glass ashtray") in E.holding_options(app.object_templates())
+        assert ("glass ashtray", "glass ashtray") in PE_FIELDS.holding_options(app.object_templates())
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty
 
@@ -693,7 +694,7 @@ def test_quitting_without_saving_keeps_deleted_files(data):
 
 def test_export_a_fighter(data, monkeypatch):
     """editor, "Export a fighter" (default folder, the sheet's JSON) and "Taken export name" (`_2`)."""
-    monkeypatch.setattr(E.paths, "EXPORTS", data / "exports")
+    monkeypatch.setattr(PATHS, "EXPORTS", data / "exports")
     out = data / "exports"
 
     async def test(app, pilot):
@@ -746,7 +747,7 @@ def test_export_to_another_folder_and_cancel(data, tmp_path):
 
 def test_a_creature_does_not_export(data, monkeypatch):
     """editor, "A creature does not export"."""
-    monkeypatch.setattr(E.paths, "EXPORTS", data / "exports")
+    monkeypatch.setattr(PATHS, "EXPORTS", data / "exports")
 
     async def test(app, pilot):
         seen = notes(app)

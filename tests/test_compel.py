@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 import pytest
-from textual.widgets import OptionList
+from widget_kinds import OptionList
 
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q

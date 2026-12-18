@@ -8,7 +8,7 @@ nothing about what the content says (tests-independent-of-data).
 - balance.scenario() makes every shipped action legal somewhere;
 - smoke fights: a few seeded random legal fights between each setting's fighters on each of its maps, to the end or
   a round cap, with nothing asserted about the outcome (only the software's own invariants, invariants.fight());
-- the manual's start-menu shots, drawn again through the presenters, equal the committed ones (`tui_fight`).
+- the shipped tilesets are dark and ascii, and `--tiles light` is refused before anything is served.
 
 Every other test reads tests/fixtures/data/ (conftest sets FIGHTS_DATA).
 """
@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 import os
 import random
-import re
 import shutil
 import subprocess
 import sys
@@ -589,8 +588,8 @@ def test_the_mech_fits_its_bay_but_not_the_service_corridor():
     assert all(R.place_problem(mech, x, [], grid) for x in corridor)
 
 
-@pytest.mark.parametrize("tileset", ["dark", "light"])
-def test_every_shipped_map_is_drawn_by_the_dark_and_light_tilesets(tileset):
+@pytest.mark.parametrize("tileset", ["dark"])
+def test_every_shipped_map_is_drawn_by_the_dark_tileset(tileset):
     ts = next(t for f in files("tiles") if (t := json.loads(f.read_text(encoding="utf-8"))).get("name") == tileset)
     assert "fire" in ts["tiles"] and len(ts["tiles"]["fire"]["glyph"]) == 2
     for f in files("maps"):
@@ -598,7 +597,7 @@ def test_every_shipped_map_is_drawn_by_the_dark_and_light_tilesets(tileset):
             assert entry.get("tile") is None or entry["tile"] in ts["tiles"], (f.stem, entry["tile"])
 
 
-@pytest.mark.parametrize("tileset", ["dark", "light"])
+@pytest.mark.parametrize("tileset", ["dark"])
 def test_the_shipped_liquids(tileset):
     """Scenario "The shipped liquids": `water` is liquid water, `lava` liquid lava, and the lair's fissure and the
     foundry's slag channel draw as lava (burning oil stays `fire`)."""
@@ -612,7 +611,7 @@ def test_the_shipped_liquids(tileset):
         assert next(e for e in legend.values() if e["name"] == entry)["tile"] == "lava"
 
 
-@pytest.mark.parametrize("tileset", ["dark", "light"])
+@pytest.mark.parametrize("tileset", ["dark"])
 def test_the_shipped_wet_tiles(tileset):
     """Scenario "The shipped wet tiles": `puddle` is wet water, `oil_spill` wet oil, the Grocery Store's cooking oil
     draws as `oil_spill`, and every shipped legend entry whose tile is wet names an `under` the tileset has (a dry
@@ -678,58 +677,26 @@ def test_fire_and_water_on_the_shipped_maps():
         } == {"enter", "shoved"}
 
 
-# ---------------------------------------------------------------------------- the start menu's pictures
+# ---------------------------------------------------------------------------- the shipped tilesets
 
 
-START_SHOTS = ("start-menu", "start-resume")  # the manual's shots of the start menu, drawn through the presenters
-FIGHT_SHOTS = (
-    "scenario-picker",
-    "slot-screen",
-    "map-picker",
-    "placement",
-    "fight",
-    "move-preview",
-    "then-preview",
-    "ai-suggestion",
-    "big-map",
-    "overview",
-    "levels",
-    "threat-overlay",
-    "keys",
-)  # the fight's (web-fight)
+def test_the_light_tileset_is_gone():
+    """web-app, "The light tileset is gone": the base setting's tiles/ holds the tilesets named dark and ascii (TILESETS)
+    and none named light."""
+    folder = paths.SHIPPED / "settings" / "base" / "tiles"
+    names = {json.loads(f.read_text(encoding="utf-8")).get("name") for f in folder.glob("*.json")}
+    assert set(T.TILESETS) == {"dark", "ascii"} and set(T.TILESETS) <= names and "light" not in names
 
 
-def normalised(svg: str) -> str:
-    """An SVG export with Textual's generated ids (`terminal-<hash>`) made equal."""
-    return re.sub(r"terminal-\d+", "terminal-X", svg.replace("\r\n", "\n"))
-
-
-PICTURES = (*START_SHOTS, *FIGHT_SHOTS)
-PICTURE_CHUNKS = 4  # one fresh interpreter each, so xdist workers share the shots
-PICTURES_S = 300  # a chunk's subprocess: about a quarter of the shots, each a Textual app on the shipped data
-
-
-@pytest.mark.tui_fight
-# the recipes' subprocess runs for up to PICTURES_S under load (about 10 s a chunk unloaded)
-@pytest.mark.timeout(PICTURES_S + 60)
-@pytest.mark.parametrize("chunk", range(PICTURE_CHUNKS))
-def test_the_same_pictures(tmp_path, chunk):
-    """The ui-presenters spec: the start menu on presenters draws the manual's start-menu and start-resume shots as
-    they are committed, once Textual's generated ids are normalised (the recipes run on the shipped data, in a fresh
-    interpreter, as the manual's shots are made); and web-fight's: the fight's thirteen shots, its screens on
-    presenters (FightApp, its dialogs, the scenario screens), as they are committed. The shots are split in
-    PICTURE_CHUNKS runs (every PICTURE_CHUNKS-th from `chunk`)."""
-    names = PICTURES[chunk::PICTURE_CHUNKS]
-    env = {k: v for k, v in os.environ.items() if k != "FIGHTS_DATA"}
-    args = [sys.executable, str(paths.ROOT / "docs" / "manual" / "screenshots.py"), "--out", str(tmp_path)]
-    for name in names:
-        args += ["--only", name]
-    out = subprocess.run(args, capture_output=True, text=True, cwd=paths.ROOT, env=env, timeout=PICTURES_S)
-    assert out.returncode == 0, out.stderr
-    images = paths.ROOT / "docs" / "manual" / "images"
-    for name in names:
-        shot = (tmp_path / f"{name}.svg").read_text(encoding="utf-8")
-        assert normalised(shot) == normalised((images / f"{name}.svg").read_text(encoding="utf-8")), name
+def test_light_is_no_longer_shipped():
+    """fight-screen, "Light is no longer shipped": `fight --tiles light` on the shipped data exits naming the tileset
+    file it can't read, before anything is served (no address printed)."""
+    env = {k: v for k, v in os.environ.items() if k not in ("FIGHTS_DATA", SET.ENV)}
+    args = [sys.executable, "-m", "fights.fight", "--no-browser", "--tiles", "light", "Aida Grassi", "Zoie Ross"]
+    out = subprocess.run(args, capture_output=True, text=True, cwd=paths.ROOT, env=env, timeout=120)
+    assert out.returncode == 2
+    assert "--tiles" in out.stderr and "light.json" in out.stderr and "can't read the tileset" in out.stderr
+    assert "http://" not in out.stdout
 
 
 def test_barrage_in_the_shipped_data():

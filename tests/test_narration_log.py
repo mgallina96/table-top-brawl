@@ -3,14 +3,14 @@ narration.txt, and nothing else in the file changes (fight-screen, "Undo and the
 
 from __future__ import annotations
 
-from fights.ui.fight import log as FL
+from fights.present.fight import log as PF_LOG
 
 
-def make(tmp_path, text: str | None = None) -> tuple[FL.NarrationLog, object]:
-    path = tmp_path / FL.NARRATION_FILE
+def make(tmp_path, text: str | None = None) -> tuple[PF_LOG.NarrationLog, object]:
+    path = tmp_path / PF_LOG.NARRATION_FILE
     if text is not None:
         path.write_bytes(text.encode("utf-8"))
-    return FL.NarrationLog(path), path
+    return PF_LOG.NarrationLog(path), path
 
 
 def test_from_the_held_lines(tmp_path):
@@ -72,7 +72,7 @@ def test_lines_played_afterwards_get_a_new_heading(tmp_path):
 
 
 def test_no_log_file(tmp_path):
-    log = FL.NarrationLog(None)
+    log = PF_LOG.NarrationLog(None)
     log.add(1, "One.")
     assert log.take_back(["One."]) == [] and log.lines == []
     assert log.take_back(["Two."]) == []  # nothing was written anywhere: nothing to report

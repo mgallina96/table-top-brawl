@@ -33,7 +33,7 @@ A folder a setting doesn't need can be left out. `data/settings.json` names the 
 ([The map](map.md#gore)): lumps thrown by a crushing blow, a blade's cast-off, smears, tracked blood, debris, a char
 where someone burned to death, and more. It is a viewer's preference for every setting: the shipped file turns it on,
 and `false` (or leaving the key out, or any other value) brings back the plain look. The marks behind it are kept
-whatever the flag, so a fight replays the same either way; the terminal's map, the rules and the AI never read it.
+whatever the flag, so a fight replays the same either way; the rules and the AI never read it.
 
 ### `gore_overkill`
 
@@ -116,8 +116,7 @@ alone is an error naming `currency`); `base` uses coins and `modern-city` dollar
 
 ### `lighting.json`
 
-An optional file beside `setting.json`: how the light looks when a fight is played in the browser (`uv run fight
---web`). The eye that adapts to a dark map, the darkness where no light reaches, the glow and the tint of lights, and
+An optional file beside `setting.json`: how the light looks when a fight is played (`uv run fight`). The eye that adapts to a dark map, the darkness where no light reaches, the glow and the tint of lights, and
 how an action's flames light the map. Base ships one with the values the game is tuned to; a setting built on it
 names only the keys it changes, and each key it leaves out comes from its parent (the code's defaults where no
 setting names it):

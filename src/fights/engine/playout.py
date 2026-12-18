@@ -1,6 +1,6 @@
 """A scenario played out with no screen and no files: the AI on every side, from setup to outcome.
 
-Engine only (no Textual, no fight folder). `setup()` puts a scenario in place on a state value for a party (the
+Engine only (no fight folder). `setup()` puts a scenario in place on a state value for a party (the
 presets made from their templates in memory, the party in its side's slots, statuses given or fresh); `play()` plays
 it to its outcome with the same rules of placement, turn order, rounds, waves and objectives as the fight screen
 (which calls the placement and turn-order functions here, so the two can't drift); `skirmish()` is a group fight on

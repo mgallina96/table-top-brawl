@@ -725,7 +725,6 @@ class IconLabProgram(Program):
 
     TITLE = TITLE
     BINDINGS = ()
-    PALETTE = False
 
     def __init__(self, setup: Setup) -> None:
         """The program previewing `setup`."""

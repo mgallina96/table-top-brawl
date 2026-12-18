@@ -1,4 +1,4 @@
-"""Rest and the risk of the road in a world, without Textual (the `rest-and-risk` change).
+"""Rest and the risk of the road in a world (the `rest-and-risk` change).
 
 Scenarios of world-rest, world-encounters and scenarios ("The party zone"). The world is the fixtures' Ashford (a
 region of turn 14, a town of turn 1), written into tmp_path with its town map given a risk layer, areas and encounter

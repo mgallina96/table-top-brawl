@@ -22,7 +22,7 @@ editor's Export writes a copy with a readable file name ([The editor](editor.md#
 
 The easiest way to make one is the editor's map painter ([The editor](editor.md#maps)).
 
-![The map painter on Night Alley](images/map-painter.svg)
+![The map painter on Night Alley](images/map-painter.png)
 
 ## A map file
 
@@ -192,7 +192,7 @@ In the browser the light is worked out live: fighters cast a soft shadow (they b
 by their tile (a fire, a brazier or a fireplace, lava and water waver, a neon sign buzzes off now and then, a strobe
 pulses), a firebomb's or a dragon's flames light the room while they burn, and on a dark map the eye adapts to the
 light it sees, so a few lava pools can light a whole cave and a flash closes it down for a moment. A browser without
-WebGL2 only shades the unlit cells. The terminal draws each light as a square of brighter cells within N.
+WebGL2 only shades the unlit cells.
 
 ### Ceiling lights
 
@@ -345,15 +345,18 @@ layers: see [The editor](editor.md#maps).
 
 ## Tiles and tilesets
 
-How a cell looks comes from the **tileset**, not from the map file. Three ship in `data/settings/base/tiles/` (uuid files, known by
+How a cell looks comes from the **tileset**, not from the map file. Two ship in `data/settings/base/tiles/` (uuid files, known by
 name):
 
-- `dark` and `light`: coloured tiles, joined walls, floor textures; the fight screen and the editor pick the one that
-  matches the terminal's theme.
-- `ascii`: the map's own characters, doubled, for terminals and fonts without box-drawing or braille characters.
+- `dark`: coloured tiles, joined walls, floor textures; the fight screen and the editor draw with it unless told
+  otherwise.
+- `ascii`: the map's own characters, doubled, without box-drawing or braille characters.
+
+There is no `light` tileset any more: the screens have one dark theme. `--tiles light` is refused before anything is
+served, naming the tileset file it couldn't read.
 
 ```bash
-uv run fight "Aida Grassi" "Zoie Ross" --map "The Bar" --tiles light
+uv run fight "Aida Grassi" "Zoie Ross" --map "The Bar" --tiles ascii
 uv run editor --tiles ascii
 ```
 
@@ -366,19 +369,19 @@ A tileset is a JSON file too: `--tiles NAME` loads your own by its `name`, `--ti
 `light`, `liquid` and `wet`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
 objects are drawn, by tag), and optional side colours. The `dark` tileset is the reference.
 
-A tile's `liquid` (`water` or `lava`) says its cells are a liquid: in the browser they are drawn moving, as ripples or
+A tile's `liquid` (`water` or `lava`) says its cells are a liquid: they are drawn moving, as ripples or
 as a crust split by glowing cracks, in the tile's own colours (for `lava`, `fg` is the crust and `bg` the glow), and no
-mark settles on them, in the browser or the terminal. It changes no rule; a cell's effects are what its legend entry
-says. `dark` and `light` mark their `water` and have a `lava` tile: Dragon's Lair's lava fissure and Foundry Floor's
+mark settles on them. It changes no rule; a cell's effects are what its legend entry
+says. `dark` marks its `water` and has a `lava` tile: Dragon's Lair's lava fissure and Foundry Floor's
 slag channel use it, while burning oil stays `fire`, which isn't a liquid. A tileset of your own stays still until its
 tiles say `liquid`.
 
 A tile's `wet` (`water` or `oil`) says its cells are a shallow wet floor: a puddle, meltwater, spilled beer, an oil
-slick. In the browser they are drawn as the floor they lie on, under a still, see-through film of water (inked from
+slick. They are drawn as the floor they lie on, under a still, see-through film of water (inked from
 the tile's `fg`) or of dark amber oil with faint rainbow bands, and a stain that lands there blooms in the water or
-beads on the oil ([The map](map.md#marks-on-the-ground)). A tile is `liquid` or `wet`, never both. `dark` and `light`
-mark their `puddle` tile `"wet": "water"` and have an `oil_spill` tile (`"wet": "oil"`) that the shipped oil slicks
-use. The terminal keeps the `~` glyph, and no rule reads `wet`: a puddle's slip is its legend entry's effects.
+beads on the oil ([The map](map.md#marks-on-the-ground)). A tile is `liquid` or `wet`, never both. `dark`
+marks its `puddle` tile `"wet": "water"` and has an `oil_spill` tile (`"wet": "oil"`) that the shipped oil slicks
+use. No rule reads `wet`: a puddle's slip is its legend entry's effects.
 
 Which floor a wet cell lies on is its legend entry's `under`, a tile name (`"under": "asphalt"`); without one it is the
 tileset's `floor`. Every cell of the entry gets that floor, so a puddle that lies across two floors is two entries,
@@ -386,12 +389,12 @@ each naming its own (the Grocery Store's meltwater: `"under": "court_floor"` in 
 shop). The lint warns about an `under` the tileset lacks (its floor is drawn), one on an entry whose tile isn't wet,
 and one that names a wet or liquid tile.
 
-A tile's `flames` (`fire`) draws flames licking over its cells in the browser, for as long as the map shows them, under
-the fog and over whoever stands there. Like `liquid` it changes no rule, and a terminal draws the tile as it always
-did. `dark` and `light` set it on `fire` (burning oil), `brazier` and `fireplace`.
+A tile's `flames` (`fire`) draws flames licking over its cells, for as long as the map shows them, under the fog and
+over whoever stands there. Like `liquid` it changes no rule. `dark` sets it on `fire` (burning oil), `brazier` and
+`fireplace`.
 
 A tile's `cold` (`true`) says its cells are snow or ice: with gore on ([The map](map.md#gore)), blood there dries ten
-times slower in the browser. It changes no rule, and no shipped tile is cold yet.
+times slower. It changes no rule, and no shipped tile is cold yet.
 
 A tileset's optional `marks` styles the [marks on the ground](map.md#marks-on-the-ground): `opacity` (0 to 1, default
 0.65; 0 draws none), the `blood` and `scorch` colours (`#rrggbb`) and `glyphs`, a kind (`drip`, `blood`, `spray`,

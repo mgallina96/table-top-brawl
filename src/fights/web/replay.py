@@ -1,13 +1,13 @@
 """The replay viewer as a presenter program: a fight folder's log as the fight screen draws it, one entry at a time.
 
-`ReplayData.load(folder)` reads the folder once (nothing is ever written): the log's opening, then the state after
-each entry (session.apply_entry(), the engine's replay), the narrator's line of each played turn and the fight's
-settings (who the AI plays). `ReplayProgram` is what the web host runs for a tab; its one presenter, `Replay`, holds
-the entry shown and the side colours given out (as FightApp gives them: the roster first, then the map, kept for the
+`ReplayData.load(folder)` reads the folder once (nothing is ever written): the log's opening, then the state after each
+entry (session.apply_entry(), the engine's replay), the narrator's line of each played turn and the fight's settings
+(who the AI plays). `ReplayProgram` is what the web host runs for a tab; its one presenter, `Replay`, holds the entry
+shown and the side colours given out (as the fight screen gives them: the roster first, then the map, kept for the
 session), and its view is the fight screen's panes as kit components with explicit sizes in cells (the layout engine
 only places them): the header, the roster, the map (a `kit.Map` the client draws on its canvas), the turn panel's
-border, the details, the log and the footer. `left` / `right` step one entry, `home` / `end` go to the opening and
-the last one; `S` turns the side overlay on and off (side-overlay).
+border, the details, the log and the footer. `left` / `right` step one entry, `home` / `end` go to the opening and the
+last one; `S` turns the side overlay on and off (side-overlay).
 
 The map is interactive: `m` or a click focuses it, and its MapState then takes the map's keys (the cursor over the
 actor's free move, the pans, `z` the overview, `<` / `>` the levels), the pane's subtitle says the cursor's cell
@@ -15,9 +15,9 @@ and what is there, hovering a cell shows its words as a tooltip; Esc gives the k
 plays its animation (build_animation() from the state before the entry to the state after, the outcome re-resolved
 from the recorded dice) and then holds its callouts, as the fight screen does with callouts on.
 
-The layout is the fight screen's own arithmetic (screen_layout()), the roster is roster_text() (the Textual
-RosterPane's function) and the map is map_text() for the window the layout gives: the same functions the Textual
-screen calls, so the two can't drift.
+The layout is the fight screen's own arithmetic (screen_layout()), the roster is roster_text() (the roster's
+function) and the map is map_text() for the window the layout gives: the same functions the fight screen calls, so
+the two can't drift.
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ from fights.present.keys import title_with_key
 from fights.web import spans as SP
 
 TITLE = "Brawl"  # the header's title, as the fight screen's
-TILESET = "dark"  # v3 has one theme: textual-dark with the dark tileset
+TILESET = "dark"  # v3 has one theme (the TUI's textual-dark, frozen) with the dark tileset
 DEFAULT_SIZE = (160, 45)  # the size a session is laid out for before the client sends its own
 MIN_SIZE = (40, 12)  # a smaller window is laid out at this size (the panes need room for their borders)
 SETTINGS = "fight.settings"  # the fight screen's settings file in the folder (read for who the AI plays)
@@ -630,7 +630,6 @@ class ReplayProgram(Program):
 
     TITLE = TITLE
     BINDINGS = ()
-    PALETTE = False
 
     def __init__(self, data: ReplayData) -> None:
         """The program replaying `data`."""

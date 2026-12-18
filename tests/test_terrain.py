@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from fights.present.map import draw as PM_DRAW
 from fights.engine import events as EV
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -719,19 +720,18 @@ class TestTraps:
         assert "A sets off the snare. A is caught in a snare." in ev["summary"]  # "the": said already
 
     def test_hidden_cells_are_floor_until_revealed(self, make_char, tmp_path):
-        from fights.ui import mapview as MV
 
         g = room(tmp_path, ["######", "#.p..#", "######"], p=PLATE)
         assert R.shown_entry(g, (2, 1))["name"] == "the floor" and R.unrevealed(g, (2, 1))
         assert R.place_of((3, 1), g)["name"] == "the wall"
-        assert "pp" not in MV.map_text(g, []).plain and "plate" not in MV.legend_text(g, [], None, {}, 80).plain
+        assert "pp" not in PM_DRAW.map_text(g, []).plain and "plate" not in PM_DRAW.legend_text(g, [], None, {}, 80).plain
         a = make_char("A")
         put(g, (a, (1, 1)))
         walk_to(a, (2, 1), [a], g, 5)
         assert not R.unrevealed(g, (2, 1))
-        assert "pp" in MV.map_text(g, []).plain
+        assert "pp" in PM_DRAW.map_text(g, []).plain
         assert R.place_of((3, 1), g) == {"rel": "by", "name": "a sprung trap", "at": [2, 1]}  # spent: its spent name
-        assert "pp a sprung trap" in MV.legend_text(g, [], None, {}, 80).plain
+        assert "pp a sprung trap" in PM_DRAW.legend_text(g, [], None, {}, 80).plain
 
     def test_revealed_but_live_is_named_as_its_entry(self, tmp_path, fight):
         g = room(tmp_path, ["######", "#.p..#", "######"], p=PLATE)

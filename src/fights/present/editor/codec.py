@@ -1,6 +1,6 @@
 """A form field's value in and out of its components, free of widgets.
 
-What `FieldRow.read()`, `write()` and `canon()` did on Textual's widgets, done on plain values.
+What the TUI's `FieldRow.read()`, `write()` and `canon()` did on its widgets, done on plain values.
 
 A field's components are named: `VALUE` for a kind with one (a text or integer field, a tick, a choice); a stat, a
 distance or a key for the small boxes (`minstat`, `rangemod`, `keyed`); `min` / `max` for a span; `hp`, `stat`, `dc`
@@ -8,7 +8,7 @@ for a hurt; a choice for each tick of a `multi`. A component's value is the text
 choice's value (`BLANK`: nothing picked). `to_parts()` gives a record's value as `Parts` (the components' values, the
 options a choice needs beyond the field's own, a pack's personal objects, a holding's own object); `from_parts()`
 reads them back (None: the field is absent; ValueError while a number or a pack's object is half typed); `canon()` is
-what `from_parts(to_parts(v))` gives, so equal to the read value means nothing changed. `FieldRow` is built on these.
+what `from_parts(to_parts(v))` gives, so equal to the read value means nothing changed.
 """
 
 from __future__ import annotations

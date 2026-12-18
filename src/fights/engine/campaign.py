@@ -1,6 +1,6 @@
 """Campaigns: a party through a branching line of scenario fights, carrying wounds, gear and deaths between them.
 
-Engine only (no Textual): the fight screen (fight/campaign.py) shows the campaign screen and plays each step as a
+Engine only: the presenters (fights.present.campaign) show the campaign screen and plays each step as a
 scenario fight; this module decides everything that isn't a turn.
 
 - `load_campaign(path)`: a campaign file (schema.Campaign, linted by balance.campaign_lint()) with its scenarios and

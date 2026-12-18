@@ -2,7 +2,7 @@
 
 An area is one record kind's form (the map's `MapArea`, the scenario's `ScenarioArea`, the tournament's, the
 campaign's, the world's) as a part of `EditorPresenter`: it builds the Form tab's subtree under `form-<kind>` with
-the widget ids the Textual form had, and answers the events of the components it `owns()`. `FormArea` gives every
+the widget ids the TUI's form had, and answers the events of the components it `owns()`. `FormArea` gives every
 hook a default that does nothing, so an area writes only the ones it uses. Its keys' actions are `<PREFIX><name>`
 (the tournament's `tn_`, the campaign's `cp_`, the world's `wd_`): the presenter runs `action_<name>` on the area.
 """

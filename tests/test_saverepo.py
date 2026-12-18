@@ -17,6 +17,7 @@ from pathlib import Path
 import platformdirs
 import pytest
 
+from fights.engine import fightfiles as FIGHTFILES
 from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import filenames as FN
@@ -157,12 +158,12 @@ def test_written_portable(tmp_path):
     """save-repo, "Written portable": fight.settings and the fight.commands head name the sheets and the map under
     the data root as `$DATA/...`, with no drive or user folder."""
     folder = played(tmp_path / "logs")
-    settings = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+    settings = json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))
     head = json.loads((folder / "fight.commands").read_text(encoding="utf-8").splitlines()[0])
     assert settings["sheets"] == ["$DATA/fighters/aida_grassi.json", "$DATA/fighters/zoie_ross.json"]
     assert settings["map"] == head["map"] == "$DATA/maps/alley.json"
     assert sorted(head["sheets"].values()) == settings["sheets"]
-    text = (folder / F.SETTINGS).read_text(encoding="utf-8") + (folder / "fight.commands").read_text(encoding="utf-8")
+    text = (folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8") + (folder / "fight.commands").read_text(encoding="utf-8")
     assert str(Path.home()) not in text and str(paths.DATA) not in text and ":\\\\" not in text
 
 
@@ -171,11 +172,11 @@ def test_a_save_from_another_checkout_resumes(tmp_path):
     layout under `C:\\elsewhere\\Fights\\data\\`); it loads from this data root and no file of it is rewritten."""
     folder = played(tmp_path / "logs")
     elsewhere = json.dumps("C:\\elsewhere\\Fights\\data\\")[1:-1]
-    for name in (F.SETTINGS, "fight.commands"):
+    for name in (FIGHTFILES.SETTINGS, "fight.commands"):
         f = folder / name
         f.write_bytes(f.read_bytes().replace(b"$DATA/", elsewhere.encode()))
     before = {f.name: f.read_bytes() for f in folder.iterdir()}
-    assert b"elsewhere" in before[F.SETTINGS] and b"elsewhere" in before["fight.commands"]
+    assert b"elsewhere" in before[FIGHTFILES.SETTINGS] and b"elsewhere" in before["fight.commands"]
     setup = resumed(folder)
     assert sorted(c["name"] for c in setup.chars) == ["Aida Grassi", "Zoie Ross"]
     assert Path(setup.map_path) == paths.DATA / "maps" / "alley.json"
@@ -188,7 +189,7 @@ def test_a_sheet_of_the_fights_own_folder(tmp_path):
     """save-repo, "A sheet of the fight's own folder": a creature's sheet copied into the fight folder is read from
     the folder moved under another saves root."""
     folder = played(tmp_path / "logs", "--creature", "rat", "--auto-place")
-    settings = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+    settings = json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))
     own = [s for s in settings["sheets"] if s.startswith("$FIGHT/")]
     assert own, settings["sheets"]
     moved = tmp_path / "other-saves" / folder.name
@@ -210,9 +211,9 @@ def test_found_by_its_uuid(tmp_path, monkeypatch):
     stored = f"D:\\old\\fighters\\{uuid}.json"
     assert FN.located(stored) == str((fighters / f"{uuid}.json").resolve())
     folder = played(tmp_path / "logs")
-    settings = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+    settings = json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))
     settings["sheets"][0] = stored
-    (folder / F.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
+    (folder / FIGHTFILES.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
     setup = resumed(folder)
     assert any(Path(c["_path"]).name == f"{uuid}.json" and c["name"] == "Aida Grassi" for c in setup.chars)
 
@@ -285,7 +286,7 @@ def test_inside_the_games_checkout(tmp_path, served):
     fight_in(logs / "left-over")
     before = (g(checkout, "status", "--porcelain"), g(checkout, "log", "--format=%H"))
     assert not SR.is_repo_root(logs)
-    assert served(logs, lambda: fight_in(logs / "played")) == 0
+    assert served(logs, lambda: fight_in(logs / "played")) == 130  # stopped as by ctrl+c
     assert (g(checkout, "status", "--porcelain"), g(checkout, "log", "--format=%H")) == before
 
 
@@ -294,7 +295,7 @@ def test_git_missing(tmp_path, monkeypatch, served, capsys, repo):
     """save-repo, "Git missing": no git on the PATH, the session plays and saves, the console says it once."""
     root, _ = repo
     monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
-    assert served(root, lambda: fight_in(root / "played")) == 0
+    assert served(root, lambda: fight_in(root / "played")) == 130  # stopped as by ctrl+c
     assert (root / "played" / "fight.commands").is_file()
     assert capsys.readouterr().out.count(SR.NO_GIT) == 1
 
@@ -305,7 +306,7 @@ def test_leftovers_committed_at_launch(served, repo):
     first tab connects."""
     root, _ = repo
     fight_in(root / "cli-made")
-    assert served(root) == 0
+    assert served(root) == 130  # stopped as by ctrl+c
     assert served.seen["at_launch"][0] == SR.LEFTOVERS
     assert "cli-made/fight.commands" in g(root, "show", "--name-only", "--format=", "HEAD~0")
 
@@ -331,7 +332,7 @@ def test_a_session_committed_and_pushed(served, repo):
     """save-repo, "A session committed and pushed": one `Play session ...` commit holds the fight, the remote's
     branch points at it."""
     root, bare = repo
-    assert served(root, lambda: fight_in(root / "2026-12-03_140000")) == 0
+    assert served(root, lambda: fight_in(root / "2026-12-03_140000")) == 130  # stopped as by ctrl+c
     assert subjects(root)[0].startswith("Play session ") and " on " in subjects(root)[0]
     assert "- 2026-12-03_140000" in g(root, "log", "-1", "--format=%b")
     assert "2026-12-03_140000/fight.commands" in g(root, "show", "--name-only", "--format=", "HEAD")

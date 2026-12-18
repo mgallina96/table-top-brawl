@@ -1,6 +1,6 @@
 """Tournaments: files, entrants, the schedule and the table, a match's winner, recovery between rounds, the state.
 
-Engine only (no Textual): the fight screen (fight/tournament.py) runs the bracket and plays each match as a scenario
+Engine only: the presenters (fights.present.tournament) run the bracket and plays each match as a scenario
 fight; this module decides everything that isn't a turn.
 
 - `load_tournament(path)`: a tournament file (schema.Tournament, linted by balance.tournament_errors()) with its

@@ -14,6 +14,9 @@ import re
 import pytest
 
 from conftest import ScriptedDice, action, arrange, clinch, common, rec, use_grid
+from fights.present.editor import fields as PE_FIELDS
+from fights.present.editor import steps as PE_STEPS
+from fights.present.fight import text as PF_TEXT
 from fights.engine import ai as AI
 from fights.engine import events as EV
 from fights.engine import expect as X
@@ -690,21 +693,20 @@ class TestWords:
 
 class TestScreens:
     def test_the_object_lines_say_what_it_inflicts(self):
-        from fights.ui.editor.objects import object_words
-        from fights.ui.fight import text as T
+        from fights.present.editor.objects import object_words
 
         torch, bucket, dagger = held("torch"), held("water bucket"), held("poisoned dagger")
         assert "sets them alight (margin>=2)" in object_words(torch)
         assert "soaks them" in object_words(bucket) and "poisons them" in object_words(dagger)
         assert "makes them bleed" in object_words(dagger)
-        assert "sets them alight" in T.obj_label(held("molotov")) and "a hit soaks them" in T.obj_details(bucket)
+        assert "sets them alight" in PF_TEXT.obj_label(held("molotov")) and "a hit soaks them" in PF_TEXT.obj_details(
+            bucket
+        )
 
     def test_the_pickers_offer_the_new_conditions(self):
-        from fights.ui.editor import fields, steps
-
         for cond in ("burning", "wet", "poisoned"):
-            assert cond in steps.PATH_KINDS["cond"][1] and cond in steps.PATH_KINDS["conds"][1]
-            assert any(cond in f.choices for f in fields.OBJECT_FIELDS if f.path == "inflicts")
+            assert cond in PE_STEPS.PATH_KINDS["cond"][1] and cond in PE_STEPS.PATH_KINDS["conds"][1]
+            assert any(cond in f.choices for f in PE_FIELDS.OBJECT_FIELDS if f.path == "inflicts")
 
 
 class TestScenarios:

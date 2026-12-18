@@ -1,6 +1,6 @@
 """The editor presenter's objects, folders, marks, moves, Export and dialogs (`web-editor-records`, part 5).
 
-On the harness, without Textual: the same copies in tmp_path as tests/test_editor.py, the model built as `EditorApp`
+On the harness: the same copies in tmp_path as tests/test_editor.py, the model built as the editor
 builds it. The objects' form, New / Copy / Delete of an object, New folder, Rename, Delete of a folder, `m` and Move
 with its picker, and Export are the model's operations drawn by the presenter's own dialogs.
 """
@@ -12,8 +12,8 @@ import json
 from fights.engine import paths
 from fights.present.editor import presenter as EP
 from fights.present.editor import tree as TR
-from test_editor import data, mirror
-from test_editor_presenter import editor, fewer_sims
+from test_editor import data  # noqa: F401  (fixtures)
+from test_editor_presenter import editor, fewer_sims  # noqa: F401  (fixtures)
 
 
 def object_node(h, name: str) -> str:

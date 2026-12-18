@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import json
 
-import pytest
-from textual.widgets import Input, Select, SelectionList, Static
+from widget_kinds import OptionList
+from widget_kinds import Input, Static
 
-from fights import editor as E
+from fights.present.editor import docs as PE_DOCS
+from fights.present.editor import scenarios as PE_SCENARIOS
 from fights.engine import resolve as R
 from test_editor import (  # noqa: F401  (fixtures)
     data,
@@ -25,6 +26,7 @@ from test_editor import (  # noqa: F401  (fixtures)
 )
 from fight_harness import click, press, settled, until
 import editor_harness as EH
+import editor_views as EV_
 from editor_harness import editor_app
 
 
@@ -155,9 +157,9 @@ def test_objectives_move_and_go(data):
             await select_entry(app, pilot, "objectives", 0)
             await click(pilot, "#ent-remove")
         assert doc.data["objectives"] == []
-        ol = app.main.query_one("#entries", E.OptionList)
+        ol = app.main.query_one("#entries", OptionList)
         prompts = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
-        assert E.NO_OBJECTIVES in prompts  # the default, said
+        assert PE_SCENARIOS.NO_OBJECTIVES in prompts  # the default, said
         await until(pilot, lambda: "none: last side standing wins (dogs, players)" in str(app.stats_box().render()))
 
     drive(editor_app(data), test)
@@ -239,7 +241,7 @@ def test_adding_a_reinforcement(data):
         assert doc.data["waves"][0]["fighters"][-1] == {"creature": "wolf", "at": [38, 13]}
         assert app.entry == ("wave_fighters", 0, 2) and (38, 13) in p.waves
         assert any(R.st(s)["position"] == [38, 13] for s in p.stubs)
-        ol = app.main.query_one("#entries", E.OptionList)
+        ol = app.main.query_one("#entries", OptionList)
         prompts = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
         assert "Wave 1: Wolf 6 (AI) 38,13" in prompts and "Wave 1: Wolf 4 (pack, AI) 38,11" in prompts
         await select_entry(app, pilot, "fighters", 0)
@@ -294,7 +296,7 @@ def test_a_new_wave_and_its_message(data):
         "fighters": [{"creature": "guard_dog"}],
     }
     raw = (data / "scenarios" / "dogs_in_the_alley.json").read_text(encoding="utf-8")
-    assert raw == E.scenario_json_compact(saved) + "\n"  # one wave per line, as the shipped ones
+    assert raw == PE_DOCS.scenario_json_compact(saved) + "\n"  # one wave per line, as the shipped ones
 
 
 def test_an_entered_trigger(data):
@@ -336,9 +338,9 @@ async def open_map(app, pilot, name):
     return doc
 
 
-async def legend_panel(app, pilot, glyph) -> E.LegendPanel:
+async def legend_panel(app, pilot, glyph) -> EV_.LegendPanelView:
     """The legend panel on `glyph`, highlighted in the palette first (as a click there would)."""
-    pal = app.main.query_one("#palette", E.OptionList)
+    pal = app.main.query_one("#palette", OptionList)
     pal.highlighted = next(i for i in range(pal.option_count) if pal.get_option_at_index(i).id == glyph)
     panel = app.map_form.panel()
     await until(pilot, lambda: panel.glyph == glyph and panel.g.value == glyph)
@@ -346,7 +348,7 @@ async def legend_panel(app, pilot, glyph) -> E.LegendPanel:
     return panel
 
 
-async def detail(app, pilot, glyph) -> E.LegendDetailScreen:
+async def detail(app, pilot, glyph) -> EH.LegendDetailScreen:
     await click(pilot, (await legend_panel(app, pilot, glyph)).more)
     assert isinstance(app.screen, EH.LegendDetailScreen)
     return app.screen

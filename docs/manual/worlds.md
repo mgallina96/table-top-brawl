@@ -22,14 +22,13 @@ uv run fight --world "harbor county" --auto "Aida Grassi"
 
 First comes the party screen, as for a [campaign](campaigns.md#picking-the-party); then the world screen.
 
-A world plays in the browser too (`uv run fight --web --world NAME`, `--web --resume` of a chronicle's folder, or New
-world and Resume in the web start menu): the same screens, keys and saves, cell for cell. The save keys (`F5`, `F9`,
-`ctrl+s`, `ctrl+l`) work there as in the terminal: the page keeps the browser from reloading, saving the page or
-moving to the address bar ([The start menu in the browser](command-line.md#the-start-menu-in-the-browser)).
+New world and Resume of a chronicle in the start menu play it too. The save keys (`F5`, `F9`, `ctrl+s`, `ctrl+l`)
+work in the browser: the page keeps the browser from reloading, saving the page or moving to the address bar
+([In the browser](command-line.md#in-the-browser-serving-ports-and-tabs)).
 
 ### The world screen
 
-![Harbor County's world screen](images/world-screen.svg)
+![Harbor County's world screen](images/world-screen.png)
 
 - **The map** (`m`): the party's map, the party drawn as `@@`. Cells the party hasn't seen yet are blank. The cells
   the party reaches this turn are shaded; the arrows move the cursor and Enter moves the party there.
@@ -281,7 +280,7 @@ went and its text), then the next step's briefing, the place to go and, with a d
 ending, once over. On the map an entry leading to a step that is waiting is marked `!!` (and named in the ways in);
 the DM view adds the arcs' and the steps' ids.
 
-![The journal on Harbor County's world screen](images/journal.svg)
+![The journal on Harbor County's world screen](images/journal.png)
 
 Harbor County has one: **Night Shift**, the shipped campaign, its alley at the back alley, its park at the park and
 its mezzanine at the warehouse on Ninth. Vince starts it ("Any work going?"); once the alley is cleared, the park

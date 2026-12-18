@@ -19,6 +19,11 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import Dice, Ground, ScriptedDice, common, initiative, state_of, trap_dict, use_grid, working, rec, clinch
+from fights.engine import fightfiles as FIGHTFILES
+from fights.engine import playout as PLAYOUT
+from fights.present.fight import logic as PF_LOGIC
+from fights.present.fight import setup as PF_SETUP
+from fights.present.map import draw as PM_DRAW
 from fights import fight as F
 from fights.present.fight import screens as FD
 from fights.present import scenario as FSC
@@ -34,7 +39,7 @@ from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.engine import narration as N
 from fights.engine import schema as S
-from fights.ui import mapview as MV
+from widget_kinds import MapView
 from fight_harness import click, HarnessFight, RecordingFight, fight_app, press, settled, start
 
 MAPS = paths.DATA / "maps"
@@ -140,24 +145,24 @@ class TestMapFile:
             {"_id": "A", "name": "A"},
             {"position": list(up(g, 2, 2)), "hp": 5, "max_hp": 5, "conditions": {}, "range": {}},
         )
-        win = MV.Viewport.whole(g)
-        ground = MV.map_text(g, [c], tileset="ascii", window=win).plain.splitlines()
+        win = PM_DRAW.Viewport.whole(g)
+        ground = PM_DRAW.map_text(g, [c], tileset="ascii", window=win).plain.splitlines()
         assert len(ground) == g["h"] and "A " not in "".join(ground)
         win.show_level(1)
-        mezz = MV.map_text(g, [c], tileset="ascii", window=win).plain.splitlines()
+        mezz = PM_DRAW.map_text(g, [c], tileset="ascii", window=win).plain.splitlines()
         assert len(mezz) == g["h"] and mezz[2][4:6] == "A "
-        lines = MV.map_text(g, [c], tileset="ascii").plain.splitlines()
+        lines = PM_DRAW.map_text(g, [c], tileset="ascii").plain.splitlines()
         assert len(lines) == R.tall(g) and lines[6].strip() == "" and "A " in lines[9]
 
     def test_a_stair_shows_on_its_landing(self, g):
         """The stair (`up`, the ground's 1,4) is drawn on its landing too (the mezzanine's 1,4, a plain floor cell)."""
-        win = MV.Viewport.whole(g)
-        ground = MV.map_text(g, [], tileset="ascii", window=win).plain.splitlines()
+        win = PM_DRAW.Viewport.whole(g)
+        ground = PM_DRAW.map_text(g, [], tileset="ascii", window=win).plain.splitlines()
         win.show_level(1)
-        mezz = MV.map_text(g, [], tileset="ascii", window=win).plain.splitlines()
+        mezz = PM_DRAW.map_text(g, [], tileset="ascii", window=win).plain.splitlines()
         assert ground[4][2] == "S" and mezz[4][2] == "S" and mezz[4][4] == ground[4][4] != "S"  # only the landing
-        assert MV.stair_below(up(g, 1, 4), g, MV.map_layout(g)[0]) == (1, 4)
-        assert MV.stair_below(up(g, 2, 4), g, MV.map_layout(g)[0]) is None
+        assert PM_DRAW.stair_below(up(g, 1, 4), g, PM_DRAW.map_layout(g)[0]) == (1, 4)
+        assert PM_DRAW.stair_below(up(g, 2, 4), g, PM_DRAW.map_layout(g)[0]) is None
 
     def test_no_separator_cell_is_ever_offered(self, g, make_char, fight):
         seps = {(x, 6) for x in range(10)}  # the row between the bar floor and the mezzanine
@@ -169,7 +174,7 @@ class TestMapFile:
         assert not seps & set(R.spots(g, 80))
         assert R.start_cell(g) not in seps and R.level_of(R.start_cell(g), g) == 0
         assert not seps & set(R.path_steps(g, (2, 2)))
-        assert not seps & set(F.zone_cells((0, 0, 9, 12), g))
+        assert not seps & set(PLAYOUT.zone_cells((0, 0, 9, 12), g))
         assert not seps & {c for region in B.map_regions(g) for c in region}
         assert not seps & set(R.features(g)["cell"])
         ground = [{"name": "brick", "tags": []}]
@@ -348,7 +353,7 @@ class TestSameLevel:
         lamp = (6, 4)
         assert any(R.sees(lamp, c, lit) for c in lit["cells"] if R.level_of(c, lit) == 1)  # it could see up there
         assert R.lit_cells(lit) and all(R.level_of(c, lit) == 0 for c in R.lit_cells(lit))
-        assert all(R.level_of(c, lit) == 0 for c in MV.light_map(lit))
+        assert all(R.level_of(c, lit) == 0 for c in PM_DRAW.light_map(lit))
         # "Another level" (web-dynamic-lighting): B right above the lamp gets nothing from it, and is in the dark
         above = up(lit, *lamp)
         assert above in lit["cells"] and above not in LT.light_levels(lit)
@@ -626,7 +631,7 @@ class TestFalls:
         edge_score, _ = value_parts(common("shove"), a, b, put(g, (a, up(g, 2, 2)), (b, up(g, 3, 2))), g)
         assert edge_score > along_score
         assert [c for c, _ in R.shove_cells(a, b, common("shove"), edge, g)] == [up(g, 4, 2)]
-        assert MV.push_cells(up(g, 2, 2), b, edge, g, 1) == [up(g, 4, 2)]
+        assert PM_DRAW.push_cells(up(g, 2, 2), b, edge, g, 1) == [up(g, 4, 2)]
 
 
 class TestFallLandings:
@@ -1016,7 +1021,7 @@ class TestScenario:
         red, blue = make_char("Red"), make_char("Blue")
         session = R.open_fight(tmp_path / "loft", g)
         sc = R.load_scenario(SCENARIO)
-        chars, sides, *_, zones, _, _, _, _ = F.scenario_setup(
+        chars, sides, *_, zones, _, _, _, _ = PF_SETUP.scenario_setup(
             session, sc, [red["_path"], blue["_path"]], tmp_path / "loft", g
         )
         by = {c["name"]: c for c in chars}
@@ -1036,21 +1041,21 @@ class TestScenario:
         a, dog = make_char("A"), make_char("Dog")
         put(g, (a, up(g, 8, 3)))  # on the wave's cell
         fake = SimpleNamespace(grid=g, chars=[a, dog], entry_cell=lambda c, free: None)
-        cell = F.FightLogic.wave_cell(fake, {"at": [8, 3, 1]}, dog)
+        cell = PF_LOGIC.FightLogic.wave_cell(fake, {"at": [8, 3, 1]}, dog)
         assert R.level_of(cell, g) == 1 and R.cell_dist(cell, up(g, 8, 3)) == 1
-        cell = F.FightLogic.wave_cell(fake, {"zone": [1, 1, 2, 2, 1]}, dog)
+        cell = PF_LOGIC.FightLogic.wave_cell(fake, {"zone": [1, 1, 2, 2, 1]}, dog)
         assert R.from_cell(cell, g)[2:] == [1] and R.from_cell(cell, g)[0] in (1, 2)
 
     def test_deploy_zones_keep_their_level(self, g, tmp_path):
-        (tmp_path / F.SETTINGS).write_text(
+        (tmp_path / FIGHTFILES.SETTINGS).write_text(
             json.dumps({"zones": {"blue": [3, 3, 1, 1, 1], "red": [1, 1, 2, 2]}}), encoding="utf-8"
         )
-        saved = F.load_settings(tmp_path)
+        saved = FIGHTFILES.load_settings(tmp_path)
         assert saved["zones"] == {"blue": (1, 1, 3, 3, 1), "red": (1, 1, 2, 2)}
-        assert F.zone_on(saved["zones"]["blue"], g) == (1, 8, 3, 10)
+        assert PF_SETUP.zone_on(saved["zones"]["blue"], g) == (1, 8, 3, 10)
         assert R.zone_from_cells((1, 8, 3, 10), g) == [1, 1, 3, 3, 1]
-        assert F.zone_problem("blue", (1, 8, 3, 10), g, []) is None
-        assert "outside the map" in F.zone_problem("blue", (1, 4, 3, 8), g, [])  # across the separator
+        assert PF_SETUP.zone_problem("blue", (1, 8, 3, 10), g, []) is None
+        assert "outside the map" in PF_SETUP.zone_problem("blue", (1, 4, 3, 8), g, [])  # across the separator
 
 
 # =========================================================================== the fight screen: one level at a time
@@ -1065,9 +1070,9 @@ def char_at(name, cell):
 
 def drawn(g, chars, level, **kw):
     """map_text() of one whole level: (its lines, the Text, the window)."""
-    win = MV.Viewport.whole(g)
+    win = PM_DRAW.Viewport.whole(g)
     win.show_level(level)
-    text = MV.map_text(g, chars, tileset="ascii", window=win, **kw)
+    text = PM_DRAW.map_text(g, chars, tileset="ascii", window=win, **kw)
     return text.plain.split("\n"), text, win
 
 
@@ -1079,7 +1084,7 @@ def style_at(text, w, x, y):
 
 class TestOneLevel:
     def test_the_window_keeps_to_a_level(self, g):
-        win = MV.Viewport(0, 0, 4, 3, w=10, h=6, levels=2)
+        win = PM_DRAW.Viewport(0, 0, 4, 3, w=10, h=6, levels=2)
         assert (win.level, win.y_min) == (0, 0)
         win.centre_on(up(g, 8, 4))  # a mezzanine cell: the window goes up there
         assert win.level == 1 and win.y0 >= 7 and win.y0 + win.rows <= 13 and win.contains(up(g, 8, 4))
@@ -1087,24 +1092,24 @@ class TestOneLevel:
         assert win.y0 == 7
         assert win.reveal((2, 2)) and win.level == 0 and win.contains((2, 2))
         assert win.show_level(1) and win.y0 == 8 and not win.show_level(1)  # the same part of the other level
-        assert MV.Viewport.whole(g).key() == (0, 0, 10, 6, 10, 6)
+        assert PM_DRAW.Viewport.whole(g).key() == (0, 0, 10, 6, 10, 6)
 
     def test_the_ruler_counts_rows_within_the_level(self, g):
-        win = MV.Viewport.whole(g)
+        win = PM_DRAW.Viewport.whole(g)
         win.show_level(1)
-        lines = MV.ruled(MV.map_text(g, [], window=win), win).plain.split("\n")
+        lines = PM_DRAW.ruled(PM_DRAW.map_text(g, [], window=win), win).plain.split("\n")
         assert [line[:2] for line in lines[1:]] == [" 0", " 1", " 2", " 3", " 4", " 5"]
 
     def test_the_legend_lists_the_level_shown(self, g):
-        ground = MV.legend_text(g, [], None, {}, 200, level=0).plain
-        mezz = MV.legend_text(g, [], None, {}, 200, level=1).plain
+        ground = PM_DRAW.legend_text(g, [], None, {}, 200, level=0).plain
+        mezz = PM_DRAW.legend_text(g, [], None, {}, 200, level=1).plain
         assert "the bar" in ground and "the stairs" in ground and "the open edge" not in ground
         assert "the open edge" in mezz and "the bar" not in mezz
 
     def test_seen_through_the_gap(self, g):
         """The mezzanine is shown and B stands on the ground under its open air: B drawn dimmed in that cell."""
         b = char_at("Bo", (4, 2))
-        assert MV.seen_below(up(g, 4, 2), g) == (4, 2) and MV.seen_below(up(g, 2, 2), g) is None
+        assert PM_DRAW.seen_below(up(g, 4, 2), g) == (4, 2) and PM_DRAW.seen_below(up(g, 2, 2), g) is None
         lines, text, _ = drawn(g, [b], 1)
         assert lines[2][8:10] == "Bo" and "dim" in style_at(text, 10, 4, 2)
         lines, text, _ = drawn(g, [b], 0)
@@ -1117,47 +1122,47 @@ class TestOneLevel:
         from rich.style import Style
 
         b = char_at("Bo", (4, 2))
-        frame = MV.Frame(0.1, {}, flash={(4, 2): (MV.HIT_BG, 0.5)})
+        frame = PM_DRAW.Frame(0.1, {}, flash={(4, 2): (PM_DRAW.HIT_BG, 0.5)})
         _, text, _ = drawn(g, [b], 1, frame=frame)
         style = style_at(text, 10, 4, 2)
         assert "(" not in style and Style.parse(style).bgcolor is not None
 
     def test_a_ceiling_over_the_bar_floor(self, g):
-        assert MV.under_ceiling((2, 2), g) and not MV.under_ceiling((5, 2), g)  # the mezzanine's floor, its gap
-        assert not MV.under_ceiling(up(g, 2, 2), g)  # nothing above the top level
+        assert PM_DRAW.under_ceiling((2, 2), g) and not PM_DRAW.under_ceiling((5, 2), g)  # the mezzanine's floor, its gap
+        assert not PM_DRAW.under_ceiling(up(g, 2, 2), g)  # nothing above the top level
         _, text, _ = drawn(g, [], 0)
         assert "on #" in style_at(text, 10, 2, 2) and "on #" not in style_at(text, 10, 5, 2)
-        assert not MV.under_ceiling((2, 2), R.default_grid())
+        assert not PM_DRAW.under_ceiling((2, 2), R.default_grid())
 
     def test_someone_overhead(self, g):
         """The ground is shown and A stands on the mezzanine above a ground cell: the ↑ mark, 1 above."""
         a, b = char_at("A", up(g, 2, 2)), char_at("Bo", (6, 4))
         lines, _, win = drawn(g, [a, b], 0)
-        assert lines[2][4:6] == MV.OVERHEAD and "A " not in "".join(lines)
-        counts = MV.offscreen(win, [a, b])
+        assert lines[2][4:6] == PM_DRAW.OVERHEAD and "A " not in "".join(lines)
+        counts = PM_DRAW.offscreen(win, [a, b])
         assert counts == {"above": {None: 1}}
-        assert "1 above" in MV.offscreen_text(counts, {}).plain
+        assert "1 above" in PM_DRAW.offscreen_text(counts, {}).plain
         win.show_level(1)
-        assert MV.offscreen(win, [a, b]) == {"below": {None: 1}}
+        assert PM_DRAW.offscreen(win, [a, b]) == {"below": {None: 1}}
 
     def test_the_overview_shows_the_levels_side_by_side(self, g):
         a = char_at("A", up(g, 2, 2))
-        text, s = MV.overview_text(g, [a], cols=40, rows=10)
+        text, s = PM_DRAW.overview_text(g, [a], cols=40, rows=10)
         lines = text.plain.split("\n")
         assert lines[0].startswith("the bar f") and "the mezza" in lines[0]  # each cut to its level's width
-        assert MV.ov_size(g) == (22, 6)
-        assert MV.ov_spot(up(g, 2, 2), g) == (14, 2) and MV.ov_unspot((14, 2), g) == up(g, 2, 2)
-        assert MV.ov_unspot((10, 2), g) is None  # between the two levels
-        assert MV.ov_unspot(MV.overview_cell(s, 14, 1), g) == up(g, 2, 3)
-        assert MV.ov_spot((3, 4), R.default_grid()) == (3, 4)
+        assert PM_DRAW.ov_size(g) == (22, 6)
+        assert PM_DRAW.ov_spot(up(g, 2, 2), g) == (14, 2) and PM_DRAW.ov_unspot((14, 2), g) == up(g, 2, 2)
+        assert PM_DRAW.ov_unspot((10, 2), g) is None  # between the two levels
+        assert PM_DRAW.ov_unspot(PM_DRAW.overview_cell(s, 14, 1), g) == up(g, 2, 3)
+        assert PM_DRAW.ov_spot((3, 4), R.default_grid()) == (3, 4)
 
     def test_the_level_order_is_the_order_drawn_left_to_right(self, g):
-        """`<` / `>` follow MV.level_order(): the overview puts each level at its place in it, ground first."""
-        assert MV.level_order(g) == [0, 1]
-        assert MV.level_order({"levels": 3}) == [0, 1, 2]
-        assert MV.level_order(R.default_grid()) == [0]  # a map without levels
-        for place, z in enumerate(MV.level_order(g)):
-            assert MV.ov_spot(up(g, 2, 2, z), g)[0] == 2 + place * (g["w"] + MV.OV_GAP)
+        """`<` / `>` follow PM_DRAW.level_order(): the overview puts each level at its place in it, ground first."""
+        assert PM_DRAW.level_order(g) == [0, 1]
+        assert PM_DRAW.level_order({"levels": 3}) == [0, 1, 2]
+        assert PM_DRAW.level_order(R.default_grid()) == [0]  # a map without levels
+        for place, z in enumerate(PM_DRAW.level_order(g)):
+            assert PM_DRAW.ov_spot(up(g, 2, 2, z), g)[0] == 2 + place * (g["w"] + PM_DRAW.OV_GAP)
 
 
 class TestFallOnScreen:
@@ -1173,23 +1178,23 @@ class TestFallOnScreen:
                 ScriptedDice({"attack": 6, "defense": 5, "fall_check": 2, "fall_damage": 4}),
             )
         )
-        anim = MV.build_animation(ev.out, before, scene, g)
+        anim = PM_DRAW.build_animation(ev.out, before, scene, g)
         on_air = [i for i, f in enumerate(anim) if f.fighters.get("Bo") == up(g, 4, 2)]
-        landed = next(i for i, f in enumerate(anim) if MV.FALL_BG in f.flash.values())
+        landed = next(i for i, f in enumerate(anim) if PM_DRAW.FALL_BG in f.flash.values())
         assert on_air and on_air[-1] < landed and anim[landed].fighters["Bo"] == (4, 2)
-        assert anim[landed].flash == {(4, 2): MV.FALL_BG}
-        specs = MV.callout_specs(ev.out, R.position(a), R.position(b))
-        assert ("fall", up(g, 4, 2), "falls", MV.CALLOUT_OUT) in specs
-        MV.callout_frames(anim, specs)
+        assert anim[landed].flash == {(4, 2): PM_DRAW.FALL_BG}
+        specs = PM_DRAW.callout_specs(ev.out, R.position(a), R.position(b))
+        assert ("fall", up(g, 4, 2), "falls", PM_DRAW.CALLOUT_OUT) in specs
+        PM_DRAW.callout_frames(anim, specs)
         assert not any(sp[0] == "fall" for sp in anim[on_air[-1]].calls)
         assert any(sp[0] == "fall" for sp in anim[landed].calls)
-        win = MV.Viewport.whole(g)
+        win = PM_DRAW.Viewport.whole(g)
         win.show_level(1)
-        frame = MV.map_text(g, scene, window=win, frame=anim[on_air[-1]], tileset="ascii")
+        frame = PM_DRAW.map_text(g, scene, window=win, frame=anim[on_air[-1]], tileset="ascii")
         assert frame.plain.split("\n")[2][8:10] == "Bo" and "dim" not in style_at(frame, 10, 4, 2)
-        placed = MV.place_callouts(specs, g, win)
+        placed = PM_DRAW.place_callouts(specs, g, win)
         assert [(c.kind, c.text) for c in placed if c.kind != "actor"] == [("fall", "falls")]  # B's own: downstairs
-        after = MV.map_text(g, scene, window=win, tileset="ascii")
+        after = PM_DRAW.map_text(g, scene, window=win, tileset="ascii")
         assert "dim" in style_at(after, 10, 4, 2)  # seen through the gap now, no longer on the mezzanine
 
     def test_no_fall_no_fall_frame(self, g, make_char):
@@ -1203,32 +1208,32 @@ class TestFallOnScreen:
                 ScriptedDice({"attack": 6, "defense": 5}),
             )
         )
-        anim = MV.build_animation(ev.out, before, scene, g)
-        assert not any(MV.FALL_BG in f.flash.values() for f in anim)
-        assert not any(sp[0] == "fall" for sp in MV.callout_specs(ev.out, R.position(a), R.position(b)))
+        anim = PM_DRAW.build_animation(ev.out, before, scene, g)
+        assert not any(PM_DRAW.FALL_BG in f.flash.values() for f in anim)
+        assert not any(sp[0] == "fall" for sp in PM_DRAW.callout_specs(ev.out, R.position(a), R.position(b)))
 
 
 class TestAutoPlacement:
     def fake(self, g, chars, zones):
         app = SimpleNamespace(grid=g, chars=chars, sides={c["name"]: c.get("side") for c in chars}, zones=zones)
-        app.zone_cell = lambda c, free: F.FightLogic.zone_cell(app, c, free)
-        app.start_level = lambda c: F.FightLogic.start_level(app, c)
+        app.zone_cell = lambda c, free: PF_LOGIC.FightLogic.zone_cell(app, c, free)
+        app.start_level = lambda c: PF_LOGIC.FightLogic.start_level(app, c)
         return app
 
     def test_a_slot_upstairs(self, g, make_char):
         """A scenario's slot zone on the mezzanine: the fighter auto-placed there."""
         red, blue = make_char("Red", side="red"), make_char("Blue", side="blue")
         app = self.fake(g, [red, blue], {"blue": R.zone_to_cells([1, 1, 3, 3, 1], g)})
-        assert R.level_of(F.FightLogic.auto_cell(app, blue), g) == 1
-        assert R.level_of(F.FightLogic.auto_cell(app, red), g) == 0  # no zone: the ground level
+        assert R.level_of(PF_LOGIC.FightLogic.auto_cell(app, blue), g) == 1
+        assert R.level_of(PF_LOGIC.FightLogic.auto_cell(app, red), g) == 0  # no zone: the ground level
 
     def test_a_full_zone_keeps_its_level(self, g, make_char):
         blues = [make_char(f"Blue {i}", side="blue") for i in range(3)]
         app = self.fake(g, blues, {"blue": R.zone_to_cells([8, 4, 8, 4, 1], g)})
         for c in blues:
-            R.place_scene(c, F.FightLogic.auto_cell(app, c), [o for o in blues if R.on_grid(o)], g)
+            R.place_scene(c, PF_LOGIC.FightLogic.auto_cell(app, c), [o for o in blues if R.on_grid(o)], g)
         assert {R.level_of(R.position(c), g) for c in blues} == {1}
-        assert F.FightLogic.entry_cell(app, blues[0], [(2, 2), up(g, 2, 2)]) == up(g, 2, 2)
+        assert PF_LOGIC.FightLogic.entry_cell(app, blues[0], [(2, 2), up(g, 2, 2)]) == up(g, 2, 2)
 
 
 class LoftApp(HarnessFight):
@@ -1280,7 +1285,7 @@ class TestFightScreen:
         run_loft([a, b], t)
 
     def test_a_third_level_the_keys_land_on_the_neighbours(self, make_char, tmp_path):
-        """`<` / `>` from the middle level go to the tab on the left / right, along MV.level_order()."""
+        """`<` / `>` from the middle level go to the tab on the left / right, along PM_DRAW.level_order()."""
         data = loft_data()
         roof = copy.deepcopy(data["levels"][0])
         roof["name"] = "the roof"
@@ -1293,7 +1298,7 @@ class TestFightScreen:
         put(g3, (a, up(g3, 2, 2, 0)), (b, up(g3, 7, 2, 0)))
         a.session.save()
         b.session.save()
-        assert MV.level_order(g3) == [0, 1, 2]
+        assert PM_DRAW.level_order(g3) == [0, 1, 2]
 
         async def t(app, pilot):
             view = app.part("map")
@@ -1370,7 +1375,7 @@ class TestFightScreen:
             view = app.part("map")
             await press(pilot, "m", "z")
             assert view.overview and view.level == 0
-            view.ov_cursor = MV.ov_spot(up(g, 8, 4), g)
+            view.ov_cursor = PM_DRAW.ov_spot(up(g, 8, 4), g)
             await press(pilot, "enter")
             assert not view.overview and view.level == 1 and view.window.contains(up(g, 8, 4))
 
@@ -1417,7 +1422,7 @@ class TestPlacementOnLevels:
         async def t(app, pilot):
             screen = app.screen
             assert isinstance(screen, FD.Placement)
-            view = screen.query_one("#placemap", F.MapView)
+            view = screen.query_one("#placemap", MapView)
             assert view.level == 0 and "the bar floor" in str(view.border_title)
             await press(pilot, "z")
             view.cursor = (2, 2)

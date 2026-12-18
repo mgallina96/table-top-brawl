@@ -21,7 +21,7 @@ HP, wounds and packs, not fresh), and every painted encounter area (and the map'
 dangerous its table is. The bands are those of the editor's scenario difficulty ([Scenarios](scenarios.md)):
 trivial (no tint), easy (cool), hard (warm), deadly (hot).
 
-![The danger overlay on Harbor City](images/danger-overlay.svg)
+![The danger overlay on Harbor City](images/danger-overlay.png)
 
 The ratings are played in the background, nearest the cursor first, a batch at a time: the first batch draws a rough
 tint, the next ones refine it. The info pane says the band under the cursor and its range ("The Anchor: hard (deadly
@@ -42,7 +42,7 @@ Enter (or Do it) makes the change: the form and the menu close, and the narrator
 presses two painkillers into Aida Grassi's hand."). A change the rules refuse stays on the form with the reason
 ("0,0 on town is not a cell to stand on"). Escape goes back.
 
-![The DM menu](images/dm-menu.svg)
+![The DM menu](images/dm-menu.png)
 
 | Command | What it does |
 |---|---|
@@ -71,22 +71,16 @@ the load check's fixes, and never an encounter the DM spawned once its fight has
 
 ## Editing the world during play
 
-`E` opens the editor on the chronicle's world, at the place (or way in) under the cursor. The game waits while the
-editor is open where the terminal allows it; elsewhere the editor opens in a window of its own and the world screen
-says "editing the world...". Once the world file is saved, the world screen reads it again and runs the chronicle's
+`E` opens the editor on the chronicle's world, at the place (or way in) under the cursor: the editor
+(`uv run editor --open world:<world>/<place>`) starts on its own and opens the world's form in a new tab, and the
+message line says the editor opens in a new tab. The game goes on meanwhile. Once the world file is saved, the world screen reads it again and runs the chronicle's
 checks ([When the world changes](worlds.md#when-the-world-changes)): a place added shows up at once, and a map pulled
 from under the party sends it back to the start, with the reason in the log.
 
-In a browser tab the game can't wait: the web editor (`uv run editor --web --open world:<world>/<place>`) starts on
-its own and opens the world's form in a new tab, and the message line says "editing the world...". Where it can't be
-started, the message line says "run `uv run editor --open world:<world>/<place>` in a terminal: the world is read
-again once saved" and the command is copied to the clipboard. Either way the world is read again once its file is
-saved.
+## The DM app: a second seat
 
-## The DM app: a second terminal
-
-To run a world for players at the table, open the chronicle twice: the players' game in one terminal, the DM's in
-another.
+To run a world for players at the table, open the chronicle twice: the players' game on one server, the DM's on
+another (its own address, and its own token with `--lan`, so the players' address never opens it).
 
 ```bash
 uv run fight --resume <saves>/2026-11-02_201500_chronicle      # the players
@@ -96,7 +90,7 @@ uv run fight --dm <saves>/2026-11-02_201500_chronicle          # the DM
 The DM app is the world screen in the DM view, which can't be turned off, with `M`, `R`, `E` and the journal: none of
 the players' keys (moving, entering, waiting, sleeping, tending, trading, undo). While it is open, the players' world
 screen says "DM present" in its title and refuses `D` ("the DM is at the table"); a DM app closed for more than a
-minute (a closed terminal) frees it again. Each side sees the other's changes within a second.
+minute (a closed tab) frees it again. Each side sees the other's changes within a second.
 
 While the players are in a fight, the DM app says "the party is in" the place: the fight is theirs, and the DM's
 commands that touch the party wait for its end. A DM's encounter spawned while the players are on the world screen
@@ -108,23 +102,21 @@ table: ask them to load"); the DM app has `F5`, `F9`, `ctrl+s` and `ctrl+l` and 
 the map ("the party is in a place: load when they are back on the map" otherwise). The players' world screen follows
 within a second, saying "The DM loaded a save.", and opens the place or the fight the save holds.
 
-The table works in a browser too, and mixed: the DM app serves on a server of its own, so the players' address never
-opens it.
+With `--lan` the players and the DM can sit at their own devices:
 
 ```bash
-uv run fight --web --lan --resume <saves>/2026-11-02_201500_chronicle   # the players, on any device
-uv run fight --web --lan --dm <saves>/2026-11-02_201500_chronicle       # the DM, on another address and token
+uv run fight --lan --resume <saves>/2026-11-02_201500_chronicle   # the players, on any device
+uv run fight --lan --dm <saves>/2026-11-02_201500_chronicle       # the DM, on another address and token
 ```
 
-Each tab is a seat of its own on the chronicle, as each terminal is: a move in one tab is on the others of that server
-at once, and on another server's or a terminal's within a second. The DM app's heartbeat is kept while its tab is
-open: a closed tab frees the players' `D` a minute later, as a closed terminal does, a reload beats again at once,
-and stopping the DM's server (ctrl+c) removes it.
+Each tab is a seat of its own on the chronicle: a move in one tab is on the others of that server at once, and on
+another server's within a second. The DM app's heartbeat is kept while its tab is open: a closed tab frees the
+players' `D` a minute later, a reload beats again at once, and stopping the DM's server (ctrl+c) removes it.
 
 ## fights-world
 
 `uv run fights-world <chronicle folder>` gives the DM's commands on the command line, for scripts and for a DM
-without a second terminal:
+without a second seat:
 
 ```bash
 uv run fights-world <saves>/2026-11-02_201500_chronicle status

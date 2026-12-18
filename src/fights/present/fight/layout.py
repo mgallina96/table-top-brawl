@@ -2,7 +2,7 @@
 
 screen_layout() is a plain function: the sidebar's width, the log's height, the map pane's and the work row's
 heights, the turn panel's width and the map's window, from the terminal's size, whether the map pane shows, the
-map's height and the rulers. The app applies them (FightApp.fit_map(), fit_log(); Board.fit_window()).
+map's height and the rulers. The fight applies them (fit_map(), fit_log(); Board.fit_window()).
 """
 
 from __future__ import annotations

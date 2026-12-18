@@ -1,12 +1,11 @@
-"""The editor's records and its open record, as data: what `EditorApp` held, with the operations that don't draw.
+"""The editor's records and its open record, as data, with the operations that don't draw.
 
 `EditorModel` loads every kind of record the editor edits (the map-side kinds raw, as the forms load them, so links,
 uses and the folders work on them), and holds the open record (`mode` and the record of that kind), the trash, the
 generation counter `gen` that drops a stale worker's result, the caches and the matchup keys. Its operations are the
 lint, the unsaved files, the blocking errors (every kind's lint on the model: the scenarios', tournaments',
 campaigns' and worlds' from `fights.present.editor`'s module of that kind), the scenarios naming a record and the
-words a confirmation says about them, and what New, Copy and Delete act on. Nothing in it draws: the Textual editor
-keeps it as `app.model` and reads its attributes through properties.
+words a confirmation says about them, and what New, Copy and Delete act on. Nothing in it draws.
 """
 
 from __future__ import annotations
@@ -53,6 +52,7 @@ if TYPE_CHECKING:
     )
 
 ERRORS_SHOWN = 3  # blocking errors a refused save lists
+DEFAULT_TILES = "dark"  # what the map side draws with when --tiles is not given (the one theme's)
 MODE_KIND = {
     "action": "action",
     "sheet": "fighter",
@@ -99,7 +99,7 @@ def _at(src: Source, key: Path) -> bool:
 class SaveHooks:
     """What a save asks of the editor around the model: the setting's side, the folders' moves, a map file read anew.
 
-    `inherit`: before_save(), after_save(), remove_inherited(source) (fights.ui.editor.inherit.Inherit);
+    `inherit`: before_save(), after_save(), remove_inherited(source) (fights.present.editor.inherit.Inherit);
     `folders`: before_save(saved), after_save(saved) (Folders); `forget_map`: a saved or removed map file's path.
     """
 
@@ -169,8 +169,7 @@ class EditorModel:
         self.folders: object | None = None  # the folders and marks (its unsaved() joins the model's)
         self.lint_hooks: dict[str, Callable[[object], tuple[list, list]]] = {}  # list name -> its lint (objects)
         self.saving = SaveHooks()  # what save() asks of the editor around it
-        self.tiles: str | None = None  # --tiles NAME|PATH: what the map side draws with (None: by the theme)
-        self.theme_tiles = "dark"  # what --tiles defaults to: dark, or light on a light theme (the host says)
+        self.tiles: str | None = None  # --tiles NAME|PATH: what the map side draws with (None: DEFAULT_TILES)
         self._tileset: dict | None = None  # the drawing tileset, as refresh_tileset() last made it
 
     def reset_open(self) -> None:
@@ -416,11 +415,11 @@ class EditorModel:
     # ------------------------------------------------------------------ the map side's drawing and lint
 
     def drawing_doc(self) -> TilesetDoc | None:
-        """The editor's record of the tileset the map side draws with (--tiles, else by the theme), if it holds it.
+        """The editor's record of the tileset the map side draws with (--tiles, else DEFAULT_TILES), if it holds it.
 
         By its `name` (or file stem) for a name (`dark`), by path for a file.
         """
-        name = self.tiles or self.theme_tiles
+        name = self.tiles or DEFAULT_TILES
         p = Path(name)
         if p.suffix == ".json" or p.exists():
             key = p.resolve()
@@ -441,7 +440,7 @@ class EditorModel:
         doc = self.drawing_doc()
         ts = MP.live(doc.data) if doc is not None else None
         if ts is None:
-            ts = T.load_tileset(self.tiles or self.theme_tiles)
+            ts = T.load_tileset(self.tiles or DEFAULT_TILES)
         old = self._tileset
 
         def strip(t: dict) -> dict:

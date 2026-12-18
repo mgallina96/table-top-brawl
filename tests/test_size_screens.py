@@ -1,5 +1,5 @@
 """Fighter size on the fight screen (fighter-size): a big fighter drawn as a block on the map and targeted from any of
-its cells, and the placement screen's footprint. FightApp through tests/test_fight.py's helpers; the editor's side is
+its cells, and the placement screen's footprint. The fight screen through tests/test_fight.py's helpers; the editor's side is
 tests/test_editor_size.py.
 """
 
@@ -9,13 +9,13 @@ import asyncio
 import json
 
 import pytest
+from widget_kinds import MapView
 from conftest import ScriptedDice, always
-from fights import fight as F
+from fights.present.map import draw as PM_DRAW
 from fights.present.fight import screens as FD
 from fights.present import scenario as FSC
 from fights.present.presenter import KeysPresenter
 from fights.engine import resolve as R
-from fights.ui import mapview as MV
 from test_fight import RecordingApp, cell_style, cell_text, on_map
 from fight_harness import press, settled, start, until
 
@@ -29,10 +29,10 @@ def test_the_cyclops_on_the_map(make_char):
     a = make_char("A")
     on_map((cy, 5, 5), (a, 2, 2))
     g = R.default_grid()
-    text = F.map_text(g, [cy, a], sides={}, colors={"monsters": "#ff0000"})
+    text = PM_DRAW.map_text(g, [cy, a], sides={}, colors={"monsters": "#ff0000"})
     assert cell_text(text, g, 5, 5) == "Cy"
     for x, y in ((6, 5), (5, 6), (6, 6)):
-        assert cell_text(text, g, x, y) == MV.FOOT_GLYPH * 2
+        assert cell_text(text, g, x, y) == PM_DRAW.FOOT_GLYPH * 2
         assert "#ff0000" in cell_style(text, g, x, y)
     assert "#ff0000" in cell_style(text, g, 5, 5)
 
@@ -74,7 +74,7 @@ def test_placing_the_cyclops(make_char, tmp_path):
         await until(pilot, lambda: isinstance(app.screen, FD.Placement))
         screen = app.screen
         assert screen.current is cy
-        view = screen.query_one("#placemap", F.MapView)
+        view = screen.query_one("#placemap", MapView)
         assert (7, 2) in view.shade  # the cursor may go there: the refusal is said
         view.cursor = (7, 2)
         marks = screen.footprint(cy)

@@ -4,7 +4,7 @@ Each tab is a session of its own with its own `Chronicle` on the folder; session
 server keeps one `ChronicleWatch` for all its sessions: `after_event(session)` (after any session's event, on the
 loop) looks at every other session's watched files at once and sends a frame to each that changed, so a tab sees
 another tab's move on its next frame; `tick()` (every `REFRESH` second, on the loop) looks at every session's, for a
-writer in another process (a second server, the Textual DM app, a terminal).
+writer in another process (a second server, a terminal's fights-world).
 """
 
 from __future__ import annotations

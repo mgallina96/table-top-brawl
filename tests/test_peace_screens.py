@@ -11,14 +11,16 @@ import copy
 
 import pytest
 
+from fights.present.world.peace import PeaceFight
+from fights.present.world.screen import WorldScreen
+from fights.present.fight import setup as PF_SETUP
+from fights.present.world import peace as PW_PEACE
 from fights import fight as F
 from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import peace as PC
 from fights.engine import resolve as R
 from fights.engine import world as W
-from fights.ui.fight import peace as FP
-from fights.ui.fight import world as FW
 from tavern import BAR_EXIT, BEHIND_THE_COUNTER, TAVERN, at_the_tavern, tavern_world, write
 from loop_scripts import argv, world_scripted
 from fight_harness import press, settled, until
@@ -44,8 +46,8 @@ async def walk_in(app, pilot):
 
 
 def fight_of(app):
-    """The peaceful place's presenter: a Textual app's (`app.fight`), or the harness's presenter itself."""
-    return app.fight if isinstance(app, F.FightApp) else app
+    """The peaceful place's presenter: the harness's presenter itself."""
+    return app
 
 
 def cell(app, fid: str) -> tuple:
@@ -99,10 +101,10 @@ def test_walking_into_the_bar(monkeypatch, tmp_path):
         await quit_app(app, pilot)
 
     seen = play(monkeypatch, tmp_path, chron, look)
-    assert [type(a) for a in seen] == [FW.WorldApp, FP.PeaceApp]
+    assert [type(a) for a in seen] == [WorldScreen, PeaceFight]
     assert shown["peace"] and shown["keys"] == {}
     assert set(shown["placed"]) == {AIDA, ZOIE, BARMAN, BOUNCER} and all(shown["placed"].values())
-    log = (W.Chronicle.load(chron.folder).place_folder() / F.LOG_FILE).read_text(encoding="utf-8")
+    log = (W.Chronicle.load(chron.folder).place_folder() / PF_SETUP.LOG_FILE).read_text(encoding="utf-8")
     assert "initiative" not in log.lower()
     last = W.Chronicle.load(chron.folder).entries[-1]
     assert last["op"] == W.ENTER and last["fighters"] == [AIDA, ZOIE]
@@ -284,7 +286,7 @@ def test_thrown_out(monkeypatch, tmp_path):
         await press(pilot, "enter")
 
     seen = play(monkeypatch, tmp_path, chron, lose, quit_app)
-    assert [type(a) for a in seen] == [FW.WorldApp, FP.PeaceApp, FW.WorldApp]
+    assert [type(a) for a in seen] == [WorldScreen, PeaceFight, WorldScreen]
     again = W.Chronicle.load(chron.folder)
     assert again.state["current"] is None and again.state["history"][-1]["result"] == "lose"
     assert again.state["at"] == {"map": "town", "cell": [8, 3]} and "tavern" in again.state["places"]
@@ -300,7 +302,7 @@ def test_out_the_door(monkeypatch, tmp_path):
         await press(pilot, "L")
 
     seen = play(monkeypatch, tmp_path, chron, leave, quit_app)
-    assert [type(a) for a in seen] == [FW.WorldApp, FP.PeaceApp, FW.WorldApp]
+    assert [type(a) for a in seen] == [WorldScreen, PeaceFight, WorldScreen]
     again = W.Chronicle.load(chron.folder)
     assert again.entries[-1]["op"] == W.LEAVE_PLACE and again.state["at"] == {"map": "town", "cell": [8, 3]}
     assert again.why_not({"op": W.ENTER, "entry": "tavern_door"}) is None
@@ -438,7 +440,7 @@ def test_quit_in_peace(monkeypatch, tmp_path):
     world_scripted(monkeypatch, [back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert shown["kind"] is FP.PeaceFight and shown["peace"] and shown["at"] == BY_THE_BAR
+    assert shown["kind"] is PW_PEACE.PeaceFight and shown["peace"] and shown["at"] == BY_THE_BAR
 
 
 def test_quit_mid_brawl(monkeypatch, tmp_path):

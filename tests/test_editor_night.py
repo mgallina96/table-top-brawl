@@ -7,11 +7,10 @@ from __future__ import annotations
 
 import json
 
-import pytest
-from textual.widgets import Input, Select
+from widget_kinds import Input, Select
 
 from editor_harness import editor_app
-from test_editor import data, drive, fewer_sims, make_app, open_scenario, select_entry
+from test_editor import data, drive, fewer_sims, open_scenario, select_entry
 from test_editor_npcs import with_vince
 from test_editor_worlds import open_world, type_in, wdoc
 from fight_harness import press, until

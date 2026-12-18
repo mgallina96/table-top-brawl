@@ -1,0 +1,17 @@
+# serializer version: 1
+# name: test_enter_in_a_field_in_textual
+  list([
+    "docks enter: ['docks']",
+  ])
+# ---
+# name: test_only_digits_in_textual
+  list([
+    "backspace x 2: '2'",
+  ])
+# ---
+# name: test_the_world_maps_arrows_in_textual
+  list([
+    "right: ((5, 6), 'worldmap')",
+    "p left: ((5, 6), 'party')",
+  ])
+# ---

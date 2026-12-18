@@ -1,7 +1,7 @@
 """What the fight screen's areas are given: the fight they serve, whichever host runs it.
 
 The areas (`TurnPanel`, `Board`, `AutoPlay`, `LogStrip`, `Undo`, the roster's) are plain controllers built with the
-fight (`FightApp` in Textual, the fight's presenter elsewhere) and reach its state as attributes. What they draw goes
+fight (the fight's presenter) and reach its state as attributes. What they draw goes
 to its parts: `part(id)` gives the thing drawn under that id with the widget's interface (a selector's `set_items()`,
 `value` and `display`; the action list's `set_options()`, `highlighted` and titles; a static's `update()`; a
 button's `disabled`; the map's state and its `update()`; `focus()`), or None while it isn't there. The clock and the

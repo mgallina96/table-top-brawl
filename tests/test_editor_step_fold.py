@@ -1,7 +1,7 @@
 """A step's title folds its block (the `editor` spec, "A step's title folds its fields").
 
 The presenter on the harness (no app) and one Chromium test (`web`) for a click on the jab's damage step in the
-browser; Enter on the title in Textual is `test_editor_adapter.test_enter_folds_a_step_in_textual`.
+browser.
 """
 
 from __future__ import annotations

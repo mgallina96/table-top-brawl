@@ -2,7 +2,7 @@
 
 Key names are Textual's (`enter`, `ctrl+q`, `question_mark`, a letter as itself), so a screen's binding table carries
 over as data. `target` is a component's id. A component's own events (`Highlighted`, `Selected`, `Toggled`,
-`Pressed`, `Changed`) come from its widget in Textual, from `fights.present.behave` in the other hosts; a map's
+`Pressed`, `Changed`) come from `fights.present.behave`; a map's
 (`MapPicked`, `MapCleared`, `FighterClicked`, `ZoneMarked`, `CellHovered`, `MapZoomed`, `MotionDone`) from its
 `MapState`.
 """

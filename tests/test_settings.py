@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from fights.engine import fightfiles as FIGHTFILES
+from fights.present.fight import setup as PF_SETUP
 from fights import fight as F
 from fights.engine import balance as B
 from fights.engine import filenames as FN
@@ -192,7 +194,7 @@ def test_picked_on_the_command_line(tree):
     args = p.parse_args(["--setting", "base", "--creature", "wolf", "--creature", "wolf"])
     F.apply_setting(p, args)
     assert SET.active().id == "base"
-    names = [n for n, _ in F.sheet_options(args.fighters)]
+    names = [n for n, _ in FIGHTFILES.sheet_options(args.fighters)]
     assert "Zoya Mitchell" in names and "Aida Grassi" not in names
 
 
@@ -266,8 +268,8 @@ def test_a_hidden_map_is_not_linked(tree):
 def fight_folder(tmp_path: Path, sheets: list[str], **extra) -> Path:
     folder = tmp_path / "logs" / "2026-11-01_100000"
     write(
-        folder / F.SETTINGS,
-        {"version": F.SETTINGS_VERSION, "sheets": sheets, "sides": {}, "lethal": {}, "env": "", **extra},
+        folder / FIGHTFILES.SETTINGS,
+        {"version": FIGHTFILES.SETTINGS_VERSION, "sheets": sheets, "sides": {}, "lethal": {}, "env": "", **extra},
     )
     return folder
 
@@ -280,7 +282,7 @@ def test_a_save_from_before_the_split(tree, tmp_path):
     p = F.parser()
     args = p.parse_args(["--resume", str(folder)])
     F.apply_setting(p, args)
-    F._resume_settings(args)
+    PF_SETUP._resume_settings(args)
     assert args.files == [aida, str((tree / "settings" / "base" / "fighters" / f"{ZOYA}.json").resolve())]
 
 
@@ -308,7 +310,7 @@ def test_an_older_save(tree, tmp_path):
     p = F.parser()
     F.apply_setting(p, p.parse_args(["--resume", str(folder)]))
     assert SET.active().id == "child"
-    assert SET.active_id() == "child"  # FightApp.settings() and RunState.save() write this
+    assert SET.active_id() == "child"  # the fight's settings() and RunState.save() write this
 
 
 def test_a_missing_setting(tree, tmp_path):

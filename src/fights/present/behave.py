@@ -1,9 +1,9 @@
-"""The interactive components' own keys, as Textual's widgets answer them, for the hosts without Textual's widgets.
+"""The interactive components' own keys, as the TUI's (Textual's) widgets answered them, for the hosts.
 
 `answer(component, key, page)` is what a focused component does with a key: `None` when the key isn't one of its
 own (the router offers it to the bindings next), else the events it produces (an empty list: the key is taken and
-nothing changes, as Textual's `home` on the first option). The Textual adapter never calls this: the native widgets
-answer and report. `tests/test_presenters.py` drives both with the same keys and finds the same state after each one.
+nothing changes, as Textual's `home` on the first option). `tests/test_presenters.py` holds the answers to the
+states the TUI's widgets reached, frozen in tests/__snapshots__.
 
 An option list (Textual 8.2's OptionList): `up` / `down` move to the previous / next enabled option, wrapping as
 Textual does; `home` / `end` the first / last enabled one; `pageup` / `pagedown` a page of `page` lines from the

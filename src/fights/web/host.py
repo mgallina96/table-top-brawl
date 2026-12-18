@@ -169,15 +169,22 @@ class WebContext:
             got[1].unwatch(name)
 
     def launch(self, argv: Sequence[str]) -> bool | None:
-        """The web editor on `argv` in a new tab (False: not waited for), else None (it couldn't be started).
+        """The editor on `argv` in a new tab (False: not waited for), else None (it couldn't be started).
 
-        A tab can't be suspended: `editor --web` runs as a child process of its own and opens its page in the
-        browser (web-editor-scenarios: every kind is in the web editor, `--open world:` too); when it can't be
-        started the presenter says the command to run.
+        A tab can't be suspended: `editor` runs as a detached child process that serves the editor on a free port
+        and opens its own tab with the browser of the machine the server runs on; when it can't be started the
+        presenter says the command to run.
         """
-        cmd = [sys.executable, "-m", "fights.editor", "--web", *argv]
+        cmd = [sys.executable, "-m", "fights.editor", *argv]
         try:
-            subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603  our own editor, our own arguments
+            detached = (
+                {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+                if sys.platform == "win32"
+                else {"start_new_session": True}
+            )  # a group of its own: the server's ctrl+c or closed console leaves it open
+            subprocess.Popen(  # noqa: S603  our own editor, our own arguments
+                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **detached
+            )
         except OSError:
             return None
         return False

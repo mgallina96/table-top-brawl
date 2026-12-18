@@ -10,9 +10,6 @@ Wolves in the Park and, if the alpha wolf gets away, Up on the Mezzanine.
 
 ## Playing one
 
-A campaign plays in the browser too (`uv run fight --web --campaign NAME`, or New campaign in the web start menu):
-the same party picker, campaign screen and steps, in one tab.
-
 The start menu's **New** → **New campaign** lists the campaigns of `data/settings/modern-city/campaigns/` (or `--campaigns DIR`), with a
 summary of the highlighted one beside the list: its briefing, how big the party is and who it can be picked from, and
 how many steps and endings it has. One with a problem is dimmed with its first error and can't start. Enter starts the
@@ -37,7 +34,7 @@ the campaign once the party has as many fighters as the campaign asks for. Esc q
 
 ### The campaign screen
 
-![Night Shift's campaign screen after its first step](images/campaign-screen.svg)
+![Night Shift's campaign screen after its first step](images/campaign-screen.png)
 
 The campaign screen has three panes:
 
@@ -189,7 +186,7 @@ sides), and its preset ids are what `sets` can name. The briefings and texts are
 
 ### In the editor
 
-![The editor's campaign form on Night Shift](images/editor-campaign.svg)
+![The editor's campaign form on Night Shift](images/editor-campaign.png)
 
 The editor's **Campaigns** section lists the campaigns of `data/settings/modern-city/campaigns/` (or `--campaigns DIR`); see
 [The editor](editor.md#campaigns). The form edits the name, the briefing, the party's size and roster (fighters and

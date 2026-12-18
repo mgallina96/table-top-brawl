@@ -11,18 +11,16 @@ import copy
 
 import pytest
 
+from fights.present.world.peace import PeaceFight
+from fights.present.world.screen import WorldScreen
+from fights.present.fight import setup as PF_SETUP
 from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine import world as W
-from fights.ui.fight import peace as FP
-from fights.ui.fight import trade as FTR
-from fights.ui import presenter_host as PH
-from fights.ui.fight import world as FW
 from tavern import TAVERN, at_the_tavern, tavern_world
 from loop_scripts import argv, world_scripted
 from test_peace_screens import BY_THE_BAR, no_rolls, quit_app, walk, walk_in
 from test_trade import bandages, money, names
-from panel_check import problems
 from fight_harness import press, settled, until
 from fights.present.world.trade import Trade
 from fights.present.world.trade import Count
@@ -50,9 +48,9 @@ def set_packs(chron: W.Chronicle, packs: dict) -> None:
     chron.write({"op": W.RECONCILE, "by": W.DM, "changes": {"status": statuses}})
 
 
-def play(monkeypatch, tmp_path, chron: W.Chronicle, *scripts, textual: bool = False) -> list:
-    """The chronicle resumed through fight.main(), its screens on the harness (`textual`: in Textual, the adapter's)."""
-    seen = world_scripted(monkeypatch, list(scripts), textual=(PH.PresenterApp,) if textual else ())
+def play(monkeypatch, tmp_path, chron: W.Chronicle, *scripts) -> list:
+    """The chronicle resumed through fight.main(), its screens on the harness."""
+    seen = world_scripted(monkeypatch, list(scripts))
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     return seen
@@ -71,35 +69,32 @@ def trades(chron_folder) -> list[dict]:
     return [e for e in W.Chronicle.load(chron_folder).entries if e["op"] == W.TRADE]
 
 
-@pytest.mark.tui_fight
 def test_a_round_at_the_bar(monkeypatch, tmp_path):
-    """The adapter's test: the trade panel's arrows across its columns in Textual."""
+    """The trade panel's arrows across its columns."""
     chron = stocked_door(tmp_path, [money(20)])
     shown = {}
 
     async def buy(app, pilot):
         await open_with_the_barman(app, pilot)
-        shown["problems"] = problems(app)
         right = app.screen.query_one("#traderight")
         shown["right"] = [str(right.get_option_at_index(i).prompt) for i in range(right.option_count)]
         await press(pilot, "left")
         shown["balance"] = str(app.screen.query_one("#tradebal").render())
         await press(pilot, "enter")
-        await until(pilot, lambda: not isinstance(app.screen, FTR.TradeScreen))
-        shown["aida"] = names(R.st(app.fight.by_id(AIDA)))
-        shown["barman"] = R.money_carried(R.st(app.fight.by_id(BARMAN)))
-        shown["peace"] = app.fight.in_peace
+        await until(pilot, lambda: not isinstance(app.screen, Trade))
+        shown["aida"] = names(R.st(app.by_id(AIDA)))
+        shown["barman"] = R.money_carried(R.st(app.by_id(BARMAN)))
+        shown["peace"] = app.in_peace
         await quit_app(app, pilot)
 
-    seen = play(monkeypatch, tmp_path, chron, walk_in, buy, textual=True)
-    assert [type(a) for a in seen] == [FW.WorldApp, FP.PeaceApp]
-    assert shown["problems"] == []
+    seen = play(monkeypatch, tmp_path, chron, walk_in, buy)
+    assert [type(a) for a in seen] == [WorldScreen, PeaceFight]
     assert "hip flask" in shown["right"][0] and "10 coins" in shown["right"][0]
     assert "pays 10 coins" in shown["balance"]
     assert shown["aida"][-2:] == [("money", 10), ("hip flask", 1)] and shown["barman"] == 40
     assert shown["peace"]
     done = W.Chronicle.load(chron.folder)
-    log = (done.place_folder() / F.LOG_FILE).read_text(encoding="utf-8")
+    log = (done.place_folder() / PF_SETUP.LOG_FILE).read_text(encoding="utf-8")
     assert "initiative" not in log.lower()
     (row,) = trades(chron.folder)
     assert row["got"] == [{"name": "hip flask", "count": 1}] and row["preset"] and row["partner"] == "barman"

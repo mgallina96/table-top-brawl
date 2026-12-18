@@ -1,6 +1,6 @@
-"""The editor presenter (`web-editor-records`, section 3): the record half on the harness, without Textual.
+"""The editor presenter (`web-editor-records`, section 3): the record half on the harness.
 
-The same data as tests/test_editor.py (copies in tmp_path), the editor's model built as `EditorApp` builds it, the
+The same data as tests/test_editor.py (copies in tmp_path), the editor's model built as the editor builds it, the
 presenter driven through `tests/present.py`'s harness at the manual's 200x50.
 """
 

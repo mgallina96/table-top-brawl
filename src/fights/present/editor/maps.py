@@ -1,6 +1,6 @@
-"""The map and tileset forms' model, free of Textual (`web-editor-maps`): maps, legends, tilesets, the painter.
+"""The map and tileset forms' model (`web-editor-maps`): maps, legends, tilesets, the painter.
 
-The pure halves of `fights.ui.editor.maps`, `legend.py` and `tiles.py` (which re-export every name here): a new map,
+The pure halves of the map, legend and tileset forms: a new map,
 the painter's shapes (`rect_cells()`, `outline_cells()`, `line_cells()`), a map's size and levels, the grid it is drawn
 with (`paint_grid()`, `stacked_rows()`), the legend's words and checks (`terrain_words()`, `between_problem()`, the
 hidden entry's rules), the palette's lines, the legend dialog's effect canon (`effect_canon()`), the tileset's checks
@@ -376,7 +376,7 @@ def palette_label(g: str, e: object) -> Text:
 
 
 def _new_map_size_problem(w: int, h: int, *, walls: bool) -> str | None:
-    """EditorApp.check_new_map(): why the size won't do, or None."""
+    """A new map's size: why it won't do, or None."""
     if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
         return f"Width and height go from 1 to {MAX_SIDE}."
     if walls and (w < MIN_WALLED or h < MIN_WALLED):

@@ -721,86 +721,75 @@ uv run fights-world <saves>/2026-11-02_201500_chronicle hp "Aida Grassi" -5 --no
 uv run fights-world <saves>/2026-11-02_201500_chronicle flag cellar_key --hidden
 ```
 
-## The start menu in the browser
+## In the browser: serving, ports and tabs
 
-`uv run fight --web` opens the start menu in the browser instead of the terminal: the same home, New and Resume lists,
-setting picker, Load box and keys screen (`?`), built as a web page that looks like the terminal's screens (the
-same panes with their titles and panel keys, the same words, colours and font), with the same keys, and the mouse
-too (a click picks an option or presses a button, the wheel and the scrollbars scroll a list, hovering shows a
-tooltip). A text field is the browser's own: type, select, paste and undo in it as in any page; text in a log or a
-note can be selected and copied. New fight, New scenario
-and Resume of a fight open their screens in the same tab, as in the terminal (the fighter picker, then the map picker
-and placement; the scenario picker and its slots; the fight); quitting the fight (ctrl+q) brings the menu back, its
-Resume list read again, and a fight that can't start (a saved fight nobody is left in) says why on the menu's message
-line. New tournament, New campaign and Resume of their folders open the bracket, or the party picker and the
-campaign screen, in the same tab too; quitting the run (ctrl+q on the bracket, the campaign screen or a fight, Esc on
-the party picker) brings the menu back. New world and Resume of a chronicle (and `l` on one: its Load screen, the
-save loaded, then the chronicle resumed) play the party picker, the world screen, its places and their fights in the
-tab; ctrl+q on the world screen brings the menu back. Every choice of the menu plays in the browser.
+`fight` and `editor` run in your browser: the command starts a small server on this machine, prints its address and
+opens a tab on it. The screens are web pages (the same panes with their titles and panel keys, the same words, colours
+and font as before), answered with the keys and the mouse too (a click picks an option, presses a button or a map's
+cell, the wheel and the scrollbars scroll, hovering shows a tooltip). A text field is the browser's own: type, select,
+paste and undo in it as in any page; text in a log or a note can be selected and copied.
 
-- It takes `fight`'s folder and setting options (`--logs DIR`, `--fighters DIR`, `--setting NAME`, ...).
-- **A tournament or a campaign in the browser.** `fight --web --tournament NAME`, `--campaign NAME` and `--resume`
-  of a tournament's or a campaign's folder play the run in the tab: the bracket and its matches, or the party picker,
-  the campaign screen and its steps, with `fight`'s options as in the terminal; an unknown file or an `--auto` name
-  that isn't a participant is the same error, before anything is served.
-- **A world in the browser.** `fight --web --world NAME` plays the party picker, then a new chronicle's world screen,
-  its places and their fights in the tab, as `fight --world` does in the terminal; `--resume` of a chronicle's folder
-  (with `--auto`) opens its world screen or the place in progress. The save keys (`F5`, `F9`, `ctrl+s`, `ctrl+l`) work
-  in the tab, the browser's own action for them (reloading, saving the page, the address bar) prevented. Each tab of
-  a resumed chronicle plays that chronicle: tabs and devices on one server, several servers and terminals sit at one
-  table, each move on the others' screens within a second ([The DM app](dm.md#the-dm-app-a-second-terminal)).
-- **The DM app in the browser.** `fight --web --dm DIR` serves the DM app of the chronicle in `DIR` on a server of
-  its own (its own port, and its own token with `--lan`, so the players' address never opens it): every tab on it is
-  the DM app ("Brawl · DM"). Its heartbeat is kept while a tab is connected; a closed tab frees the players' `D` a
-  minute later, as a closed terminal does, and stopping the server (ctrl+c) removes it.
-- **A fight in the browser.** Given something to play, `fight --web` plays that fight in the tab instead of opening
-  the menu: the sheets and `--creature`s given, `--resume` of a fight's folder, or `--scenario` (its slot screen first
-  for the slots the sheets given don't fill), with `fight`'s other options (`--map`, `--place`, `--zone`,
-  `--auto-place`, `--seed`, `--auto`, `--delay`, `--motion`, `--motion-speed`, `--callouts`, `--env`, `--tiles`,
-  `--no-log`). The fight screen and its screens (the map picker, placement, the roster, sides, add-object, target list, scene tags and keys
-  screens) are the terminal's, cell for cell, with their keys and the mouse (a click on the map, the selectors'
-  halves, the log's text selected and copied with ctrl+c; `s` copies the summary to the browser's clipboard); ctrl+q
-  ends it. Each new tab starts a fight of its own (a new fight folder).
 - `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
   `--no-browser` is given.
 - `--lan` lets other devices on your network open it: the printed address carries a token, and a page without it is
-  refused.
-- Each browser tab has a menu (and its fights) of its own; reloading the page keeps it where it was. Keys the browser keeps for itself
-  (a new window or tab, closing one) never reach the page: a key bound to one of them has a second key, listed in the
-  [key reference](keys.md) (the editor's New: `ctrl+n` or `alt+n`). The page stops the browser's own action for the
-  keys it uses (`f5` doesn't reload it).
+  refused. Without `--lan` only this machine can open it.
+- The command ends when its program does (ctrl+q, after a question when something is unsaved), with that program's
+  status; ctrl+c in the console stops it at once (status 130). A closed tab ends nothing by itself: reloading the
+  page, or opening the address again within the hour, finds the screen where it was.
+- A setup error (an unknown sheet, map or file, an `--auto` name that isn't in the fight) is printed before anything
+  is served, and the command ends.
+- Keys the browser keeps for itself (a new window or tab, closing one) never reach the page: a key bound to one of
+  them has a second key, listed in the [key reference](keys.md) (the editor's New: `ctrl+n` or `alt+n`). The page
+  stops the browser's own action for the keys it uses (`f5` doesn't reload it).
 
 ```bash
-uv run fight --web
-uv run fight --web --port 8766 --no-browser
-uv run fight --web --lan --logs D:/shared-saves
-uv run fight --web "Aida Grassi" "Zoie Ross" --map "Night Alley" --auto-place --seed 3
-uv run fight --web --world Ashford
-uv run fight --web --resume <saves>/2026-11-02_201500_chronicle
-uv run fight --web --lan --dm <saves>/2026-11-02_201500_chronicle
+uv run fight
+uv run fight --port 8766 --no-browser
+uv run fight --lan --logs D:/shared-saves
+uv run fight "Aida Grassi" "Zoie Ross" --map "Night Alley" --auto-place --seed 3
+uv run fight --world Ashford
+uv run fight --resume <saves>/2026-11-02_201500_chronicle
+uv run fight --lan --dm <saves>/2026-11-02_201500_chronicle
 ```
 
-## The editor in the browser
+### The fight screen and the start menu
 
-`uv run editor --web` opens the editor in the browser instead of the terminal: the same tree, tools, Form and JSON
-tabs, help line, checks and figures, as a web page that looks like the terminal's editor (its fields are the
-browser's text fields, its lists, tree and tabs answer the mouse and the wheel). Actions, fighters, creatures
-and objects are edited there (Export of a fighter too), maps (the painter, the palette, the legend, the layers and
-levels), tilesets (their tiles, rules and colours), scenarios (the placer, the entries, the briefing, the
+`uv run fight` with nothing to play opens the start menu: the home, the New and Resume lists, the setting picker, the
+Load box and the keys screen (`?`). Whatever it starts plays in the same tab (the fighter picker, the map picker and
+placement, the scenario picker and its slots, a fight; the bracket and its matches; the party picker and the campaign
+screen; the party picker, the world screen, its places and their fights); quitting what it started (ctrl+q, Esc on the
+party picker) brings the menu back, its Resume list read again. Each tab has a menu (and its fights) of its own.
+
+- **Given something to play**, `fight` plays it instead of opening the menu: the sheets and `--creature`s given,
+  `--resume` of a fight's, a tournament's, a campaign's or a chronicle's folder, `--scenario` (its slot screen first
+  for the slots the sheets given don't fill), `--tournament`, `--campaign` or `--world`, with the other options
+  (`--map`, `--place`, `--zone`, `--auto-place`, `--seed`, `--auto`, `--delay`, `--motion`, `--motion-speed`,
+  `--callouts`, `--env`, `--tiles`, `--no-log`). Each new tab of a fight starts a fight of its own (a new fight
+  folder); ctrl+q ends it.
+- **A chronicle at the table.** The save keys (`F5`, `F9`, `ctrl+s`, `ctrl+l`) work in the tab, the browser's own
+  action for them prevented. Each tab of a resumed chronicle plays that chronicle: tabs and devices on one server, and
+  several servers, sit at one table, each move on the others' screens within a second
+  ([The DM app](dm.md#the-dm-app-a-second-seat)).
+- **The DM app.** `fight --dm DIR` serves the DM app of the chronicle in `DIR` on a server of its own (its own port,
+  and its own token with `--lan`, so the players' address never opens it): every tab on it is the DM app
+  ("Brawl · DM"). Its heartbeat is kept while a tab is connected; a closed tab frees the players' `D` a minute later,
+  and stopping the server (ctrl+c) removes it.
+
+### The editor
+
+`uv run editor` opens the editor in a tab: the tree, tools, Form and JSON tabs, help line, checks and figures.
+Actions, fighters, creatures and objects (Export of a fighter too), maps (the painter, the glyphs, the legend, the
+layers and levels), tilesets (their tiles, rules and colours), scenarios (the placer, the entries, the briefing, the
 difficulty), tournaments, campaigns and worlds (the world placer, the roads, the groups, the people, the stories, the
-map picker) too, with New, Copy, Delete and Export of each, and the tree's folder tools (Folder, Rename, Move, marking
-with `m`) work on every kind. It takes the editor's own folder options, `--open world:NAME[/ID]` (the world's form at
-that place, entry or NPC), then:
-
-- `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
-  `--no-browser` is given.
-- `--lan` lets other devices on your network open it: the printed address carries a token.
-- Each tab edits on its own until ctrl+s writes; ctrl+q (after its question when something is unsaved) ends it.
+map picker) are edited there, with New, Copy, Delete and Export of each, and the tree's folder tools (Folder, Rename,
+Move, marking with `m`) work on every kind. It takes the editor's own folder options, `--open world:NAME[/ID]` (the
+world's form at that place, entry or NPC), `--port`, `--lan` and `--no-browser`. Each tab edits on its own until
+ctrl+s writes.
 
 ```bash
-uv run editor --web
-uv run editor --web --port 8767 --no-browser
-uv run editor --web --open world:Ashford/anchor
+uv run editor
+uv run editor --port 8767 --no-browser
+uv run editor --open world:Ashford/anchor
 ```
 
 ## The replay viewer in the browser
@@ -874,12 +863,12 @@ uv run fights-saves init --remote URL           # ... with a remote, added as or
 uv run fights-saves clone URL                   # a new machine: clone into the root (missing or empty, else refused)
 uv run fights-saves migrate                     # move the folders of the old data/logs/ in (one already there is skipped)
 uv run fights-saves migrate --from D:/old-logs  # from another folder
-uv run fights-saves sync                        # by hand, what fight --web does: commit and pull, then commit and push
+uv run fights-saves sync                        # by hand, what fight does: commit and pull, then commit and push
 ```
 
 `init` and `clone` write a `.gitignore` (the chronicle's lock and the DM's heartbeat, `*.tmp`, `load.tmp`, the
 autosave slots, `/cli/`) and a `.gitattributes` (`* -text`: no line-ending conversion) when they are missing; they
-never overwrite them. `fight --web` runs the first half of `sync` when it starts and the second when it stops; a
+never overwrite them. `fight` runs the first half of `sync` when it starts and the second when it stops; a
 pull that can't fast-forward is never merged.
 
 ## File names

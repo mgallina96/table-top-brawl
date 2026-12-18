@@ -1,9 +1,8 @@
-"""The fight screen's turn panel, free of Textual: the target, the action list, the object and compel choices.
+"""The fight screen's turn panel: the target, the action list, the object and compel choices.
 
 `TurnPanel` judges every action against the selection (check()), rebuilds the lists and draws the selected
-action's details. The fight and the selection are the fight's (the app, or its presenter); what it draws goes to the
-fight's parts (`fight.part(id)`). Moved from `fights.ui.fight.actions` (web-fight), which re-exports every name and
-keeps the widget (#turn).
+action's details. The fight and the selection are the fight's (its presenter); what it draws goes to the
+fight's parts (`fight.part(id)`).
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ def charges_text(actor: dict, a: dict) -> str:
 
 
 def _detail_head(out: Text, a: dict) -> None:
-    """FightApp.update_detail(): the action's name, category, cost, source, description and narration."""
+    """The action's details: its name, category, cost, source, description and narration."""
     out.append(f"{a['name']}  ({a['id']})\n", "bold")
     out.append(
         f"{a['category']} · cost {a.get('cost', 0)} · {'personal' if a['source'] == 'character' else 'common'}\n"
@@ -55,7 +54,7 @@ def _gear_terms(parts: list[list]) -> str:
 
 
 def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
-    """FightApp.update_detail(): the target or range, and the roll: attack against defense."""
+    """The action's details: the target or range, and the roll: attack against defense."""
     if is_self(a):
         out.append("Target: self\n")
     elif not Q.area(a):  # an area says its reach in its own lines

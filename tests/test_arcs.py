@@ -1,4 +1,4 @@
-"""Arcs without Textual, from the arcs, campaigns, chronicles and dialogue specs' scenarios (the arcs change).
+"""Arcs, from the arcs, campaigns, chronicles and dialogue specs' scenarios (the arcs change).
 
 The world is tests/arcs_world.py's town with its Night Shift arc; a chronicle lives in tmp_path. A step is played by
 an `enter` and record_place() with the statuses the fight screen would hand over; the clock and the arcs' state are

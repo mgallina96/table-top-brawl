@@ -6,10 +6,9 @@ from __future__ import annotations
 
 import json
 
-import pytest
-from textual.widgets import Input
+from widget_kinds import Input
 
-from fights.ui.editor import scenarios as ES
+from fights.present.editor import scenarios as PE_SCENARIOS
 from editor_harness import editor_app
 from test_editor import data, drive, make_app, open_scenario, select_entry  # noqa: F401  (fixtures)
 from test_editor_worlds import open_world, select_at, wdoc
@@ -69,13 +68,13 @@ def test_a_greeting_and_its_answers(data):
 
 
 def test_the_answers_line():
-    choices = ES.parse_answers("Just a beer; Nothing, we're off > leave ;  Make me >fight")
+    choices = PE_SCENARIOS.parse_answers("Just a beer; Nothing, we're off > leave ;  Make me >fight")
     assert choices == [
         {"text": "Just a beer", "then": "end"},
         {"text": "Nothing, we're off", "then": "leave"},
         {"text": "Make me", "then": "fight"},
     ]
-    assert ES.answers_text(choices) == "Just a beer; Nothing, we're off > leave; Make me > fight"
+    assert PE_SCENARIOS.answers_text(choices) == "Just a beer; Nothing, we're off > leave; Make me > fight"
 
 
 def test_marking_a_trigger_zone(data):

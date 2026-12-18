@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import json
 
-from textual.widgets import Input, OptionList, Select
+from widget_kinds import Input, OptionList, Select
 
-from fights.ui.editor.campaigns import StepScenarioPickScreen
+from fights.present.editor.cpform import StepScenarioPickPresenter as StepScenarioPickScreen
 from editor_harness import drag, editor_app as make_app
 from fight_harness import press, settled, until
 from test_editor import data, drive, fewer_sims, notes  # noqa: F401  (fixtures)
-from tui import tree_label, tree_labels
+from editor_harness import tree_label, tree_labels
 
 
 def wdoc(app, name="Ashford"):
@@ -219,7 +219,8 @@ def test_to_town_re_zoned_by_a_drag(data):
     """web-editor, "To town re-zoned by a drag": To town selected, its zone's `pick`, a drag in the picker from
     (4, 3) to (2, 2): the picker showed Ashford Region with To town numbered 1, it closed, the zone is [2, 2, 4, 3].
     """
-    from fights.ui.editor.mappick import MapPickScreen, mark_numbers  # noqa: PLC0415
+    from fights.present.editor.mappick import MapPickPresenter as MapPickScreen  # noqa: PLC0415
+    from fights.present.editor.mappick import mark_numbers  # noqa: PLC0415
 
     async def test(app, pilot):
         await open_world(app, pilot)

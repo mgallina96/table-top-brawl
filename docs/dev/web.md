@@ -1,31 +1,32 @@
 # The web front end
 
 Behaviour: the `web-client` spec (protocol v2, a web component per kit kind, the style subset as CSS, colours, focus
-and typing, the mouse, sizes, dialogs and toasts, every screen in the DOM, the side-by-side review), the `web-shell`
-spec (the web host, `fight --web`, sessions, the LAN token, the key audit), the `web-replay` spec (the replay viewer)
+and typing, the mouse, sizes, dialogs and toasts, every screen in the DOM), the `web-app` spec (the web as the only
+front end: `fight` and `editor` serve in the browser, no Textual, the one theme), the `web-shell` spec (the web
+host, sessions, the LAN token, the key audit), the `web-replay` spec (the replay viewer)
 and the `web-mapview` spec (the map on a canvas, `play`, the mouse on a map). The plan it serves is
-`next_features/10_web_v3_roadmap.md`. This file holds why it is shaped as it is, how parity is judged, and what bit.
+`next_features/10_web_v3_roadmap.md` (done with wave 8, the cut-over). This file holds why it is shaped as it is, how
+parity was judged, and what bit.
 
 ## Layout
 
 - `src/fights/web/`: `host.py` (the web host: a `Session` per tab running a presenter `Program`, its context, the
   messages in, the trees and patches out), `tree.py` (a view as protocol v2's nodes, the patch between two trees, the
-  footer's keys), `server.py` (Starlette on uvicorn: `GET /`, the bundle's files, `/ws`; `fights-web --replay` and
-  `fight --web`), `replay.py` (the replay viewer as a `ReplayProgram`), `iconlab.py` (the icon preview, `fights-web
+  footer's keys), `server.py` (Starlette on uvicorn: `GET /`, the bundle's files, `/ws`; `serve()` for `fight`, `editor`,
+  `fights-web --replay` and `--icons`), `replay.py` (the replay viewer as a `ReplayProgram`), `iconlab.py` (the icon preview, `fights-web
   --icons`), `spans.py` (Rich `Text` to spans and map
-  cells), `watch.py` (table play), `theme.py` (a build-time tool), `theme.json` (its output), `static/` (the built
-  client, committed).
+  cells), `watch.py` (table play), `theme.json` (the one theme's tokens, which the spans resolve), `static/` (the
+  built client, committed).
 - `src/fights/present/style.py`: the few look constants both hosts share (`PANE_STYLE`, `PANE_FOCUS_BORDER`,
-  `SCROLLBAR_SIZE`, `TOAST_TIMEOUT`, `as_text()`); the Textual apps' CSS is made from them and `style.ts` holds the
-  same values.
+  `SCROLLBAR_SIZE`, `TOAST_TIMEOUT`, `as_text()`); `style.ts` holds the same values.
 - `web/client/`: TypeScript + Vite + Svelte 5. Under `web/client/src/`: `web/client/src/App.svelte` (the shell: measuring a cell,
   the socket, the screens, keys, clicks, tooltips, the toast rack, resizes, reconnecting), `store.svelte.ts` (the
   tree held, patched in place), `kit/` (a component per kit kind, `kit.css`), `style.ts` (the style subset as CSS),
-  `colour.ts` (Textual's colour arithmetic over the generated theme.json), `border.ts` (Textual's border kinds in
+  `colour.ts` (Textual's colour arithmetic over the theme's tokens), `border.ts` (Textual's border kinds in
   CSS), `text.ts` (a span's CSS, a tree's lines, a suggestion), `sizes.ts` (the sizes the browser reports),
   `input.ts` and `keys.ts` (key names, the field's own keys), `grid.ts` and `player.ts` (a map's canvas and its
   motions), `ground.ts`, `fog.ts` and `fire.ts` (the ground layers and the flames), `gpu.ts` (the GPU's mosaic pass), `code.ts` (CodeMirror), `clipboard.ts`, `overlay.ts` (a choice's open list), `timing.ts`, `protocol.ts`,
-  `theme.css` (generated);
+  `theme.css` (the one theme, Textual's `textual-dark` frozen at the cut-over; kept by hand);
   `web/client/public/fonts/` (Fira Code 6.2 and its licence), `web/client/test/` (Vitest).
 
 ## Building the client
@@ -37,12 +38,12 @@ cd web/client
 npm install
 npm run build          # vite build into src/fights/web/static/, then static/build.json (the sources' hash)
 npm test               # Vitest: the style subset, colours, a dim span, key names, the map grid, the player, CodeMirror
-uv run python -m fights.web.theme   # after a Textual upgrade: theme.css, theme.json (client and server)
 ```
 
 Commit `src/fights/web/static/` with the sources that made it. `test_web_replay.py` compares `static/build.json` with
 a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on a stale bundle.
-`test_the_theme_is_textuals` fails when Textual's `textual-dark` variables moved under the generated files.
+`test_the_two_theme_files_agree` fails when `src/fights/web/theme.json` and `web/client/src/theme.css` differ on a
+token: change both together (there is no generator since Textual left).
 
 ## The tree and its patches (protocol v2)
 
@@ -103,7 +104,7 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   background (ColorFix::GetPerceivableColor()), so the TUI shows `$secondary` borders as `#5f9ad4`, not `#004578`,
   and muted or dim text lighter. The client does the same to every foreground it draws, as the last step after
   composing; the background is never changed. `?contrast=0` (setContrast(false)) draws Textual's own colours: the
-  parity tests and the side-by-side page use it, since Textual's SVG has none of it.
+  parity tests used it, since Textual's SVG had none of it.
 
 ## Focus, keys and typing
 
@@ -193,11 +194,11 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 
 - **The handshake.** The client's `hello` carries `layers: 1`; `Session.set_layers()` keeps it and draws every map
   again (the first screen was pushed before the hello was read). Presenters read it as `Presenter.layers` (the
-  context's `layers`; Textual's and the harness's have none). For such a session the fight's map, the placement map
+  context's `layers`; the harness's has none). For such a session the fight's map, the placement map
   and the replay viewer's map are drawn with `map_text(ground_marks=(), fog=None, floor_flag=True)` and their
   `kit.Map` carries `ground`, `raised`, `living`, `fog`, `mark_style` (`fights.present.map.layers.ground_layers()`),
   in the text's own cells: the window's first cell is column `ruler[0] // 2`, row `ruler[1]`. `Board.fog_shown()` is
-  false there, so the server's fog clock never runs. Without `layers` (an old bundle, the side-by-side tests) nothing
+  false there, so the server's fog clock never runs. Without `layers` (an old bundle) nothing
   changes. The editor's maps draw neither marks nor fog, so they send no layers.
 - **The FLOOR flag.** `map_text(floor_flag=True)` puts `FLOOR_META` in a bare floor cell's style (its tile's own glyph,
   no content: the cells `_cell_look()` calls bare); `spans.cells()` turns it into flag 16. The client paints a cell in
@@ -704,11 +705,14 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   holding the browser's focus comes as `text`: into the server's focused field (the version raised: the client
   didn't type it), else as its key name.
 - **Sessions** are kept by id (the tab's session storage) and dropped after an hour unused, so a reload resumes.
-- **`fight --web`** serves the play loop (`fights.present.loop.PlayLoop`): the start menu, then what it chose in the
+- **`fight`** serves the play loop (`fights.present.loop.PlayLoop`): the start menu, then what it chose in the
   same tab, then the menu again. A tournament, a campaign or a world is a flow of its own (`run_flow_for()`), handed
-  over to by the loop. `fight --web` with a fight, a scenario, a run or `--dm DIR` serves that (`server.serve_fight()`,
+  over to by the loop. `fight` with a fight, a scenario, a run or `--dm DIR` serves that (`server.serve_fight()`,
   `serve_flow()`, `serve_dm()`), the first tab the setup built from the command line, every other tab a new one.
 - **An unattended tournament with no tab** goes on: a session runs while the server does.
+- **When the server ends.** `serve()` returns once every session's program has ended or its tab has been gone past
+  the host's expiry (`Server.finished()`, polled; the exit message gets `LAST_WORD` to reach the tab first); ctrl+c
+  returns 130. A closed tab alone ends nothing: a reload resumes the session.
 
 ## Table play (web-world)
 
@@ -717,14 +721,13 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **The watch.** A presenter watches files through its context (`ctx.watch(paths, name)`); each session looks after
   its events (`Session.look()`); the server's `ChronicleWatch` (`src/fights/web/watch.py`) has every other session
   look at once and once a second.
-- **The DM's server.** `fight --web --dm DIR` is a server of its own; `DMWorld` beats the heartbeat while its session
+- **The DM's server.** `fight --dm DIR` is a server of its own; `DMWorld` beats the heartbeat while its session
   has a tab (`Session.tab_attached()`), and `server_stopped()` removes it.
-- **`E` on the web host**: `WebContext.launch()` starts the web editor in a console of its own on Windows, else the
-  world screen says the command and copies it.
+- **`E` on the web host**: `WebContext.launch()` starts `editor` as a detached child that serves on a free port and
+  opens its own tab; the world screen says so (`EDITOR_TAB`) and reads the world again once it is saved.
 - What bit: a worker started from `view()` never starts on the harness, which draws only when asked: the world
   screen starts it after every event (`after_event()`). A dialog whose field has no pane of its own goes back with
-  Esc: their presenters' `leave_field()` runs their Esc action. A styled `Row`, `Column` or `Static` needs an id for
-  the adapter's stylesheet.
+  Esc: their presenters' `leave_field()` runs their Esc action.
 
 ## The clipboard (web-fight)
 
@@ -741,20 +744,25 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   presenter `Changed`. A new text from the presenter raises the version, and an older version's `edit` is dropped.
   A kept key (Esc, the priority bindings) is sent as a `key`; the others are the editor's.
 - **A soft-wrapped one** (`soft_wrap`) wraps at its box's width less the cursor's cell, a word and the spaces after it
-  moving down together, as Textual's soft wrap does (held to Textual's `compute_wrap_offsets()` in Chromium,
+  moving down together, as Textual's soft wrap does (held to Textual's wrap starts, frozen, in Chromium:
   `tests/test_kit_scenarios.py`).
 
-## How parity is judged
+## How parity was judged
 
-- **The behaviour** is the presenters' (their tests, on the harness, unchanged) and the Textual adapter's.
+Until the cut-over the web had to match Textual; since v3 there is no Textual to match, and these are the references
+that stay:
+
+- **The behaviour** is the presenters' (their tests, on the harness) and the frozen snapshots of Textual's widgets
+  (`tests/frozen.py`, [testing.md](testing.md)).
 - **The structure and the words** are DOM tests in Chromium (`web` marker, `tests/web_browser.py`, the per-screen
   tests in `tests/test_web_client.py` and the `test_web_*.py` files): the panes with their titles and keys, the focus,
   the highlighted option, a field's value, the footer's keys, read from the elements.
-- **The look** is a side-by-side page for the user's eye: `tests/web_side_by_side.py` runs each recipe of
-  `docs/manual/screenshots.py` as the manual's tool does and, at the shot, hands the presenters on the app's screens
-  to a web `Session` (the same state, no host owning it), takes Chromium's picture at the recipe's size in cells and
-  writes `.scratch/web-dom-client/parity.html` with the committed Textual SVG beside it. Pixels and fractions of a
-  cell are accepted; a missing pane, word, colour, glyph, key or focus is not.
+- **The look** was a side-by-side page for the user's eye (each manual recipe in Chromium beside the committed
+  Textual SVG), signed off per screen group in the roadmap's parity table; the page and its script went with Textual.
+  The manual's screenshots are now PNGs from Chromium (`docs/manual/screenshots.py`), so a change to a screen shows
+  in their diff.
+- **The speed**: the Textual figures measured before the cut-over (the roadmap's table, `tests/bench_ui.py`'s
+  history) stay the bar: start-up no slower than Textual's, a key to its paint within a frame at p95.
 
 ## The key audit
 
@@ -823,8 +831,5 @@ browser pane starves requestAnimationFrame, so an episode there never ends (nor 
   cell width, background or frame really change (values, not the node), so a `set` of another field (a tooltip)
   leaves the frames going. A presenter whose map plays a motion gives the `K.Map` its `frames` and `motion` (the
   fight screen draws each frame through its board once per motion, `motion_frames()`); without them no `play` goes.
-- `run_test()` has `tooltips=False` and `notifications=False` by default: a Textual test of either asks for them.
-- Textual dispatches a message to every class of a widget's MRO that defines the handler: FittedMap's own
-  `on_blur` ran before MapView's (MapState keeps `keep_cursor` for a presenter that wants it).
 - Playwright's Chromium is a separate download (`uv run playwright install chromium`); `tests/web_browser.py` also
   finds another Playwright build's Chromium in the browsers folder, and the `web` tests skip when none starts.

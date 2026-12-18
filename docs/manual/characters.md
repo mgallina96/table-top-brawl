@@ -104,9 +104,9 @@ action with the id of a common one replaces it for this character. [Actions](act
   oil); left out, the tileset's dark red ([The map](map.md#marks-on-the-ground)). Only drawn.
 - `gore`: what they are made of, as the browser draws them with gore on: `blood` (left out), `ichor`, `oil`, `bone` or
   `ash` ([The map](map.md#gore)). Only drawn.
-- `icon`: the name of an icon of the setting (`icons/<name>.svg`, [Settings](settings.md#icons)): in the browser
-  they are drawn as it over their whole footprint, in their side's colour, with no label
-  ([The map](map.md#marks-on-the-ground)). Any size can have one; the terminal always shows the label. Only drawn.
+- `icon`: the name of an icon of the setting (`icons/<name>.svg`, [Settings](settings.md#icons)): they are drawn as
+  it over their whole footprint, in their side's colour, with no label
+  ([The map](map.md#marks-on-the-ground)). Any size can have one. Only drawn.
 - `traits`: reactions that fire by themselves when someone dies or goes down near them, giving them a condition
   (a bodyguard who loses heart when the boss is killed): [Creatures](creatures.md#traits) has the fields.
 - `notes`: anything for the narrator: what they look like, how they carry themselves, how they act when it turns
@@ -133,7 +133,7 @@ how they win and lose, and what they use most. Under the level come three more l
 - **Pack** (a creature): how many copies of it fight like one level-5 person, in groups of 1 to 6 against one
   reference fighter ("3", or "more than 6").
 
-![The strength panel](images/editor-strength.svg)
+![The strength panel](images/editor-strength.png)
 
 From the command line:
 
@@ -180,7 +180,7 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | AI style (`ai_style`) | one of: brawler, grappler, dodger, trickster, tank | How the AI plays them, when it should differ from the style: brawler (more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays neutral. Strength ratings ignore it. |
 | `blood` | text | The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#1a4fd0' for a robot's oil). Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). Only drawn: it changes no rule. |
 | `gore` | one of: blood, ichor, oil, bone, ash | What they are made of, as the browser draws them with gore on (data/settings.json): blood (the default: no key), ichor (green, with green clots), oil (a machine's: its blood colour, bolts for lumps), bone (no liquid: chips and a heap of bones), ash (grey drops and a grey heap). Only drawn: it changes no rule. |
-| `icon` | one of the setting's icons (its `icons/` folder) | The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label, as in the terminal (which always shows the label). Only drawn: it changes no rule. |
+| `icon` | one of the setting's icons (its `icons/` folder) | The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label. Only drawn: it changes no rule. |
 | `resistant` | any of: blunt, slashing, piercing, fire, poison, bleed, acid | Damage types halved, rounded down and at least 1; more than one source doesn't halve twice. |
 | `immune` | any of the conditions | Damage types that do nothing and conditions that are never applied; immunity to a damage type also stops the condition that deals it (fire: burning). |
 | `traits` | JSON (a list of records, or one record) | Passive reactions to the fight, as a JSON list: each {id, name, description, on (died or down), who (side: ally, foe or any; tags; not_tags; creature_type), within (cells, default 5), gives {cond, turns}, text}. When someone `who` matches dies or goes down within reach, the bearer gets the condition (refreshed, never stacked). |

@@ -3,10 +3,11 @@ schema: spec-driven
 context: |
   A dice-based brawl resolver for fiction (Python 3.14, uv). Read CLAUDE.md, then docs/dev/architecture.md: the V2
   model, the module map, the import rules and the map of the developer docs (one file per area).
-  - Layout: all the Python is the package `fights` under src/, installed by `uv sync`: the apps src/fights/fight.py
-    and src/fights/editor.py; the engine package src/fights/engine/ (imports are package-qualified:
-    `from fights.engine import resolve as R`); the UI package src/fights/ui/ (the editor's areas in ui/editor/, the
-    fight screen's in ui/fight/, neither importing the other); every data folder under data/ (common/{actions,
+  - Layout: all the Python is the package `fights` under src/, installed by `uv sync`: the command lines
+    src/fights/fight.py and src/fights/editor.py, which serve their programs in the browser; the engine package
+    src/fights/engine/ (imports are package-qualified: `from fights.engine import resolve as R`); the presenters
+    src/fights/present/ (every screen's state, keys and view in plain Python) and the web front end src/fights/web/
+    (the host, the server, the committed client bundle; the client's sources in web/client/); every data folder under data/ (common/{actions,
     objects,creatures}, fighters, maps, scenarios, tournaments, tiles, logs). src/fights/engine/paths.py holds every
     default location. The programs are entry points: `uv run fight`, `uv run editor`, `uv run fights-resolve|rating|
     balance`.
@@ -21,8 +22,9 @@ context: |
   House rules every change keeps:
   - Personal project: fast iterations and short lead times beat caution; if bugs happen, we fix them. Prefer
     targeted checks to full runs and gates.
-  - Packages are fine when they help (uv add). The engine package src/fights/engine/ stays free of Textual and UI code
-    (tests/test_layout.py checks); shared Textual code goes in src/fights/ui/. A new default location goes in src/fights/engine/paths.py.
+  - Packages are fine when they help (uv add). The engine package src/fights/engine/ imports no presenter, the
+    presenters import no host (fights.web, fights.fight, fights.editor), and nothing imports Textual
+    (tests/test_layout.py checks). A new default location goes in src/fights/engine/paths.py.
   - Tests never write to data/settings/ or a real fight folder (data/logs/): conftest.py opens a fight in
     tmp_path for every test, and sheets are tmp_path copies or make_char. Sheets are definitions: a fight's state
     lives in its folder's fight.state, never in a sheet.
@@ -43,9 +45,9 @@ context: |
   - The gate is the tests of the touched areas, `uv run python tests/select.py --run`: no `--full` runs and no rerun
     after a rebase unless chasing a specific failure (the nightly run and the PR's full-tests label cover the rest).
     Tests follow the spec scenarios (every Scenario of an ADDED or MODIFIED requirement gets a test); there is no
-    write-them-first step. A test that starts an app carries tui_editor or tui_fight (the conftest guard enforces
-    it); a statistical or exhaustive test over 5 s carries slow. A flaky fight-screen test is fixed or skipped when
-    it fails. No test asserts wall-clock speed.
+    write-them-first step. A screen's test runs its presenter on the harness (tests/present.py); a test that drives
+    the browser (the chromium fixture) carries web (the conftest guard enforces it); a statistical or exhaustive test
+    over 5 s carries slow. A flaky web test is fixed or skipped when it fails. No test asserts wall-clock speed.
   - If the AI's decisions change on purpose, refreeze the AI reference snapshots (`uv run pytest
     tests/test_frozen_ai.py --snapshot-update`, that file only, never under -n): one command, no justification. No
     roster rerating, strength gate or timing benchmark is required (they are on-demand tools:
@@ -57,7 +59,8 @@ context: |
   - Some files are CRLF in the working tree: keep each file's own newline when patching.
   - A change that alters what a player or creator sees (a key, a screen, a flag, a data field, a step type, an event
     type, a rule) updates the manual page in docs/manual/ that describes it, reruns
-    `uv run python docs/manual/generate.py` (keys, field, step and event references) and `uv run python docs/manual/screenshots.py --only NAME` for each screenshot it affects; its tasks
+    `uv run python docs/manual/generate.py` (keys, field, step and event references) and `uv run python docs/manual/screenshots.py --only NAME` for each screenshot it affects (PNGs taken
+    from the browser); its tasks
     name those pages and shots. tests/test_manual.py checks links, flags and the generated sections.
   - When a change lands, docs/dev/ gets only what the code and the specs can't say: reasons, invariants, pitfalls,
     recipes and test hooks, never a description of each function (the docstring has it); the behaviour goes in the

@@ -1,18 +1,13 @@
 """The kit's pieces for the editor's map side (`web-editor-maps`): `Input`'s options, an option's tooltip, a map's
 owner bindings and `fit`, `Sized` and `scroll_to()`.
 
-The parity tests drive Textual's widget and `fights.present.behave` with the same keys and compare after each one;
-they and the adapter's tests start an app, so they carry `tui_fight`. The rest run on the harness, no marker.
+The parity tests compare `fights.present.behave` with Textual's widgets' states, frozen as syrupy snapshots
+(tests/frozen.py); the rest run on the harness.
 """
 
 from __future__ import annotations
 
-import asyncio
 
-import pytest
-from textual.suggester import SuggestFromList
-from textual.validation import Integer
-from textual.widgets import Input, OptionList
 
 from fights.present import behave as BH
 from fights.present import events as EV
@@ -21,12 +16,10 @@ from fights.present import kit as K
 from fights.present.map import MapState, Viewport, map_text
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
-from fights.ui import presenter_host as PH
 from map_fixture import fixture_map
 from present import Harness
 from web_tree import node
-from test_presenters import drive_textual
-from tui import settled, until
+import frozen as FZ
 
 # ---------------------------------------------------------------------- Input's options
 
@@ -45,41 +38,29 @@ def drive_field(field: K.Input, keys: list[str]) -> list[K.Input]:
     return seen
 
 
-def textual_state(w: Input) -> tuple[str, str, bool]:
-    """A Textual Input's value, the suggestion shown after it, and whether it isn't marked invalid."""
-    rest = w._suggestion[len(w.value) :] if len(w._suggestion) > len(w.value) else ""  # noqa: SLF001
-    return w.value, rest, not w.has_class("-invalid")
-
-
-@pytest.mark.tui_fight
-def test_a_suggestion_taken():
+def test_a_suggestion_taken(snapshot):
     keys = ["d", "backspace", "p", "l", "right"]
     words = ["players", "dogs"]
-    textual = drive_textual(
-        Input(id="probe", suggester=SuggestFromList(words, case_sensitive=False)), keys, textual_state
-    )
     kit = drive_field(K.Input(id="sides", suggestions=tuple(words)), keys)
-    assert [k[:2] for k in kit] == [t[:2] for t in textual]
+
+    FZ.check(snapshot, keys, [k[:2] for k in kit])
     assert [k[1] for k in kit[:4]] == ["ogs", "", "layers", "ayers"]
     assert kit[-1][0] == "players"
 
 
-@pytest.mark.tui_fight
-def test_two_characters_at_most():
+def test_two_characters_at_most(snapshot):
     keys = ["number_sign"] * 3
-    textual = drive_textual(Input(id="probe", max_length=2), keys, lambda w: w.value)
     kit = [v for v, _, _ in drive_field(K.Input(id="glyph", max_length=2), keys)]
-    assert kit == textual == ["#", "##", "##"]
+    FZ.check(snapshot, keys, kit)
+    assert kit == ["#", "##", "##"]
 
 
-@pytest.mark.tui_fight
-def test_out_of_range():
+def test_out_of_range(snapshot):
     keys = ["1", "1"]
-    textual = drive_textual(
-        Input(id="probe", type="integer", validators=[Integer(0, 10)]), keys, lambda w: not w.has_class("-invalid")
-    )
     kit = [ok for _, _, ok in drive_field(K.Input(id="turns", type=K.INTEGER, valid_range=(0, 10)), keys)]
-    assert kit == textual == [True, False]
+
+    FZ.check(snapshot, keys, kit)
+    assert kit == [True, False]
     assert drive_field.changes[-1] == EV.Changed("turns", "11", valid=False)  # type: ignore[attr-defined]
 
 
@@ -108,37 +89,6 @@ class Fields(Presenter):
         self.valid.append(event.valid)
 
 
-class FieldsApp(PH.PresenterApp):
-    def __init__(self) -> None:
-        class One(Program):
-            def first(self) -> Presenter:
-                return Fields()
-
-        super().__init__(One())
-
-
-@pytest.mark.tui_fight
-def test_an_inputs_options_in_textual():
-    app = FieldsApp()
-
-    async def go():
-        async with app.run_test(size=(60, 20)) as pilot:
-            await until(pilot, lambda: app.ready)
-            w = app.screen.query_one("#f", Input)
-            assert w.max_length == 2
-            assert isinstance(w.suggester, SuggestFromList)
-            assert not w.suggester.case_sensitive
-            assert w.suggester._suggestions == ["players", "dogs"]  # noqa: SLF001
-            (v,) = w.validators
-            assert isinstance(v, Integer)
-            assert (v.minimum, v.maximum) == (0, 10)
-            await pilot.press("1", "1")
-            await settled(pilot)
-            assert app.presenter.valid[-1] is False
-
-    asyncio.run(go())
-
-
 def test_a_rows_tooltip():
     """A row's tooltip goes with its option (the web client shows it under the mouse on that row)."""
     from fights.web import host as WH  # noqa: PLC0415
@@ -149,24 +99,6 @@ def test_a_rows_tooltip():
 
     options = {o[0]: o[3] for o in node(WH.Session(One(), (60, 20)).view_message(), "rows")["options"]}
     assert options and "c.json" in options.values()
-
-
-@pytest.mark.tui_fight
-def test_a_rows_tooltip_in_textual():
-    app = FieldsApp()
-
-    async def go():
-        async with app.run_test(size=(60, 20)) as pilot:
-            await until(pilot, lambda: app.ready)
-            w = app.screen.query_one("#rows", OptionList)
-            await pilot.hover("#rows", offset=(2, 3))
-            await settled(pilot)
-            assert w.tooltip == "c.json"
-            await pilot.hover("#rows", offset=(2, 5))
-            await settled(pilot)
-            assert w.tooltip is None
-
-    asyncio.run(go())
 
 
 # ---------------------------------------------------------------------- a map's own keys, a fitted window
@@ -237,36 +169,6 @@ def test_the_map_keys_in_the_footer():
     assert "z" not in shown  # the owner's `z` shadows MapView's Overview
 
 
-class PlacerApp(PH.PresenterApp):
-    def __init__(self, presenter: Presenter) -> None:
-        class One(Program):
-            def first(self) -> Presenter:
-                return presenter
-
-        super().__init__(One())
-
-
-@pytest.mark.tui_fight
-def test_the_placers_z_and_v_in_textual():
-    p = Placer(fit=True)
-    app = PlacerApp(p)
-
-    async def go():
-        async with app.run_test(size=(80, 20)) as pilot:
-            await until(pilot, lambda: app.ready)
-            await settled(pilot)
-            await pilot.press("z")
-            await settled(pilot)
-            assert p.zones == 1
-            assert not p.maps["placer"].overview
-            await pilot.press("v")
-            await settled(pilot)
-            assert p.maps["placer"].overview
-            assert p.laid_sizes["placer"] == (40, 10)
-
-    asyncio.run(go())
-
-
 # ---------------------------------------------------------------------- Sized and scroll_to()
 
 
@@ -328,19 +230,3 @@ def test_the_placer_scrolled_to_the_top():
     h.press("t")
     assert h.scrolled == [("placer", True)]
 
-
-@pytest.mark.tui_fight
-def test_the_placer_scrolled_to_the_top_in_textual():
-    app = PlacerApp(Scrolled())
-
-    async def go():
-        async with app.run_test(size=(60, 20)) as pilot:
-            await until(pilot, lambda: app.ready)
-            await settled(pilot)
-            await pilot.press("t")
-            await settled(pilot)
-            body = app.screen.query_one("#body")
-            placer = app.screen.query_one("#placer")
-            assert placer.region.y == body.content_region.y
-
-    asyncio.run(go())

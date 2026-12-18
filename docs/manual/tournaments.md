@@ -18,9 +18,6 @@ Crew Clash (four crews of two in a knockout).
 
 ## Playing one
 
-A tournament plays in the browser too (`uv run fight --web --tournament NAME`, or New tournament in the web start
-menu): the same bracket, keys and countdown, the matches in the same tab.
-
 The start menu's **New** → **New tournament** lists the tournaments of `data/settings/modern-city/tournaments/` (or `--tournaments DIR`), a summary
 of the highlighted one beside the list: its format, the entrants and who the AI plays at the start, the rounds with
 their scenarios, recovery and the playoff. One with a problem is dimmed with its first error and can't start. Enter
@@ -42,7 +39,7 @@ member) on the AI.
 
 ### The bracket screen
 
-![The bracket screen of the Back Alley Cup after its first match](images/bracket.svg)
+![The bracket screen of the Back Alley Cup after its first match](images/bracket.png)
 
 For a knockout, the bracket shows each round so far as a column of matches: the two entrants, a tick by the winner and
 how they won (the scenario's objective, the referee's call, or a walkover). The next match is highlighted; the rounds
@@ -50,7 +47,7 @@ still to draw are named. A high-risk round says so after its name: "Final · hig
 with and who plays them: **you** or the **AI**. In a team tournament each fighter is listed with their team: "Night
 Shift · Aida Grassi".
 
-![The Roster Round Robin's table after its first matchday](images/bracket-round-robin.svg)
+![The Roster Round Robin's table after its first matchday](images/bracket-round-robin.png)
 
 For a round robin, the bracket shows the **table** (rank, entrant, matches played, won, lost, points) beside the
 current matchday's matches and the entrant on a **bye** that matchday (with an odd number of entrants one of them sits
@@ -273,7 +270,7 @@ of two sides"); a tournament naming a scenario that breaks one doesn't load.
 
 ### In the editor
 
-![The editor's tournament form on the Back Alley Cup](images/editor-tournament.svg)
+![The editor's tournament form on the Back Alley Cup](images/editor-tournament.png)
 
 `uv run editor` has a **Tournaments** section (`--tournaments DIR`, default `data/settings/modern-city/tournaments/`): highlight it and press
 ctrl+n (New) for a new one, or open one to edit it. Copy and Delete work as for the other records.

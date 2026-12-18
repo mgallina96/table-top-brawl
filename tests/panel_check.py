@@ -1,124 +1,83 @@
-"""What the panel-key tests ask of a running app (ui/panels.py): no waiting logic, only reads.
+"""What the panel-key tests ask of a presenter as it is drawn (test-suite, "Every focusable panel has a key and a
+label"): no waiting logic, only reads of its view.
 
-`panels_of(app)` are the displayed focusable widgets of the current screen that are more than one control;
-`table_of(app)` is the screen's `PANELS` (else the app's); `problems(app)` lists what is wrong with the screen as it is
-now, so a test opens a screen and asserts `problems(app) == []`.
+`panels_of(view)` are the shown focusable components that are more than one control (a list, a scroll pane, a map,
+a code editor, a log, a tree, a focusable text such as the world map); `problems(presenter)` lists what is wrong with
+the presenter's panel keys as it is drawn now, so a test opens a screen on the harness and asserts
+`problems(h.presenter) == []`. The editor's own check (its Form and JSON tabs) is `editor_harness.problems()`.
 """
 
 from __future__ import annotations
 
-from textual.binding import Binding
-from textual.screen import ModalScreen
+from fights.present import kit as K
+from fights.present.map.state import MAP_BINDINGS
 
-from fights.ui import panels as P
-
-# an app-level binding that is the panel's own key (the fight's `m` shows the map and focuses it)
+# the single controls: Tab reaches them inside their panel (the kit's Selector is the turn panel's choice line)
+CONTROLS = (K.Button, K.Input, K.Select, K.Checkbox, K.Selector, K.Collapsible, K.Tabs)
+# an action that is the panel's own key (the fight's `m` shows the map and focuses it)
 OWN_ACTIONS = ("focus_panel", "focus_pane", "map")
 
 
-def is_control(widget) -> bool:
-    """The widget is one of the single controls (ui/panels.CONTROLS), Tab reaches it inside its panel."""
-    return any(c.__name__ in P.CONTROLS for c in type(widget).__mro__)
-
-
-def panels_of(app) -> list:
-    """The displayed focusable widgets of the current screen that are not controls."""
-    return [w for w in app.screen.walk_children() if w.can_focus and P.shown(w) and not is_control(w)]
-
-
-def table_of(app) -> tuple:
-    """The current screen's PANELS, else the app's."""
-    return tuple(getattr(app.screen, "PANELS", ()) or getattr(app, "PANELS", ()))
+def panels_of(view: K.Component) -> list[K.Component]:
+    """The shown focusable components of `view` that are not single controls."""
+    return [c for c in K.shown_walk(view) if c.focusable and c.id and not isinstance(c, CONTROLS)]
 
 
 def ids_of(panel) -> list[str]:
-    """The widget ids a row stands for (`a|b`: whichever is shown)."""
+    """The component ids a row stands for (`a|b`: whichever is shown)."""
     return panel.id.split("|")
 
 
-def row_of(panel_table, widget):
-    """The row of `panel_table` for `widget`, or None."""
-    return next((p for p in panel_table if widget.id in ids_of(p)), None)
+def title_of(view: K.Component, cid: str) -> str:
+    """The border title shown for component `cid`: its own pane's, or the nearest pane holding it."""
+    by_id, up = K.by_id(view), K.parents(view)
+    c = by_id.get(cid)
+    while c is not None and not isinstance(c, K.Pane):
+        c = up.get(id(c))
+    return c.border_title if c is not None else ""
 
 
-def widget_of(app, panel):
-    """The displayed widget a row is for, or None."""
-    for one in ids_of(panel):
-        for w in app.screen.query(f"#{one}"):
-            if P.shown(w):
-                return w
-    return None
-
-
-def shown_rows(app) -> list:
-    """The rows of the table whose panel is on screen now (a tab's label counts for the form and JSON rows)."""
-    return [p for p in table_of(app) if widget_of(app, p) is not None or tab_of(app, p) is not None]
-
-
-def tab_of(app, panel):
-    """The tab whose label carries the row's key (the editor's Form and JSON), or None."""
-    if panel.title not in ("Form", "JSON"):
-        return None
-    tabs = app.screen.query("#tabs")
-    if not tabs:
-        return None
-    return tabs.first().get_tab("formtab" if panel.title == "Form" else "jsontab")
-
-
-def title_of(app, panel) -> str:
-    """What the panel shows as its title: the border title, or the tab's label."""
-    if (tab := tab_of(app, panel)) is not None:
-        return str(tab.label)
-    w = widget_of(app, panel)
-    if w is None:
-        return ""
-    # a presenter's map or log draws its border (and title) on the pane that holds it
-    return str(w.border_title or (w.parent.border_title if w.parent is not None else "") or "")
-
-
-def keys_of(binding) -> list[str]:
-    """The keys of a binding (a comma-separated string, or a Binding)."""
-    return [k.strip() for k in (binding.key if isinstance(binding, Binding) else binding[0]).split(",")]
-
-
-def action_of(binding) -> str:
-    """The action name of a binding, without its arguments."""
-    return (binding.action if isinstance(binding, Binding) else binding[1]).split("(")[0].removeprefix("app.")
-
-
-def bound_by(app) -> list[tuple[str, str, str]]:
-    """(key, action, owner) of every binding of the app, the screen and the displayed widgets, class chains included."""
-    out = []
-    modal = isinstance(app.screen, ModalScreen)  # the app's keys do not reach a modal screen
-    nodes = [*([] if modal else [app]), app.screen, *(w for w in app.screen.walk_children() if P.shown(w))]
-    seen = set()
-    for node in nodes:
-        for cls in type(node).__mro__:
-            if "BINDINGS" not in cls.__dict__ or (cls.__name__, id(cls)) in seen:
-                continue
-            seen.add((cls.__name__, id(cls)))
-            out += [(k, action_of(b), cls.__name__) for b in cls.BINDINGS for k in keys_of(b)]
+def bound_by(presenter, view: K.Component, program_bindings=()) -> list[tuple[str, str, str]]:
+    """(key, action, owner) of the presenter's bindings, its program's (unless it is modal) and its shown components'."""
+    out = [(k, b.action, type(presenter).__name__) for b in presenter.BINDINGS for k in b.keys]
+    if not presenter.MODAL:
+        out += [(k, b.action, "the program") for b in program_bindings for k in b.keys]
+    for c in K.shown_walk(view):
+        own = list(getattr(c, "bindings", ()) or ())
+        if isinstance(c, K.Map):
+            own += [b for b in MAP_BINDINGS if not any(set(b.keys) & set(o.keys) for o in own)]
+        out += [(k, b.action, f"{type(c).__name__}#{c.id}") for b in own for k in b.keys]
     return out
 
 
-def problems(app) -> list[str]:
-    """What is wrong with the panel keys of the current screen (empty: nothing)."""
-    table, widgets = table_of(app), panels_of(app)
-    if len(widgets) <= 1 and not table:
+def problems(presenter, program_bindings=()) -> list[str]:
+    """What is wrong with the presenter's panel keys as it is drawn now (empty: nothing)."""
+    view = presenter.view()
+    table, panels = tuple(getattr(presenter, "PANELS", ())), panels_of(view)
+    if len(panels) <= 1 and not table:
         return []  # a screen with one panel needs no key
-    found = []
-    for w in widgets:
-        if row_of(table, w) is None:
-            found.append(f"{type(w).__name__}#{w.id} has no row in PANELS")
-    rows = shown_rows(app)
+    found = [
+        f"{type(c).__name__}#{c.id} has no row in PANELS"
+        for c in panels
+        if not any(c.id in ids_of(p) for p in table)
+    ]
+    shown = {c.id for c in K.shown_walk(view) if c.id}
+    rows = [p for p in table if any(one in shown for one in ids_of(p))]
     for p in rows:
-        if f"({p.key})" not in title_of(app, p):
-            found.append(f"{p.id}: the title {title_of(app, p)!r} does not show ({p.key})")
+        title = next((title_of(view, one) for one in ids_of(p) if one in shown), "")
+        if f"({p.key})" not in title:
+            found.append(f"{p.id}: the title {title!r} does not show ({p.key})")
         if len(p.key) != 1 or not p.key.isalpha():
             found.append(f"{p.id}: the key {p.key!r} is not a plain letter")
     keys = [p.key for p in rows]
     found += [f"the key {k!r} is on two panels shown together" for k in sorted(set(keys)) if keys.count(k) > 1]
-    for key, action, owner in bound_by(app):
-        if key in keys and not action.startswith(OWN_ACTIONS):
+    for key, action, owner in bound_by(presenter, view, program_bindings):
+        if key in keys and not action.split("(")[0].startswith(OWN_ACTIONS):
             found.append(f"the key {key!r} is also bound by {owner} to {action}")
     return found
+
+
+def shown_rows_of(presenter) -> list:
+    """The presenter's PANELS rows whose panel is drawn now."""
+    shown = {c.id for c in K.shown_walk(presenter.view()) if c.id}
+    return [p for p in getattr(presenter, "PANELS", ()) if any(one in shown for one in ids_of(p))]

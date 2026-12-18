@@ -1,8 +1,8 @@
-"""The fight screen's logic, free of Textual: FightLogic, which the Textual app and the fight's presenter both are.
+"""The fight screen's logic: FightLogic, which the fight's presenter is.
 
-Moved from `fights.fight` (web-fight): the turn flow, the order and initiative, the AI's turns, the roster's joins and
-leaves, the scenario's rounds, waves and outcomes, the settings saved. What touches a screen goes through the host's
-side (see FightLogic), so `fights.fight.FightApp` keeps drawing with its own widgets and the presenter with the kit.
+The turn flow, the order and initiative, the AI's turns, the roster's joins and leaves, the scenario's rounds, waves
+and outcomes, the settings saved. What touches a screen goes through the host's side (see FightLogic), which
+FightPresenter does with the kit.
 """
 
 from __future__ import annotations
@@ -70,17 +70,16 @@ def new_dice(seed: int | None) -> D.Dice:
 class FightLogic:
     """The fight screen's logic, whichever host draws it: the turn flow, the order, the AI, the roster, the scenario.
 
-    `FightApp` (Textual, its own widgets) and `FightPresenter` (any presenter host: the web's, the harness) are this
-    class with their host's side (the methods under "the host's side": the parts, the clock, the workers, the
-    dialogs). `setup_fight()` takes FightSetup's arguments. The areas (`actions`, `board`, `roster`, `log_strip`,
-    `autoplay`) are its controllers. A subclass app (a tournament's match, a campaign's step, a place of a world)
-    overrides its methods as before.
+    `FightPresenter` (any presenter host: the web's, the harness) is this class with its host's side (the methods under
+    "the host's side": the parts, the clock, the workers, the dialogs). `setup_fight()` takes FightSetup's arguments.
+    The areas (`actions`, `board`, `roster`, `log_strip`, `autoplay`) are its controllers. A subclass app (a
+    tournament's match, a campaign's step, a place of a world) overrides its methods as before.
     """
 
     narrator = None  # the narrator's provider (narrator.Provider; None: Claude, made at the first `l`)
     OUTCOME_HINT = "K keeps going."  # said after a scenario's outcome (a tournament match says how to go back)
-    # the AI turn stream (ai-turn-stream): the AI's picks computed ahead while turns animate; a presenter host's
-    # (FightPresenter sets it), never the Textual app's
+    # the AI turn stream (ai-turn-stream): the AI's picks computed ahead while turns animate (FightPresenter sets it;
+    # off, the AI thinks turn by turn, the reference path tests/test_ai_stream.py compares with)
     streams = False
 
     def setup_fight(
@@ -127,7 +126,7 @@ class FightLogic:
         self.grid = R.load_map(map_path)
         self.session.adopt_map(self.grid)  # the fight's cells are saved for its map
         # a catalog (R.map_catalog()): the map picker comes first (use_map() fits the objects to the picked map)
-        self.map_catalog = maps  # the map picker's maps (FightApp.maps), None: no picker
+        self.map_catalog = maps  # the map picker's maps, None: no picker
         self.maps_folder = maps_folder
         self.pending_log: list[str] = []  # lines from before the log is opened (the pick), written by start()
         # a scenario's opening lines ("Scenario: <name>", then the briefing, dimmed), first in the log
@@ -2038,7 +2037,7 @@ class FightLogic:
         self.board.set_expanded(on=False)
         self.do_action(dry=True)
 
-    # ------------------------------------------------------------------ the host's side (FightApp, FightPresenter)
+    # ------------------------------------------------------------------ the host's side (FightPresenter)
     def part(self, pid: str) -> object | None:
         """The part drawn under the id `pid` (fights.present.fight.owner), None while it isn't there."""
         raise NotImplementedError
@@ -2102,10 +2101,6 @@ class FightLogic:
         Each `send(value)` reaches `post(value)` on the screen's thread, in order, then `done(result)`; `stopped()` is
         true once another stream worker started or the screen is gone.
         """
-        raise NotImplementedError
-
-    def dark_theme(self) -> bool:
-        """The theme is a dark one."""
         raise NotImplementedError
 
     def copy_text(self, text: str) -> None:

@@ -1,11 +1,11 @@
-"""The fight screen's auto-play, free of Textual: the AI's pick for a fighter it plays, and the turns it plays itself.
+"""The fight screen's auto-play: the AI's pick for a fighter it plays, and the turns it plays itself.
 
 AutoPlay picks an AI-played fighter's move in a worker thread (think(), thought()), or takes it from the AI turn
 stream (stream_think(), `fights.present.fight.stream`) in a presenter host, shows it, plays it after the delay
 (auto_fire(), play_auto()) and pauses when it should (auto_stop_reason(), pause_auto()); it puts a suggest() ranking
 through this fight's anti-loop penalty, recency and varied draw (pick_order(), which the stream shares) and keeps the
 stall clock. A plain controller, not a widget: its state (the timer, the pick, the streak) is the fight's, its worker
-and timer the fight's (`in_worker()`, `in_stream()`, `later()`). Moved from `fights.ui.fight.auto` (web-fight).
+and timer the fight's (`in_worker()`, `in_stream()`, `later()`).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 DELAYS = (0, 0.2, 0.4, 0.8, 1.5, 3, 6)  # the ladder + and - step through
 
-MIN_DELAY = 0.01  # Textual timers divide by the interval, so a delay of 0 is scheduled with this
+MIN_DELAY = 0.01  # a delay of 0 is scheduled with this (the TUI's timers divided by the interval)
 
 REPEAT_STEP = AI.REPEAT_STEP  # AI suggestion: score lost by a move already played n times in this situation
 

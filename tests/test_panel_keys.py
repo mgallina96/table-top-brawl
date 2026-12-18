@@ -1,9 +1,8 @@
-"""Panel keys and quit keys, the static checks (ui-keyboard-polish): no app is started.
+"""Panel keys and quit keys, the static checks (ui-keyboard-polish, test-suite): nothing is run.
 
-Every Screen, ModalScreen and App class of `fights`, and every presenter, either has a PANELS table (a key for each of its panels) or is
-listed in ONE_PANEL with its reason; the tables are well formed and collide with no binding; `ctrl+q` quits every
-top-level app and no plain `q` does. The tests that open the screens are test_panel_keys_fight.py and
-test_panel_keys_editor.py."""
+Every presenter of `fights` either has a PANELS table (a key for each of its panels) or is listed in ONE_PANEL with
+its reason; the tables are well formed and collide with no binding; `ctrl+q` quits every program and no plain `q`
+does. The tests that open the screens are test_panel_keys_fight.py and test_panel_keys_editor.py."""
 
 from __future__ import annotations
 
@@ -12,41 +11,37 @@ import inspect
 import pkgutil
 
 import pytest
-from textual.app import App
-from textual.binding import Binding
-from textual.screen import Screen
-from textual.widgets import OptionList, RichLog, TextArea, Tree
 
 import fights
-from fights import editor as E
-from fights import fight as F
-from fights.ui import mapview as MV
-from fights.present.editor import mapform as EMF
-from fights.present.map.state import MAP_BINDINGS
-from fights.present.editor import scnform as ESF
-from fights.present.editor import presenter as EPR
-from fights.present.editor import world_placer as EW
-from fights.ui.fight import actions as FA
 from fights.present import keys as KY
-from fights.present.presenter import Presenter
-from fights.present.start import screens as PS
-from fights.ui.fight import start as FS
+from fights.present import scenario as SC
 from fights.present import tournament as PT
-from fights.ui.fight import tournament as FT
-from fights.ui.panels import Panel
+from fights.present import campaign as PC
+from fights.present.editor import mapform as EMF
+from fights.present.editor import presenter as EPR
+from fights.present.editor import scnform as ESF
+from fights.present.editor import world_placer as EW
+from fights.present.fight import keys as FK
+from fights.present.fight import screens as FDS
+from fights.present.fight.screen import FightPresenter
+from fights.present.keys import Panel
+from fights.present.map.state import MAP_BINDINGS
+from fights.present.presenter import Presenter, Program
+from fights.present.start import screens as PS
+from fights.present.world import screen as WS
 
-BINDINGS = (Binding, KY.Binding)  # a Textual binding, or a presenter's
+BINDINGS = (KY.Binding,)
 
 
 def classes() -> list[type]:
-    """Every Screen, App and Presenter class defined in `fights`."""
+    """Every Presenter class defined in `fights`."""
     out = []
     for m in pkgutil.walk_packages(fights.__path__, "fights."):
         mod = importlib.import_module(m.name)
         out += [
             c
             for _, c in inspect.getmembers(mod, inspect.isclass)
-            if c.__module__ == mod.__name__ and issubclass(c, (Screen, App, Presenter))
+            if c.__module__ == mod.__name__ and issubclass(c, Presenter)
         ]
     return out
 
@@ -58,8 +53,6 @@ def table(cls: type) -> tuple:
 
 # the classes with at most one panel, and why: the panel-key test asks nothing of them
 ONE_PANEL = {
-    "WorldApp": "a frame for the world screen (WorldMapScreen), which carries the panels",
-    "DMApp": "a frame for the DM app's screen (DMMapScreen), which carries the panels",
     "Journal": "one scroll box, the journal",
     "Tend": "one list, the choices",
     "Count": "one field, the number",
@@ -68,29 +61,17 @@ ONE_PANEL = {
     "DMForm": "one form: its fields in order, Tab between them",
     "NameSave": "one field, the name",
     "Talk": "one list, the choices",
-    "ViewModal": "the base of the dialogs' screens drawn from a presenter (each one's table is its presenter's)",
     "Replay": "the web replay viewer: it only steps through a log, nothing to focus",
     "IconLab": "the icon preview: one column of controls (Tab moves through them), the maps take no keys",
-    "ScenarioApp": "its screens carry the keys (ScenarioPickScreen); the slot screen has the slots only",
-    "SlotScreen": "one focusable panel, the slots (the card and the map can't take the focus)",
-    "StartApp": "a frame for the home, menu and picker screens, which carry the keys",
-    "PartyApp": "a frame for the party screen, which carries the keys",
-    "TournamentApp": "a frame for the bracket's screen (BracketScreen), which carries the keys",
-    "CampaignApp": "a frame for the campaign screen (CampaignScreen), which carries the keys",
     "Home": "two buttons, no panel",
     "Picker": "the start menu's presenters' base: they carry the keys",
     "Presenter": "the base of every presenter",
-    "PresenterApp": "the Textual adapter's app: its presenters carry the keys",
-    "PresenterScreen": "the Textual adapter's screen: its presenter's PANELS are copied onto each screen class",
-    "PresenterModal": "the Textual adapter's dialog screen, likewise",
-    "FightDialog": "the Textual adapter's fight dialog screen, likewise (its presenter's PANELS on each class)",
-    "ViewScreen": "the Textual adapter's screen made per presenter, likewise",
+    "FightDialog": "the fight's dialogs' base: each one carries its own keys",
     "MapPick": "one panel, the list (the map picker's presenter)",
     "Placement": "one panel, the map (the placement screen's presenter)",
     "Sides": "one scroll area around its controls (the sides screen's presenter)",
     "Slots": "one focusable panel, the slots (the slot screen's presenter)",
     "ScenarioPanes": "the scenario screens' base: they carry the keys",
-    "FightScreen": "FightApp's screen of the fight presenter: the app carries the fight's panels (FightApp's row)",
     "TargetPick": "one panel, the list",
     "FighterEdit": "a form: Tab goes through its fields, as the DM's forms",
     "SceneTags": "one panel, the tags field",
@@ -99,31 +80,6 @@ ONE_PANEL = {
     "KeysPresenter": "one scroll area",
     "LoadSaves": "one panel, the chronicle's saves (the start menu's Load screen)",
     "Sure": "a yes-or-no question, no panel",
-    "PlacementScreen": "one panel, the map",
-    "MapPickScreen": "one panel, the list",
-    "TargetScreen": "one panel, the list",
-    "TendScreen": "one panel, the list of what the fighter can do for the party",
-    "JournalScreen": "one scroll area, the journal",
-    "DMMenuScreen": "one panel, the list of the DM's commands",
-    "DMFormScreen": "a dialog of controls (one DM command's form)",
-    "TalkScreen": "one panel, the greeting's answers (the greeting above them is text)",
-    "CountScreen": "one control, the number of a stack to move",
-    "PartnerScreen": "one panel, the list of whom to trade with",
-    "LoadScreen": "one panel, the chronicle's saves (its message line can't take the focus)",
-    "SureScreen": "a yes-or-no question, no panel",
-    "NameScreen": "a dialog of controls, the save's name",
-    "EnvScreen": "one panel, the tags list",
-    "SpawnScreen": "one panel, the object list",
-    "SidesScreen": "one scroll area around its controls",
-    "KeysScreen": "one scroll area",
-    "AskScreen": "a dialog of controls",
-    "NewCreatureScreen": "a dialog of controls",
-    "NewFighterScreen": "a dialog of controls",
-    "NewObjectScreen": "a dialog of controls",
-    "NewTileScreen": "a dialog of controls",
-    "NewTilesetScreen": "a dialog of controls",
-    "RenameScreen": "a dialog of controls",
-    "ConfirmScreen": "buttons only",
     "AskPresenter": "a dialog of controls (the editor presenter's AskScreen)",
     "ConfirmPresenter": "buttons only (the editor presenter's ConfirmScreen)",
     "FolderPickPresenter": "one list (the editor presenter's FolderPickScreen: Move's folders)",
@@ -140,36 +96,25 @@ ONE_PANEL = {
     "NewScenarioPresenter": "a dialog of controls (the presenter's NewScenarioScreen)",
     "LegendDetail": "one scroll area, the effects (the presenter's LegendDetailScreen)",
     "NewMapPresenter": "a dialog of controls (the presenter's NewMapScreen)",
-    "PickScreen": "one list",
-    "DimPickScreen": "one list",
-    "FolderPickScreen": "one list",
 }
 
 # the tables, key by key (a regression test for the letters: change one here when the design changes)
 TABLES = {
-    "FightApp": {"actions": "a", "map": "m", "side": "F", "detailbox": "D", "log|strip": "N"},
     "FightPresenter": {"actions": "a", "map": "m", "side": "F", "detailbox": "D", "log|strip": "N"},
-    "ScenarioPickScreen": {"scnlist": "s", "scnbrief": "b"},
     "ScenarioPick": {"scnlist": "s", "scnbrief": "b"},
     "FighterPick": {"picksheets": "f", "pickcreatures": "c", "pickcard": "s"},
     "TournamentPick": {"tourlist": "t", "toursum": "s"},
     "Menu": {"menu": "m", "detail": "d"},
     "SettingPick": {"settinglist": "l"},
-    "BracketScreen": {"stages": "b", "people": "s"},
     "Bracket": {"stages": "b", "people": "s"},
-    "CampaignScreen": {"story": "s", "party": "p", "nextpane": "n"},
     "Campaign": {"story": "s", "party": "p", "nextpane": "n"},
     "CampaignPick": {"tourlist": "c", "toursum": "s"},
     "WorldPick": {"tourlist": "w", "toursum": "s"},
-    "WorldMapScreen": {"worldmap": "m", "party": "p", "worldlog": "l"},
     "WorldScreen": {"worldmap": "m", "party": "p", "worldlog": "l"},
     "Trade": {"tradeleft": "a", "traderight": "b"},
-    "PartyScreen": {"cands": "f", "crew": "p"},
     "Party": {"cands": "f", "crew": "p"},
-    "RosterScreen": {"rosterlist": "l", "rostersummary": "d"},
     "RosterDialog": {"rosterlist": "l", "rostersummary": "d"},
-    "TradeScreen": {"tradeleft": "a", "traderight": "b"},
-    "EditorApp": {
+    "EditorPresenter": {
         "tree": "t",
         "form|form-sheet|form-creature|form-object|form-tournament|form-campaign|form-world": "F",
         "json": "n",
@@ -184,7 +129,6 @@ TABLES = {
         "ts-right": "R",
     },
 }
-TABLES["EditorPresenter"] = TABLES["EditorApp"]  # the editor presenter: the same panels and keys
 
 
 class TreeKeys:
@@ -206,26 +150,31 @@ def owner_map(own: tuple) -> type:
     )
 
 
-# the widget classes whose bindings are active when a table's panels have the focus
+class MapKeys:
+    """The focused map's keys (MapState's), as a widget's BINDINGS."""
+
+    BINDINGS = MAP_BINDINGS
+
+
+class SelectorKeys:
+    """The turn panel's selectors' keys (the kit's Selector steps on left and right), as a widget's BINDINGS."""
+
+    BINDINGS = (KY.Binding("left", "step(-1)", "Previous choice"), KY.Binding("right", "step(1)", "Next choice"))
+
+
+# the keys bound where a table's panels have the focus, besides the class's own (the kit's lists, logs, trees and
+# code editors bind no letter)
 WIDGETS = {
-    "FightApp": [MV.MapView, FA.Selector, OptionList, RichLog],
-    "EditorApp": [
-        TreeKeys,
-        PainterKeys,
-        owner_map(ESF.PLACER_BINDINGS),
-        owner_map(EW.PLACER_BINDINGS),
-        Tree,
-        OptionList,
-        TextArea,
-    ],
+    "FightPresenter": [MapKeys, SelectorKeys],
+    "EditorPresenter": [TreeKeys, PainterKeys, owner_map(ESF.PLACER_BINDINGS), owner_map(EW.PLACER_BINDINGS)],
 }
-DEFAULT_WIDGETS = [OptionList]
+DEFAULT_WIDGETS: list[type] = []
 # the painter's eyedropper `e` and the scenario's Entries `e`: the painter and the entries are never shown together
 SHARED = {
-    ("EditorApp", "e", "map_eyedrop"),
+    ("EditorPresenter", "e", "map_eyedrop"),
     # the world placer's group and place keys: the glyphs (map form) and the people (tournament form) never show with it
-    ("EditorApp", "g", "wd_key('group')"),
-    ("EditorApp", "p", "wd_key('place')"),
+    ("EditorPresenter", "g", "wd_key('group')"),
+    ("EditorPresenter", "p", "wd_key('place')"),
 }
 
 
@@ -247,10 +196,8 @@ def test_every_screen_has_a_table_or_a_reason():
     assert set(ONE_PANEL) <= names, f"stale ONE_PANEL entries: {sorted(set(ONE_PANEL) - names)}"
     for c in classes():
         name = c.__name__
-        if name in ("EditorApp",) or table(c):
+        if table(c):
             assert name not in ONE_PANEL, f"{name} has a PANELS table: take it out of ONE_PANEL"
-        elif name in ("MatchApp", "FightApp"):
-            continue
         else:
             assert name in ONE_PANEL, f"{name} has no PANELS table and is not in ONE_PANEL"
 
@@ -264,7 +211,7 @@ def test_the_tables_are_the_designed_ones():
 
 
 def test_a_match_plays_with_the_fight_panels():
-    assert FT.MatchApp.PANELS is F.FightApp.PANELS
+    assert PT.MatchFight.PANELS is FightPresenter.PANELS
 
 
 @pytest.mark.parametrize("cls", [c for c in classes() if "PANELS" in c.__dict__], ids=lambda c: c.__name__)
@@ -286,20 +233,21 @@ def test_a_table_is_well_formed(cls):
 def test_the_panel_bindings_are_the_tables():
     """Each table row has its binding on the class (or, for the fight, in KEY_GROUPS)."""
     for cls in (
-        F.RosterScreen,
-        F.ScenarioPickScreen,
+        FDS.RosterDialog,
+        SC.ScenarioPick,
         PS.FighterPick,
         PS.Menu,
         PS.TournamentPick,
         PS.SettingPick,
-        FT.BracketScreen,
-        E.EditorApp,
+        PT.Bracket,
+        EPR.EditorPresenter,
     ):
         panel_keys = {b.key for b in cls.BINDINGS if isinstance(b, BINDINGS) and "focus_panel" in b.action}
         assert panel_keys == {p.key for p in table(cls)}, cls.__name__
-    fight_keys = {b.key for b in F.FightApp.BINDINGS if "focus_pane" in b.action}
-    assert fight_keys | {"m"} == {p.key for p in F.FightApp.PANELS}  # `m` shows the map and focuses it (action `map`)
-    assert next(b for b in F.FightApp.BINDINGS if b.key == "m").action == "map"
+    fight = [b for _, group in FK.KEY_GROUPS for b in group]
+    fight_keys = {b.key for b in fight if "focus_pane" in b.action}
+    assert fight_keys | {"m"} == {p.key for p in FightPresenter.PANELS}  # `m` shows the map and focuses it
+    assert next(b for b in fight if b.key == "m").action == "map"
 
 
 # ---------------------------------------------------------------------------- quit is ctrl+q
@@ -316,16 +264,43 @@ def test_no_screen_binds_a_plain_q_to_quit():
                 assert not (b.key == "q" and quits(b.action)), f"{c.__name__} binds q to {b.action}"
 
 
-@pytest.mark.parametrize(
-    "cls", [F.FightApp, FT.MatchApp, FS.StartApp, F.ScenarioApp, PT.Bracket, E.EditorApp], ids=lambda c: c.__name__
-)
-def test_ctrl_q_quits_every_top_level_app(cls):
-    """The bracket's ctrl+q is its presenter's (its app is a frame); the others' their app's."""
+# the presenters and programs a program starts with: the start menu, the fight screen, a match, the scenario picker,
+# the bracket, the party picker, the campaign screen, the world screen, the DM app, the editor
+FIRST = [
+    PS.StartMenu,
+    FightPresenter,
+    PT.MatchFight,
+    SC.ScenarioProgram,
+    PT.Bracket,
+    PC.PartyPicker,
+    PC.Campaign,
+    WS.WorldScreen,
+    WS.DMWorld,
+    EPR.EditorPresenter,
+]
+
+
+@pytest.mark.parametrize("cls", FIRST, ids=lambda c: c.__name__)
+def test_ctrl_q_quits_every_program(cls):
+    """test-suite, "Quit is ctrl+q everywhere": one ctrl+q, a priority binding that quits (the fight's closes it),
+    shown in the footer as ^q."""
     found = [b for b in cls.BINDINGS if isinstance(b, BINDINGS) and b.key == "ctrl+q"]
-    assert len(found) == 1 and found[0].priority and quits(found[0].action)
+    assert len(found) == 1 and found[0].priority, cls.__name__
+    assert quits(found[0].action) or found[0].action == "close_fight"
+    assert found[0].show and KY.key_display(found[0]) == "^q"
 
 
-@pytest.mark.parametrize("cls", [FS.StartApp, PT.Bracket], ids=lambda c: c.__name__)
-def test_the_start_menu_and_the_bracket_show_their_quit(cls):
-    (b,) = [b for b in cls.BINDINGS if isinstance(b, BINDINGS) and b.key == "ctrl+q"]
-    assert b.show and b.description == "Quit"
+def test_a_new_program_without_ctrl_q_fails():
+    """Scenario "A new app": a Program whose first presenter has no ctrl+q fails the check."""
+
+    class Bare(Presenter):
+        BINDINGS = ()
+
+    class NewProgram(Program):
+        BINDINGS = ()
+
+        def first(self) -> Presenter:
+            return Bare()
+
+    with pytest.raises(AssertionError):
+        test_ctrl_q_quits_every_program(Bare)

@@ -4,11 +4,11 @@
 uv run editor
 ```
 
-One app for everything a fight is made of: the common actions, creatures, fighter sheets, common objects, maps,
+It opens in your browser. One app for everything a fight is made of: the common actions, creatures, fighter sheets, common objects, maps,
 scenarios and tilesets. It makes, edits and deletes the files, checks them as you type, and shows balance figures for
 actions and a strength rating for characters. It never touches a running fight's state.
 
-![The editor on an action](images/editor-action.svg)
+![The editor on an action](images/editor-action.png)
 
 ## The layout
 
@@ -81,7 +81,7 @@ default rule names can't be deleted. A creatures or objects file whose last entr
 
 ## Folders
 
-![The editor's tree with folders](images/editor-folders.svg)
+![The editor's tree with folders](images/editor-folders.png)
 
 Fighters, maps, scenarios, tournaments and tilesets each live in a folder of their own (`data/settings/modern-city/fighters/`,
 `data/settings/modern-city/maps/`, ...), and those folders can hold subfolders: a cast per story, maps per setting. The tree shows each
@@ -202,7 +202,7 @@ many of the other sheets it beats, unsaved edits counted) and, for a creature, i
 make one level-5 person); each is worked out after the level and starts over on your next change
 ([Characters](characters.md#how-strong-are-they)).
 
-![The strength panel](images/editor-strength.svg)
+![The strength panel](images/editor-strength.png)
 
 Renaming a fighter warns you: a saved fight knows them by their old name.
 
@@ -234,7 +234,7 @@ A `damage` step's block has `type` and `also` (extra parts, typed as `1d4 fire, 
 `damage_type` and `damage_also`, a map legend's effect the same two boxes, and the sheet and creature forms tick
 `resistant` and `immune` ([Damage types](rules.md#damage-types)).
 
-![The object form](images/editor-object.svg)
+![The object form](images/editor-object.png)
 
 Scenarios name objects by name: a rename or a delete shows in their checks at once (the rename's warning lists them).
 A sheet starting with an object keeps its own copy.
@@ -244,7 +244,7 @@ A sheet starting with an object keeps its own copy.
 Select a map under Maps. The form has its name, scene tags, description (for the prose narrator) and size, the **painter**, the **palette** and the
 **legend**.
 
-![The map painter](images/map-painter.svg)
+![The map painter](images/map-painter.png)
 
 The painter draws the map with the app's tileset, hidden cells dimmed. Click it or tab to it, then:
 
@@ -285,7 +285,7 @@ conditions, damage or push, a push on a `shoved` effect, a digit in a text, a li
 feature with a light) and Apply waits until there are none.
 Apply is one undo step.
 
-![The effects dialog](images/legend-effects.svg)
+![The effects dialog](images/legend-effects.png)
 
 ### Overworld layers
 
@@ -320,7 +320,7 @@ marked is the level you paint. Click another, or press `<` / `>` on the painter,
 The level painted shows the level below it faintly through its open-air cells (the onion skin), so a balcony's edge
 and the stairs line up with what is under them.
 
-![A map's levels in the painter](images/map-levels.svg)
+![A map's levels in the painter](images/map-levels.png)
 
 `+` adds a level on top, all open air, the map's size: it uses the legend's open-air entry, and makes one ("open air",
 `open: true`, a free glyph) when the map has none. Paint its floor where there is one. `level…` opens the level
@@ -375,7 +375,7 @@ fighters. `+ objective` and `+ wave` add
 them, the arrows move the selected objective or wave, `x` removes the selected entry. [Scenarios](scenarios.md) walks
 through making one.
 
-![The objectives in the entry list](images/scenario-objectives.svg)
+![The objectives in the entry list](images/scenario-objectives.png)
 
 The right panel shows the checks and a summary: who is in it by side, each zone's free cells against its slots, the
 objects, the objectives and waves. Unsaved changes to a map count: paint a wall under a preset and the scenario's
@@ -388,7 +388,7 @@ scenario) and the panel shows first its **difficulty** for them, after every bat
 deaths, how often someone went down, and a line per fighter. A name no sheet has is shown in red. Both play the
 scenario with the AI on every side; [Scenarios](scenarios.md#how-hard-is-it) explains the numbers and the bands.
 
-![A scenario's level and difficulty](images/scenario-difficulty.svg)
+![A scenario's level and difficulty](images/scenario-difficulty.png)
 
 ## Campaigns
 
@@ -400,7 +400,7 @@ and ways on (a result can be `late`), then the endings.
 (a step with no way on after a loss, say) and shows its warnings in the right panel, beside a summary of every step
 and where it can go.
 
-![The campaign form](images/editor-campaign.svg)
+![The campaign form](images/editor-campaign.png)
 
 ## Worlds
 
@@ -449,7 +449,7 @@ Under the list, **Unplaced** names the places and the maps (but the start map) n
 was deleted, say. Select one there and press `z` on the map to put a way into it; an unplaced place's details are its
 fields and remove place. Deleting an entry is also how a place moves to another map: Delete, show the other map, `z`.
 
-![The world placer](images/editor-world.svg)
+![The world placer](images/editor-world.png)
 
 Then its people one at a time (picked in the NPC list, `+ NPC` or `remove`: id, name, sheet or creature, home place
 and preset, or home cell and side, attitude, pronoun, where they are at night, and a shop block: markup, discount,
@@ -480,7 +480,7 @@ floor its legend entry names in `under`), with swatches. Below, folded: the
 default rules (legend tags to a tile, the first that matches wins, the last one catches everything), the object rules
 (object tags to a glyph) and the side and overview colours. Every edit is one undo step.
 
-![The tileset form](images/tileset-editor.svg)
+![The tileset form](images/tileset-editor.png)
 
 Under the tile list: `+ tile` asks for a snake_case name and, ticked by default, adds it to every tileset (each copy
 starts from that tileset's floor colours and the glyph `??`); copy; rename (in every tileset that has it, their floor
@@ -489,13 +489,13 @@ the list in use, New, Copy and Delete act on tiles too.
 
 The checks: the schema's (a glyph that isn't two single-width characters, a colour that isn't `#rrggbb`, a rule naming
 a tile that isn't there) block the save; a tile another tileset has and this one lacks, and a default rule an earlier
-one always catches first, are warnings. When the editor draws with the tileset you edit (`--tiles`, or dark or light
-by the theme), the map painter, the placer and the tile pickers show your unsaved changes.
+one always catches first, are warnings. When the editor draws with the tileset you edit (`--tiles`, or `dark` by
+default), the map painter, the placer and the tile pickers show your unsaved changes.
 
 ## Options
 
 ```bash
-uv run editor --fighters my_fighters --maps my_maps --scenarios my_scenarios --tiles light
+uv run editor --fighters my_fighters --maps my_maps --scenarios my_scenarios --tiles ascii
 ```
 
 `--setting NAME` picks the setting ([Settings](settings.md)). `--common`, `--creatures`, `--objects`, `--fighters`,
@@ -514,28 +514,8 @@ An unknown world or id opens the editor as usual, with a warning naming it ("Har
 
 ## In the browser
 
-`uv run editor --web` serves the editor to a browser tab ([The editor in the browser](command-line.md#the-editor-in-the-browser)).
-The tree, the tools, the Form and JSON tabs, the help line, the checks and the figures look and answer as they do in
-the terminal, built as a web page (a field is the browser's text field: typing, selecting, pasting and undo are its
-own): actions, fighters, creatures and objects are edited there, with their sections, step lists, condition
-rows, matchup, figures and strength rating, New, Copy and Delete, Export of a fighter, the JSON tab (a text the
-browser edits, then Apply JSON), ctrl+s and ctrl+q. The tree's folder tools (Folder, Rename, Delete of a folder,
-marking with `m`, Esc, Move) work on every kind, maps and scenarios included, and saving moves the files and
-rewrites the links to them. Maps are edited there too: the painter with its keys and clicks (space, Enter or a
-click paint; `r`, `o`, `-` fill, outline and draw a line; `e` takes a glyph; the digits on the risk layer), the
-palette and the legend panel with its legend dialog (`more…`), the layer and level bars, ctrl+z and ctrl+y, and New,
-Copy, Delete and Export of a map. So are tilesets: the tileset's fields and preview, the tile list with `+ tile`,
-copy, rename and x, the tile's fields with their swatches, the default and object rules and the colours, ctrl+z and
-ctrl+y, and New, Copy, Delete and Export of a tileset. So are scenarios: the name, tags, map and "rate for" fields, the
-briefing (its lines wrap as in the terminal), the status line, the placer with its keys, clicks and drags (`f`, `s`,
-`o`, `w` add, Enter or a click moves the selected entry, `z`, `y` and `x` mark a zone by two corners or by dragging
-from one to the other, `Y`, `X`, `c`, Delete, `v`, `<` and `>`), the entry list and the selected entry's,
-objective's or wave's fields (the side fields suggest the scenario's sides), the difficulty in the right column,
-ctrl+z and ctrl+y, and New, Copy, Delete and Export of a scenario. So are tournaments (the fields, the entrants with
-their buttons and the participant picker, the rounds with their scenario picker and extra turns, the playoff),
-campaigns (the fields, the roster, the step chosen with its rows, the endings, the step scenario picker) and worlds
-(the fields, the roster and the start, the maps one at a time with the world placer and its keys, the details, the
-unplaced places, the roads, the groups, the people and the stories, the map picker behind each `pick` button), with
-New, Copy, Delete and Export of each. The whole editor is there: `--open world:NAME[/ID]` opens a world's form at
-that place, entry or NPC, and `E` in the DM view of a world in the browser opens the world in the web editor in a
-new tab.
+The editor runs in a browser tab: `uv run editor` prints its address and opens the tab; `--port`, `--lan` and
+`--no-browser` work as for `fight` ([In the browser](command-line.md#in-the-browser-serving-ports-and-tabs)). A field
+is the browser's text field (typing, selecting, pasting and undo are its own), and the lists, the tree, the tabs,
+the painter and the placers answer the mouse and the wheel as well as the keys. `E` in the DM view of a world opens
+the editor on that world in a new tab.

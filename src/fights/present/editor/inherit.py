@@ -2,7 +2,7 @@
 
 The editor's roots are the active setting's layers (settings.Layers); its loaders (editor/docs.py) give each file the
 ancestor setting it comes from (`Source.origin`). An inherited record is shown dimmed "from base"; an own one that
-replaces an inherited one says "overrides base". `Inherit` (the Textual editor's `app.inherit`, the editor
+replaces an inherited one says "overrides base". `Inherit` (the editor
 presenter's own) turns what ctrl+s would write into an inherited file into the active setting's own folder instead:
 
 - an inherited one-file record (a sheet, a map, ...) is written to the same relative path in the own folder;
@@ -11,9 +11,9 @@ presenter's own) turns what ctrl+s would write into an inherited file into the a
 - a deleted inherited one-file record is hidden instead of removed;
 - dropping an own entry that overrode an inherited one brings the inherited one back.
 
-It works on the editor's records (an `EditorModel`, or the Textual editor, which reads its model's attributes); a
-tree drawn from widgets is told what changed through the editor's `tree_pane` (`fill_owner()`, `add_owner_node()`,
-`drop_owner_node()`, `fill_objects()`), which an editor whose tree is computed from the model doesn't have.
+It works on the editor's records (an `EditorModel`, or an editor reading its model's attributes); an editor with a
+`tree_pane` of its own (the tests' views) is told what changed through it (`fill_owner()`, `add_owner_node()`,
+`drop_owner_node()`, `fill_objects()`); the presenter's tree is computed from the model.
 """
 
 from __future__ import annotations
@@ -89,11 +89,11 @@ class Inherit:
 
     @property
     def tree(self) -> object | None:
-        """The editor's tree of widgets to tell (None: its tree is computed from the records)."""
+        """The editor's own tree to tell (None: its tree is computed from the records)."""
         return getattr(self.editor, "tree_pane", None)
 
     def tree_call(self, name: str, *args: object) -> None:
-        """Tell the tree of widgets what changed (`name`: one of its methods), when there is one."""
+        """Tell the editor's own tree what changed (`name`: one of its methods), when there is one."""
         if (tree := self.tree) is not None:
             getattr(tree, name)(*args)
 

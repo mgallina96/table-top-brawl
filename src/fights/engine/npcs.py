@@ -1,4 +1,4 @@
-"""NPCs (npcs-and-shops): a world's people, where they stand, what becomes of them, what they sell; free of Textual.
+"""NPCs (npcs-and-shops): a world's people, where they stand, what becomes of them, what they sell.
 
 A world's `npcs` are persistent people: each lives in a place (`home`), standing in for one of its scenario's presets
 or on its own cell, until a fight kills them, they flee, they hold a grudge or they join the party. Their fates and

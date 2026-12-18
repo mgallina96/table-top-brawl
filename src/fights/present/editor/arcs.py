@@ -1,7 +1,7 @@
-"""The world form's stories (arcs) without Textual (`web-editor-scenarios`): an arc's start in words and back.
+"""The world form's stories (arcs) (`web-editor-scenarios`): an arc's start in words and back.
 
 An arc places a campaign's steps at the world's places, with a start (talk, begin, a flag or a place). The section
-is `fights.present.editor.wdform.WorldArea`'s; re-exported by `fights.ui.editor.world_arcs`.
+is `fights.present.editor.wdform.WorldArea`'s.
 """
 
 from __future__ import annotations

@@ -18,13 +18,20 @@ from types import SimpleNamespace
 
 import pytest
 from rich.text import Text
-from textual.app import App
-from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
+from widget_kinds import Button, Input, MapView, OptionList, Select, Selector, Static, Tick
 
+from fights.engine import fightfiles as FIGHTFILES
+from fights.engine import objectives as OBJECTIVES
+from fights.engine import playout as PLAYOUT
+from fights.present.fight import keys as PF_KEYS
+from fights.present.fight import roster as PF_ROSTER
+from fights.present.fight import setup as PF_SETUP
+from fights.present.fight import text as PF_TEXT
 from fights.engine import ai as AI
 from fights import fight as F
 from fights.present.fight.log import STRIP_BORDER  # the strip's box: a row over and one under its lines
 from fights.present.fight import screens as FD
+from fights.present.map import draw as MD
 from fights.present import kit as K
 from fights.present import scenario as FSC
 from fights.present.presenter import KeysPresenter
@@ -52,6 +59,7 @@ from conftest import (
     arrange,
 )
 from fight_harness import (
+    served_fights,
     RecordingFight,
     click,
     footer_keys as harness_footer_keys,
@@ -65,69 +73,6 @@ from fight_harness import (
 
 
 RecordingApp = RecordingFight  # FightPresenter keeping what it logged and notified (tests/fight_harness.py)
-
-
-class LoggingFight(F.FightPresenter):
-    """FightPresenter keeping what it logged (`logged`): the presenter of the adapter's tests' TextualApp."""
-
-    def __init__(self, *args, **kw):
-        self.logged: list[str] = []
-        super().__init__(*args, **kw)
-
-    def log_line(self, text, style=""):
-        self.logged.append(text)
-        super().log_line(text, style)
-
-
-class TextualApp(F.FightApp):
-    """FightApp keeping what it logged (its presenter's `logged`) and notified (`notes`): the adapter's tests
-    (tui_fight), what only Textual draws. The fight is the presenter's: `app.fight.order`, `app.fight.dice = ...`."""
-
-    PRESENTER = LoggingFight
-
-    def __init__(self, *args, **kw):
-        self.notes: list[tuple[str, str]] = []
-        super().__init__(*args, **kw)
-
-    @property
-    def logged(self) -> list[str]:
-        """What the fight logged."""
-        return self.fight.logged
-
-    def notify(self, message, *, severity="information", **kw):
-        self.notes.append((message, severity))
-        super().notify(message, severity=severity, **kw)
-
-
-def textual_run(app, test, size=(180, 60)):
-    """run_app() on FightApp under the Textual adapter: `await test(app, pilot)` once it has started."""
-    from tui import start as tstart  # noqa: PLC0415  the adapter's tests only
-
-    async def go():
-        async with app.run_test(size=size) as pilot:
-            await tstart(app, pilot, screen=F.MapPickScreen)
-            await test(app, pilot)
-
-    asyncio.run(go())
-    return app
-
-
-def textual_drive(chars, test, *, init=(), env="", rng=None, size=(180, 60)):
-    """drive() on FightApp under the Textual adapter (tests/tui.py's waits): `await test(app, pilot)`."""
-    from tui import start as tstart  # noqa: PLC0415  the adapter's tests only
-
-    app = TextualApp(chars, env, None)
-    app.fight.dice = initiative(chars, init)
-
-    async def go():
-        async with app.run_test(size=size) as pilot:
-            await tstart(app, pilot)
-            if rng is not None:
-                app.fight.dice = rng
-            await test(app, pilot)
-
-    asyncio.run(go())
-    return app
 
 
 def drive(chars, test, *, init=(), env="", rng=None, tiles=None):
@@ -158,8 +103,8 @@ def roster_of(app) -> dict:
 
 
 def fight_of(app):
-    """The fight presenter of `app`: a Textual app's (`app.fight`), or the harness's presenter itself."""
-    return app.fight if isinstance(app, App) else app  # App, not F.FightApp: the `ran` fixture patches it
+    """The fight presenter of `app`: the harness's presenter itself."""
+    return app
 
 
 async def show_action(app, pilot, action):
@@ -200,7 +145,7 @@ def resumable_here(*chars, **settings) -> Path:
     folder = R.CLI_FIGHT
     folder.mkdir(parents=True, exist_ok=True)
     data = {"sheets": [os.path.abspath(c["_path"]) for c in chars], "sides": {}, "lethal": {}, "env": "", **settings}
-    (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
+    (folder / FIGHTFILES.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
     return folder
 
 
@@ -214,15 +159,15 @@ def duo(make_char):
 
 
 def test_standing(make_char):
-    assert F.standing(make_char("A"))
-    assert not F.standing(make_char("B", current={"hp": 0}))
-    assert not F.standing(make_char("C", current={"hp": -30}))
+    assert MD.standing(make_char("A"))
+    assert not MD.standing(make_char("B", current={"hp": 0}))
+    assert not MD.standing(make_char("C", current={"hp": -30}))
 
 
 def test_is_self():
-    assert F.is_self({"target": "self"})
-    assert not F.is_self({"target": "opponent"})
-    assert not F.is_self({})
+    assert PF_TEXT.is_self({"target": "self"})
+    assert not PF_TEXT.is_self({"target": "opponent"})
+    assert not PF_TEXT.is_self({})
 
 
 # =========================================================================== mount / initiative
@@ -250,8 +195,8 @@ class TestMount:
 
     def test_targets_list_has_opponents_and_self(self, duo):
         async def t(app, pilot):
-            ids = [i for i, _ in app.query_one("#targets", F.Selector).items]
-            assert ids == ["B", F.SELF]
+            ids = [i for i, _ in app.query_one("#targets", Selector).items]
+            assert ids == ["B", PF_TEXT.SELF]
 
         drive(duo, t, init=(5, 5))
 
@@ -318,13 +263,13 @@ class TestMount:
             assert app.order == ["A", "B", "C"]
             await wait_on(app, pilot, "C")  # A
             assert app.last_target["A"] == "C"
-            await wait_on(app, pilot, F.SELF)  # B
+            await wait_on(app, pilot, PF_TEXT.SELF)  # B
             assert app.actor["name"] == "C" and app.target_id == "A"  # no memory: the usual default
             await wait_on(app, pilot, "B")  # C
             assert app.actor["name"] == "A" and app.target_id == "C"  # back on C, not the default
-            assert app.query_one("#targets", F.Selector).value == "C"
+            assert app.query_one("#targets", Selector).value == "C"
             await wait_on(app, pilot, "C")  # A
-            assert app.actor["name"] == "B" and app.target_id == F.SELF  # remembered "no target"
+            assert app.actor["name"] == "B" and app.target_id == PF_TEXT.SELF  # remembered "no target"
             await wait_on(app, pilot, "A")  # B
             await wait_on(app, pilot, "B")  # C
             R.st(app.by_name("C")).update(hp=0)  # merely down: still remembered
@@ -405,7 +350,7 @@ class TestMount:
 
         async def t(app, pilot):
             assert app.target_id == "B"
-            assert app.query_one("#targets", F.Selector).items[0][1].plain.split(" · ")[0] == "B (down)"
+            assert app.query_one("#targets", Selector).items[0][1].plain.split(" · ")[0] == "B (down)"
 
         drive(chars, t, init=(1, 1))
 
@@ -428,25 +373,6 @@ class TestAct:
             assert "--- Turn 2: B's turn ---" in app.logged
 
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
-
-    @pytest.mark.tui_fight
-    def test_a_jab_as_before(self, duo, fight):
-        """fight-screen spec, "A jab as before": under the adapter (FightApp's screen draws FightPresenter), x on jab
-        logs the jab's lines, B is up, and the fight's log and state hold the jab and its damage."""
-        fight.set_range(*duo, "striking")
-
-        async def t(app, pilot):
-            assert isinstance(app.screen, F.FightScreen) and app.screen.presenter is app.fight
-            await choose(app, pilot, "jab", "B")
-            await press(pilot, "x")
-            assert "   attack 15 (d10 9 + TEC 5 + 1 to hit) vs defense 10 (d10 5 + AGI 5)" in app.logged
-            assert app.fight.actor["name"] == "B" and app.fight.turn == 1
-            log = (fight.folder / "fight.commands").read_text(encoding="utf-8").splitlines()
-            act = next(e for e in map(json.loads, reversed(log)) if e.get("op") == "act")
-            assert (act["command"]["actor"], act["command"]["action"], act["command"]["target"]) == ("A", "jab", "B")
-            assert fight.state.fighters["B"]["hp"] < 20 and on_disk(duo[1])["hp"] == fight.state.fighters["B"]["hp"]
-
-        textual_drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 9, "defense": 5, "damage": 1}))
 
     def test_turn_wraps(self, duo):
         async def t(app, pilot):
@@ -560,7 +486,7 @@ class TestAct:
 
     def test_opponent_action_with_self_target_is_blocked(self, duo):
         async def t(app, pilot):
-            await choose(app, pilot, "close_in", F.SELF)
+            await choose(app, pilot, "close_in", PF_TEXT.SELF)
             assert app.actions.check(app.selected_action(), real=False) == "needs a defender: select a target"
             app.action_act()
             await settled(pilot)
@@ -570,7 +496,7 @@ class TestAct:
 
     def test_self_action_with_self_target(self, duo):
         async def t(app, pilot):
-            await choose(app, pilot, "guard", F.SELF)
+            await choose(app, pilot, "guard", PF_TEXT.SELF)
             app.action_act()
             await settled(pilot)
             assert on_disk(duo[0])["conditions"] == {"guarding": None}
@@ -693,7 +619,7 @@ class TestControls:
 
     def test_cycle_range_needs_target(self, duo):
         async def t(app, pilot):
-            await choose(app, pilot, target=F.SELF)
+            await choose(app, pilot, target=PF_TEXT.SELF)
             app.action_cycle_range()
             assert app.notes[-1] == ("Select an opponent as target first", "warning")
 
@@ -913,7 +839,7 @@ class TestFlow:
         ]
 
         async def t(app, pilot):
-            labels = [t.plain.split(" · ")[0] for _, t in app.query_one("#targets", F.Selector).items]
+            labels = [t.plain.split(" · ")[0] for _, t in app.query_one("#targets", Selector).items]
             assert labels == ["B", "C (dead)", "self / no target"]
             assert sorted(roster_of(app)) == ["A", "B", "C"]
 
@@ -956,7 +882,7 @@ class TestFixedInTheApp:
             await choose(app, pilot, "finisher", "Dario")
             app.action_act()
             await settled(pilot)
-            assert app.over and F.standing(app.by_name("Blade trap 1"))
+            assert app.over and MD.standing(app.by_name("Blade trap 1"))
             assert app.logged[-1].startswith("Fight over: Marco is the last one in the fight.")
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"damage": 6}))
@@ -976,8 +902,8 @@ class TestFixedInTheApp:
 
     def test_an_ai_fixture_with_no_pick_passes_its_turn(self, make_char, tmp_path, fight, monkeypatch):
         """A fixture has no `wait`: when the AI finds nothing the rules missed, its turn passes, auto-play goes on."""
-        monkeypatch.setattr(F.AI, "suggest", lambda *a, **k: [])
-        monkeypatch.setattr(F, "DELAY", 60)
+        monkeypatch.setattr(AI, "suggest", lambda *a, **k: [])
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 60)
         turret = fixture_sheet(fight, "crossbow_turret", tmp_path / "den")
         a, b = make_char("A", initiative=0), make_char("B", initiative=0)
         chars = [a, b, turret]
@@ -1024,8 +950,7 @@ class TestMain:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -1044,7 +969,7 @@ class TestMain:
         assert F.main() == 0
         path = ran[0].log_path
         folder = ran[0].creature_dir
-        assert path == folder / "log.txt" == folder / F.LOG_FILE  # in the fight's folder
+        assert path == folder / "log.txt" == folder / PF_SETUP.LOG_FILE  # in the fight's folder
         assert folder.parent == tmp_path / "logs" and re.fullmatch(r"\d{4}-\d\d-\d\d_\d{6}", folder.name)
         assert not path.exists()  # opened only when the app mounts
         assert not (folder.parent / f"{folder.name}.txt").exists()
@@ -1168,7 +1093,7 @@ class TestSubmissionsInTheApp:
         ]
 
         async def t(app, pilot):
-            labels = [t.plain.split(" · ")[0] for _, t in app.query_one("#targets", F.Selector).items]
+            labels = [t.plain.split(" · ")[0] for _, t in app.query_one("#targets", Selector).items]
             assert "C (unconscious)" in labels
             await choose(app, pilot, "guard")
             app.action_act()
@@ -1584,19 +1509,6 @@ def test_log_file(duo, tmp_path):
     assert "a line" in lines and app.log_file is None
 
 
-@pytest.mark.tui_fight
-def test_ctrl_c_copies_and_ctrl_q_quits(duo):
-    """ctrl+c never quits (it only copies a log selection); ctrl+q does, as in the editor (the adapter's test)."""
-
-    async def t(app, pilot):
-        await press(pilot, "ctrl+c")
-        assert app.is_running and any("ctrl+q quits" in m for m, _ in app.notes)
-        await press(pilot, "ctrl+q")
-        assert not app.is_running
-
-    textual_drive(duo, t, init=(1, 1))
-
-
 # =========================================================================== AI suggestion and sides
 
 
@@ -1655,8 +1567,7 @@ class TestAI:
 
     def test_cli_flags(self, monkeypatch, duo):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         monkeypatch.setattr(
             sys,
             "argv",
@@ -1692,11 +1603,11 @@ def test_requires_in_words():
         "self_type": ["humanoid"],
         "not_holding": False,
     }
-    assert F.requires_text(req) == (
+    assert PF_TEXT.requires_text(req) == (
         "TEC 5+; defender: prone+dazed or unconscious; you pin the defender; you tagged cop; "
         "defender not tagged undead; scene: wall; holding something swingable; you: humanoid"
     )
-    assert F.requires_text({"new_key": [1]}) == "new_key [1]"  # a key added later still shows
+    assert PF_TEXT.requires_text({"new_key": [1]}) == "new_key [1]"  # a key added later still shows
 
 
 # =========================================================================== saved settings (fight.settings)
@@ -1711,7 +1622,7 @@ class TestSettings:
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
                 await start(app, pilot)
-                saved = F.load_settings(folder)
+                saved = FIGHTFILES.load_settings(folder)
                 assert saved["sides"] == {} and saved["env"] == ""  # the fight state's now, read back as before
                 saved = {k: v for k, v in saved.items() if k not in ("sides", "env")}
                 assert saved == {
@@ -1720,7 +1631,7 @@ class TestSettings:
                     "attitude": {},
                     "goal": {},
                     "auto": [],
-                    "delay": F.DELAY,
+                    "delay": FIGHTFILES.DELAY,
                     "motion_speed": 1.0,
                     "map": None,
                     "zones": {},
@@ -1731,10 +1642,10 @@ class TestSettings:
                     "scenario_state": None,
                     "round": 1,
                 }
-                stamp = (folder / F.SETTINGS).stat().st_mtime_ns
+                stamp = (folder / FIGHTFILES.SETTINGS).stat().st_mtime_ns
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await settled(pilot)
-                assert (folder / F.SETTINGS).stat().st_mtime_ns == stamp
+                assert (folder / FIGHTFILES.SETTINGS).stat().st_mtime_ns == stamp
                 await press(pilot, "g")
                 box = next(i for i in app.screen.query(Input) if i.name == "B")
                 box.value = "cops"
@@ -1742,14 +1653,14 @@ class TestSettings:
                 sel.value = "dead"
                 await settled(pilot)
                 await press(pilot, "escape")
-                saved = F.load_settings(folder)
+                saved = FIGHTFILES.load_settings(folder)
                 assert state_of(folder)["sides"] == {"B": "cops"} and saved["lethal"]["A"] == "dead"
                 await press(pilot, "e")
                 app.screen.query_one("#envinput", Input).value = "wall,open"
                 await press(pilot, "enter")
                 assert state_of(folder)["env"] == ["open", "wall"]
                 await press(pilot, "f")  # the roster scans the folder: the settings file is no sheet
-                assert all(not p.endswith(F.SETTINGS) for _, p in app.screen.candidates())
+                assert all(not p.endswith(FIGHTFILES.SETTINGS) for _, p in app.screen.candidates())
 
         asyncio.run(go())
 
@@ -1769,13 +1680,12 @@ class TestSettings:
                 await settled(pilot)
                 await press(pilot, "escape")
                 assert app.attitudes == {"B": "passive"}
-                assert F.load_settings(folder)["attitude"] == {"B": "passive"}
+                assert FIGHTFILES.load_settings(folder)["attitude"] == {"B": "passive"}
                 assert any(line.startswith("Sides:") and "passive" in line for line in app.logged)
 
         asyncio.run(go())
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         b = next(c for c in apps[0].chars if c["name"] == "B")
@@ -1787,7 +1697,7 @@ class TestSettings:
         assert apps[1].attitudes == {"B": "avoiding"}
 
     def test_a_bad_attitude_on_the_command_line(self, duo, monkeypatch, capsys):
-        monkeypatch.setattr(F.FightApp, "run", lambda self: None)
+        served_fights(monkeypatch, [])
         monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], "--attitude", "B=timid"])
         with pytest.raises(SystemExit):
             F.main()
@@ -1796,10 +1706,10 @@ class TestSettings:
     def test_a_settings_file_without_attitude(self, duo, tmp_path):
         folder = tmp_path / "old"
         folder.mkdir()
-        (folder / F.SETTINGS).write_text(
+        (folder / FIGHTFILES.SETTINGS).write_text(
             json.dumps({"version": 2, "sheets": [c["_path"] for c in duo]}), encoding="utf-8"
         )
-        assert F.load_settings(folder)["attitude"] == {}
+        assert FIGHTFILES.load_settings(folder)["attitude"] == {}
 
     def test_no_folder_no_file(self, duo):
         app = RecordingApp(duo, "", None)
@@ -1809,8 +1719,7 @@ class TestSettings:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         return apps
 
     def resumable(self, duo, tmp_path, **settings) -> Path:
@@ -1823,7 +1732,7 @@ class TestSettings:
             "env": "open",
             **settings,
         }
-        (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
+        (folder / FIGHTFILES.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
         return folder
 
     def test_resume(self, monkeypatch, ran, duo, tmp_path):
@@ -1846,7 +1755,7 @@ class TestSettings:
         assert app.session.state.sides == {"A": "bar", "B": "bar"} and set(app.session.state.env) == {"open"}
         app.saved_settings = None  # force a write
         app.save_settings()
-        written = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+        written = json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))
         assert "sides" not in written and "env" not in written and written["lethal"]
 
     def test_resume_goes_on_with_the_round(self, monkeypatch, ran, duo, tmp_path):
@@ -1899,9 +1808,9 @@ class TestSettings:
         """A sheet that's gone is left out (with a word on stderr); one found next to the settings is used."""
         folder = self.resumable(duo, tmp_path)
         wolf = next(folder.glob("*.json")).name  # its uuid file, listed as if the folder had moved
-        data = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+        data = json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))
         data["sheets"] = [duo[0]["_path"], str(tmp_path / "elsewhere" / wolf), str(tmp_path / "gone.json")]
-        (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
+        (folder / FIGHTFILES.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         assert [c["name"] for c in ran[0].chars] == ["A", "Wolf 1"]
@@ -1943,7 +1852,7 @@ class TestSettings:
 
     def test_older_settings_have_no_auto(self, monkeypatch, ran, duo, tmp_path):
         folder = self.resumable(duo, tmp_path)  # written before `auto` was saved
-        assert "auto" not in json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+        assert "auto" not in json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         assert ran[0].auto == set()
@@ -1958,7 +1867,7 @@ class TestNarrationLog:
 
     @staticmethod
     def run(chars, test, folder, init, *, log=True, **kw):
-        app = RecordingApp(chars, "", None, log_path=folder / F.LOG_FILE if log else None, **kw)
+        app = RecordingApp(chars, "", None, log_path=folder / PF_SETUP.LOG_FILE if log else None, **kw)
         app.dice = initiative(chars, init)
 
         async def go():
@@ -1994,7 +1903,7 @@ class TestNarrationLog:
         R.place_scene(a, (2, 2), [trap, a])
         R.place_scene(b, (2, 5), [trap, a, b])
         moves = {1: (3, 2), 3: (4, 2)}  # A moves in rounds 1 and 3; round 2 is quiet; B never moves
-        path = tmp_path / "bout" / F.NARRATION_FILE
+        path = tmp_path / "bout" / FL.NARRATION_FILE
 
         async def t(app, pilot):
             while app.round_no <= 3:
@@ -2008,7 +1917,7 @@ class TestNarrationLog:
         text = path.read_text(encoding="utf-8")
         assert "Round 2" not in text and "Round 4" not in text  # quiet rounds: no heading
         assert "nothing" not in text
-        assert (tmp_path / "bout" / F.LOG_FILE).exists() and len(self.moved(app, "A")) == 2
+        assert (tmp_path / "bout" / PF_SETUP.LOG_FILE).exists() and len(self.moved(app, "A")) == 2
 
     def test_a_finished_fight_writes_its_round(self, make_char, tmp_path):
         finisher = migrate_action(
@@ -2027,7 +1936,7 @@ class TestNarrationLog:
             make_char("Marco", initiative=9, actions=[finisher]),
             make_char("Dario", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
         ]
-        path = tmp_path / "bout" / F.NARRATION_FILE
+        path = tmp_path / "bout" / FL.NARRATION_FILE
 
         async def t(app, pilot):
             app.dice = ScriptedDice({"damage": 6})
@@ -2043,7 +1952,7 @@ class TestNarrationLog:
     def test_quit_then_resume_appends(self, make_char, tmp_path):
         a, b = on_map((make_char("A", initiative=5), 2, 2), (make_char("B", initiative=1), 2, 7))
         folder = tmp_path / "bout"
-        path = folder / F.NARRATION_FILE
+        path = folder / FL.NARRATION_FILE
 
         async def first(app, pilot):
             await self.wait(app, pilot, (3, 2))  # A, round 1
@@ -2054,7 +1963,7 @@ class TestNarrationLog:
         one = self.run([a, b], first, folder, (1, 1), creature_dir=folder)
         m1, m2 = self.moved(one, "A")
         assert path.read_text(encoding="utf-8") == f"Round 1\n{m1}\n\nRound 2\n{m2}\n\n"
-        saved = F.load_settings(folder)
+        saved = FIGHTFILES.load_settings(folder)
         assert one.session.state.scenario["round"] == 2  # the round is the fight state's now
         assert saved["scenario_state"] is None and saved["round"] == 1
 
@@ -2081,7 +1990,7 @@ class TestNarrationLog:
             await self.wait(app, pilot)
 
         self.run([a, b], t, folder, (1, 1), log=False, creature_dir=folder)
-        assert not (folder / F.LOG_FILE).exists() and not (folder / F.NARRATION_FILE).exists()
+        assert not (folder / PF_SETUP.LOG_FILE).exists() and not (folder / FL.NARRATION_FILE).exists()
 
     def test_an_older_log_left_beside_is_noted(self, duo, tmp_path):
         folder = tmp_path / "logs" / "2026-10-15_120000"
@@ -2092,7 +2001,7 @@ class TestNarrationLog:
             pass
 
         self.run(duo, t, folder, (1, 1))
-        first = (folder / F.LOG_FILE).read_text(encoding="utf-8").splitlines()[0]
+        first = (folder / PF_SETUP.LOG_FILE).read_text(encoding="utf-8").splitlines()[0]
         assert "older log" in first and "2026-10-15_120000.txt" in first
 
 
@@ -2227,7 +2136,7 @@ class TestRepeats:
         async def t(app, pilot):
             assert app.history == {}
             app.history[("A", "guard", app.autoplay.fingerprint())] = 3
-            assert "history" not in app.settings() and "guard" not in F.json.dumps(app.settings())
+            assert "history" not in app.settings() and "guard" not in json.dumps(app.settings())
 
         drive(duo, t, init=(1, 1))
 
@@ -2319,20 +2228,20 @@ class TestStall:
     def test_the_suggestion_gets_the_clock_and_says_so(self, duo, monkeypatch):
         pass
         seen = []
-        real = F.AI.suggest
+        real = AI.suggest
 
         def spy(*args, **kw):
             seen.append(kw.get("stall"))
             return real(*args, **kw)
 
-        monkeypatch.setattr(F.AI, "suggest", spy)
+        monkeypatch.setattr(AI, "suggest", spy)
 
         async def t(app, pilot):
             app.stall.quiet = 3
             app.action_ai_suggest(quiet=True)
             assert seen == [3]
             r = entry(app, "guard", 1.0)
-            r["parts"], r["stalling"] = [("guarding", 0.3), ("stamina", -0.2), (F.AI.STALLING, -2.0)], 2.0
+            r["parts"], r["stalling"] = [("guarding", 0.3), ("stamina", -0.2), (AI.STALLING, -2.0)], 2.0
             assert "stalling -2.0" in app.autoplay.explain_pick(r, top=1)  # shown whatever the cut
 
         drive(duo, t, init=(1, 1))
@@ -2343,7 +2252,7 @@ class TestStall:
         async def t(app, pilot):
             await self.cover(app, pilot, 2)
             assert app.stall.quiet == 2
-            assert "stall" not in F.json.dumps(app.settings())
+            assert "stall" not in json.dumps(app.settings())
 
         drive(duo, t, init=(1, 1))
 
@@ -2354,13 +2263,13 @@ class TestStall:
 
 
 def AI_suggest(app):
-    return F.AI.suggest(app.actor, app.chars, app.env, app.sides, app.lethal, grid=app.grid)
+    return AI.suggest(app.actor, app.chars, app.env, app.sides, app.lethal, grid=app.grid)
 
 
 class TestAutoplay:
     @pytest.fixture(autouse=True)
     def fast(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(F, "DELAY", 0.001)  # Textual timers divide by the interval
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 0.001)  # a short delay (0 would be MIN_DELAY)
         pass
 
     def run(self, chars, test, *, auto=(), init=(1, 1), seed=1, creature_dir=None, still=True):
@@ -2374,7 +2283,7 @@ class TestAutoplay:
                 if still:
                     await start(app, pilot, workers=False)  # the AI may still be thinking: some tests look at that
                 else:
-                    await until(pilot, lambda: app.ready, what="FightApp.ready")
+                    await until(pilot, lambda: app.ready, what="the fight ready")
                 await test(app, pilot)
 
         asyncio.run(go())
@@ -2445,7 +2354,7 @@ class TestAutoplay:
         self.run(duo, t, auto={"B"})
 
     def test_pause_and_step(self, duo, monkeypatch):
-        monkeypatch.setattr(F, "DELAY", 60)  # the timer never fires during the test
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 60)  # the timer never fires during the test
 
         async def t(app, pilot):
             await until(pilot, lambda: app.auto_timer is not None)  # picked (by the worker), waiting to play
@@ -2471,7 +2380,7 @@ class TestAutoplay:
         self.run(duo, t, auto={"A", "B"})
 
     def test_toggle_key(self, duo, monkeypatch):
-        monkeypatch.setattr(F, "DELAY", 60)
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 60)
 
         async def t(app, pilot):
             assert app.actor["name"] == "A" and app.auto == set()
@@ -2487,7 +2396,7 @@ class TestAutoplay:
         self.run(duo, t)
 
     def test_stale_timer_plays_nothing(self, duo, monkeypatch):
-        monkeypatch.setattr(F, "DELAY", 60)
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 60)
 
         async def t(app, pilot):
             await until(pilot, lambda: app.auto_best is not None)  # A's pick is in and scheduled
@@ -2511,9 +2420,9 @@ class TestAutoplay:
             await until(
                 pilot, lambda: app.over or app.auto_paused, timeout=90
             )  # a whole AI fight: slow when the machine runs the full selection
-            assert not all(F.standing(c) for c in app.chars), app.logged[-5:]  # someone down, dead or out cold
+            assert not all(MD.standing(c) for c in app.chars), app.logged[-5:]  # someone down, dead or out cold
             assert app.over or any("nobody left to fight" in line for line in app.logged)
-            assert app.auto_streak < F.AUTO_ROUNDS * len(app.order)
+            assert app.auto_streak < AP.AUTO_ROUNDS * len(app.order)
 
         R.set_range_scene(duo[0], duo[1], "striking")  # apart, these two only taunt each other
         for c in duo:
@@ -2561,8 +2470,8 @@ class TestAutoplay:
         bottle = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
         fight.set_ground([chair, bottle] if chair_first else [bottle, chair])
         picks = []
-        real = F.AI.suggest
-        monkeypatch.setattr(F.AI, "suggest", lambda *a, **k: picks.append(real(*a, **k)) or picks[-1])
+        real = AI.suggest
+        monkeypatch.setattr(AI, "suggest", lambda *a, **k: picks.append(real(*a, **k)) or picks[-1])
 
         async def t(app, pilot):
             await until(pilot, lambda: len(self.acts(app)) == 1)
@@ -2577,18 +2486,18 @@ class TestAutoplay:
         self.run(duo, t, auto={"A"})
 
     def test_sides_screen_auto_column(self, duo, tmp_path, monkeypatch):
-        monkeypatch.setattr(F, "DELAY", 60)
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 60)
         folder = tmp_path / "fight"
 
         async def t(app, pilot):
             await press(pilot, "g")
-            box = next(b for b in app.screen.query(F.Tick) if b.name == "B")
+            box = next(b for b in app.screen.query(Tick) if b.name == "B")
             assert not box.value and str(box.render()).startswith("[ ]")
             box.value = True
             await settled(pilot)
             assert str(box.render()).startswith("[x]")
             await press(pilot, "escape")
-            assert app.auto == {"B"} and F.load_settings(folder)["auto"] == ["B"]
+            assert app.auto == {"B"} and FIGHTFILES.load_settings(folder)["auto"] == ["B"]
             assert any(line.startswith("Sides:") and "B on their own (down) [AI]" in line for line in app.logged)
 
         self.run(duo, t, creature_dir=folder)
@@ -2598,15 +2507,15 @@ class TestAutoplay:
     @staticmethod
     def slow(monkeypatch, seconds=0.0):
         """A suggest() that takes a while (on the harness its worker waits for the test anyway), and its threads."""
-        real, seen = F.AI.suggest, []
+        real, seen = AI.suggest, []
 
         def slowly(*a, **k):
             seen.append(threading.current_thread())
             time.sleep(seconds)
             return real(*a, **k)
 
-        monkeypatch.setattr(F.AI, "suggest", slowly)
-        monkeypatch.setattr(F, "DELAY", 60)  # the pick stays pending: the turn is not played behind the test
+        monkeypatch.setattr(AI, "suggest", slowly)
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 60)  # the pick stays pending: the turn is not played behind the test
         return seen
 
     def test_the_screen_stays_responsive_while_the_pick_computes(self, duo, monkeypatch):
@@ -2622,7 +2531,7 @@ class TestAutoplay:
             app.do_action(dry=False)  # Act is refused until the pick is in
             assert self.acts(app) == [] and any("still thinking" in n for n, _ in app.notes)
             await until(pilot, lambda: not app.thinking, timeout=30)
-            assert seen  # the pick ran in the context's worker (the adapter's runs it on a thread)
+            assert seen  # the pick ran in the context's worker
             assert app.auto_best is not None and app.auto_timer is not None  # the result was applied
             assert not app.query_one("#act", Button).disabled
 
@@ -2630,14 +2539,14 @@ class TestAutoplay:
 
     def test_the_pick_is_computed_on_copies(self, duo, monkeypatch):
         """The AI stands the actor on cells while it thinks: on copies, so the map never draws them there."""
-        real, given = F.AI.suggest, []
+        real, given = AI.suggest, []
 
         def probing(actor, scene, *a, **k):
             given.append((actor, list(scene)))
             return real(actor, scene, *a, **k)
 
-        monkeypatch.setattr(F.AI, "suggest", probing)
-        monkeypatch.setattr(F, "DELAY", 60)
+        monkeypatch.setattr(AI, "suggest", probing)
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 60)
 
         async def t(app, pilot):
             await until(pilot, lambda: not app.thinking and app.auto_best is not None, timeout=30)
@@ -2678,7 +2587,7 @@ class TestAutoplay:
         def broken(*a, **k):
             raise RuntimeError("boom")
 
-        monkeypatch.setattr(F.AI, "suggest", broken)
+        monkeypatch.setattr(AI, "suggest", broken)
 
         async def t(app, pilot):
             await until(pilot, lambda: app.auto_paused)
@@ -2692,7 +2601,7 @@ class TestAutoplay:
             app.order = app.order * 15  # a turn order of 30
             app.auto_streak = 200
             assert app.autoplay.auto_stop_reason() is None
-            app.auto_streak = F.AUTO_ROUNDS * 30
+            app.auto_streak = AP.AUTO_ROUNDS * 30
             assert "30 rounds" in app.autoplay.auto_stop_reason()
 
         self.run(duo, t)
@@ -2738,7 +2647,7 @@ class TestVariety:
 
     @pytest.fixture(autouse=True)
     def fast(self, monkeypatch):
-        monkeypatch.setattr(F, "DELAY", 0.001)
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 0.001)
         pass
 
     @staticmethod
@@ -2752,7 +2661,7 @@ class TestVariety:
                 if still:
                     await start(app, pilot)
                 else:
-                    await until(pilot, lambda: app.ready, what="FightApp.ready")
+                    await until(pilot, lambda: app.ready, what="the fight ready")
                 await test(app, pilot)
 
         asyncio.run(go())
@@ -2766,7 +2675,6 @@ class TestVariety:
         assert a.ai_rng.getstate() != __import__("random").Random(7).getstate()
 
     def test_same_seed_same_fight(self, make_char, monkeypatch):
-        import copy
 
         monkeypatch.setattr(AP, "AUTO_ROUNDS", 3)  # six auto turns, then it pauses
         logs = []
@@ -2786,7 +2694,6 @@ class TestVariety:
         drawn = {}
 
         def run(variety):
-            import copy
 
             rng = Dice(7, record=True)
 
@@ -2811,7 +2718,7 @@ class TestVariety:
         assert on[:n] == off[:n]  # the same rolls, whatever move was picked
 
     def test_suggest_then_play(self, duo, monkeypatch):
-        real = F.AI.suggest
+        real = AI.suggest
 
         def all_close(*args, **kw):  # every played-out move a close call: the draw matters
             got = real(*args, **kw)
@@ -2820,7 +2727,7 @@ class TestVariety:
                     r["tied"] = True
             return got
 
-        monkeypatch.setattr(F.AI, "suggest", all_close)
+        monkeypatch.setattr(AI, "suggest", all_close)
 
         async def t(app, pilot):
             await press(pilot, "i")
@@ -2846,7 +2753,7 @@ class TestVariety:
             app.action_act()
             await until(pilot, lambda: app.actor["name"] == "B", what="B's turn")
             assert app.recent["A"] == ("guard", None)
-            assert "recent" not in F.json.dumps(app.settings())  # not saved
+            assert "recent" not in json.dumps(app.settings())  # not saved
 
         self.play(duo, t)
 
@@ -2906,8 +2813,8 @@ class TestAutoplayDelay:
         return app
 
     def test_default_is_the_constant(self, duo, monkeypatch):
-        assert fight_app(duo, "", None).delay == F.DELAY == 0.8
-        monkeypatch.setattr(F, "DELAY", 2)
+        assert fight_app(duo, "", None).delay == FIGHTFILES.DELAY == 0.8
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 2)
         assert fight_app(duo, "", None).delay == 2
 
     def test_keys_step_the_ladder(self, duo):
@@ -2936,7 +2843,7 @@ class TestAutoplayDelay:
             await press(pilot, "plus")
             assert app.delay == 0 and len(app.logged) == n
             assert "already as fast as it goes" in app.notes[-1][0]
-            app.delay = F.DELAYS[-1]
+            app.delay = AP.DELAYS[-1]
             await press(pilot, "minus")
             assert app.delay == 6 and "already as slow as it goes" in app.notes[-1][0]
 
@@ -2962,7 +2869,7 @@ class TestAutoplayDelay:
     def test_zero_uses_min_delay(self, duo):
         async def t(app, pilot):
             await until(pilot, lambda: app.timers)
-            assert app.timers == [F.MIN_DELAY] and app.delay == 0
+            assert app.timers == [AP.MIN_DELAY] and app.delay == 0
 
         self.run(duo, t, auto={"A"}, delay=0)
 
@@ -3000,9 +2907,9 @@ class TestAutoplayDelay:
         folder = tmp_path / "logs" / "fight"
 
         async def t(app, pilot):
-            assert F.load_settings(folder)["delay"] == 0.8
+            assert FIGHTFILES.load_settings(folder)["delay"] == 0.8
             await press(pilot, "plus")
-            assert F.load_settings(folder)["delay"] == 0.4
+            assert FIGHTFILES.load_settings(folder)["delay"] == 0.4
 
         self.run(duo, t, creature_dir=folder)
 
@@ -3011,8 +2918,7 @@ class TestDelayOption:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         return apps
 
     def argv(self, monkeypatch, duo, *extra):
@@ -3027,7 +2933,7 @@ class TestDelayOption:
         assert ran[1].delay == 0
         self.argv(monkeypatch, duo)
         assert F.main() == 0
-        assert ran[2].delay == F.DELAY
+        assert ran[2].delay == FIGHTFILES.DELAY
 
     @pytest.mark.parametrize("bad", ["-1", "fast", "nan", "inf"])
     def test_invalid(self, monkeypatch, ran, duo, capsys, bad):
@@ -3041,7 +2947,7 @@ class TestDelayOption:
         folder = tmp_path / "logs" / "2026-10-15_120000"
         folder.mkdir(parents=True)
         data = {"sheets": [c["_path"] for c in duo], **settings}
-        (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
+        (folder / FIGHTFILES.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
         return folder
 
     def test_resume_restores_it(self, monkeypatch, ran, duo, tmp_path):
@@ -3058,7 +2964,7 @@ class TestDelayOption:
 
     def test_older_settings_default(self, monkeypatch, ran, duo, tmp_path):
         folder = self.resumable(duo, tmp_path)
-        assert "delay" not in json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+        assert "delay" not in json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         assert ran[0].delay == 0.8
@@ -3091,7 +2997,7 @@ class TestMotionSpeed:
             assert app.motion_speed == 2
             assert [x for x in app.logged if x.startswith("Motion speed")] == ["Motion speed: ×1.5", "Motion speed: ×2"]
             assert "motion ×2" in app.sub_title and app.notes[-1][0] == "Motion ×2"
-            assert F.load_settings(folder)["motion_speed"] == 2
+            assert FIGHTFILES.load_settings(folder)["motion_speed"] == 2
             await press(pilot, "left_curly_bracket")
             await press(pilot, "left_curly_bracket")
             assert app.motion_speed == 1 and "motion ×" not in app.sub_title
@@ -3154,8 +3060,7 @@ class TestMotionSpeedOption:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         return apps
 
     def argv(self, monkeypatch, duo, *extra):
@@ -3182,7 +3087,7 @@ class TestMotionSpeedOption:
         folder = tmp_path / "logs" / "2026-10-15_120000"
         folder.mkdir(parents=True)
         data = {"sheets": [c["_path"] for c in duo], **settings}
-        (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
+        (folder / FIGHTFILES.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
         return folder
 
     def test_resume_keeps_it(self, monkeypatch, ran, duo, tmp_path):
@@ -3214,7 +3119,7 @@ class TestMotionSpeedOption:
                 await press(pilot, "right_curly_bracket")
 
         asyncio.run(go())
-        assert json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))["motion_speed"] == 1.5
+        assert json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))["motion_speed"] == 1.5
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         assert ran[0].motion_speed == 1.5
@@ -3291,7 +3196,7 @@ class TestGridInTheApp:
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
                 await start(app, pilot)
-                assert F.load_settings(folder)["map"] == str(room)
+                assert FIGHTFILES.load_settings(folder)["map"] == str(room)
                 assert all(1 <= R.position(c)[0] <= 3 and 1 <= R.position(c)[1] <= 2 for c in duo)
 
         asyncio.run(go())
@@ -3344,10 +3249,10 @@ def run_app(app, test, size=(180, 60)):
 
 
 def test_label_of():
-    assert F.label_of("Marco", ["Marco", "Dario"]) == "Ma"
-    assert F.label_of("A", ["A", "B"]) == "A "
-    assert [F.label_of(n, ["Wolf", "Wolf 2", "Dario"]) for n in ("Wolf", "Wolf 2")] == ["W1", "W2"]
-    assert F.label_of("Dario", ["Wolf", "Wolf 2", "Dario"]) == "Da"
+    assert MD.label_of("Marco", ["Marco", "Dario"]) == "Ma"
+    assert MD.label_of("A", ["A", "B"]) == "A "
+    assert [MD.label_of(n, ["Wolf", "Wolf 2", "Dario"]) for n in ("Wolf", "Wolf 2")] == ["W1", "W2"]
+    assert MD.label_of("Dario", ["Wolf", "Wolf 2", "Dario"]) == "Da"
 
 
 class TestMapPane:
@@ -3365,7 +3270,7 @@ class TestMapPane:
                 app.board.describe_cell((0, 0)) == "the wall (blocks)" and app.board.describe_cell((4, 9)) == "the door"
             )
             assert app.board.describe_cell((2, 3)).endswith("Marco (bar)")
-            text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, actor=app.actor)
+            text = MD.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, actor=app.actor)
             assert cell_text(text, app.grid, 2, 3) == "Ma" and cell_text(text, app.grid, 5, 3) == "Da"
             assert cell_text(text, app.grid, 0, 0) == "##" and cell_text(text, app.grid, 4, 9) == "DD"
             assert cell_text(text, app.grid, 1, 1) == "· "
@@ -3378,10 +3283,10 @@ class TestMapPane:
 
     def test_down_dimmed_auto_underlined(self, make_char):
         a, b = on_map((make_char("A"), 2, 3), (make_char("B", current={"hp": 0}), 6, 3))
-        text = F.map_text(R.default_grid(), [a, b], auto={"A"})
+        text = MD.map_text(R.default_grid(), [a, b], auto={"A"})
         assert "underline" in cell_style(text, R.default_grid(), 2, 3)
         assert "dim" in cell_style(text, R.default_grid(), 6, 3)
-        assert F.NO_SIDE_COLOR in cell_style(text, R.default_grid(), 2, 3)  # on their own: grey
+        assert MD.NO_SIDE_COLOR in cell_style(text, R.default_grid(), 2, 3)  # on their own: grey
 
     def test_m_toggles_the_pane_on_a_narrow_terminal(self, duo):
         app = RecordingApp(duo, "", None)
@@ -3711,7 +3616,7 @@ class TestThenMove:
         async def t(app, pilot):
             pick = next(
                 r
-                for r in F.AI.suggest(a, app.chars, app.env, app.sides, app.lethal, grid=app.grid, deep=False)
+                for r in AI.suggest(a, app.chars, app.env, app.sides, app.lethal, grid=app.grid, deep=False)
                 if r.get("then")
             )
             app.autoplay.select_pick(pick)
@@ -3735,7 +3640,7 @@ class TestPlacement:
             screen = app.screen
             assert isinstance(screen, FD.Placement) and screen.current is chars[0]
             assert app.logged[-1] == "Order: A > B"  # no turn yet
-            view = screen.query_one("#placemap", F.MapView)
+            view = screen.query_one("#placemap", MapView)
             first = view.cursor
             assert first == app.suggest_cell(chars[0]) and R.position(chars[0]) is None
             await press(pilot, "enter")
@@ -3759,11 +3664,11 @@ class TestPlacement:
         async def t(app, pilot):
             screen = app.screen
             assert "Place A" in str(screen.query_one("#placehead", Static).content)
-            view = screen.query_one("#placemap", F.MapView)
+            view = screen.query_one("#placemap", MapView)
             assert "·" in str(view.content) and R.fmt_cell(view.cursor) in str(view.border_title)
             # the fight screen behind it too: everyone in the table, nobody's turn yet
             assert len(roster_of(app)) == 2 and "▶" not in app.roster_text.plain
-            back = app.query_one("#map", F.MapView)
+            back = app.query_one("#map", MapView)
             assert "·" in str(back.content) and not back.shade
             await press(pilot, "enter")
             assert "A" in str(back.content)
@@ -3775,7 +3680,7 @@ class TestPlacement:
 
         async def t(app, pilot):
             screen = app.screen
-            view = screen.query_one("#placemap", F.MapView)
+            view = screen.query_one("#placemap", MapView)
             await press(pilot, "enter")
             assert R.position(chars[0]) not in view.shade and (0, 0) not in view.shade
 
@@ -3805,8 +3710,8 @@ class TestPlacement:
     def check_the_body(self, app, dario):
         assert R.position(dario) is None and R.st(dario)["died_at"] == [5, 5] and "position" not in on_disk(dario)
         assert all(R.position(app.by_name(n)) not in (None, (5, 5)) for n in ("Marco", "Lucia"))
-        text = F.map_text(app.grid, app.chars)
-        assert cell_text(text, app.grid, 5, 5) == "Da" and cell_style(text, app.grid, 5, 5) == F.DEAD_STYLE
+        text = MD.map_text(app.grid, app.chars)
+        assert cell_text(text, app.grid, 5, 5) == "Da" and cell_style(text, app.grid, 5, 5) == MD.DEAD_STYLE
         line = next(x for x in app.logged if x.startswith("On Arena: "))
         assert "Marco at" in line and "Lucia at" in line and "Dario" not in line
 
@@ -3853,7 +3758,7 @@ class TestPlacement:
             await settled(pilot)
             screen = app.screen
             assert isinstance(screen, FD.Placement) and app.placing
-            view = screen.query_one("#placemap", F.MapView)
+            view = screen.query_one("#placemap", MapView)
             assert view.cursor == (4, 9)  # the arena's door
             await press(pilot, "up", "enter")
             d = app.by_name("D")
@@ -3898,8 +3803,7 @@ class TestMapMain:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -3960,7 +3864,7 @@ class TestMapMain:
         folder = tmp_path / "fight"
         folder.mkdir(parents=True, exist_ok=True)
         on_map((duo[0], 1, 1), (duo[1], 3, 2))
-        (folder / F.SETTINGS).write_text(
+        (folder / FIGHTFILES.SETTINGS).write_text(
             json.dumps(
                 {
                     "sheets": [os.path.abspath(c["_path"]) for c in duo],
@@ -4017,7 +3921,7 @@ class TestMapMain:
 
         async def t(app, pilot):
             assert not isinstance(app.screen, FD.Placement)
-            assert F.load_settings(folder)["map"] == str(room)
+            assert FIGHTFILES.load_settings(folder)["map"] == str(room)
             assert [R.position(c) for c in duo] == [(1, 1), (3, 2)]
 
         run_app(app, t)
@@ -4047,8 +3951,8 @@ class TestTheDeadOnTheMap:
             px, py = view.pad  # the arena centred in the pane's frame
             assert plain.splitlines()[4 + py][px + 8 : px + 10] == "B "
             assert app.board.describe_cell((4, 4)).endswith("B's body")
-            text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors)
-            assert cell_text(text, app.grid, 4, 4) == "B " and cell_style(text, app.grid, 4, 4) == F.DEAD_STYLE
+            text = MD.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors)
+            assert cell_text(text, app.grid, 4, 4) == "B " and cell_style(text, app.grid, 4, 4) == MD.DEAD_STYLE
 
         drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedDice({"attack": 9, "defense": 1, "damage": 6}))
 
@@ -4073,17 +3977,16 @@ class TestTheDeadOnTheMap:
 
     def test_a_resume_draws_the_bodies(self, monkeypatch, make_char, tmp_path):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         a, c = on_map((make_char("A", initiative=9), 1, 1), (make_char("C", initiative=1), 7, 7))
         b = make_char("B", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 3]})
         folder = resumable_here(a, b, c)
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         app = apps[0]
-        text = F.map_text(app.grid, app.chars)
-        assert cell_text(text, app.grid, 5, 3) == "B " and cell_style(text, app.grid, 5, 3) == F.DEAD_STYLE
-        assert F.legend_text(app.grid, app.chars, None, {}, 48).plain.endswith("dead")
+        text = MD.map_text(app.grid, app.chars)
+        assert cell_text(text, app.grid, 5, 3) == "B " and cell_style(text, app.grid, 5, 3) == MD.DEAD_STYLE
+        assert MD.legend_text(app.grid, app.chars, None, {}, 48).plain.endswith("dead")
 
     def test_picking_a_map_clears_the_bodies(self, make_char, tmp_path):
         a, c = make_char("A", initiative=9), make_char("C", initiative=1)
@@ -4098,7 +4001,7 @@ class TestTheDeadOnTheMap:
             await settled(pilot)
             await press(pilot, "enter")
             assert app.grid["name"] == "Warehouse"
-            assert "died_at" not in R.st(b) and F.bodies(app.grid, app.chars) == {}
+            assert "died_at" not in R.st(b) and MD.bodies(app.grid, app.chars) == {}
             assert "dead" not in str(mapv(app).render())
             assert R.position(b) is None and not R.needs_cell(b)  # placed nowhere on the new map either
             assert not any("B at" in line for line in app.logged)
@@ -4125,12 +4028,12 @@ class TestFeaturesInTheApp:
         fight.set_ground([*fight.state.ground, dict(self.BOTTLE, at=[2, 4])])  # under A: the fighter is drawn
 
         async def t(app, pilot):
-            text = F.map_text(app.grid, app.chars, objects=fight.state.ground)
-            assert cell_text(text, app.grid, 4, 4) == F.OBJECT_GLYPH == "∘ "
+            text = MD.map_text(app.grid, app.chars, objects=fight.state.ground)
+            assert cell_text(text, app.grid, 4, 4) == MD.OBJECT_GLYPH == "∘ "
             assert cell_text(text, app.grid, 2, 4) == "A "
             assert cell_text(text, app.grid, 5, 4) == "· "
-            assert "object" in F.legend_text(app.grid, app.chars, None, {}, 30, objects=fight.state.ground).plain
-            assert "object" not in F.legend_text(app.grid, app.chars, None, {}, 30).plain
+            assert "object" in MD.legend_text(app.grid, app.chars, None, {}, 30, objects=fight.state.ground).plain
+            assert "object" not in MD.legend_text(app.grid, app.chars, None, {}, 30).plain
             assert "∘" in str(mapv(app).render())
 
         drive([a, b], t, init=(5, 5), tiles="ascii")
@@ -4144,7 +4047,7 @@ class TestFeaturesInTheApp:
 
         async def t(app, pilot):
             await choose(app, pilot, "pick_up", "B")
-            ol = app.query_one("#pool", F.Selector)
+            ol = app.query_one("#pool", Selector)
             assert [i for i, _ in ol.items] == ["p0"] and ol.display
             assert app.actions.chosen_object() is near
             assert app.actions.check(app.selected_action(), real=True) is None
@@ -4292,7 +4195,7 @@ def mapv(app):
 
 def centred(win, cell) -> bool:
     """The window is centred on the cell as far as the map's edges allow."""
-    probe = F.Viewport(win.x0, win.y0, win.cols, win.rows, w=win.w, h=win.h).centre_on(cell)
+    probe = MD.Viewport(win.x0, win.y0, win.cols, win.rows, w=win.w, h=win.h).centre_on(cell)
     return probe == win
 
 
@@ -4463,7 +4366,7 @@ class TestMapWindow:
             for wid in ("#side", "#work", "#log"):
                 assert app.query_one(wid).size.height == 0, wid
             # the log strip under it takes STRIP_ROWS of its rows, and one more for its top border
-            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS - STRIP_BORDER) and app.query_one(
+            assert (view.window.cols, view.window.rows) == (50, 49 - FL.STRIP_ROWS - STRIP_BORDER) and app.query_one(
                 "#mappane"
             ).size.width > 100
             await press(pilot, "right", "enter")  # Enter picks and comes back
@@ -4529,7 +4432,7 @@ class TestMapWindow:
             await press(pilot, "z")
             assert view.overview
             await click(pilot, "#mappane", offset=(2 + 3, 1 + 2))  # the character at 3,2 of the content
-            cell = F.overview_cell(view.ov_scale, 3, 2)
+            cell = MD.overview_cell(view.ov_scale, 3, 2)
             assert not view.overview and centred(view.window, cell) and app.dest is None  # no destination picked
 
         run_app(big_app(chars), t, size=(200, 55))
@@ -4543,7 +4446,7 @@ class TestMapWindow:
             await press(pilot, "m", "z")
             cols, rows = view.budget
             assert (cols, rows) == (78, 11)
-            assert view.overview and view.ov_scale == F.overview_scale(app.grid, cols, rows) == 3
+            assert view.overview and view.ov_scale == MD.overview_scale(app.grid, cols, rows) == 3
             lines = [r for r in str(view.render()).split("\n") if r and set(r) <= {"▀", "◆"}]
             assert len(lines) <= rows and max(map(len, lines)) <= cols
             assert view.border_subtitle.startswith("overview")
@@ -4768,17 +4671,17 @@ class TestLayout:
 
     def test_legend_and_offscreen_limits(self, make_char):
         grid = R.load_map(WAREHOUSE)
-        full = F.legend_text(grid, [], None, {}, 48).plain
+        full = MD.legend_text(grid, [], None, {}, 48).plain
         assert full.count("\n") == 1
-        assert F.legend_text(grid, [], None, {}, 48, max_lines=2).plain == full  # nothing left out: no "…"
-        one = F.legend_text(grid, [], None, {}, 48, max_lines=1).plain
+        assert MD.legend_text(grid, [], None, {}, 48, max_lines=2).plain == full  # nothing left out: no "…"
+        one = MD.legend_text(grid, [], None, {}, 48, max_lines=1).plain
         assert one == "## the wall  DD the loading door  …" and len(one) <= 48
         counts = {"←": {"red": 3}, "→": {"blue": 2}, "↑": {None: 1}}
-        long = F.offscreen_text(counts, {}).plain
-        cut = F.offscreen_text(counts, {}, 20).plain
+        long = MD.offscreen_text(counts, {}).plain
+        cut = MD.offscreen_text(counts, {}, 20).plain
         assert len(long) > 20 and len(cut) == 20 and cut.endswith("…") and long.startswith(cut[:-1])
-        assert F.offscreen_text(counts, {}, 200).plain == long
-        framed = F.framed(Text("ab\ncd"), 3, 1, 5).plain.split("\n")
+        assert MD.offscreen_text(counts, {}, 200).plain == long
+        framed = MD.framed(Text("ab\ncd"), 3, 1, 5).plain.split("\n")
         assert framed == ["", "   ab", "   cd", "", ""]
 
     @pytest.mark.parametrize(
@@ -4805,8 +4708,8 @@ class TestTurnPanel:
 
     def test_targets_nearest_first_and_t_cycles(self, make_char):
         async def t(app, pilot):
-            sel = app.query_one("#targets", F.Selector)
-            assert [i for i, _ in sel.items] == ["C", "B", F.SELF]  # C 2 steps away, B 5
+            sel = app.query_one("#targets", Selector)
+            assert [i for i, _ in sel.items] == ["C", "B", PF_TEXT.SELF]  # C 2 steps away, B 5
             assert [lab.plain for _, lab in sel.items][:2] == ["C · 2", "B · 5"]
             assert app.target_id == "C" and "Target ◂ C · 2 ▸  1/3 (t)" in str(sel.render())
             await press(pilot, "t")
@@ -4818,9 +4721,9 @@ class TestTurnPanel:
 
     def test_the_selector_steps_with_the_arrows_and_a_click(self, make_char):
         async def t(app, pilot):
-            sel = app.query_one("#targets", F.Selector)
+            sel = app.query_one("#targets", Selector)
             sel.focus()
-            await settled(pilot)  # focus() lands on Textual's next turn
+            await settled(pilot)
             await press(pilot, "right")
             assert app.target_id == "B"
             await press(pilot, "left")
@@ -4857,7 +4760,7 @@ class TestTurnPanel:
 
     def test_the_roster_lights_the_actor_and_the_target(self, make_char):
         async def t(app, pilot):
-            stripe, mine, aimed = F.ROSTER_BG[app.dark_theme()]
+            stripe, mine, aimed = PF_ROSTER.ROSTER_BG
 
             def bg_of(name):  # the styles under the first character of the fighter's first line
                 lines = app.roster_text.plain.split("\n")
@@ -4882,7 +4785,7 @@ class TestTurnPanel:
             assert "9/" in rows["B"][0]  # the bar says how many out of how many
             assert "prone (1)" in " ".join(rows["B"]) and "bleeding ×2 (2, 3)" in " ".join(rows["B"])
             assert len(rows["A"]) == 1  # nothing more to say: one line
-            assert F.meter(9, 28, F.HP_COLORS).plain == "  9/28 "
+            assert PF_ROSTER.meter(9, 28, PF_ROSTER.HP_COLORS).plain == "  9/28 "
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -4952,7 +4855,7 @@ class TestTurnPanel:
         )
 
         async def t(app, pilot):
-            sel = app.query_one("#pool", F.Selector)
+            sel = app.query_one("#pool", Selector)
             assert not sel.display
             await choose(app, pilot, "pick_up")
             assert sel.display and [i for i, _ in sel.items] == ["p0", "p1"]
@@ -4996,7 +4899,7 @@ class TestBigFight:
         async def t(app, pilot):
             for c in chars:
                 side = c["side"]
-                assert F.in_zone(R.position(c), zones[side]), c["name"]
+                assert PLAYOUT.in_zone(R.position(c), zones[side]), c["name"]
                 assert on_disk(c)["position"] == list(R.position(c))
             for _ in range(3):
                 await wait_turn(app, pilot)
@@ -5084,8 +4987,7 @@ class TestZones:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         return apps
 
     def test_from_the_command_line(self, monkeypatch, ran, make_char, capsys):
@@ -5111,8 +5013,8 @@ class TestZones:
         app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})
 
         async def t(app, pilot):
-            assert F.load_settings(folder)["zones"] == {"red": (1, 1, 3, 3)}
-            assert F.in_zone(R.position(a), (1, 1, 3, 3))
+            assert FIGHTFILES.load_settings(folder)["zones"] == {"red": (1, 1, 3, 3)}
+            assert PLAYOUT.in_zone(R.position(a), (1, 1, 3, 3))
 
         run_app(app, t)
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
@@ -5128,8 +5030,8 @@ class TestZones:
     def test_older_settings_have_no_zones(self, monkeypatch, ran, duo, tmp_path):
         folder = tmp_path / "fight"
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / F.SETTINGS).write_text(json.dumps({"sheets": [c["_path"] for c in duo]}), encoding="utf-8")
-        assert F.load_settings(folder)["zones"] == {}
+        (folder / FIGHTFILES.SETTINGS).write_text(json.dumps({"sheets": [c["_path"] for c in duo]}), encoding="utf-8")
+        assert FIGHTFILES.load_settings(folder)["zones"] == {}
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         assert ran[-1].zones == {}
@@ -5142,7 +5044,7 @@ class TestZones:
             app.dice = ScriptedDice({"initiative": 1})
             assert app.join(red["_path"], reset=False) is None
             await settled(pilot)
-            assert F.in_zone(R.position(app.by_name("Red")), (6, 1, 8, 2))
+            assert PLAYOUT.in_zone(R.position(app.by_name("Red")), (6, 1, 8, 2))
 
         run_app(RecordingApp(chars, "", None, zones={"red": (6, 1, 8, 2)}), t)
 
@@ -5158,7 +5060,7 @@ class TestZones:
 
         async def t(app, pilot):
             screen = app.screen
-            view = screen.query_one("#placemap", F.MapView)
+            view = screen.query_one("#placemap", MapView)
             assert isinstance(screen, FD.Placement) and screen.current["side"] == "red"
             await press(pilot, "z")
             assert screen.zone_mode
@@ -5173,7 +5075,7 @@ class TestZones:
             view.cursor = (4, 4)
             assert ZONE_CELLS_SHOWN(screen) == 16  # the rectangle being marked is drawn
             await press(pilot, "enter")
-            assert all(F.in_zone(R.position(c), (1, 1, 4, 4)) for c in chars[:12])
+            assert all(PLAYOUT.in_zone(R.position(c), (1, 1, 4, 4)) for c in chars[:12])
             assert app.zones == {"red": (1, 1, 4, 4)} and screen.current is chars[12] and not screen.zone_mode
             await press(pilot, "u")  # the whole group comes off
             assert all(R.position(c) is None for c in chars[:12]) and app.zones == {}
@@ -5203,126 +5105,31 @@ def ZONE_CELLS_SHOWN(screen) -> int:  # noqa: N802
 
 # =========================================================================== keys: the footer and the keys screen
 
-import inspect  # noqa: E402
-
-from fights.ui import mapview  # noqa: E402
-
 FOOTER_KEYS = {"x", "d", "i", "m", "f", "question_mark", "ctrl+q"}
-MODAL_SCREENS = (F.PlacementScreen, F.RosterScreen, F.SidesScreen, F.SpawnScreen, F.MapPickScreen)
 
 
-def keyed_classes():
-    """Every Screen/Widget class defined in fight.py or mapview.py that declares BINDINGS of its own."""
-    for mod in (F, mapview):
-        for _, cls in inspect.getmembers(mod, inspect.isclass):
-            if cls.__module__ == mod.__name__ and "BINDINGS" in cls.__dict__:
-                yield cls
+def footer_shown(app) -> set[str]:
+    """The keys the browser's footer shows over the fight (web/tree.py's footer_bindings())."""
+    from fights.web import tree as TR  # noqa: PLC0415
 
-
-def footer_keys(app) -> set[str]:
-    from textual.widgets._footer import FooterKey
-
-    return {k.key for k in app.screen.query(FooterKey) if "-command-palette" not in k.classes}
+    h = app.harness
+    return {b.key for b in TR.footer_bindings(h.presenter, h.program.BINDINGS)}
 
 
 class TestKeys:
-    def test_bindings_come_from_the_groups(self):
-        assert F.FightApp.BINDINGS == [b for _, group in F.KEY_GROUPS for b in group]
-        assert [g for g, _ in F.KEY_GROUPS] == ["General", "Turn", "Panes", "AI", "Map", "Fight"]
-
-    def test_every_binding_has_a_description(self):
-        for cls in [F.FightApp, *keyed_classes()]:
-            for b in cls.BINDINGS:
-                assert b.description, f"{cls.__name__}: key {b.key!r} has no description"
-
-    def test_every_keyed_class_has_a_group(self):
-        classes = list(keyed_classes())
-        assert F.MapView in classes and F.RosterScreen in classes
-        for cls in classes:
-            if cls in (F.FightApp, F.KeysScreen):
-                continue
-            assert getattr(cls, "HELP_GROUP", None), f"{cls.__name__} declares BINDINGS but no HELP_GROUP"
-        assert F.MapView.HELP_GROUP == "Map"
-        assert [s.HELP_GROUP for s in MODAL_SCREENS] == ["Placing", "Roster", "Sides", "Add object", "Map pick"]
-
-    def test_a_stray_binding_fails_the_check(self, monkeypatch):
-        """What the grouping test catches: a key appended to BINDINGS outside KEY_GROUPS."""
-        stray = F.Binding("y", "act", "Stray")
-        monkeypatch.setattr(F.FightApp, "BINDINGS", [*F.FightApp.BINDINGS, stray])
-        flat = [b for _, group in F.KEY_GROUPS for b in group]
-        assert [b.key for b in F.FightApp.BINDINGS if b not in flat] == ["y"]
-
-    def test_the_footer_set(self):
-        assert {b.key for b in F.FightApp.BINDINGS if b.show} == FOOTER_KEYS
-        f = next(b for b in F.FightApp.BINDINGS if b.key == "f")
-        assert f.description == "Fighters" and f.tooltip == "Add or remove fighters"
-        shown_map = {b.key for b in F.MapView.BINDINGS if b.show}
-        assert shown_map == {"enter", "escape", "c", "z"}
-
-    @pytest.mark.parametrize("cls", [F.FightApp, F.MapView, *MODAL_SCREENS, F.KeysScreen], ids=lambda c: c.__name__)
-    def test_every_binding_has_its_action(self, cls):
-        for b in cls.BINDINGS:
-            name = b.action.split("(")[0]
-            assert name in ("dismiss", "quit") or callable(getattr(cls, f"action_{name}", None)), (
-                f"{cls.__name__}: {b.key!r} -> {b.action} has no method"
-            )
-
-    @pytest.mark.tui_fight
-    def test_footer_headless(self, duo):
+    def test_the_footer(self, duo):
+        """fight-screen spec, "A short footer" (no palette entry) and "Map keys while the map is focused"."""
         chars = on_map((duo[0], 2, 4), (duo[1], 5, 4))
 
         async def t(app, pilot):
             await settled(pilot)
-            assert app.focused.id == "actions"
-            assert footer_keys(app) == FOOTER_KEYS
-            from textual.widgets._footer import FooterKey
-
-            assert app.screen.query(FooterKey).filter(".-command-palette")  # Textual's palette entry stays
+            assert app.harness.focused == "actions"
+            assert footer_shown(app) == FOOTER_KEYS
             await press(pilot, "m")
-            assert app.focused.id == "map"
-            assert footer_keys(app) == FOOTER_KEYS | {"enter", "escape", "c", "z"}
+            assert app.harness.focused == "map"
+            assert footer_shown(app) == FOOTER_KEYS | {"enter", "escape", "c", "z"}
 
-        textual_run(TextualApp(chars, "", None), t, size=(120, 40))
-
-    def test_key_rows(self):
-        app = F.FightApp.__new__(F.FightApp)  # get_key_display() and the palette flags need no running app
-        groups = F.key_rows(app)
-        assert [g for g, _ in groups] == ["General", "Turn", "Panes", "AI", "Map", "Fight"]
-        rows = dict(groups)
-        disp = app.get_key_display
-        # every key of every binding exactly once in its group
-        sources = {name: list(bs) for name, bs in F.KEY_GROUPS}
-        sources["Map"] += F.MapView.BINDINGS
-        for name, bindings in sources.items():
-            listed = [k for keys, _ in rows[name] for k in keys.split(" ") if keys]
-            if name == "General":
-                listed.remove(disp(F.Binding(app.COMMAND_PALETTE_BINDING, "command_palette", "")))
-            assert sorted(listed) == sorted(disp(b) for b in bindings), name
-        assert ("?", "Keys") in rows["General"]
-        assert any(desc == "Command palette" for _, desc in rows["General"])
-        assert ("+ =", "AI faster") in rows["AI"]
-        assert ("w", "Slip away to") in rows["Turn"]
-        assert ("f", "Add or remove fighters") in rows["Fight"]  # the tooltip, not the footer label
-        assert ("K", "After a scenario's outcome: play on, with no more objectives") in rows["Fight"]
-        steps = [disp(b) for b in F.MapView.BINDINGS if b.action.startswith("step(")]
-        assert len(steps) == 8 and (" ".join(steps), "Move the cursor (overview: move the window)") in rows["Map"]
-        assert ("", F.MAP_SUBLINE) in rows["Map"]
-        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 14  # after m, M, 0, ^+, ^-, v, O, S, R, b, B, Z, }, {
-        assert ("O", "Overlays: threat, sight") in rows["Map"] and ("R", "Rulers") in rows["Map"]
-        assert any(disp(F.Binding("shift+left", "pan(-1,0)", "")) in keys for keys, _ in rows["Map"])
-
-    def test_key_rows_over_a_modal_screen(self):
-        app = F.FightApp.__new__(F.FightApp)
-        groups = F.key_rows(app, F.RosterScreen.__new__(F.RosterScreen))  # its class's HELP_GROUP and BINDINGS
-        assert groups[0][0] == "Roster" and groups[1][0] == "General"
-        assert [desc for _, desc in groups[0][1]] == [
-            "Leave the path field; then close",
-            "Toggle reset",
-            "Focus Roster",
-            "Focus Summary",
-        ]
-        assert groups[0][1][1][0] == " ".join(app.get_key_display(b) for b in F.RosterScreen.BINDINGS[1:3])
-        assert [k for k, _ in groups[0][1][2:]] == ["l", "d"]
+        run_app(RecordingApp(chars, "", None), t, size=(120, 40))
 
     def test_keys_screen_opens_closes_and_changes_nothing(self, duo):
         chars = on_map((duo[0], 2, 4), (duo[1], 5, 4))
@@ -5387,7 +5194,7 @@ class TestKeys:
             assert app.delay == 0.4
             assert app.target_id == "B"
             await press(pilot, "t")  # the next target: here "self / no target"
-            assert app.target_id == F.SELF
+            assert app.target_id == PF_TEXT.SELF
             before = app.status_mode
             await press(pilot, "v")
             assert app.status_mode != before
@@ -5444,7 +5251,7 @@ class TestMapPicker:
             assert os.path.isabs(app.map_path)
             assert "Rolling initiative..." in app.logged and log.exists()
             assert all(not R.blocking(app.grid, R.position(c)) for c in duo)
-            assert F.load_settings(folder)["map"] == WAREHOUSE
+            assert FIGHTFILES.load_settings(folder)["map"] == WAREHOUSE
 
         run_app(app, t)
 
@@ -5457,22 +5264,22 @@ class TestMapPicker:
             await settled(pilot)
             await press(pilot, "escape")
             assert app.grid["name"] == "Arena" and app.map_path is None
-            assert F.load_settings(folder)["map"] is None
+            assert FIGHTFILES.load_settings(folder)["map"] is None
 
         run_app(app, t)
 
     def test_preview_fits(self):
         cat = R.map_catalog(R.MAPS_PATH)
         ware = next(m for m in cat if m["grid"] and m["grid"]["name"] == "Warehouse")
-        text = F.map_preview(ware, [], 40, 20, R.MAPS_PATH).plain
+        text = PF_SETUP.map_preview(ware, [], 40, 20, R.MAPS_PATH).plain
         lines = text.split("\n")
         assert len(lines) <= 20 and max(map(len, lines)) <= 40
         assert "Warehouse" in lines[0] and "50x50" in lines[0] and "warehouse.json" in lines[0]
         assert "cells to stand on" in text and "exits" in text and "scene tags: none" in text
         assert "the wall" in text and "the loading door" in text
         assert "▀" in text  # the map itself is drawn
-        small = F.map_preview(ware, [], 20, 12).plain  # a narrow pane wraps the long lines
-        assert F.text_lines(small, 20) <= 12
+        small = PF_SETUP.map_preview(ware, [], 20, 12).plain  # a narrow pane wraps the long lines
+        assert FSC.text_lines(small, 20) <= 12
         assert all(len(line) <= 20 for line in small.split("\n") if "▀" in line)
 
     def test_preview_in_the_screen_fits_the_pane(self, duo):
@@ -5483,7 +5290,7 @@ class TestMapPicker:
             screen.query_one("#picklist", OptionList).highlighted = index_of(screen, "Warehouse")
             await settled(pilot)
             cols, rows = screen.preview_size()
-            assert F.text_lines(screen.shown.plain, cols) <= rows
+            assert FSC.text_lines(screen.shown.plain, cols) <= rows
 
         run_app(app, t, size=(100, 30))
 
@@ -5584,7 +5391,7 @@ class TestMisfits:
         chars = [make_char(n) for n in "ABCDE"]
         for c, cell in zip(chars, [(30, 40), (0, 0), (3, 4), (3, 4), (5, 5)]):
             set_cell(c, *cell)
-        got = [(c["name"], cell, why) for c, cell, why in F.misfits(chars, R.load_map(ARENA))]
+        got = [(c["name"], cell, why) for c, cell, why in PF_SETUP.misfits(chars, R.load_map(ARENA))]
         assert got == [("A", (30, 40), "off the map"), ("B", (0, 0), "the wall"), ("D", (3, 4), "taken by C")]
 
     def test_placed_again(self, make_char):
@@ -5629,8 +5436,7 @@ class TestMapPickMain:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -5669,7 +5475,7 @@ class TestMapPickMain:
     def test_no_picker_on_resume(self, monkeypatch, ran, duo, tmp_path):
         folder = tmp_path / "fight"
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / F.SETTINGS).write_text(
+        (folder / FIGHTFILES.SETTINGS).write_text(
             json.dumps(
                 {
                     "sheets": [os.path.abspath(c["_path"]) for c in duo],
@@ -5719,7 +5525,7 @@ class TestPositionsCopy:
         return on_map_in(WAREHOUSE, (m, 24, 1), (d, 25, 1))
 
     def test_p_is_in_the_fight_group_and_not_in_the_footer(self):
-        fight = dict(F.KEY_GROUPS)["Fight"]
+        fight = dict(PF_KEYS.KEY_GROUPS)["Fight"]
         keys = [b.key for b in fight]
         p = fight[keys.index("P")]
         assert keys.index("P") == keys.index("s") + 1 and not p.show and p.description
@@ -5764,8 +5570,7 @@ class TestFightState:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -5851,7 +5656,7 @@ class TestFightState:
             sheets.append(str(path))
         folder = tmp_path / "logs" / "2026-01-01_120000"
         folder.mkdir(parents=True)
-        (folder / F.SETTINGS).write_text(json.dumps({"sheets": sheets, "sides": {}, "lethal": {}, "env": ""}))
+        (folder / FIGHTFILES.SETTINGS).write_text(json.dumps({"sheets": sheets, "sides": {}, "lethal": {}, "env": ""}))
         self.argv(monkeypatch, "--resume", folder, "--no-log", "--auto-place")
         assert F.main() == 0
         app = ran[0]
@@ -5881,7 +5686,7 @@ class TestFightState:
 class TestTerrainPane:
     def test_the_bar_legend_marks_slow_and_crossable_features(self):
         grid = R.load_map(str(paths.MAPS / "bar.json"))
-        plain = F.legend_text(grid, [], {}, {}, 300).plain
+        plain = MD.legend_text(grid, [], {}, {}, 300).plain
         assert (
             "a crowd (slow 2)" in plain and "the bar (climb 3, high cover)" in plain and "the chairs (slow 2)" in plain
         )
@@ -5950,9 +5755,9 @@ class TestTerrainPane:
         a = make_char("A")
         R.place_scene(a, (1, 1), [], grid)
         wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
-        assert F.terrain_risks(wait, a, [a], grid, {}, to=(2, 1)) == ["on the embers: 1d4 damage"]
-        assert F.terrain_risks(wait, a, [a], grid, {}, to=(3, 1)) == []  # only passing over: no stay
-        assert F.terrain_risks(wait, a, [a], R.default_grid(), {}, to=(3, 1)) == []
+        assert PF_TEXT.terrain_risks(wait, a, [a], grid, {}, to=(2, 1)) == ["on the embers: 1d4 damage"]
+        assert PF_TEXT.terrain_risks(wait, a, [a], grid, {}, to=(3, 1)) == []  # only passing over: no stay
+        assert PF_TEXT.terrain_risks(wait, a, [a], R.default_grid(), {}, to=(3, 1)) == []
 
     def test_warned_of_the_trip(self, make_char):
         bar = R.load_map(BAR)
@@ -5960,10 +5765,10 @@ class TestTerrainPane:
         R.place_scene(p, (4, 8), [], bar)
         R.place_scene(z, (6, 8), [p], bar)
         jab = next(x for x in R.all_actions(p) if x["id"] == "jab")
-        assert F.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9)) == [
+        assert PF_TEXT.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9)) == [
             "on the chairs: AGI 6 or prone, ending the turn there"
         ]
-        assert F.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9), after=True, budget=3) == [
+        assert PF_TEXT.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9), after=True, budget=3) == [
             "on the chairs: AGI 6 or prone, ending the move there"
         ]
 
@@ -6007,8 +5812,8 @@ class TestTrapsOnScreen:
                 await settled(pilot)
                 assert trap_dict(fight) == {"spent": {(20, 1, 0)}, "revealed": {PLATE}}
                 assert any("A sets off a pressure plate." in line for line in app.logged)
-                assert "pp" in F.map_text(app.grid, []).plain  # A stands on it: drawn on an empty map
-                assert "a sprung trap" in F.legend_text(app.grid, app.chars, app.sides, {}, 300).plain
+                assert "pp" in MD.map_text(app.grid, []).plain  # A stands on it: drawn on an empty map
+                assert "a sprung trap" in MD.legend_text(app.grid, app.chars, app.sides, {}, 300).plain
 
         asyncio.run(go())
         assert state_of(fight.folder)["terrain"] == {"spent": [[20, 1, 0]], "revealed": [[20, 1]]}
@@ -6042,7 +5847,7 @@ class TestTiles:
             view = mapv(app)
             assert app.tileset["name"] == "dark"  # the default theme is dark
             assert view.border_title == "Warehouse (m)"
-            assert app.side_colors == {"red": F.SIDE_COLORS[0], "blue": F.SIDE_COLORS[1]}
+            assert app.side_colors == {"red": MD.SIDE_COLORS[0], "blue": MD.SIDE_COLORS[1]}
             await press(pilot, "m", "z")
             s = view.ov_scale
             assert view.overview and s.mode == "braille" and (s.cw, s.ch) == (2, 4)
@@ -6059,51 +5864,24 @@ class TestTiles:
 
         run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
 
-    @pytest.mark.tui_fight
-    def test_light_theme_light_tiles(self, make_char):
-        """The theme is Textual's (the hosts draw textual-dark): the adapter's test."""
-        chars = on_map((make_char("A", initiative=5, side="red"), 2, 2), (make_char("B", initiative=1), 7, 7))
-
-        async def t(app, pilot):
-            fight = app.fight
-            assert fight.tileset["name"] == "light"
-            assert fight.side_colors["red"] == F.load_tileset("light")["sides"][0]
-            assert "╔═" in str(mapv(app).render())
-            app.theme = "textual-dark"  # the theme changes: so do the tiles, and the sides' colors
-            await settled(pilot)
-            assert fight.tileset["name"] == "dark" and fight.side_colors["red"] == F.SIDE_COLORS[0]
-
-        app = TextualApp(chars, "", None)
-        app.theme = "textual-light"
-        textual_run(app, t, size=(200, 55))
-
-    def test_tiles_given_win_over_the_theme(self, make_char):
-        chars = on_map((make_char("A", initiative=5), 2, 2), (make_char("B", initiative=1), 7, 7))
-
-        async def t(app, pilot):
-            assert app.tileset["name"] == "ascii" and "##" in str(mapv(app).render())
-            app.theme = "textual-light"
-            await settled(pilot)
-            assert app.tileset["name"] == "ascii"
-
-        run_app(RecordingApp(chars, "", None, tiles="ascii"), t, size=(200, 55))
-
 
 class TestTilesArgument:
     def test_tiles_reaches_the_app(self, monkeypatch, duo, tmp_path):
+        """fight-screen, "Dark by default": no --tiles draws with dark; ascii by name; a file that isn't there is
+        refused before anything is served."""
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         paths = [str(duo[0]["_path"]), str(duo[1]["_path"])]
-        monkeypatch.setattr(sys, "argv", ["fight.py", *paths, "--tiles", "light"])
+        monkeypatch.setattr(sys, "argv", ["fight.py", *paths, "--tiles", "ascii"])
         assert F.main() == 0
-        assert apps[-1].tiles == "light" and apps[-1].tileset["name"] == "light"
+        assert apps[-1].tiles == "ascii" and apps[-1].tileset["name"] == "ascii"
         monkeypatch.setattr(sys, "argv", ["fight.py", *paths])
         assert F.main() == 0
-        assert apps[-1].tiles is None  # by the theme, once it runs
+        assert apps[-1].tiles is None and apps[-1].tileset["name"] == "dark"
         monkeypatch.setattr(sys, "argv", ["fight.py", *paths, "--tiles", str(tmp_path / "nope.json")])
         with pytest.raises(SystemExit):
             F.main()
+        assert len(apps) == 2
 
 
 # =========================================================================== map overlays (map-overlays)
@@ -6175,7 +5953,7 @@ class TestOverlaysInTheApp:
             marks = app.board.previews().marks()
             path = R.move_path(app.actor, (5, 4), app.chars, app.grid, app.sides)
             assert path == [(3, 4), (4, 4), (5, 4)]  # the engine's own way, straight along the row
-            assert all(marks[c] == F.PATH_MARK for c in path)
+            assert all(marks[c] == MD.PATH_MARK for c in path)
             await choose(app, pilot, "shove", "B")
             marks = app.board.previews().marks()
             assert marks[(7, 4)][0] == "→ "  # from 5,4 B goes east
@@ -6192,7 +5970,7 @@ class TestOverlaysInTheApp:
         async def t(app, pilot):
             await choose(app, pilot, "throw_object", "B")
             marks = app.board.previews().marks()
-            assert [c for c in sorted(marks) if marks[c] == F.LINE_MARK] == [(3, 2), (4, 2), (5, 2)]
+            assert [c for c in sorted(marks) if marks[c] == MD.LINE_MARK] == [(3, 2), (4, 2), (5, 2)]
 
         drive([a, b], t, init=(5, 5), tiles="ascii")
 
@@ -6301,7 +6079,7 @@ class TestStrip:
         async def t(app, pilot):
             assert not strip(app).display and not app.query_one("#stripnote").display
             await press(pilot, "M")
-            assert strip(app).display and strip(app).size.height == F.STRIP_ROWS
+            assert strip(app).display and strip(app).size.height == FL.STRIP_ROWS
             await press(pilot, "M")
             assert not strip(app).display
 
@@ -6317,9 +6095,9 @@ class TestStrip:
             await press(pilot, "b")
             assert strip(app).size.height == 8 and view.window.rows == rows - 4  # its border is not in .size
             await press(pilot, "b")
-            assert not strip(app).display and view.window.rows == rows + F.STRIP_ROWS + STRIP_BORDER
+            assert not strip(app).display and view.window.rows == rows + FL.STRIP_ROWS + STRIP_BORDER
             await press(pilot, "b")
-            assert strip(app).size.height == F.STRIP_ROWS and view.window.rows == rows
+            assert strip(app).size.height == FL.STRIP_ROWS and view.window.rows == rows
             assert (
                 app.query_one("#mappane").size.height + strip(app).size.height <= app.size[1] - 2
             )  # header and footer
@@ -6338,13 +6116,13 @@ class TestStrip:
 
     def test_following_ai_turns(self, duo, monkeypatch):
         """Both fighters AI-played: the strip under the big map shows each turn's narrator line as it is played."""
-        monkeypatch.setattr(F, "DELAY", 0.001)
+        monkeypatch.setattr(FIGHTFILES, "DELAY", 0.001)
         app = RecordingApp(duo, "", None, auto={"A", "B"})
         app.dice = initiative(duo, (1, 1), otherwise=Dice(3))
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
-                await until(pilot, lambda: app.ready, what="FightApp.ready")
+                await until(pilot, lambda: app.ready, what="the fight ready")
                 app.board.set_expanded(on=True)
                 await until(pilot, lambda: len(app.strip_texts) >= 3, timeout=20, what="three AI turns")
                 app.autoplay.pause_auto("test over")
@@ -6391,30 +6169,6 @@ class TestStrip:
 
         drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
-    def test_holding_and_resuming(self, duo):
-        """The strip holds its place when scrolled up, Textual's scrolling (the adapter's test)."""
-
-        async def t(app, pilot):
-            await press(pilot, "M")
-            await played(app, pilot, 8)
-            log = app.query_one("#strip")  # the log in the strip's pane
-            await until(
-                pilot, lambda: log.max_scroll_y > 0 and log.scroll_y >= log.max_scroll_y, what="a strip to scroll"
-            )
-            log.scroll_to(y=0, animate=False)
-            await until(pilot, lambda: not app.fight.strip_following, what="the strip to hold")
-            await played(app, pilot, 2)
-            note = app.query_one("#stripnote", Static)
-            assert note.display and str(note.render()) == "↓ 2 new"
-            assert log.scroll_y == 0  # it kept its place
-            assert log.size.height == F.STRIP_ROWS - 1  # the note's row comes out of the strip's own
-            log.scroll_end(animate=False)
-            await until(pilot, lambda: app.fight.strip_following and not note.display, what="following again")
-            assert app.fight.strip_new == 0
-
-        textual_drive(duo, t, init=(1, 1))
-
     def test_esc_gives_the_focus_back_to_the_map(self, duo):
         async def t(app, pilot):
             await press(pilot, "M")
@@ -6427,7 +6181,7 @@ class TestStrip:
         drive(duo, t, init=(1, 1))
 
     def test_b_and_B_are_map_keys_not_in_the_footer(self):
-        group = dict(F.KEY_GROUPS)["Map"]
+        group = dict(PF_KEYS.KEY_GROUPS)["Map"]
         keys = {b.key: b for b in group}
         assert keys["b"].action == "strip_size" and keys["B"].action == "strip_mode"
         assert not keys["b"].show and not keys["B"].show
@@ -6527,22 +6281,16 @@ def scenario_file(folder: Path, name="s.json", **over) -> Path:
 class TestScenarioMain:
     @pytest.fixture
     def ran(self, monkeypatch):
-        """main()'s FightApp is a RecordingApp that isn't run (the test mounts it when it wants to)."""
+        """main()'s fight is a RecordingFight that isn't run (the test mounts it when it wants to)."""
         apps = []
-        monkeypatch.setattr(F, "FightApp", RecordingApp)
-        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        served_fights(monkeypatch, apps)  # main() serves no fight: it is kept, not started
         return apps
 
     @pytest.fixture
-    def slots_app(self, monkeypatch):
-        """ScenarioApp.run() answers what the test queues instead of opening (None: quit)."""
+    def slots_app(self, monkeypatch, ran):
+        """The slot screen ends with what the test queues (None: quit); `seen` keeps each slot screen shown."""
         answers, seen = [], []
-
-        def run(self):
-            seen.append(self)
-            return answers.pop(0)
-
-        monkeypatch.setattr(F.ScenarioApp, "run", run)
+        served_fights(monkeypatch, ran, answers, seen)
         return SimpleNamespace(answers=answers, seen=seen)
 
     def argv(self, monkeypatch, *args):
@@ -6563,7 +6311,7 @@ class TestScenarioMain:
         names = [c["name"] for c in app.chars]
         assert names == ["Guard dog 1", "Guard dog 2", "Guard dog 3", "A", "B"]
         assert [R.position(c) for c in app.chars[:3]] == [(29, 4), (28, 5), (29, 6)]
-        assert all(F.in_zone(R.position(c), (1, 3, 3, 5)) for c in app.chars[3:])
+        assert all(PLAYOUT.in_zone(R.position(c), (1, 3, 3, 5)) for c in app.chars[3:])
         dogs = [R.fid(c) for c in app.chars[:3]]  # spawned: uuid ids
         assert app.sides == {**dict.fromkeys(dogs, "dogs"), "A": "players", "B": "players"}
         assert app.auto == set(dogs)
@@ -6635,7 +6383,7 @@ class TestScenarioMain:
         self.argv(monkeypatch, "--scenario", "death_match", duo[0]["_path"], *extra)
         with pytest.raises(SystemExit):
             F.main()
-        assert F.SCENARIO_EXCLUSIVE in capsys.readouterr().err and ran == []
+        assert PF_SETUP.SCENARIO_EXCLUSIVE in capsys.readouterr().err and ran == []
 
     def test_lint_errors_refused(self, monkeypatch, ran, duo, tmp_path, capsys):
         path = scenario_file(tmp_path / "sc", objects=[{"name": "laser", "at": [6, 6]}])
@@ -6676,8 +6424,8 @@ class TestScenarioMain:
         )
         assert F.main() == 0
         asked = slots_app.seen[0]
-        assert asked.scenario["name"] == "Dogs in the Alley" and asked.given == [duo[0]["_path"]]
-        assert {"A", "B"} <= {n for n, _ in asked.fighters}
+        assert asked.sc["name"] == "Dogs in the Alley" and asked.given == [duo[0]["_path"]]
+        assert {"A", "B"} <= {n for n, _ in asked.options}
         assert [c["name"] for c in ran[0].chars][-2:] == ["A", "B"]
 
     def test_quitting_the_slot_screen_writes_nothing(self, monkeypatch, ran, slots_app, duo, tmp_path):
@@ -6685,47 +6433,6 @@ class TestScenarioMain:
         self.argv(monkeypatch, "--scenario", "dogs_in_the_alley", "--logs", tmp_path / "logs")
         assert F.main() == 0
         assert ran == [] and not (tmp_path / "logs").exists()
-
-    @pytest.fixture
-    def menu(self, monkeypatch):
-        """The start menu's run() answers what the test queues (None: quit) instead of opening."""
-        from fights.ui.fight import start as FS
-
-        answers = []
-        monkeypatch.setattr(FS.StartApp, "run", lambda self: answers.pop(0))
-        return answers
-
-    def test_new_scenario_opens_the_picker(self, monkeypatch, ran, slots_app, menu, make_char, tmp_path):
-        from fights.ui.fight import start as FS
-
-        files = [make_char(n)["_path"] for n in ("A", "B", "C")]
-        slots_app.answers.append((str(SCENARIO_DIR / "wolves_in_the_park.json"), files))
-        menu.extend([FS.Choice(FS.SCENARIO), None])
-        self.argv(monkeypatch, "--logs", tmp_path / "logs")
-        assert F.main() == 0
-        assert menu == []  # the menu came back after the fight, then quit
-        picker = slots_app.seen[0]
-        assert picker.scenario is None
-        assert [e["scenario"]["name"] for e in picker.entries] == [
-            "Bar Brawl",
-            "Death Match",
-            "Dogs in the Alley",
-            "Loft Brawl",
-            "Road Ambush",
-            "Tournament Duel",
-            "Tournament Teams",
-            "Wolves in the Park",
-        ]
-        app = ran[0]
-        assert app.grid["name"] == "City Park"
-        assert [c["name"] for c in app.chars] == ["Wolf Alpha 1", "Wolf 1", "Wolf 2", "Wolf 3", "A", "B", "C"]
-        assert set(app.sides.values()) == {"pack", "players"}
-
-    def test_no_sheets_opens_the_menu(self, monkeypatch, ran, slots_app, menu, tmp_path):
-        menu.append(None)
-        self.argv(monkeypatch, "--scenarios", tmp_path / "none")
-        assert F.main() == 0
-        assert menu == [] and ran == [] and slots_app.seen == []
 
     def test_starts_placed_with_the_intro_then_resumes(self, monkeypatch, ran, duo, tmp_path, fight):
         """The fight starts with everyone on their cells and the intro first in the log, saves the scenario in its
@@ -6755,7 +6462,7 @@ class TestScenarioMain:
                 ]
                 assert not isinstance(app.screen, FD.Placement) and not app.placing
                 assert "Scenario: Dogs in the Alley" in app.sub_title
-                saved = F.load_settings(app.creature_dir)
+                saved = FIGHTFILES.load_settings(app.creature_dir)
                 assert saved["scenario"] == str(path.resolve()) and saved["scenario_name"] == "Dogs in the Alley"
                 assert saved["map"] == str(R.MAPS_PATH / "alley.json")
                 await pilot.press("ctrl+q")
@@ -6808,7 +6515,7 @@ class TestScenarioMain:
         assert back.objectives == objectives and back.waves == waves
         dogs = [R.fid(back.by_name(f"Guard dog {i}")) for i in (1, 2, 3)]
         assert back.sc.started == {"dogs": dogs, "players": ["A", "B"]}
-        assert F.OB.due_waves(back.waves, back.chars, back.sides, back.sc, round_started=True) == []
+        assert OBJECTIVES.due_waves(back.waves, back.chars, back.sides, back.sc, round_started=True) == []
 
 
 class TestScenarioObjectives:
@@ -6852,7 +6559,7 @@ class TestScenarioObjectives:
             msg = "Players win: everyone left standing is with them. K keeps going."
             assert app.logged[-1] == msg and msg in [m for m, _ in app.notes]
             assert app.query_one("#act", Button).disabled and app.query_one("#dry", Button).disabled
-            saved = F.load_settings(tmp_path / "fight")
+            saved = FIGHTFILES.load_settings(tmp_path / "fight")
             assert app.session.state.scenario["outcome"]["text"] == "Players win: everyone left standing is with them"
             assert saved["objectives"] == objs
             await press(pilot, "K")
@@ -7000,7 +6707,7 @@ class TestScenarioObjectives:
             await settled(pilot)
             await until(pilot, lambda: any(c["name"] == "Guard dog 1" for c in app.chars), what="the wave")
             assert R.position(app.by_name("A")) == (3, 3)
-            assert F.in_zone(R.position(app.by_name("Guard dog 1")), (6, 1, 8, 2))
+            assert PLAYOUT.in_zone(R.position(app.by_name("Guard dog 1")), (6, 1, 8, 2))
             assert "Guard dog 1" not in app.auto  # nobody plays themselves while the test plays every turn
             assert app.logged.count("[Two dogs hear the noise.]") == 1
             while app.actor["name"] != "A":
@@ -7021,7 +6728,7 @@ class TestScenarioObjectives:
             await self.wait(app, pilot)
             assert app.round_no == 2 and "Round" not in app.sub_title
             assert not any("Round" in line for line in app.logged)
-            saved = F.load_settings(tmp_path / "fight")
+            saved = FIGHTFILES.load_settings(tmp_path / "fight")
             assert saved["objectives"] is None and saved["scenario_state"] is None
 
         run_app(app, t)
@@ -7032,7 +6739,7 @@ def scenario_entries_app(tmp_path, **kw):
     folder = tmp_path / "sc"
     scenario_file(folder, "a_dogs.json")
     scenario_file(folder, "b_broken.json", objects=[{"name": "laser", "at": [6, 6]}])
-    return scenario_app(F.scenario_entries(folder), F.sheet_options(tmp_path / "fighters"), folder=folder, **kw)
+    return scenario_app(FIGHTFILES.scenario_entries(folder), FIGHTFILES.sheet_options(tmp_path / "fighters"), folder=folder, **kw)
 
 
 @pytest.fixture
@@ -7116,7 +6823,7 @@ class TestScenarioApp:
                 fighters=[{"sheet": str(roster / "ann.json"), "at": [29, 4]}, {"creature": "guard_dog", "at": [28, 5]}],
             )
         )
-        app = scenario_app(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
+        app = scenario_app(fighters=FIGHTFILES.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
 
         async def t(app, pilot):
             slots = app.screen
@@ -7147,7 +6854,7 @@ class TestScenarioApp:
     def shipped(self, **kw):
         """The picker on the shipped scenarios, the shipped sheets in its slots' lists."""
         return scenario_app(
-            F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(F.FIGHTERS_PATH), folder=R.SCENARIOS_PATH, **kw
+            FIGHTFILES.scenario_entries(R.SCENARIOS_PATH), FIGHTFILES.sheet_options(F.FIGHTERS_PATH), folder=R.SCENARIOS_PATH, **kw
         )
 
     def run_at(self, app, size, test):
@@ -7184,7 +6891,7 @@ class TestScenarioApp:
             assert harness_footer_keys(app) == {"enter", "escape", "ctrl+q", "question_mark"}
             assert slots.query_one("#slotlist").border_title == "Slots"
             assert slots.query_one("#slotcard").border_title == "Fighter"
-            assert not slots.query(F.Button)
+            assert not slots.query(Button)
             await press(pilot, "question_mark")
             assert isinstance(app.screen, KeysPresenter)
             assert [g for g, _ in app.screen.groups] == ["Slots", "General"]
@@ -7223,12 +6930,12 @@ class TestScenarioApp:
                 "Third",
             ):
                 assert words in text
-            brief = screen.query_one("#scnbrieftext", F.Static)
+            brief = screen.query_one("#scnbrieftext", Static)
             assert brief.content is screen.shown
             # the slots' zone lit in the players' colour: the map's zone cells differ from the plain drawing
             sc = screen.current["scenario"]
-            lit, _ = F.scenario_map(sc, screen.grid, 80, 24, lit=sc["slots"], tileset=app.tileset)
-            plain, _ = F.scenario_map(sc, screen.grid, 80, 24, tileset=app.tileset)
+            lit, _ = FSC.scenario_map(sc, screen.grid, 80, 24, lit=sc["slots"], tileset=app.tileset)
+            plain, _ = FSC.scenario_map(sc, screen.grid, 80, 24, tileset=app.tileset)
             assert lit.plain == plain.plain and lit.spans != plain.spans
 
         self.run_at(self.shipped(), (160, 45), t)
@@ -7248,11 +6955,11 @@ class TestScenarioApp:
             await press(pilot, "enter")
             slots = app.screen
             assert isinstance(slots, FSC.Slots)
-            card = slots.query_one("#slotcardtext", F.Static)
+            card = slots.query_one("#slotcardtext", Static)
             assert str(card.content) == "(choose a sheet)"
             slots.query_one("#slot0", Select).value = str((F.FIGHTERS_PATH / "aida_grassi.json").resolve())
             await until(pilot, lambda: str(card.content).startswith("Aida Grassi"))
-            shown = str(card.content).replace(F.NBSP, " ")
+            shown = str(card.content).replace(FIGHTFILES.NBSP, " ")
             assert "average · dodger" in shown and "STR 4  AGI 5  END 6  TEC 3  WIT 7  NRV 5" in shown
             assert slots.slot == 0
             slots.query_one("#slot1", Select).focus()
@@ -7289,7 +6996,7 @@ class TestScenarioApp:
                 ],
             )
         )
-        app = scenario_app(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
+        app = scenario_app(fighters=FIGHTFILES.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
 
         async def t(app, pilot):
             slots = app.screen
@@ -7392,7 +7099,7 @@ class TestPack:
     def test_choosing_what_to_draw(self, make_char):
         async def t(app, pilot):
             await choose(app, pilot, "draw")
-            sel = app.query_one("#pool", F.Selector)
+            sel = app.query_one("#pool", Selector)
             await until(pilot, lambda: sel.display and [i for i, _ in sel.items] == ["i0", "i1"])
             assert sel.title == "Item"
             app.part("pool").set_items(sel.items, "i1")  # the selector's part: the widget is drawn from it
@@ -7409,7 +7116,7 @@ class TestPack:
     def test_an_item_without_a_use_is_dimmed(self, make_char):
         async def t(app, pilot):
             await choose(app, pilot, "use_packed")
-            sel = app.query_one("#pool", F.Selector)
+            sel = app.query_one("#pool", Selector)
             await until(pilot, lambda: sel.display and len(sel.items) == 2)
             styles = {i: str(label.style) for i, label in sel.items}
             assert styles["i1"] == "dim" and styles["i0"] != "dim"
@@ -7466,7 +7173,7 @@ class TestWorn:
 
         async def t(app, pilot):
             await choose(app, pilot, "wear")
-            sel = app.query_one("#pool", F.Selector)
+            sel = app.query_one("#pool", Selector)
             await until(pilot, lambda: sel.display and [i for i, _ in sel.items] == ["i1"])
             assert str(dict(sel.items)["i1"].style) == "dim"  # the head is taken
             await choose(app, pilot, "take_off")

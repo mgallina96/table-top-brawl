@@ -1,8 +1,8 @@
 """The fight screen on a presenter: FightPresenter (FightLogic with the kit's parts) and FightProgram.
 
-`FightPresenter` is `FightLogic` (fights.present.fight.logic, the logic FightApp runs in Textual) with the host's
-side done through the presenter's context: its parts (fights.present.fight.parts) stand for the widgets, its view
-lays them out as FightApp's compose() and CSS do with screen_layout()'s sizes, the AI's pick is the context's worker
+`FightPresenter` is `FightLogic` (fights.present.fight.logic) with the host's side done through the presenter's
+context: its parts (fights.present.fight.parts) stand for the widgets, its view lays them out as the TUI's FightApp
+did, with screen_layout()'s sizes, the AI's pick is the context's worker
 `ai`, the delay before an auto turn its timer `auto`, `s` and ctrl+c copy through it. The dialogs (placement, the
 sides, the roster, the add-object screen, the target list, the scene tags, the map picker) are the presenters of
 fights.present.fight.screens, pushed through the context.
@@ -73,7 +73,7 @@ class _Timer:
 
 
 def markup_plain(title: object) -> str:
-    """A border title as Textual shows it: read as markup (a `[cost]` is a tag, and goes)."""
+    """A border title read as markup (a `[cost]` is a tag, and goes), as the TUI showed it."""
     if not title:
         return ""
     try:
@@ -83,21 +83,21 @@ def markup_plain(title: object) -> str:
 
 
 def pane_style(width: str, height: str, border: str, padding: str) -> dict[str, str]:
-    """A bordered pane's style (FightApp.CSS's rules for it)."""
+    """A bordered pane's style (the TUI FightApp's CSS rules for it)."""
     return {"width": width, "height": height, "border": f"round {border}", "padding": padding}
 
 
 class FightPresenter(FightLogic, Presenter):
-    """The fight screen as a presenter (see the module's docstring): FightApp's logic, drawn by any presenter host."""
+    """The fight screen as a presenter (see the module's docstring): FightLogic, drawn by any presenter host."""
 
-    # the app's own ctrl+q first, as Textual orders an App's bindings (its default, then the class's)
+    # the app's own ctrl+q first, as the TUI ordered an App's bindings (its default, then the class's)
     BINDINGS: ClassVar[list[KY.Binding]] = [
         KY.Binding("ctrl+q", "close_fight", "Quit", priority=True),  # the hosts' `quit` ends with no closing
         *(b for _, group in FK.KEY_GROUPS for b in group if b.action != "quit"),
     ]
     PANELS = FK.FIGHT_PANELS
     HELP_GROUP = None
-    streams = True  # the AI turn stream runs here (ai-turn-stream), as it doesn't in the Textual app
+    streams = True  # the AI turn stream runs here (ai-turn-stream)
 
     def __init__(self, setup: FightSetup, size: tuple[int, int] = SIZE) -> None:
         """The fight of `setup` (FightSetup), laid out for `size` until the host says otherwise."""
@@ -260,10 +260,6 @@ class FightPresenter(FightLogic, Presenter):
         if self.ctx is not None:
             self.ctx.run_worker(job, STREAM_WORKER, progress=True)
 
-    def dark_theme(self) -> bool:
-        """The hosts draw textual-dark."""
-        return True
-
     def copy_text(self, text: str) -> None:
         """`text` to the clipboard, through the context."""
         if self.ctx is not None:
@@ -331,7 +327,7 @@ class FightPresenter(FightLogic, Presenter):
         self.started = True
         self.fit_map()
         if self.focused is None:
-            self.focused = "log"  # FightApp's first focus, behind a map picker or placement (FightScreen.AUTO_FOCUS)
+            self.focused = "log"  # the first focus, behind a map picker or placement
         if self.map_catalog is not None:
             self.open_map_pick(self.picked)
         else:
@@ -359,7 +355,7 @@ class FightPresenter(FightLogic, Presenter):
             self.ctx.exit(None)
 
     def key_rows(self) -> list[tuple[str, list[tuple[str, str]]]]:
-        """The keys screen's groups, as fight.key_rows() builds them (but the Command palette row: no palette here)."""
+        """The keys screen's groups: the fight's KEY_GROUPS, the map's keys under Map."""
         out = []
         for name, bindings in FK.KEY_GROUPS:
             group = KY.binding_rows(bindings)
@@ -369,7 +365,7 @@ class FightPresenter(FightLogic, Presenter):
         return out
 
     def action_keys(self) -> None:
-        """`?`: the keys screen (KeysPresenter, drawn as FightApp's KeysScreen), the fight's groups and the map's."""
+        """`?`: the keys screen (KeysPresenter), the fight's groups and the map's."""
         if self.ctx is not None:
             self.ctx.push(KeysPresenter(self.key_rows()))
 
@@ -520,14 +516,9 @@ class FightPresenter(FightLogic, Presenter):
 
     # ------------------------------------------------------------------ the view
 
-    markup_titles = False  # the host reads a border title as Textual markup (FightApp's adapter): given as written
-
     def title_of(self, title: object) -> str:
-        """A border title for the view: as Textual shows it (its markup read: `[cost]` goes).
-
-        As written for a host that reads the markup itself (Textual's adapter: the look is the markup's own).
-        """
-        return str(title or "") if self.markup_titles else markup_plain(title)
+        """A border title for the view: its markup read (`[cost]` goes), as the TUI showed it."""
+        return markup_plain(title)
 
     def focused_component(self) -> K.Component | None:
         """The focused component, built alone for the parts a key is routed to (the whole view otherwise).
@@ -766,7 +757,7 @@ class FightProgram(Program):
     """A host's program of one fight: the fight screen first; it ends when the fight is quit (ctrl+q)."""
 
     TITLE = TITLE
-    BINDINGS = ()  # the fight's own (FightPresenter.BINDINGS), as FightApp holds them
+    BINDINGS = ()  # the fight's own (FightPresenter.BINDINGS)
 
     def __init__(self, setup: FightSetup) -> None:
         """The program of the fight `setup` (FightSetup)."""

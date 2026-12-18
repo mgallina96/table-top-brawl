@@ -1,4 +1,4 @@
-"""Money, stacks, containers and locks (the money-and-loot change), without Textual.
+"""Money, stacks, containers and locks (the money-and-loot change).
 
 Scenarios of the money spec ("Dollars in the city", "Inherited", "None anywhere", "On screen", "In words", "The
 party's money"), objects ("Two piles become one", "Not stackable", "Stashed into a purse", "Only what fits", "A
@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from conftest import ScriptedDice, common, put, status
+from fights.present.world import text as PW_TEXT
 from fights.engine import ai as AI
 from fights.engine import events as EV
 from fights.engine import narration as N
@@ -463,6 +464,5 @@ def test_the_partys_money(city):
         def fresh(self, fid: str) -> dict:
             return self.statuses[fid]
 
-    from fights.ui.fight import world as FW  # noqa: PLC0415  the world screen's lines, drawn without the app
 
-    assert FW.purse_text(Chron()) == "Purse: 42 dollars"
+    assert PW_TEXT.purse_text(Chron()) == "Purse: 42 dollars"

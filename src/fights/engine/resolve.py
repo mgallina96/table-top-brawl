@@ -2017,7 +2017,7 @@ def cell_kind(e: dict) -> dict:
     crossed but not stood on; `opaque` blocks sight (default: blocks); `effects` what it does to a fighter
     (schema.CellEffect); `hidden`: floor to the eye until set off (shown_entry()); `spent_name` its name once every
     `once` effect is spent there; `tile` (only when the entry names one) how it is drawn, and `light` /
-    `light_color` (only when given) what it lights (display only: mapview.tile_of(), mapview.light_map()); `cover`
+    `light_color` (only when given) what it lights (display only: the map drawing's tile_of(), light_map()); `cover`
     (0 when absent) the defense it gives against a shot or a throw over it (cover_at()); `slide` a pushed fighter
     skids on across it (push_way()); `soft` (0 when absent) how much less a landing on it hurts (_cushion()); `open`
     open air (nobody stands on it: it blocks, without blocking sight, and a fighter forced onto it falls: fall());

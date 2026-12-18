@@ -1,10 +1,9 @@
-"""The fight on the presenter harness, for the fight's tests moved off Textual (web-fight, no app, no marker).
+"""The fight on the presenter harness, for the fight's tests (web-fight).
 
-The tests keep their shape: `fight_app(chars, env, seed, **FightApp's keywords)` builds a `RecordingFight` (a
+The tests keep their shape: `fight_app(chars, env, seed, **FightSetup's keywords)` builds a `RecordingFight` (a
 FightPresenter keeping what it logged and notified, as the old RecordingApp did) and `run_fight(app, test, size)`
 puts it in a `tests/present.py` Harness at `size` and runs `await test(app, pilot)`, where `pilot` is a
-`HarnessPilot`: `press()`, `settled()`, `until()` and `start()` here take it as `tests/tui.py`'s take Textual's
-pilot. In the harness nothing runs by itself: `settled()` runs the workers started (the AI's pick), `until()` runs
+`HarnessPilot`: `press()`, `settled()`, `until()` and `start()` here take it. In the harness nothing runs by itself: `settled()` runs the workers started (the AI's pick), `until()` runs
 workers and then the clock, a timer at a time, until its condition holds (it fails when nothing is left to run).
 
 The presenter is the app the tests read (`app.board`, `app.actions`, `app.order` ...). What a test read off a widget
@@ -22,6 +21,7 @@ import time
 
 from rich.text import Text
 
+from fights.engine import fightfiles as FIGHTFILES
 from fights.engine.narrator import ScriptedProvider
 from fights.present import events as EV
 from fights.present import kit as K
@@ -29,7 +29,6 @@ from fights.present.fight.screen import FightPresenter
 from fights.present.fight.setup import FightSetup
 from fights.present.presenter import Presenter, Program
 from fights.web.host import key_of_char
-import tui as TUI
 from present import Harness
 
 SIZE = (180, 60)  # the old tests' terminal
@@ -262,7 +261,7 @@ class View:
         opts = self._options()
         if index is None or not 0 <= index < len(opts):
             return
-        # always reported: Textual's list reports the highlight its rebuild set, which the presenter takes as the user's
+        # always reported: the TUI's list reported the highlight its rebuild set, which the presenter takes as the user's
         self._owner.handle(EV.Highlighted(self._cid, opts[index].id, index))
 
     # ------------------------------------------------------------------ its size (none is laid out: what was reported)
@@ -361,7 +360,7 @@ KINDS = {
 
 
 def query(owner, kind) -> list[View]:
-    """The views of `owner`'s components of a Textual widget class `kind` (by its name: Input, Select, Tick ...).
+    """The views of `owner`'s components of a widget kind `kind` (by its TUI class name: Input, Select, Tick ...).
 
     A `.name` selector: the components whose id starts with it (the keys screen's `.keygroup`).
     """
@@ -379,17 +378,15 @@ Presenter.query = query
 
 
 class HarnessFight(FightPresenter):
-    """FightPresenter built from FightApp's arguments, with what the tests read off the app (a test's own subclass).
+    """FightPresenter built from FightSetup's arguments, with what the tests read off the app (a test's own subclass).
 
-    A motion's frames are drawn one by one on the harness's clock, as FightApp draws them (`whole_motion` off).
+    A motion's frames are drawn one by one on the harness's clock (`whole_motion` off).
     """
 
     def __init__(self, chars, env="", seed=None, log_path=None, creature_dir=None, **kw) -> None:
         self.harness: Harness | None = None
         if kw.get("delay") is None:
-            from fights import fight as F  # noqa: PLC0415  its DELAY, which tests patch
-
-            kw["delay"] = F.DELAY
+            kw["delay"] = FIGHTFILES.DELAY  # read now: tests patch it
         setup = FightSetup(chars=chars, env=env, seed=seed, log_path=log_path, creature_dir=creature_dir, **kw)
         super().__init__(setup)
         self.maps["map"].whole_motion = False
@@ -444,12 +441,38 @@ class RecordingFight(HarnessFight):
 
 
 def fight_app(chars, env="", seed=None, **kw) -> RecordingFight:
-    """A RecordingFight of `chars` with FightApp's arguments (not started: run_fight() puts it in the harness)."""
+    """A RecordingFight of `chars` with FightSetup's arguments (not started: run_fight() puts it in the harness)."""
     return RecordingFight(chars, env, seed, **kw)
 
 
+def served_fights(monkeypatch, apps: list, answers: list | None = None, seen: list | None = None) -> list:
+    """`fight`'s main() serves no fight: the fight it would serve is a RecordingFight appended to `apps`, not started.
+
+    With --scenario and slots to fill, the slot screen is appended to `seen` and `answers.pop(0)` is what it ends with
+    (None: quit, nothing played), as ScenarioFight takes it. Returns `apps`.
+    """
+    from fights.present import loop as LP  # noqa: PLC0415
+    from fights.present.fight.setup import SlotsToFill  # noqa: PLC0415
+    from fights.web import server as WEB  # noqa: PLC0415
+
+    def serve_fight(_args, first, _again) -> int:
+        if not isinstance(first, SlotsToFill):
+            apps.append(RecordingFight(**first))
+            return 0
+        program = LP.ScenarioFight(first)
+        seen.append(program.first())
+        fight = program.next(answers.pop(0))
+        if fight is not None:
+            apps.append(fight)
+        return 0
+
+    monkeypatch.setattr(WEB, "serve_fight", serve_fight)
+    monkeypatch.setattr(LP, "FightPresenter", lambda setup: RecordingFight(**setup))
+    return apps
+
+
 def key_name(key: str) -> str:
-    """A key as Textual's pilot takes it: a punctuation character pressed as its name (`.`: `full_stop`)."""
+    """A key as the harness takes it: a punctuation character pressed as its name (`.`: `full_stop`)."""
     return key_of_char(key) if len(key) == 1 and key != " " else key
 
 
@@ -524,7 +547,7 @@ def run_fight(app: RecordingFight, test, size=SIZE) -> RecordingFight:
     return app
 
 
-# ---------------------------------------------------------------------------- tests/tui.py's waits, on the harness
+# ---------------------------------------------------------------------------- the waits, on the harness
 
 
 def _harness(pilot) -> Harness:
@@ -532,22 +555,13 @@ def _harness(pilot) -> Harness:
 
 
 async def settled(pilot, timeout: float = 5.0, workers: bool = True) -> None:
-    """What the last input started has happened: the workers run (unless `workers=False`).
-
-    These waits take Textual's pilot too (an adapter test sharing a helper): then they are tests/tui.py's.
-    """
-    if not isinstance(pilot, (HarnessPilot, Harness)):
-        await TUI.settled(pilot, timeout, workers)
-        return
+    """What the last input started has happened: the workers run (unless `workers=False`)."""
     if workers:
         _harness(pilot).run_workers()
 
 
 async def press(pilot, *keys: str, workers: bool = True) -> None:
     """The keys pressed, then settled()."""
-    if not isinstance(pilot, (HarnessPilot, Harness)):
-        await TUI.press(pilot, *keys, workers=workers)
-        return
     h = _harness(pilot)
     h.press(*(key_name(k) for k in keys))
     await settled(pilot, workers=workers)
@@ -555,9 +569,6 @@ async def press(pilot, *keys: str, workers: bool = True) -> None:
 
 async def start(app, pilot, timeout: float = 5.0, screen=None, workers: bool = True) -> None:  # noqa: ARG001
     """The harness started the fight when it was pushed: only its workers are left to run."""
-    if not isinstance(pilot, (HarnessPilot, Harness)):
-        await TUI.start(app, pilot, timeout, screen, workers)
-        return
     await settled(pilot, workers=workers)
 
 
@@ -574,11 +585,9 @@ def step(h: Harness) -> bool:
 
 async def until(pilot, cond, timeout: float = 5.0, what: str | None = None, tries: int = 500):  # noqa: ARG001
     """Run workers and the clock until `cond()` holds; fail when nothing is left to run (naming `what`)."""
-    if not isinstance(pilot, (HarnessPilot, Harness)):
-        return await TUI.until(pilot, cond, timeout, what)
     h = _harness(pilot)
     deadline = time.monotonic() + 60
-    h.watch, h.watched = cond, None  # a worker's progress that meets it counts, as a Textual test would see it
+    h.watch, h.watched = cond, None  # a worker's progress that meets it counts, as a screen would show it
     try:
         for _ in range(tries):
             value = cond()
@@ -605,8 +614,6 @@ async def click(pilot, selector: str, offset: tuple[int, int] = (0, 0)) -> bool:
     selector's half is the side of its reported width the place is on; a text (the roster, the reset line) hears a
     Click with the place; any other component is clicked.
     """
-    if not isinstance(pilot, (HarnessPilot, Harness)):
-        return await TUI.click(pilot, selector, offset=offset)
     h = _harness(pilot)
     cid = selector.removeprefix("#") if isinstance(selector, str) else selector.id  # a selector, or a component's view
     comp = h.find(cid)
@@ -689,9 +696,9 @@ def footer_keys(app) -> set[str]:
 
 
 class ManualTimers:
-    """tests/tui.py's ManualTimers on the harness's clock: `now`, `armed()`, `advance(seconds)`."""
+    """The harness's clock as a test moves it: `now`, `armed()`, `advance(seconds)`."""
 
-    def __init__(self, app, monkeypatch=None, start: float = 0.0) -> None:  # noqa: ARG002  tui.py's signature
+    def __init__(self, app, monkeypatch=None, start: float = 0.0) -> None:  # noqa: ARG002  the old signature
         self.app = app
 
     @property

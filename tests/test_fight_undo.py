@@ -10,9 +10,11 @@ from pathlib import Path
 
 import pytest
 from conftest import Dice, ScriptedDice, common, initiative, state_of
-from textual.widgets import Button, OptionList
+from widget_kinds import Button, OptionList
 from fight_harness import HarnessFight, RecordingFight, fight_app, ManualTimers, press, settled, start, until
 
+from fights.present.fight import log as PF_LOG
+from fights.present.fight import setup as PF_SETUP
 from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine.steps.migrate import migrate_action
@@ -23,7 +25,7 @@ SIDES = {"A": "players", "B": "dogs", "C": "players"}
 
 
 class App(HarnessFight):
-    """FightApp that keeps what it logged and notified."""
+    """The fight that keeps what it logged and notified."""
 
     def __init__(self, *args, **kw):
         self.logged: list[str] = []
@@ -52,7 +54,7 @@ def place(*placements):
 
 def make_app(chars, tmp_path, *, init=(1, 1), dice=None, log=False, **kw) -> App:
     """An app on the fight in tmp_path/fight, initiative scripted (A first), `dice` for the rest."""
-    log_path = tmp_path / "fight" / F.LOG_FILE if log else None
+    log_path = tmp_path / "fight" / PF_SETUP.LOG_FILE if log else None
     app = App(chars, "", None, log_path, **kw)
     app.dice = initiative(chars, init, **({"otherwise": dice} if dice is not None else {}))
     return app
@@ -280,12 +282,12 @@ class TestTheLogs:
     def test_log_txt_keeps_its_lines_and_gains_the_marker(self, duo, tmp_path):
         async def t(app, pilot):
             await play(app, pilot, "jab", "B", JAB)
-            before = (tmp_path / "fight" / F.LOG_FILE).read_text(encoding="utf-8")
+            before = (tmp_path / "fight" / PF_SETUP.LOG_FILE).read_text(encoding="utf-8")
             assert "[ACT]" in before
             await press(pilot, "u")
 
         app = run(self.app(duo, tmp_path), t)
-        text = (tmp_path / "fight" / F.LOG_FILE).read_text(encoding="utf-8")
+        text = (tmp_path / "fight" / PF_SETUP.LOG_FILE).read_text(encoding="utf-8")
         assert "[ACT]" in text and text.rstrip().endswith("# Undone: back to the start of turn 1 (A's turn)")
         assert text.count("--- Turn 1: A's turn ---") == 1
         assert app.log_strip.narration.lines == []  # the held line went
@@ -296,7 +298,7 @@ class TestTheLogs:
             await play(app, pilot, "jab", "A", JAB)  # round 1 is over and written
             await play(app, pilot, "jab", "B", JAB)  # round 2: held
             assert len(app.log_strip.narration.lines) == 1
-            path = tmp_path / "fight" / F.NARRATION_FILE
+            path = tmp_path / "fight" / PF_LOG.NARRATION_FILE
             written = path.read_bytes()
             await press(pilot, "u")
             assert app.log_strip.narration.lines == [] and path.read_bytes() == written
@@ -304,7 +306,7 @@ class TestTheLogs:
         run(self.app(duo, tmp_path), t)
 
     def test_a_round_already_written(self, duo, tmp_path):
-        path = tmp_path / "fight" / F.NARRATION_FILE
+        path = tmp_path / "fight" / PF_LOG.NARRATION_FILE
 
         async def t(app, pilot):
             await play(app, pilot, "jab", "B", JAB)
@@ -323,7 +325,7 @@ class TestTheLogs:
         run(self.app(duo, tmp_path), t)
 
     def test_an_emptied_round(self, duo, tmp_path):
-        path = tmp_path / "fight" / F.NARRATION_FILE
+        path = tmp_path / "fight" / PF_LOG.NARRATION_FILE
 
         async def t(app, pilot):
             await play(app, pilot)  # A waits: no line
@@ -336,7 +338,7 @@ class TestTheLogs:
         run(self.app(duo, tmp_path), t)
 
     def test_a_line_that_is_not_there_is_reported(self, duo, tmp_path):
-        path = tmp_path / "fight" / F.NARRATION_FILE
+        path = tmp_path / "fight" / PF_LOG.NARRATION_FILE
 
         async def t(app, pilot):
             await play(app, pilot, "jab", "B", JAB)

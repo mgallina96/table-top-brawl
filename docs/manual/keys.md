@@ -6,7 +6,7 @@ Every key of the fight screen and the editor, as the apps define them. In the fi
 `^` means ctrl (`^q` is ctrl+q), `⏎` is Enter and `esc` is Esc. The fight screen's footer shows only the keys of every
 turn; the others work all the same. Keys under "on the focused map" work once the map has the focus (`m`).
 
-![The keys screen](images/keys.svg)
+![The keys screen](images/keys.png)
 
 This reference is generated from the apps by `uv run python docs/manual/generate.py`; don't edit it by hand.
 
@@ -21,7 +21,6 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `?` | Keys |
 | `^c` | Copy the selected log text |
 | `^q` | Quit |
-| `^p` | Command palette |
 
 ### Turn
 
@@ -194,12 +193,14 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `a` `esc` | Auto-place the rest |
 | `u` | Undo |
 | `z` | Zone for the side |
+| `?` | Keys |
 
 ### Add object
 
 | Keys | What they do |
 | --- | --- |
 | `esc` | Close |
+| `?` | Keys |
 
 ### Choices in the turn panel (target, object, compel target)
 
@@ -213,12 +214,16 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `esc` | Cancel |
+| `↑` | Previous target |
+| `↓` | Next target |
+| `⏎` | Pick it |
 
 ### Scene tags
 
 | Keys | What they do |
 | --- | --- |
 | `esc` | Cancel |
+| `⏎` | Apply |
 
 ### Roster
 
@@ -226,20 +231,38 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `esc` | Leave the path field; then close |
 | `r` `^r` | Toggle reset |
+| `⏎` | Join the path |
 | `l` | Focus Roster |
 | `d` | Focus Summary |
+| `?` | Keys |
+
+### Edit a fighter
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Close |
+| `?` | Keys |
 
 ### Sides
 
 | Keys | What they do |
 | --- | --- |
 | `esc` | Close |
+| `?` | Keys |
+
+### Narrate
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Close |
+| `?` | Keys |
 
 ### Map pick
 
 | Keys | What they do |
 | --- | --- |
 | `esc` | Take the default map |
+| `?` | Keys |
 
 ### Scenario pick
 
@@ -383,24 +406,50 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 
 | Keys | What they do |
 | --- | --- |
-| `F` | In peace: the whole action list; an attack starts the fight |
+| `^q` | Quit |
 | `L` | In peace, a party fighter on an exit: the party leaves the place |
-| `y` | In peace: talk to the one next to the fighter with something to say |
 | `T` | In peace: trade with a companion or a non-hostile someone next to you |
-| `Y` | Next party fighter |
-| `F` | Fighters (in a fight) |
 | `T` | Choose the target from a list (in a fight) |
+| `y` | In peace: talk to the one next to the fighter with something to say |
+| `F` | In peace: the whole action list; an attack starts the fight |
+| `F` | Fighters (in a fight) |
 | `⏎` | Back to the map |
 | `f5` | Quick-save |
 | `f9` | Quick-load |
 | `^s` | Save as (a name) |
 | `^l` | Load a save |
+| `Y` | Next party fighter |
 
 ### Talk
 
 | Keys | What they do |
 | --- | --- |
 | `esc` | Say nothing |
+
+### Trade with
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Back |
+
+### Trade
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Done: settle the trade |
+| `esc` | Put everything back |
+| `→` | Move to the right |
+| `←` | Move to the left |
+| `space` | Move the item across |
+| `h` | Haggle (a shopkeeper, once a visit) |
+| `a` | Focus Left |
+| `b` | Focus Right |
+
+### How many
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Move nothing |
 
 ### Load
 

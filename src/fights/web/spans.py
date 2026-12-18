@@ -64,7 +64,7 @@ CONSOLE = Console(file=io.StringIO(), color_system="truecolor", width=100_000, l
 
 @cache
 def theme() -> dict[str, str]:
-    """The theme's tokens (theme.json, written by theme.py), as `#rrggbb` where they have no alpha."""
+    """The theme's tokens (theme.json, kept with web/client/src/theme.css), `#rrggbb` where they have no alpha."""
     tokens = json.loads(THEME_JSON.read_text(encoding="utf-8"))["tokens"]
     return {k: v.lower() for k, v in tokens.items()}
 

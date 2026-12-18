@@ -10,12 +10,12 @@ import shutil
 from pathlib import Path
 
 import pytest
+from widget_kinds import Button
 from test_editor import drive, fewer_sims, find, open_map, pick  # noqa: F401  (fewer_sims: autouse)
 from test_editor_records import ask, tree_to
 from test_settings import ARENA, TREE, base_jab, child_actions
-from textual.widgets import Input
+from widget_kinds import Input
 
-from fights import editor as E
 from fights.engine import filenames as FN
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -23,7 +23,6 @@ from fights.engine import settings as SET
 from fights.engine import tilesets as TS
 from fight_harness import click, press, settled, until
 import editor_harness as EH
-from editor_harness import editor_app
 
 
 @pytest.fixture
@@ -43,26 +42,8 @@ def mirror(root: Path) -> Path:
     return root.parent / "refs" / "common_actions"
 
 
-def app_in(root: Path, setting: str) -> E.EditorApp:
-    """The editor on `setting`'s layers, as `editor --setting NAME` opens it."""
-    SET.activate(SET.choose(setting))
-    return E.EditorApp(
-        R.COMMON_PATH,
-        R.COMMON_CREATURES_PATH,
-        R.FIGHTERS_PATH,
-        mirror(root),
-        R.MAPS_PATH,
-        scenarios=R.SCENARIOS_PATH,
-        objects=R.COMMON_OBJECTS_PATH,
-        tilesets=TS.TILES_PATH,
-        logs=root / "logs",
-        tournaments=R.TOURNAMENTS_PATH,
-        campaigns=R.CAMPAIGNS_PATH,
-    )
-
-
 def harness_app_in(root: Path, setting: str) -> EH.HarnessEditor:
-    """app_in()'s editor on the presenter harness (tests/editor_harness.py)."""
+    """The editor on `setting`'s layers, as `editor --setting NAME` opens it, on the presenter harness."""
     SET.activate(SET.choose(setting))
     return EH.HarnessEditor(
         R.COMMON_PATH, R.COMMON_CREATURES_PATH, R.FIGHTERS_PATH, mirror(root), R.MAPS_PATH,
@@ -132,7 +113,7 @@ def test_a_new_map_gets_a_uuid_name_in_the_own_folder(tree):
         await press(pilot, "ctrl+n")
         assert isinstance(app.screen, EH.NewMapScreen)
         app.screen.query_one("#newmap-name", Input).value = "Back Alley"
-        app.screen.query_one("#newmap-create", E.Button).press()
+        app.screen.query_one("#newmap-create", Button).press()
         await settled(pilot)
         made.append(app.map.source.path)
         await press(pilot, "ctrl+s")

@@ -1,6 +1,6 @@
 """The world screen and the DM app as presenters: `WorldScreen`, `DMWorld` and their programs.
 
-`WorldScreen` holds what the Textual `WorldApp` held (the chronicle, the cursor, the DM view and its overlay, the
+`WorldScreen` holds what the TUI's `WorldApp` held (the chronicle, the cursor, the DM view and its overlay, the
 danger results, the message line, `entering`, `encounter`) and shows the header, the world map (a focusable static
 with the four arrows as its own bindings, in a scroll pane), the info, the party, the ways in, the log, the message
 line and the footer. The arrows move the cursor (the cells the party reaches this turn shaded) and Enter moves there;
@@ -70,6 +70,7 @@ ARROWS = (
 PANELS = (KY.Panel(MAP, "Map", "m"), KY.Panel(PARTY, "Party", "p"), KY.Panel(LOG, "Log", "l"))
 DM_ONLY = ("dm_menu", "overlay", "edit_world")  # the actions of the DM view only
 NO_CONSOLE = "run `uv run editor {args}` in a terminal: the world is read again once saved"
+EDITOR_TAB = "the editor opens in a new tab: the world is read again once saved"
 
 
 class WorldScreen(PS.SaveKeys, Presenter):
@@ -79,7 +80,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
     PANELS = PANELS
     BINDINGS = KY.LiveBindings(
         (
-            KY.Binding("ctrl+q", "quit", "Quit", priority=True),  # first: where the App's own ctrl+q put it in Textual
+            KY.Binding("ctrl+q", "quit", "Quit", priority=True),  # first, where the TUI's App put its own ctrl+q
             KY.Binding("enter", "move", "Move there", priority=True),
             KY.Binding("e", "enter_entry", "Enter"),
             KY.Binding("x", "leave", "Leave"),
@@ -742,7 +743,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
             if self.ctx is not None:
                 self.ctx.copy(command)
         elif not waited:
-            self.say("editing the world... (it is read again once saved)")
+            self.say(EDITOR_TAB)
         self.watch_world()
 
 

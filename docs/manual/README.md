@@ -19,7 +19,7 @@ New here? Start with [Getting started](getting-started.md).
 7. [Campaigns](campaigns.md): a party through a string of scenarios, what it carries from one to the next, resuming.
 8. [Worlds](worlds.md): a party walking a world's maps, the clock, places to fight in, the DM view, chronicles.
 9. [Running a world as its DM](dm.md): the DM menu, hidden notes, the danger overlay, editing during play, the DM's
-   second terminal, `fights-world`.
+   second seat, `fights-world`.
 10. [How the rules work](rules.md): rolls, damage, conditions, stances, grappling, compulsion, down and dead.
 11. [Keys](keys.md): every key of the fight screen and the editor.
 
@@ -41,5 +41,5 @@ New here? Start with [Getting started](getting-started.md).
 [How the rules work](rules.md) and [Keys](keys.md) are for both: players want to know why a blow missed, and
 creators need the rules to write actions.
 
-The screenshots in this manual are made by `docs/manual/screenshots.py`; the key and field references are generated
+The screenshots in this manual are taken in the browser by `docs/manual/screenshots.py`; the key and field references are generated
 by `docs/manual/generate.py`. Both are described in `docs/dev/testing.md`.

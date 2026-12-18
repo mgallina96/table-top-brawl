@@ -3,7 +3,7 @@
 Behaviour: the `scenarios`, `tournaments` and `campaigns` specs (the editor's forms: `editor`). Files and fields:
 `docs/manual/scenarios.md`, `docs/manual/tournaments.md`, `docs/manual/campaigns.md`. Code:
 `src/fights/engine/objectives.py`, `src/fights/engine/tournament.py` and `src/fights/engine/campaign.py` (engine, no
-Textual), `src/fights/ui/fight/tournament.py` and `src/fights/ui/fight/campaign.py` (the screens). The
+screens), `src/fights/present/tournament.py` and `src/fights/present/campaign.py` (the screens). The
 module docstrings say what each function does; this file keeps the reasons and traps.
 
 ## Scenarios
@@ -97,8 +97,8 @@ module docstrings say what each function does; this file keeps the reasons and t
   only through `draw_stage()`. A tournament without a seed gets a random one, recorded in the state.
 - **The state file** is `tournament.json` in the tournament's folder beside each match's fight folder;
   `TournamentState.current` names the match under way. `--resume` on the folder shows the bracket, or reopens the
-  match through `resumed_match_app()`, which keeps the saved settings (the high-risk lethality is laid over a fresh
-  match's settings by `match_app()`, never on a resume). A recorded match is not undoable past its start
+  match through `resumed_match_fight()`, which keeps the saved settings (the high-risk lethality is laid over a fresh
+  match's settings by `match_fight()`, never on a resume). A recorded match is not undoable past its start
   (`saved_match()` reads the tournament record).
 - **Recovery between rounds** (`recover()`): half max HP back, knockdowns heal one a round, the dead forfeit; with
   `full_recovery` everyone starts fresh, except a death in a high-risk round, which sticks (`killed`).
@@ -137,8 +137,8 @@ module docstrings say what each function does; this file keeps the reasons and t
 
 ## Worlds and chronicles
 
-Code: `src/fights/engine/world.py` (no Textual), `src/fights/ui/fight/world.py` (the world screen, a place's fight),
-`src/fights/ui/editor/worlds.py` (the form); the lint is `balance.world_lint()`.
+Code: `src/fights/engine/world.py` (no screen), `src/fights/present/world/` (the world screen, a place's fight),
+`src/fights/present/editor/wdform.py` and `worlds.py` (the form); the lint is `balance.world_lint()`.
 
 - **A chronicle is a log of facts, never a copy of the world.** `chronicle.commands` holds a header (the opening state
   among it) and one entry per command; `chronicle.state` is the state after the last entry. The world file is read
@@ -158,9 +158,9 @@ Code: `src/fights/engine/world.py` (no Textual), `src/fights/ui/fight/world.py` 
   the log under the same lock, refused when someone appended meanwhile.
 - **Control is not a fact.** Who the AI plays is kept in the state file (`control`) but never in the log: replaying
   doesn't touch it, and a deleted state file starts everyone on the player.
-- **`StepApp`'s run protocol** (`StepRun` in `ui/fight/campaign.py`): `names`, `side`, `title`, `recorded_text`,
+- **`StepFight`'s run protocol** (`StepRun` in `present/campaign.py`): `names`, `side`, `title`, `recorded_text`,
   `name_of()`, `recorded()`, `record_outcome()`, `set_control()`. A campaign's `Step` and a world's `PlaceStep` are
-  the two runs; `fight_app()` and `resumed_app()` build either. A place's picks are part of its `enter` entry
+  the two runs; `fight_setup()` and `resumed_setup()` build either. A place's picks are part of its `enter` entry
   (`fighters`), so the log alone says who went in.
 - **Commands are open-ended**: `why_not()` and `apply()` dispatch on `op`; add a branch, and to `UNDOABLE` if it can
   be taken back.
@@ -194,7 +194,7 @@ Code: `src/fights/engine/world.py` (no Textual), `src/fights/ui/fight/world.py` 
 ## Roads
 
 Code: the `road` op in `src/fights/engine/world.py` (`road_at()`, `road_end()`, `plan_road()`), the checks in
-`balance._world_roads()`, the map picker in `src/fights/ui/editor/mappick.py`; behaviour in the `world-roads` spec.
+`balance._world_roads()`, the map picker in `src/fights/present/editor/mappick.py`; behaviour in the `world-roads` spec.
 
 - **Why roads aren't entries.** The tree (every map but the start reached by exactly one entry) is what `leave`, the
   load check's fallback and the DM view stand on. An entry has one owner and one target; a road has two equal ends,
@@ -214,16 +214,16 @@ Code: the `road` op in `src/fights/engine/world.py` (`road_at()`, `road_end()`, 
   field names a road).
 - **`e` is never ambiguous**: the lint refuses a road end over an entry's zone or another road end on the same map,
   so the world screen tries the entry first and the road second.
-- **Dragging is two picks.** `FittedMap` turns a mouse drag into `pick(first)` then `pick(second)` while `drags()`
+- **Dragging is two picks.** `MapState` turns a mouse drag into `pick(first)` then `pick(second)` while `drags`
   says so (the placer while it marks a zone, the picker in zone mode), so a drag goes through exactly the code Enter
-  on each corner does. Textual sends a `Click` after any release on the widget pressed: the click after a drag is
-  swallowed (`dragged`). The pilot's mouse release sends no click, so a test drags through `tests/tui.py`'s `drag()`.
+  on each corner does. A click arrives after any release on the map pressed: the click after a drag is swallowed
+  (`dragged`). On the harness a test drags with its mouse (`map_mouse()`).
 
 ## Roaming groups
 
 Code: `src/fights/engine/roam.py` (pure: the tokens' moves, the touch, the respawn), the chronicle's side in
 `src/fights/engine/world.py` (`Chronicle.plan_groups()`, `_begin_met()`, `_group_result()`, `_reconcile_groups()`),
-the checks in `balance._world_groups()`, the form in `src/fights/ui/editor/world_groups.py`; behaviour in the
+the checks in `balance._world_groups()`, the form in `src/fights/present/editor/groups.py`; behaviour in the
 `roaming-encounters` spec.
 
 - **Tokens are facts, made without dice.** The state keeps `groups` (map id to tokens), made on the party's first
@@ -272,7 +272,7 @@ Code: the clock's helpers in `src/fights/engine/world.py` (`sight_now()`, `half_
 - **An absent preset is simply not placed**: it is not in `refs`, so neither `peace.facts()` nor `npcs.facts()` ever
   sees it, and nothing is remembered against it.
 - **Why no darkness rule.** A to-hit or sight rule for the dark would move the frozen AI snapshots and every rating;
-  the scene tag `dark` (`vocab.DARK`, added by `ui/fight/campaign.py`'s `fight_app()` when the run opened a fight at
+  the scene tag `dark` (`vocab.DARK`, added by `present/campaign.py`'s `fight_setup()` when the run opened a fight at
   night) lets content opt in through `requires.env_tag` now and a rule come later with its refreeze. The tag is set
   when the place opens, peace state included: nothing in peace reads it, and the visit is all night anyway.
 - **A shop's hours** refuse only the trade panel and a dialogue's `trade` effect (`Sides.closed`); the keeper talks,
@@ -282,11 +282,11 @@ Code: the clock's helpers in `src/fights/engine/world.py` (`sight_now()`, `half_
 
 ## Peaceful places
 
-Code: `src/fights/engine/peace.py` (the rules, no Textual), `src/fights/ui/fight/peace.py` (`PeaceApp`, `TalkScreen`),
+Code: `src/fights/engine/peace.py` (the rules, no screen), `src/fights/present/world/peace.py` (`PeaceFight`, `Talk`),
 the chronicle's ops in `src/fights/engine/world.py`; behaviour in the `peace-mode` spec.
 
 - **The peace state is the scenario record's `peace`** (`ScenarioState.peace`), so it is saved, resumed and replayed
-  with the fight. In peace there is no turn order: `PeaceApp` keeps `order` as the present fighters (the party
+  with the fight. In peace there is no turn order: `PeaceFight` keeps `order` as the present fighters (the party
   first) only so the roster, the map and the turn panel have an actor (the highlighted party fighter), and
   `turn_no` at least 1 for the panels; neither is written to the state (`save_settings()` writes only the scenario
   record in peace). A resume in peace never reads the turns; a resume mid-fight reads them as any fight.
@@ -309,15 +309,15 @@ the chronicle's ops in `src/fights/engine/world.py`; behaviour in the `peace-mod
   world must stay editable, and a moved table or a new preset shows up on the next visit. The saved ground replaces
   the scenario's objects (`peace.setup()`, `ground_objects()`), and the load check drops it when the scenario moved to
   another map.
-- **A grudge** writes its `brawl` at the start of the app (`PeaceApp.grudge`, set by `place_app()`), not before it:
+- **A grudge** writes its `brawl` at the start of the app (`PeaceFight.grudge`, set by `place_fight()`), not before it:
   a quit before the fight's settings exist then leaves only the `enter`, which the loop takes back as any place's.
 - **The chronicle's words** for a visit read the entries only (`told()`): the entries carry the place's name and
   the fighter's name (`who`) for that; a preset is said by its id ("the barman").
 
 ## Trade
 
-Code: `src/fights/engine/trade.py` (no Textual), `src/fights/ui/fight/trade.py` (`TradeScreen`, `CountScreen`,
-`PartnerScreen`), `PeaceApp.action_trade()` and `WorldApp.action_trade()`; behaviour in the `trade` spec.
+Code: `src/fights/engine/trade.py` (no screen), `src/fights/present/world/trade.py` (`Trade`, `Count`,
+`PartnerPick`), `PeaceFight.action_trade()` and `WorldScreen.action_trade()`; behaviour in the `trade` spec.
 
 - **Trade is not a rules action.** It has no roll, no range check, no step and no turn; it moves records between two
   statuses, so it lives beside the rules, not in `engine/steps/`. An action in the pool would also show in fights and
@@ -339,9 +339,9 @@ Code: `src/fights/engine/trade.py` (no Textual), `src/fights/ui/fight/trade.py` 
 
 ## People, dialogue and shops
 
-Code: `src/fights/engine/npcs.py`, `src/fights/engine/dialogue.py` (no Textual), the dialogue in `PeaceApp`
-(`start_dialogue()`, `dialogue_chosen()`, the `TalkScreen` grown greyed choices), `h` in `TradeScreen`, the editor's
-`ui/editor/npcs.py`; behaviour in the `npcs`, `dialogue` and `shops` specs.
+Code: `src/fights/engine/npcs.py`, `src/fights/engine/dialogue.py` (no screen), the dialogue in `PeaceFight`
+(`start_dialogue()`, `dialogue_chosen()`, the `Talk` screen grown greyed choices), `h` in `Trade`, the editor's
+`present/editor/npcs.py`; behaviour in the `npcs`, `dialogue` and `shops` specs.
 
 - **NPCs vs presets.** A scenario never names a world's NPC: `npcs.setup()` rewrites the visit's scenario in memory,
   replacing the preset an NPC's home names by an entry with `npc: true` and `name` (never validated again, like
@@ -367,9 +367,9 @@ Code: `src/fights/engine/npcs.py`, `src/fights/engine/dialogue.py` (no Textual),
 
 ## Arcs
 
-Code: `src/fights/engine/arcs.py` (no Textual), `Chronicle.arc_facts()` and `_apply_arcs()` in
-`src/fights/engine/world.py`, the journal (`JournalScreen`, `journal_text()`) in `src/fights/ui/fight/world.py`, the
-editor's `ui/editor/world_arcs.py`; behaviour in the `arcs` spec.
+Code: `src/fights/engine/arcs.py` (no screen), `Chronicle.arc_facts()` and `_apply_arcs()` in
+`src/fights/engine/world.py`, the journal (`Journal`, `journal_text()`) in `src/fights/present/world/`, the
+editor's `present/editor/arcs.py`; behaviour in the `arcs` spec.
 
 - **One flag list, prefixed.** An arc's flags live in the chronicle's `flags` beside the world flags, as
   `<arc>.<flag>`: a dialogue's `needs` tests either kind with one lookup, and a `{"flag": ...}` hook can wait on an
@@ -395,10 +395,10 @@ editor's `ui/editor/world_arcs.py`; behaviour in the `arcs` spec.
 
 ## The DM
 
-Code: `src/fights/engine/dm.py` (no Textual: the `dm_*` commands, undo by author, the heartbeat, the danger jobs),
+Code: `src/fights/engine/dm.py` (no screen: the `dm_*` commands, undo by author, the heartbeat, the danger jobs),
 the dispatch in `src/fights/engine/world.py` (`why_not()`, `apply()`, `told()`, `Chronicle.plan()`,
-`Chronicle.undo()`), `src/fights/ui/fight/dm.py` (the menu and its forms), `WorldApp` and `DMApp` in
-`src/fights/ui/fight/world.py`, `src/fights/dmcli.py` (`fights-world`); behaviour in the `dm-tools` spec.
+`Chronicle.undo()`), `src/fights/present/world/dm.py` (the menu and its forms), `WorldScreen`, `DMWorld` and `DMProgram` in
+`src/fights/present/world/screen.py`, `src/fights/dmcli.py` (`fights-world`); behaviour in the `dm-tools` spec.
 
 - **A DM command is an ordinary entry**, by `dm`, so one fold replays everything and the load check, refresh and the
   race rule need nothing new. Commands that need sheets (a gift, an HP change, a spawn's placement) are planned like a
@@ -425,16 +425,16 @@ the dispatch in `src/fights/engine/world.py` (`why_not()`, `apply()`, `told()`, 
 - **The danger overlay's worker** gets the jobs, the sheets and the statuses up front (`dm.danger_jobs()`,
   `dm.party_of()`), never the chronicle, which the app's thread keeps changing; its results are keyed by the
   chronicle's `seq`, the world file's time and the party's map, and a newer worker's generation drops an older one's
-  posts. Tests inject a rater (`WorldApp(rater=...)`) and an editor launcher (`WorldApp(launcher=...)`).
+  posts. Tests inject a rater (`WorldScreen(rater=...)`) and an editor launcher (`WorldScreen(launcher=...)`).
 - **Editing during play** reads the world again on the world file's time (`Chronicle.world_stamp()`,
-  `Chronicle.reload_world()`), whether the editor ran suspended or in a console of its own: the same check covers
-  an edit made in another terminal.
+  `Chronicle.reload_world()`), whether the editor was opened from the DM view (a tab of its own) or by hand: the same
+  check covers an edit made anywhere.
 
 ## Save games
 
-Code: `src/fights/engine/saves.py` (no Textual), `Chronicle.autosave_after()` and `Chronicle.from_disk()` in
-`src/fights/engine/world.py`, the keys and the Load screen in `src/fights/ui/fight/saves.py` (`SaveKeys`,
-`FightSaves`, `LoadScreen`), `play()` / `load_save()` in `src/fights/ui/fight/world.py`; behaviour in the
+Code: `src/fights/engine/saves.py` (no screen), `Chronicle.autosave_after()` and `Chronicle.from_disk()` in
+`src/fights/engine/world.py`, the keys and the Load screen in `src/fights/present/saves.py` (`SaveKeys`,
+`NameSave`, `LoadSaves`), `WorldFlow` / `load_save()` in `src/fights/present/world/loop.py`; behaviour in the
 `save-games` spec.
 
 - **Whole copies, not log offsets.** A place's fight folder changes in place (its log grows, its state is rewritten),
@@ -461,19 +461,19 @@ Code: `src/fights/engine/saves.py` (no Textual), `Chronicle.autosave_after()` an
 
 ## Tests
 
-`tests/test_peace.py` (no Textual), `tests/test_peace_screens.py`, `tests/test_editor_peace.py`, the shared tavern in
-`tests/tavern.py` (its people: `npc_world()`); `tests/test_npcs.py` (no Textual), `tests/test_npcs_screens.py`,
-`tests/test_editor_npcs.py`; `tests/test_trade.py` (no Textual), `tests/test_trade_screens.py`, `tests/test_editor_trade.py`; `tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
-`tests/test_worlds.py` (no Textual), `tests/test_world_screens.py`, `tests/test_editor_worlds.py`;
-`tests/test_roads.py` (no Textual, a coast world written into tmp_path), `tests/test_road_screens.py`,
+`tests/test_peace.py` (no screen), `tests/test_peace_screens.py`, `tests/test_editor_peace.py`, the shared tavern in
+`tests/tavern.py` (its people: `npc_world()`); `tests/test_npcs.py` (no screen), `tests/test_npcs_screens.py`,
+`tests/test_editor_npcs.py`; `tests/test_trade.py` (no screen), `tests/test_trade_screens.py`, `tests/test_editor_trade.py`; `tests/test_campaigns.py` (no screen), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
+`tests/test_worlds.py` (no screen), `tests/test_world_screens.py`, `tests/test_editor_worlds.py`;
+`tests/test_roads.py` (no screen, a coast world written into tmp_path), `tests/test_road_screens.py`,
 `tests/test_editor_roads.py` (the road form, the map picker, the drags);
-`tests/test_roam.py` (no Textual, a county written into tmp_path), `tests/test_roam_screens.py`,
+`tests/test_roam.py` (no screen, a county written into tmp_path), `tests/test_roam_screens.py`,
 `tests/test_editor_roam.py`;
-`tests/test_arcs.py` (no Textual, the town of `tests/arcs_world.py`), `tests/test_arcs_screens.py`,
+`tests/test_arcs.py` (no screen, the town of `tests/arcs_world.py`), `tests/test_arcs_screens.py`,
 `tests/test_editor_arcs.py`;
-`tests/test_dm.py` (no Textual, `fights-world` too), `tests/test_dm_screens.py` (a second Chronicle on the same folder
+`tests/test_dm.py` (no screen, `fights-world` too), `tests/test_dm_screens.py` (a second Chronicle on the same folder
 is the other terminal: never a second app), `tests/test_editor_dm.py`;
-`tests/test_night.py` (no Textual), `tests/test_night_screens.py`, `tests/test_editor_night.py`;
-`tests/test_saves.py` (no Textual, test_rest's Ashford), `tests/test_saves_screens.py`;
+`tests/test_night.py` (no screen), `tests/test_night_screens.py`, `tests/test_editor_night.py`;
+`tests/test_saves.py` (no screen, test_rest's Ashford), `tests/test_saves_screens.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
-(no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.
+(no screen), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.

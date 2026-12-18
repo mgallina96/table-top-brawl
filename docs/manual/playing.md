@@ -9,7 +9,7 @@ and [Keys](keys.md) lists every key.
 **start menu**, in the fight screen's frame: the header, rounded panes with a title, and the footer with the keys (`?`
 lists them all).
 
-![The start menu](images/start-menu.svg)
+![The start menu](images/start-menu.png)
 
 It opens on its home: the **TTBrawl** title over two buttons, **New** and **Resume** (the focused one is lit; Enter presses it,
 the arrow keys move between them, `n` and `r` press them from anywhere on the home).
@@ -24,7 +24,7 @@ the arrow keys move between them, `n` and `r` press them from anywhere on the ho
 - Beside either list, the **Details** pane says what the highlighted entry is: who is in a saved fight, on which map,
   how far it got.
 
-![The start menu's Resume list](images/start-resume.svg)
+![The start menu's Resume list](images/start-resume.png)
 
 Enter opens the highlighted entry: a saved one goes on exactly as `--resume` on its folder would. Esc goes back to the
 home; ctrl+q quits. When a fight, a scenario, a tournament or a campaign started from the menu ends or is quit, the menu comes back, its list
@@ -60,7 +60,7 @@ Enter on a scenario opens the **slot screen**, in the same frame:
 A fighter who is already in the scene can't fill a second slot. Enter begins the fight once every slot is filled
 (else it says "fill every slot first"); Esc goes back to the picker, and Esc on the picker back to the menu.
 
-![The slot screen](images/slot-screen.svg)
+![The slot screen](images/slot-screen.png)
 
 With `--scenario NAME` you skip the picker; sheets given on the command line fill the slots in order, and the slot
 screen asks only for the ones left:
@@ -99,7 +99,7 @@ its size (and its file, unless that is a uuid name), and previews the highlighte
 and features. Enter starts on the highlighted map; Esc takes the default arena. A broken map file is listed as
 unusable with the reason.
 
-![The map picker](images/map-picker.svg)
+![The map picker](images/map-picker.png)
 
 ### Placement
 
@@ -114,7 +114,7 @@ Fighters without a cell are placed on the **placement screen**, one at a time, i
   level on the left and `>` the one on the right (the ground is the leftmost). A zone stays on one level: a second corner on another level is refused. Placed automatically, a
   fighter goes to their side's zone, else to the ground level.
 
-![The placement screen](images/placement.svg)
+![The placement screen](images/placement.png)
 
 You can also place from the command line: `--place NAME=X,Y` puts a fighter on a cell, `--zone SIDE=X1,Y1,X2,Y2`
 gives a side a rectangle to start in (two opposite corners, both included), and `--auto-place` skips the screen.
@@ -395,12 +395,12 @@ environment variable picks another one, and `--logs DIR` another one for one run
 folder; `uv run fights-saves where` prints it.
 
 The saves root can be a git repository of its own, with a private remote (a repository you make on GitHub, for
-example): then `fight --web` keeps it in step by itself.
+example): then `fight` keeps it in step by itself.
 
 - When it starts, it commits whatever was left uncommitted (a fight the command line played, a session that was
   killed), takes in what another machine pushed and pushes what it lacks. The console says *up to date*, or that these
   saves stay on this machine (no git repository, or no remote).
-- When you stop it (ctrl+c), it commits the session (`Play session <date> <start>–<end> on <machine>`) and pushes.
+- When it ends (ctrl+q in the tab, or ctrl+c), it commits the session (`Play session <date> <start>–<end> on <machine>`) and pushes.
 - Offline, or with no remote, it says so on the console and you play on: the next close pushes everything.
 - Different fights played on two machines without syncing in between are put together by themselves. The *same* fight
   (or campaign, or chronicle) played on both is never merged. The start menu's message line names it; play goes on with this machine's saves, and its commits stay here. Reconcile once by
@@ -421,5 +421,6 @@ uv run fights-saves clone https://github.com/<you>/<saves-repo>.git           # 
 ```
 
 Until you migrate, the start menu reminds you: *Your saves are still in data/logs: run fights-saves migrate*. A saves
-root without git, or inside the game's folder, is simply never synced. Only the browser's `fight --web` syncs: the
-terminal fight screen, `fights-resolve` and `fights-world` write as before, and the next `fight --web` commits it.
+root without git, or inside the game's folder, is simply never synced. Only `fight` syncs (its fights, runs and
+chronicles; `--dm` is the DM's own server and doesn't): the editor, `fights-resolve` and `fights-world` write as
+before, and the next `fight` commits it.

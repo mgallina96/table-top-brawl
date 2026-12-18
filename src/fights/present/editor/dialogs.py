@@ -1,7 +1,6 @@
-"""The editor's dialogs as data: what a New, Folder or Rename dialog asks (`Ask`), for both hosts.
+"""The editor's dialogs as data: what a New, Folder or Rename dialog asks (`Ask`).
 
-The Textual editor's `AskScreen` (`fights.ui.editor.dialogs`, which re-exports `Ask`) draws a dialog from these; the
-editor presenter's dialogs read the same specs.
+The editor presenter's dialogs read these specs.
 """
 
 from __future__ import annotations

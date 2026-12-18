@@ -1,4 +1,4 @@
-"""The step lists' specs, free of Textual: titles, nested params, new steps, fields and allowed types.
+"""The step lists' specs: titles, nested params, new steps, fields and allowed types.
 
 The lists' titles, the nested params, a new step's defaults, each step type's fields (`step_fields()`) and the
 types a list may hold (`allowed_kinds()`); a list's state as data: a step added at the slot the engine plays it
@@ -6,8 +6,6 @@ types a list may hold (`allowed_kinds()`); a list's state as data: a step added 
 back, a block's title (`step_title()`, and `step_heading()`: the title as the fold switch draws it) and whether its
 margin shows, and a step read back from its rows (`collect_step()`); a list's folded blocks follow its steps when one
 is added or removed (`shift_folds()`).
-
-Moved out of `fights.ui.editor.steps` (which keeps the widgets, `StepBlock` and `StepList`, and re-exports every name).
 """
 
 from __future__ import annotations

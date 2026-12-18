@@ -1,4 +1,4 @@
-"""Campaigns without Textual: files and their lint, the party, what it carries, flags and branching, the state, from
+"""Campaigns: files and their lint, the party, what it carries, flags and branching, the state, from
 the campaigns spec's scenarios.
 
 Campaign files and their scenarios live in tmp_path (a scenario's map is the fixtures', found by name); sheets are

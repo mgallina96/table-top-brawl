@@ -2,7 +2,7 @@
 buttons, `s` and the settings list, and the setting each saved run belongs to.
 
 The menu runs on a copy of tests/fixtures/settings/ (base, and child extending it, child the default), driven as in
-test_start_menu.py (the menu in the presenter harness, a fight it starts in Textual); the flat fixture root is the
+test_start_menu.py (the play loop on the presenter harness, a fight it starts included); the flat fixture root is the
 implicit setting Default."""
 
 from __future__ import annotations
@@ -15,13 +15,15 @@ from test_settings import TREE, ZOYA, read, write
 from present import Harness
 from test_start_menu import argv, highlight, menu_prompts, open_list, quit_menu, scripted
 
+from fights.present.start import runs as PS_RUNS
+from fights.engine import fightfiles as FIGHTFILES
 from fights import fight as F
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.present.start import screens as PS
-from fights.ui.fight import start as FS
-from tui import press, until
+from fight_harness import press, until
+from fights.present.fight.screen import FightPresenter
 
 
 @pytest.fixture
@@ -107,9 +109,9 @@ def base_fight(tree: Path, logs: Path, stamp: str, **extra) -> Path:
     other = write(zoya.with_name("6a2b0f7d-8e9c-4d1f-a0b3-5c6d7e8f9a01.json"), {**read(zoya), "name": "Zed Copy"})
     folder = logs / stamp
     write(
-        folder / F.SETTINGS,
+        folder / FIGHTFILES.SETTINGS,
         {
-            "version": F.SETTINGS_VERSION,
+            "version": FIGHTFILES.SETTINGS_VERSION,
             "sheets": [str(zoya), str(other)],
             "sides": {},
             "lethal": {},
@@ -141,13 +143,12 @@ def test_a_screens_result(tmp_path, tree):
     assert h.text("homesetting") == "setting: Base"
 
 
-@pytest.mark.tui_fight
 def test_a_run_of_another_setting(monkeypatch, tmp_path, tree):
     folder = base_fight(tree, tmp_path / "logs", "2026-11-01_100000", setting="base")
     shown = {}
 
     def pick(h):
-        open_list(h, FS.RESUME_MENU)
+        open_list(h, PS_RUNS.RESUME_MENU)
         shown["prompt"] = menu_prompts(h)[0]
         highlight(h, "run0")
         shown["detail"] = h.text("detailtext")
@@ -156,13 +157,13 @@ def test_a_run_of_another_setting(monkeypatch, tmp_path, tree):
     async def fight(app, pilot):
         await until(pilot, lambda: app.ready)
         shown["setting"] = SET.active().id
-        shown["folder"] = app.fight.creature_dir
+        shown["folder"] = app.creature_dir
         await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [pick, fight, quit_menu])
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FS.StartApp, F.FightApp, FS.StartApp]
+    assert [type(a) for a in seen] == [PS.Home, FightPresenter, PS.Home]
     assert "fight · Base · " in shown["prompt"] and "Setting: Base" in shown["detail"]
     assert shown["setting"] == "base" and shown["folder"] == folder
 
@@ -172,7 +173,7 @@ def test_a_missing_setting(monkeypatch, tmp_path, tree):
     shown = {}
 
     def look(h):
-        open_list(h, FS.RESUME_MENU)
+        open_list(h, PS_RUNS.RESUME_MENU)
         shown["prompt"] = menu_prompts(h)[0]
         highlight(h, "run0")
         h.press("enter")
@@ -183,6 +184,6 @@ def test_a_missing_setting(monkeypatch, tmp_path, tree):
     seen = scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FS.StartApp]
+    assert [type(a) for a in seen] == [PS.Home]
     assert "unusable" in shown["prompt"]
     assert "unknown setting 'fantasy'" in shown["message"] and shown["running"]

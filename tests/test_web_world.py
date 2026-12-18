@@ -1,9 +1,9 @@
-"""A world in the browser (web-world): `fight --web` with a world, a chronicle and `--dm`, the start menu's worlds and
+"""A world in the browser (web-world): `fight` with a world, a chronicle and `--dm`, the start menu's worlds and
 chronicles in the play loop, table play over the server (sessions, the watch, the DM's heartbeat), `E` from a tab,
 the world's logic free of Textual, and the kit's and the context's additions on the harness.
 
 The web host's `Session` is driven as the client drives it (its messages); the server isn't started (`serve` is
-replaced by a function that keeps the program factory `fight --web` would serve). The other process at the table is a
+replaced by a function that keeps the program factory `fight` would serve). The other process at the table is a
 second `Chronicle` on the folder (a fake second writer), as in tests/test_dm_screens.py.
 """
 
@@ -53,15 +53,15 @@ AIDA_ID = "aida_grassi"
 
 @pytest.fixture
 def served(monkeypatch):
-    """What `fight --web` serves: the program factories handed to WEB.serve()."""
+    """What `fight` serves: the program factories handed to WEB.serve()."""
     made = []
     monkeypatch.setattr(WEB, "serve", lambda make, **kw: made.append((make, kw)) or 0)
     return made
 
 
 def web_main(monkeypatch, tmp_path, *argv: str) -> int:
-    """`fight --web <argv>` with its logs in tmp_path."""
-    monkeypatch.setattr(sys, "argv", ["fight", "--web", "--no-browser", "--logs", str(tmp_path / "logs"), *argv])
+    """`fight <argv>` with its logs in tmp_path."""
+    monkeypatch.setattr(sys, "argv", ["fight", "--no-browser", "--logs", str(tmp_path / "logs"), *argv])
     return F.main()
 
 
@@ -93,7 +93,7 @@ def log_text(presenter: WorldScreen) -> str:
 
 
 def test_ashford_in_a_tab(monkeypatch, tmp_path, served):
-    """ "Ashford in a tab": `fight --web --resume` of a new chronicle: its world screen first, the map focused."""
+    """ "Ashford in a tab": `fight --resume` of a new chronicle: its world screen first, the map focused."""
     chron = start(tmp_path)
     assert web_main(monkeypatch, tmp_path, "--resume", str(chron.folder)) == 0
     make, _ = served[0]
@@ -151,7 +151,7 @@ def test_back_to_the_menu(monkeypatch, tmp_path):
 
 
 def test_a_world_is_here(monkeypatch, tmp_path, served):
-    """ "A world on the command line": `fight --web --world Ashford` serves its party picker, status 0."""
+    """ "A world on the command line": `fight --world Ashford` serves its party picker, status 0."""
     assert web_main(monkeypatch, tmp_path, "--world", "Ashford") == 0
     make, _ = served[0]
     assert isinstance(WH.Session(make(), SIZE).presenter, Party)
@@ -287,7 +287,7 @@ def test_from_one_session_to_another(tmp_path):
 
 
 def test_the_dm_in_a_terminal_and_the_players_in_a_browser(tmp_path):
-    """The Textual DM app's command (another process) is in the tab after the server's look, within a second."""
+    """The DM app's command (another process) is in the tab after the server's look, within a second."""
     chron = start(tmp_path)
     tab = world_session(chron)
     hub = ChronicleWatch(WH.Sessions(lambda size: None))
@@ -357,26 +357,13 @@ assert not loaded, loaded
     assert done.returncode == 0, done.stderr
 
 
-def test_the_old_names_still_work():
-    """ "The old names still work": the Textual modules re-export the apps, the loop and the drawing helpers."""
-    from fights.ui.fight import peace as FP  # noqa: PLC0415
-    from fights.ui.fight import saves as FSV  # noqa: PLC0415
-    from fights.ui.fight import world as FW  # noqa: PLC0415
-
-    for name in ("WorldApp", "DMApp", "PlaceApp", "play", "world_map_text"):
-        assert hasattr(FW, name), name
-    assert FP.PeaceApp and FSV.SAVE_BINDINGS
-    for name in ("world_map_text", "info_text", "party_line", "entries_text", "log_text", "journal_text"):
-        assert getattr(FW, name) is getattr(TX, name), name
-
-
 # =========================================================================== editing the world from the browser
 
 
 def test_the_web_editor_in_a_new_tab(tmp_path, monkeypatch):
-    """web-world, "The web editor in a new tab" (web-editor-scenarios, task 7.3): `E` in the DM view of a web session
-    starts `editor --web --open world:Ashford/to_town` as a child process (it opens its own tab); the world is read
-    again once saved."""
+    """web-world, "No console to open": `E` in the DM view of a web session starts `editor --open
+    world:Ashford/to_town --setting ...` as a detached child process (it opens its own tab), not waited for; the
+    message line says the editor opens in a new tab and the world is read again once saved."""
     import subprocess  # noqa: PLC0415
 
     started = []
@@ -388,8 +375,9 @@ def test_the_web_editor_in_a_new_tab(tmp_path, monkeypatch):
     session.take_plays()
     session.handle({"type": "key", "key": "E"})
     (cmd,) = started
-    assert cmd[1:5] == ["-m", "fights.editor", "--web", "--open"] and cmd[5] == "world:Ashford/to_town"
-    assert session.presenter.message == "editing the world... (it is read again once saved)"
+    assert cmd[1:4] == ["-m", "fights.editor", "--open"] and cmd[4] == "world:Ashford/to_town"
+    assert "--setting" in cmd and "--web" not in cmd
+    assert session.presenter.message == "the editor opens in a new tab: the world is read again once saved"
     assert not [m for m in session.take_plays() if m["type"] == "copy"]
 
 

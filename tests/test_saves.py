@@ -1,4 +1,4 @@
-"""Save games of a chronicle without Textual, from the save-games spec's scenarios.
+"""Save games of a chronicle, from the save-games spec's scenarios.
 
 The world is the fixtures' Ashford (a region of turn 14, a town of turn 1, the Anchor behind the town's bar door),
 the encounters test_rest's (its town and region written into tmp_path with a risk layer). A chronicle lives in

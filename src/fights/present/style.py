@@ -1,8 +1,8 @@
-"""The few look constants both hosts share: the panes' border and focus border, the scrollbars, the toasts' time.
+"""The few look constants the presenters and the client share: the panes' border and focus border, the scrollbars.
 
-The Textual apps' stylesheets (`StartApp.CSS`, `FightApp`'s dialogs) are made from them, and the web client's
-`web/client/src/style.ts` holds the same values (`PANE_STYLE`, `PANE_FOCUS_BORDER`, `SCROLLBAR_SIZE`), so the two
-can't drift (`tests/test_web_client.py` checks). `as_text()` reads a Static's text as Textual does.
+The presenters' styles are made from them, and the web client's `web/client/src/style.ts` holds the same values
+(`PANE_STYLE`, `PANE_FOCUS_BORDER`, `SCROLLBAR_SIZE`), so the two can't drift (`tests/test_web_client.py` checks).
+`as_text()` reads a Static's text as markup.
 """
 
 from __future__ import annotations

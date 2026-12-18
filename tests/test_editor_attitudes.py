@@ -6,12 +6,10 @@ from __future__ import annotations
 
 import json
 
-import pytest
-from textual.widgets import Select
+from widget_kinds import Select
 
-from test_editor import data, drive, fewer_sims, make_app, open_scenario, owner, select_entry
+from test_editor import data, drive, fewer_sims, open_scenario, owner, select_entry
 from fight_harness import press, settled, until
-import editor_harness as EH
 from editor_harness import editor_app
 
 __all__ = ["data", "fewer_sims"]
