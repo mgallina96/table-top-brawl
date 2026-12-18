@@ -136,6 +136,10 @@ request says nothing of it, the killing was an ordinary one for that blow: don't
 one: the measure sets how devastating it is. When the body is torn open, broken apart or worse, the action already \
 ruins it to that degree and leaves them only a short last moment, alive and aware, in which the finisher comes, as \
 terrible as the measure says.
+- When the request says that a death leaves the body whole, that rules over everything here about wounds and gore: the \
+blow does what its description says and nothing more. What it does inside is told as they feel it and as it shows in \
+them (the face, the breath, the hands, the knees), never as something seen; the skin isn't broken, no bone shows, \
+there is no blood but from wounds they already had, and no force throws or tears them. The horror is in how small it is.
 - When the request says that the blow itself is the end, there is no finisher and no second act by the killer: the \
 blow that lands is what finishes them. It has the room of a finisher, a full paragraph of six to ten sentences on top \
 of the lengths below, told as closely: the blow arriving, what gives in the body stage by stage, what the victim's \
@@ -503,6 +507,32 @@ class Ruin:
         return said
 
 
+WHOLE_BODY = "it kills without a wound, and the body is left whole outside"
+
+
+@dataclass(frozen=True, slots=True)
+class Whole:
+    """A death of the passage by a `kill` step, with no wound: whose (a name), and the action's description."""
+
+    victim: str
+    how: str = ""
+
+    def line(self) -> str:
+        """What the request's message says of it."""
+        said = f"- {self.victim}: {WHOLE_BODY}."
+        if self.how:
+            said += f' What it does, and all it does: "{self.how}".'
+        return said + (
+            " The blow itself is the end: tell it in a full paragraph of its own, and nothing more is done to them by"
+            " the killer."
+        )
+
+
+def slain(o: Outcome) -> tuple[str, ...]:
+    """The ids of those a `kill` step killed in `o`."""
+    return tuple(e.who for e in o.of(EV.Damaged, cause=EV.KILL))
+
+
 def killing_blow(kill: M.Overkill | None) -> str | None:
     """How far past death `kill` went, in words with no number (BANDS); None under the first band, or with no kill."""
     words = None if kill is None else next((w for least, w in BANDS if kill.share >= least), None)
@@ -528,6 +558,7 @@ class Request:
     autopsies: tuple[Autopsy, ...] = ()  # the bodies the passage ends on
     aftermath: Aftermath | None = None  # what is done to a body after the rest (names)
     ruins: tuple[Ruin, ...] = ()  # the deaths of these exchanges whose killing went far past it
+    wholes: tuple[Whole, ...] = ()  # the deaths of these exchanges that leave no wound (a `kill` step)
     question: Question | None = None  # asked about the one autopsy of `autopsies`: the request is that alone
 
     def prompt(self) -> str:
@@ -553,6 +584,17 @@ class Request:
     def message(self) -> str:
         """What changes from one press to the next: a question's (Question.lines()) or a passage's (telling())."""
         return self.telling() if self.question is None else "\n".join(self.question.lines(self.autopsies[0]))
+
+    def bodies(self) -> list[str]:
+        """What the killings do to the bodies: the ones far past death, the ones that leave no wound."""
+        out: list[str] = []
+        if self.ruins:
+            out += ["", "How far past death these killings went, the measure of the injuries:"]
+            out += [r.line() for r in self.ruins]
+        if self.wholes:
+            out += ["", "These deaths leave the body whole:"]
+            out += [w.line() for w in self.wholes]
+        return out
 
     def telling(self) -> str:
         """What a passage is asked with: what is around, the story so far, the exchanges, what was picked."""
@@ -599,9 +641,7 @@ class Request:
                 + (f'; an idea to start from, to vary and never copy: "{f.idea}"' if f.idea else "")
                 for f in self.finishers
             ]
-        if self.ruins:
-            out += ["", "How far past death these killings went, the measure of the injuries:"]
-            out += [r.line() for r in self.ruins]
+        out += self.bodies()
         if self.aftermath is not None:
             out += aftermath_lines(self.aftermath)
         for a in self.autopsies:
@@ -873,6 +913,7 @@ class Kill:
     victim_id: str = ""
     killer_id: str = ""
     entry: int = 0  # the index of the `act` entry in the log
+    whole: bool = False  # by a `kill` step: never a finisher by chance
 
 
 def kills(session: Session, picks: Sequence[int], outs: Sequence[Outcome | None]) -> tuple[Kill, ...]:
@@ -886,7 +927,7 @@ def kills(session: Session, picks: Sequence[int], outs: Sequence[Outcome | None]
             if isinstance(e, EV.Died) and e.who != o.actor:
                 ideas = tuple(ideas_of(session.state, o.actor, o.action))
                 who, whom = name(o.actor, o.actor), name(e.who, e.who)
-                out.append(Kill(who, whom, o.action_name or o.action, ideas, e.who, o.actor, i))
+                out.append(Kill(who, whom, o.action_name or o.action, ideas, e.who, o.actor, i, e.who in slain(o)))
     return tuple(out)
 
 
@@ -929,6 +970,8 @@ def autopsies(
                 lines.append(N.summary(o) + (f" (harm: {', '.join(kinds)})" if kinds else ""))
                 if (blow := killing_blow(over.get(v))) is not None:
                     lines[-1] += f"; {blow}"
+                if v in slain(o):
+                    lines[-1] += f"; {WHOLE_BODY}"
     sheets = session.state.defs.sheets
     state = session.state if state is None else state
     now = states_of(state)
@@ -958,13 +1001,14 @@ def finishers(
     session: Session, picks: Sequence[int], outs: Sequence[Outcome | None], chance: float, roll: Callable[[], float]
 ) -> tuple[tuple[Finisher, ...], tuple[str, ...]]:
     """The deaths of the window made finishers: each one an `act` entry's actor caused, kept when `roll()` (in [0, 1))
-    falls under `chance` percent. Deaths with no killer (bleeding out, burning) are never finishers. The last of them
+    falls under `chance` percent. Deaths with no killer (bleeding out, burning) are never finishers, nor those
+    of a `kill` step (the player can still pick one). The last of them
     that ends the fight (ends_fight()) gets an autopsy: its victim's id comes second.
     """  # noqa: D205  the summary is one sentence over two lines
     out: list[Finisher] = []
     made: list[Kill] = []
     for k in kills(session, picks, outs):
-        if roll() * 100 < chance:
+        if not k.whole and roll() * 100 < chance:
             out.append(Finisher(k.killer, k.victim, k.action, pick_idea(k.ideas, roll)))
             made.append(k)
     last = next((k for k in reversed(made) if ends_fight(session, k)), None)
@@ -986,7 +1030,8 @@ def request(
     death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
     so far is the lines not hidden told before entry `upto` (a retry leaves out the line it rewrites), else all, but
     none of turns played before a fighter was edited by hand (edited_at()).
-    Each death of the window a hit caused far past the death line says so (Ruin), finisher or not.
+    Each death of the window a hit caused far past the death line says so (Ruin), finisher or not; one by a `kill` step
+    with no finisher says the body is whole (Whole).
     A window of no turn (`win.still`) has no exchange, only what `choices` asks for.
     A turn told alone (`win.alone`) gets only the lines that end before it, and the scene as it was just after it.
     `choices` (the player's, `L`): its finishers replace the rolls, its aftermath and autopsy come after them; a rolled
@@ -1013,6 +1058,7 @@ def request(
     asked = {f.victim for f in chosen}
     turns: list[Turn] = []
     ruins: list[Ruin] = []
+    wholes: list[Whole] = []
     detail_from = len(outs) - DETAIL_MAX  # the turns before it are given by their summary alone
     for k, (i, out) in enumerate(zip(win.picks, outs, strict=True)):
         between = played[played.index(win.picks[k - 1]) + 1 : played.index(i)] if k else ()
@@ -1026,6 +1072,9 @@ def request(
             Ruin(given.get(v, v), kill.share, kill.harm, out.names.get(v, v) in asked)
             for v, kill in told[i][1].items()
             if killing_blow(kill) is not None
+        ]
+        wholes += [
+            Whole(given.get(v, v), out.description or "") for v in slain(out) if out.names.get(v, v) not in asked
         ]
     cut = edited_at(entries, win.through)  # a line from before an edit by hand isn't this story's
     lines = [e for e in remembered(entries, upto) if int(e.get("through") or 0) >= cut]
@@ -1051,6 +1100,7 @@ def request(
         autopsies(session, win.through or 0, autopsied, now, upto),
         after,
         tuple(ruins),
+        tuple(wholes),
     )
 
 

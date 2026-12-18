@@ -20,6 +20,7 @@ HIT_LISTS = ("on_hit", "on_crit")
 AFFECTS = frozenset(
     (
         "damage",
+        "kill",
         "heal",
         "dash",
         "disengage",
@@ -364,8 +365,8 @@ def flies(a: dict, held: dict | None) -> bool:
 
 
 def aimed(a: dict) -> bool:
-    """Whether the action is meant to land on the defender (a miss never touches them): it hurts, or swings a weapon."""
-    return has(a, "damage")
+    """Whether the action is meant to land on the defender (a miss never touches them): it hurts, kills or swings."""
+    return has(a, "damage") or has(a, "kill")
 
 
 def heal(a: dict) -> str | None:

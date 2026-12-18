@@ -27,7 +27,7 @@ An action is action-level fields, an optional `roll`, `requires`, and up to five
 | on_crit | list of steps | also, on a crit (margin ≥ 5) |
 | on_miss | list of steps | on a miss: the price of a wild swing |
 
-A step is `{"step": TYPE, ...params}`. Every step in `on_hit` or `on_crit` may carry `min_margin` (default 0): it applies only when the roll's margin is at least that (any step gets tiers: `{"step": "push", "cells": 2, "min_margin": 4}`); with no roll it always applies. The engine plays the steps in one fixed order whatever the list order, so write them in the order they play: damage, `break_held`, the moves (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`), conditions on the defender, `disarm`, `remove` on the defender, `break_holds`, conditions on the actor, `remove` on the actor, `self_damage`, `catch_breath`, `pick_up`, `heal`, `mend`, `use_held`, `submission`, `compel`, `flee`. An action written the old way (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`...) is converted when the builder reads it.
+A step is `{"step": TYPE, ...params}`. Every step in `on_hit` or `on_crit` may carry `min_margin` (default 0): it applies only when the roll's margin is at least that (any step gets tiers: `{"step": "push", "cells": 2, "min_margin": 4}`); with no roll it always applies. The engine plays the steps in one fixed order whatever the list order, so write them in the order they play: damage, `break_held`, the moves (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`), conditions on the defender, `disarm`, `remove` on the defender, `break_holds`, conditions on the actor, `remove` on the actor, `self_damage`, `catch_breath`, `pick_up`, `heal`, `mend`, `use_held`, `kill`, `submission`, `compel`, `flee`. An action written the old way (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`...) is converted when the builder reads it.
 
 <!-- generated: action-steps -->
 
@@ -45,6 +45,16 @@ Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 | `held` | yes / no | Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy 1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag. |
 | `type` | one of: blunt, slashing, piercing, fire, poison, bleed, acid | The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: piercing for a ranged object, slashing for a sharp one or a hit that makes them bleed, else blunt). A held object's own type replaces it. |
 | `also` | parts | Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first. A held object's own extra parts replace these. |
+
+### `kill`
+
+The defender dies outright, with no wound: no dice, no damage type, nothing resists it, no blood on the map.  The prose narrator tells it as the action's description has it, the body left whole.
+
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 
 ### `heal`
 

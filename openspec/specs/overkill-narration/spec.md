@@ -88,3 +88,23 @@ among what they took through the fight, whether or not the turn that killed them
 - **WHEN** an autopsy alone is asked of B, killed three turns ago with an overkill of 2.6 by slashing harm
 - **THEN** the line of the killing turn says that little of the body was left whole
 
+### Requirement: A death with no wound
+
+A death by a `kill` step SHALL be given to the narrator as one that leaves the body whole, with the action's description
+as all the blow does, and as one the blow itself finishes. No finisher SHALL be rolled for it; one the player picked
+SHALL replace that line. An autopsy SHALL say the same of the killing turn.
+
+#### Scenario: The heart stops
+
+- **WHEN** A kills B with a `kill` step and the finisher chance is 100
+- **THEN** the request asks for no finisher, says the body is left whole and quotes the action's description
+
+#### Scenario: A finisher picked by hand
+
+- **WHEN** the player picks a finisher for the same death
+- **THEN** the request asks for it, and doesn't say that the body is left whole
+
+#### Scenario: A close look at them
+
+- **WHEN** an autopsy of B is asked
+- **THEN** the line of the killing turn says that the body is left whole

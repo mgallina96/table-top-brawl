@@ -152,6 +152,7 @@ AREA_REFUSED_REQUIRES = (
 # it, at most once). `min_margin` goes in on_hit and on_crit only. Mirrors src/fights/engine/steps/.
 STEPS = {
     "damage": ({"dice", "stat", "held", "type", "also"}, HIT, AREA, True),
+    "kill": (set(), HIT, AREA, True),
     "heal": ({"dice"}, HIT, AREA, True),
     "self_damage": ({"hp"}, HIT, AREA, True),
     "catch_breath": ({"stamina"}, HIT, SELF, True),

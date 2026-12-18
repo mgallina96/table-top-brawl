@@ -9,6 +9,7 @@ import pytest
 
 from conftest import ScriptedDice, action, common, rec
 from fights.engine import events as EV
+from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import steps as ST
@@ -34,7 +35,7 @@ def play(a, act, target, script, *, others=None, **kw):
 class TestRegistry:
     def test_every_kind_has_a_model_a_class_and_a_slot(self):
         assert set(ST.STEPS) == set(S.STEP_MODELS) == set(S.STEP_KINDS)
-        assert len(ST.STEPS) == 34
+        assert len(ST.STEPS) == 35
         for kind, step in ST.STEPS.items():
             assert (
                 step.kind == kind and step.slot({"on": "target"}, "on_hit") > 0 and set(step.lists) <= set(S.STEP_LISTS)
@@ -175,6 +176,30 @@ class TestApply:
         act["on_hit"].append({"step": "self_damage", "hp": 2})
         out = play(a, act, b, {**PLAIN_HIT, "damage": 3, "heal": 2})
         assert out.has(EV.Damaged) and out.has(EV.Healed, amount=2) and R.st(a)["hp"] == R.st(a)["max_hp"] - 2
+
+    def test_a_kill(self, pair):
+        """Scenario "One touch": dead just past the line whatever resists, no mark, no overkill; as the AI expects."""
+        a, b = pair
+        b["resistant"] = ["blunt"]
+        act = action(on_hit=[{"step": "kill"}])
+        want = R.hp_to_death(b)
+        ctx = ST.StepCtx(actor=a, a=act, target=b, obj=None, others=[a, b], scene=[], grid={}, sides=None, dice=None,
+                         ev=None, trail={}, margin=3)  # fmt: skip
+        assert [(e.event, e.dist) for e in ST.expect(ctx)] == [(EV.Damaged, ((want, 1.0),))]
+        before = a.session.state
+        out = play(a, act, b, PLAIN_HIT)
+        top = R.st(b)["max_hp"]
+        assert R.dead(b) and R.st(b)["hp"] + 1 >= -top / 2
+        assert out.first(EV.Damaged).amount == want and out.has(EV.Died, who=R.fid(b))
+        assert out.first(EV.Damaged).cause == EV.KILL and out.first(EV.Damaged).parts == ()
+        assert MK.overkills(before, out) == {}
+        assert MK.stain(before, a.session.state, out) == before.marks
+
+    def test_a_kill_that_misses(self, pair):
+        """Scenario "A miss": nothing happens to them."""
+        a, b = pair
+        out = play(a, action(on_hit=[{"step": "kill"}]), b, MISS)
+        assert R.st(b)["hp"] == R.st(b)["max_hp"] and not out.has(EV.Damaged)
 
     def test_catch_breath_on_a_self_action(self, make_char):
         a = make_char("A")

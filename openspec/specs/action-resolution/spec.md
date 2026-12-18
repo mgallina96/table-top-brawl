@@ -452,7 +452,7 @@ The system SHALL read an action as action-level fields (`id`, `name`, `descripti
 one requirement predicate, and up to five lists of effect steps: `before` (before the roll), `always` (after the
 roll, hit or miss), `on_hit` (a hit, a crit, an automatic action, a self action, a won contest against clinchers),
 `on_crit` (also on a crit) and `on_miss` (on a miss). Each step SHALL be an object `{"step": TYPE, ...}` of one of
-the registered types (`damage`, `heal`, `self_damage`, `catch_breath`, `condition`, `remove`, `clinch`, `unclinch`,
+the registered types (`damage`, `kill`, `heal`, `self_damage`, `catch_breath`, `condition`, `remove`, `clinch`, `unclinch`,
 `slip_away`, `throw`, `close_in`, `dash`, `disengage`, `push`, `drag`, `flee`, `disarm`, `pick_up`, `throw_held`,
 `break_held`, `submission`, `break_holds`, `compel`). A step in `on_hit` or `on_crit` with a `min_margin` SHALL be
 skipped when the roll's margin is below it, and SHALL apply when the action has no roll.
@@ -480,7 +480,7 @@ cost; the roll; `throw_held`; on a miss the `on_miss` steps; on a hit `damage` (
 moving steps (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`) and a fall over an edge;
 `condition` steps on the defender, all applied together, then `disarm` and `remove` on the defender; `break_holds`;
 `condition` steps on the actor, all applied together, then `remove` on the actor, `self_damage`, `catch_breath`,
-`pick_up`; soft ground; `heal`; `use_held`; the damage dealt (with the low-HP nerve check); `submission`, `compel`,
+`pick_up`; soft ground; `heal`; `use_held`; the damage dealt (with the low-HP nerve check); `kill`; `submission`, `compel`,
 `flee`; the end of the turn. The same seed SHALL give the same outcome as before the actions moved to steps.
 
 #### Scenario: Damage is dealt after the shove
@@ -671,6 +671,22 @@ roll, and remove every burning instance from the target. Neither SHALL be legal 
 
 - **WHEN** A is not burning
 - **THEN** `put_out` and `smother` against A are refused
+
+### Requirement: Killing outright
+
+A `kill` step SHALL take a living defender just past the death line, whatever their HP, resistances and immunities, with
+no dice: a `Damaged` of cause `kill` with no parts, then `Died`. It SHALL leave no blood, soil, lumps or overkill. On a
+dead defender nothing SHALL happen. The AI SHALL expect it as all the HP between the defender and death.
+
+#### Scenario: One touch
+
+- **WHEN** A hits B, at full HP and resistant to blunt, with an action whose `on_hit` is `[{"step": "kill"}]`
+- **THEN** B is dead just past the death line, and the turn leaves no mark and no overkill
+
+#### Scenario: A miss
+
+- **WHEN** the same action misses
+- **THEN** B is unhurt
 
 ### Requirement: Mending wounds
 

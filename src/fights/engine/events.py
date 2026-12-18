@@ -473,11 +473,15 @@ class Dropped(Event):
 # Hit points and conditions
 
 
+KILL = "kill"  # the `cause` of a Damaged that is a `kill` step's: no hit, no type, no wound
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Damaged(Event):
-    """`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall, use).
+    """`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall, use, kill).
 
-    `max_hp` sets how it reads; `parts` is what each damage type came to, in the order dealt (none: an untyped cost).
+    `max_hp` sets how it reads; `parts` is what each damage type came to, in the order dealt (none: an untyped
+    cost, or a `kill` step's death, which leaves no wound).
     """
 
     who: FighterId

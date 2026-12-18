@@ -475,6 +475,15 @@ class DamageStep(StepParams):
     also: list[DamagePart] = Field([], description=ALSO_HELP + " A held object's own extra parts replace these.")
 
 
+class KillStep(StepParams):
+    """The defender dies outright, with no wound: no dice, no damage type, nothing resists it, no blood on the map.
+
+    The prose narrator tells it as the action's description has it, the body left whole.
+    """
+
+    step: Literal["kill"]
+
+
 class HealStep(StepParams):
     """Hit points back for the targeted character (an ally), up to their maximum."""
 
@@ -826,6 +835,7 @@ STEP_MODELS: dict[str, type[StepParams]] = {
     m.model_fields["step"].annotation.__args__[0]: m
     for m in (
         DamageStep,
+        KillStep,
         HealStep,
         MendStep,
         SelfDamageStep,

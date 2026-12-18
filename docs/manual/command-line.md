@@ -318,7 +318,7 @@ Fields: `who` (fighter id), `damage_type` (text), `prevented` (number), `immune`
 
 ### `Damaged`
 
-`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall, use).
+`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall, use, kill).
 
 Fields: `who` (fighter id), `amount` (number), `cause` (text), `max_hp` (number), `parts` (list of list of text).
 

@@ -114,6 +114,8 @@ key's flow), `narratepanel.py` (what `L` asks), `askpanel.py` (a question on an 
   field by field, so one more would be in the log and an older entry would lack it. `replayed()` works it out with every
   request, from the state before each entry, with the marks' own arithmetic (`marks.overkills()` and the lumps share one
   tally), so the prose and the floor can't disagree. The words are in `BANDS`; the model never gets the share.
+- **A `kill` step's death is a `Whole`, not a `Ruin`**: found by its `Damaged` of cause `EV.KILL` (`narrator.slain()`), it
+  gives the model the action's description as all the blow does. No finisher is rolled for it; a picked one replaces it.
 - **Common finishers aren't in the `Library`** (`R.common_finishers()`): no rule reads them and they are read on every
   press, so a text is tuned with the fight open (`l` again is a retry). Their tag keys are an action's
   `self_tags*` ones, matched by the same `tags_problem()`.

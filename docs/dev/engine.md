@@ -98,7 +98,8 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
 - **The order is decimal slots, owned by the core** (`_resolve()`): dash 2, the free move, close-in 4, the cost, the
   roll, throw-held 7, miss 8, damage 9, the moves 11.x, a fall, the defender's conditions together 12 (`_flush()`), 13
   break-holds, the actor's conditions 14.x (pick-up 14.4, stow 14.5, draw 14.6, wear and take-off 14.7), heal 16,
-  use-held 16.5, submission, compel, flee 18. A self action runs
+  use-held 16.5, the damage dealt, kill 17 (`R.slay()`: a `Damaged` of cause `EV.KILL`, which is no hit, so the marks,
+  the soil and the overkill skip it), submission, compel, flee 18. A self action runs
   14 to 15 and then 16 to 17, so `use_held` plays there too. The conditions of a side are
   queued by the step and applied together; the held object's extra conditions go after the action's own, and the
   flush runs even with no condition step. List order in the JSON means nothing

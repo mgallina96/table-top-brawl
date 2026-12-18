@@ -510,9 +510,11 @@ def _attacked(m: _Marks, e: EV.Attacked) -> None:
 def _died(m: _Marks, e: EV.Died) -> None:
     """A pool where they died, `over` on the killing spray, a char when they burned to death; the lumps wait.
 
-    The action's later blows on the body add to the overkill, so lumps() throws the lumps for the whole of it once the
-    turn's events are done.
+    Nothing for a `kill` step's death. The action's later blows on the body add to the overkill, so lumps() throws the
+    lumps for the whole of it once the turn's events are done.
     """
+    if m.outcome.has(EV.Damaged, who=e.who, cause=EV.KILL):  # a `kill` step's death leaves no wound
+        return
     died = _status(m.after, e.who).get("died_at")
     at = died if died else m.where(e.who)
     m.add("pool", at, **m.blood(e.who))

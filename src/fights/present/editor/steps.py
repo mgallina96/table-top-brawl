@@ -81,6 +81,7 @@ PATH_KINDS: dict[str, tuple[str, tuple]] = {
 # what a step starts with when it is added
 NEW_STEP = {
     "damage": {"dice": "1d6", "stat": "STR"},
+    "kill": {},
     "heal": {"dice": "1d4"},
     "mend": {"wounds": 1},
     "self_damage": {"hp": 1},

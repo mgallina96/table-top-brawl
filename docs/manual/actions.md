@@ -93,9 +93,15 @@ The list order is for reading: the engine plays the steps in one fixed order (da
 and dealt after, conditions go on together), so the file should list them in the order they play, which the editor
 does for you. The [step reference](#step-reference) lists every type with its fields.
 
-In short: `damage` and `heal` (and `self_damage`, `catch_breath`), `condition` and `remove` (on the defender, or
-`"on": "self"`), moving people (`clinch`, `unclinch`, `throw`, `slip_away`, `push`, `drag`, `disengage`, `dash`,
+In short: `damage` and `heal` (and `kill`, a death with no wound: see below; `self_damage`, `catch_breath`),
+`condition` and `remove` (on the defender, or `"on": "self"`), moving people (`clinch`, `unclinch`, `throw`, `slip_away`, `push`, `drag`, `disengage`, `dash`,
 `close_in`, `flee`), objects (`pick_up`, `disarm`, `throw_held`, `break_held`) and the bigger mechanics below.
+
+**A death with no wound.** A `kill` step kills whoever it lands on, whatever their HP, with no dice and no damage type:
+nothing resists it, no blood is drawn on the map, and the prose narrator leaves the body whole and tells what the action's
+`description` says it does (no finisher is rolled for it; one picked with `L` is still told). Write the description with
+care, and say whom it works on with `requires` (`"target_type": ["humanoid", "beast"]` for a heart that stops). Huge
+damage dice are the opposite: the further past death a hit goes, the less of the body the narrator leaves.
 
 ### What it needs
 
@@ -483,6 +489,16 @@ Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 | `held` | yes / no | Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy 1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag. |
 | `type` | one of: blunt, slashing, piercing, fire, poison, bleed, acid | The damage type: blunt, slashing, piercing, fire, poison, bleed or acid (empty: piercing for a ranged object, slashing for a sharp one or a hit that makes them bleed, else blunt). A held object's own type replaces it. |
 | `also` | parts | Extra parts of other dice and types, {dice, type} each; the stat, the crit and the charge go on the first. A held object's own extra parts replace these. |
+
+### `kill`
+
+The defender dies outright, with no wound: no dice, no damage type, nothing resists it, no blood on the map.  The prose narrator tells it as the action's description has it, the body left whole.
+
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 
 ### `heal`
 

@@ -15,7 +15,7 @@ from fights.engine.steps import query
 from fights.engine.vocab import SIZES
 from fights.engine.steps.base import Check, Expect, Predicate, Step, StepCtx, View
 from fights.engine.steps.conditions import Condition, Remove
-from fights.engine.steps.harm import CatchBreath, Damage, Heal, Mend, SelfDamage
+from fights.engine.steps.harm import CatchBreath, Damage, Heal, Kill, Mend, SelfDamage
 from fights.engine.steps.holds import BreakHolds, Submission
 from fights.engine.steps.mind import Compel
 from fights.engine.steps.objects import (
@@ -79,6 +79,7 @@ __all__ = ["PREDICATES", "STEPS", "Check", "Expect", "Predicate", "Step", "StepC
 
 STEP_CLASSES: tuple[type[Step], ...] = (
     Damage,
+    Kill,
     Heal,
     Mend,
     SelfDamage,

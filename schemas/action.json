@@ -188,6 +188,9 @@
                 "$ref": "#/$defs/DamageStep"
               },
               {
+                "$ref": "#/$defs/KillStep"
+              },
+              {
                 "$ref": "#/$defs/HealStep"
               },
               {
@@ -297,6 +300,9 @@
             "oneOf": [
               {
                 "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/KillStep"
               },
               {
                 "$ref": "#/$defs/HealStep"
@@ -410,6 +416,9 @@
                 "$ref": "#/$defs/DamageStep"
               },
               {
+                "$ref": "#/$defs/KillStep"
+              },
+              {
                 "$ref": "#/$defs/HealStep"
               },
               {
@@ -521,6 +530,9 @@
                 "$ref": "#/$defs/DamageStep"
               },
               {
+                "$ref": "#/$defs/KillStep"
+              },
+              {
                 "$ref": "#/$defs/HealStep"
               },
               {
@@ -630,6 +642,9 @@
             "oneOf": [
               {
                 "$ref": "#/$defs/DamageStep"
+              },
+              {
+                "$ref": "#/$defs/KillStep"
               },
               {
                 "$ref": "#/$defs/HealStep"
@@ -1591,6 +1606,25 @@
           "const": "jump",
           "type": "string",
           "description": "A self action: the actor jumps to the aimed cell (the command's `aim`), spending the turn's movement. On their level, within the speed left and agility's reach; two AGI checks (distance against 4 x length + 1, precision against 2 + 2 x length) say where they come down. The cells flown over apply nothing; open air under the landing falls. Aimed at open air it is a drop: no checks, a fall from there."
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "type": "object"
+    },
+    "KillStep": {
+      "additionalProperties": false,
+      "properties": {
+        "min_margin": {
+          "default": 0,
+          "description": "The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies.",
+          "type": "integer"
+        },
+        "step": {
+          "const": "kill",
+          "type": "string",
+          "description": "The defender dies outright, with no wound: no dice, no damage type, nothing resists it, no blood on the map. The prose narrator tells it as the action's description has it, the body left whole."
         }
       },
       "required": [

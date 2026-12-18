@@ -139,6 +139,27 @@
           ]
         },
         {
+          "id": "heart_stopper",
+          "name": "heart stopper",
+          "description": "a small tap with one finger over the chest and the heart implodes, no other damage visible from the outside",
+          "category": "strike",
+          "target": "opponent",
+          "range": ["striking", "clinch"],
+          "cost": 8,
+          "requires": {
+            "target_type": ["humanoid", "beast"]
+          },
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "kill"
+            }
+          ]
+        },
+        {
           "id": "freight_train",
           "name": "freight train",
           "description": "lowers a shoulder and comes across the floor like something off its rails",

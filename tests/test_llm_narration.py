@@ -1425,6 +1425,45 @@ def test_an_old_body(tmp_path):
     assert not req.ruins and LITTLE in req.message()
 
 
+# =========================================================================== a death with no wound (a `kill` step)
+
+TOUCH = "one finger on the chest, and the heart implodes"
+
+
+def touched(tmp_path: Path) -> S.Session:
+    """A kills B with a `kill` step."""
+    session, a, b = duel(tmp_path)
+    act = {**action(on_hit=[{"step": "kill"}]), "description": TOUCH}
+    session.act(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice({"attack": 7, "defense": 6}))
+    assert R.dead(b)
+    return session
+
+
+def test_the_heart_stops(tmp_path):
+    """Scenario "The heart stops": no finisher at 100%, the body left whole, the description as all the blow does."""
+    session = touched(tmp_path)
+    req = NR.request(session, NR.window(session.entries), finisher_chance=100, roll=lambda: 0.0)
+    (line,) = [x for x in req.message().splitlines() if NR.WHOLE_BODY in x]
+    assert line.startswith("- B: ") and TOUCH in line and END in line
+    assert not req.finishers and not req.ruins and "leaves the body whole" in NR.SYSTEM
+
+
+def test_a_finisher_picked_for_a_whole_body(tmp_path):
+    """Scenario "A finisher picked by hand": it is asked, and the body isn't said to be whole."""
+    session = touched(tmp_path)
+    picked = NR.Choices((NR.Finisher("A", "B", "test hit", "an idea"),))
+    req = NR.request(session, NR.window(session.entries), choices=picked)
+    assert req.finishers == picked.finishers and NR.WHOLE_BODY not in req.message()
+
+
+def test_a_close_look_at_a_whole_body(tmp_path):
+    """Scenario "A close look at them": the killing turn's line says the body is whole."""
+    session = touched(tmp_path)
+    req = NR.request(session, NR.still_window(session.entries), choices=NR.Choices(autopsy="b-fighter"))
+    (wound,) = req.autopsies[0].wounds
+    assert NR.WHOLE_BODY in wound and TOUCH in wound
+
+
 # =========================================================================== asking about an autopsy
 
 

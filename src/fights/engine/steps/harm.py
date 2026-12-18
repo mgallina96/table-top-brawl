@@ -1,4 +1,4 @@
-"""Steps that hurt or help: `damage`, `heal`, `mend`, `self_damage`, `catch_breath`."""
+"""Steps that hurt or help: `damage`, `kill`, `heal`, `mend`, `self_damage`, `catch_breath`."""
 
 from __future__ import annotations
 
@@ -149,6 +149,29 @@ def _held_lines(p: dict, view: View, bonus: str) -> list[str]:
         f"{' (thrown)' if thrown else ''}"
     )
     return lines
+
+
+class Kill(Step):
+    """The defender dies outright (R.slay()): no dice, nothing resists it, no wound."""
+
+    kind = "kill"
+    arranged = False  # the baseline defender can be killed
+    targets = ("opponent", "area")
+    SLOT = 17.0
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """Take the defender just past the death line."""
+        R.slay(ctx.target, ctx.ev)
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+        """What it does."""
+        return ["Kills outright, without a wound"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """`Damaged`: all the HP between the defender and death."""
+        if ctx.target is None or R.dead(ctx.target):
+            return []
+        return [Expect(EV.Damaged, 1.0, ((R.hp_to_death(ctx.target), 1.0),))]
 
 
 class Heal(Step):

@@ -7327,6 +7327,26 @@ def hurt(t: dict, parts: list[tuple[str, int]], dice: D.Dice, ev: Events, *, cau
     return dmg
 
 
+def hp_to_death(c: dict) -> int:
+    """The HP `c` would have to lose to be dead, and no more (the first whole number below -(max_hp/2))."""
+    s = st(c)
+    return s["hp"] + s["max_hp"] // 2 + 1
+
+
+def slay(t: dict, ev: Events) -> None:
+    """`t` dies outright (a `kill` step), just past the death line: nothing resists it, nothing on the dead.
+
+    Its `Damaged` has the cause EV.KILL and no parts, so it is no hit: no blood, no soil, no overkill.
+    """
+    if dead(t):
+        return
+    s, n = st(t), hp_to_death(t)
+    was_down = s["hp"] <= 0
+    s["hp"] -= n
+    ev.emit(EV.Damaged(who=fid(t), amount=n, cause=EV.KILL, max_hp=s["max_hp"]))
+    settle(t, ev, was_down=was_down, was_dead=False)
+
+
 def submit(actor: dict, target: dict, a: dict, dice: D.Dice, ev: Events) -> None:
     """A submission move landed: one more step of progress.
 
@@ -8951,7 +8971,7 @@ def _cushion(target: dict, parts: list[tuple[str, int]], *, grid: dict, ev: Even
 
 
 def _blow_lands(ctx: S.StepCtx, *, was_out: bool) -> None:
-    """The hit's heal, its damage (and the wake it brings), its submission, compulsion and flight.
+    """The hit's heal, its damage (and the wake it brings), its kill, its submission, compulsion and flight.
 
     A submission counts on a defender who can act, and on one who already couldn't (pinned while down or out cold),
     not on one this very blow put down or out.
@@ -8963,6 +8983,7 @@ def _blow_lands(ctx: S.StepCtx, *, was_out: bool) -> None:
         dealt = hurt(target, ctx.dmg, dice, ev)
         if was_out and dealt >= WAKE_DAMAGE["unconscious"] and "unconscious" in st(target)["conditions"]:
             wake(target, ev, dice)  # a hard enough hit snaps them out of it
+    S.run(ctx, 17, 18)  # a death with no wound
     S.run(ctx, 18, 19)  # the hold, the compulsion, the flight
 
 
