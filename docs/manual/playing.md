@@ -296,8 +296,8 @@ A finisher stays a finisher, and the harder the kill the more devastating it is.
 point of death by the victim's whole health or more is told as the end itself, in a full paragraph. An autopsy shows it
 too. It works the same whatever the gore settings.
 
-**Autopsy.** One long last paragraph that shows how every injury of the whole fight looks, in plain words, and what was
-done to the body since. It goes along the body part by part, whatever the order of the blows, and ends on the cause of
+**Autopsy.** One long last paragraph that shows how every injury of the whole fight looks at that moment, still fresh,
+in plain words, and what was done to the body since. It goes along the body part by part, whatever the order of the blows, and ends on the cause of
 death when they are dead. With an aftermath it is of the same body; else pick anyone, the dead first, the living too. `l`
 adds it by itself to a finisher that ends the fight, the one that leaves the killer no enemy able to act.
 

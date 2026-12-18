@@ -52,8 +52,12 @@ BANDS = (
     (WHOLE_END, "went so far past death that the body was torn open or broken apart"),
     (0.25, "was far more than it took to kill"),
 )
-AUTOPSY_MARK = "[autopsy: {}]"  # the line the model writes before an autopsy (split_autopsies() takes it out)
-AUTOPSY_LINE = re.compile(r"^[\s*_#]*\[\s*autopsy\s*:\s*(.*?)\s*\][\s*_]*$", re.IGNORECASE | re.MULTILINE)
+# The line the model writes before an autopsy (split_autopsies() takes it out). The model is never told "autopsy": the
+# word made it write as a coroner, hours later, when the body is to be seen as it is now.
+AUTOPSY_MARK = "[close look: {}]"
+AUTOPSY_LINE = re.compile(
+    r"^[\s*_#]*\[\s*(?:close look|autopsy)\s*:\s*(.*?)\s*\][\s*_]*$", re.IGNORECASE | re.MULTILINE
+)
 PARAGRAPHS = re.compile(r"\n\s*\n")
 
 
@@ -135,20 +139,27 @@ of the lengths below, told as closely: the blow arriving, what gives in the body
 body and voice do in the instant they have, what is left and how it falls.
 - An aftermath, only when the request asks for one, is something done to the dead after their death: the request says \
 who does it, to whose body, and what. It comes after the exchanges, the finishers and the deaths, and before the \
-autopsy when there is one. It has a full paragraph of its own, six to ten sentences, on top of everything else, which \
-isn't shortened for it. What the request says is what happens: keep it fully and without softening it, vary how it is \
-told, never copy it. It fits who does it: how they move, what they want from it, what is left of the body and what \
-it does to the place. They go to the body for it, wherever they stood; don't explain it. The dead stay dead \
+close look when there is one. It has a full paragraph of its own, six to ten sentences, on top of everything else, \
+which isn't shortened for it. What the request says is what happens: keep it fully and without softening it, vary \
+how it is told, never copy it. It fits who does it: how they move, what they want from it, what is left of the body \
+and what it does to the place. They go to the body for it, wherever they stood; don't explain it. The dead stay dead \
 and feel nothing. Whoever is near may react (a flinch, a shout, looking away), but nobody living is hurt, beaten or \
-put out of the fight by it, and the fight isn't ended by it. What was already done to the body is still \
-on it: go on from there, never do it over.
-- An autopsy, only of someone the request asks one of, is the very last paragraph of the passage: after the \
+put out of the fight by it, and the fight isn't ended by it. What was already done to the body is still on it: go on \
+from there, never do it over.
+- A close look, only at someone the request asks one of, is the very last paragraph of the passage: after the \
 action, the finisher, the death and the aftermath, whichever of them there are (with several, one paragraph per body, \
-all at the end). The action is over: it tells nothing that happens, only how the body looks now. It is long, \
+all at the end). It tells nothing that happens, only how the body looks now. Now is the very moment the passage has \
+reached, in the middle of the fight's place and noise: moments after the last thing told, and the whole fight is only \
+minutes old. Nobody has come to find the body, no time has gone by since, and nothing in it looks back from later. So \
+everything is fresh: the blood is wet, bright and warm, still running, dripping or spreading; the opened flesh is \
+warm and wet; a bruise is only a redness and a swelling coming up; the sweat is still on the skin, the face has the \
+look it had at the last moment. The wounds from earlier in the fight are minutes old at most. Never anything that \
+takes hours: no dried or blackened blood, no cold, stiff, grey or waxy skin, no settled stains, old bruises, flies or \
+smell of rot, unless the profile says they are like that alive. It is long, \
 fourteen to twenty sentences on top of every other length here, and by far the most detailed part of the passage: \
 the limits on detail and on sentence length that these rules or the style set for the rest don't hold for it; the \
 style's voice does. It is a close, slow look, for someone who has to see it: first the whole of it, how it lies, the \
-angles that are wrong, what is missing or where it shouldn't be; then every injury, the old ones too: the \
+angles that are wrong, what is missing or where it shouldn't be; then every injury, the earlier ones too: the \
 list of what they took through the fight, what was done to the body since, the finisher's and the aftermath's as you \
 have just told them. Go over the body in the order of the body, never in the order of the blows: the list is in the \
 order things happened only so that nothing is missed. Before writing, sort the injuries by where they are, then move \
@@ -156,31 +167,29 @@ along the body once, one way, each part next to the last: the head and the face,
 down to the hands, the chest and the breasts, the belly, the back, the hips, the groin and the buttocks, the legs \
 down to the feet (the other way round, or from \
 the worst wound outwards, when how the body lies asks for it; a creature or a machine by the parts it has). Everything \
-about a part is said while you are there: all its injuries, old and new, with the blood, the hair and the clothes on \
-it, both arms and both hands together. Once you leave a part you don't come back to it, and the first look at the \
-whole gives only the pose, not the wounds. Wounds that lie on top of each other are one ruin to look at, not two \
-visits. Don't say when in the fight a wound came or which blow made it. For each, \
-show what the eye finds: where it is, how big (against a hand, a coin, a fist), its shape and edges, how far it gapes \
-and what shows inside, the colours and how they change from the middle outwards, the wet and the dry, the shine, the \
-texture, the swelling, what hangs, sags, sticks out or has caved in; the blood, where it ran, pooled, smeared or \
-dried, the hair and the clothes stuck in it; the face and what is left of its expression, the hands. Plain words \
-anyone would use: bone, rib, skull, throat, gut, fat, muscle; no medical or Latin terms, whatever the style says of \
-exact names, and no explaining what a wound did to the body's workings before the end. A comparison is welcome when it \
-makes the look of a thing plainer. Work out each wound from the blow, the weapon and the kind of harm: a light blow \
-leaves a bruise or a split lip, not a ruin. A creature or a machine looks like what its profile says, inside too. \
-Show no injury that nothing given or told accounts for. When the request says they are still alive, \
-it is how they look now, \
-hurt and breathing: the same close look, with what the pain does to their face, their breath and their hands; they \
-don't die of it. When they are dead, the last one or two sentences are the cause of death, and nothing comes after \
-them: which of these injuries killed them and how, said plainly in the same voice (the throat crushed shut, so no air; \
-the blood gone out through the thigh). It is the one place where what a wound did inside is explained, and the one \
-exception to never going back to a part. It is the injury of the killing blow, or of the finisher when there was one, \
-never something done to the body after death. Someone still alive has no cause of death. Nobody examines \
-the body and there is no table, no doctor and no \
-report: it is the narrator looking closely, in prose. The dead feel nothing, and nothing more is done to them. The \
-line the request gives for it, in square brackets, goes alone on the line before the autopsy, exactly as given: it \
-only marks where it starts, it is the one thing in your reply that isn't prose, and you write it nowhere else.
-- When the request has no exchange to narrate, the aftermath, the autopsy or the two of them are the whole passage.
+about a part is said while you are there: all its injuries, earlier and latest, with the blood, the hair and the \
+clothes on it, both arms and both hands together. Once you leave a part you don't come back to it, and the first look \
+at the whole gives only the pose, not the wounds. Wounds that lie on top of each other are one ruin to look at, not \
+two visits. Don't say when in the fight a wound came or which blow made it. For each, show what the eye finds: where \
+it is, how big (against a hand, a coin, a fist), its shape and edges, how far it gapes and what shows inside, the \
+colours and how they change from the middle outwards, the wet, the shine, the texture, the swelling, what hangs, sags, \
+sticks out or has caved in; the blood, where it runs, pools or is smeared, the hair and the clothes stuck in it; the \
+face and what is left of its expression, the hands. Plain words anyone would use: bone, rib, skull, throat, gut, fat, \
+muscle; no medical or Latin terms, whatever the style says of exact names, and no explaining what a wound did to the \
+body's workings before the end. A comparison is welcome when it makes the look of a thing plainer. Work out each wound \
+from the blow, the weapon and the kind of harm: a light blow leaves a bruise or a split lip, not a ruin. A creature or \
+a machine looks like what its profile says, inside too. Show no injury that nothing given or told accounts for. When \
+the request says they are still alive, it is how they look now, hurt and breathing: the same close look, with what the \
+pain does to their face, their breath and their hands; they don't die of it. When they are dead, the last one or two \
+sentences are the cause of death, and nothing comes after them: which of these injuries killed them and how, said \
+plainly in the same voice (the throat crushed shut, so no air; the blood gone out through the thigh). It is the one \
+place where what a wound did inside is explained, and the one exception to never going back to a part. It is the \
+injury of the killing blow, or of the finisher when there was one, never something done to the body after death. \
+Someone still alive has no cause of death. Nobody examines the body: it is the narrator looking closely, there and \
+then, in prose. The dead feel nothing, and nothing more is done to them. The line the request gives for it, in square \
+brackets, goes alone on the line before the close look, exactly as given: it only marks where it starts, it is the one \
+thing in your reply that isn't prose, and you write it nowhere else.
+- When the request has no exchange to narrate, the aftermath, the close look or the two of them are the whole passage.
 - One to four sentences for one exchange; a paragraph (about eight sentences) for a few. For many exchanges at \
 once, up to two or three paragraphs: keep every decisive moment, told in full, and group the rest (misses, waits, \
 people closing in or backing off, blows that change little) into a line or two of the fight going on around them. \
@@ -542,7 +551,7 @@ class Request:
                 *(f"- {line}" for line in self.last_lines),
             ]
         alone = " and ".join(
-            x for x, asked in (("the aftermath", self.aftermath), ("the autopsy", self.autopsies)) if asked
+            x for x, asked in (("the aftermath", self.aftermath), ("the close look", self.autopsies)) if asked
         )
         told_still = bool(alone) and not self.turns  # no exchange: what was picked is the passage
         if self.standing:
@@ -601,7 +610,8 @@ class Autopsy:
         out: list[str] = []
         out += [
             "",
-            f"End the passage with an autopsy of {self.victim}, in a long paragraph of its own, after all the rest.",
+            f"End the passage with a close look at {self.victim}, in a long paragraph of its own, after all the rest.",
+            "It is how they look right now, moments after the last thing that happened: all fresh, not dried or cold.",
             f"The line alone before it: {AUTOPSY_MARK.format(self.victim)}",
         ]
         if self.state:
@@ -1119,8 +1129,8 @@ def aftermath_lines(a: Aftermath) -> list[str]:
     out = [
         "",
         (
-            "After all that, and before any autopsy, tell this aftermath in a full paragraph of its own. What happens, "
-            "to vary in the telling and never copy:"
+            "After all that, and before any close look, tell this aftermath in a full paragraph of its own. What "
+            "happens, to vary in the telling and never copy:"
         ),
         f'- {a.who}, to the body of {a.target}: "{a.text}"',
     ]

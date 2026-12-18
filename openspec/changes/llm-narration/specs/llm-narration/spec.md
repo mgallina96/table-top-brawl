@@ -349,7 +349,14 @@ of the passage, telling no action; it SHALL give how they are, the summary and t
 them in the fight, turns told before included (since the last edit by hand), what the aftermaths told so far did to
 them, and what is in the body when their `gore` isn't blood. The `tell` entry SHALL carry the fighter's id as `autopsy`.
 The request SHALL ask for the injuries part by part along the body, not in the order of the blows, and, when the fighter
-is dead, for the cause of death at the end.
+is dead, for the cause of death at the end. It SHALL ask for the body as it is at that moment of the fight, every wound
+fresh, never as found later, and SHALL call it a close look: the word "autopsy" is the player's, never the model's.
+
+#### Scenario: As of now
+
+- **WHEN** an autopsy of B, dead, is asked, then one of A, alive
+- **THEN** both requests ask how they look right now, moments after the last thing that happened, and neither they nor the
+  fixed prompt say "autopsy"
 
 #### Scenario: An autopsy
 
@@ -369,7 +376,7 @@ is dead, for the cause of death at the end.
 
 #### Scenario: The mark
 
-- **WHEN** the reply has the line "[autopsy: B]" before its last paragraph
+- **WHEN** the reply has the line "[close look: B]" before its last paragraph
 - **THEN** the line is taken out of the passage, and what follows it is kept as B's autopsy in the `tell` entry's
   `autopsies`; with no such line the last paragraph is, unless it is all there is of a passage asked to tell more
 

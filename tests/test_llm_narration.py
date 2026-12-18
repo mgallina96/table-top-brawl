@@ -1146,7 +1146,7 @@ def test_an_aftermath(killing):
         assert (
             said.index("The exchange to narrate")
             < said.index('A, to the body of B: "feeds')
-            < said.index("autopsy of B")
+            < said.index("close look at B")
         )
         assert 'Aftermath asked: A, to the body of B: "feeds on the belly"' in tells(app)[-1]["notes"]
         (told,) = tells(app)
@@ -1258,7 +1258,7 @@ def test_an_autopsy(killing):
         (body,) = req.autopsies
         assert body.victim == "B" and len(req.turns) == 1 and len(body.wounds) == 2
         assert all("(harm: " in w for w in body.wounds)
-        assert req.message().index("Make these deaths") < req.message().index("an autopsy of B")
+        assert req.message().index("Make these deaths") < req.message().index("a close look at B")
         assert "Autopsy asked: B" in tells(app)[-1]["notes"]
         assert not panel(pilot).presenter.ticked(NP.AUTOPSY)
 
@@ -1525,6 +1525,17 @@ def test_the_cause_of_death(tmp_path):
     assert "the cause of death: what killed B" in said[b["_id"]] and "cause of death" not in said[a["_id"]]
 
 
+def test_an_autopsy_is_as_of_now(tmp_path):
+    """Scenario "As of now": the request places the look at this moment, for the dead and the living, and the model
+    is never told it is an autopsy."""
+    session, a, b = duel(tmp_path)
+    jab(session, a, dying(session, b))
+    for c in (a, b):
+        req = NR.request(session, NR.still_window(session.entries), choices=NR.Choices(autopsy=c["_id"]))
+        assert "how they look right now, moments after" in req.message()
+        assert "autopsy" not in (req.prompt() + NR.SYSTEM).lower()
+
+
 def test_an_autopsy_alone(killing):
     """Scenario "An autopsy alone": anyone can be picked, the dead first; the request is the body alone; the recap
     window never moves."""
@@ -1538,7 +1549,7 @@ def test_an_autopsy_alone(killing):
         await narrate(pilot)
         req = provider(app).requests[-1]
         assert req.turns == () and req.finishers == () and [a.victim for a in req.autopsies] == ["B"]
-        assert "the passage is the autopsy alone" in req.message() and "Now B is dead." in req.message()
+        assert "the passage is the close look alone" in req.message() and "Now B is dead." in req.message()
         b = R.fid(killing[1])
         assert [(e["text"], e.get("autopsy"), e.get("still")) for e in tells(app)] == [("Body.", b, True)]
 
@@ -1693,6 +1704,7 @@ def test_undone_passages_outlive_undos_and_resumes(tmp_path):
     ("reply", "text", "found"),
     [
         (f"He falls.\n\n[autopsy: B]\n{BODY}\n\nMore.", f"He falls.\n\n{BODY}\n\nMore.", {"b": f"{BODY}\n\nMore."}),
+        (f"He falls.\n\n[close look: B]\n{BODY}", f"He falls.\n\n{BODY}", {"b": BODY}),
         (f"**[Autopsy: b]**\n\n{BODY}", BODY, {"b": BODY}),
         ("X.\n[autopsy: C]\nOne.\n[autopsy: B]\nTwo.", "X.\n\nOne.\n\nTwo.", {"c": "One.", "b": "Two."}),
         (f"He falls.\n\n{BODY}\n\nAnd C.", f"He falls.\n\n{BODY}\n\nAnd C.", {"b": BODY, "c": "And C."}),
@@ -1731,16 +1743,16 @@ def test_an_autopsy_is_boxed_and_on_the_roster(killing):
         a, b = (R.fid(c) for c in killing)
         assert "Latest autopsy" not in summary(pilot.harness, b)
         await ask(app, pilot)
-        assert "[autopsy: B]" in provider(app).requests[0].prompt()
+        assert "[close look: B]" in provider(app).requests[0].prompt()
         box = pilot.harness.find(f"{shown_id(app)}autopsy0")
         assert box.title == "Autopsy: B" and box.body[0].text.plain == BODY and box.style["border"] == "round $error"
         assert tells(app)[0]["text"] == BODY and tells(app)[0]["autopsies"] == {b: BODY}
         assert f"Latest autopsy (after turn 1)\n{BODY}" in summary(pilot.harness, b)
         assert "Latest autopsy" not in summary(pilot.harness, a)
         await ask(app, pilot)
-        assert "Colder now." in summary(pilot.harness, b) and BODY not in summary(pilot.harness, b)
+        assert "Paler now." in summary(pilot.harness, b) and BODY not in summary(pilot.harness, b)
 
-    run(make_app(killing, [f"[autopsy: B]\n{BODY}", "[autopsy: B]\nColder now."]), t)
+    run(make_app(killing, [f"[close look: B]\n{BODY}", "[close look: B]\nPaler now."]), t)
 
 
 def test_the_settings_model(tmp_path, monkeypatch):

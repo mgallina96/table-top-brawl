@@ -141,6 +141,8 @@ fails on the unknown op (acceptable: builds only move forward).
   `autopsies`, with every wound of the fight. The fixed prompt lifts the style's limits on detail for it.
   It describes how the wounds look in plain words, not their anatomy: technical terms read as a report. MAX_TOKENS is
   8192 for it.
+- **The model isn't told "autopsy"** (2026-12-18): the word made it write as a coroner hours later (dried blood, a cold
+  body). It is asked for a "close look", as of now, with every wound fresh. The player still reads "Autopsy".
 - **Picking the turn (`L`)** (2026-12-16): `L`'s panel lists the turns, so one from before can be told by itself.
   Its `tell` has a `first` and is a side note: the next `l` still covers the untold turns around it, and gives it as
   already told so the order of things holds. The list is read from the entries, never replayed, so it opens at once.

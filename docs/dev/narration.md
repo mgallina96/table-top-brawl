@@ -91,8 +91,8 @@ key's flow), `narratepanel.py` (what `L` asks) and `narrationpane.py` (the panel
   what the request and `deeds()` read, skips the hidden ones and takes in a restored rewritten one, by its `through`.
   One taken back is never remembered: its turns didn't happen. The entry is changed in place, since a retry on its way
   checks that its line is the same object.
-- **An autopsy is found by a mark.** The request gives the line `[autopsy: NAME]` to write before it; `split_autopsies()`
-  takes it out and keeps each autopsy by fighter id in the `tell`. With no mark (or an older log) the last paragraphs are
+- **An autopsy is found by a mark.** The request gives the line `[close look: NAME]` to write before it (the model is
+  never told "autopsy": it then writes as a coroner, hours later); `split_autopsies()` takes it out and keeps each autopsy by fighter id in the `tell`. With no mark (or an older log) the last paragraphs are
   taken, unless that would be a whole passage that was asked for more.
 - **The model** is `llm.model_name()`, looked up at every request: the environment's, else `narrator_model` of
   `data/settings.json`, else `DEFAULT_MODEL`. `L` overrides it on the fight's provider alone.
