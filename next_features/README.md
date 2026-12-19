@@ -13,5 +13,6 @@ These notes stay here because they aren't changes to build:
 | [Code review: cleaner and faster](11_code_review.md): quick wins, levers, duplication, dead code | a backlog of small fixes that go straight to `main`; the few big ones become changes when picked |
 | [Light that fighters carry or see by](12_light_sources.md): dark vision, flashlights and torches, lights going out | ideas after web-dynamic-lighting; out of scope for now |
 | [Fighter portraits and a 3D death ragdoll](13_portraits_ragdoll.md): icons from a picture, an armature, the body crumpling | two changes after the four 3D map changes |
+| [Steady AI picks](14_steady_ai_picks.md): the same wait every turn, a deadline, working ahead | an idea to measure first; not designed yet |
 
 When one of them turns into work, make it a change (`/opsx:propose`) and delete the note.
