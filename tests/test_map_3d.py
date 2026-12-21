@@ -267,7 +267,9 @@ def wide_fight(tmp_path, monkeypatch, *, on: bool = True) -> H.Session:
     """web_fight() on a room 120 cells wide, wider than the pane."""
     path = tmp_path / "wide.json"
     path.write_text(json.dumps({"name": "Wide", "rows": WIDE, "legend": WALLS}), encoding="utf-8")
-    return web_fight(tmp_path, monkeypatch, "--place", "Aida Grassi=3,3", "--place", "Zoie Ross=6,5", on=on, map_path=str(path))
+    return web_fight(
+        tmp_path, monkeypatch, "--place", "Aida Grassi=3,3", "--place", "Zoie Ross=6,5", on=on, map_path=str(path)
+    )
 
 
 def test_the_whole_level_and_the_camera(tmp_path, monkeypatch):
@@ -368,3 +370,17 @@ def test_the_actors_cell_in_3d(tmp_path, monkeypatch):
     assert flagged == [expected]
     x, y = flagged[0]
     assert n["cells"][y][x][0] == MD.label_of(fp.actor["name"], [c["name"] for c in fp.chars])
+
+
+# =========================================================================== stained sides (map-3d-wall-stains)
+
+
+def test_a_scuff_on_the_wire():
+    """Scenario "On the wire": a `scuff` at 6,2 with dir [1, 0] in the state: its ground entry has kind scuff, dx 1,
+    dy 0, and ends with {} (no gore field)."""
+    grid = R.load_map(ARENA)
+    scuff = {"at": (6, 2), "kind": "scuff", "seed": 7, "round": 2, "dir": (1, 0)}
+    out = LY.ground_layers(grid, [], [scuff], None, fog=None, tileset="dark")
+    (entry,) = out["ground"]
+    assert entry[2] == "scuff" and (entry[4], entry[5]) == (1, 0) and entry[-1] == {}
+    assert (entry[0], entry[1]) == (6, 2) and entry[8] == 2  # noqa: PLR2004  its round
