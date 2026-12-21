@@ -686,10 +686,14 @@ class FightLogic:
             self.board.refresh_map()
 
     def action_view_3d(self) -> None:
-        """`3`: the map in 3D or flat (web-map-3d), at once; the choice written to the data root's settings.json."""
+        """`3`: the map in 3D or the tactical view (web-map-3d), drawn at once.
+
+        The client plays the transition (map-3d-tactical-transition); the choice is written to the data root's
+        settings.json.
+        """
         self.view3d = not self.view3d
         SET.set_flag("map_3d", self.view3d)
-        self.notify("3D view" if self.view3d else "Flat map")
+        self.notify("3D view" if self.view3d else "Tactical view")
         if self.panes_up():
             self.board.refresh_map()
 

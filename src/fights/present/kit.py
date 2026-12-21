@@ -772,6 +772,8 @@ class Map(Component):
     `view3d` (web-map-3d): the client lays its 3D view over the map (where it can draw one); with it, `floor` (the
     window's cells drawn with no fighters and every standing cell as the floor under it, map_text(bare=True), its
     first cell the window's) and `solids` (`{at, shapes, cells}`, layers.solid_field()).
+    Map-3d-tactical-transition: `tactical`, where the tactical view puts the window's first cell on its text (with
+    `camera`), and `view_key`, the key that switches the views (the client tells it from any other key).
     Map-3d-motion, while a motion plays: `living_frames` (the `living` entries at each of `frames`), `floor_frames`
     (the `floor` at each, drawn with the frame's flashes, glyphs and callouts; only with `floor`) and `strikes` (each
     frame's `strike` and `flash` for the 3D view's cards, layers.strikes_of()); a host paints them with the frame.
@@ -824,6 +826,10 @@ class Map(Component):
     # web-map-3d: what the 3D view's camera looks at, (col, row, cols, rows) of the text's cells (the map's window
     # inside the whole level drawn); the camera glides to it
     camera: tuple | None = None
+    # map-3d-tactical-transition: where the tactical view (the flat map) draws the window's first cell on its text,
+    # (chars, lines), its padding and rulers counted, for the same window; sent with `camera`
+    tactical: tuple | None = None
+    view_key: str = ""  # map-3d-tactical-transition: the key of the view switch (`3`), on the fight map's node
     living_frames: tuple = ()  # map-3d-motion: `living` at each of `frames` (a host paints them with the frame)
     floor_frames: tuple = ()  # map-3d-motion: `floor` at each of `frames` (Text or str each)
     strikes: tuple = ()  # map-3d-motion: each frame's `strike` and `flash` ({} for none), layers.strikes_of()

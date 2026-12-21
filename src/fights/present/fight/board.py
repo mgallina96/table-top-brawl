@@ -384,24 +384,28 @@ class Board:
         """
         if not self.layers():
             return None
-        return self.map_3d(view) | ground_layers(
-            self.fight.grid,
-            chars,
-            self.fight.session.state.marks,
-            view.drawn,
-            fog=self.map_fog(),
-            tileset=self.fight.tileset,
-            ruler=view.drawn_ruler,
-            anim=view.anim if view.playing else (),
-            spills=self.fight.session.state.spills,
-            before=self.fight.session.marks_before(),
-            round_no=MK.round_of(self.fight.session.state),
-            sides=self.lying_sides(chars),
-            paths=() if view.playing else self.previews().paths(),
-            turn_paths=self.turn_paths if view.playing else (),
-            look=(self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset)),
-            side_overlay=self.side_overlay_shown(),
-            actor=self.turn_actor() if view.playing else None,
+        return (
+            self.map_3d(view)
+            | {"view_key": self.view_key()}
+            | ground_layers(
+                self.fight.grid,
+                chars,
+                self.fight.session.state.marks,
+                view.drawn,
+                fog=self.map_fog(),
+                tileset=self.fight.tileset,
+                ruler=view.drawn_ruler,
+                anim=view.anim if view.playing else (),
+                spills=self.fight.session.state.spills,
+                before=self.fight.session.marks_before(),
+                round_no=MK.round_of(self.fight.session.state),
+                sides=self.lying_sides(chars),
+                paths=() if view.playing else self.previews().paths(),
+                turn_paths=self.turn_paths if view.playing else (),
+                look=(self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset)),
+                side_overlay=self.side_overlay_shown(),
+                actor=self.turn_actor() if view.playing else None,
+            )
         )
 
     def turn_actor(self) -> str | None:
@@ -430,7 +434,13 @@ class Board:
         with R.seen_traps(self.fight.traps):
             solids = solid_field(self.fight.grid, self.fight.tileset, win, shift)
         camera = None if eye is None else (eye.x0 + shift[0], eye.y0 + shift[1], eye.cols, eye.rows)
-        return {"floor": view.floor, "solids": solids, "camera": camera}
+        # map-3d-tactical-transition: where the flat map's text puts the window's first cell, for the same window
+        tactical = (view.pad[0] + view.ruler[0], view.pad[1] + view.ruler[1])
+        return {"floor": view.floor, "solids": solids, "camera": camera, "tactical": tactical}
+
+    def view_key(self) -> str:
+        """The key of the view switch (the `view_3d` binding's, map-3d-tactical-transition), from the screen's keys."""
+        return next((b.key for b in self.fight.BINDINGS if b.action == "view_3d"), "")
 
     def side_overlay_shown(self) -> bool:
         """The side overlay shows (side-overlay): `S` turned it on, or the player picks a target (picking())."""

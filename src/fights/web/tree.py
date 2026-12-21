@@ -372,6 +372,10 @@ class Serializer:
                 out["solids"] = solids_json(c.solids)
             if c.camera is not None:
                 out["cam"] = list(c.camera)
+                if c.tactical is not None:
+                    out["tactical"] = list(c.tactical)  # map-3d-tactical-transition: the camera's other end
+        if c.view_key:
+            out["view_key"] = c.view_key  # map-3d-tactical-transition: the key that switches the views
 
     def field(self, c: K.Input, out: dict) -> None:
         """A text field: its value and version, placeholder, type, limits, suggestions, validity and selection."""
