@@ -232,6 +232,15 @@ export const GRAIN = 16; // the droplets' and specks' grain: this many a cell ac
 export const DROPS = 7; // droplets a cell of the area
 export const PAST = 0.3; // a share of the drops fly up to this far past the cell they aim at
 const MOUTH = 0.4; // the drops leave this far from the spitter's cell's centre toward the aim
+// the spray's and the burn's colours (the 3D view's pieces take them too: map3d/vfx/acid.ts)
+export const DROP_INK = "rgba(200,240,80,0.95)"; // a droplet in flight
+export const TRAIL_RGB = "106,154,16"; // its trail, at 0.5 less 0.12 a step back
+export const SPLAT_RGB = "156,204,44"; // a landed drop's blot, at 0.85 of its fade ...
+export const SPLAT_CORE_RGB = "226,245,138"; // ... its pale middle at 0.7
+export const HISS_RGB = "150,210,50"; // a burn's green flush on its cell, at 0.28 fading over HISS_MS
+export const HISS_MS = 260;
+export const FIZZ_RGB = "206,240,140"; // a burn's specks, at 0.8 fading over their life
+export const TRAIL_STEP_MS = 14; // a droplet's trail: where it was this many ms ago, and twice and three times that
 
 type Pt = [number, number];
 
@@ -401,38 +410,38 @@ function drawSpray(g: CanvasRenderingContext2D, p: PlannedAcid, t: number, rect:
     if (!now) continue;
     if (now.landed) {
       const [x, y, gw, gh] = grainAt(rect, now.at[0], now.at[1]);
-      g.fillStyle = `rgba(156,204,44,${0.85 * fade})`; // a splat: a blot of grains round where it hit
+      g.fillStyle = `rgba(${SPLAT_RGB},${0.85 * fade})`; // a splat: a blot of grains round where it hit
       g.fillRect(x - gw, y, (d.size + 2) * gw, (d.size + 1) * gh);
       g.fillRect(x, y - gh, (d.size + 1) * gw, (d.size + 2) * gh);
-      g.fillStyle = `rgba(226,245,138,${0.7 * fade})`;
+      g.fillStyle = `rgba(${SPLAT_CORE_RGB},${0.7 * fade})`;
       g.fillRect(x, y, gw, gh);
       continue;
     }
     for (let k = 3; k >= 1; k--) {
-      const back = dropAt(d, t - k * 14); // its trail: where it was a few ms ago
+      const back = dropAt(d, t - k * TRAIL_STEP_MS); // its trail: where it was a few ms ago
       if (!back) continue;
       const [x, y, gw, gh] = grainAt(rect, back.at[0], back.at[1]);
-      g.fillStyle = `rgba(106,154,16,${0.5 - k * 0.12})`;
+      g.fillStyle = `rgba(${TRAIL_RGB},${0.5 - k * 0.12})`;
       g.fillRect(x, y, d.size * gw, d.size * gh);
     }
     const [x, y, gw, gh] = grainAt(rect, now.at[0], now.at[1]);
-    g.fillStyle = "rgba(200,240,80,0.95)";
+    g.fillStyle = DROP_INK;
     g.fillRect(x, y, (d.size + 1) * gw, (d.size + 1) * gh);
   }
 }
 
 function drawPuff(g: CanvasRenderingContext2D, p: PlannedAcid, t: number, rect: CellRect): void {
   const cell = p.effect.cell!;
-  if (t < 260) {
+  if (t < HISS_MS) {
     const [x0, y0, x1, y1] = rect(cell[0], cell[1]);
-    g.fillStyle = `rgba(150,210,50,${0.28 * (1 - t / 260)})`; // the hiss: a green flush on the cell
+    g.fillStyle = `rgba(${HISS_RGB},${0.28 * (1 - t / HISS_MS)})`; // the hiss: a green flush on the cell
     g.fillRect(x0, y0, x1 - x0, y1 - y0);
   }
   for (const s of p.specks) {
     if (t >= s.life) continue;
     const k = 1 - Math.exp((-2 * t) / 1000);
     const [x, y, gw, gh] = grainAt(rect, s.x + (s.vx * k) / 2, s.y + (s.vy * k) / 2);
-    g.fillStyle = `rgba(206,240,140,${(1 - t / s.life) * 0.8})`;
+    g.fillStyle = `rgba(${FIZZ_RGB},${(1 - t / s.life) * 0.8})`;
     g.fillRect(x, y, gw, gh);
   }
 }

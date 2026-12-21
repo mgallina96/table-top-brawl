@@ -19,6 +19,11 @@ export interface BurstEffect {
 export const CRACK_MS = 400;
 export const DUST_MS = 1200;
 export const GRAIN = 16; // the specks' grain: this many a cell across (the prototype's mosaic)
+export const DUST_RGB = "150,140,124"; // a dust speck's colour ...
+export const DUST_ALPHA = 0.55; // ... at this, fading over its life
+export const CHIP_INK = "#6e665c"; // a stone chip's
+export const CRACK_EDGE = "160,10,20"; // a crack's dark red edge, at 0.7 of its fade ...
+export const CRACK_LINE = "255,250,240"; // ... under its white line
 const TAU = Math.PI * 2;
 
 type G = CanvasRenderingContext2D;
@@ -161,7 +166,9 @@ export class BurstLayer {
   }
 }
 
-function drawCrack(g: G, p: Planned, t: number, at: (x: number, y: number) => Pt, w: number): void {
+/** A crack's lines `t` ms in on `g` (`at` a point in cells on the canvas, `w` a cell's width there): white over a dark
+ * red edge, fading over CRACK_MS (the 3D view draws it once, at 0, on a square of its own: map3d/scene.ts). */
+export function drawCrack(g: G, p: Planned, t: number, at: (x: number, y: number) => Pt, w: number): void {
   const a = 1 - t / CRACK_MS;
   if (a <= 0) return;
   const [cx, cy] = [p.effect.cell[0] + 0.5, p.effect.cell[1] + 0.5];
@@ -176,10 +183,10 @@ function drawCrack(g: G, p: Planned, t: number, at: (x: number, y: number) => Pt
   };
   g.lineCap = "round";
   g.lineWidth = Math.max(1, w / 24);
-  g.strokeStyle = `rgba(160,10,20,${a * 0.7})`;
+  g.strokeStyle = `rgba(${CRACK_EDGE},${a * 0.7})`;
   p.lines.forEach(path);
   g.lineWidth = Math.max(1, w / 48);
-  g.strokeStyle = `rgba(255,250,240,${a})`;
+  g.strokeStyle = `rgba(${CRACK_LINE},${a})`;
   p.lines.forEach(path);
 }
 
@@ -189,7 +196,7 @@ function drawDust(g: G, p: Planned, t: number, at: (x: number, y: number) => Pt,
     const [x, y] = speckAt(s, t);
     // snapped to the grain, as the mosaic's characters are
     const [px, py] = at(Math.round(x * GRAIN) / GRAIN, Math.round(y * GRAIN) / GRAIN);
-    g.fillStyle = s.chip ? "#6e665c" : `rgba(150,140,124,${(1 - t / s.life) * 0.55})`;
+    g.fillStyle = s.chip ? CHIP_INK : `rgba(${DUST_RGB},${(1 - t / s.life) * DUST_ALPHA})`;
     g.fillRect(px, py, gw * s.size, gh * s.size);
   }
 }

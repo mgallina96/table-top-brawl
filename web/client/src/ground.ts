@@ -308,21 +308,27 @@ export function sprayReach(big: number): number {
   return Math.max(REACH, Math.ceil(2.1 * far - 0.7 + 0.06 * Math.max(0, far - GO.CONE_FLAT)));
 }
 
-function spray(r: () => number, c: [number, number], dir: [number, number], ink: Inks, big = 1, edge: Set<string> | null = null, mat = ""): Pick<Shape, "under" | "over" | "reach"> {
+export const BONE_CHIPS = 9; // bone's spray: chips of its first drops only, no blood
+export const ASH_ALPHA = 0.55; // ash's spray: drawn this faint
+
+/** A spray's shape: its main splash and its cone's drops flying out until GO.CONE_LAND_S; `airborne` (the 3D view's,
+ * Ground.airborne): the drops drawn only once landed, the scene flying them (map3d/vfx/gore.ts). */
+function spray(r: () => number, c: [number, number], dir: [number, number], ink: Inks, big = 1, edge: Set<string> | null = null, mat = "", airborne = false): Pick<Shape, "under" | "over" | "reach"> {
   const { main, at } = sprayDrops(r, c, dir, big, edge);
   return {
     reach: sprayReach(big),
     under(g, a) {
-      const q = ease(clamp01(a / 0.25));
+      const q = ease(clamp01(a / GO.CONE_LAND_S));
       const q2 = ease(clamp01(a / 0.15));
+      const flying = airborne && a < GO.CONE_LAND_S;
       g.fillStyle = ink.blood(a);
       if (mat === "bone") {
-        for (const [x, y, rx, ry, an] of at(q).slice(0, 9)) oval(g, x, y, rx * 0.55, ry * 0.4, an); // no blood: chips
+        if (!flying) for (const [x, y, rx, ry, an] of at(q).slice(0, BONE_CHIPS)) oval(g, x, y, rx * 0.55, ry * 0.4, an); // no blood: chips
         return;
       }
-      if (mat === "ash") g.globalAlpha = 0.55;
+      if (mat === "ash") g.globalAlpha = ASH_ALPHA;
       for (const [dx, dy, rr] of main) circ(g, c[0] + dx, c[1] + dy, rr * q2);
-      for (const [x, y, rx, ry, an] of at(q)) oval(g, x, y, rx, ry, an);
+      if (!flying) for (const [x, y, rx, ry, an] of at(q)) oval(g, x, y, rx, ry, an);
       g.globalAlpha = 1;
     },
     over(g, a) {
@@ -596,6 +602,7 @@ function goreShape(
   charredAt: Set<string>,
   base: { keys: string[]; fresh: boolean[]; own?: string },
   aged = 0,
+  airborne = false,
 ): Shape | null | undefined {
   const [col, row, kind, seed, dx, dy] = m;
   const f = GO.fieldsOf(m);
@@ -619,11 +626,11 @@ function goreShape(
       const big = GO.coneScale(f, caps);
       const cut = f.cut === "slash" ? GO.castoff : f.cut === "stab" ? GO.fountain : null;
       if (cut && mat !== "bone") {
-        const blade = cut(r, target, dir, blood, GO.heavyScale(f.share, caps));
-        const { under: cone, reach } = spray(rng(seed ^ BLADE_SALT), c, dir, ink, big, scene.raised, mat);
+        const blade = cut(r, target, dir, blood, GO.heavyScale(f.share, caps), airborne);
+        const { under: cone, reach } = spray(rng(seed ^ BLADE_SALT), c, dir, ink, big, scene.raised, mat, airborne);
         return { ...stain, reach, under: (g, a) => (cone(g, a), blade(g, a)) };
       }
-      return { ...stain, ...spray(r, c, dir, ink, big, scene.raised, mat) };
+      return { ...stain, ...spray(r, c, dir, ink, big, scene.raised, mat, airborne) };
     }
     case "pool": {
       if (charredAt.has(`${col},${row}`)) return null; // the char hides it
@@ -641,20 +648,20 @@ function goreShape(
     }
     case "lumps": {
       const over = f.over ?? GO.LUMP_SHARE;
-      return { ...stain, reach: Math.max(REACH, GO.lumpReach(over, caps)), under: GO.lumps(seed, rng, c, dir, over, blood, mat, caps) };
+      return { ...stain, reach: Math.max(REACH, GO.lumpReach(over, caps)), under: GO.lumps(seed, rng, c, dir, over, blood, mat, caps, airborne) };
     }
     case "smear":
       return { ...stain, under: GO.smear(r, c, dir, blood) };
     case "track":
       return { ...stain, under: GO.track(r, c, f.left ?? 4, blood) };
     case "splash":
-      return { ...stain, under: GO.splash(r, c, blood) };
+      return { ...stain, under: GO.splash(r, c, blood, airborne) };
     case "splat":
-      return { ...stain, under: GO.splat(r, c, blood) };
+      return { ...stain, under: GO.splat(r, c, blood, airborne) };
     case "stain":
       return null; // a cover's stain: drawn on its glyph (bloodied.ts), never on the floor
     case "debris":
-      return { layer: "grit", ...base, under: GO.debris(r, c, f.tone) };
+      return { layer: "grit", ...base, under: GO.debris(r, c, f.tone, airborne) };
     case "charred":
       return { layer: "soot", ...base, ...GO.charred(r, c) };
     case "smudge": {
@@ -742,8 +749,9 @@ const LONE_SCORCH_RAD = 0.9; // a scorch with no origin (a bottle's landing)
 const keyOf = (m: GroundMark) => `${m[2]}:${m[3]}`;
 
 /** The shapes of a node's `ground`, in its order: one per mark, one stain over its cells per run of an area's scorch.
- * The entries from `freshFrom` on are fresh (the node's `fresh_from`); `round` is the node's, which ages the blood. */
-export function shapes(ground: GroundMark[], style: MarkStyle, scene: GO.GoreScene = GO.NO_GORE, freshFrom = 0, round = 0): Located[] {
+ * The entries from `freshFrom` on are fresh (the node's `fresh_from`); `round` is the node's, which ages the blood.
+ * `airborne` (the 3D view's): a mark's flying pieces drawn only once landed. */
+export function shapes(ground: GroundMark[], style: MarkStyle, scene: GO.GoreScene = GO.NO_GORE, freshFrom = 0, round = 0, airborne = false): Located[] {
   const own = new Map<string, Inks>(); // the inks of each colour (a sheet's own blood, "": the style's) and age
   const inkOf = (blood: string | undefined, aged: number) => {
     const key = `${blood ?? ""}|${aged}`;
@@ -784,7 +792,7 @@ export function shapes(ground: GroundMark[], style: MarkStyle, scene: GO.GoreSce
     const fresh = [freshAt(i)];
     const stain = { layer: "blood" as const, own: m[9], keys, fresh };
     if (scene.on) {
-      const made = goreShape(m, i, ground, style, scene, charredAt, { keys, fresh, own: m[9] }, ages[i]);
+      const made = goreShape(m, i, ground, style, scene, charredAt, { keys, fresh, own: m[9] }, ages[i], airborne);
       if (made !== undefined) {
         if (made) out.push(made);
         locate([m]);
@@ -795,7 +803,7 @@ export function shapes(ground: GroundMark[], style: MarkStyle, scene: GO.GoreSce
     else if (kind === "singe") out.push({ ...singe(r, c, ink), keys, fresh });
     else if (kind === "etch") out.push({ ...etch(r, c, style), keys, fresh });
     else if (kind === "drip") out.push({ ...stain, under: drip(r, c, dir, ink) });
-    else if (kind === "spray") out.push({ ...stain, ...spray(r, c, dir, ink) });
+    else if (kind === "spray") out.push({ ...stain, ...spray(r, c, dir, ink, 1, null, "", airborne) });
     else if (kind === "pool") {
       const at: [number, number] = [c[0], row + 0.55];
       const under = lobes(r, at, 11, 0.75, 0.45, 0.28, ink, POOL_S);
@@ -815,6 +823,12 @@ export function shapes(ground: GroundMark[], style: MarkStyle, scene: GO.GoreSce
     locate([m]);
   }
   return out.map((s, i) => ({ ...s, ...where[i] }));
+}
+
+/** A mark that arrived animated, and when (Ground.arrivals()). */
+export interface Arrival {
+  mark: GroundMark;
+  born: number;
 }
 
 /** A map node's marks on the client's clock: their shapes, when each arrived, and the two images they make. */
@@ -860,6 +874,10 @@ export class Ground {
   private acidGone: { s: AcidSurface; from: number; ms: number } | null = null; // the film before, fading out
   private acidDrawn = new Map<string, Drawn | null>(); // the acid films' drawings at the place, by key
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
+  /** The 3D scene's (map-3d-vfx): a fresh mark's flying pieces are drawn only from their landing on, the scene flying
+   * them; the flat map's Ground never sets it. */
+  airborne = false;
+  private landing: Arrival[] = []; // the marks that arrived animated, with their birth (arrivals())
 
   /** The map's gore flag and its raised, burning, cold and water cells (gore-effects), read at the next update(). */
   setGore(scene: GO.GoreScene): void {
@@ -1019,11 +1037,20 @@ export class Ground {
       return list[n];
     };
     const before = this.placed;
-    this.placed = shapes(ground, style, this.gore, freshFrom, round).map((s) => ({
+    this.placed = shapes(ground, style, this.gore, freshFrom, round, this.airborne).map((s) => ({
       ...s,
       born: Math.max(...s.keys.map((k, i) => bornOf(k, s.fresh[i]))),
       id: `${s.keys.join(" ")}@${s.cells.map((c) => c.join(",")).join(";")}|${s.sig}`,
     }));
+    this.landing = [];
+    const seen = new Map<string, number>();
+    ground.forEach((mark, i) => {
+      const key = keyOf(mark);
+      const n = seen.get(key) ?? 0;
+      seen.set(key, n + 1);
+      const born = this.born.get(key)?.[n];
+      if (i >= freshFrom && born !== undefined && born > -Infinity) this.landing.push({ mark, born });
+    });
     this.lastDirty = this.dirtyFrom(before, style);
     this.treat(now);
     this.wetTreat();
@@ -1060,6 +1087,13 @@ export class Ground {
         for (const [fx, ink, life] of TREATMENTS[p.layer][kind]) this.fx.push({ id: id(p), fx, kind, shape: p, born: now, box, mask, pivot, ink: fx === "cloud" && p.own ? cloudOf(p.own) : ink, life });
       }
     }
+  }
+
+  /** The fresh marks that arrived animated, each with its birth (ms on the clock update() was given), in `ground`'s
+   * order: the 3D scene flies their pieces (map3d/vfx/gore.ts). A mark there at the first draw, or not fresh, is not
+   * one. */
+  arrivals(): readonly Arrival[] {
+    return this.landing;
   }
 
   /** The boxes of cells the last update() changed: the marks it added or took away, their cells grown by their reach (REACH, or more: reach());
