@@ -106,7 +106,9 @@ SELECTS = {  # the tile fields picked from a list: (choices, the prompt when uns
     "liquid": (MP.LIQUID_CHOICES, "unset (solid)"),
     "wet": (MP.WET_CHOICES, "unset (dry)"),
     "flames": (MP.FLAMES_CHOICES, "unset (none)"),
+    "face": (MP.FACE_CHOICES, "unset (plain)"),
 }
+NUMBERS = frozenset({"height", "inset"})  # the tile fields typed as a number (web-map-3d)
 _UNREAD = object()  # a tile's field that isn't a value yet (half typed)
 
 
@@ -133,6 +135,12 @@ def tile_field_value(key: str, value: str) -> object:  # noqa: PLR0911  one retu
             return int(value) if value.strip() else None
         except ValueError:
             return _UNREAD
+    if key in NUMBERS:  # the 3D shape's height and inset: a number, the schema checks its range
+        try:
+            number = float(value) if value.strip() else None
+        except ValueError:
+            return _UNREAD
+        return int(number) if number is not None and number.is_integer() else number  # 1, not 1.0, in the file
     if key == "variants":  # "· ", "  ", " .": JSON strings, comma separated
         try:
             new = json.loads(f"[{value}]") or None

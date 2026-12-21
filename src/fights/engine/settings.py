@@ -231,6 +231,30 @@ def gore_overkill(data: str | Path | None = None) -> bool:
     return _flag("gore_overkill", data)
 
 
+def map_3d(data: str | Path | None = None) -> bool:
+    """`map_3d` of the data root's `settings.json` (web-map-3d), read as gore(): true only when `true`.
+
+    The view the fight screen opens its map in (the 3D view, else the flat map); its `3` key writes it (set_flag()).
+    """
+    return _flag("map_3d", data)
+
+
+def set_flag(key: str, value: bool, data: str | Path | None = None) -> None:  # noqa: FBT001 - the flag's new value
+    """Write the boolean `key` into the data root's `settings.json`, its other keys kept (the file made if missing).
+
+    A file that isn't a JSON object is started again with only this key: the reads above take it as empty anyway.
+    """
+    path = _data(data) / "settings.json"
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        found = {}
+    record = found if isinstance(found, dict) else {}
+    record[key] = bool(value)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def _flag(key: str, data: str | Path | None) -> bool:
     """Whether `key` of the data root's `settings.json` is exactly `true`."""
     root = _data(data)

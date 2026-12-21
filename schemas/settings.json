@@ -15,6 +15,10 @@
       "type": "boolean",
       "description": "With gore: an overkill is drawn past the usual caps (default false)."
     },
+    "map_3d": {
+      "type": "boolean",
+      "description": "Whether fights open with the map in 3D (the fight screen's 3 key writes it; default false)."
+    },
     "narrator_model": {
       "type": "string",
       "description": "The model the prose narrator asks. $FIGHTS_NARRATOR_MODEL wins over it."
