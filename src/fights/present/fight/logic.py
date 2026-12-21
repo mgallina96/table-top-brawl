@@ -2174,6 +2174,10 @@ class FightLogic:
         """The panel for a question on the autopsy of `name` (`body`); `done(the question, None: cancelled)`."""
         raise NotImplementedError
 
+    def open_key(self, why: str, path: Path, done: Callable[[str | None], None]) -> None:
+        """The prompt for the narrator's API key (`why` there is none, `path` where it goes); `done(the key, None)`."""
+        raise NotImplementedError
+
     def open_sides(self, done: Callable[[], None], sides: object = None) -> None:
         """The sides screen (g; `sides`: a locked one, a match's or a step's), then `done()`."""
         raise NotImplementedError

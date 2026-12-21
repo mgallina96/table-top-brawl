@@ -388,6 +388,8 @@ class Serializer:
         out |= {"value": c.value, "v": self.versions.get(cid, 0), "ph": c.placeholder, "type": c.type}
         if c.compact:
             out["compact"] = 1
+        if c.password:
+            out["pw"] = 1
         if c.max_length:
             out["ml"] = c.max_length
         if c.suggestions:

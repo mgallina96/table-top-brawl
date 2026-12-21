@@ -24,6 +24,7 @@ from fights.present import kit as K
 from fights.present.fight import keys as FK
 from fights.present.fight import fighteredit as FE
 from fights.present.fight import askpanel as AP
+from fights.present.fight import keypanel as KP
 from fights.present.fight import narratepanel as NP
 from fights.present.fight import narrationpane as NN
 from fights.present.fight import screens as FD
@@ -39,6 +40,7 @@ from fights.present.presenter import WARNING, KeysPresenter, Presenter, Program
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from fights.present.fight.setup import FightSetup
 
@@ -329,6 +331,11 @@ class FightPresenter(FightLogic, Presenter):
         """The panel for a question on an autopsy (AskPanel); `done(the question, None: cancelled)`."""
         if self.ctx is not None:
             self.ctx.push(AP.AskPanel(self, name, body, asked), done)
+
+    def open_key(self, why: str, path: Path, done: Callable[[str | None], None]) -> None:
+        """The prompt for the narrator's API key (KeyPanel); `done(the key, None: cancelled)`."""
+        if self.ctx is not None:
+            self.ctx.push(KP.KeyPanel(why, path), done)
 
     def open_spawn(self) -> None:
         """The add-object screen (Spawn)."""

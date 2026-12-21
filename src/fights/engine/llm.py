@@ -16,6 +16,8 @@ from fights.engine import paths as P
 from fights.engine import settings as SET
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from collections.abc import Callable
 
 MODEL_ENV = "FIGHTS_NARRATOR_MODEL"  # names another model than settings.json's, for one run
@@ -47,6 +49,7 @@ class Answer:
     text: str | None
     reason: str | None = None
     unfit: bool = False
+    no_key: bool = False  # the reason is missing (or refused) credentials: a key would help (store_key())
 
 
 def model_name() -> str:
@@ -65,6 +68,18 @@ def stored_key() -> str:
         return P.api_key_file(os.environ).read_text(encoding="utf-8").strip()
     except OSError, UnicodeDecodeError:
         return ""
+
+
+def store_key(key: str) -> Path:
+    """`key` saved in the game's key file (its folder made, the file readable by its owner only); its path.
+
+    Raises OSError when it can't be written.
+    """
+    path = P.api_key_file(os.environ)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(key.strip() + "\n", encoding="utf-8")
+    path.chmod(0o600)
+    return path
 
 
 def credentials() -> dict[str, str]:
@@ -94,16 +109,22 @@ def sdk_client() -> object:
     return anthropic.Anthropic(**credentials())
 
 
+def missing_key(error: BaseException) -> bool:
+    """Whether the SDK's `error` says there are no credentials (a TypeError when the client was made or first used),
+    or that the key was refused.
+    """  # noqa: D205  the summary is one sentence over two lines
+    import anthropic  # noqa: PLC0415  lazy, as sdk_client()
+
+    refused = (anthropic.AuthenticationError, getattr(anthropic, "CredentialsError", anthropic.AuthenticationError))
+    return isinstance(error, refused) or (isinstance(error, TypeError) and "auth" in str(error).lower())
+
+
 def failure(error: BaseException) -> str:
     """The reason for an error the SDK raised (or raised making its client)."""
     import anthropic  # noqa: PLC0415  lazy, as sdk_client()
 
-    no_credentials = (
-        anthropic.AuthenticationError,
-        getattr(anthropic, "CredentialsError", anthropic.AuthenticationError),
-    )
-    if isinstance(error, no_credentials) or (isinstance(error, TypeError) and "auth" in str(error).lower()):
-        return no_key()  # a TypeError: no credentials found when the client was made or first used
+    if missing_key(error):
+        return no_key()
     said = (  # the first class the error is an instance of says it (the subclasses before APIStatusError)
         (anthropic.PermissionDeniedError, lambda e: f"permission denied: {_message(e)}"),
         (anthropic.APIConnectionError, lambda _e: OFFLINE),
@@ -164,7 +185,9 @@ class Client:
                 messages=[{"role": "user", "content": user}],
             )
         except Exception as e:  # noqa: BLE001  every failure is a reason, never an error in the fight
-            return Answer(None, failure(e))
+            if missing := missing_key(e):
+                self._sdk = None  # the next request makes it again, with the credentials then (a key just stored)
+            return Answer(None, failure(e), no_key=missing)
         stop = getattr(response, "stop_reason", None)
         if stop == "refusal":
             return Answer(None, REFUSED, unfit=True)

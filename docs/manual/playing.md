@@ -336,7 +336,9 @@ and was dropped"), and nothing is recorded; press `l` again for another try.
   - the key file: an API key from the Console, alone in a file named `anthropic-api-key` in the game's user data
     folder (`%APPDATA%\fights\anthropic-api-key` on Windows, `~/Library/Application Support/fights/` on macOS,
     `~/.local/share/fights/` on Linux; `FIGHTS_ANTHROPIC_KEY_FILE` names another file). It is outside the checkout,
-    so no commit carries it; a missing key's notice names the path. Or
+    so no commit carries it. You don't have to make it: the first time the narrator finds no key (or its key is
+    refused), `l` or an autopsy's Ask opens a prompt for one; paste the key, Enter saves it there and asks again,
+    Esc closes the prompt with nothing saved. Or
   - `FIGHTS_ANTHROPIC_API_KEY`: an API key from the Console, for one terminal; or
   - `FIGHTS_ANTHROPIC_PROFILE`: the name of a profile made with `ant auth login --profile NAME` (a browser sign-in,
     no key to keep). Keep it a named profile and don't make it the active one: Claude Code also reads the active
@@ -346,8 +348,8 @@ and was dropped"), and nothing is recorded; press `l` again for another try.
   With none of them, it falls back to
   `ANTHROPIC_API_KEY` or the active `ant` profile, like any program using the API; avoid setting `ANTHROPIC_API_KEY`
   for your whole account, since Claude Code would use it too. In PowerShell, for one terminal:
-  `$env:FIGHTS_ANTHROPIC_API_KEY = "sk-ant-..."; uv run fight`. Without credentials, offline, or when the API fails,
-  `l` says why and the fight goes on untouched.
+  `$env:FIGHTS_ANTHROPIC_API_KEY = "sk-ant-..."; uv run fight`. Offline, when the API fails, or when the key prompt is
+  closed, `l` says why and the fight goes on untouched.
 - **The model.** `"narrator_model"` in `data/settings.json` ([Settings](settings.md#narrator_model)), or another one picked
   in `L` for this fight. It ships as `claude-sonnet-5-5`: `claude-haiku-5-5` is about twenty times cheaper and faster, but
   softens grim finishers; `claude-opus-5-5` is about twice the price and `claude-fable-5-2` four times.

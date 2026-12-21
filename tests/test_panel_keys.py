@@ -78,6 +78,7 @@ ONE_PANEL = {
     "NarratePanel": "a form: Tab goes through its fields, as the DM's forms",
     "SpotPick": "one field and its list, the places",
     "AskPanel": "one field, the question",
+    "KeyPanel": "one field, the API key",
     "Spawn": "one panel, the object list",
     "KeysPresenter": "one scroll area",
     "LoadSaves": "one panel, the chronicle's saves (the start menu's Load screen)",

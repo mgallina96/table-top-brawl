@@ -554,13 +554,22 @@ data folder, outside the checkout), passed so that no other credential on the ma
 (`ANTHROPIC_API_KEY`, `ANTHROPIC_PROFILE`, the active `ant` profile). Without credentials, offline, or on an API
 error, the key SHALL show a notice with the reason (no credentials: naming the key file's path, `FIGHTS_ANTHROPIC_API_KEY`,
 `FIGHTS_ANTHROPIC_PROFILE`, `ant auth login` and `ANTHROPIC_API_KEY`) and record nothing; the fight SHALL NOT be
-blocked or changed. Tests SHALL NOT construct the Anthropic provider.
+blocked or changed. When the reason is missing or refused credentials, the fight SHALL first prompt for an API key in
+a masked field, naming the key file: a key given SHALL be saved there (readable by its owner only) and the same request
+sent again; the prompt closed SHALL show the notice. Tests SHALL NOT construct the Anthropic provider.
 
 #### Scenario: No credentials
 
 - **WHEN** the provider reports missing credentials
 - **THEN** the notice names the key file's path, `FIGHTS_ANTHROPIC_API_KEY`, `ant auth login` and ANTHROPIC_API_KEY, nothing is recorded,
   and the next action can be played at once
+
+#### Scenario: The key asked for
+
+- **WHEN** the provider reports missing credentials for `l` or an autopsy's question, and the player pastes a key in
+  the prompt and presses Enter
+- **THEN** the key is saved to the key file, the request is sent again and its line recorded; an empty field says so
+  and saves nothing; Esc closes the prompt with the notice, nothing saved or recorded
 
 #### Scenario: The game's own credentials
 

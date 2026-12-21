@@ -456,6 +456,7 @@ class Input(Component):
     suggestions: tuple[str, ...] = ()
     valid_range: tuple[int, int] | None = None
     invalid: bool = False  # the presenter's own check refuses the value (drawn invalid, as a failed validator)
+    password: bool = False  # its characters drawn masked (Input(password=True)): a secret, such as an API key
 
     @property
     def suggestion(self) -> str:

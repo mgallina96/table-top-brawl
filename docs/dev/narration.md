@@ -66,7 +66,8 @@ A fact nobody reports yet gets its event from the change that needs it.
 `l` on the fight screen asks a language model for a passage about the turns since its last one. The pieces:
 `llm.py` (the client: one request, every failure a reason, the SDK imported at the first call so the engine loads
 without it), `narrator.py` (the window, the request, the checks, the providers) `present/fight/narrate.py` (the
-key's flow), `narratepanel.py` (what `L` asks), `askpanel.py` (a question on an autopsy) and `narrationpane.py` (the panel the passages are read in, `V`). Behaviour: the `llm-narration` spec.
+key's flow), `narratepanel.py` (what `L` asks), `askpanel.py` (a question on an autopsy), `keypanel.py` (the prompt for an API key when there is none: a `no_key`
+`Answer` opens it, `llm.store_key()` saves the key and the request is sent again) and `narrationpane.py` (the panel the passages are read in, `V`). Behaviour: the `llm-narration` spec.
 
 - **The model only ever sees facts the engine already says.** Each turn of the window is re-derived from its log
   entry (`session.entry_outcome()`, shared with the replay viewer): its `summary()` and its events with names for

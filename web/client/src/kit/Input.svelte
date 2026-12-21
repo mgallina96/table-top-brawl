@@ -77,7 +77,7 @@
   <div class="field">
     <input
       bind:this={field}
-      type="text"
+      type={n.pw ? "password" : "text"}
       spellcheck="false"
       autocomplete="off"
       maxlength={(n.ml as number) || undefined}

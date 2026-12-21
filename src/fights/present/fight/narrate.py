@@ -17,14 +17,19 @@ An autopsy's Ask button (narrationpane.py) opens askpanel.py: `question()` sends
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from fights.engine import llm as LLM
 from fights.engine import narrator as NR
+from fights.engine import paths as P
 from fights.engine import settings as SET
 from fights.engine.session import SHELVED_OP, TELL_OP, ReplayError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fights.present.fight.owner import Fight
 
 WORKER = "narrate"
@@ -45,6 +50,8 @@ FAILED = "The narrator couldn't write: {}"
 WARNING = "warning"
 ASKING = "The narrator is answering"
 ANSWER_GONE = "The narrator's answer was dropped: the passage it is about is gone"
+KEY_SAVED = "The API key was saved to {}"
+KEY_NOT_SAVED = "The API key couldn't be saved: {}"
 
 log = logging.getLogger(__name__)
 
@@ -176,13 +183,28 @@ class Narrate:
         f.in_worker(
             WORKER,
             lambda: NR.narrate(provider, req),
-            lambda result: self.arrived(result, offer, entry, model, notes=notes, told=told, autopsies=req.autopsies),
+            lambda result: self.arrived(
+                result,
+                offer,
+                entry,
+                model,
+                notes=notes,
+                told=told,
+                autopsies=req.autopsies,
+                again=lambda: self.ask(offer),
+            ),
         )
 
-    def written(self, result: object) -> str | None:
-        """The worker is done: the text it gives, or None with a notice why there is none."""
+    def written(self, result: object, again: Callable[[], None] | None = None) -> str | None:
+        """The worker is done: the text it gives, or None with a notice why there is none; with no key (or one
+        refused), the key prompt first, and `again()` (the same request) once a key is saved.
+        """  # noqa: D205  the summary is one sentence over two lines
         self.busy = False
         f = self.fight
+        if getattr(result, "no_key", False) and again is not None:
+            reason = getattr(result, "reason", None) or LLM.no_key()
+            f.open_key(reason, P.api_key_file(os.environ), lambda key: self.keyed(key, reason, again))
+            return None
         if isinstance(result, BaseException):
             log.warning("narrator: %s", result)
             f.notify(FAILED.format(f"{type(result).__name__}: {result}"), severity=WARNING)
@@ -196,6 +218,20 @@ class Narrate:
         else:
             f.notify(FAILED.format(reason), severity=WARNING)
         return None
+
+    def keyed(self, key: str | None, reason: str, again: Callable[[], None]) -> None:
+        """The key prompt closed: `key` saved and the request sent again; None: the notice why there was no line."""
+        f = self.fight
+        if key is None:
+            f.notify(FAILED.format(reason), severity=WARNING)
+            return
+        try:
+            path = LLM.store_key(key)
+        except OSError as e:
+            f.notify(KEY_NOT_SAVED.format(e), severity=WARNING)
+            return
+        f.notify(KEY_SAVED.format(path))
+        again()
 
     def press_ask(self, entry: int, who: str) -> None:
         """Ask pressed on the autopsy of fighter `who` in the passage at log index `entry`: the panel for a question,
@@ -228,15 +264,26 @@ class Narrate:
         self.busy = True
         f.notify(ASKING)
         f.in_worker(
-            WORKER, lambda: NR.narrate(provider, req), lambda result: self.answered(result, told, who, text, model)
+            WORKER,
+            lambda: NR.narrate(provider, req),
+            lambda result: self.answered(result, told, who, text, model, again=lambda: self.ask_about(k, who, text)),
         )
 
-    def answered(self, result: object, told: dict, who: str, question: str, model: str) -> None:
+    def answered(
+        self,
+        result: object,
+        told: dict,
+        who: str,
+        question: str,
+        model: str,
+        *,
+        again: Callable[[], None] | None = None,
+    ) -> None:
         """The worker's answer to `question`, kept in the passage `told`: it may have been shelved or logged again by an
         undo meanwhile, so it is found by what it says.
         """  # noqa: D205  the summary is one sentence over two lines
         f = self.fight
-        if (answer := self.written(result)) is None:
+        if (answer := self.written(result, again)) is None:
             return
         same = [
             i
@@ -262,12 +309,13 @@ class Narrate:
         notes: tuple[str, ...] = (),
         told: dict | None = None,
         autopsies: tuple[NR.Autopsy, ...] = (),
+        again: Callable[[], None] | None = None,
     ) -> None:
         """The worker's result: a line recorded (or the one `offer` rewrites, whose entry was `told`) and shown, with
         the `notes` of what was asked for and the `autopsies` found in it, or a notice why not (nothing recorded).
         """  # noqa: D205  the summary is one sentence over two lines
         f = self.fight
-        if (written := self.written(result)) is None:
+        if (written := self.written(result, again)) is None:
             return
         win = offer.win
         entries, through = f.session.entries, win.through or 0

@@ -30,6 +30,7 @@ from fights.engine import settings as SET
 from fights.present.fight import narrate as NA
 from fights.present.fight.text import TELL_STYLE
 from fights.present.fight import narratepanel as PN
+from fights.present.fight import keypanel as KP
 from fights.present.fight import narrationpane as NN
 from fights.present.fight import screen as SC
 from fights.present.fight.askpanel import NO_QUESTION
@@ -250,6 +251,8 @@ def test_no_credentials(duo):
     stub = Stub(error=api_error(anthropic.AuthenticationError, 401))
     assert LLM.Client(make=lambda: stub).ask("s", "u").reason == LLM.no_key()
     assert str(paths.api_key_file(os.environ)) in LLM.no_key()  # where to put a key
+    assert LLM.Client(make=lambda: stub).ask("s", "u").no_key  # a key would help: the fight asks for one
+    assert not LLM.Client(make=lambda: Stub(error=api_error(anthropic.RateLimitError, 429))).ask("s", "u").no_key
     stub = Stub(error=anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com")))
     assert LLM.Client(make=lambda: stub).ask("s", "u").reason == LLM.OFFLINE
     stub = Stub(error=api_error(anthropic.RateLimitError, 429))
@@ -316,6 +319,87 @@ def test_the_games_own_credentials(monkeypatch, tmp_path):
     assert anthropic.Anthropic(**LLM.credentials()).api_key == "sk-ant-game"  # the job's key is never read
     monkeypatch.setenv(LLM.KEY_ENV, "  ")
     assert LLM.credentials() == {"profile": "fights"}  # blank: unset
+
+
+def test_a_key_is_stored(monkeypatch, tmp_path):
+    """Scenario "The key asked for": store_key() writes the key file (its folder made, the owner's alone), and the
+    next client built reads it."""
+    key_file = tmp_path / "fights" / "anthropic-api-key"
+    monkeypatch.setenv("FIGHTS_ANTHROPIC_KEY_FILE", str(key_file))
+    for var in (LLM.KEY_ENV, LLM.PROFILE_ENV):
+        monkeypatch.delenv(var, raising=False)
+    assert LLM.store_key("  sk-ant-new \n") == key_file
+    assert key_file.read_text(encoding="utf-8") == "sk-ant-new\n"
+    if os.name == "posix":
+        assert key_file.stat().st_mode & 0o777 == 0o600
+    assert LLM.credentials() == {"api_key": "sk-ant-new"}
+
+
+def test_a_client_without_a_key_tries_again():
+    """A request that found no credentials forgets its SDK client: the next one makes it again (a key just saved)."""
+    made = []
+
+    def make():
+        made.append(1)
+        if len(made) == 1:
+            raise TypeError("Could not resolve authentication method")
+        return Stub(text="A line.")
+
+    client = LLM.Client(make=make)
+    assert client.ask("s", "u").no_key
+    assert client.ask("s", "u").text == "A line." and len(made) == 2
+
+
+def missing_key() -> NR.Reply:
+    return NR.Reply(None, LLM.no_key(), no_key=True)
+
+
+def test_the_key_asked_for(duo, monkeypatch, tmp_path):
+    """Scenario "The key asked for": with no key, `l` opens the key prompt (a masked field); an empty one says so;
+    the key given is saved to the key file and the same request is sent again, its line recorded."""
+    key_file = tmp_path / "anthropic-api-key"
+    monkeypatch.setenv("FIGHTS_ANTHROPIC_KEY_FILE", str(key_file))
+
+    async def t(app, pilot):
+        h = pilot.harness
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        assert isinstance(h.presenter, KP.KeyPanel)
+        assert str(key_file) in h.text("keytext") and h.find(KP.KeyPanel.FIELD).password
+        h.click(KP.KeyPanel.GO)
+        assert h.text("keymsg") == KP.NO_KEY_GIVEN and not key_file.exists()
+        h.set_field(KP.KeyPanel.FIELD, "sk-ant-test")
+        h.click(KP.KeyPanel.GO)
+        await settled(pilot)
+        assert not isinstance(h.presenter, KP.KeyPanel)
+        assert key_file.read_text(encoding="utf-8").strip() == "sk-ant-test"
+        assert NA.KEY_SAVED.format(key_file) in app.notes
+        first, again = provider(app).requests
+        assert again.message() == first.message()
+        assert [e["text"] for e in tells(app)] == ["A line."]
+
+    run(make_app(duo, [missing_key(), "A line."]), t)
+
+
+def test_the_key_prompt_closed(duo, monkeypatch, tmp_path):
+    """Scenario "The key asked for": Esc closes the prompt: the notice says why, nothing is saved or recorded, and the
+    next action can be played at once."""
+    key_file = tmp_path / "anthropic-api-key"
+    monkeypatch.setenv("FIGHTS_ANTHROPIC_KEY_FILE", str(key_file))
+
+    async def t(app, pilot):
+        h = pilot.harness
+        await play(app, pilot, "jab", "B", HIT)
+        await press(pilot, "l")
+        assert isinstance(h.presenter, KP.KeyPanel)
+        h.press("escape")
+        assert not isinstance(h.presenter, KP.KeyPanel)
+        assert NA.FAILED.format(LLM.no_key()) in app.notes
+        assert not key_file.exists() and tells(app) == [] and not app.teller.busy
+        await play(app, pilot, "wait")
+        assert app.turn_no == 3
+
+    run(make_app(duo, [missing_key()]), t)
 
 
 def test_the_guard_refuses_the_real_narrator():

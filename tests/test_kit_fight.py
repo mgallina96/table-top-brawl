@@ -164,6 +164,14 @@ def test_a_copy_reaches_the_client():
     assert session.view_message()["version"] == WH.PROTOCOL
 
 
+def test_a_masked_field_on_the_web_host(tmp_path):
+    """The key prompt's field (Input(password=True)) reaches the browser masked."""
+    from fights.present.fight import keypanel as KP  # noqa: PLC0415  the one test of a fight dialog here
+
+    session = WH.Session(PanelProgram(KP.KeyPanel("no API key", tmp_path / "key")), SIZE)
+    assert node(session.view_message(), KP.KeyPanel.FIELD)["pw"] == 1
+
+
 def test_the_log_on_the_web_host():
     session = WH.Session(PanelProgram(Panel(lines=5)), SIZE)
     log = node(session.view_message(), "log")
