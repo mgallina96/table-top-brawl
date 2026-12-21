@@ -225,6 +225,7 @@ class FightLogic:
         self.side_overlay = False  # `S`: every fighter's side drawn above the map's layers (side-overlay; not saved)
         self.target_list_open = False  # `T`'s list is up: a pick under way (the side overlay shows)
         self.rulers = False  # `R`: coordinate rulers on the map pane (when it has room; not saved)
+        self.view3d = SET.map_3d()  # `3`: the map in 3D (web-map-3d), as the data root's settings.json remembers it
         # `Z` / --motion: a turn is animated on the map before the next one starts (off in library use and tests)
         self.motion = motion
         self.motion_said = motion  # the sub-title says "motion off" once motion was on (or Z was pressed)
@@ -681,6 +682,14 @@ class FightLogic:
         self.side_overlay = not self.side_overlay
         self.notify("Sides " + ("shown" if self.side_overlay else "hidden"))
         self.update_subtitle()
+        if self.panes_up():
+            self.board.refresh_map()
+
+    def action_view_3d(self) -> None:
+        """`3`: the map in 3D or flat (web-map-3d), at once; the choice written to the data root's settings.json."""
+        self.view3d = not self.view3d
+        SET.set_flag("map_3d", self.view3d)
+        self.notify("3D view" if self.view3d else "Flat map")
         if self.panes_up():
             self.board.refresh_map()
 

@@ -10,7 +10,8 @@ resolved through MONOKAI; `b`, `i`, `u`, `s`, `d` dim, `r` reverse), the rest th
 `diff(old, new)` gives the ops from the tree a client holds to the next: `set` (a node's changed fields, `del` those
 gone), `replace` (a node whose children changed in number, kind or key, sent whole), `log` (a log's lines: how
 many dropped from the front, the lines written since), `ground` (a map's marks appended, ground_op()), `cells` (a
-map's cells that changed, `[x, y, glyph, fg, bg, flags]`). An unchanged node sends nothing.
+map's cells that changed, `[x, y, glyph, fg, bg, flags]`), `floor` (the same for its 3D view's floor, web-map-3d).
+An unchanged node sends nothing.
 
 The footer's keys are worked out here (`footer_bindings()`): the bindings Textual's Footer shows, in its order.
 """
@@ -363,6 +364,12 @@ class Serializer:
             }
         if c.light is not None:  # web-dynamic-lighting: the client's light pass
             out["light"] = light_json(c.light)
+        if c.view3d:  # web-map-3d: the 3D view over the map, its floor and its standing cells
+            out["view3d"] = True
+            if c.floor is not None:
+                out["floor"] = map_cells(c.floor, c.cell_width)
+            if c.solids is not None:
+                out["solids"] = solids_json(c.solids)
 
     def field(self, c: K.Input, out: dict) -> None:
         """A text field: its value and version, placeholder, type, limits, suggestions, validity and selection."""
@@ -441,6 +448,15 @@ def wet_json(wet: dict | None) -> dict:
     return out
 
 
+def solids_json(solids: dict) -> dict:
+    """A map's standing cells on the wire (web-map-3d, layers.solid_field()): its tuples as lists."""
+    return {
+        "at": list(solids["at"]),
+        "shapes": [list(s) for s in solids["shapes"]],
+        "cells": [list(r) for r in solids["cells"]],
+    }
+
+
 def light_json(light: dict) -> dict:
     """A map's `light` (layers.light_field()) as JSON: its tuples as lists, its model and its look as they are."""
     lit = light["lit"]
@@ -488,6 +504,9 @@ def _diff(old: dict, new: dict, ops: list[dict], screen: int) -> None:
     if new["k"] == "Map" and "cells" in changed and (cells := cell_diff(old["cells"], new["cells"])):
         del changed["cells"]
         ops.append({"op": "cells", "s": screen, "id": new["id"], "cells": cells})
+    if new["k"] == "Map" and "floor" in changed and "floor" in old and (cells := cell_diff(old["floor"], new["floor"])):
+        del changed["floor"]  # web-map-3d: the 3D view's floor patched as the cells are
+        ops.append({"op": "floor", "s": screen, "id": new["id"], "cells": cells})
     if changed or gone:
         op: dict = {"op": "set", "s": screen, "id": new["id"], "f": changed}
         if gone:
@@ -571,9 +590,9 @@ def apply(tree: dict, ops: list[dict]) -> dict:
             node["lines"] = node["lines"][op["drop"] :] + op["add"]
         elif op["op"] == "ground":
             node["ground"] = list(node.get("ground") or []) + op["add"]
-        elif op["op"] == "cells":
+        elif op["op"] in {"cells", "floor"}:
             for x, y, *cell in op["cells"]:
-                node["cells"][y][x] = cell
+                node["cells" if op["op"] == "cells" else "floor"][y][x] = cell
     return tree
 
 

@@ -769,6 +769,9 @@ class Map(Component):
     model's numbers, for the client's light pass (layers.light_field(); the text then holds no light).
     `guides` (icon-preview): the client draws the cell grid and each figure's baseline over the map; `fixed_zoom`:
     the client keeps `zoom` whatever the wheel does (the icon preview's zoom strip).
+    `view3d` (web-map-3d): the client lays its 3D view over the map (where it can draw one); with it, `floor` (the
+    window's cells drawn with no fighters and every standing cell as the floor under it, map_text(bare=True), its
+    first cell the window's) and `solids` (`{at, shapes, cells}`, layers.solid_field()).
     """
 
     text: Text | str = ""
@@ -812,6 +815,9 @@ class Map(Component):
     light: dict | None = (
         None  # web-dynamic-lighting: the map's light for the client's light pass (layers.light_field())
     )
+    view3d: bool = False  # web-map-3d: the client shows the 3D view over the flat map (the fight screen's `3`)
+    floor: Text | str | None = None  # web-map-3d: the window drawn bare (map_text(bare=True)), the 3D view's floor
+    solids: dict | None = None  # web-map-3d: the window's standing cells (layers.solid_field())
 
     @property
     def focusable(self) -> bool:
