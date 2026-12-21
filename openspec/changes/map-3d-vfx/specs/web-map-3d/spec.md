@@ -104,7 +104,9 @@ animation's landing time: a cone's drops at 0.25 s, a swoosh drop at its sweep's
 (SWOOSH_S − 0.06) + 0.05` s), a spurt at its `t` plus `SPURT_FLIGHT_S` (0.3 s), lumps at `LUMP_FLIGHT_S` (0.4 s), a
 splash at 0.2 s, a splat at 0.12 s, debris at 0.25 s. Between, it SHALL move at a steady pace across the floor and on a
 parabola in height (`h(k) = LAUNCH × (1 − k) + ARC × d × 4k(1 − k)`, `ARC` 0.35, `d` its distance across the floor).
-A drop the flat map stops at a raised cell's edge SHALL land at that edge, at the foot of the wall's face. A cube's
+A drop the flat map stops at a raised cell's edge SHALL end on that edge where the wall's splash of it is (at the
+splash's height on the side, `map3d/stains.ts`), and a lump a wall stops where its splat is; on a side the scene
+doesn't build, at the foot of the edge. A cube's
 edge SHALL be the piece's flat diameter rounded up to whole sixteenths of a cell, its colour the mark's fresh ink (its
 material's: bone's pale chips, ash at 0.55), lit by the map's light where it is.
 
@@ -140,8 +142,8 @@ cone drops still fly (the flat map animates them); no gore kind does.
 #### Scenario: Blood against the wall
 
 - **WHEN** a fresh `spray` on the target's own cell points at a raised cell next to it, with the gore flag on
-- **THEN** the drops the flat map stops at the shared edge land on that edge at floor height, and no cube is ever past
-  the edge
+- **THEN** the drops the flat map stops at the shared edge end on that edge at their wall splash's height (at floor
+  height where the side isn't built), and no cube is ever past the edge
 
 #### Scenario: An old mark
 

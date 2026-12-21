@@ -139,6 +139,59 @@ function wallDrops(m: GroundMark, scene: GO.GoreScene, raisedKey: string): WallD
   return got;
 }
 
+/** A spray's drop a wall stopped, with the wall's own draws for its splash (rng(seed ^ WALL_SALT), in the drops'
+ * order): its height's jitter, its drip's run, its seed. */
+export interface WallSplash {
+  d: WallDrop;
+  jit: number;
+  run: number;
+  own: number;
+}
+
+/** The splashes of spray mark `m` on the walls (with the gore flag on: `scene`), in its drops' order. The 3D view's
+ * flying drops (map3d/vfx/gore.ts) end where these are. */
+export function sprayWalls(m: GroundMark, scene: GO.GoreScene, raisedKey = [...scene.raised].join(";")): WallSplash[] {
+  const w = rng(m[3] ^ WALL_SALT);
+  return wallDrops(m, scene, raisedKey).map((d) => {
+    const [jit, run, own] = [(w() * 2 - 1) * JITTER, lerp(DRIP_LEN[0], DRIP_LEN[1], w()), seedOf(w)];
+    return { d, jit, run, own };
+  });
+}
+
+/** A wall splash's centre over the floor on a side `height` tall: lower the farther its drop flew. */
+export const splashY = (s: WallSplash, height: number): number => clamp(SPLASH_Y[0] - SPLASH_Y[1] * s.d.d + s.jit, LOWEST, Math.max(LOWEST, height - UNDER_TOP));
+
+/** A lump of a `lumps` mark that lands in a raised cell: its index and plan, its splat's centre over the floor
+ * (unclamped), and where its way crossed into the cell. */
+export interface WallLump {
+  j: number;
+  l: GO.Lump;
+  y: number;
+  x: number;
+  z: number;
+  edge: GO.Edge;
+}
+
+/** The lumps of `lumps` mark `m` that a wall stops, in its lumps' order (rng(seed ^ WALL_SALT) gives each a height). */
+export function lumpWalls(m: GroundMark, scene: GO.GoreScene): WallLump[] {
+  const [col, row, , seed, dx, dy] = m;
+  const c: [number, number] = [col + 0.5, row + 0.5];
+  const { lumps } = GO.lumpPlan(rng(seed), c, [dx, dy], GO.fieldsOf(m).over ?? GO.LUMP_SHARE, GO.capsOf(scene));
+  const w = rng(seed ^ WALL_SALT);
+  const out: WallLump[] = [];
+  lumps.forEach((l, j) => {
+    const y = lerp(LUMP_Y[0], LUMP_Y[1], w());
+    const at = `${Math.floor(l.x)},${Math.floor(l.y)}`;
+    if (!scene.raised.has(at)) return;
+    const [x, z, edge] = GO.edgeOf(c[0], c[1], l.x, l.y, new Set([at]));
+    if (edge) out.push({ j, l, y, x, z, edge });
+  });
+  return out;
+}
+
+/** A wall lump's splat's centre over the floor on a side `height` tall. */
+export const lumpY = (w: WallLump, height: number): number => clamp(w.y, LOWEST, Math.max(LOWEST, height - UNDER_TOP));
+
 /** Whether a raised cell lies within `reach` cells of (`col`, `row`). */
 function nearRaised(raised: Set<string>, col: number, row: number, reach: number): boolean {
   for (let y = row - reach; y <= row + reach; y++) for (let x = col - reach; x <= col + reach; x++) if (raised.has(`${x},${y}`)) return true;
@@ -193,7 +246,6 @@ export function placeStains(ground: readonly GroundMark[], sides: Map<string, Bu
   const raised = scene.raised;
   const raisedKey = [...raised].join(";");
   const ks = scorchKs(ground);
-  const caps = GO.capsOf(scene);
   ground.forEach((m, i) => {
     const [col, row, kind, seed, dx, dy] = m;
     const fresh = i >= o.freshFrom;
@@ -209,42 +261,33 @@ export function placeStains(ground: readonly GroundMark[], sides: Map<string, Bu
     if (kind === "spray" && scene.on) {
       if (!nearRaised(raised, col, row, sprayReach(sprayCone(m, scene).big))) return;
       const ink = blood();
-      const w = rng(seed ^ WALL_SALT);
       const most = DRIP_BY_MAT[ink.mat] ?? 1;
-      for (const d of wallDrops(m, scene, raisedKey)) {
-        const [jit, run, own] = [(w() * 2 - 1) * JITTER, lerp(DRIP_LEN[0], DRIP_LEN[1], w()), seedOf(w)];
+      for (const s of sprayWalls(m, scene, raisedKey)) {
+        const { d, run, own } = s;
         if (ink.mat === "bone" && d.i >= BONE_DROPS) continue;
         put(d.cell, d.face, (side) => {
-          const y = clamp(SPLASH_Y[0] - SPLASH_Y[1] * d.d + jit, LOWEST, Math.max(LOWEST, side.height - UNDER_TOP));
-          const s: Stain = { kind: "splash", ...base, seed: own, u: uAt(d.face, d.cell, d.x, d.y), y, w: d.r * 1.1, h: d.r * 1.5, blood: ink };
-          if (side.height >= CUT_FROM && d.r >= DRIP_FROM_R && most > 0) s.drip = Math.max(DRIP_FOOT, y - run * most);
-          return s;
+          const y = splashY(s, side.height);
+          const st: Stain = { kind: "splash", ...base, seed: own, u: uAt(d.face, d.cell, d.x, d.y), y, w: d.r * 1.1, h: d.r * 1.5, blood: ink };
+          if (side.height >= CUT_FROM && d.r >= DRIP_FROM_R && most > 0) st.drip = Math.max(DRIP_FOOT, y - run * most);
+          return st;
         });
       }
     } else if (kind === "lumps" && scene.on) {
-      const f = GO.fieldsOf(m);
-      const c: [number, number] = [col + 0.5, row + 0.5];
-      const { lumps } = GO.lumpPlan(rng(seed), c, [dx, dy], f.over ?? GO.LUMP_SHARE, caps);
-      const w = rng(seed ^ WALL_SALT);
       const ink = blood();
-      lumps.forEach((l, j) => {
-        const y = lerp(LUMP_Y[0], LUMP_Y[1], w());
-        const at = `${Math.floor(l.x)},${Math.floor(l.y)}`;
-        if (!raised.has(at)) return;
-        const [ex, ey, hit] = GO.edgeOf(c[0], c[1], l.x, l.y, new Set([at]));
-        if (!hit) return;
-        put(hit.cell, hit.face, (side) => ({
+      for (const wl of lumpWalls(m, scene)) {
+        const { j, l, edge } = wl;
+        put(edge.cell, edge.face, (side) => ({
           kind: "lump",
           ...base,
           seed: seed + 31 * (j + 1), // the floor's stream for the lump's bits (GO.lumps())
-          u: uAt(hit.face, hit.cell, ex, ey),
-          y: clamp(y, LOWEST, Math.max(LOWEST, side.height - UNDER_TOP)),
+          u: uAt(edge.face, edge.cell, wl.x, wl.z),
+          y: lumpY(wl, side.height),
           w: l.r,
           h: l.r,
           blood: ink,
           look: l.style,
         }));
-      });
+      }
     } else if (kind === "scorch" || kind === "etch") {
       const top = kind === "scorch" ? CHAR_Y[0] + CHAR_Y[1] * (ks.get(i) ?? CHAR_LONE) : ETCH_TOP;
       for (const [ax, ay, face] of AROUND) {

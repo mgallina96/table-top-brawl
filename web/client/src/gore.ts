@@ -40,6 +40,10 @@ export const LUMP_FLIGHT_S = 0.4; // a fresh lump's flight
 export const SPURT_GAP_S = 0.17; // a stab's three spurts, this far apart
 export const SPURT_FLIGHT_S = 0.3;
 export const SWOOSH_S = 0.2; // a cast-off sweeps in over this
+export const CONE_LAND_S = 0.25; // a spray's cone drops land (ground.ts spray()) ...
+export const SPLASH_LAND_S = 0.2; // ... a splash's drops ...
+export const SPLAT_LAND_S = 0.12; // ... the drops at a splat's spikes' tips ...
+export const DEBRIS_LAND_S = 0.25; // ... and debris's bits, this long after their mark's birth
 export const EMBERS_S = 2; // a fresh char's embers die out over this
 export const SOURCE_EVERY_S = 0.9; // a pool by the water adds a cloud this often ...
 export const CLOUD_LIFE_S = 5.5; // ... each living this long ...
@@ -179,23 +183,26 @@ function lumpInks(mat: string): [string, string, string] {
   return mat === "ichor" ? ["rgb(30,58,14)", "rgb(160,176,84)", "rgb(160,176,84)"] : ["rgb(62,6,9)", "rgb(140,64,60)", "rgb(150,78,72)"];
 }
 
+/** A lump's own colour by its material (a machine's bolts, bone's chips, ash); none: its blood's ink. */
+export const LUMP_INK: Record<string, string> = { oil: "rgb(124,128,134)", bone: "rgb(222,212,188)", ash: "rgb(82,79,76)" };
+
 /** One lump at its place on `g` (`k` its size so far), in `ink` and its material's look (on the floor, and on a wall
  * in 3D: map3d/stains.ts). */
 export function drawLump(g: G, l: Lump, x: number, y: number, k: number, ink: string, mat: string, r: () => number): void {
   const [dark, pale, core] = lumpInks(mat);
   if (mat === "oil") {
-    g.fillStyle = "rgb(124,128,134)"; // a machine's: bolts and bits of plate
+    g.fillStyle = LUMP_INK.oil; // a machine's: bolts and bits of plate
     const w = l.r * 1.3 * k;
     g.fillRect(x - w / 2, y - w / 2, w, w * (0.6 + r() * 0.6));
     return;
   }
   if (mat === "bone") {
-    g.fillStyle = "rgb(222,212,188)";
+    g.fillStyle = LUMP_INK.bone;
     oval(g, x, y, l.r * 1.1 * k, l.r * 0.42 * k, r() * TAU);
     return;
   }
   if (mat === "ash") {
-    g.fillStyle = "rgb(82,79,76)";
+    g.fillStyle = LUMP_INK.ash;
     for (let i = 0; i < 4; i++) circ(g, x + (r() - 0.5) * l.r * 2, y + (r() - 0.5) * l.r * 2, l.r * 0.35 * k);
     return;
   }
@@ -227,11 +234,13 @@ export function drawLump(g: G, l: Lump, x: number, y: number, k: number, ink: st
   circ(g, x - l.r * 0.15, y - l.r * 0.15, l.r * 0.5 * k);
 }
 
-/** A `lumps` mark: its lumps flying out from `c` and landing within LUMP_FLIGHT_S when fresh, landed otherwise. */
-export function lumps(seed: number, rng: (s: number) => () => number, c: Pt, dir: Pt, over: number, ink: (age: number) => string, mat: string, caps = CAPS) {
+/** A `lumps` mark: its lumps flying out from `c` and landing within LUMP_FLIGHT_S when fresh, landed otherwise
+ * (`airborne`, the 3D view's: none drawn before they land, the scene flies them). */
+export function lumps(seed: number, rng: (s: number) => () => number, c: Pt, dir: Pt, over: number, ink: (age: number) => string, mat: string, caps = CAPS, airborne = false) {
   const { lumps: plan } = lumpPlan(rng(seed), c, dir, over, caps);
   return (g: G, age: number) => {
     const t = clamp01(age / LUMP_FLIGHT_S);
+    if (airborne && t < 1) return;
     const p = ease(t);
     plan.forEach((l, i) => {
       const r = rng(seed + 31 * (i + 1));
@@ -301,13 +310,18 @@ export function castoffPlan(r: () => number, target: Pt, dir: Pt, big = 1): { sp
   return { splats, swooshes };
 }
 
-export function castoff(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string, big = 1) {
+/** When drop `d` of swoosh `k` of a cast-off has landed (s from its mark's birth): castoff() draws it whole from then. */
+export const swooshLand = (k: number, d: Drop) => (k % 2) * 0.05 + d.t * (SWOOSH_S - 0.06) + 0.05;
+
+/** A blade's cast-off drawn at `age`; `airborne` (the 3D view's): each swoosh drop only once landed, whole. */
+export function castoff(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string, big = 1, airborne = false) {
   const plan = castoffPlan(r, target, dir, big);
   return (g: G, age: number) => {
     g.fillStyle = ink(age);
     for (const [x, y, rr] of plan.splats) circ(g, x, y, rr * ease(clamp01(age / 0.1)));
     plan.swooshes.forEach((drops, k) => {
       for (const d of drops) {
+        if (airborne && age < swooshLand(k, d)) continue;
         const show = ease(clamp01((age - (k % 2) * 0.05 - d.t * (SWOOSH_S - 0.06)) / 0.05));
         if (show > 0) oval(g, d.x, d.y, d.r * 1.7 * show, d.r * show, d.h);
       }
@@ -334,16 +348,20 @@ export function stabPlan(r: () => number, target: Pt, dir: Pt, big = 1): { splat
   return { splat, spurts };
 }
 
-export function fountain(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string, big = 1) {
+/** Where a stab's spurts leave from: 0.12 of a cell ahead of the target's centre along `dir`. */
+export const spurtFrom = (target: Pt, dir: Pt): Pt => [target[0] + Math.cos(Math.atan2(dir[1], dir[0])) * 0.12, target[1] + Math.sin(Math.atan2(dir[1], dir[0])) * 0.12];
+
+/** A stab's fountain drawn at `age`; `airborne` (the 3D view's): each spurt's drop only once landed. */
+export function fountain(r: () => number, target: Pt, dir: Pt, ink: (age: number) => string, big = 1, airborne = false) {
   const plan = stabPlan(r, target, dir, big);
-  const from: Pt = [target[0] + Math.cos(Math.atan2(dir[1], dir[0])) * 0.12, target[1] + Math.sin(Math.atan2(dir[1], dir[0])) * 0.12];
+  const from = spurtFrom(target, dir);
   return (g: G, age: number) => {
     g.fillStyle = ink(age);
     for (const [x, y, rr] of plan.splat) circ(g, x, y, rr * ease(clamp01(age / 0.1)));
     for (const spurt of plan.spurts)
       for (const d of spurt) {
         const t = (age - d.t) / SPURT_FLIGHT_S;
-        if (t <= 0) continue;
+        if (t <= 0 || (airborne && t < 1)) continue;
         const k = clamp01(t);
         const lift = k < 1 ? 4 * 0.25 * k * (1 - k) : 0; // the arc up and down, drawn as a rise on the map
         circ(g, lerp(from[0], d.x, k), lerp(from[1], d.y, k) - lift, d.r * (k < 1 ? 0.8 : 1));
@@ -439,47 +457,83 @@ export function track(r: () => number, c: Pt, left: number, ink: (age: number) =
 /** A pool's centre on cell `c` (its lobes lie a little low on the cell). */
 export const poolCentre = (c: Pt): Pt => [c[0], c[1] + 0.05];
 
-/** A splash: six to eight drops in a ring just outside the cell's pool, flicked out within 0.2 s. */
-export function splash(r: () => number, c: Pt, ink: (age: number) => string) {
+/** A splash's ring of drops round its pool's centre `o`: each drop's angle, distance and radius. */
+export function splashPlan(r: () => number, c: Pt): { o: Pt; drops: [number, number, number][] } {
   const o = poolCentre(c);
-  const drops = Array.from({ length: 6 + Math.floor(r() * 3) }, () => {
+  const drops = Array.from({ length: 6 + Math.floor(r() * 3) }, (): [number, number, number] => {
     const a = r() * TAU;
     return [a, 0.58 + r() * 0.22, 0.035 + r() * 0.03];
   });
+  return { o, drops };
+}
+
+/** Where a splash's drop (splashPlan()'s) is `p` of the way out (1: landed). */
+export const splashAt = (o: Pt, [a, d]: [number, number, number], p: number): Pt => [o[0] + Math.cos(a) * d * (0.4 + 0.6 * p), o[1] + Math.sin(a) * d * 0.7 * (0.4 + 0.6 * p)];
+
+/** A splash: six to eight drops in a ring just outside the cell's pool, flicked out within SPLASH_LAND_S; `airborne`
+ * (the 3D view's): drawn only once landed. */
+export function splash(r: () => number, c: Pt, ink: (age: number) => string, airborne = false) {
+  const { o, drops } = splashPlan(r, c);
   return (g: G, age: number) => {
-    const p = ease(clamp01(age / 0.2));
+    if (airborne && age < SPLASH_LAND_S) return;
+    const p = ease(clamp01(age / SPLASH_LAND_S));
     g.fillStyle = ink(age);
-    for (const [a, d, rr] of drops) circ(g, o[0] + Math.cos(a) * d * (0.4 + 0.6 * p), o[1] + Math.sin(a) * d * 0.7 * (0.4 + 0.6 * p), rr);
+    for (const drop of drops) {
+      const [x, y] = splashAt(o, drop, p);
+      circ(g, x, y, drop[2]);
+    }
   };
 }
 
-/** A fall's splat: a disc with ten spikes all round and a drop at each tip, spreading in 0.12 s. */
-export function splat(r: () => number, c: Pt, ink: (age: number) => string) {
+/** A fall's splat: its disc's centre `o`, and its ten spikes' angles and lengths. */
+export function splatPlan(r: () => number, c: Pt): { o: Pt; spikes: [number, number][] } {
   const o: Pt = [c[0], c[1] + 0.05];
-  const spikes = Array.from({ length: 10 }, (_, i) => [(i / 10) * TAU + (r() - 0.5) * 0.4, 0.35 + r() * 0.45]);
+  const spikes = Array.from({ length: 10 }, (_, i): [number, number] => [(i / 10) * TAU + (r() - 0.5) * 0.4, 0.35 + r() * 0.45]);
+  return { o, spikes };
+}
+
+export const SPLAT_TIP = 0.035; // the drop at a splat's spike's tip: its radius, landed
+
+/** Where the drop at the tip of a splat's spike `len` long at angle `a` lies. */
+export const splatTip = (o: Pt, a: number, len: number): Pt => [o[0] + Math.cos(a) * (len + 0.07), o[1] + Math.sin(a) * (len + 0.07)];
+
+/** A fall's splat: a disc with ten spikes all round and a drop at each tip, spreading in SPLAT_LAND_S; `airborne`
+ * (the 3D view's): the tips' drops only once landed. */
+export function splat(r: () => number, c: Pt, ink: (age: number) => string, airborne = false) {
+  const { o, spikes } = splatPlan(r, c);
   return (g: G, age: number) => {
-    const k = ease(clamp01(age / 0.12));
+    const k = ease(clamp01(age / SPLAT_LAND_S));
     g.fillStyle = ink(age);
     circ(g, o[0], o[1], 0.22 * k);
     for (const [a, l] of spikes) {
       const len = l * k;
       oval(g, o[0] + (Math.cos(a) * len) / 2, o[1] + (Math.sin(a) * len) / 2, len / 2, 0.045, a);
-      circ(g, o[0] + Math.cos(a) * (len + 0.07), o[1] + Math.sin(a) * (len + 0.07), 0.035 * k);
+      if (airborne && age < SPLAT_LAND_S) continue;
+      const [x, y] = splatTip(o, a, len);
+      circ(g, x, y, SPLAT_TIP * k);
     }
   };
 }
 
-/** Debris: a dozen or more matte bits of 1 to 4 of the prototype's 16 pixels a cell, in `tone` or grey-green. */
-export function debris(r: () => number, c: Pt, tone?: string) {
+/** Debris's bits: its two tones, and each bit landed (its corner, width and height in cells, 1 when dark). */
+export function debrisPlan(r: () => number, c: Pt, tone?: string): { light: RGB; dark: RGB; bits: [number, number, number, number, number][] } {
   const own = tone ? hexRgb(tone) : null;
   const [light, dark]: [RGB, RGB] = own ? [own, own.map((v) => Math.round(v * 0.72)) as RGB] : [[96, 110, 100], [70, 82, 74]];
-  const bits = Array.from({ length: 12 + Math.floor(r() * 6) }, () => {
+  const bits = Array.from({ length: 12 + Math.floor(r() * 6) }, (): [number, number, number, number, number] => {
     const a = r() * TAU;
     const d = Math.sqrt(r()) * 0.48;
     return [c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d * 0.8, (1 + Math.floor(r() * 4)) / 16, (1 + Math.floor(r() * 3)) / 16, r() < 0.5 ? 1 : 0];
   });
+  return { light, dark, bits };
+}
+
+/** Debris: a dozen or more matte bits of 1 to 4 of the prototype's 16 pixels a cell, in `tone` or grey-green, out
+ * within DEBRIS_LAND_S; `airborne` (the 3D view's): drawn only once landed. */
+export function debris(r: () => number, c: Pt, tone?: string, airborne = false) {
+  const { light, dark, bits } = debrisPlan(r, c, tone);
   return (g: G, age: number) => {
-    const p = ease(clamp01(age / 0.25));
+    if (airborne && age < DEBRIS_LAND_S) return;
+    const p = ease(clamp01(age / DEBRIS_LAND_S));
     for (const [x, y, w, h, d] of bits) {
       g.fillStyle = rgb(d ? dark : light);
       g.fillRect(lerp(c[0], x, p), lerp(c[1], y, p), w, h);

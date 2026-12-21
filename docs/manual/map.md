@@ -223,9 +223,14 @@ pick a target on your own turn.
 A turn plays in 3D, at the flat map's pace: the fighters' cards slide from cell to cell with a small hop (a push or a
 throw slides with none), a striker's card lunges at the cell it hits, a card on a flashed cell takes the flash's
 colour, and a fighter knocked down tips over onto the floor toward the side they fall to (getting up turns them back).
-The floor flashes with the hits and shows the moves' paths. Flames, gore bursts and acid lie on the floor, embers rise
-from the flames, a thrown thing flies at chest height along its line, and the callouts ("miss", "crit!") float over
-their cell. Any key ends the animation at once, as on the flat map.
+The floor flashes with the hits and shows the moves' paths. The effects stand up, in the flat map's blocky mosaic
+look and colours: flames rise from the burning cells as tongues of fire leaning the way the fire spreads, with
+embers over them and a glow on the floor (a burning tile's flames too); with gore on, blood, bone chips and lumps fly
+off the struck fighter and land where their stains appear (a drop that hits a wall ends on the wall's splash), and a
+squeeze's crack shows over the held fighter; dust puffs up from a fighter shoved into a wall, with stone chips;
+acid arcs from the spitter's mouth and splats on the floor, and a burn fizzes up from its cell; a thrown thing flies
+at chest height along its line with a short trail. The callouts ("miss", "crit!") float over their cell. Any key ends
+the animation at once, as on the flat map; the flat map's own effects are as they always were.
 
 The 3D view needs WebGL2 with a real graphics card. Without one (an old browser, a software renderer, `?gpu=0` in the
 page's address) the flat map shows instead, with "3D needs WebGL2" over it.

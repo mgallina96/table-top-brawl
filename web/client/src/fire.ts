@@ -46,6 +46,13 @@ const STANDING_KIND = 2; // an instance's `kind` added for a standing flame (0 g
 const FLARE_RISE = 0.22; // a cell's flare: up to full heat in this much of FLARE_MS ...
 const FLARE_FALL = 1.6; // ... then dying down by this power
 const SPRITE = 64; // the sprite's side in pixels
+/** The tongue's colours from its heart out (a share of its radius, r, g, b, alpha): the 3D view's flame atlas too. */
+export const FLAME_STOPS: [number, number, number, number, number][] = [
+  [0, 255, 244, 190, 1],
+  [0.3, 255, 196, 80, 0.85],
+  [0.65, 240, 104, 24, 0.45],
+  [1, 200, 40, 8, 0],
+];
 const TAU = Math.PI * 2;
 
 type G = CanvasRenderingContext2D;
@@ -509,10 +516,7 @@ export class FireLayer {
     const g = c.getContext("2d")!;
     const m = SPRITE / 2;
     const gr = g.createRadialGradient(m, m, 0, m, m, m);
-    gr.addColorStop(0, "rgba(255,244,190,1)");
-    gr.addColorStop(0.3, "rgba(255,196,80,0.85)");
-    gr.addColorStop(0.65, "rgba(240,104,24,0.45)");
-    gr.addColorStop(1, "rgba(200,40,8,0)");
+    for (const [at, r, gg, b, a] of FLAME_STOPS) gr.addColorStop(at, `rgba(${r},${gg},${b},${a})`);
     g.fillStyle = gr;
     g.fillRect(0, 0, SPRITE, SPRITE);
     this.sprite = c;

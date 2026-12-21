@@ -1279,3 +1279,122 @@ describe("etches (acid-splash)", () => {
     expect(same(data(young.under), data(under))).toBe(true);
   });
 });
+
+// ------------------------------------------------------------------------------------------------ map-3d-vfx
+
+describe("the floor of the 3D view (map-3d-vfx: Ground.airborne)", () => {
+  const ink = () => "rgb(150,14,22)";
+  /** `draw` at `age` on a fresh canvas of COLS x ROWS cells (cell units), its pixels. */
+  const drawnAt = (draw: (g: CanvasRenderingContext2D, age: number) => void, age: number) => {
+    const c = make(COLS * CELL, ROWS * CELL);
+    const g = c.getContext("2d")!;
+    g.setTransform(CELL, 0, 0, CELL, 0, 0);
+    draw(g, age);
+    return data(c);
+  };
+  // the splash's, the splat's and the debris's drawings before their plans were pulled out (the same r() calls)
+  const TAU = Math.PI * 2;
+  const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+  const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+  function oldSplash(r: () => number, c: [number, number]) {
+    const o = GO.poolCentre(c);
+    const drops = Array.from({ length: 6 + Math.floor(r() * 3) }, () => {
+      const a = r() * TAU;
+      return [a, 0.58 + r() * 0.22, 0.035 + r() * 0.03];
+    });
+    return (g: CanvasRenderingContext2D, age: number) => {
+      const p = ease(clamp01(age / 0.2));
+      g.fillStyle = ink();
+      for (const [a, d, rr] of drops) GO.circ(g, o[0] + Math.cos(a) * d * (0.4 + 0.6 * p), o[1] + Math.sin(a) * d * 0.7 * (0.4 + 0.6 * p), rr);
+    };
+  }
+  function oldSplat(r: () => number, c: [number, number]) {
+    const o: [number, number] = [c[0], c[1] + 0.05];
+    const spikes = Array.from({ length: 10 }, (_, i) => [(i / 10) * TAU + (r() - 0.5) * 0.4, 0.35 + r() * 0.45]);
+    return (g: CanvasRenderingContext2D, age: number) => {
+      const k = ease(clamp01(age / 0.12));
+      g.fillStyle = ink();
+      GO.circ(g, o[0], o[1], 0.22 * k);
+      for (const [a, l] of spikes) {
+        const len = l * k;
+        GO.oval(g, o[0] + (Math.cos(a) * len) / 2, o[1] + (Math.sin(a) * len) / 2, len / 2, 0.045, a);
+        GO.circ(g, o[0] + Math.cos(a) * (len + 0.07), o[1] + Math.sin(a) * (len + 0.07), 0.035 * k);
+      }
+    };
+  }
+  function oldDebris(r: () => number, c: [number, number]) {
+    const [light, dark] = [[96, 110, 100], [70, 82, 74]];
+    const bits = Array.from({ length: 12 + Math.floor(r() * 6) }, () => {
+      const a = r() * TAU;
+      const d = Math.sqrt(r()) * 0.48;
+      return [c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d * 0.8, (1 + Math.floor(r() * 4)) / 16, (1 + Math.floor(r() * 3)) / 16, r() < 0.5 ? 1 : 0];
+    });
+    return (g: CanvasRenderingContext2D, age: number) => {
+      const p = ease(clamp01(age / 0.25));
+      for (const [x, y, w, h, d] of bits) {
+        g.fillStyle = `rgb(${(d ? dark : light).join(",")})`;
+        g.fillRect(lerp(c[0], x, p), lerp(c[1], y, p), w, h);
+      }
+    };
+  }
+
+  it("The plans pulled out: a fresh splash, splat and debris draw the same pixels as before at 0.05 s, 0.1 s and settled", () => {
+    const c: [number, number] = [6.5, 6.5];
+    for (const seed of [3, 77, 4242]) {
+      const pairs: [(g: CanvasRenderingContext2D, a: number) => void, (g: CanvasRenderingContext2D, a: number) => void][] = [
+        [GO.splash(rng(seed), c, ink), oldSplash(rng(seed), c)],
+        [GO.splat(rng(seed), c, ink), oldSplat(rng(seed), c)],
+        [GO.debris(rng(seed), c), oldDebris(rng(seed), c)],
+      ];
+      for (const [now, before] of pairs) for (const age of [0.05, 0.1, 2]) expect(same(drawnAt(now, age), drawnAt(before, age))).toBe(true);
+    }
+  });
+
+  it("A stab's spurts: airborne, the floor shows no spurt's drop before it lands, then each; settled at 1 s as the flat floor", () => {
+    const target: [number, number] = [5.5, 5.5];
+    const airborne = GO.fountain(rng(9), target, [1, 0], ink, 1, true);
+    const flat = GO.fountain(rng(9), target, [1, 0], ink, 1, false);
+    const { splat } = GO.stabPlan(rng(9), target, [1, 0]);
+    const splatOnly = (g: CanvasRenderingContext2D, age: number) => {
+      g.fillStyle = ink();
+      for (const [x, y, rr] of splat) GO.circ(g, x, y, rr * ease(clamp01(age / 0.1)));
+    };
+    for (const age of [0.05, 0.15, 0.29]) {
+      expect(same(drawnAt(airborne, age), drawnAt(splatOnly, age))).toBe(true); // the splat alone: every spurt in the air
+      expect(same(drawnAt(flat, age), drawnAt(splatOnly, age))).toBe(false); // the flat map draws them flying
+    }
+    expect(inkedOf(drawnAt(airborne, 0.31))).toBeGreaterThan(inkedOf(drawnAt(splatOnly, 0.31))); // the first spurt landed
+    const spray: GroundMark = [5, 5, "spray", 9, 1, 0, -1, -1, 1, "", { cut: "stab" }];
+    const floors = [true, false].map((air) => {
+      const g = new Ground();
+      g.airborne = air;
+      g.setGore(GO.sceneOf(true, [], [], [], []));
+      g.update([], STYLE, 0);
+      g.update([spray], STYLE, 0);
+      return images([spray], 1000, { g }).under;
+    });
+    expect(same(data(floors[0]), data(floors[1]))).toBe(true);
+  });
+
+  it("An old mark: airborne, a spray before fresh_from is drawn whole at once, as the flat floor draws it", () => {
+    const old: GroundMark = [5, 5, "spray", 13, 1, 0, -1, -1, 1];
+    const fresh: GroundMark = [9, 9, "pool", 14, 0, 0, -1, -1, 1];
+    const floors = [true, false].map((air) => {
+      const g = new Ground();
+      g.airborne = air;
+      g.setGore(GO.sceneOf(true, [], [], [], []));
+      g.update([], STYLE, 0);
+      g.update([old, fresh], STYLE, 0, 1); // only the pool is fresh
+      return images([old, fresh], 50, { g }).under;
+    });
+    expect(same(data(floors[0]), data(floors[1]))).toBe(true);
+  });
+});
+
+/** How many pixels of `d` (RGBA) have any alpha. */
+function inkedOf(d: ArrayLike<number>): number {
+  let n = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+  return n;
+}

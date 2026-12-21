@@ -16,9 +16,11 @@
 // map), read at the point's place on the floor.
 //
 // Motions (map-3d-motion) play here too: the cards follow the frames' `living` on the motion's time (moves.ts), tip
-// over on the lying labels' clock (lying.ts), lunge on a strike and take a frame's flash; the motion's fire, bursts
-// and acid are drawn by their flat layers on canvases of their own, laid as textures just over the floor, with
-// embers over the flames (embers.ts), the shots fly as sprites and the callouts float as tags.
+// over on the lying labels' clock (lying.ts), lunge on a strike and take a frame's flash; the shots fly as sprites and
+// the callouts float as tags. The effects are the scene's own (map-3d-vfx: vfx/): flames rise, gore and chips fly and
+// land, dust rises, acid arcs and shots trail, as mosaic pieces from the flat layers' plans, with embers over the
+// flames (embers.ts); a crack is drawn over the held fighter. The floor (Ground.airborne) shows a fresh mark's flying
+// pieces only once they land.
 //
 // Sharpness: the canvas is exactly as many device pixels as it shows (no resampling of the whole picture), the
 // textures are read a mip level sharper than the GPU would pick (MIP_BIAS), and the text (the name tags, the callouts)
@@ -33,10 +35,9 @@
 // attribute under the STAINS define, before the light (no draw call more). The covers' tops are stained on the
 // floor's canvas, as the flat map stains their glyphs.
 import * as THREE from "three";
-import { AcidLayer, type AcidEffect } from "../acid";
 import { coverStains, stainKey } from "../bloodied";
-import { BurstLayer, type BurstEffect } from "../bursts";
-import { FIRE_STEP_MS, FireLayer, type FireEffect } from "../fire";
+import { drawCrack, type Planned } from "../bursts";
+import { STANDING_STEP_MS, type FireEffect } from "../fire";
 import { FogLayer, type FogData } from "../fog";
 import { ACTOR, CellGrid, MapCanvas, SOLID, TOP, type Metrics } from "../grid";
 import { Ground, YOUNG_FRAME_MS, type GroundMark, type LiquidCells, type MarkStyle } from "../ground";
@@ -46,6 +47,7 @@ import { LightLayer, type LightData } from "../light";
 import { LiquidLayer, frameAt } from "../liquid";
 import { Lying, type LivingEntry, type LyingEntry } from "../lying";
 import { drawPaths, type PathColours, type PathEntry } from "../paths";
+import { measure } from "../perf";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
 import { SHOT_COLOUR, type ShotEffect } from "../shots";
 import type { WetField } from "../wet";
@@ -57,7 +59,14 @@ import { flashAt, lungeAt, motionOf, placeAt, shotPlace, type CardMotion } from 
 import { atlasU, faceAtlas } from "./faces";
 import { floorCell } from "./pick";
 import { buildSolids, drawnHeight, type Quad, type Solids } from "./solids";
-import { builtSides, cornerU, placeStains, sideKey, StainAtlas } from "./stains";
+import { builtSides, cornerU, placeStains, sideKey, StainAtlas, type BuiltSide } from "./stains";
+import { KIND_NAMES, Pieces } from "./vfx/arc";
+import { CRACK_HEIGHT, CRACK_SIZE } from "./vfx/dust";
+import { VfxMeshes } from "./vfx/draw";
+import { Vfx, type Effect } from "./vfx/index";
+import { SHOT_HEIGHT, SHOT_TRAIL, trailAt } from "./vfx/shots";
+
+export { SHOT_HEIGHT };
 
 export const TILT = 38; // degrees from straight down
 export const FOV = 26; // the camera's vertical field of view, degrees
@@ -73,8 +82,6 @@ export const FOG_PLANES: [number, number][] = [
 export const CARD_LEAST = 0.5; // a card is drawn at least this lit: a fighter in the dark can still be found
 export const FOOT_AHEAD = 0.3; // a standing card's foot is this much of their footprint south of its centre
 export const MARGIN = 0.92; // the window's share of the view (its edges kept clear of the pane's)
-export const EFFECT_LIFT = 0.02; // the effects' planes (fire, bursts, acid): this far over the floor
-export const SHOT_HEIGHT = 0.7; // a shot flies this high over the floor
 export const CALLOUT_HEIGHT = 1.6; // a callout's tag: this high over its cell
 export const SIDE_RING = 2; // the side overlay: the ring this many times as thick ...
 export const SIDE_TAG = 1.5; // ... and the name tag this many times as big
@@ -84,7 +91,9 @@ export const SIDE_RADIUS = 0.46; // the side ring's outer radius (and the shadow
 export const ACTOR_RING: [number, number] = [1.04, 1.14]; // the actor's marker: from and to, of the side ring's radius
 export const ACTOR_INK = "#ffffff"; // its colour (the flat overlay's OV_ACTOR) ...
 export const ACTOR_ALPHA = 0.85; // ... and opacity
-export const ACTOR_ORDER = 7; // drawn after the cards (3), the fog (5) and the effects (2): nothing of the world covers it
+export const ACTOR_ORDER = 7; // drawn after the cards (3), the fog (5) and the effects (6): nothing of the world covers it
+export const CRACK_AHEAD = 0.5; // a crack's square: this far south of its cell's centre (in front of the card)
+const CRACK_PX = 64; // its canvas's side
 export const MIP_BIAS = -0.75; // the textures read this many mip levels sharper (the floor's text minified 3 times)
 const MAX_EMBERS = 4096;
 const RAD = Math.PI / 180;
@@ -232,15 +241,6 @@ interface Flying {
   sprite: THREE.Sprite;
 }
 
-/** The effect layers drawn on canvases laid over the floor (map-3d-motion), each with its texture and plane. */
-interface Layered {
-  canvas: HTMLCanvasElement;
-  tex: THREE.CanvasTexture | null;
-  plane: THREE.Mesh | null;
-  dirty: boolean; // drawn since its texture was sent
-  additive: boolean;
-}
-
 let halo: THREE.CanvasTexture | null = null;
 
 /** The halo's soft disc (one texture for every light). */
@@ -345,12 +345,15 @@ export class Scene3D {
   clock: (now: number) => number = (now) => now;
   private moves: CardMotion | null = null;
   private lying = new Lying();
-  private fx: Layered[] = [];
-  private fire: FireLayer;
-  private bursts: BurstLayer;
-  private acid: AcidLayer;
-  private fxAt = -Infinity;
-  private uploads = 0;
+  // map-3d-vfx: the effects' plans, the pool their pieces are written into each frame, its meshes, the cracks' squares
+  private vfx = new Vfx();
+  private pieces = new Pieces();
+  private vfxMeshes: VfxMeshes;
+  private vfxMax = 0;
+  private vfxLive = false; // the last write drew a motion's effect or a flight (one more write clears them)
+  private standingAt = -Infinity; // when the burning tiles alone were last drawn (at most every STANDING_STEP_MS)
+  private cracks = new Map<Planned, THREE.Sprite>();
+  private built = new Map<string, BuiltSide>(); // the sides the scene builds (the flights end on their stains)
   private fires: Fire[] = [];
   private embers: THREE.Points | null = null;
   private embersMax = 0;
@@ -386,35 +389,13 @@ export class Scene3D {
     this.fogTex = this.smooth(this.fogCanvas);
     this.liquid.onReady = () => (this.floorDirty = true);
     this.light.effectClock = (now) => this.clock(now);
-    // the effect layers on canvases of their own: each draw marks its texture to be sent again
-    const layer = (additive: boolean): [HTMLCanvasElement, (fn: (now: number) => void) => void] => {
-      const l: Layered = { canvas: make(1, 1), tex: null, plane: null, dirty: false, additive };
-      this.fx.push(l);
-      const schedule = (fn: (now: number) => void) =>
-        requestAnimationFrame((now) => {
-          fn(now);
-          l.dirty = true;
-          this.run();
-        });
-      return [l.canvas, schedule];
-    };
-    const [fireCanvas, fireSchedule] = layer(true);
-    this.fire = new FireLayer(fireCanvas, make, fireSchedule);
-    this.fire.clock = (now) => this.clock(now);
-    this.fire.onBurn = (effects, t0) => {
-      this.light.addEffects(effects, t0); // the flames light the map, as on the flat map
-      this.fireLit++;
-      this.canvas.dataset.fireLit = String(this.fireLit);
-    };
-    const [burstCanvas, burstSchedule] = layer(false);
-    this.bursts = new BurstLayer(burstCanvas, burstSchedule);
-    this.bursts.clock = (now) => this.clock(now);
-    const [acidCanvas, acidSchedule] = layer(false);
-    this.acid = new AcidLayer(acidCanvas, acidSchedule);
-    this.acid.clock = (now) => this.clock(now);
+    this.ground.airborne = true; // a fresh mark's flying pieces are the scene's (vfx/gore.ts) until they land
+    this.vfxMeshes = new VfxMeshes(this.scene, this.pieces);
     canvas.addEventListener("webglcontextlost", this.lose);
     canvas.dataset.mode = "gl";
     canvas.dataset.renders = "0";
+    canvas.dataset.planes = "0"; // no effect is a plane in the scene (map-3d-vfx)
+    canvas.dataset.vfx = "0,0,0,0,0";
   }
 
   private readonly lose = (ev: Event): void => {
@@ -502,11 +483,11 @@ export class Scene3D {
       if (this.floorMesh) this.drop(this.floorMesh);
       this.floorMesh = this.sheet(0, this.material(this.floorTex));
     }
-    if (reshaped || this.fx.some((l) => !l.plane)) this.setEffectPlanes();
     this.setGround(d, was);
     this.setLight(d);
     this.setSolids(d);
     this.setStains(d);
+    this.setFlights(d);
     this.setHalos(d);
     this.setFog(d, reshaped);
     const now = performance.now();
@@ -514,7 +495,7 @@ export class Scene3D {
     this.lying.update(d.lying, d.living, now, (c, r) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh);
     this.setCards(d);
     this.setCallouts();
-    this.fire.setStanding(d.flames, now); // standing-flames: the burning tiles burn on the fire's canvas
+    this.vfx.standing(d.flames, this.clock(now)); // standing-flames: the burning tiles' tongues
     this.dirty = true;
     this.run();
   }
@@ -526,12 +507,17 @@ export class Scene3D {
     this.run();
   }
 
-  /** The motion's effects from `start` (effect clock): the fire, bursts and acid on their canvases, the shots. */
+  /** The motion's effects from `start` (effect clock): planned for the scene's own pieces (vfx/), the fires told to
+   * the light (the flames light the map, as on the flat map), the shots' sprites made. */
   effects(effects: FireEffect[], start: number): void {
-    this.fire.start(effects, start);
-    this.bursts.start(effects as unknown as BurstEffect[], start);
-    this.acid.start(effects as unknown as AcidEffect[], start);
-    for (const e of effects) if (e.kind === "fire" && e.cells?.length) this.fires.push({ effect: e, start: start + e.at });
+    this.vfx.start(effects as Effect[], start);
+    const fires = effects.filter((e) => e.kind === "fire" && e.cells?.length);
+    if (fires.length) {
+      this.light.addEffects(fires, start);
+      this.fireLit++;
+      this.canvas.dataset.fireLit = String(this.fireLit);
+    }
+    for (const e of fires) this.fires.push({ effect: e, start: start + e.at });
     for (const e of effects as unknown as ShotEffect[]) {
       if (e.kind !== "shot" || !Array.isArray(e.from) || !Array.isArray(e.to)) continue;
       const tex = new THREE.CanvasTexture(shotCanvas(e.glyph, e.colour || SHOT_COLOUR));
@@ -547,32 +533,13 @@ export class Scene3D {
     this.run();
   }
 
-  /** The effects gone at once (a key cut the motion short). */
+  /** The effects gone at once (a key cut the motion short): the motion's, not the burning tiles nor the marks. */
   dropEffects(): void {
-    this.fire.drop();
-    this.bursts.drop();
-    this.acid.drop();
+    this.vfx.drop();
     this.fires = [];
     for (const f of this.flying) this.drop(f.sprite);
     this.flying = [];
-    for (const l of this.fx) l.dirty = true;
     this.dirty = true;
-  }
-
-  /** The effect layers' planes, EFFECT_LIFT over the floor (the fire's added, the others blended normally). */
-  private setEffectPlanes(): void {
-    for (const l of this.fx) {
-      if (l.plane) this.drop(l.plane);
-      l.tex?.dispose();
-      l.tex = this.texture(l.canvas);
-      l.tex.generateMipmaps = false;
-      l.tex.minFilter = THREE.LinearFilter;
-      const opts: THREE.ShaderMaterialParameters = { transparent: true, depthWrite: false };
-      if (l.additive) opts.blending = THREE.AdditiveBlending;
-      l.plane = this.sheet(EFFECT_LIFT, this.material(l.tex, { least: 1 }, opts));
-      l.plane.renderOrder = 2;
-      l.dirty = true;
-    }
   }
 
   /** The callouts (the cells flagged TOP) as tags CALLOUT_HEIGHT over their cells, unlit, over everything. */
@@ -652,21 +619,11 @@ export class Scene3D {
     [this.fogCanvas.width, this.fogCanvas.height] = [Math.max(1, this.cols * FOG_PX), Math.max(1, this.rows * FOG_PX)];
     this.fogTex.dispose();
     this.fogTex = this.smooth(this.fogCanvas);
-    for (const l of this.fx) [l.canvas.width, l.canvas.height] = [Math.max(1, w), Math.max(1, h)];
-    const rect = (x: number, y: number) => this.floorMap.cellRect(x, y);
-    this.fire.setPlace(this.floorMap.place(), rect);
-    this.bursts.setPlace(rect);
-    this.acid.setPlace(rect);
     this.shown = { solids: "", cards: "", fog: "", halos: "", callouts: "" }; // their materials hold the old textures
     if (this.floorMesh) {
       this.drop(this.floorMesh);
       this.floorMesh = null;
     }
-    for (const l of this.fx)
-      if (l.plane) {
-        this.drop(l.plane);
-        l.plane = null;
-      }
   }
 
   private setGround(d: SceneData, was: SceneData | null): void {
@@ -780,6 +737,7 @@ export class Scene3D {
     this.stainFrom = from;
     const sides = this.solidQuads[1] ?? [];
     const built = builtSides(sides, d.solids.shapes);
+    this.built = built;
     const scene = sceneOf(d.gore, d.raised, d.flames, d.cold, d.liquid?.water ?? [], d.overkill);
     const placed = placeStains(d.ground, built, scene, { style: d.markStyle, round: d.round, freshFrom: d.freshFrom, spills: d.spills, light: !!d.wet?.light });
     const tallest = Math.max(0, ...d.solids.shapes.map((s) => s[0]));
@@ -797,6 +755,13 @@ export class Scene3D {
     const counts = [...placed].map(([k, list]) => `${k}:${list.length}`).sort();
     this.canvas.dataset.stains = `${this.stainAtlas.sides},${this.stainAtlas.slots}`;
     this.canvas.dataset.stainSides = counts.join(";");
+  }
+
+  /** The fresh marks' flights (vfx/gore.ts), planned once each from the Ground's arrivals, on its clock. */
+  private setFlights(d: SceneData): void {
+    const scene = sceneOf(d.gore, d.raised, d.flames, d.cold, d.liquid?.water ?? [], d.overkill);
+    const sideHeight = (cell: [number, number], face: "n" | "s" | "e" | "w") => this.built.get(sideKey(cell[0], cell[1], face))?.height ?? null;
+    this.vfx.marks(this.ground.arrivals(), { scene, style: d.markStyle, round: d.round, sideHeight });
   }
 
   /** Each side quad's corners on the stain canvas ((-1, -1) on a side with no stain). */
@@ -1035,6 +1000,7 @@ export class Scene3D {
     this.fires = this.fires.filter((f) => burning([f], now));
     if (!this.fires.length && !standing.length) {
       if (this.embers) this.embers.visible = false;
+      this.canvas.dataset.embers = "0";
       return false;
     }
     if (!this.embers) {
@@ -1064,6 +1030,50 @@ export class Scene3D {
     return list.length > 0;
   }
 
+  /** The effects' pieces at `now` (effect clock; the marks' flights at `wall`, the wall clock) into their meshes, the
+   * cracks' squares, the embers, and their hooks. */
+  private drawEffects(now: number, wall: number): void {
+    const written = measure("vfx", () => this.vfx.write(now, wall, this.pieces));
+    this.vfxMeshes.update(this.pieces, { mul: this.mulTex, scr: this.scrTex, cols: this.cols, rows: this.rows });
+    this.setCracks(written.cracks);
+    this.setEmbers(now);
+    this.vfxMax = Math.max(this.vfxMax, this.pieces.total);
+    this.canvas.dataset.vfx = KIND_NAMES.map((_, k) => this.pieces.counts[k]).join(",");
+    this.canvas.dataset.vfxMax = String(this.vfxMax);
+    this.canvas.dataset.airborne = String(written.airborne);
+  }
+
+  /** Each crack showing as its lines (bursts.ts drawCrack(), once) on a square turned to the camera CRACK_HEIGHT over
+   * its cell, in front of the held fighter's card, fading; the others' squares gone. */
+  private setCracks(showing: { plan: Planned; alpha: number }[]): void {
+    const keep = new Set(showing.map((c) => c.plan));
+    for (const [p, s] of this.cracks)
+      if (!keep.has(p)) {
+        this.drop(s);
+        this.cracks.delete(p);
+      }
+    for (const { plan, alpha } of showing) {
+      let sprite = this.cracks.get(plan);
+      if (!sprite) {
+        const c = make(CRACK_PX, CRACK_PX);
+        const span = 2 * CRACK_SIZE; // the crack's cells on its square: its lines drawn at half the flat size
+        const w = CRACK_PX / span;
+        const [cx, cy] = [plan.effect.cell[0] + 0.5, plan.effect.cell[1] + 0.5];
+        drawCrack(c.getContext("2d")!, plan, 0, (x, y) => [(x - cx) * w + CRACK_PX / 2, (y - cy) * w + CRACK_PX / 2], w);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+        sprite.scale.set(CRACK_SIZE, CRACK_SIZE, 1);
+        sprite.position.set(cx, CRACK_HEIGHT, cy + CRACK_AHEAD);
+        sprite.renderOrder = 6;
+        this.scene.add(sprite);
+        this.cracks.set(plan, sprite);
+      }
+      sprite.material.opacity = alpha;
+    }
+    this.canvas.dataset.cracks = String(this.cracks.size);
+  }
+
   /** The shots at `now` (effect clock): each at its place on its line, SHOT_HEIGHT over the floor; whether any flies. */
   private setShots(now: number): boolean {
     const shown: string[] = [];
@@ -1077,7 +1087,9 @@ export class Scene3D {
       f.sprite.visible = !!at;
       if (at) {
         f.sprite.position.set(...at);
-        shown.push(at.map((v) => v.toFixed(3)).join(","));
+        // its place, then its trail's specks (vfx/shots.ts), each after a `|`
+        const trail = Array.from({ length: SHOT_TRAIL }, (_, i) => trailAt(f.effect, t, i + 1));
+        shown.push([at, ...trail.flatMap((p) => (p ? [[p[0], SHOT_HEIGHT, p[1]]] : []))].map((p) => p.map((v) => v.toFixed(3)).join(",")).join("|"));
       }
       return true;
     });
@@ -1269,22 +1281,19 @@ export class Scene3D {
       moved = true;
     }
     const fxNow = this.clock(now);
-    if (this.setEmbers(fxNow)) moved = true;
     if (this.flying.length) {
       this.setShots(fxNow);
       moved = true;
     }
-    if (this.fx.some((l) => l.dirty) && now - this.fxAt >= FIRE_STEP_MS) {
-      // sent again only after a layer drew, at most every FIRE_STEP_MS (the fire's own step)
-      this.fxAt = now;
-      for (const l of this.fx)
-        if (l.dirty && l.tex) {
-          l.tex.needsUpdate = true;
-          l.dirty = false;
-          this.uploads++;
-        }
-      this.canvas.dataset.uploads = String(this.uploads);
-      moved = true;
+    // map-3d-vfx: the effects' pieces on every frame while one plays (and once after, to clear them); the burning
+    // tiles alone at most every STANDING_STEP_MS
+    const lively = this.vfx.lively(fxNow, now) || this.fires.length > 0;
+    const tiles = this.vfx.burning && now - this.standingAt >= STANDING_STEP_MS;
+    if (lively || this.vfxLive || tiles || moved) {
+      this.drawEffects(fxNow, now);
+      if (lively || this.vfxLive || tiles) moved = true;
+      this.vfxLive = lively;
+      this.standingAt = now;
     }
     if (!moved) return;
     this.dirty = false;
@@ -1324,11 +1333,8 @@ export class Scene3D {
     this.light.release();
     this.ground.release();
     this.fog.stop();
-    this.fire.setStanding([], 0);
-    this.fire.drop();
-    this.fire.release();
-    this.bursts.drop();
-    this.acid.drop();
+    this.vfx.drop();
+    this.vfxMeshes.dispose();
     for (const o of [...this.scene.children]) this.drop(o);
     for (const t of [this.floorTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex, this.stainTex]) t?.dispose();
     this.renderer.dispose();

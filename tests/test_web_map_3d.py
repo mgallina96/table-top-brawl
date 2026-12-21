@@ -57,8 +57,9 @@ def three_d(s: H.Session, tmp_path, monkeypatch) -> H.Session:
     return s
 
 
-def opened(chromium, s: H.Session, query: str = ""):
-    """The fight of `s` served and opened in Chromium: (page, the server's session, errors), the 3D canvas made."""
+def opened(chromium, s: H.Session, query: str = "", *, flat: bool = False):
+    """The fight of `s` served and opened in Chromium: (page, the server's session, errors), the 3D canvas made (none
+    waited for when `flat`)."""
     from fights.web import server as SV
     from web_browser import serving
 
@@ -73,7 +74,8 @@ def opened(chromium, s: H.Session, query: str = ""):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(url + "?cols=160&rows=45" + query)
             page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
-            page.wait_for_function(f"['gl', 'off', 'lost'].includes({MODE})", timeout=15000)
+            if not flat:
+                page.wait_for_function(f"['gl', 'off', 'lost'].includes({MODE})", timeout=15000)
             return page, next(iter(server.sessions.by_id.values())), errors
 
         def __exit__(self, *exc):
@@ -381,35 +383,138 @@ def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
         assert not errors
 
 
+def firebomb_room(tmp_path, monkeypatch) -> H.Session:
+    """Aida at 4,5 holding a molotov, Zoie at 10,5, in 3D."""
+    s = room(tmp_path, ("Aida Grassi", (4, 5)), ("Zoie Ross", (10, 5)))
+    holding_molotov(s.presenter)
+    return three_d(s, tmp_path, monkeypatch)
+
+
+def lob(srv) -> None:
+    """Aida lobs her firebomb onto 10,5."""
+    fp = srv.presenter
+    assert fp.actor["name"] == "Aida Grassi"
+    fp.action_id = "lob_firebomb"
+    fp.aim = (10, 5)
+    fp.actions.rebuild_actions()
+
+
+def vfx_of(entry: str) -> list[int]:
+    """The `vfx` hook's counts: tongues, glows, cubes, specks, trail."""
+    return [int(v) for v in entry.split(",")]
+
+
 @pytest.mark.web
 def test_a_firebomb_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenarios "A firebomb" and "A thrown knife": Aida lobs a firebomb onto 10,5 in 3D: the flight flies 0.7 over
-    the floor along its line; the fire's canvas is sent to the scene while it burns, embers rise, and the fire
-    lights the map (the light layer told of it)."""
-    s = room(tmp_path, ("Aida Grassi", (4, 5)), ("Zoie Ross", (10, 5)))
-    holding_molotov(s.presenter)
-    s = three_d(s, tmp_path, monkeypatch)
-    with opened(chromium, s) as (page, srv, errors):
+    the floor along its line, its trail's specks behind it on the line; tongues and glows stand on the burning cells
+    (the scene's own pieces: no effect plane, no texture sent), embers rise, and the fire lights the map (the light
+    layer told of it)."""
+    with opened(chromium, firebomb_room(tmp_path, monkeypatch)) as (page, srv, errors):
         scene(page)
-        record(page, "c.dataset.shots || ''")
-        fp = srv.presenter
-        assert fp.actor["name"] == "Aida Grassi"
-        uploads = int(page.evaluate(f"{CANVAS}.dataset.uploads || '0'"))
-        fp.action_id = "lob_firebomb"
-        fp.aim = (10, 5)
-        fp.actions.rebuild_actions()
+        record(page, "(c.dataset.shots || '') + '#' + (c.dataset.vfx || '')")
+        lob(srv)
         page.keyboard.press("x")
         page.wait_for_function(f"Number({CANVAS}.dataset.embersMax || 0) > 0", timeout=15000)
         page.wait_for_function(f"Number({CANVAS}.dataset.fireLit || 0) > 0", timeout=15000)
-        page.wait_for_function(f"Number({CANVAS}.dataset.uploads || 0) > {uploads}", timeout=15000)
-        poll(page, lambda: not fp.maps["map"].playing)
-        flights = [[float(v) for v in p.split(",")] for shot in recorded(page) if shot for p in shot.split(";")]
-        assert flights, "no shot seen"
-        (ax, az), (bx, bz) = node_cell(srv, (4, 5)), node_cell(srv, (10, 5))
-        for x, y, z in flights:
-            assert y == pytest.approx(0.7)
-            assert ax + 0.5 - 1e-6 <= x <= bx + 0.5 + 1e-6 and z == pytest.approx(az + 0.5)
+        poll(page, lambda: not srv.presenter.maps["map"].playing)
+        seen = recorded(page)
+        counts = [vfx_of(v.split("#")[1]) for v in seen if v.split("#")[1]]
+        assert any(c[0] > 0 for c in counts)  # tongues
+        assert any(c[1] > 0 for c in counts)  # glows
+        assert page.evaluate(f"{CANVAS}.dataset.planes") == "0"
+        assert page.evaluate(f"{CANVAS}.dataset.uploads") is None
+        shots = [shot for v in seen for shot in v.split("#")[0].split(";") if shot]
+        assert shots, "no shot seen"
+        (ax, az), (bx, _bz) = node_cell(srv, (4, 5)), node_cell(srv, (10, 5))
+        trailed = 0
+        for shot in shots:
+            head, *trail = ([float(v) for v in p.split(",")] for p in shot.split("|"))
+            for x, y, z in [head, *trail]:
+                assert y == pytest.approx(0.7)
+                assert ax + 0.5 - 1e-3 <= x <= bx + 0.5 + 1e-3 and z == pytest.approx(az + 0.5)
+            assert all(x <= head[0] + 1e-3 for x, _y, _z in trail)  # behind its head
+            trailed += bool(trail)
+        assert trailed
         assert not errors
+
+
+@pytest.mark.web
+def test_ended_by_a_key_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Ended by a key": a key while the firebomb burns in 3D: no tongue, glow or ember of it is drawn from
+    the next display frame on."""
+    with opened(chromium, firebomb_room(tmp_path, monkeypatch)) as (page, srv, errors):
+        scene(page)
+        record(page, "(c.dataset.vfx || '') + '|' + (c.dataset.embers || '0')")
+        lob(srv)
+        page.keyboard.press("x")
+        page.wait_for_function("window.__rec.some((v) => Number(v.split(',')[0]) > 0)", timeout=15000)
+        page.evaluate("document.addEventListener('keydown', () => { window.__cutAt ??= window.__rec.length; }, true)")
+        page.keyboard.press("ArrowRight")  # any key ends the motion
+        frames(page, 20)
+        after = recorded(page)[page.evaluate("window.__cutAt") :]
+        assert after, "nothing recorded after the key"
+        for v in after:
+            counts, embers = v.split("|")
+            assert vfx_of(counts)[:2] == [0, 0] and embers == "0", after
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_stabs_spurts_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A stab's spurts": gore on, a fresh stab's spray arrives in 3D: its pieces fly (`airborne` above 0),
+    then none does, and the scene is drawn again after they land (the floor shows them)."""
+    gore_on(monkeypatch)
+    s = three_d(light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (9, 6)), dark=False), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        record(page, "(c.dataset.airborne || '0') + '|' + c.dataset.renders")
+        fp = srv.presenter
+        before = tuple(fp.session.state.marks)
+        monkeypatch.setattr(fp.session, "marks_before", lambda: before)  # the mark made by "the change shown"
+        with_marks(fp, {"at": (8, 6), "kind": "spray", "seed": 777, "round": 1, "dir": (1, 0), "cut": "stab"})
+        page.keyboard.press("ArrowRight")  # the client gets the patch with the mark
+        page.wait_for_function("window.__rec.some((v) => Number(v.split('|')[0]) > 0)", timeout=15000)
+        page.wait_for_function(
+            "(() => { const r = window.__rec, i = r.findIndex((v) => Number(v.split('|')[0]) > 0);"
+            " return r.slice(i).some((v) => v.split('|')[0] === '0'); })()",
+            timeout=15000,
+        )
+        frames(page, 10)
+        seen = recorded(page)
+        flying = next(i for i, v in enumerate(seen) if int(v.split("|")[0]) > 0)
+        landed = next(i for i, v in enumerate(seen) if i > flying and v.split("|")[0] == "0")
+        assert int(page.evaluate(f"{CANVAS}.dataset.renders")) > int(seen[landed].split("|")[1])  # drawn again since
+        assert not errors
+
+
+@pytest.mark.web
+def test_the_flat_map_keeps_its_look_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "The flat map keeps its look": the map flat, a firebomb: the flat fire layer draws its flames and no
+    3D canvas is made."""
+    s = room(tmp_path, ("Aida Grassi", (4, 5)), ("Zoie Ross", (10, 5)))
+    holding_molotov(s.presenter)
+    with opened(chromium, s, flat=True) as (page, srv, errors):
+        page.evaluate(FLAT_FIRE_JS)
+        lob(srv)
+        page.keyboard.press("x")
+        page.wait_for_function("window.__fire === true", timeout=15000)
+        assert page.evaluate(f"!{CANVAS}")
+        assert not errors
+
+
+# whether the flat map's fire layer draws a flame on some display frame: its GL canvas shown, or its 2D canvas inked
+FLAT_FIRE_JS = """() => { window.__fire = false;
+  const look = () => {
+    const gl = document.querySelector('canvas.effects-gl'), flat = document.querySelector('canvas.effects');
+    if (gl && gl.style.display !== 'none') window.__fire = true;
+    else if (flat && flat.width > 1) {
+      const d = flat.getContext('2d').getImageData(0, 0, flat.width, flat.height).data;
+      for (let i = 3; i < d.length; i += 4) if (d[i]) { window.__fire = true; break; }
+    }
+    if (!window.__fire) requestAnimationFrame(look);
+  };
+  look(); }"""
 
 
 @pytest.mark.web
