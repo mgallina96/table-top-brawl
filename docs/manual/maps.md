@@ -396,6 +396,15 @@ over whoever stands there. Like `liquid` it changes no rule. `dark` sets it on `
 A tile's `cold` (`true`) says its cells are snow or ice: with gore on ([The map](map.md#gore)), blood there dries ten
 times slower. It changes no rule, and no shipped tile is cold yet.
 
+A tile's `height` (cells, 0 to 3), `inset` (0 to 0.45) and `face` give it a shape in the browser's
+[3D view](map.md#the-3d-view-in-the-browser): `height` is how tall its cells stand (0: flat, even on a blocking cell),
+`inset` how far its edges are drawn in from the cell's (a table's top doesn't fill its cell; a stool's barely does),
+and `face` the pattern on its sides: `brick`, `stone`, `plank`, `rib`, `cone`, `felt` or `plain` (the default).
+`inset` and `face` need a `height`. Two cells side by side of the same height join: a row of tables is one table top,
+a lamp in a wall is one wall. A tile with no `height` stands as the rules say: a blocking cell that blocks sight is a
+wall (1.15 tall), another blocking cell a low block (0.45), the rest is flat. `dark` gives its walls 1.15, its bar
+counter 0.5, its tables 0.38, its pool tables 0.42 and its speakers 1. Like `liquid`, the shape changes no rule.
+
 A tileset's optional `marks` styles the [marks on the ground](map.md#marks-on-the-ground): `opacity` (0 to 1, default
 0.65; 0 draws none), the `blood` and `scorch` colours (`#rrggbb`) and `glyphs`, a kind (`drip`, `blood`, `spray`,
 `pool`, `scorch`, `singe`) to a list of two-character glyphs picked from per mark (a scorch's first one is drawn at the

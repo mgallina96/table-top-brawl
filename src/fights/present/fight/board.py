@@ -20,7 +20,7 @@ from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.present.fight.keys import MAP
 from fights.present.map.describe import describe_cell
-from fights.present.map.layers import ground_layers, remember_sides
+from fights.present.map.layers import ground_layers, remember_sides, solid_field
 from fights.present.fight.text import is_self
 from fights.present.map.draw import (
     OVERLAYS,
@@ -334,6 +334,12 @@ class Board:
                 text.append_text(hint)
         else:
             text = self._map_grid(view, chars, actor, win, scene=scene, shown=shown)
+        # web-map-3d: the window drawn bare, the 3D view's floor (only while it shows: a second drawing of the map)
+        view.floor = (
+            self._map_grid(view, chars, actor, win, scene=scene, shown=None, bare=True)
+            if self.shows_3d() and not overview
+            else None
+        )
         if frame is not None:
             px, py = (0, 0) if overview else view.pad
             text = framed(text, px, py, frame[1])
@@ -374,7 +380,7 @@ class Board:
         """
         if not self.layers():
             return None
-        return ground_layers(
+        return self.map_3d(view) | ground_layers(
             self.fight.grid,
             chars,
             self.fight.session.state.marks,
@@ -392,6 +398,23 @@ class Board:
             look=(self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset)),
             side_overlay=self.side_overlay_shown(),
         )
+
+    def shows_3d(self) -> bool:
+        """The map's 3D view is on (`3`, web-map-3d) for a host that draws the layers (its overview stays flat)."""
+        return bool(getattr(self.fight, "view3d", False)) and self.layers()
+
+    def map_3d(self, view: MapState) -> dict:
+        """The 3D view's `floor` and `solids` (web-map-3d) while it is on, else nothing."""
+        if not self.shows_3d() or view.floor is None:
+            return {}
+        win = view.window
+        shift = (
+            view.ruler[0] // 2 - (win.x0 if win else 0),
+            view.ruler[1] - (win.y0 if win else 0),
+        )  # ground_layers()'
+        with R.seen_traps(self.fight.traps):
+            solids = solid_field(self.fight.grid, self.fight.tileset, win, shift)
+        return {"floor": view.floor, "solids": solids}
 
     def side_overlay_shown(self) -> bool:
         """The side overlay shows (side-overlay): `S` turned it on, or the player picks a target (picking())."""
@@ -481,8 +504,9 @@ class Board:
         *,
         scene: list | None,
         shown: Frame | None,
+        bare: bool = False,
     ) -> Text:
-        """refresh_map(): the map's window, cell by cell, with its ruler."""
+        """refresh_map(): the map's window, cell by cell, with its ruler (`bare`: the 3D view's floor, no ruler)."""
         text = map_text(
             self.fight.grid,
             chars,
@@ -509,8 +533,9 @@ class Board:
             floor_flag=self.layers(),
             foot=R.foot(actor) if actor is not None and not self.aiming() else 1,  # where a big mover lands, whole
             controls=self.aim_controls(chars) if scene is None and actor is not None and self.layers() else (),
+            bare=bare,
         )
-        if view.ruler != (0, 0) and win is not None:
+        if view.ruler != (0, 0) and win is not None and not bare:
             text = ruled(text, win)
         return text
 

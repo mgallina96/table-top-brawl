@@ -67,7 +67,8 @@ export type Op =
   | { op: "replace"; s: number; id: string; node: Node }
   | { op: "log"; s: number; id: string; drop: number; add: Line[] }
   | { op: "ground"; s: number; id: string; add: unknown[][] } // a map's marks appended (stacking-marks)
-  | { op: "cells"; s: number; id: string; cells: CellPatch[] };
+  | { op: "cells"; s: number; id: string; cells: CellPatch[] }
+  | { op: "floor"; s: number; id: string; cells: CellPatch[] }; // a map's 3D floor's cells (web-map-3d)
 
 export interface PatchMessage {
   type: "patch";

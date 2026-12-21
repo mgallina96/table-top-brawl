@@ -27,6 +27,8 @@ from fights.present.map import draw as MD
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
+    from rich.text import Text
+
 WARNING, INFO = "warning", "information"  # a notice's severity, as Textual names them
 MOTION, FRAME, HOLD = "motion", "frame", "hold"  # the timers a map asks for: the whole motion, one frame, the hold
 FOG = "fog"  # ... and the fog's clock
@@ -119,6 +121,7 @@ class MapState:
         self.held: tuple = ()  # callouts (callout_specs() entries) held over the real state after a turn
         self.hold_timer: object | None = None
         self.fog_phase = 0.0  # how far the fog has drifted (map_text(fog_phase=))
+        self.floor: Text | None = None  # web-map-3d: the window drawn bare (map_text(bare=True)), while 3D shows
         self.fog_timer: object | None = None  # the fog's clock, while it runs (fog_clock())
         self.keep_cursor = False
         self.drags = False

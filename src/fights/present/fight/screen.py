@@ -663,6 +663,7 @@ class FightPresenter(FightLogic, Presenter):
                     window=None if overview or m.window is None else (m.window.x0, m.window.y0),
                     id="map",
                     style={"height": str(max(1, math.ceil(n * (1.0 if overview else m.zoom))))},
+                    view3d=self.view3d and not overview,  # web-map-3d: `3`; the overview stays flat
                     **(layers or {}),
                 ),
                 K.Static(foot, id="mapfoot", style={"height": "auto"}),

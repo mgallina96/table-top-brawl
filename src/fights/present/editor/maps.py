@@ -475,11 +475,15 @@ TILE_KEYS = (
     "liquid",
     "wet",
     "flames",
+    "height",
+    "inset",
+    "face",
 )  # its fields
 LINES_CHOICES = [("double", "double"), ("single", "single"), ("heavy", "heavy")]  # a joined tile's lines
 LIQUID_CHOICES = [("water", "water"), ("lava", "lava")]  # a liquid tile's look in the browser (liquid-surfaces)
 WET_CHOICES = [("water", "water"), ("oil", "oil")]  # a shallow wet floor's film in the browser (wet-surfaces)
 FLAMES_CHOICES = [("fire", "fire")]  # flames over a tile in the browser (standing-flames)
+FACE_CHOICES = [(f, f) for f in S.FACES]  # the pattern on a tile's sides in the 3D view (web-map-3d)
 TILE_HELP = {
     "glyph": "2 characters, each single-width in a terminal (empty: the map's glyph doubled, the ascii look)",
     "fg": "the glyph's colour: #rrggbb, or default (empty: the terminal's)",
@@ -495,6 +499,10 @@ TILE_HELP = {
     "wet": "a shallow puddle or spill: the browser draws a still film of water or oil over the floor its legend entry "
     "names in `under` (unset: dry; not with liquid)",
     "flames": "the browser draws flames licking over its cells (unset: none)",
+    "height": f"how tall it stands in the 3D view, in cells (0-{S.TILE_HEIGHT_MAX}, 0 flat; a wall 1.15); empty: as "
+    "the rules say (blocking and opaque a wall, blocking a low block, else flat)",
+    "inset": f"how far its sides stand in from the cell's edges in 3D (0-{S.TILE_INSET_MAX}); empty: 0; needs a height",
+    "face": "the pattern on its sides in the 3D view, in its colours (unset: plain; needs a height)",
 }
 
 

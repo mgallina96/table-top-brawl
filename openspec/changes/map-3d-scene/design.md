@@ -128,3 +128,25 @@ both cached like `light_field()`.
 - **People: one default shape.** Every fighter with no icon is drawn as one built-in person shape (`cards.ts`), the
   same for everyone, coloured by side. Shapes by size, kind or sheet come in a change of their own, later (the user's
   call, 2026-12-21).
+
+## What changed in practice
+
+- **`floor` has an op of its own.** The floor's patches go as `{"op": "floor", "cells": [...]}` (the same cell diff as
+  `cells`), not inside the `cells` op: the host's motion code filters `cells` ops, and a second kind leaves it alone.
+  `floor` and `solids` are sent only while `view3d` is on and the client draws the layers (`view3d` itself only when
+  true), so a flat map sends nothing more.
+- **`floor` covers the window only.** Its rows and columns are the window's (`solids.at` places both in the node's
+  cells); the client takes the rulers' cells from `cells`.
+- **The flag is read where the view state starts.** `view3d` starts from `settings.map_3d()` in the fight presenter's
+  view state, beside the other screen flags, rather than in `FightSetup`.
+- **Joins by height.** Two neighbouring standing cells join when their shapes are the same height, whatever their
+  face (a lamp in a wall); the cut applies only when the north neighbour is inside the window, so a window's first
+  row (the arena's north wall) stays whole.
+- **`solid_field()`'s cache** is keyed by the tileset object too, so a tileset saved in the editor is read again.
+- **The camera fit** searches the distance with a far plane past every candidate (a near far plane put every point
+  past the clip and nothing ever fitted).
+- **WebGL2 in headless Chromium.** On the development machine Playwright's headless Chromium made a WebGL2 context,
+  so the browser tests ran the scene rather than skipping; they still skip where it doesn't.
+- **The `map-3d` screenshot** is shot in a Chromium launched with the GPU flags (`Recipe.gpu`), and the run stops with
+  a message when that Chromium draws no WebGL2. The recipe turns the view on in the presenter, so it never writes the
+  data root's `settings.json`.

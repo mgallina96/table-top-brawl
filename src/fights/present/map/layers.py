@@ -39,6 +39,7 @@ from fights.present.map.draw import (
     liquid_of,
     wet_of,
     shown_rows,
+    solid_shape,
     tile_of,
 )
 
@@ -59,6 +60,8 @@ FIRE_TILES = frozenset({"fire", "fireplace", "brazier"})  # tiles whose light fl
 NAMED_KINDS = frozenset({"neon_sign", "strobe"})  # tiles whose light is a kind of its own
 LIGHT_FIELDS_KEPT = 64  # _LIGHT_FIELDS is emptied when it holds more than this
 _LIGHT_FIELDS: dict = {}  # (map, tileset, trap state, window, shift) -> (grid, light_field())
+_SOLID_FIELDS: dict = {}  # (map, tileset, trap state, window, shift) -> (grid, solid_field())
+SOLID_INK = ("#9e9e9e", "#202326")  # a standing cell's fg and bg when its tile sets none (web-map-3d)
 
 
 def ground_layers(
@@ -325,6 +328,53 @@ def light_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
     if len(_LIGHT_FIELDS) >= LIGHT_FIELDS_KEPT:
         _LIGHT_FIELDS.clear()
     _LIGHT_FIELDS[key] = (grid, out)
+    return out
+
+
+def solid_field(grid: dict, tileset: str | dict | None, window: Viewport | None, shift: Sequence[int]) -> dict:
+    """The window's standing cells for the client's 3D view (web-map-3d), in the text's cells (`shift` added).
+
+    `at` [col, row]: the window's first cell in the text's cells; `shapes`: each shape `[height, inset, face, fg, bg]`
+    once (solid_shape() of the cell's tile as map_text() draws it, with the tile's own colours, SOLID_INK where it
+    sets none); `cells`: the window's rows, each cell 0 (flat) or k for `shapes[k - 1]`. Cached as light_field() is
+    (the tileset by its identity too, so a saved one is read again).
+    """
+    ts = load_tileset(tileset)
+    x0, y0, cols, rows = (
+        (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
+    )
+    sx, sy = int(shift[0]), int(shift[1])
+    key = (id(grid), id(ts), ts.get("name"), R.trap_key(grid), (x0, y0, cols, rows), (sx, sy))
+    hit = _SOLID_FIELDS.get(key)
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    shown = shown_rows(grid)
+    shapes: dict[tuple, int] = {}
+    out_rows = []
+    for y in range(y0, y0 + rows):
+        row = []
+        for x in range(x0, x0 + cols):
+            cell = (x, y)
+            if cell not in grid["cells"]:
+                row.append(0)
+                continue
+            tile = tile_of(grid, cell, ts, shown[y][x])[1]
+            shape = solid_shape(grid, cell, tile)
+            if shape is None:
+                row.append(0)
+                continue
+            fg, bg = (tile.get(k) for k in ("fg", "bg"))
+            look = (
+                *shape,
+                fg if fg not in {None, "default"} else SOLID_INK[0],
+                bg if bg not in {None, "default"} else SOLID_INK[1],
+            )
+            row.append(shapes.setdefault(look, len(shapes) + 1))
+        out_rows.append(tuple(row))
+    out = {"at": (x0 + sx, y0 + sy), "shapes": tuple(shapes), "cells": tuple(out_rows)}
+    if len(_SOLID_FIELDS) >= LIGHT_FIELDS_KEPT:
+        _SOLID_FIELDS.clear()
+    _SOLID_FIELDS[key] = (grid, out)
     return out
 
 

@@ -509,3 +509,40 @@ def test_the_lighting_files_bounds(data, named):
     """The lighting file's fields: a value out of range or of a wrong type is refused, naming the key."""
     found = S.lighting_errors(data)
     assert found and named in found[0], found
+
+
+# web-map-3d: a tile's 3D shape
+
+
+def test_a_standing_tile():
+    """Scenario "A standing tile": a tile with `height` 0.5, `inset` 0.06 and `face` "plank" is accepted."""
+    t = tileset()
+    t["tiles"]["table"] = {"glyph": "▤▤", "fg": "#d09a5c", "bg": "#3b2814", "height": 0.5, "inset": 0.06, "face": "plank"}
+    assert S.tileset_error(t) is None
+    assert {"height", "inset", "face"} <= set(S.TILE_FIELDS)
+
+
+def test_too_tall():
+    """Scenario "Too tall": `"height": 4` is rejected, naming `height` (a bool or a negative one too)."""
+    for bad in (4, -1, True, "1"):
+        t = tileset()
+        t["tiles"]["thing"]["height"] = bad
+        err = S.tileset_error(t)
+        assert err is not None and "height" in err, (bad, err)
+
+
+def test_an_unknown_face():
+    """Scenario "An unknown face": `"face": "marble"` is rejected, naming `face` and the faces it accepts."""
+    t = tileset()
+    t["tiles"]["thing"].update(height=1, face="marble")
+    err = S.tileset_error(t)
+    assert err is not None and "face" in err and all(f in err for f in S.FACES), err
+
+
+def test_a_face_with_no_height():
+    """Scenario "A face with no height": `"face": "brick"` without `height` is rejected; so is an `inset` alone."""
+    for extra in ({"face": "brick"}, {"inset": 0.1}):
+        t = tileset()
+        t["tiles"]["thing"].update(extra)
+        err = S.tileset_error(t)
+        assert err is not None and "height" in err, (extra, err)

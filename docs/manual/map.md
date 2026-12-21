@@ -181,6 +181,30 @@ useful with `--place` and `--zone`.
 Lights are part of the map: a fireplace or a lamp brightens the cells it sees, fading with distance. They are only
 drawn; they change no rule.
 
+## The 3D view (in the browser)
+
+`3` shows the map in 3D, and `3` again flat. The browser remembers it: the choice is written to `data/settings.json`
+(`"map_3d"`, [Settings](settings.md#map_3d)), so the next fight opens the way you left it.
+
+The 3D view is the same window of the same map, seen from the south at a slant: walls, counters, tables, crates and
+pillars stand up from the floor, each as tall as its tile says ([Maps](maps.md#tiles-and-tilesets)); a blocking cell
+whose tile says nothing stands as a wall when it blocks sight and as a low block when it doesn't. A wall close to you,
+with open floor beyond it, is cut low so it doesn't hide what stands behind it. Fighters stand up as cards facing you,
+in their side's colour (an icon, or a person's shape), with their label over them; a body lies flat on its cell, with
+no label. Everything else is the flat map's: the floor's marks and puddles, the paths, the cursor and the
+destination, the light and the shadows (a lamp lights the side of a wall that faces it), and the fog, drifting at
+three heights.
+
+The mouse works as on the flat map: a click on a fighter's card, a wall or the floor is a click on that cell, and the
+wheel and a middle-button drag do what they do there. The keys are the flat map's. The overview (`z`) is drawn flat;
+the 3D view comes back with the detail view. A turn's animation plays on the flat map, and the 3D view
+returns when it ends.
+
+The 3D view needs WebGL2 with a real graphics card. Without one (an old browser, a software renderer, `?gpu=0` in the
+page's address) the flat map shows instead, with "3D needs WebGL2" over it.
+
+![The Dive Bar in 3D](images/map-3d.png)
+
 ## Marks on the ground
 
 A fight leaves its traces on the floor, and they stay until the fight ends. They pile up: a second wound on a

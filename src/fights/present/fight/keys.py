@@ -127,6 +127,9 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
             KY.Binding("v", "status_order", "Order fighters", show=False),
             KY.Binding("O", "overlay_cycle", "Overlays: threat, sight", show=False),
             KY.Binding("S", "side_overlay", "Sides", tooltip="Every fighter's side, above everything", show=False),
+            KY.Binding(
+                "3", "view_3d", "3D view", tooltip="The map in 3D or flat (the browser only; remembered)", show=False
+            ),
             KY.Binding("R", "rulers", "Rulers", show=False),
             KY.Binding("b", "strip_size", "Big map's log strip: 4, 8 lines, hidden", show=False),
             KY.Binding("B", "strip_mode", "Big map's log strip: narrator's lines or the whole log", show=False),

@@ -2227,6 +2227,23 @@ CellGlyph = Annotated[str, PlainValidator(_cell_glyph)]
 TileName = Annotated[str, AfterValidator(_snake)]
 
 
+FACES = ("brick", "stone", "plank", "rib", "cone", "felt", "plain")  # the 3D view's side patterns (map3d/faces.ts)
+TILE_HEIGHT_MAX = 3  # cells: the tallest a tile stands in the 3D view
+TILE_INSET_MAX = 0.45  # cells: the most a tile's 3D sides stand in from its edges
+
+
+def _tile_height(v: object) -> float:
+    if type(v) not in (int, float) or not 0 <= v <= TILE_HEIGHT_MAX:
+        fail(f"must be a number from 0 to {TILE_HEIGHT_MAX}")
+    return float(v)
+
+
+def _tile_inset(v: object) -> float:
+    if type(v) not in (int, float) or not 0 <= v <= TILE_INSET_MAX:
+        fail(f"must be a number from 0 to {TILE_INSET_MAX}")
+    return float(v)
+
+
 class Tile(Strict):
     """How a cell is drawn: its glyph, colours, floor variants, checker background and box-drawing join.
 
@@ -2238,7 +2255,10 @@ class Tile(Strict):
     the web client draws flames licking over the tile's cells. `cold` (gore-effects, display only): snow or ice, where
     the web client's blood dries ten times slower with gore on. `wet` (`water` or `oil`, wet-surfaces, display only):
     a shallow wet floor, drawn by the web client as a still film over the floor its legend entry names in `under`;
-    a tile is not both `liquid` and `wet`.
+    a tile is not both `liquid` and `wet`. `height`, `inset` and `face` (web-map-3d, display only) are its shape in
+    the web client's 3D view: how tall it stands (cells, 0 to 3; 0 flat), how far its sides stand in from the cell's
+    edges (0 to 0.45) and the pattern on its sides (`FACES`); `inset` and `face` need a `height`. A tile without a
+    `height` stands as the rules say (a wall, a low block, flat).
     """
 
     glyph: CellGlyph | None = None
@@ -2254,6 +2274,9 @@ class Tile(Strict):
     flames: Literal["fire"] | None = None  # display only: the web client's flames over the cell
     cold: bool | None = None  # display only: snow or ice, where the web client's blood dries slowly (gore-effects)
     wet: Literal["water", "oil"] | None = None  # display only: a shallow puddle's still film (wet-surfaces)
+    height: Annotated[float, PlainValidator(_tile_height)] | None = None  # display only: the 3D view's height
+    inset: Annotated[float, PlainValidator(_tile_inset)] | None = None  # display only: the 3D sides' inset
+    face: Literal[FACES] | None = None  # display only: the pattern on the 3D view's sides
 
     @model_validator(mode="after")
     def _light(self) -> Self:
@@ -2261,6 +2284,8 @@ class Tile(Strict):
             fail("light_color needs a light", whole=True)
         if self.liquid and self.wet:
             fail("a tile is a deep liquid or a shallow wet floor, not both (liquid or wet)", whole=True)
+        if self.height is None and (self.inset is not None or self.face is not None):
+            fail("inset and face need a height (the tile's 3D shape)", whole=True)
         return self
 
 

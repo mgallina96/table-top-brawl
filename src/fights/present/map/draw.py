@@ -339,6 +339,7 @@ def map_text(
     floor_flag: bool = False,
     foot: int = 1,
     controls: Collection[tuple[int, int]] = (),
+    bare: bool = False,
 ) -> Text:
     """The map, 2 characters per cell, each composed by draw_cell().
 
@@ -386,7 +387,12 @@ def map_text(
     or their figure's footprint, where the frame shows them), the cursor's, the destination's and the away cell's
     landings, and `controls` (the aim's cells), so the web client draws them again above its fog and flames;
     the actor's cells get ACTOR_META besides (their highlight painted over the floor's layers, with a keyline).
+    `bare` (web-map-3d: the 3D view's floor, a layers client's): no fighters, no bodies, no figures and no frame, and
+    every standing cell (solid_shape()) drawn as the floor under it (its entry's `under` tile, else the tileset's
+    floor: under_tile()), bare floor for the web client; the objects, the selection, the cursor, the marks, the
+    callouts and the rest as without it.
     """
+    chars, frame, floor_flag = ((), None, True) if bare else (chars, frame, floor_flag)
     ts = load_tileset(tileset)
     palette = palette_of(ts)
     colors = {} if colors is None else colors
@@ -409,7 +415,7 @@ def map_text(
     marks = marks or {}
     over = callout_cells(callouts) if callouts else {}
     wets: set | None = set() if floor_flag else None  # wet-surfaces: the cells drawn as the floor under them
-    tile_at = _tile_lookup(grid, ts, rows, author=author, wets=wets)
+    tile_at = _tile_lookup(grid, ts, rows, author=author, wets=wets, bare=bare)
     out = Text(no_wrap=True, end="")
     xs, ys = (range(grid["w"]), range(R.tall(grid))) if window is None else window.spans()
     look = (sides, colors, palette, moved, actor, auto, names)
@@ -470,12 +476,12 @@ def map_text(
 
 
 def _tile_lookup(
-    grid: dict, ts: dict, rows: list, *, author: bool, wets: set | None
+    grid: dict, ts: dict, rows: list, *, author: bool, wets: set | None, bare: bool = False
 ) -> Callable[[tuple[int, int]], dict | None]:
     """map_text()'s cell -> its tile (None off the map), cached, as the joins look them up.
 
     With `wets` (a layers client, wet-surfaces) a cell whose tile is wet gets the floor its entry names in `under`
-    (under_tile()) and is added to `wets`.
+    (under_tile()) and is added to `wets`; with `bare` too (web-map-3d), a standing cell (solid_shape()).
     """
     tiles: dict = {}
 
@@ -484,7 +490,7 @@ def _tile_lookup(
             tile = (
                 tile_of(grid, cell, ts, rows[cell[1]][cell[0]], shown=not author)[1] if cell in grid["cells"] else None
             )
-            if wets is not None and wet_of(tile):
+            if wets is not None and (wet_of(tile) or (bare and solid_shape(grid, cell, tile))):
                 wets.add(cell)
                 tile = under_tile(ts, R.shown_entry(grid, cell) if not author else grid["cells"][cell])
             tiles[cell] = tile
@@ -607,6 +613,27 @@ def under_tile(tileset: Mapping, entry: Mapping) -> dict:
     if tile is None or wet_of(tile) or liquid_of(tile):
         tile = tiles[tileset["floor"]]
     return tile
+
+
+# web-map-3d: a blocking, opaque cell whose tile has no `height` (height, inset, face)
+WALL_SHAPE = (1.15, 0.0, "stone")
+LOW_SHAPE = (0.45, 0.08, "plain")  # web-map-3d: a blocking cell that lets the light through, its tile with no `height`
+
+
+def solid_shape(grid: dict, cell: tuple[int, int], tile: Mapping | None) -> tuple[float, float, str] | None:
+    """How a cell stands in the web client's 3D view (web-map-3d): (height, inset, face), or None (flat).
+
+    The tile's `height`, `inset` and `face` when it has a `height` (0: flat, whatever the rules say); else the rules':
+    a blocking and opaque cell is WALL_SHAPE, a blocking one LOW_SHAPE, any other flat. Off the map: None.
+    """
+    if tile is None or tuple(cell) not in grid["cells"]:
+        return None
+    height = tile.get("height")
+    if height is not None:
+        return (float(height), float(tile.get("inset") or 0), tile.get("face") or "plain") if height > 0 else None
+    if not R.blocking(grid, cell):
+        return None
+    return WALL_SHAPE if R.opaque(grid, cell) else LOW_SHAPE
 
 
 def flames_of(tile: Mapping | None) -> bool:

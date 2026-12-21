@@ -156,6 +156,8 @@ SHAPES: dict[Callable, dict] = {  # a validator of schema.py -> what it takes
     S._light_radius: whole(1, S.LIGHT_MAX),
     S._fog_density: {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
     S._opacity: {"type": "number", "minimum": 0, "maximum": 1},
+    S._tile_height: {"type": "number", "minimum": 0, "maximum": S.TILE_HEIGHT_MAX},
+    S._tile_inset: {"type": "number", "minimum": 0, "maximum": S.TILE_INSET_MAX},
     S._obj_requires: keyed(V.STATS, whole(S.OBJ_STAT_MIN, S.OBJ_STAT_MAX)),
     S._obj_dice: pattern(r"\d*d(?:4|6|8|10|12)") | {"examples": ["1d4", "1d6", "1d8", "1d10", "1d12"]},
     S._range_mod: keyed([*V.RANGES, "far"], whole(S.RANGE_MOD_MIN, S.RANGE_MOD_MAX)),
@@ -587,6 +589,10 @@ ROOT_FIELDS = {  # data/settings.json, which no model describes (settings.py rea
     "default": ("string", "The setting the programs open with no --setting: a setting's folder name."),
     "gore": ("boolean", "Whether the browser draws gore (default false)."),
     "gore_overkill": ("boolean", "With gore: an overkill is drawn past the usual caps (default false)."),
+    "map_3d": (
+        "boolean",
+        "Whether fights open with the map in 3D (the fight screen's 3 key writes it; default false).",
+    ),
     "narrator_model": ("string", "The model the prose narrator asks. $FIGHTS_NARRATOR_MODEL wins over it."),
 }
 

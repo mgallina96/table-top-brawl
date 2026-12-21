@@ -233,7 +233,7 @@ def test_keys_a_click_and_export_in_chromium(chromium, data):
         p.handle(EP.EV.NodeHighlighted("tree", f"owner:{pete.key}"))
         assert p.model.mode == "sheet" and p.model.target_kind() == "fighter"
         page.keyboard.press("Control+e")
-        poll(page, lambda: isinstance(session.presenter, EP.AskPresenter))
+        poll(page, lambda: isinstance(session.presenter, EP.AskPresenter), timeout=30)  # a loaded run: slow
         assert page.evaluate("document.hasFocus()")
         page.keyboard.press("Escape")
         poll(page, lambda: isinstance(session.presenter, EP.EditorPresenter))

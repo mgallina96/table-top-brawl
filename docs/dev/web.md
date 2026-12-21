@@ -666,6 +666,41 @@ token: change both together (there is no generator since Textual left).
   `renders`, `exposure`, `place` (a cell's size and the first cell's corner, device pixels).
   tests/test_web_light.py reads both canvases' pixels at cell centres.
 
+## The 3D view (web-map-3d)
+
+`web/client/src/map3d/` draws the fight map in three.js while the map node has `view3d` (the fight screen's `3`,
+remembered in the data root's `settings.json`). Its shape, and why:
+
+- **The window is the host's.** The scene shows exactly the cells the flat map shows (`floor` and `solids.cells` cover
+  the window, `solids.at` its first cell in the node's cells), so panning, the cursor, the rulers and every hover and
+  click stay the host's. The mouse sends the place of the picked cell's first character (`pick.ts`), and
+  `MapState.cell_at()` reads it as it always did.
+- **The floor is a second set of cells.** `map_text(..., bare=True)` draws the map with no fighters, no objects and
+  the standing cells as the floor under them (a wall's cell shows floor, so the floor plane never has a wall painted
+  on it); the host sends it as `floor` and patches it with its own op kind `floor` (the same cell diff as `cells`;
+  kept apart so the motion code, which filters `cells` ops, is untouched). The tops of standing cells take their
+  drawing from `cells`. Both are sent only while `view3d` is on and the client draws the layers: a flat map pays nothing.
+- **The textures are the flat layers' canvases.** MapCanvas (floor and tops), Ground's marks, the liquids, the paths,
+  LightLayer and FogLayer draw on their own canvases as for the flat map, and the scene uploads a canvas again only when
+  it changed (`renders` counters, a dirty flag). Nothing is drawn twice in two ways; a new flat layer shows in 3D once it
+  draws on one of these canvases.
+- **The light at 16 px a cell, over the whole text grid.** One raw ShaderMaterial lights everything: the darkness
+  canvas multiplied (as the page's `multiply` blend), then the glow screened, read at the point's place on the floor
+  (`lit`, in cells). A side reads its light half a cell out in front of it, so a wall's face toward a lamp is lit as
+  the floor before it and its back isn't. Colours go in and out as display values (textures in three.js's NoColorSpace, no tone
+  mapping): three.js's colour management would wash the flat map's colours out.
+- **Cut-away near walls.** A cell at least 0.8 tall whose north neighbour in the window is lower is drawn 0.28 tall; the
+  window's first row is never cut (the arena's north wall stays whole).
+- **Motions play flat.** A `play` hides the 3D canvas and the flat map plays the frames; `played` shows it again. Moving
+  the cards along the frames is map-3d-motion's.
+
+Pitfalls found: the camera's distance is searched with a far plane larger than any candidate (a far plane shorter than
+the distance projects every point past `z = 1` and nothing fits); `failIfMajorPerformanceCaveat` makes a software
+renderer count as no WebGL2 (the flat map, "3D needs WebGL2"); headless Chromium on this machine does make a WebGL2
+context, but the browser tests still skip when the 3D canvas's `mode` isn't `gl`. Test hooks on the 3D canvas's
+dataset: `mode`, `renders`, `window` (`col,row,cols,rows`), `solids` (tops, sides), `cards`, `fog` (planes), `view`
+(the projection x view matrix, to project a scene point onto the page).
+
 ## The icon preview (icon-preview)
 
 - **A real state, not a drawing of its own.** `IconLab` builds a `FightState` on every control change (the map, one
