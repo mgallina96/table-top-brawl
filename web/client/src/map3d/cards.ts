@@ -1,8 +1,15 @@
 // The fighters in the 3D view (web-map-3d): each a card standing at their feet, facing the camera and leaning back
-// LEAN degrees, in their side's colour, with a ring at their feet and a name tag above; a lying fighter or a body
-// lies flat, turned to the side they fell to. A fighter with an icon is the icon's mosaic (icons.ts, the flat map's
+// LEAN degrees, in their side's colour, their label printed on the chest (map-3d-cards), the side's ring and the name
+// tag only in the side overlay (scene.ts); a lying fighter or a body lies flat, turned to the side they fell to. A fighter with an icon is the icon's mosaic (icons.ts, the flat map's
 // figure) over their footprint; every other fighter is one built-in person shape (PERSON), PERSON_CELLS tall, the
 // same for everyone. Built from the node's fields the flat map already has: `living`, `lying` and `figures`.
+//
+// The picture is part of the world (map-3d-cards): the mosaic (a person's 192 px square, about 132 px a cell, finer
+// than the floor's text), then the chest label (a dark plate and the label's text) and then the fighter's
+// soil (bloodied.ts's painter, as the flat map soils their label) drawn over its ink only. Nothing here assumes the
+// picture is one colour: the plate and the stains go over whatever ink is there (a later portrait's many colours).
+import { figureStains, stainGlyph, stainKey, type Stain } from "../bloodied";
+import { ACTOR } from "../grid";
 import { drawMarks, mosaicOf, type FigureEntry, type IconShape } from "../icons";
 import type { MakeCanvas } from "../ground";
 import type { LivingEntry, LyingEntry } from "../lying";
@@ -13,6 +20,12 @@ export const PERSON_CELLS = 1.45; // a person's card: this many cells tall and w
 export const PERSON_SIZE = 3; // the person shape's mosaic is drawn over this many cells a side (two: too coarse)
 export const BODY_COLOUR = "#9e9e9e"; // a body whose cell names no colour
 export const RIM_PX = 4; // the mosaic's rim, in the card canvas's pixels
+export const PLATE = "#16181a"; // the chest label's plate
+export const CHEST_W = 0.5; // the plate's width, in cells (a dragon's as a person's)
+export const CHEST_H = 0.28; // its height
+export const CHEST_TEXT = 0.22; // the label's text: this many cells tall (its em)
+export const CHEST_DOWN = 0.4; // the plate's middle: this share of the way down the picture's ink
+export const CHEST_FONT = '"Fira Code", monospace'; // the screen's font, bold
 
 /** The person shape: every fighter with no icon, in their side's colour. */
 export const PERSON: IconShape[] = [
@@ -37,21 +50,38 @@ export interface Card {
   icon: string | null;
   lying: boolean;
   side: number; // the side a lying card falls to: 1 to the right, -1 to the left
-  tag: boolean; // a name tag over them (a body has none)
+  tag: boolean; // a name tag over them in the side overlay (a body has none)
+  stain: Stain | null; // their soil on the picture (map-3d-cards: the gore flag on, not acting), or none
+  actor: boolean; // the acting fighter (their cell flagged ACTOR): marked, drawn clean
+}
+
+/** A cell of the node's cells by column and row (none outside them). */
+export type CellAt = (col: number, row: number) => Cell | null | undefined;
+
+/** What a card's picture depends on: a card with the same looks has the same picture (scene.ts's rebuild key). */
+export function looksOf(c: Card): unknown[] {
+  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.tag, c.stain ? stainKey(c.stain) : ""];
 }
 
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in
  * `lying`, not living). A fighter in `figures` is their icon over their footprint; the others the person shape.
- * `cells` (the node's cells) give a body its label and colour. */
-export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][]): Card[] {
+ * `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
+ * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
+ * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's none. */
+export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false): Card[] {
+  const at: CellAt = typeof cells === "function" ? cells : (c, r) => cells[r]?.[c];
   const figs = new Map(figures.map((f) => [f[3], f]));
   const down = new Map(lying.map((e) => [e[2], e]));
+  const stains = gore ? figureStains(living, lying, light) : new Map<string, Stain>();
+  const flagged = (c: number, r: number) => !!((at(c, r)?.[3] ?? 0) & ACTOR);
   const out: Card[] = [];
   const card = (key: string, col: number, row: number, colour: string, label: string, alive: boolean): Card => {
     const fig = figs.get(key);
     const size = fig ? fig[2] : 1;
     const span = fig ? size : PERSON_CELLS;
     const fell = down.get(key);
+    let actor = alive && flagged(col, row);
+    for (let i = 0; fig && alive && !actor && i < size * size; i++) actor = flagged(fig[0] + (i % size), fig[1] + Math.floor(i / size));
     return {
       key,
       cell: fig ? [fig[0], fig[1]] : [col, row],
@@ -64,23 +94,26 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
       lying: !!fell,
       side: fell ? fell[3] || 1 : 1,
       tag: alive,
+      stain: actor ? null : (stains.get(key) ?? null),
+      actor,
     };
   };
   const alive = new Set<string>();
   for (const [col, row, key, , , colour, label] of living) {
     if (key === undefined) continue;
     alive.add(key);
-    out.push(card(key, col, row, colour || figs.get(key)?.[5] || BODY_COLOUR, label ?? cells[row]?.[col]?.[0]?.trim() ?? "", true));
+    out.push(card(key, col, row, colour || figs.get(key)?.[5] || BODY_COLOUR, label ?? at(col, row)?.[0]?.trim() ?? "", true));
   }
   for (const [col, row, key] of lying) {
     if (alive.has(key)) continue;
-    const at = cells[row]?.[col];
-    out.push(card(key, col, row, figs.get(key)?.[5] || at?.[1] || BODY_COLOUR, at?.[0]?.trim() ?? "", false));
+    const cell = at(col, row);
+    out.push(card(key, col, row, figs.get(key)?.[5] || cell?.[1] || BODY_COLOUR, cell?.[0]?.trim() ?? "", false));
   }
   return out;
 }
 
-/** A card's picture: the icon's mosaic (`icons`' shapes) or the person shape, rimmed in black, in its colour. */
+/** A card's picture: the icon's mosaic (`icons`' shapes) or the person shape, rimmed in black, in its colour;
+ * then its chest label (chestLabel()) and its soil (`stain`, seeded by the fighter's key), both over the ink only. */
 export function cardCanvas(c: Card, icons: Record<string, IconShape[]>, make: MakeCanvas): HTMLCanvasElement {
   const shapes = (c.icon && icons[c.icon]) || PERSON;
   const size = c.icon && icons[c.icon] ? c.size : PERSON_SIZE;
@@ -90,7 +123,56 @@ export function cardCanvas(c: Card, icons: Record<string, IconShape[]>, make: Ma
   const g = canvas.getContext("2d")!;
   drawMarks(g, m.marks, 0, 0, cw, lh, null, c.icon ? RIM_PX + 1 : RIM_PX);
   drawMarks(g, m.marks, 0, 0, cw, lh, c.colour, 0);
+  chestLabel(g, canvas.width, canvas.height, c);
+  if (c.stain) stainGlyph(g, canvas.width, canvas.height, c.key, c.stain);
   return canvas;
+}
+
+/** The box of a picture's ink (alpha over 16): [x0, y0, x1, y1] in its pixels, or null with none. */
+export function inkBox(g: CanvasRenderingContext2D, w: number, h: number): [number, number, number, number] | null {
+  const data = g.getImageData(0, 0, w, h).data;
+  let [x0, y0, x1, y1] = [w, h, -1, -1];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (data[(y * w + x) * 4 + 3] > 16) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  return x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1];
+}
+
+/** The card's label on its chest (`g` a picture `w` x `h` with its ink drawn): a PLATE CHEST_W x CHEST_H cells, the
+ * label bold CHEST_TEXT cells tall in the card's colour on it (narrowed to fit the plate), centred across the ink and
+ * CHEST_DOWN of the way down its box; `source-atop`, so nothing lands outside the ink. No label, no plate. Returns
+ * the plate's box [x, y, w, h] in the picture's pixels (none drawn: null). */
+export function chestLabel(g: CanvasRenderingContext2D, w: number, h: number, c: Card): [number, number, number, number] | null {
+  const text = c.label.trim();
+  const box = text ? inkBox(g, w, h) : null;
+  if (!box) return null;
+  const px = w / c.w; // the picture's pixels a cell
+  const [pw, ph] = [CHEST_W * px, CHEST_H * px];
+  const [mx, my] = [(box[0] + box[2]) / 2, box[1] + CHEST_DOWN * (box[3] - box[1])];
+  const plate: [number, number, number, number] = [Math.round(mx - pw / 2), Math.round(my - ph / 2), Math.round(pw), Math.round(ph)];
+  g.save();
+  g.globalCompositeOperation = "source-atop";
+  g.fillStyle = PLATE;
+  g.fillRect(...plate);
+  const em = CHEST_TEXT * px;
+  g.font = `bold ${em.toFixed(1)}px ${CHEST_FONT}`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = c.colour;
+  const wide = g.measureText(text).width;
+  const room = pw * 0.9;
+  if (wide > room) {
+    g.translate(mx, my);
+    g.scale(room / wide, 1);
+    g.fillText(text, 0, 0);
+  } else g.fillText(text, mx, my);
+  g.restore();
+  return plate;
 }
 
 /** Whether a card's picture has ink at (`u`, `v`) (0..1 across, 0..1 up; a click there is the card's). */
