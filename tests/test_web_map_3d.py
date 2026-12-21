@@ -750,7 +750,10 @@ def test_blood_on_the_wall_in_chromium(chromium, tmp_path, monkeypatch):
             f"({CANVAS}.dataset.stainSides || '').split(';').some((e) => {sorted(faces)}.includes(e.split(':')[0]))",
             timeout=15000,
         )
-        page.wait_for_function(f"({CANVAS}.dataset.places || '').includes('{zoie}:') && {CANVAS}.dataset.places.split(';').some((e) => e.startsWith('{zoie}:') && e.split(',')[3] !== '0.00')", timeout=15000)
+        page.wait_for_function(
+            f"({CANVAS}.dataset.places || '').includes('{zoie}:') && {CANVAS}.dataset.places.split(';').some((e) => e.startsWith('{zoie}:') && e.split(',')[3] !== '0.00')",
+            timeout=15000,
+        )
         frames(page, 90)  # the splashes landed, her card down
         after = faces_red(page, srv, walls)
         assert max(a - b for a, b in zip(after, before, strict=True)) > 20  # noqa: PLR2004  a red stain, not noise
@@ -833,4 +836,4 @@ def test_bloody_sandbags_in_chromium(chromium, tmp_path, monkeypatch):
                 assert covers == []
             reds[gore] = sum(redness(page, project(page, p)) for p in crate_top(srv))
             assert not errors
-    assert reds[True] > reds[False] + 20  # noqa: PLR2004
+    assert reds[True] > reds[False] + 20  # noqa: PLR2004  the stain's red, not noise

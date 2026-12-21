@@ -19,6 +19,7 @@ from fights.engine import events as EV
 from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.engine import session as SE
+from fights.present.map import draw as MD
 
 WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
 COUNTER = {"name": "the counter", "tags": ["bar"], "blocks": True, "opaque": False, "cost": 2}
@@ -766,8 +767,6 @@ class TestScuffs:
 
     def test_not_on_the_floor(self, open_room):
         """Scenario "Not on the floor": 6,2 holds a pool and then a scuff: map_text() draws the pool's colour and glyph."""
-        from fights.present.map import draw as MD  # noqa: PLC0415  the presenter's map, only here
-
         pool = {"at": (6, 2), "kind": "pool", "seed": 5, "round": 1}
         scuff = {"at": (6, 2), "kind": "scuff", "seed": 9, "round": 1, "dir": (1, 0)}
         drawn = MD.map_text(open_room, [], ground_marks=[pool, scuff])
