@@ -13,6 +13,8 @@ export class NodeBox {
   parent: NodeBox | null;
   /** A map's canvas: told of the cells an op changed (set by the Map component). */
   onCells: ((cells: CellPatch[]) => void) | null = null;
+  /** A map's 3D view: told of the floor's cells a `floor` op changed (web-map-3d). */
+  onFloor: ((cells: CellPatch[]) => void) | null = null;
 
   constructor(n: Node, parent: NodeBox | null, index: Map<string, NodeBox>) {
     this.parent = parent;
@@ -96,6 +98,11 @@ export function applyOps(ops: Op[]): void {
     } else if (op.op === "cells") {
       keepCells(box, op.cells);
       box.onCells?.(op.cells);
+    } else if (op.op === "floor") {
+      // web-map-3d: the 3D view's floor, written in place as the cells are
+      const floor = box.n.floor as unknown[][] | undefined;
+      if (floor) for (const [x, y, ...cell] of op.cells) if (floor[y]) floor[y][x] = cell;
+      box.onFloor?.(op.cells);
     }
   }
 }

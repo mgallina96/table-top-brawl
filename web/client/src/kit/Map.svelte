@@ -27,7 +27,8 @@
   // (light.ts); the fire layer hands it each motion's fire effects. A motion played to its end sends `played` with its
   // number (the server ends it then, animation-pace), and the effect layers run on the player's effect clock. Only
   // this client's key or press and a new view end a motion early: cells that arrive meanwhile wait for the frames'
-  // end, and a resize draws the frame on show again (motion.ts, steady-motion).
+  // end, and a resize draws the frame on show again (motion.ts, steady-motion). With `view3d` (web-map-3d) its 3D
+  // view (map3d/Map3D.svelte) is laid over all of it in the detail view, hidden while a motion plays.
   import { untrack } from "svelte";
   import { DragPan, PanSender, modifiers, wheelMessage } from "../input";
   import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
@@ -59,6 +60,10 @@
   import { framePainted, frameLate, motionCut, stalled, timings } from "../timing";
   import { maps, settleMaps } from "../maps";
   import Frame from "./Frame.svelte";
+  import Map3D from "../map3d/Map3D.svelte";
+  import { textPlace } from "../map3d/pick";
+  import type { SceneData } from "../map3d/scene";
+  import type { Solids } from "../map3d/solids";
   import type { KitProps } from "./props";
 
   let { box, parent, ink, collapse = 0, pane }: KitProps = $props();
@@ -111,6 +116,41 @@
   // side-overlay: every living fighter's side drawn above every layer (the key, or a pick under way)
   const sideOn = $derived(n.side_overlay === true);
   const coldCells = $derived((n.cold as [number, number][] | undefined) ?? EMPTY);
+  // web-map-3d: the 3D view, its floor and its standing cells (the detail view only)
+  const view3d = $derived(n.view3d === true && cw === 2);
+  const floorCells = $derived((n.floor as Cell[][] | undefined) ?? null);
+  const solids = $derived((n.solids as Solids | undefined) ?? null);
+  const sceneData = $derived<SceneData | null>(
+    view3d && floorCells && solids
+      ? {
+          cells,
+          floor: floorCells,
+          solids,
+          living,
+          lying: lyingList,
+          figures: figureList,
+          icons: iconShapes,
+          light: lightData,
+          fog: fogData,
+          ground: marks,
+          markStyle,
+          freshFrom,
+          round: roundNow,
+          raised,
+          liquid: liquidField,
+          wet: wetField,
+          spills: spillsField,
+          paths: pathList,
+          pathColours,
+          flames: flameCells,
+          cold: coldCells,
+          gore: goreOn,
+          overkill: overkillOn,
+        }
+      : null,
+  );
+  let map3d: Map3D | undefined = $state();
+  let moving = $state(false); // a motion plays: the 3D view hides, the flat map plays it
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -128,6 +168,7 @@
     (cells) => {
       measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
       light?.poke();
+      map3d?.cells(cells);
     },
   );
   let fogEl: HTMLCanvasElement | undefined = $state();
@@ -483,6 +524,7 @@
         keepCells(box, cells); // the node's cells follow the frames: drawn again from them (a resize), the same
         measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
         light?.poke(); // a fighter's shadow moved
+        map3d?.cells(cells);
       },
       (fn) => requestAnimationFrame(fn),
       framePainted,
@@ -505,6 +547,7 @@
         // the frames played to their end, or ended by a view, a new play, the map gone: the server ends the motion now
         if (playing !== null) send({ type: "played", id: mine, motion: playing } satisfies PlayedMessage);
         playing = null;
+        moving = false; // web-map-3d: the 3D view shows again
       },
       { late: frameLate, stall: stalled, cut: motionCut },
     );
@@ -513,16 +556,19 @@
     maps.set(mine, {
       play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[], motion?: number, speed?: number) => {
         motionStarted(`${mine}: ${frames.length} frames${effects?.length ? `, ${effects.length} fire` : ""}`, frames.reduce((s, f) => s + f.ms, 0));
+        moving = true;
         player?.play(frames, after, layered ? (effects ?? []) : [], speed ?? 1);
         playing = motion ?? null;
       },
       settle: (reason) => player?.finish(reason),
     });
     box.onCells = (cells) => mapMotion.cells(cells);
+    box.onFloor = (cells) => map3d?.floor(cells);
     const own = player;
     return () => {
       if (maps.get(mine)?.settle) maps.delete(mine);
       box.onCells = null;
+      box.onFloor = null;
       own.finish("stale"); // the map gone mid-motion (a `replace`): reported played, never waited out
     };
   });
@@ -783,6 +829,18 @@
     send({ type: "map", id: n.id, action, x, y, button: ev.button, ...modifiers(ev) });
   }
 
+  /** The 3D view's mouse (web-map-3d): its cell sent as the place on the map's text of that cell's first character. */
+  function mouse3d(action: string, ev: MouseEvent, cell: [number, number]): void {
+    const [x, y] = textPlace(cell, [offX, offY], cw);
+    if (action === "wheel") {
+      const msg = wheelMessage(n.id as string, ev as WheelEvent, [x, y]);
+      if (msg) send(msg);
+      return;
+    }
+    if (action === "down") settleMaps("press"); // the server ends the motions before it answers a press
+    send({ type: "map", id: n.id, action, x, y, button: ev.button, ...modifiers(ev) });
+  }
+
   function wheel(ev: WheelEvent): void {
     if (!ev.deltaY && !ev.deltaX) return;
     ev.preventDefault(); // ctrl+wheel (a trackpad's pinch comes as one): neither the map's zoom nor the page's
@@ -919,4 +977,14 @@
   <canvas bind:this={lightScrEl} class="light-glow" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={sideEl} class="sides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={guidesEl} class="guides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
+  {#if view3d}
+    <Map3D
+      bind:this={map3d}
+      data={sceneData}
+      hidden={moving || !sceneData}
+      onCell={mouse3d}
+      onLeave={() => send({ type: "map", id: n.id, action: "leave" })}
+      onPan={panStart}
+    />
+  {/if}
 </Frame>
