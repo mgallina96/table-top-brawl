@@ -275,6 +275,23 @@ def _clean_globals(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _flat_map(monkeypatch):
+    """A missing `map_3d` reads as false (map-3d-motion made it true): a fight opens on the flat map unless the test
+    turns the 3D view on (a settings.json with `"map_3d": true`, or `shipped_3d_default`)."""
+    from fights.engine import settings as SET
+
+    monkeypatch.setattr(SET, "MAP_3D_DEFAULT", False)
+
+
+@pytest.fixture
+def shipped_3d_default(monkeypatch):
+    """The shipped default back (a missing `map_3d` reads as true), for the tests of that default."""
+    from fights.engine import settings as SET
+
+    monkeypatch.setattr(SET, "MAP_3D_DEFAULT", True)
+
+
+@pytest.fixture(autouse=True)
 def _fight(tmp_path, monkeypatch):
     """Every test plays in its own fight, a Session on tmp_path/fight, and the CLI's default scratch fight is that
     folder too: whatever the session writes lands there, never in the repo (sheets, data/logs/cli/, and

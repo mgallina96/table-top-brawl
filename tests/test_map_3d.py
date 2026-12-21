@@ -100,25 +100,32 @@ def floor_glyph(grid: dict, cell: tuple[int, int], tileset: str | dict | None) -
 # =========================================================================== settings: the flag
 
 
-def test_left_out(tmp_path):
-    """Scenario "Left out": `{"default": "modern-city"}`: map_3d() is false (no file, another value: false too)."""
-    assert SET.map_3d(tmp_path) is False
+def test_left_out(tmp_path, shipped_3d_default):
+    """Scenario "Left out": `{"default": "modern-city"}`: map_3d() is true (no file, another value: true too)."""
+    assert SET.map_3d(tmp_path) is True
     (tmp_path / "settings.json").write_text('{"default": "modern-city"}', encoding="utf-8")
-    assert SET.map_3d(tmp_path) is False
-    (tmp_path / "settings.json").write_text('{"map_3d": "yes"}', encoding="utf-8")
+    assert SET.map_3d(tmp_path) is True
+    (tmp_path / "settings.json").write_text('{"map_3d": "no"}', encoding="utf-8")
+    assert SET.map_3d(tmp_path) is True
+
+
+def test_switched_off(tmp_path, shipped_3d_default):
+    """Scenario "Switched off": `"map_3d": false`: map_3d() is false."""
+    (tmp_path / "settings.json").write_text('{"default": "modern-city", "map_3d": false}', encoding="utf-8")
     assert SET.map_3d(tmp_path) is False
 
 
-def test_written_the_rest_kept(tmp_path):
-    """Scenario "Written, the rest kept": set_flag("map_3d", True) on a file with `default` and `gore` keeps both."""
+def test_written_the_rest_kept(tmp_path, shipped_3d_default):
+    """Scenario "Written, the rest kept": set_flag("map_3d", False) on a file with `default` and `gore` keeps both,
+    and map_3d() reads false."""
     path = tmp_path / "settings.json"
     path.write_text('{"default": "modern-city", "gore": true}', encoding="utf-8")
-    SET.set_flag("map_3d", True, tmp_path)
-    assert json.loads(path.read_text(encoding="utf-8")) == {"default": "modern-city", "gore": True, "map_3d": True}
-    assert SET.map_3d(tmp_path) is True
+    SET.set_flag("map_3d", False, tmp_path)
+    assert json.loads(path.read_text(encoding="utf-8")) == {"default": "modern-city", "gore": True, "map_3d": False}
+    assert SET.map_3d(tmp_path) is False
     missing = tmp_path / "new"
-    SET.set_flag("map_3d", False, missing)  # a missing file is made
-    assert json.loads((missing / "settings.json").read_text(encoding="utf-8")) == {"map_3d": False}
+    SET.set_flag("map_3d", True, missing)  # a missing file is made
+    assert json.loads((missing / "settings.json").read_text(encoding="utf-8")) == {"map_3d": True}
 
 
 # =========================================================================== the switch

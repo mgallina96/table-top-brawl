@@ -1,5 +1,5 @@
 """The 3D view of the fight map in Chromium (web-map-3d): the scene the client builds from the map node, its fallback,
-its mouse and its motions.
+its mouse, its motions (map-3d-motion) and the flat map idle under it.
 
 Every test carries `web`. A test that needs the scene drawn skips where Chromium makes no WebGL2 renderer (headless
 Chromium on some machines refuses one: `scene()` says so); the fallback's test (`?gpu=0`) runs everywhere. The scene's
@@ -214,27 +214,204 @@ def test_a_click_on_a_fighters_card_in_chromium(chromium, tmp_path, monkeypatch)
         assert not errors
 
 
+# =========================================================================== motions in 3D (map-3d-motion)
+
+# every display frame, a hook of the 3D canvas (or the flat map's) recorded while it changes: window.__rec
+RECORD_JS = """(read) => { window.__rec = []; const f = new Function('c', 'm', 'return ' + read);
+  const look = () => { const c = document.querySelector('canvas.map3d'), m = document.querySelector('canvas[data-map=map]');
+    const v = c && m ? f(c, m) : undefined;
+    if (v !== undefined && v !== window.__rec[window.__rec.length - 1]) window.__rec.push(v);
+    requestAnimationFrame(look); }; look(); }"""
+
+
+def record(page, read: str) -> None:
+    """Record `read` (a JS expression of `c`, the 3D canvas, and `m`, the flat map's) on every display frame."""
+    page.evaluate(RECORD_JS, read)
+
+
+def recorded(page) -> list:
+    return page.evaluate("window.__rec")
+
+
+def place_of(places: str, fid: str) -> list[float]:
+    """A card's entry in the `places` hook: x, y, z (its centre and its height), its turn, then its flash."""
+    entry = next(e for e in places.split(";") if e.startswith(fid + ":"))
+    x, y, z, turn, _flash = entry.split(":", 1)[1].split(",")
+    return [float(x), float(y), float(z), float(turn)]
+
+
+def room(tmp_path, *fighters: tuple[str, tuple[int, int]], callouts: bool = False) -> H.Session:
+    """A web fight with motion in an open room 16 x 10 (callouts only when asked), seed 5 (the first named first)."""
+    import json
+
+    from fights import fight as F
+    from fights.present.fight import setup as FS
+    from fights.present.fight.screen import FightProgram
+
+    path = tmp_path / "open.json"
+    path.write_text(json.dumps({"name": "Room", "rows": ["." * 16] * 10, "legend": {}}), encoding="utf-8")
+    places = [a for nm, (x, y) in fighters for a in ("--place", f"{nm}={x},{y}")]
+    p = F.parser()
+    args = p.parse_args(
+        [*(nm for nm, _ in fighters), "--map", str(path), *places, "--logs", str(tmp_path / "logs"), "--seed", "5"]
+        + ([] if callouts else ["--callouts", "off"])
+    )
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    s = H.Session(FightProgram(FS.fight_setup(p, args)), (160, 45))
+    s.set_layers(on=True)
+    s.view_message()
+    return s
+
+
+def holding_molotov(fp) -> None:
+    """The actor holds a molotov (lob_firebomb)."""
+    import copy
+
+    actor = R.fid(fp.actor)
+    molotov = {"name": "molotov", "tags": ["light", "throwable", "breakable", "molotov"], "damage": "1d4",
+               "inflicts": ["burning"]}  # fmt: skip
+    fp.session.state = fp.session.state.with_status(
+        actor, {**fp.session.state.fighters[actor], "holding": copy.deepcopy(molotov)}
+    )
+    fp.board.refresh_map()
+
+
 @pytest.mark.web
-def test_a_turn_played_in_3d_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenario "A turn played in 3D": a walk with motion on: the 3D view hides while the flat map plays the frames,
-    and shows again once the client has sent `played`."""
-    made = light_room(tmp_path, ("Aida Grassi", (3, 5)), ("Zoie Ross", (12, 5)), dark=False, motion=True)
-    s = three_d(made, tmp_path, monkeypatch)
+def test_a_walk_in_3d_in_chromium(chromium, tmp_path, monkeypatch):
+    """A walk with motion on in 3D: the 3D view stays shown, Aida's card passes between the cells she walks, rising
+    off the floor on the way, and stands on her new cell at the motion's end."""
+    s = three_d(room(tmp_path, ("Aida Grassi", (3, 5)), ("Zoie Ross", (12, 5))), tmp_path, monkeypatch)
     with opened(chromium, s) as (page, srv, errors):
         scene(page)
-        page.evaluate(
-            """() => { window.__hid3d = false; const look = () => {
-              const c = document.querySelector('canvas.map3d');
-              if (c && c.style.display === 'none') window.__hid3d = true;
-              requestAnimationFrame(look); }; look(); }"""
-        )
+        record(page, "c.style.display + '|' + (c.dataset.places || '')")
         fp = srv.presenter
         m = fp.maps["map"]
         fp.dest = (3, 8)
         fp.actions.rebuild_actions()
         page.keyboard.press("x")
         poll(page, lambda: (3, 8) in {R.position(c) for c in fp.chars})
-        page.wait_for_function("window.__hid3d === true", timeout=15000)
         poll(page, lambda: not m.playing)
-        page.wait_for_function(f"{CANVAS}.style.display !== 'none'", timeout=15000)
+        x, z = node_cell(srv, (3, 8))
+        page.wait_for_function(f"({CANVAS}.dataset.places || '').includes('aida_grassi:{x + 0.5:.3f},0.000,{z + 0.5:.3f}')")
+        seen = recorded(page)
+        assert all(not v.startswith("none") for v in seen)  # never hidden
+        aida = [place_of(v.split("|", 1)[1], "aida_grassi") for v in seen if "aida_grassi:" in v]
+        z0, z1 = node_cell(srv, (3, 5))[1] + 0.5, z + 0.5
+        assert any(z0 < zz < z1 and zz % 1 != 0.5 for _x, _y, zz, _t in aida)  # between two cells: a slide
+        assert any(0 < y < 0.15 for _x, y, _z, _t in aida)  # a hop on the way  # noqa: PLR2004
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A knockdown": Aida at 4,4 trips Zoie at 5,4, who falls to the right: after the motion's last frame
+    Zoie's card turns down to the right on the lying clock (a share between 0 and 1 seen) and lies flat (1)."""
+    from fights.engine import dice as D
+
+    s = three_d(room(tmp_path, ("Aida Grassi", (4, 4)), ("Zoie Ross", (5, 4))), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        record(page, "c.dataset.places || ''")
+        fp = srv.presenter
+        assert fp.actor["name"] == "Aida Grassi"
+        fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+        fp.action_id = "trip"
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        poll(page, lambda: R.has(next(c for c in fp.chars if R.fid(c) == "zoie_ross"), "prone"))
+        page.wait_for_function("window.__rec.some((v) => v.includes(',1.00,'))", timeout=15000)
+        turns = [place_of(v, "zoie_ross")[3] for v in recorded(page) if "zoie_ross:" in v]
+        assert 1.0 in turns
+        assert any(0 < t < 1 for t in turns)  # turning, not jumping
+        assert all(t >= 0 for t in turns)  # to the right
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_firebomb_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "A firebomb" and "A thrown knife": Aida lobs a firebomb onto 10,5 in 3D: the flight flies 0.7 over
+    the floor along its line; the fire's canvas is sent to the scene while it burns, embers rise, and the fire
+    lights the map (the light layer told of it)."""
+    s = room(tmp_path, ("Aida Grassi", (4, 5)), ("Zoie Ross", (10, 5)))
+    holding_molotov(s.presenter)
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        record(page, "c.dataset.shots || ''")
+        fp = srv.presenter
+        assert fp.actor["name"] == "Aida Grassi"
+        uploads = int(page.evaluate(f"{CANVAS}.dataset.uploads || '0'"))
+        fp.action_id = "lob_firebomb"
+        fp.aim = (10, 5)
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        page.wait_for_function(f"Number({CANVAS}.dataset.embersMax || 0) > 0", timeout=15000)
+        page.wait_for_function(f"Number({CANVAS}.dataset.fireLit || 0) > 0", timeout=15000)
+        page.wait_for_function(f"Number({CANVAS}.dataset.uploads || 0) > {uploads}", timeout=15000)
+        poll(page, lambda: not fp.maps["map"].playing)
+        flights = [[float(v) for v in p.split(",")] for shot in recorded(page) if shot for p in shot.split(";")]
+        assert flights, "no shot seen"
+        (ax, az), (bx, bz) = node_cell(srv, (4, 5)), node_cell(srv, (10, 5))
+        for x, y, z in flights:
+            assert y == pytest.approx(0.7)
+            assert ax + 0.5 - 1e-6 <= x <= bx + 0.5 + 1e-6 and z == pytest.approx(az + 0.5)
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_miss_called_out_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A miss called out": a jab that misses, callouts on: the 3D view shows the tag "miss"."""
+    from fights.engine import dice as D
+
+    s = three_d(room(tmp_path, ("Aida Grassi", (4, 4)), ("Zoie Ross", (5, 4)), callouts=True), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        record(page, "c.dataset.callouts || ''")
+        fp = srv.presenter
+        assert fp.actor["name"] == "Aida Grassi"
+        fp.dice = D.Scripted({"attack": 1, "defense": 10}, otherwise=5, spare=True)
+        fp.action_id = "jab"
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        poll(page, lambda: len(fp.session.entries) > 1)
+        page.wait_for_function("window.__rec.some((v) => v.split(';').includes('miss'))", timeout=15000)
+        assert not errors
+
+
+@pytest.mark.web
+def test_sides_shown_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Sides shown": `S` in 3D: every card drawn flat in its side's colour; `S` again: lit as before."""
+    s = three_d(light_room(tmp_path, dark=False), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, _srv, errors):
+        scene(page)
+        assert page.evaluate(f"{CANVAS}.dataset.sides") == "0"
+        page.keyboard.press("S")
+        page.wait_for_function(f"{CANVAS}.dataset.sides === '1'", timeout=15000)
+        page.keyboard.press("S")
+        page.wait_for_function(f"{CANVAS}.dataset.sides === '0'", timeout=15000)
+        assert not errors
+
+
+@pytest.mark.web
+def test_back_to_flat_after_a_turn_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Back to flat after a turn": a walk played in 3D, the flat map idle meanwhile (paused, not painted);
+    `3`: the flat map is painted at once with Aida on her new cell."""
+    s = three_d(room(tmp_path, ("Aida Grassi", (3, 5)), ("Zoie Ross", (12, 5))), tmp_path, monkeypatch)
+    flat = "document.querySelector('canvas[data-map=map]')"
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"{flat}.dataset.paused === '1'", timeout=15000)
+        draws = page.evaluate(f"{flat}.dataset.draws || '0'")
+        fp = srv.presenter
+        m = fp.maps["map"]
+        fp.dest = (3, 8)
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        poll(page, lambda: (3, 8) in {R.position(c) for c in fp.chars})
+        poll(page, lambda: not m.playing)
+        assert page.evaluate(f"{flat}.dataset.draws || '0'") == draws  # nothing painted while 3D showed
+        page.keyboard.press("3")
+        page.wait_for_function(f"!{CANVAS} && {flat}.dataset.paused === '0'", timeout=15000)
+        assert int(page.evaluate(f"{flat}.dataset.draws")) > int(draws)
         assert not errors
