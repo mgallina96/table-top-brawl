@@ -1,0 +1,187 @@
+# web-map-3d Specification
+
+## Purpose
+TBD - created by archiving change map-3d-scene. Update Purpose after archive.
+## Requirements
+### Requirement: The view switch
+
+The fight screen SHALL have the key `3` ("3D view", in its Map group) that switches its map between the flat map and
+the 3D view at once, both ways, and SHALL send the choice as the map node's `view3d` field. Pressing it SHALL write
+`map_3d` (true or false) to the data root's `settings.json`, and a fight SHALL open in the view `settings.map_3d()`
+gives. The 3D view SHALL apply to the fight screen's map in its detail view only: the overview, the editor's maps and
+the replay viewer SHALL stay flat.
+
+#### Scenario: Switching on and off
+
+- **WHEN** a fight is open on the arena in the flat map and the player presses `3`, then `3` again
+- **THEN** the map node's `view3d` is true after the first press and false after the second, and the data root's
+  `settings.json` ends with `"map_3d": false`
+
+#### Scenario: Remembered
+
+- **WHEN** the data root's `settings.json` has `"map_3d": true` and a fight is opened
+- **THEN** the map node's `view3d` is true
+
+#### Scenario: The overview stays flat
+
+- **WHEN** the 3D view is on and the player presses `z`
+- **THEN** the client draws the overview on the flat map, and the 3D view comes back when `z` is pressed again
+
+### Requirement: The 3D view falls back to the flat map
+
+The client SHALL draw the 3D view only where its renderer can draw by the rules of `Gpu.can()` (no `?gpu=0`, a
+WebGL2 context, not on a software renderer, the context not lost). Where it can't, the client SHALL draw the flat map
+with the label "3D needs WebGL2" over the map's corner, and `view3d` SHALL stay as the player set it.
+
+#### Scenario: No GPU
+
+- **WHEN** the fight page is opened with `?gpu=0` and the map node has `view3d` true
+- **THEN** the flat map's canvas is shown, no 3D canvas is drawn, and the label "3D needs WebGL2" is over the map
+
+### Requirement: The scene shows the map's window
+
+The 3D view SHALL show the cells of the map node's window, no more, from a fixed perspective camera looking north,
+tilted 38 degrees from straight down with a vertical field of view of 26 degrees, the whole window in view and centred
+in the map's pane; one cell SHALL be one unit of the scene. Panning, the wheel, zoom and the level shown SHALL work as
+on the flat map, through the window the host sends.
+
+#### Scenario: The window after a pan
+
+- **WHEN** the 3D view shows a map wider than its pane and the player pans right with shift+right
+- **THEN** the scene shows the new window's cells, the same columns the flat map would show
+
+### Requirement: The floor
+
+The map node SHALL carry `floor`: its window's cells as the map draws them with no fighters, no bodies and no figures,
+every standing cell drawn as the floor under it (its legend entry's `under` tile, else the tileset's `floor` tile),
+the objects, the selection, the shading, the cursor, the paths' cells and the callouts kept. `floor` SHALL be sent
+whole with a view and afterwards as the cells that changed, as `cells` is. The 3D view SHALL draw `floor` with the
+client's cell drawing and the ground's images (the marks, the liquids, the wet floors, the spills, the paths) as the
+floor's texture.
+
+#### Scenario: The floor under a fighter
+
+- **WHEN** a fighter stands on a bare floor cell of the arena
+- **THEN** that cell of `cells` holds the fighter's label and that cell of `floor` holds the floor tile's glyph
+
+#### Scenario: The floor under a wall
+
+- **WHEN** the dive bar's map is drawn with the dark tileset
+- **THEN** every cell of its `#` walls is the `floor` tile's glyph in `floor`
+
+#### Scenario: A cursor move patches the floor
+
+- **WHEN** the cursor moves one cell on the focused map
+- **THEN** the patch holds the two cells of `floor` whose look changed, as it does for `cells`
+
+### Requirement: Standing cells
+
+The map node SHALL carry `solids`: `shapes`, a list of `[height, inset, face, fg, bg]`, and `cells`, rows of the
+window's cells, each 0 (flat) or k for `shapes[k - 1]`, with the tile's own `fg` and `bg`. A cell's shape SHALL be its
+tile's `height`, `inset` and `face` when the tile has a `height`; else a blocking and opaque cell SHALL be a wall
+(height 1.15, inset 0, face `stone`), a blocking cell a low block (height 0.45, inset 0.08, face `plain`) and any other
+cell flat; a `height` of 0 SHALL be flat. The 3D view SHALL draw each standing cell as a block of its height: its top
+the cell's drawing from `cells`, its sides the face's pattern in the shape's colours. Two neighbouring standing cells
+of the same height SHALL join: no side between them and no inset on that edge.
+
+#### Scenario: A wall by the rules
+
+- **WHEN** the arena's wall cell has a tile with no `height`, and its legend entry blocks and is opaque
+- **THEN** its shape is `[1.15, 0, "stone", fg, bg]` with the tile's colours
+
+#### Scenario: A flat tile that blocks
+
+- **WHEN** a blocking cell's tile has `"height": 0`
+- **THEN** the cell is 0 in `solids.cells`
+
+#### Scenario: A row of tables
+
+- **WHEN** three cells side by side have the same shape, height 0.4 and inset 0.1
+- **THEN** the client builds one top over the three cells, inset 0.1 at its two ends and along its two long edges
+  only, and no side between them
+
+#### Scenario: A lamp in a wall
+
+- **WHEN** a lamp tile of height 1.15 stands between two walls of height 1.15
+- **THEN** no side is built between the lamp and the walls
+
+### Requirement: Near walls are cut low
+
+The 3D view SHALL draw a standing cell at least 0.8 tall whose cell to the north is not as tall at a height of 0.28,
+so that it hides none of the cells behind it.
+
+#### Scenario: The arena's south wall
+
+- **WHEN** the arena is shown in 3D
+- **THEN** its south wall's cells are 0.28 tall and its north wall's cells are 1.15 tall
+
+### Requirement: The light in 3D
+
+The 3D view SHALL light the floor, the standing cells and the cards with the map's light as the flat map's light
+layer draws it: each point darkened by the darkness canvas and brightened by the glow canvas read at its place on the
+floor (a top at its own cell, a side half a cell in front of it, a card at its fighter's cell). A standing cell that
+gives light or burns SHALL be drawn at least 0.75 lit, and a card at least 0.5 lit. A map with no light SHALL be drawn
+unlit, as the flat map is.
+
+#### Scenario: A lamp's light on a wall
+
+- **WHEN** a dark map has a lamp three cells south of a wall
+- **THEN** the wall's south side is lit as the floor cell before it is, and its north side, facing away, is not lit by
+  that lamp
+
+### Requirement: Fighters as standing cards
+
+The 3D view SHALL draw every living fighter as a card standing at their footprint's centre, facing the camera and
+leaning back 20 degrees: the icon's mosaic for a fighter with an icon, the footprint's size; the client's person shape,
+1.45 cells tall, for one without. The card SHALL be in the side's colour, with a ring of that colour at its feet and a
+name tag with the fighter's label above it, the tag drawn over everything. A lying fighter and a body SHALL lie flat
+on their cell, turned to the side they fell to.
+
+#### Scenario: Two fighters and a dragon
+
+- **WHEN** two fighters with no icon and a dragon of footprint 3 stand on a map in 3D
+- **THEN** the scene has three cards, the dragon's 3 cells wide, the others 1.45 cells tall, each with its label's tag
+
+#### Scenario: A body
+
+- **WHEN** a fighter lies dead on the map
+- **THEN** their card lies flat on their cell and has no name tag
+
+### Requirement: Fog in 3D
+
+The 3D view SHALL draw a map's fog as the flat map's fog layer draws it, on three planes at 0.25, 0.55 and 0.85 of a
+cell above the floor.
+
+#### Scenario: A foggy alley
+
+- **WHEN** a map with fog of density 0.45 is shown in 3D
+- **THEN** the scene has three fog planes drawn from the fog layer's canvas
+
+### Requirement: The mouse in 3D
+
+In the 3D view the client SHALL find the cell under the pointer (a card where it has ink, else a standing cell's top
+or side, else the floor) and SHALL send each press, release, move and wheel turn as the place on the map's text of
+that cell's first character, so the host handles it as on the flat map; a pointer over no cell SHALL send `leave`.
+
+#### Scenario: A click on a cell
+
+- **WHEN** the map's offset is (4, 1) and its window's corner is (10, 0), and the player clicks the floor of the cell
+  (12, 2) in 3D
+- **THEN** the client sends a press and a release at column 8, row 3 of the map's text, and the host gives the
+  presenter the cell (12, 2)
+
+#### Scenario: A click on a fighter's card
+
+- **WHEN** a fighter's card stands in front of the floor cell north of them and the player clicks the card's ink
+- **THEN** the cell sent is the fighter's
+
+### Requirement: A motion plays on the flat map
+
+While a motion plays on a map in the 3D view, the client SHALL hide the 3D view and play the motion on the flat map;
+when the motion ends the 3D view SHALL show again, with the state after it.
+
+#### Scenario: A turn played in 3D
+
+- **WHEN** motion is on, the 3D view is shown and a fighter's turn is played
+- **THEN** the flat map plays the turn's frames, and the 3D view shows again once the client sends `played`
+

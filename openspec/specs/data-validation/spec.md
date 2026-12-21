@@ -479,10 +479,10 @@ must look like floor (no blocks, cost or opaque)", and unless its tags are the f
 ### Requirement: Tileset records
 
 A tileset SHALL have a non-empty `name`, `tiles` (name → `{glyph?, fg?, bg?, variants?, checker?, join?, lines?,
-light?, light_color?, liquid?, wet?}`, `glyph` (absent: the map's glyph doubled) and each variant exactly two single-width characters,
+light?, light_color?, liquid?, wet?, height?, inset?, face?}`, `glyph` (absent: the map's glyph doubled) and each variant exactly two single-width characters,
 colours `#rrggbb` or `default`, `lines` `double`, `single` or `heavy`, `light` and `light_color` as on a legend entry,
 `light_color` without `light` rejected, `liquid` `water` or `lava`, `wet` `water` or `oil` (wet-surfaces: a shallow
-wet floor, display only), a tile with both `liquid` and `wet` rejected), `defaults` (ordered rules `{tags?, blocks?, tile}`, the last without
+wet floor, display only), a tile with both `liquid` and `wet` rejected, `height` a number from 0 to 3 (cells, the 3D view's: 0 flat), `inset` a number from 0 to 0.45, `face` one of `brick`, `stone`, `plank`, `rib`, `cone`, `felt` and `plain`, `inset` or `face` without `height` rejected), `defaults` (ordered rules `{tags?, blocks?, tile}`, the last without
 conditions), a `floor` tile name, `objects` (ordered rules `{tags?, glyph, fg?}`, the last without tags) and the
 optional `sides` palette, `side_sample` (`label` or `square`), `braille` (a boolean) and `overview` colours (`floor`,
 `block`, `feature`); every tile a rule names SHALL exist. A legend entry MAY name a
@@ -553,6 +553,26 @@ and every shipped map's features SHALL resolve to a tile (`tests/test_data.py`).
 
 - **WHEN** an entry whose tile is `floor` names `"under": "asphalt"`
 - **THEN** the map lints with a warning that `under` is only for a wet tile
+
+#### Scenario: A standing tile
+
+- **WHEN** a tile is `{"glyph": "▤▤", "fg": "#d09a5c", "bg": "#3b2814", "height": 0.5, "inset": 0.06, "face": "plank"}`
+- **THEN** the tileset is accepted
+
+#### Scenario: Too tall
+
+- **WHEN** a tile's `height` is 4
+- **THEN** the tileset is rejected, naming `height`
+
+#### Scenario: An unknown face
+
+- **WHEN** a tile's `face` is "marble"
+- **THEN** the tileset is rejected, naming `face` and the faces it accepts
+
+#### Scenario: A face with no height
+
+- **WHEN** a tile has `"face": "brick"` and no `height`
+- **THEN** the tileset is rejected
 
 ### Requirement: Tournament files are validated
 
@@ -739,3 +759,4 @@ schema SHALL NOT refuse what the programs accept; it MAY accept what a rule betw
 
 - **WHEN** a model changes and the schemas aren't regenerated, or a field has no help or a validator no known shape
 - **THEN** the tests fail, or the generator stops, naming it
+

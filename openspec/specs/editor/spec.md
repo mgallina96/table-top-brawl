@@ -889,7 +889,7 @@ Each edit SHALL be one undo step, and the scenario lint SHALL show the wave erro
 The editor SHALL list every tileset file of `--tilesets DIR` (default `data/tiles/`) under a "Tilesets" group after
 Scenarios, and show a tileset form when one is highlighted. The form SHALL have:
 - its tiles, each drawn in its own glyph and colours, and the selected tile's fields: glyph, fg, bg, variants,
-  checker, join, lines, light, light_color;
+  checker, join, lines, light, light_color, and its 3D shape: height, inset and face (a list);
 - the floor tile, the default rules and the object rules, the last of each kept catch-all;
 - the side colours, `side_sample`, `braille` and the overview colours;
 - a preview strip that redraws as the tileset changes.
@@ -926,6 +926,11 @@ drawing SHALL load the saved file. Each edit SHALL be one undo step, and an unto
 
 - **WHEN** a tile's fg is set to `#12345`
 - **THEN** the lint shows the schema's colour message and ctrl+s refuses
+
+#### Scenario: A taller counter
+
+- **WHEN** the dark tileset is open, `bar_counter` is selected and its height is set to 0.6
+- **THEN** `tiles.bar_counter.height` is 0.6, and the open fight's map in 3D draws the bar 0.6 tall after a save
 
 ### Requirement: The legend entry panel fits the map form
 

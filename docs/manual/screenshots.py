@@ -323,7 +323,7 @@ def free_fight(
 ) -> Callable[[Path], Program]:
     """The fight screen on sheets from fighters/ (a free fight, nobody AI-played).
 
-    `pick_map`: the map picker first; `sides`: name -> side for this fight.
+    `pick_map`: the map picker first; `sides`: name -> side for this fight (given to the fight by id).
     """
 
     def build(work: Path) -> Program:
@@ -333,7 +333,7 @@ def free_fight(
         return fight_program(
             chars,
             folder,
-            sides=sides,
+            sides=None if sides is None else {R.fid(c): sides[c["name"]] for c in chars if c["name"] in sides},
             map_path=None if map_name is None else by_name(map_name, R.MAPS_PATH),
             placement=placement,
             maps=R.map_catalog(R.MAPS_PATH) if pick_map else None,
