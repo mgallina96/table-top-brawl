@@ -739,20 +739,20 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **Effects are the scene's own pieces, from the flat plans (map-3d-vfx).** `map3d/vfx/` (no three.js but
   `draw.ts`) writes every effect at a display frame as mosaic pieces (tongues, glows, cubes, specks, trail specks)
   into one `Pieces` pool made once (Float32Arrays a kind, a count each, MAX_VFX together, refused past it in plan
-  order), from the plan its flat layer draws from (`fire.plan()`, `planStanding()`, `planBurst()`, `planAcid()`,
-  `shotAt()`/`tailAt()`, the gore marks' plans): one seed, one plan, so a cube lands on its stain and a tuning shows
+  order), from the plan its flat layer draws from (`fire.plan()`, planStanding(), planBurst(), planAcid(),
+  shotAt()/tailAt(), the gore marks' plans): one seed, one plan, so a cube lands on its stain and a tuning shows
   in both views. `draw.ts` hands the pool's arrays to four instanced meshes (InstancedInterleavedBuffer over them, the
   written range sent, hidden when empty; the glows ride in the tongues' buffer). The motion's effects run on the
   effect clock and go with a key (`Vfx.drop()`); the burning tiles and the gore flights don't. With no flat layer in
   the scene, `effects()` tells the LightLayer of the fires itself (`fireLit`). A crack is a sprite over the held
-  fighter with the flat `drawCrack()`'s lines drawn once. Embers stay `embers.ts`'s Points cloud.
+  fighter with the flat drawCrack()'s lines drawn once. Embers stay `embers.ts`'s Points cloud.
 - **Gore flies on the marks' clock.** The 3D Ground is `airborne`: a fresh mark's flying pieces (gore.ts drawings'
   `airborne` flag) are drawn on the floor only from their landing; `Ground.arrivals()` gives each fresh mark's
-  `born`, and `vfx/gore.ts` `flightsOf()` flies them from the same plans on that clock (the wall clock the floor ages
+  `born`, and `vfx/gore.ts` flightsOf() flies them from the same plans on that clock (the wall clock the floor ages
   marks on), so a cube lands in the frame its stain can appear (it lingers 80 ms, the floor's young step). A drop the
-  floor stops at a wall ends on its wall splash (`stains.ts` `sprayWalls()`/`splashY()`, `lumpWalls()`/`lumpY()`,
-  which `placeStains()` uses too): a second copy of the wall's draws would drift. Pitfall: the flights need the built
-  sides, so they are planned after `setStains()`.
+  floor stops at a wall ends on its wall splash (`stains.ts` sprayWalls()/splashY(), lumpWalls()/lumpY(),
+  which placeStains() uses too): a second copy of the wall's draws would drift. Pitfall: the flights need the built
+  sides, so they are planned after setStains().
 - **Stained sides from the floor's own geometry (map-3d-wall-stains).** `map3d/stains.ts` places the walls' stains
   from `ground`, `spills` and `raised` alone, by the functions that draw the floor: a wall splash is a drop the floor
   stops at that wall's edge (sprayDrops()'s walls(), the cone from sprayCone(), the stream goreShape() uses,
