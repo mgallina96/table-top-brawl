@@ -665,3 +665,172 @@ def test_in_the_dark_under_fog_in_chromium(chromium, tmp_path, monkeypatch):
         assert min(marked[:3]) > 170, marked  # noqa: PLR2004  white over the dark and the fog
         assert max(sum(p[:3]) for p in front(other)) < sum(marked[:3]) - 150, (front(other), marked)  # noqa: PLR2004  far darker
         assert not errors
+
+
+# =========================================================================== stained sides (map-3d-wall-stains)
+
+FRAMES_JS = """(n) => new Promise((done) => { let k = 0; const step = () => (++k >= n ? done(k) : requestAnimationFrame(step)); requestAnimationFrame(step); })"""
+
+
+def frames(page, n: int) -> None:
+    """Wait for `n` display frames of the page (a second is about 60): the client's paints, not a bare pause."""
+    page.evaluate(FRAMES_JS, n)
+
+
+def redness(page, at: list[float]) -> int:
+    r, g, b, _ = page.evaluate(PIXEL_JS, at)
+    return r - (g + b) // 2
+
+
+# the redness (r less the mean of g and b) of every device pixel of the canvas in the box round scene points
+REGION_JS = """(points) => {
+  const c = document.querySelector('canvas.map3d');
+  const m = c.dataset.view.split(',').map(Number);
+  const px = points.map(([x, y, z]) => {
+    const v = [0, 1, 2, 3].map((i) => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]);
+    return [((v[0] / v[3] + 1) / 2) * c.width, ((1 - v[1] / v[3]) / 2) * c.height];
+  });
+  const [x0, y0] = [Math.floor(Math.min(...px.map((p) => p[0]))), Math.floor(Math.min(...px.map((p) => p[1])))];
+  const [x1, y1] = [Math.ceil(Math.max(...px.map((p) => p[0]))), Math.ceil(Math.max(...px.map((p) => p[1])))];
+  const k = document.createElement('canvas');
+  k.width = c.width; k.height = c.height;
+  const g = k.getContext('2d');
+  g.drawImage(c, 0, 0);
+  const d = g.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data;
+  const out = [];
+  for (let i = 0; i < d.length; i += 4) out.push(d[i] - (d[i + 1] + d[i + 2]) / 2);
+  return out;
+}"""
+
+
+def faces_red(page, srv, cells: list[tuple[int, int]]) -> list[float]:
+    """The redness of the pixels showing the south faces of the map cells `cells` (0.1 to 1.1 over the floor)."""
+    out: list[float] = []
+    for cell in cells:
+        x, z = node_cell(srv, cell)
+        corners = [(x + u, y, z + 1.001) for u in (0.05, 0.95) for y in (0.1, 1.1)]
+        out += page.evaluate(REGION_JS, corners)
+    return out
+
+
+def with_marks(fp, *marks: dict) -> None:
+    """The fight's state with `marks` (engine cells) on the ground, the map drawn again."""
+    import dataclasses
+
+    fp.session.state = dataclasses.replace(fp.session.state, marks=fp.session.state.marks + tuple(marks))
+    fp.board.refresh_map()
+
+
+@pytest.mark.web
+def test_blood_on_the_wall_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Blood on the wall in the browser": gore on, Aida (6,2) crits Zoie (6,1, 1 HP: she goes down, her card
+    lies on the floor, off the wall) under the north wall 1.15 tall: after the turn the `stainSides` hook names a south
+    side of that wall, and the scene's pixels on those sides are redder somewhere than before the turn."""
+    from fights.engine import dice as D
+
+    gore_on(monkeypatch)
+    s = three_d(light_room(tmp_path, ("Aida Grassi", (6, 2)), ("Zoie Ross", (6, 1)), dark=False), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        fp = srv.presenter
+        assert fp.actor["name"] == "Aida Grassi"
+        zoie = next(R.fid(c) for c in fp.chars if c["name"] == "Zoie Ross")
+        fp.session.set_status(zoie, {**fp.session.state.fighters[zoie], "hp": 1})  # down: her card lies, off the wall
+        fp.board.refresh_map()
+        walls = [(5, 0), (6, 0), (7, 0)]
+        before = faces_red(page, srv, walls)
+        assert hook(page, "stainSides") == []
+        fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=6, spare=True)
+        fp.action_id = "jab"
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        poll(page, lambda: any(m["kind"] == "spray" for m in fp.session.state.marks))
+        faces = {f"{x},{z},s" for x, z in (node_cell(srv, w) for w in walls)}
+        page.wait_for_function(
+            f"({CANVAS}.dataset.stainSides || '').split(';').some((e) => {sorted(faces)}.includes(e.split(':')[0]))",
+            timeout=15000,
+        )
+        page.wait_for_function(f"({CANVAS}.dataset.places || '').includes('{zoie}:') && {CANVAS}.dataset.places.split(';').some((e) => e.startsWith('{zoie}:') && e.split(',')[3] !== '0.00')", timeout=15000)
+        frames(page, 90)  # the splashes landed, her card down
+        after = faces_red(page, srv, walls)
+        assert max(a - b for a, b in zip(after, before, strict=True)) > 20  # noqa: PLR2004  a red stain, not noise
+        assert not errors
+
+
+def sprayed_room(tmp_path, monkeypatch, *, gore: bool) -> H.Session:
+    """The light room in 3D with a heavy spray of Zoie's under the north wall (marks set, not played), gore `gore`."""
+    tmp_path.mkdir(exist_ok=True)
+    monkeypatch.setattr(SET, "gore", lambda _data=None: gore)
+    s = light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (12, 6)), dark=False)
+    spray = {"at": (6, 1), "kind": "spray", "seed": 4242, "round": 1, "dir": (0, -1), "share": 1.5}
+    monkeypatch.setattr(s.presenter.session, "marks_before", lambda: None)  # nothing fresh: no change is shown
+    with_marks(s.presenter, spray)
+    return three_d(s, tmp_path, monkeypatch)
+
+
+@pytest.mark.web
+def test_a_quiet_map_uploads_nothing_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A quiet map uploads nothing": stained sides shown for a second with nothing changing: the stain
+    texture is not sent again (`stainUploads` steady) and the scene has as many draw calls as with gore off (no
+    stain)."""
+    home = paths.DATA
+    with opened(chromium, sprayed_room(tmp_path, monkeypatch, gore=True)) as (page, _srv, errors):
+        scene(page)
+        page.wait_for_function(f"({CANVAS}.dataset.stainSides || '') !== ''", timeout=15000)
+        frames(page, 5)
+        uploads = page.evaluate(f"{CANVAS}.dataset.stainUploads")
+        calls = page.evaluate(f"{CANVAS}.dataset.calls")
+        frames(page, 60)
+        assert page.evaluate(f"{CANVAS}.dataset.stainUploads") == uploads
+        assert not errors
+    monkeypatch.setattr(paths, "DATA", home)  # the fixture data again (three_d() pointed it at tmp_path)
+    with opened(chromium, sprayed_room(tmp_path / "off", monkeypatch, gore=False)) as (page, _srv, errors):
+        scene(page)
+        frames(page, 5)
+        assert hook(page, "stainSides") == []
+        assert page.evaluate(f"{CANVAS}.dataset.calls") == calls
+        assert not errors
+
+
+def stained_crate(tmp_path, monkeypatch, *, gore: bool) -> H.Session:
+    """The light room in 3D, its crate (8,5: cover 1) holding two `stain` marks of plain blood, gore `gore`."""
+    tmp_path.mkdir(exist_ok=True)
+    monkeypatch.setattr(SET, "gore", lambda _data=None: gore)
+    s = light_room(tmp_path, ("Aida Grassi", (2, 2)), ("Zoie Ross", (12, 2)), dark=False)
+    stains = [{"at": (8, 5), "kind": "stain", "seed": n, "round": 1} for n in (11, 12)]
+    with_marks(s.presenter, *stains)
+    return three_d(s, tmp_path, monkeypatch)
+
+
+def crate_top(srv) -> list[tuple[float, float, float]]:
+    """Points on the crate's top (8,5), at its height in 3D."""
+    from fights.present.map import layers as LY
+
+    fp = srv.presenter
+    x, z = node_cell(srv, (8, 5))
+    solids = LY.solid_field(fp.grid, fp.tileset, None, (0, 0))
+    k = solids["cells"][5][8]
+    h = solids["shapes"][k - 1][0]
+    return [(x + u, h + 0.001, z + v) for u in (0.3, 0.5, 0.7) for v in (0.3, 0.5, 0.7)]
+
+
+@pytest.mark.web
+def test_bloody_sandbags_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "Bloody sandbags" and "Off": the crate's two `stain` marks, gore on: the `covers` hook names its cell
+    with the flat map's coat and its top is redder than with gore off, where the hook is empty."""
+    reds = {}
+    home = paths.DATA
+    for gore in (True, False):
+        monkeypatch.setattr(paths, "DATA", home)  # the fixture data (three_d() points it at tmp_path)
+        with opened(chromium, stained_crate(tmp_path / str(gore), monkeypatch, gore=gore)) as (page, srv, errors):
+            scene(page)
+            frames(page, 10)
+            x, z = node_cell(srv, (8, 5))
+            covers = hook(page, "covers")
+            if gore:
+                assert [c.split("=")[0] for c in covers] == [f"{x},{z}"]
+            else:
+                assert covers == []
+            reds[gore] = sum(redness(page, project(page, p)) for p in crate_top(srv))
+            assert not errors
+    assert reds[True] > reds[False] + 20  # noqa: PLR2004
