@@ -2,5 +2,6 @@
   "default": "modern-city",
   "gore": true,
   "gore_overkill": true,
-  "narrator_model": "claude-sonnet-5-5"
+  "narrator_model": "claude-sonnet-5-5",
+  "map_3d": true
 }
