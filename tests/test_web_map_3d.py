@@ -17,6 +17,7 @@ import pytest
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import settings as SET
+from fights.present.map import draw as MD
 from fights.web import host as H
 from test_web_light import OPEN, light_room, node_cell, with_light
 from web_browser import poll
@@ -171,6 +172,31 @@ def test_a_lamps_light_on_a_wall_in_chromium(chromium, tmp_path, monkeypatch):
         near = brightness(page, project(page, (near_x + 0.5, 0.5, row + 1)))
         far = brightness(page, project(page, (far_x + 0.5, 0.5, row + 1)))
         assert near > far + 30, (near, far)  # noqa: PLR2004  lit, against the dark
+        assert not errors
+
+
+@pytest.mark.web
+def test_sharp_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Sharp": the canvas's drawing buffer is its box in device pixels (no resampling), and each fighter's
+    name tag is the page's text over it, on whole pixels."""
+    s = three_d(light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (12, 3)), dark=False), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, _srv, errors):
+        scene(page)
+        page.wait_for_function("document.querySelectorAll('.map3d-labels .map3d-tag').length === 2", timeout=15000)
+        box = page.evaluate(
+            f"""(() => {{ const c = {CANVAS}, r = c.getBoundingClientRect(), d = devicePixelRatio;
+            return [c.width, c.height, r.width * d, r.height * d]; }})()"""
+        )
+        assert box[0] == box[2] and box[1] == box[3], box
+        tags = page.evaluate(
+            """Array.from(document.querySelectorAll('.map3d-labels .map3d-tag')).map((e) => {
+              const r = e.getBoundingClientRect(); return [e.textContent, r.left % 1, r.top % 1, e.style.display]; })"""
+        )
+        labels = sorted(t[0] for t in tags)
+        assert labels == sorted(MD.label_of(n, ["Aida Grassi", "Zoie Ross"]) for n in ("Aida Grassi", "Zoie Ross"))
+        assert all(t[3] != "none" for t in tags)
+        box_left = page.evaluate(f"{CANVAS}.getBoundingClientRect().left % 1")
+        assert all(abs(t[1] - box_left) < 0.01 for t in tags)  # noqa: PLR2004  whole pixels from the canvas's corner
         assert not errors
 
 
@@ -382,6 +408,10 @@ def test_a_miss_called_out_in_chromium(chromium, tmp_path, monkeypatch):
         page.keyboard.press("x")
         poll(page, lambda: len(fp.session.entries) > 1)
         page.wait_for_function("window.__rec.some((v) => v.split(';').includes('miss'))", timeout=15000)
+        page.wait_for_function(
+            "Array.from(document.querySelectorAll('.map3d-labels .map3d-callout')).some((e) => e.textContent === 'miss')",
+            timeout=15000,
+        )  # the page's text, over the canvas
         assert not errors
 
 

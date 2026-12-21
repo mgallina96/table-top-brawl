@@ -93,26 +93,6 @@ export function cardCanvas(c: Card, icons: Record<string, IconShape[]>, make: Ma
   return canvas;
 }
 
-/** A name tag: the label on a dark rounded box edged in the side's colour. */
-export function tagCanvas(label: string, colour: string, make: MakeCanvas): HTMLCanvasElement {
-  const canvas = make(96, 56);
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = "#0b0d0fd9";
-  g.beginPath();
-  g.roundRect?.(2, 2, 92, 52, 10);
-  if (!g.roundRect) g.rect(2, 2, 92, 52);
-  g.fill();
-  g.strokeStyle = colour;
-  g.fillStyle = colour;
-  g.lineWidth = 3;
-  g.stroke();
-  g.font = "700 36px 'Fira Code', monospace";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(label, 48, 30);
-  return canvas;
-}
-
 /** Whether a card's picture has ink at (`u`, `v`) (0..1 across, 0..1 up; a click there is the card's). */
 export function inkAt(canvas: HTMLCanvasElement, u: number, v: number): boolean {
   if (u < 0 || u > 1 || v < 0 || v > 1) return false;
@@ -158,20 +138,3 @@ export function calloutsOf(rows: (Cell | null | undefined)[][], top: number): Ca
   return out;
 }
 
-/** A callout's tag: its text in its colours on a box edged in its ink. */
-export function calloutCanvas(c: Callout, make: MakeCanvas): HTMLCanvasElement {
-  const w = Math.max(64, 28 * c.text.length + 24);
-  const canvas = make(w, 56);
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = c.bg || "#0b0d0f";
-  g.fillRect(0, 0, w, 56);
-  g.strokeStyle = c.fg;
-  g.lineWidth = 3;
-  g.strokeRect(1.5, 1.5, w - 3, 53);
-  g.fillStyle = c.fg;
-  g.font = "700 36px 'Fira Code', monospace";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(c.text, w / 2, 30);
-  return canvas;
-}

@@ -61,6 +61,19 @@ on the flat map; a drag SHALL count its cells by a cell's size at the middle of 
 - **WHEN** the 3D view shows that map and the player clicks a cell of the level outside the window
 - **THEN** the host takes the click on that cell
 
+### Requirement: The 3D view is sharp
+
+The 3D view's drawing buffer SHALL be its canvas's box in device pixels (at most 2 a CSS pixel), the canvas shown at
+exactly that size, so the page never resamples the picture. Its textures SHALL be read 0.75 of a mip level sharper
+than the GPU's choice. Its text (the fighters' name tags, the callouts) SHALL be the page's own text, in the screen's
+font, laid over the canvas at its anchors' places on whole pixels, never a picture of text in the scene.
+
+#### Scenario: Sharp
+
+- **WHEN** two fighters stand on a map in 3D
+- **THEN** the canvas's buffer is its box times the device-pixel ratio, and the two name tags are elements of the page
+  with the fighters' labels, on whole pixels from the canvas's corner
+
 ### Requirement: The floor
 
 The map node SHALL carry `floor`: the drawn cells as the map draws them with no fighters, no bodies, no figures and no
@@ -269,12 +282,12 @@ floor along its line, its glyph in its colour, over the effect's time.
 ### Requirement: Callouts in 3D
 
 In the 3D view each callout (a cell flagged TOP) SHALL be drawn as a tag 1.6 cells over its cell with the callout's
-glyphs and colours, unlit, over everything.
+glyphs and colours, unlit, over everything: the page's text over the canvas.
 
 #### Scenario: A miss called out
 
 - **WHEN** a frame calls out "miss" over a fighter's cell
-- **THEN** the 3D view shows the tag "miss" over that cell for the frame
+- **THEN** the 3D view shows the tag "miss", the page's text, over that cell for the frame
 
 ### Requirement: The side overlay in 3D
 

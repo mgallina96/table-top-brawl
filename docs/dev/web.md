@@ -696,6 +696,13 @@ remembered in the data root's `settings.json`). Its shape, and why:
   mapping): three.js's colour management would wash the flat map's colours out.
 - **Cut-away near walls.** A cell at least 0.8 tall whose north neighbour in the level is lower is drawn 0.28 tall; the
   level's first row is never cut (the arena's north wall stays whole).
+- **Sharp: no resampling, a mip bias, text as the page's.** A canvas whose buffer is a fraction of a pixel off its box
+  has the page resample the whole picture (the canvas used to be 100% of a fractional box): it is sized to whole device
+  pixels and shown at that size, its box watched on the parent. The floor's text is minified about three times at the
+  usual zoom and the GPU's mip choice blurred it: the shader reads with a negative bias. The name tags and callouts were
+  96-pixel pictures shown 12 pixels wide, unreadable however filtered: they are the page's elements over the canvas
+  (`map3d/labels.ts`), placed after each render at their anchors, by their measured size on whole pixels (centring
+  with a -50% translate lands odd sizes on half pixels and blurs the text again).
 - **A card is lit where it is.** Its `lit` attribute is written again whenever the card moves (each display frame's pose); built once
   with the card, it kept the light of the cell the fighter started on (a fighter who left a red room kept blinking
   red).

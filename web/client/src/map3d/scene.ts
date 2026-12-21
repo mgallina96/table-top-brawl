@@ -19,6 +19,10 @@
 // over on the lying labels' clock (lying.ts), lunge on a strike and take a frame's flash; the motion's fire, bursts
 // and acid are drawn by their flat layers on canvases of their own, laid as textures just over the floor, with
 // embers over the flames (embers.ts), the shots fly as sprites and the callouts float as tags.
+//
+// Sharpness: the canvas is exactly as many device pixels as it shows (no resampling of the whole picture), the
+// textures are read a mip level sharper than the GPU would pick (MIP_BIAS), and the text (the name tags, the callouts)
+// is the page's own, laid over the canvas (labels.ts), never a picture of text in the scene.
 import * as THREE from "three";
 import { AcidLayer, type AcidEffect } from "../acid";
 import { BurstLayer, type BurstEffect } from "../bursts";
@@ -36,7 +40,8 @@ import type { Cell, CellPatch, PlayFrame } from "../protocol";
 import { SHOT_COLOUR, type ShotEffect } from "../shots";
 import type { WetField } from "../wet";
 import type { SpillsField } from "../acid";
-import { calloutCanvas, calloutsOf, cardCanvas, cardsOf, inkAt, LEAN, tagCanvas, type Callout, type Card } from "./cards";
+import { calloutsOf, cardCanvas, cardsOf, inkAt, LEAN, type Callout, type Card } from "./cards";
+import { Labels, type Label } from "./labels";
 import { burning, embersAt, type Fire } from "./embers";
 import { flashAt, lungeAt, motionOf, placeAt, shotPlace, type CardMotion } from "./moves";
 import { atlasU, faceAtlas } from "./faces";
@@ -64,6 +69,7 @@ export const SIDE_RING = 2; // the side overlay: the ring this many times as thi
 export const SIDE_TAG = 1.5; // ... and the name tag this many times as big
 export const GLIDE_MS = 110; // the camera's glide to a new window: the time constant of its ease (ms)
 export const LYING_TAG = 0.55; // a lying fighter's name tag: this high over their card
+export const MIP_BIAS = -0.75; // the textures read this many mip levels sharper (the floor's text minified 3 times)
 const MAX_EMBERS = 4096;
 const RAD = Math.PI / 180;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -118,7 +124,7 @@ uniform sampler2D map; uniform sampler2D mul; uniform sampler2D scr; uniform vec
 uniform float alpha; uniform vec4 tint; uniform vec4 sideInk;
 varying vec2 vUv; varying vec2 vLit; varying float vShade; varying float vOwn;
 void main() {
-  vec4 c = texture2D(map, vUv);
+  vec4 c = texture2D(map, vUv, ${MIP_BIAS.toFixed(2)});
   if (c.a * alpha < 0.02) discard;
   if (sideInk.a > 0.5) { gl_FragColor = vec4(sideInk.rgb, c.a * alpha); return; } // the side overlay: unlit, one colour
   c.rgb = mix(c.rgb, tint.rgb, tint.a); // a frame's flash on a card
@@ -182,7 +188,7 @@ interface Standing {
   mesh: THREE.Mesh;
   picture: HTMLCanvasElement;
   feet: THREE.Object3D[]; // the dark disc and the side's ring (hidden once the card lies)
-  tag: THREE.Sprite | null; // the name tag (a body has none): over the card standing, over its middle lying
+  tag: THREE.Object3D | null; // the name tag's anchor (a body has none): over the card standing, over it lying
   tagStand: THREE.Vector3; // the tag's place over the standing card (in the body's frame)
   litAt: string; // the floor cell the card's light is read at, as last set (the attribute follows the card)
 }
@@ -310,7 +316,10 @@ export class Scene3D {
   private embersMax = 0;
   private fireLit = 0;
   private flying: Flying[] = [];
-  private tags: THREE.Sprite[] = [];
+  private callouts: [Callout, THREE.Vector3][] = []; // each callout and its anchor
+  private labels: Labels;
+  private labelList: Label[] = [];
+  private placed = ""; // the labels' places last set (set again only when they move)
   private size: [number, number, number] = [0, 0, 1];
   private eye: Eye | null = null; // the camera now
   private goal: Eye | null = null; // where it glides to (fitted to `cam`)
@@ -324,7 +333,9 @@ export class Scene3D {
     readonly canvas: HTMLCanvasElement,
     private renderer: THREE.WebGLRenderer,
     private metrics: Metrics,
+    labelRoot: HTMLElement | null = null, // the element laid over the canvas, for the labels (none: no text)
   ) {
+    this.labels = new Labels(labelRoot);
     this.scene.background = new THREE.Color(BACKGROUND);
     this.floorTex = this.texture(this.floorCanvas);
     this.light = new LightLayer(this.mul, this.scr);
@@ -522,19 +533,8 @@ export class Scene3D {
     const key = JSON.stringify(callouts);
     if (key === this.shown.callouts) return;
     this.shown.callouts = key;
-    for (const t of this.tags) this.drop(t);
-    this.tags = callouts.map((c: Callout) => {
-      const picture = calloutCanvas(c, make);
-      const tex = new THREE.CanvasTexture(picture);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false }));
-      const h = 0.42;
-      tag.scale.set((h * picture.width) / picture.height, h, 1);
-      tag.position.set(c.col + c.cells / 2, CALLOUT_HEIGHT, c.row + 0.5);
-      tag.renderOrder = 10; // after everything
-      this.scene.add(tag);
-      return tag;
-    });
+    this.callouts = callouts.map((c: Callout) => [c, new THREE.Vector3(c.col + c.cells / 2, CALLOUT_HEIGHT, c.row + 0.5)]);
+    this.setLabels();
     this.canvas.dataset.callouts = callouts.map((c) => c.text).join(";");
     this.dirty = true;
   }
@@ -753,10 +753,42 @@ export class Scene3D {
       this.shown.cards = key;
       for (const s of this.standing) this.drop(s.body);
       this.standing = cards.map((card) => this.stand(card, d));
+      this.setLabels();
     }
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
     this.canvas.dataset.sides = d.sideOverlay ? "1" : "0";
     this.pose(performance.now());
+  }
+
+  /** The labels: each standing card's name tag, then each callout (labels.ts: the page's text over the canvas). */
+  private setLabels(): void {
+    const side = this.data?.sideOverlay ? SIDE_TAG : 1;
+    this.labelList = [
+      ...this.standing
+        .filter((s) => s.tag)
+        .map((s): Label => ({ key: `t:${s.card.key}`, text: s.card.label, kind: "tag", fg: s.card.colour, bg: "", scale: side })),
+      ...this.callouts.map(([c]): Label => ({ key: `c:${c.col},${c.row}`, text: c.text, kind: "callout", fg: c.fg, bg: c.bg, scale: 1 })),
+    ];
+    this.labels.set(this.labelList);
+    this.placed = "";
+  }
+
+  /** Each label at its anchor's place on screen (CSS pixels), hidden off the canvas or behind the camera. */
+  private placeLabels(): void {
+    const [w, h] = this.size;
+    const v = new THREE.Vector3();
+    const at = (p: THREE.Vector3): [number, number] | null => {
+      v.copy(p).project(this.camera);
+      if (v.z > 1 || v.x < -1 || v.x > 1 || v.y < -1 || v.y > 1) return null;
+      return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+    };
+    const places: [string, [number, number] | null][] = [];
+    for (const s of this.standing) if (s.tag) places.push([`t:${s.card.key}`, s.tag.visible ? at(s.tag.getWorldPosition(new THREE.Vector3())) : null]);
+    for (const [c, p] of this.callouts) places.push([`c:${c.col},${c.row}`, at(p)]);
+    const key = places.map(([k, p]) => `${k}@${p ? p.map(Math.round).join(",") : "-"}`).join(";");
+    if (key === this.placed) return;
+    this.placed = key;
+    for (const [k, p] of places) this.labels.place(k, p);
   }
 
   private stand(card: Card, d: SceneData): Standing {
@@ -794,16 +826,12 @@ export class Scene3D {
     const ring = 0.1 * (d.sideOverlay ? SIDE_RING : 1);
     const feet: THREE.Object3D[] = [flat(new THREE.CircleGeometry(r, 32), "#000000", 0.5, 0.012), flat(new THREE.RingGeometry(r * (1 - ring), r, 40), card.colour, 0.9, 0.02)];
     body.add(...feet, mesh);
-    let tag: THREE.Sprite | null = null;
+    let tag: THREE.Object3D | null = null;
     const tagStand = new THREE.Vector3();
     if (card.tag) {
+      // the tag's anchor: the label over everything (a tall thing in front never hides who is behind it)
       const lean = LEAN * RAD;
-      const tex = new THREE.CanvasTexture(tagCanvas(card.label, card.colour, make));
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false }));
-      const k = d.sideOverlay ? SIDE_TAG : 1;
-      tag.scale.set(0.62 * k, 0.36 * k, 1);
-      tag.renderOrder = 9; // over everything: a tall thing in front never hides who is behind it
+      tag = new THREE.Object3D();
       tagStand.set(0, Math.cos(lean) * h * 1.02 + 0.3, FOOT_AHEAD * card.size - Math.sin(lean) * h * 1.02);
       tag.position.copy(tagStand);
       body.add(tag);
@@ -942,14 +970,21 @@ export class Scene3D {
     });
   }
 
-  /** The canvas's size in CSS pixels and the page's device-pixel ratio. */
-  resize(w: number, h: number, dpr: number): void {
-    if (w === this.size[0] && h === this.size[1] && dpr === this.size[2]) return;
-    this.size = [w, h, dpr];
-    this.renderer.setPixelRatio(Math.min(2, dpr));
-    this.renderer.setSize(Math.max(1, w), Math.max(1, h), false);
+  /** The canvas's size: `w` x `h` CSS pixels at `dpr`. The drawing buffer is whole device pixels (at most 2 a CSS
+   * pixel) and the canvas is shown at exactly that size (its CSS size returned, maybe a fraction of a pixel less):
+   * a buffer a fraction of a pixel off its box has the page resample the whole picture, and blur it. */
+  resize(w: number, h: number, dpr: number): [number, number] {
+    const pr = Math.min(2, dpr);
+    const [bw, bh] = [Math.max(1, Math.floor(w * pr)), Math.max(1, Math.floor(h * pr))];
+    const css: [number, number] = [bw / pr, bh / pr];
+    if (css[0] === this.size[0] && css[1] === this.size[1] && dpr === this.size[2]) return css;
+    this.size = [css[0], css[1], dpr];
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(bw, bh, false);
+    this.canvas.dataset.buffer = `${bw},${bh}`;
     this.dirty = true;
     this.run();
+    return css;
   }
 
   /** The camera aimed from `e`: looking at (cx, 0, cz) from `r` away, tilted TILT degrees from straight down. */
@@ -1116,6 +1151,7 @@ export class Scene3D {
     if (!moved) return;
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
+    this.placeLabels(); // after the render: the cards' and the camera's matrices are this frame's
     this.renders++;
     this.canvas.dataset.renders = String(this.renders);
   }
@@ -1144,6 +1180,7 @@ export class Scene3D {
   /** Everything given back (the map goes, or the view is switched off). */
   dispose(): void {
     this.running = false;
+    this.labels.clear();
     this.canvas.removeEventListener("webglcontextlost", this.lose);
     this.light.release();
     this.ground.release();

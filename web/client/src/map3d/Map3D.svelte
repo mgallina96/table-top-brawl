@@ -36,6 +36,8 @@
   } = $props();
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
+  let labelsEl: HTMLDivElement | undefined = $state(); // the name tags and the callouts, as the page's text
+  let shown = $state<[number, number] | null>(null); // the canvas's CSS size: whole device pixels (scene.resize())
   let scene: Scene3D | null = null;
   let failed = $state(false);
 
@@ -80,7 +82,7 @@
       untrack(onFailed);
       return;
     }
-    const made = new Scene3D(el, renderer, metrics);
+    const made = new Scene3D(el, renderer, metrics, labelsEl ?? null);
     made.onLost = () => {
       failed = true;
       drawing = false;
@@ -90,11 +92,13 @@
     made.motionTime = (now) => motionTime(now);
     scene = made;
     drawing = true;
+    // the box is the parent's (the canvas itself is sized to whole device pixels inside it)
+    const box = el.parentElement ?? el;
     const ro = new ResizeObserver(() => {
-      const r = el.getBoundingClientRect();
-      made.resize(r.width, r.height, window.devicePixelRatio || 1);
+      const r = box.getBoundingClientRect();
+      shown = made.resize(r.width, r.height, window.devicePixelRatio || 1);
     });
-    ro.observe(el);
+    ro.observe(box);
     untrack(() => {
       if (data) made.set(data);
     });
@@ -149,7 +153,7 @@
   bind:this={canvasEl}
   class="map3d"
   aria-hidden="true"
-  style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 2; {failed || hidden ? 'display: none' : ''}"
+  style="position: absolute; left: 0; top: 0; z-index: 2; {shown ? `width: ${shown[0]}px; height: ${shown[1]}px` : 'width: 100%; height: 100%'}; {failed || hidden ? 'display: none' : ''}"
   onmousedown={(ev) => {
     ev.stopPropagation();
     if (ev.button === 1) return onPan(ev);
@@ -171,6 +175,12 @@
     mouse("wheel", ev);
   }}
 ></canvas>
+<div
+  bind:this={labelsEl}
+  class="map3d-labels"
+  aria-hidden="true"
+  style="position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none; z-index: 3; {shown ? `width: ${shown[0]}px; height: ${shown[1]}px` : 'width: 100%; height: 100%'}; {failed || hidden ? 'display: none' : ''}"
+></div>
 {#if failed}
   <div class="map3d-off" style="position: absolute; left: 0; top: 0; z-index: 3; padding: 0 1ch; background: #000a; color: #ccc; pointer-events: none">3D needs WebGL2</div>
 {/if}
