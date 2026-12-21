@@ -774,6 +774,27 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **The flat map idles.** While the 3D view draws, Map.svelte's canvas is a PausableCanvas (`map3d/idle.ts`) that paints nothing; its
   grid, player and ground still follow every patch. The flat effect layers get no effects, the light, the fog and
   the standing flames are given nothing, and the side overlay's canvas is cleared. Back to flat, it paints at once.
+- **The transition is the client's (map-3d-tactical-transition).** The host switches at once, as before; the client
+  morphs between the two nodes. Toward the tactical view Map.svelte keeps Map3D mounted on the last SceneData it had
+  (the new node has none) and the flat map paints from the first frame under it; toward 3D a pre-effect (before the
+  flat canvases take the 3D node and repaint idle) draws a still of the flat map as the page shows it, each flat
+  canvas at its place with its blend as the composite operation, dropped when the 3D canvas is opaque. The host only
+  adds two fields to the 3D node: `tactical` (where the flat map's text puts the window's first cell: pad plus rulers)
+  and `view_key` (the key bound to `view_3d`, so a key's settle can tell the switch key from any other: it reverses
+  the move, any other ends it). The poses are `map3d/morph.ts` (no three.js, unit tested): a dolly zoom whose straight
+  down end is affine, so the last frame is the flat map's metrics without an orthographic camera; the camera's
+  orientation is a rotation about x, never lookAt() (straight down, lookAt's up vector is degenerate). The poses are
+  computed from the current layout on every frame, so a resize mid-way is followed.
+- **The handoff is pixel for pixel.** A 3D end frame that only projects the same corners is not enough: the floor's
+  texture is minified three times, so its glyphs come out blurred and half a pixel off. So the window's bare floor is
+  drawn by its own MapCanvas with the flat map's zoomed metrics (the sheet: the flat canvas's characters and lines,
+  its own Ground), on a quad over the floor that fades in with the outside mix, read texel for pixel (nearest) at
+  the morph's end and filtered before. Two placements matter: the 3D canvas sits on a whole device pixel (Map3D nudges
+  it inside its box: WebGL at a fraction of a pixel is resampled by the page) and is shown pixelated; and the flat
+  canvas's box (flatBox(), the still's box toward 3D) is taken as the page shows it, measured in Chromium at ratios 1
+  to 2: across from its left edge rounded to its right edge rounded (the buffer stretched over that, so a canvas a
+  fraction of a pixel narrower than its buffer drops a column), down from its top's pixel to its bottom's, floored.
+  The pixel test holds the end (holdMorph) on a plain room at ratio 1: 99.9% of the samples equal.
 - **The default.** A missing `map_3d` reads as `settings.MAP_3D_DEFAULT` (true); the tests' conftest makes it false
   (every fight test would otherwise build the floor and lay the 3D canvas over the flat map), and a test of the
   default takes the `shipped_3d_default` fixture. The screenshot recipes shot without the GPU wrap their program in
@@ -788,7 +809,10 @@ dataset: `mode`, `renders`, `window` (`col,row,cols,rows`), `solids` (tops, side
 `key:x,y,z,turn,flash`, its turn signed by the side), `sides`, `tags` (the cards whose name tag shows), `callouts`, `shots` (`x,y,z` of each flying, then `|x,y,z` of each trail speck), `embers`
 and `embersMax`, `fireLit` (fires the light was told of); map-3d-vfx's: `vfx` (`tongues,glows,cubes,specks,trail`
 drawn), `vfxMax` (the most pieces at once), `airborne` (gore pieces in the air), `planes` (effect planes: 0),
-`cracks`; map-3d-cards': `soil`
+`cracks`; map-3d-tactical-transition's: `morph` (`toward,p` while a transition runs, `tactical` or `3d` with `p` to
+three places; empty at rest), `sheet` (the tactical sheet's characters and lines) and, on the still canvas, `still`
+(the flat canvas's `draws` when it was taken), with `window.__fights.holdMorph = true` holding a transition at its
+end pose (the 3D canvas opaque) until set false; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
 cards whose side ring shows); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last

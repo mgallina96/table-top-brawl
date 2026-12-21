@@ -77,7 +77,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `v` | Order fighters |
 | `O` | Overlays: threat, sight |
 | `S` | Every fighter's side, above everything |
-| `3` | The map in 3D or flat (the browser only; remembered) |
+| `3` | The map in 3D or seen from above (the tactical view; the browser only; remembered) |
 | `R` | Rulers |
 | `b` | Big map's log strip: 4, 8 lines, hidden |
 | `B` | Big map's log strip: narrator's lines or the whole log |

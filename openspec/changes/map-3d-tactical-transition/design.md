@@ -158,3 +158,31 @@ set false, so a browser test can read the 3D canvas's pixels at the handoff (the
 
 None left. Decided: the key's description "3D / tactical view" and the notices "3D view" / "Tactical view"; the
 transition is not a setting (no way to turn it off); the overview keeps its switch at once.
+
+## What changed in practice
+
+- **The tactical sheet.** Projecting the same corners was not enough for a pixel-identical end: the floor's texture is
+  minified about three times at the end pose, so its glyphs came out blurred and up to half a pixel off (82% of the
+  pixels equal on the first try). The window's bare floor is now drawn by a MapCanvas of its own with the flat map's
+  zoomed metrics and the flat canvas's characters, lines and offset (its own Ground instance), laid on a quad just
+  over the floor (`SHEET_Y`), faded in with the outside mix, and read texel for pixel (nearest filtering) once the
+  morph's shape is at its end. The floor and the tops also supersample (an `AREA` define, 3x3 reads) while they
+  flatten, which softens the minification during the move. The sheet's liquids don't animate (it is redrawn only when
+  the floor changes).
+- **Device pixels.** Two placements had to be matched to what Chromium does: the 3D canvas is nudged inside its box
+  onto a whole device pixel and shown `pixelated` (a WebGL canvas at a fraction of a pixel is resampled by the page);
+  the flat canvas's box is read as the page shows it, measured at pixel ratios 1, 1.25, 1.5, 1.75 and 2: across from
+  its left edge rounded to its right edge rounded, down from its top floored to its bottom floored, its buffer
+  stretched over that box (`flatBox()` in Map.svelte replaces the design's "corner": the size matters too).
+- **What fades.** Beyond the rings, tags and callouts: the actor marker, the cards' shadows, the embers, the floor
+  halos, the cracks, the shots and every effect piece of map3d/vfx (a `fade` uniform on their materials). The fog's
+  bottom plane comes down to the floor, the upper ones fade out.
+- **The pitch for the browser test** is read from the `view` hook's matrix (no separate hook).
+- **The still** draws each visible flat canvas with its blend as the composite operation; the fire's WebGL canvas
+  (shown only while flames burn) keeps no drawing buffer, so the still may miss its flames for the few frames it
+  shows; accepted.
+- **Measured handoff** (light plain room, the end held, the 3D canvas against the flat map, all pixels of the map's
+  box): 99.6% equal at ratios 1 to 1.5 (the rest is the fighters: the folded card against the flat glyph), 98.4% at
+  ratio 2 (where the page squeezes the flat canvas by a row its own way); in a dark room 98.4% within 12 levels (the
+  3D light against the flat light layers). The pixel test samples the bare floor and a wall at ratio 1: 99.9% equal,
+  every cell's mean within 6 levels, the wall's edges at 0 px.

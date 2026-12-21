@@ -181,11 +181,20 @@ useful with `--place` and `--zone`.
 Lights are part of the map: a fireplace or a lamp brightens the cells it sees, fading with distance. They are only
 drawn; they change no rule.
 
-## The 3D view (in the browser)
+## The 3D view and the tactical view
 
-Fights open with the map in 3D. `3` shows it flat, and `3` again in 3D. The browser remembers it: the choice is
-written to `data/settings.json` (`"map_3d"`, [Settings](settings.md#map_3d)), so the next fight opens the way you left
-it.
+Fights open with the map in 3D in the browser. `3` shows the tactical view (the flat map, seen from straight above),
+and `3` again the 3D view. The browser remembers it: the choice is written to `data/settings.json` (`"map_3d"`,
+[Settings](settings.md#map_3d)), so the next fight opens the way you left it.
+
+The switch is a short camera move, under half a second. Toward the tactical view the camera rises and turns to look
+straight down while its view narrows, so the level flattens into the map: the walls and the furniture sink into the
+floor, the fighters' cards fold down onto their cells, the 3D view's own marks (the ring at the feet, the effects,
+the callouts, the labels) fade out, and what lies outside the flat map's window fades to the page's background. Its
+last frame is the tactical view, cell for cell, and the flat map takes over from it. Toward the 3D view the same move
+runs backwards from the tactical view as it was. `3` again mid-way turns the move back from where it is; any other key,
+a click or the wheel ends it at once on the view it was going to, and a turn that arrives meanwhile plays on that
+view. The overview (`z`) switches at once, and without WebGL2 there is no move (there is no 3D view to move from).
 
 The 3D view is the same map, seen from the south at a slant, the camera on the window the flat map would show: walls, counters, tables, crates and
 pillars stand up from the floor, each as tall as its tile says ([Maps](maps.md#tiles-and-tilesets)); a blocking cell
@@ -212,7 +221,7 @@ stains its glyph.
 
 ![Blood and char on the Dive Bar's north wall in 3D](images/map-3d-stains.png)
 
-The mouse works as on the flat map: a click on a fighter's card, a wall or the floor is a click on that cell, and the
+The mouse works as on the tactical view: a click on a fighter's card, a wall or the floor is a click on that cell, and the
 wheel and a middle-button drag do what they do there. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
 the fighter whose turn it is move the camera, which glides there; the rest of the map stays in the scene around it. The keys are the flat map's. The overview (`z`) is drawn flat;
 the 3D view comes back with the detail view. Who is on which side is yours on demand: `S` draws every fighter flat in their side's
@@ -233,7 +242,7 @@ at chest height along its line with a short trail. The callouts ("miss", "crit!"
 the animation at once, as on the flat map; the flat map's own effects are as they always were.
 
 The 3D view needs WebGL2 with a real graphics card. Without one (an old browser, a software renderer, `?gpu=0` in the
-page's address) the flat map shows instead, with "3D needs WebGL2" over it.
+page's address) the tactical view shows instead, with "3D needs WebGL2" over it.
 
 ![The Dive Bar in 3D](images/map-3d.png)
 
