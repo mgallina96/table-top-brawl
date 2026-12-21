@@ -44,8 +44,9 @@ on; `false`, leaving it out or any other value is off. The narrator's prose does
 
 ### `map_3d`
 
-`"map_3d": true` opens fights with the map in 3D in the browser ([The map](map.md#the-3d-view-in-the-browser)).
-The fight screen's `3` writes it, keeping the file's other keys; leaving it out, or any other value, is the flat map.
+Fights open with the map in 3D in the browser ([The map](map.md#the-3d-view-in-the-browser)); `"map_3d": false`
+opens them on the flat map. The fight screen's `3` writes it, keeping the file's other keys; leaving it out, or any
+value but `true` or `false`, is the 3D view.
 A viewer's preference for every setting, like `gore`.
 
 ### `narrator_model`
