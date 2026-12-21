@@ -387,12 +387,12 @@ def map_text(
     or their figure's footprint, where the frame shows them), the cursor's, the destination's and the away cell's
     landings, and `controls` (the aim's cells), so the web client draws them again above its fog and flames;
     the actor's cells get ACTOR_META besides (their highlight painted over the floor's layers, with a keyline).
-    `bare` (web-map-3d: the 3D view's floor, a layers client's): no fighters, no bodies, no figures and no frame, and
-    every standing cell (solid_shape()) drawn as the floor under it (its entry's `under` tile, else the tileset's
-    floor: under_tile()), bare floor for the web client; the objects, the selection, the cursor, the marks, the
-    callouts and the rest as without it.
+    `bare` (web-map-3d: the 3D view's floor, a layers client's): no fighters, no bodies and no figures, and every
+    standing cell (solid_shape()) drawn as the floor under it (its entry's `under` tile, else the tileset's floor:
+    under_tile()), bare floor for the web client; the objects, the selection, the cursor, the marks, the callouts,
+    the frame's flashes and glyphs (map-3d-motion: the floor follows the frames) and the rest as without it.
     """
-    chars, frame, floor_flag = ((), None, True) if bare else (chars, frame, floor_flag)
+    chars, floor_flag = ((), True) if bare else (chars, floor_flag)
     ts = load_tileset(tileset)
     palette = palette_of(ts)
     colors = {} if colors is None else colors

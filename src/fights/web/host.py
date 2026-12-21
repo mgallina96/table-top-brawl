@@ -790,6 +790,10 @@ class Session:
                 self.beside(comp, new, held, out, ops)
                 self.moving_figures(comp, node, held[cid], out, ops)
                 self.moving_paths(comp, node, held[cid], out, ops)
+                self.moving_living(comp, node, held[cid], out, ops)
+                self.moving_floor(comp, node, held[cid], out, ops)
+                for frame, strike in zip(out, comp.strikes if len(comp.strikes) == len(out) else (), strict=False):
+                    frame.update(strike)  # map-3d-motion: the strike and the flashed cards, for the 3D view
                 play = self.play_message(cid, motion, out)
                 if comp.effects:  # web-fire-areas: a layers client's flames, on the motion's own clock
                     play["effects"] = [dict(e) for e in comp.effects]
@@ -866,10 +870,14 @@ class Session:
         mine = held[cid]
         node["cells"] = mine["cells"]
         ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
-        fields = [f for f, frames in (("figures", comp.figure_frames), ("paths", comp.path_frames)) if frames]
+        moving = (("figures", comp.figure_frames), ("paths", comp.path_frames), ("living", comp.living_frames))
+        fields = [f for f, frames in moving if frames]
         for name in fields:
             if name in mine:
                 node[name] = mine[name]
+        if comp.floor_frames and "floor" in mine:  # map-3d-motion: the 3D view's floor, held as the cells are
+            node["floor"] = mine["floor"]
+            ops[:] = [op for op in ops if not (op["op"] == "floor" and op["id"] == cid)]
         texts = {oid for oid, _ in comp.beside if oid in held}
         for oid in texts:
             if (other := T.find(new, oid)) is not None and "text" in held[oid]:
@@ -995,6 +1003,48 @@ class Session:
             del op["f"]["paths"]
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
+
+    def moving_living(self, comp: K.Map, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
+        """A motion's `living` (map-3d-motion: `comp.living_frames`) into its frames, as moving_figures() does.
+
+        A `set` of the map's `living` in each frame where it changes (the 3D view's cards move with the frames); the
+        patch's own `set` of it goes and the tree held for the client takes the last frame's.
+        """
+        if not comp.living_frames or len(comp.living_frames) != len(out) or not comp.id or "living" not in held:
+            return
+        s = len(self.sent.screens) - 1 if self.sent else 0
+        last = held.get("living")
+        for frame, living in zip(out, comp.living_frames, strict=True):
+            now = [list(x) for x in living]
+            if now != last:
+                frame.setdefault("ops", []).append({"op": "set", "s": s, "id": comp.id, "f": {"living": now}})
+                last = now
+        node["living"] = last
+        for op in [op for op in ops if op["op"] == "set" and op["id"] == comp.id and "living" in op["f"]]:
+            del op["f"]["living"]
+            if not op["f"] and not op.get("del"):
+                ops.remove(op)
+
+    def moving_floor(self, comp: K.Map, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
+        """A motion's floor (map-3d-motion: `comp.floor_frames`) into its frames: a `floor` op of the cells it changes.
+
+        Each frame's op holds the floor's cells that differ from the frame before (the first from the floor the client
+        holds), painted with the frame's cells; the patch's own `floor` op goes and the tree held for the client takes
+        the last frame's floor. Nothing when the client holds no floor of the same size (3D just turned on).
+        """
+        if not comp.floor_frames or len(comp.floor_frames) != len(out) or not comp.id or "floor" not in held:
+            return
+        s = len(self.sent.screens) - 1 if self.sent else 0
+        floors = [T.map_cells(text, comp.cell_width) for text in comp.floor_frames]
+        before = held["floor"]
+        if any(T.cell_diff(before, now) is None for now in floors):
+            return  # another shape (a pan): the patch's own op stands
+        for frame, now in zip(out, floors, strict=True):
+            if cells := T.cell_diff(before, now):
+                frame.setdefault("ops", []).append({"op": "floor", "s": s, "id": comp.id, "cells": cells})
+            before = now
+        node["floor"] = [list(row) for row in before]
+        ops[:] = [op for op in ops if not (op["op"] == "floor" and op["id"] == comp.id)]
 
     def view_message(self) -> dict:
         """A whole `view` of the screens shown now (the trees last made, or made now)."""

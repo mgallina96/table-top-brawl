@@ -334,9 +334,10 @@ class Board:
                 text.append_text(hint)
         else:
             text = self._map_grid(view, chars, actor, win, scene=scene, shown=shown)
-        # web-map-3d: the window drawn bare, the 3D view's floor (only while it shows: a second drawing of the map)
+        # web-map-3d: the window drawn bare, the 3D view's floor (only while it shows: a second drawing of the map),
+        # with the frame's flashes, glyphs and callouts while a motion's frames are drawn (map-3d-motion)
         view.floor = (
-            self._map_grid(view, chars, actor, win, scene=scene, shown=None, bare=True)
+            self._map_grid(view, chars, actor, win, scene=scene, shown=shown, bare=True)
             if self.shows_3d() and not overview
             else None
         )
@@ -397,7 +398,14 @@ class Board:
             turn_paths=self.turn_paths if view.playing else (),
             look=(self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset)),
             side_overlay=self.side_overlay_shown(),
+            actor=self.turn_actor() if view.playing else None,
         )
+
+    def turn_actor(self) -> str | None:
+        """The id of the actor of the change shown (the session's last: the turn a motion plays), None: no turn."""
+        _, entry = self.fight.session.last_change()
+        actor = (entry or {}).get("command", {}).get("actor")
+        return actor if isinstance(actor, str) else None
 
     def shows_3d(self) -> bool:
         """The map's 3D view is on (`3`, web-map-3d) for a host that draws the layers (its overview stays flat)."""

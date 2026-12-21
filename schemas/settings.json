@@ -17,7 +17,7 @@
     },
     "map_3d": {
       "type": "boolean",
-      "description": "Whether fights open with the map in 3D (the fight screen's 3 key writes it; default false)."
+      "description": "Whether fights open with the map in 3D (the fight screen's 3 key writes it; default true)."
     },
     "narrator_model": {
       "type": "string",

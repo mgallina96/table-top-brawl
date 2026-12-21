@@ -82,6 +82,7 @@ def ground_layers(
     round_no: int = 0,
     spills: Iterable[Mapping] = (),
     side_overlay: bool = False,
+    actor: str | None = None,
 ) -> dict:
     """The ground layers' `kit.Map` fields: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`...
 
@@ -113,6 +114,9 @@ def ground_layers(
     Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the
     fighter's side colour as a hex (side_hex()) and its 7th their label (overlay_label()); `side_overlay`, the node's
     field, is whether the client draws the side overlay.
+    Map-3d-motion: `living_frames` the `living` entries at each frame of `anim` (living_of() with the frame's
+    `fighters`), and `strikes` each frame's strike and the flashes on the fighters' cells (strikes_of(); `actor`: the
+    id of the turn's actor, None: no strike).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -159,20 +163,9 @@ def ground_layers(
         if (x, y) in grid["cells"] and R.blocking(grid, (x, y))
     )
     chars = tuple(chars)
-    names = [c["name"] for c in chars]
-    living = tuple(
-        (
-            p[0] + dx0,
-            p[1] + dy0,
-            R.fid(c),
-            soil_shares(c),
-            (stain_look(c) or ("",))[0],
-            side_hex(c, look, tileset),
-            overlay_label(c, names),
-        )
-        for c in chars
-        if R.on_grid(c) and (p := R.position(c)) is not None and win_y <= p[1] < win_y + rows
-    )
+    span = (win_y, win_y + rows)
+    living = living_of(chars, look, tileset, (dx0, dy0), span)
+    living_frames = tuple(living_of(chars, look, tileset, (dx0, dy0), span, moved=f.fighters) for f in anim)
     sides = sides or {}
     figured = {R.fid(c) for c in chars if has_figure(c)} if look is not None else set()
     by_id = {R.fid(c): c for c in chars}
@@ -206,6 +199,8 @@ def ground_layers(
         "fresh_from": fresh_from if fresh_from is not None else len(ground),
         "raised": raised,
         "living": living,
+        "living_frames": living_frames,
+        "strikes": strikes_of(anim, chars, actor, (dx0, dy0)),
         "lying": lying,
         "side_overlay": bool(side_overlay),
         "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
@@ -225,6 +220,88 @@ def ground_layers(
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
         "light": light_field(grid, tileset, window, (dx0, dy0)),
     }
+
+
+def living_of(
+    chars: Sequence[dict],
+    look: tuple | None,
+    tileset: str | dict | None,
+    shift: Sequence[int],
+    rows: tuple[int, int],
+    *,
+    moved: Mapping[str, Sequence[int]] | None = None,
+) -> tuple[tuple, ...]:
+    """The `living` entries of `chars` (ground_layers()): `[col, row, key, soil, material, colour, label]` each.
+
+    Every fighter on the grid whose row is in `rows` (the window's, [first, past]), at their position plus `shift`;
+    `moved` (an animation frame's `fighters`, {id: top-left cell}) puts the ones it names there instead, living
+    (map-3d-motion: the 3D view's cards move with the frames).
+    """
+    moved = moved or {}
+    names = [c["name"] for c in chars]
+    out = []
+    for c in chars:
+        f = R.fid(c)
+        if f in moved:
+            p = tuple(moved[f])
+        elif not R.on_grid(c) or (p := R.position(c)) is None:
+            continue
+        if not rows[0] <= p[1] < rows[1]:
+            continue
+        out.append(
+            (
+                p[0] + shift[0],
+                p[1] + shift[1],
+                f,
+                soil_shares(c),
+                (stain_look(c) or ("",))[0],
+                side_hex(c, look, tileset),
+                overlay_label(c, names),
+            )
+        )
+    return tuple(out)
+
+
+def strikes_of(anim: Sequence[Frame], chars: Sequence[dict], actor: str | None, shift: Sequence[int]) -> tuple:
+    """Each frame's strike and the flashes on its fighters' cells (map-3d-motion), {} for a frame with neither.
+
+    `strike`: `[actor, col, row]` in a frame of phase ACT whose `flash` puts a full flash (a colour, not a fade's
+    `(colour, share)`) on a cell another fighter stands on in that frame, the first such cell; `flash`: `[col, row,
+    colour, share]` of every flashed cell a fighter stands on (share 1 for a full flash), so the 3D view draws their
+    card in it. Cells in the node's cells (`shift` added).
+    """
+    dx, dy = int(shift[0]), int(shift[1])
+    out = []
+    for frame in anim:
+        if not frame.flash:
+            out.append({})
+            continue
+        taken: dict[tuple[int, int], str] = {}
+        for c in chars:
+            f = R.fid(c)
+            top = frame.fighters.get(f) or (R.position(c) if R.on_grid(c) else None)
+            if top is not None:
+                taken.update(dict.fromkeys(R.square(tuple(top), R.foot(c)), f))
+        got: dict = {}
+        flashed = []
+        for cell, value in frame.flash.items():
+            who = taken.get(tuple(cell))
+            if who is None:
+                continue
+            colour, share = (value, 1.0) if isinstance(value, str) else (value[0], float(value[1]))
+            flashed.append([cell[0] + dx, cell[1] + dy, colour, share])
+            if (
+                frame.phase == ACT
+                and actor is not None
+                and who != actor
+                and isinstance(value, str)
+                and "strike" not in got
+            ):
+                got["strike"] = [actor, cell[0] + dx, cell[1] + dy]
+        if flashed:
+            got["flash"] = flashed
+        out.append(got)
+    return tuple(out)
 
 
 def side_hex(c: dict, look: tuple | None, tileset: str | dict | None) -> str:
