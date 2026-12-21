@@ -170,7 +170,9 @@ def test_a_lamps_light_on_a_wall_in_chromium(chromium, tmp_path, monkeypatch):
     south side is lit in front of the lamp, darker far from it (its north side faces away: the client's test)."""
     lamp = (5, 3)
     rows = with_light(OPEN, lamp)
-    s = three_d(light_room(tmp_path, ("Aida Grassi", (16, 9)), ("Zoie Ross", (18, 9)), rows=rows), tmp_path, monkeypatch)
+    s = three_d(
+        light_room(tmp_path, ("Aida Grassi", (16, 9)), ("Zoie Ross", (18, 9)), rows=rows), tmp_path, monkeypatch
+    )
     with opened(chromium, s) as (page, srv, errors):
         scene(page)
         near_x, row = node_cell(srv, (lamp[0], 0))
@@ -185,7 +187,9 @@ def test_a_lamps_light_on_a_wall_in_chromium(chromium, tmp_path, monkeypatch):
 def test_sharp_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "Sharp": the canvas's drawing buffer is its box in device pixels (no resampling), and with the side
     overlay on each fighter's name tag is the page's text over it, on whole pixels."""
-    s = three_d(light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (12, 3)), dark=False), tmp_path, monkeypatch)
+    s = three_d(
+        light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (12, 3)), dark=False), tmp_path, monkeypatch
+    )
     with opened(chromium, s) as (page, _srv, errors):
         scene(page)
         page.keyboard.press("S")  # the tags are the side overlay's (map-3d-cards)
@@ -329,7 +333,9 @@ def test_a_walk_in_3d_in_chromium(chromium, tmp_path, monkeypatch):
         poll(page, lambda: (3, 8) in {R.position(c) for c in fp.chars})
         poll(page, lambda: not m.playing)
         x, z = node_cell(srv, (3, 8))
-        page.wait_for_function(f"({CANVAS}.dataset.places || '').includes('aida_grassi:{x + 0.5:.3f},0.000,{z + 0.5:.3f}')")
+        page.wait_for_function(
+            f"({CANVAS}.dataset.places || '').includes('aida_grassi:{x + 0.5:.3f},0.000,{z + 0.5:.3f}')"
+        )
         seen = recorded(page)
         assert all(not v.startswith("none") for v in seen)  # never hidden
         aida = [place_of(v.split("|", 1)[1], "aida_grassi") for v in seen if "aida_grassi:" in v]
@@ -657,5 +663,5 @@ def test_in_the_dark_under_fog_in_chromium(chromium, tmp_path, monkeypatch):
 
         marked = max(front(actor), key=lambda p: min(p[:3]))
         assert min(marked[:3]) > 170, marked  # noqa: PLR2004  white over the dark and the fog
-        assert max(sum(p[:3]) for p in front(other)) < sum(marked[:3]) - 150, (front(other), marked)  # noqa: PLR2004
+        assert max(sum(p[:3]) for p in front(other)) < sum(marked[:3]) - 150, (front(other), marked)  # noqa: PLR2004  far darker
         assert not errors
