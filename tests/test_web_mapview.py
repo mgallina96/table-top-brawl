@@ -1052,7 +1052,7 @@ def test_out_and_back_in_chromium(chromium, tmp_path):
         page.keyboard.press("x")
         page.wait_for_function(f"{arrivals} > 0", timeout=15000)  # the drips arrived, animated
         WF.poll(page, lambda: not m.playing)
-        seen = settled(page, lambda: page.evaluate(arrivals))
+        seen = settled(page, lambda: page.evaluate(arrivals), quiet=1.5)  # every drip in, on a loaded machine too
         assert any(mk["kind"] == "drip" for mk in fp.session.state.marks)
         box = page.locator("canvas[data-map=map]").bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
