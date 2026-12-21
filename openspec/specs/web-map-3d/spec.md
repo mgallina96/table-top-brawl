@@ -328,7 +328,7 @@ glyphs and colours, unlit, over everything: the page's text over the canvas.
 The 3D view SHALL draw every card unlit in its side's colour while the map's `side_overlay` is on (the `S` key, or by
 itself while the player picks a target on their own turn), with a ring of that colour at its feet (outer radius 0.46
 of its footprint, 0.2 of that radius thick) and over it the name tag with the fighter's label, the page's text in the
-side's colour, 1.5 times the size of the callouts' text. A lying fighter's tag SHALL be over the lying card. With
+side's colour, 1.15 times the size of the callouts' text. A lying fighter's tag SHALL be over the lying card. With
 `side_overlay` off no card SHALL have a ring or a name tag.
 
 #### Scenario: Sides shown
