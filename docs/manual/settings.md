@@ -42,6 +42,12 @@ where the gore above stops growing ([The map](map.md#gore)). A blow within the u
 it on or off. It is a viewer's preference like `gore`, does nothing when `gore` is off, and the shipped file turns it
 on; `false`, leaving it out or any other value is off. The narrator's prose doesn't depend on either.
 
+### `map_3d`
+
+`"map_3d": true` opens fights with the map in 3D in the browser ([The map](map.md#the-3d-view-in-the-browser)).
+The fight screen's `3` writes it, keeping the file's other keys; leaving it out, or any other value, is the flat map.
+A viewer's preference for every setting, like `gore`.
+
 ### `narrator_model`
 
 The Claude model that writes the narrator's prose (`l`), in every setting: any model id, read at every press, so a change

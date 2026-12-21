@@ -440,6 +440,13 @@ def peace_place(work: Path) -> Program:
     return One(WL.place_fight(chron, args), WT.TITLE)
 
 
+def view_3d(s: Shot) -> None:
+    """The fight's map in 3D, as `3` shows it, without writing the data root's settings.json."""
+    fp = fight_of(s)
+    fp.view3d = True
+    fp.board.refresh_map()
+
+
 def walk_to_the_bar(s: Shot) -> None:
     """In peace: Aida Grassi walks up to the barman, Zoie Ross to a booth."""
     fight = fight_of(s)
@@ -776,6 +783,7 @@ class Recipe:
     app: Callable  # builds the program in a scratch folder
     size: tuple = FIGHT_SIZE
     steps: list = field(default_factory=list)
+    gpu: bool = False  # shot in a Chromium launched with the GPU (GPU_ARGS): the 3D view needs WebGL2
 
 
 DOGS = scenario_fight("Dogs in the Alley", "Aida Grassi", "Zoie Ross")
@@ -885,6 +893,13 @@ RECIPES = [
         "O: the threat overlay on the bar",
         free_fight("The Bar", *BAR_FOUR, sides=TWO_SIDES),
         steps=[Wait(users_turn, "the first turn"), Press("O")],
+    ),
+    Recipe(
+        "map-3d",
+        "3: the Dive Bar in 3D (a Chromium that draws WebGL2: launched with the GPU)",
+        free_fight("Dive Bar", *BAR_FOUR, sides=TWO_SIDES),
+        steps=[Wait(users_turn, "the first turn"), Do(view_3d)],
+        gpu=True,
     ),
     Recipe(
         "ground-marks",
@@ -1172,11 +1187,18 @@ SCROLL = """([cid, top, lines]) => {
 }"""  # a scroll the steps asked for (ctx.scroll_to()): the client's own came before the page was drawn
 
 
+GPU_ARGS = ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"]  # Chromium on the GPU (Windows: Direct3D)
+MODE_3D = "document.querySelector('canvas.map3d')?.dataset.mode"
+
+
 class Camera:
     """Chromium and a server, started once for a run: `shoot(session, size, path)` writes the picture of a session."""
 
-    def __init__(self, browser: object = None) -> None:
-        """Start the server, Playwright and Chromium (SystemExit when it's missing), or use `browser`."""
+    def __init__(self, browser: object = None, *, gpu: bool = False) -> None:
+        """Start the server, Playwright and Chromium (SystemExit when it's missing), or use `browser`.
+
+        `gpu`: Chromium launched with GPU_ARGS (falling back to the usual launch), for the 3D view's shots.
+        """
         from fights.web import server as SV  # noqa: PLC0415  the web server only to shoot
         from web_browser import serving  # noqa: PLC0415
 
@@ -1199,7 +1221,12 @@ class Camera:
         from web_browser import launch  # noqa: PLC0415
 
         p = self.stack.enter_context(sync_playwright())
-        self.browser, why = launch(p)
+        self.browser, why = None, ""
+        if gpu:
+            with contextlib.suppress(Exception):
+                self.browser = p.chromium.launch(channel="chromium", args=GPU_ARGS)
+        if self.browser is None:
+            self.browser, why = launch(p)
         if self.browser is None:
             self.stack.close()
             raise SystemExit(why)
@@ -1222,8 +1249,11 @@ class Camera:
         page.goto("about:blank")  # type: ignore[attr-defined]
         page.close()  # type: ignore[attr-defined]
 
-    def shoot(self, session: object, size: tuple[int, int], path: Path) -> None:
-        """Serve `session` and write Chromium's picture of it at `size` in cells to `path`."""
+    def shoot(self, session: object, size: tuple[int, int], path: Path, *, gpu: bool = False) -> None:
+        """Serve `session` and write Chromium's picture of it at `size` in cells to `path`.
+
+        `gpu`: the shot shows the 3D view; SystemExit when this Chromium draws no WebGL2 (the flat map would show).
+        """
         self.session = session
         query = f"?cols={size[0]}&rows={size[1]}"
         if self.cell is None:  # the client's cell in pixels, measured once
@@ -1239,6 +1269,14 @@ class Camera:
         for cid, top, *lines in getattr(session, "shot_scrolls", ()):
             page.evaluate(SCROLL, [cid, bool(top), list(lines[0]) if lines else None])  # type: ignore[attr-defined]
         settled(page)
+        if gpu:
+            page.wait_for_function(f"['gl', 'off', 'lost'].includes({MODE_3D})", timeout=PAINT_TIMEOUT)  # type: ignore[attr-defined]
+            if page.evaluate(MODE_3D) != "gl":  # type: ignore[attr-defined]
+                self.closed(page)
+                msg = f"{path.stem}: this Chromium draws no WebGL2 (the 3D view needs a GPU): not shot"
+                raise SystemExit(msg)
+            page.wait_for_function(f"Number({MODE_3D.replace('mode', 'renders')}) > 0", timeout=PAINT_TIMEOUT)  # type: ignore[attr-defined]
+            settled(page)
         page.screenshot(path=str(path))  # type: ignore[attr-defined]
         self.closed(page)
 
@@ -1265,16 +1303,19 @@ def run(names: list[str], out: Path, browser: object = None) -> list[Path]:
     SET.activate(SET.choose(env=False))  # as a program opens it: the default setting's library
     out.mkdir(parents=True, exist_ok=True)
     written = []
-    camera = Camera(browser)
+    cameras: dict[bool, Camera] = {}
     try:
         for recipe in [r for r in RECIPES if r.name in names]:
+            if recipe.gpu not in cameras:
+                cameras[recipe.gpu] = Camera(browser, gpu=recipe.gpu)
             with tempfile.TemporaryDirectory(prefix="fights_shot_", ignore_cleanup_errors=True) as tmp:
                 h = drive(recipe, Path(tmp))
                 path = out / f"{recipe.name}.png"
-                camera.shoot(session_of(h), recipe.size, path)
+                cameras[recipe.gpu].shoot(session_of(h), recipe.size, path, gpu=recipe.gpu)
                 written.append(path)
     finally:
-        camera.close()
+        for camera in cameras.values():
+            camera.close()
     return written
 
 

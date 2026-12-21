@@ -476,7 +476,8 @@ the legend shows a side, whether a big map's overview may use braille, a preview
 object rules, each in its own look), the **tile list** and the selected tile's fields: glyph (two single-width
 characters), fg, bg, variants, checker, join, lines, light, light colour, liquid (water or lava: the browser draws
 the cells moving, and no mark settles on them) and wet (water or oil: a shallow puddle or spill, a still film over the
-floor its legend entry names in `under`), with swatches. Below, folded: the
+floor its legend entry names in `under`), height, inset and face (the tile's shape in the browser's 3D view:
+[Maps](maps.md#tiles-and-tilesets)), with swatches. Below, folded: the
 default rules (legend tags to a tile, the first that matches wins, the last one catches everything), the object rules
 (object tags to a glyph) and the side and overview colours. Every edit is one undo step.
 
