@@ -22,6 +22,7 @@
     onCell,
     onLeave,
     onPan,
+    onFailed = () => {},
   }: {
     data: SceneData | null;
     hidden?: boolean;
@@ -31,11 +32,17 @@
     onCell: (action: string, ev: MouseEvent, cell: [number, number]) => void;
     onLeave: () => void;
     onPan: (ev: MouseEvent) => void;
+    onFailed?: () => void; // no renderer: the host is told, and draws the flat map as it always did
   } = $props();
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
   let scene: Scene3D | null = null;
   let failed = $state(false);
+
+  /** How many CSS pixels a cell spans across and down at the view's middle (a drag's pan in cells); null: no scene. */
+  export function cellPixels(): [number, number] | null {
+    return scene ? scene.cellPixels() : null;
+  }
 
   /** The node's cells a patch changed (Map.svelte's). */
   export function cells(patch: CellPatch[]): void {
@@ -70,12 +77,14 @@
       failed = true;
       drawing = false;
       el.dataset.mode = "off";
+      untrack(onFailed);
       return;
     }
     const made = new Scene3D(el, renderer, metrics);
     made.onLost = () => {
       failed = true;
       drawing = false;
+      onFailed();
     };
     made.clock = (now) => clock(now);
     made.motionTime = (now) => motionTime(now);

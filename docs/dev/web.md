@@ -671,15 +671,20 @@ token: change both together (there is no generator since Textual left).
 `web/client/src/map3d/` draws the fight map in three.js while the map node has `view3d` (the fight screen's `3`,
 remembered in the data root's `settings.json`). Its shape, and why:
 
-- **The window is the host's.** The scene shows exactly the cells the flat map shows (`floor` and `solids.cells` cover
-  the window, `solids.at` its first cell in the node's cells), so panning, the cursor, the rulers and every hover and
-  click stay the host's. The mouse sends the place of the picked cell's first character (`pick.ts`), and
-  `MapState.cell_at()` reads it as it always did.
-- **The floor is a second set of cells.** `map_text(..., bare=True)` draws the map with no fighters, no objects and
-  the standing cells as the floor under them (a wall's cell shows floor, so the floor plane never has a wall painted
-  on it); the host sends it as `floor` and patches it with its own op kind `floor` (the same cell diff as `cells`;
-  kept apart so the motion code, which filters `cells` ops, is untouched). The tops of standing cells take their
-  drawing from `cells`. Both are sent only while `view3d` is on and the client draws the layers: a flat map pays nothing.
+- **The scene is the level; the window is the camera's.** While 3D shows, the board draws through `MapState.scene`
+  (`draw.level_window()`: the whole level shown, no rulers, no padding; `MapState.drawn`, `drawn_pad`, `drawn_ruler`
+  are what every drawing and `cell_at()` go through) and sends the window as `cam`. The window still moves as on the
+  flat map (keys, wheel, drag, zoom, following), so the camera glides to `cam` and nothing is built again. A scene of
+  the window alone was rebuilt at every pan, jumped, and had nothing beyond its edges (the first version did that).
+  The mouse sends the place of the picked cell's first character (`pick.ts`), read by `cell_at()` through the drawn
+  window; a drag counts cells by the scene's cell size at the view's middle. Where the client can't draw 3D it sends `no3d` and the host
+  draws the window again (`MapState.no3d`), or the flat fallback would show a whole level it can't pan.
+- **The floor is a second set of cells.** `map_text(..., bare=True)` draws the map with no fighters, no bodies, no
+  figures, and the standing cells as their own tiles; the board leaves the callouts out of it (the scene floats them as
+  tags). The host sends it as `floor` and patches it with its own op kind `floor` (the same cell diff as `cells`; kept
+  apart so the motion code, which filters `cells` ops, is untouched). It is the texture of the floor and of the
+  standing cells' tops: the flat `cells` are never drawn in 3D (their callouts showed twice, once painted on a shelf).
+  Both are sent only while `view3d` is on and the client draws the layers: a flat map pays nothing.
 - **The textures are the flat layers' canvases.** MapCanvas (floor and tops), Ground's marks, the liquids, the paths,
   LightLayer and FogLayer draw on their own canvases as for the flat map, and the scene uploads a canvas again only when
   it changed (`renders` counters, a dirty flag). Nothing is drawn twice in two ways; a new flat layer shows in 3D once it
@@ -689,8 +694,11 @@ remembered in the data root's `settings.json`). Its shape, and why:
   (`lit`, in cells). A side reads its light half a cell out in front of it, so a wall's face toward a lamp is lit as
   the floor before it and its back isn't. Colours go in and out as display values (textures in three.js's NoColorSpace, no tone
   mapping): three.js's colour management would wash the flat map's colours out.
-- **Cut-away near walls.** A cell at least 0.8 tall whose north neighbour in the window is lower is drawn 0.28 tall; the
-  window's first row is never cut (the arena's north wall stays whole).
+- **Cut-away near walls.** A cell at least 0.8 tall whose north neighbour in the level is lower is drawn 0.28 tall; the
+  level's first row is never cut (the arena's north wall stays whole).
+- **A card is lit where it is.** Its `lit` attribute is written again whenever the card moves (each display frame's pose); built once
+  with the card, it kept the light of the cell the fighter started on (a fighter who left a red room kept blinking
+  red).
 - **Motions play in 3D (map-3d-motion).** The host puts every fighter's place into the frames as `set` ops of `living`
   where it changes (`moving_living()`, from `layers.living_of()` with each frame's `fighters`), the 3D floor's changed
   cells as a `floor` op in the frame's `ops` (`moving_floor()`: each frame's bare floor, drawn with the frame's

@@ -149,6 +149,7 @@
           gore: goreOn,
           overkill: overkillOn,
           sideOverlay: layered && sideOn,
+          cam: (n.cam as [number, number, number, number] | undefined) ?? null,
         }
       : null,
   );
@@ -888,6 +889,8 @@
   );
   const dragPan = new DragPan(
     () => {
+      const cell3d = idle ? map3d?.cellPixels() : null; // web-map-3d: a cell as the 3D view shows it
+      if (cell3d) return cell3d;
       const m = zoomed();
       return [m.cw * cw, m.lh];
     },
@@ -897,11 +900,12 @@
   // between two frames the drawn map slides with the mouse (its canvases shifted, the box clipping them), so it
   // follows the drag to the pixel; a frame moving the window takes the slide back by as much. After the release the
   // slide goes once the last pan's frame is in.
-  const win = $derived((n.win as [number, number] | undefined) ?? null);
+  // web-map-3d: in the 3D view the window is what its camera looks at (`cam`): the whole level is drawn
+  const win = $derived(idle && Array.isArray(n.cam) ? ([n.cam[0], n.cam[1]] as [number, number]) : ((n.win as [number, number] | undefined) ?? null));
   let sliding = false;
   function slide(): void {
     if (!inner) return;
-    const [x, y] = sliding ? dragPan.slide(win) : [0, 0];
+    const [x, y] = sliding && !idle ? dragPan.slide(win) : [0, 0]; // the 3D view's camera glides instead
     const to = x || y ? `${x}px ${y}px` : "";
     for (const c of inner.querySelectorAll("canvas")) c.style.translate = to;
   }
@@ -1008,6 +1012,7 @@
       onCell={mouse3d}
       onLeave={() => send({ type: "map", id: n.id, action: "leave" })}
       onPan={panStart}
+      onFailed={() => send({ type: "map", id: n.id, action: "no3d" })}
     />
   {/if}
 </Frame>

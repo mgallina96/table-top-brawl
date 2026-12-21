@@ -134,23 +134,26 @@ def test_the_overview_stays_flat_in_chromium(chromium, tmp_path, monkeypatch):
 
 
 @pytest.mark.web
-def test_the_window_after_a_pan_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenario "The window after a pan": a map wider than its pane panned right with shift+right: the scene shows
-    the new window, the columns the flat map shows."""
+def test_the_camera_after_a_pan_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "The camera after a pan": a map wider than its pane panned right with shift+right: the scene holds
+    the whole map all along, and the camera glides to the new window."""
     wide = ["#" * 120] + ["#" + "." * 118 + "#"] * 10 + ["#" * 120]
     s = three_d(light_room(tmp_path, rows=wide, dark=False), tmp_path, monkeypatch)
     with opened(chromium, s) as (page, srv, errors):
         scene(page)
         m = srv.presenter.maps["map"]
         assert m.window.cols < 120  # noqa: PLR2004  the map is wider than its pane
-        x0, before = m.window.x0, renders(page)
+        whole = page.evaluate(f"{CANVAS}.dataset.window")
+        assert whole.split(",")[2:] == ["120", "12"]  # the whole map is in the scene
+        x0 = m.window.x0
         page.keyboard.press("m")
         page.keyboard.press("Shift+ArrowRight")
-        page.wait_for_function(f"Number({CANVAS}.dataset.renders) > {before}", timeout=15000)
-        assert m.window.x0 > x0
+        poll(page, lambda: m.window.x0 > x0)
         at = node_cell(srv, (m.window.x0, m.window.y0))
         want = f"{at[0]},{at[1]},{m.window.cols},{m.window.rows}"
-        page.wait_for_function(f"{CANVAS}.dataset.window === '{want}'", timeout=15000)
+        page.wait_for_function(f"{CANVAS}.dataset.cam === '{want}'", timeout=15000)
+        page.wait_for_function(f"{CANVAS}.dataset.gliding === '0'", timeout=15000)
+        assert page.evaluate(f"{CANVAS}.dataset.window") == whole  # nothing built again: the camera moved
         assert not errors
 
 
@@ -300,6 +303,8 @@ def test_a_walk_in_3d_in_chromium(chromium, tmp_path, monkeypatch):
         z0, z1 = node_cell(srv, (3, 5))[1] + 0.5, z + 0.5
         assert any(z0 < zz < z1 and zz % 1 != 0.5 for _x, _y, zz, _t in aida)  # between two cells: a slide
         assert any(0 < y < 0.15 for _x, y, _z, _t in aida)  # a hop on the way  # noqa: PLR2004
+        # her light is read where she stands now, not where her card was made
+        assert f"aida_grassi:{x + 0.5:.3f},{z + 0.5:.3f}" in page.evaluate(f"{CANVAS}.dataset.lit").split(";")
         assert not errors
 
 
@@ -325,6 +330,7 @@ def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
         assert 1.0 in turns
         assert any(0 < t < 1 for t in turns)  # turning, not jumping
         assert all(t >= 0 for t in turns)  # to the right
+        assert "zoie_ross" in page.evaluate(f"{CANVAS}.dataset.tags").split(";")  # down, her name still shows
         assert not errors
 
 

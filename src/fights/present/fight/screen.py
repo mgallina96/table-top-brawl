@@ -642,6 +642,8 @@ class FightPresenter(FightLogic, Presenter):
         overview = bool(m.overview and self.focused == "map")
         frames, roster, floors = ((), (), ()) if overview else self.motion_frames()
         grid, foot, n, (px, py) = self.map_cut(overview=overview)
+        if m.scene is not None and m.window is not None:  # web-map-3d: the pane as tall as the flat map would be
+            n = m.frame[1] if m.frame else m.window.rows + m.ruler[1]
         shown = m.display and (self.expanded or self.pane_shown())
         # the big map and the tall one fill the column: a fixed height left the browser's spare fraction of a row
         # (its rows are the window's height floored) as a gap above the strip or the log (the work row took it)
@@ -681,7 +683,7 @@ class FightPresenter(FightLogic, Presenter):
         m = self.parts["map"]
         lines = m.text.split("\n", allow_blank=True) if m.text.plain else []
         n = m.grid_lines or len(lines)
-        px, py = (0, 0) if overview or m.frame is None else m.pad
+        px, py = (0, 0) if overview or m.frame is None or m.scene is not None else m.pad
         grid = Text("\n").join(line[px:] for line in lines[py:n])
         foot = Text("\n").join(lines[n:]) if len(lines) > n else Text("")
         return grid, foot, n, (px, py)

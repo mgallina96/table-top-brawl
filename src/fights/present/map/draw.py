@@ -387,10 +387,10 @@ def map_text(
     or their figure's footprint, where the frame shows them), the cursor's, the destination's and the away cell's
     landings, and `controls` (the aim's cells), so the web client draws them again above its fog and flames;
     the actor's cells get ACTOR_META besides (their highlight painted over the floor's layers, with a keyline).
-    `bare` (web-map-3d: the 3D view's floor, a layers client's): no fighters, no bodies and no figures, and every
-    standing cell (solid_shape()) drawn as the floor under it (its entry's `under` tile, else the tileset's floor:
-    under_tile()), bare floor for the web client; the objects, the selection, the cursor, the marks, the callouts,
-    the frame's flashes and glyphs (map-3d-motion: the floor follows the frames) and the rest as without it.
+    `bare` (web-map-3d: the 3D view's floor and its standing cells' tops, a layers client's): no fighters, no bodies
+    and no figures (the 3D view's cards); every standing cell drawn as its own tile (its top shows it); the objects,
+    the selection, the cursor, the marks, the frame's flashes and glyphs (map-3d-motion: the floor follows the frames)
+    and the rest as without it. The callouts are the caller's to leave out (the 3D view floats them as tags).
     """
     chars, floor_flag = ((), True) if bare else (chars, floor_flag)
     ts = load_tileset(tileset)
@@ -415,7 +415,7 @@ def map_text(
     marks = marks or {}
     over = callout_cells(callouts) if callouts else {}
     wets: set | None = set() if floor_flag else None  # wet-surfaces: the cells drawn as the floor under them
-    tile_at = _tile_lookup(grid, ts, rows, author=author, wets=wets, bare=bare)
+    tile_at = _tile_lookup(grid, ts, rows, author=author, wets=wets)
     out = Text(no_wrap=True, end="")
     xs, ys = (range(grid["w"]), range(R.tall(grid))) if window is None else window.spans()
     look = (sides, colors, palette, moved, actor, auto, names)
@@ -476,12 +476,12 @@ def map_text(
 
 
 def _tile_lookup(
-    grid: dict, ts: dict, rows: list, *, author: bool, wets: set | None, bare: bool = False
+    grid: dict, ts: dict, rows: list, *, author: bool, wets: set | None
 ) -> Callable[[tuple[int, int]], dict | None]:
     """map_text()'s cell -> its tile (None off the map), cached, as the joins look them up.
 
     With `wets` (a layers client, wet-surfaces) a cell whose tile is wet gets the floor its entry names in `under`
-    (under_tile()) and is added to `wets`; with `bare` too (web-map-3d), a standing cell (solid_shape()).
+    (under_tile()) and is added to `wets`.
     """
     tiles: dict = {}
 
@@ -490,7 +490,7 @@ def _tile_lookup(
             tile = (
                 tile_of(grid, cell, ts, rows[cell[1]][cell[0]], shown=not author)[1] if cell in grid["cells"] else None
             )
-            if wets is not None and (wet_of(tile) or (bare and solid_shape(grid, cell, tile))):
+            if wets is not None and wet_of(tile):
                 wets.add(cell)
                 tile = under_tile(ts, R.shown_entry(grid, cell) if not author else grid["cells"][cell])
             tiles[cell] = tile
@@ -2787,6 +2787,14 @@ def offscreen_text(counts: dict, colors: dict, width: int | None = None) -> Text
     if width is not None and len(out.plain) > width:
         out.truncate(max(1, width), overflow="ellipsis")
     return out
+
+
+def level_window(window: Viewport | None) -> Viewport | None:
+    """The whole level `window` shows, as a window of its own (web-map-3d: the 3D view's scene); None: None."""
+    if window is None:
+        return None
+    w = window.w
+    return Viewport(0, window.y_min, w, window.h, w=w, h=window.h, levels=window.levels, y_min=window.y_min)
 
 
 def framed(text: Text, px: int, py: int, rows: int) -> Text:

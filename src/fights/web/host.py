@@ -51,7 +51,7 @@ DEFAULT_SIZE = (160, 45)
 MIN_SIZE = (20, 6)
 MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
-MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "pan", "zoom", "leave"})
+MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "pan", "zoom", "leave", "no3d"})  # no3d: web-map-3d
 # held back while its motion plays (hold_ground()): the spills too, so a puddle lands as the spray ends
 HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "spills"})
 # the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
@@ -663,6 +663,10 @@ class Session:
         moved = self.leave_maps(cid if action != "leave" else None) if action in {"move", "leave"} else False
         if state is None:
             return moved or action == "down"
+        if action == "no3d":  # web-map-3d: the client can't draw the 3D view; the flat map, as it always was
+            state.no3d = True
+            state.redraw()
+            return True
         direction = 1 if (msg.get("dy") or 1) > 0 else -1
         delta = (_int(msg.get("dx")), _int(msg.get("dy"))) if action == "pan" else (0, 0)
         before = _window_of(state)

@@ -98,9 +98,10 @@ def map_node(s: H.Session) -> dict:
 
 
 def node_cell(s: H.Session, cell: tuple[int, int]) -> tuple[int, int]:
-    """Map cell `cell` in the map node's own cells."""
+    """Map cell `cell` in the map node's own cells (through the window drawn: the 3D view's whole level)."""
     m = s.presenter.maps["map"]
-    return m.ruler[0] // 2 + cell[0] - m.window.x0, m.ruler[1] + cell[1] - m.window.y0
+    win, ruler = m.drawn, m.drawn_ruler
+    return ruler[0] // 2 + cell[0] - win.x0, ruler[1] + cell[1] - win.y0
 
 
 def looks(cells: list) -> list:

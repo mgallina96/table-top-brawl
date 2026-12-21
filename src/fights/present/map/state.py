@@ -17,7 +17,7 @@ sends a focused map its keys first (`fights.present.behave.map_key()`).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from fights.engine import resolve as R
 from fights.present import events as EV
@@ -121,7 +121,10 @@ class MapState:
         self.held: tuple = ()  # callouts (callout_specs() entries) held over the real state after a turn
         self.hold_timer: object | None = None
         self.fog_phase = 0.0  # how far the fog has drifted (map_text(fog_phase=))
-        self.floor: Text | None = None  # web-map-3d: the window drawn bare (map_text(bare=True)), while 3D shows
+        # web-map-3d: `floor`, the drawn window bare (map_text(bare=True)), while 3D shows (set with `scene` below)
+        # web-map-3d: `scene`, the window drawn while the 3D view shows (the whole level shown: its camera looks at
+        # `window`), None: `window` itself; `no3d`: the client can't draw the 3D view (no WebGL2), the flat map stays
+        self.scene, self.no3d, self.floor = cast("MD.Viewport | None", None), False, cast("Text | None", None)
         self.fog_timer: object | None = None  # the fog's clock, while it runs (fog_clock())
         self.keep_cursor = False
         self.drags = False
@@ -327,6 +330,21 @@ class MapState:
         self.frame_now = self.anim[self.anim_i]
         self.redraw()
         self.anim_timer = self.timer(self.frame_now.duration, FRAME)
+
+    @property
+    def drawn(self) -> MD.Viewport | None:
+        """The window the map's text is drawn through: the 3D view's whole level (`scene`), else `window`."""
+        return self.scene if self.scene is not None else self.window
+
+    @property
+    def drawn_pad(self) -> tuple:
+        """The padding before the drawn text's first cell: none in the 3D view's whole level, else `pad`."""
+        return (0, 0) if self.scene is not None else self.pad
+
+    @property
+    def drawn_ruler(self) -> tuple:
+        """The rulers before the drawn text's first cell: none in the 3D view's whole level, else `ruler`."""
+        return (0, 0) if self.scene is not None else self.ruler
 
     def finish_motion(self) -> bool:
         """Stop a running animation at once: the real state drawn, then its `done()` and MotionDone. False: none ran."""
@@ -539,11 +557,12 @@ class MapState:
             if y < leveled:
                 return None
             cell = MD.ov_unspot(MD.overview_cell(self.ov_scale, x, y - leveled), self.grid)
-        elif self.window is not None:
-            x, y = x - self.pad[0] - self.ruler[0], y - self.pad[1] - self.ruler[1]
-            if x < 0 or y < 0 or x // 2 >= self.window.cols or y >= self.window.rows:
+        elif self.drawn is not None:
+            win, (px, py), (rx, ry) = self.drawn, self.drawn_pad, self.drawn_ruler
+            x, y = x - px - rx, y - py - ry
+            if x < 0 or y < 0 or x // 2 >= win.cols or y >= win.rows:
                 return None  # the padding round a centred map, or under it
-            cell = self.window.to_cell(x // 2, y)
+            cell = win.to_cell(x // 2, y)
         else:
             cell = (x // 2, y)
         return cell if cell in self.grid["cells"] else None

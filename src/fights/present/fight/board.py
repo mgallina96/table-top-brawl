@@ -29,6 +29,7 @@ from fights.present.map.draw import (
     fog_of,
     framed,
     legend_text,
+    level_window,
     map_text,
     offscreen,
     offscreen_text,
@@ -323,9 +324,11 @@ class Board:
         if shown is not None:
             scene = chars  # no selection, preview or shading while it plays: the turn is over
         self._map_home(view, actor, scene)
-        win = view.window
-        frame = view.frame  # the pane's fixed window: the map, 2 legend lines and the off-screen line, always
         overview = view.overview and self.fight.has_focus("map")
+        # web-map-3d: the 3D view draws the whole level shown, its camera looking at the window
+        view.scene = level_window(view.window) if self.shows_3d() and not overview else None
+        win = view.drawn
+        frame = None if view.scene is not None else view.frame  # the pane's fixed window (the flat map's)
         hint = Text("overview: arrows move the window, Enter or a click goes there, z or Esc back", style="dim")
         if overview:
             text = self._map_overview(view, chars, actor, win)
@@ -385,10 +388,10 @@ class Board:
             self.fight.grid,
             chars,
             self.fight.session.state.marks,
-            view.window,
+            view.drawn,
             fog=self.map_fog(),
             tileset=self.fight.tileset,
-            ruler=view.ruler,
+            ruler=view.drawn_ruler,
             anim=view.anim if view.playing else (),
             spills=self.fight.session.state.spills,
             before=self.fight.session.marks_before(),
@@ -408,21 +411,26 @@ class Board:
         return actor if isinstance(actor, str) else None
 
     def shows_3d(self) -> bool:
-        """The map's 3D view is on (`3`, web-map-3d) for a host that draws the layers (its overview stays flat)."""
-        return bool(getattr(self.fight, "view3d", False)) and self.layers()
+        """The map's 3D view is on (`3`, web-map-3d) for a host that draws the layers (its overview stays flat).
+
+        Not where the client said it can't draw one (MapState.no3d: no WebGL2): the flat map stays as it is.
+        """
+        view = self.fight.parts.get("map")
+        return bool(getattr(self.fight, "view3d", False)) and self.layers() and not getattr(view, "no3d", False)
 
     def map_3d(self, view: MapState) -> dict:
         """The 3D view's `floor` and `solids` (web-map-3d) while it is on, else nothing."""
         if not self.shows_3d() or view.floor is None:
             return {}
-        win = view.window
+        win, eye = view.drawn, view.window
         shift = (
-            view.ruler[0] // 2 - (win.x0 if win else 0),
-            view.ruler[1] - (win.y0 if win else 0),
+            view.drawn_ruler[0] // 2 - (win.x0 if win else 0),
+            view.drawn_ruler[1] - (win.y0 if win else 0),
         )  # ground_layers()'
         with R.seen_traps(self.fight.traps):
             solids = solid_field(self.fight.grid, self.fight.tileset, win, shift)
-        return {"floor": view.floor, "solids": solids}
+        camera = None if eye is None else (eye.x0 + shift[0], eye.y0 + shift[1], eye.cols, eye.rows)
+        return {"floor": view.floor, "solids": solids, "camera": camera}
 
     def side_overlay_shown(self) -> bool:
         """The side overlay shows (side-overlay): `S` turned it on, or the player picks a target (picking())."""
@@ -533,7 +541,7 @@ class Board:
             marks=None if scene is not None else self.previews().marks(arrow_only=self.layers()),
             frame=shown,
             callouts=place_callouts(view.shown_callouts(), self.fight.grid, win)
-            if scene is None or shown is not None
+            if (scene is None or shown is not None) and not bare  # the 3D view floats them as tags (web-map-3d)
             else None,
             ground_marks=() if self.layers() else self.fight.session.state.marks,
             fog=None if self.layers() else self.map_fog(),
@@ -543,7 +551,7 @@ class Board:
             controls=self.aim_controls(chars) if scene is None and actor is not None and self.layers() else (),
             bare=bare,
         )
-        if view.ruler != (0, 0) and win is not None and not bare:
+        if view.drawn_ruler != (0, 0) and win is not None and not bare:
             text = ruled(text, win)
         return text
 

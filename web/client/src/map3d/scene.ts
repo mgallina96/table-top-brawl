@@ -6,8 +6,10 @@
 //
 // One cell is one unit: x the node's column, z its row, y up; the scene is in the node's own cells, so every field
 // the node already has (the light, the fog, the marks, the fighters) is read as it comes. It shows the window the
-// host sends (`floor`'s cells, from `solids.at`), from a fixed camera looking north, tilted TILT degrees from
-// straight down, the whole window in view and centred.
+// host draws (the whole level shown: `floor`'s cells, from `solids.at`), from a camera looking north, tilted TILT
+// degrees from straight down. The camera looks at the host's window (`cam`), the whole of it in view and centred, and
+// glides there (GLIDE_MS) when it moves: the keys, the wheel, a drag and the zoom move the window on the host, as on
+// the flat map, and the scene around it is already there.
 //
 // Colours are display values throughout: the canvases' colours go in as they are (NoColorSpace) and one raw shader
 // lights everything (multiply by the darkness canvas, then screen the glow, as the page blends them over the flat
@@ -60,6 +62,8 @@ export const SHOT_HEIGHT = 0.7; // a shot flies this high over the floor
 export const CALLOUT_HEIGHT = 1.6; // a callout's tag: this high over its cell
 export const SIDE_RING = 2; // the side overlay: the ring this many times as thick ...
 export const SIDE_TAG = 1.5; // ... and the name tag this many times as big
+export const GLIDE_MS = 110; // the camera's glide to a new window: the time constant of its ease (ms)
+export const LYING_TAG = 0.55; // a lying fighter's name tag: this high over their card
 const MAX_EMBERS = 4096;
 const RAD = Math.PI / 180;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -92,6 +96,14 @@ export interface SceneData {
   gore: boolean;
   overkill: boolean;
   sideOverlay: boolean; // side-overlay: every card flat in its side's colour, its ring and tag bigger
+  cam: [number, number, number, number] | null; // what the camera looks at: the host's window [col, row, cols, rows]
+}
+
+/** Where the camera is: the point it looks at (cx, cz) and its distance from it. */
+interface Eye {
+  cx: number;
+  cz: number;
+  r: number;
 }
 
 const VS = `
@@ -169,7 +181,10 @@ interface Standing {
   body: THREE.Group;
   mesh: THREE.Mesh;
   picture: HTMLCanvasElement;
-  feet: THREE.Object3D[]; // the dark disc and the side's ring, and the name tag
+  feet: THREE.Object3D[]; // the dark disc and the side's ring (hidden once the card lies)
+  tag: THREE.Sprite | null; // the name tag (a body has none): over the card standing, over its middle lying
+  tagStand: THREE.Vector3; // the tag's place over the standing card (in the body's frame)
+  litAt: string; // the floor cell the card's light is read at, as last set (the attribute follows the card)
 }
 
 /** A shot flying (map-3d-motion): its effect, when it leaves (effect clock), its sprite. */
@@ -250,11 +265,9 @@ export class Scene3D {
   private floorTex: THREE.CanvasTexture;
   private floorDirty = true;
   private floorAt = 0;
-  // the tops: the node's own cells
+  // the node's own cells (the flat map's): read for the callouts and the fighters' cells, never drawn (the tops of
+  // the standing cells are the floor's: `floor` draws them as their tiles, with no callout and no fighter on them)
   private artGrid = new CellGrid();
-  private artCanvas = make(1, 1);
-  private artMap = new MapCanvas(this.artCanvas);
-  private artTex: THREE.CanvasTexture;
   private ground = new Ground();
   private liquid = new LiquidLayer();
   private wetFrame = -1;
@@ -299,6 +312,10 @@ export class Scene3D {
   private flying: Flying[] = [];
   private tags: THREE.Sprite[] = [];
   private size: [number, number, number] = [0, 0, 1];
+  private eye: Eye | null = null; // the camera now
+  private goal: Eye | null = null; // where it glides to (fitted to `cam`)
+  private goalKey = "";
+  private eyeAt = 0; // the last glide step's time
   private running = false;
   private dirty = true;
   private ray = new THREE.Raycaster();
@@ -310,7 +327,6 @@ export class Scene3D {
   ) {
     this.scene.background = new THREE.Color(BACKGROUND);
     this.floorTex = this.texture(this.floorCanvas);
-    this.artTex = this.texture(this.artCanvas);
     this.light = new LightLayer(this.mul, this.scr);
     this.mulTex = this.smooth(this.mul);
     this.scrTex = this.smooth(this.scr);
@@ -420,14 +436,7 @@ export class Scene3D {
     this.rows = rows;
     this.win = win;
     this.canvas.dataset.window = win.join(",");
-    if (reshaped || d.cells !== was?.cells) {
-      this.artGrid.set(d.cells);
-      this.setupCanvas(this.artMap);
-      this.artMap.drawAll(this.artGrid);
-      this.artTex.dispose();
-      this.artTex = this.texture(this.artCanvas);
-      this.shown.solids = ""; // the tops' material holds the texture
-    }
+    if (reshaped || d.cells !== was?.cells) this.artGrid.set(d.cells);
     if (reshaped || d.floor !== was?.floor || d.cells !== was?.cells) this.setFloor(d);
     if (reshaped) this.resizeLayers();
     if (reshaped || !this.floorMesh) {
@@ -530,13 +539,9 @@ export class Scene3D {
     this.dirty = true;
   }
 
-  /** The node's cells a patch changed: the tops drawn again there, the light told (a fighter's cell). */
+  /** The node's cells a patch changed: kept (the callouts, the fighters' cells), the light told. */
   cells(patch: CellPatch[]): void {
-    const changed = this.artGrid.apply(patch);
-    if (changed.length) {
-      this.artMap.drawCells(this.artGrid, changed);
-      this.artTex.needsUpdate = true;
-    }
+    this.artGrid.apply(patch);
     // the floor outside the window (a ruler) is the cells'
     const [c0, r0, cw, rh] = this.win;
     const outside = patch.filter(([x, y]) => x < c0 || y < r0 || x >= c0 + cw || y >= r0 + rh);
@@ -579,6 +584,7 @@ export class Scene3D {
     this.floorTex.dispose();
     this.floorTex = this.texture(this.floorCanvas);
     if (this.floorMesh) (this.floorMesh.material as THREE.ShaderMaterial).uniforms.map.value = this.floorTex;
+    if (this.solids[0]) (this.solids[0].material as THREE.ShaderMaterial).uniforms.map.value = this.floorTex; // the tops
     this.floorDirty = true;
   }
 
@@ -692,7 +698,7 @@ export class Scene3D {
     this.atlasTex?.dispose();
     this.atlasTex = this.texture(faceAtlas(d.solids.shapes, make), true);
     this.atlasTex.wrapT = THREE.RepeatWrapping;
-    this.solids = [new THREE.Mesh(qt.build(), this.material(this.artTex)), new THREE.Mesh(qs.build(), this.material(this.atlasTex))];
+    this.solids = [new THREE.Mesh(qt.build(), this.material(this.floorTex)), new THREE.Mesh(qs.build(), this.material(this.atlasTex))];
     this.solidQuads = [tops, sides];
     this.scene.add(...this.solids);
     this.canvas.dataset.solids = `${tops.length},${sides.length}`;
@@ -788,20 +794,22 @@ export class Scene3D {
     const ring = 0.1 * (d.sideOverlay ? SIDE_RING : 1);
     const feet: THREE.Object3D[] = [flat(new THREE.CircleGeometry(r, 32), "#000000", 0.5, 0.012), flat(new THREE.RingGeometry(r * (1 - ring), r, 40), card.colour, 0.9, 0.02)];
     body.add(...feet, mesh);
+    let tag: THREE.Sprite | null = null;
+    const tagStand = new THREE.Vector3();
     if (card.tag) {
       const lean = LEAN * RAD;
       const tex = new THREE.CanvasTexture(tagCanvas(card.label, card.colour, make));
       tex.colorSpace = THREE.SRGBColorSpace;
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false }));
+      tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false }));
       const k = d.sideOverlay ? SIDE_TAG : 1;
       tag.scale.set(0.62 * k, 0.36 * k, 1);
       tag.renderOrder = 9; // over everything: a tall thing in front never hides who is behind it
-      tag.position.set(0, Math.cos(lean) * h * 1.02 + 0.3, FOOT_AHEAD * card.size - Math.sin(lean) * h * 1.02);
+      tagStand.set(0, Math.cos(lean) * h * 1.02 + 0.3, FOOT_AHEAD * card.size - Math.sin(lean) * h * 1.02);
+      tag.position.copy(tagStand);
       body.add(tag);
-      feet.push(tag);
     }
     this.scene.add(body);
-    return { card, body, mesh, picture, feet };
+    return { card, body, mesh, picture, feet, tag, tagStand, litAt: `${cx},${cz}` };
   }
 
   /** Every card placed and turned at `now`: its cell (the motion's slide and hop, map-3d-motion), the strike's lunge,
@@ -810,6 +818,8 @@ export class Scene3D {
     const t = this.motionTime(now);
     const angles = this.lying.keyAngles(now);
     const places: string[] = [];
+    const lits: string[] = [];
+    const tags: string[] = [];
     for (const s of this.standing) {
       const { card } = s;
       const at = placeAt(this.moves, card.key, card.cell, t);
@@ -829,6 +839,21 @@ export class Scene3D {
       s.mesh.quaternion.slerpQuaternions(qStand, qLie, share);
       s.mesh.position.lerpVectors(pStand, pLie, share);
       for (const f of s.feet) f.visible = share < 0.5 && card.tag;
+      if (s.tag) {
+        // a fighter down keeps their name: the tag comes down over the middle of the lying card
+        const lie = new THREE.Vector3(pLie.x, LYING_TAG, pLie.z);
+        s.tag.position.lerpVectors(s.tagStand, lie, share);
+      }
+      // the light is read where the card stands now (its cell's middle), not where it was made
+      const litAt = `${centre[0].toFixed(3)},${centre[1].toFixed(3)}`;
+      if (litAt !== s.litAt) {
+        s.litAt = litAt;
+        const lit = s.mesh.geometry.getAttribute("lit") as THREE.BufferAttribute;
+        for (let i = 0; i < lit.count; i++) lit.setXY(i, centre[0], centre[1]);
+        lit.needsUpdate = true;
+      }
+      lits.push(`${card.key}:${s.litAt}`);
+      if (s.tag?.visible) tags.push(card.key);
       // a frame's flash on the cards of the flashed cells
       const cells: [number, number][] = [];
       for (let i = 0; i < card.size; i++) for (let j = 0; j < card.size; j++) cells.push([Math.round(at.x) + i, Math.round(at.z) + j]);
@@ -841,6 +866,8 @@ export class Scene3D {
       places.push(`${card.key}:${s.body.position.x.toFixed(3)},${at.y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
     }
     this.canvas.dataset.places = places.join(";");
+    this.canvas.dataset.lit = lits.join(";"); // where each card's light is read
+    this.canvas.dataset.tags = tags.join(";"); // the cards whose name tag shows
   }
 
   /** The embers over the burning cells and the standing flames at `now` (effect clock): whether any shows. */
@@ -909,7 +936,7 @@ export class Scene3D {
         if (!mat) continue;
         if (mat.map && mat.map !== halo) mat.map.dispose();
         const own = mat.uniforms?.map?.value as THREE.Texture | undefined;
-        if (own && own !== this.floorTex && own !== this.artTex && own !== this.fogTex && own !== this.atlasTex) own.dispose();
+        if (own && own !== this.floorTex && own !== this.fogTex && own !== this.atlasTex) own.dispose();
         mat.dispose();
       }
     });
@@ -925,14 +952,23 @@ export class Scene3D {
     this.run();
   }
 
-  /** The camera, as far from the window's centre as it must be for the whole window (and its walls) to show. */
-  private place(): void {
-    const [w, h] = this.size;
+  /** The camera aimed from `e`: looking at (cx, 0, cz) from `r` away, tilted TILT degrees from straight down. */
+  private aim(e: Eye): void {
     const cam = this.camera;
-    cam.aspect = Math.max(0.1, w / Math.max(1, h));
-    const [c0, r0, cw, rh] = this.win;
-    const [cx, cz] = [c0 + cw / 2, r0 + rh / 2];
+    const [w, h] = this.size;
     const t = TILT * RAD;
+    cam.aspect = Math.max(0.1, w / Math.max(1, h));
+    cam.position.set(e.cx, e.r * Math.cos(t), e.cz + e.r * Math.sin(t));
+    cam.up.set(0, 1, 0);
+    cam.lookAt(e.cx, 0, e.cz);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+  }
+
+  /** Where the camera must be for the whole of `target` [col, row, cols, rows] (and its walls) to show, centred. */
+  private fit([c0, r0, cw, rh]: [number, number, number, number]): Eye {
+    const cam = this.camera;
+    const [cx, cz] = [c0 + cw / 2, r0 + rh / 2];
     const points = [
       [c0, 0, r0],
       [c0 + cw, 0, r0],
@@ -941,15 +977,8 @@ export class Scene3D {
       [c0, 1.2, r0],
       [c0 + cw, 1.2, r0],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
-    const at = (r: number) => {
-      cam.position.set(cx, r * Math.cos(t), cz + r * Math.sin(t));
-      cam.up.set(0, 1, 0);
-      cam.lookAt(cx, 0, cz);
-      cam.updateMatrixWorld();
-      cam.updateProjectionMatrix();
-    };
     const fits = (r: number) => {
-      at(r);
+      this.aim({ cx, cz, r });
       return points.every((p) => {
         const v = p.clone().project(cam);
         return Math.abs(v.x) <= MARGIN && Math.abs(v.y) <= MARGIN && v.z < 1;
@@ -962,11 +991,51 @@ export class Scene3D {
       if (fits(mid)) hi = mid;
       else lo = mid;
     }
-    at(hi);
-    cam.far = hi * 3 + 50;
-    cam.updateProjectionMatrix();
-    const m = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    return { cx, cz, r: hi };
+  }
+
+  /** The camera at `now`: its goal fitted again when the window or the pane changed (a new pane, or none yet: there
+   * at once), then a step of its glide there; whether it still moves. */
+  private steer(now: number): boolean {
+    const target = this.data?.cam ?? this.win;
+    const [w, h] = this.size;
+    const key = `${target.join()}|${w},${h}`;
+    if (key !== this.goalKey) {
+      const resized = !this.goalKey || this.goalKey.split("|")[1] !== `${w},${h}`;
+      this.goalKey = key;
+      this.goal = this.fit(target);
+      this.canvas.dataset.cam = target.join(",");
+      if (resized || !this.eye) this.eye = { ...this.goal };
+    }
+    const [e, g] = [this.eye, this.goal];
+    if (!e || !g) return false;
+    const k = 1 - Math.exp(-Math.max(0, Math.min(100, now - this.eyeAt)) / GLIDE_MS);
+    this.eyeAt = now;
+    const far = Math.abs(g.cx - e.cx) + Math.abs(g.cz - e.cz) + Math.abs(g.r - e.r);
+    const still = far < 0.002;
+    if (still) Object.assign(e, g);
+    else {
+      e.cx += (g.cx - e.cx) * k;
+      e.cz += (g.cz - e.cz) * k;
+      e.r += (g.r - e.r) * k;
+    }
+    this.aim(e);
+    this.camera.far = e.r * 3 + 50;
+    this.camera.updateProjectionMatrix();
+    const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this.canvas.dataset.view = m.elements.map((v) => v.toFixed(6)).join(",");
+    this.canvas.dataset.gliding = still ? "0" : "1";
+    return !still || far > 0;
+  }
+
+  /** How many CSS pixels one cell spans across and down, at the middle of the view (a drag's pan in cells). */
+  cellPixels(): [number, number] {
+    const [w, h] = this.size;
+    const e = this.goal ?? this.eye;
+    if (!e || !w || !h) return [1, 1];
+    const at = (x: number, z: number) => new THREE.Vector3(x, 0, z).project(this.camera);
+    const [o, ox, oz] = [at(e.cx, e.cz), at(e.cx + 1, e.cz), at(e.cx, e.cz + 1)];
+    return [Math.max(1, (Math.abs(ox.x - o.x) * w) / 2), Math.max(1, (Math.abs(oz.y - o.y) * h) / 2)];
   }
 
   /** The render loop, while something moves or changed (and the scene shows). */
@@ -995,7 +1064,7 @@ export class Scene3D {
   /** One display frame: what moves, the textures whose canvas changed, then the render if anything did. */
   private frame(now: number): void {
     if (this.lost || !this.data || !this.size[0] || !this.size[1]) return;
-    let moved = this.dirty;
+    let moved = this.steer(now) || this.dirty;
     if (this.floorDirty || (this.ground.young(now) && now - this.floorAt >= YOUNG_FRAME_MS)) {
       this.drawFloor(now);
       moved = true;
@@ -1046,7 +1115,6 @@ export class Scene3D {
     }
     if (!moved) return;
     this.dirty = false;
-    this.place();
     this.renderer.render(this.scene, this.camera);
     this.renders++;
     this.canvas.dataset.renders = String(this.renders);
@@ -1086,7 +1154,7 @@ export class Scene3D {
     this.bursts.drop();
     this.acid.drop();
     for (const o of [...this.scene.children]) this.drop(o);
-    for (const t of [this.floorTex, this.artTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex]) t?.dispose();
+    for (const t of [this.floorTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex]) t?.dispose();
     this.renderer.dispose();
     this.canvas.dataset.mode = "off";
   }

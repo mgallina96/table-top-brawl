@@ -370,6 +370,8 @@ class Serializer:
                 out["floor"] = map_cells(c.floor, c.cell_width)
             if c.solids is not None:
                 out["solids"] = solids_json(c.solids)
+            if c.camera is not None:
+                out["cam"] = list(c.camera)
 
     def field(self, c: K.Input, out: dict) -> None:
         """A text field: its value and version, placeholder, type, limits, suggestions, validity and selection."""

@@ -31,43 +31,59 @@ the replay viewer SHALL stay flat.
 
 The client SHALL draw the 3D view only where its renderer can draw by the rules of `Gpu.can()` (no `?gpu=0`, a
 WebGL2 context, not on a software renderer, the context not lost). Where it can't, the client SHALL draw the flat map
-with the label "3D needs WebGL2" over the map's corner, and `view3d` SHALL stay as the player set it.
+with the label "3D needs WebGL2" over the map's corner, SHALL tell the host (the map message `no3d`), which then draws
+the map's window as for the flat map, and `view3d` SHALL stay as the player set it.
 
 #### Scenario: No GPU
 
 - **WHEN** the fight page is opened with `?gpu=0` and the map node has `view3d` true
 - **THEN** the flat map's canvas is shown, no 3D canvas is drawn, and the label "3D needs WebGL2" is over the map
 
-### Requirement: The scene shows the map's window
+### Requirement: The scene holds the level, the camera looks at the window
 
-The 3D view SHALL show the cells of the map node's window, no more, from a fixed perspective camera looking north,
-tilted 38 degrees from straight down with a vertical field of view of 26 degrees, the whole window in view and centred
-in the map's pane; one cell SHALL be one unit of the scene. Panning, the wheel, zoom and the level shown SHALL work as
-on the flat map, through the window the host sends.
+While the 3D view shows, the host SHALL draw the whole level shown (its text, `floor`, `solids` and the ground's
+layers, with no rulers and no padding) and SHALL send the map's window as `cam` (`[col, row, cols, rows]` in the
+node's cells). The 3D view SHALL hold every cell of the level and look at `cam` from a perspective camera looking
+north, tilted 38 degrees from straight down with a vertical field of view of 26 degrees, the whole window in view and
+centred in the map's pane; one cell SHALL be one unit of the scene. When `cam` changes the camera SHALL glide there
+(an ease with a time constant of 110 ms) without building the scene again; a new pane size SHALL put it there at once.
+Panning (the keys, the wheel, a middle-button drag), zoom and following the actor SHALL move the window on the host as
+on the flat map; a drag SHALL count its cells by a cell's size at the middle of the 3D view.
 
-#### Scenario: The window after a pan
+#### Scenario: The camera after a pan
 
-- **WHEN** the 3D view shows a map wider than its pane and the player pans right with shift+right
-- **THEN** the scene shows the new window's cells, the same columns the flat map would show
+- **WHEN** the 3D view shows a map 120 cells wide, wider than its pane, and the player pans right with shift+right
+- **THEN** `floor` and `solids` keep all 120 columns, `cam` is the new window in the node's cells, no `floor` patch is
+  sent, and the camera glides to the new window
+
+#### Scenario: A click off the window
+
+- **WHEN** the 3D view shows that map and the player clicks a cell of the level outside the window
+- **THEN** the host takes the click on that cell
 
 ### Requirement: The floor
 
-The map node SHALL carry `floor`: its window's cells as the map draws them with no fighters, no bodies and no figures,
-every standing cell drawn as the floor under it (its legend entry's `under` tile, else the tileset's `floor` tile),
-the objects, the selection, the shading, the cursor, the paths' cells and the callouts kept. `floor` SHALL be sent
-whole with a view and afterwards as the cells that changed, as `cells` is. The 3D view SHALL draw `floor` with the
-client's cell drawing and the ground's images (the marks, the liquids, the wet floors, the spills, the paths) as the
-floor's texture.
+The map node SHALL carry `floor`: the drawn cells as the map draws them with no fighters, no bodies, no figures and no
+callouts, every standing cell drawn as its own tile, the objects, the selection, the shading, the cursor and the
+paths' cells kept. `floor` SHALL be sent whole with a view and afterwards as the cells that changed, as `cells` is.
+The 3D view SHALL draw `floor` with the client's cell drawing and the ground's images (the marks, the liquids, the wet
+floors, the spills, the paths) as the texture of the floor and of the standing cells' tops; the flat cells (`cells`)
+SHALL NOT be drawn in it.
 
 #### Scenario: The floor under a fighter
 
 - **WHEN** a fighter stands on a bare floor cell of the arena
 - **THEN** that cell of `cells` holds the fighter's label and that cell of `floor` holds the floor tile's glyph
 
-#### Scenario: The floor under a wall
+#### Scenario: A wall's top
 
 - **WHEN** the dive bar's map is drawn with the dark tileset
-- **THEN** every cell of its `#` walls is the `floor` tile's glyph in `floor`
+- **THEN** every cell of its `#` walls is drawn in `floor` as the map draws it, not as the floor tile
+
+#### Scenario: A callout only once
+
+- **WHEN** a callout "miss" is held over the map in 3D
+- **THEN** `cells` holds it (the 3D view floats it as a tag) and `floor` doesn't (no top or floor shows it)
 
 #### Scenario: A cursor move patches the floor
 
@@ -119,7 +135,8 @@ so that it hides none of the cells behind it.
 
 The 3D view SHALL light the floor, the standing cells and the cards with the map's light as the flat map's light
 layer draws it: each point darkened by the darkness canvas and brightened by the glow canvas read at its place on the
-floor (a top at its own cell, a side half a cell in front of it, a card at its fighter's cell). A standing cell that
+floor (a top at its own cell, a side half a cell in front of it, a card where it stands now, through every move). A
+standing cell that
 gives light or burns SHALL be drawn at least 0.75 lit, and a card at least 0.5 lit. A map with no light SHALL be drawn
 unlit, as the flat map is.
 
@@ -135,7 +152,7 @@ The 3D view SHALL draw every living fighter as a card standing at their footprin
 leaning back 20 degrees: the icon's mosaic for a fighter with an icon, the footprint's size; the client's person shape,
 1.45 cells tall, for one without. The card SHALL be in the side's colour, with a ring of that colour at its feet and a
 name tag with the fighter's label above it, the tag drawn over everything. A lying fighter and a body SHALL lie flat
-on their cell, turned to the side they fell to.
+on their cell, turned to the side they fell to; a lying fighter SHALL keep their name tag, over the lying card.
 
 #### Scenario: Two fighters and a dragon
 
@@ -222,7 +239,7 @@ A card standing on a flashed cell SHALL be drawn in the flash's colour for that 
 
 - **WHEN** a jab knocks a fighter down, falling to the right
 - **THEN** after the motion's last frame their card turns down onto the floor to the right, and lies flat once the
-  lying clock's turn is done
+  lying clock's turn is done, their name tag still shown
 
 #### Scenario: A jab lands
 

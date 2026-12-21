@@ -821,6 +821,9 @@ class Map(Component):
     view3d: bool = False  # web-map-3d: the client shows the 3D view over the flat map (the fight screen's `3`)
     floor: Text | str | None = None  # web-map-3d: the window drawn bare (map_text(bare=True)), the 3D view's floor
     solids: dict | None = None  # web-map-3d: the window's standing cells (layers.solid_field())
+    # web-map-3d: what the 3D view's camera looks at, (col, row, cols, rows) of the text's cells (the map's window
+    # inside the whole level drawn); the camera glides to it
+    camera: tuple | None = None
     living_frames: tuple = ()  # map-3d-motion: `living` at each of `frames` (a host paints them with the frame)
     floor_frames: tuple = ()  # map-3d-motion: `floor` at each of `frames` (Text or str each)
     strikes: tuple = ()  # map-3d-motion: each frame's `strike` and `flash` ({} for none), layers.strikes_of()

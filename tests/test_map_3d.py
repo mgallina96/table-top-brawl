@@ -80,15 +80,15 @@ def map_node(s: H.Session) -> dict:
 
 
 def node_cell(s: H.Session, cell: tuple[int, int]) -> tuple[int, int]:
-    """Map cell `cell` in the map node's own cells."""
+    """Map cell `cell` in the map node's own cells (through the window drawn: the 3D view's whole level)."""
     m = s.presenter.maps["map"]
-    return m.ruler[0] // 2 + cell[0] - m.window.x0, m.ruler[1] + cell[1] - m.window.y0
+    return m.drawn_ruler[0] // 2 + cell[0] - m.drawn.x0, m.drawn_ruler[1] + cell[1] - m.drawn.y0
 
 
 def floor_cell(s: H.Session, cell: tuple[int, int]) -> tuple[int, int]:
-    """Map cell `cell` in the node's `floor` (the window's own cells)."""
+    """Map cell `cell` in the node's `floor` (the drawn window's own cells)."""
     m = s.presenter.maps["map"]
-    return cell[0] - m.window.x0, cell[1] - m.window.y0
+    return cell[0] - m.drawn.x0, cell[1] - m.drawn.y0
 
 
 def floor_glyph(grid: dict, cell: tuple[int, int], tileset: str | dict | None) -> str:
@@ -187,17 +187,17 @@ def test_the_floor_under_a_fighter(tmp_path, monkeypatch):
     assert floor[3] & SP.FLOOR and not floor[3] & (SP.LABEL | SP.SOLID)
 
 
-def test_the_floor_under_a_wall():
-    """Scenario "The floor under a wall": the bar drawn bare with the dark tileset: every `#` wall cell is the floor
-    tile's glyph (its variant there), bare floor."""
+def test_a_wall_in_the_floor():
+    """Scenario "A wall's top": the bar drawn bare with the dark tileset: every `#` wall cell is drawn as the map
+    draws it (its top shows it), not as the floor."""
     grid = R.load_map(BAR)
-    text = MD.map_text(grid, [], tileset="dark", bare=True)
-    floor = SP.cells(text, width=2)
+    floor = SP.cells(MD.map_text(grid, [], tileset="dark", bare=True), width=2)
+    drawn = SP.cells(MD.map_text(grid, [], tileset="dark", floor_flag=True), width=2)
     walls = [(x, y) for (x, y), e in grid["cells"].items() if e["name"] == "the wall"]
     assert walls
     for x, y in walls:
-        assert floor[y][x][0] == floor_glyph(grid, (x, y), "dark"), (x, y)
-        assert floor[y][x][3] & SP.FLOOR
+        assert floor[y][x][:3] == drawn[y][x][:3], (x, y)
+        assert floor[y][x][0] != floor_glyph(grid, (x, y), "dark"), (x, y)
 
 
 def test_a_cursor_move_patches_the_floor(tmp_path, monkeypatch):
@@ -250,13 +250,76 @@ def test_a_flat_tile_that_blocks():
 
 
 def test_the_window_and_its_shift(tmp_path, monkeypatch):
-    """`solids` covers the window (its first cell `at` in the node's cells), as `floor` does."""
+    """`solids` covers the drawn window (its first cell `at` in the node's cells), as `floor` does."""
     s = web_fight(tmp_path, monkeypatch)
     n = map_node(s)
     m = s.presenter.maps["map"]
-    assert n["solids"]["at"] == list(node_cell(s, (m.window.x0, m.window.y0)))
-    assert len(n["solids"]["cells"]) == len(n["floor"]) == m.window.rows
-    assert len(n["solids"]["cells"][0]) == len(n["floor"][0]) == m.window.cols
+    assert n["solids"]["at"] == list(node_cell(s, (m.drawn.x0, m.drawn.y0)))
+    assert len(n["solids"]["cells"]) == len(n["floor"]) == m.drawn.rows
+    assert len(n["solids"]["cells"][0]) == len(n["floor"][0]) == m.drawn.cols
+
+
+WALLS = {"#": {"name": "the wall", "blocks": True, "opaque": True}}
+WIDE = ["#" * 120] + ["#" + "." * 118 + "#"] * 10 + ["#" * 120]
+
+
+def wide_fight(tmp_path, monkeypatch, *, on: bool = True) -> H.Session:
+    """web_fight() on a room 120 cells wide, wider than the pane."""
+    path = tmp_path / "wide.json"
+    path.write_text(json.dumps({"name": "Wide", "rows": WIDE, "legend": WALLS}), encoding="utf-8")
+    return web_fight(tmp_path, monkeypatch, "--place", "Aida Grassi=3,3", "--place", "Zoie Ross=6,5", on=on, map_path=str(path))
+
+
+def test_the_whole_level_and_the_camera(tmp_path, monkeypatch):
+    """Scenario "The camera after a pan" (the host's side): a map wider than its pane in 3D: the text, `floor` and
+    `solids` cover the whole level, `cam` is the window in the node's cells, and a pan moves `cam` alone."""
+    s = wide_fight(tmp_path, monkeypatch)
+    m = s.presenter.maps["map"]
+    n = map_node(s)
+    assert m.window.cols < 120  # noqa: PLR2004  the map is wider than its pane
+    assert len(n["floor"][0]) == len(n["solids"]["cells"][0]) == 120  # noqa: PLR2004
+    assert len(n["cells"]) >= 12 and len(n["cells"][0]) >= 120  # noqa: PLR2004  the whole level, no rulers
+    assert n["cam"] == [*node_cell(s, (m.window.x0, m.window.y0)), m.window.cols, m.window.rows]
+    s.handle({"type": "key", "key": "m"})
+    patch = s.handle({"type": "key", "key": "shift+right"})
+    assert m.window.x0 > 0
+    sets = [op["f"] for op in ops_of(patch, "map") if op["op"] == "set"]
+    assert any(f.get("cam") == [*node_cell(s, (m.window.x0, m.window.y0)), m.window.cols, m.window.rows] for f in sets)
+    assert not any(op["op"] == "floor" for op in ops_of(patch, "map"))  # the scene stays: the camera moves
+
+
+def test_a_click_through_the_whole_level(tmp_path, monkeypatch):
+    """In 3D a place on the text is a cell of the whole level drawn (MapState.drawn), whatever the window shows."""
+    s = wide_fight(tmp_path, monkeypatch)
+    m = s.presenter.maps["map"]
+    far = (100, 4)
+    assert far[0] >= m.window.x0 + m.window.cols  # off the window: still in the scene
+    x, y = node_cell(s, far)
+    assert m.cell_at(2 * x, y) == far
+
+
+def test_the_flat_map_where_3d_cant_draw(tmp_path, monkeypatch):
+    """Scenario "No GPU" (the host's side): the client's `no3d`: the window drawn again (no floor, no camera), the
+    flat map as it always was; `view3d` stays as the player set it."""
+    s = wide_fight(tmp_path, monkeypatch)
+    m = s.presenter.maps["map"]
+    s.handle({"type": "map", "id": "map", "action": "no3d"})
+    n = map_node(s)
+    assert m.scene is None and m.drawn is m.window
+    assert not {"floor", "solids", "cam"} & set(n)
+    assert s.presenter.view3d
+
+
+def test_callouts_float_not_on_the_floor(tmp_path, monkeypatch):
+    """A callout held over the map is in `cells` (the client floats it as a tag) and not in `floor`: shown once."""
+    s = web_fight(tmp_path, monkeypatch)
+    m = s.presenter.maps["map"]
+    m.held = (("target", AIDA, "miss", "bold #ffffff on #aa0000"),)
+    s.presenter.board.refresh_map()
+    n = map_node(s)
+    text = lambda rows: "".join(c[0] for row in rows for c in row)  # noqa: E731
+    assert "miss" in text(n["cells"])
+    assert "miss" not in text(n["floor"])
 
 
 def test_a_click_on_a_cell_reaches_the_host():
