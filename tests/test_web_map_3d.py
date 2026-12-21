@@ -3,7 +3,8 @@ its mouse, its motions (map-3d-motion) and the flat map idle under it.
 
 Every test carries `web`. A test that needs the scene drawn skips where Chromium makes no WebGL2 renderer (headless
 Chromium on some machines refuses one: `scene()` says so); the fallback's test (`?gpu=0`) runs everywhere. The scene's
-test hooks are on its canvas (`canvas.map3d`'s dataset: mode, renders, window, solids, cards, fog, view). The fights
+test hooks are on its canvas (`canvas.map3d`'s dataset: mode, renders, window, solids, cards, fog, view; and since
+map-3d-cards soil, chest, actor, tags and rings). The fights
 are `test_web_light.light_room()`'s, their data root pointed at `tmp_path` before `3` is pressed (it writes
 `settings.json` there).
 """
@@ -86,6 +87,11 @@ def scene(page) -> None:
     if page.evaluate(MODE) != "gl":
         pytest.skip("this Chromium makes no WebGL2 renderer: the 3D view falls back to the flat map")
     page.wait_for_function(f"Number({CANVAS}.dataset.renders) > 0", timeout=15000)
+
+
+def hook(page, name: str) -> list[str]:
+    """The 3D canvas's dataset hook `name`, split on `;` (none: [])."""
+    return [v for v in (page.evaluate(f"{CANVAS}.dataset.{name} || ''") or "").split(";") if v]
 
 
 def renders(page) -> int:
@@ -177,11 +183,12 @@ def test_a_lamps_light_on_a_wall_in_chromium(chromium, tmp_path, monkeypatch):
 
 @pytest.mark.web
 def test_sharp_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenario "Sharp": the canvas's drawing buffer is its box in device pixels (no resampling), and each fighter's
-    name tag is the page's text over it, on whole pixels."""
+    """Scenario "Sharp": the canvas's drawing buffer is its box in device pixels (no resampling), and with the side
+    overlay on each fighter's name tag is the page's text over it, on whole pixels."""
     s = three_d(light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (12, 3)), dark=False), tmp_path, monkeypatch)
     with opened(chromium, s) as (page, _srv, errors):
         scene(page)
+        page.keyboard.press("S")  # the tags are the side overlay's (map-3d-cards)
         page.wait_for_function("document.querySelectorAll('.map3d-labels .map3d-tag').length === 2", timeout=15000)
         box = page.evaluate(
             f"""(() => {{ const c = {CANVAS}, r = c.getBoundingClientRect(), d = devicePixelRatio;
@@ -337,7 +344,10 @@ def test_a_walk_in_3d_in_chromium(chromium, tmp_path, monkeypatch):
 @pytest.mark.web
 def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "A knockdown": Aida at 4,4 trips Zoie at 5,4, who falls to the right: after the motion's last frame
-    Zoie's card turns down to the right on the lying clock (a share between 0 and 1 seen) and lies flat (1)."""
+    Zoie's card turns down to the right on the lying clock (a share between 0 and 1 seen) and lies flat (1).
+
+    map-3d-cards: "Down with the card" (the overlay off: no tag, her chest label unchanged) and "A fighter down in the
+    overlay" (`S`: her tag over the lying card)."""
     from fights.engine import dice as D
 
     s = three_d(room(tmp_path, ("Aida Grassi", (4, 4)), ("Zoie Ross", (5, 4))), tmp_path, monkeypatch)
@@ -356,7 +366,12 @@ def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
         assert 1.0 in turns
         assert any(0 < t < 1 for t in turns)  # turning, not jumping
         assert all(t >= 0 for t in turns)  # to the right
-        assert "zoie_ross" in page.evaluate(f"{CANVAS}.dataset.tags").split(";")  # down, her name still shows
+        zoie = MD.label_of("Zoie Ross", [c["name"] for c in fp.chars])
+        assert hook(page, "tags") == []  # the overlay off: no tag
+        assert f"zoie_ross={zoie}" in hook(page, "chest")  # her label on the lying card
+        assert not page.query_selector_all(".map3d-labels .map3d-tag")
+        page.keyboard.press("S")
+        page.wait_for_function(f"{CANVAS}.dataset.tags.split(';').includes('zoie_ross')", timeout=15000)
         assert not errors
 
 
@@ -417,15 +432,22 @@ def test_a_miss_called_out_in_chromium(chromium, tmp_path, monkeypatch):
 
 @pytest.mark.web
 def test_sides_shown_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenario "Sides shown": `S` in 3D: every card drawn flat in its side's colour; `S` again: lit as before."""
+    """Scenario "Sides shown": `S` in 3D: every card drawn flat in its side's colour with its ring and its name tag;
+    `S` again: lit as before, the rings and the tags gone."""
     s = three_d(light_room(tmp_path, dark=False), tmp_path, monkeypatch)
     with opened(chromium, s) as (page, _srv, errors):
         scene(page)
         assert page.evaluate(f"{CANVAS}.dataset.sides") == "0"
+        assert hook(page, "tags") == hook(page, "rings") == []
         page.keyboard.press("S")
         page.wait_for_function(f"{CANVAS}.dataset.sides === '1'", timeout=15000)
+        both = ["aida_grassi", "zoie_ross"]
+        assert sorted(hook(page, "tags")) == sorted(hook(page, "rings")) == both
+        page.wait_for_function("document.querySelectorAll('.map3d-labels .map3d-tag').length === 2", timeout=15000)
         page.keyboard.press("S")
         page.wait_for_function(f"{CANVAS}.dataset.sides === '0'", timeout=15000)
+        assert hook(page, "tags") == hook(page, "rings") == []
+        assert not page.query_selector_all(".map3d-labels .map3d-tag")
         assert not errors
 
 
@@ -450,4 +472,190 @@ def test_back_to_flat_after_a_turn_in_chromium(chromium, tmp_path, monkeypatch):
         page.keyboard.press("3")
         page.wait_for_function(f"!{CANVAS} && {flat}.dataset.paused === '0'", timeout=15000)
         assert int(page.evaluate(f"{flat}.dataset.draws")) > int(draws)
+        assert not errors
+
+
+# =========================================================================== the cards (map-3d-cards)
+
+SIDE_RADIUS = 0.46  # the side ring's outer radius, of the footprint (scene.ts: SIDE_RADIUS)
+ACTOR_RING = (1.04, 1.14)  # the actor's marker, of that radius (scene.ts: ACTOR_RING)
+
+
+def gore_on(monkeypatch) -> None:
+    """The gore flag on (settings.gore())."""
+    monkeypatch.setattr(SET, "gore", lambda _data=None: True)
+
+
+def soiled(fp, name: str, soil: dict) -> str:
+    """Fighter `name` of 20 max HP with `soil` (HP by look), the map drawn again: their id."""
+    fid = next(R.fid(c) for c in fp.chars if c["name"] == name)
+    fp.session.set_status(fid, {**fp.session.state.fighters[fid], "max_hp": 20, "soil": soil})
+    fp.board.refresh_map()
+    return fid
+
+
+def soil_keys(page) -> list[str]:
+    """The `soil` hook's entries as `key=coats` (the look and the floor's tone left out)."""
+    return [e.split("|")[0] for e in hook(page, "soil")]
+
+
+@pytest.mark.web
+def test_a_bloodied_card_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A bloodied card": gore on, the fighter not acting of plain blood with soil {"blood": 0.5}: the
+    canvas's `soil` hook names their key with a full blood coat (the picture's pixels: the client's tests)."""
+    gore_on(monkeypatch)
+    s = light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (12, 3)), dark=False)
+    fp = s.presenter
+    other = next(c["name"] for c in fp.chars if c is not fp.actor)
+    fid = soiled(fp, other, {"blood": 10})
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, _srv, errors):
+        scene(page)
+        page.wait_for_function(f"({CANVAS}.dataset.soil || '') !== ''", timeout=15000)
+        assert soil_keys(page) == [f"{fid}=blood8"]
+        assert not errors
+
+
+@pytest.mark.web
+def test_gore_off_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Gore off": the bloodied fighter of "A bloodied card" with the gore flag off: the `soil` hook is
+    empty."""
+    s = light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (12, 3)), dark=False)
+    fp = s.presenter
+    soiled(fp, next(c["name"] for c in fp.chars if c is not fp.actor), {"blood": 10})
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, _srv, errors):
+        scene(page)
+        page.wait_for_function(f"({CANVAS}.dataset.cards || '').split(';').length === 2", timeout=15000)
+        assert hook(page, "soil") == []
+        assert not errors
+
+
+@pytest.mark.web
+def test_printed_two_fighters_and_a_dragon_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "Printed" and "Two fighters and a dragon": Aida, Zoie and a Wyrm of footprint 3, the side overlay
+    off: three cards (the Wyrm's 3 cells wide, the others 1.45 tall), the `chest` hook names each one's label, and no
+    name tag or side ring shows (none is an element of the page)."""
+    from test_web_mapview import fire_fight, icon_sheet
+
+    s = fire_fight(tmp_path, ("Aida Grassi", (2, 2)), ("Zoie Ross", (6, 2)), (icon_sheet(tmp_path), (10, 4)))
+    s.view_message()
+    fp = s.presenter
+    names = [c["name"] for c in fp.chars]
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, _srv, errors):
+        scene(page)
+        page.wait_for_function(f"({CANVAS}.dataset.cards || '').split(';').length === 3", timeout=15000)
+        cards = {e.split(":")[0]: e.split(":")[1:] for e in hook(page, "cards")}
+        wyrm = next(R.fid(c) for c in fp.chars if c["name"] == "Wyrm")
+        assert cards[wyrm][:2] == ["3.00", "3.00"]
+        assert all(cards[k][1] == f"{PERSON_CELLS:.2f}" for k in cards if k != wyrm)
+        assert sorted(hook(page, "chest")) == sorted(f"{R.fid(c)}={MD.label_of(c['name'], names)}" for c in fp.chars)
+        assert hook(page, "tags") == hook(page, "rings") == []
+        assert not page.query_selector_all(".map3d-labels .map3d-tag")
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_body_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A body": Zoie lies dead on the map and the side overlay is on: her card lies flat and has no name tag
+    and no ring (Aida's has both)."""
+    import copy
+
+    s = light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (12, 3)), dark=False)
+    fp = s.presenter
+    st = fp.session.state
+    dead = copy.deepcopy(dict(st.fighters["zoie_ross"]))
+    dead.update(hp=-dead["max_hp"], position=None, died_at=(12, 3))
+    fp.session.state = st.with_status("zoie_ross", dead)
+    fp.board.refresh_map()
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, _srv, errors):
+        scene(page)
+        page.keyboard.press("S")
+        page.wait_for_function(f"{CANVAS}.dataset.sides === '1'", timeout=15000)
+        cards = {e.split(":")[0]: e.split(":")[1:] for e in hook(page, "cards")}
+        assert cards["zoie_ross"][2] == "1"  # lying
+        assert hook(page, "tags") == hook(page, "rings") == ["aida_grassi"]
+        assert not errors
+
+
+@pytest.mark.web
+def test_while_picking_a_target_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "While picking a target": the player's Spitter highlights acid splash, the overlay off by the key:
+    every standing fighter's ring and name tag show; a self action highlighted instead: none does."""
+    from test_side_overlay import highlight, self_action
+    from test_web_mapview import fire_fight, spitter_sheet
+
+    s = fire_fight(tmp_path, (spitter_sheet(tmp_path), (5, 5)), ("Zoie Ross", (6, 5)))
+    s.view_message()
+    fp = s.presenter
+    assert fp.actor["name"] == "Spitter" and R.fid(fp.actor) not in fp.auto
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        highlight(srv.presenter, "acid_splash")
+        page.keyboard.press("F9")  # an unbound key: the host answers with the view drawn again
+        page.wait_for_function(f"({CANVAS}.dataset.rings || '').split(';').length === 2", timeout=15000)
+        assert len(hook(page, "tags")) == 2  # noqa: PLR2004  both standing fighters
+        highlight(srv.presenter, self_action(srv.presenter))
+        page.keyboard.press("F9")
+        page.wait_for_function(f"({CANVAS}.dataset.sides) === '0'", timeout=15000)
+        assert hook(page, "tags") == hook(page, "rings") == []
+        assert not errors
+
+
+@pytest.mark.web
+def test_marked_and_clean_while_acting_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "Marked", "The next turn" and "Clean while acting": gore on, both fighters bloodied, Aida's turn:
+    the `actor` hook is Aida's key and only Zoie's card is soiled; Aida jabs (a miss) and Zoie's turn begins: the
+    marker is Zoie's, and Aida's card is soiled again while Zoie's is drawn clean."""
+    from fights.engine import dice as D
+
+    gore_on(monkeypatch)
+    s = room(tmp_path, ("Aida Grassi", (4, 4)), ("Zoie Ross", (5, 4)))
+    fp = s.presenter
+    assert fp.actor["name"] == "Aida Grassi"
+    soiled(fp, "Aida Grassi", {"blood": 10})
+    soiled(fp, "Zoie Ross", {"blood": 10})
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"{CANVAS}.dataset.actor === 'aida_grassi'", timeout=15000)
+        assert soil_keys(page) == ["zoie_ross=blood8"]
+        fp = srv.presenter
+        fp.dice = D.Scripted({"attack": 1, "defense": 10}, otherwise=5, spare=True)
+        fp.action_id = "jab"
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        poll(page, lambda: fp.actor["name"] == "Zoie Ross")
+        page.wait_for_function(f"{CANVAS}.dataset.actor === 'zoie_ross'", timeout=15000)
+        assert soil_keys(page) == ["aida_grassi=blood8"]
+        assert not errors
+
+
+@pytest.mark.web
+def test_in_the_dark_under_fog_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "In the dark under fog": the acting fighter in a dark room under fog of density 0.45: the pixels at
+    the marker's place in front of their feet are white (unshaded, unfogged); the other fighter's place is dark."""
+    s = light_room(tmp_path, ("Aida Grassi", (6, 6)), ("Zoie Ross", (12, 6)), extra={"fog": {"density": 0.45}})
+    fp = s.presenter
+    actor, other = fp.actor, next(c for c in fp.chars if c is not fp.actor)
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"{CANVAS}.dataset.fog === '3'", timeout=15000)
+        page.wait_for_function(f"{CANVAS}.dataset.actor === '{R.fid(actor)}'", timeout=15000)
+        page.wait_for_function(f"{CANVAS}.dataset.gliding === '0'", timeout=15000)
+
+        def front(c: dict) -> list[list[int]]:
+            """The pixels down a short line through the marker's middle in front of `c`'s feet."""
+            x, z = node_cell(srv, R.position(c))
+            ahead = SIDE_RADIUS * sum(ACTOR_RING) / 2
+            px, py = project(page, (x + 0.5, 0.025, z + 0.5 + ahead))
+            return [page.evaluate(PIXEL_JS, [px, py + dy]) for dy in range(-4, 5)]
+
+        marked = max(front(actor), key=lambda p: min(p[:3]))
+        assert min(marked[:3]) > 170, marked  # noqa: PLR2004  white over the dark and the fog
+        assert max(sum(p[:3]) for p in front(other)) < sum(marked[:3]) - 150, (front(other), marked)  # noqa: PLR2004
         assert not errors
