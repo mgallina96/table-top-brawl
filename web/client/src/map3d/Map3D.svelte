@@ -6,12 +6,17 @@
   // play() with the frames (the cards' moves), effects() with the motion's effects, on the player's clocks
   // (`clock`, `motionTime`). Where no WebGL2 renderer can be made (`?gpu=0`, none, a software renderer, a lost
   // context) the flat map shows, under the label "3D needs WebGL2"; `drawing` says whether the scene draws.
+  // The tactical transition (map-3d-tactical-transition): `morph` is the way it plays (Map.svelte's); the scene moves
+  // it on its display frames and tells this view the canvas's opacity (the handoff), the labels' fade and its end
+  // (`onMorphEnd`). Toward the tactical view the canvas takes no pointer events (the flat map under it does); toward
+  // 3D a press or a wheel turn ends it first, then picks; a pointer move sends nothing while it runs.
   import { untrack } from "svelte";
   import { gpuOff } from "../gpu";
   import { metrics } from "../net";
   import type { FireEffect } from "../fire";
   import type { CellPatch, PlayFrame } from "../protocol";
-  import { Scene3D, makeRenderer, type SceneData } from "./scene";
+  import type { Toward } from "./morph";
+  import { Scene3D, makeRenderer, type MorphState, type SceneData } from "./scene";
 
   let {
     data,
@@ -23,6 +28,9 @@
     onLeave,
     onPan,
     onFailed = () => {},
+    morph = null,
+    onMorphEnd = () => {},
+    flatBox = () => null,
   }: {
     data: SceneData | null;
     hidden?: boolean;
@@ -33,13 +41,52 @@
     onLeave: () => void;
     onPan: (ev: MouseEvent) => void;
     onFailed?: () => void; // no renderer: the host is told, and draws the flat map as it always did
+    morph?: Toward | null; // the transition to play (map-3d-tactical-transition), null: none
+    onMorphEnd?: (toward: Toward) => void; // the transition reached its end
+    flatBox?: () => [number, number, number, number] | null; // the flat canvas's box in this canvas's (CSS pixels)
   } = $props();
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
   let labelsEl: HTMLDivElement | undefined = $state(); // the name tags and the callouts, as the page's text
   let shown = $state<[number, number] | null>(null); // the canvas's CSS size: whole device pixels (scene.resize())
+  // where the canvas sits in its box (CSS pixels): on whole device pixels, as the page shows the flat canvas (a
+  // WebGL canvas at a fraction of a pixel is resampled by the page: blurred, and off the flat map at the handoff);
+  // the page's layout keeps places to a 64th of a pixel, so the canvas is also shown `pixelated` (pixel for pixel)
+  let nudge = $state<[number, number]>([0, 0]);
+
+  /** The canvas put on whole device pixels in its box. */
+  function snap(): void {
+    const box = canvasEl?.parentElement;
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    const d = window.devicePixelRatio || 1;
+    const off = (v: number) => (Math.round(v * d) - v * d) / d;
+    const now: [number, number] = [off(r.left), off(r.top)];
+    if (Math.abs(now[0] - nudge[0]) > 1e-6 || Math.abs(now[1] - nudge[1]) > 1e-6) nudge = now;
+  }
   let scene: Scene3D | null = null;
   let failed = $state(false);
+  // the transition's handoff: the canvas's opacity (0 until the first render toward 3D) and the labels' fade
+  let opacity = $state(untrack(() => (morph === "3d" ? 0 : 1)));
+  let labelsFade = $state(1);
+
+  /** What the scene says on each frame of a transition. */
+  function morphed(s: MorphState): void {
+    snap();
+    opacity = s.opacity;
+    labelsFade = s.fade;
+    if (s.ended) {
+      if (s.ended === "3d") opacity = labelsFade = 1;
+      onMorphEnd(s.ended);
+    }
+  }
+
+  /** The transition at its end now (a key, a press, a turn); false: no scene to end it. */
+  export function endMorph(): boolean {
+    if (!scene) return false;
+    scene.endMorph();
+    return true;
+  }
 
   /** How many CSS pixels a cell spans across and down at the view's middle (a drag's pan in cells); null: no scene. */
   export function cellPixels(): [number, number] | null {
@@ -90,6 +137,8 @@
     };
     made.clock = (now) => clock(now);
     made.motionTime = (now) => motionTime(now);
+    made.flatBox = () => flatBox();
+    made.onMorph = morphed;
     scene = made;
     drawing = true;
     // the box is the parent's (the canvas itself is sized to whole device pixels inside it)
@@ -97,10 +146,12 @@
     const ro = new ResizeObserver(() => {
       const r = box.getBoundingClientRect();
       shown = made.resize(r.width, r.height, window.devicePixelRatio || 1);
+      snap();
     });
     ro.observe(box);
     untrack(() => {
       if (data) made.set(data);
+      if (morph) made.morphTo(morph);
     });
     return () => {
       ro.disconnect();
@@ -117,6 +168,15 @@
     });
   });
 
+  // a transition started or turned back (Map.svelte's `morph`)
+  $effect(() => {
+    const m = morph;
+    untrack(() => {
+      if (m && scene) scene.morphTo(m);
+      if (!m) opacity = labelsFade = 1; // ended without the scene (none yet): the view as at rest
+    });
+  });
+
   $effect(() => {
     const off = hidden;
     untrack(() => {
@@ -130,6 +190,10 @@
   let inside = false;
   function mouse(action: string, ev: MouseEvent): void {
     if (!scene || !canvasEl) return;
+    if (scene.morphing) {
+      if (action === "move") return; // no hover on a moving camera
+      scene.endMorph(); // a press or a wheel turn: the transition at its end, then the pick (the camera at rest)
+    }
     const r = canvasEl.getBoundingClientRect();
     const cell = scene.cellAt(ev.clientX - r.left, ev.clientY - r.top);
     if (!cell) {
@@ -153,7 +217,7 @@
   bind:this={canvasEl}
   class="map3d"
   aria-hidden="true"
-  style="position: absolute; left: 0; top: 0; z-index: 2; {shown ? `width: ${shown[0]}px; height: ${shown[1]}px` : 'width: 100%; height: 100%'}; {failed || hidden ? 'display: none' : ''}"
+  style="position: absolute; left: {nudge[0]}px; top: {nudge[1]}px; z-index: 2; image-rendering: pixelated; {shown ? `width: ${shown[0]}px; height: ${shown[1]}px` : 'width: 100%; height: 100%'}; {failed || hidden ? 'display: none' : ''}; opacity: {opacity}; {morph === 'tactical' ? 'pointer-events: none' : ''}"
   onmousedown={(ev) => {
     ev.stopPropagation();
     if (ev.button === 1) return onPan(ev);
@@ -179,7 +243,7 @@
   bind:this={labelsEl}
   class="map3d-labels"
   aria-hidden="true"
-  style="position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none; z-index: 3; {shown ? `width: ${shown[0]}px; height: ${shown[1]}px` : 'width: 100%; height: 100%'}; {failed || hidden ? 'display: none' : ''}"
+  style="position: absolute; left: {nudge[0]}px; top: {nudge[1]}px; overflow: hidden; pointer-events: none; z-index: 3; {shown ? `width: ${shown[0]}px; height: ${shown[1]}px` : 'width: 100%; height: 100%'}; {failed || hidden ? 'display: none' : ''}; opacity: {opacity * labelsFade}"
 ></div>
 {#if failed}
   <div class="map3d-off" style="position: absolute; left: 0; top: 0; z-index: 3; padding: 0 1ch; background: #000a; color: #ccc; pointer-events: none">3D needs WebGL2</div>

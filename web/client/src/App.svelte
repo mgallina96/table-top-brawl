@@ -221,7 +221,7 @@
     ev.preventDefault(); // every key sent is the app's: no reload, no address bar, no browser undo (GUARDED)
     keySent();
     pointerMoved = false;
-    if (msg.type === "key") settleMaps("key"); // the server ends the motions before it answers a key
+    if (msg.type === "key") settleMaps("key", msg.key); // the server ends the motions before it answers a key
     send(msg);
   }
 
@@ -290,7 +290,7 @@
     pressed = null;
     if (!hit || !same(was, hit)) return;
     if (hit.key) {
-      settleMaps("key");
+      settleMaps("key", hit.key);
       send({ type: "key", key: hit.key });
       return;
     }
