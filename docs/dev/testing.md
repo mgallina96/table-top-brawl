@@ -9,7 +9,7 @@ What each test file covers is in its docstring.
   skipped when no Chromium starts: `uv run playwright install chromium`, or another Playwright build's in the
   browsers folder, `tests/web_browser.py`) and `slow` (statistical or exhaustive; a `web` test is never also `slow`).
   There is no `tui_editor` or `tui_fight` any more: a test carrying one fails collection. `conftest.py`'s
-  `_web_marker_guard` (`check_web_marker()`) fails a test that takes the `chromium` fixture without `web`, naming the
+  `pytest_runtest_setup` hook (`check_web_marker()`, before any fixture) fails a test that takes the `chromium` fixture without `web`, naming the
   marker, before any browser is launched.
 - **The core** is every test that is neither `web` nor `slow` (`-m "not web and not slow"`): the engine, the command
   lines, the presenters on the harness, the layout, the data and the manual. It starts no browser.

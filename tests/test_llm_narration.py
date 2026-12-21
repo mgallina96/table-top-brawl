@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import os
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -245,9 +246,10 @@ def test_no_credentials(duo):
     def no_key():
         raise TypeError('"Could not resolve authentication method. Expected either api_key or auth_token to be set."')
 
-    assert LLM.Client(make=no_key).ask("s", "u").reason == LLM.NO_KEY
+    assert LLM.Client(make=no_key).ask("s", "u").reason == LLM.no_key()
     stub = Stub(error=api_error(anthropic.AuthenticationError, 401))
-    assert LLM.Client(make=lambda: stub).ask("s", "u").reason == LLM.NO_KEY
+    assert LLM.Client(make=lambda: stub).ask("s", "u").reason == LLM.no_key()
+    assert str(paths.api_key_file(os.environ)) in LLM.no_key()  # where to put a key
     stub = Stub(error=anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com")))
     assert LLM.Client(make=lambda: stub).ask("s", "u").reason == LLM.OFFLINE
     stub = Stub(error=api_error(anthropic.RateLimitError, 429))
@@ -264,7 +266,7 @@ def test_no_credentials(duo):
         await play(app, pilot, "wait")  # B plays at once
         assert app.turn_no == 3
 
-    run(make_app(duo, [NR.Reply(None, LLM.NO_KEY)]), t)
+    run(make_app(duo, [NR.Reply(None, LLM.no_key())]), t)
 
 
 def test_the_models_name(duo, monkeypatch):
@@ -294,12 +296,18 @@ def test_the_models_name(duo, monkeypatch):
     assert LLM.model_name() == LLM.DEFAULT_MODEL == "claude-sonnet-5-5"
 
 
-def test_the_games_own_credentials(monkeypatch):
-    """Scenario "The game's own credentials": FIGHTS_ANTHROPIC_API_KEY, else FIGHTS_ANTHROPIC_PROFILE, is passed to
-    the SDK explicitly (so it reads no credential variable); with neither, the SDK's own lookup."""
+def test_the_games_own_credentials(monkeypatch, tmp_path):
+    """Scenario "The game's own credentials": FIGHTS_ANTHROPIC_API_KEY, else FIGHTS_ANTHROPIC_PROFILE, else the key
+    file's key, is passed to the SDK explicitly (so it reads no credential variable); with none, the SDK's own lookup."""
     for var in (LLM.KEY_ENV, LLM.PROFILE_ENV):
         monkeypatch.delenv(var, raising=False)
-    assert LLM.credentials() == {}
+    key_file = tmp_path / "anthropic-api-key"
+    monkeypatch.setenv("FIGHTS_ANTHROPIC_KEY_FILE", str(key_file))
+    assert LLM.credentials() == {}  # no file
+    key_file.write_text("  \n", encoding="utf-8")
+    assert LLM.credentials() == {}  # a blank file: none
+    key_file.write_text("sk-ant-stored\n", encoding="utf-8")
+    assert LLM.credentials() == {"api_key": "sk-ant-stored"}
     monkeypatch.setenv(LLM.PROFILE_ENV, " fights ")
     assert LLM.credentials() == {"profile": "fights"}
     monkeypatch.setenv(LLM.KEY_ENV, "sk-ant-game")

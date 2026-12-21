@@ -89,6 +89,15 @@ def saves_root(env: Mapping[str, str]) -> Path:
     return Path(platformdirs.user_data_dir("fights", appauthor=False, roaming=True)) / "saves"
 
 
+def api_key_file(env: Mapping[str, str]) -> Path:
+    """The file holding the game's own Anthropic API key: FIGHTS_ANTHROPIC_KEY_FILE, else `anthropic-api-key` in the
+    per-user data folder, beside the saves' default (outside the checkout: no commit can carry it).
+    """  # noqa: D205  the summary is one sentence over two lines
+    if named := env.get("FIGHTS_ANTHROPIC_KEY_FILE", ""):
+        return Path(named).resolve()
+    return Path(platformdirs.user_data_dir("fights", appauthor=False, roaming=True)) / "anthropic-api-key"
+
+
 SAVES = saves_root(os.environ)  # every play session's folders (saverepo.py may make the folder a git repo)
 LOGS = SAVES  # fight logs and fight folders, every --logs default; the CLI's scratch fight is LOGS / "cli"
 OLD_LOGS = SHIPPED / "logs"  # where the saves lived before the saves root: `fights-saves migrate` moves them out

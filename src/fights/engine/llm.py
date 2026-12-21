@@ -12,6 +12,7 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from fights.engine import paths as P
 from fights.engine import settings as SET
 
 if TYPE_CHECKING:
@@ -26,9 +27,9 @@ MAX_TOKENS = 8192  # a crowd's recap with a finisher, an aftermath and an autops
 EFFORT = "low"  # a retelling needs no deliberation; it keeps the wait to a few seconds
 
 NO_KEY = (
-    "no API key: set FIGHTS_ANTHROPIC_API_KEY (or FIGHTS_ANTHROPIC_PROFILE after `ant auth login --profile NAME`), "
-    "or run `ant auth login` or set ANTHROPIC_API_KEY"
-)
+    "no API key: put one in {file}, or set FIGHTS_ANTHROPIC_API_KEY (or FIGHTS_ANTHROPIC_PROFILE after "
+    "`ant auth login --profile NAME`), or run `ant auth login` or set ANTHROPIC_API_KEY"
+)  # {file}: the key file's path (P.api_key_file), filled in by no_key()
 OFFLINE = "offline: the API couldn't be reached"
 RATE_LIMITED = "rate limited: try again in a moment"
 REFUSED = "the model refused to write it"
@@ -53,10 +54,23 @@ def model_name() -> str:
     return os.environ.get(MODEL_ENV, "").strip() or SET.narrator_model() or DEFAULT_MODEL
 
 
+def no_key() -> str:
+    """The reason for missing credentials, naming the key file where this machine looks for it."""
+    return NO_KEY.format(file=P.api_key_file(os.environ))
+
+
+def stored_key() -> str:
+    """The key in the game's key file (P.api_key_file: the per-user data folder's `anthropic-api-key`), else ""."""
+    try:
+        return P.api_key_file(os.environ).read_text(encoding="utf-8").strip()
+    except OSError, UnicodeDecodeError:
+        return ""
+
+
 def credentials() -> dict[str, str]:
     """The SDK client's credential argument: the game's own key (FIGHTS_ANTHROPIC_API_KEY), else its own profile
-    (FIGHTS_ANTHROPIC_PROFILE), else none (the SDK's own lookup: ANTHROPIC_API_KEY, ANTHROPIC_PROFILE, the active
-    `ant` profile).
+    (FIGHTS_ANTHROPIC_PROFILE), else the key in its key file (stored_key()), else none (the SDK's own lookup:
+    ANTHROPIC_API_KEY, ANTHROPIC_PROFILE, the active `ant` profile). The environment's beat the file's: one run's.
 
     An explicit credential is total: the SDK then reads no credential variable, so a key or profile set for something
     else on the machine (Claude Code's, a job's) is never used, and the game's never leaks to them.
@@ -65,6 +79,8 @@ def credentials() -> dict[str, str]:
         return {"api_key": key}
     if profile := os.environ.get(PROFILE_ENV, "").strip():
         return {"profile": profile}
+    if key := stored_key():
+        return {"api_key": key}
     return {}
 
 
@@ -82,9 +98,12 @@ def failure(error: BaseException) -> str:
     """The reason for an error the SDK raised (or raised making its client)."""
     import anthropic  # noqa: PLC0415  lazy, as sdk_client()
 
-    no_key = (anthropic.AuthenticationError, getattr(anthropic, "CredentialsError", anthropic.AuthenticationError))
-    if isinstance(error, no_key) or (isinstance(error, TypeError) and "auth" in str(error).lower()):
-        return NO_KEY  # a TypeError: no credentials found when the client was made or first used
+    no_credentials = (
+        anthropic.AuthenticationError,
+        getattr(anthropic, "CredentialsError", anthropic.AuthenticationError),
+    )
+    if isinstance(error, no_credentials) or (isinstance(error, TypeError) and "auth" in str(error).lower()):
+        return no_key()  # a TypeError: no credentials found when the client was made or first used
     said = (  # the first class the error is an instance of says it (the subclasses before APIStatusError)
         (anthropic.PermissionDeniedError, lambda e: f"permission denied: {_message(e)}"),
         (anthropic.APIConnectionError, lambda _e: OFFLINE),

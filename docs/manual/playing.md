@@ -333,12 +333,17 @@ and was dropped"), and nothing is recorded; press `l` again for another try.
 - **Credentials.** The narrator uses the Claude API, billed to a Claude Console account (platform.claude.com), not
   a Claude Pro or Max subscription. Give the game its own credential, so nothing else on the machine (Claude Code,
   a work account) uses it or lends it one:
-  - `FIGHTS_ANTHROPIC_API_KEY`: an API key from the Console; or
+  - the key file: an API key from the Console, alone in a file named `anthropic-api-key` in the game's user data
+    folder (`%APPDATA%\fights\anthropic-api-key` on Windows, `~/Library/Application Support/fights/` on macOS,
+    `~/.local/share/fights/` on Linux; `FIGHTS_ANTHROPIC_KEY_FILE` names another file). It is outside the checkout,
+    so no commit carries it; a missing key's notice names the path. Or
+  - `FIGHTS_ANTHROPIC_API_KEY`: an API key from the Console, for one terminal; or
   - `FIGHTS_ANTHROPIC_PROFILE`: the name of a profile made with `ant auth login --profile NAME` (a browser sign-in,
     no key to keep). Keep it a named profile and don't make it the active one: Claude Code also reads the active
     `ant` profile.
 
-  When either is set the game reads no other credential (the key wins if both are). With neither, it falls back to
+  When either variable is set the game reads no other credential (the key wins if both are); else the key file's key.
+  With none of them, it falls back to
   `ANTHROPIC_API_KEY` or the active `ant` profile, like any program using the API; avoid setting `ANTHROPIC_API_KEY`
   for your whole account, since Claude Code would use it too. In PowerShell, for one terminal:
   `$env:FIGHTS_ANTHROPIC_API_KEY = "sk-ant-..."; uv run fight`. Without credentials, offline, or when the API fails,

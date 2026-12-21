@@ -35,7 +35,8 @@ FIGHTS_AI_PROCESS=0 FIGHTS_AI_JOBS=1 uv run fight --resume <saves>/<folder>   # 
 ```
 
 The narrator in prose (`l` on the fight screen) reads `FIGHTS_ANTHROPIC_API_KEY` or `FIGHTS_ANTHROPIC_PROFILE`, the
-game's own credential, and `FIGHTS_NARRATOR_MODEL`, a model instead of the one `data/settings.json` names: see [Playing](playing.md#the-narrator-in-prose-l).
+game's own credential, else the key in the key file: `FIGHTS_ANTHROPIC_KEY_FILE` names it, by default
+`anthropic-api-key` in the user data folder (`%APPDATA%\fights\` on Windows, beside the saves' default); and `FIGHTS_NARRATOR_MODEL`, a model instead of the one `data/settings.json` names: see [Playing](playing.md#the-narrator-in-prose-l).
 
 Where the fights are saved: `FIGHTS_SAVES`, the saves root (the default of every `--logs` and of `fights-resolve`'s
 `--fight`, `<saves>/cli`). Without it, `%APPDATA%\fights\saves` on Windows, the user data folder elsewhere; with

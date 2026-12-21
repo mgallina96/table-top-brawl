@@ -549,23 +549,25 @@ lint warning.
 The model SHALL be reached through a provider: the Anthropic one (model `claude-sonnet-5-5`, or the one
 `FIGHTS_NARRATOR_MODEL` names; low effort) and a scripted one for tests. The Anthropic provider SHALL use the game's
 own credentials when it has them: `FIGHTS_ANTHROPIC_API_KEY`, else `FIGHTS_ANTHROPIC_PROFILE` (an `ant auth login`
-profile), passed so that no other credential on the machine is read; with neither, the environment's
+profile), else the key in the key file (`FIGHTS_ANTHROPIC_KEY_FILE`, by default `anthropic-api-key` in the per-user
+data folder, outside the checkout), passed so that no other credential on the machine is read; with none, the environment's
 (`ANTHROPIC_API_KEY`, `ANTHROPIC_PROFILE`, the active `ant` profile). Without credentials, offline, or on an API
-error, the key SHALL show a notice with the reason (no credentials: naming `FIGHTS_ANTHROPIC_API_KEY`,
+error, the key SHALL show a notice with the reason (no credentials: naming the key file's path, `FIGHTS_ANTHROPIC_API_KEY`,
 `FIGHTS_ANTHROPIC_PROFILE`, `ant auth login` and `ANTHROPIC_API_KEY`) and record nothing; the fight SHALL NOT be
 blocked or changed. Tests SHALL NOT construct the Anthropic provider.
 
 #### Scenario: No credentials
 
 - **WHEN** the provider reports missing credentials
-- **THEN** the notice names `FIGHTS_ANTHROPIC_API_KEY`, `ant auth login` and ANTHROPIC_API_KEY, nothing is recorded,
+- **THEN** the notice names the key file's path, `FIGHTS_ANTHROPIC_API_KEY`, `ant auth login` and ANTHROPIC_API_KEY, nothing is recorded,
   and the next action can be played at once
 
 #### Scenario: The game's own credentials
 
 - **WHEN** `FIGHTS_ANTHROPIC_API_KEY` is set and so is `ANTHROPIC_API_KEY`
 - **THEN** the SDK's client is given the game's key and never reads `ANTHROPIC_API_KEY`; with only
-  `FIGHTS_ANTHROPIC_PROFILE` set, it is given that profile; with neither, no credential argument
+  `FIGHTS_ANTHROPIC_PROFILE` set, it is given that profile; with neither, the key file's key if it holds one; with
+  none, no credential argument
 
 #### Scenario: The settings' model
 

@@ -19,6 +19,8 @@ os.environ.setdefault("FIGHTS_DATA", str(FIXTURE_DATA))
 os.environ.setdefault("FIGHTS_AI_JOBS", "1")
 # No pick process (ai-pick-process) either: every pick in-process unless a test makes one (test_pickproc.py).
 os.environ.setdefault("FIGHTS_AI_PROCESS", "0")
+# No key file but a test's own: the player's real key (paths.api_key_file) is never read, nor sent.
+os.environ["FIGHTS_ANTHROPIC_KEY_FILE"] = str(FIXTURE_DATA / "no-anthropic-api-key")
 
 import pytest  # noqa: E402
 from hypothesis import settings  # noqa: E402
@@ -222,10 +224,10 @@ def check_web_marker(node, fixtures) -> None:
         )
 
 
-@pytest.fixture(autouse=True)
-def _web_marker_guard(request):
-    """Every test that takes `chromium` carries `web`: checked before any fixture launches the browser."""
-    check_web_marker(request.node, request.fixturenames)
+def pytest_runtest_setup(item):
+    """Every test that takes `chromium` carries `web`: checked before any fixture is set up (a session fixture, the
+    browser's, would otherwise run first, and skip where there is no browser)."""
+    check_web_marker(item, item.fixturenames)
 
 
 @pytest.fixture(autouse=True)
