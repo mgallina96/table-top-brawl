@@ -201,6 +201,17 @@ fog. Everything else is the flat map's: the floor's marks and puddles, the paths
 destination, the light and the shadows (a lamp lights the side of a wall that faces it), and the fog, drifting at
 three heights.
 
+The walls get dirty too, and only in 3D: the flat map can't show a wall's face. With gore on, the drops of a spray that
+the floor stops at a wall splash on the wall's side facing them, at about chest height (lower the farther they flew),
+and the bigger ones run down a tall wall; a heavy kill's lumps that hit a wall splat on it. They take the fighter's own
+blood (or oil, ichor, bone or ash) and age by the rounds as the floor's blood does. Whatever the gore setting, a fire
+on the floor beside a wall soots its foot (higher near where the fire started), dried acid pits it, a live acid
+puddle films it, and a fighter shoved or slid into a wall leaves a pale scrape where they hit it (kept with the fight:
+an undo takes it back). With gore on, the top of a sandbag or a crate that blood reached is stained as the flat map
+stains its glyph.
+
+![Blood and char on the Dive Bar's north wall in 3D](images/map-3d-stains.png)
+
 The mouse works as on the flat map: a click on a fighter's card, a wall or the floor is a click on that cell, and the
 wheel and a middle-button drag do what they do there. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
 the fighter whose turn it is move the camera, which glides there; the rest of the map stays in the scene around it. The keys are the flat map's. The overview (`z`) is drawn flat;

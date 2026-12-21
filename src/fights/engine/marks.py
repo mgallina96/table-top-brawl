@@ -10,11 +10,12 @@ blood mark of a fighter whose sheet names their blood's colour (`blood_of()`; no
 (gore-effects: GORE_KINDS) are made the same way, whatever the gore flag, and carry their gore fields (`cut`, `over`,
 `gore`, `left`, `tone`); only the web client draws them, and only with the flag on. A `stain` (STAINING) lies on a
 partial cover a spray or lumps reached, even a blocking one, and is drawn only as that cover glyph's stain, never on
-the floor. `bursts()` gives a turn's brief
-effects (a crack, dust), which leave no mark. In a state the cells are the engine's (tuples, `R.to_cell()`); in
-`fight.state` they are as files write them (`record()`, `from_record()`). The list is in the order the marks were made,
-the newest last. Marks only stack: a new one is appended whatever its cell holds and none is ever dropped, so the list
-only grows (the web sends it by appending, web-mapview).
+the floor. A `scuff` lies on the cell before a wall a push or a slide stopped a fighter at (`dir` toward the wall),
+whatever the gore flag: neither flat map draws it, only the 3D view, on the wall (web-map-3d). `bursts()` gives a
+turn's brief effects (a crack, dust), which leave no mark. In a state the cells are the engine's (tuples,
+`R.to_cell()`); in `fight.state` they are as files write them (`record()`, `from_record()`). The list is in the order
+the marks were made, the newest last. Marks only stack: a new one is appended whatever its cell holds and none is
+ever dropped, so the list only grows (the web sends it by appending, web-mapview).
 """
 
 from __future__ import annotations
@@ -32,12 +33,12 @@ if TYPE_CHECKING:
 
 GORE_KINDS = ("lumps", "smear", "track", "splash", "splat", "debris", "charred", "smudge", "stain")  # gore-effects
 STAINING = ("spray", "lumps")  # the kinds that stain a partial cover they land on or point at (a `stain` mark)
-KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe", "etch", *GORE_KINDS)
+KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe", "etch", "scuff", *GORE_KINDS)
 ETCHES = {"acid": "etch"}  # the mark a dried spill leaves on each of its cells, by its kind (spills)
 HEAVY_SHARE = 4  # a hit that takes a quarter of the target's HP or more sprays: amount * HEAVY_SHARE >= max_hp
 MAX_SHARE = 4.0  # a spray's `share` (the hit's damage over the target's max HP) is capped here: past it, all alike
 FIRE = "burning"
-DIRECTED = ("drip", "spray", "lumps", "smear", "track", "splash", "smudge")  # the kinds that carry a `dir`
+DIRECTED = ("drip", "spray", "lumps", "smear", "track", "splash", "smudge", "scuff")  # the kinds that carry a `dir`
 LUMP_SHARE = 0.25  # a kill this share of max HP past the death line (and LUMP_MIN HP) throws lumps
 LUMP_MIN = 2
 TRACK_CELLS = 4  # the cells a walker tracks blood over after stepping in a pool
@@ -620,6 +621,42 @@ def _dried(m: _Marks, e: EV.SpillDried) -> None:
             m.add(kind, cell)
 
 
+def _walled(grid: dict, cell: Sequence[int], d: tuple[int, int]) -> bool:
+    """Whether a wall stops a forced move from `cell` along `d`: the cell ahead blocks (a diagonal: or either step)."""
+    if d == (0, 0):
+        return False
+    ahead = [(cell[0] + d[0], cell[1] + d[1])]
+    if d[0] and d[1]:
+        ahead += [(cell[0] + d[0], cell[1]), (cell[0], cell[1] + d[1])]
+    return any(R.blocking(grid, c) for c in ahead)
+
+
+def _scuff(m: _Marks, end: Sequence[int] | None, d: tuple[int, int]) -> None:
+    """A `scuff` on `end` with `dir` `d` when a wall stopped the fighter there (a fighter in the way is no wall)."""
+    if end is not None and _walled(m.grid, end, d):
+        m.add("scuff", end, dir=d)
+
+
+def _pushed(m: _Marks, e: EV.Pushed) -> None:
+    """A push stopped short (`blocked`): a scuff on its end, `dir` from its `frm` (else from the pusher's cell)."""
+    if e.blocked <= 0:
+        return
+    end = tuple(e.to) if e.to is not None else m.where(e.who)
+    d = _direction(e.frm, end) if e.frm is not None else (0, 0)
+    if d == (0, 0):  # no `frm`, or pushed nowhere at all: away from the pusher
+        d = _direction(_cell(_status(m.before, e.by)), end)
+    _scuff(m, end, d)
+
+
+def _slid(m: _Marks, e: EV.Slid) -> None:
+    """A slide that ends against a wall: a scuff on its last cell, `dir` its last step."""
+    if not e.cells:
+        return
+    end = tuple(e.cells[-1])
+    prev = tuple(e.cells[-2]) if len(e.cells) > 1 else _cell(_status(m.before, e.who))
+    _scuff(m, end, _direction(prev, end))
+
+
 SOURCES: dict[type, Callable] = {  # the events that may leave a mark, and how
     EV.Moved: _moved,
     EV.Damaged: _damaged,
@@ -635,6 +672,8 @@ SOURCES: dict[type, Callable] = {  # the events that may leave a mark, and how
     EV.SubmissionProgress: _struggle,
     EV.HoldSqueezed: _struggle,
     EV.SpillDried: _dried,
+    EV.Pushed: _pushed,
+    EV.Slid: _slid,
 }
 
 

@@ -133,3 +133,35 @@ the browser tests read the hooks and the scene's pixels through the `view` hook.
 - **Which floor marks reach a wall?** Those that come from something thrown or burning at it: sprays, lumps, scorch,
   etch, live acid, scuffs. The marks of feet and bodies (drip, smear, track, splash, splat, smudge, pool, blood,
   charred, debris, singe) stay on the floor.
+
+## What changed in practice
+
+- **Shared helpers instead of copies.** `ground.ts` gained `sprayCone()` (the seed, centre, direction, scale and
+  material `goreShape()` draws a spray's cone from; `goreShape()` now calls it) and `sprayDrops()`'s `walls()` (the
+  landed drops a raised cell stopped, with the cell and side from `gore.ts` `edgeOf()`); `etchInks()` is the floor's
+  etch inks, and `gore.ts` exports `drawLump()`. `toEdge()` is `edgeOf()`'s first values: the floor draws exactly as
+  before (the vitest "The flat map stays as it was" compares the images with and without a scuff, gore on and off).
+  `solids.ts` `Quad` gained `face` (a side's way), which the stains key sides by.
+- **A push that moved nobody.** A `Pushed` whose `frm` equals its `to` (blocked at once) has no direction from them:
+  its `dir` is taken from the pusher's cell, as when `frm` is missing.
+- **The slots.** Every slot is as tall as the tallest shape of the map (one shelf height, so a slot never moves when
+  another side is stained), 64 px a cell plus a 2 px gutter each side: 68 px wide, 30 a shelf of 2048. The canvas
+  grows by doubling its shelves; a resize makes the texture anew and rewrites every `suv`. A side whose stains are
+  gone gives its slot back (cleared), the lowest free slot is taken first.
+- **Fresh blood keeps repainting until it has dried.** A fresh splash or lump is young for 7.5 s (the floor's drying,
+  DRY_FROM_S + DRY_S), not only the 1.75 s of its landing and drip: else the wall's blood stopped at a half-dried
+  colour while the floor's went on drying. Char, etch, acid and scuffs are young for their 0.25 s landing.
+- **Premultiplied stains.** The stain texture is premultiplied and the shader does `c.rgb * (1 - a) + s.rgb`: the
+  same as `mix()` inside a stain, without a dark fringe where the mipmaps blend a stain's edge with the transparent
+  black round it.
+- **Lumps.** A lump splats on the side of its landing cell its throw crosses (`edgeOf()` over that cell alone), its
+  height 0.3 to 0.7 kept under the side's top less 0.05 as a splash's is (a low block).
+- **Hooks.** Besides `stains`, `stainSides` and `stainUploads`: `covers` (`col,row=stainKey` of each stained cover
+  top, on the scene's canvas) and `calls` (the last render's draw calls), which "A quiet map uploads nothing" compares
+  with the same map, gore off (no stain).
+- **The browser tests.** "Blood on the wall in the browser" puts Zoie at 1 HP so the crit downs her and her card lies
+  on the floor instead of standing in front of the wall, and reads every pixel of the faces' box (`faces_red()`): the
+  splashes are a few pixels at that pane size. "A quiet map uploads nothing" sets the spray with no change shown
+  (`marks_before` none), so nothing is fresh.
+- **The screenshot.** `map-3d-stains` shoots the Dive Bar with the big map (`M`) zoomed 200% (the stains are small
+  at the pane's size), the gore flag on through the recipe's new `gore` field (`gore_flag()`, nothing written).

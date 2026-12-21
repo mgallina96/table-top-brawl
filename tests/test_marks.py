@@ -19,6 +19,7 @@ from fights.engine import events as EV
 from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.engine import session as SE
+from fights.present.map import draw as MD
 
 WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
 COUNTER = {"name": "the counter", "tags": ["bar"], "blocks": True, "opaque": False, "cost": 2}
@@ -292,7 +293,13 @@ class TestOwnBlood:
         """Scenario "A bad colour": a sheet with blood "green" is refused, naming blood."""
         from fights.engine import schema as S
 
-        sheet = {"name": "X", "stats": dict.fromkeys(R.STATS, 5), "actions": [], "starting_status": {}, "blood": "green"}
+        sheet = {
+            "name": "X",
+            "stats": dict.fromkeys(R.STATS, 5),
+            "actions": [],
+            "starting_status": {},
+            "blood": "green",
+        }
         with pytest.raises(Exception, match="blood"):
             S.LoadSheet.model_validate(sheet)
 
@@ -689,3 +696,90 @@ class TestBloodOnCover:
             ScriptedDice({**HIT, "damage": 6}, otherwise=1),
         )
         assert kinds(fight, "stain") == [("stain", (4, 1)), ("stain", (4, 1))]
+
+
+# =========================================================================== scuffs at a wall (map-3d-wall-stains)
+
+WALL_ROWS = [".........."] * 2 + [".......#.."] + [".........."] + [".....=...."]
+
+
+class TestScuffs:
+    """Requirement "Scuffs at a wall": a push or a slide a wall stopped leaves a `scuff`, whatever the gore flag."""
+
+    def grid(self, tmp_path) -> dict:
+        return room(tmp_path, WALL_ROWS, **{"=": COUNTER})
+
+    def shove(self, make_char, fight, tmp_path, *, c_at=None) -> tuple:
+        """A on 2,2 pushes B (3,2) east, stopped on 6,2 with `blocked` 1: the turn's marks."""
+        a, b = make_char("A"), make_char("B")
+        placed = [(a, (2, 2)), (b, (6, 2))]
+        if c_at is not None:
+            placed.append((make_char("C"), c_at))
+        put(fight, self.grid(tmp_path), *placed)
+        pushed = EV.Pushed(who="B", by="A", cells=4, blocked=1, frm=(3, 2), to=(6, 2))
+        return MK.stain(fight.state, fight.state, EV.Outcome(actor="A", target="B", events=(pushed,)))
+
+    def test_shoved_into_the_wall(self, make_char, fight, tmp_path):
+        """Scenario "Shoved into the wall": a `scuff` at 6,2 with dir [1, 0], its seed and round, no blood."""
+        (scuff,) = made(self.shove(make_char, fight, tmp_path), "scuff")
+        assert scuff["at"] == (6, 2) and scuff["dir"] == (1, 0)
+        assert scuff["round"] == MK.round_of(fight.state) and isinstance(scuff["seed"], int)
+        assert not set(scuff) & {"blood", "gore", "over", "cut"}
+        recs = json.loads(json.dumps(MK.record([scuff], fight.state.defs.grid)))
+        assert recs[0]["dir"] == [1, 0] and MK.from_record(recs, fight.state.defs.grid) == (scuff,)
+
+    def test_stopped_by_a_fighter(self, make_char, fight, tmp_path):
+        """Scenario "Stopped by a fighter": C on open floor at 7,1 (the push toward 7,1 is stopped by C): no scuff."""
+        a, b, c = make_char("A"), make_char("B"), make_char("C")
+        put(fight, self.grid(tmp_path), (a, (2, 1)), (b, (6, 1)), (c, (7, 1)))
+        pushed = EV.Pushed(who="B", by="A", cells=4, blocked=1, frm=(3, 1), to=(6, 1))
+        marks = MK.stain(fight.state, fight.state, EV.Outcome(actor="A", target="B", events=(pushed,)))
+        assert made(marks, "scuff") == []
+
+    def test_slid_into_the_bar(self, make_char, fight, tmp_path):
+        """Scenario "Slid into the bar": B slides from 2,4 over 3,4 to 4,4; 5,4 is a counter: a scuff at 4,4, [1, 0]."""
+        b = make_char("B")
+        put(fight, self.grid(tmp_path), (b, (2, 4)))
+        slid = EV.Slid(who="B", cells=((3, 4), (4, 4)), on="ice")
+        marks = MK.stain(fight.state, fight.state, EV.Outcome(actor="B", events=(slid,)))
+        assert [(m["at"], m["dir"]) for m in made(marks, "scuff")] == [((4, 4), (1, 0))]
+
+    def test_a_slide_on_open_floor(self, make_char, fight, tmp_path):
+        """A slide that ends on open floor leaves no scuff."""
+        b = make_char("B")
+        put(fight, self.grid(tmp_path), (b, (0, 1)))
+        slid = EV.Slid(who="B", cells=((1, 1), (2, 1)), on="ice")
+        assert made(MK.stain(fight.state, fight.state, EV.Outcome(actor="B", events=(slid,))), "scuff") == []
+
+    def test_a_diagonal_into_a_corner(self, make_char, fight, tmp_path):
+        """A diagonal push whose x step is a wall (7,2 from 6,1) leaves a scuff with the diagonal dir."""
+        a, b = make_char("A"), make_char("B")
+        put(fight, self.grid(tmp_path), (a, (4, 0)), (b, (6, 1)))
+        pushed = EV.Pushed(who="B", by="A", cells=2, blocked=1, frm=(5, 0), to=(6, 1))
+        marks = MK.stain(fight.state, fight.state, EV.Outcome(actor="A", target="B", events=(pushed,)))
+        assert [(m["at"], m["dir"]) for m in made(marks, "scuff")] == [((6, 1), (1, 1))]
+
+    def test_gore_off(self, make_char, fight, tmp_path):
+        """Scenario "Gore off": the stainer has no gore flag (marks are made whatever it says): the scuff is made, and
+        the gore flag only decides what the client draws."""
+        assert "scuff" not in MK.GORE_KINDS
+        assert made(self.shove(make_char, fight, tmp_path), "scuff")
+
+    def test_not_on_the_floor(self, open_room):
+        """Scenario "Not on the floor": 6,2 holds a pool and then a scuff: map_text() draws the pool's colour and glyph."""
+        pool = {"at": (6, 2), "kind": "pool", "seed": 5, "round": 1}
+        scuff = {"at": (6, 2), "kind": "scuff", "seed": 9, "round": 1, "dir": (1, 0)}
+        drawn = MD.map_text(open_room, [], ground_marks=[pool, scuff])
+        assert drawn == MD.map_text(open_room, [], ground_marks=[pool])
+        assert MD.map_text(open_room, [], ground_marks=[scuff]) == MD.map_text(open_room, [])
+
+    def test_undone(self, make_char, fight, tmp_path):
+        """Scenario "Undone": a real shove into the wall leaves a scuff on 6,2; the undo takes it away."""
+        a, b = make_char("A"), make_char("B")
+        put(fight, self.grid(tmp_path), (a, (4, 2)), (b, (5, 2)))
+        push = action(on_hit=[{"step": "push", "cells": 3}])
+        out = fight.act(R.Command(actor=a, action=push, target=b, others=()), ScriptedDice(HIT, otherwise=1))
+        assert out.has(EV.Pushed, who="B")
+        assert kinds(fight, "scuff") == [("scuff", (6, 2))]
+        fight.undo()
+        assert kinds(fight, "scuff") == []
