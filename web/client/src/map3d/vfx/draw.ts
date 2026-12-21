@@ -65,29 +65,31 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 
+// `fade` (map-3d-tactical-transition): every piece fades out as the camera comes down onto the tactical view
 const LIT_FS = `
-uniform sampler2D mul; uniform sampler2D scr; uniform vec2 cells;
+uniform sampler2D mul; uniform sampler2D scr; uniform vec2 cells; uniform float fade;
 varying vec4 vCol; varying vec2 vLit; varying vec2 vUv; varying float vShade;
 void main() {
   vec2 at = vec2(vLit.x / cells.x, 1.0 - vLit.y / cells.y);
   vec4 m = texture2D(mul, at), s = texture2D(scr, at);
   vec3 lit = min(vec3(1.0), vCol.rgb * vShade * mix(vec3(1.0), m.rgb, m.a)); // as the page blends the light: multiply ...
-  gl_FragColor = vec4(1.0 - (1.0 - lit) * (1.0 - s.rgb * s.a * 0.8), vCol.a); // ... then screen
+  gl_FragColor = vec4(1.0 - (1.0 - lit) * (1.0 - s.rgb * s.a * 0.8), vCol.a * fade); // ... then screen
 }`;
 
 const ADD_FS = `
+uniform float fade;
 varying vec4 vCol; varying vec2 vLit; varying vec2 vUv; varying float vShade;
-void main() { gl_FragColor = vCol; }`;
+void main() { gl_FragColor = vec4(vCol.rgb, vCol.a * fade); }`;
 
 const FLAME_FS = `
-uniform sampler2D atlas;
+uniform sampler2D atlas; uniform float fade;
 varying vec4 vCol; varying vec2 vLit; varying vec2 vUv; varying float vShade; varying float vHeat; varying float vGlow;
 void main() {
-  if (vGlow > 0.5) { gl_FragColor = vCol; return; }
+  if (vGlow > 0.5) { gl_FragColor = vec4(vCol.rgb, vCol.a * fade); return; }
   float frame = clamp(floor(vHeat * ${ATLAS_FRAMES.toFixed(1)}), 0.0, ${(ATLAS_FRAMES - 1).toFixed(1)});
   vec4 t = texture2D(atlas, vec2((frame + clamp(vUv.x, 0.001, 0.999)) / ${ATLAS_FRAMES.toFixed(1)}, vUv.y));
   if (t.a < 0.5) discard;
-  gl_FragColor = vec4(t.rgb, vCol.a);
+  gl_FragColor = vec4(t.rgb, vCol.a * fade);
 }`;
 
 /** One kind's mesh: its geometry's instanced attributes over the pool's array of that kind. */
@@ -101,6 +103,7 @@ interface Drawn {
 export class VfxMeshes {
   private drawn: (Drawn | null)[] = [];
   private lit: THREE.ShaderMaterial[] = [];
+  private all: THREE.ShaderMaterial[] = [];
   private atlas: THREE.DataTexture;
 
   constructor(
@@ -113,18 +116,24 @@ export class VfxMeshes {
     this.atlas.colorSpace = THREE.NoColorSpace;
     this.atlas.needsUpdate = true;
     const lit = (vs: string, opts: THREE.ShaderMaterialParameters = {}) => {
-      const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: LIT_FS, uniforms: { mul: { value: null }, scr: { value: null }, cells: { value: new THREE.Vector2(1, 1) } }, transparent: true, ...opts });
+      const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: LIT_FS, uniforms: { mul: { value: null }, scr: { value: null }, cells: { value: new THREE.Vector2(1, 1) }, fade: { value: 1 } }, transparent: true, ...opts });
       this.lit.push(m);
       return m;
     };
     const added = (vs: string, fs: string, uniforms: Record<string, THREE.IUniform> = {}) =>
-      new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...uniforms, fade: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const flames = this.mesh(pieces, TONGUE, new THREE.PlaneGeometry(1, 1), added(FLAME_VS, FLAME_FS, { atlas: { value: this.atlas } }));
     this.drawn[TONGUE] = flames;
     this.drawn[GLOW] = null; // the glows are drawn by the tongues' mesh (written after them: see update())
     this.drawn[CUBE] = this.mesh(pieces, CUBE, new THREE.BoxGeometry(1, 1, 1), lit(CUBE_VS));
     this.drawn[SPECK] = this.mesh(pieces, SPECK, new THREE.PlaneGeometry(1, 1), lit(SPECK_VS, { depthWrite: false }));
     this.drawn[TRAIL] = this.mesh(pieces, TRAIL, new THREE.PlaneGeometry(1, 1), added(SPECK_VS, ADD_FS));
+    for (const d of this.drawn) if (d) this.all.push(d.mesh.material as THREE.ShaderMaterial);
+  }
+
+  /** Every piece drawn at `f` of its opacity (the tactical transition fades them out). */
+  fade(f: number): void {
+    for (const m of this.all) m.uniforms.fade.value = f;
   }
 
   private mesh(pieces: Pieces, kind: number, shape: THREE.BufferGeometry, material: THREE.ShaderMaterial): Drawn {

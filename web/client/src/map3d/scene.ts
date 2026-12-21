@@ -65,11 +65,9 @@ import { CRACK_HEIGHT, CRACK_SIZE } from "./vfx/dust";
 import { VfxMeshes } from "./vfx/draw";
 import { Vfx, type Effect } from "./vfx/index";
 import { SHOT_HEIGHT, SHOT_TRAIL, trailAt } from "./vfx/shots";
+import { FOV, TILT, Transition, foldAt, poseAt, type Fold, type Layout, type Pose, type Toward } from "./morph";
 
-export { SHOT_HEIGHT };
-
-export const TILT = 38; // degrees from straight down
-export const FOV = 26; // the camera's vertical field of view, degrees
+export { SHOT_HEIGHT, TILT, FOV };
 export const FLOOR_DPR = 3; // the floor's canvas: device pixels a CSS pixel (about 58 px a cell)
 export const MAX_TEXTURE = 4096; // the floor's canvas is never wider or taller than this
 export const LIGHT_PX = 16; // the light's canvases: pixels a cell (the light is sampled 4 times a cell anyway)
@@ -97,7 +95,14 @@ const CRACK_PX = 64; // its canvas's side
 export const MIP_BIAS = -0.75; // the textures read this many mip levels sharper (the floor's text minified 3 times)
 const MAX_EMBERS = 4096;
 const RAD = Math.PI / 180;
+const X_AXIS = new THREE.Vector3(1, 0, 0);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const ONE = new THREE.Vector3(1, 1, 1);
+export const FOLD_Y = 0.03; // a card folded onto its footprint lies this high (as a lying one does)
+export const FOG_FLOOR = 0.02; // the fog's lowest plane comes down to this height, the others fade out
+export const HALO_ALPHA = 0.45; // a lamp's halo's opacity
+export const SHEET_Y = 0.004; // the tactical sheet lies this high over the floor
+const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
 const BACKGROUND = "#0b0d0f";
 const BLANK: Cell = ["  ", "#000000", BACKGROUND, 0];
 
@@ -128,6 +133,20 @@ export interface SceneData {
   overkill: boolean;
   sideOverlay: boolean; // side-overlay: every card flat in its side's colour, with its ring and name tag
   cam: [number, number, number, number] | null; // what the camera looks at: the host's window [col, row, cols, rows]
+  // map-3d-tactical-transition: where the tactical view puts the window's first cell on its text (chars, lines), the
+  // map's zoom and its background (the level beyond the window fades to it)
+  tactical: [number, number] | null;
+  zoom: number;
+  bg: string;
+}
+
+/** What the scene tells its view on each display frame of a transition: its hook, the 3D canvas's opacity, the
+ * labels' fade, and the transition's end (null while it runs). */
+export interface MorphState {
+  hook: string;
+  opacity: number;
+  fade: number;
+  ended: Toward | null;
 }
 
 /** Where the camera is: the point it looks at (cx, cz) and its distance from it. */
@@ -138,40 +157,65 @@ interface Eye {
 }
 
 // STAINS (the sides' material only): the stain canvas read at `suv` ((-1, -1): an unstained side), laid on the face's
-// colour before the light (premultiplied: the canvas's edges never darken the face)
+// colour before the light (premultiplied: the canvas's edges never darken the face).
+// The tactical transition's fold (map-3d-tactical-transition): `lift` scales the heights (the standing cells come down
+// onto the floor), `flatten` (the morph's shape) moves a top's texture to its flat place (TOPS: `fuv`) and every
+// shade to 1, `keep` eases the least light to none, and a point beyond the window (`inside`, in cells) is mixed by
+// `outside` toward the map's background (`bgInk`): at the end the floor is lit and drawn as the flat map draws it.
 const VS = `
 attribute vec2 lit; attribute float shade; attribute float own;
+uniform float lift; uniform float flatten;
 varying vec2 vUv; varying vec2 vLit; varying float vShade; varying float vOwn;
 #ifdef STAINS
 attribute vec2 suv; varying vec2 vSuv;
 #endif
+#ifdef TOPS
+attribute vec2 fuv;
+#endif
 void main() {
-  vUv = uv; vLit = lit; vShade = shade; vOwn = own;
+  vUv = uv; vLit = lit; vShade = mix(shade, 1.0, flatten); vOwn = own;
 #ifdef STAINS
   vSuv = suv;
 #endif
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+#ifdef TOPS
+  vUv = mix(uv, fuv, flatten);
+#endif
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x, position.y * lift, position.z, 1.0);
 }`;
 const FS = `
 uniform sampler2D map; uniform sampler2D mul; uniform sampler2D scr; uniform vec2 cells; uniform float least;
 uniform float alpha; uniform vec4 tint; uniform vec4 sideInk;
+uniform float keep; uniform vec4 inside; uniform float outside; uniform vec3 bgInk; uniform float flatten;
 varying vec2 vUv; varying vec2 vLit; varying float vShade; varying float vOwn;
 #ifdef STAINS
 uniform sampler2D stains; varying vec2 vSuv;
 #endif
 void main() {
   vec4 c = texture2D(map, vUv, ${MIP_BIAS.toFixed(2)});
+#ifdef AREA
+  // the floor's drawing as the page draws it (map-3d-tactical-transition): folding down, the texture read over the
+  // pixel's whole footprint (3 x 3 samples of its sharpest level) instead of a blurred mip level
+  if (flatten > 0.0) {
+    vec2 dx = dFdx(vUv) / 3.0, dy = dFdy(vUv) / 3.0;
+    vec4 sum = vec4(0.0);
+    for (int i = -1; i <= 1; i++)
+      for (int j = -1; j <= 1; j++) sum += textureLod(map, vUv + float(i) * dx + float(j) * dy, 0.0);
+    c = mix(c, sum / 9.0, flatten);
+  }
+#endif
   if (c.a * alpha < 0.02) discard;
-  if (sideInk.a > 0.5) { gl_FragColor = vec4(sideInk.rgb, c.a * alpha); return; } // the side overlay: unlit, one colour
+  bool out_ = outside > 0.0 && (vLit.x < inside.x || vLit.y < inside.y || vLit.x > inside.z || vLit.y > inside.w);
+  if (sideInk.a > 0.5) { gl_FragColor = vec4(out_ ? mix(sideInk.rgb, bgInk, outside) : sideInk.rgb, c.a * alpha); return; } // the side overlay: unlit, one colour
 #ifdef STAINS
   if (vSuv.x >= 0.0) { vec4 st = texture2D(stains, vSuv, ${MIP_BIAS.toFixed(2)}); c.rgb = c.rgb * (1.0 - st.a) + st.rgb; }
 #endif
   c.rgb = mix(c.rgb, tint.rgb, tint.a); // a frame's flash on a card
   vec2 at = vec2(vLit.x / cells.x, 1.0 - vLit.y / cells.y);
   vec4 m = texture2D(mul, at), s = texture2D(scr, at);
-  vec3 light = max(mix(vec3(1.0), m.rgb, m.a), vec3(max(least, vOwn))); // as the page blends it: multiply ...
+  vec3 light = max(mix(vec3(1.0), m.rgb, m.a), vec3(max(least, vOwn) * keep)); // as the page blends it: multiply ...
   vec3 lit = min(vec3(1.0), c.rgb * vShade * light);
-  gl_FragColor = vec4(1.0 - (1.0 - lit) * (1.0 - s.rgb * s.a * 0.8), c.a * alpha); // ... then screen
+  vec3 col = 1.0 - (1.0 - lit) * (1.0 - s.rgb * s.a * 0.8); // ... then screen
+  gl_FragColor = vec4(out_ ? mix(col, bgInk, outside) : col, c.a * alpha);
 }`;
 
 const make = (w: number, h: number): HTMLCanvasElement => {
@@ -371,6 +415,28 @@ export class Scene3D {
   private running = false;
   private dirty = true;
   private ray = new THREE.Raycaster();
+  // map-3d-tactical-transition: the transition running (none at rest), its fold now, where the flat canvas's corner
+  // is in this canvas's box (CSS pixels, the view measures it), and what the view is told on each of its frames
+  private transition: Transition | null = null;
+  private fold: Fold = foldAt(0);
+  /** The flat canvas's box in this canvas's box (CSS pixels: left, top, width, height); null: not there. */
+  flatBox: () => [number, number, number, number] | null = () => null;
+  onMorph: (state: MorphState) => void = () => {};
+  private readonly backdrop = new THREE.Color(BACKGROUND);
+  // the tactical sheet: the window's bare floor drawn as the flat map draws it (its metrics, its rounding, its
+  // canvas's box), laid on the floor and faded in over the morph's second half, so the morph ends on the flat map's
+  // own drawing pixel for pixel; its own Ground (the marks composed for its place) and canvases
+  private sheetCanvas = make(1, 1);
+  private sheetMap = new MapCanvas(this.sheetCanvas);
+  private sheetTex: THREE.CanvasTexture | null = null;
+  private sheetNear: THREE.CanvasTexture | null = null; // read texel for pixel at the morph's end, as the page does
+  private sheetMesh: THREE.Mesh | null = null;
+  private sheetKey = "";
+  private sheetGround = new Ground();
+  private sheetUnder = make(1, 1);
+  private sheetOver = make(1, 1);
+  private sheetLines = make(1, 1);
+  private floorRev = 0; // the floor's drawings so far (the sheet is drawn again after one)
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -437,8 +503,16 @@ export class Scene3D {
       alpha: { value: alpha },
       tint: { value: new THREE.Vector4(0, 0, 0, 0) },
       sideInk: { value: new THREE.Vector4(0, 0, 0, 0) },
+      lift: { value: 1 },
+      flatten: { value: 0 },
+      keep: { value: 1 },
+      inside: { value: new THREE.Vector4(0, 0, 0, 0) },
+      outside: { value: 0 },
+      bgInk: { value: new THREE.Color(BACKGROUND) },
     };
-    return new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms, ...opts });
+    const material = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms, ...opts });
+    this.foldMaterial(material);
+    return material;
   }
 
   /** The window as a plane at height `y`, its texture the node's cells' canvas (`uv` across the whole text). */
@@ -481,7 +555,7 @@ export class Scene3D {
     if (reshaped) this.resizeLayers();
     if (reshaped || !this.floorMesh) {
       if (this.floorMesh) this.drop(this.floorMesh);
-      this.floorMesh = this.sheet(0, this.material(this.floorTex));
+      this.floorMesh = this.sheet(0, this.material(this.floorTex, {}, { defines: { AREA: "" } }));
     }
     this.setGround(d, was);
     this.setLight(d);
@@ -577,6 +651,7 @@ export class Scene3D {
     const changed = this.floorGrid.apply(moved);
     if (!changed.length) return;
     this.composeFloor(performance.now());
+    this.floorRev++;
     this.floorMap.drawCells(this.floorGrid, changed);
     this.floorTex.needsUpdate = true;
     this.dirty = true;
@@ -664,6 +739,7 @@ export class Scene3D {
 
   private drawFloor(now: number): void {
     this.composeFloor(now);
+    this.floorRev++;
     this.floorMap.drawAll(this.floorGrid);
     this.floorTex.needsUpdate = true;
     this.floorDirty = false;
@@ -720,12 +796,18 @@ export class Scene3D {
     sidesGeometry.setAttribute("suv", new THREE.Float32BufferAttribute(new Float32Array(sides.length * 12).fill(-1), 2));
     const sidesMaterial = this.material(this.atlasTex, {}, { defines: { STAINS: "" } });
     sidesMaterial.uniforms.stains = { value: this.stainTex };
-    this.solids = [new THREE.Mesh(qt.build(), this.material(this.floorTex)), new THREE.Mesh(sidesGeometry, sidesMaterial)];
+    // the tops' flat place on the floor's canvas (`fuv`): the fold moves a small thing's squeezed drawing to the
+    // floor's own under it (map-3d-tactical-transition)
+    const topsGeometry = qt.build();
+    const fuv = tops.flatMap((q) => [0, 1, 2, 0, 2, 3].flatMap((i) => [q.lit[i][0] / this.cols, 1 - q.lit[i][1] / this.rows]));
+    topsGeometry.setAttribute("fuv", new THREE.Float32BufferAttribute(fuv, 2));
+    this.solids = [new THREE.Mesh(topsGeometry, this.material(this.floorTex, {}, { defines: { TOPS: "", AREA: "" } })), new THREE.Mesh(sidesGeometry, sidesMaterial)];
     this.solidQuads = [tops, sides];
     this.sideKeys = sides.map((q) => sideKey(q.cell[0], q.cell[1], q.face ?? "s"));
     this.stainFrom = []; // the sides are new: their `suv` written again
     this.scene.add(...this.solids);
     this.canvas.dataset.solids = `${tops.length},${sides.length}`;
+    this.applyFold();
   }
 
   /** The sides' stains (stains.ts): placed again when what they come from changed, the changed slots painted, the
@@ -797,7 +879,7 @@ export class Scene3D {
     this.shown.halos = key;
     for (const s of this.halos) this.drop(s);
     this.halos = lights.map(([x, y, n, colour]) => {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: colour, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: colour, blending: THREE.AdditiveBlending, depthWrite: false, opacity: HALO_ALPHA * this.fold.fade }));
       s.position.set(x + 0.5, (drawnHeight(d.solids, x - c0, y - r0) || 0.1) + 0.1, y + 0.5);
       s.scale.setScalar(Math.min(2.4, 0.6 + n * 0.22));
       s.renderOrder = 4;
@@ -818,10 +900,12 @@ export class Scene3D {
       ? FOG_PLANES.map(([y, alpha]) => {
           const mesh = this.sheet(y, this.material(this.fogTex, { alpha }, { transparent: true, depthWrite: false }));
           mesh.renderOrder = 5;
+          mesh.userData.fog = [y, alpha];
           return mesh;
         })
       : [];
     this.canvas.dataset.fog = String(this.fogPlanes.length);
+    this.applyFold();
   }
 
   /** The fighters as cards: a standing one leans back facing the camera, a lying one lies flat on their cell. The
@@ -904,6 +988,7 @@ export class Scene3D {
     body.position.set(cx, 0, cz);
     const flat = (g: THREE.BufferGeometry, color: string, opacity: number, y: number) => {
       const o = new THREE.Mesh(g.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+      o.userData.alpha = opacity; // its own opacity (the transition fades it)
       o.position.y = y;
       o.renderOrder = 1;
       return o;
@@ -952,14 +1037,20 @@ export class Scene3D {
       const share = Math.min(1, Math.abs(angle) / (Math.PI / 2));
       const side = angle < 0 ? -1 : 1;
       const foot = FOOT_AHEAD * card.size;
-      const qStand = new THREE.Quaternion().setFromEuler(new THREE.Euler(-LEAN * RAD, 0, 0));
+      // the tactical transition's fold (map-3d-tactical-transition): a standing card turns down about its foot to
+      // the north, shrinking to its footprint, so it ends lying where the flat map writes the label
+      const e = this.fold.e;
+      const qStand = new THREE.Quaternion().setFromEuler(new THREE.Euler(-(LEAN + (90 - LEAN) * e) * RAD, 0, 0));
       const qLie = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, -side * (Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)));
-      const pStand = new THREE.Vector3(0, 0, foot);
+      const pStand = new THREE.Vector3(0, FOLD_Y * e, foot + (card.size / 2 - foot) * e);
+      const sStand = new THREE.Vector3(1 + (card.size / card.w - 1) * e, 1 + (card.size / card.h - 1) * e, 1);
       const pLie = new THREE.Vector3(0, 0.03, card.h / 2).applyAxisAngle(Y_AXIS, -side * (Math.PI / 2));
       s.mesh.quaternion.slerpQuaternions(qStand, qLie, share);
       s.mesh.position.lerpVectors(pStand, pLie, share);
+      s.mesh.scale.lerpVectors(sStand, ONE, share);
       for (const f of s.feet) f.visible = share < 0.5 && card.tag;
       s.marker.visible = card.actor; // set on every update: a new actor needs no rebuild
+      for (const o of [...s.feet, s.marker]) ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (o.userData.alpha as number) * this.fold.fade;
       if (s.tag) {
         // a fighter down keeps their name: the tag comes down over the middle of the lying card
         const lie = new THREE.Vector3(pLie.x, LYING_TAG, pLie.z);
@@ -1007,7 +1098,7 @@ export class Scene3D {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(MAX_EMBERS * 3), 3));
       g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(MAX_EMBERS * 3), 3));
-      const m = new THREE.PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      const m = new THREE.PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: this.fold.fade });
       this.embers = new THREE.Points(g, m);
       this.embers.renderOrder = 7;
       this.embers.frustumCulled = false;
@@ -1069,7 +1160,7 @@ export class Scene3D {
         this.scene.add(sprite);
         this.cracks.set(plan, sprite);
       }
-      sprite.material.opacity = alpha;
+      sprite.material.opacity = alpha * this.fold.fade;
     }
     this.canvas.dataset.cracks = String(this.cracks.size);
   }
@@ -1085,6 +1176,7 @@ export class Scene3D {
       }
       const at = shotPlace(f.effect.from, f.effect.to, f.effect.ms, t, SHOT_HEIGHT);
       f.sprite.visible = !!at;
+      f.sprite.material.opacity = this.fold.fade;
       if (at) {
         f.sprite.position.set(...at);
         // its place, then its trail's specks (vfx/shots.ts), each after a `|`
@@ -1127,6 +1219,219 @@ export class Scene3D {
     this.dirty = true;
     this.run();
     return css;
+  }
+
+  // ------------------------------------------------------------ the tactical transition (map-3d-tactical-transition)
+
+  /** A transition toward `toward`: started, or the one running turned back from where it is. */
+  morphTo(toward: Toward): void {
+    if (!this.transition) this.transition = new Transition(toward);
+    else if (this.transition.toward !== toward) this.transition.reverse();
+    this.canvas.dataset.morph = this.transition.hook();
+    this.dirty = true;
+    this.run();
+  }
+
+  /** Whether a transition runs. */
+  get morphing(): boolean {
+    return this.transition !== null;
+  }
+
+  /** The transition at its end at once (a key, a press, a turn): the camera there now (a pick reads it), the view
+   * told. */
+  endMorph(): void {
+    if (!this.transition) return;
+    this.transition.finish();
+    this.morphFrame(performance.now(), false);
+  }
+
+  /** Where the tactical view draws the window, as this canvas sees it (null: no window, no place, no size yet). */
+  private layout(): Layout | null {
+    const d = this.data;
+    const [w, h] = this.size;
+    if (!d?.cam || !d.tactical || !w || !h) return null;
+    const z = d.zoom || 1;
+    const m = this.metrics;
+    const zoomed = z === 1 ? [m.cw, m.lh] : [m.cw * z, m.lh * z]; // as the flat map's zoomed() metrics
+    const size: [number, number] = [this.canvas.width, this.canvas.height];
+    const box = this.flatBox();
+    const corner: [number, number] = box ? [box[0], box[1]] : [0, 0];
+    return { cam: d.cam, tactical: d.tactical, cw: zoomed[0], lh: zoomed[1], dpr: m.dpr, pr: size[0] / w, size, corner };
+  }
+
+  /** The page's metrics at the map's zoom, as the flat map's zoomed() gives them. */
+  private zoomed(): Metrics {
+    const z = this.data?.zoom || 1;
+    const m = this.metrics;
+    return z === 1 ? m : { ...m, cw: m.cw * z, lh: m.lh * z, ascent: m.ascent * z, fontSize: m.fontSize * z };
+  }
+
+  /** The tactical sheet for layout `l` (the flat canvas's box `box`): drawn again when the layout or the floor
+   * changed. Its canvas is set up as the flat map sets up its own (the same metrics, the box's characters and lines,
+   * the window's first cell where the tactical view puts it), with the window's cells of the bare floor alone, so
+   * its pixels are the flat canvas's for every cell no fighter, body or figure stands on. */
+  private setSheet(l: Layout, box: [number, number, number, number]): void {
+    const d = this.data;
+    if (!d) return;
+    const m = this.zoomed();
+    const chars = Math.max(1, Math.round(box[2] / m.cw));
+    const lines = Math.max(1, Math.round(box[3] / m.lh));
+    const key = JSON.stringify([l.cam, l.tactical, m.cw, m.lh, m.dpr, box[2], box[3], this.floorRev, d.bg]);
+    if (key === this.sheetKey && this.sheetMesh) return;
+    this.sheetKey = key;
+    const [c0, r0, cw, rh] = l.cam;
+    const offset: [number, number] = [l.tactical[0] - 2 * c0, l.tactical[1] - r0];
+    const sized = this.sheetMap.size.join();
+    this.sheetMap.setup(m, chars, lines, offset, d.bg);
+    const [w, h] = this.sheetMap.size;
+    for (const c of [this.sheetUnder, this.sheetOver, this.sheetLines]) if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
+    const now = performance.now();
+    const g = this.sheetGround;
+    g.airborne = true;
+    g.setLiquid(d.liquid);
+    g.setWet(d.wet, d.raised);
+    g.setAcid(d.spills, d.wet, d.raised, now);
+    g.setGore(sceneOf(d.gore, d.raised, d.flames, d.cold, d.liquid?.water ?? [], d.overkill));
+    g.update(d.ground, d.markStyle, now, d.ground.length, d.round); // none fresh: the marks as they lie
+    const place = this.sheetMap.place();
+    const lit = g.compose(this.sheetUnder, this.sheetOver, place, d.raised, (x, y) => this.sheetMap.cellRect(x, y), now, make);
+    const lined = drawPaths(this.sheetLines, place, d.paths, d.pathColours);
+    this.sheetMap.ground = { under: this.sheetUnder, over: lit ? this.sheetOver : null, paths: lined ? this.sheetLines : null, liquid: null };
+    this.sheetMap.coverStains = this.floorMap.coverStains;
+    const grid = new CellGrid();
+    grid.rows = this.floorGrid.rows.map((row, y) => {
+      const out: Cell[] = [];
+      if (y >= r0 && y < r0 + rh) for (let x = c0; x < c0 + cw; x++) if (row[x]) out[x] = row[x];
+      return out;
+    });
+    this.sheetMap.drawAll(grid);
+    if (!this.sheetTex || !this.sheetNear || sized !== this.sheetMap.size.join()) {
+      this.sheetTex?.dispose();
+      this.sheetNear?.dispose();
+      this.sheetTex = this.texture(this.sheetCanvas);
+      this.sheetNear = this.texture(this.sheetCanvas, true);
+      this.sheetNear.minFilter = THREE.NearestFilter;
+      this.sheetNear.generateMipmaps = false;
+    } else this.sheetTex.needsUpdate = this.sheetNear.needsUpdate = true;
+    // the window's quad, its texture the window's place on the sheet, stretched over the box as the page stretches
+    // the flat canvas's buffer over its box (on whole device pixels)
+    if (this.sheetMesh) {
+      this.scene.remove(this.sheetMesh);
+      this.sheetMesh.geometry.dispose();
+      (this.sheetMesh.material as THREE.Material).dispose();
+    }
+    const q = new Quads();
+    const p = [
+      [c0, SHEET_Y, r0 + rh],
+      [c0 + cw, SHEET_Y, r0 + rh],
+      [c0 + cw, SHEET_Y, r0],
+      [c0, SHEET_Y, r0],
+    ];
+    const uv = p.map(([x, , z]) => [((l.tactical[0] + 2 * (x - c0)) * m.cw) / box[2], 1 - ((l.tactical[1] + (z - r0)) * m.lh) / box[3]]);
+    q.add(p, uv, p.map((v) => [v[0], v[2]]), ONES);
+    this.sheetMesh = new THREE.Mesh(q.build(), this.material(this.sheetTex, { alpha: 0 }, { transparent: true, depthWrite: false }));
+    this.sheetMesh.renderOrder = 1;
+    this.scene.add(this.sheetMesh);
+    this.canvas.dataset.sheet = `${chars},${lines}`;
+  }
+
+  /** The sheet gone (the transition over). */
+  private dropSheet(): void {
+    if (this.sheetMesh) {
+      this.scene.remove(this.sheetMesh);
+      this.sheetMesh.geometry.dispose();
+      (this.sheetMesh.material as THREE.Material).dispose();
+    }
+    this.sheetMesh = null;
+    this.sheetKey = "";
+  }
+
+  /** One display frame of the transition (its clock moved when `step`, from the scene's first render on): the fold,
+   * the camera's pose (from the 3D view's fitted camera to the tactical layout), the view told; at its end the scene
+   * is at rest again (toward 3D) or about to go (toward the tactical view). */
+  private morphFrame(now: number, step: boolean): void {
+    const t = this.transition;
+    if (!t) return;
+    const hold = typeof window !== "undefined" && !!(window as unknown as { __fights?: { holdMorph?: boolean } }).__fights?.holdMorph;
+    if (step && this.renders > 0) t.step(now, hold);
+    this.fold = foldAt(t.p);
+    const l = this.layout();
+    const box = this.flatBox();
+    if (l && box && this.fold.outside > 0) this.setSheet(l, box);
+    const start = this.goal;
+    if (this.fold.e > 0 && l && start) this.posed(poseAt(this.fold.e, start, l));
+    else this.steer(now);
+    this.applyFold();
+    const ended = t.done ? t.toward : null;
+    const hook = t.hook();
+    if (ended) this.transition = null;
+    if (ended === "3d") this.dropSheet();
+    this.canvas.dataset.morph = ended ? "" : hook;
+    this.viewHook();
+    this.onMorph({ hook, opacity: ended === "tactical" ? 0 : this.fold.opacity, fade: this.fold.fade, ended });
+    this.dirty = true;
+  }
+
+  /** The camera set from a pose: turned about x (lookAt() is undefined straight down with `up` (0, 1, 0)), its
+   * projection written with its inverse (the picking and the labels read both). */
+  private posed(p: Pose): void {
+    const cam = this.camera;
+    cam.position.set(...p.eye);
+    cam.quaternion.setFromAxisAngle(X_AXIS, (p.pitch - 90) * RAD);
+    cam.updateMatrixWorld(true);
+    cam.near = p.near;
+    cam.far = p.far;
+    cam.projectionMatrix.fromArray(p.proj);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  }
+
+  /** The fold on everything it reaches: the standing cells' heights, the fog's planes, the halos, the embers, the
+   * effects, the background beyond the level, the shared uniforms (the cards are folded by pose()). */
+  private applyFold(): void {
+    const f = this.fold;
+    for (const m of [this.floorMesh, this.sheetMesh, ...this.solids, ...this.fogPlanes, ...this.standing.map((s) => s.mesh)]) {
+      if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
+    }
+    if (this.sheetMesh) {
+      const u = (this.sheetMesh.material as THREE.ShaderMaterial).uniforms;
+      u.alpha.value = f.outside;
+      // at the morph's end the sheet lies on the flat canvas's pixels: read as the page shows that canvas (whole
+      // texels, its buffer stretched over its box with no filtering), before it filtered (it was moving)
+      u.map.value = f.e >= NEAR_FROM ? this.sheetNear : this.sheetTex;
+    }
+    for (const m of this.solids) {
+      (m.material as THREE.ShaderMaterial).uniforms.lift.value = f.lift;
+      m.visible = f.lift > 0.001; // flat: the floor under them is the same drawing
+    }
+    for (const p of this.fogPlanes) {
+      const [y, alpha] = p.userData.fog as [number, number];
+      const low = p === this.fogPlanes[0];
+      p.position.y = (FOG_FLOOR - y) * (low ? f.e : 0);
+      (p.material as THREE.ShaderMaterial).uniforms.alpha.value = low ? alpha + (1 - alpha) * f.e : alpha * (1 - f.e);
+    }
+    for (const s of this.halos) s.material.opacity = HALO_ALPHA * f.fade;
+    if (this.embers) (this.embers.material as THREE.PointsMaterial).opacity = f.fade;
+    this.vfxMeshes.fade(f.fade);
+    this.backdrop.set(BACKGROUND).lerp(new THREE.Color(this.data?.bg ?? BACKGROUND), f.outside);
+    this.scene.background = this.backdrop;
+  }
+
+  /** The fold's shared uniforms on a material of the scene's shader. */
+  private foldMaterial(material: THREE.ShaderMaterial): void {
+    const f = this.fold;
+    const u = material.uniforms;
+    u.flatten.value = f.e;
+    u.keep.value = 1 - f.e;
+    u.outside.value = f.outside;
+    const [c0, r0, cw, rh] = this.data?.cam ?? this.win;
+    (u.inside.value as THREE.Vector4).set(c0, r0, c0 + cw, r0 + rh);
+    (u.bgInk.value as THREE.Color).setStyle(this.data?.bg ?? BACKGROUND, THREE.NoColorSpace); // a display value
+  }
+
+  /** The `view` hook: the projection x view matrix (a test projects a scene point onto the page with it). */
+  private viewHook(): void {
+    const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    this.canvas.dataset.view = m.elements.map((v) => v.toFixed(6)).join(",");
   }
 
   /** The camera aimed from `e`: looking at (cx, 0, cz) from `r` away, tilted TILT degrees from straight down. */
@@ -1199,8 +1504,7 @@ export class Scene3D {
     this.aim(e);
     this.camera.far = e.r * 3 + 50;
     this.camera.updateProjectionMatrix();
-    const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
-    this.canvas.dataset.view = m.elements.map((v) => v.toFixed(6)).join(",");
+    this.viewHook();
     this.canvas.dataset.gliding = still ? "0" : "1";
     return !still || far > 0;
   }
@@ -1242,6 +1546,10 @@ export class Scene3D {
   private frame(now: number): void {
     if (this.lost || !this.data || !this.size[0] || !this.size[1]) return;
     let moved = this.steer(now) || this.dirty;
+    if (this.transition) {
+      this.morphFrame(now, true); // the camera posed over the steer's, the fold set (the cards' pose reads it)
+      moved = true;
+    }
     if (this.floorDirty || (this.ground.young(now) && now - this.floorAt >= YOUNG_FRAME_MS)) {
       this.drawFloor(now);
       moved = true;
@@ -1336,7 +1644,9 @@ export class Scene3D {
     this.vfx.drop();
     this.vfxMeshes.dispose();
     for (const o of [...this.scene.children]) this.drop(o);
-    for (const t of [this.floorTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex, this.stainTex]) t?.dispose();
+    this.dropSheet();
+    this.sheetGround.release();
+    for (const t of [this.floorTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex, this.stainTex, this.sheetTex, this.sheetNear]) t?.dispose();
     this.renderer.dispose();
     this.canvas.dataset.mode = "off";
   }

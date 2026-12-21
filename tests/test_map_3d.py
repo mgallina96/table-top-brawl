@@ -132,8 +132,8 @@ def test_written_the_rest_kept(tmp_path, shipped_3d_default):
 
 
 def test_switching_on_and_off(tmp_path, monkeypatch):
-    """Scenario "Switching on and off": `3` on the arena's flat map, then `3` again: `view3d` true, then false; the
-    data root's settings.json ends with `"map_3d": false`."""
+    """Scenario "Switching on and off": `3` on the arena's tactical view, then `3` again: `view3d` true, then false,
+    the notices "3D view" then "Tactical view"; the data root's settings.json ends with `"map_3d": false`."""
     setup = setup_of(tmp_path)
     monkeypatch.setattr(paths, "DATA", tmp_path)
     fp = FightPresenter(setup)
@@ -144,6 +144,7 @@ def test_switching_on_and_off(tmp_path, monkeypatch):
     h.press("3")
     assert h.find("map").view3d is False
     assert json.loads((tmp_path / "settings.json").read_text(encoding="utf-8")) == {"map_3d": False}
+    assert [t for t, _ in h.notifications][-2:] == ["3D view", "Tactical view"]  # map-3d-tactical-transition
 
 
 def test_remembered(tmp_path, monkeypatch):
@@ -168,6 +169,39 @@ def test_the_overview_and_the_wire(tmp_path, monkeypatch):
     s.handle({"type": "key", "key": "escape"})
     s.handle({"type": "key", "key": "3"})
     assert not {"view3d", "floor", "solids"} & set(map_node(s))
+
+
+# =========================================================================== the tactical transition
+
+
+def test_the_hosts_place(tmp_path, monkeypatch):
+    """Scenario "The host's place": the arena in 3D in a pane larger than the map (padded), rulers on: `tactical` is
+    the padding plus the rulers; in the tactical view of the same window that place is the window's first cell."""
+    s = web_fight(tmp_path, monkeypatch)
+    fp, m = s.presenter, s.presenter.maps["map"]
+    if not fp.rulers:
+        s.handle({"type": "key", "key": "R"})
+    n = map_node(s)
+    assert m.pad != (0, 0) and m.ruler != (0, 0)  # padded, with rulers
+    assert n["tactical"] == [m.pad[0] + m.ruler[0], m.pad[1] + m.ruler[1]]
+    window = m.window.key()
+    s.handle({"type": "key", "key": "3"})  # the tactical view of the same window
+    flat = map_node(s)
+    assert m.window.key() == window and "view3d" not in flat
+    assert flat["offset"] == list(m.pad)
+    assert m.cell_at(*n["tactical"]) == (m.window.x0, m.window.y0)
+    assert m.cell_at(n["tactical"][0] - 1, n["tactical"][1]) is None  # the ruler before it
+
+
+def test_the_view_key_on_the_node(tmp_path, monkeypatch):
+    """`view_key` is the view switch's key (`3`) on the map node in both views, and not on the overview's."""
+    s = web_fight(tmp_path, monkeypatch)
+    assert map_node(s)["view_key"] == "3"
+    s.handle({"type": "key", "key": "3"})
+    assert "view3d" not in map_node(s) and map_node(s)["view_key"] == "3"
+    s.handle({"type": "key", "key": "m"})
+    s.handle({"type": "key", "key": "z"})
+    assert s.presenter.maps["map"].overview and "view_key" not in map_node(s)
 
 
 # =========================================================================== the floor

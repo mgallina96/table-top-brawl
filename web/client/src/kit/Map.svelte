@@ -29,7 +29,11 @@
   // this client's key or press and a new view end a motion early: cells that arrive meanwhile wait for the frames'
   // end, and a resize draws the frame on show again (motion.ts, steady-motion). With `view3d` (web-map-3d) its 3D
   // view (map3d/Map3D.svelte) is laid over all of it in the detail view; motions play in it too, their effects drawn
-  // by its own layers, and the flat map idles meanwhile (its state kept, nothing painted: map-3d-motion).
+  // by its own layers, and the flat map idles meanwhile (its state kept, nothing painted: map-3d-motion). `3` plays a
+  // transition between the 3D view and the tactical view (the flat map) both ways (map-3d-tactical-transition): the
+  // host draws the other view at once; toward the tactical view the last scene is held and the 3D view kept until it
+  // has faded over the flat map (painted under it from the start), toward 3D the flat map's look is kept as a still
+  // picture until the 3D view covers it.
   import { untrack } from "svelte";
   import { DragPan, PanSender, modifiers, wheelMessage } from "../input";
   import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
@@ -64,6 +68,8 @@
   import Map3D from "../map3d/Map3D.svelte";
   import { textPlace } from "../map3d/pick";
   import { PausableCanvas } from "../map3d/idle";
+  import type { Toward } from "../map3d/morph";
+  import { gpuOff } from "../gpu";
   import type { SceneData } from "../map3d/scene";
   import type { Solids } from "../map3d/solids";
   import type { KitProps } from "./props";
@@ -150,11 +156,20 @@
           overkill: overkillOn,
           sideOverlay: layered && sideOn,
           cam: (n.cam as [number, number, number, number] | undefined) ?? null,
+          tactical: (n.tactical as [number, number] | undefined) ?? null,
+          zoom,
+          bg,
         }
       : null,
   );
   let map3d: Map3D | undefined = $state();
   let drawing3d = $state(false); // the 3D view draws (a WebGL2 renderer was made)
+  // map-3d-tactical-transition: the transition playing (its way), the scene held toward the tactical view, the view
+  // switch's key (it turns a transition back instead of ending it)
+  let morph = $state<Toward | null>(null);
+  let held = $state<SceneData | null>(null);
+  const viewKey = $derived((n.view_key as string | undefined) ?? "");
+  const shownScene = $derived(sceneData ?? (morph === "tactical" ? held : null));
   // map-3d-motion: the flat map idle while the 3D view shows (its canvases not painted; painted at once on the way back)
   const idle = $derived(view3d && !!sceneData && drawing3d);
 
@@ -566,12 +581,16 @@
     let playing: number | null = null; // the motion number of the `play` the player plays
     maps.set(mine, {
       play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[], motion?: number, speed?: number) => {
+        endMorph(); // a turn mid-transition: played where the transition was going
         motionStarted(`${mine}: ${frames.length} frames${effects?.length ? `, ${effects.length} fire` : ""}`, frames.reduce((s, f) => s + f.ms, 0));
         map3d?.play(mine, frames); // map-3d-motion: the cards move with the frames
         player?.play(frames, after, layered ? (effects ?? []) : [], speed ?? 1);
         playing = motion ?? null;
       },
-      settle: (reason) => player?.finish(reason),
+      settle: (reason, key) => {
+        if (!(reason === "key" && key && key === untrack(() => viewKey))) endMorph(); // the view key turns it back
+        player?.finish(reason);
+      },
     });
     box.onCells = (cells) => mapMotion.cells(cells);
     box.onFloor = (cells) => map3d?.floor(cells);
@@ -866,6 +885,7 @@
     if (!ev.deltaY && !ev.deltaX) return;
     ev.preventDefault(); // ctrl+wheel (a trackpad's pinch comes as one): neither the map's zoom nor the page's
     ev.stopPropagation();
+    endMorph(); // a wheel turn mid-transition: taken by the tactical view, at its end
     const msg = wheelMessage(n.id as string, ev, at(ev));
     if (msg) send(msg);
   }
@@ -954,6 +974,121 @@
   }
 
   $effect(() => () => panEnd?.()); // the map gone mid-drag
+
+  // ---------------------------------------------------------------- the tactical transition (map-3d-tactical-transition)
+
+  let lastLive: SceneData | null = null; // the last scene the node had (held toward the tactical view)
+  let was: { on: boolean; cw: number } | null = null; // the view and the cell width before (null: the map's first node)
+  let no3d = false; // the 3D view failed here (no renderer): `3` switches at once
+  let still: HTMLCanvasElement | null = null;
+
+  // before the flat canvases take the new node: a switch by `3` (the cell width 2 before and after, not the map's
+  // first node) starts a transition, or turns the running one back
+  $effect.pre(() => {
+    const on = view3d;
+    const width = cw;
+    const live = sceneData;
+    untrack(() => {
+      const before = was;
+      was = { on, cw: width };
+      if (before && before.on !== on) switched(on, before.cw === 2 && width === 2);
+      if (live) lastLive = live;
+    });
+  });
+
+  /** The view switched to 3D (`on`) or to the tactical view: a transition where it can play (`by3`: by the view key,
+   * not the overview's), else at once. */
+  function switched(on: boolean, by3: boolean): void {
+    if (!on) {
+      if (!by3 || !drawing3d || !lastLive) return endedAt(null);
+      held = lastLive;
+      dropStill(); // the flat map paints the tactical view live from now on
+      morph = "tactical";
+      return;
+    }
+    if (!by3 || gpuOff || no3d) return endedAt(null);
+    takeStill();
+    held = null;
+    morph = "3d";
+  }
+
+  /** The transition over (at `toward`, or dropped: null): the held scene and the still gone. */
+  function endedAt(toward: Toward | null): void {
+    void toward;
+    morph = null;
+    held = null;
+    dropStill();
+  }
+
+  /** The transition at its destination now (a key, a press, a wheel turn, a turn to play). */
+  function endMorph(): void {
+    const t = morph;
+    if (!t) return;
+    if (!map3d?.endMorph() || morph) endedAt(t); // no scene yet (or it said nothing): over all the same
+  }
+
+  /** The flat map's look as the page shows it now on a still canvas over its layers (each layer at its place with
+   * its page blend), under the 3D canvas, which fades in over it. Its `still` hook: the flat canvas's `draws` then. */
+  function takeStill(): void {
+    dropStill();
+    if (!inner || !canvasEl) return;
+    const dpr = window.devicePixelRatio || 1;
+    const box = inner.getBoundingClientRect();
+    const c = document.createElement("canvas");
+    c.className = "map-still";
+    c.setAttribute("aria-hidden", "true");
+    [c.width, c.height] = [Math.max(1, Math.round(box.width * dpr)), Math.max(1, Math.round(box.height * dpr))];
+    c.style.cssText = `position: absolute; left: 0; top: 0; width: ${box.width}px; height: ${box.height}px; z-index: 1; pointer-events: none`;
+    inner.appendChild(c);
+    const at = c.getBoundingClientRect();
+    const g = c.getContext("2d");
+    if (!g) return;
+    g.fillStyle = bg;
+    g.fillRect(0, 0, c.width, c.height);
+    for (const el of inner.querySelectorAll("canvas")) {
+      if (el === c || el.classList.contains("map3d") || !el.width || !el.height) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      g.globalCompositeOperation = cs.mixBlendMode === "multiply" || cs.mixBlendMode === "screen" ? cs.mixBlendMode : "source-over";
+      g.drawImage(el, (r.left - at.left) * dpr, (r.top - at.top) * dpr, r.width * dpr, r.height * dpr);
+    }
+    g.globalCompositeOperation = "source-over";
+    stillBox = rectOf(canvasEl); // the tactical view's canvas, before it takes the 3D node
+    c.dataset.still = canvasEl.dataset.draws ?? "0";
+    still = c;
+  }
+
+  function dropStill(): void {
+    still?.remove();
+    still = null;
+  }
+
+  /** The flat canvas's box in the 3D canvas's (CSS pixels: left, top, width, height): where the tactical view's
+   * cells are, toward 3D where they were (the still's flat canvas: its place and size when it was taken). */
+  let stillBox: [number, number, number, number] | null = null;
+  function flatBox(): [number, number, number, number] | null {
+    const box = inner?.querySelector("canvas.map3d")?.getBoundingClientRect();
+    if (!box) return null;
+    const flat = morph === "3d" && stillBox ? stillBox : canvasEl ? rectOf(canvasEl) : null;
+    if (!flat) return null;
+    // the page shows the flat canvas's buffer stretched over whole device pixels: across from its box's left edge
+    // rounded to its right edge rounded, down from its top's pixel to its bottom's (floored; measured in Chromium at
+    // several pixel ratios); the 3D canvas sits on a whole device pixel (Map3D's nudge): the box as it shows
+    const d = window.devicePixelRatio || 1;
+    const x = (v: number) => Math.round(v * d + 1e-3);
+    const y = (v: number) => Math.floor(v * d + 1e-3);
+    const [l, t] = [x(flat[0]), y(flat[1])];
+    return [(l - Math.round(box.left * d)) / d, (t - Math.round(box.top * d)) / d, (x(flat[0] + flat[2]) - l) / d, (y(flat[1] + flat[3]) - t) / d];
+  }
+
+  function rectOf(el: HTMLElement): [number, number, number, number] {
+    const r = el.getBoundingClientRect();
+    return [r.left, r.top, r.width, r.height];
+  }
+
+  $effect(() => () => dropStill()); // the map gone mid-transition
 </script>
 
 <Frame
@@ -983,7 +1118,7 @@
       if (ev.button !== 1) mouse("up", ev);
     }}
     onmousemove={(ev) => {
-      if (!panEnd) mouse("move", ev); // no hover while the middle button pans
+      if (!panEnd && !morph) mouse("move", ev); // no hover while the middle button pans, nor mid-transition
     }}
     onmouseleave={() => {
       lastMove = "";
@@ -1001,18 +1136,25 @@
   <canvas bind:this={lightScrEl} class="light-glow" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={sideEl} class="sides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
   <canvas bind:this={guidesEl} class="guides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
-  {#if view3d}
+  {#if view3d || morph === "tactical"}
     <Map3D
       bind:this={map3d}
       bind:drawing={drawing3d}
-      data={sceneData}
-      hidden={!sceneData}
+      data={shownScene}
+      hidden={!shownScene}
+      {morph}
+      onMorphEnd={endedAt}
+      {flatBox}
       clock={effectClock}
       motionTime={(now) => (player?.playing ? player.motionTime(now) : null)}
       onCell={mouse3d}
       onLeave={() => send({ type: "map", id: n.id, action: "leave" })}
       onPan={panStart}
-      onFailed={() => send({ type: "map", id: n.id, action: "no3d" })}
+      onFailed={() => {
+        no3d = true;
+        endedAt(null);
+        send({ type: "map", id: n.id, action: "no3d" });
+      }}
     />
   {/if}
 </Frame>
