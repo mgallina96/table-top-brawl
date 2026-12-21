@@ -130,15 +130,22 @@ def test_no_gpu_in_chromium(chromium, tmp_path, monkeypatch):
 
 @pytest.mark.web
 def test_the_overview_stays_flat_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenario "The overview stays flat": `z` in 3D: the overview on the flat map (no 3D canvas); `z` again: back."""
+    """Scenario "The overview stays flat": `z` in 3D: the overview on the flat map (no 3D canvas) at once; `z`
+    again: back at once (map-3d-tactical-transition: no `morph` hook set either way, no still)."""
     s = three_d(light_room(tmp_path, dark=False), tmp_path, monkeypatch)
     with opened(chromium, s) as (page, _srv, errors):
         scene(page)
+        page.evaluate(
+            "() => { window.__morphs = []; const look = () => { const c = document.querySelector('canvas.map3d');"
+            " if ((c && c.dataset.morph) || document.querySelector('canvas.map-still')) window.__morphs.push(1);"
+            " requestAnimationFrame(look); }; look(); }"
+        )
         page.keyboard.press("m")
         page.keyboard.press("z")
         page.wait_for_function(f"!{CANVAS}", timeout=15000)
         page.keyboard.press("z")
         page.wait_for_function(f"{MODE} === 'gl'", timeout=15000)
+        assert page.evaluate("window.__morphs") == []
         assert not errors
 
 
@@ -565,7 +572,8 @@ def test_sides_shown_in_chromium(chromium, tmp_path, monkeypatch):
 @pytest.mark.web
 def test_back_to_flat_after_a_turn_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "Back to flat after a turn": a walk played in 3D, the flat map idle meanwhile (paused, not painted);
-    `3`: the flat map is painted at once with Aida on her new cell."""
+    `3`: the flat map is painted from the transition's start, under the 3D canvas (map-3d-tactical-transition), with
+    Aida on her new cell, and shows once the transition ends."""
     s = three_d(room(tmp_path, ("Aida Grassi", (3, 5)), ("Zoie Ross", (12, 5))), tmp_path, monkeypatch)
     flat = "document.querySelector('canvas[data-map=map]')"
     with opened(chromium, s) as (page, srv, errors):
@@ -580,9 +588,13 @@ def test_back_to_flat_after_a_turn_in_chromium(chromium, tmp_path, monkeypatch):
         poll(page, lambda: (3, 8) in {R.position(c) for c in fp.chars})
         poll(page, lambda: not m.playing)
         assert page.evaluate(f"{flat}.dataset.draws || '0'") == draws  # nothing painted while 3D showed
+        record(page, "(c.dataset.morph || '') + '|' + m.dataset.paused + '|' + m.dataset.draws")
         page.keyboard.press("3")
         page.wait_for_function(f"!{CANVAS} && {flat}.dataset.paused === '0'", timeout=15000)
         assert int(page.evaluate(f"{flat}.dataset.draws")) > int(draws)
+        # painted while the 3D canvas still covered it, from the transition's first frame on
+        under = [e.split("|") for e in recorded(page) if e.split("|")[0].startswith("tactical")]
+        assert under and all(paused == "0" and int(n) > int(draws) for _, paused, n in under), under
         assert not errors
 
 
@@ -942,3 +954,394 @@ def test_bloody_sandbags_in_chromium(chromium, tmp_path, monkeypatch):
             reds[gore] = sum(redness(page, project(page, p)) for p in crate_top(srv))
             assert not errors
     assert reds[True] > reds[False] + 20  # noqa: PLR2004  the stain's red, not noise
+
+
+# =========================================================================== the tactical transition
+# (map-3d-tactical-transition: the scene's `morph` hook, `toward,p`; the still's `still` hook; window.__fights.holdMorph)
+
+M = 380 / 480  # where the morph ends on the transition's progress (morph.ts: M)
+FLAT = "document.querySelector('canvas[data-map=map]')"
+STILL = "document.querySelector('canvas.map-still')"
+HOLD = "window.__fights.holdMorph = {}"
+PLAIN = [
+    "################",
+    "#..............#",
+    "#..............#",
+    "#...####.......#",
+    "#...####.......#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "#..............#",
+    "################",
+]  # a room with a wall block in it: no lamp, no fog, no crate
+# the pixels of a screenshot (a PNG, base64) at places on the page
+SHOT_JS = """async ([png, points]) => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
+  const k = document.createElement('canvas'); k.width = img.width; k.height = img.height;
+  const g = k.getContext('2d'); g.drawImage(img, 0, 0);
+  return points.map(([x, y]) => Array.from(g.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.slice(0, 3)));
+}"""
+
+
+def pitch_of(view: str) -> float:
+    """The camera's pitch from straight down (degrees) in a `view` hook (projection x view: its w row is minus the
+    look direction)."""
+    m = [float(v) for v in view.split(",")]
+    return math.degrees(math.atan2(-m[11], -m[7]))
+
+
+def morphs(entries: list[str]) -> list[tuple[str, float]]:
+    """The `morph` hook's entries (`toward,p`) among recorded `morph|...` values, in order, the empty ones left out."""
+    out = []
+    for e in entries:
+        hook = e.split("|")[0]
+        if hook:
+            toward, p = hook.split(",")
+            out.append((toward, float(p)))
+    return out
+
+
+def plain_room(tmp_path, monkeypatch, *, on: bool = True, motion: bool = False) -> H.Session:
+    """PLAIN with Aida at 2,6 and Zoie at 12,6, lit (no darkness), in 3D unless not `on` (its data root in tmp_path)."""
+    s = light_room(tmp_path, ("Aida Grassi", (2, 6)), ("Zoie Ross", (12, 6)), rows=PLAIN, dark=False, motion=motion)
+    if on:
+        return three_d(s, tmp_path, monkeypatch)
+    monkeypatch.setattr(paths, "DATA", tmp_path)
+    return s
+
+
+def at_rest(page) -> None:
+    """Wait until the 3D camera has glided to its window."""
+    page.wait_for_function(f"{CANVAS}.dataset.gliding === '0'", timeout=15000)
+
+
+def held_at_m(page) -> None:
+    """Wait until the transition stands at the end of its morph (holdMorph)."""
+    page.wait_for_function(f"({CANVAS}.dataset.morph || '').endsWith(',{M:.3f}')", timeout=15000)
+
+
+@pytest.mark.web
+def test_into_the_tactical_view_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Into the tactical view": `3` in 3D: the `morph` hook reads `tactical`, its progress rising; the pitch
+    half way through the morph is between 0 and 38 degrees; after the transition the 3D canvas is gone and the flat
+    canvas shows (not paused)."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch)) as (page, _srv, errors):
+        scene(page)
+        at_rest(page)
+        record(page, "(c.dataset.morph || '') + '|' + c.dataset.view + '|' + performance.now()")
+        page.keyboard.press("3")
+        page.wait_for_function(f"!{CANVAS} && {FLAT}.dataset.paused === '0'", timeout=15000)
+        rec = recorded(page)
+        seen = morphs(rec)
+        assert seen and all(t == "tactical" for t, _ in seen)
+        ps = [p for _, p in seen]
+        assert ps == sorted(ps) and ps[-1] > M  # rising, into the handoff
+        half = min((e for e in rec if e.split("|")[0]), key=lambda e: abs(float(e.split("|")[0].split(",")[1]) - M / 2))
+        assert 0 < pitch_of(half.split("|")[1]) < TILT
+        started = next(float(e.split("|")[2]) for e in rec if e.split("|")[0])
+        assert float(rec[-1].split("|")[2]) - started >= 380  # noqa: PLR2004  the morph at least, on display frames
+        assert page.evaluate(f"getComputedStyle({FLAT}).display") != "none"
+        assert not errors
+
+
+@pytest.mark.web
+def test_into_the_3d_view_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Into the 3D view": `3` on the tactical view: the `morph` hook reads `3d`, falling from 1; the still
+    shows under the 3D canvas while it fades in; at the end the camera is at its 38-degree pose over the window."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch, on=False), flat=True) as (page, srv, errors):
+        page.keyboard.press("3")
+        page.wait_for_function(f"['gl', 'off', 'lost'].includes({MODE})", timeout=15000)
+        if page.evaluate(MODE) != "gl":
+            pytest.skip("this Chromium makes no WebGL2 renderer")
+        record(page, f"(c.dataset.morph || '') + '|' + !!{STILL} + '|' + c.style.opacity")
+        page.wait_for_function(f"Number({CANVAS}.dataset.renders) > 0 && !{CANVAS}.dataset.morph", timeout=15000)
+        rec = recorded(page)
+        seen = morphs(rec)
+        assert seen and all(t == "3d" for t, _ in seen)
+        ps = [p for _, p in seen]
+        assert ps == sorted(ps, reverse=True) and ps[0] > M
+        fading = [e for e in rec if e.split("|")[0] and float(e.split("|")[0].split(",")[1]) > M]
+        assert any(e.split("|")[1] == "true" and 0 < float(e.split("|")[2]) < 1 for e in fading)  # the still under
+        assert page.evaluate(f"!{STILL}")
+        assert pitch_of(page.evaluate(f"{CANVAS}.dataset.view")) == pytest.approx(TILT, abs=0.01)
+        m = srv.presenter.maps["map"]
+        assert hook(page, "cam") == [
+            ",".join(map(str, [*node_cell(srv, (m.window.x0, m.window.y0)), m.window.cols, m.window.rows]))
+        ]
+        assert not errors
+
+
+def shot(page) -> str:
+    import base64
+
+    return base64.b64encode(page.screenshot()).decode()
+
+
+def pixels(page, png: str, points: list[list[float]]) -> list[list[int]]:
+    return page.evaluate(SHOT_JS, [png, points])
+
+
+def edge(row: list[list[int]]) -> int:
+    """The first index along `row` whose colour differs from the first's by more than 4 levels a channel."""
+    return next(i for i, c in enumerate(row) if max(abs(a - b) for a, b in zip(c, row[0], strict=True)) > 4)  # noqa: PLR2004
+
+
+@pytest.mark.web
+def test_pixels_at_the_handoff_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Pixels at the handoff": a transition toward the tactical view held at the end of its morph on a room
+    with two fighters: at sample cells of bare floor the page's colours (the 3D canvas over everything) are within 12
+    levels a channel of the tactical view's once the transition ends, and the wall block's edges, next to the floor,
+    are on the same pixels in both."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch)) as (page, srv, errors):
+        scene(page)
+        at_rest(page)
+        m = srv.presenter.maps["map"]
+        cam = [int(v) for v in page.evaluate(f"{CANVAS}.dataset.cam").split(",")]
+        node = lambda x, y: (cam[0] + x - m.window.x0, cam[1] + y - m.window.y0)  # noqa: E731  the 3D node's cells
+        page.evaluate(HOLD.format("true"))
+        page.keyboard.press("3")
+        held_at_m(page)
+        frames(page, 3)
+
+        def rect(cell: tuple[int, int]) -> tuple[list[float], list[float]]:
+            c, r = node(*cell)
+            return project(page, (c, 0, r)), project(page, (c + 1, 0, r + 1))
+
+        cells = [(x, y) for x in range(1, 15) for y in range(1, 9)]
+        floor = [c for c in cells if c not in {(2, 6), (12, 6)} and not (4 <= c[0] <= 7 and 3 <= c[1] <= 4)]
+        points = []
+        for cell in floor:
+            (x0, y0), (x1, y1) = rect(cell)
+            points += [[x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy] for fx in (0.2, 0.5, 0.8) for fy in (0.2, 0.5, 0.8)]
+        # the wall block (4..7, 3..4): a line across its west edge from the floor at 2,3, and one down its south edge
+        (wx0, wy0), (wx1, wy1) = rect((4, 3))
+        (fx0, _), _ = rect((2, 3))
+        across = [[x + 0.5, wy0 + (wy1 - wy0) * 0.2] for x in range(int(fx0), int(wx1))]  # clear of the glyphs
+        (sx0, sy0), (sx1, _) = rect((5, 4))
+        (_, _), (_, gy1) = rect((5, 6))
+        down = [[sx0 + (sx1 - sx0) * 0.2, y + 0.5] for y in range(int(gy1), int(sy0) - 1, -1)]
+        three = shot(page)
+        page.evaluate(HOLD.format("false"))
+        page.wait_for_function(f"!{CANVAS}", timeout=15000)
+        frames(page, 3)
+        flat = shot(page)
+        a, b = pixels(page, three, points), pixels(page, flat, points)
+        gaps = [max(abs(p - q) for p, q in zip(u, v, strict=True)) for u, v in zip(a, b, strict=True)]
+        # each cell's colours (its nine samples' mean) within 12 levels a channel; nearly every sample the same: the
+        # page may squeeze a canvas of a fractional width by a column, at a place of its own
+        means = [
+            max(abs(sum(u[k] for u in a[i : i + 9]) - sum(v[k] for v in b[i : i + 9])) / 9 for k in range(3))
+            for i in range(0, len(a), 9)
+        ]
+        assert max(means) <= 12, max(means)  # noqa: PLR2004
+        same = sum(g <= 12 for g in gaps) / len(gaps)  # noqa: PLR2004
+        assert same >= 0.98, same  # noqa: PLR2004
+        xa, xb = edge(pixels(page, three, across)), edge(pixels(page, flat, across))
+        ya, yb = edge(pixels(page, three, down)), edge(pixels(page, flat, down))
+        assert abs(xa - xb) <= 1 and abs(ya - yb) <= 1, (xa, xb, ya, yb)
+        print(
+            f"handoff: {same:.4f} of the samples within 12, {sum(g == 0 for g in gaps) / len(gaps):.4f} equal, worst cell"
+            f" {max(means):.1f}; the wall's edges {xa - xb} px across, {ya - yb} px down"
+        )
+        assert not errors
+
+
+@pytest.mark.web
+def test_3_mid_way_reverses_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "`3` mid-way reverses": `3` about 150 ms into a transition toward the tactical view: the hook reads
+    `3d` with the progress it had, falling, and the transition ends in the 3D view about as long after."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch)) as (page, srv, errors):
+        scene(page)
+        at_rest(page)
+        record(page, "(c.dataset.morph || '') + '|' + performance.now()")
+        page.keyboard.press("3")
+        page.wait_for_function(
+            "window.__rec.some((v) => Number(v.split('|')[0].split(',')[1] || 0) >= 0.3)", timeout=15000
+        )
+        page.keyboard.press("3")
+        page.wait_for_function(f"{CANVAS} && !{CANVAS}.dataset.morph && {MODE} === 'gl'", timeout=15000)
+        poll(page, lambda: srv.presenter.view3d)
+        rec = recorded(page)
+        seen = morphs(rec)
+        turn = next(i for i, (t, _) in enumerate(seen) if t == "3d")
+        assert all(t == "tactical" for t, _ in seen[:turn]) and all(t == "3d" for t, _ in seen[turn:])
+        # from where it was: one display frame's step at most (a frame's gap counts up to the player's STALL_MS, 50 ms
+        # of TRANSITION_MS' 480)
+        assert abs(seen[turn][1] - seen[turn - 1][1]) <= 50 / 480 + 0.01, seen[turn - 1 : turn + 1]  # noqa: PLR2004
+        back = [p for _, p in seen[turn:]]
+        assert back == sorted(back, reverse=True)
+        assert page.evaluate(f"{FLAT}.dataset.paused") == "1"  # the 3D view at rest: the flat map idle again
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_key_mid_way_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A key mid-way": shift+right while a transition toward the tactical view runs (held at M): it ends
+    in the tactical view before the key reaches the host, and the tactical view pans."""
+    rows = ["#" * 120] + ["#" + "." * 118 + "#"] * 10 + ["#" * 120]
+    s = three_d(
+        light_room(tmp_path, ("Aida Grassi", (3, 3)), ("Zoie Ross", (6, 5)), rows=rows, dark=False),
+        tmp_path,
+        monkeypatch,
+    )
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        m = srv.presenter.maps["map"]
+        page.keyboard.press("m")
+        poll(page, lambda: srv.presenter.focused == "map")
+        page.evaluate(HOLD.format("true"))
+        page.keyboard.press("3")
+        held_at_m(page)
+        x0 = m.window.x0
+        page.keyboard.press("Shift+ArrowRight")
+        page.wait_for_function(f"!{CANVAS}", timeout=15000)  # holdMorph still on: the key ended it
+        poll(page, lambda: m.window.x0 > x0)
+        assert not srv.presenter.view3d
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_click_mid_way_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A click mid-way": a click on a floor cell while a transition toward the tactical view runs: it ends
+    in the tactical view and the host takes the click on that cell."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch)) as (page, srv, errors):
+        scene(page)
+        at_rest(page)
+        m = srv.presenter.maps["map"]
+        cam = [int(v) for v in page.evaluate(f"{CANVAS}.dataset.cam").split(",")]
+        target = (9, 2)
+        c, r = cam[0] + target[0] - m.window.x0, cam[1] + target[1] - m.window.y0
+        page.evaluate(HOLD.format("true"))
+        page.keyboard.press("3")
+        held_at_m(page)
+        sent: list = []
+        real = srv.map_mouse
+
+        def spy(msg: dict) -> bool:
+            sent.append(msg)
+            return real(msg)
+
+        srv.map_mouse = spy
+        page.mouse.click(*project(page, (c + 0.5, 0, r + 0.5)))
+        page.wait_for_function(f"!{CANVAS}", timeout=15000)
+        poll(page, lambda: any(msg["action"] == "up" for msg in sent))
+        down = next(msg for msg in sent if msg["action"] == "down")
+        assert m.cell_at(down["x"], down["y"]) == target
+        assert not any(msg["action"] == "move" for msg in sent[: sent.index(down)])  # no hover mid-transition
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_turn_arrives_mid_way_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A turn arrives mid-way": a turn's motion reaches the map while a transition toward the 3D view runs
+    (held at M): the transition ends in the 3D view and the motion plays there (its cards move)."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch, on=False, motion=True), flat=True) as (page, srv, errors):
+        page.evaluate(HOLD.format("true"))
+        page.keyboard.press("3")
+        page.wait_for_function(f"['gl', 'off', 'lost'].includes({MODE})", timeout=15000)
+        if page.evaluate(MODE) != "gl":
+            pytest.skip("this Chromium makes no WebGL2 renderer")
+        held_at_m(page)
+        fp = srv.presenter
+        aida = fp.by_name("Aida Grassi")
+        record(page, "(c.dataset.morph || '') + '|' + (c.dataset.places || '')")
+
+        def turn() -> None:
+            fp.dest = (2, 8)
+            fp.actions.rebuild_actions()
+            fp.action_act()
+            srv.changed()
+
+        srv.running_loop().call_soon_threadsafe(turn)
+        page.wait_for_function(f"!{CANVAS}.dataset.morph", timeout=15000)  # holdMorph still on: the turn ended it
+        poll(page, lambda: R.position(aida) == (2, 8))
+        poll(page, lambda: not fp.maps["map"].playing)
+        rec = recorded(page)
+        ended = next(i for i, e in enumerate(rec) if not e.split("|")[0])
+        zs = {round(place_of(e.split("|")[1], R.fid(aida))[2], 2) for e in rec[ended:] if e.split("|")[1]}
+        assert len(zs) > 2, zs  # noqa: PLR2004  Aida's card walked in the 3D view
+        assert page.evaluate(f"{FLAT}.dataset.paused") == "1"
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_still_toward_3d_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A still toward 3D": `3` on the tactical view: the still is taken before the flat canvas paints the
+    3D node (its `still` hook is the flat canvas's `draws` before the key); once the transition ends the still is
+    gone and the flat canvas is paused."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch, on=False), flat=True) as (page, _srv, errors):
+        page.wait_for_function(f"Number({FLAT}.dataset.draws || 0) > 0", timeout=15000)
+        frames(page, 5)
+        draws = page.evaluate(f"{FLAT}.dataset.draws")
+        page.evaluate(HOLD.format("true"))
+        page.keyboard.press("3")
+        page.wait_for_function(f"!!{STILL}", timeout=15000)
+        assert page.evaluate(f"{STILL}.dataset.still") == draws
+        if page.evaluate(f"['gl', 'off', 'lost'].includes({MODE}) && {MODE}") != "gl":
+            page.wait_for_function(f"['gl', 'off', 'lost'].includes({MODE})", timeout=15000)
+        if page.evaluate(MODE) != "gl":
+            pytest.skip("this Chromium makes no WebGL2 renderer")
+        page.evaluate(HOLD.format("false"))
+        page.wait_for_function(f"!{CANVAS}.dataset.morph && Number({CANVAS}.dataset.renders) > 0", timeout=15000)
+        assert page.evaluate(f"!{STILL}")
+        page.wait_for_function(f"{FLAT}.dataset.paused === '1'", timeout=15000)
+        assert not errors
+
+
+@pytest.mark.web
+def test_no_gpu_no_transition_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "No GPU, no transition": `?gpu=0`, `3` twice: the flat canvas shows throughout, no `morph` hook is
+    set and no still is taken."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch, on=False), "&gpu=0", flat=True) as (page, srv, errors):
+        page.evaluate(
+            f"() => {{ window.__seen = []; const look = () => {{ const c = {CANVAS}, f = {FLAT};"
+            f" window.__seen.push([c ? c.dataset.morph || '' : '', !!{STILL}, f ? getComputedStyle(f).display : 'gone']);"
+            " requestAnimationFrame(look); }; look(); }"
+        )
+        page.keyboard.press("3")
+        poll(page, lambda: srv.presenter.view3d)
+        page.wait_for_function(f"{MODE} === 'off'", timeout=15000)
+        frames(page, 5)
+        page.keyboard.press("3")
+        poll(page, lambda: not srv.presenter.view3d)
+        frames(page, 5)
+        seen = page.evaluate("window.__seen")
+        assert seen and all(m == "" and not still and shown != "none" for m, still, shown in seen), seen
+        assert not errors
+
+
+@pytest.mark.web
+def test_remembered_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Remembered" (the page): a fight opened in 3D shows the 3D view with no transition (no `morph` hook,
+    the canvas opaque, no still)."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch)) as (page, _srv, errors):
+        page.evaluate(
+            f"() => {{ window.__morphs = []; const look = () => {{ const c = {CANVAS}; if (c && c.dataset.morph) window.__morphs.push(c.dataset.morph); requestAnimationFrame(look); }}; look(); }}"
+        )
+        scene(page)
+        frames(page, 5)
+        assert page.evaluate("window.__morphs") == []
+        assert page.evaluate(f"getComputedStyle({CANVAS}).opacity") == "1"
+        assert page.evaluate(f"!{STILL}")
+        assert not errors
+
+
+@pytest.mark.web
+def test_switching_on_and_off_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Switching on and off" (the page): `3` on the tactical view, then again: the toasts "3D view" and
+    "Tactical view"."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch, on=False), flat=True) as (page, srv, errors):
+        page.keyboard.press("3")
+        page.wait_for_function(
+            "[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('3D view'))", timeout=15000
+        )
+        poll(page, lambda: srv.presenter.view3d)
+        page.wait_for_function(f"!{CANVAS} || !{CANVAS}.dataset.morph", timeout=15000)
+        frames(page, 40)
+        page.keyboard.press("3")
+        page.wait_for_function(
+            "[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Tactical view'))",
+            timeout=15000,
+        )
+        assert not errors
