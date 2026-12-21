@@ -589,10 +589,7 @@ ROOT_FIELDS = {  # data/settings.json, which no model describes (settings.py rea
     "default": ("string", "The setting the programs open with no --setting: a setting's folder name."),
     "gore": ("boolean", "Whether the browser draws gore (default false)."),
     "gore_overkill": ("boolean", "With gore: an overkill is drawn past the usual caps (default false)."),
-    "map_3d": (
-        "boolean",
-        "Whether fights open with the map in 3D (the fight screen's 3 key writes it; default false).",
-    ),
+    "map_3d": ("boolean", "Whether fights open with the map in 3D (the fight screen's 3 key writes it; default true)."),
     "narrator_model": ("string", "The model the prose narrator asks. $FIGHTS_NARRATOR_MODEL wins over it."),
 }
 

@@ -691,15 +691,43 @@ remembered in the data root's `settings.json`). Its shape, and why:
   mapping): three.js's colour management would wash the flat map's colours out.
 - **Cut-away near walls.** A cell at least 0.8 tall whose north neighbour in the window is lower is drawn 0.28 tall; the
   window's first row is never cut (the arena's north wall stays whole).
-- **Motions play flat.** A `play` hides the 3D canvas and the flat map plays the frames; `played` shows it again. Moving
-  the cards along the frames is map-3d-motion's.
+- **Motions play in 3D (map-3d-motion).** The host puts every fighter's place into the frames as `set` ops of `living`
+  where it changes (`moving_living()`, from `layers.living_of()` with each frame's `fighters`), the 3D floor's changed
+  cells as a `floor` op in the frame's `ops` (`moving_floor()`: each frame's bare floor, drawn with the frame's
+  flashes, glyphs and callouts), and a hit's `strike` and `flash` beside its `ms` (`layers.strikes_of()`); the held
+  tree takes the last frame's of each, so the motion's end brings the rest. `living` and `floor` are held in
+  `hold_playing()` like the figures. The client builds the cards' moves from the frames at `play` (`map3d/moves.ts`,
+  no three.js: slide, hop, lunge, flash) and places them on the player's motion time each display frame; no motion
+  playing, the cards stand where the node has them (a key that ends the motion has painted every frame already).
+- **A strike comes from a flash.** A frame of phase ACT whose full flash (a colour, not a fade's `(colour, share)`)
+  covers a cell another fighter stands on is the actor's strike; the actor is the session's last change's (the turn
+  playing). An action with no flash shows no lunge; the fade frames don't lunge again.
+- **Cards keep their meshes.** A card is built again only when its looks change (its key, label, colour, size, icon,
+  tag, the side overlay), never for its cell or its lying: pose() places it, turns it between standing and lying on
+  the lying labels' clock (Lying.keyAngles(), a slerp between the two poses), lunges it and tints it on every frame.
+- **Effects are the flat layers on textures.** The scene owns a FireLayer (its 2D path, no GL canvas), a BurstLayer and
+  an AcidLayer on canvases as big as the floor's texture, placed by the floor MapCanvas's cellRect(); their schedule
+  is wrapped so each draw marks its texture dirty, and a dirty texture is sent at most every FIRE_STEP_MS. The fire's
+  `onBurn` feeds the scene's LightLayer (the map lit by it). Embers (`embers.ts`, a Points cloud) and the shots'
+  sprites are drawn by the scene itself, on the effect clock.
+- **The flat map idles.** While the 3D view draws, Map.svelte's canvas is a PausableCanvas (`map3d/idle.ts`) that paints nothing; its
+  grid, player and ground still follow every patch. The flat effect layers get no effects, the light, the fog and
+  the standing flames are given nothing, and the side overlay's canvas is cleared. Back to flat, it paints at once.
+- **The default.** A missing `map_3d` reads as `settings.MAP_3D_DEFAULT` (true); the tests' conftest makes it false
+  (every fight test would otherwise build the floor and lay the 3D canvas over the flat map), and a test of the
+  default takes the `shipped_3d_default` fixture. The screenshot recipes shot without the GPU wrap their program in
+  `flat_map()`, so the manual's map pictures stay flat without writing any settings.json.
 
 Pitfalls found: the camera's distance is searched with a far plane larger than any candidate (a far plane shorter than
 the distance projects every point past `z = 1` and nothing fits); `failIfMajorPerformanceCaveat` makes a software
 renderer count as no WebGL2 (the flat map, "3D needs WebGL2"); headless Chromium on this machine does make a WebGL2
 context, but the browser tests still skip when the 3D canvas's `mode` isn't `gl`. Test hooks on the 3D canvas's
 dataset: `mode`, `renders`, `window` (`col,row,cols,rows`), `solids` (tops, sides), `cards`, `fog` (planes), `view`
-(the projection x view matrix, to project a scene point onto the page).
+(the projection x view matrix, to project a scene point onto the page); map-3d-motion's: `places` (each card's
+`key:x,y,z,turn,flash`, its turn signed by the side), `sides`, `callouts`, `shots` (`x,y,z` of each flying), `embers`
+and `embersMax`, `uploads` (effect textures sent), `fireLit` (fires the light was told of); and on the flat map's
+canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a
+motion's middle is gone by the time a poll from Python looks.
 
 ## The icon preview (icon-preview)
 

@@ -772,6 +772,9 @@ class Map(Component):
     `view3d` (web-map-3d): the client lays its 3D view over the map (where it can draw one); with it, `floor` (the
     window's cells drawn with no fighters and every standing cell as the floor under it, map_text(bare=True), its
     first cell the window's) and `solids` (`{at, shapes, cells}`, layers.solid_field()).
+    Map-3d-motion, while a motion plays: `living_frames` (the `living` entries at each of `frames`), `floor_frames`
+    (the `floor` at each, drawn with the frame's flashes, glyphs and callouts; only with `floor`) and `strikes` (each
+    frame's `strike` and `flash` for the 3D view's cards, layers.strikes_of()); a host paints them with the frame.
     """
 
     text: Text | str = ""
@@ -818,6 +821,9 @@ class Map(Component):
     view3d: bool = False  # web-map-3d: the client shows the 3D view over the flat map (the fight screen's `3`)
     floor: Text | str | None = None  # web-map-3d: the window drawn bare (map_text(bare=True)), the 3D view's floor
     solids: dict | None = None  # web-map-3d: the window's standing cells (layers.solid_field())
+    living_frames: tuple = ()  # map-3d-motion: `living` at each of `frames` (a host paints them with the frame)
+    floor_frames: tuple = ()  # map-3d-motion: `floor` at each of `frames` (Text or str each)
+    strikes: tuple = ()  # map-3d-motion: each frame's `strike` and `flash` ({} for none), layers.strikes_of()
 
     @property
     def focusable(self) -> bool:

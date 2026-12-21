@@ -12,7 +12,15 @@
 // Colours are display values throughout: the canvases' colours go in as they are (NoColorSpace) and one raw shader
 // lights everything (multiply by the darkness canvas, then screen the glow, as the page blends them over the flat
 // map), read at the point's place on the floor.
+//
+// Motions (map-3d-motion) play here too: the cards follow the frames' `living` on the motion's time (moves.ts), tip
+// over on the lying labels' clock (lying.ts), lunge on a strike and take a frame's flash; the motion's fire, bursts
+// and acid are drawn by their flat layers on canvases of their own, laid as textures just over the floor, with
+// embers over the flames (embers.ts), the shots fly as sprites and the callouts float as tags.
 import * as THREE from "three";
+import { AcidLayer, type AcidEffect } from "../acid";
+import { BurstLayer, type BurstEffect } from "../bursts";
+import { FIRE_STEP_MS, FireLayer, type FireEffect } from "../fire";
 import { FogLayer, type FogData } from "../fog";
 import { CellGrid, MapCanvas, SOLID, TOP, type Metrics } from "../grid";
 import { Ground, YOUNG_FRAME_MS, type GroundMark, type LiquidCells, type MarkStyle } from "../ground";
@@ -20,12 +28,15 @@ import { sceneOf } from "../gore";
 import type { FigureEntry, IconShape } from "../icons";
 import { LightLayer, type LightData } from "../light";
 import { LiquidLayer, frameAt } from "../liquid";
-import type { LivingEntry, LyingEntry } from "../lying";
+import { Lying, type LivingEntry, type LyingEntry } from "../lying";
 import { drawPaths, type PathColours, type PathEntry } from "../paths";
-import type { Cell, CellPatch } from "../protocol";
+import type { Cell, CellPatch, PlayFrame } from "../protocol";
+import { SHOT_COLOUR, type ShotEffect } from "../shots";
 import type { WetField } from "../wet";
 import type { SpillsField } from "../acid";
-import { cardCanvas, cardsOf, inkAt, LEAN, tagCanvas, type Card } from "./cards";
+import { calloutCanvas, calloutsOf, cardCanvas, cardsOf, inkAt, LEAN, tagCanvas, type Callout, type Card } from "./cards";
+import { burning, embersAt, type Fire } from "./embers";
+import { flashAt, lungeAt, motionOf, placeAt, shotPlace, type CardMotion } from "./moves";
 import { atlasU, faceAtlas } from "./faces";
 import { floorCell } from "./pick";
 import { buildSolids, drawnHeight, type Quad, type Solids } from "./solids";
@@ -44,7 +55,14 @@ export const FOG_PLANES: [number, number][] = [
 export const CARD_LEAST = 0.5; // a card is drawn at least this lit: a fighter in the dark can still be found
 export const FOOT_AHEAD = 0.3; // a standing card's foot is this much of their footprint south of its centre
 export const MARGIN = 0.92; // the window's share of the view (its edges kept clear of the pane's)
+export const EFFECT_LIFT = 0.02; // the effects' planes (fire, bursts, acid): this far over the floor
+export const SHOT_HEIGHT = 0.7; // a shot flies this high over the floor
+export const CALLOUT_HEIGHT = 1.6; // a callout's tag: this high over its cell
+export const SIDE_RING = 2; // the side overlay: the ring this many times as thick ...
+export const SIDE_TAG = 1.5; // ... and the name tag this many times as big
+const MAX_EMBERS = 4096;
 const RAD = Math.PI / 180;
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const BACKGROUND = "#0b0d0f";
 const BLANK: Cell = ["  ", "#000000", BACKGROUND, 0];
 
@@ -73,6 +91,7 @@ export interface SceneData {
   cold: [number, number][];
   gore: boolean;
   overkill: boolean;
+  sideOverlay: boolean; // side-overlay: every card flat in its side's colour, its ring and tag bigger
 }
 
 const VS = `
@@ -84,11 +103,13 @@ void main() {
 }`;
 const FS = `
 uniform sampler2D map; uniform sampler2D mul; uniform sampler2D scr; uniform vec2 cells; uniform float least;
-uniform float alpha;
+uniform float alpha; uniform vec4 tint; uniform vec4 sideInk;
 varying vec2 vUv; varying vec2 vLit; varying float vShade; varying float vOwn;
 void main() {
   vec4 c = texture2D(map, vUv);
   if (c.a * alpha < 0.02) discard;
+  if (sideInk.a > 0.5) { gl_FragColor = vec4(sideInk.rgb, c.a * alpha); return; } // the side overlay: unlit, one colour
+  c.rgb = mix(c.rgb, tint.rgb, tint.a); // a frame's flash on a card
   vec2 at = vec2(vLit.x / cells.x, 1.0 - vLit.y / cells.y);
   vec4 m = texture2D(mul, at), s = texture2D(scr, at);
   vec3 light = max(mix(vec3(1.0), m.rgb, m.a), vec3(max(least, vOwn))); // as the page blends it: multiply ...
@@ -142,12 +163,29 @@ const UNIT = [
 ];
 const ONES = [1, 1, 1, 1];
 
-/** A fighter in the scene: their card, its picture, its tag. */
+/** A fighter in the scene: their card, its picture, its ring and tag (shown while they stand). */
 interface Standing {
   card: Card;
   body: THREE.Group;
   mesh: THREE.Mesh;
   picture: HTMLCanvasElement;
+  feet: THREE.Object3D[]; // the dark disc and the side's ring, and the name tag
+}
+
+/** A shot flying (map-3d-motion): its effect, when it leaves (effect clock), its sprite. */
+interface Flying {
+  effect: ShotEffect;
+  start: number;
+  sprite: THREE.Sprite;
+}
+
+/** The effect layers drawn on canvases laid over the floor (map-3d-motion), each with its texture and plane. */
+interface Layered {
+  canvas: HTMLCanvasElement;
+  tex: THREE.CanvasTexture | null;
+  plane: THREE.Mesh | null;
+  dirty: boolean; // drawn since its texture was sent
+  additive: boolean;
 }
 
 let halo: THREE.CanvasTexture | null = null;
@@ -165,6 +203,21 @@ function haloTexture(): THREE.CanvasTexture {
   g.fillRect(0, 0, 64, 64);
   halo = new THREE.CanvasTexture(c);
   return halo;
+}
+
+/** A shot's glyph in its colour, for its sprite. */
+function shotCanvas(glyph: string, colour: string): HTMLCanvasElement {
+  const c = make(64, 64);
+  const g = c.getContext("2d")!;
+  g.font = "700 44px 'Fira Code', monospace";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineWidth = 6;
+  g.strokeStyle = "#000000";
+  g.strokeText(glyph, 32, 34);
+  g.fillStyle = colour;
+  g.fillText(glyph, 32, 34);
+  return c;
 }
 
 /** Whether a WebGL2 renderer could be made here, by Gpu.can()'s rules (`off`: `?gpu=0`). */
@@ -225,7 +278,26 @@ export class Scene3D {
   private atlasTex: THREE.CanvasTexture | null = null;
   private halos: THREE.Sprite[] = [];
   private standing: Standing[] = [];
-  private shown = { solids: "", cards: "", fog: "", halos: "" };
+  private shown = { solids: "", cards: "", fog: "", halos: "", callouts: "" };
+  // map-3d-motion: the motion's cards, the lying clock, the effects
+  /** The motion's own time at `now` (Player.motionTime()), null while none plays. */
+  motionTime: (now: number) => number | null = () => null;
+  /** The effect clock at `now` (Player.clock()): the effects' layers, the embers and the shots run on it. */
+  clock: (now: number) => number = (now) => now;
+  private moves: CardMotion | null = null;
+  private lying = new Lying();
+  private fx: Layered[] = [];
+  private fire: FireLayer;
+  private bursts: BurstLayer;
+  private acid: AcidLayer;
+  private fxAt = -Infinity;
+  private uploads = 0;
+  private fires: Fire[] = [];
+  private embers: THREE.Points | null = null;
+  private embersMax = 0;
+  private fireLit = 0;
+  private flying: Flying[] = [];
+  private tags: THREE.Sprite[] = [];
   private size: [number, number, number] = [0, 0, 1];
   private running = false;
   private dirty = true;
@@ -245,6 +317,33 @@ export class Scene3D {
     this.fog = new FogLayer(this.fogCanvas, make);
     this.fogTex = this.smooth(this.fogCanvas);
     this.liquid.onReady = () => (this.floorDirty = true);
+    this.light.effectClock = (now) => this.clock(now);
+    // the effect layers on canvases of their own: each draw marks its texture to be sent again
+    const layer = (additive: boolean): [HTMLCanvasElement, (fn: (now: number) => void) => void] => {
+      const l: Layered = { canvas: make(1, 1), tex: null, plane: null, dirty: false, additive };
+      this.fx.push(l);
+      const schedule = (fn: (now: number) => void) =>
+        requestAnimationFrame((now) => {
+          fn(now);
+          l.dirty = true;
+          this.run();
+        });
+      return [l.canvas, schedule];
+    };
+    const [fireCanvas, fireSchedule] = layer(true);
+    this.fire = new FireLayer(fireCanvas, make, fireSchedule);
+    this.fire.clock = (now) => this.clock(now);
+    this.fire.onBurn = (effects, t0) => {
+      this.light.addEffects(effects, t0); // the flames light the map, as on the flat map
+      this.fireLit++;
+      this.canvas.dataset.fireLit = String(this.fireLit);
+    };
+    const [burstCanvas, burstSchedule] = layer(false);
+    this.bursts = new BurstLayer(burstCanvas, burstSchedule);
+    this.bursts.clock = (now) => this.clock(now);
+    const [acidCanvas, acidSchedule] = layer(false);
+    this.acid = new AcidLayer(acidCanvas, acidSchedule);
+    this.acid.clock = (now) => this.clock(now);
     canvas.addEventListener("webglcontextlost", this.lose);
     canvas.dataset.mode = "gl";
     canvas.dataset.renders = "0";
@@ -280,6 +379,8 @@ export class Scene3D {
       cells: { value: new THREE.Vector2(Math.max(1, this.cols), Math.max(1, this.rows)) },
       least: { value: least },
       alpha: { value: alpha },
+      tint: { value: new THREE.Vector4(0, 0, 0, 0) },
+      sideInk: { value: new THREE.Vector4(0, 0, 0, 0) },
     };
     return new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms, ...opts });
   }
@@ -333,14 +434,100 @@ export class Scene3D {
       if (this.floorMesh) this.drop(this.floorMesh);
       this.floorMesh = this.sheet(0, this.material(this.floorTex));
     }
+    if (reshaped || this.fx.some((l) => !l.plane)) this.setEffectPlanes();
     this.setGround(d, was);
     this.setLight(d);
     this.setSolids(d);
     this.setHalos(d);
     this.setFog(d, reshaped);
+    const now = performance.now();
+    const [c0, r0, cw, rh] = this.win;
+    this.lying.update(d.lying, d.living, now, (c, r) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh);
     this.setCards(d);
+    this.setCallouts();
+    this.fire.setStanding(d.flames, now); // standing-flames: the burning tiles burn on the fire's canvas
     this.dirty = true;
     this.run();
+  }
+
+  /** A motion of map `id` starts (map-3d-motion): its frames, for the cards' moves (from the `living` the node has). */
+  play(id: string, frames: PlayFrame[]): void {
+    this.moves = motionOf(id, frames, this.data?.living ?? []);
+    this.dirty = true;
+    this.run();
+  }
+
+  /** The motion's effects from `start` (effect clock): the fire, bursts and acid on their canvases, the shots. */
+  effects(effects: FireEffect[], start: number): void {
+    this.fire.start(effects, start);
+    this.bursts.start(effects as unknown as BurstEffect[], start);
+    this.acid.start(effects as unknown as AcidEffect[], start);
+    for (const e of effects) if (e.kind === "fire" && e.cells?.length) this.fires.push({ effect: e, start: start + e.at });
+    for (const e of effects as unknown as ShotEffect[]) {
+      if (e.kind !== "shot" || !Array.isArray(e.from) || !Array.isArray(e.to)) continue;
+      const tex = new THREE.CanvasTexture(shotCanvas(e.glyph, e.colour || SHOT_COLOUR));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+      sprite.scale.set(0.7, 0.7, 1);
+      sprite.renderOrder = 8;
+      sprite.visible = false;
+      this.scene.add(sprite);
+      this.flying.push({ effect: e, start: start + e.at, sprite });
+    }
+    this.dirty = true;
+    this.run();
+  }
+
+  /** The effects gone at once (a key cut the motion short). */
+  dropEffects(): void {
+    this.fire.drop();
+    this.bursts.drop();
+    this.acid.drop();
+    this.fires = [];
+    for (const f of this.flying) this.drop(f.sprite);
+    this.flying = [];
+    for (const l of this.fx) l.dirty = true;
+    this.dirty = true;
+  }
+
+  /** The effect layers' planes, EFFECT_LIFT over the floor (the fire's added, the others blended normally). */
+  private setEffectPlanes(): void {
+    for (const l of this.fx) {
+      if (l.plane) this.drop(l.plane);
+      l.tex?.dispose();
+      l.tex = this.texture(l.canvas);
+      l.tex.generateMipmaps = false;
+      l.tex.minFilter = THREE.LinearFilter;
+      const opts: THREE.ShaderMaterialParameters = { transparent: true, depthWrite: false };
+      if (l.additive) opts.blending = THREE.AdditiveBlending;
+      l.plane = this.sheet(EFFECT_LIFT, this.material(l.tex, { least: 1 }, opts));
+      l.plane.renderOrder = 2;
+      l.dirty = true;
+    }
+  }
+
+  /** The callouts (the cells flagged TOP) as tags CALLOUT_HEIGHT over their cells, unlit, over everything. */
+  private setCallouts(): void {
+    const [c0, r0, cw, rh] = this.win;
+    const callouts = calloutsOf(this.artGrid.rows, TOP).filter((c) => c.row >= r0 && c.row < r0 + rh && c.col + c.cells > c0 && c.col < c0 + cw);
+    const key = JSON.stringify(callouts);
+    if (key === this.shown.callouts) return;
+    this.shown.callouts = key;
+    for (const t of this.tags) this.drop(t);
+    this.tags = callouts.map((c: Callout) => {
+      const picture = calloutCanvas(c, make);
+      const tex = new THREE.CanvasTexture(picture);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false }));
+      const h = 0.42;
+      tag.scale.set((h * picture.width) / picture.height, h, 1);
+      tag.position.set(c.col + c.cells / 2, CALLOUT_HEIGHT, c.row + 0.5);
+      tag.renderOrder = 10; // after everything
+      this.scene.add(tag);
+      return tag;
+    });
+    this.canvas.dataset.callouts = callouts.map((c) => c.text).join(";");
+    this.dirty = true;
   }
 
   /** The node's cells a patch changed: the tops drawn again there, the light told (a fighter's cell). */
@@ -355,6 +542,7 @@ export class Scene3D {
     const outside = patch.filter(([x, y]) => x < c0 || y < r0 || x >= c0 + cw || y >= r0 + rh);
     if (outside.length) this.floorMap.drawCells(this.floorGrid, this.floorGrid.apply(outside));
     this.light.poke();
+    this.setCallouts(); // a frame's callout (map-3d-motion)
     this.dirty = true;
   }
 
@@ -406,11 +594,21 @@ export class Scene3D {
     [this.fogCanvas.width, this.fogCanvas.height] = [Math.max(1, this.cols * FOG_PX), Math.max(1, this.rows * FOG_PX)];
     this.fogTex.dispose();
     this.fogTex = this.smooth(this.fogCanvas);
-    this.shown = { solids: "", cards: "", fog: "", halos: "" }; // their materials hold the old textures
+    for (const l of this.fx) [l.canvas.width, l.canvas.height] = [Math.max(1, w), Math.max(1, h)];
+    const rect = (x: number, y: number) => this.floorMap.cellRect(x, y);
+    this.fire.setPlace(this.floorMap.place(), rect);
+    this.bursts.setPlace(rect);
+    this.acid.setPlace(rect);
+    this.shown = { solids: "", cards: "", fog: "", halos: "", callouts: "" }; // their materials hold the old textures
     if (this.floorMesh) {
       this.drop(this.floorMesh);
       this.floorMesh = null;
     }
+    for (const l of this.fx)
+      if (l.plane) {
+        this.drop(l.plane);
+        l.plane = null;
+      }
   }
 
   private setGround(d: SceneData, was: SceneData | null): void {
@@ -536,22 +734,30 @@ export class Scene3D {
     this.canvas.dataset.fog = String(this.fogPlanes.length);
   }
 
-  /** The fighters as cards: a standing one leans back facing the camera, a lying one lies flat on their cell. */
+  /** The fighters as cards: a standing one leans back facing the camera, a lying one lies flat on their cell. The
+   * cards are built again only when their looks change (not their cells, not their lying: pose() places and turns
+   * them on every display frame). */
   private setCards(d: SceneData): void {
     const cards = cardsOf(d.living, d.lying, d.figures, d.cells);
-    const key = JSON.stringify([cards, Object.keys(d.icons)]);
-    if (key === this.shown.cards) return;
-    this.shown.cards = key;
-    for (const s of this.standing) this.drop(s.body);
-    this.standing = cards.map((card) => this.stand(card, d));
+    const looks = cards.map(({ cell: _cell, lying: _lying, side: _side, ...look }) => look);
+    const key = JSON.stringify([looks, Object.keys(d.icons), d.sideOverlay]);
+    if (key === this.shown.cards) {
+      cards.forEach((card, i) => (this.standing[i].card = card));
+    } else {
+      this.shown.cards = key;
+      for (const s of this.standing) this.drop(s.body);
+      this.standing = cards.map((card) => this.stand(card, d));
+    }
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
+    this.canvas.dataset.sides = d.sideOverlay ? "1" : "0";
+    this.pose(performance.now());
   }
 
   private stand(card: Card, d: SceneData): Standing {
-    const [cx, cz] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
     const picture = cardCanvas(card, d.icons, make);
     const q = new Quads();
     const [w, h] = [card.w, card.h];
+    const [cx, cz] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
     q.add(
       [
         [-w / 2, 0, 0],
@@ -564,6 +770,10 @@ export class Scene3D {
       ONES,
     );
     const material = this.material(this.texture(picture), { least: CARD_LEAST }, { transparent: true, side: THREE.DoubleSide });
+    if (d.sideOverlay) {
+      const c = new THREE.Color(card.colour);
+      material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1); // unlit, one colour (side-overlay)
+    }
     const mesh = new THREE.Mesh(q.build(), material);
     mesh.renderOrder = 3;
     const body = new THREE.Group();
@@ -575,31 +785,119 @@ export class Scene3D {
       return o;
     };
     const r = 0.46 * card.size;
-    if (card.lying) {
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(0, 0.03, h / 2);
-      const pivot = new THREE.Group();
-      pivot.rotation.y = -card.side * (Math.PI / 2);
-      pivot.add(mesh);
-      body.add(pivot);
-    } else {
+    const ring = 0.1 * (d.sideOverlay ? SIDE_RING : 1);
+    const feet: THREE.Object3D[] = [flat(new THREE.CircleGeometry(r, 32), "#000000", 0.5, 0.012), flat(new THREE.RingGeometry(r * (1 - ring), r, 40), card.colour, 0.9, 0.02)];
+    body.add(...feet, mesh);
+    if (card.tag) {
       const lean = LEAN * RAD;
-      const foot = FOOT_AHEAD * card.size;
-      mesh.rotation.x = -lean;
-      mesh.position.z = foot;
-      body.add(flat(new THREE.CircleGeometry(r, 32), "#000000", 0.5, 0.012), flat(new THREE.RingGeometry(r * 0.9, r, 40), card.colour, 0.9, 0.02), mesh);
-      if (card.tag) {
-        const tex = new THREE.CanvasTexture(tagCanvas(card.label, card.colour, make));
-        tex.colorSpace = THREE.SRGBColorSpace;
-        const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false }));
-        tag.scale.set(0.62, 0.36, 1);
-        tag.renderOrder = 9; // over everything: a tall thing in front never hides who is behind it
-        tag.position.set(0, Math.cos(lean) * h * 1.02 + 0.3, foot - Math.sin(lean) * h * 1.02);
-        body.add(tag);
-      }
+      const tex = new THREE.CanvasTexture(tagCanvas(card.label, card.colour, make));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false }));
+      const k = d.sideOverlay ? SIDE_TAG : 1;
+      tag.scale.set(0.62 * k, 0.36 * k, 1);
+      tag.renderOrder = 9; // over everything: a tall thing in front never hides who is behind it
+      tag.position.set(0, Math.cos(lean) * h * 1.02 + 0.3, FOOT_AHEAD * card.size - Math.sin(lean) * h * 1.02);
+      body.add(tag);
+      feet.push(tag);
     }
     this.scene.add(body);
-    return { card, body, mesh, picture };
+    return { card, body, mesh, picture, feet };
+  }
+
+  /** Every card placed and turned at `now`: its cell (the motion's slide and hop, map-3d-motion), the strike's lunge,
+   * the frame's flash, and its turn between standing and lying on the lying clock (lying.ts). */
+  private pose(now: number): void {
+    const t = this.motionTime(now);
+    const angles = this.lying.keyAngles(now);
+    const places: string[] = [];
+    for (const s of this.standing) {
+      const { card } = s;
+      const at = placeAt(this.moves, card.key, card.cell, t);
+      const centre: [number, number] = [at.x + card.size / 2, at.z + card.size / 2];
+      const [lx, lz] = lungeAt(this.moves, card.key, centre, t);
+      s.body.position.set(centre[0] + lx, at.y, centre[1] + lz);
+      // the turn: 0 standing, 1 lying flat toward the side (the angle's sign); the lying clock knows every lying
+      // card (one never drawn standing lies at once), and a turn just started reads 0 (not in keyAngles())
+      const angle = angles.get(card.key) ?? 0;
+      const share = Math.min(1, Math.abs(angle) / (Math.PI / 2));
+      const side = angle < 0 ? -1 : 1;
+      const foot = FOOT_AHEAD * card.size;
+      const qStand = new THREE.Quaternion().setFromEuler(new THREE.Euler(-LEAN * RAD, 0, 0));
+      const qLie = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, -side * (Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)));
+      const pStand = new THREE.Vector3(0, 0, foot);
+      const pLie = new THREE.Vector3(0, 0.03, card.h / 2).applyAxisAngle(Y_AXIS, -side * (Math.PI / 2));
+      s.mesh.quaternion.slerpQuaternions(qStand, qLie, share);
+      s.mesh.position.lerpVectors(pStand, pLie, share);
+      for (const f of s.feet) f.visible = share < 0.5 && card.tag;
+      // a frame's flash on the cards of the flashed cells
+      const cells: [number, number][] = [];
+      for (let i = 0; i < card.size; i++) for (let j = 0; j < card.size; j++) cells.push([Math.round(at.x) + i, Math.round(at.z) + j]);
+      const flash = flashAt(this.moves, cells, t);
+      const tint = (s.mesh.material as THREE.ShaderMaterial).uniforms.tint.value as THREE.Vector4;
+      if (flash) {
+        const c = new THREE.Color(flash[0]);
+        tint.set(c.r, c.g, c.b, Math.min(1, flash[1]) * 0.85);
+      } else tint.set(0, 0, 0, 0);
+      places.push(`${card.key}:${s.body.position.x.toFixed(3)},${at.y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
+    }
+    this.canvas.dataset.places = places.join(";");
+  }
+
+  /** The embers over the burning cells and the standing flames at `now` (effect clock): whether any shows. */
+  private setEmbers(now: number): boolean {
+    const d = this.data;
+    const standing = d ? d.flames : [];
+    this.fires = this.fires.filter((f) => burning([f], now));
+    if (!this.fires.length && !standing.length) {
+      if (this.embers) this.embers.visible = false;
+      return false;
+    }
+    if (!this.embers) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(MAX_EMBERS * 3), 3));
+      g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(MAX_EMBERS * 3), 3));
+      const m = new THREE.PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      this.embers = new THREE.Points(g, m);
+      this.embers.renderOrder = 7;
+      this.embers.frustumCulled = false;
+      this.scene.add(this.embers);
+    }
+    const list = embersAt(this.fires, standing, now).slice(0, MAX_EMBERS);
+    const g = this.embers.geometry;
+    const pos = g.getAttribute("position") as THREE.BufferAttribute;
+    const col = g.getAttribute("color") as THREE.BufferAttribute;
+    list.forEach(([x, y, z, heat], i) => {
+      pos.setXYZ(i, x, y, z);
+      col.setXYZ(i, 1, 0.25 + 0.45 * heat, 0.05 * heat); // orange turning red
+    });
+    pos.needsUpdate = col.needsUpdate = true;
+    g.setDrawRange(0, list.length);
+    this.embers.visible = list.length > 0;
+    this.embersMax = Math.max(this.embersMax, list.length);
+    this.canvas.dataset.embers = String(list.length);
+    this.canvas.dataset.embersMax = String(this.embersMax);
+    return list.length > 0;
+  }
+
+  /** The shots at `now` (effect clock): each at its place on its line, SHOT_HEIGHT over the floor; whether any flies. */
+  private setShots(now: number): boolean {
+    const shown: string[] = [];
+    this.flying = this.flying.filter((f) => {
+      const t = now - f.start;
+      if (t > f.effect.ms) {
+        this.drop(f.sprite);
+        return false;
+      }
+      const at = shotPlace(f.effect.from, f.effect.to, f.effect.ms, t, SHOT_HEIGHT);
+      f.sprite.visible = !!at;
+      if (at) {
+        f.sprite.position.set(...at);
+        shown.push(at.map((v) => v.toFixed(3)).join(","));
+      }
+      return true;
+    });
+    this.canvas.dataset.shots = shown.join(";");
+    return this.flying.length > 0;
   }
 
   private drop(o: THREE.Object3D): void {
@@ -721,6 +1019,31 @@ export class Scene3D {
       this.fogTex.needsUpdate = true;
       moved = true;
     }
+    // map-3d-motion: the cards while a motion plays (and once at its end), a turn, the effects, the embers, the shots
+    const t = this.motionTime(now);
+    if (t !== null || this.moves || this.lying.moving(now) || moved) {
+      if (t === null) this.moves = null; // the motion over: every card at its cell as the node has it
+      this.pose(now);
+      moved = true;
+    }
+    const fxNow = this.clock(now);
+    if (this.setEmbers(fxNow)) moved = true;
+    if (this.flying.length) {
+      this.setShots(fxNow);
+      moved = true;
+    }
+    if (this.fx.some((l) => l.dirty) && now - this.fxAt >= FIRE_STEP_MS) {
+      // sent again only after a layer drew, at most every FIRE_STEP_MS (the fire's own step)
+      this.fxAt = now;
+      for (const l of this.fx)
+        if (l.dirty && l.tex) {
+          l.tex.needsUpdate = true;
+          l.dirty = false;
+          this.uploads++;
+        }
+      this.canvas.dataset.uploads = String(this.uploads);
+      moved = true;
+    }
     if (!moved) return;
     this.dirty = false;
     this.place();
@@ -757,6 +1080,11 @@ export class Scene3D {
     this.light.release();
     this.ground.release();
     this.fog.stop();
+    this.fire.setStanding([], 0);
+    this.fire.drop();
+    this.fire.release();
+    this.bursts.drop();
+    this.acid.drop();
     for (const o of [...this.scene.children]) this.drop(o);
     for (const t of [this.floorTex, this.artTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex]) t?.dispose();
     this.renderer.dispose();

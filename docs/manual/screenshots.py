@@ -68,7 +68,7 @@ from fights.present.world.trade import Trade  # noqa: E402
 from present import Harness  # noqa: E402
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
 IMAGES = Path(__file__).resolve().parent / "images"
 SEED = 7
@@ -1284,13 +1284,34 @@ class Camera:
 # --------------------------------------------------------------------------- running
 
 
+@contextlib.contextmanager
+def flat_map(*, on: bool) -> Iterator[None]:
+    """Fights open on the flat map while it lasts (`on`), whatever the data root's settings.json says.
+
+    Map-3d-motion made 3D the default; nothing is written. The manual's map pictures stay flat, but the `map-3d` one.
+    """
+    if not on:
+        yield
+        return
+    real = SET.map_3d
+    SET.map_3d = lambda _data=None: False
+    try:
+        yield
+    finally:
+        SET.map_3d = real
+
+
 def drive(recipe: Recipe, work: Path) -> Harness:
-    """Build the recipe's program in `work` and run its steps on the harness; the harness as they left it."""
-    h = Harness(recipe.app(work), recipe.size)
-    shot = Shot(h)
-    settle(h)
-    for step in recipe.steps:
-        step.run(shot)
+    """Build the recipe's program in `work` and run its steps on the harness; the harness as they left it.
+
+    A recipe shot without the GPU shows the flat map (flat_map()): its fight's view state starts flat.
+    """
+    with flat_map(on=not recipe.gpu):
+        h = Harness(recipe.app(work), recipe.size)
+        shot = Shot(h)
+        settle(h)
+        for step in recipe.steps:
+            step.run(shot)
     h.notifications.clear()  # toasts come and go with time: never in a shot
     return h
 

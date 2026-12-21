@@ -640,7 +640,7 @@ class FightPresenter(FightLogic, Presenter):
         m = self.parts["map"]
         m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what `c` and `[` / `]` go to
         overview = bool(m.overview and self.focused == "map")
-        frames, roster = ((), ()) if overview else self.motion_frames()
+        frames, roster, floors = ((), (), ()) if overview else self.motion_frames()
         grid, foot, n, (px, py) = self.map_cut(overview=overview)
         shown = m.display and (self.expanded or self.pane_shown())
         # the big map and the tall one fill the column: a fixed height left the browser's spare fraction of a row
@@ -664,6 +664,7 @@ class FightPresenter(FightLogic, Presenter):
                     id="map",
                     style={"height": str(max(1, math.ceil(n * (1.0 if overview else m.zoom))))},
                     view3d=self.view3d and not overview,  # web-map-3d: `3`; the overview stays flat
+                    floor_frames=floors if (layers or {}).get("floor") is not None else (),  # map-3d-motion
                     **(layers or {}),
                 ),
                 K.Static(foot, id="mapfoot", style={"height": "auto"}),
@@ -685,32 +686,35 @@ class FightPresenter(FightLogic, Presenter):
         foot = Text("\n").join(lines[n:]) if len(lines) > n else Text("")
         return grid, foot, n, (px, py)
 
-    def motion_frames(self) -> tuple[tuple[tuple[Text, int], ...], tuple[Text, ...]]:
-        """The playing turn's frames, each as the map draws it, with its milliseconds, and the roster at each.
+    def motion_frames(self) -> tuple[tuple[tuple[Text, int], ...], tuple[Text, ...], tuple[Text, ...]]:
+        """The playing turn's frames, each as the map draws it, with its milliseconds, the roster and the floor at each.
 
         Only for a host that plays the frames itself (`whole_motion`: the web's client); drawn once per motion and
         kept on the state (none while nothing plays). The roster's text per frame carries the target's flash of that
-        frame (roster_flash()), so the client paints the two together.
+        frame (roster_flash()), so the client paints the two together. The floors (map-3d-motion: the 3D view's, with
+        the frame's flashes) only while the 3D view shows, else ().
         """
         m = self.parts["map"]
         if not (m.whole_motion and m.playing and m.anim):
-            return (), ()
+            return (), (), ()
         kept = m.drawn_frames
         if kept is None or kept[0] != m.motion:
-            was, drawn, roster = m.frame_now, [], []
+            was, drawn, roster, floors = m.frame_now, [], [], []
             try:
                 for f in m.anim:
                     m.frame_now = f
                     self.board.refresh_map()  # the roster too (Board), with this frame's flash
                     drawn.append((self.map_cut(overview=False)[0], round(f.duration * MS)))
                     roster.append(self.parts["status"].text)
+                    floors.append(m.floor)
             finally:
                 m.frame_now = was
                 self.board.refresh_map()  # the real state again (its title, shading and cursor too; the roster)
-            kept = (m.motion, tuple(drawn), tuple(roster))
+            shown = all(x is not None for x in floors)
+            kept = (m.motion, tuple(drawn), tuple(roster), tuple(floors) if shown else ())
             m.drawn_frames = kept
             m.clock_from_now()  # the motion's end waits for the client, who starts once these are sent
-        return kept[1], kept[2]
+        return kept[1], kept[2], kept[3]
 
     def strip(self) -> K.Pane:
         """The big map's log strip (shown under the expanded map at its size, b)."""

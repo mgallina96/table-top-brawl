@@ -231,12 +231,22 @@ def gore_overkill(data: str | Path | None = None) -> bool:
     return _flag("gore_overkill", data)
 
 
-def map_3d(data: str | Path | None = None) -> bool:
-    """`map_3d` of the data root's `settings.json` (web-map-3d), read as gore(): true only when `true`.
+MAP_3D_DEFAULT = True  # map-3d-motion: what a missing `map_3d` reads as (the tests' conftest makes it false)
 
-    The view the fight screen opens its map in (the 3D view, else the flat map); its `3` key writes it (set_flag()).
+
+def map_3d(data: str | Path | None = None) -> bool:
+    """`map_3d` of the data root's `settings.json` (web-map-3d): false only when `false` (map-3d-motion).
+
+    A missing file, a missing key or any value but a boolean reads as MAP_3D_DEFAULT (true: fights open in 3D). The view
+    the fight screen opens its map in (the 3D view, else the flat map); its `3` key writes it (set_flag()).
     """
-    return _flag("map_3d", data)
+    root = _data(data)
+    try:
+        value = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        value = None
+    flag = value.get("map_3d") if isinstance(value, dict) else None
+    return flag if isinstance(flag, bool) else MAP_3D_DEFAULT
 
 
 def set_flag(key: str, value: bool, data: str | Path | None = None) -> None:  # noqa: FBT001 - the flag's new value

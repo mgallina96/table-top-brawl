@@ -82,6 +82,9 @@ read `fight.state` back. Actions: `conftest.action(**kw)` builds a minimal strik
 `on_hit=`, `roll=`, `before=`, `on_miss=`, lists of steps), `tweak()` edits one step; a hand-written old-style dict
 goes through `migrate_action()` first, since the engine reads only the new shape.
 
+An autouse `_flat_map` fixture makes a missing `map_3d` read as false (`settings.MAP_3D_DEFAULT`): fights open on
+the flat map in tests unless one turns the 3D view on; a test of the shipped default (true) takes `shipped_3d_default`.
+
 ## Dice are named, not ordered
 
 `ScriptedDice` (`dice.Scripted`) serves rolls by name from `dice.ROLLS`, so reordering the engine's draws breaks

@@ -2,24 +2,32 @@
   // The 3D view of a map (web-map-3d), laid over the flat map's canvases by Map.svelte while the node's `view3d` is
   // on and the detail view shows. Its scene (scene.ts) takes the node's fields whole and its patches (cells(),
   // floor(), which Map.svelte calls); the mouse finds the cell under the pointer (a card's ink, a standing cell, the
-  // floor) and hands it on as the flat map's place on the map's text (pick.ts). Hidden while a motion plays (the flat
-  // map plays it) and shown again at its end. Where no WebGL2 renderer can be made (`?gpu=0`, none, a software
-  // renderer, a lost context) the flat map shows, under the label "3D needs WebGL2".
+  // floor) and hands it on as the flat map's place on the map's text (pick.ts). A motion plays in it (map-3d-motion):
+  // play() with the frames (the cards' moves), effects() with the motion's effects, on the player's clocks
+  // (`clock`, `motionTime`). Where no WebGL2 renderer can be made (`?gpu=0`, none, a software renderer, a lost
+  // context) the flat map shows, under the label "3D needs WebGL2"; `drawing` says whether the scene draws.
   import { untrack } from "svelte";
   import { gpuOff } from "../gpu";
   import { metrics } from "../net";
-  import type { CellPatch } from "../protocol";
+  import type { FireEffect } from "../fire";
+  import type { CellPatch, PlayFrame } from "../protocol";
   import { Scene3D, makeRenderer, type SceneData } from "./scene";
 
   let {
     data,
     hidden = false,
+    drawing = $bindable(false),
+    clock = (now: number) => now,
+    motionTime = () => null,
     onCell,
     onLeave,
     onPan,
   }: {
     data: SceneData | null;
     hidden?: boolean;
+    drawing?: boolean;
+    clock?: (now: number) => number;
+    motionTime?: (now: number) => number | null;
     onCell: (action: string, ev: MouseEvent, cell: [number, number]) => void;
     onLeave: () => void;
     onPan: (ev: MouseEvent) => void;
@@ -39,9 +47,19 @@
     scene?.floor(patch);
   }
 
-  /** Whether the 3D view draws (else the flat map shows). */
-  export function drawing(): boolean {
-    return !!scene && !scene.lost;
+  /** A motion of map `id` starts: its frames, for the cards' moves (map-3d-motion). */
+  export function play(id: string, frames: PlayFrame[]): void {
+    scene?.play(id, frames);
+  }
+
+  /** The motion's effects from `start` on the effect clock. */
+  export function effects(list: FireEffect[], start: number): void {
+    scene?.effects(list, start);
+  }
+
+  /** The motion's effects dropped (a key cut it short). */
+  export function dropEffects(): void {
+    scene?.dropEffects();
   }
 
   $effect(() => {
@@ -50,12 +68,19 @@
     const renderer = makeRenderer(el, gpuOff);
     if (!renderer) {
       failed = true;
+      drawing = false;
       el.dataset.mode = "off";
       return;
     }
     const made = new Scene3D(el, renderer, metrics);
-    made.onLost = () => (failed = true);
+    made.onLost = () => {
+      failed = true;
+      drawing = false;
+    };
+    made.clock = (now) => clock(now);
+    made.motionTime = (now) => motionTime(now);
     scene = made;
+    drawing = true;
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
       made.resize(r.width, r.height, window.devicePixelRatio || 1);
@@ -68,6 +93,7 @@
       ro.disconnect();
       made.dispose();
       scene = null;
+      drawing = false;
     };
   });
 

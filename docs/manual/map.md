@@ -183,8 +183,9 @@ drawn; they change no rule.
 
 ## The 3D view (in the browser)
 
-`3` shows the map in 3D, and `3` again flat. The browser remembers it: the choice is written to `data/settings.json`
-(`"map_3d"`, [Settings](settings.md#map_3d)), so the next fight opens the way you left it.
+Fights open with the map in 3D. `3` shows it flat, and `3` again in 3D. The browser remembers it: the choice is
+written to `data/settings.json` (`"map_3d"`, [Settings](settings.md#map_3d)), so the next fight opens the way you left
+it.
 
 The 3D view is the same window of the same map, seen from the south at a slant: walls, counters, tables, crates and
 pillars stand up from the floor, each as tall as its tile says ([Maps](maps.md#tiles-and-tilesets)); a blocking cell
@@ -197,8 +198,15 @@ three heights.
 
 The mouse works as on the flat map: a click on a fighter's card, a wall or the floor is a click on that cell, and the
 wheel and a middle-button drag do what they do there. The keys are the flat map's. The overview (`z`) is drawn flat;
-the 3D view comes back with the detail view. A turn's animation plays on the flat map, and the 3D view
-returns when it ends.
+the 3D view comes back with the detail view. `S` draws every fighter flat in their side's colour, their ring and
+label bigger.
+
+A turn plays in 3D, at the flat map's pace: the fighters' cards slide from cell to cell with a small hop (a push or a
+throw slides with none), a striker's card lunges at the cell it hits, a card on a flashed cell takes the flash's
+colour, and a fighter knocked down tips over onto the floor toward the side they fall to (getting up turns them back).
+The floor flashes with the hits and shows the moves' paths. Flames, gore bursts and acid lie on the floor, embers rise
+from the flames, a thrown thing flies at chest height along its line, and the callouts ("miss", "crit!") float over
+their cell. Any key ends the animation at once, as on the flat map.
 
 The 3D view needs WebGL2 with a real graphics card. Without one (an old browser, a software renderer, `?gpu=0` in the
 page's address) the flat map shows instead, with "3D needs WebGL2" over it.
