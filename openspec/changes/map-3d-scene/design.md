@@ -123,7 +123,8 @@ both cached like `light_field()`.
 - [Cards are flat: from this camera a fighter in a corridor can be hidden by a wall's top] → the cut-away covers the
   near side; the far side shows the card in front of the wall.
 
-## Open Questions
+## Decided after the proposal
 
-- The people's shape: one built-in shape for every fighter with no icon, or a few by size or kind? Start with one;
-  the user judges it on screen.
+- **People: one default shape.** Every fighter with no icon is drawn as one built-in person shape (`cards.ts`), the
+  same for everyone, coloured by side. Shapes by size, kind or sheet come in a change of their own, later (the user's
+  call, 2026-12-21).
