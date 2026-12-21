@@ -179,8 +179,9 @@ function lumpInks(mat: string): [string, string, string] {
   return mat === "ichor" ? ["rgb(30,58,14)", "rgb(160,176,84)", "rgb(160,176,84)"] : ["rgb(62,6,9)", "rgb(140,64,60)", "rgb(150,78,72)"];
 }
 
-/** One lump at its place on `g` (`k` its size so far), in `ink` and its material's look. */
-function drawLump(g: G, l: Lump, x: number, y: number, k: number, ink: string, mat: string, r: () => number): void {
+/** One lump at its place on `g` (`k` its size so far), in `ink` and its material's look (on the floor, and on a wall
+ * in 3D: map3d/stains.ts). */
+export function drawLump(g: G, l: Lump, x: number, y: number, k: number, ink: string, mat: string, r: () => number): void {
   const [dark, pale, core] = lumpInks(mat);
   if (mat === "oil") {
     g.fillStyle = "rgb(124,128,134)"; // a machine's: bolts and bits of plate
@@ -356,21 +357,43 @@ export const sprayScale = (over: number, caps = CAPS) => 1 + Math.min(caps.over,
 /** The scale of a spray mark's cone: the overkill's and half of the blow's weight; each stops at its own cap. */
 export const coneScale = (f: GoreFields, caps = CAPS) => (f.over ? sprayScale(f.over, caps) : 1) * (1 + 0.5 * (heavyScale(f.share, caps) - 1));
 
-/** The farthest floor point from (x0, y0) toward (x1, y1): whether a raised cell stopped it. A cell is looked up once,
+/** The way a raised cell's side looks (web-map-3d's sides: `x,z,s|n|e|w`). */
+export type Facing = "n" | "s" | "e" | "w";
+/** Where a way stopped at a raised cell: that cell, and its side the way crossed into it. */
+export interface Edge {
+  cell: Pt;
+  face: Facing;
+}
+
+/** The farthest floor point from (x0, y0) toward (x1, y1), and the raised cell that stopped it with the side it crossed
+ * (null: none did). A change of column is the cell's west side (moving east) or east side, a change of row its north
+ * or south side; a corner crossing (both at once) takes the axis the way moves along more. A cell is looked up once,
  * when the way enters it: the cone of a huge kill asks this for hundreds of long flights a frame. */
-export function toEdge(x0: number, y0: number, x1: number, y1: number, raised: Set<string>): [number, number, boolean] {
+export function edgeOf(x0: number, y0: number, x1: number, y1: number, raised: Set<string>): [number, number, Edge | null] {
   const d = Math.hypot(x1 - x0, y1 - y0);
   const n = Math.max(1, Math.ceil(d / 0.02));
-  if (!raised.size) return [x1, y1, false];
-  let [lx, ly, cx, cy] = [x0, y0, NaN, NaN];
+  if (!raised.size) return [x1, y1, null];
+  let [lx, ly, cx, cy] = [x0, y0, Math.floor(x0), Math.floor(y0)];
+  let entered = false; // the first step is looked up even in the way's own cell (as it always was)
   for (let i = 1; i <= n; i++) {
     const [x, y] = [lerp(x0, x1, i / n), lerp(y0, y1, i / n)];
     const [fx, fy] = [Math.floor(x), Math.floor(y)];
-    if ((fx !== cx || fy !== cy) && raised.has(`${fx},${fy}`)) return [lx, ly, true];
+    if ((!entered || fx !== cx || fy !== cy) && raised.has(`${fx},${fy}`)) {
+      const across = fx !== cx && (fy === cy || Math.abs(x1 - x0) >= Math.abs(y1 - y0));
+      const face: Facing = across ? (fx > cx ? "w" : "e") : fy > cy ? "n" : "s";
+      return [lx, ly, { cell: [fx, fy], face }];
+    }
+    entered = true;
     [cx, cy] = [fx, fy];
     [lx, ly] = [x, y];
   }
-  return [x1, y1, false];
+  return [x1, y1, null];
+}
+
+/** The farthest floor point from (x0, y0) toward (x1, y1): whether a raised cell stopped it (edgeOf()'s). */
+export function toEdge(x0: number, y0: number, x1: number, y1: number, raised: Set<string>): [number, number, boolean] {
+  const [x, y, edge] = edgeOf(x0, y0, x1, y1, raised);
+  return [x, y, edge !== null];
 }
 
 // ------------------------------------------------------------------------------------------------ floor marks

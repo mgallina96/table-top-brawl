@@ -21,8 +21,12 @@ export interface Solids {
 export type V3 = [number, number, number];
 export type V2 = [number, number];
 
+/** The way a side looks: south (toward the camera), north, east, west. */
+export type Facing = "s" | "n" | "e" | "w";
+
 /** A quad: its corners (counter-clockwise seen from outside), their place on its texture, where its light is read
- * (a place on the floor, in cells), each corner's shade, how lit it is at least (`own`), its cell, its shape. */
+ * (a place on the floor, in cells), each corner's shade, how lit it is at least (`own`), its cell, its shape, and a
+ * side's way (`face`: a top has none). */
 export interface Quad {
   p: V3[];
   uv: V2[];
@@ -31,6 +35,7 @@ export interface Quad {
   own: number;
   cell: V2;
   shape: number;
+  face?: Facing;
 }
 
 export const CUT_FROM = 0.8; // a cell at least this tall ...
@@ -96,7 +101,7 @@ export function buildSolids(s: Solids, glow: Set<string> = new Set(), cut = true
       ];
       const flat = top.map((p): V2 => [p[0], p[2]]);
       tops.push({ p: top, uv: inset > SMALL ? whole : flat, lit: flat, shade: [TOP_SHADE, TOP_SHADE, TOP_SHADE, TOP_SHADE], own, cell: [x, z], shape: k - 1 });
-      const side = (dc: number, dr: number, a: V2, b: V2, shade: number) => {
+      const side = (dc: number, dr: number, a: V2, b: V2, shade: number, face: Facing) => {
         const low = same(dc, dr) ? drawnHeight(s, c + dc, r + dr, cut) : 0;
         if (low >= h) return;
         const out = (p: V2): V2 => [p[0] + dc * LIT_OUT, p[1] + dr * LIT_OUT]; // lit as the floor before it
@@ -119,12 +124,13 @@ export function buildSolids(s: Solids, glow: Set<string> = new Set(), cut = true
           own,
           cell: [x, z],
           shape: k - 1,
+          face,
         });
       };
-      side(0, 1, [x0, z1], [x1, z1], SIDE_SHADES.s);
-      side(0, -1, [x1, z0], [x0, z0], SIDE_SHADES.n);
-      side(1, 0, [x1, z1], [x1, z0], SIDE_SHADES.e);
-      side(-1, 0, [x0, z0], [x0, z1], SIDE_SHADES.w);
+      side(0, 1, [x0, z1], [x1, z1], SIDE_SHADES.s, "s");
+      side(0, -1, [x1, z0], [x0, z0], SIDE_SHADES.n, "n");
+      side(1, 0, [x1, z1], [x1, z0], SIDE_SHADES.e, "e");
+      side(-1, 0, [x0, z0], [x0, z1], SIDE_SHADES.w, "w");
     }),
   );
   return { tops: mergeTops(tops), sides };

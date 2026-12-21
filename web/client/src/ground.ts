@@ -268,8 +268,37 @@ export function sprayDrops(r: () => number, c: [number, number], dir: [number, n
       }
       return [x, y, rr * st, rr, an];
     });
-  return { main, at, origin: o };
+  // the landed drops a raised cell stopped (the 3D view's splashes on its side, map3d/stains.ts): the `i`th drop, where
+  // it stopped, its radius, its flight from the origin, the cell and the side it hit
+  const walls = (): WallDrop[] =>
+    edge
+      ? drops.flatMap(([an, dist, rr], i) => {
+          const [ex, ey, hit] = GO.edgeOf(o[0], o[1], o[0] + Math.cos(an) * dist, o[1] + Math.sin(an) * dist, edge);
+          return hit ? [{ i, x: ex, y: ey, r: rr, d: Math.hypot(ex - o[0], ey - o[1]), ...hit }] : [];
+        })
+      : [];
+  return { main, at, origin: o, walls };
 }
+
+/** A spray's drop a raised cell stopped (sprayDrops()'s `walls()`). */
+export interface WallDrop extends GO.Edge {
+  i: number;
+  x: number;
+  y: number;
+  r: number;
+  d: number;
+}
+
+/** The cone a spray mark's drops are drawn from with the gore flag on (goreShape()): the seed of its stream, its centre,
+ * direction and scale, and its material ("" for blood); a blade's cone has a seed of its own. */
+export function sprayCone(m: GroundMark, scene: GO.GoreScene): { seed: number; c: [number, number]; dir: [number, number]; big: number; mat: string } {
+  const [col, row, , seed, dx, dy] = m;
+  const f = GO.fieldsOf(m);
+  const mat = f.gore && f.gore !== "blood" ? f.gore : "";
+  const blade = (f.cut === "slash" || f.cut === "stab") && mat !== "bone";
+  return { seed: blade ? seed ^ BLADE_SALT : seed, c: [col + 0.5, row + 0.5], dir: [dx, dy], big: GO.coneScale(f, GO.capsOf(scene)), mat };
+}
+const BLADE_SALT = 0x5bd1; // a blade's cone is drawn from the mark's seed xor this (its cast-off or spurts the seed's own)
 
 /** How many cells past its own a spray scaled by `big` reaches (sprayDrops(): its farthest drop, on either axis, and
  * its size): REACH at 1, more for an overkill's or a heavy blow's, whose drops a box of REACH cut away.
@@ -591,7 +620,7 @@ function goreShape(
       const cut = f.cut === "slash" ? GO.castoff : f.cut === "stab" ? GO.fountain : null;
       if (cut && mat !== "bone") {
         const blade = cut(r, target, dir, blood, GO.heavyScale(f.share, caps));
-        const { under: cone, reach } = spray(rng(seed ^ 0x5bd1), c, dir, ink, big, scene.raised, mat);
+        const { under: cone, reach } = spray(rng(seed ^ BLADE_SALT), c, dir, ink, big, scene.raised, mat);
         return { ...stain, reach, under: (g, a) => (cone(g, a), blade(g, a)) };
       }
       return { ...stain, ...spray(r, c, dir, ink, big, scene.raised, mat) };
@@ -673,11 +702,16 @@ const ETCH_PALE: RGB = [196, 190, 138];
 const ETCH_RIM: RGB = [34, 30, 12];
 const ETCH_S = 0.6; // an etch eats in over this (s)
 
+/** An etch's inks for `style`: the bleached floor, a pock's pale bottom, its corroded rim (a wall's etch's too). */
+export function etchInks(style: MarkStyle): [RGB, RGB, RGB] {
+  const s = rgbOf(style.scorch).map((v, i) => v - SCORCH_BASE[i]) as RGB;
+  return [shifted(ETCH_BLEACH, s), shifted(ETCH_PALE, s), shifted(ETCH_RIM, s)];
+}
+
 /** An etch (acid-splash): where acid dried, a pitted, bleached patch on its cell: a few soft pale blots, then
  * irregular pocks, each a pale bottom in a dark corroded rim, their places and sizes from the mark's seed. */
 function etch(r: () => number, cell: [number, number], style: MarkStyle): Shape {
-  const s = rgbOf(style.scorch).map((v, i) => v - SCORCH_BASE[i]) as RGB;
-  const [bleach, pale, rim] = [shifted(ETCH_BLEACH, s), shifted(ETCH_PALE, s), shifted(ETCH_RIM, s)];
+  const [bleach, pale, rim] = etchInks(style);
   const c: [number, number] = [cell[0] + (r() - 0.5) * 0.16, cell[1] + (r() - 0.5) * 0.16];
   // the bleach reaches past the cell, so the etches of a puddle's cells make one stain
   const blots = Array.from({ length: 6 }, () => [(r() - 0.5) * 0.8, (r() - 0.5) * 0.8, 0.22 + r() * 0.16]);

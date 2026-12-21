@@ -27,9 +27,14 @@
 //
 // What is the world and what is the player's (side-overlay, map-3d-cards): the soil, the shade and the fog may hide a
 // fighter; their side's ring and name tag show only in the side overlay; the actor's marker is a control, on top.
+//
+// The sides get dirty (map-3d-wall-stains): stains.ts places blood, char, etch, acid and scuffs on them from the
+// node's marks and paints them on one stain canvas, which the sides' own material reads through their `suv`
+// attribute under the STAINS define, before the light (no draw call more). The covers' tops are stained on the
+// floor's canvas, as the flat map stains their glyphs.
 import * as THREE from "three";
 import { AcidLayer, type AcidEffect } from "../acid";
-import { stainKey } from "../bloodied";
+import { coverStains, stainKey } from "../bloodied";
 import { BurstLayer, type BurstEffect } from "../bursts";
 import { FIRE_STEP_MS, FireLayer, type FireEffect } from "../fire";
 import { FogLayer, type FogData } from "../fog";
@@ -52,6 +57,7 @@ import { flashAt, lungeAt, motionOf, placeAt, shotPlace, type CardMotion } from 
 import { atlasU, faceAtlas } from "./faces";
 import { floorCell } from "./pick";
 import { buildSolids, drawnHeight, type Quad, type Solids } from "./solids";
+import { builtSides, cornerU, placeStains, sideKey, StainAtlas } from "./stains";
 
 export const TILT = 38; // degrees from straight down
 export const FOV = 26; // the camera's vertical field of view, degrees
@@ -122,21 +128,35 @@ interface Eye {
   r: number;
 }
 
+// STAINS (the sides' material only): the stain canvas read at `suv` ((-1, -1): an unstained side), laid on the face's
+// colour before the light (premultiplied: the canvas's edges never darken the face)
 const VS = `
 attribute vec2 lit; attribute float shade; attribute float own;
 varying vec2 vUv; varying vec2 vLit; varying float vShade; varying float vOwn;
+#ifdef STAINS
+attribute vec2 suv; varying vec2 vSuv;
+#endif
 void main() {
   vUv = uv; vLit = lit; vShade = shade; vOwn = own;
+#ifdef STAINS
+  vSuv = suv;
+#endif
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 const FS = `
 uniform sampler2D map; uniform sampler2D mul; uniform sampler2D scr; uniform vec2 cells; uniform float least;
 uniform float alpha; uniform vec4 tint; uniform vec4 sideInk;
 varying vec2 vUv; varying vec2 vLit; varying float vShade; varying float vOwn;
+#ifdef STAINS
+uniform sampler2D stains; varying vec2 vSuv;
+#endif
 void main() {
   vec4 c = texture2D(map, vUv, ${MIP_BIAS.toFixed(2)});
   if (c.a * alpha < 0.02) discard;
   if (sideInk.a > 0.5) { gl_FragColor = vec4(sideInk.rgb, c.a * alpha); return; } // the side overlay: unlit, one colour
+#ifdef STAINS
+  if (vSuv.x >= 0.0) { vec4 st = texture2D(stains, vSuv, ${MIP_BIAS.toFixed(2)}); c.rgb = c.rgb * (1.0 - st.a) + st.rgb; }
+#endif
   c.rgb = mix(c.rgb, tint.rgb, tint.a); // a frame's flash on a card
   vec2 at = vec2(vLit.x / cells.x, 1.0 - vLit.y / cells.y);
   vec4 m = texture2D(mul, at), s = texture2D(scr, at);
@@ -307,6 +327,14 @@ export class Scene3D {
   private solids: THREE.Mesh[] = [];
   private solidQuads: Quad[][] = [];
   private atlasTex: THREE.CanvasTexture | null = null;
+  // map-3d-wall-stains: the stain canvas, its texture, each side quad's key, what the stains were last placed from
+  private stainAtlas = new StainAtlas(make);
+  private stainTex: THREE.CanvasTexture;
+  private sideKeys: string[] = [];
+  private stainFrom: unknown[] = [];
+  private stainAt = 0;
+  private stainUploads = 0;
+  private coverSig = "";
   private halos: THREE.Sprite[] = [];
   private standing: Standing[] = [];
   private shown = { solids: "", cards: "", fog: "", halos: "", callouts: "" };
@@ -350,6 +378,7 @@ export class Scene3D {
     this.labels = new Labels(labelRoot);
     this.scene.background = new THREE.Color(BACKGROUND);
     this.floorTex = this.texture(this.floorCanvas);
+    this.stainTex = this.stainTexture();
     this.light = new LightLayer(this.mul, this.scr);
     this.mulTex = this.smooth(this.mul);
     this.scrTex = this.smooth(this.scr);
@@ -400,6 +429,13 @@ export class Scene3D {
     t.colorSpace = THREE.NoColorSpace; // display values in, display values out: the canvases' colours, untouched
     t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     if (sharp) t.magFilter = THREE.NearestFilter;
+    return t;
+  }
+
+  /** The stain canvas's texture: mipmapped, premultiplied (the shader adds it over the face). */
+  private stainTexture(): THREE.CanvasTexture {
+    const t = this.texture(this.stainAtlas.canvas);
+    t.premultiplyAlpha = true;
     return t;
   }
 
@@ -470,6 +506,7 @@ export class Scene3D {
     this.setGround(d, was);
     this.setLight(d);
     this.setSolids(d);
+    this.setStains(d);
     this.setHalos(d);
     this.setFog(d, reshaped);
     const now = performance.now();
@@ -634,6 +671,15 @@ export class Scene3D {
 
   private setGround(d: SceneData, was: SceneData | null): void {
     const g = this.ground;
+    // the partial covers' stains on their tops: the floor's canvas draws them as the flat map stains their glyphs
+    const covers = d.gore ? coverStains(d.ground, d.round) : new Map();
+    const coverSig = JSON.stringify([...covers]);
+    if (coverSig !== this.coverSig) {
+      this.coverSig = coverSig;
+      this.floorMap.coverStains = covers;
+      this.canvas.dataset.covers = [...covers].map(([k, s]) => `${k}=${stainKey(s)}`).join(";");
+      this.floorDirty = true;
+    }
     if (was && d.ground === was.ground && d.paths === was.paths && d.liquid === was.liquid && d.wet === was.wet && d.spills === was.spills && !this.floorDirty) return;
     const now = performance.now();
     g.setLiquid(d.liquid);
@@ -713,10 +759,68 @@ export class Scene3D {
     this.atlasTex?.dispose();
     this.atlasTex = this.texture(faceAtlas(d.solids.shapes, make), true);
     this.atlasTex.wrapT = THREE.RepeatWrapping;
-    this.solids = [new THREE.Mesh(qt.build(), this.material(this.floorTex)), new THREE.Mesh(qs.build(), this.material(this.atlasTex))];
+    const sidesGeometry = qs.build();
+    sidesGeometry.setAttribute("suv", new THREE.Float32BufferAttribute(new Float32Array(sides.length * 12).fill(-1), 2));
+    const sidesMaterial = this.material(this.atlasTex, {}, { defines: { STAINS: "" } });
+    sidesMaterial.uniforms.stains = { value: this.stainTex };
+    this.solids = [new THREE.Mesh(qt.build(), this.material(this.floorTex)), new THREE.Mesh(sidesGeometry, sidesMaterial)];
     this.solidQuads = [tops, sides];
+    this.sideKeys = sides.map((q) => sideKey(q.cell[0], q.cell[1], q.face ?? "s"));
+    this.stainFrom = []; // the sides are new: their `suv` written again
     this.scene.add(...this.solids);
     this.canvas.dataset.solids = `${tops.length},${sides.length}`;
+  }
+
+  /** The sides' stains (stains.ts): placed again when what they come from changed, the changed slots painted, the
+   * sides' `suv` written when the slots moved, the texture sent only when a slot was painted. */
+  private setStains(d: SceneData): void {
+    const from = [d.ground, d.spills, this.shown.solids, d.raised, d.round, d.gore, d.overkill, JSON.stringify(d.markStyle), d.freshFrom, d.flames, d.cold, !!d.wet?.light];
+    if (from.length === this.stainFrom.length && from.every((v, i) => v === this.stainFrom[i])) return;
+    const rebuilt = !this.stainFrom.length;
+    this.stainFrom = from;
+    const sides = this.solidQuads[1] ?? [];
+    const built = builtSides(sides, d.solids.shapes);
+    const scene = sceneOf(d.gore, d.raised, d.flames, d.cold, d.liquid?.water ?? [], d.overkill);
+    const placed = placeStains(d.ground, built, scene, { style: d.markStyle, round: d.round, freshFrom: d.freshFrom, spills: d.spills, light: !!d.wet?.light });
+    const tallest = Math.max(0, ...d.solids.shapes.map((s) => s[0]));
+    const now = performance.now();
+    const { painted, moved, resized } = this.stainAtlas.set(placed, tallest, d.markStyle, now);
+    this.stainAt = now;
+    if (resized) {
+      this.stainTex.dispose();
+      this.stainTex = this.stainTexture();
+      const side = this.solids[1]?.material as THREE.ShaderMaterial | undefined;
+      if (side?.uniforms.stains) side.uniforms.stains.value = this.stainTex;
+    }
+    if (moved || rebuilt) this.writeSuv();
+    if (painted) this.uploadStains();
+    const counts = [...placed].map(([k, list]) => `${k}:${list.length}`).sort();
+    this.canvas.dataset.stains = `${this.stainAtlas.sides},${this.stainAtlas.slots}`;
+    this.canvas.dataset.stainSides = counts.join(";");
+  }
+
+  /** Each side quad's corners on the stain canvas ((-1, -1) on a side with no stain). */
+  private writeSuv(): void {
+    const mesh = this.solids[1];
+    const attr = mesh?.geometry.getAttribute("suv") as THREE.BufferAttribute | undefined;
+    if (!attr) return;
+    const sides = this.solidQuads[1] ?? [];
+    sides.forEach((q, i) => {
+      const key = this.sideKeys[i];
+      [0, 1, 2, 0, 2, 3].forEach((c, j) => {
+        const at = this.stainAtlas.suv(key, cornerU(q, c), q.p[c][1]);
+        attr.setXY(i * 6 + j, at ? at[0] : -1, at ? at[1] : -1);
+      });
+    });
+    attr.needsUpdate = true;
+    this.dirty = true;
+  }
+
+  private uploadStains(): void {
+    this.stainTex.needsUpdate = true;
+    this.stainUploads++;
+    this.canvas.dataset.stainUploads = String(this.stainUploads);
+    this.dirty = true;
   }
 
   /** A halo at each light in the window: what the light field can't show, the lamp itself burning. */
@@ -1140,6 +1244,14 @@ export class Scene3D {
         moved = true;
       }
     }
+    if (this.data && now - this.stainAt >= YOUNG_FRAME_MS && this.stainAtlas.young(now)) {
+      // a fresh stain lands, runs down and dries: its slot painted again, as the floor's young marks are
+      this.stainAt = now;
+      if (this.stainAtlas.paint(this.data.markStyle, now)) {
+        this.uploadStains();
+        moved = true;
+      }
+    }
     if (this.light.renders !== this.lightRenders) {
       this.lightRenders = this.light.renders;
       this.mulTex.needsUpdate = this.scrTex.needsUpdate = true;
@@ -1177,6 +1289,7 @@ export class Scene3D {
     if (!moved) return;
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
+    this.canvas.dataset.calls = String(this.renderer.info.render.calls); // the draw calls of the last render
     this.placeLabels(); // after the render: the cards' and the camera's matrices are this frame's
     this.renders++;
     this.canvas.dataset.renders = String(this.renders);
@@ -1217,7 +1330,7 @@ export class Scene3D {
     this.bursts.drop();
     this.acid.drop();
     for (const o of [...this.scene.children]) this.drop(o);
-    for (const t of [this.floorTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex]) t?.dispose();
+    for (const t of [this.floorTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex, this.stainTex]) t?.dispose();
     this.renderer.dispose();
     this.canvas.dataset.mode = "off";
   }
