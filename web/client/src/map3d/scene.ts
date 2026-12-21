@@ -22,13 +22,18 @@
 //
 // Sharpness: the canvas is exactly as many device pixels as it shows (no resampling of the whole picture), the
 // textures are read a mip level sharper than the GPU would pick (MIP_BIAS), and the text (the name tags, the callouts)
-// is the page's own, laid over the canvas (labels.ts), never a picture of text in the scene.
+// is the page's own, laid over the canvas (labels.ts), never a picture of text in the scene; only the chest labels,
+// part of the cards' pictures (cards.ts: the world's, soiled, shaded and fogged with the card), are.
+//
+// What is the world and what is the player's (side-overlay, map-3d-cards): the soil, the shade and the fog may hide a
+// fighter; their side's ring and name tag show only in the side overlay; the actor's marker is a control, on top.
 import * as THREE from "three";
 import { AcidLayer, type AcidEffect } from "../acid";
+import { stainKey } from "../bloodied";
 import { BurstLayer, type BurstEffect } from "../bursts";
 import { FIRE_STEP_MS, FireLayer, type FireEffect } from "../fire";
 import { FogLayer, type FogData } from "../fog";
-import { CellGrid, MapCanvas, SOLID, TOP, type Metrics } from "../grid";
+import { ACTOR, CellGrid, MapCanvas, SOLID, TOP, type Metrics } from "../grid";
 import { Ground, YOUNG_FRAME_MS, type GroundMark, type LiquidCells, type MarkStyle } from "../ground";
 import { sceneOf } from "../gore";
 import type { FigureEntry, IconShape } from "../icons";
@@ -40,7 +45,7 @@ import type { Cell, CellPatch, PlayFrame } from "../protocol";
 import { SHOT_COLOUR, type ShotEffect } from "../shots";
 import type { WetField } from "../wet";
 import type { SpillsField } from "../acid";
-import { calloutsOf, cardCanvas, cardsOf, inkAt, LEAN, type Callout, type Card } from "./cards";
+import { calloutsOf, cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Callout, type Card } from "./cards";
 import { Labels, type Label } from "./labels";
 import { burning, embersAt, type Fire } from "./embers";
 import { flashAt, lungeAt, motionOf, placeAt, shotPlace, type CardMotion } from "./moves";
@@ -69,6 +74,11 @@ export const SIDE_RING = 2; // the side overlay: the ring this many times as thi
 export const SIDE_TAG = 1.5; // ... and the name tag this many times as big
 export const GLIDE_MS = 110; // the camera's glide to a new window: the time constant of its ease (ms)
 export const LYING_TAG = 0.55; // a lying fighter's name tag: this high over their card
+export const SIDE_RADIUS = 0.46; // the side ring's outer radius (and the shadow's), of the footprint
+export const ACTOR_RING: [number, number] = [1.04, 1.14]; // the actor's marker: from and to, of the side ring's radius
+export const ACTOR_INK = "#ffffff"; // its colour (the flat overlay's OV_ACTOR) ...
+export const ACTOR_ALPHA = 0.85; // ... and opacity
+export const ACTOR_ORDER = 7; // drawn after the cards (3), the fog (5) and the effects (2): nothing of the world covers it
 export const MIP_BIAS = -0.75; // the textures read this many mip levels sharper (the floor's text minified 3 times)
 const MAX_EMBERS = 4096;
 const RAD = Math.PI / 180;
@@ -101,7 +111,7 @@ export interface SceneData {
   cold: [number, number][];
   gore: boolean;
   overkill: boolean;
-  sideOverlay: boolean; // side-overlay: every card flat in its side's colour, its ring and tag bigger
+  sideOverlay: boolean; // side-overlay: every card flat in its side's colour, with its ring and name tag
   cam: [number, number, number, number] | null; // what the camera looks at: the host's window [col, row, cols, rows]
 }
 
@@ -181,14 +191,16 @@ const UNIT = [
 ];
 const ONES = [1, 1, 1, 1];
 
-/** A fighter in the scene: their card, its picture, its ring and tag (shown while they stand). */
+/** A fighter in the scene: their card, its picture, its shadow, its ring and tag (the side overlay's) and the
+ * actor's marker. */
 interface Standing {
   card: Card;
   body: THREE.Group;
   mesh: THREE.Mesh;
   picture: HTMLCanvasElement;
-  feet: THREE.Object3D[]; // the dark disc and the side's ring (hidden once the card lies)
-  tag: THREE.Object3D | null; // the name tag's anchor (a body has none): over the card standing, over it lying
+  feet: THREE.Object3D[]; // the dark disc and, in the side overlay, the side's ring (hidden once the card lies)
+  marker: THREE.Object3D; // the actor's ring (map-3d-cards): shown on the actor's card only, standing or lying
+  tag: THREE.Object3D | null; // the name tag's anchor (the side overlay's; a body has none): over the card, lying too
   tagStand: THREE.Vector3; // the tag's place over the standing card (in the body's frame)
   litAt: string; // the floor cell the card's light is read at, as last set (the attribute follows the card)
 }
@@ -541,7 +553,10 @@ export class Scene3D {
 
   /** The node's cells a patch changed: kept (the callouts, the fighters' cells), the light told. */
   cells(patch: CellPatch[]): void {
+    // a new actor comes as a patch (their cell's ACTOR flag): the cards read the cells again (the marker, the soil)
+    const actorMoved = patch.some(([x, y, , , , flags]) => (flags | (this.artGrid.at(x, y)?.[3] ?? 0)) & ACTOR);
     this.artGrid.apply(patch);
+    if (actorMoved && this.data) this.setCards(this.data);
     // the floor outside the window (a ruler) is the cells'
     const [c0, r0, cw, rh] = this.win;
     const outside = patch.filter(([x, y]) => x < c0 || y < r0 || x >= c0 + cw || y >= r0 + rh);
@@ -744,9 +759,8 @@ export class Scene3D {
    * cards are built again only when their looks change (not their cells, not their lying: pose() places and turns
    * them on every display frame). */
   private setCards(d: SceneData): void {
-    const cards = cardsOf(d.living, d.lying, d.figures, d.cells);
-    const looks = cards.map(({ cell: _cell, lying: _lying, side: _side, ...look }) => look);
-    const key = JSON.stringify([looks, Object.keys(d.icons), d.sideOverlay]);
+    const cards = cardsOf(d.living, d.lying, d.figures, (c, r) => this.artGrid.at(c, r), d.gore, !!d.wet?.light); // the cells as patched
+    const key = JSON.stringify([cards.map(looksOf), Object.keys(d.icons), d.sideOverlay]);
     if (key === this.shown.cards) {
       cards.forEach((card, i) => (this.standing[i].card = card));
     } else {
@@ -757,10 +771,13 @@ export class Scene3D {
     }
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
     this.canvas.dataset.sides = d.sideOverlay ? "1" : "0";
+    this.canvas.dataset.soil = cards.flatMap((c) => (c.stain ? [`${c.key}=${stainKey(c.stain)}`] : [])).join(";");
+    this.canvas.dataset.actor = cards.find((c) => c.actor)?.key ?? "";
+    this.canvas.dataset.chest = cards.flatMap((c) => (c.label.trim() ? [`${c.key}=${c.label.trim()}`] : [])).join(";");
     this.pose(performance.now());
   }
 
-  /** The labels: each standing card's name tag, then each callout (labels.ts: the page's text over the canvas). */
+  /** The labels: each card's name tag (the side overlay's: stand() makes the anchors only then), then each callout (labels.ts: the page's text over the canvas). */
   private setLabels(): void {
     const side = this.data?.sideOverlay ? SIDE_TAG : 1;
     this.labelList = [
@@ -822,13 +839,18 @@ export class Scene3D {
       o.renderOrder = 1;
       return o;
     };
-    const r = 0.46 * card.size;
-    const ring = 0.1 * (d.sideOverlay ? SIDE_RING : 1);
-    const feet: THREE.Object3D[] = [flat(new THREE.CircleGeometry(r, 32), "#000000", 0.5, 0.012), flat(new THREE.RingGeometry(r * (1 - ring), r, 40), card.colour, 0.9, 0.02)];
-    body.add(...feet, mesh);
+    const r = SIDE_RADIUS * card.size;
+    // the shadow is the world's; the side's ring is the player's, on demand (side-overlay, map-3d-cards)
+    const feet: THREE.Object3D[] = [flat(new THREE.CircleGeometry(r, 32), "#000000", 0.5, 0.012)];
+    if (d.sideOverlay) feet.push(flat(new THREE.RingGeometry(r * (1 - 0.1 * SIDE_RING), r, 40), card.colour, 0.9, 0.02));
+    // the actor's marker: a control, unlit, after the fog and the flames, depth-tested (a wall in front hides it)
+    const marker = flat(new THREE.RingGeometry(r * ACTOR_RING[0], r * ACTOR_RING[1], 48), ACTOR_INK, ACTOR_ALPHA, 0.025);
+    marker.renderOrder = ACTOR_ORDER;
+    marker.visible = card.actor;
+    body.add(...feet, marker, mesh);
     let tag: THREE.Object3D | null = null;
     const tagStand = new THREE.Vector3();
-    if (card.tag) {
+    if (card.tag && d.sideOverlay) {
       // the tag's anchor: the label over everything (a tall thing in front never hides who is behind it)
       const lean = LEAN * RAD;
       tag = new THREE.Object3D();
@@ -837,7 +859,7 @@ export class Scene3D {
       body.add(tag);
     }
     this.scene.add(body);
-    return { card, body, mesh, picture, feet, tag, tagStand, litAt: `${cx},${cz}` };
+    return { card, body, mesh, picture, feet, marker, tag, tagStand, litAt: `${cx},${cz}` };
   }
 
   /** Every card placed and turned at `now`: its cell (the motion's slide and hop, map-3d-motion), the strike's lunge,
@@ -848,6 +870,7 @@ export class Scene3D {
     const places: string[] = [];
     const lits: string[] = [];
     const tags: string[] = [];
+    const rings: string[] = [];
     for (const s of this.standing) {
       const { card } = s;
       const at = placeAt(this.moves, card.key, card.cell, t);
@@ -867,6 +890,7 @@ export class Scene3D {
       s.mesh.quaternion.slerpQuaternions(qStand, qLie, share);
       s.mesh.position.lerpVectors(pStand, pLie, share);
       for (const f of s.feet) f.visible = share < 0.5 && card.tag;
+      s.marker.visible = card.actor; // set on every update: a new actor needs no rebuild
       if (s.tag) {
         // a fighter down keeps their name: the tag comes down over the middle of the lying card
         const lie = new THREE.Vector3(pLie.x, LYING_TAG, pLie.z);
@@ -882,6 +906,7 @@ export class Scene3D {
       }
       lits.push(`${card.key}:${s.litAt}`);
       if (s.tag?.visible) tags.push(card.key);
+      if (s.feet[1]?.visible) rings.push(card.key); // the side's ring (the overlay's)
       // a frame's flash on the cards of the flashed cells
       const cells: [number, number][] = [];
       for (let i = 0; i < card.size; i++) for (let j = 0; j < card.size; j++) cells.push([Math.round(at.x) + i, Math.round(at.z) + j]);
@@ -896,6 +921,7 @@ export class Scene3D {
     this.canvas.dataset.places = places.join(";");
     this.canvas.dataset.lit = lits.join(";"); // where each card's light is read
     this.canvas.dataset.tags = tags.join(";"); // the cards whose name tag shows
+    this.canvas.dataset.rings = rings.join(";"); // ... and whose side ring
   }
 
   /** The embers over the burning cells and the standing flames at `now` (effect clock): whether any shows. */

@@ -191,16 +191,23 @@ The 3D view is the same map, seen from the south at a slant, the camera on the w
 pillars stand up from the floor, each as tall as its tile says ([Maps](maps.md#tiles-and-tilesets)); a blocking cell
 whose tile says nothing stands as a wall when it blocks sight and as a low block when it doesn't. A wall close to you,
 with open floor beyond it, is cut low so it doesn't hide what stands behind it. Fighters stand up as cards facing you,
-in their side's colour (an icon, or a person's shape), with their label over them; a fighter down lies flat on their
-cell with their label over them, and a body lies flat with no label. Everything else is the flat map's: the floor's marks and puddles, the paths, the cursor and the
+in their side's colour (an icon, or a person's shape), with their label printed on the chest on a small dark plate,
+like a jersey's number; a fighter down, or a body, lies flat on their cell, the label lying with the card. The cards
+are part of the world: the shade and the fog darken them, and with gore on ([Settings](settings.md#gore)) they get
+dirty as the flat map's labels do, with blood (or the fighter's own oil, ichor, bone or ash), char, acid and poison,
+the label included. A body keeps the dirt it died with; the fighter whose turn it is is drawn clean while they act.
+A thin white ring on the floor around the feet of the fighter whose turn it is shows in every light and through the
+fog. Everything else is the flat map's: the floor's marks and puddles, the paths, the cursor and the
 destination, the light and the shadows (a lamp lights the side of a wall that faces it), and the fog, drifting at
 three heights.
 
 The mouse works as on the flat map: a click on a fighter's card, a wall or the floor is a click on that cell, and the
 wheel and a middle-button drag do what they do there. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
 the fighter whose turn it is move the camera, which glides there; the rest of the map stays in the scene around it. The keys are the flat map's. The overview (`z`) is drawn flat;
-the 3D view comes back with the detail view. `S` draws every fighter flat in their side's colour, their ring and
-label bigger.
+the 3D view comes back with the detail view. Who is on which side is yours on demand: `S` draws every fighter flat in their side's
+colour, with a ring of that colour at their feet and their label over their head (a fighter down keeps theirs over
+the lying card, a body has none). The rings and the labels over the heads show only then, and by themselves while you
+pick a target on your own turn.
 
 A turn plays in 3D, at the flat map's pace: the fighters' cards slide from cell to cell with a small hop (a push or a
 throw slides with none), a striker's card lunges at the cell it hits, a card on a flashed cell takes the flash's

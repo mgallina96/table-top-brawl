@@ -5,7 +5,10 @@ import { createCanvas, Path2D as SkiaPath2D } from "@napi-rs/canvas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MakeCanvas } from "../src/icons";
 import type { Cell } from "../src/protocol";
-import { cardCanvas, cardsOf, inkAt, PERSON_CELLS } from "../src/map3d/cards";
+import { cardCanvas, cardsOf, CHEST_W, inkAt, PERSON_CELLS, PLATE, type Card } from "../src/map3d/cards";
+import { stainKey } from "../src/bloodied";
+import type { IconShape } from "../src/icons";
+import type { LivingEntry, LyingEntry } from "../src/lying";
 import { atlasU, faceAtlas, FACE_PX } from "../src/map3d/faces";
 import { floorCell, textPlace } from "../src/map3d/pick";
 import { buildSolids, CUT_HEIGHT, drawnHeight, LIT_OUT, type Shape, type Solids } from "../src/map3d/solids";
@@ -87,7 +90,7 @@ describe("cards", () => {
   });
   const cells: Cell[][] = [[["  ", "#000", "#000", 0], ["Lu", "#e06c75", "#000", 0]]];
 
-  it("Two fighters and a dragon: three cards, the dragon's 3 cells wide, the others 1.45 tall, each tagged", () => {
+  it("Two fighters and a dragon: three cards, the dragon's 3 cells wide, the others 1.45 tall, each labelled", () => {
     const living: [number, number, string?, undefined?, string?, string?, string?][] = [
       [2, 2, "a", undefined, "", "#5ab0e0", "Ai"],
       [4, 2, "b", undefined, "", "#e06c75", "Zo"],
@@ -103,11 +106,14 @@ describe("cards", () => {
       [true, "Zo"],
       [true, "Dr"],
     ]);
+    // each label on its chest: the plate on every picture
+    for (const c of cards) expect(count(cardCanvas(c, { dragon: DRAGON }, make), PLATE)).toBeGreaterThan(50);
   });
 
-  it("A body: lies flat on its cell, no tag, its label and colour from the cells", () => {
+  it("A body: lies flat on its cell, no tag, its label and colour from the cells, printed on its chest", () => {
     const [body] = cardsOf([], [[1, 0, "z", -1]], [], cells);
-    expect(body).toMatchObject({ key: "z", cell: [1, 0], lying: true, tag: false, label: "Lu", colour: "#e06c75", side: -1 });
+    expect(body).toMatchObject({ key: "z", cell: [1, 0], lying: true, tag: false, label: "Lu", colour: "#e06c75", side: -1, actor: false });
+    expect(count(cardCanvas(body, {}, make), PLATE)).toBeGreaterThan(50);
   });
 
   it("A card's ink: the person shape has ink at its middle, none in its corners", () => {
@@ -116,6 +122,148 @@ describe("cards", () => {
     expect(inkAt(picture, 0.5, 0.6)).toBe(true);
     expect(inkAt(picture, 0.02, 0.98)).toBe(false);
     expect(inkAt(picture, 1.5, 0.5)).toBe(false);
+  });
+});
+
+/** Whether `data`'s pixel at `i` is `rgb` (opaque, within one step). */
+function isInk(data: Uint8ClampedArray, i: number, rgb: number[]): boolean {
+  return data[i + 3] > 250 && rgb.every((v, k) => Math.abs(data[i + k] - v) <= 1);
+}
+
+const rgbOf = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const pixels = (c: HTMLCanvasElement): Uint8ClampedArray => c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+
+/** How many of `canvas`'s pixels are `hex` (opaque), or within `box` [x, y, w, h] only. */
+function count(canvas: HTMLCanvasElement, hex: string, box?: [number, number, number, number]): number {
+  const [x0, y0, w, h] = box ?? [0, 0, canvas.width, canvas.height];
+  const data = canvas.getContext("2d")!.getImageData(x0, y0, w, h).data;
+  const want = rgbOf(hex);
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) if (isInk(data, i, want)) n++;
+  return n;
+}
+
+/** The widest run of `hex` pixels in any row of `canvas`. */
+function widest(canvas: HTMLCanvasElement, hex: string): number {
+  const { width: w, height: h } = canvas;
+  const data = pixels(canvas);
+  const want = rgbOf(hex);
+  let best = 0;
+  for (let y = 0; y < h; y++) {
+    let run = 0;
+    for (let x = 0; x < w; x++) {
+      run = isInk(data, (y * w + x) * 4, want) ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+  }
+  return best;
+}
+
+const same = (a: HTMLCanvasElement, b: HTMLCanvasElement): boolean => Buffer.from(pixels(a)).equals(Buffer.from(pixels(b)));
+
+const DRAGON: IconShape[] = [["body", "circle", { cx: 50, cy: 50, r: 46 }]];
+const RED = "#800c14";
+const DARK_RED = "#54080c";
+const ACTOR = 4096;
+
+describe("cards soiled and labelled (map-3d-cards)", () => {
+  const realPath = (globalThis as { Path2D?: unknown }).Path2D;
+  beforeAll(() => {
+    (globalThis as { Path2D?: unknown }).Path2D = SkiaPath2D;
+  });
+  afterAll(() => {
+    (globalThis as { Path2D?: unknown }).Path2D = realPath;
+  });
+  /** A 10 x 10 grid of empty cells, `actor` (a [col, row]) flagged ACTOR. */
+  const grid = (actor?: [number, number]): Cell[][] =>
+    Array.from({ length: 10 }, (_, r) => Array.from({ length: 10 }, (_, c): Cell => ["  ", "#000", "#000", actor && actor[0] === c && actor[1] === r ? ACTOR : 0]));
+  const fighter = (soil: Record<string, number> | undefined, material = "", key = "a", at: [number, number] = [2, 2], label = "Ai", colour = "#5ab0e0"): LivingEntry =>
+    [at[0], at[1], key, soil, material, colour, label] as unknown as LivingEntry;
+  const one = (living: LivingEntry[], gore = true): Card => cardsOf(living, [], [], grid(), gore)[0];
+
+  it("A bloodied card: the blood's reds over the ink, the corners outside it empty, its stain named", () => {
+    const card = one([fighter({ blood: 0.5 })]);
+    expect(card.stain && stainKey(card.stain)).toMatch(/^blood8\|/);
+    const p = cardCanvas(card, {}, make);
+    expect(count(p, RED)).toBeGreaterThan(0);
+    expect(count(p, DARK_RED)).toBeGreaterThan(0);
+    const corners = [
+      [0, 0],
+      [p.width - 1, 0],
+      [0, p.height - 1],
+      [p.width - 1, p.height - 1],
+    ];
+    for (const [x, y] of corners) expect(p.getContext("2d")!.getImageData(x, y, 1, 1).data[3]).toBe(0);
+  });
+
+  it("Oil, not blood: the blotches in the oil's colour, no red", () => {
+    const p = cardCanvas(one([fighter({ blood: 0.3 }, "oil:#1a4fd0")]), {}, make);
+    expect(count(p, "#1a4fd0")).toBeGreaterThan(0);
+    expect(count(p, RED) + count(p, DARK_RED)).toBe(0);
+  });
+
+  it("Char: the burnt coat's char over the ink", () => {
+    expect(count(cardCanvas(one([fighter({ burnt: 0.5 })]), {}, make), "#1e1712")).toBeGreaterThan(0);
+  });
+
+  it("Gore off: the clean card's picture, no stain", () => {
+    const soiled = one([fighter({ blood: 0.5 })], false);
+    expect(soiled.stain).toBeNull();
+    expect(same(cardCanvas(soiled, {}, make), cardCanvas(one([fighter(undefined)], false), {}, make))).toBe(true);
+  });
+
+  it("A body keeps its soil: a blood coat of level 4 of 8, lying flat", () => {
+    const cells = grid();
+    cells[2][2] = ["Zo", "#e06c75", "#000", 0];
+    const lying = [[2, 2, "z", 1, { blood: 0.25 }, ""]] as unknown as LyingEntry[];
+    const [body] = cardsOf([], lying, [], cells, true);
+    expect(body.lying).toBe(true);
+    expect(body.stain?.coats).toEqual([{ soil: "blood", level: 4 }]);
+  });
+
+  it("Clean while acting: the actor's card carries no stain, and gets it back once another acts", () => {
+    const living = [fighter({ blood: 0.5 }), fighter(undefined, "", "b", [5, 5], "Zo", "#e06c75")];
+    const acting = cardsOf(living, [], [], grid([2, 2]), true);
+    expect([acting[0].actor, acting[0].stain, acting[1].actor]).toEqual([true, null, false]);
+    const next = cardsOf(living, [], [], grid([5, 5]), true);
+    expect([next[0].actor, next[0].stain?.coats, next[1].actor]).toEqual([false, [{ soil: "blood", level: 8 }], true]);
+  });
+
+  it("A figure acting: any cell of its footprint flagged ACTOR marks it", () => {
+    const [dragon] = cardsOf([fighter(undefined, "", "d", [6, 6], "Dr", "#c678dd")], [], [[6, 6, 3, "d", "dragon", "#c678dd"]], grid([8, 7]), true);
+    expect(dragon.actor).toBe(true);
+  });
+
+  it("The same blotches: a card built twice from the same node is the same, pixel for pixel", () => {
+    const node = [fighter({ blood: 0.4, poison: 0.2 })];
+    expect(same(cardCanvas(one(node), {}, make), cardCanvas(one(node), {}, make))).toBe(true);
+  });
+
+  it("Printed: the plate and the label's letters in the side's colour on the chest, none on the legs", () => {
+    const card = one([fighter(undefined)], false);
+    const p = cardCanvas(card, {}, make);
+    const plate = Math.round(CHEST_W * (p.width / card.w));
+    const chest: [number, number, number, number] = [Math.round(p.width / 2 - plate / 2), Math.round(p.height * 0.25), plate, Math.round(p.height * 0.3)];
+    expect(count(p, PLATE, chest)).toBeGreaterThan(100);
+    expect(count(p, "#5ab0e0", chest)).toBeGreaterThan(5);
+    expect(count(p, PLATE, [0, Math.round(p.height * 0.75), p.width, Math.round(p.height * 0.25)])).toBe(0);
+  });
+
+  it("A dragon's label: the plate 0.5 of a cell wide, as a person's", () => {
+    const living = [fighter(undefined, "", "d", [6, 6], "Dr", "#c678dd"), fighter(undefined)];
+    const [dragon, person] = cardsOf(living, [], [[6, 6, 3, "d", "dragon", "#c678dd"]], grid(), false);
+    const [pd, pp] = [cardCanvas(dragon, { dragon: DRAGON }, make), cardCanvas(person, {}, make)];
+    expect(widest(pd, PLATE) / (pd.width / dragon.w)).toBeCloseTo(CHEST_W, 1);
+    expect(widest(pp, PLATE) / (pp.width / person.w)).toBeCloseTo(CHEST_W, 1);
+  });
+
+  it("Soiled over the label: some of the plate's pixels are the blood's reds", () => {
+    const clean = pixels(cardCanvas(one([fighter(undefined)], false), {}, make));
+    const soiled = pixels(cardCanvas(one([fighter({ blood: 0.5 })]), {}, make));
+    const [plate, reds] = [rgbOf(PLATE), [rgbOf(RED), rgbOf(DARK_RED)]];
+    let n = 0;
+    for (let i = 0; i < clean.length; i += 4) if (isInk(clean, i, plate) && reds.some((r) => isInk(soiled, i, r))) n++;
+    expect(n).toBeGreaterThan(0);
   });
 });
 

@@ -352,3 +352,19 @@ def test_a_taller_counter(data, monkeypatch):
     out = LY.solid_field(grid, saved | {"_memo": {}}, None, (0, 0))
     counter = next((x, y) for (x, y), e in grid["cells"].items() if e["name"] == "the bar")
     assert out["shapes"][out["cells"][counter[1]][counter[0]] - 1][0] == 0.6  # noqa: PLR2004
+
+
+# =========================================================================== map-3d-cards: the actor's cell
+def test_the_actors_cell_in_3d(tmp_path, monkeypatch):
+    """map-3d-cards, "The actor's marker in 3D": with `view3d` on, the acting fighter's cell in the map node's
+    `cells` carries ACTOR (the client marks that card) and no other cell does."""
+    s = web_fight(tmp_path, monkeypatch)
+    n = map_node(s)
+    assert n["view3d"] is True
+    flagged = [(x, y) for y, row in enumerate(n["cells"]) for x, c in enumerate(row) if c[3] & SP.ACTOR]
+    fp = s.presenter
+    assert fp.actor["name"] in {"Aida Grassi", "Zoie Ross"}
+    expected = node_cell(s, tuple(R.position(fp.actor)))
+    assert flagged == [expected]
+    x, y = flagged[0]
+    assert n["cells"][y][x][0] == MD.label_of(fp.actor["name"], [c["name"] for c in fp.chars])
