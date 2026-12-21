@@ -731,16 +731,28 @@ remembered in the data root's `settings.json`). Its shape, and why:
   one-colour picture (the plate and the stains go over any ink): portraits will be multicolour. The side ring and the
   tag anchor are built only with the side overlay on (it is in the rebuild key); the dark disc at the feet always.
 - **The actor's marker is a control.** A white ring (`ACTOR_RING`, MeshBasicMaterial, `renderOrder` 7, depth-tested,
-  no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effect
-  planes (2), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
+  no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effects'
+  meshes (6), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
   ACTOR flag, and a new turn's flag arrives as a cells patch, not a new node: Scene.cells() runs setCards() again
   when a patch touches an ACTOR cell, and cardsOf() reads the patched grid (`artGrid`), never `d.cells` (which a
   patch doesn't replace). The actor's card is drawn clean, so a new actor rebuilds two soiled cards.
-- **Effects are the flat layers on textures.** The scene owns a FireLayer (its 2D path, no GL canvas), a BurstLayer and
-  an AcidLayer on canvases as big as the floor's texture, placed by the floor MapCanvas's cellRect(); their schedule
-  is wrapped so each draw marks its texture dirty, and a dirty texture is sent at most every FIRE_STEP_MS. The fire's
-  `onBurn` feeds the scene's LightLayer (the map lit by it). Embers (`embers.ts`, a Points cloud) and the shots'
-  sprites are drawn by the scene itself, on the effect clock.
+- **Effects are the scene's own pieces, from the flat plans (map-3d-vfx).** `map3d/vfx/` (no three.js but
+  `draw.ts`) writes every effect at a display frame as mosaic pieces (tongues, glows, cubes, specks, trail specks)
+  into one `Pieces` pool made once (Float32Arrays a kind, a count each, MAX_VFX together, refused past it in plan
+  order), from the plan its flat layer draws from (`fire.plan()`, `planStanding()`, `planBurst()`, `planAcid()`,
+  `shotAt()`/`tailAt()`, the gore marks' plans): one seed, one plan, so a cube lands on its stain and a tuning shows
+  in both views. `draw.ts` hands the pool's arrays to four instanced meshes (InstancedInterleavedBuffer over them, the
+  written range sent, hidden when empty; the glows ride in the tongues' buffer). The motion's effects run on the
+  effect clock and go with a key (`Vfx.drop()`); the burning tiles and the gore flights don't. With no flat layer in
+  the scene, `effects()` tells the LightLayer of the fires itself (`fireLit`). A crack is a sprite over the held
+  fighter with the flat `drawCrack()`'s lines drawn once. Embers stay `embers.ts`'s Points cloud.
+- **Gore flies on the marks' clock.** The 3D Ground is `airborne`: a fresh mark's flying pieces (gore.ts drawings'
+  `airborne` flag) are drawn on the floor only from their landing; `Ground.arrivals()` gives each fresh mark's
+  `born`, and `vfx/gore.ts` `flightsOf()` flies them from the same plans on that clock (the wall clock the floor ages
+  marks on), so a cube lands in the frame its stain can appear (it lingers 80 ms, the floor's young step). A drop the
+  floor stops at a wall ends on its wall splash (`stains.ts` `sprayWalls()`/`splashY()`, `lumpWalls()`/`lumpY()`,
+  which `placeStains()` uses too): a second copy of the wall's draws would drift. Pitfall: the flights need the built
+  sides, so they are planned after `setStains()`.
 - **Stained sides from the floor's own geometry (map-3d-wall-stains).** `map3d/stains.ts` places the walls' stains
   from `ground`, `spills` and `raised` alone, by the functions that draw the floor: a wall splash is a drop the floor
   stops at that wall's edge (sprayDrops()'s walls(), the cone from sprayCone(), the stream goreShape() uses,
@@ -773,8 +785,10 @@ renderer count as no WebGL2 (the flat map, "3D needs WebGL2"); headless Chromium
 context, but the browser tests still skip when the 3D canvas's `mode` isn't `gl`. Test hooks on the 3D canvas's
 dataset: `mode`, `renders`, `window` (`col,row,cols,rows`), `solids` (tops, sides), `cards`, `fog` (planes), `view`
 (the projection x view matrix, to project a scene point onto the page); map-3d-motion's: `places` (each card's
-`key:x,y,z,turn,flash`, its turn signed by the side), `sides`, `tags` (the cards whose name tag shows), `callouts`, `shots` (`x,y,z` of each flying), `embers`
-and `embersMax`, `uploads` (effect textures sent), `fireLit` (fires the light was told of); map-3d-cards': `soil`
+`key:x,y,z,turn,flash`, its turn signed by the side), `sides`, `tags` (the cards whose name tag shows), `callouts`, `shots` (`x,y,z` of each flying, then `|x,y,z` of each trail speck), `embers`
+and `embersMax`, `fireLit` (fires the light was told of); map-3d-vfx's: `vfx` (`tongues,glows,cubes,specks,trail`
+drawn), `vfxMax` (the most pieces at once), `airborne` (gore pieces in the air), `planes` (effect planes: 0),
+`cracks`; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
 cards whose side ring shows); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last

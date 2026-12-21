@@ -129,3 +129,48 @@ slash and its lumps playing at once on the Dive Bar. No test asserts it.
   disagree with the preview. It gets a trail instead.
 - *Which clock for gore?* The marks' (see above), not the effect clock.
 - *Blood on walls?* Out of scope here (`map-3d-wall-stains`); a stopped drop lands at the wall's foot.
+
+## What changed in practice
+
+- **Written after map-3d-cards and map-3d-wall-stains.** The scene already read the cells through its patched grid
+  and stained the walls from `sprayDrops().walls()` and `edgeOf()`; this change reuses both. `stains.ts` gained
+  `sprayWalls()` / `splashY()` and `lumpWalls()` / `lumpY()` (the wall stream's draws per splash and per lump, which
+  `placeStains()` now calls), so a flying drop the floor stops at a wall **ends on the wall where its splash is**
+  (its height on the side), not at the wall's foot, and a lump stopped by a wall ends on its splat; on a side the
+  scene doesn't build (no stain there) it ends at the foot, on the edge. The "Blood against the wall" scenario says
+  so now.
+- **The plans.** `gore.ts` gained `splashPlan()` / `splashAt()`, `splatPlan()` / `splatTip()`, `debrisPlan()`, the
+  landing times (`CONE_LAND_S`, `SPLASH_LAND_S`, `SPLAT_LAND_S`, `DEBRIS_LAND_S`, `swooshLand()`), `spurtFrom()` and
+  `LUMP_INK`; each drawing takes an `airborne` flag that skips a piece until it has landed. The flat drawings are
+  unchanged pixel for pixel (a vitest draws the old splash, splat and debris functions beside the new ones). The
+  flights themselves are built in `map3d/vfx/gore.ts` (`flightsOf()`) from those plans, not in `gore.ts`: it needs
+  `ground.ts` (`sprayCone()`, `sprayDrops()`, the inks) and the wall stains, which `gore.ts` must not import.
+- **Ground.** `Ground.airborne` (set by the scene only) and `Ground.arrivals()`: the marks that arrived animated, each
+  with its `born`, which the scene hands to the planner after the stains are placed (it needs the built sides).
+- **The palettes are exported, not copied.** `bursts.ts` (`DUST_RGB`, `CHIP_INK`, the crack's two inks, and
+  `drawCrack()`), `acid.ts` (the drop's, trail's, splat's, hiss's and fizz's colours, `HISS_MS`, `TRAIL_STEP_MS`) and
+  `fire.ts` (`FLAME_STOPS`, which the flat tongue's gradient is now built from) name what they drew inline.
+- **Four meshes, one more draw for the cracks.** The glows ride in the tongues' instanced buffer (after the tongues,
+  flagged by a negative depth) so tongues and glows are one draw; cubes, specks and the trail are one each. The
+  tongues' buffer is a copy (the pool keeps the two kinds apart, for the cap and the hooks); the others are the pool's
+  own arrays. A crack is a THREE.Sprite with its lines drawn once on a 64 px canvas (the flat `drawCrack()` at 0, half
+  the flat size so its lines fit 0.6 of a cell), its fade the sprite's opacity, 0.5 south of its cell's centre (in
+  front of the card): a hook `cracks` counts them.
+- **The cube mesh is transparent with depth written.** Ash and the blots' fade need alpha; one mesh with depth
+  writes kept the opaque cubes right, and the blots lie under everything but the floor.
+- **A landed piece lingers 80 ms** (`LINGER_S`, the floor's YOUNG_FRAME_MS): the floor's young marks are rastered at
+  most every 80 ms, so a cube removed at its landing left a gap of up to a frame step before its stain showed.
+- **The flame atlas** is a DataTexture (8 x 16 texels a frame, 4 frames by heat, rows from the base), made by the
+  pure `flameAtlas()`: no canvas needed. Its pale heart is a quarter of the flame's width and height.
+- **Standing flames** are written at most every `STANDING_STEP_MS` while nothing else moves (their embers too, which
+  used to keep the scene rendering every display frame).
+- **Hooks.** `vfx` (`tongues,glows,cubes,specks,trail`), `vfxMax`, `airborne`, `planes` (always 0), `cracks`; `shots`
+  entries are `x,y,z` of the glyph then `|x,y,z` of each trail speck; `uploads` is gone. `embers` reads 0 again once
+  no fire burns (it kept its last count).
+- **Cost.** Writing the pool for a firebomb over nine cells, a heavy overkill slash (share 2.5, over 3) and its lumps
+  at once: about 0.15 ms a frame in Node (vitest, this machine), 577 pieces; the plans once, about 4 ms on the first
+  (cold) call. The GPU frame was not measured with `?perf` on the Radeon 860M; the 3D browser tests run it in
+  headless Chromium without a frame-time complaint.
+- **The browser tests.** "A stab's spurts" injects the stab's spray with `marks_before` patched (the mark is the
+  change shown's) and presses a key so the patch reaches the client; "The flat map keeps its look" opens the fight
+  flat (`opened(..., flat=True)`: no 3D canvas waited for) and watches the flat fire layer's canvases.
