@@ -717,9 +717,25 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **A strike comes from a flash.** A frame of phase ACT whose full flash (a colour, not a fade's `(colour, share)`)
   covers a cell another fighter stands on is the actor's strike; the actor is the session's last change's (the turn
   playing). An action with no flash shows no lunge; the fade frames don't lunge again.
-- **Cards keep their meshes.** A card is built again only when its looks change (its key, label, colour, size, icon,
-  tag, the side overlay), never for its cell or its lying: pose() places it, turns it between standing and lying on
+- **Cards keep their meshes.** A card is built again only when its looks change (`cards.looksOf()`: its key, label,
+  colour, size, icon, tag, its stain's key; and the side overlay), never for its cell, its lying or its being the
+  actor: pose() places it, turns it between standing and lying on
   the lying labels' clock (Lying.keyAngles(), a slerp between the two poses), lunges it and tints it on every frame.
+- **The cards are the world's; the ring and the tag the player's (map-3d-cards).** A card's picture carries the
+  fighter's soil from `bloodied.ts`'s own painter (`figureStains()`, `stainGlyph()` `source-atop` on the picture,
+  seeded by the key as the flat figure is): no second painter to keep in step. Its label is printed on the chest
+  (`chestLabel()`: a dark plate and the text, `source-atop`, sizes in cells so a dragon's is a person's) inside the
+  picture on purpose: it then takes the soil (painted after it), the light, the fog and the fall with no code of its
+  own, unlike the tags, which are the page's text. The pictures are the mosaic's own size (a person's 192 px, about
+  132 px a cell): the design's CARD_SCALE 3 was sized for a 48 px picture that never was. Nothing assumes a
+  one-colour picture (the plate and the stains go over any ink): portraits will be multicolour. The side ring and the
+  tag anchor are built only with the side overlay on (it is in the rebuild key); the dark disc at the feet always.
+- **The actor's marker is a control.** A white ring (`ACTOR_RING`, MeshBasicMaterial, `renderOrder` 7, depth-tested,
+  no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effect
+  planes (2), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
+  ACTOR flag, and a new turn's flag arrives as a cells patch, not a new node: `Scene.cells()` runs `setCards()` again
+  when a patch touches an ACTOR cell, and `cardsOf()` reads the patched grid (`artGrid`), never `d.cells` (which a
+  patch doesn't replace). The actor's card is drawn clean, so a new actor rebuilds two soiled cards.
 - **Effects are the flat layers on textures.** The scene owns a FireLayer (its 2D path, no GL canvas), a BurstLayer and
   an AcidLayer on canvases as big as the floor's texture, placed by the floor MapCanvas's cellRect(); their schedule
   is wrapped so each draw marks its texture dirty, and a dirty texture is sent at most every FIRE_STEP_MS. The fire's
@@ -739,8 +755,10 @@ renderer count as no WebGL2 (the flat map, "3D needs WebGL2"); headless Chromium
 context, but the browser tests still skip when the 3D canvas's `mode` isn't `gl`. Test hooks on the 3D canvas's
 dataset: `mode`, `renders`, `window` (`col,row,cols,rows`), `solids` (tops, sides), `cards`, `fog` (planes), `view`
 (the projection x view matrix, to project a scene point onto the page); map-3d-motion's: `places` (each card's
-`key:x,y,z,turn,flash`, its turn signed by the side), `sides`, `callouts`, `shots` (`x,y,z` of each flying), `embers`
-and `embersMax`, `uploads` (effect textures sent), `fireLit` (fires the light was told of); and on the flat map's
+`key:x,y,z,turn,flash`, its turn signed by the side), `sides`, `tags` (the cards whose name tag shows), `callouts`, `shots` (`x,y,z` of each flying), `embers`
+and `embersMax`, `uploads` (effect textures sent), `fireLit` (fires the light was told of); map-3d-cards': `soil`
+(`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
+cards whose side ring shows); and on the flat map's
 canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a
 motion's middle is gone by the time a poll from Python looks.
 

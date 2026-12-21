@@ -113,3 +113,24 @@ glyphs, resolution kept open to grow), not tinted by side. Keep this change comp
 the picture's ink whatever its colours, the chest label's plate reads on any colours, and nothing here should assume
 the card's picture is one flat side colour except where the side overlay paints it so. A death ragdoll in 3D
 (`map-3d-ragdoll`) will follow it.
+
+## What changed in practice
+
+- **No CARD_SCALE.** The design took a person's picture for 48 px square; it is 192 px (the mosaic is 24 x 12
+  characters of 8 x 16 px for PERSON_SIZE 3), about 132 px a cell, already finer than the floor. Drawn three times
+  bigger a person would be 576 px and a dragon 864 px wide for nothing; the pictures stay at the mosaic's size, and the
+  plate (66 px), the letters (29 px) and the blotches have pixels enough. `RIM_PX` is unchanged.
+- **The actor isn't in the looks' key.** `looksOf()` holds the stain's key, the label and the rest, not `actor`: the
+  marker is set visible on every pose, and the actor's card rebuilds anyway when their stain comes or goes.
+- **A new actor comes as a patch.** The turn's change reaches the client as a `cells` patch (the ACTOR flag moving),
+  not a new node, and `cardsOf()` read `d.cells`, which a patch doesn't touch: the marker stayed on the last actor.
+  `cardsOf()` now takes the cells as rows or as a lookup, the scene passes its patched grid (`artGrid`), and
+  `Scene.cells()` runs `setCards()` again when a patch touches an ACTOR cell.
+- **A label wider than the plate is narrowed** to 0.9 of its width (a sleeper's initial and sleep glyph, a wide
+  creature label), rather than spilling past it.
+- **A `rings` hook** (the cards whose side ring shows) beside `tags`, so "Sides shown" checks the rings too; the side
+  ring's radius is the constant `SIDE_RADIUS` (0.46) the marker's sizes refer to.
+- **Browser tests share fights**: "Printed" with "Two fighters and a dragon"; "Marked", "The next turn" and "Clean
+  while acting" in one turn; "Down with the card" and "A fighter down in the overlay" in the knockdown test. "While
+  picking a target" highlights the action once the page is open (opening resets the highlighted action) and presses an
+  unbound key so the host sends the view again.
