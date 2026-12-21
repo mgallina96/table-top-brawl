@@ -741,6 +741,24 @@ remembered in the data root's `settings.json`). Its shape, and why:
   is wrapped so each draw marks its texture dirty, and a dirty texture is sent at most every FIRE_STEP_MS. The fire's
   `onBurn` feeds the scene's LightLayer (the map lit by it). Embers (`embers.ts`, a Points cloud) and the shots'
   sprites are drawn by the scene itself, on the effect clock.
+- **Stained sides from the floor's own geometry (map-3d-wall-stains).** `map3d/stains.ts` places the walls' stains
+  from `ground`, `spills` and `raised` alone, by the functions that draw the floor: a wall splash is a drop the floor
+  stops at that wall's edge (sprayDrops()'s walls(), the cone from sprayCone(), the stream goreShape() uses,
+  the crossing from `gore.ts` edgeOf()), so the floor's flattened drop and the wall's splash meet at its foot; a
+  lump's splat is one whose lumpPlan() landing lies in a raised cell. What only the wall needs (heights, specks,
+  drips, scrapes, a ragged char top) comes from rng(seed ^ WALL_SALT): a draw from the floor's own stream would
+  change the floor. Only the sides buildSolids() builds hold stains (builtSides(), keyed `x,z,face`). The host
+  computes nothing: a second copy of the drop geometry in Python would drift. The covers' tops are the floor canvas's
+  `coverStains` (as Map.svelte gives the flat MapCanvas), drawn with the floor.
+- **One stain canvas, read under a define.** StainAtlas paints each stained side on a slot (STAIN_PX a cell, a
+  GUTTER round it for the mip bias, shelves 2048 wide, every slot as tall as the tallest shape) and repaints a slot
+  only when its stains' signature changes or a fresh one still lands, runs or dries (every YOUNG_FRAME_MS, the
+  floor's step; blood dries over 7.5 s, as on the floor). The sides' geometry carries `suv` (each corner's place on the
+  canvas, `(-1, -1)` unstained), rewritten only when the slots move; the sides' material alone has the STAINS
+  define and the `stains` sampler, added (premultiplied) to the face's colour before the light. So no draw call is
+  added, nothing z-fights, and a stain is lit, shaded and footed as its face; overlay quads would have needed a third
+  mesh, a polygon offset and the lighting attributes copied, and the face atlas is per shape (a stain there is on
+  every wall).
 - **The flat map idles.** While the 3D view draws, Map.svelte's canvas is a PausableCanvas (`map3d/idle.ts`) that paints nothing; its
   grid, player and ground still follow every patch. The flat effect layers get no effects, the light, the fog and
   the standing flames are given nothing, and the side overlay's canvas is cleared. Back to flat, it paints at once.
@@ -758,7 +776,9 @@ dataset: `mode`, `renders`, `window` (`col,row,cols,rows`), `solids` (tops, side
 `key:x,y,z,turn,flash`, its turn signed by the side), `sides`, `tags` (the cards whose name tag shows), `callouts`, `shots` (`x,y,z` of each flying), `embers`
 and `embersMax`, `uploads` (effect textures sent), `fireLit` (fires the light was told of); map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
-cards whose side ring shows); and on the flat map's
+cards whose side ring shows); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
+`stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last
+render's draw calls); and on the flat map's
 canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a
 motion's middle is gone by the time a poll from Python looks.
 

@@ -72,6 +72,12 @@ Reasons, invariants, pitfalls and recipes for the rules. Behaviour is in the spe
   of a kind on a cell in one `stain()` call gets its own seed (`seed_of()`'s `copy`), so stacked copies differ and
   the client's `kind:seed` keys don't collide. Every mark carries the round it was made in (`round_of()`, from the
   state's scenario progress after the change; 0 without one; `from_record()` reads a missing one as 0).
+- **`scuff` is the one mark made for walls (map-3d-wall-stains).** A push stopped short (`Pushed.blocked`) or a slide
+  whose next cell blocks leaves a `scuff` on the end cell, `dir` toward the blocker, but only when a blocking cell is
+  there (a fighter in the way is no wall; a diagonal counts either orthogonal step). A mark never lies on a blocking
+  cell, so it goes on the floor before the wall and the 3D view finds the wall from `dir`. It is dust, not gore: made
+  and drawn whatever the gore flag. Neither flat map draws it (`draw.ground_stains()` keeps only `MARK_SHARES`'
+  kinds; `ground.ts` has no shape for it), and the stainer's `bursts()` still gives the motion's transient dust.
 
 ## Dice
 

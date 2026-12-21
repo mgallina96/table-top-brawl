@@ -440,6 +440,35 @@ def peace_place(work: Path) -> Program:
     return One(WL.place_fight(chron, args), WT.TITLE)
 
 
+def a_bloody_wall(s: Shot) -> None:
+    """On the Dive Bar: Aida crits Zoie (down at 1 HP) under the north wall, then lobs a firebomb by the wall.
+
+    Scripted dice, played whatever their legality (the manual's shot); the gore flag is the recipe's `gore`.
+    """
+    fight = fight_of(s)
+    session = fight.session
+    aida, zoie = (next(c for c in fight.chars if c["name"] == n) for n in ("Aida Grassi", "Zoie Ross"))
+    session.place(zoie, (10, 1))
+    session.place(aida, (11, 2))
+    session.set_status(zoie, {**zoie.status, "hp": 1})
+    jab = R.Command(actor=aida, action="jab", target=zoie, others=())
+    session.act(jab, D.Scripted({"attack": 10, "defense": 1}, otherwise=4), forced=SHOT)
+    bottle = next(o for o in R.common_objects() if o["name"] == "molotov")
+    session.set_status(aida, {**aida.status, "holding": dict(bottle)})
+    lob = R.Command(actor=aida, action="lob_firebomb", aim=(7, 1), others=())
+    session.act(lob, D.Scripted({"attack": 9}, otherwise=1), forced=SHOT)
+    fight.board.refresh_map()
+
+
+def zoom_in(s: Shot) -> None:
+    """The map zoomed in three steps (ctrl+plus three times), the window fitted to it."""
+    fight = fight_of(s)
+    m = fight.maps["map"]
+    for _ in range(3):
+        m.zoom_step(1)
+    fight.board.zoomed()
+
+
 def view_3d(s: Shot) -> None:
     """The fight's map in 3D, as `3` shows it, without writing the data root's settings.json."""
     fp = fight_of(s)
@@ -784,6 +813,7 @@ class Recipe:
     size: tuple = FIGHT_SIZE
     steps: list = field(default_factory=list)
     gpu: bool = False  # shot in a Chromium launched with the GPU (GPU_ARGS): the 3D view needs WebGL2
+    gore: bool = False  # shot with the gore flag on (gore_flag()), whatever the data root's settings.json says
 
 
 DOGS = scenario_fight("Dogs in the Alley", "Aida Grassi", "Zoie Ross")
@@ -900,6 +930,14 @@ RECIPES = [
         free_fight("Dive Bar", *BAR_FOUR, sides=TWO_SIDES),
         steps=[Wait(users_turn, "the first turn"), Do(view_3d)],
         gpu=True,
+    ),
+    Recipe(
+        "map-3d-stains",
+        "the Dive Bar in 3D after a crit under its north wall and a firebomb by it: blood and char on it, gore on",
+        free_fight("Dive Bar", *BAR_FOUR, sides=TWO_SIDES),
+        steps=[Wait(users_turn, "the first turn"), Do(a_bloody_wall), Do(view_3d), Press("M"), Do(zoom_in)],
+        gpu=True,
+        gore=True,
     ),
     Recipe(
         "ground-marks",
@@ -1301,6 +1339,20 @@ def flat_map(*, on: bool) -> Iterator[None]:
         SET.map_3d = real
 
 
+@contextlib.contextmanager
+def gore_flag(*, on: bool) -> Iterator[None]:
+    """The gore flag on while it lasts (`on`), whatever the data root's settings.json says; nothing is written."""
+    if not on:
+        yield
+        return
+    real = SET.gore
+    SET.gore = lambda _data=None: True
+    try:
+        yield
+    finally:
+        SET.gore = real
+
+
 def drive(recipe: Recipe, work: Path) -> Harness:
     """Build the recipe's program in `work` and run its steps on the harness; the harness as they left it.
 
@@ -1329,7 +1381,10 @@ def run(names: list[str], out: Path, browser: object = None) -> list[Path]:
         for recipe in [r for r in RECIPES if r.name in names]:
             if recipe.gpu not in cameras:
                 cameras[recipe.gpu] = Camera(browser, gpu=recipe.gpu)
-            with tempfile.TemporaryDirectory(prefix="fights_shot_", ignore_cleanup_errors=True) as tmp:
+            with (
+                tempfile.TemporaryDirectory(prefix="fights_shot_", ignore_cleanup_errors=True) as tmp,
+                gore_flag(on=recipe.gore),
+            ):
                 h = drive(recipe, Path(tmp))
                 path = out / f"{recipe.name}.png"
                 cameras[recipe.gpu].shoot(session_of(h), recipe.size, path, gpu=recipe.gpu)
