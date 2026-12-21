@@ -122,3 +122,56 @@ export function inkAt(canvas: HTMLCanvasElement, u: number, v: number): boolean 
   if (!g) return false;
   return g.getImageData(x, y, 1, 1).data[3] > 16;
 }
+
+/** A callout as the 3D view draws it (map-3d-motion): a run of TOP cells in a row of the node's cells. */
+export interface Callout {
+  col: number; // its first cell
+  row: number;
+  cells: number; // how many cells it spans
+  text: string;
+  fg: string;
+  bg: string;
+}
+
+/** The callouts in a grid's rows: each run of cells flagged `top` (grid.ts's TOP) in a row, its glyphs trimmed. */
+export function calloutsOf(rows: (Cell | null | undefined)[][], top: number): Callout[] {
+  const out: Callout[] = [];
+  rows.forEach((row, r) => {
+    let run: Cell[] = [];
+    let first = 0;
+    const flush = () => {
+      const text = run.map((c) => c[0]).join("").trim();
+      if (text) {
+        const ink = run.find((c) => c[0].trim()) ?? run[0];
+        out.push({ col: first, row: r, cells: run.length, text, fg: ink[1], bg: ink[2] });
+      }
+      run = [];
+    };
+    for (let c = 0; c <= row.length; c++) {
+      const cell = row[c];
+      if (cell && cell[3] & top) {
+        if (!run.length) first = c;
+        run.push(cell);
+      } else if (run.length) flush();
+    }
+  });
+  return out;
+}
+
+/** A callout's tag: its text in its colours on a box edged in its ink. */
+export function calloutCanvas(c: Callout, make: MakeCanvas): HTMLCanvasElement {
+  const w = Math.max(64, 28 * c.text.length + 24);
+  const canvas = make(w, 56);
+  const g = canvas.getContext("2d")!;
+  g.fillStyle = c.bg || "#0b0d0f";
+  g.fillRect(0, 0, w, 56);
+  g.strokeStyle = c.fg;
+  g.lineWidth = 3;
+  g.strokeRect(1.5, 1.5, w - 3, 53);
+  g.fillStyle = c.fg;
+  g.font = "700 36px 'Fira Code', monospace";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(c.text, w / 2, 30);
+  return canvas;
+}

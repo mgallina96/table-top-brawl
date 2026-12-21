@@ -28,7 +28,8 @@
   // number (the server ends it then, animation-pace), and the effect layers run on the player's effect clock. Only
   // this client's key or press and a new view end a motion early: cells that arrive meanwhile wait for the frames'
   // end, and a resize draws the frame on show again (motion.ts, steady-motion). With `view3d` (web-map-3d) its 3D
-  // view (map3d/Map3D.svelte) is laid over all of it in the detail view, hidden while a motion plays.
+  // view (map3d/Map3D.svelte) is laid over all of it in the detail view; motions play in it too, their effects drawn
+  // by its own layers, and the flat map idles meanwhile (its state kept, nothing painted: map-3d-motion).
   import { untrack } from "svelte";
   import { DragPan, PanSender, modifiers, wheelMessage } from "../input";
   import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
@@ -62,6 +63,7 @@
   import Frame from "./Frame.svelte";
   import Map3D from "../map3d/Map3D.svelte";
   import { textPlace } from "../map3d/pick";
+  import { PausableCanvas } from "../map3d/idle";
   import type { SceneData } from "../map3d/scene";
   import type { Solids } from "../map3d/solids";
   import type { KitProps } from "./props";
@@ -146,17 +148,20 @@
           cold: coldCells,
           gore: goreOn,
           overkill: overkillOn,
+          sideOverlay: layered && sideOn,
         }
       : null,
   );
   let map3d: Map3D | undefined = $state();
-  let moving = $state(false); // a motion plays: the 3D view hides, the flat map plays it
+  let drawing3d = $state(false); // the 3D view draws (a WebGL2 renderer was made)
+  // map-3d-motion: the flat map idle while the 3D view shows (its canvases not painted; painted at once on the way back)
+  const idle = $derived(view3d && !!sceneData && drawing3d);
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
   let frame = $state<[number, number]>([0, 0]);
   const grid = new CellGrid();
-  let canvas: MapCanvas | null = null;
+  let canvas: PausableCanvas | null = null;
   let player: Player | null = null;
   /** The motion's effect clock (Player.clock()): the flames, bursts, shots and the flames' light keep to the frames. */
   const effectClock = (now: number): number => (player ? player.clock(now) : now);
@@ -437,7 +442,7 @@
     overlay(lightMulEl, canvas.size);
     overlay(lightScrEl, canvas.size);
     const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
-    light.set(layered ? lightData : null, {
+    light.set(layered && !idle ? lightData : null, {
       cols,
       rows: grid.rows.length,
       place: canvas.place(),
@@ -456,7 +461,7 @@
     overlay(fogEl, canvas.size);
     const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
     const around = living.map(([c, r]) => [c, r] as [number, number]);
-    fog.set(layered ? fogData : null, around, { ...canvas.place(), cols, rows: grid.rows.length });
+    fog.set(layered && !idle ? fogData : null, around, { ...canvas.place(), cols, rows: grid.rows.length });
   }
 
   /** The side overlay's canvas over every other (its size and place), drawn from the cells just painted: the sides
@@ -464,6 +469,10 @@
   function drawSide(): void {
     if (!side || !sideEl || !canvasEl || !canvas) return;
     overlay(sideEl, canvas.size);
+    if (idle) {
+      sideEl.getContext("2d")?.clearRect(0, 0, sideEl.width, sideEl.height); // map-3d-motion: under the 3D view
+      return;
+    }
     if (!canvas.size[0] || !canvas.size[1]) return; // not sized yet: a 0 x 0 source in drawImage() throws
     const mc = canvas;
     side.draw(
@@ -517,7 +526,7 @@
 
   $effect(() => {
     if (!canvasEl) return;
-    canvas = new MapCanvas(canvasEl);
+    canvas = new PausableCanvas(canvasEl);
     canvas.onDrawn = sideSoon; // side-overlay: the overlay follows every paint (a frame, a young mark, a patch)
     player = new Player(
       (cells) => {
@@ -530,6 +539,7 @@
       framePainted,
       (ops) => measure("frame ops", () => applyOps(ops)),
       (effects, start) => {
+        if (idle && map3d) return map3d.effects(effects, start); // map-3d-motion: the 3D view's own layers
         placeFire();
         fire?.start(effects, start);
         bursts?.start(effects as unknown as BurstEffect[], start); // gore-effects: a crack, dust
@@ -541,13 +551,13 @@
         bursts?.drop();
         acid?.drop();
         shots?.drop();
+        map3d?.dropEffects();
       },
       () => performance.now(),
       () => {
         // the frames played to their end, or ended by a view, a new play, the map gone: the server ends the motion now
         if (playing !== null) send({ type: "played", id: mine, motion: playing } satisfies PlayedMessage);
         playing = null;
-        moving = false; // web-map-3d: the 3D view shows again
       },
       { late: frameLate, stall: stalled, cut: motionCut },
     );
@@ -556,7 +566,7 @@
     maps.set(mine, {
       play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[], motion?: number, speed?: number) => {
         motionStarted(`${mine}: ${frames.length} frames${effects?.length ? `, ${effects.length} fire` : ""}`, frames.reduce((s, f) => s + f.ms, 0));
-        moving = true;
+        map3d?.play(mine, frames); // map-3d-motion: the cards move with the frames
         player?.play(frames, after, layered ? (effects ?? []) : [], speed ?? 1);
         playing = motion ?? null;
       },
@@ -651,20 +661,30 @@
 
   // the overlay's own inputs: drawn again when the flag, the fighters or the mode change
   $effect(() => {
-    void [sideOn, living, figureList, iconShapes, baselines, layered];
+    void [sideOn, living, figureList, iconShapes, baselines, layered, idle];
     untrack(sideSoon);
   });
 
   // the node's light and the mode: shown again
   $effect(() => {
-    void [lightData, layered];
+    void [lightData, layered, idle];
     untrack(placeLight);
+  });
+
+  // map-3d-motion: the flat map paints nothing while the 3D view shows, and is painted whole on the way back
+  $effect(() => {
+    const on = idle;
+    untrack(() => {
+      if (!canvas) return;
+      canvas.paused = on;
+      if (!on) drawAll();
+    });
   });
 
   // the cells whose tile burns: their flames for as long as the node shows them (standing-flames)
   $effect(() => {
     const cells = flameCells;
-    const on = layered;
+    const on = layered && !idle;
     void fireEl;
     untrack(() => {
       placeFire();
@@ -782,7 +802,7 @@
 
   // the fog: its density and colour, the fighters it thins round
   $effect(() => {
-    void [fogData, living, layered];
+    void [fogData, living, layered, idle];
     untrack(placeFog);
   });
 
@@ -980,8 +1000,11 @@
   {#if view3d}
     <Map3D
       bind:this={map3d}
+      bind:drawing={drawing3d}
       data={sceneData}
-      hidden={moving || !sceneData}
+      hidden={!sceneData}
+      clock={effectClock}
+      motionTime={(now) => (player?.playing ? player.motionTime(now) : null)}
       onCell={mouse3d}
       onLeave={() => send({ type: "map", id: n.id, action: "leave" })}
       onPan={panStart}
