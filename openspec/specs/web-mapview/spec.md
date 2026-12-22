@@ -11,8 +11,8 @@ skipped; none: it stays), the window keeping `MARGIN` cells round the cursor; `H
 window by `PAN` cells and PgUp / PgDn by its height, following off; `c` centres the window on the actor (the cursor when
 there is none), following on; `[` / `]` centre the previous / next fighter in the order the owner gives; an owner's key
 for `map.fit` (`z` on the replay viewer and the editor's painter and picker, `v` on the placers; `0` on the fight's)
-zooms the map to fit, and back. `<` / `>` (the level on the left / right, the cursor going to the nearest shaded cell of
-that level), Enter (picks the cursor's shaded cell), Esc and every key the map doesn't bind SHALL go to the host. A view
+zooms the map to fit, and back; `<` / `>` show the level on the left / right, following off, the cursor going to the
+nearest shaded cell of that level. Enter (picks the cursor's shaded cell), Esc and every key the map doesn't bind SHALL go to the host. A view
 key that reaches the host SHALL be sent back to the client, which answers it.
 
 #### Scenario: The cursor skips what isn't shaded
@@ -1648,4 +1648,26 @@ map drawn SHALL always be the one a fresh drawing gives.
 
 - **WHEN** a scripted fight goes through moves, picks, overlays, levels, turns and an undo
 - **THEN** after every key the map sent equals one drawn afresh
+
+### Requirement: The browser holds every level
+
+For a map with levels the node SHALL hold each level's cells and layers, in the order `<` and `>` go through them, and the
+client SHALL hold which one shows. The first view SHALL carry the level the host asks to see, the others following it in a
+patch; a level asked for before it has come SHALL show as soon as it is in. A change on one level SHALL draw and send only
+the levels that show it. A motion SHALL play on every level it touches, whichever shows.
+
+#### Scenario: Up a level at once
+
+- **WHEN** the server stops answering and `>` is pressed on the ground level of `two_level_loft.json`
+- **THEN** the mezzanine shows on the next display frame and the title names it
+
+#### Scenario: Only the level that changed
+
+- **WHEN** a fighter on the mezzanine moves between cells with floor under them and nobody below
+- **THEN** the ground level's text is drawn again only for the mark over the cell they stand above
+
+#### Scenario: A map with one level
+
+- **WHEN** a fight on the arena is opened
+- **THEN** the node holds one level and no patch follows for another
 

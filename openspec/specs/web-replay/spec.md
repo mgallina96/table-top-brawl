@@ -34,8 +34,8 @@ no token.
 
 ### Requirement: The fight screen as the viewer draws it
 
-For a size in cells the client sends, the viewer's view SHALL lay the fight screen out with the fight screen's own
-arithmetic (`fight_layout()`) and hold: the header (the title "Brawl" and, as the sub-title, the folder's name and
+The viewer's view SHALL be laid out by the client as the fight screen is (`web-client`'s "The fight screen laid out in the
+browser"), with no pane to hide, and hold: the header (the title "Brawl" and, as the sub-title, the folder's name and
 "entry N of M"), the fighters' bar (the cards `roster_cards()` gives for the fight at that entry, the fight screen's
 own function, with no target), the map pane (the cells `map_text()` draws for that entry's state on the whole level shown, with
 the fight's tileset and side colours, the client showing those its window holds), the turn panel over the details, left of the map, as their titled, bordered panes, the log (the
