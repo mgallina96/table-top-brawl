@@ -237,7 +237,7 @@ def merged_bindings(base: Iterable[Binding], own: Iterable[Binding]) -> list[Bin
     return out
 
 
-MAP_ACTION = "map."  # a `kit.Map`'s owner binding whose action is the map's own (`map.overview`), not the presenter's
+MAP_ACTION = "map."  # a `kit.Map`'s owner binding whose action is the map's own (`map.fit`), not the presenter's
 
 
 def route(  # noqa: PLR0911, PLR0912  one return per step of Textual's order

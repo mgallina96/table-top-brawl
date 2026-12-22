@@ -41,6 +41,7 @@ from fights.present.editor.docs import Source, WorldDoc, slug
 from fights.present.editor.maps import paint_grid, stacked_rows
 from fights.present.editor.mappick import MapPickPresenter, Mark, marks_at, sorted_zone
 from fights.present.editor.pick import PickPresenter
+from fights.present.map.state import SHOW
 from fights.present.map.view import map_component
 from fights.present.presenter import INFO, WARNING
 
@@ -202,9 +203,8 @@ class WorldArea(FormArea):
         self.selected: int | None = None  # the index of the selected mark
         self.rows: list = []
         self.empty = WM.NO_FILE
-        self.shown_map: object = None  # the grid the placer was last filled with (a new one is refitted)
+        self.shown_map: object = None  # the map the placer was last filled with (a new one looks at the cursor)
         state = ed.add_map(PLACER, PM.MapState())  # type: ignore[attr-defined]
-        state.fitted = True
         state.keep_cursor = True
         state.redraw = ed.touch  # type: ignore[attr-defined]
 
@@ -431,21 +431,16 @@ class WorldArea(FormArea):
         name = grid["name"] if grid is not None else None
         new = name != self.shown_map
         self.shown_map = name
+        p.map_id = f"{mid} {name}"
         p.grid = grid
         p.shade = set(grid["cells"]) if grid is not None else set()
         if grid is None:
             self.marking, p.anchor = None, None
             return
-        if p.window is None:
-            p.window = PM.Viewport()
         if p.cursor is None or p.cursor not in p.shade:
             p.cursor = self.start if self.start in p.shade else (0, 0)
         if new:
-            if p.fit_size is not None:
-                p.refit()
-            else:
-                p.window.fit(grid, grid["w"], grid["h"])
-            p.reveal(p.cursor)
+            p.look(p.cursor, SHOW)
 
     def valid_selection(self) -> None:
         """A selection that names nothing any more becomes none."""
@@ -641,17 +636,12 @@ class WorldArea(FormArea):
                 cursor=p.cursor,
                 anchor=p.anchor,
                 marking=self.marking,
-                window=p.window,
+                window=p.shown,
                 rows=self.rows,
                 tileset=self.tileset(),
             )
 
-        def overview() -> tuple[Text, int]:
-            cols, rows = p.fit_size or (None, None)
-            return PM.overview_text(p.grid, (), window=p.window, cursor=p.ov_cursor, cols=cols, rows=rows,  # type: ignore[arg-type]
-                                    glyph_rows=self.rows, tileset=self.tileset())  # fmt: skip
-
-        comp = map_component(p, detail, overview, focused=focused, style=style, bindings=WP.PLACER_BINDINGS, fit=True)
+        comp = map_component(p, detail, focused=focused, style=style, bindings=WP.PLACER_BINDINGS)
         comp = dataclasses.replace(comp, focus_style=PLACER_FOCUS if focused else {})
         return K.Pane(title=MAP_PANEL.title, key=MAP_PANEL.key, body=(comp,), classes="")
 
@@ -1369,9 +1359,9 @@ class WorldArea(FormArea):
     # ------------------------------------------------------------------ the placer's keys
 
     def action_key(self, what: str) -> None:
-        """A placer key (nothing while marking, in the overview or without a map)."""
+        """A placer key (nothing while marking or without a map)."""
         p = self.placer
-        if self.doc is None or p.grid is None or p.overview or self.marking is not None:
+        if self.doc is None or p.grid is None or self.marking is not None:
             return
         self.placer_key(what)
 

@@ -10,7 +10,6 @@ fights.present.fight.screens, pushed through the context.
 
 from __future__ import annotations
 
-import math
 
 from typing import TYPE_CHECKING, ClassVar
 
@@ -33,8 +32,9 @@ from fights.present.fight.logic import FightLogic
 from fights.present.fight.parts import ButtonPart, CardsPart, ListPart, LogPart, MapPart, SelectorPart, StaticPart
 from fights.present.fight.stream import STREAM_WORKER
 from fights.present.fight.turn import HIT_ROWS
-from fights.present.map.state import MAP_BINDINGS, MapState
-from fights.present.map.view import MS
+from fights.present.map.state import MAP_BINDINGS, MapState, view_keys
+from fights.present.map.draw import elsewhere
+from fights.present.map.view import MS, map_view
 from fights.present.presenter import WARNING, KeysPresenter, Presenter, Program
 
 if TYPE_CHECKING:
@@ -122,7 +122,6 @@ class FightPresenter(FightLogic, Presenter):
         self.stream_sinks: tuple[Callable[[object], None], Callable[[object], None]] | None = None
         self.tooltip: str | None = None
         state = self.add_map("map", MapState("map"))
-        state.zoomable = True  # the window is fitted to its zoom (Board.fit_window(), MapZoomed)
         self.parts = {
             "targets": SelectorPart(self, "targets", "Target", "t"),
             "pool": SelectorPart(self, "pool", "Object", "o"),
@@ -525,8 +524,6 @@ class FightPresenter(FightLogic, Presenter):
                     m.pick_fighter(cell)
             case EV.CellHovered(_, cell):
                 self.tooltip = m.describe(cell) if m.describe is not None and cell is not None else None
-            case EV.MapZoomed():
-                self.board.zoomed()
 
     @property
     def focused(self) -> str | None:
@@ -569,7 +566,7 @@ class FightPresenter(FightLogic, Presenter):
         if f in {"targets", "pool", "compel", "spot", *HIT_PARTS}:
             return p[f].component()
         if f == "map":
-            return K.Map(id="map")
+            return K.Map(id="map", view_keys=view_keys())
         if f in {"log", "strip"}:
             return K.Log(buffer=p[f].buffer, wrap=True, selectable=f == "log", id=f)
         return super().focused_component()
@@ -644,54 +641,44 @@ class FightPresenter(FightLogic, Presenter):
         )
 
     def map_pane(self) -> K.Pane:
-        """The map pane: the map's cells (a kit Map over the MapState), its off-screen line under them."""
+        """The map pane: the level shown (a kit Map over the MapState)."""
         m = self.parts["map"]
         m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what `c` and `[` / `]` go to
         frames, roster, floors = self.motion_frames()
-        grid, foot, n, (px, py) = self.map_cut()
-        tall = math.ceil(n * m.zoom)
-        if m.window is not None and (m.frame or m.scene is not None):  # the same at every zoom: the 3D camera glides
-            tall = m.room
         shown = m.display and (self.expanded or self.pane_shown())
-        layers = self.board.map_layers(m, self.chars)
+        layers = self.board.map_layers(m, self.chars) or {}
+        actor = self.board.turn_fighter(self.chars)
         return K.Pane(
             title=self.title_of(m.border_title),
             subtitle=self.title_of(m.border_subtitle),
             body=(
                 K.Map(
-                    text=grid,
-                    offset=(px, py),
-                    tooltip=self.tooltip,
+                    text=m.text,
                     frames=frames,
                     beside=(("status", roster),) if frames else (),
                     motion=m.motion if frames else 0,
-                    zoom=m.zoom,
-                    window=None if m.window is None else (m.window.x0, m.window.y0),
-                    reach=None if m.window is None else m.window.reach(),
                     id="map",
-                    style={"height": str(max(1, tall))},
+                    style={"height": "1fr"},
                     view3d=self.view3d,  # web-map-3d: `3`
-                    floor_frames=floors if (layers or {}).get("floor") is not None else (),  # map-3d-motion
-                    **(layers or {}),
+                    floor_frames=floors if layers.get("floor") is not None else (),  # map-3d-motion
+                    rulers=self.rulers,
+                    offscreen=True,
+                    elsewhere=elsewhere(m.shown, self.chars, self.sides, self.side_colors),
+                    opens="grow" if self.view3d else "",
+                    **map_view(
+                        m,
+                        focused=self.focused == "map",
+                        tooltip=self.tooltip,
+                        free=self.BINDINGS,
+                        foot=self.board.foot(actor),
+                        name="" if actor is None else actor["name"],
+                    ),
+                    **layers,
                 ),
-                K.Static(foot, id="mapfoot", style={"height": "auto"}),
             ),
             id="mappane",
             style={**pane_style("1fr", "1fr", "$primary", "0 1"), **({} if shown else {"display": "none"})},
         )
-
-    def map_cut(self) -> tuple[Text, Text, int, tuple[int, int]]:
-        """The map part's text cut up: its cells, the off-screen line under them, the cells' lines and their offset.
-
-        The cells' lines leave the frame's padding out; the offset is that padding (where the cells sit in the pane).
-        """
-        m = self.parts["map"]
-        lines = m.text.split("\n", allow_blank=True) if m.text.plain else []
-        n = m.grid_lines or len(lines)
-        px, py = (0, 0) if m.frame is None or m.scene is not None else m.pad
-        grid = Text("\n").join(line[px:] for line in lines[py:n])
-        foot = Text("\n").join(lines[n:]) if len(lines) > n else Text("")
-        return grid, foot, n, (px, py)
 
     def motion_frames(self) -> tuple[tuple[tuple[Text, int], ...], tuple[tuple, ...], tuple[Text, ...]]:
         """The playing turn's frames, each as the map draws it, with its milliseconds, the roster and the floor at each.
@@ -711,7 +698,7 @@ class FightPresenter(FightLogic, Presenter):
                 for f in m.anim:
                     m.frame_now = f
                     self.board.refresh_map()  # the roster too (Board), with this frame's flash
-                    drawn.append((self.map_cut()[0], round(f.duration * MS)))
+                    drawn.append((m.text, round(f.duration * MS)))
                     roster.append(self.parts["status"].cards)
                     floors.append(m.floor)
             finally:

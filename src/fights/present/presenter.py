@@ -258,8 +258,6 @@ class Presenter:
                 self.size = (cols, rows)
             case EV.Sized(target, width, height):
                 self.laid_sizes[target] = (width, height)
-                if (state := getattr(self, "maps", {}).get(target)) is not None and state.fitted:
-                    state.fit_to(width, height)
                 self.on_sized(event)
             case EV.Result():
                 self.on_result(event)
@@ -279,7 +277,6 @@ class Presenter:
                 | EV.FighterClicked()
                 | EV.ZoneMarked()
                 | EV.CellHovered()
-                | EV.MapZoomed()
                 | EV.MotionDone()
             ):
                 self.on_map(event)
@@ -344,7 +341,7 @@ class Presenter:
     def report_sizes(self, laid: Iterable[tuple[str, int, int]]) -> bool:
         """The hosts' side of `Sized`: (id, width, height) of each component laid out; whether one was new.
 
-        A component that reports its size (`report_size`, a fitted map) and whose content size differs from the one
+        A component that reports its size (`report_size`) and whose content size differs from the one
         last reported gets a Sized event. A host calls it after a layout and lays out again when it says True, at
         most twice for one event.
         """
@@ -380,7 +377,7 @@ class Presenter:
         """A click on a component the host has no behaviour for (a map's cell)."""
 
     def on_map(self, event: EV.MapEvent) -> None:
-        """A map's event (MapPicked, MapCleared, FighterClicked, ZoneMarked, CellHovered, MapZoomed, MotionDone)."""
+        """A map's event (MapPicked, MapCleared, FighterClicked, ZoneMarked, CellHovered, MotionDone)."""
 
     def on_submitted(self, event: EV.Submitted) -> None:
         """Enter in a text field: by default the presenter's own binding on `enter`, as before `Submitted` existed."""
@@ -423,7 +420,9 @@ class Presenter:
         """A key reached the screen, before it is routed (a binding or not): the bracket's pause while armed."""
 
     def run_action(self, action: str) -> None:
-        """Run `action` (`name(args)`): this presenter's `action_<name>`."""
+        """Run `action` (`name(args)`): this presenter's `action_<name>`; a `map.<action>` is the browser's."""
+        if action.startswith(KY.MAP_ACTION):
+            return
         name, args = KY.parse_action(action)
         getattr(self, f"action_{name}")(*args)
 

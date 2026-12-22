@@ -508,7 +508,8 @@ def click(component: K.Component, option: str | None = None) -> list[Event]:
 def map_key(state: MapState | None, key: str) -> list[Event] | None:
     """A focused map's answer to `key`: MapView's binding on it done by its MapState, the events it gave.
 
-    None when the map binds no such key (it goes on to the presenter) or the presenter keeps no state for it.
+    None when the map binds no such key (it goes on to the presenter) or the presenter keeps no state for it. The
+    view's keys (VIEW_ACTIONS) are the browser's: the host sends one that got here back to it.
     """
     from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
 
@@ -521,18 +522,15 @@ def map_key(state: MapState | None, key: str) -> list[Event] | None:
     return state.take()
 
 
-def map_mouse(
-    state: MapState, action: str, at: tuple[int, int] | None, *, direction: int = 1, delta: tuple[int, int] = (0, 0)
-) -> list[Event]:
-    """The mouse on a map, as MapView answers it: the events its MapState gave.
+def map_mouse(state: MapState, action: str, cell: tuple[int, int] | None) -> list[Event]:
+    """The mouse on a map, as MapView answered it: the events its MapState gave.
 
-    `at`: the mouse's place in the map's content (characters, lines; None: off it), turned into a map cell as
-    MapView.cell_at() does. `move` hovers the cell (CellHovered when it changed), `leave` clears it, `down` / `up` a
-    press and its release (a drag marks a zone while the state's `drags`), `click` picks the cell (the click after a
-    drag swallowed), `pan` moves the
-    window `delta` (columns, rows: a middle-button drag), `zoom` steps a zoomable map's zoom (`direction` -1: in).
+    `cell`: the map cell under the mouse, as the browser found it (None: off the map's cells). `move` hovers the cell
+    (CellHovered when it changed), `leave` clears it, `down` / `up` a press and its release (a drag marks a zone while
+    the state's `drags`), `click` picks the cell (the click after a drag swallowed).
     """
-    cell = state.cell_at(*at) if at is not None else None
+    if cell is not None and (state.grid is None or cell not in state.grid["cells"]):
+        cell = None
     if action == "move":
         state.hover_at(cell)
     elif action == "leave":
@@ -543,8 +541,4 @@ def map_mouse(
         state.release(cell)
     elif action == "click" and not state.swallow():
         state.click(cell)
-    elif action == "pan":
-        state.drag(*delta)
-    elif action == "zoom":
-        state.zoom_step(-direction)
     return state.take()

@@ -32,6 +32,7 @@ from fights.present.editor import records as PR
 from fights.present.editor import scenarios as SC
 from fights.present.editor.docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of
 from fights.present.editor.pick import PickPresenter
+from fights.present.map.state import SHOW
 from fights.present.map.view import map_component
 from fights.present.presenter import ERROR, INFO, WARNING, Presenter
 
@@ -67,7 +68,7 @@ PLACER_BINDINGS = (
     KY.Binding("X", "scn_clear_triggers", "Clear trigger zones", show=False),
     KY.Binding("c", "scn_clear_slot", "Clear slot"),
     KY.Binding("delete", "scn_remove", "Remove"),
-    KY.Binding("v", "map.overview", "Overview", show=False),
+    KY.Binding("v", "map.fit", "The whole map", show=False),
 )
 FORM_BINDINGS = (KY.Binding("ctrl+z", "scn_undo", "Undo"), KY.Binding("ctrl+y", "scn_redo", "Redo"))
 
@@ -200,7 +201,6 @@ class ScenarioArea:
         self.empty = "No map to draw."
         self.sides: tuple | None = None  # the sides the side fields suggest: as before the last edit (as the TUI's)
         state = ed.add_map(PLACER, PM.MapState())
-        state.fitted = True
         state.redraw = ed.touch  # a key the map answers itself changes the view
 
     # ------------------------------------------------------------------ the parts
@@ -266,10 +266,10 @@ class ScenarioArea:
         fresh = self.entry is None
         if fresh:
             self.entry = next(((k, 0) for k in SCENARIO_LISTS if doc.entries(k)), None)
-        self.refresh_placer(refit=True)
+        self.refresh_placer()
         if fresh and (cell := SC.entry_cell(doc, self.entry, self.grid)) is not None:
             self.placer.cursor = cell
-            self.placer.reveal(cell)
+            self.placer.look(cell, SHOW)
 
     def forget_fields(self) -> None:
         """The typed values of the scenario's and the entry's fields forgotten: they show the data again."""
@@ -279,8 +279,8 @@ class ScenarioArea:
         self.ed.selected.pop("ob-who", None)
         self.ed.selected.pop("ent-auto", None)
 
-    def refresh_placer(self, *, refit: bool = False) -> None:
-        """The placer's grid from the scenario's map (refitted when it changed): the layers are drawn from the view."""
+    def refresh_placer(self) -> None:
+        """The placer's grid from the scenario's map: the layers are drawn from the view."""
         doc = self.doc
         if doc is None:
             return
@@ -294,8 +294,9 @@ class ScenarioArea:
             if raw
             else "Pick a map above."
         )
-        old, self.grid = self.grid, grid
+        self.grid = grid
         p = self.placer
+        p.map_id = f"{doc.source.rel} {raw}"
         p.grid = grid
         self.rows = MP.stacked_rows(mdoc.data) if grid is not None else None
         p.shade = set(grid["cells"]) if grid is not None else set()
@@ -303,15 +304,8 @@ class ScenarioArea:
             self.zoning, p.anchor = False, None
             p.drags = False
             return
-        if p.window is None:
-            p.window = PM.Viewport()
         if p.cursor is not None and p.cursor not in grid["cells"]:
             p.cursor = (min(p.cursor[0], grid["w"] - 1), min(p.cursor[1], grid["h"] - 1))
-        if refit or old is None or (old["w"], old["h"]) != (grid["w"], grid["h"]):
-            if p.fit_size is not None:
-                p.refit()
-            else:
-                p.window.fit(grid, grid["w"], grid["h"])
 
     # ------------------------------------------------------------------ the view
 
@@ -471,20 +465,14 @@ class ScenarioArea:
                 cursor=p.cursor,
                 anchor=p.anchor,
                 zoning=self.zoning,
-                window=p.window,
+                window=p.shown,
                 rows=self.rows,
                 tileset=self.tileset(),
                 colors=self.colors,
             )
 
-        def overview() -> tuple[Text, int]:
-            cols, rows = p.fit_size or (None, None)
-            return PM.overview_text(
-                p.grid, layers.stubs, colors=self.colors, window=p.window, cursor=p.ov_cursor, cols=cols, rows=rows,
-                glyph_rows=self.rows, tileset=self.tileset(),
-            )  # fmt: skip
-
-        comp = map_component(p, detail, overview, focused=focused, style=style, bindings=PLACER_BINDINGS, fit=True)
+        # `focused`: the cursor shows without the focus too, on the entry selected in the list
+        comp = map_component(p, detail, focused=True, style=style, bindings=PLACER_BINDINGS, opens="shrink")
         comp = dataclasses.replace(comp, focus_style=PLACER_FOCUS if focused else {})
         return K.Pane(title=MAP_PANEL.title, key=MAP_PANEL.key, body=(comp,), classes="")
 
@@ -814,7 +802,7 @@ class ScenarioArea:
         self.zoning, self.placer.anchor = False, None
         if (cell := SC.entry_cell(self.doc, sel, self.grid)) is not None:
             self.placer.cursor = cell
-            self.placer.reveal(cell)
+            self.placer.look(cell, SHOW)
 
     def forget_entry_fields(self) -> None:
         """The entry's typed values forgotten (another entry, a removal), the sides suggested from the data."""
@@ -903,7 +891,7 @@ class ScenarioArea:
             doc.snapshot()
             data["map"] = value
             self.colors = {}
-            self.refresh_placer(refit=True)
+            self.refresh_placer()
         self.edited(entries=cid == "scn-map")
 
     def fog_changed(self, cid: str, value: object) -> None:
@@ -1165,8 +1153,8 @@ class ScenarioArea:
     # ------------------------------------------------------------------ the placer's keys
 
     def usable(self) -> bool:
-        """The placer has a map and shows its detail (its keys act)."""
-        return self.doc is not None and self.grid is not None and not self.placer.overview
+        """The placer has a map (its keys act)."""
+        return self.doc is not None and self.grid is not None
 
     def add(self, kind: str) -> None:
         """`f` / `s` / `o` on the placer: a preset (picked; with a wave selected, a fighter of that wave), a slot or

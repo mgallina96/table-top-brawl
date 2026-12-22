@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
 # the Textual CSS properties a component may carry (the subset `web-shell`'s layout engine will compute)
 STYLE_KEYS = frozenset(
@@ -726,20 +726,28 @@ class Header(Component):
 
 @dataclass
 class Map(Component):
-    """A map as its presenter drew it: the Rich `text` of its cells, starting `offset` (characters, lines) in.
+    """A map as its presenter drew it: the Rich `text` of the whole level shown, two characters a cell.
 
-    `cell_width`: two characters a cell (the detail view), one in the overview. `offset`: the padding (and rulers)
-    before the first cell, so a host turns a mouse cell into a map cell as MapView.cell_at() does (with the
-    presenter's MapState of the same id, `Presenter.maps`). `tooltip`: the hovered cell's words (None: none), drawn
-    as Textual's tooltip at the mouse. `frames`: while a motion plays (`motion` counts them), each frame's drawn text
+    `origin`: the map cell of the text's first cell (levels lie one under the other in the engine's rows); every other
+    cell of a field about the view is a map cell too, the layers' are the text's own. The browser owns the view (the
+    window, the zoom, following, the cursor's steps: web/client/src/view.ts), from what the node says (map_view(),
+    fights.present.map.view): `map_id` (another one starts the view afresh), `shade` (the cells the cursor may take,
+    "all": every one), `home`, `actor` and `name` (whose turn it is, for `c` and the border), `jumps` (`[` / `]`),
+    `cursor` (its number and its cell: one with a new number was placed here; None: none is drawn), `cursor_look`
+    (its `bg` and its square's side `foot`, a `ghost` label it carries), `look` (MapState.look(): its number, a cell
+    and its kind), `view_keys` (the keys the browser answers while the map has the focus, {key: action}) and
+    `free_keys` (those it answers without it), `tip` (the hovered cell and its words, a tooltip), `rulers` (drawn when
+    the window has room), `offscreen` (the line under the map for the fighters outside the window; `elsewhere` the
+    ones on other levels, draw.elsewhere()) and `opens` (the zoom it opens at: "" 100%, "fit" zoomed to fit, "shrink"
+    and "grow" only when it doesn't, or does, fit the pane at 100%).
+    `frames`: while a motion plays (`motion` counts them), each frame's drawn text
     and its milliseconds; `text` is then the state after the last. `beside`: other components' text at each of
     those frames ((a Static's id, a text per frame), or (a FighterBar's, its cards per frame)), painted with the
     frame (the roster's flash on the map's hit).
-    `zoom`: the host draws each character that many times bigger (the web's; the terminal draws them as they are).
     A focused map takes its keys first (`fights.present.behave.map_key()`).
 
     `ground` (web-ground-layers: a host that draws the marks and the fog as layers of its own, None otherwise): the
-    marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow, round, blood, gore]` in the
+    marks on the level and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow, round, blood, gore]` in the
     text's own cells, the newest last (`round`: the round the mark was made in; `blood`: the bleeder's own colour, "":
     the style's; `gore`: the mark's gore fields, {} without any, gore-effects); `round` (stacking-marks: the state's
     round) and `fresh_from` (the index in `ground` of the first mark the change shown made, its length when none);
@@ -747,20 +755,20 @@ class Map(Component):
     `living` (the living fighters' cells, `[col, row, key, soil, material, colour, label]` with their fighter id as
     the key, their soil, their material ("" plain blood), their side's colour and their label; side-overlay),
     `side_overlay` (the client draws the side overlay), `lying` (web-lying-labels: the label cells of the fighters
-    lying down in the window
+    lying down on the level
     and one cell round it, `[col, row, key, side]`, `side` 1 to the right, -1 to the left), `fog` ({density, color}
     or None), `mark_style` ({opacity, blood, scorch, paths}: `paths` the colour of each kind of path), `liquid`
     (liquid-surfaces: `{"water": cells, "lava": cells}`, the cells whose tile has a `liquid`), `wet` (wet-surfaces:
     `{"water": cells, "oil": cells, "fg": {liquid: colour}, "shift": [dx, dy]}`, the cells whose tile is `wet`, the
     colours their film is inked from and the text's cells' shift from the map's), `spills` (spills: `{kind: ((col,
-    row, left, turns), ...)}`, the state's spills in the window and one cell round it, layers.spill_cells()) and `paths`
+    row, left, turns), ...)}`, the state's spills on the level and one cell round it, layers.spill_cells()) and `paths`
 
     (web-path-lines: the turn's previews, `(kind, cells)` with `kind` "move", "then" or "line", each from its start
     cell, a line as its two ends, sent whole; the text then holds none of their marks, only a push's arrow).
     `fights.present.map.layers.ground_layers()` fills them; the text then holds neither the marks nor the fog.
     `effects` (web-fire-areas): while a motion plays, its fiery areas' flames (`{at, kind, origin, cells, aim}`,
     layers.fire_effects()), sent with the motion's `play`. `figures` (creature-icons): the fighters with an icon in
-    the window and one cell round it, `(col, row, size, key, icon, colour)` (the footprint's top-left in the text's
+    the level and one cell round it, `(col, row, size, key, icon, colour)` (the footprint's top-left in the text's
     cells, its cells per side, the fighter id, the icon's name, the colour their label would have), the bodies
     first; `figure_frames` the same at each frame of `frames` (and `path_frames` the turn's previews there);
     `icons` the shapes of the icons they name
@@ -769,30 +777,42 @@ class Map(Component):
     glyph-icons).
     `light` (web-dynamic-lighting): the map's walls, cover, lights, darkness, the rules' lit cells and the light
     model's numbers, for the client's light pass (layers.light_field(); the text then holds no light).
-    `guides` (icon-preview): the client draws the cell grid and each figure's baseline over the map; `fixed_zoom`:
-    the client keeps `zoom` whatever the zoom keys do (the icon preview's zoom strip).
-    `view3d` (web-map-3d): the client lays its 3D view over the map (where it can draw one); with it, `floor` (the
-    window's cells drawn with no fighters and every standing cell as the floor under it, map_text(bare=True), its
-    first cell the window's) and `solids` (`{at, shapes, cells}`, layers.solid_field()).
-    Map-3d-tactical-transition: `tactical`, where the tactical view puts the window's first cell on its text (with
-    `camera`), and `view_key`, the key that switches the views (the client tells it from any other key).
+    `guides` (icon-preview): the client draws the cell grid and each figure's baseline over the map; `zoom` with
+    `fixed_zoom`: the client keeps that zoom whatever the zoom keys do (a still, the icon preview's zoom strip).
+    `calls`: the callouts shown (layers.calls_of()), which the client places. `view3d` (web-map-3d): the client lays
+    its 3D view over the map (where it can draw one); with it, `floor` (the level drawn with no fighters and every
+    standing cell as the floor under it, map_text(bare=True)) and `solids` (`{at, shapes, cells}`,
+    layers.solid_field()). `view_key` (map-3d-tactical-transition): the key that switches the views (the client tells
+    it from any other key).
     Map-3d-motion, while a motion plays: `living_frames` (the `living` entries at each of `frames`), `floor_frames`
     (the `floor` at each, drawn with the frame's flashes, glyphs and callouts; only with `floor`) and `strikes` (each
     frame's `strike` and `flash` for the 3D view's cards, layers.strikes_of()); a host paints them with the frame.
     """
 
     text: Text | str = ""
-    cell_width: int = 2
-    offset: tuple[int, int] = (0, 0)
-    window: tuple[int, int] | None = None  # the detail view's first cell on the map (a drag slides it till it moves)
-    reach: tuple[int, int, int, int] | None = None  # where that cell can go: columns from, to, rows from, to
+    origin: tuple[int, int] = (0, 0)
+    map_id: str = ""
+    shade: Iterable[tuple[int, int]] | str = ()
+    home: tuple[int, int] | None = None
+    actor: tuple[int, int] | None = None
+    name: str = ""
+    jumps: tuple[tuple[int, int], ...] = ()
+    cursor: tuple[int, int, int] | None = None
+    cursor_look: dict | None = None
+    look: tuple[int, int, int, str] | None = None
+    elsewhere: tuple[tuple[str, str, int], ...] = ()
+    view_keys: dict | None = None
+    free_keys: dict | None = None
+    tip: tuple[int, int, str] | None = None
+    rulers: bool = False
+    offscreen: bool = False
+    opens: str = ""
     frames: tuple[tuple[Text, int], ...] = ()
     beside: tuple[tuple[str, tuple[Text | tuple[FighterCard, ...], ...]], ...] = ()
-    zoom: float = 1.0  # how big a host that can scale draws its cells (the text holds the cells at that zoom)
+    zoom: float = 1.0  # with `fixed_zoom`: how many times bigger the client draws each character
     motion: int = 0
     can_focus: bool = True
     bindings: tuple = ()  # keys.Binding rows tried before MAP_BINDINGS while it has the focus (a MapView subclass's)
-    fit: bool = False  # its window fitted to its content size (FittedMap.fit()), refitted when that changes
     ground: tuple | None = None  # the ground layers' marks (None: the text holds the marks and the fog)
     round: int = 0  # stacking-marks: the state's round (the marks' age is measured against it)
     fresh_from: int = 0  # stacking-marks: the index in `ground` of the first mark the change shown made
@@ -802,12 +822,12 @@ class Map(Component):
     side_overlay: bool = False  # side-overlay: the client draws every living fighter's side above every layer
     fog: dict | None = None
     mark_style: dict | None = None
-    liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the window's and one cell round)
+    liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the level's and one cell round)
     wet: dict | None = None  # wet-surfaces: {"water": cells, "oil": cells, "fg", "shift"} (layers.wet_cells())
     spills: dict | None = None  # spills: {kind: ((col, row, left, turns), ...)} (layers.spill_cells())
 
-    flames: tuple = ()  # standing-flames: the cells whose tile has `flames` (the window's and one cell round)
-    cold: tuple = ()  # gore-effects: the cells whose tile is `cold` (the window's and one cell round)
+    flames: tuple = ()  # standing-flames: the cells whose tile has `flames` (the level's and one cell round)
+    cold: tuple = ()  # gore-effects: the cells whose tile is `cold` (the level's and one cell round)
     gore: bool = False  # gore-effects: the client draws the gore effects (settings.gore())
     gore_overkill: bool = False  # overkill-unbound: ... past the overkill's usual caps (settings.gore_overkill())
     paths: tuple = ()
@@ -825,19 +845,11 @@ class Map(Component):
         None  # web-dynamic-lighting: the map's light for the client's light pass (layers.light_field())
     )
     view3d: bool = False  # web-map-3d: the client shows the 3D view over the flat map (the fight screen's `3`)
-    floor: Text | str | None = None  # web-map-3d: the window drawn bare (map_text(bare=True)), the 3D view's floor
-    solids: dict | None = None  # web-map-3d: the window's standing cells (layers.solid_field())
-    # web-map-3d: what the 3D view's camera looks at, (col, row, cols, rows) of the text's cells (the map's window
-    # inside the whole level drawn); the camera glides to it
-    camera: tuple | None = None
-    # map-3d-tactical-transition: where the tactical view (the flat map) draws the window's first cell on its text,
-    # (chars, lines), its padding and rulers counted, for the same window; sent with `camera`
-    tactical: tuple | None = None
-    # the window the flat map would show for it (inside the map, where `camera` may reach past its edges): `tactical`'s
-    flat: tuple | None = None
+    floor: Text | str | None = None  # web-map-3d: the level drawn bare (map_text(bare=True)), the 3D view's floor
+    solids: dict | None = None  # web-map-3d: the level's standing cells (layers.solid_field())
     view_key: str = ""  # map-3d-tactical-transition: the key of the view switch (`3`), on the fight map's node
     living_frames: tuple = ()  # map-3d-motion: `living` at each of `frames` (a host paints them with the frame)
-    calls: tuple | None = None  # the 3D view's callouts: (col, row, text, style) on the cell each is about
+    calls: tuple = ()  # the callouts shown: (col, row, text, style) on the cell each is about
     call_frames: tuple = ()  # ... at each of `frames`
     floor_frames: tuple = ()  # map-3d-motion: `floor` at each of `frames` (Text or str each)
     strikes: tuple = ()  # map-3d-motion: each frame's `strike` and `flash` ({} for none), layers.strikes_of()
@@ -890,8 +902,8 @@ class Footer(Component):
 
 
 def reports_size(c: Component) -> bool:
-    """Whether a host gives the presenter `Sized` for `c` (it asks, or it is a fitted map)."""
-    return c.report_size or (isinstance(c, Map) and c.fit)
+    """Whether a host gives the presenter `Sized` for `c` (it asks)."""
+    return c.report_size
 
 
 def walk(root: Component) -> Iterator[Component]:

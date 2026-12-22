@@ -162,7 +162,7 @@ class LogPart(Part):
 class MapPart(Part):
     """The map pane: a MapView's interface over the presenter's MapState (its fields and actions are the state's).
 
-    `update(text)` keeps the pane's text (the map, the off-screen line, as Board draws it); the
+    `text` is the level shown as Board draws it, `floor` the same drawn bare while the 3D view shows; the
     callbacks Board sets (`pick`, `clear`, `blurred`, `redraw`, `describe`, `pick_fighter`, `actor_cell`,
     `fighter_cells`) are called by the presenter for the state's events.
     """
@@ -176,7 +176,7 @@ class MapPart(Part):
             "border_subtitle",
             "state",
             "text",
-            "grid_lines",
+            "floor",
             "pick",
             "clear",
             "blurred",
@@ -193,7 +193,7 @@ class MapPart(Part):
         object.__setattr__(self, "state", state)
         super().__init__(owner, pid)
         self.text: Text = Text()
-        self.grid_lines: int | None = None  # the lines of `text` the map's cells take (the off-screen line follows)
+        self.floor: Text | None = None
         self.pick: Callable[[tuple[int, int]], None] = lambda _cell: None
         self.clear: Callable[[], None] = lambda: None
         self.blurred: Callable[[], None] = lambda: None

@@ -44,7 +44,7 @@ ZONE_LEN = 4  # a zone: x1, y1, x2, y2
 XY = 2  # a cell: x, y
 PICKS = ("pickendzone", "pickendarrive")  # the pick buttons beside a road's ends
 SIDE_W = 40  # the list's width beside the placer
-PLACER_MAX_H = 24  # the placer's height at most (bigger maps scroll, or the overview `v`)
+PLACER_MAX_H = 24  # the placer's height at most (bigger maps scroll, or `v` the whole map)
 NO_FILE = "Pick the map's file first"
 BROKEN = "The map's rows or legend are broken: fix them in the map's JSON tab."
 MARKING = {  # what the hint says is being marked, by the key that started it
@@ -58,7 +58,7 @@ PLACER_HELP = (
     "does a row of the list. p makes a place, m a map below, r a road to another map, g a group: each marks a zone "
     "first (Enter on two opposite corners, or a drag; Esc cancels), then asks what it is. s puts the start on the "
     "cursor. z re-marks the selected thing's zone, or places the selected unplaced one; Delete takes it off the map. "
-    "> goes down into the map the selected entry leads to, < up to the map above. v is the overview."
+    "> goes down into the map the selected entry leads to, < up to the map above. v shows the whole map."
 )
 KEYS_HELP = "Nothing selected. " + PLACER_HELP  # the details with nothing selected
 MAP_FILE_PICK = "The overworld map (Enter); the dimmed ones have errors or levels. Esc cancels"

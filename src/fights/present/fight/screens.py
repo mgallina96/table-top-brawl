@@ -25,10 +25,10 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight.setup import file_note, map_preview, sheet_files
 from fights.present.fight.text import ANYWHERE, TELL_STYLE, obj_details, obj_label
-from fights.present.map.draw import Viewport, fog_of, label_of, map_text, offscreen, offscreen_text
+from fights.present.map.draw import elsewhere, fog_of, label_of, map_text
 from fights.present.map.layers import ground_layers
-from fights.present.map.state import MapState
-from fights.present.map.view import map_picture
+from fights.present.map.state import SHOW, MapState
+from fights.present.map.view import map_component, map_picture
 from fights.present.presenter import WARNING, KeysPresenter, Presenter
 from fights.present.scenario import text_lines
 
@@ -765,7 +765,7 @@ class MapPick(FightDialog):
 
 # ---------------------------------------------------------------------------- placement
 
-MIN_CELLS = 10  # the placement screen's map window is never smaller than this many cells either way
+MIN_CELLS = 10  # the placement screen's map is never cut to fewer cells than this either way
 FOOT_MARK = "▒▒"  # the placement screen: a big fighter's footprint under the cursor (its cells but the cursor's)
 PLACE_MAP = "placemap"
 
@@ -776,7 +776,7 @@ class Placement(FightDialog):
     The cursor moves over the free cells, Enter (or a click) places the current one, `a` auto-places the rest, `u`
     undoes the last one, Esc auto-places the rest. `z` starts a deploy zone: Enter on one corner and on the opposite
     one places every unplaced fighter of the current one's side in that rectangle (the fight keeps it as the side's
-    zone; both corners on one level), `u` undoes the group, Esc cancels the zone. The map is a window like the fight
+    zone; both corners on one level), `u` undoes the group, Esc cancels the zone. The map is like the fight
     screen's (one level of a map with levels: `<` / `>`, its title naming it). `entry`: joiners, the cursor starts by
     an exit (or in their side's zone). Closed with the ids placed by hand.
     """
@@ -806,7 +806,7 @@ class Placement(FightDialog):
         self.map = self.add_map(PLACE_MAP, MapState(PLACE_MAP))
         self.tooltip: str | None = None  # what the cell under the mouse is, as on the fight's map
         self.map.grid = fight.grid
-        self.map.window = Viewport.whole(fight.grid)
+        self.map.map_id = f"place {fight.grid['name']}"
         self.map.fighters = []
 
     def placed(self) -> set:
@@ -820,24 +820,15 @@ class Placement(FightDialog):
         return self.fight.by_id(left[0]) if left else None
 
     def mounted(self) -> None:
-        """The window fitted, the first fighter to place, the map focused."""
-        self.fit_window()
+        """The first fighter to place, the map focused."""
         self.start()
         if not self.closed:
             self.focused = PLACE_MAP
 
-    def handle(self, event: EV.Event) -> bool:
-        """The base's handling; a new size fits the window again."""
-        taken = super().handle(event)
-        if isinstance(event, EV.Resized):
-            self.fit_window()
-        return taken
-
-    def fit_window(self) -> None:
-        """The window for the screen: the box takes up to 90% of the width; the header and the messages the rest."""
-        w, h = self.size or (0, 0)
-        if w and h and self.map.window is not None:
-            self.map.window.fit(self.fight.grid, max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14))
+    def room(self) -> tuple[int, int]:
+        """The most cells the map shows: the box takes up to 90% of the width; the header and the messages the rest."""
+        w, h = self.size or SCREEN
+        return max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14)
 
     def free(self, c: dict) -> set:
         """The cells `c` can be placed on (the top-left of their footprint)."""
@@ -879,7 +870,7 @@ class Placement(FightDialog):
         view.shade = self.reachable_cells(c)
         fits = self.free(c)
         view.cursor = view.home = self.fight.entry_cell(c, fits) if self.entry else self.fight.suggest_cell(c)
-        view.reveal(view.cursor)
+        view.look(view.cursor, SHOW)
 
     def zone_shown(self, c: dict) -> set:
         """The cells drawn as a zone: the rectangle being marked, else the current fighter's side's zone."""
@@ -914,22 +905,19 @@ class Placement(FightDialog):
             head += ", < / > the level on the left / right"
         return head
 
-    def drawn(self, c: dict) -> tuple[Text, Text]:
-        """The map's cells and what goes under them (the off-screen line)."""
+    def drawn(self, c: dict) -> Text:
+        """The level shown, the zone and a big fighter's footprint on it."""
         f, view = self.fight, self.map
-        win = view.window
         with R.seen_traps(f.traps):
-            cells = map_text(
+            return map_text(
                 f.grid,
                 f.chars,
                 sides=f.sides,
                 colors=f.side_colors,
                 auto=f.auto,
                 shade=view.shade,
-                cursor=view.cursor,
-                ghost=None if self.zone_mode else label_of(c["name"], [x["name"] for x in f.chars]),
                 objects=f.session.state.ground,
-                window=win,
+                window=view.shown,
                 zone=self.zone_shown(c),
                 tileset=f.tileset,
                 marks=self.footprint(c),
@@ -938,8 +926,25 @@ class Placement(FightDialog):
                 fog_phase=view.fog_phase,
                 floor_flag=f.board.layers(),
             )
-        counts = offscreen(win, f.chars, f.sides)
-        return cells, offscreen_text(counts, f.side_colors) if counts else Text("")
+
+    def map_pane(self, c: dict) -> K.Map:
+        """The map for the fighter `c`: as big as it is, cut to the room() (then a line for who is off screen)."""
+        f, view = self.fight, self.map
+        cols, rows = self.room()
+        cut = f.grid["w"] > cols or f.grid["h"] > rows
+        view.fighters = [R.position(x) for x in f.chars if R.on_grid(x)]
+        return map_component(
+            view,
+            lambda _frame: self.drawn(c),
+            focused=self.focused == PLACE_MAP,
+            key=(f.board.map_key(view, None), frozenset(self.zone_shown(c)), tuple(self.footprint(c).items())),
+            layers=lambda: f.board.map_layers(view, f.chars) or {},
+            style={"width": str(2 * min(cols, f.grid["w"])), "height": str(min(rows, f.grid["h"]) + cut)},
+            offscreen=cut,
+            elsewhere=elsewhere(view.shown, f.chars, f.sides, f.side_colors),
+            tooltip=self.tooltip,
+            ghost="" if self.zone_mode else label_of(c["name"], [x["name"] for x in f.chars]),
+        )
 
     def map_title(self) -> str:
         """The map pane's title: the map's name (and level) and the cursor's cell."""
@@ -947,30 +952,15 @@ class Placement(FightDialog):
         return self.fight.board.map_title(self.map) + (f"  {R.fmt_cell(cursor, self.fight.grid)}" if cursor else "")
 
     def view(self) -> K.Root:
-        """The header, the map (its cells over the off-screen line) and the message line."""
+        """The header, the map and the message line."""
         c = self.current
-        layers = None
-        if c is None:
-            cells, foot, head = Text(""), Text(""), ""
-        else:
-            cells, foot = self.drawn(c)
-            head = self.head(c)
-            layers = self.fight.board.map_layers(self.map, self.fight.chars)
+        head = "" if c is None else self.head(c)
         return K.Root(
             K.Column(
                 K.Static(Text(head), id="placehead", style={"width": "auto", "max-width": "70"}),
                 K.Pane(
                     title=self.map_title() if c is not None else "",
-                    body=(
-                        K.Map(
-                            text=cells,
-                            id=PLACE_MAP,
-                            tooltip=self.tooltip,
-                            style={"width": "auto", "height": "auto"},
-                            **(layers or {}),
-                        ),
-                        K.Static(foot, id="placefoot", style={"width": "auto", "height": "auto"}),
-                    ),
+                    body=(self.map_pane(c) if c is not None else K.Map(id=PLACE_MAP),),
                     id="placepane",
                     style={"width": "auto", "height": "auto"},
                 ),
