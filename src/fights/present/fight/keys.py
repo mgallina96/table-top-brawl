@@ -83,6 +83,13 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
                 tooltip="The log; N again: on the whole screen; N again: back",
                 show=False,
             ),
+            KY.Binding(
+                "G",
+                "toggle_log",
+                "Show or hide the log",
+                tooltip="Its rows go to the map; remembered for the next fights",
+                show=False,
+            ),
             KY.Binding("V", "narration", "Narration", tooltip="The narrator's passages; V again: closed", show=False),
             KY.Binding(
                 "X",

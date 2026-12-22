@@ -614,14 +614,14 @@ class TestScreen:
         a, b = make_char("A", initiative=5), make_char("B", initiative=1)
         put([a, b], [(2, 4), (3, 4)])
         drawn = []
-        real = FR.RosterPanel.refresh_roster_text
+        real = FR.RosterPanel.refresh_roster
 
         def spy(panel):
             real(panel)
             view = panel.fight.part("map")
             drawn.append((view.frame_now if view.playing else None, panel.fight.roster_flash))
 
-        monkeypatch.setattr(FR.RosterPanel, "refresh_roster_text", spy)
+        monkeypatch.setattr(FR.RosterPanel, "refresh_roster", spy)
 
         async def t(app, pilot):
             ol = app.query_one("#actions")

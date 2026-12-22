@@ -84,8 +84,7 @@ def test_two_sheets_in_a_tab(monkeypatch, tmp_path, served):
     session = WH.Session(served[0](), SIZE)
     fp = session.presenter
     assert isinstance(fp, FightPresenter)
-    roster = fp.parts["status"].text.plain
-    assert "Aida Grassi" in roster and "Zoie Ross" in roster
+    assert {c.name for c in fp.parts["status"].cards} == {"Aida Grassi", "Zoie Ross"}
     assert fp.parts["map"].border_title.startswith("Night Alley")
     assert fp.focused == "actions"
     shown = {n["id"] for n in walk(session.view_message()["screens"][-1]["root"])}
@@ -242,7 +241,7 @@ def test_the_rosters_flash_plays_with_the_maps(tmp_path):
     assert lit and len(play["frames"]) == len(anim)
     sets = [i for i, f in enumerate(play["frames"]) if any(op["id"] == "status" for op in f.get("ops", ()))]
     assert set(lit) <= set(sets)  # each frame of the flash, with the map's
-    assert not any(op["id"] == "status" and "text" in op.get("f", {}) for op in patch["ops"])
+    assert not any(op["id"] == "status" and "cards" in op.get("f", {}) for op in patch["ops"])
 
 
 def test_a_workers_post_mid_motion(tmp_path):
@@ -262,31 +261,11 @@ def test_a_workers_post_mid_motion(tmp_path):
     fp.handle(EV.WorkerProgress("stream", None))  # a post of a stale stream: ignored, but the screen is drawn again
     mid = session.frame()
     assert not any(
-        op["id"] in ("map", "status") and (op["op"] == "cells" or "text" in op.get("f", {})) for op in mid["ops"]
+        op["id"] in ("map", "status") and (op["op"] == "cells" or "cards" in op.get("f", {})) for op in mid["ops"]
     )
     fp.maps["map"].on_timer("motion")
     end = session.frame()
     assert any(op["op"] == "cells" and op["id"] == "map" for op in end["ops"])
-
-
-def test_a_new_turn_scrolls_the_roster_to_the_actor(tmp_path):
-    """A new turn on the web: a `scroll` of the roster with the actor's lines ([first, count]), for the client to
-    bring into view the least way."""
-    session = WH.Session(FightProgram(setup_of(tmp_path, "--motion", "off")), SIZE)
-    session.view_message()
-    fp = session.presenter
-    session.take_plays()
-    fp.action_id = "back_off"
-    fp.actions.rebuild_actions()
-    session.handle({"type": "key", "key": "x"})
-    fid = R.fid(fp.actor)
-    want = {
-        "type": "scroll",
-        "id": "status",
-        "top": 0,
-        "lines": [fp.roster_lines.index(fid), fp.roster_lines.count(fid)],
-    }
-    assert want in session.take_plays()
 
 
 def test_ctrl_plus_zooms_the_map(tmp_path):
@@ -642,16 +621,16 @@ def test_the_big_map_and_back(tmp_path):
 
 
 def test_the_tall_map_fills_its_column(tmp_path):
-    """The tall map's pane fills the right column (1fr), as the big map's does: a fixed height left the browser's
-    spare fraction of a row as a line above the log; back in its pane it has its fixed rows again."""
+    """The map's pane fills its column (1fr), tall or not: a fixed height left the browser's spare fraction of a row as
+    a line above the log. The tall map's column is the whole width: the turn panel and the details are hidden."""
     fp = FightPresenter(setup_of(tmp_path))
     h = Harness(fp, SIZE)
-    fixed = h.find("mappane").style["height"]
     h.press("m", "m")
     assert fp.map_tall and h.find("work").style["display"] == "none"
     assert h.find("mappane").style["height"] == "1fr"
     h.press("m", "m")
-    assert not fp.map_tall and h.find("mappane").style["height"] == fixed != "1fr"
+    assert not fp.map_tall and h.find("mappane").style["height"] == "1fr"
+    assert h.find("work").style["width"] == str(fp.sizes["side"]) and h.find("work").shown
 
 
 def test_a_resize_lays_it_out_again(tmp_path):
@@ -659,7 +638,7 @@ def test_a_resize_lays_it_out_again(tmp_path):
     fp = FightPresenter(setup_of(tmp_path))
     h = Harness(fp, SIZE)
     fp.handle(EV.Resized(100, 28))
-    assert h.find("mappane").style.get("display") == "none" and fp.sizes["side"] < 51
+    assert h.find("mappane").style.get("display") == "none" and not h.find("right").shown
 
 
 # =========================================================================== the browser
@@ -844,8 +823,8 @@ def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
                 page.keyboard.press(k)
             poll(page, lambda: fp.map_tall)
             page.wait_for_function(
-                "Math.abs(document.querySelector('[data-id=mappane]').getBoundingClientRect().bottom"
-                " - document.querySelector('[data-id=logpane]').getBoundingClientRect().top) < 1",
+                "Math.abs(document.querySelector('[data-id=mappane]')?.getBoundingClientRect().bottom"
+                " - document.querySelector('[data-id=logpane]')?.getBoundingClientRect().top) < 1",
                 timeout=15000,
             )
             page.keyboard.press("m")  # hidden again

@@ -35,6 +35,7 @@ export const DEFAULTS: Record<string, Rules> = {
   scroll: { width: "1fr", height: "1fr", layout: "vertical", "overflow-y": "auto" },
   grid: { width: "1fr", height: "1fr", layout: "grid" },
   static: { height: "auto" },
+  fighters: { height: "1fr" },
   button: {
     width: "auto",
     "min-width": "16",
@@ -133,6 +134,7 @@ const KINDS: Record<string, string> = {
   Switcher: "switcher",
   Collapsible: "collapsible",
   CodeEditor: "code",
+  FighterBar: "fighters",
   Header: "header",
   Footer: "footer",
   Map: "map",

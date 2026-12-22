@@ -8,11 +8,12 @@
   import { parse } from "./colour";
   import { keyMessage } from "./input";
   import { fieldKeeps } from "./keys";
+  import FighterTip from "./kit/FighterTip.svelte";
   import Node from "./kit/Node.svelte";
   import Text from "./kit/Text.svelte";
   import { maps, settleMaps } from "./maps";
   import { answered, metrics, setSender } from "./net";
-  import { BAD_TOKEN, LAYERS, type Op, type ServerMessage } from "./protocol";
+  import { BAD_TOKEN, LAYERS, type FighterCard, type Op, type ServerMessage } from "./protocol";
   import { reveal, scrollerOf } from "./reveal";
   import { add, measure as timed, perfOn } from "./perf";
   import { remeasure } from "./sizes";
@@ -306,9 +307,18 @@
   let tipText = $state("");
   let tipAt = $state<[number, number]>([0, 0]);
   let tipShown = $state(false);
+  let tipCard = $state.raw<FighterCard | null>(null); // the fighter whose details the tooltip shows
+  let tipWidth = $state(0);
   let tipEl: HTMLElement | null = null;
   let tipTimer: ReturnType<typeof setTimeout> | null = null;
   let hovered: HTMLElement | null = null; // the element under the mouse
+
+  /** The fighter whose card (FighterBar.svelte) `el` is: their tooltip is their details. */
+  function cardOf(el: HTMLElement): FighterCard | null {
+    const bar = el.closest<HTMLElement>("[data-id]")?.dataset.id ?? "";
+    const cards = ui.screens[ui.screens.length - 1]?.index.get(bar)?.n.cards as FighterCard[] | undefined;
+    return cards?.find((c) => c.id === el.dataset.fighter) ?? null;
+  }
 
   /** The tooltip under the mouse: the nearest component or option with one; shown after TOOLTIP_MS. */
   function findTip(): void {
@@ -320,6 +330,7 @@
       tipTimer = el ? setTimeout(() => (tipShown = true), TOOLTIP_MS) : null;
     }
     tipText = el?.dataset.tip ?? "";
+    tipCard = el?.dataset.fighter === undefined ? null : cardOf(el);
   }
 
   function onMove(ev: MouseEvent): void {
@@ -336,7 +347,8 @@
 
   const tipStyle = $derived.by(() => {
     const [x, y] = tipAt;
-    return `left:${x}px;top:${y + metrics.lh}px`;
+    const half = tipWidth / 2; // kept inside the window: a card in the corner has its tooltip beside the mouse
+    return `left:${Math.max(half, Math.min(x, window.innerWidth - half))}px;top:${y + metrics.lh}px`;
   });
 
   onMount(() => {
@@ -375,7 +387,9 @@
       </div>
     {/if}
     {#if tipShown && tipText}
-      <div class="tooltip" style={tipStyle}>{tipText}</div>
+      <div class="tooltip" style={tipStyle} bind:offsetWidth={tipWidth}>
+        {#if tipCard}<FighterTip card={tipCard} />{:else}{tipText}{/if}
+      </div>
     {/if}
   {/if}
   {#if status}<div class="status">{status}</div>{/if}

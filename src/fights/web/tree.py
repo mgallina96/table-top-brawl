@@ -18,6 +18,7 @@ The footer's keys are worked out here (`footer_bindings()`): the bindings Textua
 
 from __future__ import annotations
 
+import dataclasses
 from typing import TYPE_CHECKING
 
 from fights.present import keys as KY
@@ -211,6 +212,20 @@ def text(value: Text | str) -> list:
     return out
 
 
+def cards_json(cards: Iterable[K.FighterCard]) -> list[dict]:
+    """A fighters' bar's cards for the client, each without what it leaves at its default."""
+    out = []
+    for c in cards:
+        own = {f.name: getattr(c, f.name) for f in dataclasses.fields(c) if getattr(c, f.name) != f.default}
+        out.append({k: [list(x) for x in v] if isinstance(v, tuple) else v for k, v in own.items()})
+    return out
+
+
+def beside_field(value: object) -> tuple[str, list]:
+    """What a motion's frame gives another component (kit.Map's `beside`): the node's field and its value there."""
+    return ("cards", cards_json(value)) if isinstance(value, tuple) else ("text", text(value))  # type: ignore[arg-type]
+
+
 def text_flags(value: Text | str) -> dict:
     """A Rich text's own drawing flags: `nw` (no wrap) and `el` (cut with an ellipsis)."""
     if isinstance(value, str):
@@ -320,6 +335,8 @@ class Serializer:
             case K.Header():
                 title, sub = header_titles(self.view, self.program)
                 out |= {"title": title, "sub": sub}
+            case K.FighterBar():
+                out["cards"] = cards_json(c.cards)
             case K.Footer():
                 rows = footer_bindings(p, self.program.BINDINGS, self.view)
                 out["keys"] = [[KY.key_display(b), b.description, b.keys[0]] for b in rows]

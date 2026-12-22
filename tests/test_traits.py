@@ -293,7 +293,7 @@ def test_shown(tmp_path):
     fp = FightPresenter(FS.fight_setup(p, args))
     h = Harness(fp, (160, 45))
     assert fp.actor["name"] == "Hunter" and fp.selected_target()["name"] == "Gnasher"
-    assert "traits: leader falls, bloodlust" in h.text("status")
+    assert "traits: leader falls, bloodlust" in [words for c in fp.roster_cards for _, words in c.details]
     detail = h.text("detail")
     assert f"leader falls: {LEADER_FALLS['description']}" in detail
     assert f"bloodlust: {BLOODLUST['description']}" in detail

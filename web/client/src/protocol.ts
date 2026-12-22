@@ -44,6 +44,25 @@ export interface Node {
   [field: string]: unknown;
 }
 
+/** A fighter of a FighterBar (kit.FighterCard); what is at its default isn't sent. */
+export interface FighterCard {
+  id: string;
+  label: string;
+  name: string;
+  color: string;
+  hp: number;
+  max_hp: number;
+  hp_color: string;
+  stamina: number;
+  max_stamina: number;
+  mark?: "actor" | "target";
+  state?: "dead" | "down";
+  auto?: boolean;
+  icons?: [string, number][];
+  details?: [string, string][]; // an icon ("": none) and its words, a line of the tooltip each
+  background?: string;
+}
+
 export interface Screen {
   modal: 0 | 1;
   root: Node;

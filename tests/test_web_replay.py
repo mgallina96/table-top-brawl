@@ -22,8 +22,9 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.present import kit as K
 from fights.present.fight.layout import screen_layout
+from fights.present.fight.roster import roster_text
 from fights.present.map.draw import Viewport
-from fights.present.map.draw import map_text
+from fights.present.map.draw import map_text, palette_of
 from fights.web import host as H
 from fights.web import replay as RP
 from fights.web import server as SV
@@ -79,9 +80,10 @@ def test_a_fight_opens_at_its_last_entry(data):
 
 
 def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
-    """Scenario "The same roster as the fight screen": the viewer's roster is the fight screen's text, span for span.
+    """The viewer's roster is roster_text() for the fight as the fight screen holds it, span for span (the fight
+    screen itself shows the fighters' bar).
     The fight screen resumes a copy (its start begins the next turn, an entry of its own), and the viewer opens that
-    copy as the screen left it; the screen's selected target is cleared first, since a replay has none."""
+    copy as the screen left it."""
     copy = tmp_path / "copy"
     shutil.copytree(folder, copy)
     apps = []
@@ -91,9 +93,11 @@ def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
     shown = {}
 
     async def look(app, pilot):
-        app.target_id = None
-        app.roster.refresh_roster_text()
-        shown["roster"] = app.roster_text
+        shown["roster"] = roster_text(
+            app.chars, app.order, app.actor, sides=app.sides, colors=app.side_colors, palette=palette_of(app.tileset),
+            width=screen_layout(*SIZE, pane=True, grid_h=app.grid["h"], rulers=False)["side"], grid=app.grid,
+            auto=app.auto,
+        )  # fmt: skip
 
     run_fight(apps[0], look, size=SIZE)
     shown = shown["roster"]

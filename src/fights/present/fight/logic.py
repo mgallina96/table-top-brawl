@@ -34,7 +34,7 @@ from fights.engine.state import copy_status
 from fights.engine.steps import query as Q
 from fights.present.fight.auto import TAKE, AutoPlay
 from fights.present.fight.board import Board
-from fights.present.fight.layout import screen_layout
+from fights.present.fight.layout import fight_layout
 from fights.present.fight.log import STRIP_SIZES, LogStrip
 from fights.present.fight.narrate import Narrate
 from fights.present.fight.roster import RosterPanel, side_words
@@ -202,7 +202,6 @@ class FightLogic:
         self.memory = AI.Repeats()
         self.motion_target: str | None = None  # the target of the turn being animated (its hit lights the roster)
         self.roster_flashed = False  # the roster was last drawn with a flash on (drawn again once the frame has none)
-        self.roster_revealed: tuple | None = None  # the turn (number, actor id) the roster last scrolled to its actor
         self.history: dict[tuple, int] = self.memory.history
         # the stall clock: quiet rounds in a row, passed to every suggestion (idle moves cost more; not saved)
         self.stall = AI.Stall()
@@ -262,7 +261,8 @@ class FightLogic:
         self.then_mode = False  # the map cursor is picking `then` (W) instead of `dest`
         self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
         self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
-        self.map_tall = False  # m's step: the map takes the turn panel's and the details' rows (both hidden)
+        self.map_tall = False  # m's step: the map takes the turn panel's and the details' columns (both hidden)
+        self.log_shown = not SET.hide_log()  # `G`: the log pane, as the data root's settings.json remembers it
         self.expanded = False  # M: the map takes the whole screen
         self.log_tall = False  # N on the focused log: the log takes the whole screen (over the big map too)
         self.narration_on = False  # V: the narration panel is open
@@ -276,8 +276,7 @@ class FightLogic:
         self.strip_new = 0  # lines written since it was scrolled up ("↓ N new")
         self.status_mode = "initiative"  # how a big fight's status table is ordered (v: STATUS_ORDERS in turn)
         self.status_title = "Fighters"  # the roster's title (says the order in a big fight)
-        self.roster_lines: list = []  # the fighter each line of the roster is about (None: the header)
-        self.roster_text = Text()
+        self.roster_cards: tuple = ()  # the fighters' bar as last made (kit.FighterCard)
 
     def scenario_record(self) -> dict | None:
         """The scenario file the fight started from, as written (None: none, or it can't be read); read once."""
@@ -721,21 +720,19 @@ class FightLogic:
     def layout(self) -> dict:
         """The screen's sizes for the terminal (columns and rows).
 
-        The screen's sizes for the terminal (columns and rows): the sidebar's (the roster's) width, the log's
-        height, the map pane's and the work row's (turn panel and details) heights, the turn panel's width and the
-        map window (cells). Shares are of the space between header and footer.
+        fight_layout()'s: the fighters' bar, the turn panel and the details, the map and its window (cells), the log.
         """
         w, h = self.screen_size()
         pane = self.pane_shown()
         tall = pane and self.map_tall
-        return screen_layout(w, h, pane=pane, grid_h=self.grid["h"], rulers=self.rulers, tall=tall)  # one level shown
+        return fight_layout(w, h, pane=pane, tall=tall, log=self.log_shown)
 
     def fit_map(self) -> None:
         """Lay the screen out for the terminal (layout()).
 
         Lay the screen out for the terminal (layout()): the map pane shown unless the terminal is narrow and the
-        user hasn't asked for it (m) (the big map, M, takes everything), the roster's width, the turn panel's, the
-        map's height (the work row under it takes the rest), the map's window fitted, the log's height.
+        user hasn't asked for it (m) (the big map, M, takes everything), the turn panel's width, the map's window
+        fitted, the log's height.
         """
         if not self.panes_up():
             return
@@ -746,7 +743,23 @@ class FightLogic:
         self.log_strip.fit_strip()
         if self.board.fit_window() or (view.display and not was):
             self.board.refresh_map()
-        self.roster.refresh_roster_text()
+        self.roster.refresh_roster()
+
+    def action_toggle_log(self) -> None:
+        """G: the log pane hidden (its rows go to the map and the panels) or shown; remembered for the next fights."""
+        self.show_log(on=not self.log_shown)
+
+    def show_log(self, *, on: bool) -> None:
+        """The log pane shown or hidden, the choice written to the data root's settings.json."""
+        self.log_shown = on
+        SET.set_flag("hide_log", not on)
+        if not on:
+            if self.log_tall:
+                self.set_log_tall(on=False)
+            elif self.has_focus("log"):
+                self.part("actions").focus()
+        self.notify("Log shown" if on else "Log hidden: G or N shows it")
+        self.fit_map()
 
     def action_zoom_fit(self) -> None:
         """0: the map zoomed so the whole map (its level) fits the pane, kept fitted on a resize; 0 again: 100%.
@@ -794,7 +807,7 @@ class FightLogic:
     def action_map(self) -> None:
         """m: show and focus the map; focused, the tall map; tall, hide it (the big map: back and hidden).
 
-        The tall map takes the turn panel's and the details' rows (both hidden; Board.set_tall()).
+        The tall map takes the turn panel's and the details' columns (both hidden; Board.set_tall()).
         """
         view = self.board.map_view()
         if view is None:
@@ -1212,7 +1225,7 @@ class FightLogic:
 
     def refresh_status(self) -> None:
         """Draw the roster and the map again."""
-        self.roster.refresh_roster_text()
+        self.roster.refresh_roster()
         self.board.refresh_map()
 
     def action_toggle_blocked(self) -> None:
@@ -2086,7 +2099,7 @@ class FightLogic:
         raise NotImplementedError
 
     def apply_layout(self, sizes: dict) -> None:
-        """The widths and heights of screen_layout() (`sizes`) given to the parts (the log's height too)."""
+        """The widths and heights of fight_layout() (`sizes`) given to the parts (the log's height too)."""
         raise NotImplementedError
 
     def set_log_tall(self, *, on: bool) -> None:

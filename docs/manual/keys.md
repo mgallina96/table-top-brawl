@@ -50,6 +50,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `F` | Fighters |
 | `D` | Details |
 | `N` | The log; N again: on the whole screen; N again: back |
+| `G` | Its rows go to the map; remembered for the next fights |
 | `V` | The narrator's passages; V again: closed |
 | `X` | In the narration: show or hide the hidden passages (rewritten, taken back, hidden by you) |
 | `esc` | Back to the actions |

@@ -52,6 +52,7 @@ MIN_SIZE = (20, 6)
 MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
 MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "pan", "zoom", "leave", "no3d"})  # no3d: web-map-3d
+BESIDE_FIELDS = ("text", "cards")  # what a motion's frames change on another component (tree.beside_field())
 # held back while its motion plays (hold_ground()): the spills too, so a puddle lands as the spray ends
 HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "spills"})
 # the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
@@ -884,10 +885,11 @@ class Session:
             ops[:] = [op for op in ops if not (op["op"] == "floor" and op["id"] == cid)]
         texts = {oid for oid, _ in comp.beside if oid in held}
         for oid in texts:
-            if (other := T.find(new, oid)) is not None and "text" in held[oid]:
-                other["text"] = held[oid]["text"]
+            for name in BESIDE_FIELDS:
+                if (other := T.find(new, oid)) is not None and name in held[oid]:
+                    other[name] = held[oid][name]
         for op in [op for op in ops if op["op"] == "set"]:
-            drop = fields if op["id"] == cid else ["text"] if op["id"] in texts else []
+            drop = fields if op["id"] == cid else BESIDE_FIELDS if op["id"] in texts else []
             for name in drop:
                 op["f"].pop(name, None)
             if drop and not op["f"] and not op.get("del"):
@@ -953,15 +955,16 @@ class Session:
             node = T.find(new, oid)
             if node is None or oid not in held or len(texts) != len(out):
                 continue
-            last = held[oid].get("text")
+            name = T.beside_field(texts[0])[0]
+            last = held[oid].get(name)
             for frame, value in zip(out, texts, strict=True):
-                now = T.text(value)
+                now = T.beside_field(value)[1]
                 if now != last:
-                    frame.setdefault("ops", []).append({"op": "set", "s": s, "id": oid, "f": {"text": now}})
+                    frame.setdefault("ops", []).append({"op": "set", "s": s, "id": oid, "f": {name: now}})
                     last = now
-            node["text"] = last
-            for op in [op for op in ops if op["op"] == "set" and op["id"] == oid and "text" in op["f"]]:
-                del op["f"]["text"]
+            node[name] = last
+            for op in [op for op in ops if op["op"] == "set" and op["id"] == oid and name in op["f"]]:
+                del op["f"][name]
                 if not op["f"] and not op.get("del"):
                     ops.remove(op)
 

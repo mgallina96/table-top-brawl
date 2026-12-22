@@ -1,8 +1,9 @@
-"""The fight screen's layout arithmetic (fight.py): the sizes of its panes for a terminal of a given size.
+"""The layout arithmetic of the fight screen and of the replay viewer: the sizes of their panes for a window's size.
 
-screen_layout() is a plain function: the sidebar's width, the log's height, the map pane's and the work row's
-heights, the turn panel's width and the map's window, from the terminal's size, whether the map pane shows, the
-map's height and the rulers. The fight applies them (fit_map(), fit_log(); Board.fit_window()).
+fight_layout() is the fight screen's: the fighters in a bar at the top, the turn panel over the details on the left,
+the map in the rest, the log at the bottom (or hidden). The fight applies it (fit_map(); Board.fit_window()).
+screen_layout() is the replay viewer's, the layout the fight screen had before: the roster in a sidebar, the map with
+the turn panel and the details under it, the log. Both are plain functions.
 """
 
 from __future__ import annotations
@@ -24,6 +25,37 @@ DETAIL_MIN_W = 34  # narrower than this beside the turn panel, the details go un
 DETAIL_STACKED = 0.4  # the details' share of the work row's height when they are under the turn panel
 
 MAP_MIN = (8, 6)  # the smallest map window (cells) the pane shows
+
+BAR_ROWS = 5  # the fighters' bar at the top of the fight screen, its border included (rows)
+
+
+def fight_layout(width: int, height: int, *, pane: bool, tall: bool = False, log: bool = True) -> dict:
+    """The fight screen's sizes for a `width` x `height` window (columns and rows).
+
+    The fighters' bar (`bar` rows) and the log (`log` rows, 0 when it is hidden) take the whole width; between them
+    (`main` rows) are the turn panel over the details (`side` columns) and the map, whose `window` is in cells.
+    `pane`: the map pane shows (without it the turn panel and the details share the width, side by side); `tall`: the
+    map takes the turn panel's and the details' columns too (m's step between the map focused and hidden).
+    """
+    body = max(1, height - 2)
+    log_rows = max(LOG_MIN, min(LOG_MAX, int(LOG_SHARE * body + 0.5))) if log else 0
+    main = max(1, body - BAR_ROWS - log_rows)
+    side = max(SIDE_MIN, min(SIDE_MAX, int(SIDE_SHARE * width + 0.5)))
+    if not pane:
+        side = width
+    elif tall:
+        side = 0
+    cols = max(MAP_MIN[0], (width - side - 4) // 2)  # the padding and the border
+    rows = max(MAP_MIN[1], main - 2 - LEGEND_LINES - 1)  # the border, the legend, the off-screen line
+    return {
+        "bar": BAR_ROWS,
+        "log": log_rows,
+        "main": main,
+        "side": side,
+        "map": main if pane else 0,
+        "window": (cols, rows),
+        "stacked": pane,
+    }
 
 
 def screen_layout(width: int, height: int, *, pane: bool, grid_h: int, rulers: bool, tall: bool = False) -> dict:

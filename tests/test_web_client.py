@@ -434,7 +434,7 @@ def test_a_panel_key_moves_the_focus(chromium, tmp_path):
 @pytest.mark.web
 def test_a_turn_in_the_browser(chromium, tmp_path):
     """Scenario "A turn in the browser": the jab chosen and confirmed: the log shows its narration line, the roster's
-    HP changes and the turn passes, read from the DOM."""
+    cards change and the turn passes, read from the DOM."""
     from web_browser import serving
 
     server = fight_server(tmp_path)
@@ -443,7 +443,7 @@ def test_a_turn_in_the_browser(chromium, tmp_path):
         session = next(iter(server.sessions.by_id.values()))
         fp = session.presenter
         first = fp.actor["name"]
-        roster = page.inner_text("[data-id=status]")
+        roster = page.inner_html("[data-id=status]")
         jab = next(i for i, o in enumerate(fp.parts["actions"].options) if o.id == "jab")
         page.click(f"[data-id=actions] [data-opt='{jab}']")  # chosen
         poll(page, lambda: fp.action_id == "jab")
@@ -453,7 +453,19 @@ def test_a_turn_in_the_browser(chromium, tmp_path):
         log = page.inner_text("[data-id=logpane]")
         written = [line for line in fp.parts["log"].buffer.plain if "jab" in line.lower() or "Jab" in line]
         assert written and all(line.strip() in log for line in written[-2:])  # the jab's lines, the narration's
-        page.wait_for_function(f"document.querySelector('[data-id=status]').innerText !== {roster!r}")
+        page.wait_for_function(f"document.querySelector('[data-id=status]').innerHTML !== {roster!r}")
+
+
+def test_every_condition_has_its_icon():
+    """The fighters' bar draws an icon of its own for every condition (statusicons.ts), and for what roster.py adds."""
+    import re
+
+    from fights.engine import paths, vocab
+
+    source = (paths.ROOT / "web" / "client" / "src" / "statusicons.ts").read_text(encoding="utf-8")
+    drawn = set(re.findall(r"^  (\w+): \{", source, flags=re.MULTILINE))
+    wanted = {"resist" if c.startswith(vocab.RESIST_PREFIX) else c for c in vocab.CONDITIONS}
+    assert wanted | {"hold", "holding", "dead"} <= drawn
 
 
 # ---------------------------------------------------------------------- the editor in the browser

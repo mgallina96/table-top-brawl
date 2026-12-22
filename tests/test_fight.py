@@ -23,7 +23,9 @@ from widget_kinds import Button, Input, MapView, OptionList, Select, Selector, S
 from fights.engine import fightfiles as FIGHTFILES
 from fights.engine import objectives as OBJECTIVES
 from fights.engine import playout as PLAYOUT
+from fights.engine import settings as SET
 from fights.present.fight import keys as PF_KEYS
+from fights.present.fight import layout as FLAY
 from fights.present.fight import roster as PF_ROSTER
 from fights.present.fight import setup as PF_SETUP
 from fights.present.fight import text as PF_TEXT
@@ -94,12 +96,22 @@ def drive(chars, test, *, init=(), env="", rng=None, tiles=None):
 
 
 def roster_of(app) -> dict:
-    """The roster's lines by fighter name, in the order shown (app.roster_lines says whose (an id) each line is)."""
-    out: dict = {}
-    for fid, line in zip(app.roster_lines, app.roster_text.plain.split("\n")):
-        if fid:
-            out.setdefault(app.by_id(fid)["name"], []).append(line.rstrip())
-    return out
+    """The fighters' cards by name, in the order shown, in words: the card's first line (its mark, name, "AI", HP and
+    stamina), then its details."""
+    marks = {"actor": "▶", "target": "◎"}
+    return {
+        c.name: [
+            f"{marks.get(c.mark, ' ')}{c.label} {c.name}{' AI' if c.auto else ''} {c.hp}/{c.max_hp}"
+            f" {c.stamina}/{c.max_stamina}",
+            *(words for _, words in c.details),
+        ]
+        for c in app.roster_cards
+    }
+
+
+def card_of(app, name: str) -> K.FighterCard:
+    """The card of the fighter `name` in the fighters' bar."""
+    return next(c for c in app.roster_cards if c.name == name)
 
 
 def fight_of(app):
@@ -3667,7 +3679,7 @@ class TestPlacement:
             view = screen.query_one("#placemap", MapView)
             assert "·" in str(view.content) and R.fmt_cell(view.cursor) in str(view.border_title)
             # the fight screen behind it too: everyone in the table, nobody's turn yet
-            assert len(roster_of(app)) == 2 and "▶" not in app.roster_text.plain
+            assert len(app.roster_cards) == 2 and not any(c.mark == "actor" for c in app.roster_cards)
             back = app.query_one("#map", MapView)
             assert "·" in str(back.content) and not back.shade
             await press(pilot, "enter")
@@ -4224,7 +4236,7 @@ class TestMapWindow:
         async def t(app, pilot):
             view = mapv(app)
             win = view.window
-            assert (win.cols, win.rows) == (39, 11) and not win.is_whole
+            assert (win.cols, win.rows) == (39, 18) and not win.is_whole
             lines = str(view.render()).split("\n")
             assert {len(line) for line in lines[: win.rows]} == {78}
             assert len(lines) == win.rows + 1  # the window and the off-screen line
@@ -4242,12 +4254,13 @@ class TestMapWindow:
             await press(pilot, "m")
             assert app.focused == "map" and view.cursor == (25, 25)
             view.window.y0 = 25 - (view.window.rows - 3)  # 2 cells between the cursor and the bottom edge
+            assert view.window.y0 > 0
             await press(pilot, "down")
             assert view.cursor == (25, 26)
             assert view.window.from_cell(view.cursor)[1] == view.window.rows - 3  # scrolled one cell
             assert view.window.y0 == 25 - (view.window.rows - 3) + 1
 
-        run_app(big_app(chars), t, size=(200, 55))
+        run_app(big_app(chars), t, size=(120, 35))
 
     def test_a_click_through_the_offset(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 12, 15), (make_char("B", initiative=1), 45, 45))
@@ -4275,9 +4288,9 @@ class TestMapWindow:
             await press(pilot, "J")
             assert view.window.y0 == y0 + 4 and not view.follow
             await press(pilot, "shift+down", "pagedown")
-            assert view.window.y0 == 39  # the bottom edge stops it (50 - 11)
+            assert view.window.y0 == 32  # the bottom edge stops it (50 - 18)
             await press(pilot, "pagedown")
-            assert view.window.y0 == 39
+            assert view.window.y0 == 32
             assert view.border_subtitle.startswith("A off screen (c)")
             await press(pilot, "c")
             assert view.follow and centred(view.window, (25, 25))
@@ -4396,7 +4409,7 @@ class TestMapWindow:
             await press(pilot, "M", "down", "down", "down", "enter")
             assert app.dest == (25, 28) and view.window.contains((25, 28))  # scrolled to show it
 
-        run_app(big_app(chars), t, size=(200, 55))
+        run_app(big_app(chars), t, size=(120, 35))
 
     def test_x_from_the_big_map_acts_and_comes_back(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
@@ -4442,11 +4455,11 @@ class TestMapWindow:
 
         async def t(app, pilot):
             view = mapv(app)
-            assert view.window.cols == 39 and view.window.rows == 11
+            assert view.window.cols == 39 and view.window.rows == 18
             await press(pilot, "m", "z")
             cols, rows = view.budget
-            assert (cols, rows) == (78, 11)
-            assert view.overview and view.ov_scale == MD.overview_scale(app.grid, cols, rows) == 3
+            assert (cols, rows) == (78, 18)
+            assert view.overview and view.ov_scale == MD.overview_scale(app.grid, cols, rows) == 2
             lines = [r for r in str(view.render()).split("\n") if r and set(r) <= {"▀", "◆"}]
             assert len(lines) <= rows and max(map(len, lines)) <= cols
             assert view.border_subtitle.startswith("overview")
@@ -4472,8 +4485,8 @@ def details_parent(app) -> str:
 
 @pytest.mark.usefixtures("empty_ground")
 class TestLayout:
-    """The map-first layout: the roster on the left, the map on the right with the turn panel and the details side by
-    side under it, the log across the bottom (fight.py's layout())."""
+    """The fight screen's layout (fight_layout()): the fighters in a bar at the top, the turn panel over the details on
+    the left, the map in the rest, the log across the bottom, or hidden."""
 
     def arena(self, make_char, n=2):
         return on_map(*[(make_char(f"F{i}", initiative=6 - i), 2 + i, 2) for i in range(n)])
@@ -4489,29 +4502,20 @@ class TestLayout:
         )
 
     @pytest.mark.parametrize(
-        "size, side, map_h, work, turn, details, log, window",
+        "size, side, main, log, window",
         [
-            (
-                (200, 55),
-                56,
-                24,
-                18,
-                60,
-                84,
-                11,
-                (50, 21),
-            ),  # the sidebar at its cap; the warehouse's 50 columns all show
-            ((160, 45), 51, 20, 14, 55, 54, 9, (50, 17)),
-            ((120, 35), 38, 14, 12, 41, 41, 7, (39, 11)),
+            ((200, 55), 56, 37, 11, (50, 34)),  # the panels at their widest; the warehouse's 50 columns all show
+            ((160, 45), 51, 29, 9, (50, 26)),
+            ((120, 35), 38, 21, 7, (39, 18)),
         ],
     )
-    def test_the_warehouse(self, make_char, size, side, map_h, work, turn, details, log, window):
+    def test_the_warehouse(self, make_char, size, side, main, log, window):
         async def t(app, pilot):
             await settled(pilot)
-            right = size[0] - side
-            assert outer(app, "#side") == (side, size[1] - 2 - log)
-            assert outer(app, "#map") == (right, map_h) and outer(app, "#work") == (right, work)
-            assert outer(app, "#turn") == (turn, work) and outer(app, "#detailbox") == (details, work)
+            assert outer(app, "#side") == (size[0], FLAY.BAR_ROWS)
+            assert outer(app, "#map") == (size[0] - side, main) and outer(app, "#work") == (side, main)
+            turn, details = outer(app, "#turn"), outer(app, "#detailbox")
+            assert turn[0] == details[0] == side and turn[1] > details[1] and main - 1 <= turn[1] + details[1] <= main
             assert outer(app, "#log") == (size[0], log)
             view = mapv(app)
             assert (view.window.cols, view.window.rows) == window
@@ -4519,24 +4523,15 @@ class TestLayout:
 
         run_app(big_app(self.warehouse(make_char)), t, size=size)
 
-    def test_a_small_map_gives_its_rows_to_the_turn_panel(self, make_char):
-        async def t(app, pilot):
-            await settled(pilot)
-            assert outer(app, "#map") == (144, 13)  # the arena's 10 rows, the border and the off-screen line
-            assert outer(app, "#work") == (144, 29) and mapv(app).window.is_whole
-
-        run_app(RecordingApp(self.arena(make_char), "", None), t, size=(200, 55))
-
     def test_a_narrow_terminal(self, make_char):
         async def t(app, pilot):
             await settled(pilot)
-            assert not mapv(app).display and outer(app, "#side")[0] == 36
-            assert outer(app, "#turn")[0] == 54
+            assert not mapv(app).display and outer(app, "#work")[0] == 90
             work = app.harness.find("work")
-            assert isinstance(work, K.Column) and [c.id for c in work.children][:2] == ["turn", "detailbox"]  # under it
+            assert isinstance(work, K.Row) and [c.id for c in work.children][:2] == ["turn", "detailbox"]  # beside it
             assert "Usable now" in str(app.query_one("#detail", Static).render())
-            await press(pilot, "m")  # the map shown anyway, focused, over the turn panel
-            assert app.focused == "map" and outer(app, "#map") == (54, 10)
+            await press(pilot, "m")  # the map shown anyway, focused, beside the turn panel
+            assert app.focused == "map" and outer(app, "#map") == (54, 17) and outer(app, "#work") == (36, 17)
 
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=(90, 30))
 
@@ -4545,7 +4540,7 @@ class TestLayout:
             await settled(pilot)
             assert not mapv(app).display  # under 30 rows the map starts hidden
             await press(pilot, "m")
-            assert mapv(app).display and (mapv(app).window.cols, mapv(app).window.rows) == (39, 6)
+            assert mapv(app).display and (mapv(app).window.cols, mapv(app).window.rows) == (39, 9)
 
         run_app(big_app(self.warehouse(make_char)), t, size=(120, 25))
 
@@ -4555,46 +4550,67 @@ class TestLayout:
             await choose(app, pilot, "wait")
             text = str(app.query_one("#detail", Static).render())
             await press(pilot, "m", "m", "m")  # focus, the tall map, then hide
-            assert not mapv(app).display and outer(app, "#work") == (144, 42)
-            assert text == str(app.query_one("#detail", Static).render())  # the same details, never moved
+            assert not mapv(app).display and outer(app, "#work") == (200, 37)
+            assert text == str(app.query_one("#detail", Static).render())  # the same details
             await press(pilot, "m")
-            assert app.focused == "map" and outer(app, "#map") == (144, 13)
+            assert app.focused == "map" and outer(app, "#map") == (144, 37)
 
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=(200, 55))
 
     def test_the_tall_map(self, make_char):
-        """m on the focused map: the turn panel and the details hidden, the map pane takes their rows (a bigger
-        window), the map keeps the focus; m again hides it, and shown again it is back over the work row."""
+        """m on the focused map: the turn panel and the details hidden, the map pane takes their columns (a bigger
+        window), the map keeps the focus; m again hides it, and shown again it is back beside them."""
 
         async def t(app, pilot):
             view = mapv(app)
             await settled(pilot)
-            assert (view.window.cols, view.window.rows) == (50, 21)
+            assert (view.window.cols, view.window.rows) == (39, 18)
             await press(pilot, "m", "m")
-            assert app.map_tall and app.focused == "map" and app.sizes["work"] == 0
+            assert app.map_tall and app.focused == "map" and app.sizes["side"] == 0
             assert K.find(fight_of(app).view(), "work").style["display"] == "none"
-            assert view.window.cols == 50 and view.window.rows > 21
+            assert view.window.cols == 50 and view.window.rows == 18
             await press(pilot, "m")
             assert not view.display and not app.map_tall
             await press(pilot, "m")
-            assert view.display and (view.window.cols, view.window.rows) == (50, 21) and app.sizes["work"] > 0
+            assert view.display and (view.window.cols, view.window.rows) == (39, 18) and app.sizes["side"] == 38
 
-        run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
+        run_app(big_app(self.warehouse(make_char)), t, size=(120, 35))
+
+    def test_the_log_hidden_and_shown(self, make_char, monkeypatch):
+        """G hides the log, its rows to the map, and remembers it; G or the log's own key (N) shows it again."""
+        written = []
+        monkeypatch.setattr(SET, "set_flag", lambda key, value: written.append((key, value)))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            await settled(pilot)
+            log = lambda: K.find(fight_of(app).view(), "logpane").style.get("display") != "none"  # noqa: E731
+            assert log() and view.window.rows == 18
+            await press(pilot, "G")
+            assert not log() and view.window.rows == 18 + 7 and written == [("hide_log", True)]
+            await press(pilot, "N")
+            assert log() and app.focused == "log" and view.window.rows == 18 and written[-1] == ("hide_log", False)
+            await press(pilot, "G")  # hidden while it has the focus: the actions take it
+            assert not log() and app.focused == "actions"
+            await press(pilot, "G")
+            assert log() and app.focused == "actions"
+
+        run_app(big_app(self.warehouse(make_char)), t, size=(120, 35))
 
     def test_a_resize(self, make_char):
         async def t(app, pilot):
             view = mapv(app)
             await settled(pilot)
-            assert (view.window.cols, view.window.rows) == (50, 21)
+            assert (view.window.cols, view.window.rows) == (50, 34)
             await pilot.resize_terminal(120, 35)
-            await until(pilot, lambda: (view.window.cols, view.window.rows) == (39, 11), what="the 120x35 window")
+            await until(pilot, lambda: (view.window.cols, view.window.rows) == (39, 18), what="the 120x35 window")
             await pilot.resize_terminal(90, 30)
             await until(pilot, lambda: not view.display, what="the map hidden at 90x30")
             await pilot.resize_terminal(200, 55)
             await until(
-                pilot, lambda: view.display and (view.window.cols, view.window.rows) == (50, 21), what="back at 200x55"
+                pilot, lambda: view.display and (view.window.cols, view.window.rows) == (50, 34), what="back at 200x55"
             )
-            assert len(str(view.render()).split("\n")) == 21 + 1  # the window and the off-screen line
+            assert len(str(view.render()).split("\n")) == 34 + 1  # the window and the off-screen line
 
         run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
 
@@ -4603,11 +4619,11 @@ class TestLayout:
 
         async def t(app, pilot):
             view = mapv(app)
-            await until(pilot, lambda: view.pad == (60, 0), what="the arena centred in the 70-cell frame")
+            await until(pilot, lambda: view.pad == (60, 12), what="the arena centred in the 70 x 34 frame")
             lines = str(view.render()).split("\n")
-            assert len(lines) == 10 + 1 and lines[0] == " " * 60 + "##" * 10
-            assert lines[2][60 + 4 : 60 + 6] == "A "  # A at 2,2
-            await click(pilot, "#mappane", offset=(2 + 60 + 2, 1 + 1))  # border + padding, then the cell 1,1
+            assert len(lines) == 34 + 1 and lines[12] == " " * 60 + "##" * 10
+            assert lines[12 + 2][60 + 4 : 60 + 6] == "A "  # A at 2,2
+            await click(pilot, "#mappane", offset=(2 + 60 + 2, 1 + 12 + 1))  # border + padding, then the cell 1,1
             assert app.dest == (1, 1)
             await click(pilot, "#mappane", offset=(2 + 3, 1 + 1))  # left of the arena: nothing
             assert app.dest == (1, 1)
@@ -4665,7 +4681,7 @@ class TestLayout:
             await press(pilot, "z", "M", "z")
             assert view.overview
             await press(pilot, "escape", "M")
-            assert (view.window.cols, view.window.rows) == (50, 21)
+            assert (view.window.cols, view.window.rows) == (50, 34)
 
         run_app(big_app(self.warehouse(make_char), tiles="ascii"), t, size=(200, 55))
 
@@ -4746,10 +4762,9 @@ class TestTurnPanel:
 
     def test_a_click_on_the_roster_or_the_map_targets(self, make_char):
         async def t(app, pilot):
-            line = app.roster_lines.index("B")
-            await click(pilot, "#status", offset=(6, line))
+            app.harness.click("status", "B")
             assert app.target_id == "B"
-            await click(pilot, "#status", offset=(6, app.roster_lines.index("A")))  # the actor: no change
+            app.harness.click("status", "A")  # the actor: no change
             assert app.target_id == "B"
             app.actions.map_target((4, 2))  # C's cell
             assert app.target_id == "C"
@@ -4760,22 +4775,15 @@ class TestTurnPanel:
 
     def test_the_roster_lights_the_actor_and_the_target(self, make_char):
         async def t(app, pilot):
-            stripe, mine, aimed = PF_ROSTER.ROSTER_BG
-
-            def bg_of(name):  # the styles under the first character of the fighter's first line
-                lines = app.roster_text.plain.split("\n")
-                at = sum(len(line) + 1 for line in lines[: app.roster_lines.index(name)])
-                return " ".join(str(sp.style) for sp in app.roster_text.spans if sp.start <= at < sp.end)
-
-            assert mine in bg_of("A") and aimed in bg_of("C") and aimed not in bg_of("B")
-            first = {n: roster_of(app)[n][0] for n in "ABC"}
-            assert first["A"].startswith("▶") and first["C"].startswith("◎")
+            _, mine, aimed = PF_ROSTER.ROSTER_BG
+            assert [card_of(app, n).background for n in "ABC"] == [mine, "", aimed]
+            assert [card_of(app, n).mark for n in "ABC"] == ["actor", "", "target"]
             await press(pilot, "t")  # B the target now: the light moves with it
-            assert aimed in bg_of("B") and aimed not in bg_of("C")
+            assert [card_of(app, n).background for n in "ABC"] == [mine, aimed, ""]
 
         drive(self.trio(make_char), t, init=(1, 1, 1))
 
-    def test_every_condition_in_full_and_the_bars(self, make_char):
+    def test_every_condition_an_icon_and_in_full(self, make_char):
         chars = self.trio(make_char)
         R.st(chars[1]).update(hp=9, conditions={"prone": 1, "bleeding": [2, 3], "dazed": 2})
         chars[1].session.save()
@@ -4784,8 +4792,10 @@ class TestTurnPanel:
             rows = roster_of(app)
             assert "9/" in rows["B"][0]  # the bar says how many out of how many
             assert "prone (1)" in " ".join(rows["B"]) and "bleeding ×2 (2, 3)" in " ".join(rows["B"])
-            assert len(rows["A"]) == 1  # nothing more to say: one line
-            assert PF_ROSTER.meter(9, 28, PF_ROSTER.HP_COLORS).plain == "  9/28 "
+            assert len(rows["A"]) == 1  # nothing more to say
+            b = card_of(app, "B")
+            assert set(b.icons) == {("prone", 1), ("bleeding", 2), ("dazed", 1)} and not card_of(app, "A").icons
+            assert {icon for icon, _ in b.details} >= {"prone", "bleeding", "dazed"}  # the words beside the same icons
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -4799,14 +4809,6 @@ class TestTurnPanel:
             assert "burning ×2 (2, 3)" in text and "poisoned (4)" in text and "wet (2)" in text
 
         drive(chars, t, init=(1, 1, 1))
-
-    def test_a_narrow_roster_puts_the_bars_under_the_name(self, make_char):
-        async def t(app, pilot):
-            await settled(pilot)
-            rows = roster_of(app)
-            assert "/" not in rows["A"][0] and "/" in rows["A"][1]
-
-        run_app(RecordingApp(self.trio(make_char), "", None), t, size=(90, 30))
 
     def test_blocked_actions_fold_and_h_shows_them(self, make_char):
         async def t(app, pilot):
@@ -4935,29 +4937,6 @@ class TestBigFight:
 
         run_app(big_app(chars, zones=zones), t, size=(200, 55))
 
-    def test_the_actor_scrolled_into_view(self, make_char):
-        """Each new turn asks the roster's actor lines into view (ctx.scroll_to(lines=...)), once per turn: the
-        roster drawn again during the turn asks nothing (a scroll of the user's stays)."""
-        chars = self.forty(make_char)
-        zones = {"red": (2, 20, 11, 29), "blue": (38, 20, 47, 29)}
-
-        def asked(app):
-            return [s for s in app.harness.scrolled if s[0] == "status"]
-
-        def rows(app):
-            fid = R.fid(app.actor)
-            return (app.roster_lines.index(fid), app.roster_lines.count(fid))
-
-        async def t(app, pilot):
-            assert asked(app)[-1] == ("status", False, rows(app))
-            n = len(asked(app))
-            app.roster.refresh_roster_text()
-            assert len(asked(app)) == n  # the same turn: no second ask
-            await wait_turn(app, pilot)
-            assert len(asked(app)) == n + 1 and asked(app)[-1] == ("status", False, rows(app))
-
-        run_app(big_app(chars, zones=zones), t, size=(200, 55))
-
     def test_the_dead_last(self, make_char):
         chars = self.forty(make_char, dead=2)
         zones = {"red": (2, 20, 11, 29), "blue": (38, 20, 47, 29)}
@@ -4967,9 +4946,7 @@ class TestBigFight:
             assert self.names(app) == [n for n in app.order if n not in dead] + dead  # by initiative too
             await press(pilot, "v")  # by distance: the dead last
             assert self.names(app)[-2:] == [n for n in app.order if n in ("Red 0", "Red 1")]
-            last = list(roster_of(app))[-1]
-            at = app.roster_text.plain.index(last, app.roster_text.plain.index("\n"))
-            assert any("strike" in str(sp.style) for sp in app.roster_text.spans if sp.start <= at < sp.end)
+            assert app.roster_cards[-1].state == "dead" and app.roster_cards[-1].icons == (("dead", 1),)
 
         run_app(big_app(chars, zones=zones), t, size=(200, 55))
 
@@ -5862,7 +5839,7 @@ class TestTiles:
             await press(pilot, "escape", "M")
             assert view.border_title == "Warehouse (m)"  # the expanded map keeps it
 
-        run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
+        run_app(big_app(self.warehouse(make_char)), t, size=(120, 35))
 
 
 class TestTilesArgument:
@@ -6048,7 +6025,7 @@ class TestOverlaysInTheApp:
             assert app.rulers and mapv(app).ruler == (0, 0)  # no room for them
             assert any("no room" in m for m, _ in app.notes)
 
-        run_app(app, t, size=(120, 25))
+        run_app(app, t, size=(120, 21))
 
 
 # =========================================================================== the expanded map's log strip

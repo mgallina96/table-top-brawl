@@ -5,6 +5,7 @@
   import CodeEditor from "./CodeEditor.svelte";
   import Collapsible from "./Collapsible.svelte";
   import Container from "./Container.svelte";
+  import FighterBar from "./FighterBar.svelte";
   import Footer from "./Footer.svelte";
   import Header from "./Header.svelte";
   import Input from "./Input.svelte";
@@ -35,6 +36,7 @@
     Tabs,
     Collapsible,
     CodeEditor,
+    FighterBar,
     Header,
     Footer,
     Map: MapView,

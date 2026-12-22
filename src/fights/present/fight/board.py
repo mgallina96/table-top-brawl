@@ -355,7 +355,7 @@ class Board:
         view.border_title = title_with_key(MAP, title=self.map_title(view))  # the map's name and its key (m)
         view.fog_clock(on=self.fog_shown(view))
         if live and (shown is not None or self.fight.roster_flashed):
-            self.fight.roster.refresh_roster_text()  # the target's lines flash with the frame's flash on their cell
+            self.fight.roster.refresh_roster()  # the target's lines flash with the frame's flash on their cell
         view.border_subtitle = self._map_subtitle(view, actor, win, note)
 
     def map_fog(self) -> dict | None:
@@ -906,9 +906,9 @@ class Board:
         self.refresh_map()
 
     def show_map(self, *, on: bool) -> None:
-        """m: the map pane shown or hidden; the layout follows (the details fold or come back under it).
+        """m: the map pane shown or hidden; the layout follows (without it the panels share the width).
 
-        Hidden, it isn't tall any more: shown again it comes back in its pane, the work row under it.
+        Hidden, it isn't tall any more: shown again it comes back in its pane, beside the panels.
         """
         self.fight.map_shown = on
         if not on:
@@ -916,9 +916,9 @@ class Board:
         self.fight.fit_map()
 
     def set_tall(self, *, on: bool) -> None:
-        """M's step: the map takes the work row's rows (the turn panel and the details hidden), or gives them back.
+        """M's step: the map takes the turn panel's and the details' columns (both hidden), or gives them back.
 
-        The window is fitted to the taller pane, the destination or the cursor kept in view.
+        The window is fitted to the bigger pane, the destination or the cursor kept in view.
         """
         view = self.map_view()
         if view is None or self.fight.map_tall == on:

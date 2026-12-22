@@ -1,9 +1,9 @@
-"""The fight screen's roster: the sidebar's fighters, their bars, distance, side and conditions.
+"""The fight's roster: who is in it, their HP and stamina, their side and conditions.
 
-roster_text() draws the roster as a pure function of the fight (a fighter's lines with the actor's mark, the map
-label, HP and stamina bars, the distance, then their side and every condition), so the web replay presenter draws
-the same lines. RosterPanel is the sidebar's logic (`app.roster`): it draws the roster with roster_text() from what
-the fight holds and makes a clicked opponent the target.
+roster_cards() makes the fight screen's bar as a pure function of the fight: a card per fighter, with an icon for each
+thing that affects them and the words for the card's tooltip. RosterPanel is the bar's logic (`app.roster`): it makes
+the cards from what the fight holds and makes a clicked opponent the target. roster_text() draws the replay viewer's
+sidebar: a fighter's lines with bars, the distance to the actor, then their side and every condition in words.
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ from rich.text import Text
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
+from fights.engine.vocab import RESIST_PREFIX
+from fights.present import kit as K
 from fights.present.fight.keys import SIDE
 from fights.present.map.draw import label_of, palette_of, side_color, standing
 from fights.present.keys import title_with_key
@@ -148,39 +150,116 @@ def level_item(c: dict, grid: dict) -> list[str]:
     return [R.level_name(R.level_of(R.position(c), grid), grid)]
 
 
-def full_conditions(c: dict, chars: Sequence[dict]) -> list[str]:
-    """Every condition of a fighter for the roster.
+def condition_items(c: dict, chars: Sequence[dict]) -> list[tuple[str, int, str]]:
+    """Everything that affects a fighter, as (icon, count, words).
 
-    Every condition of a fighter for the roster: timers in brackets, the instances of bleeding, burning and
-    poison, the wounds, a submission hold's progress, a compulsion's order.
+    The conditions (timers in brackets, the instances of bleeding, burning and poison counted), the wounds, a
+    submission hold's progress (`hold`), a compulsion's order, what they hold (`holding`); then what they carry, wear
+    and their traits, with no icon (""). A condition's icon is its own name, every resistance's is `resist`.
     """
     b = R.band(c)
-    out = []
+    out: list[tuple[str, int, str]] = []
     for k, v in {**R.st(c)["conditions"], **({"pinned": None} if R.has(c, "pinned") else {})}.items():
         if k == "wounded":
             continue
+        icon = "resist" if k.startswith(RESIST_PREFIX) else k
         if k in R.STACKING:
             n = len(R.instances(c, k))
-            out.append(k + (f" ×{n}" if n > 1 else "") + f" ({', '.join(map(str, R.instances(c, k)))})")
+            out.append((icon, n, k + (f" ×{n}" if n > 1 else "") + f" ({', '.join(map(str, R.instances(c, k)))})"))
         else:
-            out.append(f"{k} ({v})" if v else k)
-    if b["knockdowns"]:
-        out.append("wounded" + (f" ×{b['knockdowns']}" if b["knockdowns"] > 1 else ""))
+            out.append((icon, 1, f"{k} ({v})" if v else k))
+    if n := b["knockdowns"]:
+        out.append(("wounded", n, "wounded" + (f" ×{n}" if n > 1 else "")))
     if sub := submission_note(c, chars):
-        out.append(sub)
+        out.append(("hold", 1, sub))
     if comp := R.compulsion(c):
-        out.append(
-            f"→ {R.compel_what(comp)}" + (f" vs {R.name_in(comp['target'], chars)}" if comp.get("target") else "")
-        )
+        words = f"→ {R.compel_what(comp)}" + (f" vs {R.name_in(comp['target'], chars)}" if comp.get("target") else "")
+        out.append(("compelled", 1, words))
     if hold := R.held_label(R.st(c).get("holding")):
-        out.append(f"holding {hold}")
+        out.append(("holding", 1, f"holding {hold}"))
     if pack := R.pack_label(c):
-        out.append(pack)
+        out.append(("", 1, pack))
     if worn := R.worn_label(c):
-        out.append(worn)
+        out.append(("", 1, worn))
     if c.get("traits"):
-        out.append("traits: " + ", ".join(t["name"] for t in c["traits"]))
+        out.append(("", 1, "traits: " + ", ".join(t["name"] for t in c["traits"])))
     return out
+
+
+def full_conditions(c: dict, chars: Sequence[dict]) -> list[str]:
+    """Every condition of a fighter in words (condition_items())."""
+    return [words for _, _, words in condition_items(c, chars)]
+
+
+def kind_items(c: dict, sides: dict | None, grid: dict) -> list[str]:
+    """What a fighter is, before their conditions: their kind (not a humanoid), side, level, whether they are fixed."""
+    kind = [R.creature_type(c)] if R.creature_type(c) != "humanoid" else []
+    side = [side_words(c, sides)] if AI.side_of(c, sides) is not None else []
+    return kind + side + level_item(c, grid) + (["fixed"] if R.fixed(c) else [])
+
+
+def roster_cards(
+    chars: Sequence[dict],
+    order: Sequence[str],
+    actor: dict | None,
+    *,
+    sides: dict | None,
+    colors: dict,
+    palette: tuple,
+    grid: dict,
+    mode: str = "initiative",
+    target: str | None = None,
+    auto: Collection[str] = (),
+    flash: dict | None = None,
+) -> tuple[K.FighterCard, ...]:
+    """The fighters' bar: a card per fighter of `order` (ids, the turn order), the dead last.
+
+    A pure function of the fight, with roster_text()'s arguments: the side colours are given out into `colors` from
+    `palette`, a big fight is in the order `mode` picks (status_order()), `flash` lights a card as the map lights its
+    fighter's cell.
+    """
+    by_id = {R.fid(c): c for c in chars}
+    rows = [by_id[n] for n in order if n in by_id]
+    rows = status_order(rows, actor, mode if len(rows) > BIG_FIGHT else "initiative", sides)
+    names = [c["name"] for c in chars]
+    _, mine, aimed = ROSTER_BG
+    out = []
+    for c in rows:
+        fid, b = R.fid(c), R.band(c)
+        mark = "actor" if c is actor else "target" if fid == target else ""
+        bg = mine if mark == "actor" else aimed if mark == "target" else ""
+        if flash and (lit := flash.get(fid)) is not None:
+            bg = fade_over(*lit, bg or ROSTER_BASE) if isinstance(lit, tuple) else lit
+        items = condition_items(c, chars)
+        icons = [(icon, n) for icon, n, _ in items if icon]
+        if b["dead"]:
+            icons = [("dead", 1)]
+        what = kind_items(c, sides, grid)
+        share = max(0.0, min(1.0, b["hp"] / b["max_hp"])) if b["max_hp"] else 0.0
+        out.append(
+            K.FighterCard(
+                id=fid,
+                label=label_of(c["name"], names),
+                name=c["name"],
+                color=side_color(c, sides, colors, palette),
+                hp=b["hp"],
+                max_hp=b["max_hp"],
+                hp_color=HP_COLORS[min(len(HP_COLORS) - 1, int(share * len(HP_COLORS)))],
+                stamina=b["stamina"],
+                max_stamina=b["max_stamina"],
+                mark=mark,
+                state="dead" if b["dead"] else "" if standing(c) else "down",
+                auto=fid in auto,
+                icons=tuple(icons),
+                details=(
+                    *((("", " · ".join(what)),) if what else ()),
+                    *((("dead", "dead"),) if b["dead"] else ()),
+                    *((icon, words) for icon, _, words in items),
+                ),
+                background=bg,
+            )
+        )
+    return tuple(out)
 
 
 class _RosterLook(NamedTuple):
@@ -219,7 +298,7 @@ def roster_text(
 ) -> Text:
     """The roster (the sidebar's text): per fighter their bars, distance, side and conditions.
 
-    A pure function of the fight, called by the fight screen's RosterPane and by the web replay presenter. Per
+    A pure function of the fight, called by the web replay presenter. Per
     fighter of `order` (ids, the turn order) a line with the actor's mark, the map label in the side's colour (given
     out into `colors` from `palette`), the name (`auto`, AI-played: "AI"), HP and stamina bars with "value/max" over
     them and the distance to `actor` in steps, then their side and every condition in full (timers, holds,
@@ -313,28 +392,25 @@ def _roster_row(c: dict, look: _RosterLook) -> Text:
     if look.stacked:
         out.append("\n    ")
         out.append_text(bars)
-    side = [side_words(c, look.sides)] if AI.side_of(c, look.sides) is not None else []
-    kind = [R.creature_type(c)] if R.creature_type(c) != "humanoid" else []
-    fixed = ["fixed"] if R.fixed(c) else []
-    items = kind + side + level_item(c, look.grid) + fixed + full_conditions(c, look.chars)
+    items = kind_items(c, look.sides, look.grid) + full_conditions(c, look.chars)
     for line in pack(items, look.inner - 4):
         out.append("\n    " + line, style="dim")
     return out
 
 
 class RosterPanel:
-    """The sidebar's logic (#side, its list #status): drawn by roster_text() from the fight; a click targets.
+    """The fighters' bar's logic (#side, its cards #status): built by roster_cards() from the fight; a click targets.
 
-    A plain controller (`app.roster`); what it draws goes to the fight's parts `side` (its `border_title`) and
-    `status` (`update()`).
+    A plain controller (`app.roster`); what it makes goes to the fight's parts `side` (its `border_title`) and
+    `status` (its `cards`).
     """
 
     def __init__(self, fight: Fight) -> None:
         """The roster of `fight` (the fight holds the order, the selection and the roster's mode)."""
         self.fight = fight
 
-    def refresh_roster_text(self) -> None:
-        """The roster (the sidebar), drawn by roster_text() from what the fight holds, and its title.
+    def refresh_roster(self) -> None:
+        """The fighters' cards, built by roster_cards() from what the fight holds, and the bar's title.
 
         Big fights: the title says the order v picks.
         """
@@ -346,48 +422,28 @@ class RosterPanel:
         f.status_title = title_with_key(SIDE, f" · by {f.status_mode} (v)" if big else "")
         if (box := f.part("side")) is not None:
             box.border_title = f.status_title
-        lines: list = []
-        out = roster_text(
+        flash = f.roster_flash
+        f.roster_cards = roster_cards(
             f.chars,
             f.order,
             actor,
             sides=f.sides,
             colors=f.side_colors,
             palette=palette_of(f.tileset),
-            width=f.layout()["side"],
             grid=f.grid,
             mode=f.status_mode,
             target=f.target_id,
             auto=f.auto,
-            lines=lines,
-            flash=(flash := f.roster_flash),
+            flash=flash,
         )
-        f.roster_lines, f.roster_text = lines, out
         f.roster_flashed = bool(flash)
         if (status := f.part("status")) is not None:
-            status.update(out)
-        self.reveal_actor(actor, lines)
+            status.cards = f.roster_cards
 
-    def reveal_actor(self, actor: dict | None, lines: list) -> None:
-        """A new turn: the actor's lines scrolled into view in the roster (the least move; none when they show).
-
-        Once per turn, so a roster the user scrolled during it stays where they put it.
-        """
-        f = self.fight
-        turn = (f.turn_no, R.fid(actor)) if actor is not None else None
-        if turn is None or turn == f.roster_revealed or R.fid(actor) not in lines:
-            return
-        f.roster_revealed = turn
-        first = lines.index(R.fid(actor))
-        f.scroll_to("status", lines=(first, lines.count(R.fid(actor))))
-
-    def roster_click(self, line: int) -> None:
-        """A click on a fighter's lines in the roster: an opponent becomes the target."""
-        ids = getattr(self.fight, "roster_lines", [])
-        if self.fight.over or not 0 <= line < len(ids) or ids[line] is None:
-            return
-        if ids[line] in [R.fid(c) for c in self.fight.opponents()]:
-            self.fight.actions.set_target(ids[line])
+    def roster_click(self, fid: str) -> None:
+        """A click on fighter `fid`'s card: an opponent becomes the target."""
+        if not self.fight.over and fid in [R.fid(c) for c in self.fight.opponents()]:
+            self.fight.actions.set_target(fid)
 
     def next_status_order(self) -> None:
         """The roster's next order for a big fight (STATUS_ORDERS), said when the fight isn't big yet."""

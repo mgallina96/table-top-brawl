@@ -50,6 +50,15 @@ class StaticPart(Part):
         self.text = text
 
 
+class CardsPart(Part):
+    """The fighters' bar: its `cards`."""
+
+    def __init__(self, owner: Presenter, pid: str) -> None:
+        """The bar `pid`, with nobody in it."""
+        super().__init__(owner, pid)
+        self.cards: tuple[K.FighterCard, ...] = ()
+
+
 class ButtonPart(Part):
     """A button: `disabled` or not."""
 

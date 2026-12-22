@@ -733,7 +733,8 @@ class Map(Component):
     presenter's MapState of the same id, `Presenter.maps`). `tooltip`: the hovered cell's words (None: none), drawn
     as Textual's tooltip at the mouse. `frames`: while a motion plays (`motion` counts them), each frame's drawn text
     and its milliseconds; `text` is then the state after the last. `beside`: other components' text at each of
-    those frames ((a Static's id, a text per frame)), painted with the frame (the roster's flash on the map's hit).
+    those frames ((a Static's id, a text per frame), or (a FighterBar's, its cards per frame)), painted with the
+    frame (the roster's flash on the map's hit).
     `zoom`: the host draws each character that many times bigger (the web's; the terminal draws them as they are).
     A focused map takes its keys first (`fights.present.behave.map_key()`).
 
@@ -785,7 +786,7 @@ class Map(Component):
     offset: tuple[int, int] = (0, 0)
     window: tuple[int, int] | None = None  # the detail view's first cell on the map (a drag slides it till it moves)
     frames: tuple[tuple[Text, int], ...] = ()
-    beside: tuple[tuple[str, tuple[Text, ...]], ...] = ()
+    beside: tuple[tuple[str, tuple[Text | tuple[FighterCard, ...], ...]], ...] = ()
     zoom: float = 1.0  # how big a host that can scale draws its cells (the text holds the cells at that zoom)
     motion: int = 0
     can_focus: bool = True
@@ -839,6 +840,42 @@ class Map(Component):
     def focusable(self) -> bool:
         """A map takes the focus (unless `can_focus` is off)."""
         return self.can_focus
+
+
+@dataclass(frozen=True)
+class FighterCard:
+    """One fighter of a `FighterBar`: who they are, how they stand, what their tooltip says.
+
+    `label` and `color`: their map label in their side's colour; `mark`: "actor", "target" or ""; `state`: "dead",
+    "down" or ""; `icons`: (icon, count) per thing that affects them, a count over 1 written beside it; `details`:
+    (icon or "", words) per line of the tooltip; `background`: the card's colour ("": none).
+    """
+
+    id: str
+    label: str
+    name: str
+    color: str
+    hp: int
+    max_hp: int
+    hp_color: str
+    stamina: int
+    max_stamina: int
+    mark: str = ""
+    state: str = ""
+    auto: bool = False
+    icons: tuple[tuple[str, int], ...] = ()
+    details: tuple[tuple[str, str], ...] = ()
+    background: str = ""
+
+
+@dataclass
+class FighterBar(Component):
+    """The fighters side by side, a card each; a click on a card is a Selected with the fighter's id.
+
+    The host keeps the acting fighter's card in view and shows a card's details while the mouse is over it.
+    """
+
+    cards: tuple[FighterCard, ...] = ()
 
 
 @dataclass

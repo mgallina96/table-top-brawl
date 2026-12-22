@@ -449,14 +449,16 @@ def answer(
 
 
 def editor_click(component: K.Component, option: str | None) -> list[Event] | None:
-    """click() on the editor's components, or None for another kind.
+    """click() on the editor's components and the fighters' bar, or None for another kind.
 
     A tree's `option` is a node id (with a leading `>`: its arrow), a tab bar's a pane id, an open choice's an
     overlay option's value; a click on a section's title toggles it, on a tick box ticks it, on a closed choice opens
     it (on an open one without an option, closes it); a click on a clickable static (a step's title) is its `Click`.
     """
     out: list[Event] | None = None
-    if isinstance(component, K.Static) and component.clickable:
+    if isinstance(component, K.FighterBar):
+        out = [EV.Selected(component.id or "", c.id, i) for i, c in enumerate(component.cards) if c.id == option]
+    elif isinstance(component, K.Static) and component.clickable:
         out = [EV.Click(component.id or "")]
     elif isinstance(component, K.Tree):
         out = [] if option is None else tree_click(component, option.removeprefix(">"), toggle=option.startswith(">"))

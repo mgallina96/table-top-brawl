@@ -1359,9 +1359,8 @@ class TestFightScreen:
 
         async def t(app, pilot):
             rows = {}
-            for name, line in zip(app.roster_lines, app.roster_text.plain.split("\n"), strict=False):
-                if name:
-                    rows.setdefault(name, []).append(line)
+            for c in app.roster_cards:
+                rows[c.name] = [words for _, words in c.details]
             assert "the mezzanine" in " ".join(rows["A"]) and "the bar floor" in " ".join(rows["B"])
             assert "on the bar floor" in app.actions.target_label(app.by_name("B")).plain
             assert "on the" not in app.actions.target_label(app.by_name("A")).plain

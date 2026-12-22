@@ -2,7 +2,7 @@
 
 `FightPresenter` is `FightLogic` (fights.present.fight.logic) with the host's side done through the presenter's
 context: its parts (fights.present.fight.parts) stand for the widgets, its view lays them out as the TUI's FightApp
-did, with screen_layout()'s sizes, the AI's pick is the context's worker
+did, with fight_layout()'s sizes, the AI's pick is the context's worker
 `ai`, the delay before an auto turn its timer `auto`, `s` and ctrl+c copy through it. The dialogs (placement, the
 sides, the roster, the add-object screen, the target list, the scene tags, the map picker) are the presenters of
 fights.present.fight.screens, pushed through the context.
@@ -28,10 +28,9 @@ from fights.present.fight import keypanel as KP
 from fights.present.fight import narratepanel as NP
 from fights.present.fight import narrationpane as NN
 from fights.present.fight import screens as FD
-from fights.present.fight.layout import DETAIL_STACKED
 from fights.present.fight.log import STRIP_KEEP
 from fights.present.fight.logic import FightLogic
-from fights.present.fight.parts import ButtonPart, ListPart, LogPart, MapPart, SelectorPart, StaticPart
+from fights.present.fight.parts import ButtonPart, CardsPart, ListPart, LogPart, MapPart, SelectorPart, StaticPart
 from fights.present.fight.stream import STREAM_WORKER
 from fights.present.fight.turn import HIT_ROWS
 from fights.present.map.state import MAP_BINDINGS, MapState
@@ -60,6 +59,7 @@ HOME_FROM = (
     NN.NARRATION.id,
 )  # Esc goes back to the actions from these
 TITLE = "Brawl"
+TURN_FR, DETAIL_FR = "3fr", "2fr"  # the turn panel's and the details' shares of the column beside the map
 ANSWERED = "The narrator has answered: V reads it"
 WRITTEN = "The narrator has written: V reads it"  # no room for the panel beside the fight
 
@@ -135,7 +135,7 @@ class FightPresenter(FightLogic, Presenter):
             "detail": StaticPart(self, "detail"),
             "detailbox": StaticPart(self, "detailbox"),
             "side": StaticPart(self, "side"),
-            "status": StaticPart(self, "status"),
+            "status": CardsPart(self, "status"),
             "stripnote": StaticPart(self, "stripnote"),
             "log": LogPart(self, "log"),
             "strip": LogPart(self, "strip", max_lines=2 * STRIP_KEEP),
@@ -225,7 +225,7 @@ class FightPresenter(FightLogic, Presenter):
         self.focused = "log" if self.log_tall else "map" if self.expanded else "actions"
 
     def apply_layout(self, sizes: dict) -> None:
-        """screen_layout()'s sizes, kept for the view."""
+        """fight_layout()'s sizes, kept for the view."""
         self.sizes = dict(sizes)
 
     def set_log_tall(self, *, on: bool) -> None:
@@ -356,7 +356,7 @@ class FightPresenter(FightLogic, Presenter):
         self.started = True
         self.fit_map()
         if self.focused is None:
-            self.focused = "log"  # the first focus, behind a map picker or placement
+            self.focused = "log" if self.log_shown else "actions"  # the first focus, behind a map picker or placement
         if self.map_catalog is not None:
             self.open_map_pick(self.picked)
         else:
@@ -411,8 +411,10 @@ class FightPresenter(FightLogic, Presenter):
         """A panel key: the pane `wid` focused (`log|strip`: whichever is shown), or a warning it isn't shown.
 
         The log's key on the focused log makes it take the whole screen, and gives the panes back the next time; any
-        other panel's key gives them back first.
+        other panel's key gives them back first. A hidden log is shown again by its key.
         """
+        if wid == FK.LOG.id and not self.log_shown and not self.expanded:
+            self.show_log(on=True)
         if self.log_tall:
             self.set_log_tall(on=False)
             if wid == FK.LOG.id:
@@ -461,9 +463,11 @@ class FightPresenter(FightLogic, Presenter):
             self.actions.highlighted(event.option)
 
     def on_selected(self, event: EV.Selected) -> None:
-        """Enter on an action: on to the object or compel choice when it needs one."""
+        """Enter on an action: on to the object or compel choice when it needs one; a fighter's card: the target."""
         if event.target == "actions":
             self.actions.selected()
+        elif event.target == "status":
+            self.roster.roster_click(event.option)
 
     def on_changed(self, event: EV.Changed) -> None:
         """A selector stepped (left / right, a click on a half)."""
@@ -483,11 +487,6 @@ class FightPresenter(FightLogic, Presenter):
             self.focused = NN.NARRATION.id
             return
         self.actions.pressed(event.target)
-
-    def on_click(self, event: EV.Click) -> None:
-        """A click on the roster: a fighter's line makes them the target."""
-        if event.target == "status" and event.cell is not None:
-            self.roster.roster_click(event.cell[1])
 
     def on_timer(self, event: EV.Timer) -> None:
         """A `later()` timer fell due: its call."""
@@ -573,25 +572,23 @@ class FightPresenter(FightLogic, Presenter):
         return super().focused_component()
 
     def view(self) -> K.Root:
-        """The fight screen: the header, the roster, the map and its strip, the turn panel, the details, the log."""
+        """The fight screen: the header, the fighters' bar, the turn panel over the details, the map, the log."""
         sizes = self.sizes or self.layout()
-        big = self.expanded
+        big, tall = self.expanded, self.log_tall
         hide = {"display": "none"} if big else {}
         p = self.parts
         side = K.Pane(
             title=self.title_of(p["side"].border_title),
-            body=(K.Static(p["status"].text, id="status", style={"width": "1fr", "height": "auto"}),),
+            body=(K.FighterBar(cards=p["status"].cards, id="status", style={"height": "1fr"}),),
             id="side",
             scroll=True,
             style={
-                **pane_style(str(sizes["side"]), "1fr", "$secondary", "0 0 0 1"),
-                "scrollbar-gutter": "stable",
-                "scrollbar-size-vertical": "1",
-                **hide,
+                **pane_style("1fr", str(sizes["bar"]), "$secondary", "0"),
+                **({"display": "none"} if big or tall else {}),
             },
         )
         right = K.Column(
-            self.map_pane(sizes),
+            self.map_pane(),
             self.strip(),
             K.Static(
                 p["stripnote"].text,
@@ -599,11 +596,11 @@ class FightPresenter(FightLogic, Presenter):
                 style={"height": "1", "color": "$warning", "padding": "0 1"}
                 | ({} if p["stripnote"].display else {"display": "none"}),
             ),
-            self.work(sizes, {"display": "none"} if self.map_tall and not big else hide),
             id="right",
-            style={"width": "1fr", "height": "1fr"},
+            style={"width": "1fr", "height": "1fr", **({} if big or self.pane_shown() else {"display": "none"})},
         )
-        tall = self.log_tall  # the big log holds its place while it is scrolled up, to be read while the AI plays
+        work = self.work(sizes, {"display": "none"} if big or (self.map_tall and self.pane_shown()) else {})
+        # the big log holds its place while it is scrolled up, to be read while the AI plays
         lines = K.Log(
             buffer=p["log"].buffer,
             wrap=True,
@@ -622,7 +619,7 @@ class FightPresenter(FightLogic, Presenter):
                 **pane_style("1fr", "1fr" if tall else str(sizes["log"]), "$secondary", "0"),
                 "background": "$surface",  # RichLog's
                 "scrollbar-size-vertical": "1",
-                **({} if tall else hide),
+                **({} if tall else hide if self.log_shown else {"display": "none"}),
             },
         )
         beside, reading = self.narration_beside(), self.reading()
@@ -630,7 +627,8 @@ class FightPresenter(FightLogic, Presenter):
             K.Header(title=TITLE, sub_title=self.sub_title),
             K.Row(
                 K.Column(
-                    K.Row(side, right, id="main", style={"height": "1fr", **({"display": "none"} if tall else {})}),
+                    side,
+                    K.Row(work, right, id="main", style={"height": "1fr", **({"display": "none"} if tall else {})}),
                     log,
                     id="fight",
                     style={"width": "1fr", "height": "1fr", **({"display": "none"} if reading else {})},
@@ -642,7 +640,7 @@ class FightPresenter(FightLogic, Presenter):
             K.Footer(),
         )
 
-    def map_pane(self, sizes: dict) -> K.Pane:
+    def map_pane(self) -> K.Pane:
         """The map pane: the map's cells (a kit Map over the MapState), its legend and off-screen line under them."""
         m = self.parts["map"]
         m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what `c` and `[` / `]` go to
@@ -652,9 +650,6 @@ class FightPresenter(FightLogic, Presenter):
         if m.scene is not None and m.window is not None:  # web-map-3d: the pane as tall as the flat map would be
             n = m.frame[1] if m.frame else m.window.rows + m.ruler[1]
         shown = m.display and (self.expanded or self.pane_shown())
-        # the big map and the tall one fill the column: a fixed height left the browser's spare fraction of a row
-        # (its rows are the window's height floored) as a gap above the strip or the log (the work row took it)
-        height = "1fr" if self.expanded or self.map_tall else str(sizes["map"])
         layers = None if overview else self.board.map_layers(m, self.chars)
         return K.Pane(
             title=self.title_of(m.border_title),
@@ -679,7 +674,7 @@ class FightPresenter(FightLogic, Presenter):
                 K.Static(foot, id="mapfoot", style={"height": "auto"}),
             ),
             id="mappane",
-            style={**pane_style("1fr", height, "$primary", "0 1"), **({} if shown else {"display": "none"})},
+            style={**pane_style("1fr", "1fr", "$primary", "0 1"), **({} if shown else {"display": "none"})},
         )
 
     def map_cut(self, *, overview: bool) -> tuple[Text, Text, int, tuple[int, int]]:
@@ -695,11 +690,11 @@ class FightPresenter(FightLogic, Presenter):
         foot = Text("\n").join(lines[n:]) if len(lines) > n else Text("")
         return grid, foot, n, (px, py)
 
-    def motion_frames(self) -> tuple[tuple[tuple[Text, int], ...], tuple[Text, ...], tuple[Text, ...]]:
+    def motion_frames(self) -> tuple[tuple[tuple[Text, int], ...], tuple[tuple, ...], tuple[Text, ...]]:
         """The playing turn's frames, each as the map draws it, with its milliseconds, the roster and the floor at each.
 
         Only for a host that plays the frames itself (`whole_motion`: the web's client); drawn once per motion and
-        kept on the state (none while nothing plays). The roster's text per frame carries the target's flash of that
+        kept on the state (none while nothing plays). The fighters' cards per frame carry the target's flash of that
         frame (roster_flash()), so the client paints the two together. The floors (map-3d-motion: the 3D view's, with
         the frame's flashes) only while the 3D view shows, else ().
         """
@@ -714,7 +709,7 @@ class FightPresenter(FightLogic, Presenter):
                     m.frame_now = f
                     self.board.refresh_map()  # the roster too (Board), with this frame's flash
                     drawn.append((self.map_cut(overview=False)[0], round(f.duration * MS)))
-                    roster.append(self.parts["status"].text)
+                    roster.append(self.parts["status"].cards)
                     floors.append(m.floor)
             finally:
                 m.frame_now = was
@@ -743,7 +738,7 @@ class FightPresenter(FightLogic, Presenter):
         )
 
     def work(self, sizes: dict, hide: dict) -> K.Component:
-        """The work row: the turn panel beside the details (under it in a narrow column)."""
+        """The turn panel over the details, beside the map; side by side over the whole width without it."""
         p = self.parts
         stacked = sizes.get("stacked", False)
         acts = p["actions"]
@@ -779,7 +774,7 @@ class FightPresenter(FightLogic, Presenter):
                 style={"display": "none"},
             ),
             id="turn",
-            style={"width": "1fr" if stacked else str(sizes["turn"]), "height": "1fr"},
+            style={"width": "1fr", "height": TURN_FR if stacked else "1fr"},
         )
         box = K.Pane(
             title=self.title_of(p["detailbox"].border_title),
@@ -787,11 +782,11 @@ class FightPresenter(FightLogic, Presenter):
             id="detailbox",
             scroll=True,
             style={
-                **pane_style("1fr", f"{int(100 * DETAIL_STACKED)}%" if stacked else "1fr", "$secondary", "0 1"),
+                **pane_style("1fr", DETAIL_FR if stacked else "1fr", "$secondary", "0 1"),
                 "scrollbar-size-vertical": "1",
             },
         )
-        style = {"height": "1fr", **hide}
+        style = {"width": str(sizes["side"]) if stacked else "1fr", "height": "1fr", **hide}
         return K.Column(turn, box, id="work", style=style) if stacked else K.Row(turn, box, id="work", style=style)
 
 
