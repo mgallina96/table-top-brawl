@@ -753,7 +753,7 @@ pointer or the cursor, offset by the window.
 ### Requirement: Following the action
 
 The window SHALL centre on the fighter whose turn it is at the start of every turn played by the user. For a turn
-played by the AI it SHALL do so only while following is on. Panning, jumping to a fighter or scrolling the overview SHALL
+played by the AI it SHALL do so only while following is on. Panning, or jumping to a fighter SHALL
 turn following off, `c` SHALL turn it on again and recentre, and while the actor is outside the window the pane's
 subtitle SHALL say so.
 
@@ -775,7 +775,7 @@ subtitle SHALL say so.
 ### Requirement: The expanded map
 
 `M` SHALL hide the left column and the details so the map fills the screen, with the window recomputed for the
-larger pane, the legend shown in full, and the map focused. Enter on a reachable cell SHALL set the destination and
+larger pane, and the map focused. Enter on a reachable cell SHALL set the destination and
 return to the normal layout, Esc SHALL reset the destination and return, `M` SHALL return without changing anything,
 and a click on a reachable cell SHALL set the destination and return. Returning SHALL give the map pane back its fixed
 size.
@@ -794,32 +794,6 @@ size.
 
 - **WHEN** the user presses `M` at 200×55 on the warehouse and then `M` again
 - **THEN** the map pane is 144×24 with a 50×21 window and the work row (turn panel and details) is under it
-
-### Requirement: The overview
-
-`z` on the focused map SHALL swap the pane to an overview of the whole map: one character per cell horizontally and two
-cells per text row (half blocks), one character standing for a block of cells (the actor first, then a fighter, then a
-feature, then floor) when even that doesn't fit the window's frame (in the map pane, 2 characters × the window's columns
-by the window's rows; in the expanded map, the screen), fighters coloured by side, the window's rectangle outlined.
-In the map pane the hint SHALL take the off-screen line, so the pane keeps its size.
-In the overview the arrows SHALL move the window by a character, Enter or a click SHALL centre the detail view on that
-cell and return to it, and `z` or Esc SHALL return without moving. A destination SHALL be picked in the detail view
-only.
-
-#### Scenario: The whole map in the pane
-
-- **WHEN** the overview is shown for a 50×50 map in the map pane at 200×55 (a 50×21 window)
-- **THEN** one character stands for 2×4 cells, it takes 25 columns and 13 rows, and the pane is still 144×24
-
-#### Scenario: The whole map in the expanded map
-
-- **WHEN** the overview is shown for a 50×50 map in the expanded map at 200×55
-- **THEN** it takes 50 columns and 25 rows, one cell per column
-
-#### Scenario: Jump from the overview
-
-- **WHEN** the user moves the overview's cursor to a cell and presses Enter
-- **THEN** the detail view is back, centred on that cell, with following off
 
 ### Requirement: Fighters off screen
 
@@ -889,7 +863,7 @@ SHALL NOT get a footer of their own.
 #### Scenario: Map keys while the map is focused
 
 - **WHEN** the user presses `m` and the map gets the focus
-- **THEN** the footer also shows Enter "Go there", Esc "Stay", `c` "Recentre" and `z` "Overview"
+- **THEN** the footer also shows Enter "Go there", Esc "Stay", and `c` "Recentre"
 
 ### Requirement: The keys screen
 
@@ -1050,18 +1024,15 @@ fighter in the scene on their `current_status.died_at` cell with their `label_of
 grey whatever their side (Rich style `dim strike #9e9e9e`), never reversed or underlined. On a cell, a living fighter SHALL
 win over a body, and so SHALL the placement ghost, the empty destination `[]` and the empty away cell `<>`; a body SHALL
 win over a ground object (`∘`) and the floor or feature. When two bodies share a cell the later one in the scene order
-SHALL be drawn. A `died_at` off the map or on a blocking cell SHALL not be drawn. The legend SHALL have a `dead` entry
-(a sample label in the same style), after the sides, whenever at least one body is drawable on the map; the sides list
-SHALL keep leaving the dead out. Labels SHALL be given out among every fighter in the scene, the dead included, so a dead fighter and a living
-one never show the same label. The overview and the off-screen counts SHALL leave the dead out. Fled fighters SHALL not
+SHALL be drawn. A `died_at` off the map or on a blocking cell SHALL not be drawn. Labels SHALL be given out among every fighter in the scene, the dead included, so a dead fighter and a living
+one never show the same label. The off-screen counts SHALL leave the dead out. Fled fighters SHALL not
 be drawn. A map picked in the map picker SHALL clear every fighter's `died_at`; a resume SHALL draw the bodies its
 sheets record.
 
 #### Scenario: A body where it fell
 
 - **WHEN** Dario (side street) died at 5,3 and nobody stands there
-- **THEN** the map shows "Da" at 5,3 with style `dim strike #9e9e9e` (not the street color), and the legend ends with
-  "dead"
+- **THEN** the map shows "Da" at 5,3 with style `dim strike #9e9e9e` (not the street color)
 
 #### Scenario: A body is not a downed fighter
 
@@ -1082,11 +1053,6 @@ sheets record.
 
 - **WHEN** Wolf 1 died and Wolf 2 is alive
 - **THEN** the body is drawn "W1" and the living wolf "W2"
-
-#### Scenario: Not in the overview
-
-- **WHEN** the overview is shown and Dario's body lies at 5,3
-- **THEN** that cell is painted as floor
 
 #### Scenario: Back after a resume
 
@@ -1135,7 +1101,7 @@ exit with "<name> is dead".
 ### Requirement: Terrain on the map pane
 
 What a cell is SHALL be said with its cost: a slow feature "a crowd (slow 2)", a crossable one "the bar (climb 3)" (in
-the hover tooltip, the cursor's line and the expanded map's legend). When a destination is set, the details SHALL say,
+the hover tooltip and the cursor's line). When a destination is set, the details SHALL say,
 after "Moves to X,Y", the features with effects the move enters or ends on and what they may do ("through the chairs:
 AGI 6 or prone"; "on broken glass: bleeding"). Shading SHALL show only the cells within the actor's budget with costs
 counted.
@@ -1173,14 +1139,14 @@ leaving in the roster, and SHALL be shown as "fixed" in the status table.
 
 ### Requirement: Traps on the fight screen
 
-The fight screen SHALL draw an unrevealed hidden cell as floor everywhere (the pane, the expanded map, the overview,
-the placement screen), leave it out of the legend and the details, and draw it with its glyph once revealed. A dry run
+The fight screen SHALL draw an unrevealed hidden cell as floor everywhere (the pane, the expanded map,
+the placement screen), leave it out of the tooltips and the details, and draw it with its glyph once revealed. A dry run
 SHALL leave spent and revealed traps as they were, and choosing a map in the picker SHALL clear them.
 
 #### Scenario: Nothing to see
 
 - **WHEN** a fight on the bar map starts
-- **THEN** no character of the pane, the legend or the details shows the pressure plate
+- **THEN** no character of the pane, the tooltips or the details shows the pressure plate
 
 #### Scenario: A dry run onto the plate
 
@@ -1255,23 +1221,12 @@ reproduce the drawing before tiles exactly (floor `· `, glyphs doubled, objects
 
 ### Requirement: Sides readable without colour
 
-Side colours SHALL come from a colour-blind-safe palette (overridable by the tileset), and the legend SHALL show each
-side with a sample label.
+Side colours SHALL come from a colour-blind-safe palette (overridable by the tileset).
 
 #### Scenario: Two sides
 
 - **WHEN** a fight has sides red and blue
-- **THEN** their colours are the palette's first two and the legend shows a sample label in each
-
-### Requirement: The overview uses tile colours and braille for big maps
-
-The overview SHALL take its colours from the tiles, and SHALL use braille characters (2×4 cells per character) when
-half blocks would need more than one map cell per half block.
-
-#### Scenario: The warehouse overview
-
-- **WHEN** the overview of the warehouse (50×50) is opened in the pane
-- **THEN** it is drawn in braille and fits the pane
+- **THEN** their colours are the palette's first two
 
 ### Requirement: The map pane's title
 
@@ -1309,7 +1264,7 @@ engine's cheapest-first search without changing which cells are reachable.
 ### Requirement: Threat and sight overlays
 
 The fight screen SHALL offer, cycled by `O` (off, threat, sight, threat and sight; not in the footer; shown in the
-sub-title and the legend; not saved), a threat tint on every cell some enemy of the actor who can act could attack next
+sub-title; not saved), a threat tint on every cell some enemy of the actor who can act could attack next
 turn (their reachable cells and the ring around them, and the cells they can see within reach of a ranged action;
 stronger for two or more enemies), computed with the same reach the AI's exposure uses, and a sight dimming of every
 cell the actor can't see, fighters and objects on them dimmed but drawn.
@@ -1722,10 +1677,9 @@ that is over, `E` SHALL be refused with a notice.
 
 ### Requirement: What a cell is, on hover
 
-The map pane SHALL draw no legend: hovering a cell SHALL show a tooltip with the feature as the fight sees it (its cost,
+The fight's maps (the pane, the expanded map, the placement screen) SHALL draw no legend: hovering a cell SHALL show a tooltip with the feature as the fight sees it (its cost,
 "blocks", what it does), who stands there, a body, and the objects on it, and the focused map's cursor SHALL name its
-cell's feature in the pane's bottom border. An unrevealed hidden trap SHALL read as floor. The expanded map (`M`)
-SHALL keep the full legend.
+cell's feature in the pane's bottom border. An unrevealed hidden trap SHALL read as floor.
 
 #### Scenario: The fireplace
 
@@ -2155,12 +2109,12 @@ the command line, the program SHALL exit when it ends, as before.
 
 On a map with levels, the fight screen's map SHALL draw one level at a time: while it follows the turn, the level of
 the fighter whose turn it is; `<` SHALL show the previous level and `>` the next one, in the order the levels are laid
-out from left to right (the ground level first, as the overview and the editor's level bar draw them), so `<` goes to
+out from left to right (the ground level first, as the editor's level bar draws them), so `<` goes to
 the level on the left and `>` to the one on the right (on a map without levels they SHALL do nothing and say so), and
 `[` / `]` (previous / next fighter) SHALL switch to that fighter's level. At the first or the last level the key SHALL
 say which way has no level ("No level below the bar floor", "No level above the mezzanine"). The map's title SHALL name
 the level shown; the ruler SHALL count rows within the level; the window, the cursor, the keyboard and mouse SHALL only
-reach cells of the level shown; the legend SHALL list the features of that level only.
+reach cells of the level shown.
 
 #### Scenario: Following the turn
 
@@ -2231,8 +2185,7 @@ on the level they landed on, the landing cell flashes. The map SHALL then follow
 The placement screen SHALL show one level at a time with `<` / `>` to change it (`<` the level on the left, `>` the one
 on the right, as on the fight map); a zone's two corners SHALL be on the same level (a corner on another level SHALL
 be refused, saying why). Auto-placement SHALL put a fighter in their slot's or zone's level, and on the ground level
-when neither says. The overview SHALL show the levels side by side, each named, and picking a cell there SHALL show its
-level.
+when neither says.
 
 #### Scenario: A zone across levels
 

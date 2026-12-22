@@ -88,9 +88,16 @@
     return true;
   }
 
-  /** How many CSS pixels a cell spans across and down at the view's middle (a drag's pan in cells); null: no scene. */
-  export function cellPixels(): [number, number] | null {
-    return scene ? scene.cellPixels() : null;
+  /** The floor's point under the mouse, in cells from the point the camera looks at (a drag's); null: no scene. */
+  export function groundAt(ev: MouseEvent): [number, number] | null {
+    if (!scene || !canvasEl) return null;
+    const box = canvasEl.getBoundingClientRect();
+    return scene.groundAt(ev.clientX - box.left, ev.clientY - box.top);
+  }
+
+  /** A drag: the camera `off` cells from the window's middle, at once while `grabbed`, else gliding. */
+  export function hold(off: [number, number], grabbed: boolean): void {
+    scene?.hold(off, grabbed);
   }
 
   /** The node's cells a patch changed (Map.svelte's). */

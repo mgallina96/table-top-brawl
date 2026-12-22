@@ -7,7 +7,8 @@ import type { MakeCanvas } from "../src/icons";
 import type { Cell } from "../src/protocol";
 import { cardCanvas, cardsOf, CHEST_W, inkAt, PERSON_CELLS, PLATE, type Card } from "../src/map3d/cards";
 import { stainKey } from "../src/bloodied";
-import type { IconShape } from "../src/icons";
+import type { FigureEntry, IconShape } from "../src/icons";
+
 import type { LivingEntry, LyingEntry } from "../src/lying";
 import { atlasU, faceAtlas, FACE_PX } from "../src/map3d/faces";
 import { floorCell, textPlace } from "../src/map3d/pick";
@@ -108,6 +109,13 @@ describe("cards", () => {
     ]);
     // each label on its chest: the plate on every picture
     for (const c of cards) expect(count(cardCanvas(c, { dragon: DRAGON }, make), PLATE)).toBeGreaterThan(50);
+  });
+
+  it('Scenario "A ghoul": a one-cell humanoid drawn as an icon is as tall as a person', () => {
+    const living: LivingEntry[] = [[0, 0, "g", undefined, "", "#5ab0e0", "G1"], [2, 0, "b", undefined, "", "#5ab0e0", "B1"]];
+    const figures: FigureEntry[] = [[0, 0, 1, "g", "ghoul", "#5ab0e0"], [2, 0, 1, "b", "blobling", "#5ab0e0"]];
+    const [ghoul, blob] = cardsOf(living, [], figures, [], false, false, ["g"]);
+    expect([ghoul.h, blob.h]).toEqual([PERSON_CELLS, 1]);
   });
 
   it("A body: lies flat on its cell, no tag, its label and colour from the cells, printed on its chest", () => {

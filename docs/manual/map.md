@@ -101,9 +101,9 @@ the pane says so.
 
 A map with [levels](maps.md#levels) (a mezzanine over a bar, a balcony) is drawn one level at a time, the one the
 fighter whose turn it is stands on while the map follows the turn; the pane's title names it. With the map focused,
-`<` shows the level on the left and `>` the one on the right, in the order the overview and the editor's level bar draw them (the ground first; on a map without levels they say so, and at either end they say which way has no level); `[`, `]` and the overview go
-to the level of the fighter or the place they show. The cursor, the keys and the mouse stay on the level shown, the
-ruler counts its rows, and the legend lists its features. The other levels aren't hidden:
+`<` shows the level on the left and `>` the one on the right, in the order the editor's level bar draws them (the ground first; on a map without levels they say so, and at either end they say which way has no level); `[` and `]` go
+to the level of the fighter they show. The cursor, the keys and the mouse stay on the level shown, the
+and the ruler counts its rows. The other levels aren't hidden:
 
 - through open air (the railing gap) you see the level below, dimmed: its floor, fighters, bodies and objects;
 - cells with floor above them have a faint ceiling shade, so you can tell where the mezzanine runs overhead;
@@ -116,18 +116,9 @@ landing flashes on the level below.
 
 ![The mezzanine of the Mezzanine Bar, the bar floor seen through the railing gap](images/levels.png)
 
-### The overview
-
-`z` on the focused map shows the whole map shrunk into the pane: fighters in their side's colours, the window you are
-looking at outlined. The arrows move the window; Enter or a click jumps there; `z` or Esc comes back. Very big maps are
-drawn in braille dots. A map with levels shows them side by side, each named above it; Enter or a click on one shows
-that level.
-
-![The overview of the warehouse](images/overview.png)
-
 ### The big map
 
-`M` hides everything but the map, so you see as much of it as the screen holds, with the full legend under it. Pick a
+`M` hides everything but the map, so you see as much of it as the screen holds. Pick a
 destination there and Enter takes you back to the normal layout with it set; Esc goes back and stays put; `M` goes back
 without changing anything. `x` and `d` still act.
 
@@ -140,13 +131,12 @@ holds its place and counts the new lines ("↓ 2 new") until you scroll down aga
 ### Zoom
 
 ctrl+plus and ctrl+minus zoom the map (the numpad's too, on any keyboard layout; the browser's own
-page zoom is left alone), from 50% to 300%: zoomed in, the cells are drawn bigger and the window holds fewer of them;
+page zoom is left alone), from 50% to 400%: zoomed in, the cells are drawn bigger and the window holds fewer of them;
 zoomed out, more of the map fits. The wheel never zooms, even with ctrl held. The line under the map says the zoom
 when it isn't 100%. `0` zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and kept
 fitted when the window is resized ("zoom fit" under the map); `0` again goes back to 100%, and ctrl+plus or
 ctrl+minus step on from the fit. Hold the middle button (the wheel) and drag to pan: the map follows the mouse
 while the button is held, and settles on the nearest cell when you let go.
-The overview (`z`) shows a big map whole too.
 
 ## Overlays
 
@@ -194,7 +184,7 @@ the callouts, the labels) fade out, and what lies outside the flat map's window 
 last frame is the tactical view, cell for cell, and the flat map takes over from it. Toward the 3D view the same move
 runs backwards from the tactical view as it was. `3` again mid-way turns the move back from where it is; any other key,
 a click or the wheel ends it at once on the view it was going to, and a turn that arrives meanwhile plays on that
-view. The overview (`z`) switches at once, and without WebGL2 there is no move (there is no 3D view to move from).
+view. Without WebGL2 there is no move (there is no 3D view to move from).
 
 The 3D view is the same map, seen from the south at a slant, the camera on the window the flat map would show: walls, counters, tables, crates and
 pillars stand up from the floor, each as tall as its tile says ([Maps](maps.md#tiles-and-tilesets)); a blocking cell
@@ -222,11 +212,10 @@ stains its glyph.
 ![Blood and char on the Dive Bar's north wall in 3D](images/map-3d-stains.png)
 
 The mouse works as on the tactical view: a click on a fighter's card, a wall or the floor is a click on that cell, and the
-wheel and a middle-button drag do what they do there. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
+wheel pans as it does there. Hold the middle button and drag: the spot you grabbed stays under the mouse. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
 the fighter whose turn it is move the camera, which glides there; the rest of the map stays in the scene around it.
 The camera can go past the map's edges, so a fighter by a wall can be in the middle of the view (`c`, `[`, `]`), and a
-zoom keeps the spot you panned to. A small map opens zoomed to fit. The keys are the flat map's. The overview (`z`) is drawn flat;
-the 3D view comes back with the detail view. Who is on which side is yours on demand: `S` draws every fighter flat in their side's
+zoom keeps the spot you panned to. A small map opens zoomed to fit. The keys are the flat map's. Who is on which side is yours on demand: `S` draws every fighter flat in their side's
 colour, with a ring of that colour at their feet and their label over their head (a fighter down keeps theirs over
 the lying card, a body has none). The rings and the labels over the heads show only then, and by themselves while you
 pick a target on your own turn.

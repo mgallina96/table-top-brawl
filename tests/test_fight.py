@@ -4379,7 +4379,7 @@ class TestMapWindow:
             for wid in ("#side", "#work", "#log"):
                 assert app.query_one(wid).size.height == 0, wid
             # the log strip under it takes STRIP_ROWS of its rows, and one more for its top border
-            assert (view.window.cols, view.window.rows) == (50, 49 - FL.STRIP_ROWS - STRIP_BORDER) and app.query_one(
+            assert (view.window.cols, view.window.rows) == (50, 50 - FL.STRIP_ROWS - STRIP_BORDER) and app.query_one(
                 "#mappane"
             ).size.width > 100
             await press(pilot, "right", "enter")  # Enter picks and comes back
@@ -4422,49 +4422,6 @@ class TestMapWindow:
             assert not app.expanded and app.actor["name"] == "B"
 
         run_app(big_app(chars), t, size=(200, 55))
-
-    def test_the_overview(self, make_char):
-        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
-
-        async def t(app, pilot):
-            view = mapv(app)
-            await press(pilot, "M", "z")
-            assert view.overview and view.ov_scale == 1
-            rows = str(view.render()).split("\n")
-            assert len([r for r in rows if set(r) <= {"▀", "◆"}]) == 25 and len(rows[0]) == 50  # 50 x 25
-            before = view.window.key()
-            await press(pilot, "right", "escape")  # Esc: back, the window where it was
-            assert not view.overview and view.window.key() == before
-            await press(pilot, "M")  # the normal pane
-            await press(pilot, "z")
-            for _ in range(10):
-                await press(pilot, "down")
-            target = view.ov_cursor
-            await press(pilot, "enter")  # the detail view, centred there, following off
-            assert not view.overview and centred(view.window, target) and not view.follow
-            await press(pilot, "z")
-            assert view.overview
-            await click(pilot, "#mappane", offset=(2 + 3, 1 + 2))  # the character at 3,2 of the content
-            cell = MD.overview_cell(view.ov_scale, 3, 2)
-            assert not view.overview and centred(view.window, cell) and app.dest is None  # no destination picked
-
-        run_app(big_app(chars), t, size=(200, 55))
-
-    def test_the_overview_on_a_small_terminal(self, make_char):
-        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
-
-        async def t(app, pilot):
-            view = mapv(app)
-            assert view.window.cols == 39 and view.window.rows == 18
-            await press(pilot, "m", "z")
-            cols, rows = view.budget
-            assert (cols, rows) == (78, 18)
-            assert view.overview and view.ov_scale == MD.overview_scale(app.grid, cols, rows) == 2
-            lines = [r for r in str(view.render()).split("\n") if r and set(r) <= {"▀", "◆"}]
-            assert len(lines) <= rows and max(map(len, lines)) <= cols
-            assert view.border_subtitle.startswith("overview")
-
-        run_app(big_app(chars, tiles="ascii"), t, size=(120, 35))  # half blocks
 
 
 BOXED = {"#map": "#mappane", "#log": "#logpane"}  # the map's and the log's borders are their panes'
@@ -4665,26 +4622,12 @@ class TestLayout:
             assert app.board.describe_cell((2, 2)).endswith("A (on their own)")
             assert app.board.describe_cell((5, 5)).endswith("C's body")
             assert app.board.describe_cell((4, 9), short=True) == "the door"
-            await press(pilot, "M")  # the big map keeps the whole legend
-            assert "the wall" in str(view.render()) and "dead" in str(view.render())
+            await press(pilot, "M")  # nor does the big map
+            assert "the wall" not in str(view.render())
+            await press(pilot, "z")  # no overview
+            assert not view.overview
 
         run_app(RecordingApp(chars + [body], "", None, tiles="ascii"), t, size=(200, 55))
-
-    def test_the_overview_in_the_pane(self, make_char):
-        async def t(app, pilot):
-            view = mapv(app)
-            await settled(pilot)
-            rows = view.window.rows
-            await press(pilot, "m", "z")
-            assert view.overview
-            lines = str(view.render()).split("\n")
-            assert len(lines) == rows + 1 and lines[-1].startswith("overview")
-            await press(pilot, "z", "M", "z")
-            assert view.overview
-            await press(pilot, "escape", "M")
-            assert (view.window.cols, view.window.rows) == (50, 34)
-
-        run_app(big_app(self.warehouse(make_char), tiles="ascii"), t, size=(200, 55))
 
     def test_legend_and_offscreen_limits(self, make_char):
         grid = R.load_map(WAREHOUSE)
@@ -5105,7 +5048,7 @@ class TestKeys:
             assert footer_shown(app) == FOOTER_KEYS
             await press(pilot, "m")
             assert app.harness.focused == "map"
-            assert footer_shown(app) == FOOTER_KEYS | {"enter", "escape", "c", "z"}
+            assert footer_shown(app) == FOOTER_KEYS | {"enter", "escape", "c"}
 
         run_app(RecordingApp(chars, "", None), t, size=(120, 40))
 
@@ -5823,24 +5766,13 @@ class TestTiles:
             (make_char("F1", initiative=5, side="blue"), 26, 25),
         )
 
-    def test_the_frame_is_named_and_the_overview_is_braille(self, make_char):
+    def test_the_frame_is_named(self, make_char):
         async def t(app, pilot):
             view = mapv(app)
             assert app.tileset["name"] == "dark"  # the default theme is dark
             assert view.border_title == "Warehouse (m)"
             assert app.side_colors == {"red": MD.SIDE_COLORS[0], "blue": MD.SIDE_COLORS[1]}
-            await press(pilot, "m", "z")
-            s = view.ov_scale
-            assert view.overview and s.mode == "braille" and (s.cw, s.ch) == (2, 4)
-            lines = str(view.render()).split("\n")
-            drawn = [r for r in lines if r and all(0x2800 <= ord(ch) <= 0x28FF or ch == "◆" for ch in r)]
-            assert len(drawn) == 13 and max(map(len, drawn)) == 25  # 50 x 50 in 25 x 13
-            assert len(lines) == view.window.rows + 1
-            assert "braille" in view.border_subtitle and "2x4" in view.border_subtitle
-            x, y = view.ov_cursor
-            await press(pilot, "right", "down")  # the overview's cursor moves by a character: 2 cells, 4 rows
-            assert view.ov_cursor == (x + 2, y + 4)
-            await press(pilot, "escape", "M")
+            await press(pilot, "M")
             assert view.border_title == "Warehouse (m)"  # the expanded map keeps it
 
         run_app(big_app(self.warehouse(make_char)), t, size=(120, 35))
@@ -5890,9 +5822,6 @@ class TestOverlaysInTheApp:
             assert hook((5, 4)) is not None and hook((1, 1)) is None  # B's reach, not the far corner
             await press(pilot, "O")
             assert app.sub_title == "sight"
-            await press(pilot, "M")  # the big map's legend has the overlay's sample
-            assert "unseen" in str(mapv(app).render())
-            await press(pilot, "M")
             await press(pilot, "O")
             assert app.sub_title == "threat + sight"
             await press(pilot, "O")

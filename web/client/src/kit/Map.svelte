@@ -35,7 +35,7 @@
   // has faded over the flat map (painted under it from the start), toward 3D the flat map's look is kept as a still
   // picture until the 3D view covers it.
   import { untrack } from "svelte";
-  import { DragPan, PanSender, modifiers, wheelMessage } from "../input";
+  import { DragPan, PanSender, modifiers, wheelMessage, type Reach } from "../input";
   import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
@@ -137,6 +137,7 @@
           living,
           lying: lyingList,
           figures: figureList,
+          upright: (n.upright as string[] | undefined) ?? [],
           icons: iconShapes,
           light: lightData,
           fog: fogData,
@@ -895,6 +896,7 @@
   // one pan at a time, the moves meanwhile added up into the next (a frame per cell queued fell behind the mouse);
   // an answer that never comes holds the next one back PAN_WAIT_MS at most
   const PAN_WAIT_MS = 250;
+  let grab3d = false; // the drag under way is the 3D view's
   const panSender = new PanSender(
     (dx, dy) => send({ type: "map", id: n.id, action: "pan", dx, dy }),
     (done) => {
@@ -910,8 +912,7 @@
   );
   const dragPan = new DragPan(
     () => {
-      const cell3d = idle ? map3d?.cellPixels() : null; // web-map-3d: a cell as the 3D view shows it
-      if (cell3d) return cell3d;
+      if (grab3d) return [1, 1]; // web-map-3d: the drag's places are the floor's points, in cells
       const m = zoomed();
       return [m.cw * cw, m.lh];
     },
@@ -926,7 +927,11 @@
   let sliding = false;
   function slide(): void {
     if (!inner) return;
-    const [x, y] = sliding && !idle ? dragPan.slide(win) : [0, 0]; // the 3D view's camera glides instead
+    if (idle) {
+      const [c, r] = sliding && grab3d ? dragPan.slide(win) : [0, 0]; // web-map-3d: the camera moves instead
+      map3d?.hold([-c || 0, -r || 0], !!panEnd && grab3d);
+    }
+    const [x, y] = sliding && !idle && !grab3d ? dragPan.slide(win) : [0, 0];
     const to = x || y ? `${x}px ${y}px` : "";
     for (const c of inner.querySelectorAll("canvas")) c.style.translate = to;
   }
@@ -946,14 +951,27 @@
   const MIDDLE = 4; // MouseEvent.buttons' bit for the middle button
   let panEnd: (() => void) | null = null;
 
+  /** How far the 3D view's window can move: its middle cell stays on the level (the host's Viewport, loose). */
+  function reach3d(): Reach | null {
+    const d = sceneData;
+    if (!d?.cam) return null;
+    const [c, r, w, h] = d.cam;
+    const [mx, my] = [c + Math.floor(w / 2), r + Math.floor(h / 2)];
+    const [x0, y0] = d.solids.at;
+    const cols = d.floor.reduce((most, row) => Math.max(most, row.length), 0);
+    return [x0 - mx, x0 + cols - 1 - mx, y0 - my, y0 + d.floor.length - 1 - my];
+  }
+
   function panStart(ev: MouseEvent): void {
     ev.preventDefault(); // the browser's autoscroll
     panEnd?.();
-    dragPan.start(ev.clientX, ev.clientY, win);
+    grab3d = idle && !!map3d?.groundAt(ev);
+    const at = (e: MouseEvent): [number, number] => (grab3d && map3d?.groundAt(e)) || [e.clientX, e.clientY];
+    dragPan.start(...at(ev), win, grab3d ? reach3d() : null);
     sliding = true;
     const move = (e: MouseEvent) => {
       if (!(e.buttons & MIDDLE)) return end();
-      dragPan.move(e.clientX, e.clientY);
+      dragPan.move(...at(e));
       slide();
     };
     const up = (e: MouseEvent) => {
@@ -975,6 +993,14 @@
   }
 
   $effect(() => () => panEnd?.()); // the map gone mid-drag
+  $effect(() => {
+    void idle; // the view switched mid-drag: the drag is over
+    untrack(() => {
+      panEnd?.();
+      sliding = false;
+      slide();
+    });
+  });
 
   // ---------------------------------------------------------------- the tactical transition (map-3d-tactical-transition)
 

@@ -2,6 +2,7 @@
   "creatures": [
     {
       "id": "ghoul",
+      "icon": "ghoul",
       "name": "Ghoul",
       "creature_type": "humanoid",
       "gore": "ichor",
@@ -155,6 +156,7 @@
     },
     {
       "id": "ghoul_alpha",
+      "icon": "ghoul_alpha",
       "name": "Ghoul Alpha",
       "creature_type": "humanoid",
       "gore": "ichor",
@@ -382,6 +384,7 @@
     },
     {
       "id": "ghoul_ravager",
+      "icon": "ghoul",
       "name": "Ghoul Ravager",
       "creature_type": "humanoid",
       "gore": "ichor",
@@ -656,6 +659,7 @@
     },
     {
       "id": "ghoul_omega",
+      "icon": "ghoul_alpha",
       "name": "Ghoul Omega",
       "creature_type": "humanoid",
       "gore": "ichor",
@@ -991,6 +995,7 @@
     },
     {
       "id": "ghoul_lord",
+      "icon": "ghoul_alpha",
       "name": "Ghoul Lord",
       "creature_type": "humanoid",
       "gore": "ichor",

@@ -64,11 +64,12 @@ export function looksOf(c: Card): unknown[] {
 }
 
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in
- * `lying`, not living). A fighter in `figures` is their icon over their footprint; the others the person shape.
+ * `lying`, not living). A fighter in `figures` is their icon over their footprint (a one-cell
+ * humanoid's, in `upright`, as tall as a person); the others the person shape.
  * `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
  * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
  * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's none. */
-export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false): Card[] {
+export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = []): Card[] {
   const at: CellAt = typeof cells === "function" ? cells : (c, r) => cells[r]?.[c];
   const figs = new Map(figures.map((f) => [f[3], f]));
   const down = new Map(lying.map((e) => [e[2], e]));
@@ -78,7 +79,7 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
   const card = (key: string, col: number, row: number, colour: string, label: string, alive: boolean): Card => {
     const fig = figs.get(key);
     const size = fig ? fig[2] : 1;
-    const span = fig ? size : PERSON_CELLS;
+    const span = fig && !upright.includes(key) ? size : PERSON_CELLS;
     const fell = down.get(key);
     let actor = alive && flagged(col, row);
     for (let i = 0; fig && alive && !actor && i < size * size; i++) actor = flagged(fig[0] + (i % size), fig[1] + Math.floor(i / size));

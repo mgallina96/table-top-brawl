@@ -21,7 +21,7 @@ from fights.engine import settings as SET
 from fights.present.map import draw as MD
 from fights.web import host as H
 from test_web_light import OPEN, light_room, node_cell, with_light
-from web_browser import poll
+from web_browser import poll, settled
 
 CARD_LEAN = 20  # degrees (web/client/src/map3d/cards.ts: LEAN)
 PERSON_CELLS = 1.45  # a person's card's height in cells (cards.ts: PERSON_CELLS)
@@ -129,27 +129,6 @@ def test_no_gpu_in_chromium(chromium, tmp_path, monkeypatch):
 
 
 @pytest.mark.web
-def test_the_overview_stays_flat_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenario "The overview stays flat": `z` in 3D: the overview on the flat map (no 3D canvas) at once; `z`
-    again: back at once (map-3d-tactical-transition: no `morph` hook set either way, no still)."""
-    s = three_d(light_room(tmp_path, dark=False), tmp_path, monkeypatch)
-    with opened(chromium, s) as (page, _srv, errors):
-        scene(page)
-        page.evaluate(
-            "() => { window.__morphs = []; const look = () => { const c = document.querySelector('canvas.map3d');"
-            " if ((c && c.dataset.morph) || document.querySelector('canvas.map-still')) window.__morphs.push(1);"
-            " requestAnimationFrame(look); }; look(); }"
-        )
-        page.keyboard.press("m")
-        page.keyboard.press("z")
-        page.wait_for_function(f"!{CANVAS}", timeout=15000)
-        page.keyboard.press("z")
-        page.wait_for_function(f"{MODE} === 'gl'", timeout=15000)
-        assert page.evaluate("window.__morphs") == []
-        assert not errors
-
-
-@pytest.mark.web
 def test_the_camera_after_a_pan_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "The camera after a pan": a map wider than its pane panned right with shift+right: the scene holds
     the whole map all along, and the camera glides to the new window."""
@@ -170,6 +149,59 @@ def test_the_camera_after_a_pan_in_chromium(chromium, tmp_path, monkeypatch):
         page.wait_for_function(f"{CANVAS}.dataset.cam === '{want}'", timeout=15000)
         page.wait_for_function(f"{CANVAS}.dataset.gliding === '0'", timeout=15000)
         assert page.evaluate(f"{CANVAS}.dataset.window") == whole  # nothing built again: the camera moved
+        assert not errors
+
+
+UNDER = (
+    """([mx, my]) => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const canvas = """
+    + CANVAS
+    + """, box = canvas.getBoundingClientRect(), m = canvas.dataset.view.split(",").map(Number);
+    const nx = (mx - box.left) / box.width * 2 - 1, ny = 1 - (my - box.top) / box.height * 2;
+    // the floor's point (x, 0, z) that projects there: two equations of the view's matrix
+    const [a, b, e] = [m[0] - nx * m[3], m[8] - nx * m[11], nx * m[15] - m[12]];
+    const [c, d, f] = [m[1] - ny * m[3], m[9] - ny * m[11], ny * m[15] - m[13]];
+    const det = a * d - b * c;
+    done([(e * d - b * f) / det, (a * f - e * c) / det]);
+})))"""
+)  # the floor's point under the mouse, by the camera as drawn
+
+
+@pytest.mark.web
+def test_a_drag_holds_the_floor_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A drag holds the floor": the middle button held near the top of the 3D view and dragged down, across
+    and back: the point pressed is under the mouse all along; released, the camera settles on the window."""
+    wide = ["#" * 60] + ["#" + "." * 58 + "#"] * 38 + ["#" * 60]
+    s = three_d(light_room(tmp_path, rows=wide, dark=False), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        m = srv.presenter.maps["map"]
+        page.keyboard.press("m")
+        poll(page, lambda: srv.presenter.focused == "map")
+        m.pan(10, 8)  # away from the edges; the key's frame sends it
+        x0 = m.window.x0
+        page.keyboard.press("Shift+ArrowRight")
+        poll(page, lambda: m.window.x0 > x0)
+        page.wait_for_function(f"{CANVAS}.dataset.cam.startsWith('{m.window.x0},{m.window.y0},')", timeout=30000)
+        page.wait_for_function(f"{CANVAS}.dataset.gliding === '0'", timeout=30000)
+        box = page.locator("canvas.map3d").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 4
+        page.mouse.move(x, y)
+        page.mouse.down(button="middle")
+        held = page.evaluate(UNDER, [x, y])
+        first = (m.window.x0, m.window.y0)
+        for dx, dy in [(0, 30), (0, 75), (20, 130), (90, 200), (170, 200), (120, 90), (30, 20), (-60, 5)]:
+            page.mouse.move(x + dx, y + dy, steps=3)
+            assert page.evaluate(UNDER, [x + dx, y + dy]) == pytest.approx(held, abs=0.05), (dx, dy)
+        page.mouse.move(x, y + 150, steps=3)
+        page.mouse.up(button="middle")
+        poll(page, lambda: m.window.y0 < first[1] - 2 and abs(m.window.x0 - first[0]) <= 1)  # straight down: no drift
+        settled(page, lambda: (m.window.x0, m.window.y0))  # the last pan is in
+        page.wait_for_function(
+            f"{CANVAS}.dataset.gliding === '0' && {CANVAS}.dataset.cam.startsWith('"
+            f"{m.window.x0},{m.window.y0},')",
+            timeout=30000,
+        )
         assert not errors
 
 

@@ -40,7 +40,11 @@ MPBOX = {"width": "90%", "height": "90%", "border": "thick $primary", "backgroun
 MPHINT = {"height": "auto"}
 MPMAP = {"height": "1fr"}
 MPMARKS = {"height": "auto", "max-height": "8"}
-PICK_BINDINGS = (KY.Binding("enter", "map.pick", "Pick"), KY.Binding("escape", "map.clear", "Cancel"))
+PICK_BINDINGS = (
+    KY.Binding("enter", "map.pick", "Pick"),
+    KY.Binding("escape", "map.clear", "Cancel"),
+    KY.Binding("z", "map.overview", "Overview"),
+)
 
 
 class Mark(NamedTuple):

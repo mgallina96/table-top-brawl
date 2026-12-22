@@ -644,33 +644,31 @@ class FightPresenter(FightLogic, Presenter):
         )
 
     def map_pane(self) -> K.Pane:
-        """The map pane: the map's cells (a kit Map over the MapState), its legend and off-screen line under them."""
+        """The map pane: the map's cells (a kit Map over the MapState), its off-screen line under them."""
         m = self.parts["map"]
         m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what `c` and `[` / `]` go to
-        overview = bool(m.overview and self.focused == "map")
-        frames, roster, floors = ((), (), ()) if overview else self.motion_frames()
-        grid, foot, n, (px, py) = self.map_cut(overview=overview)
+        frames, roster, floors = self.motion_frames()
+        grid, foot, n, (px, py) = self.map_cut()
         if m.scene is not None and m.window is not None:  # web-map-3d: the pane as tall as the flat map would be
             n = m.frame[1] if m.frame else m.window.rows + m.ruler[1]
         shown = m.display and (self.expanded or self.pane_shown())
-        layers = None if overview else self.board.map_layers(m, self.chars)
+        layers = self.board.map_layers(m, self.chars)
         return K.Pane(
             title=self.title_of(m.border_title),
             subtitle=self.title_of(m.border_subtitle),
             body=(
                 K.Map(
                     text=grid,
-                    cell_width=1 if overview else 2,
                     offset=(px, py),
                     tooltip=self.tooltip,
                     frames=frames,
                     beside=(("status", roster),) if frames else (),
                     motion=m.motion if frames else 0,
-                    zoom=1.0 if overview else m.zoom,
-                    window=None if overview or m.window is None else (m.window.x0, m.window.y0),
+                    zoom=m.zoom,
+                    window=None if m.window is None else (m.window.x0, m.window.y0),
                     id="map",
-                    style={"height": str(max(1, math.ceil(n * (1.0 if overview else m.zoom))))},
-                    view3d=self.view3d and not overview,  # web-map-3d: `3`; the overview stays flat
+                    style={"height": str(max(1, math.ceil(n * m.zoom)))},
+                    view3d=self.view3d,  # web-map-3d: `3`
                     floor_frames=floors if (layers or {}).get("floor") is not None else (),  # map-3d-motion
                     **(layers or {}),
                 ),
@@ -680,15 +678,15 @@ class FightPresenter(FightLogic, Presenter):
             style={**pane_style("1fr", "1fr", "$primary", "0 1"), **({} if shown else {"display": "none"})},
         )
 
-    def map_cut(self, *, overview: bool) -> tuple[Text, Text, int, tuple[int, int]]:
-        """The map part's text cut up: its cells, the legend under them, the cells' lines and their offset.
+    def map_cut(self) -> tuple[Text, Text, int, tuple[int, int]]:
+        """The map part's text cut up: its cells, the off-screen line under them, the cells' lines and their offset.
 
         The cells' lines leave the frame's padding out; the offset is that padding (where the cells sit in the pane).
         """
         m = self.parts["map"]
         lines = m.text.split("\n", allow_blank=True) if m.text.plain else []
         n = m.grid_lines or len(lines)
-        px, py = (0, 0) if overview or m.frame is None or m.scene is not None else m.pad
+        px, py = (0, 0) if m.frame is None or m.scene is not None else m.pad
         grid = Text("\n").join(line[px:] for line in lines[py:n])
         foot = Text("\n").join(lines[n:]) if len(lines) > n else Text("")
         return grid, foot, n, (px, py)
@@ -711,7 +709,7 @@ class FightPresenter(FightLogic, Presenter):
                 for f in m.anim:
                     m.frame_now = f
                     self.board.refresh_map()  # the roster too (Board), with this frame's flash
-                    drawn.append((self.map_cut(overview=False)[0], round(f.duration * MS)))
+                    drawn.append((self.map_cut()[0], round(f.duration * MS)))
                     roster.append(self.parts["status"].cards)
                     floors.append(m.floor)
             finally:

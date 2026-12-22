@@ -134,9 +134,12 @@ export class PanSender {
  * pan in flight; at the map's edge, where the window can't move, the map slides no further than this. */
 export const SLIDE_MAX = 1.5;
 
+/** How far a window can move, in cells: [least, most] across, [least, most] down. */
+export type Reach = [number, number, number, number];
+
 /** A middle-button drag on a map: the pixels it moved, turned into whole cells (`cell`: a cell's width and height in
  * pixels), what's left kept for the next move. `pan(dx, dy)` gets the window's move: the opposite way (the map
- * follows the mouse). slide() is how far to shift the drawn map so it sits under the mouse between two frames. */
+ * follows the mouse). In the 3D view the places are the floor's points under the mouse, in cells: a cell is 1. slide() is how far to shift the drawn map so it sits under the mouse between two frames. */
 export class DragPan {
   private x = 0;
   private y = 0;
@@ -145,15 +148,17 @@ export class DragPan {
   private sentX = 0; // the window's move asked for, cells
   private sentY = 0;
   private win: [number, number] | null = null; // the window's first cell at the press
+  private reach: Reach | null = null; // how far the window can move from there, where the caller knows
 
   constructor(
     private readonly cell: () => [number, number],
     private readonly pan: (dx: number, dy: number) => void,
   ) {}
 
-  start(x: number, y: number, win: [number, number] | null = null): void {
+  start(x: number, y: number, win: [number, number] | null = null, reach: Reach | null = null): void {
     [this.x, this.y, this.totalX, this.totalY, this.sentX, this.sentY] = [x, y, 0, 0, 0, 0];
     this.win = win ? [win[0], win[1]] : null;
+    this.reach = reach;
   }
 
   move(x: number, y: number): void {
@@ -173,21 +178,31 @@ export class DragPan {
   /** The window's move the mouse asks for now (cells, `cells(px, cell)`), less what was asked already: sent. */
   private ask(cells: (px: number, cell: number) => number): void {
     const [w, h] = this.cell();
-    const dx = -cells(this.totalX, w) - this.sentX;
-    const dy = -cells(this.totalY, h) - this.sentY;
+    const [tx, ty] = this.total(w, h);
+    const dx = -cells(tx, w) - this.sentX;
+    const dy = -cells(ty, h) - this.sentY;
     if (!dx && !dy) return;
     this.sentX += dx;
     this.sentY += dy;
     this.pan(dx || 0, dy || 0);
   }
 
+  /** The mouse's move (px), held where the window's reach ends (coming back it moves again as the mouse is there). */
+  private total(w: number, h: number): [number, number] {
+    if (!this.reach) return [this.totalX, this.totalY];
+    const [x0, x1, y0, y1] = this.reach;
+    return [Math.max(-x1 * w, Math.min(-x0 * w, this.totalX)), Math.max(-y1 * h, Math.min(-y0 * h, this.totalY))];
+  }
+
   /** The shift (px) that puts the map drawn with its window at `win` under the mouse: the mouse's move less what the
-   * frames have moved it already, at most SLIDE_MAX cells either way; none without a window to go by. */
+   * frames have moved it already, at most SLIDE_MAX cells either way (any, with a reach: the move stops at it); none without a window to go by. */
   slide(win: [number, number] | null): [number, number] {
     if (!win || !this.win) return [0, 0];
     const [w, h] = this.cell();
-    const clamp = (v: number, c: number) => Math.max(-SLIDE_MAX * c, Math.min(SLIDE_MAX * c, v)) || 0;
-    return [clamp(this.totalX + (win[0] - this.win[0]) * w, w), clamp(this.totalY + (win[1] - this.win[1]) * h, h)];
+    const most = this.reach ? Infinity : SLIDE_MAX;
+    const [tx, ty] = this.total(w, h);
+    const clamp = (v: number, c: number) => Math.max(-most * c, Math.min(most * c, v)) || 0;
+    return [clamp(tx + (win[0] - this.win[0]) * w, w), clamp(ty + (win[1] - this.win[1]) * h, h)];
   }
 }
 

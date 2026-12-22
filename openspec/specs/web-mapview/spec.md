@@ -10,8 +10,9 @@ and `h` `j` `k` `l` move the cursor to the next shaded cell that way (a cell not
 the window keeping `MARGIN` cells round the cursor; `H` `J` `K` `L` and shift+arrows pan the window by `PAN` cells and
 PgUp / PgDn by its height, following off; `c` centres the window on the actor (the cursor when there is none),
 following on; `[` / `]` centre the previous / next fighter in the order the owner gives; `<` / `>` show the level on the
-left / right, the cursor going to the nearest shaded cell of that level; `z` opens and closes the overview, where the
-arrows move the overview's cursor and the window with it, Enter or a click centres the detail view there and `z` or
+left / right, the cursor going to the nearest shaded cell of that level; an owner's key for it (`z` on the replay viewer
+and the editor's painter and picker, `v` on the placers; none on the fight's) opens and closes the overview, where the
+arrows move the overview's cursor and the window with it, Enter or a click centres the detail view there and the key or
 Esc puts the window back where it was; Enter on a shaded cell picks it and Esc clears. A key the map doesn't bind
 SHALL go on to the presenter.
 
@@ -33,7 +34,7 @@ SHALL go on to the presenter.
 
 #### Scenario: The overview and back
 
-- **WHEN** `z` is pressed on a focused map, then `right` twice, then `z` again
+- **WHEN** `z` is pressed on a focused map whose owner binds it to `map.overview`, then `right` twice, then `z` again
 - **THEN** the overview is shown with its cursor moved two characters' worth of cells, and after `z` the window's
   corner is where it was before the overview opened
 

@@ -12,6 +12,7 @@ from rich.text import Text
 
 from fights.engine import resolve as R
 from fights.present import events as EV
+from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.map import MapState, Viewport, describe_cell, map_text, overview_text, place_callouts
 from fights.present.map.view import map_component
@@ -105,6 +106,7 @@ class MapFixture(Presenter):
             self.overview,
             focused=self.focused == "map",
             tooltip=self.tooltip,
+            bindings=(KY.Binding("z", "map.overview", "Overview"),),
             style={"width": str(2 * cols), "height": str(rows)},
         )
         pane = K.Pane(

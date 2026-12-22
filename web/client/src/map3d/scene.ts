@@ -58,7 +58,8 @@ import { burning, embersAt, type Fire } from "./embers";
 import { flashAt, lungeAt, motionOf, placeAt, shotPlace, type CardMotion } from "./moves";
 import { atlasU, faceAtlas } from "./faces";
 import { floorCell } from "./pick";
-import { buildSolids, drawnHeight, type Quad, type Solids } from "./solids";
+import { groundAt } from "./grab";
+import { buildSolids, type Quad, type Solids } from "./solids";
 import { builtSides, cornerU, placeStains, sideKey, StainAtlas, type BuiltSide } from "./stains";
 import { KIND_NAMES, Pieces } from "./vfx/arc";
 import { CRACK_HEIGHT, CRACK_SIZE } from "./vfx/dust";
@@ -100,7 +101,6 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
 export const FOLD_Y = 0.03; // a card folded onto its footprint lies this high (as a lying one does)
 export const FOG_FLOOR = 0.02; // the fog's lowest plane comes down to this height, the others fade out
-export const HALO_ALPHA = 0.45; // a lamp's halo's opacity
 export const SHEET_Y = 0.004; // the tactical sheet lies this high over the floor
 const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
 const BACKGROUND = "#0b0d0f";
@@ -112,6 +112,7 @@ export interface SceneData {
   floor: Cell[][];
   solids: Solids;
   living: LivingEntry[];
+  upright: string[]; // the figures as tall as a person (one-cell humanoids)
   lying: LyingEntry[];
   figures: FigureEntry[];
   icons: Record<string, IconShape[]>;
@@ -286,23 +287,6 @@ interface Flying {
   sprite: THREE.Sprite;
 }
 
-let halo: THREE.CanvasTexture | null = null;
-
-/** The halo's soft disc (one texture for every light). */
-function haloTexture(): THREE.CanvasTexture {
-  if (halo) return halo;
-  const c = make(64, 64);
-  const g = c.getContext("2d")!;
-  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, "#ffffff");
-  r.addColorStop(0.25, "#ffffff66");
-  r.addColorStop(1, "#ffffff00");
-  g.fillStyle = r;
-  g.fillRect(0, 0, 64, 64);
-  halo = new THREE.CanvasTexture(c);
-  return halo;
-}
-
 /** A shot's glyph in its colour, for its sprite. */
 function shotCanvas(glyph: string, colour: string): HTMLCanvasElement {
   const c = make(64, 64);
@@ -380,9 +364,8 @@ export class Scene3D {
   private stainAt = 0;
   private stainUploads = 0;
   private coverSig = "";
-  private halos: THREE.Sprite[] = [];
   private standing: Standing[] = [];
-  private shown = { solids: "", cards: "", fog: "", halos: "", callouts: "" };
+  private shown = { solids: "", cards: "", fog: "", callouts: "" };
   // map-3d-motion: the motion's cards, the lying clock, the effects
   /** The motion's own time at `now` (Player.motionTime()), null while none plays. */
   motionTime: (now: number) => number | null = () => null;
@@ -413,6 +396,8 @@ export class Scene3D {
   private goal: Eye | null = null; // where it glides to (fitted to `cam`)
   private goalKey = "";
   private eyeAt = 0; // the last glide step's time
+  private held: [number, number] = [0, 0]; // a drag's: how far (cells) the camera is from the window's middle ...
+  private grabbed = false; // ... and whether the button is down (it follows the mouse, without a glide)
   private running = false;
   private dirty = true;
   private ray = new THREE.Raycaster();
@@ -563,7 +548,6 @@ export class Scene3D {
     this.setSolids(d);
     this.setStains(d);
     this.setFlights(d);
-    this.setHalos(d);
     this.setFog(d, reshaped);
     const now = performance.now();
     const [c0, r0, cw, rh] = this.win;
@@ -695,7 +679,7 @@ export class Scene3D {
     [this.fogCanvas.width, this.fogCanvas.height] = [Math.max(1, this.cols * FOG_PX), Math.max(1, this.rows * FOG_PX)];
     this.fogTex.dispose();
     this.fogTex = this.smooth(this.fogCanvas);
-    this.shown = { solids: "", cards: "", fog: "", halos: "", callouts: "" }; // their materials hold the old textures
+    this.shown = { solids: "", cards: "", fog: "", callouts: "" }; // their materials hold the old textures
     if (this.floorMesh) {
       this.drop(this.floorMesh);
       this.floorMesh = null;
@@ -867,24 +851,6 @@ export class Scene3D {
     this.dirty = true;
   }
 
-  /** A halo at each light in the window: what the light field can't show, the lamp itself burning. */
-  private setHalos(d: SceneData): void {
-    const [c0, r0, cw, rh] = this.win;
-    const lights = (d.light?.lights ?? []).filter(([x, y]) => x >= c0 && y >= r0 && x < c0 + cw && y < r0 + rh);
-    const key = JSON.stringify([lights, d.solids.cells]);
-    if (key === this.shown.halos) return;
-    this.shown.halos = key;
-    for (const s of this.halos) this.drop(s);
-    this.halos = lights.map(([x, y, n, colour]) => {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: colour, blending: THREE.AdditiveBlending, depthWrite: false, opacity: HALO_ALPHA * this.fold.fade }));
-      s.position.set(x + 0.5, (drawnHeight(d.solids, x - c0, y - r0) || 0.1) + 0.1, y + 0.5);
-      s.scale.setScalar(Math.min(2.4, 0.6 + n * 0.22));
-      s.renderOrder = 4;
-      this.scene.add(s);
-      return s;
-    });
-  }
-
   /** The fog's canvas on FOG_PLANES planes one over the other: it has a depth seen from the camera. */
   private setFog(d: SceneData, reshaped: boolean): void {
     const around = d.living.map(([c, r]) => [c, r] as [number, number]);
@@ -909,7 +875,7 @@ export class Scene3D {
    * cards are built again only when their looks change (not their cells, not their lying: pose() places and turns
    * them on every display frame). */
   private setCards(d: SceneData): void {
-    const cards = cardsOf(d.living, d.lying, d.figures, (c, r) => this.artGrid.at(c, r), d.gore, !!d.wet?.light); // the cells as patched
+    const cards = cardsOf(d.living, d.lying, d.figures, (c, r) => this.artGrid.at(c, r), d.gore, !!d.wet?.light, d.upright); // the cells as patched
     const key = JSON.stringify([cards.map(looksOf), Object.keys(d.icons), d.sideOverlay]);
     if (key === this.shown.cards) {
       cards.forEach((card, i) => (this.standing[i].card = card));
@@ -1193,7 +1159,7 @@ export class Scene3D {
       mesh.geometry?.dispose();
       for (const mat of [mesh.material].flat() as (THREE.Material & { map?: THREE.Texture; uniforms?: Record<string, THREE.IUniform> })[]) {
         if (!mat) continue;
-        if (mat.map && mat.map !== halo) mat.map.dispose();
+        if (mat.map) mat.map.dispose();
         const own = mat.uniforms?.map?.value as THREE.Texture | undefined;
         if (own && own !== this.floorTex && own !== this.fogTex && own !== this.atlasTex) own.dispose();
         mat.dispose();
@@ -1382,7 +1348,7 @@ export class Scene3D {
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   }
 
-  /** The fold on everything it reaches: the standing cells' heights, the fog's planes, the halos, the embers, the
+  /** The fold on everything it reaches: the standing cells' heights, the fog's planes, the embers, the
    * effects, the background beyond the level, the shared uniforms (the cards are folded by pose()). */
   private applyFold(): void {
     const f = this.fold;
@@ -1406,7 +1372,6 @@ export class Scene3D {
       p.position.y = (FOG_FLOOR - y) * (low ? f.e : 0);
       (p.material as THREE.ShaderMaterial).uniforms.alpha.value = low ? alpha + (1 - alpha) * f.e : alpha * (1 - f.e);
     }
-    for (const s of this.halos) s.material.opacity = HALO_ALPHA * f.fade;
     if (this.embers) (this.embers.material as THREE.PointsMaterial).opacity = f.fade;
     this.vfxMeshes.fade(f.fade);
     this.backdrop.set(BACKGROUND).lerp(new THREE.Color(this.data?.bg ?? BACKGROUND), f.outside);
@@ -1486,8 +1451,10 @@ export class Scene3D {
       this.canvas.dataset.cam = target.join(",");
       if (resized || !this.eye) this.eye = { ...this.goal };
     }
-    const [e, g] = [this.eye, this.goal];
-    if (!e || !g) return false;
+    const [e, goal] = [this.eye, this.goal];
+    if (!e || !goal) return false;
+    const g = { cx: goal.cx + this.held[0], cz: goal.cz + this.held[1], r: goal.r };
+    if (this.grabbed) [e.cx, e.cz] = [g.cx, g.cz]; // under the mouse: no glide
     const k = 1 - Math.exp(-Math.max(0, Math.min(100, now - this.eyeAt)) / GLIDE_MS);
     this.eyeAt = now;
     const far = Math.abs(g.cx - e.cx) + Math.abs(g.cz - e.cz) + Math.abs(g.r - e.r);
@@ -1506,14 +1473,20 @@ export class Scene3D {
     return !still || far > 0;
   }
 
-  /** How many CSS pixels one cell spans across and down, at the middle of the view (a drag's pan in cells). */
-  cellPixels(): [number, number] {
+  /** The floor's point at (`x`, `y`) of the canvas (CSS pixels), in cells from the point looked at (a drag's). */
+  groundAt(x: number, y: number): [number, number] {
     const [w, h] = this.size;
-    const e = this.goal ?? this.eye;
-    if (!e || !w || !h) return [1, 1];
-    const at = (x: number, z: number) => new THREE.Vector3(x, 0, z).project(this.camera);
-    const [o, ox, oz] = [at(e.cx, e.cz), at(e.cx + 1, e.cz), at(e.cx, e.cz + 1)];
-    return [Math.max(1, (Math.abs(ox.x - o.x) * w) / 2), Math.max(1, (Math.abs(oz.y - o.y) * h) / 2)];
+    if (!this.goal || !w || !h) return [0, 0];
+    return groundAt((x / w) * 2 - 1, 1 - (y / h) * 2, this.goal.r, w / h, TILT * RAD, FOV * RAD);
+  }
+
+  /** A drag: the camera `off` cells from the window's middle, there at once while `grabbed`, else gliding there. */
+  hold(off: [number, number], grabbed: boolean): void {
+    if (off[0] === this.held[0] && off[1] === this.held[1] && grabbed === this.grabbed) return;
+    this.held = off;
+    this.grabbed = grabbed;
+    this.dirty = true;
+    this.run();
   }
 
   /** The render loop, while something moves or changed (and the scene shows). */

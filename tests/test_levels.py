@@ -1367,19 +1367,6 @@ class TestFightScreen:
 
         run_loft([a, b], t)
 
-    def test_the_overview_picks_a_level(self, g, make_char):
-        a, b, _ = placed_on_loft(make_char, (2, 2), (7, 2))
-
-        async def t(app, pilot):
-            view = app.part("map")
-            await press(pilot, "m", "z")
-            assert view.overview and view.level == 0
-            view.ov_cursor = PM_DRAW.ov_spot(up(g, 8, 4), g)
-            await press(pilot, "enter")
-            assert not view.overview and view.level == 1 and view.window.contains(up(g, 8, 4))
-
-        run_loft([a, b], t)
-
     def test_a_single_level_map(self, make_char):
         """`<` on a map without levels: the map doesn't change and the screen says it has one level."""
         a, b = make_char("A"), make_char("B")

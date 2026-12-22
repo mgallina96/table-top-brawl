@@ -680,7 +680,9 @@ remembered in the data root's `settings.json`). Its shape, and why:
   a border fighter couldn't be centred and zoom steps past the map's size gave the same `cam`. A scene of
   the window alone was rebuilt at every pan, jumped, and had nothing beyond its edges (the first version did that).
   The mouse sends the place of the picked cell's first character (`pick.ts`), read by `cell_at()` through the drawn
-  window; a drag counts cells by the scene's cell size at the view's middle. Where the client can't draw 3D it sends `no3d` and the host
+  window; a drag works on the floor's points under the mouse, in cells
+  (`grab.ts`): the camera follows the mouse itself (`Scene3D.hold()`), the window behind it. Counting cells by a size
+  in pixels read off the gliding camera fed back on itself: dragging down, every pan made the next one bigger. Where the client can't draw 3D it sends `no3d` and the host
   draws the window again (`MapState.no3d`), or the flat fallback would show a whole level it can't pan.
 - **The floor is a second set of cells.** `map_text(..., bare=True)` draws the map with no fighters, no bodies, no
   figures, and the standing cells as their own tiles; the board leaves the callouts out of it (the scene floats them as

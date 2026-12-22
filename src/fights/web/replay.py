@@ -71,6 +71,7 @@ SETTINGS = "fight.settings"  # the fight screen's settings file in the folder (r
 LOG_KEEP = 200  # the log pane keeps the last lines, as the fight screen's strip does
 DETAIL_SHARE = 0.4  # the details' share of the work row when stacked under the turn panel (fight.py's DETAIL_STACKED)
 TURN_TOP = 1  # the turn panel's first row holds the target selector: the action list's border starts under it
+REPLAY_MAP_BINDINGS = (KY.Binding("z", "map.overview", "Overview"),)  # over the map's own (no zoom to see it whole)
 MAP_ID = "mapcells"  # the map component's id (the pane's is MAP's, "map")
 
 
@@ -430,7 +431,14 @@ class Replay(Presenter):
             else None
         )
         comp = map_component(
-            m, detail, overview, focused=focused, tooltip=self.tooltip, style={"height": str(rows)}, layers=layers
+            m,
+            detail,
+            overview,
+            focused=focused,
+            tooltip=self.tooltip,
+            style={"height": str(rows)},
+            bindings=REPLAY_MAP_BINDINGS,
+            layers=layers,
         )
         counts = offscreen(m.window, chars, self.state().sides, actor)
         foot = offscreen_text(counts, self.colors, 2 * cols) if counts else Text("")

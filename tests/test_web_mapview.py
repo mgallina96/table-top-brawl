@@ -1669,6 +1669,14 @@ def test_a_figure_walks_with_the_frames(tmp_path):
     assert [f[:3] for f in got["figures"]] == [(2, 2, 3)]
 
 
+def test_a_one_cell_humanoids_icon_stands_as_tall_as_a_person(make_char):
+    """web-map-3d, scenario "A ghoul": a humanoid of one cell is in `upright`; a beast or a bigger one isn't."""
+    ghoul = make_char("Ghoul", creature_type="humanoid")
+    assert LY.upright(ghoul)
+    assert not LY.upright(make_char("Wolf", creature_type="beast"))
+    assert not LY.upright({**ghoul, "size": "large"})
+
+
 def test_a_figure_walks_in_the_play(tmp_path):
     """The Wyrm walks two cells east: the `play`'s frames set the map's `figures` as it goes (the last at 6,3), the
     patch with the `play` holds no `figures`, and the motion's end leaves them at the cell it stopped on."""

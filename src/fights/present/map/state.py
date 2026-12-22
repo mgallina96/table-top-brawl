@@ -35,13 +35,13 @@ FOG = "fog"  # ... and the fog's clock
 FOG_STEP = 0.4  # how far the fog drifts (cells of the noise) at each tick ...
 FOG_TICK_S = 1.0  # ... every this many seconds, while a map with fog shows (whatever the OS says of reduced motion)
 MOTION_SLACK = 3.0  # seconds a host-paced motion waits past its frames' total for the client's `played` (a silent tab)
-ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)  # a zoomable map's zooms (ctrl+plus / minus on the web), 1 the terminal's
+ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0)  # a zoomable map's zooms (ctrl+plus / minus), 1 the terminal's
 
 # the map's keys: the keys screen's Map group and the manual's key reference read them; the arrows first, then the
 # letters (the keys screen shows one row in this order)
 MAP_BINDINGS: tuple[KY.Binding, ...] = (
     *(
-        KY.Binding(keys[i], f"step({dx},{dy})", "Move the cursor (overview: move the window)", show=False)
+        KY.Binding(keys[i], f"step({dx},{dy})", "Move the cursor", show=False)
         for i in (0, 1)
         for keys, dx, dy in (
             (("left", "h"), -1, 0),
@@ -69,7 +69,6 @@ MAP_BINDINGS: tuple[KY.Binding, ...] = (
     KY.Binding("right_square_bracket", "jump(1)", "Next fighter", show=False),
     KY.Binding("less_than_sign", "level(-1)", "Previous level (the tab on the left)", show=False),
     KY.Binding("greater_than_sign", "level(1)", "Next level (the tab on the right)", show=False),
-    KY.Binding("z", "z", "Overview"),
 )
 
 
@@ -141,7 +140,6 @@ class MapState:
         self.redraw: Callable[[], None] = lambda: None
         self.notice: Callable[[str, str], None] = lambda _text, _severity: None
         self.set_timer: Callable[[float, str], object] | None = None
-        self.on_z: Callable[[], None] | None = None  # `z`: the owner's instead of the overview (placement's zone)
         self.fitted = False  # the window is fitted to the map's content size (`fit_to()`, a `kit.Map` with `fit`)
         self.fit_size: tuple[int, int] | None = None  # the content size last fitted to (characters, lines)
 
@@ -476,15 +474,8 @@ class MapState:
         self.follow, self.overview = False, False
         self.redraw()
 
-    def z(self) -> None:
-        """`z`: the owner's `on_z` when there is one, else into or out of the overview."""
-        if self.on_z is not None:
-            self.on_z()
-            return
-        self.toggle_overview()
-
     def toggle_overview(self) -> None:
-        """Into the overview, or out of it (`z`, or an owner's key for it: the placers' `v`, `map.overview`)."""
+        """Into the overview, or out of it (an owner's key for `map.overview`: the editor's maps, the replay viewer)."""
         if self.overview:
             self.leave_overview()
             return
@@ -494,7 +485,7 @@ class MapState:
         self.redraw()
 
     def leave_overview(self) -> None:
-        """`z` or Esc in the overview: back to the detail view, the window where it was before (its level too)."""
+        """Its key or Esc in the overview: back to the detail view, the window where it was before (its level too)."""
         self.overview = False
         if self.window is not None and self.ov_saved is not None:
             self.window.x0, self.window.y0, self.window.y_min = self.ov_saved
@@ -537,7 +528,6 @@ class MapState:
             "recentre": self.recentre,
             "jump": self.jump,
             "level": self.level_step,
-            "z": self.z,
             "overview": self.toggle_overview,
         }[name](*args)
 

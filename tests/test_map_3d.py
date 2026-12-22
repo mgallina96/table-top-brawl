@@ -157,17 +157,11 @@ def test_remembered(tmp_path, monkeypatch):
     assert h.find("map").view3d is True
 
 
-def test_the_overview_and_the_wire(tmp_path, monkeypatch):
-    """The overview's node has no `view3d` (it stays flat) and comes back with it; flat, no floor or solids are sent."""
+def test_the_wire(tmp_path, monkeypatch):
+    """In 3D the map node has `view3d`, the floor and the solids; flat, none of them is sent."""
     s = web_fight(tmp_path, monkeypatch)
     n = map_node(s)
     assert n["view3d"] is True and "floor" in n and "solids" in n
-    s.handle({"type": "key", "key": "m"})
-    s.handle({"type": "key", "key": "z"})
-    assert s.presenter.maps["map"].overview and "view3d" not in map_node(s)
-    s.handle({"type": "key", "key": "z"})
-    assert map_node(s)["view3d"] is True
-    s.handle({"type": "key", "key": "escape"})
     s.handle({"type": "key", "key": "3"})
     assert not {"view3d", "floor", "solids"} & set(map_node(s))
 
@@ -196,14 +190,11 @@ def test_the_hosts_place(tmp_path, monkeypatch):
 
 
 def test_the_view_key_on_the_node(tmp_path, monkeypatch):
-    """`view_key` is the view switch's key (`3`) on the map node in both views, and not on the overview's."""
+    """`view_key` is the view switch's key (`3`) on the map node in both views."""
     s = web_fight(tmp_path, monkeypatch)
     assert map_node(s)["view_key"] == "3"
     s.handle({"type": "key", "key": "3"})
     assert "view3d" not in map_node(s) and map_node(s)["view_key"] == "3"
-    s.handle({"type": "key", "key": "m"})
-    s.handle({"type": "key", "key": "z"})
-    assert s.presenter.maps["map"].overview and "view_key" not in map_node(s)
 
 
 # =========================================================================== the floor

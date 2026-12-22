@@ -55,6 +55,7 @@ PAINTER_BINDINGS = (
     KY.Binding("o", "map_tool('outline')", "Outline"),
     KY.Binding("minus", "map_tool('line')", "Line"),
     KY.Binding("e", "map_eyedrop", "Pick glyph"),
+    KY.Binding("z", "map.overview", "Overview"),
     *(KY.Binding(str(d), f"map_digit({d})", f"Risk {d}", show=False) for d in range(10)),
 )
 FORM_BINDINGS = (KY.Binding("ctrl+z", "map_undo", "Undo"), KY.Binding("ctrl+y", "map_redo", "Redo"))

@@ -205,6 +205,8 @@ def test_the_dragons_wings_in_dots(monkeypatch):
         "great_blob": 93,
         "blob": 92,
         "blobling": 90,
+        "ghoul": 95,
+        "ghoul_alpha": 96,
     }
 
 

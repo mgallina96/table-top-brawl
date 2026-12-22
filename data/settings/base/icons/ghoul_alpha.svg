@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-baseline="96">
+  <path class="body" d="M34 60 L24 78 L30 86 L22 96 L43 96 L44 84 L41 77 L51 68 Z M57 66 L66 77 L62 85 L62 96 L82 96 L75 86 L79 76 L70 58 Z"/>
+  <path class="body" d="M20 34 L14 16 L28 25 L30 10 L40 22 L62 22 L71 10 L73 25 L87 16 L81 35 L71 66 L33 66 Z"/>
+  <path class="body" d="M23 28 L7 46 L8 66 L0 80 L7 80 L9 91 L15 82 L23 88 L22 74 L20 66 L21 54 L36 44 Z"/>
+  <path class="body" d="M78 28 L93 46 L92 66 L100 80 L93 80 L91 91 L85 82 L77 88 L78 74 L80 66 L79 54 L64 44 Z"/>
+  <path class="body" d="M37 14 Q50 6 64 14 L66 28 L60 44 L41 44 L35 28 Z"/>
+  <path class="shade" d="M35 50 L69 50 L68 54 L36 54 Z M37 58 L68 58 L67 62 L38 62 Z"/>
+  <path class="cut" d="M39 20 L49 24 L47 28 L40 26 Z M62 20 L52 24 L54 28 L61 26 Z"/>
+  <path class="cut" d="M41 33 L60 33 L58 41 L55 36 L52 41 L49 36 L46 41 L43 36 Z"/>
+</svg>

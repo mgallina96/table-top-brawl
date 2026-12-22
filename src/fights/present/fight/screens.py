@@ -25,7 +25,7 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight.setup import file_note, map_preview, sheet_files
 from fights.present.fight.text import ANYWHERE, TELL_STYLE, obj_details, obj_label
-from fights.present.map.draw import Viewport, fog_of, label_of, legend_text, map_text, offscreen, offscreen_text
+from fights.present.map.draw import Viewport, fog_of, label_of, map_text, offscreen, offscreen_text
 from fights.present.map.layers import ground_layers
 from fights.present.map.state import MapState
 from fights.present.map.view import map_picture
@@ -804,7 +804,7 @@ class Placement(FightDialog):
         self.note: Text | str = ""
         self.closed = False
         self.map = self.add_map(PLACE_MAP, MapState(PLACE_MAP))
-        self.map.on_z = self.action_zone
+        self.tooltip: str | None = None  # what the cell under the mouse is, as on the fight's map
         self.map.grid = fight.grid
         self.map.window = Viewport.whole(fight.grid)
         self.map.fighters = []
@@ -834,7 +834,7 @@ class Placement(FightDialog):
         return taken
 
     def fit_window(self) -> None:
-        """The window for the screen: the box takes up to 90% of the width; the header, messages and legend the rest."""
+        """The window for the screen: the box takes up to 90% of the width; the header and the messages the rest."""
         w, h = self.size or (0, 0)
         if w and h and self.map.window is not None:
             self.map.window.fit(self.fight.grid, max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14))
@@ -915,9 +915,9 @@ class Placement(FightDialog):
         return head
 
     def drawn(self, c: dict) -> tuple[Text, Text]:
-        """The map's cells and what goes under them (the legend, the off-screen line)."""
+        """The map's cells and what goes under them (the off-screen line)."""
         f, view = self.fight, self.map
-        win = view.window  # (z is the zone here, not the overview)
+        win = view.window
         with R.seen_traps(f.traps):
             cells = map_text(
                 f.grid,
@@ -938,20 +938,8 @@ class Placement(FightDialog):
                 fog_phase=view.fog_phase,
                 floor_flag=f.board.layers(),
             )
-            foot = legend_text(
-                f.grid,
-                f.chars,
-                f.sides,
-                f.side_colors,
-                max(2 * win.cols, 24),
-                objects=f.session.state.ground,
-                tileset=f.tileset,
-                level=view.level,
-            )
-        if counts := offscreen(win, f.chars, f.sides):
-            foot.append("\n")
-            foot.append_text(offscreen_text(counts, f.side_colors))
-        return cells, foot
+        counts = offscreen(win, f.chars, f.sides)
+        return cells, offscreen_text(counts, f.side_colors) if counts else Text("")
 
     def map_title(self) -> str:
         """The map pane's title: the map's name (and level) and the cursor's cell."""
@@ -959,7 +947,7 @@ class Placement(FightDialog):
         return self.fight.board.map_title(self.map) + (f"  {R.fmt_cell(cursor, self.fight.grid)}" if cursor else "")
 
     def view(self) -> K.Root:
-        """The header, the map (its cells over the legend) and the message line."""
+        """The header, the map (its cells over the off-screen line) and the message line."""
         c = self.current
         layers = None
         if c is None:
@@ -974,7 +962,13 @@ class Placement(FightDialog):
                 K.Pane(
                     title=self.map_title() if c is not None else "",
                     body=(
-                        K.Map(text=cells, id=PLACE_MAP, style={"width": "auto", "height": "auto"}, **(layers or {})),
+                        K.Map(
+                            text=cells,
+                            id=PLACE_MAP,
+                            tooltip=self.tooltip,
+                            style={"width": "auto", "height": "auto"},
+                            **(layers or {}),
+                        ),
                         K.Static(foot, id="placefoot", style={"width": "auto", "height": "auto"}),
                     ),
                     id="placepane",
@@ -1002,6 +996,8 @@ class Placement(FightDialog):
                 for corner in (a, b):  # both corners picked, as Enter on each
                     self.map.cursor = corner
                     self.place(corner)
+            case EV.CellHovered(_, cell):
+                self.tooltip = self.fight.board.describe_cell(cell) if cell is not None else None
 
     def place(self, cell: tuple[int, int]) -> None:
         """Enter or a click on `cell`: the current fighter goes there (in zone mode: a corner is marked)."""

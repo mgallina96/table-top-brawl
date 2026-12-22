@@ -99,7 +99,8 @@ def ground_layers(
     clips it, and a line leaving the window still points the right way; web-path-lines); `look`: (sides, colors,
     palette), map_text()'s, for the `figures` (creature-icons: the fighters with an icon, figures_of(), and per frame
     of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their `icons` and
-    `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()). `turn_paths`: the previews
+    `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()), `upright` the ids of the
+    figures as tall as a person in 3D (upright()). `turn_paths`: the previews
     the turn playing in `anim` was chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the
     window's cells and one round it whose tile has a `liquid`, by liquid (liquid_cells()). `flames`
     (standing-flames): likewise those whose tile has `flames` (flame_cells()). `light` (web-dynamic-lighting): the
@@ -186,6 +187,7 @@ def ground_layers(
         "figure_frames": frames,
         "icons": {n: tuple((cls, tag, dict(attrs), dots) for cls, tag, attrs, dots in IC.load(n)) for n in icon_names},
         "baselines": {n: IC.baseline(n) for n in icon_names},
+        "upright": tuple(sorted(f for f in {x[3] for x in figures} if upright(by_id[f]))),
         "effects": (
             *fire_effects(anim, (dx0, dy0), near),
             *gore_effects(anim, (dx0, dy0), near),
@@ -585,6 +587,11 @@ def lying_cells(grid: dict, chars: Iterable[dict], figured: Collection[str] = ()
         if cell not in taken or R.fid(c) in figured:
             out[R.fid(c)] = (cell[0], cell[1])
     return out
+
+
+def upright(c: dict) -> bool:
+    """`c`, drawn as an icon, stands as tall as a person in the 3D view: a humanoid on one cell (a ghoul)."""
+    return R.foot(c) == 1 and R.creature_type(c) == "humanoid"
 
 
 def figures_of(

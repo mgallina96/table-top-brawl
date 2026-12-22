@@ -378,6 +378,7 @@ class Serializer:
                     n: [[cls, tag, dict(a), bool(d)] for cls, tag, a, d in s] for n, s in (c.icons or {}).items()
                 },
                 "baselines": {n: float(b) for n, b in (c.baselines or {}).items()},  # glyph-icons
+                "upright": list(c.upright),  # one-cell humanoids: a person's height in 3D
             }
         if c.light is not None:  # web-dynamic-lighting: the client's light pass
             out["light"] = light_json(c.light)

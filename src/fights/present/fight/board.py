@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from rich.text import Text
 
 from fights.engine import ai as AI
 from fights.engine import marks as MK
@@ -28,14 +27,12 @@ from fights.present.map.draw import (
     callout_specs,
     fog_of,
     framed,
-    legend_text,
     level_window,
     map_text,
     offscreen,
     offscreen_text,
     area_overlay,
     overlay_for,
-    overview_text,
     palette_of,
     place_callouts,
     Previews,
@@ -46,12 +43,13 @@ from fights.present.map.draw import (
     sight_line,
     terrain_mark,
 )
-from fights.present.fight.layout import LEGEND_LINES  # re-exported (the layout reads it)
 from fights.present.keys import title_with_key
 from fights.present.map.state import ZOOMS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from rich.text import Text
 
     from fights.engine.events import Outcome
     from fights.present.fight.owner import Fight
@@ -324,35 +322,22 @@ class Board:
         if shown is not None:
             scene = chars  # no selection, preview or shading while it plays: the turn is over
         self._map_home(view, actor, scene)
-        overview = view.overview and self.fight.has_focus("map")
         if view.window is not None and view.window.loose != self.shows_3d():
             self.fit_window()  # the view switched: the 3D view's window is loose, the flat map's inside the map
         # web-map-3d: the 3D view draws the whole level shown, its camera looking at the window
-        view.scene = level_window(view.window) if self.shows_3d() and not overview else None
+        view.scene = level_window(view.window) if self.shows_3d() else None
         win = view.drawn
         frame = None if view.scene is not None else view.frame  # the pane's fixed window (the flat map's)
-        hint = Text("overview: arrows move the window, Enter or a click goes there, z or Esc back", style="dim")
-        if overview:
-            text = self._map_overview(view, chars, actor, win)
-            if frame is None:
-                text.append("\n")
-                text.append_text(hint)
-        else:
-            text = self._map_grid(view, chars, actor, win, scene=scene, shown=shown)
+        text = self._map_grid(view, chars, actor, win, scene=scene, shown=shown)
         # web-map-3d: the window drawn bare, the 3D view's floor (only while it shows: a second drawing of the map),
         # with the frame's flashes, glyphs and callouts while a motion's frames are drawn (map-3d-motion)
         view.floor = (
-            self._map_grid(view, chars, actor, win, scene=scene, shown=shown, bare=True)
-            if self.shows_3d() and not overview
-            else None
+            self._map_grid(view, chars, actor, win, scene=scene, shown=shown, bare=True) if self.shows_3d() else None
         )
         if frame is not None:
-            px, py = (0, 0) if overview else view.pad
-            text = framed(text, px, py, frame[1])
+            text = framed(text, *view.pad, frame[1])
         view.grid_lines = text.plain.count("\n") + 1  # the map's own lines (a presenter's host draws them as cells)
-        width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.fight.grid["w"]), 24)
-        self._map_legend(text, chars, actor, width, frame, level=view.level)
-        self._map_offscreen(text, view, chars, actor, win=win, frame=frame, overview=overview, hint=hint, width=width)
+        self._map_offscreen(text, chars, actor, win=win, frame=frame)
         view.update(text)
         view.border_title = title_with_key(MAP, title=self.map_title(view))  # the map's name and its key (m)
         view.fog_clock(on=self.fog_shown(view))
@@ -417,7 +402,7 @@ class Board:
         return actor if isinstance(actor, str) else None
 
     def shows_3d(self) -> bool:
-        """The map's 3D view is on (`3`, web-map-3d) for a host that draws the layers (its overview stays flat).
+        """The map's 3D view is on (`3`, web-map-3d) for a host that draws the layers.
 
         Not where the client said it can't draw one (MapState.no3d: no WebGL2): the flat map stays as it is.
         """
@@ -509,23 +494,6 @@ class Board:
             shown = view.window is None or view.window.level_of(view.home or (0, 0)) == view.window.level
             view.cursor = view.home if view.home in view.shade and shown else None
 
-    def _map_overview(self, view: MapState, chars: list, actor: dict | None, win: Viewport | None) -> Text:
-        """refresh_map(): the overview of the whole map (its scale kept on the view)."""
-        cols, rows = view.budget or (2 * self.fight.grid["w"], R.tall(self.fight.grid))
-        text, view.ov_scale = overview_text(
-            self.fight.grid,
-            chars,
-            sides=self.fight.sides,
-            colors=self.fight.side_colors,
-            actor=actor,
-            window=win,
-            cursor=view.ov_cursor,
-            cols=cols,
-            rows=rows,
-            tileset=self.fight.tileset,
-        )
-        return text
-
     def _map_grid(
         self,
         view: MapState,
@@ -570,62 +538,19 @@ class Board:
             text = ruled(text, win)
         return text
 
-    def _map_legend(
-        self, text: Text, chars: list, actor: dict | None, width: int, frame: tuple | None, *, level: int | None
-    ) -> None:
-        """refresh_map(): the legend after the map (the features of the `level` shown)."""
-        if frame is None or LEGEND_LINES:  # the legend after the map: the map gives the sides' colors out first
-            text.append("\n")
-            legend = legend_text(
-                self.fight.grid,
-                chars,
-                self.fight.sides,
-                self.fight.side_colors,
-                width,
-                objects=self.fight.session.state.ground,
-                max_lines=LEGEND_LINES if frame else None,
-                tileset=self.fight.tileset,
-                overlays=self.fight.overlays if actor is not None else (),
-                level=level,
-            )
-            if frame is not None:  # exactly LEGEND_LINES lines
-                legend.append("\n" * (LEGEND_LINES - 1 - legend.plain.count("\n")))
-            text.append_text(legend)
-
     def _map_offscreen(
-        self,
-        text: Text,
-        view: MapState,
-        chars: list,
-        actor: dict | None,
-        *,
-        win: Viewport | None,
-        frame: tuple | None,
-        overview: bool,
-        hint: Text,
-        width: int,
+        self, text: Text, chars: list, actor: dict | None, *, win: Viewport | None, frame: tuple | None
     ) -> None:
-        """refresh_map(): the off-screen line (or the overview's hint) under the legend."""
-        counts = None if view.overview else offscreen(win, chars, self.fight.sides, actor)
-        if frame is not None:  # the off-screen line, blank when everyone is in the window; the overview's hint
+        """refresh_map(): the off-screen line under the map (in a frame, blank when everyone is in the window)."""
+        counts = offscreen(win, chars, self.fight.sides, actor)
+        if frame is not None or counts:
             text.append("\n")
-            if overview:
-                hint.truncate(width, overflow="ellipsis")
-                text.append_text(hint)
-            elif counts:
-                text.append_text(offscreen_text(counts, self.fight.side_colors, width))
-        elif counts:
-            text.append("\n")
-            text.append_text(offscreen_text(counts, self.fight.side_colors))
+        if counts:
+            text.append_text(offscreen_text(counts, self.fight.side_colors, *([2 * frame[0]] if frame else [])))
 
     def _map_subtitle(self, view: MapState, actor: dict | None, win: Viewport | None, note: str) -> str:
-        """refresh_map(): the line under the map: the overview's scale, the note, the cursor's cell, the move."""
-        if view.overview and self.fight.has_focus("map"):
-            s = view.ov_scale
-            sub = f"overview, 1 character = {getattr(s, 'cw', s)}x{getattr(s, 'ch', 2 * s)} cells" + (
-                " (braille)" if getattr(s, "mode", "half") == "braille" else ""
-            )
-        elif note:
+        """refresh_map(): the line under the map: the note, the cursor's cell, the move."""
+        if note:
             sub = note
         elif self.fight.has_focus("map") and view.cursor is not None:
             sub = (
@@ -649,9 +574,9 @@ class Board:
             sub = ""
         if actor is not None and win is not None and R.on_grid(actor) and not win.contains(R.position(actor)):
             sub = f"{actor['name']} off screen (c)" + (f" · {sub}" if sub else "")
-        if view.fitted and not view.overview:
+        if view.fitted:
             sub = f"zoom fit {round(view.zoom * 100)}%" + (f" · {sub}" if sub else "")
-        elif view.zoom != 1 and not view.overview:
+        elif view.zoom != 1:
             sub = f"zoom {round(view.zoom * 100)}%" + (f" · {sub}" if sub else "")
         return sub
 
@@ -903,7 +828,6 @@ class Board:
             if cell is not None:
                 view.window.centre_on(cell)
         else:
-            view.overview = False
             if (cell := self.fight.dest or view.cursor or self.actor_cell()) is not None:
                 view.reveal(cell)
             if not view.display and self.fight.has_focus("map"):
@@ -1007,8 +931,8 @@ class Board:
         """The map's window: in the pane, or the whole screen with M.
 
         The map's window: in the pane, the fixed cols x rows of window_size() (a map smaller than that drawn whole,
-        centred in the frame through `pad`; the overview gets the frame's characters); the whole screen with M (the
-        full legend and the off-screen line come out of its rows). True when the window changed.
+        centred in the frame through `pad`); the whole screen with M (the off-screen line
+        comes out of its rows). True when the window changed.
         """
         view = self.fight.board.map_view()
         if view is None or view.grid is None or view.window is None or not self.fight.screen_size()[0]:
@@ -1031,27 +955,12 @@ class Board:
                 max(1, int((w - 4) // 2 / z)),
                 max(1, int((h - 4 - self.fight.log_strip.strip_rows()) / z)),
             )  # header, footer, border, strip
-            width = max(2 * min(cols, self.fight.grid["w"]), 24)
-            lines = legend_text(
-                self.fight.grid,
-                self.fight.chars,
-                self.fight.sides,
-                dict(self.fight.side_colors),
-                width,
-                objects=self.fight.session.state.ground,
-                tileset=self.fight.tileset,
-                overlays=self.fight.overlays,
-                level=view.level,
-            ).plain
-            spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
-            view.window.fit(self.fight.grid, max(1, cols - rw), max(1, rows - spare - rw))
-            view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint, the legend
+            view.window.fit(self.fight.grid, max(1, cols - rw), max(1, rows - 1 - rw))  # a line for who is off screen
             view.frame, view.pad = None, (0, 0)
         else:
             cols, rows = self.window_size()
             cols, rows = max(1, int(cols / z)), max(1, int(rows / z))
             view.window.fit(self.fight.grid, cols - rw, rows - rw)
-            view.budget = (2 * cols, rows)
             view.frame = (cols, rows)
             flat = view.window.strict()
             view.pad = (cols - flat.cols - rw, (rows - flat.rows - rw) // 2)

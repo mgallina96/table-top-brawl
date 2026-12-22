@@ -162,7 +162,7 @@ class LogPart(Part):
 class MapPart(Part):
     """The map pane: a MapView's interface over the presenter's MapState (its fields and actions are the state's).
 
-    `update(text)` keeps the pane's text (the map, its legend and the off-screen line, as Board draws it); the
+    `update(text)` keeps the pane's text (the map, the off-screen line, as Board draws it); the
     callbacks Board sets (`pick`, `clear`, `blurred`, `redraw`, `describe`, `pick_fighter`, `actor_cell`,
     `fighter_cells`) are called by the presenter for the state's events.
     """
@@ -185,7 +185,6 @@ class MapPart(Part):
             "pick_fighter",
             "actor_cell",
             "fighter_cells",
-            "on_z",
         }
     )
 
@@ -194,7 +193,7 @@ class MapPart(Part):
         object.__setattr__(self, "state", state)
         super().__init__(owner, pid)
         self.text: Text = Text()
-        self.grid_lines: int | None = None  # the lines of `text` the map's cells take (the legend follows)
+        self.grid_lines: int | None = None  # the lines of `text` the map's cells take (the off-screen line follows)
         self.pick: Callable[[tuple[int, int]], None] = lambda _cell: None
         self.clear: Callable[[], None] = lambda: None
         self.blurred: Callable[[], None] = lambda: None
@@ -203,7 +202,6 @@ class MapPart(Part):
         self.pick_fighter: Callable[[tuple[int, int]], None] | None = None
         self.actor_cell: Callable[[], tuple | None] = lambda: None
         self.fighter_cells: Callable[[], list] = list
-        self.on_z = None
         state.redraw = lambda: self.redraw()  # noqa: PLW0108  Board sets `redraw` later
 
     def __getattr__(self, name: str) -> object:
@@ -222,5 +220,5 @@ class MapPart(Part):
         self.text = text
 
     def render(self) -> Text:
-        """What the pane shows (MapView.render()'s): the map, its legend and the off-screen line."""
+        """What the pane shows (MapView.render()'s): the map and the off-screen line."""
         return self.text

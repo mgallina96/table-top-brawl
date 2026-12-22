@@ -93,6 +93,21 @@ describe("the middle-button drag over a map", () => {
     expect(drag.slide(null)).toEqual([0, 0]);
   });
 
+  it("within a reach (the 3D view's, in cells): slides as far as the mouse, stops at the edge, comes back with it", () => {
+    const sent: [number, number][] = [];
+    const drag = new DragPan(() => [1, 1], (dx, dy) => sent.push([dx, dy]));
+    drag.start(0, 0, [5, 5], [-5, 6, -5, 6]);
+    drag.move(-4.25, 0);
+    expect(drag.slide([5, 5])).toEqual([-4.25, 0]); // no frame in yet
+    expect(drag.slide([9, 5])).toEqual([-0.25, 0]);
+    drag.move(-10, 0); // four cells past the edge: the window goes six
+    expect(drag.slide([11, 5])).toEqual([0, 0]);
+    drag.move(-7, 0); // back, still past it: nothing moves
+    expect(sent).toEqual([[4, 0], [2, 0]]);
+    drag.move(-5, 0);
+    expect(sent.at(-1)).toEqual([-1, 0]);
+  });
+
   it('Scenario "The release settles on a cell": more than half a cell left is one more, less is none', () => {
     const sent: [number, number][] = [];
     const drag = new DragPan(() => [20, 16], (dx, dy) => sent.push([dx, dy]));

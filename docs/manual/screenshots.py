@@ -907,12 +907,6 @@ RECIPES = [
         steps=[Turns(6), Press("M")],
     ),
     Recipe(
-        "overview",
-        "z on the focused map: the overview of the warehouse in the map pane",
-        free_fight("Warehouse", *BAR_FOUR, sides=TWO_SIDES),
-        steps=[Wait(users_turn, "the first turn"), Press("m"), Press("z")],
-    ),
-    Recipe(
         "levels",
         "a map with levels: > on the focused map shows the mezzanine, the bar floor seen through the railing gap",
         scenario_fight("Up on the Mezzanine", "Aida Grassi", "Zoie Ross"),

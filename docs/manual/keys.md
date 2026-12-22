@@ -85,7 +85,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `}` | Motion faster |
 | `{` | Motion slower |
 | | *on the focused map:* |
-| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
+| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
 | `pgdn` | Page down |
@@ -96,7 +96,6 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `]` | Next fighter |
 | `<` | Previous level (the tab on the left) |
 | `>` | Next level (the tab on the right) |
-| `z` | Overview |
 
 ### Fight
 
@@ -539,6 +538,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `o` | Outline |
 | `-` | Line |
 | `e` | Pick glyph |
+| `z` | Overview |
 | `0` | Risk 0 |
 | `1` | Risk 1 |
 | `2` | Risk 2 |
@@ -549,7 +549,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `7` | Risk 7 |
 | `8` | Risk 8 |
 | `9` | Risk 9 |
-| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
+| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
 | `pgdn` | Page down |
@@ -558,7 +558,6 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `]` | Next fighter |
 | `<` | Previous level (the tab on the left) |
 | `>` | Next level (the tab on the right) |
-| `z` | Overview |
 
 ### The map form
 
@@ -587,7 +586,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `c` | Clear slot |
 | `del` | Remove |
 | `v` | Overview |
-| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
+| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
 | `pgdn` | Page down |
@@ -612,7 +611,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `⏎` | Select |
 | `esc` | Cancel marking |
 | `v` | Overview |
-| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
+| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
 | `pgdn` | Page down |
@@ -626,6 +625,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `⏎` | Pick |
 | `esc` | Cancel |
+| `z` | Overview |
 
 ### The scenario form
 

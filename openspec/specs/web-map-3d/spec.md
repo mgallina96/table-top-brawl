@@ -10,8 +10,8 @@ The fight screen SHALL have the key `3` ("3D / tactical view", in its Map group)
 the notice SHALL be "3D view" or "Tactical view", the view switched to. The host SHALL draw the view switched to at
 once; the client SHALL play the transition between them (The tactical transition). Pressing it SHALL write `map_3d`
 (true or false) to the data root's `settings.json`, and a fight SHALL open in the view `settings.map_3d()` gives, with
-no transition. The 3D view SHALL apply to the fight screen's map in its detail view only: the overview, the editor's
-maps and the replay viewer SHALL stay flat, and entering or leaving the overview SHALL switch at once.
+no transition. The 3D view SHALL apply to the fight screen's map only: the editor's maps and the replay viewer SHALL stay
+flat.
 
 #### Scenario: Switching on and off
 
@@ -23,12 +23,6 @@ maps and the replay viewer SHALL stay flat, and entering or leaving the overview
 
 - **WHEN** the data root's `settings.json` has `"map_3d": true` and a fight is opened
 - **THEN** the map node's `view3d` is true, and the 3D view shows with no transition
-
-#### Scenario: The overview stays flat
-
-- **WHEN** the 3D view is on and the player presses `z`
-- **THEN** the client draws the overview on the flat map at once, with no transition, and the 3D view comes back,
-  again at once, when `z` is pressed again
 
 ### Requirement: The 3D view falls back to the flat map
 
@@ -53,7 +47,9 @@ north, tilted 38 degrees from straight down with a vertical field of view of 26 
 centred in the map's pane; one cell SHALL be one unit of the scene. When `cam` changes the camera SHALL glide there
 (an ease with a time constant of 110 ms) without building the scene again; a new pane size SHALL put it there at once.
 Panning (the keys, the wheel, a middle-button drag), zoom and following the actor SHALL move the window on the host as
-on the flat map; a drag SHALL count its cells by a cell's size at the middle of the 3D view. Every zoom step SHALL
+on the flat map. While the middle button drags, the floor's point pressed SHALL stay under the mouse, the camera
+following it with no glide and the window following cell by cell, both stopping where the window's middle cell would
+leave the map; the release SHALL settle the camera on the window. Every zoom step SHALL
 change `cam`'s size; a zoom SHALL keep the middle of a view the player panned. A fight opened in 3D on a map its pane
 holds whole at 100% SHALL open zoomed to fit.
 
@@ -62,6 +58,12 @@ holds whole at 100% SHALL open zoomed to fit.
 - **WHEN** the 3D view shows a map 120 cells wide, wider than its pane, and the player pans right with shift+right
 - **THEN** `floor` and `solids` keep all 120 columns, `cam` is the new window in the node's cells, no `floor` patch is
   sent, and the camera glides to the new window
+
+#### Scenario: A drag holds the floor
+
+- **WHEN** the middle button is pressed near the top of the 3D view, the mouse moves down, across and back, and the
+  button is released
+- **THEN** the floor's point pressed is under the mouse at every step, and the camera then glides to the window
 
 #### Scenario: Past the map's edge
 
@@ -182,8 +184,8 @@ unlit, as the flat map is.
 ### Requirement: Fighters as standing cards
 
 The 3D view SHALL draw every living fighter as a card standing at their footprint's centre, facing the camera and
-leaning back 20 degrees: the icon's mosaic for a fighter with an icon, the footprint's size; the client's person shape,
-1.45 cells tall, for one without. The card SHALL be in the side's colour, with a dark shadow at its feet and its label
+leaning back 20 degrees: the icon's mosaic for a fighter with an icon, the footprint's size (1.45 cells tall for a
+humanoid on one cell); the client's person shape, 1.45 cells tall, for one without. The card SHALL be in the side's colour, with a dark shadow at its feet and its label
 printed on its chest (The chest label). The ring of the side's colour at its feet and the name tag with the fighter's
 label above it SHALL show only while the side overlay shows (The side overlay in 3D), the tag drawn over everything.
 A lying fighter and a body SHALL lie flat on their cell, turned to the side they fell to; a lying fighter SHALL keep
@@ -194,6 +196,11 @@ their name tag, over the lying card, while the side overlay shows; a body SHALL 
 - **WHEN** two fighters with no icon and a dragon of footprint 3 stand on a map in 3D, the side overlay off
 - **THEN** the scene has three cards, the dragon's 3 cells wide, the others 1.45 cells tall, each with its label on its
   chest, and no name tag and no side ring shows
+
+#### Scenario: A ghoul
+
+- **WHEN** a ghoul (a humanoid of one cell with an icon) stands on a map in 3D
+- **THEN** its card is its icon, 1.45 cells tall
 
 #### Scenario: A body
 

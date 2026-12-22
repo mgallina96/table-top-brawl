@@ -816,6 +816,7 @@ class Map(Component):
     path_frames: tuple = ()  # web-path-lines: the turn's previews at each of `frames` (a host paints them with it)
     ground_frames: tuple = ()  # web-hit-by-hit: how many `ground` entries each of `frames` shows (() : at the end)
     icons: dict | None = None  # {name: ((class, tag, attrs, dots), ...)}: the shapes of the icons `figures` name
+    upright: tuple = ()  # the ids of the one-cell humanoids drawn as an icon: a person's height in the 3D view
     baselines: dict | None = None  # {name: its baseline in view box units}: the icons' (glyph-icons)
     guides: bool = False  # icon-preview: the cell grid and each figure's baseline drawn over it (sent only when on)
     fixed_zoom: bool = False  # icon-preview: `zoom` is the presenter's, the wheel never changes it (sent only when on)

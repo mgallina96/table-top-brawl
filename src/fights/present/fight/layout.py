@@ -8,9 +8,6 @@ the turn panel and the details under it, the log. Both are plain functions.
 
 from __future__ import annotations
 
-LEGEND_LINES = 0  # the legend's lines in the map pane (0: none, hovering a cell says what it is; M shows it all)
-
-
 # the layout's shares (of the space between header and footer) and their bounds
 SIDE_SHARE, SIDE_MIN, SIDE_MAX = 0.32, 36, 56  # the sidebar: roster and turn panel (columns)
 
@@ -46,7 +43,7 @@ def fight_layout(width: int, height: int, *, pane: bool, tall: bool = False, log
     elif tall:
         side = 0
     cols = max(MAP_MIN[0], (width - side - 4) // 2)  # the padding and the border
-    rows = max(MAP_MIN[1], main - 2 - LEGEND_LINES - 1)  # the border, the legend, the off-screen line
+    rows = max(MAP_MIN[1], main - 2 - 1)  # the border, the off-screen line
     return {
         "bar": BAR_ROWS,
         "log": log_rows,
@@ -77,9 +74,9 @@ def screen_layout(width: int, height: int, *, pane: bool, grid_h: int, rulers: b
         work, map_h = 0, main
     elif pane:
         work = max(WORK_MIN, int(WORK_SHARE * main + 0.5))
-        map_h = max(MAP_MIN[1] + 3 + LEGEND_LINES, main - work)  # the map, shown, keeps its smallest window
+        map_h = max(MAP_MIN[1] + 3, main - work)  # the map, shown, keeps its smallest window
         work = max(0, main - map_h)
-        need = grid_h + 3 + LEGEND_LINES + int(bool(rulers))  # the border, the off-screen line
+        need = grid_h + 3 + int(bool(rulers))  # the border, the off-screen line
         if need < map_h:  # a map shorter than the pane: the pane fits it and the work row takes the rows left
             work += map_h - need
             map_h = need
@@ -88,7 +85,7 @@ def screen_layout(width: int, height: int, *, pane: bool, grid_h: int, rulers: b
     turn = max(TURN_MIN, min(TURN_MAX, int(TURN_SHARE * right + 0.5)))
     stacked = right - turn < DETAIL_MIN_W
     cols = max(MAP_MIN[0], (right - 4) // 2)  # the padding and the border
-    rows = max(MAP_MIN[1], map_h - 2 - LEGEND_LINES - 1)  # the border, the legend, the off-screen line
+    rows = max(MAP_MIN[1], map_h - 2 - 1)  # the border, the off-screen line
     return {
         "side": side,
         "log": log,
