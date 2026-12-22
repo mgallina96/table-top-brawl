@@ -76,8 +76,7 @@ def test_a_flash_on_the_floor(tmp_path, monkeypatch):
     (play,) = act(s, "jab")
     hit = next(f for f in play["frames"] if f.get("strike"))
     colour = hit["flash"][0][2]
-    m = fp.maps["map"]
-    fx, fy = 5 - m.drawn.x0, 4 - m.drawn.y0  # the floor's cells are the drawn window's
+    fx, fy = 5, 4  # the floor's cells are the whole level's
     floored = [op for op in hit["ops"] if op["op"] == "floor"]
     assert any(c[:2] == [fx, fy] and c[4] == colour for op in floored for c in op["cells"])
     end = motion_end(s)

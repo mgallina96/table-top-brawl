@@ -19,6 +19,7 @@ from web_tree import words
 from fights.web import server as SV
 from test_editor import data, mirror  # noqa: F401  the fixture
 from test_editor_presenter import make_model
+from web_tree import node
 
 SIZE = (200, 50)
 
@@ -101,8 +102,8 @@ def test_a_scenario_in_the_tab(data):
     text = text_of(s.sent.screens[-1])
     assert "aren't in the web version yet" not in text
     assert "Entries (e)" in text and "Slot S1: First in" in text and "Briefing (b)" in text
-    s.handle({"type": "sizes", "sizes": {"placer": [60, 20]}})
-    assert s.presenter.maps["placer"].fit_size is not None and not s.toasts
+    placer = node(s.resend(), "placer")
+    assert len(placer["cells"]) == 12 and placer["opens"] == "shrink" and not s.toasts  # whole, and opened whole
 
 
 def test_the_entries_after_a_field(data):
@@ -133,9 +134,8 @@ def test_a_map_in_the_tab(data):
     view = s.handle({"type": "resize", "cols": 200, "rows": 50})
     nodes = shown(view) if view["type"] == "view" else shown(s.resend())
     assert "aren't in the web version yet" not in text_of(s.sent.screens[-1])
-    assert nodes["painter"]["k"] == "Map" and nodes["painter"]["rs"] == 1  # fitted: its size reported
-    s.handle({"type": "sizes", "sizes": {"painter": [60, 20]}})
-    assert s.presenter.maps["painter"].fit_size is not None
+    assert nodes["painter"]["k"] == "Map" and "rs" not in nodes["painter"]  # its size stays in the client
+    assert (len(nodes["painter"]["cells"][0]), len(nodes["painter"]["cells"])) == (32, 12)
 
 
 def test_a_tileset_in_the_tab(data):
@@ -163,9 +163,11 @@ def test_the_painter_after_a_field(data):
     s.handle({"type": "key", "key": "escape"})
     s.handle({"type": "key", "key": "M"})
     assert p.focused == "painter"
-    start = p.maps["painter"].cursor
-    s.handle({"type": "key", "key": "right"})
-    assert p.maps["painter"].cursor == (start[0] + 1, start[1])
+    x, y = p.maps["painter"].cursor
+    s.handle({"type": "key", "key": "right"})  # the painter's own, in the client, which says where the cursor went
+    assert s.take_plays()[-1] == {"type": "map_key", "id": "painter", "key": "right"}
+    s.handle({"type": "map", "id": "painter", "action": "cursor", "x": x + 1, "y": y})
+    assert p.maps["painter"].cursor == (x + 1, y)
     assert doc.data["name"] == "Night Alley"
 
 
@@ -246,7 +248,7 @@ def test_the_painter_in_chromium(chromium, data):
     painter's cell (6, 4): both cells painted, the alley's node unsaved; "Undo stays in the page": ctrl+z takes the
     click's stroke back and the browser does nothing of its own (`web`, Chromium)."""
     from test_web_fight import cell_size
-    from web_browser import poll
+    from web_browser import cell_on, poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -276,11 +278,7 @@ def test_the_painter_in_chromium(chromium, data):
         poll(page, lambda: p.map_area.tool == "line" and state.anchor == (x0, y0))
         page.keyboard.press("Escape")
         poll(page, lambda: state.anchor is None)
-        win = state.window
-        cx, cy = state.pad[0] + state.ruler[0] + (6 - win.x0) * 2, state.pad[1] + state.ruler[1] + 4 - win.y0
-        cw, lh = cell_size(page)
-        box = page.locator("canvas[data-map=painter]").bounding_box()
-        page.mouse.click(box["x"] + (cx + 0.5) * cw, box["y"] + (cy + 0.5) * lh)
+        page.mouse.click(*cell_on(page, (6, 4), "painter"))
         poll(page, lambda: doc.data["rows"][4][6] == "#")
         assert doc.source.rel in p.model.unsaved()
         page.keyboard.press("Control+z")

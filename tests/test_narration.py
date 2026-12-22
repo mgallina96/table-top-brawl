@@ -867,15 +867,11 @@ class TestTraps:
         put(chars, [(21, 2), (19, 1), (2, 2)], g)
         for c in chars:
             c.session.save()
-        # the map pane, the overview, the legend: as on the bar without a plate
+        # the map pane, the legend: as on the bar without a plate
         assert PM_DRAW.map_text(g, chars) == PM_DRAW.map_text(plain, chars)
-        assert PM_DRAW.overview_text(g, chars) == PM_DRAW.overview_text(plain, chars)
         assert PM_DRAW.legend_text(g, chars, None, {}, 60) == PM_DRAW.legend_text(plain, chars, None, {}, 60)
         for ts in ("dark", "light"):  # with tiles too: the plate's cell is the floor's tile, variant and checker
             assert PM_DRAW.map_text(g, chars, tileset=ts) == PM_DRAW.map_text(plain, chars, tileset=ts)
-            assert PM_DRAW.overview_text(g, chars, tileset=ts, cols=12, rows=4) == PM_DRAW.overview_text(
-                plain, chars, tileset=ts, cols=12, rows=4
-            )
             assert PM_DRAW.legend_text(g, chars, None, {}, 60, tileset=ts) == PM_DRAW.legend_text(
                 plain, chars, None, {}, 60, tileset=ts
             )

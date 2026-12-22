@@ -1,7 +1,7 @@
-"""Callouts on the map (expanded-map-log): the labels a resolved turn calls out (callout_specs()), where they go
-(place_callouts(): above, below, beside, never over the actor or the target, inside the window), the 12-character
-cut, map_text(callouts=) drawing them as the top layer, their timing with an Animation (callout_frames()), the
-hidden plate (nothing before it springs) and the fight screen showing, holding and clearing them.
+"""Callouts on the map (expanded-map-log): the labels a resolved turn calls out (callout_specs()), the 12-character
+cut, their timing with an Animation (callout_frames()), the hidden plate (nothing before it springs) and the fight
+screen sending, holding and clearing them. Where they go on the flat map is the browser's (`placeCalls()`,
+web/client/test/view.test.ts).
 
 Sheets live in tmp_path; rolls are scripted; the fight's tests run on the presenter harness.
 """
@@ -48,10 +48,6 @@ def specs_of(ev, chars, action=None):
         R.position(by[n]) or (tuple(R.st(by[n])["died_at"]) if R.st(by[n]).get("died_at") else None) if n else None
     )
     return MD.callout_specs(ev.out, cell(ev["actor"]), cell(ev.get("target")), "#e69f00", action)
-
-
-def row_text(text, y: int) -> str:
-    return text.plain.split("\n")[y]
 
 
 # =========================================================================== what is called out
@@ -214,67 +210,6 @@ class TestLabels:
         assert MD.callout_specs(made(**ev), (5, 5), None) == [("trap", (5, 5), "trap!", MD.CALLOUT_TRAP)]
 
 
-# =========================================================================== where they go
-
-
-def grid(w=10, h=10):
-    return {"w": w, "h": h}
-
-
-class TestPlacement:
-    def test_above_by_default(self):
-        (c,) = MD.place_callouts([("actor", (4, 5), "jab", "s")], grid())
-        assert c.cell == (4, 4) and c.side == "above" and c.anchor == (4, 5)
-
-    def test_below_on_the_top_row(self):
-        (c,) = MD.place_callouts([("actor", (4, 0), "jab", "s")], grid())
-        assert c.cell == (4, 1) and c.side == "below"
-        win = MD.Viewport(0, 3, 10, 5, w=10, h=10)  # the window's top row, not the map's
-        (c,) = MD.place_callouts([("actor", (4, 3), "jab", "s")], grid(), win)
-        assert c.cell == (4, 4) and c.side == "below"
-
-    def test_moved_left_at_the_right_edge(self):
-        (c,) = MD.place_callouts([("actor", (9, 5), "haymaker", "s")], grid())  # 4 cells
-        assert c.cell == (6, 4) and all(0 <= x < 10 for x in range(6, 10))
-
-    def test_never_over_the_actor_or_the_target(self):
-        specs = [("actor", (3, 5), "haymaker", "s"), ("target", (4, 4), "hit", "s")]
-        calls = MD.place_callouts(specs, grid())
-        covered = {k: set(cells(c)) for k, c in ((c.kind, c) for c in calls)}
-        assert (3, 5) not in covered["actor"] | covered["target"]
-        assert (4, 4) not in covered["actor"] | covered["target"]
-        assert not covered["actor"] & covered["target"]
-        assert calls[0].side == "below"  # the row above held the target
-
-    def test_overlap_goes_below(self):
-        calls = MD.place_callouts([("actor", (3, 5), "jab", "s"), ("target", (4, 5), "hit", "s")], grid())
-        assert [c.side for c in calls] == ["above", "below"]
-
-    def test_beside_when_above_and_below_are_out(self):
-        (c,) = MD.place_callouts([("actor", (2, 0), "jab", "s")], grid(10, 1))
-        assert c.side == "right" and c.cell == (3, 0)
-        (c,) = MD.place_callouts([("actor", (9, 0), "jab", "s")], grid(10, 1))
-        assert c.side == "left" and c.cell == (7, 0)
-
-    def test_off_the_window_is_left_out(self):
-        win = MD.Viewport(0, 0, 5, 5, w=10, h=10)
-        assert MD.place_callouts([("actor", (7, 7), "jab", "s")], grid(), win) == []
-
-    def test_every_placement_stays_in_the_window_and_off_the_anchors(self):
-        win = MD.Viewport(2, 2, 6, 5, w=10, h=10)
-        for ax in range(2, 8):
-            for ay in range(2, 7):
-                for tx, ty in ((ax + 1, ay), (ax, ay - 1), (ax - 1, ay + 1)):
-                    if not win.contains((tx, ty)):
-                        continue
-                    calls = MD.place_callouts(
-                        [("actor", (ax, ay), "a long name…", "s"), ("target", (tx, ty), "crit!", "s")], grid(), win
-                    )
-                    seen = set()
-                    for c in calls:
-                        for cell in cells(c):
-                            assert win.contains(cell) and cell not in {(ax, ay), (tx, ty)} and cell not in seen
-                            seen.add(cell)
 
 
 def cells(c):
@@ -285,22 +220,6 @@ def cells(c):
 
 
 class TestDrawing:
-    def test_drawn_over_the_composed_cells(self, make_char, ground):
-        a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
-        g = R.default_grid()
-        plain = MD.map_text(g, [a, b])
-        calls = MD.place_callouts([("actor", (3, 4), "jab", "bold #fff"), ("target", (4, 4), "hit", "bold #f00")], g)
-        text = MD.map_text(g, [a, b], callouts=calls)
-        assert row_text(text, 3)[6:10] == "jab " and row_text(text, 5)[8:12] == "hit "
-        assert row_text(text, 4) == row_text(plain, 4)  # the fighters' row untouched
-        start = len("\n".join(text.plain.split("\n")[:3])) + 1 + 6
-        assert any(s.start <= start < s.end and f"on {MD.CALLOUT_BG}" in str(s.style) for s in text.spans)
-
-    def test_no_callouts_draw_as_before(self, make_char, ground):
-        a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
-        g = R.default_grid()
-        assert MD.map_text(g, [a, b], callouts=[]) == MD.map_text(g, [a, b])
-
     def test_the_callouts_end_before_the_move_after(self, make_char, ground):
         """A jab, then a step: the hit, its callouts read for CALLOUT_HOLD in position (the action's own animation),
         then the step with none; nothing is held after the motion. Before the step the actor's callout is anchored
@@ -408,8 +327,8 @@ def plain_bar(tmp_path):
 
 class TestHiddenPlate:
     def test_a_turn_next_to_the_plate_calls_out_nothing_of_it(self, make_char, ground, tmp_path):
-        """A jab next to the unrevealed plate: the same callouts, drawn the same, as on the bar without a plate;
-        none covers the plate's cell."""
+        """A jab next to the unrevealed plate: the same callouts as on the bar without a plate, none about the plate's
+        cell."""
         bar, plain = R.load_map(str(BAR)), plain_bar(tmp_path)
         drawn, placed = [], []
         for g in (bar, plain):
@@ -422,10 +341,10 @@ class TestHiddenPlate:
                 )
             )
             assert "terrain" not in ev
-            calls = MD.place_callouts(specs_of(ev, [aida, bo]), g)
-            assert not any(PLATE_CELL in cells(c) for c in calls) and not any(c.kind == "trap" for c in calls)
-            placed.append(calls)
-            drawn.append(MD.map_text(g, [aida, bo], actor=aida, tileset="dark", callouts=calls))
+            specs = specs_of(ev, [aida, bo])
+            assert not any(cell == PLATE_CELL or kind == "trap" for kind, cell, _, _ in specs)
+            placed.append(specs)
+            drawn.append(MD.map_text(g, [aida, bo], actor=aida, tileset="dark"))
         assert R.unrevealed(bar, PLATE_CELL)
         assert placed[0] == placed[1] and drawn[0] == drawn[1]
 
@@ -488,6 +407,7 @@ def run(app, test, *, rolls=(5, 5), size=(180, 60)):
     async def go():
         async with app.run_test(size=size) as pilot:
             await start(app, pilot)
+            app.ctx.layers = True  # a browser's client, which places the callouts itself
             await test(app, pilot)
 
     asyncio.run(go())
@@ -505,7 +425,8 @@ async def jab(app, pilot, *rolls, target="B"):
 
 
 def shown(app) -> str:
-    return str(app.part("map").render())
+    """The callouts the map node carries now."""
+    return " ".join(text for _, _, text, *_ in app.harness.find("map").calls)
 
 
 class TestScreen:

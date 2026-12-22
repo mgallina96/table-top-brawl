@@ -98,10 +98,9 @@ def map_node(s: H.Session) -> dict:
 
 
 def node_cell(s: H.Session, cell: tuple[int, int]) -> tuple[int, int]:
-    """Map cell `cell` in the map node's own cells (through the window drawn: the 3D view's whole level)."""
-    m = s.presenter.maps["map"]
-    win, ruler = m.drawn, m.drawn_ruler
-    return ruler[0] // 2 + cell[0] - win.x0, ruler[1] + cell[1] - win.y0
+    """Map cell `cell` in the map node's own cells (the whole level shown)."""
+    shown = s.presenter.maps["map"].shown
+    return cell[0] - shown.x0, cell[1] - shown.y0
 
 
 def looks(cells: list) -> list:
@@ -136,7 +135,6 @@ def test_the_lights_fields(tmp_path):
     and the engine's model, all in the node's cells."""
     s = light_room(tmp_path)
     fp = s.presenter
-    m = fp.maps["map"]
     light = map_node(s)["light"]
     ox, oy = node_cell(s, (0, 0))
     assert light["bounds"] == [ox - 1, oy - 1, fp.grid["w"] + 2, fp.grid["h"] + 2]
@@ -146,7 +144,7 @@ def test_the_lights_fields(tmp_path):
     assert light["cover"] == [[8 + ox, 5 + oy, 1, 1]]  # its object's number last (resolve.cover_groups())
     assert light["lights"] == [[LAMP[0] + ox, LAMP[1] + oy, 3, "#ff8800", "steady"]]
     assert light["dark"] is True
-    win = m.window
+    win = fp.maps["map"].shown
     expected = sorted(
         [x + ox, y + oy]
         for x, y in R.lit_cells(fp.grid)
@@ -158,18 +156,16 @@ def test_the_lights_fields(tmp_path):
 
 
 def test_unchanged_not_resent(tmp_path):
-    """Scenario "Unchanged, not resent": a fighter steps one cell and the window doesn't move: no `light` in the
+    """Scenario "Unchanged, not resent": a fighter steps one cell: no `light` in the
     patch."""
     s = light_room(tmp_path)
     fp = s.presenter
-    m = fp.maps["map"]
-    window = (m.window.x0, m.window.y0)
     actor = fp.actor
     x, y = R.position(actor)
     fp.dest = (x + 1, y)
     fp.actions.rebuild_actions()
     patch = s.handle({"type": "key", "key": "x"})
-    assert R.position(actor) == (x + 1, y) and (m.window.x0, m.window.y0) == window
+    assert R.position(actor) == (x + 1, y)
     ops = ops_of(patch, "map")
     assert ops and all("light" not in op.get("f", {}) for op in ops)
 
@@ -338,11 +334,7 @@ def test_callouts_ignore_the_light_in_chromium(chromium, tmp_path):
             s.changed()
 
         s.running_loop().call_soon_threadsafe(hold)
-        page.wait_for_timeout(300)
-        rows = map_node(s)["cells"]
-        top = [(c, r) for r, row in enumerate(rows) for c, cell in enumerate(row) if cell[3] & SP.TOP]
-        assert top
-        col, row = top[len(top) // 2]
+        col, row = node_cell(s, (zoie[0], zoie[1] - 1))  # the label's middle: over her head
         page.wait_for_function(f"({PIXEL_JS})(['light-dark', {col}, {row}])[0] === 255", timeout=10000)
         assert page.evaluate(PIXEL_JS, ["light-dark", col, row])[:3] == [255, 255, 255]
         assert page.evaluate(PIXEL_JS, ["light-glow", col, row])[:3] == [0, 0, 0]

@@ -425,7 +425,7 @@ class PainterView:
         return self.app.ed.map_area
 
     def __getattr__(self, name: str) -> object:
-        """The form's glyph, tool and layer, else the map's state (cursor, anchor, grid, window, level, ...)."""
+        """The form's glyph, tool and layer, else the map's state (cursor, anchor, grid, level, ...)."""
         if name in self.AREA:
             return getattr(self.area, self.AREA[name])
         return getattr(self.state, name)
@@ -814,7 +814,7 @@ class PlacerView:
     """The placer (`app.scenario_form.placer()`) as the old ScenarioPlacer was read: the map's state and the form's.
 
     Its layers (`stubs`, `objects`, `zones`, `selected`, `waves`) are the scenario's on its map as the view draws
-    them; `zoning` is the form's; the rest (cursor, anchor, grid, window, level, ...) the placer's MapState.
+    them; `zoning` is the form's; the rest (cursor, anchor, grid, level, ...) the placer's MapState.
     """
 
     LAYERS: ClassVar[tuple[str, ...]] = ("stubs", "objects", "zones", "selected", "waves")
@@ -1080,7 +1080,7 @@ class WorldPlacerView(MapStateView):
     """The world placer (`app.world_form.placer`) as the old WorldPlacer was read: its MapState and the form's.
 
     `marks`, `start`, `selected`, `marking`, `rows` and `empty` are the world area's (what it draws); the rest
-    (cursor, anchor, grid, window, ...) the placer's MapState.
+    (cursor, anchor, grid, ...) the placer's MapState.
     """
 
     AREA: ClassVar[tuple[str, ...]] = ("marks", "start", "selected", "marking", "rows", "empty")

@@ -62,6 +62,13 @@ def header_text(msg: dict) -> str:
     return words(header(msg))
 
 
+def unnumbered(view: dict) -> dict:
+    """A view's top screen without the map's `look` (numbered on one count for every map there is, and asked once)."""
+    root = json.loads(json.dumps(view["screens"][-1]["root"]))
+    del node(root, "mapcells")["look"]
+    return root
+
+
 def viewer(data: RP.ReplayData, token: str | None = None) -> SV.Server:
     return SV.Server(lambda: RP.ReplayProgram(data), token)
 
@@ -107,15 +114,14 @@ def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
 
 
 def test_the_map_cell_by_cell(data):
-    """Scenario "The map cell by cell": at 160x45 the map region's cells are map_text()'s for that state in the window
-    fight_layout(160, 45, ...) gives (centred on the actor, the actor's free move shaded, as at a turn's start)."""
+    """Scenario "The map cell by cell": at 160x45 the map region's cells are map_text()'s for that state on the
+    whole level (the actor's free move shaded, as at a turn's start), and the actor is what it looks at."""
     s = session(data)
     view = s.view_message()
     state = data.states[-1]
     grid, chars = state.defs.grid, state.scene()
     sizes = fight_layout(*SIZE, pane=True)
     actor = next(c for c in chars if R.fid(c) == state.turns.order[state.turns.at])
-    win = Viewport.whole(grid).fit(grid, *sizes["window"]).centre_on(R.position(actor))
     with R.seen_traps({"spent": state.traps.spent, "revealed": state.traps.revealed}):
         text = map_text(
             grid,
@@ -126,13 +132,13 @@ def test_the_map_cell_by_cell(data):
             auto=data.auto,
             shade=R.reachable(actor, chars, grid, state.sides),
             objects=state.ground,
-            window=win,
+            window=Viewport.whole(grid),
             tileset="dark",
         )
     cells = node(view, "mapcells")
     assert cells["cells"] == SP.cells(text)
-    assert cells["style"]["height"] == str(sizes["window"][1])
-    assert len(cells["cells"]) == win.rows and all(len(row) == win.cols for row in cells["cells"])
+    assert cells["look"][1:] == [*R.position(actor), "turn"]
+    assert len(cells["cells"]) == grid["h"] and all(len(row) == grid["w"] for row in cells["cells"])
     assert node(view, "map")["style"]["height"] == str(sizes["map"])
 
 
@@ -147,7 +153,7 @@ def test_back_and_forth(data):
         fresh = session(data, entry).view_message()
         assert f"entry {entry} of {ENTRIES}" in header_text(fresh)
         held = H.apply(held, patch)
-        assert held["screens"] == fresh["screens"]
+        assert unnumbered(held) == unnumbered(fresh)
 
 
 def test_stepping_stops_at_the_ends(data):
@@ -168,11 +174,11 @@ def test_only_what_changed(data):
     assert abs(aida_now[0] - aida_then[0]) + abs(aida_now[1] - aida_then[1]) == 1
     patch = s.handle({"type": "key", "key": "left"})
     after = node(s.resend(), "mapcells")["cells"]
-    assert [op["op"] for op in ops_of(patch, "mapcells")] == ["cells"]
+    (cells,) = [op["cells"] for op in ops_of(patch, "mapcells") if op["op"] == "cells"]
+    assert not any("cells" in op.get("f", {}) for op in ops_of(patch, "mapcells"))
     differ = {(x, y) for y, row in enumerate(after) for x, cell in enumerate(row) if before[y][x] != cell}
-    assert {(x, y) for x, y, *_ in ops_of(patch, "mapcells")[0]["cells"]} == differ
-    win = s.presenter.window(s.presenter.actor(data.states[-2].scene()))
-    assert {win.from_cell(aida_now), win.from_cell(aida_then)} <= differ
+    assert {(x, y) for x, y, *_ in cells} == differ
+    assert {tuple(aida_now), tuple(aida_then)} <= differ
     total = sum(len(row) for row in after)
     assert len(differ) < total // 10
 
@@ -265,7 +271,7 @@ def test_laid_out_for_the_window(data):
     turn, details = (int(node(view, i)["style"]["height"]) for i in ("turn", "details"))
     assert turn + details + 1 == sizes["main"]  # the turn panel's border starts a row down
     assert node(view, "map")["style"]["height"] == str(sizes["map"])
-    assert node(view, "mapcells")["style"]["height"] == str(sizes["window"][1])
+    assert node(view, "mapcells")["style"]["height"] == "1fr"  # the pane's room, the client's to fill
     assert node(view, "log")["style"]["height"] == str(sizes["log"])
     assert node(view, "turn")["style"]["width"] == str(sizes["side"])
 
@@ -333,7 +339,7 @@ def test_spans_resolve_colours_as_textual_does(snapshot):
 def test_the_maps_cells_are_cut_as_rich_renders_them(data):
     """spans.py cuts map_text()'s text at its spans directly; the cells are the ones Rich's own rendering gives."""
     replay = RP.Replay(data)
-    text, _win = replay.map_text(data.states[-1].scene(), replay.actor(data.states[-1].scene()))
+    text = replay.map_text(data.states[-1].scene(), replay.actor(data.states[-1].scene()))
     rendered = [(seg.text, seg.style) for seg in text.render(SP.CONSOLE, end="") if seg.text]
     by_rich, row, pending, first = [[]], None, "", None
     for chunk, style in rendered:

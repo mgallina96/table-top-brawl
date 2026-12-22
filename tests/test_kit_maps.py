@@ -13,9 +13,10 @@ from fights.present import behave as BH
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present.map import MapState, Viewport, map_text
+from fights.present.map import MapState, map_text
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
+from fights.web import host as WH
 from map_fixture import fixture_map
 from present import Harness
 from web_tree import node
@@ -89,15 +90,19 @@ class Fields(Presenter):
         self.valid.append(event.valid)
 
 
+class One(Program):
+    """A program of one presenter."""
+
+    def __init__(self, presenter: Presenter) -> None:
+        self.presenter = presenter
+
+    def first(self) -> Presenter:
+        return self.presenter
+
+
 def test_a_rows_tooltip():
     """A row's tooltip goes with its option (the web client shows it under the mouse on that row)."""
-    from fights.web import host as WH  # noqa: PLC0415
-
-    class One(Program):
-        def first(self) -> Presenter:
-            return Fields()
-
-    options = {o[0]: o[3] for o in node(WH.Session(One(), (60, 20)).view_message(), "rows")["options"]}
+    options = {o[0]: o[3] for o in node(WH.Session(One(Fields()), (60, 20)).view_message(), "rows")["options"]}
     assert options and "c.json" in options.values()
 
 
@@ -105,58 +110,54 @@ def test_a_rows_tooltip():
 
 
 class Placer(Presenter):
-    """A map of Night Alley whose owner binds `z` (its zone) and `v` (the map's overview), fitted to its pane."""
+    """A map of Night Alley whose owner binds `z` (its zone) and `v` (the whole map)."""
 
-    SIZED = True
-
-    def __init__(self, *, fit: bool = False) -> None:
+    def __init__(self) -> None:
         super().__init__()
         self.grid = fixture_map("alley.json")
         state = self.add_map("placer", MapState())
         state.grid = self.grid
         state.shade = set(self.grid["cells"])
-        state.window = Viewport.whole(self.grid)
         state.keep_cursor = True
-        self.fit = fit
         self.zones = 0
         self.focused = "placer"
 
     def detail(self, _frame: object) -> object:
         s = self.maps["placer"]
-        return map_text(self.grid, (), shade=s.shade, cursor=s.cursor, window=s.window, tileset="dark")
+        return map_text(self.grid, (), shade=s.shade, window=s.shown, tileset="dark")
 
     def view(self) -> K.Root:
-        s = self.maps["placer"]
-        binds = (KY.Binding("z", "zone", "Zone"), KY.Binding("v", "map.overview", "Overview"))
-        comp = map_component(
-            s, self.detail, lambda: (self.detail(None), 1), focused=self.focused == "placer", bindings=binds,
-            fit=self.fit, style={"width": "40", "height": "10"},
-        )  # fmt: skip
-        return K.Root(comp)
+        binds = (KY.Binding("z", "zone", "Zone"), KY.Binding("v", "map.fit", "The whole map"))
+        style = {"width": "40", "height": "10"}
+        return K.Root(map_component(self.maps["placer"], self.detail, focused=True, bindings=binds, style=style))
 
     def action_zone(self) -> None:
         self.zones += 1
 
 
 def test_the_placers_z_and_v():
+    """Scenario "The placer's z and v": `z` is the presenter's; `v` is left to the browser (the whole map)."""
     h = Harness(Placer(), size=(80, 20))
-    state = h.presenter.maps["placer"]
     h.press("z")
     assert h.presenter.zones == 1
-    assert not state.overview
+    keys = h.find("placer").view_keys
+    assert keys["v"] == "fit" and "z" not in keys and keys["right"] == "step(1,0)"
+    before = h.view()
     h.press("v")
-    assert state.overview
+    assert h.presenter.zones == 1 and h.view() == before
 
 
-def test_a_fitted_window():
-    h = Harness(Placer(fit=True), size=(80, 20))
-    state = h.presenter.maps["placer"]
-    h.report("placer", 40, 10)  # the map's size as a browser reports it
-    assert h.presenter.laid_sizes["placer"] == (40, 10)
-    assert (state.window.cols, state.window.rows) == (20, 10)
-    assert state.cursor is not None
-    x, y = state.cursor
-    assert state.window.x0 <= x < state.window.x0 + 20 and state.window.y0 <= y < state.window.y0 + 10
+def test_the_whole_level():
+    """Scenario "The whole level": the node of a map wider than its pane holds every cell, no cursor drawn in them."""
+    s = WH.Session(One(Placer()), (80, 20))
+    state = s.presenter.maps["placer"]
+    state.cursor = (5, 5)
+    n = node(s.view_message(), "placer")
+    assert len(n["cells"]) == 12 and {len(row) for row in n["cells"]} == {32}
+    plain = n["cells"]
+    state.cursor = (6, 5)
+    moved = node(s.resend(), "placer")
+    assert moved["cells"] == plain and moved["cursor"][1:] == [6, 5]
 
 
 def test_the_map_keys_in_the_footer():
@@ -165,8 +166,8 @@ def test_the_map_keys_in_the_footer():
     p = Placer()
     p.focused = "placer"
     shown = [b.action for b in TR.footer_bindings(p, ())]
-    assert "zone" in shown and "map.overview" in shown
-    assert "z" not in shown  # the owner's `z` shadows MapView's Overview
+    assert "zone" in shown and "map.fit" in shown
+    assert "z" not in shown  # the owner's `z` shadows nothing of the map's
 
 
 # ---------------------------------------------------------------------- Sized and scroll_to()
