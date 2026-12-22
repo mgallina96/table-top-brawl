@@ -283,7 +283,9 @@ numpad's), stopping the browser's page zoom, and the screen's bindings SHALL ste
 preview's main map); its owner SHALL fit the window to the pane at that zoom (fewer, bigger cells in the same room).
 The client SHALL draw every character of the map that many times bigger and turn the mouse into the place on the
 map's text through it. The wheel SHALL never zoom a map. The `zoom` map action SHALL still step a zoomable map. The fight's map SHALL be
-zoomable, its subtitle naming a zoom other than 100%. A map that isn't zoomable SHALL ignore a step; the terminal
+zoomable, its subtitle naming a zoom other than 100%. A zoom step SHALL leave
+the map's room as tall as it was, and on the flat map the client SHALL glide it (160 ms): the map drawn at the new zoom
+grows or shrinks from where its cells were, over the look it had. A map that isn't zoomable SHALL ignore a step; the terminal
 draws every map at 100%, and the zoom keys there SHALL leave it so.
 
 A middle-button drag over a map SHALL pan its window for as long as the button is held: the client SHALL turn the
@@ -331,6 +333,17 @@ SHALL leave the zoom at 100% and say that it works in the browser.
 - **WHEN** ctrl is held with `=`, `+` (on its own key, as on an Italian keyboard, or the numpad's), `-` or the
   numpad's minus
 - **THEN** the client sends `ctrl+plus` or `ctrl+minus` (client test)
+
+#### Scenario: The same room at every zoom
+
+- **WHEN** the fight's map is zoomed through every step, flat or in 3D
+- **THEN** its height on the page doesn't change
+
+#### Scenario: A smooth zoom
+
+- **WHEN** ctrl+plus zooms the flat map from 100% to 125%
+- **THEN** every cell starts where it was drawn and glides to its new place (client test; a browser test sees the
+  canvases start at 0.8 of their size and nothing of the old look left at the end)
 
 #### Scenario: Not zoomable
 

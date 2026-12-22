@@ -16,6 +16,7 @@ from fights.present.fight import text as PF_TEXT
 from fights import fight as F
 from fights.engine import resolve as R
 from fights.present import events as EV
+from fights.present import kit as K
 from fights.present.fight import setup as FS
 from fights.present.fight.screen import FightPresenter, FightProgram
 from fights.web import host as WH
@@ -331,6 +332,51 @@ def test_the_map_node_carries_its_window(tmp_path):
     wins = [op["f"]["win"] for op in patch["ops"] if op["id"] == "map" and "win" in op.get("f", {})]
     assert wins == [[0, 3]]
     assert any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])  # the window's cells with it
+
+
+def test_the_same_room_at_every_zoom(tmp_path):
+    """Scenario "The same room at every zoom": on the flat map and in 3D a zoom step leaves the map as tall as it was
+    (a new height made the 3D camera jump to its place instead of gliding there)."""
+    for view3d in (False, True):
+        program = FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json")))
+        session = WH.Session(program, SIZE)
+        session.set_layers(on=True)
+        session.view_message()
+        session.presenter.view3d = view3d
+        tall = set()
+        for key in ["0", "0"] + ["ctrl+minus"] * 3 + ["ctrl+plus"] * 7:
+            session.handle({"type": "key", "key": key})
+            tall.add(K.find(session.presenter.view(), "map").style["height"])
+        assert len(tall) == 1, (view3d, tall)
+
+
+@pytest.mark.web
+def test_a_smooth_zoom_in_chromium(chromium, tmp_path):
+    """Scenario "A smooth zoom": ctrl+plus on the flat map: its canvases grow from where the cells were over the look
+    they had, and nothing of it is left at the end."""
+    from fights.web import server as SV
+    from web_browser import serving
+
+    program = FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json")))
+    server = SV.Server(lambda: program)
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        page.goto(url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        page.evaluate(
+            """() => { window.glides = []; const animate = Element.prototype.animate;
+            Element.prototype.animate = function (frames, timing) {
+              window.glides.push([this.className, frames[0].transform]); return animate.call(this, frames, timing); }; }"""
+        )
+        page.keyboard.press("Control+Equal")
+        page.wait_for_function("window.glides.length > 1", timeout=15000)
+        glides = dict(page.evaluate("window.glides"))
+        assert "scale(1)" in glides["map-zoom"]
+        assert "scale(0.8)" in glides["map"]  # 100% over 125%
+        page.wait_for_function(
+            "!document.querySelector('.map-zoom') && !document.getAnimations().some((a) => a.effect.target.matches('canvas'))",
+            timeout=5000,
+        )
 
 
 def test_zoom_to_fit(tmp_path):

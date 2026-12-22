@@ -35,6 +35,7 @@
   // has faded over the flat map (painted under it from the start), toward 3D the flat map's look is kept as a still
   // picture until the 3D view covers it.
   import { untrack } from "svelte";
+  import { ZoomGlide, placeOver, through, type Layout } from "../zoom";
   import { DragPan, PanSender, modifiers, type Reach } from "../input";
   import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
@@ -188,7 +189,7 @@
   const mapMotion = new MapMotion(
     () => player,
     grid,
-    () => drawAll(),
+    () => drawAll(true),
     (cells) => {
       measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
       light?.poke();
@@ -528,16 +529,15 @@
     return { ...metrics, cw: metrics.cw * z, lh: metrics.lh * z, ascent: metrics.ascent * z, fontSize: metrics.fontSize * z };
   }
 
-  function drawAll(): void {
+  /** The canvas at its size and place now, painted (`soon`: once every change of this update is in, painted once). */
+  function drawAll(soon = false): void {
     if (!canvas || !canvasEl) return;
     const w = autoW ? Math.max(frame[0], needW) : frame[0];
     const h = autoH ? Math.max(frame[1], needH) : frame[1];
     canvas.setup(zoomed(), Math.ceil(w / zoom), Math.ceil(h / zoom), [offX, offY], bg, cw);
     untrack(() => {
-      const now = performance.now();
-      compose(now);
-      tilt(now);
-      measure("redraw", () => canvas!.drawAll(grid));
+      if (soon) invalidate(null);
+      else repaint();
       placeFog();
       placeGuides();
     });
@@ -980,6 +980,26 @@
   let no3d = false; // the 3D view failed here (no renderer): `3` switches at once
   let still: HTMLCanvasElement | null = null;
 
+  // a zoom step on the flat map (zoom.ts): before its canvases take the new node, their look is kept and they are
+  // placed over it; drawn at the new zoom, they glide to their own place
+  const zoomGlide = new ZoomGlide();
+  let laid: Layout | null = null; // the flat map's layout as last drawn (null: none, or the 3D view)
+  $effect.pre(() => {
+    const now: Layout | null = win && !view3d ? { zoom, win, offset: [offX, offY], cw } : null;
+    untrack(() => {
+      const before = laid;
+      laid = now;
+      if (!before || !now || before.zoom === now.zoom || before.cw !== now.cw || !canvasEl || !inner || morph) return;
+      const start = through(zoomGlide.now(canvasEl), placeOver(before, now, [metrics.cw, metrics.lh]));
+      const layers = [...inner.querySelectorAll<HTMLCanvasElement>("canvas:not(.map3d):not(.map-zoom)")];
+      const look = lookNow();
+      if (!look) return;
+      look.className = "map-zoom";
+      zoomGlide.start(layers, look, start, [canvasEl.offsetLeft, canvasEl.offsetTop]);
+    });
+  });
+  $effect(() => () => zoomGlide.end());
+
   // before the flat canvases take the new node: a switch by `3` (the cell width 2 before and after, not the map's
   // first node) starts a transition, or turns the running one back
   $effect.pre(() => {
@@ -997,6 +1017,7 @@
   /** The view switched to 3D (`on`) or to the tactical view: a transition where it can play (`by3`: by the view key,
    * not the overview's), else at once. */
   function switched(on: boolean, by3: boolean): void {
+    zoomGlide.end();
     if (!on) {
       if (!by3 || !drawing3d || !lastLive) return endedAt(null);
       held = lastLive;
@@ -1025,22 +1046,20 @@
     if (!map3d?.endMorph() || morph) endedAt(t); // no scene yet (or it said nothing): over all the same
   }
 
-  /** The flat map's look as the page shows it now on a still canvas over its layers (each layer at its place with
-   * its page blend), under the 3D canvas, which fades in over it. Its `still` hook: the flat canvas's `draws` then. */
-  function takeStill(): void {
-    dropStill();
-    if (!inner || !canvasEl) return;
+  /** The flat map's look as the page shows it now, on a canvas of the box's size (each layer at its place with its
+   * page blend). */
+  function lookNow(): HTMLCanvasElement | null {
+    if (!inner) return null;
     const dpr = window.devicePixelRatio || 1;
     const box = inner.getBoundingClientRect();
     const c = document.createElement("canvas");
-    c.className = "map-still";
     c.setAttribute("aria-hidden", "true");
     [c.width, c.height] = [Math.max(1, Math.round(box.width * dpr)), Math.max(1, Math.round(box.height * dpr))];
-    c.style.cssText = `position: absolute; left: 0; top: 0; width: ${box.width}px; height: ${box.height}px; z-index: 1; pointer-events: none`;
-    inner.appendChild(c);
+    c.style.cssText = `position: absolute; left: 0; top: 0; width: ${box.width}px; height: ${box.height}px; pointer-events: none`;
+    inner.prepend(c); // under the layers
     const at = c.getBoundingClientRect();
     const g = c.getContext("2d");
-    if (!g) return;
+    if (!g) return c;
     g.fillStyle = bg;
     g.fillRect(0, 0, c.width, c.height);
     for (const el of inner.querySelectorAll("canvas")) {
@@ -1052,7 +1071,18 @@
       g.globalCompositeOperation = cs.mixBlendMode === "multiply" || cs.mixBlendMode === "screen" ? cs.mixBlendMode : "source-over";
       g.drawImage(el, (r.left - at.left) * dpr, (r.top - at.top) * dpr, r.width * dpr, r.height * dpr);
     }
-    g.globalCompositeOperation = "source-over";
+    return c;
+  }
+
+  /** The flat map's look kept over its layers, under the 3D canvas, which fades in over it. Its `still` hook: the flat
+   * canvas's `draws` then. */
+  function takeStill(): void {
+    dropStill();
+    const c = canvasEl && lookNow();
+    if (!c || !canvasEl) return;
+    c.className = "map-still";
+    c.style.zIndex = "1";
+    inner!.appendChild(c);
     stillBox = rectOf(canvasEl); // the tactical view's canvas, before it takes the 3D node
     c.dataset.still = canvasEl.dataset.draws ?? "0";
     still = c;

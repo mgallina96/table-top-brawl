@@ -956,10 +956,12 @@ class Board:
                 max(1, int((w - 4) // 2 / z)),
                 max(1, int((h - 4 - self.fight.log_strip.strip_rows()) / z)),
             )  # header, footer, border, strip
+            view.room = max(1, h - 4 - self.fight.log_strip.strip_rows() - 1)
             view.window.fit(self.fight.grid, max(1, cols - rw), max(1, rows - 1 - rw))  # a line for who is off screen
             view.frame, view.pad = None, (0, 0)
         else:
             cols, rows = self.window_size()
+            view.room = rows
             cols, rows = max(1, int(cols / z)), max(1, int(rows / z))
             view.window.fit(self.fight.grid, cols - rw, rows - rw)
             view.frame = (cols, rows)

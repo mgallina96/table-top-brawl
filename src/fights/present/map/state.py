@@ -95,6 +95,7 @@ class MapState:
         self.window: MD.Viewport | None = None
         self.budget: tuple | None = None  # (columns, rows) of text the overview may take
         self.frame: tuple | None = None  # (cols, rows) cells of a fixed pane (the fight screen); None: as big as needed
+        self.room: int = 1  # the pane's lines, whatever the zoom (with `frame`, or in 3D)
         self.pad: tuple = (0, 0)  # characters and lines before the map's first cell (a small map centred in the frame)
         self.ruler: tuple = (0, 0)  # characters and lines the rulers take before the first cell (ruled(); 0: none)
         self.shade: set = set()

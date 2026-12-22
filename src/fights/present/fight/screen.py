@@ -649,8 +649,9 @@ class FightPresenter(FightLogic, Presenter):
         m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what `c` and `[` / `]` go to
         frames, roster, floors = self.motion_frames()
         grid, foot, n, (px, py) = self.map_cut()
-        if m.scene is not None and m.window is not None:  # web-map-3d: the pane as tall as the flat map would be
-            n = m.frame[1] if m.frame else m.window.rows + m.ruler[1]
+        tall = math.ceil(n * m.zoom)
+        if m.window is not None and (m.frame or m.scene is not None):  # the same at every zoom: the 3D camera glides
+            tall = m.room
         shown = m.display and (self.expanded or self.pane_shown())
         layers = self.board.map_layers(m, self.chars)
         return K.Pane(
@@ -668,7 +669,7 @@ class FightPresenter(FightLogic, Presenter):
                     window=None if m.window is None else (m.window.x0, m.window.y0),
                     reach=None if m.window is None else m.window.reach(),
                     id="map",
-                    style={"height": str(max(1, math.ceil(n * m.zoom)))},
+                    style={"height": str(max(1, tall))},
                     view3d=self.view3d,  # web-map-3d: `3`
                     floor_frames=floors if (layers or {}).get("floor") is not None else (),  # map-3d-motion
                     **(layers or {}),

@@ -1473,7 +1473,7 @@ export class Scene3D {
     else {
       e.cx += (g.cx - e.cx) * k;
       e.cz += (g.cz - e.cz) * k;
-      e.r += (g.r - e.r) * k;
+      e.r *= (g.r / e.r) ** k; // a zoom: the same share of the size at each moment, near or far
     }
     this.aim(e);
     this.camera.far = e.r * 3 + 50;

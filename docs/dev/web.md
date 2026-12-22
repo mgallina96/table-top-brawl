@@ -147,6 +147,9 @@ token: change both together (there is no generator since Textual left).
   move and leave (with shift, ctrl, alt), a middle-button drag's `pan` (numbered: its answer's `ack` says which one
   it answers, so the client keeps its own offset until then), never the wheel, which does nothing over a map; the host turns it into a map cell as `MapView.cell_at()` does, so
   the presenters get the map events they got before.
+- **A zoom step glides** (`zoom.ts`): `kit/Map.svelte` keeps a picture of the flat map before its canvases take the new
+  node, then animates both from the old cells' places to the new ones. The map's height is `MapState.room` at every zoom:
+  a new height resizes the 3D canvas, and its camera then jumps instead of gliding.
 - **`play`: the client plays and ends the motion (animation-pace).** A map's new motion goes as one `play` (its `motion`
   number, each frame the cells it changes from the one before, its ms; `after` empty; `speed` when not 1) before the
   patch, and its cells are taken out of that patch. The client keeps the last frame until the patch the motion's end
