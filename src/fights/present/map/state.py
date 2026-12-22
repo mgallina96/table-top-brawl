@@ -15,6 +15,7 @@ sends a focused map its keys first (`fights.present.behave.map_key()`).
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from itertools import count
 from typing import TYPE_CHECKING
 
@@ -24,7 +25,7 @@ from fights.present import keys as KY
 from fights.present.map import draw as MD
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
 WARNING, INFO = "warning", "information"  # a notice's severity, as Textual names them
 MOTION, FRAME, HOLD = "motion", "frame", "hold"  # the timers a map asks for: the whole motion, one frame, the hold
@@ -32,9 +33,9 @@ FOG = "fog"  # ... and the fog's clock
 FOG_STEP = 0.4  # how far the fog drifts (cells of the noise) at each tick ...
 FOG_TICK_S = 1.0  # ... every this many seconds, while a map with fog shows (whatever the OS says of reduced motion)
 MOTION_SLACK = 3.0  # seconds a host-paced motion waits past its frames' total for the client's `played` (a silent tab)
-TURN, FOLLOW, SHOW = "turn", "follow", "show"  # MapState.look()'s kinds
+TURN, FOLLOW, SHOW, LEVEL = "turn", "follow", "show", "level"  # MapState.look()'s kinds
 # the actions of a map's keys the browser does (view.ts), nothing of them the presenter's
-VIEW_ACTIONS = frozenset(("step", "pan", "page", "recentre", "jump", "fit", "zoom"))
+VIEW_ACTIONS = frozenset(("step", "pan", "page", "recentre", "jump", "fit", "zoom", "level"))
 
 _asked = count(1)  # numbers every look and every cursor placed, one count for all maps: a new map never repeats one
 
@@ -91,7 +92,9 @@ class MapState:
 
     Its owner sets `grid`, `shade` (the cells the cursor may go to), `home` (where the cursor goes on focus), `actor`
     (where `c` recentres; None: the cursor) and `fighters` (the cells `[` and `]` go through, in initiative order). On a
-    map with levels it shows one (`level`, `shown`): `<` / `>` go up / down. `keep_cursor`: the cursor stays where it
+    map with levels the browser shows one and holds them all: `level` is the one it was last asked for or said it shows
+    (`at_level()` turns it for a drawing), `whole` whether every level is drawn (`staged`: a host that sends the one
+    shown first, then the others). `keep_cursor`: the cursor stays where it
     was on blur (the editor's maps); `drags`: a press on one cell and its release on another mark a zone (both
     corners). `whole_motion`: a motion runs on one timer for its total (a host that plays the frames itself, the web's
     client) instead of a timer per frame. `host_paced`: the host's client reports the motion's end (`motion_played()`),
@@ -104,6 +107,8 @@ class MapState:
         self._grid: dict | None = None
         self._map_id = ""
         self._level = 0
+        self.whole = True  # every level is drawn and sent; False: only the one shown yet
+        self.staged = False  # the host sends a new map's shown level first (it turns `whole` on for the rest)
         self.shade: set = set()
         self._cursor: tuple | None = None
         self.placed = 0  # the number of the last cursor put here (the browser's own steps don't count)
@@ -159,7 +164,7 @@ class MapState:
     @map_id.setter
     def map_id(self, name: str) -> None:
         if name != self._map_id:
-            self._map_id, self._level = name, 0
+            self._map_id, self._level, self.whole = name, 0, not self.staged
 
     @property
     def cursor(self) -> tuple | None:
@@ -172,8 +177,17 @@ class MapState:
             self.placed = next(_asked)
         self._cursor = cell
 
-    def cursor_told(self, cell: Sequence[int]) -> bool:
-        """The browser's cursor is on `cell`; a cell it can't take is dropped (False) and ours sent back."""
+    def cursor_told(self, cell: Sequence[int] | None, level: int | None = None) -> bool:
+        """The browser's cursor is on `cell`; a cell it can't take is dropped (False) and ours sent back.
+
+        `level`: the level it shows, told when it changed (a shape or a zone begun on the one left is dropped); with
+        no `cell` nothing there takes the cursor.
+        """
+        if level is not None and level != self._level and 0 <= level < (self.grid or {}).get("levels", 1):
+            self._level, self.anchor = level, None
+        if cell is None:
+            self._cursor = None
+            return True
         cell = tuple(cell)
         if cell not in self.shade:
             self.placed = next(_asked)
@@ -184,8 +198,8 @@ class MapState:
     def look(self, cell: Sequence[int] | None, kind: str = TURN) -> None:
         """Ask the browser to show `cell`, once: TURN centres it, FOLLOW only while it follows, SHOW scrolls the least.
 
-        TURN and SHOW show the cell's level too; for FOLLOW the browser asks for it (`show_cell()`), as only it knows
-        whether it follows.
+        Each shows the cell's level too, and LEVEL nothing else (the window stays). For FOLLOW the browser tells the
+        level it went to (cursor_told()), as only it knows whether it follows.
         """
         if self.grid is None or cell is None:
             return
@@ -240,13 +254,29 @@ class MapState:
 
     @property
     def level(self) -> int | None:
-        """The level shown (None on a map without levels)."""
+        """The level the browser was last asked for or said it shows (None on a map without levels)."""
         return self._level if self.grid is not None and R.leveled(self.grid) else None
 
     @property
     def shown(self) -> MD.Viewport | None:
         """The cells drawn: the whole map, or the whole of the level shown (None without a map)."""
         return None if self.grid is None else MD.Viewport.whole(self.grid, self._level)
+
+    @property
+    def levels(self) -> list[int]:
+        """The levels to draw now, in level_order(): every one, or the one shown while the rest waits (`whole`)."""
+        if self.grid is None:
+            return []
+        return MD.level_order(self.grid) if self.whole else [self._level]
+
+    @contextmanager
+    def at_level(self, z: int) -> Iterator[None]:
+        """`level` and `shown` are level `z`'s inside (each level is drawn by the same code)."""
+        was, self._level = self._level, z
+        try:
+            yield
+        finally:
+            self._level = was
 
     def level_of(self, cell: Sequence[int]) -> int:
         """The level of `cell` (0 on a map without levels)."""
@@ -270,27 +300,6 @@ class MapState:
             self.cursor = min(here, key=lambda c: (max(abs(c[0] - x), abs(c[1] - y)), c[1], c[0]), default=None)
         self.anchor = None
         return True
-
-    def show_cell(self, cell: Sequence[int]) -> None:
-        """The browser looks at `cell`, on a level it hasn't: show that level."""
-        if self.show_level(self.level_of(cell)):
-            self.redraw()
-
-    def level_step(self, step: int) -> None:
-        """`<` / `>`: the tab on the left / right along level_order(); one level says so."""
-        if self.grid is None:
-            return
-        if not R.leveled(self.grid):
-            self.notice("This map has one level", WARNING)
-            return
-        order = MD.level_order(self.grid)
-        place = order.index(self._level) + step
-        if not 0 <= place < len(order):
-            here = R.level_name(self._level, self.grid)
-            self.notice(f"No level {'above' if step > 0 else 'below'} {here}", INFO)
-            return
-        self.show_level(order[place])
-        self.redraw()
 
     # ------------------------------------------------------------------ callouts and motion
 
@@ -444,10 +453,10 @@ class MapState:
         self.emit(EV.MapCleared(self.id))
 
     def act(self, action: str) -> None:
-        """Run a binding's action (`level(1)`, `pick`, ...) on the state; one of VIEW_ACTIONS is the browser's."""
+        """Run a binding's action (`pick`, `clear`, ...) on the state; one of VIEW_ACTIONS is the browser's."""
         name, args = KY.parse_action(action)
         if name not in VIEW_ACTIONS:
-            {"pick": self.pick, "clear": self.clear, "level": self.level_step}[name](*args)
+            {"pick": self.pick, "clear": self.clear}[name](*args)
 
     # ------------------------------------------------------------------ the mouse
 

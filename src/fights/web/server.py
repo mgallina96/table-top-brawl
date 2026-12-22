@@ -181,6 +181,8 @@ class Server:
                 for play in session.take_plays():  # a motion's frames first: the patch after it holds no map cell
                     out.put_nowait(play)
                 out.put_nowait(answer)
+                if (more := session.rest()) is not None:  # the levels a map's first view left out
+                    out.put_nowait(more)
         except WebSocketDisconnect:
             return
         finally:

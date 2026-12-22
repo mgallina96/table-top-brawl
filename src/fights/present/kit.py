@@ -118,6 +118,9 @@ class Component:
         return self.style.get("display", "block") != "none"
 
 
+LEVEL_MARK = "\ue000"  # in the title of a pane holding a map with levels: where the browser names the level shown
+
+
 class Container(Component):
     """A component holding others, in order."""
 
@@ -166,6 +169,43 @@ class Column(Container):
 
 class Grid(Container):
     """Components in a grid (Textual's Grid): `grid-size`, `grid-columns` and `grid-gutter` in its style."""
+
+
+class Panes(Container):
+    """The fight screen's panes, laid out by the browser (display-switches-client): every one, whatever is shown.
+
+    `layout` "fight": the client gives each its place from the window's size and what it shows
+    (web/client/src/layout.ts, screen.ts), by its role in `roles` ({a child's id: "bar", "turn", "details", "map",
+    "strip", "note" or "log"}).
+    `switches`: the keys that change what shows, {key: action}, answered in the page; `acts`: the keys that act, which
+    give the panes back first; `home`: the ids Esc leaves for the actions; `names`: {id: the pane's title}, for the
+    notice that it isn't shown; `beside`: the columns the narration takes beside them; `strip`: the rows of the log's
+    strip under the big map (0: none). `fight`: which fight it is (another one starts from the settings); `back`: how
+    often the host gave the panes back from the big map or the whole-screen log (a pick made there).
+    """
+
+    def __init__(
+        self,
+        *items: Component,
+        roles: dict[str, str],
+        switches: dict[str, str] | None = None,
+        acts: Iterable[str] = (),
+        home: Iterable[str] = (),
+        names: dict[str, str] | None = None,
+        beside: int = 0,
+        strip: int = 0,
+        fight: str = "",
+        back: int = 0,
+        **kw: object,
+    ) -> None:
+        """The panes `items`, with their roles, the page's keys and what of the layout is the host's."""
+        super().__init__(*items, **kw)  # type: ignore[arg-type]
+        self.layout = "fight"
+        self.roles = dict(roles)
+        self.switches = dict(switches or {})
+        self.acts, self.home = tuple(acts), tuple(home)
+        self.names = dict(names or {})
+        self.beside, self.strip, self.fight, self.back = beside, strip, fight, back
 
 
 @dataclass
@@ -725,8 +765,68 @@ class Header(Component):
 
 
 @dataclass
-class Map(Component):
+class MapLayers(Component):
+    """What a map draws of one level: its cells (`text`), its ground layers, its 3D floor, a motion's frames (Map)."""
+
+    text: Text | str = ""
+    origin: tuple[int, int] = (0, 0)
+    elsewhere: tuple[tuple[str, str, int], ...] = ()
+    frames: tuple[tuple[Text, int], ...] = ()
+    motion: int = 0
+    ground: tuple | None = None  # the ground layers' marks (None: the text holds the marks and the fog)
+    round: int = 0  # stacking-marks: the state's round (the marks' age is measured against it)
+    fresh_from: int = 0  # stacking-marks: the index in `ground` of the first mark the change shown made
+    raised: tuple = ()
+    living: tuple = ()
+    lying: tuple = ()
+    fog: dict | None = None
+    mark_style: dict | None = None
+    liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the level's and one cell round)
+    wet: dict | None = None  # wet-surfaces: {"water": cells, "oil": cells, "fg", "shift"} (layers.wet_cells())
+    spills: dict | None = None  # spills: {kind: ((col, row, left, turns), ...)} (layers.spill_cells())
+    flames: tuple = ()  # standing-flames: the cells whose tile has `flames` (the level's and one cell round)
+    cold: tuple = ()  # gore-effects: the cells whose tile is `cold` (the level's and one cell round)
+    gore: bool = False  # gore-effects: the client draws the gore effects (settings.gore())
+    gore_overkill: bool = False  # overkill-unbound: ... past the overkill's usual caps (settings.gore_overkill())
+    paths: tuple = ()
+    effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
+    figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`
+    figure_frames: tuple = ()  # the figures at each of `frames` (a host paints them with the frame)
+    path_frames: tuple = ()  # web-path-lines: the turn's previews at each of `frames` (a host paints them with it)
+    ground_frames: tuple = ()  # web-hit-by-hit: how many `ground` entries each of `frames` shows (() : at the end)
+    icons: dict | None = None  # {name: ((class, tag, attrs, dots), ...)}: the shapes of the icons `figures` name
+    upright: tuple = ()  # the ids of the one-cell humanoids drawn as an icon: a person's height in the 3D view
+    baselines: dict | None = None  # {name: its baseline in view box units}: the icons' (glyph-icons)
+    light: dict | None = (
+        None  # web-dynamic-lighting: the map's light for the client's light pass (layers.light_field())
+    )
+    floor: Text | str | None = None  # web-map-3d: the level drawn bare (map_text(bare=True)), the 3D view's floor
+    solids: dict | None = None  # web-map-3d: the level's standing cells (layers.solid_field())
+    living_frames: tuple = ()  # map-3d-motion: `living` at each of `frames` (a host paints them with the frame)
+    calls: tuple = ()  # the callouts shown: (col, row, text, style) on the cell each is about
+    call_frames: tuple = ()  # ... at each of `frames`
+    floor_frames: tuple = ()  # map-3d-motion: `floor` at each of `frames` (Text or str each)
+    strikes: tuple = ()  # map-3d-motion: each frame's `strike` and `flash` ({} for none), layers.strikes_of()
+
+
+@dataclass
+class Level(MapLayers):
+    """One level of a map with levels, a child of its Map: `z` and its `name`, its `size` in cells, what it draws.
+
+    With no `text` the browser is still to be sent it (MapState.whole): it shows when it comes.
+    """
+
+    z: int = 0
+    name: str = ""
+    size: tuple[int, int] = (0, 0)
+
+
+@dataclass
+class Map(MapLayers):
     """A map as its presenter drew it: the Rich `text` of the whole level shown, two characters a cell.
+
+    On a map with levels `levels` holds each (Level, in draw.level_order()) and the map's own drawing fields stay
+    empty; a map with one is its own level.
 
     `origin`: the map cell of the text's first cell (levels lie one under the other in the engine's rows); every other
     cell of a field about the view is a map cell too, the layers' are the text's own. The browser owns the view (the
@@ -754,8 +854,8 @@ class Map(Component):
     then `raised` (the blocking cells),
     `living` (the living fighters' cells, `[col, row, key, soil, material, colour, label]` with their fighter id as
     the key, their soil, their material ("" plain blood), their side's colour and their label; side-overlay),
-    `side_overlay` (the client draws the side overlay), `lying` (web-lying-labels: the label cells of the fighters
-    lying down on the level
+    `picking` (the player picks a target: the client shows the side overlay), `lying` (web-lying-labels: the label
+    cells of the fighters lying down on the level
     and one cell round it, `[col, row, key, side]`, `side` 1 to the right, -1 to the left), `fog` ({density, color}
     or None), `mark_style` ({opacity, blood, scorch, paths}: `paths` the colour of each kind of path), `liquid`
     (liquid-surfaces: `{"water": cells, "lava": cells}`, the cells whose tile has a `liquid`), `wet` (wet-surfaces:
@@ -779,18 +879,14 @@ class Map(Component):
     model's numbers, for the client's light pass (layers.light_field(); the text then holds no light).
     `guides` (icon-preview): the client draws the cell grid and each figure's baseline over the map; `zoom` with
     `fixed_zoom`: the client keeps that zoom whatever the zoom keys do (a still, the icon preview's zoom strip).
-    `calls`: the callouts shown (layers.calls_of()), which the client places. `view3d` (web-map-3d): the client lays
-    its 3D view over the map (where it can draw one); with it, `floor` (the level drawn with no fighters and every
-    standing cell as the floor under it, map_text(bare=True)) and `solids` (`{at, shapes, cells}`,
-    layers.solid_field()). `view_key` (map-3d-tactical-transition): the key that switches the views (the client tells
-    it from any other key).
+    `calls`: the callouts shown (layers.calls_of()), which the client places. `floor` (web-map-3d: the level drawn with
+    no fighters and every standing cell as the floor under it, map_text(bare=True)) and `solids` (`{at, shapes, cells}`,
+    layers.solid_field()) are what the client's 3D view draws besides, whichever view shows (the fight's map only).
     Map-3d-motion, while a motion plays: `living_frames` (the `living` entries at each of `frames`), `floor_frames`
     (the `floor` at each, drawn with the frame's flashes, glyphs and callouts; only with `floor`) and `strikes` (each
     frame's `strike` and `flash` for the 3D view's cards, layers.strikes_of()); a host paints them with the frame.
     """
 
-    text: Text | str = ""
-    origin: tuple[int, int] = (0, 0)
     map_id: str = ""
     shade: Iterable[tuple[int, int]] | str = ()
     home: tuple[int, int] | None = None
@@ -800,59 +896,25 @@ class Map(Component):
     cursor: tuple[int, int, int] | None = None
     cursor_look: dict | None = None
     look: tuple[int, int, int, str] | None = None
-    elsewhere: tuple[tuple[str, str, int], ...] = ()
     view_keys: dict | None = None
     free_keys: dict | None = None
     tip: tuple[int, int, str] | None = None
     rulers: bool = False
     offscreen: bool = False
     opens: str = ""
-    frames: tuple[tuple[Text, int], ...] = ()
     beside: tuple[tuple[str, tuple[Text | tuple[FighterCard, ...], ...]], ...] = ()
     zoom: float = 1.0  # with `fixed_zoom`: how many times bigger the client draws each character
-    motion: int = 0
     can_focus: bool = True
     bindings: tuple = ()  # keys.Binding rows tried before MAP_BINDINGS while it has the focus (a MapView subclass's)
-    ground: tuple | None = None  # the ground layers' marks (None: the text holds the marks and the fog)
-    round: int = 0  # stacking-marks: the state's round (the marks' age is measured against it)
-    fresh_from: int = 0  # stacking-marks: the index in `ground` of the first mark the change shown made
-    raised: tuple = ()
-    living: tuple = ()
-    lying: tuple = ()
-    side_overlay: bool = False  # side-overlay: the client draws every living fighter's side above every layer
-    fog: dict | None = None
-    mark_style: dict | None = None
-    liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the level's and one cell round)
-    wet: dict | None = None  # wet-surfaces: {"water": cells, "oil": cells, "fg", "shift"} (layers.wet_cells())
-    spills: dict | None = None  # spills: {kind: ((col, row, left, turns), ...)} (layers.spill_cells())
-
-    flames: tuple = ()  # standing-flames: the cells whose tile has `flames` (the level's and one cell round)
-    cold: tuple = ()  # gore-effects: the cells whose tile is `cold` (the level's and one cell round)
-    gore: bool = False  # gore-effects: the client draws the gore effects (settings.gore())
-    gore_overkill: bool = False  # overkill-unbound: ... past the overkill's usual caps (settings.gore_overkill())
-    paths: tuple = ()
-    effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
-    figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`
-    figure_frames: tuple = ()  # the figures at each of `frames` (a host paints them with the frame)
-    path_frames: tuple = ()  # web-path-lines: the turn's previews at each of `frames` (a host paints them with it)
-    ground_frames: tuple = ()  # web-hit-by-hit: how many `ground` entries each of `frames` shows (() : at the end)
-    icons: dict | None = None  # {name: ((class, tag, attrs, dots), ...)}: the shapes of the icons `figures` name
-    upright: tuple = ()  # the ids of the one-cell humanoids drawn as an icon: a person's height in the 3D view
-    baselines: dict | None = None  # {name: its baseline in view box units}: the icons' (glyph-icons)
+    picking: bool = False  # side-overlay: the player picks a target, so the client shows every fighter's side
     guides: bool = False  # icon-preview: the cell grid and each figure's baseline drawn over it (sent only when on)
     fixed_zoom: bool = False  # icon-preview: `zoom` is the presenter's, not the zoom keys' (sent only when on)
-    light: dict | None = (
-        None  # web-dynamic-lighting: the map's light for the client's light pass (layers.light_field())
-    )
-    view3d: bool = False  # web-map-3d: the client shows the 3D view over the flat map (the fight screen's `3`)
-    floor: Text | str | None = None  # web-map-3d: the level drawn bare (map_text(bare=True)), the 3D view's floor
-    solids: dict | None = None  # web-map-3d: the level's standing cells (layers.solid_field())
-    view_key: str = ""  # map-3d-tactical-transition: the key of the view switch (`3`), on the fight map's node
-    living_frames: tuple = ()  # map-3d-motion: `living` at each of `frames` (a host paints them with the frame)
-    calls: tuple = ()  # the callouts shown: (col, row, text, style) on the cell each is about
-    call_frames: tuple = ()  # ... at each of `frames`
-    floor_frames: tuple = ()  # map-3d-motion: `floor` at each of `frames` (Text or str each)
-    strikes: tuple = ()  # map-3d-motion: each frame's `strike` and `flash` ({} for none), layers.strikes_of()
+    levels: tuple[Level, ...] = ()  # each level of a map with more than one
+
+    @property
+    def children(self) -> tuple[Component, ...]:
+        """Its levels, on a map with more than one."""
+        return self.levels
 
     @property
     def focusable(self) -> bool:

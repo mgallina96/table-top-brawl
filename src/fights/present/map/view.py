@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from fights.engine import resolve as R
 from fights.present import kit as K
 from fights.present import keys as KY
-from fights.present.map.draw import CURSOR_BG, Viewport, level_rows
+from fights.present.map.draw import CURSOR_BG, Viewport, level_order
 from fights.present.map.state import view_keys
 
 if TYPE_CHECKING:
@@ -73,6 +73,40 @@ def map_picture(
     return K.Row(*named, id=f"{cid}-levels", style={"width": "auto", "height": "auto"})
 
 
+def level_id(map_id: str, z: int) -> str:
+    """The id of level `z`'s node of map `map_id` (a map with one level has none: it is its own)."""
+    return f"{map_id}@{z}"
+
+
+def level_fields(state: MapState, draw: Callable[[int], dict]) -> dict:
+    """The kit.Map fields of what each level draws: `draw(z)`'s (kit.MapLayers' fields, but `origin`), by level.
+
+    On a map with levels one Level each (the ones still to come, MapState.whole, with no text); else the map's own.
+    `draw` runs with the state's `level` and `shown` at the level it draws.
+    """
+    grid = state.grid
+    if grid is None:
+        return {}
+    if state.level is None:
+        return {**draw(0), "origin": (0, 0)}
+    out = []
+    now = state.levels
+    for z in level_order(grid):
+        with state.at_level(z):
+            window = state.shown
+            out.append(
+                K.Level(
+                    id=level_id(state.id, z),
+                    z=z,
+                    name=R.level_name(z, grid),
+                    size=(grid["w"], grid["h"]),
+                    origin=(window.x0, window.y0),
+                    **(draw(z) if z in now else {}),
+                )
+            )
+    return {"levels": tuple(out)}
+
+
 def map_view(
     state: MapState,
     *,
@@ -90,19 +124,12 @@ def map_view(
     that are the map's (`map.<action>`, taken without the focus on it); `foot`: the side of the square the cursor
     covers; `ghost`: a label it carries; `name`: whose cell `actor` is.
     """
-    shown = state.shown
-    if shown is None:
+    if state.grid is None:
         return {}
-    shade = state.shade
-    if len(shade) == len(state.grid["cells"]):
-        shade = "all"
-    elif state.level is not None:
-        band = level_rows(state.grid, state.level)
-        shade = {c for c in shade if c[1] in band}
+    shade = "all" if len(state.shade) == len(state.grid["cells"]) else state.shade
     cursor = state.cursor if focused or state.keep_cursor else None
     look = {"bg": CURSOR_BG.removeprefix("on "), "foot": foot}
     return {
-        "origin": (shown.x0, shown.y0),
         "map_id": state.map_id,
         "shade": shade,
         "home": state.home,
@@ -131,39 +158,50 @@ def map_component(
     bindings: tuple = (),
     opens: str = "",
     offscreen: bool = False,
-    elsewhere: tuple = (),
+    elsewhere: Callable[[], tuple] | None = None,
     **view: object,
 ) -> K.Map:
-    """The `kit.Map` of `state` (its id), the whole level shown.
+    """The `kit.Map` of `state` (its id), every level whole.
 
-    `detail(frame)` draws it (None: the real state; a Frame: that frame of a motion), `layers()` cuts its ground layers
+    `detail(frame)` draws a level (None: the real state; a Frame: that frame of a motion), the state's `shown` its
+    window (level_fields()); `layers()` cuts its ground layers
     (fights.present.map.layers.ground_layers(), for a host that draws them). `key`: everything the two draw from (as
     the fight's MapKey); while it stays the same the map drawn last is given again (None: drawn each time). While a
     motion plays its frames are drawn once each (kept on the state for that motion) with their milliseconds.
-    `bindings`: the owner's keys, tried before the map's; `opens`, `offscreen`, `elsewhere`: kit.Map's; `view`:
-    map_view()'s.
+    `bindings`: the owner's keys, tried before the map's; `opens`, `offscreen`: kit.Map's; `elsewhere()`: who is on
+    the other levels (draw.elsewhere()); `view`: map_view()'s.
     """
-    frames: tuple[tuple[Text, int], ...] = ()
-    if state.playing and state.anim:
-        kept = state.drawn_frames
-        if kept is None or kept[0] != state.motion:
-            kept = (state.motion, tuple((detail(f), round(f.duration * MS)) for f in state.anim))
-            state.drawn_frames = kept
-        frames = kept[1]
-    if key is None or state.drawn is None or state.drawn[0] != key:
-        state.drawn = (key, detail(None), layers() if layers is not None else {})
-    _, text, cut = state.drawn
+
+    def drawn(z: int) -> dict:
+        """What level `z` draws."""
+        frames: tuple[tuple[Text, int], ...] = ()
+        if state.playing and state.anim:
+            kept = state.drawn_frames
+            if kept is None or kept[0] != state.motion:
+                kept = state.drawn_frames = (state.motion, {})
+            if z not in kept[1]:
+                kept[1][z] = tuple((detail(f), round(f.duration * MS)) for f in state.anim)
+            frames = kept[1][z]
+        if key is None or state.drawn is None or state.drawn[0] != key:
+            state.drawn = (key, {})
+        if z not in state.drawn[1]:
+            state.drawn[1][z] = (detail(None), layers() if layers is not None else {})
+        text, cut = state.drawn[1][z]
+        return {
+            "text": text,
+            "frames": frames,
+            "motion": state.motion if frames else 0,
+            "elsewhere": elsewhere() if elsewhere is not None else (),
+            **cut,
+        }
+
     return K.Map(
-        text=text,
-        frames=frames,
-        motion=state.motion if frames else 0,
         id=state.id,
         style=dict(style or {}),
         can_focus=can_focus,
         bindings=bindings,
         opens=opens,
         offscreen=offscreen,
-        elsewhere=elsewhere,
         **map_view(state, focused=focused, bindings=bindings, **view),
-        **cut,
+        **level_fields(state, drawn),
     )

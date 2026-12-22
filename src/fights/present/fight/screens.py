@@ -938,16 +938,16 @@ class Placement(FightDialog):
             lambda _frame: self.drawn(c),
             focused=self.focused == PLACE_MAP,
             key=(f.board.map_key(view, None), frozenset(self.zone_shown(c)), tuple(self.footprint(c).items())),
-            layers=lambda: f.board.map_layers(view, f.chars) or {},
+            layers=lambda: (f.board.map_layers(view, f.chars) or {}) | {"solids": None},  # flat: no 3D to draw
             style={"width": str(2 * min(cols, f.grid["w"])), "height": str(min(rows, f.grid["h"]) + cut)},
             offscreen=cut,
-            elsewhere=elsewhere(view.shown, f.chars, f.sides, f.side_colors),
+            elsewhere=lambda: elsewhere(view.shown, f.chars, f.sides, f.side_colors),
             tooltip=self.tooltip,
             ghost="" if self.zone_mode else label_of(c["name"], [x["name"] for x in f.chars]),
         )
 
     def map_title(self) -> str:
-        """The map pane's title: the map's name (and level) and the cursor's cell."""
+        """The map pane's title: the map's name (the browser adds the level) and the cursor's cell."""
         cursor = self.map.cursor
         return self.fight.board.map_title(self.map) + (f"  {R.fmt_cell(cursor, self.fight.grid)}" if cursor else "")
 

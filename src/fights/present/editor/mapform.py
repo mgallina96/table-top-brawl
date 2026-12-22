@@ -34,6 +34,7 @@ from fights.present.editor import maps as MP
 from fights.present.editor import records as PR
 from fights.present.editor.dialogs import Ask
 from fights.present.editor.docs import MapDoc, Source
+from fights.present.map.state import LEVEL
 from fights.present.map.view import map_component
 from fights.present.presenter import ERROR, INFO, WARNING, Presenter
 
@@ -1219,10 +1220,10 @@ class MapArea:
         self.after_edit(rows=False)
 
     def select_level(self, z: int) -> None:
-        """Paint level `z` (the painter shows it)."""
+        """Paint level `z` (the painter shows it, its window where it is)."""
         p = self.painter
         if p.grid is not None:
-            p.show_level(z)
+            p.look((0, z * (p.grid["h"] + 1)), LEVEL)
 
     def add_level(self) -> None:
         """`+`: a level on top, all open air (the legend's open-air entry, made when missing); the painter on it."""
