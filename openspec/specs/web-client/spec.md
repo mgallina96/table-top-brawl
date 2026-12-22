@@ -145,9 +145,8 @@ tab's id in tabs) and handled by `behave.click()`; a click on a footer key SHALL
 by CSS. A component's or an option's tooltip SHALL be shown by the client after half a second under the mouse, at most
 40 cells wide on `$panel`. The wheel and the scrollbars SHALL scroll natively without moving a highlight; the client
 SHALL keep a list's highlighted option and the focused component in view, and SHALL scroll a component into view on
-the host's `scroll` (at the top when asked). On a map the mouse SHALL be sent as its place on the map's text (press,
-release and move, with the modifiers), which the host turns into a map cell as before, so a click, a hover
-and a drag marking a zone behave as they do now. Text in a static or a log SHALL be selectable and copied by the
+the host's `scroll` (at the top when asked). On a map the mouse SHALL be sent as the map cell under it (press,
+release and move, with the modifiers); a middle-button drag SHALL send nothing. Text in a static or a log SHALL be selectable and copied by the
 browser; `ctrl+c` SHALL go to the server only when nothing is selected.
 
 #### Scenario: An option clicked
@@ -170,8 +169,8 @@ browser; `ctrl+c` SHALL go to the server only when nothing is selected.
 ### Requirement: Sizes from the browser
 
 The client SHALL send the window's size in cells on connect and on every resize, and, batched per frame, the size in
-cells of every component that reports its size, of every option list, tree and log (their page) and of every map
-(its window) whenever it changes. The host SHALL give a changed size to the presenter as `Sized` and use the page for
+cells of every component that reports its size, of every option list, tree and log (their page) whenever it changes; a map's size stays in the client,
+which fits its window. The host SHALL give a changed size to the presenter as `Sized` and use the page for
 `pageup` and `pagedown`. A presenter SHALL draw with its defaults until a size arrives.
 
 #### Scenario: Beside, then above

@@ -35,7 +35,7 @@ A scenario of the deltas not named below is unchanged and has its test already: 
 ## 4. The 3D switch and the side overlay
 
 - [ ] 4.1 `floor` and `solids` in the node in both views; `view3d` and `view_key` go; `3` flips the client's flag, then
-      `setting`
+      `setting`; `opens` the same whatever view shows, a small map growing only when it opens in 3D
 - [ ] 4.2 `picking` in place of `side_overlay`; `S` in the client; "sides" in the map's border; `logic.py`'s `side_overlay`,
       `view3d` and their actions go
 - [ ] 4.3 Tests: "On the wire", "Not for an old client", "Aiming", "Not for the AI" (harness); "Toggled", "In the replay",
@@ -47,7 +47,7 @@ A scenario of the deltas not named below is unchanged and has its test already: 
 
 - [ ] 5.1 The node's `levels`, each with the fields that depend on it; the draw key per level (with what shows through from
       the one below and above); the first view with one level, the others in the next patch
-- [ ] 5.2 `view.ts`: the level shown, `<`, `>`, `[`, `]` and a `look` onto another level, the cursor to the nearest shaded cell;
+- [ ] 5.2 The `level` message goes; `view.ts`: the level shown, `<`, `>`, `[`, `]` and a `look` onto another level, the cursor to the nearest shaded cell;
       `MapState`'s level and `level_step()` go; the painter's level bar and the world placer set it with a `look`
 - [ ] 5.3 A motion's frames for each level it touches
 - [ ] 5.4 Tests (harness): "Only the level that changed", "A map with one level", a fall's frames on both levels
@@ -57,7 +57,9 @@ A scenario of the deltas not named below is unchanged and has its test already: 
 
 ## 6. Together
 
-- [ ] 6.1 Tests (`web`, a server that doesn't answer): "A pane hidden with a server that doesn't answer", "Nothing sent for a
+- [ ] 6.1 The sides' colours given out in the fight's order when it opens, with a test (harness) that they don't depend on
+      what is drawn first
+- [ ] 6.2 Tests (`web`, a server that doesn't answer): "A pane hidden with a server that doesn't answer", "Nothing sent for a
       switch", "A pane keeps its place", "While the AI thinks", "During a turn"
 
 ## 7. Docs and finish

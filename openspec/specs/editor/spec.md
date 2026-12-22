@@ -475,8 +475,8 @@ The scenario form SHALL draw the scenario's map with the editor's tileset:
 - slot zones and presets' zones shaded;
 - the selected wave's fighters, and the zone of the selected objective or trigger.
 
-It SHALL draw the whole map whenever its 2 x width by height cells fit the placer, and the overview only when they
-don't.
+It SHALL open with the whole map shown: at 100% when its 2 x width by height cells fit the placer, zoomed to fit when
+they don't.
 
 On the placer:
 - `f`, `s` and `o` SHALL add a preset (to the selected wave when one is selected), a slot or an object on the cursor
@@ -891,7 +891,7 @@ Scenarios, and show a tileset form when one is highlighted. The form SHALL have:
 - its tiles, each drawn in its own glyph and colours, and the selected tile's fields: glyph, fg, bg, variants,
   checker, join, lines, light, light_color, and its 3D shape: height, inset and face (a list);
 - the floor tile, the default rules and the object rules, the last of each kept catch-all;
-- the side colours, `side_sample`, `braille` and the overview colours;
+- the side colours and `side_sample`;
 - a preview strip that redraws as the tileset changes.
 
 New tile SHALL ask for a snake_case name no tile of the tileset has, and SHALL add it to every tileset when "add to
