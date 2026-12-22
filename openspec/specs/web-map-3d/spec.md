@@ -46,7 +46,7 @@ whole map on an axis, following and centring on a fighter SHALL centre the map t
 north, tilted 38 degrees from straight down with a vertical field of view of 26 degrees, the whole window in view and
 centred in the map's pane; one cell SHALL be one unit of the scene. When `cam` changes the camera SHALL glide there
 (an ease with a time constant of 110 ms) without building the scene again; a new pane size SHALL put it there at once.
-Panning (the keys, the wheel, a middle-button drag), zoom and following the actor SHALL move the window on the host as
+Panning (the keys, a middle-button drag), zoom and following the actor SHALL move the window on the host as
 on the flat map. While the middle button drags, the floor's point pressed SHALL stay under the mouse, the camera
 following it with no glide and the window following cell by cell, both stopping where the window's middle cell would
 leave the map; the release SHALL settle the camera on the window. Every zoom step SHALL
@@ -220,7 +220,7 @@ cell above the floor.
 ### Requirement: The mouse in 3D
 
 In the 3D view the client SHALL find the cell under the pointer (a card where it has ink, else a standing cell's top
-or side, else the floor) and SHALL send each press, release, move and wheel turn as the place on the map's text of
+or side, else the floor) and SHALL send each press, release and move as the place on the map's text of
 that cell's first character, so the host handles it as on the flat map; a pointer over no cell SHALL send `leave`.
 
 #### Scenario: A click on a cell
@@ -931,7 +931,7 @@ the same colours in both, within the difference of the floor texture's resamplin
 The fight map's node SHALL carry `view_key`, the key of the view switch (`3`), in the detail view of a client that
 draws the layers. During a transition the client SHALL treat input so: the view key SHALL reverse the transition from
 where it is (the time already played played back); any other key SHALL end it at its destination before the key is
-sent; a press or a wheel turn on the map SHALL end it at its destination and SHALL then be taken by the view that
+sent; a press on the map SHALL end it at its destination and SHALL then be taken by the view that
 shows; a pointer move SHALL send nothing; a motion (`play`) reaching the map SHALL end it at its destination and play
 there.
 

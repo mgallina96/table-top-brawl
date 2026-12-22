@@ -730,8 +730,7 @@ changes.
 ### Requirement: Moving around the map
 
 The window SHALL scroll with the cursor so that it stays at least 2 cells from every edge while the map allows. With the
-map focused, `H J K L` and shift+arrows SHALL pan the window by 4 cells, `PgUp` and `PgDn` by a window, the mouse wheel
-by 3 rows (shift: columns), `c` SHALL recentre it on the actor and `[` and `]` SHALL centre the previous and the next
+map focused, `H J K L` and shift+arrows SHALL pan the window by 4 cells, `PgUp` and `PgDn` by a window, `c` SHALL recentre it on the actor and `[` and `]` SHALL centre the previous and the next
 fighter in initiative order. The window SHALL stay inside the map. A click or Enter SHALL act on the cell under the
 pointer or the cursor, offset by the window.
 

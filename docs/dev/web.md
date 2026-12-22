@@ -144,7 +144,7 @@ token: change both together (there is no generator since Textual left).
   cells (`spans.cells()`, two characters a cell, one in the overview) and sends a cursor move as the cells that
   changed.
 - **The mouse on a map** is its place on the map's text (characters, lines from the content's corner), press, release,
-  move, leave and the wheel (with shift, ctrl, alt); the host turns it into a map cell as `MapView.cell_at()` does, so
+  move and leave (with shift, ctrl, alt), never the wheel, which does nothing over a map; the host turns it into a map cell as `MapView.cell_at()` does, so
   the presenters get the map events they got before.
 - **`play`: the client plays and ends the motion (animation-pace).** A map's new motion goes as one `play` (its `motion`
   number, each frame the cells it changes from the one before, its ms; `after` empty; `speed` when not 1) before the
@@ -675,7 +675,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **The scene is the level; the window is the camera's.** While 3D shows, the board draws through `MapState.scene`
   (`draw.level_window()`: the whole level shown, no rulers, no padding; `MapState.drawn`, `drawn_pad`, `drawn_ruler`
   are what every drawing and `cell_at()` go through) and sends the window as `cam`. The window still moves as on the
-  flat map (keys, wheel, drag, zoom, following), so the camera glides to `cam` and nothing is built again. In 3D it is
+  flat map (keys, drag, zoom, following), so the camera glides to `cam` and nothing is built again. In 3D it is
   loose (`Viewport.loosen()`): the pane's cells at the zoom, not cut to the map, its middle cell on it. Cut to the map,
   a border fighter couldn't be centred and zoom steps past the map's size gave the same `cam`. A scene of
   the window alone was rebuilt at every pan, jumped, and had nothing beyond its edges (the first version did that).

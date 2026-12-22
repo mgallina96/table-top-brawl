@@ -333,19 +333,6 @@ def test_the_map_node_carries_its_window(tmp_path):
     assert any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])  # the window's cells with it
 
 
-def test_the_wheel_sends_the_panned_map(tmp_path):
-    """The wheel over the map moves its window and the answer carries it at once (it used to wait for the next
-    message that changed something, a hover)."""
-    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
-    session.set_layers(on=True)
-    session.view_message()
-    for _ in range(3):
-        session.handle({"type": "key", "key": "ctrl+plus"})
-    session.handle({"type": "map", "id": "map", "action": "pan", "dx": -99, "dy": -99})
-    patch = session.handle({"type": "map", "id": "map", "action": "wheel", "x": 3, "y": 3, "dy": 1})
-    assert any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])
-
-
 def test_zoom_to_fit(tmp_path):
     """0 in the browser: the map zoomed so the whole map fits the pane (the biggest such zoom, a FIT_STEP more
     doesn't), the subtitle says "zoom fit"; a resize keeps it fitted; ctrl+plus leaves the fit for the next step;

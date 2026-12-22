@@ -1,6 +1,6 @@
 // The keyboard and the mouse as the client sends them: Textual's key names, typed text, cells, coalesced moves.
 import { describe, expect, it } from "vitest";
-import { DragPan, GUARDED, KEPT, PanSender, SLIDE_MAX, keyMessage, wheelMessage } from "../src/input";
+import { DragPan, GUARDED, KEPT, PanSender, SLIDE_MAX, keyMessage } from "../src/input";
 
 type Mods = Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; code: string }>;
 const press = (key: string, mods: Mods = {}) =>
@@ -46,24 +46,6 @@ describe("keys", () => {
     expect(press("-", { ctrlKey: true, code: "Slash" })).toEqual({ type: "key", key: "ctrl+minus" }); // Italian
     expect(press("-", { ctrlKey: true, code: "NumpadSubtract" })).toEqual({ type: "key", key: "ctrl+minus" });
     expect(press("+")).toEqual({ type: "text", text: "+" }); // without ctrl: typed, the AI's pace
-  });
-});
-
-describe("the wheel over a map", () => {
-  const wheel = (mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}, deltaY = -100) => ({
-    deltaX: 0,
-    deltaY,
-    shiftKey: false,
-    ctrlKey: false,
-    altKey: false,
-    metaKey: false,
-    ...mods,
-  });
-
-  it('Scenario "The wheel never zooms": it pans; with ctrl or cmd (a pinch) it sends nothing', () => {
-    expect(wheelMessage("map", wheel({}, 100), [4, 2])).toEqual({ type: "map", id: "map", action: "wheel", x: 4, y: 2, dy: 1 });
-    expect(wheelMessage("map", wheel({ ctrlKey: true }), [4, 2])).toBeNull();
-    expect(wheelMessage("zoom0", wheel({ metaKey: true }), [4, 2])).toBeNull();
   });
 });
 

@@ -101,7 +101,7 @@ when the test advances it, and a worker SHALL run when the test lets it, its res
 
 `tests/present.py` SHALL run a presenter with no Textual app and no layout at a window size in cells: press keys,
 click a component by id (with an option's index, a tree node's id or a tab's id), press, release and move the mouse
-and turn the wheel on a map at a place on its text (with `shift`, `ctrl` and `alt`), set a field's value, pick a
+on a map at a place on its text (with `shift`, `ctrl` and `alt`), set a field's value, pick a
 choice's option, move a tree's cursor to a node by id, edit a code editor's text as the client's edits do, report a
 component's size as the browser would (`report(id, w, h)`), read the view and find a component by id, read the
 notifications and the message line, own the clock (advancing it runs a map's motion and its callouts' hold) and the

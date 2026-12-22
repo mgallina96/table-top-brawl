@@ -286,14 +286,13 @@ class Harness:
 
     # ------------------------------------------------------------------ the mouse on a map
 
-    def map_mouse(  # noqa: PLR0913  the web client's map message
-        self, cid: str, action: str, x: int, y: int, *, direction: int = 1, shift: bool = False, **_mods: bool
+    def map_mouse(
+        self, cid: str, action: str, x: int, y: int, *, direction: int = 1, **_mods: bool
     ) -> None:
         """The mouse on map `cid` at a place on its text (characters, lines), as the web host answers it.
 
         `down` ends a running motion and focuses the map first; `up` on the map the press went down on is its click
-        too; `move` leaves every other map's hovered cell; `wheel` turns (`direction` 1 down, -1 up; `shift`:
-        sideways); `leave` clears the hovered cell.
+        too; `move` leaves every other map's hovered cell; `leave` clears it.
         """
         state = self.presenter.maps[cid]
         at = None if action == "leave" else (x, y)
@@ -310,7 +309,7 @@ class Harness:
                     for event in BH.map_mouse(s, "leave", None):
                         self.presenter.handle(event)
         if action != "leave":
-            events = BH.map_mouse(state, action, at, direction=direction, shift=shift)
+            events = BH.map_mouse(state, action, at, direction=direction)
         if action == "up":
             if getattr(self, "pressed", None) == cid:
                 events += BH.map_mouse(state, "click", at)

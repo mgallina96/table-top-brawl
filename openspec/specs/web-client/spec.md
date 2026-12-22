@@ -146,8 +146,8 @@ by CSS. A component's or an option's tooltip SHALL be shown by the client after 
 40 cells wide on `$panel`. The wheel and the scrollbars SHALL scroll natively without moving a highlight; the client
 SHALL keep a list's highlighted option and the focused component in view, and SHALL scroll a component into view on
 the host's `scroll` (at the top when asked). On a map the mouse SHALL be sent as its place on the map's text (press,
-release, move and wheel, with the modifiers), which the host turns into a map cell as before, so a click, a hover, a
-wheel's pan and a drag marking a zone behave as they do now. Text in a static or a log SHALL be selectable and copied by the
+release and move, with the modifiers), which the host turns into a map cell as before, so a click, a hover
+and a drag marking a zone behave as they do now. Text in a static or a log SHALL be selectable and copied by the
 browser; `ctrl+c` SHALL go to the server only when nothing is selected.
 
 #### Scenario: An option clicked

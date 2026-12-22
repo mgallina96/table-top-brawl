@@ -531,5 +531,5 @@ An unknown world or id opens the editor as usual, with a warning naming it ("Har
 The editor runs in a browser tab: `uv run editor` prints its address and opens the tab; `--port`, `--lan` and
 `--no-browser` work as for `fight` ([In the browser](command-line.md#in-the-browser-serving-ports-and-tabs)). A field
 is the browser's text field (typing, selecting, pasting and undo are its own), and the lists, the tree, the tabs,
-the painter and the placers answer the mouse and the wheel as well as the keys. `E` in the DM view of a world opens
+the painter and the placers answer the mouse as well as the keys. `E` in the DM view of a world opens
 the editor on that world in a new tab.

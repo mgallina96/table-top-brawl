@@ -219,18 +219,6 @@ def test_a_click_two_characters_a_cell(alley):
     assert events_of(p, EV.MapPicked) == [EV.MapPicked("map", (12, 2))] and s.cursor == (12, 2)
 
 
-def test_the_wheel_with_shift(alley):
-    """Scenario "The wheel with shift": the window 3 columns right, following off."""
-    grid, _ = alley
-    h, p = harness(grid, window=(10, 6))
-    s = p.state
-    s.window.x0 = 0
-    h.map_mouse("map", "wheel", 2, 2, direction=1, shift=True)
-    assert s.window.x0 == MD.WHEEL and s.follow is False
-    h.map_mouse("map", "wheel", 2, 2, direction=1)
-    assert s.window.y0 == MD.WHEEL
-
-
 def test_hovering_a_cell(alley):
     """Scenario "Hovering a cell": two moves within (7, 3), then onto (8, 3): CellHovered once for each."""
     grid, _ = alley

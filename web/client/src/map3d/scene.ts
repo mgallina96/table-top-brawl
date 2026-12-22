@@ -8,7 +8,7 @@
 // the node already has (the light, the fog, the marks, the fighters) is read as it comes. It shows the window the
 // host draws (the whole level shown: `floor`'s cells, from `solids.at`), from a camera looking north, tilted TILT
 // degrees from straight down. The camera looks at the host's window (`cam`), the whole of it in view and centred, and
-// glides there (GLIDE_MS) when it moves: the keys, the wheel, a drag and the zoom move the window on the host, as on
+// glides there (GLIDE_MS) when it moves: the keys, a drag and the zoom move the window on the host, as on
 // the flat map, and the scene around it is already there.
 //
 // Colours are display values throughout: the canvases' colours go in as they are (NoColorSpace) and one raw shader

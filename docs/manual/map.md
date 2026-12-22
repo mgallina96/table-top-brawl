@@ -89,7 +89,7 @@ While an action is highlighted the map shows what it would do:
 
 A big map doesn't fit the pane: you see a window on it that follows the cursor. With the map focused:
 
-- `H J K L` or shift+arrows pan by 4 cells, PgUp and PgDn by a window, the mouse wheel by 3 rows (with shift, columns);
+- `H J K L` or shift+arrows pan by 4 cells, PgUp and PgDn by a window;
 - `[` and `]` centre the previous and the next fighter in initiative order;
 - `c` recentres on the fighter whose turn it is.
 
@@ -132,7 +132,7 @@ holds its place and counts the new lines ("↓ 2 new") until you scroll down aga
 
 ctrl+plus and ctrl+minus zoom the map (the numpad's too, on any keyboard layout; the browser's own
 page zoom is left alone), from 50% to 400%: zoomed in, the cells are drawn bigger and the window holds fewer of them;
-zoomed out, more of the map fits. The wheel never zooms, even with ctrl held. The line under the map says the zoom
+zoomed out, more of the map fits. The wheel does nothing over a map. The line under the map says the zoom
 when it isn't 100%. `0` zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and kept
 fitted when the window is resized ("zoom fit" under the map); `0` again goes back to 100%, and ctrl+plus or
 ctrl+minus step on from the fit. Hold the middle button (the wheel) and drag to pan: the map follows the mouse
@@ -182,8 +182,8 @@ straight down while its view narrows, so the level flattens into the map: the wa
 floor, the fighters' cards fold down onto their cells, the 3D view's own marks (the ring at the feet, the effects,
 the callouts, the labels) fade out, and what lies outside the flat map's window fades to the page's background. Its
 last frame is the tactical view, cell for cell, and the flat map takes over from it. Toward the 3D view the same move
-runs backwards from the tactical view as it was. `3` again mid-way turns the move back from where it is; any other key,
-a click or the wheel ends it at once on the view it was going to, and a turn that arrives meanwhile plays on that
+runs backwards from the tactical view as it was. `3` again mid-way turns the move back from where it is; any other key
+or a click ends it at once on the view it was going to, and a turn that arrives meanwhile plays on that
 view. Without WebGL2 there is no move (there is no 3D view to move from).
 
 The 3D view is the same map, seen from the south at a slant, the camera on the window the flat map would show: walls, counters, tables, crates and
@@ -211,8 +211,8 @@ stains its glyph.
 
 ![Blood and char on the Dive Bar's north wall in 3D](images/map-3d-stains.png)
 
-The mouse works as on the tactical view: a click on a fighter's card, a wall or the floor is a click on that cell, and the
-wheel pans as it does there. Hold the middle button and drag: the spot you grabbed stays under the mouse. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
+The mouse works as on the tactical view: a click on a fighter's card, a wall or the floor is a click on that
+cell. Hold the middle button and drag: the spot you grabbed stays under the mouse. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
 the fighter whose turn it is move the camera, which glides there; the rest of the map stays in the scene around it.
 The camera can go past the map's edges, so a fighter by a wall can be in the middle of the view (`c`, `[`, `]`), and a
 zoom keeps the spot you panned to. A small map opens zoomed to fit. The keys are the flat map's. Who is on which side is yours on demand: `S` draws every fighter flat in their side's

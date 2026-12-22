@@ -9,7 +9,7 @@
   // The tactical transition (map-3d-tactical-transition): `morph` is the way it plays (Map.svelte's); the scene moves
   // it on its display frames and tells this view the canvas's opacity (the handoff), the labels' fade and its end
   // (`onMorphEnd`). Toward the tactical view the canvas takes no pointer events (the flat map under it does); toward
-  // 3D a press or a wheel turn ends it first, then picks; a pointer move sends nothing while it runs.
+  // 3D a press ends it first, then picks; a pointer move sends nothing while it runs.
   import { untrack } from "svelte";
   import { gpuOff } from "../gpu";
   import { metrics } from "../net";
@@ -199,7 +199,7 @@
     if (!scene || !canvasEl) return;
     if (scene.morphing) {
       if (action === "move") return; // no hover on a moving camera
-      scene.endMorph(); // a press or a wheel turn: the transition at its end, then the pick (the camera at rest)
+      scene.endMorph(); // a press: the transition at its end, then the pick (the camera at rest)
     }
     const r = canvasEl.getBoundingClientRect();
     const cell = scene.cellAt(ev.clientX - r.left, ev.clientY - r.top);
@@ -241,9 +241,8 @@
     onLeave();
   }}
   onwheel={(ev) => {
-    ev.preventDefault();
+    ev.preventDefault(); // the wheel does nothing over a map, nor to the page
     ev.stopPropagation();
-    mouse("wheel", ev);
   }}
 ></canvas>
 <div

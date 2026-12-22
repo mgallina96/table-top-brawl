@@ -45,13 +45,13 @@ SHALL go on to the presenter.
 
 ### Requirement: The mouse on the map
 
-The client SHALL send a press, a release, a move and a wheel turn over a map as the place on the map's text (the
+The client SHALL send a press, a release and a move over a map as the place on the map's text (the
 column and row in characters from the text's corner) with the modifiers, and the web host SHALL turn it into a map
 cell as `MapView.cell_at()` makes it: the map's offset (padding and rulers) taken off, two characters a cell in the
 detail view, `overview_cell()` in the overview (below the level names' line on a map with levels), nothing outside
 the map's cells. A click on a shaded cell SHALL move the cursor there and pick it (`MapPicked`); a click on another
-cell SHALL give the presenter `FighterClicked` with it; a click in the overview SHALL centre the detail view there. A
-wheel turn SHALL pan the window `WHEEL` rows (with shift, columns), following off, and SHALL NOT scroll the page. A
+cell SHALL give the presenter `FighterClicked` with it; a click in the overview SHALL centre the detail view there. The
+wheel over a map SHALL do nothing: no message, no pan, no zoom, and no scroll or zoom of the page. A
 move onto a new cell SHALL give the presenter `CellHovered` with it once, and the text the presenter sets as the map's
 tooltip SHALL be drawn as Textual's tooltip; leaving the map SHALL clear the hovered cell and the tooltip.
 
@@ -61,10 +61,10 @@ tooltip SHALL be drawn as Textual's tooltip; leaving the map SHALL clear the hov
   map's text
 - **THEN** the cell clicked is (12, 2)
 
-#### Scenario: The wheel with shift
+#### Scenario: The wheel does nothing
 
-- **WHEN** the wheel turns down once over the map with shift held
-- **THEN** the window moves 3 columns right and following is off
+- **WHEN** the wheel turns over the map, with shift held or not
+- **THEN** the window stays where it is
 
 #### Scenario: Hovering a cell
 
@@ -282,15 +282,14 @@ the keys `ctrl+plus` and `ctrl+minus` whatever key the layout puts plus and minu
 numpad's), stopping the browser's page zoom, and the screen's bindings SHALL step the map (the fight's map, the icon
 preview's main map); its owner SHALL fit the window to the pane at that zoom (fewer, bigger cells in the same room).
 The client SHALL draw every character of the map that many times bigger and turn the mouse into the place on the
-map's text through it. The wheel SHALL never zoom a map: with ctrl or cmd held (a trackpad's pinch) it SHALL send
-nothing, the page's zoom stopped too. The `zoom` map action SHALL still step a zoomable map. The fight's map SHALL be
+map's text through it. The wheel SHALL never zoom a map. The `zoom` map action SHALL still step a zoomable map. The fight's map SHALL be
 zoomable, its subtitle naming a zoom other than 100%. A map that isn't zoomable SHALL ignore a step; the terminal
 draws every map at 100%, and the zoom keys there SHALL leave it so.
 
 A middle-button drag over a map SHALL pan its window for as long as the button is held: the client SHALL turn the
 mouse's move into whole cells at the map's zoom, keep the rest for the next move and send a `pan` map action with
 `dx`, `dy` (the window's move, the opposite of the mouse's: the map follows it), never a press, a release, a click or
-a hover; the window SHALL move by them, clamped to the map, following off. The answer to a pan or a wheel that
+a hover; the window SHALL move by them, clamped to the map, following off. The answer to a pan that
 moved the window SHALL carry the moved map, events or none. One pan SHALL wait for the server's answer
 at a time (250 ms at most), the moves meanwhile sent as one pan after it. A map with a window SHALL carry its first
 cell as `win`; between two frames the client SHALL slide the drawn map with the mouse by the move less what the
@@ -330,11 +329,6 @@ SHALL leave the zoom at 100% and say that it works in the browser.
 - **WHEN** ctrl is held with `=`, `+` (on its own key, as on an Italian keyboard, or the numpad's), `-` or the
   numpad's minus
 - **THEN** the client sends `ctrl+plus` or `ctrl+minus` (client test)
-
-#### Scenario: The wheel never zooms
-
-- **WHEN** the wheel turns over a map with ctrl or cmd held
-- **THEN** no message is sent; without them it pans (client test)
 
 #### Scenario: Not zoomable
 

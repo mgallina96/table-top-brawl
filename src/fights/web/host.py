@@ -49,9 +49,8 @@ PROTOCOL = "2.0"  # the component tree and its patches (v1: regions of cells)
 IDLE_SECONDS = 3600.0  # a session nobody has used for an hour is dropped
 DEFAULT_SIZE = (160, 45)
 MIN_SIZE = (20, 6)
-MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
-MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "pan", "zoom", "leave", "no3d"})  # no3d: web-map-3d
+MAP_ACTIONS = frozenset({"down", "up", "move", "pan", "zoom", "leave", "no3d"})  # no3d: web-map-3d
 BESIDE_FIELDS = ("text", "cards")  # what a motion's frames change on another component (tree.beside_field())
 # held back while its motion plays (hold_ground()): the spills too, so a puddle lands as the spray ends
 HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "spills"})
@@ -652,7 +651,6 @@ class Session:
         cid, action = msg["id"], msg["action"]
         state = self.presenter.maps.get(cid)
         at = (int(msg.get("x", 0)), int(msg.get("y", 0))) if action != "leave" else None
-        mods = dict(zip(MODIFIERS, (bool(msg.get(m)) for m in MODIFIERS), strict=True))
         if action == "down":
             self.cut_short = self.cut_short or self.playing()
             self.presenter.input_seen()  # a press ends a running motion first, as on the fight screen
@@ -671,16 +669,14 @@ class Session:
         direction = 1 if (msg.get("dy") or 1) > 0 else -1
         delta = (_int(msg.get("dx")), _int(msg.get("dy"))) if action == "pan" else (0, 0)
         before = _window_of(state)
-        events = BH.map_mouse(
-            state, "leave" if action == "leave" else action, at, direction=direction, shift=mods["shift"], delta=delta
-        )
+        events = BH.map_mouse(state, "leave" if action == "leave" else action, at, direction=direction, delta=delta)
         if action == "up":
             pressed, self.press_at = self.press_at, None
             if pressed == cid:
                 events += BH.map_mouse(state, "click", at)
         for event in events:
             self.presenter.handle(event)
-        # a wheel or a drag moves the window and tells no one: the frame shows it all the same
+        # a drag moves the window and tells no one: the frame shows it all the same
         return bool(events) or moved or action in {"down", "up"} or _window_of(state) != before
 
     def leave_maps(self, keep: str | None) -> bool:

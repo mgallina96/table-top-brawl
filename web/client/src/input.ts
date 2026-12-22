@@ -73,25 +73,6 @@ function zoomKey(ev: KeyLike): string | null {
   return null;
 }
 
-export interface WheelLike {
-  deltaX: number;
-  deltaY: number;
-  shiftKey: boolean;
-  ctrlKey: boolean;
-  altKey: boolean;
-  metaKey: boolean;
-}
-
-/** What the wheel over map `id` at `at` (its text's characters, lines) sends: a pan; null for no move, and with ctrl
- * (or cmd, a trackpad's pinch) held: the map zooms on ctrl+plus / ctrl+minus, never on the wheel. */
-export function wheelMessage(id: string, ev: WheelLike, at: [number, number]): Record<string, unknown> | null {
-  if (!ev.deltaY && !ev.deltaX) return null;
-  if (ev.ctrlKey || ev.metaKey) return null;
-  const [x, y] = at;
-  const dy = (ev.deltaY || ev.deltaX) > 0 ? 1 : -1;
-  return { type: "map", id, action: "wheel", x, y, dy, ...modifiers(ev), ...(ev.deltaX && !ev.deltaY ? { shift: true } : {}) };
-}
-
 /** The pans of a drag sent one at a time: while one waits for its answer (`wait(done)` calls `done` when the server's
  * next frame is in), the moves that follow add up and go as one pan after it, so a fast drag never queues a frame
  * per cell behind the mouse. */

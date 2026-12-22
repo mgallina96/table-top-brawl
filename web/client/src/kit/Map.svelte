@@ -9,7 +9,7 @@
 <script lang="ts">
   // A map on a canvas inside its box (the pane's border and title are the pane's): its cells as the server cut
   // them from the map's text, patched cell by cell, its motions played (player.ts); the mouse sent as its place on
-  // the map's text (the host turns it into a map cell), the wheel too (a map's wheel pans its window). A node with
+  // the map's text (the host turns it into a map cell), never the wheel (it does nothing over a map). A node with
   // `ground` (web-ground-layers) has its marks drawn as shapes between its cells' passes (ground.ts) and its fog on a
   // canvas over the map's (fog.ts), both on the client's own clock. A motion's fire effects (web-fire-areas) burn on
   // the effects canvas between the two (fire.ts). Its `spills` (acid-splash) are a fizzing film the ground draws
@@ -18,7 +18,7 @@
   // over everything, drawn again when they change (paths.ts, web-path-lines). Its `figures`, the fighters with an
   // icon, are drawn as it over their footprint as a mosaic of characters in their cells' ink, standing on the bottom
   // row's baseline, lying as their labels would (icons.ts, glyph-icons). With `guides` (icon-preview) the cell grid
-  // and each figure's baseline are drawn on a canvas over it; the wheel pans and never zooms (ctrl+plus / minus, keys). Its WATER
+  // and each figure's baseline are drawn on a canvas over it; the zoom is ctrl+plus / minus (keys). Its WATER
   // and LAVA cells (liquid-surfaces) are their liquid's loop, stepped on a clock of its own (liquid.ts), and its
   // `liquid` cells are where no mark settles (ground.ts). Its `wet` cells (wet-surfaces) are a still film over the
   // floor, drawn with the marks on their under-image, the marks cut along it and treated on it (wet.ts, ground.ts). Its `light` (web-dynamic-lighting) is drawn by a light
@@ -35,7 +35,7 @@
   // has faded over the flat map (painted under it from the start), toward 3D the flat map's look is kept as a still
   // picture until the 3D view covers it.
   import { untrack } from "svelte";
-  import { DragPan, PanSender, modifiers, wheelMessage, type Reach } from "../input";
+  import { DragPan, PanSender, modifiers, type Reach } from "../input";
   import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
@@ -875,22 +875,15 @@
   /** The 3D view's mouse (web-map-3d): its cell sent as the place on the map's text of that cell's first character. */
   function mouse3d(action: string, ev: MouseEvent, cell: [number, number]): void {
     const [x, y] = textPlace(cell, [offX, offY], cw);
-    if (action === "wheel") {
-      const msg = wheelMessage(n.id as string, ev as WheelEvent, [x, y]);
-      if (msg) send(msg);
-      return;
-    }
     if (action === "down") settleMaps("press"); // the server ends the motions before it answers a press
     send({ type: "map", id: n.id, action, x, y, button: ev.button, ...modifiers(ev) });
   }
 
-  function wheel(ev: WheelEvent): void {
-    if (!ev.deltaY && !ev.deltaX) return;
-    ev.preventDefault(); // ctrl+wheel (a trackpad's pinch comes as one): neither the map's zoom nor the page's
+  /** The wheel does nothing over a map (the middle button's drag pans, and turning it by accident got in its way),
+   * nor does it scroll or zoom the page (ctrl+wheel, a trackpad's pinch). */
+  function noWheel(ev: WheelEvent): void {
+    ev.preventDefault();
     ev.stopPropagation();
-    endMorph(); // a wheel turn mid-transition: taken by the tactical view, at its end
-    const msg = wheelMessage(n.id as string, ev, at(ev));
-    if (msg) send(msg);
   }
 
   // the middle button held and dragged pans the window, cell by cell (never a press, a click, a zone or a hover):
@@ -1048,7 +1041,7 @@
     dropStill();
   }
 
-  /** The transition at its destination now (a key, a press, a wheel turn, a turn to play). */
+  /** The transition at its destination now (a key, a press, a turn to play). */
   function endMorph(): void {
     const t = morph;
     if (!t) return;
@@ -1151,7 +1144,7 @@
       lastMove = "";
       send({ type: "map", id: n.id, action: "leave" });
     }}
-    onwheel={wheel}
+    onwheel={noWheel}
   ></canvas>
   <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={fireGlEl} class="effects-gl" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen; display: none"></canvas>

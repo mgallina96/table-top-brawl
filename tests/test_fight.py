@@ -4304,20 +4304,6 @@ class TestMapWindow:
 
         run_app(big_app(chars), t, size=(120, 35))
 
-    def test_the_wheel_pans(self, make_char):
-        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
-
-        async def t(app, pilot):
-            view = mapv(app)
-            x0, y0 = view.window.x0, view.window.y0
-            h = app.harness
-            h.map_mouse("map", "wheel", 1, 1, direction=1)  # the map hears the wheel; its state pans
-            assert (view.window.x0, view.window.y0) == (x0, y0 + 3) and not view.follow
-            h.map_mouse("map", "wheel", 1, 1, direction=-1, shift=True)
-            assert (view.window.x0, view.window.y0) == (x0 - 3, y0 + 3)  # columns
-
-        run_app(big_app(chars), t, size=(120, 35))
-
     def test_follow_across_user_and_ai_turns(self, make_char):
         chars = on_map_in(
             WAREHOUSE,

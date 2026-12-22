@@ -254,18 +254,6 @@ def test_callouts_held_then_gone(data, loop):
     assert sent and {(x, y) for op in ops_of(sent[-1], MAP) for x, y, *_ in op.get("cells", ())} == cells
 
 
-def test_the_wheel_with_shift(data, loop):
-    """Scenario "The wheel with shift": the wheel turns down once over the map with shift held: the window moves 3
-    columns right and following is off."""
-    s = session(data, loop, 4)
-    m = s.presenter.maps[MAP]
-    m.window.x0 = 0
-    before = m.window.x0
-    mouse(s, "wheel", text_at(s, R.position(by_name(data.states[4].scene(), "Aida Grassi"))), dy=1, shift=True)
-    assert m.window.x0 == min(before + MD.WHEEL, m.window.w - m.window.cols)
-    assert MD.WHEEL == 3 and m.follow is False
-
-
 def test_the_protocol_is_2(data, loop):
     version = session(data, loop, 4).view_message()["version"]
     assert version == H.PROTOCOL and tuple(map(int, version.split("."))) >= (2, 0)
@@ -1027,7 +1015,8 @@ def test_an_old_client_sees_no_flames(tmp_path):
 @pytest.mark.web
 def test_out_and_back_in_chromium(chromium, tmp_path):
     """Scenario "Out and back", in Chromium: a bleeding fighter's move in a long room makes fresh drips, which the map
-    animates; the window pans away from them and back (shift and the wheel): no mark arrives again."""
+    animates; the window pans away from them and back: no mark arrives again. Scenario
+    "The wheel does nothing" too: turned over the map (with shift as well) it leaves the window where it is."""
     import test_web_fight as WF
     from fights.web import server as SV
     from web_browser import serving, settled
@@ -1056,17 +1045,19 @@ def test_out_and_back_in_chromium(chromium, tmp_path):
         assert any(mk["kind"] == "drip" for mk in fp.session.state.marks)
         box = page.locator("canvas[data-map=map]").bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.wheel(0, 100)  # the wheel does nothing
         page.keyboard.down("Shift")
-        drawn = "window.__fights.patches + window.__fights.views"
-        for i in range(4):  # away: 12 columns east, the drips out of the window and the cell round it
-            page.mouse.wheel(0, 100)
-            WF.poll(page, lambda i=i: m.window.x0 >= (i + 1) * MD.WHEEL)
-        settled(page, lambda: page.evaluate(drawn))  # the window drawn there
-        for i in range(4):  # and back
-            page.mouse.wheel(0, -100)
-            WF.poll(page, lambda i=i: m.window.x0 <= (3 - i) * MD.WHEEL)
+        page.mouse.wheel(0, 100)
         page.keyboard.up("Shift")
-        WF.poll(page, lambda: m.window.x0 == 0)
+        page.keyboard.press("m")  # the keys on the map
+        drawn = "window.__fights.patches + window.__fights.views"
+        for i in range(3):  # away: 12 columns east, the drips out of the window and the cell round it
+            page.keyboard.press("Shift+ArrowRight")
+            WF.poll(page, lambda i=i: m.window.x0 == (i + 1) * MD.PAN)
+        settled(page, lambda: page.evaluate(drawn))  # the window drawn there
+        for i in range(3):  # and back
+            page.keyboard.press("Shift+ArrowLeft")
+            WF.poll(page, lambda i=i: m.window.x0 == (2 - i) * MD.PAN)
         settled(page, lambda: page.evaluate(drawn))
         assert settled(page, lambda: page.evaluate(arrivals)) == seen
 

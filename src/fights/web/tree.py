@@ -351,7 +351,7 @@ class Serializer:
         if c.zoom != 1:
             out["zoom"] = c.zoom  # the client draws the cells that many times bigger
         if c.fixed_zoom:
-            out["fixed_zoom"] = True  # icon-preview: the wheel leaves the zoom alone
+            out["fixed_zoom"] = True  # icon-preview: the zoom keys leave it alone
         if c.guides:
             out["guides"] = True  # icon-preview: the grid and the baselines over the map
         if c.ground is not None:  # web-ground-layers: the marks and the fog, for the client to draw

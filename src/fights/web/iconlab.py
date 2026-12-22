@@ -533,7 +533,7 @@ class IconLab(Presenter):
         return {"width": width, "main": main, "strip": strip, "body": body}
 
     def main_map(self, sizes: dict[str, int]) -> K.Component:
-        """The main map pane: the map round the fighter at the wheel's zoom, its subtitle (reloaded, stale)."""
+        """The main map pane: the map round the fighter at the chosen zoom, its subtitle (reloaded, stale)."""
         state = self.built.state
         m = self.maps[MAP_ID]
         width, height = sizes["width"], sizes["main"]

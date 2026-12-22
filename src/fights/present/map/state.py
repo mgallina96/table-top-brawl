@@ -3,7 +3,7 @@
 `MapState` holds what the TUI's MapView held (the grid, the window, the shading, the cursor, the overview,
 the levels, the hover, the motion and the held callouts) and does each of its actions (`step()`, `pan()`, `page()`,
 `recentre()`, `jump()`, `level_step()`, `z()`, `pick()`, `clear()`, `focus()`, `blur()`, the mouse's `click()`,
-`wheel()`, `hover()`, `press()` / `release()`, the motion's `play()` / `finish_motion()`, the callouts'
+`drag()`, `hover()`, `press()` / `release()`, the motion's `play()` / `finish_motion()`, the callouts'
 `hold_callouts()` / `clear_callouts()`). Its answers are events (`fights.present.events`: `MapPicked`, `MapCleared`,
 `FighterClicked`, `ZoneMarked`, `CellHovered`, `MotionDone`) given to `emit` (by default kept in `outbox` for the
 host to hand to the presenter). What it needs from its host comes through hooks: `redraw()`, `notice(text,
@@ -78,7 +78,7 @@ class MapState:
     Its owner sets `grid`, `shade` (the cells the cursor may go to), `home` (where the cursor goes on focus),
     `actor` (where `c` recentres; None: the cursor) and `fighters` (the cells `[` and `]` go through, in initiative
     order). The state moves the window itself: the cursor keeps it around it (Viewport.reveal()), H J K L /
-    shift+arrows pan, PgUp/PgDn page, the wheel scrolls, and any of those (and the jumps) turn `follow` off; `c` turns
+    shift+arrows pan, PgUp/PgDn page, a drag pans, and any of those (and the jumps) turn `follow` off; `c` turns
     it on. In the overview (`overview`) the arrows move `ov_cursor`, Enter or a click centre the detail view there,
     `z` or Esc come back. On a map with levels the window shows one level (`level`): `<` / `>` go up / down (following
     off), and centring on a cell goes to its level. `keep_cursor`: the cursor stays where it was on blur (the
@@ -577,17 +577,6 @@ class MapState:
             self.emit(EV.MapPicked(self.id, cell))
         else:
             self.emit(EV.FighterClicked(self.id, cell))
-
-    def wheel(self, step: int, *, shift: bool = False) -> None:
-        """The wheel: pan the window `step` rows (shift: columns), following off."""
-        if self.window is None:
-            return
-        if shift:
-            self.window.pan(step, 0)
-        else:
-            self.window.pan(0, step)
-        self.follow = False
-        self.redraw()
 
     def drag(self, dx: int, dy: int) -> None:
         """A middle-button drag: the window moved `dx` columns and `dy` rows (clamped to the map), following off."""

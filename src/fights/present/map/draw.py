@@ -2570,7 +2570,6 @@ def callout_frames(
 
 MARGIN = 2  # the cursor keeps this many cells between itself and the window's edges (while the map allows)
 PAN = 4  # cells a pan key moves the window
-WHEEL = 3  # rows (shift: columns) a mouse wheel notch moves it
 
 
 class Viewport:
