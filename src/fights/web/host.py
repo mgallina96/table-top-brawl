@@ -83,7 +83,7 @@ class Frame:
     pusher: Presenter | None = None
 
 
-SETTINGS = {"map_3d": SET.map_3d, "hide_log": SET.hide_log}  # the flags of settings.json the browser's switches keep
+SETTINGS = ("map_3d", "hide_log")  # the flags of settings.json the browser's switches keep
 
 
 def _held_out(ops: list[dict], fields: dict[str, Sequence[str]]) -> None:
@@ -548,7 +548,7 @@ class Session:
             changed = self.motion_played(msg["id"], msg.get("motion"))
         elif kind == "focus" and isinstance(msg.get("n"), int):
             self.focus_told(msg)
-        elif kind == "setting" and msg.get("key") in tuple(SETTINGS) and isinstance(msg.get("value"), bool):
+        elif kind == "setting" and msg.get("key") in SETTINGS and isinstance(msg.get("value"), bool):
             SET.set_flag(msg["key"], msg["value"])
             self.focus_n = max(self.focus_n, msg["n"] if isinstance(msg.get("n"), int) else 0)
         elif kind == "setting":
@@ -1191,7 +1191,7 @@ class Session:
             "screens": [{"modal": 1 if m else 0, "root": t} for m, t in zip(modal, self.sent.screens, strict=False)],
             "focus": self.sent.focus,
             "n": self.focus_n,
-            "settings": {k: read() for k, read in SETTINGS.items()},
+            "settings": {k: getattr(SET, k)() for k in SETTINGS},
             "toasts": self.sent.toasts,
         }
 

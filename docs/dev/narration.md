@@ -85,8 +85,8 @@ key's flow), `narratepanel.py` (what `L` asks), `askpanel.py` (a question on an 
   turns' numbers because the turns themselves may be gone. Since an undo writes entries again after the rewind,
   `Undone.seq`, not the session's count, says which strip lines to drop.
 - **The passages aren't in the log**: the panel draws `narrator.passages()` at every view, so a resume or an undo has
-  nothing to keep in step. The panel takes its columns off `FightPresenter.screen_size()`, so the fight's own layout knows
-  nothing of it; with no room for both it covers the fight only while it has the focus (`covered()`).
+  nothing to keep in step. The panel's columns go out as the panes' `beside`, which the page takes off the window before it lays
+  the fight out; with no room for both it covers the fight only while it has the focus (`covered()`).
 - **Hidden is a key of the entry** (`Session.hide()`, read by `is_hidden()`): a `tell` is in sight and a `shelved` one is not, unless
   its `hidden` says otherwise. It moves no window (a hidden `tell` still covers its turns), but `narrator.remembered()`,
   what the request and `deeds()` read, skips the hidden ones and takes in a restored rewritten one, by its `through`.

@@ -265,7 +265,7 @@ def a_bloody_minute(s: Shot) -> None:
     shaded, so the marks under it show.
     """
     fight = fight_of(s)
-    fight.board.fog_shown = lambda _view: False
+    fight.board.fog_shown = lambda: False
     fight.board.shade_cells = set
     fight.part("map").fog_clock(on=False)
     session = fight.session
@@ -458,13 +458,6 @@ def a_bloody_wall(s: Shot) -> None:
     lob = R.Command(actor=aida, action="lob_firebomb", aim=(7, 1), others=())
     session.act(lob, D.Scripted({"attack": 9}, otherwise=1), forced=SHOT)
     fight.board.refresh_map()
-
-
-def view_3d(s: Shot) -> None:
-    """The fight's map in 3D, as `3` shows it, without writing the data root's settings.json."""
-    fp = fight_of(s)
-    fp.view3d = True
-    fp.board.refresh_map()
 
 
 def walk_to_the_bar(s: Shot) -> None:
@@ -801,7 +794,7 @@ class Recipe:
     app: Callable  # builds the program in a scratch folder
     size: tuple = FIGHT_SIZE
     steps: list = field(default_factory=list)
-    keys: tuple = ()  # pressed on the page before the shot (Playwright's names), for its zoom and pans
+    keys: tuple = ()  # pressed on the page before the shot (Playwright's names): its zoom, its switches (`M`, `>`)
     gpu: bool = False  # shot in a Chromium launched with the GPU (GPU_ARGS): the 3D view needs WebGL2
     gore: bool = False  # shot with the gore flag on (gore_flag()), whatever the data root's settings.json says
 
@@ -894,13 +887,15 @@ RECIPES = [
         "big-map",
         "M: the expanded map of the warehouse with its log strip of narrator lines",
         free_fight("Warehouse", *BAR_FOUR, sides=TWO_SIDES),
-        steps=[Turns(6), Press("M")],
+        steps=[Turns(6)],
+        keys=("M",),
     ),
     Recipe(
         "levels",
         "a map with levels: > on the focused map shows the mezzanine, the bar floor seen through the railing gap",
         scenario_fight("Up on the Mezzanine", "Aida Grassi", "Zoie Ross"),
-        steps=[Turns(1), Press("m"), Press("greater_than_sign")],
+        steps=[Turns(1)],
+        keys=("m", ">"),
     ),
     Recipe(
         "threat-overlay",
@@ -912,15 +907,15 @@ RECIPES = [
         "map-3d",
         "3: the Dive Bar in 3D (a Chromium that draws WebGL2: launched with the GPU)",
         free_fight("Dive Bar", *BAR_FOUR, sides=TWO_SIDES),
-        steps=[Wait(users_turn, "the first turn"), Do(view_3d)],
+        steps=[Wait(users_turn, "the first turn")],
         gpu=True,
     ),
     Recipe(
         "map-3d-stains",
         "the Dive Bar in 3D after a crit under its north wall and a firebomb by it: blood and char on it, gore on",
         free_fight("Dive Bar", *BAR_FOUR, sides=TWO_SIDES),
-        steps=[Wait(users_turn, "the first turn"), Do(a_bloody_wall), Do(view_3d), Press("M")],
-        keys=("Control+Equal",) * 3,
+        steps=[Wait(users_turn, "the first turn"), Do(a_bloody_wall)],
+        keys=("M", *("Control+Equal",) * 3),
         gpu=True,
         gore=True,
     ),
@@ -928,7 +923,8 @@ RECIPES = [
         "ground-marks",
         "blood, a crit's spray and a firebomb's scorch on Night Alley, under fog",
         foggy_alley,
-        steps=[Wait(users_turn, "the first turn"), Do(a_bloody_minute), Press("M")],
+        steps=[Wait(users_turn, "the first turn"), Do(a_bloody_minute)],
+        keys=("M",),
     ),
     Recipe(
         "keys",
@@ -1313,31 +1309,19 @@ class Camera:
 
 
 @contextlib.contextmanager
-def flat_map(*, on: bool) -> Iterator[None]:
-    """Fights open on the flat map while it lasts (`on`), whatever the data root's settings.json says.
+def opened_with(**flags: bool) -> Iterator[None]:
+    """Fights open with `flags` (`map_3d`, `hide_log`) while it lasts, whatever the data root's settings.json says.
 
-    Map-3d-motion made 3D the default; nothing is written. The manual's map pictures stay flat, but the `map-3d` one.
+    Nothing is written. The manual's map pictures stay flat, but the `map-3d` ones (map-3d-motion made 3D the default).
     """
-    if not on:
-        yield
-        return
-    real = SET.map_3d
-    SET.map_3d = lambda _data=None: False
+    real = {name: getattr(SET, name) for name in flags}
+    for name, on in flags.items():
+        setattr(SET, name, lambda _data=None, on=on: on)
     try:
         yield
     finally:
-        SET.map_3d = real
-
-
-@contextlib.contextmanager
-def log_shown() -> Iterator[None]:
-    """Fights open with their log pane while it lasts, whatever the data root's settings.json says (nothing written)."""
-    real = SET.hide_log
-    SET.hide_log = lambda _data=None: False
-    try:
-        yield
-    finally:
-        SET.hide_log = real
+        for name, read in real.items():
+            setattr(SET, name, read)
 
 
 @contextlib.contextmanager
@@ -1355,16 +1339,12 @@ def gore_flag(*, on: bool) -> Iterator[None]:
 
 
 def drive(recipe: Recipe, work: Path) -> Harness:
-    """Build the recipe's program in `work` and run its steps on the harness; the harness as they left it.
-
-    A recipe shot without the GPU shows the flat map (flat_map()): its fight's view state starts flat.
-    """
-    with flat_map(on=not recipe.gpu), log_shown():
-        h = Harness(recipe.app(work), recipe.size)
-        shot = Shot(h)
-        settle(h)
-        for step in recipe.steps:
-            step.run(shot)
+    """Build the recipe's program in `work` and run its steps on the harness; the harness as they left it."""
+    h = Harness(recipe.app(work), recipe.size)
+    shot = Shot(h)
+    settle(h)
+    for step in recipe.steps:
+        step.run(shot)
     h.notifications.clear()  # toasts come and go with time: never in a shot
     return h
 
@@ -1388,6 +1368,7 @@ def run(names: list[str], out: Path, browser: object = None) -> list[Path]:
             with (
                 tempfile.TemporaryDirectory(prefix="fights_shot_", ignore_cleanup_errors=True) as tmp,
                 gore_flag(on=recipe.gore),
+                opened_with(map_3d=recipe.gpu, hide_log=False),  # as the page finds them: the view, the log
             ):
                 h = drive(recipe, Path(tmp))
                 path = out / f"{recipe.name}.png"

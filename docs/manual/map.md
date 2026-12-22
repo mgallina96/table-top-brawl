@@ -94,7 +94,8 @@ A big map doesn't fit the pane: you see a window on it that follows the cursor. 
 - `c` recentres on the fighter whose turn it is.
 
 Panning, zooming and the cursor answer at once, whatever the fight is doing: you can look around while a turn plays (it
-plays on) or while the AI thinks. Any other key, the cursor's arrows too, still finishes the animation first.
+plays on) or while the AI thinks. So do the keys that change what is on screen: `m` and `M`, `N`, `3`, `S`, `<` and `>`, and
+the panels' keys. Any other key, the cursor's arrows too, still finishes the animation first.
 
 The window centres on the fighter whose turn it is at the start of each of your turns, and of AI turns too while it is
 following. Panning or jumping stops it following AI turns; `c` turns it back on. While the actor is outside the window
@@ -157,7 +158,7 @@ In the browser the map tells the fight's story: blood, acid and soot soil the fi
 fog and flames drift over them, and a green side on acid or a red one in blood can be hard to make out, as it would be
 in a real brawl. `S` shows every living fighter's side anyway, above all of that: each label again in its side's
 colour, clean, with a dark outline and a soft glow, and each fighter drawn as an icon outlined in it. `S` again hides
-them; the line at the top says "sides" while they are on. The bodies on the floor get none.
+them; the map's bottom border says "sides" while they are on. The bodies on the floor get none.
 
 The sides also show by themselves while you pick a target for a fighter you play (not one the AI plays): an attack or
 another action aimed at someone highlighted, an area being aimed, or the target list (`T`) open. Once the pick is
@@ -218,7 +219,8 @@ The mouse works as on the tactical view: a click on a fighter's card, a wall or 
 cell. Hold the middle button and drag: the spot you grabbed stays under the mouse. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
 the fighter whose turn it is move the camera, which glides there; the rest of the map stays in the scene around it.
 The camera can go past the map's edges, so a fighter by a wall can be in the middle of the view (`c`, `[`, `]`), and a
-zoom keeps the spot you panned to. A small map opens zoomed to fit. The keys are the flat map's. Who is on which side is yours on demand: `S` draws every fighter flat in their side's
+zoom keeps the spot you panned to. A small map in a fight that opens in 3D is zoomed to fit; `3` later keeps the zoom you
+have. The keys are the flat map's. Who is on which side is yours on demand: `S` draws every fighter flat in their side's
 colour, with a ring of that colour at their feet and their label over their head (a fighter down keeps theirs over
 the lying card, a body has none). The rings and the labels over the heads show only then, and by themselves while you
 pick a target on your own turn.
@@ -361,7 +363,8 @@ thrown bottle flies, a hit flashes red (brighter for a critical) and fades back,
 fighter list, a pushed fighter slides. A turn plays
 in order: the move before the action, the action and its effects (with a short pause to read them), then a move after
 it. Any key or click finishes the animation at once and then
-does what it does, but for the ones that only look around the map (panning, zooming, `c`, `[`, `]`). `Z` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
+does what it does, but for the ones that only look around the map (panning, zooming, `c`, `[`, `]`) or change what is on
+screen (`m`, `M`, `N`, `3`, `S`, `<`, `>`, a panel's key): the turn plays on, on the level you turn to as well. `Z` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
 
 Motion keeps fixed speeds: a fighter walks a cell in a twentieth of a second, however far they go, so a long dash
 takes longer than a step (a 24-cell run is over a second), and a long throw flies longer than a short one. The turn

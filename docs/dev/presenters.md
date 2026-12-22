@@ -82,8 +82,10 @@ stack with results. It lays nothing out: a click is by component (`click(id, opt
 `click_tab()`), the mouse on a map is on a map cell (`map_mouse(id, action, x, y)`, `map_click()`), and a size is what a test reports as a browser would (`report(id, w, h)`: `Sized` to a presenter that
 asks, a list's page; otherwise `BH.DEFAULT_PAGE`). `ctx.scroll_to()` is recorded in `scrolled`, `ctx.copy()` in
 `clipboard`. The fight's and the editor's test views (`tests/fight_harness.py`, `tests/editor_harness.py`,
-`tests/editor_views.py`) read a pane's size from its style's explicit cells (the presenters give their panes
-`fight_layout()`'s), never from a layout. A command line's program is run on the harness through the test seams
+`tests/editor_views.py`) read a pane's size from its style's explicit cells, never from a layout. The fight's panes have
+none and are all in the view: which shows and how big it is are the page's, asked in `web/client/test/` (`screen.test.ts`,
+`layout.test.ts`). The harness stands in for the page's side of the fight's keys (`page_says()`): it tells the presenter
+what the page would (the focus, the pane on the whole screen), and no more. A command line's program is run on the harness through the test seams
 `served_fights()` and `served()` (`tests/fight_harness.py`, `tests/loop_scripts.py`), which stand in for the server.
 
 ### A long-running progress worker: the AI turn stream
