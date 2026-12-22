@@ -71,9 +71,9 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `m` | Map |
 | `M` | Big map |
-| `0` | The whole map in the pane (the browser only); 0 again: 100% |
-| `^+` | The map's cells bigger (the browser only) |
-| `^-` | The map's cells smaller (the browser only) |
+| `0` | The whole map in the pane; 0 again: as it was |
+| `^+` | The map's cells bigger |
+| `^-` | The map's cells smaller |
 | `v` | Order fighters |
 | `O` | Overlays: threat, sight |
 | `S` | Every fighter's side, above everything |
@@ -538,7 +538,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `o` | Outline |
 | `-` | Line |
 | `e` | Pick glyph |
-| `z` | Overview |
+| `z` | The whole map |
 | `0` | Risk 0 |
 | `1` | Risk 1 |
 | `2` | Risk 2 |
@@ -585,7 +585,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `X` | Clear trigger zones |
 | `c` | Clear slot |
 | `del` | Remove |
-| `v` | Overview |
+| `v` | The whole map |
 | `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
@@ -610,7 +610,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `>` | Map below the entry |
 | `⏎` | Select |
 | `esc` | Cancel marking |
-| `v` | Overview |
+| `v` | The whole map |
 | `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
@@ -625,7 +625,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `⏎` | Pick |
 | `esc` | Cancel |
-| `z` | Overview |
+| `z` | The whole map |
 
 ### The scenario form
 

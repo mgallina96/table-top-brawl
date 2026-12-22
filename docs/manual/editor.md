@@ -337,8 +337,8 @@ written on the first save. [Maps](maps.md) explains every field and the checks.
 
 Select a scenario under Scenarios: its name, scene tags, map and briefing, then the **placer** (the map with the
 presets, slots `S1`, `S2`... and objects drawn on it, slot zones shaded) and the list of its entries: presets, slots,
-objects, objectives, waves and each wave's fighters. The placer shows the whole map whenever it fits: beside the list,
-or above it when the map is too wide for both. On a map with levels the placer shows one level at a time, its name
+objects, objectives, waves and each wave's fighters. The placer opens on the whole map: beside the list, or above it
+when the map is too wide for both, drawn smaller when it still doesn't fit. On a map with levels the placer shows one level at a time, its name
 on the line above it: `<` goes to the level on the left and `>` to the one on the right (the ground first), and an entry placed on a level above the ground is written with its
 level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 
@@ -355,7 +355,7 @@ level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 | `x`, `X` | mark a trigger zone (a peaceful place's fight starts when the party walks in: Enter on two corners), clear them all |
 | Delete | remove the selected entry |
 | `<`, `>` | the level on the left, on the right (a map with levels) |
-| `v` | the overview |
+| `v`, `0` | the whole map, as big as fits; again: as it was |
 
 While a zone is being marked (`z`, `a`, `y`, `x`), a mouse drag marks it too: press the button on one corner and release it
 on the opposite one, exactly as Enter on each. Releasing on the cell you pressed is a click.
@@ -428,7 +428,7 @@ first". The keys of the placer:
 | `z` | mark the selected thing's zone again (an entry's zone, a road end's zone, a group's home); for a selected unplaced place or map, a way into it here |
 | Delete | take the selected thing off the map: an entry (its place or map stays in the world, unplaced), a road, a group |
 | `>`, `<` | down into the map the selected entry leads to; up to the map above, its entry selected |
-| `v` | the overview |
+| `v`, `0` | the whole map, as big as fits; again: as it was |
 | Esc | cancel a marking |
 
 A zone is marked with Enter on one corner and Enter on the opposite one (twice on one cell: a one-cell zone), or a
@@ -472,14 +472,14 @@ which you can still type in. [Worlds](worlds.md#making-one) says what the checks
 ## Tilesets
 
 Select a tileset under Tilesets (dark, light, ascii, and any you make). The form has its name, the floor tile, how
-the legend shows a side, whether a big map's overview may use braille, a preview strip (the floor, every tile and the
+the legend shows a side, a preview strip (the floor, every tile and the
 object rules, each in its own look), the **tile list** and the selected tile's fields: glyph (two single-width
 characters), fg, bg, variants, checker, join, lines, light, light colour, liquid (water or lava: the browser draws
 the cells moving, and no mark settles on them) and wet (water or oil: a shallow puddle or spill, a still film over the
 floor its legend entry names in `under`), height, inset and face (the tile's shape in the browser's 3D view:
 [Maps](maps.md#tiles-and-tilesets)), with swatches. Below, folded: the
 default rules (legend tags to a tile, the first that matches wins, the last one catches everything), the object rules
-(object tags to a glyph) and the side and overview colours. Every edit is one undo step.
+(object tags to a glyph) and the side colours. Every edit is one undo step.
 
 ![The tileset form](images/tileset-editor.png)
 

@@ -140,15 +140,39 @@ token: change both together (there is no generator since Textual left).
 
 ## The map (web-mapview)
 
-- **A `kit.Map` is a canvas inside its box**, sized to the box's content in cells. The host cuts the map's text into
-  cells (`spans.cells()`, two characters a cell, one in the overview) and sends a cursor move as the cells that
-  changed.
-- **The mouse on a map** is its place on the map's text (characters, lines from the content's corner), press, release,
-  move and leave (with shift, ctrl, alt), a middle-button drag's `pan` (numbered: its answer's `ack` says which one
-  it answers, so the client keeps its own offset until then), never the wheel, which does nothing over a map; the host turns it into a map cell as `MapView.cell_at()` does, so
-  the presenters get the map events they got before.
+- **The host sends the level, the browser owns what shows of it (map-view-client).** A map node holds the whole level
+  shown (its `cells`, two characters a cell, and its layers), drawn with no cursor, no callouts, no rulers and no
+  padding. The window, the zoom, whether it follows, the drag and the cursor's steps are `web/client/src/view.ts`'s
+  (MapView: no DOM, no Svelte), so no gesture waits for the server; a server-side window made every pan a redraw of the
+  map (44 ms on the 50 by 50 warehouse, 115 in 3D). The server keeps what the rules know: `shade` (where the cursor
+  may stand), `home`, `actor`, `jumps`, the level, the cursor last told. A new gesture belongs in `view.ts` with a test
+  in `view.test.ts`; a new thing the rules must say is a field of `kit.Map` read by its take().
+- **Views outlive their component.** viewOf() keeps one by map id: a pane replaced (the big map, a layout) must not
+  lose the player's place. A new `map_id` (another fight, another record in the editor) starts afresh.
+- **`look`: the host asks, the browser decides.** `MapState.look(cell, kind)`: `turn` always centres, `follow` (an
+  AI's turn) only while the map follows, `show` scrolls the least. Each is numbered on one counter for every map, and
+  the client applies a number once: the node is sent again for a hundred other reasons, and each would take the view
+  back from the player. A look that comes before the pane has a size, or for a level not shown yet, waits. A
+  placed cursor (`cursor`) is numbered likewise, so the answer to an old step never moves the cursor back.
+- **The messages keep the player's order.** A step moves the cursor at once and is told as `cursor`, at most one a
+  display frame; whatever is sent next (a key, a press) flushes it first, so Enter picks the cell the player saw. A
+  step ends a motion, as a key does (the player is taking their turn); a pan, a zoom or a jump leaves it playing.
+- **View keys.** `view_keys` (the focused map's) and `free_keys` (the zoom's, which need no focus) are the bindings the
+  client answers itself, sent with the node so a presenter's own binding on the same key still wins. A key pressed
+  before the page knows of the new focus goes to the host, which gives it back as a `map_key` play. A focus that is
+  a component without a node of its own (the fight's map pane) needs its `view_keys` on `focused_component()`.
+- **The mouse on a map** is sent as the map cell under it (none off the map): press, release, move and leave, never the
+  middle button's drag, never the wheel, which does nothing over a map. The hovered cell's outline is the client's;
+  the words (`tip`) carry their cell and show only while the mouse is still on it.
+- **Drawn on change (`fights.present.fight.board.MapKey`).** The fight draws its map again only when the key differs:
+  everything `map_text()` and the layers read, the state and the grid by identity. An input either gains must go in
+  the key, or the map goes stale: "Never stale" (`tests/test_map_draw.py`) compares each message with a fresh
+  drawing. A test that patches a drawing function has to empty `Board.drawn` and `Board.laid` itself.
+- **What is painted.** The canvas is the window's cells; a drag gives it a few cells more on each side and slides it.
+  The cursor and the callouts are looks put over cells as they are painted (`dressing` in `kit/Map.svelte`), so
+  neither is in the grid that patches and motions write to; the rulers and the off-screen line are the page's text.
 - **A zoom step glides** (`zoom.ts`): `kit/Map.svelte` keeps a picture of the flat map before its canvases take the new
-  node, then animates both from the old cells' places to the new ones. The map's height is `MapState.room` at every zoom:
+  window, then animates both from the old cells' places to the new ones. The map's height is the pane's at every zoom:
   a new height resizes the 3D canvas, and its camera then jumps instead of gliding.
 - **`play`: the client plays and ends the motion (animation-pace).** A map's new motion goes as one `play` (its `motion`
   number, each frame the cells it changes from the one before, its ms; `after` empty; `speed` when not 1) before the
@@ -172,7 +196,8 @@ token: change both together (there is no generator since Textual left).
   the last frame's, as for the cells. Never sync another component to a motion with server timers: the client's display
   frames drift from them.
 - **What may end a motion early: only this client's input and a new view.** settleMaps() (`web/client/src/maps.ts`) ends
-  every map's motion on a key this client sends (App.svelte's keydown and a footer key's click: reason `key`), a press
+  every map's motion on a key this client sends (App.svelte's keydown and a footer key's click: reason `key`; of the keys the map's view
+  answers, only a cursor's step), a press
   on a map (`press`, the Map's mousedown) and a `view` (`view`), before the message goes: the server ends its motions
   before it answers a key or a press, and its patch's `cells` must find the frames ended. Anything else that reaches a
   playing map waits or redraws (MapMotion, `web/client/src/motion.ts`): a `cells` op and a new whole `cells` of the same
@@ -201,7 +226,7 @@ token: change both together (there is no generator since Textual left).
   context's `layers`; the harness's has none). For such a session the fight's map, the placement map
   and the replay viewer's map are drawn with `map_text(ground_marks=(), fog=None, floor_flag=True)` and their
   `kit.Map` carries `ground`, `raised`, `living`, `fog`, `mark_style` (`fights.present.map.layers.ground_layers()`),
-  in the text's own cells: the window's first cell is column `ruler[0] // 2`, row `ruler[1]`. `Board.fog_shown()` is
+  in the text's own cells: the level's, from its first. `Board.fog_shown()` is
   false there, so the server's fog clock never runs. Without `layers` (an old bundle) nothing
   changes. The editor's maps draw neither marks nor fog, so they send no layers.
 - **The FLOOR flag.** `map_text(floor_flag=True)` puts `FLOOR_META` in a bare floor cell's style (its tile's own glyph,
@@ -213,9 +238,10 @@ token: change both together (there is no generator since Textual left).
   air (the flames' and the fog's canvases), so a SOLID cell's background is painted again after the marks (and a
   body's slice) and it gets no light slice. Bodies and objects stay on the floor: the light still goes over them.
   The flag is per cell, so it follows a motion's frames with no client bookkeeping.
-- **The TOP flag** (256, `TOP_META`): a callout's cells (`callout_cells()`, map_text()'s `over`). They are painted
+- **The TOP flag** (256, the client's alone, in `grid.ts`): a callout's cells (placeCalls() in `view.ts`). They are painted
   last, background and glyph, so a callout stays readable over a figure: without it the cell had no FIGURE flag and
-  the figure's slice was drawn over the text in the figure's own colour (a solid block on a reversed actor).
+  the figure's slice was drawn over the text in the figure's own colour (a solid block on a reversed actor). The light
+  layer leaves these cells alone.
 - **A map node's `cells` follow the frames.** The player writes each frame's cells into the node (keepCells() in
   `store.svelte.ts`, as a `cells` op does), so the node holds what the server's held tree holds; a canvas drawn again
   from it (the box resized, a zoom) used to bring back the cells from before the motion. A canvas not sized yet composes no marks
@@ -676,22 +702,18 @@ token: change both together (there is no generator since Textual left).
 `web/client/src/map3d/` draws the fight map in three.js while the map node has `view3d` (the fight screen's `3`,
 remembered in the data root's `settings.json`). Its shape, and why:
 
-- **The scene is the level; the window is the camera's.** While 3D shows, the board draws through `MapState.scene`
-  (`draw.level_window()`: the whole level shown, no rulers, no padding; `MapState.drawn`, `drawn_pad`, `drawn_ruler`
-  are what every drawing and `cell_at()` go through) and sends the window as `cam`. The window still moves as on the
-  flat map (keys, drag, zoom, following), so the camera glides to `cam` and nothing is built again. In 3D it is
-  loose (`Viewport.loosen()`): the pane's cells at the zoom, not cut to the map, its middle cell on it. Cut to the map,
-  a border fighter couldn't be centred and zoom steps past the map's size gave the same `cam`. A scene of
-  the window alone was rebuilt at every pan, jumped, and had nothing beyond its edges (the first version did that).
-  The mouse sends the place of the picked cell's first character (`pick.ts`), read by `cell_at()` through the drawn
-  window; a drag works on the floor's points under the mouse, in cells
-  (`grab.ts`): the camera follows the mouse itself (`Scene3D.hold()`), the window behind it. Counting cells by a size
-  in pixels read off the gliding camera fed back on itself: dragging down, every pan made the next one bigger. Where the client can't draw 3D it sends `no3d` and the host
-  draws the window again (`MapState.no3d`), or the flat fallback would show a whole level it can't pan.
+- **The scene is the level; the window is the camera's.** The scene holds the whole level the node sends, and the camera
+  glides to the view's window, so a pan builds nothing again. A scene of the window alone was rebuilt at every pan,
+  jumped, and had nothing beyond its edges (the first version did that). In 3D the window is loose (`view.ts`): the
+  pane's cells at the zoom, not cut to the map, its middle cell on it. Cut to the map, a border fighter couldn't be
+  centred and zoom steps past the map's size gave the same camera. A drag works on the floor's points under the mouse,
+  in cells (`grab.ts`): the camera follows the mouse itself (`Scene3D.hold()`), the window behind it. Counting cells by a
+  size in pixels read off the gliding camera fed back on itself: dragging down, every pan made the next one bigger.
+  Where the client can't draw 3D its view is strict and flat, on the same node; the host isn't told.
 - **The floor is a second set of cells.** `map_text(..., bare=True)` draws the map with no fighters, no bodies, no
-  figures, and the standing cells as their own tiles; the board leaves the callouts out of it (the scene floats them as
-  tags, from `calls`: the cell each is about, `layers.calls_of()`; read off the flat text they stood where
-  `place_callouts()` found free cells beside the fighter, then lifted: over someone else). The host sends it as `floor` and patches it with its own op kind `floor` (the same cell diff as `cells`; kept
+  figures, and the standing cells as their own tiles; the callouts are never in it (the scene floats them as
+  tags, from `calls`: the cell each is about, `layers.calls_of()`; read off the flat map's places, free cells beside
+  the fighter, they stood lifted over someone else). The host sends it as `floor` and patches it with its own op kind `floor` (the same cell diff as `cells`; kept
   apart so the motion code, which filters `cells` ops, is untouched). It is the texture of the floor and of the
   standing cells' tops: the flat `cells` are never drawn in 3D (their callouts showed twice, once painted on a shelf).
   Both are sent only while `view3d` is on and the client draws the layers: a flat map pays nothing.
@@ -793,10 +815,10 @@ remembered in the data root's `settings.json`). Its shape, and why:
   morphs between the two nodes. Toward the tactical view Map.svelte keeps Map3D mounted on the last SceneData it had
   (the new node has none) and the flat map paints from the first frame under it; toward 3D a pre-effect (before the
   flat canvases take the 3D node and repaint idle) draws a still of the flat map as the page shows it, each flat
-  canvas at its place with its blend as the composite operation, dropped when the 3D canvas is opaque. The host only
-  adds three fields to the 3D node: `tactical` (where the flat map's text puts the window's first cell: pad plus rulers),
-  `flat` (that window, `Viewport.strict()`: `cam` may reach past the map, the flat map's never does)
-  and `view_key` (the key bound to `view_3d`, so a key's settle can tell the switch key from any other: it reverses
+  canvas at its place with its blend as the composite operation, dropped when the 3D canvas is opaque. The view's
+  layout says where the flat map will be: `tactical` (the padding and the rulers before the window's first cell) and
+  `flat` (its strict window: the camera's may reach past the map, the flat map's never does). The host only adds
+  `view_key` (the key bound to `view_3d`, so a key's settle can tell the switch key from any other: it reverses
   the move, any other ends it). The poses are `map3d/morph.ts` (no three.js, unit tested): a dolly zoom whose straight
   down end is affine, so the last frame is the flat map's metrics without an orthographic camera; the camera's
   orientation is a rotation about x, never lookAt() (straight down, lookAt's up vector is degenerate). The poses are

@@ -807,8 +807,8 @@ only reads the folder, never writes it. Nothing can be played in it yet, but its
 - `m` (or a click on the map) puts the keys on the map, as on the fight screen's map: the arrows (or `h` `j` `k` `l`)
   move the cursor over the cells the fighter whose turn it is can reach, and the line under the map says the cell
   and what is there; `H` `J` `K` `L` (or shift+arrows) and PgUp / PgDn move the window; `c` centres it again, `[` / `]` go to the previous / next fighter, `<` / `>` change level on a
-  map with levels, and `z` opens the overview (the arrows move the window there, Enter or a click goes there, `z`
-  or Esc come back). Enter changes nothing: the viewer never writes. Esc gives the keys back to stepping; `home` and
+  map with levels, and `z` (or `0`) shows the whole map (again: as it was); ctrl+plus and ctrl+minus zoom it, the middle button
+  drags it. Enter changes nothing: the viewer never writes. Esc gives the keys back to stepping; `home` and
   `end` step either way.
 - Hovering a cell of the map says what it is in a tooltip (its terrain and what it does, who stands there, what lies
   on the ground), with the fight screen's words.

@@ -460,15 +460,6 @@ def a_bloody_wall(s: Shot) -> None:
     fight.board.refresh_map()
 
 
-def zoom_in(s: Shot) -> None:
-    """The map zoomed in three steps (ctrl+plus three times), the window fitted to it."""
-    fight = fight_of(s)
-    m = fight.maps["map"]
-    for _ in range(3):
-        m.zoom_step(1)
-    fight.board.zoomed()
-
-
 def view_3d(s: Shot) -> None:
     """The fight's map in 3D, as `3` shows it, without writing the data root's settings.json."""
     fp = fight_of(s)
@@ -744,7 +735,6 @@ def cursor_east(s: Shot) -> None:
     state = fight_of(s).maps["map"]
     y0 = R.st(fight_of(s).actor)["position"][1]
     state.cursor = max(state.shade, key=lambda c: (c[0], -abs(c[1] - y0)))
-    state.reveal(state.cursor)
 
 
 def next_to_the_target(s: Shot) -> None:
@@ -763,7 +753,6 @@ def then_cursor(s: Shot) -> None:
     state = fight.maps["map"]
     home = fight.board.action_cell(fight.selected_action())
     state.cursor = max(state.shade, key=lambda c: (R.cell_dist(c, home), -c[1], -c[0]))
-    state.reveal(state.cursor)
 
 
 def select_entry(kind: str, i: int) -> Callable[[Shot], None]:
@@ -812,6 +801,7 @@ class Recipe:
     app: Callable  # builds the program in a scratch folder
     size: tuple = FIGHT_SIZE
     steps: list = field(default_factory=list)
+    keys: tuple = ()  # pressed on the page before the shot (Playwright's names), for its zoom and pans
     gpu: bool = False  # shot in a Chromium launched with the GPU (GPU_ARGS): the 3D view needs WebGL2
     gore: bool = False  # shot with the gore flag on (gore_flag()), whatever the data root's settings.json says
 
@@ -929,7 +919,8 @@ RECIPES = [
         "map-3d-stains",
         "the Dive Bar in 3D after a crit under its north wall and a firebomb by it: blood and char on it, gore on",
         free_fight("Dive Bar", *BAR_FOUR, sides=TWO_SIDES),
-        steps=[Wait(users_turn, "the first turn"), Do(a_bloody_wall), Do(view_3d), Press("M"), Do(zoom_in)],
+        steps=[Wait(users_turn, "the first turn"), Do(a_bloody_wall), Do(view_3d), Press("M")],
+        keys=("Control+Equal",) * 3,
         gpu=True,
         gore=True,
     ),
@@ -1281,10 +1272,11 @@ class Camera:
         page.goto("about:blank")  # type: ignore[attr-defined]
         page.close()  # type: ignore[attr-defined]
 
-    def shoot(self, session: object, size: tuple[int, int], path: Path, *, gpu: bool = False) -> None:
+    def shoot(self, session: object, size: tuple[int, int], path: Path, *, gpu: bool = False, keys: tuple = ()) -> None:
         """Serve `session` and write Chromium's picture of it at `size` in cells to `path`.
 
-        `gpu`: the shot shows the 3D view; SystemExit when this Chromium draws no WebGL2 (the flat map would show).
+        `keys` are pressed on the page first. `gpu`: the shot shows the 3D view; SystemExit when this Chromium draws no
+        WebGL2 (the flat map would show).
         """
         self.session = session
         query = f"?cols={size[0]}&rows={size[1]}"
@@ -1301,6 +1293,10 @@ class Camera:
         for cid, top, *lines in getattr(session, "shot_scrolls", ()):
             page.evaluate(SCROLL, [cid, bool(top), list(lines[0]) if lines else None])  # type: ignore[attr-defined]
         settled(page)
+        for key in keys:
+            page.keyboard.press(key)  # type: ignore[attr-defined]
+        if keys:
+            settled(page)
         if gpu:
             page.wait_for_function(f"['gl', 'off', 'lost'].includes({MODE_3D})", timeout=PAINT_TIMEOUT)  # type: ignore[attr-defined]
             if page.evaluate(MODE_3D) != "gl":  # type: ignore[attr-defined]
@@ -1395,7 +1391,7 @@ def run(names: list[str], out: Path, browser: object = None) -> list[Path]:
             ):
                 h = drive(recipe, Path(tmp))
                 path = out / f"{recipe.name}.png"
-                camera.shoot(session_of(h), recipe.size, path, gpu=recipe.gpu)
+                camera.shoot(session_of(h), recipe.size, path, gpu=recipe.gpu, keys=recipe.keys)
                 written.append(path)
     finally:
         if camera is not None:
