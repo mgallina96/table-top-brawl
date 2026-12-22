@@ -40,7 +40,8 @@ import { drawCrack, type Planned } from "../bursts";
 import { STANDING_STEP_MS, type FireEffect } from "../fire";
 import { FogLayer, type FogData } from "../fog";
 import { ACTOR, CellGrid, MapCanvas, type Metrics } from "../grid";
-import { Ground, YOUNG_FRAME_MS, type GroundMark, type LiquidCells, type MarkStyle } from "../ground";
+import { boxCells, changedBoxes, pathBox } from "../dirty";
+import { Ground, YOUNG_FRAME_MS, type Box, type GroundMark, type LiquidCells, type MarkStyle } from "../ground";
 import { sceneOf } from "../gore";
 import type { FigureEntry, IconShape } from "../icons";
 import { LightLayer, type LightData } from "../light";
@@ -276,6 +277,7 @@ const ONES = [1, 1, 1, 1];
  * actor's marker. */
 interface Standing {
   card: Card;
+  looks: string; // its looksOf(), as it was built
   body: THREE.Group;
   mesh: THREE.Mesh;
   picture: HTMLCanvasElement;
@@ -375,6 +377,7 @@ export class Scene3D {
   private stainUploads = 0;
   private coverSig = "";
   private standing: Standing[] = [];
+  private cardsShared = ""; // what every card's looks depend on, as they were built (setCards())
   private shown = { solids: "", cards: "", fog: "", callouts: "" };
   // map-3d-motion: the motion's cards, the lying clock, the effects
   /** The motion's own time at `now` (Player.motionTime()), null while none plays. */
@@ -434,6 +437,11 @@ export class Scene3D {
   private sheetUnder = make(1, 1);
   private sheetOver = make(1, 1);
   private sheetLines = make(1, 1);
+  private floorOwed: Box[] = []; // the boxes of cells that changed and are not drawn on the floor's canvas yet
+  private floorDue = false; // some of them wait for no young mark's step: drawn on the next display frame
+  private floorSetup = ""; // what the floor's canvas was sized by (setFloor())
+  private groundSig = ""; // what changes the floor's marks anywhere (setGround()), as last drawn
+  private gone: THREE.Material[] = []; // the materials dropped since the last render (drop())
   private floorRev = 0; // the floor's drawings so far (the sheet is drawn again after one)
 
   constructor(
@@ -677,6 +685,15 @@ export class Scene3D {
         return f ?? row[x] ?? BLANK;
       }),
     );
+    // the same canvas: only the cells that changed are drawn again (a new node comes several times a turn, and sizing
+    // the canvas clears it: the whole map drawn and its texture made anew each time)
+    const setup = JSON.stringify([this.metrics, this.cols, this.rows]);
+    if (setup === this.floorSetup) {
+      const changed = this.floorGrid.apply(rows.flatMap((row, y) => row.map((cell, x): CellPatch => [x, y, ...cell])));
+      this.owe(changed.map(([x, y]): Box => [x, y, x, y]));
+      return;
+    }
+    this.floorSetup = setup;
     this.floorGrid.set(rows);
     this.setupCanvas(this.floorMap);
     this.floorTex.dispose();
@@ -688,6 +705,7 @@ export class Scene3D {
 
   /** The ground's canvases (the marks, their light, the paths, the liquids) and the light's and the fog's, sized. */
   private resizeLayers(): void {
+    this.floorDirty = true; // the ground's canvases are cleared
     const [w, h] = this.floorMap.size;
     for (const c of [this.under, this.over, this.lines, this.wet]) [c.width, c.height] = [Math.max(1, w), Math.max(1, h)];
     for (const c of [this.mul, this.scr]) [c.width, c.height] = [Math.max(1, this.cols * LIGHT_PX), Math.max(1, this.rows * LIGHT_PX)];
@@ -705,6 +723,13 @@ export class Scene3D {
     }
   }
 
+  /** `boxes` of the floor's cells drawn again on the next display frame. */
+  private owe(boxes: Box[]): void {
+    if (!boxes.length) return;
+    this.floorOwed.push(...boxes);
+    this.floorDue = true;
+  }
+
   private setGround(d: SceneData, was: SceneData | null): void {
     const g = this.ground;
     // the partial covers' stains on their tops: the floor's canvas draws them as the flat map stains their glyphs
@@ -716,14 +741,18 @@ export class Scene3D {
       this.canvas.dataset.covers = [...covers].map(([k, s]) => `${k}=${stainKey(s)}`).join(";");
       this.floorDirty = true;
     }
-    if (was && d.ground === was.ground && d.paths === was.paths && d.liquid === was.liquid && d.wet === was.wet && d.spills === was.spills && !this.floorDirty) return;
+    if (was && d.ground === was.ground && d.paths === was.paths && d.liquid === was.liquid && d.wet === was.wet && d.spills === was.spills && d.cells === was.cells && d.floor === was.floor && !this.floorDirty) return;
     const now = performance.now();
     g.setLiquid(d.liquid);
-    g.setWet(d.wet, d.raised);
-    g.setAcid(d.spills, d.wet, d.raised, now);
+    const wetted = g.setWet(d.wet, d.raised);
+    const spilt = g.setAcid(d.spills, d.wet, d.raised, now);
     g.setGore(sceneOf(d.gore, d.raised, d.flames, d.cold, d.liquid?.water ?? [], d.overkill));
     g.update(d.ground, d.markStyle, now, d.freshFrom, d.round);
-    this.floorDirty = true;
+    const sig = JSON.stringify([d.liquid, d.raised, d.pathColours]);
+    const marks = d.ground.length || was?.ground.length ? g.dirty() : []; // null: anything may have changed (a pan, a new style)
+    if (wetted || spilt || sig !== this.groundSig || !marks) this.floorDirty = true;
+    else this.owe([...marks, ...changedBoxes(was?.paths ?? [], d.paths, pathBox)]);
+    this.groundSig = sig;
   }
 
   /** The floor's layers composed at `now` (the marks, their light, the paths, the liquids) for its canvas. */
@@ -737,6 +766,7 @@ export class Scene3D {
     const flows = this.liquid.prepare(this.floorGrid, water, `${w},${h}`);
     if (flows) this.liquid.paint(this.wet.getContext("2d")!, rect, frameAt(now));
     const lit = this.ground.compose(this.under, this.over, c.place(), d.raised, rect, now, make);
+    this.floorOwed.push(...this.ground.changed());
     const lined = drawPaths(this.lines, c.place(), d.paths, d.pathColours);
     c.ground = { under: this.under, over: lit ? this.over : null, paths: lined ? this.lines : null, liquid: flows ? { image: this.wet, ready: this.liquid.ready } : null };
   }
@@ -745,8 +775,26 @@ export class Scene3D {
     this.composeFloor(now);
     this.floorRev++;
     this.floorMap.drawAll(this.floorGrid);
+    this.floorOwed = [];
     this.floorTex.needsUpdate = true;
-    this.floorDirty = false;
+    this.floorDirty = this.floorDue = false;
+    this.floorAt = now;
+  }
+
+  /** The floor composed again at `now`, then only the cells that may have changed drawn: those owed (owe(): a new
+   * node's), the young marks' (Ground.changed(), with those of a compose in between, the cursor's), and the liquids'
+   * when their loop stepped. The whole floor drawn at every young mark's step cost most of a big map's frames. */
+  private stepFloor(now: number): void {
+    this.composeFloor(now);
+    this.floorRev++;
+    const cells = boxCells(this.floorOwed, this.cols, this.rows);
+    this.floorOwed = [];
+    this.floorDue = false;
+    const f = frameAt(now);
+    if (f !== this.wetFrame) cells.push(...this.liquid.cells.map(([x, y]): [number, number] => [x, y]));
+    this.wetFrame = f;
+    this.floorMap.drawCells(this.floorGrid, cells as unknown as CellPatch[]);
+    this.floorTex.needsUpdate = true;
     this.floorAt = now;
   }
 
@@ -890,18 +938,28 @@ export class Scene3D {
     this.applyFold();
   }
 
-  /** The fighters as cards: a standing one leans back facing the camera, a lying one lies flat on their cell. The
-   * cards are built again only when their looks change (not their cells, not their lying: pose() places and turns
-   * them on every display frame). */
+  /** The fighters as cards: a standing one leans back facing the camera, a lying one lies flat on their cell. A
+   * card is built again only when its own looks change (not its cell, not its lying: pose() places and turns them on
+   * every display frame): a turn changes two or three (the actor's soil, a wound), and a picture takes ms to draw. */
   private setCards(d: SceneData): void {
     const cards = cardsOf(d.living, d.lying, d.figures, (c, r) => this.artGrid.at(c, r), d.gore, !!d.wet?.light, d.upright); // the cells as patched
-    const key = JSON.stringify([cards.map(looksOf), Object.keys(d.icons), d.sideOverlay]);
+    const shared = JSON.stringify([Object.keys(d.icons), d.sideOverlay]); // what every card's looks depend on
+    const looks = cards.map((card) => JSON.stringify(looksOf(card)));
+    const key = JSON.stringify([shared, looks]);
     if (key === this.shown.cards) {
       cards.forEach((card, i) => (this.standing[i].card = card));
     } else {
       this.shown.cards = key;
-      for (const s of this.standing) this.drop(s.body);
-      this.standing = cards.map((card) => this.stand(card, d));
+      const had = new Map(shared === this.cardsShared ? this.standing.map((s) => [s.looks, s]) : []);
+      this.cardsShared = shared;
+      const was = this.standing;
+      this.standing = cards.map((card, i) => {
+        const same = had.get(looks[i]);
+        had.delete(looks[i]);
+        return same ? Object.assign(same, { card }) : this.stand(card, d, looks[i]);
+      });
+      const kept = new Set(this.standing);
+      for (const s of was) if (!kept.has(s)) this.drop(s.body);
       this.setLabels();
     }
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
@@ -943,7 +1001,7 @@ export class Scene3D {
     this.labels.place(places, [w, h]);
   }
 
-  private stand(card: Card, d: SceneData): Standing {
+  private stand(card: Card, d: SceneData, looks: string): Standing {
     const picture = cardCanvas(card, d.icons, make);
     const q = new Quads();
     const [w, h] = [card.w, card.h];
@@ -994,7 +1052,7 @@ export class Scene3D {
       body.add(tag);
     }
     this.scene.add(body);
-    return { card, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+    return { card, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
   }
 
   /** Every card placed and turned at `now`: its cell (the motion's slide and hop, map-3d-motion), the strike's lunge,
@@ -1168,6 +1226,9 @@ export class Scene3D {
     return this.flying.length > 0;
   }
 
+  /** `o` out of the scene, its geometry and its own textures given back; its materials after the next render: three.js
+   * throws a shader away with the last material using it, so the ones made in its place would compile it again (over
+   * 100 ms, at the start of most turns). */
   private drop(o: THREE.Object3D): void {
     this.scene.remove(o);
     o.traverse((x) => {
@@ -1178,9 +1239,15 @@ export class Scene3D {
         if (mat.map) mat.map.dispose();
         const own = mat.uniforms?.map?.value as THREE.Texture | undefined;
         if (own && own !== this.floorTex && own !== this.fogTex && own !== this.atlasTex) own.dispose();
-        mat.dispose();
+        this.gone.push(mat);
       }
     });
+  }
+
+  /** The dropped materials given back. */
+  private sweep(): void {
+    for (const m of this.gone) m.dispose();
+    this.gone = [];
   }
 
   /** The canvas's size: `w` x `h` CSS pixels at `dpr`. The drawing buffer is whole device pixels (at most 2 a CSS
@@ -1566,8 +1633,11 @@ export class Scene3D {
       this.morphFrame(now, true); // the camera posed over the steer's, the fold set (the cards' pose reads it)
       moved = true;
     }
-    if (this.floorDirty || (this.ground.young(now) && now - this.floorAt >= YOUNG_FRAME_MS)) {
+    if (this.floorDirty) {
       this.drawFloor(now);
+      moved = true;
+    } else if (this.floorDue || (this.ground.young(now) && now - this.floorAt >= YOUNG_FRAME_MS)) {
+      this.stepFloor(now);
       moved = true;
     } else if (this.liquid.cells.length) {
       const f = frameAt(now);
@@ -1624,6 +1694,7 @@ export class Scene3D {
     if (!moved) return;
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
+    this.sweep();
     this.canvas.dataset.calls = String(this.renderer.info.render.calls); // the draw calls of the last render
     this.placeLabels(); // after the render: the cards' and the camera's matrices are this frame's
     this.renders++;
@@ -1662,6 +1733,7 @@ export class Scene3D {
     this.vfx.drop();
     this.vfxMeshes.dispose();
     for (const o of [...this.scene.children]) this.drop(o);
+    this.sweep();
     this.dropSheet();
     this.sheetGround.release();
     for (const t of [this.floorTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex, this.stainTex, this.sheetTex, this.sheetNear]) t?.dispose();

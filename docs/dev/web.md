@@ -786,6 +786,15 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **A strike comes from a flash.** A frame of phase ACT whose full flash (a colour, not a fade's `(colour, share)`)
   covers a cell another fighter stands on is the actor's strike; the actor is the session's last change's (the turn
   playing). An action with no flash shows no lunge; the fade frames don't lunge again.
+- **The 3D floor draws only what changed.** The cost of a floor step is the cells it draws (on a 48 x 24 map: 100 cells
+  60 fps, all of them 30), not the compose nor the texture's upload. So a new node owes its changed cells
+  (owe(): the grid's, the marks' `Ground.dirty()`, the paths' boxes) and a young mark's step the marks'
+  (`Ground.changed()`), drawn by stepFloor(); drawFloor() draws the whole floor only for a new size, a style, the
+  liquids, the raised cells or a new round's marks. Every compose adds its `Ground.changed()` to the owed boxes: it
+  remembers two composes only, and the cursor's are between two steps. Sizing the canvas clears it: never per node.
+- **A dropped material outlives the next render.** three.js deletes a shader with the last material that uses it, so
+  dropping the old cards before the new ones are drawn compiled the shaders again (over 100 ms, most turns).
+  `Scene3D.drop()` keeps the materials for `sweep()`, after the render.
 - **Cards keep their meshes.** A card is built again only when its looks change (cards.looksOf(): its key, label,
   colour, size, icon, tag, its stain's key; and the side overlay), never for its cell, its lying or its being the
   actor: pose() places it, turns it between standing and lying on
