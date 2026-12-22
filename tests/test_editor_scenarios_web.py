@@ -291,7 +291,7 @@ def test_the_placer_in_chromium(chromium, data):
     to (6, 3): the two slots' zone shaded on the placer and the scenario's node unsaved; then tags typed with a
     comma (a punctuation key through the client) and ctrl+z kept in the page (`web`, Chromium)."""
     from fights.web import server as SV  # noqa: PLC0415
-    from web_browser import cell_on, field_focused, poll  # noqa: PLC0415
+    from web_browser import cell_on, field_focused, poll  # noqa: PLC0415  only the browser tests
     from web_browser import serving  # noqa: PLC0415
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))

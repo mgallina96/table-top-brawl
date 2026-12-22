@@ -506,7 +506,7 @@ class TestScreen:
         hold(30)
 
         async def t(app, pilot):
-            app.board.show_map(on=False)
+            app.screen_told("", ["mappane"])  # the page hid it
             await settled(pilot)
             await jab(app, pilot, 6, 4, 1)
             app.action_act()

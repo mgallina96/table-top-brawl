@@ -26,6 +26,7 @@ from fights.present.fight import setup as PF_SETUP
 from fights.present.map import draw as PM_DRAW
 from fights import fight as F
 from fights.present.fight import screens as FD
+from fights.present import kit as K
 from fights.present import scenario as FSC
 from fights.present.presenter import KeysPresenter
 from fights.engine import ai as AI
@@ -1250,7 +1251,8 @@ class TestFightScreen:
         async def t(app, pilot):
             view = app.part("map")
             assert app.actor["name"] == "A" and view.level == 1
-            assert str(view.border_title) == "Two Level Loft · the mezzanine (m)"
+            assert str(view.border_title) == f"Two Level Loft{K.LEVEL_MARK} (m)"  # the page names the level there
+            assert [c.name for c in app.harness.find("map").levels] == ["the bar floor", "the mezzanine"]
 
         run_loft([a, b], t)
 
@@ -1277,11 +1279,9 @@ class TestFightScreen:
             await press(pilot, "greater_than_sign", "greater_than_sign")
             assert view.level == 2
             await press(pilot, "less_than_sign")
-            assert view.level == 1 and "the mezzanine" in str(view.border_title)
+            assert view.level == 1
             await press(pilot, "less_than_sign")
             assert view.level == 0
-            await press(pilot, "less_than_sign")  # the left end: nothing below
-            assert view.level == 0 and "No level below" in app.notes[-1]
 
         run_loft([a, b], t, map_path=str(path))
 
@@ -1292,18 +1292,15 @@ class TestFightScreen:
         async def t(app, pilot):
             view = app.part("map")
             await press(pilot, "m")  # the map focused
-            assert view.level == 1 and app.harness.find("map").origin == (0, 7)
-            await press(pilot, "less_than_sign")
-            assert view.level == 0 and "the bar floor" in str(view.border_title)
             node = app.harness.find("map")
-            assert node.origin == (0, 0) and (2, 3) in node.shade and all(y < 6 for _, y in node.shade)
+            assert view.level == 1 and node.levels[1].origin == (0, 7)
+            await press(pilot, "less_than_sign")
+            assert view.level == 0 and node.levels[0].origin == (0, 0) and (2, 3) in node.shade
             app.harness.map_click("map", (2, 3))
             assert app.dest == (2, 3)
             view.focus()
             await press(pilot, "greater_than_sign")
             assert view.level == 1
-            await press(pilot, "greater_than_sign")  # no level above the mezzanine
-            assert view.level == 1 and "No level above" in app.notes[-1]
 
         run_loft([a, b], t)
 
@@ -1334,7 +1331,7 @@ class TestFightScreen:
         run_loft([a, b], t)
 
     def test_a_single_level_map(self, make_char):
-        """`<` on a map without levels: the map doesn't change and the screen says it has one level."""
+        """`<` on a map without levels: the map doesn't change (the page says it has one level)."""
         a, b = make_char("A"), make_char("B")
         R.place_scene(a, (2, 2), [a])
         R.place_scene(b, (6, 6), [a, b])
@@ -1348,7 +1345,6 @@ class TestFightScreen:
             await press(pilot, "less_than_sign")
             after = app.harness.find("map")
             assert view.level is None and (after.look, after.text) == (before.look, before.text)
-            assert app.notes[-1] == "This map has one level"
             assert str(view.border_title) == app.grid["name"] + " (m)"
 
         run_loft([a, b], t, map_path=None)
@@ -1360,7 +1356,9 @@ class TestFightScreen:
             assert R.fight_map() is app.grid and app.grid["levels"] == 2
             view = app.part("map")
             assert view.shown.rows == app.grid["h"]  # one level at a time
-            assert [e[::2] for e in app.harness.find("map").elsewhere] == [("below", 1)]  # B downstairs
+            floor, mezzanine = app.harness.find("map").levels
+            assert [e[::2] for e in mezzanine.elsewhere] == [("below", 1)]  # B downstairs
+            assert [e[::2] for e in floor.elsewhere] == [("above", 1)]
             app.board.refresh_map()
             await settled(pilot)
 
@@ -1376,7 +1374,7 @@ class TestPlacementOnLevels:
             screen = app.screen
             assert isinstance(screen, FD.Placement)
             view = screen.query_one("#placemap", MapView)
-            assert view.level == 0 and "the bar floor" in str(view.border_title)
+            assert view.level == 0 and K.LEVEL_MARK in str(view.border_title)
             await press(pilot, "z")
             view.cursor = (2, 2)
             await press(pilot, "enter")

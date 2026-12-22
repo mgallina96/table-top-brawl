@@ -9,6 +9,7 @@ from __future__ import annotations
 import pytest
 
 from fights import fight as F
+from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.present.fight import board as BD
@@ -17,12 +18,14 @@ from fights.present.fight import setup as FS
 from fights.present.fight.screen import FightProgram
 from fights.web import host as H
 from fights.web import tree as T
-from web_tree import node, ops_of
+from web_tree import held, level, node, ops_of, page_key
 
 SIZE = (160, 45)
 
 
-def web_fight(tmp_path, monkeypatch, *, map_name: str = "arena", places: tuple = ("3,4", "6,4"), view3d: bool = False, sides=()):
+def web_fight(
+    tmp_path, monkeypatch, *, map_name: str = "arena", places: tuple = ("3,4", "6,4"), view3d: bool = False, sides=()
+):
     """A web fight of the fixture duo on `map_name` at `places`, seed 3, no motion, drawing its own layers."""
     p = F.parser()
     args = p.parse_args(
@@ -55,6 +58,7 @@ def web_fight(tmp_path, monkeypatch, *, map_name: str = "arena", places: tuple =
     s = H.Session(FightProgram(setup), SIZE)
     s.set_layers(on=True)
     s.view_message()
+    s.rest()  # every level, as the server sends them right after
     return s
 
 
@@ -72,14 +76,17 @@ def drawn(monkeypatch):
     return calls
 
 
-def key(s: H.Session, name: str) -> dict:
-    """`name` pressed; the host's answer."""
-    return s.handle({"type": "key", "key": name})
+key = page_key
 
 
 def cursor(s: H.Session, x: int, y: int) -> dict:
     """The browser's cursor on (x, y)."""
     return s.handle({"type": "map", "id": "map", "action": "cursor", "x": x, "y": y})
+
+
+def turned(s: H.Session, z: int) -> dict:
+    """The browser shows level `z`, no cell of it taking the cursor."""
+    return s.handle({"type": "map", "id": "map", "action": "cursor", "level": z, "look": 1})
 
 
 @pytest.mark.parametrize("view3d", [False, True])
@@ -124,7 +131,7 @@ def test_one_cell_moved(tmp_path, monkeypatch):
 def fresh(s: H.Session) -> dict:
     """The fight map's node drawn afresh: nothing kept by the board, the presenter's state or the serializer."""
     p = s.presenter
-    p.board.drawn, p.board.laid = None, {}
+    p.board.drawn, p.board.laid = {}, {}
     p.board.refresh_map()
     return T.find(T.Serializer(p.program if hasattr(p, "program") else s.program, {}, {}).screen(p), "map")
 
@@ -137,15 +144,24 @@ SCRIPT = (
 
 
 @pytest.mark.parametrize(
-    ("map_name", "places"), [("arena", ("3,4", "6,4")), ("two_level_loft", ("3,4,0", "5,4,0")), ("bar", ("3,3", "6,3"))]
+    ("map_name", "places"),
+    [
+        ("arena", ("3,4", "6,4")),
+        ("two_level_loft", ("3,4,0", "5,4,0")),
+        ("two_level_loft", ("3,3,1", "4,3,0")),  # one above the other's level, each seen from it (the arrow, the gaps)
+        ("bar", ("3,3", "6,3")),
+    ],
 )
 def test_never_stale(tmp_path, monkeypatch, map_name, places):
-    """Scenario "Never stale": after every step of a scripted fight the map sent equals one drawn afresh."""
+    """Scenario "Never stale": after every step of a scripted fight the map sent equals one drawn afresh, every level of
+    it, whichever shows."""
     s = web_fight(tmp_path, monkeypatch, map_name=map_name, places=places)
-    script = (*SCRIPT, "m", "greater_than_sign", (4, 4), "less_than_sign", "x", "u")
+    script = (*SCRIPT, "m", 1, (4, 4), 0, "x", 1, "x", "u")
     for i, step in enumerate(script):
         if isinstance(step, tuple):
             cursor(s, *step)
+        elif isinstance(step, int):
+            turned(s, step)
         else:
             key(s, step)
         assert s.presenter.__class__.__name__ == "FightPresenter", f"{step} (step {i}) opened another screen"
@@ -155,6 +171,109 @@ def test_never_stale(tmp_path, monkeypatch, map_name, places):
         assert differ == [], f"after {step!r} (step {i})"
     acted = [e for e in s.presenter.session.entries if e["op"] == "act"]
     assert acted, "the script played no turn"
+
+
+MEZZANINE = "two_level_loft"  # the ground, and a mezzanine with open air from 4,1 to 7,3
+
+
+def test_only_the_level_that_changed(tmp_path, monkeypatch, drawn):
+    """Scenario "Only the level that changed": Zoie walks on the mezzanine, nobody under her: the ground is sent the
+    marks over the cells she left and took; on the ground, the mezzanine isn't even drawn again."""
+    s = web_fight(tmp_path, monkeypatch, map_name=MEZZANINE, places=("2,2,0", "1,4,1"))
+    ground, up = (level(node(held(s), "map"), z)["id"] for z in (0, 1))
+    s.presenter.board.map_pick(R.to_cell([3, 4, 1], s.presenter.grid))
+    s.frame()
+    drawn.clear()
+    msg = key(s, "x")
+    (under,) = [op["cells"] for op in ops_of(msg, ground) if op["op"] == "cells"]
+    assert {(1, 4), (3, 4)} <= {(x, y) for x, y, *_ in under}
+    assert {(x, y) for x, y, *_ in under if (x, y) not in {(1, 4), (3, 4)}} <= shaded_cells(s, 0)
+    assert any(op["op"] == "cells" for op in ops_of(msg, up))
+    # Aida's turn: a destination on the ground, under the mezzanine's floor
+    drawn.clear()
+    s.presenter.board.map_pick((2, 3))
+    msg = s.frame()
+    assert drawn == [False, True]  # the ground's text, and the floor the 3D view draws
+    assert ops_of(msg, ground) and not ops_of(msg, up)
+
+
+def shaded_cells(s: H.Session, z: int) -> set[tuple[int, int]]:
+    """The cells level `z` shows shaded for the turn (as the level's own)."""
+    h = s.presenter.grid["h"] + 1
+    return {(x, y - z * h) for x, y in s.presenter.maps["map"].shade if y // h == z}
+
+
+def test_a_map_with_one_level(tmp_path, monkeypatch):
+    """Scenario "A map with one level": the map's node is its level's, and nothing follows the first view."""
+    s = web_fight(tmp_path, monkeypatch)
+    n = node(held(s), "map")
+    assert not [c for c in n.get("c", ()) if c["k"] == "Level"] and len(n["cells"]) == s.presenter.grid["h"]
+    s.resend()
+    assert s.rest() is None
+
+
+def test_the_first_view_holds_the_level_to_see(tmp_path, monkeypatch):
+    """The browser holds every level: the level the host asks to see first, the other in the patch that follows."""
+    s = web_fight(tmp_path, monkeypatch, map_name=MEZZANINE, places=("2,2,0", "1,4,1"))
+    again = H.Session(s.program, SIZE)
+    again.set_layers(on=True)
+    n = node(again.view_message(), "map")
+    assert [bool(level(n, z).get("cells")) for z in (0, 1)] == [False, True]  # Zoie's, upstairs
+    more = again.rest()
+    assert more is not None and more["ops"]
+    assert [bool(level(node(held(again), "map"), z).get("cells")) for z in (0, 1)] == [True, True]
+
+
+def test_a_falls_frames_on_both_levels(tmp_path, monkeypatch):
+    """A motion plays on every level it touches: Aida, shoved off the mezzanine, leaves it in one frame and lands on the
+    ground in a later one, whichever level shows."""
+    s = web_fight(tmp_path, monkeypatch, map_name=MEZZANINE, places=("3,2,1", "2,2,1"))
+    fp = s.presenter
+    fp.motion = True
+    fp.dice = D.Scripted({"attack": 10, "defense": 1, "fall_check": 1, "fall_damage": 1}, otherwise=5, spare=True)
+    ids = [level(node(held(s), "map"), z)["id"] for z in (0, 1)]
+    fp.target_id = next(R.fid(c) for c in fp.chars if c["name"] == "Aida Grassi")
+    fp.action_id = "shove"
+    fp.actions.rebuild_actions()
+    s.frame()
+    s.handle({"type": "key", "key": "x"})
+    (play,) = [m for m in s.take_plays() if m["type"] == "play"]
+    seen = [{i for i in ids if f.get("levels", {}).get(i, {}).get("cells")} for f in play["frames"]]
+    assert ids[1] in set.union(*seen) and ids[0] in set.union(*seen)
+    landed = next(f["levels"][ids[0]] for f in play["frames"] if (4, 2) in flashed(f, ids[0]))
+    assert [4, 2] in [c[:2] for c in landed["cells"]]
+    assert not any((4, 2) in flashed(f, ids[1]) for f in play["frames"])  # not on the open air above it
+
+
+def flashed(frame: dict, lid: str) -> set[tuple[int, int]]:
+    """The fighters' cells frame `frame` of a `play` flashes on level `lid`."""
+    return {(c[0], c[1]) for c in frame.get("levels", {}).get(lid, {}).get("flash", ())}
+
+
+def test_a_level_not_drawn_changes_no_colour(tmp_path, monkeypatch):
+    """The sides' colours are given out before anything is drawn, down the map's rows: the bar asked first, a fighter
+    acting first or a level not sent yet give the same ones."""
+    given = []
+    for i in range(3):
+        s = web_fight(
+            tmp_path / str(i),
+            monkeypatch,
+            map_name=MEZZANINE,
+            places=("1,4,1", "2,2,0"),
+            sides=("Aida Grassi=blue", "Zoie Ross=red"),
+        )
+        fp = s.presenter
+        fp.side_colors.clear()
+        fp.give_colours()
+        if i == 1:
+            fp.roster.refresh_roster()
+        if i == 2:  # noqa: PLR2004  the mezzanine drawn before the ground
+            fp.board.drawn = {}
+            with fp.maps["map"].at_level(1):
+                fp.board.refresh_map()
+        given.append(list(fp.side_colors.items()))
+        monkeypatch.undo()
+    assert given[0][0][0] == "red" and given[0] == given[1] == given[2]  # Zoie's row is the ground's
 
 
 def test_a_fight_with_no_map_yet(tmp_path):

@@ -52,10 +52,10 @@ PIXEL_JS = """([px, py]) => {
 
 
 def three_d(s: H.Session, tmp_path, monkeypatch) -> H.Session:
-    """`s` with the 3D view on (`3` pressed, settings.json in `tmp_path`)."""
+    """`s` in the 3D view (as `3` has the settings.json in `tmp_path` say)."""
     monkeypatch.setattr(paths, "DATA", tmp_path)
-    s.handle({"type": "key", "key": "3"})
-    assert SET.map_3d(tmp_path) and s.presenter.view3d
+    s.handle({"type": "setting", "key": "map_3d", "value": True})
+    assert SET.map_3d(tmp_path)
     return s
 
 
@@ -130,7 +130,7 @@ def inside(box: dict, at: list[float]) -> bool:
 
 @pytest.mark.web
 def test_no_gpu_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenario "No GPU": `?gpu=0` with `view3d` on: the flat map's canvas shows, no 3D canvas is drawn, the label
+    """Scenario "No GPU": `?gpu=0` in the 3D view: the flat map's canvas shows, no 3D canvas is drawn, the label
     "3D needs WebGL2" is over the map."""
     s = three_d(light_room(tmp_path, dark=False), tmp_path, monkeypatch)
     with opened(chromium, s, "&gpu=0") as (page, srv, errors):
@@ -139,7 +139,7 @@ def test_no_gpu_in_chromium(chromium, tmp_path, monkeypatch):
         assert page.evaluate("getComputedStyle(document.querySelector('canvas[data-map=map]')).display") != "none"
         assert "3D needs WebGL2" in page.inner_text(".map3d-off")
         x0, y0, *_ = window_of(page)[0]
-        assert x0 >= 0 and y0 >= 0 and srv.presenter.view3d  # the flat map's window; `view3d` as the player set it
+        assert x0 >= 0 and y0 >= 0 and SET.map_3d(tmp_path)  # the flat map's window; the setting as the player left it
         assert not errors
 
 
@@ -234,7 +234,7 @@ def test_every_zoom_step_in_chromium(chromium, tmp_path, monkeypatch):
         scene(page)
         (_, _, cols, rows), zoom = window_of(page)
         assert zoom > 1 and cols >= 16 and rows >= 10  # noqa: PLR2004  fitted: the whole room and as big as it goes
-        tall = lambda: page.evaluate("document.querySelector('.map-stage').getBoundingClientRect().height")  # noqa: E731
+        tall = lambda: page.evaluate("document.querySelector('.map-stage').getBoundingClientRect().height")  # noqa: E731  read again at each zoom
         height, middle = tall(), lambda w: (w[0] + w[2] // 2, w[1] + w[3] // 2)
         while (now := (key_window(page, "Control+Minus"), window_of(page)[1]))[1] != zoom:
             zoom = now[1]
@@ -1342,7 +1342,7 @@ def test_3_mid_way_reverses_in_chromium(chromium, tmp_path, monkeypatch):
         )
         page.keyboard.press("3")
         page.wait_for_function(f"{CANVAS} && !{CANVAS}.dataset.morph && {MODE} === 'gl'", timeout=15000)
-        poll(page, lambda: srv.presenter.view3d)
+        poll(page, lambda: SET.map_3d(tmp_path))
         rec = recorded(page)
         seen = morphs(rec)
         turn = next(i for i, (t, _) in enumerate(seen) if t == "3d")
@@ -1377,7 +1377,7 @@ def test_a_key_mid_way_in_chromium(chromium, tmp_path, monkeypatch):
         page.keyboard.press("Shift+ArrowRight")
         page.wait_for_function(f"!{CANVAS}", timeout=15000)  # holdMorph still on: the key ended it
         assert window_of(page)[0][0] > max(x0, 0)
-        assert not srv.presenter.view3d
+        assert not SET.map_3d(tmp_path)
         assert not errors
 
 
@@ -1477,11 +1477,11 @@ def test_no_gpu_no_transition_in_chromium(chromium, tmp_path, monkeypatch):
             " requestAnimationFrame(look); }; look(); }"
         )
         page.keyboard.press("3")
-        poll(page, lambda: srv.presenter.view3d)
+        poll(page, lambda: SET.map_3d(tmp_path))
         page.wait_for_function(f"{MODE} === 'off'", timeout=15000)
         frames(page, 5)
         page.keyboard.press("3")
-        poll(page, lambda: not srv.presenter.view3d)
+        poll(page, lambda: not SET.map_3d(tmp_path))
         frames(page, 5)
         seen = page.evaluate("window.__seen")
         assert seen and all(m == "" and not still and shown != "none" for m, still, shown in seen), seen
@@ -1507,13 +1507,13 @@ def test_remembered_in_chromium(chromium, tmp_path, monkeypatch):
 @pytest.mark.web
 def test_switching_on_and_off_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "Switching on and off" (the page): `3` on the tactical view, then again: the toasts "3D view" and
-    "Tactical view"."""
+    "Tactical view", and the setting ends as it was, off."""
     with opened(chromium, plain_room(tmp_path, monkeypatch, on=False), flat=True) as (page, srv, errors):
         page.keyboard.press("3")
         page.wait_for_function(
             "[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('3D view'))", timeout=15000
         )
-        poll(page, lambda: srv.presenter.view3d)
+        poll(page, lambda: SET.map_3d(tmp_path))
         page.wait_for_function(f"!{CANVAS} || !{CANVAS}.dataset.morph", timeout=15000)
         frames(page, 40)
         page.keyboard.press("3")
@@ -1521,4 +1521,5 @@ def test_switching_on_and_off_in_chromium(chromium, tmp_path, monkeypatch):
             "[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Tactical view'))",
             timeout=15000,
         )
+        poll(page, lambda: not SET.map_3d(tmp_path))
         assert not errors

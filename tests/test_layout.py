@@ -159,7 +159,6 @@ def test_the_fights_setup_is_under_the_presenters_rule():
     for module in (
         "fight/setup.py",
         "fight/text.py",
-        "fight/layout.py",
         "fight/keys.py",
         "fight/roster.py",
         "scenario.py",

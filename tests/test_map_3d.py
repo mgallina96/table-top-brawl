@@ -24,7 +24,7 @@ from fights.web import spans as SP
 from present import Harness
 from test_editor import data  # noqa: F401  the fixture
 from test_editor_presenter_maps import editor, open_tileset
-from web_tree import node, ops_of
+from web_tree import node, ops_of, page_key
 
 SIZE = (160, 45)
 ARENA = str(R.MAPS_PATH / "arena.json")
@@ -65,8 +65,8 @@ def web_fight(tmp_path, monkeypatch, *extra: str, on: bool = True, map_path: str
     """A web fight on the arena for a client that draws the layers, its data root in tmp_path, 3D on (`on`)."""
     setup = setup_of(tmp_path, *extra, map_path=map_path)
     monkeypatch.setattr(paths, "DATA", tmp_path)
-    if on:
-        (tmp_path / "settings.json").write_text('{"map_3d": true}', encoding="utf-8")
+    tmp_path.mkdir(exist_ok=True)
+    (tmp_path / "settings.json").write_text(json.dumps({"map_3d": on}), encoding="utf-8")
     s = H.Session(FightProgram(setup), SIZE)
     s.set_layers(on=True)
     s.view_message()
@@ -124,49 +124,21 @@ def test_written_the_rest_kept(tmp_path, shipped_3d_default):
 # =========================================================================== the switch
 
 
-def test_switching_on_and_off(tmp_path, monkeypatch):
-    """Scenario "Switching on and off": `3` on the arena's tactical view, then `3` again: `view3d` true, then false,
-    the notices "3D view" then "Tactical view"; the data root's settings.json ends with `"map_3d": false`."""
-    setup = setup_of(tmp_path)
-    monkeypatch.setattr(paths, "DATA", tmp_path)
-    fp = FightPresenter(setup)
-    h = Harness(fp, SIZE)
-    assert h.find("map").view3d is False
-    h.press("3")
-    assert h.find("map").view3d is True and SET.map_3d(tmp_path) is True
-    h.press("3")
-    assert h.find("map").view3d is False
-    assert json.loads((tmp_path / "settings.json").read_text(encoding="utf-8")) == {"map_3d": False}
-    assert [t for t, _ in h.notifications][-2:] == ["3D view", "Tactical view"]  # map-3d-tactical-transition
+def test_both_views_on_the_node(tmp_path, monkeypatch):
+    """The map node holds what both views draw, the 3D view on or not: the browser switches with nothing to ask for."""
+    for on in (True, False):
+        s = web_fight(tmp_path / str(on), monkeypatch, on=on)
+        n = map_node(s)
+        assert {"floor", "solids", "calls", "cells"} <= set(n) and not {"view3d", "view_key"} & set(n)
+        assert s.resend()["settings"]["map_3d"] is on
+        monkeypatch.undo()
 
 
-def test_remembered(tmp_path, monkeypatch):
-    """Scenario "Remembered": settings.json has `"map_3d": true` and a fight is opened: the map node's view3d is true."""
-    setup = setup_of(tmp_path)
-    monkeypatch.setattr(paths, "DATA", tmp_path)
-    (tmp_path / "settings.json").write_text('{"map_3d": true}', encoding="utf-8")
-    h = Harness(FightPresenter(setup), SIZE)
-    assert h.find("map").view3d is True
-
-
-def test_the_wire(tmp_path, monkeypatch):
-    """In 3D the map node has `view3d`, the floor and the solids; flat, none of them is sent."""
+def test_not_without_layers(tmp_path, monkeypatch):
+    """A client that doesn't draw the layers has no 3D view: no floor and no standing cells."""
     s = web_fight(tmp_path, monkeypatch)
-    n = map_node(s)
-    assert n["view3d"] is True and "floor" in n and "solids" in n
-    s.handle({"type": "key", "key": "3"})
-    assert not {"view3d", "floor", "solids"} & set(map_node(s))
-
-
-# =========================================================================== the tactical transition
-
-
-def test_the_view_key_on_the_node(tmp_path, monkeypatch):
-    """`view_key` is the view switch's key (`3`) on the map node in both views."""
-    s = web_fight(tmp_path, monkeypatch)
-    assert map_node(s)["view_key"] == "3"
-    s.handle({"type": "key", "key": "3"})
-    assert "view3d" not in map_node(s) and map_node(s)["view_key"] == "3"
+    s.set_layers(on=False)
+    assert not {"floor", "solids"} & set(map_node(s))
 
 
 # =========================================================================== the floor
@@ -203,7 +175,7 @@ def test_a_cursor_move_patches_nothing(tmp_path, monkeypatch):
     """The cursor told one cell further on the focused map: no op of the 3D view's floor nor of the cells (the client
     draws the cursor on both itself)."""
     s = web_fight(tmp_path, monkeypatch)
-    s.handle({"type": "key", "key": "m"})
+    page_key(s, "m")
     m = s.presenter.maps["map"]
     to = Harness.next_shaded(m, 1, 0)
     patch = s.handle({"type": "map", "id": "map", "action": "cursor", "x": to[0], "y": to[1]})
@@ -249,8 +221,8 @@ def test_the_whole_levels_shapes(tmp_path, monkeypatch):
     s = web_fight(tmp_path, monkeypatch)
     n = map_node(s)
     assert n["solids"]["at"] == [0, 0]
-    assert len(n["solids"]["cells"]) == len(n["floor"]) == len(n["cells"]) == 10  # noqa: PLR2004
-    assert len(n["solids"]["cells"][0]) == len(n["floor"][0]) == len(n["cells"][0]) == 10  # noqa: PLR2004
+    assert len(n["solids"]["cells"]) == len(n["floor"]) == len(n["cells"]) == 10  # noqa: PLR2004  the arena's rows
+    assert len(n["solids"]["cells"][0]) == len(n["floor"][0]) == len(n["cells"][0]) == 10  # noqa: PLR2004  its columns
 
 
 WALLS = {"#": {"name": "the wall", "blocks": True, "opaque": True}}
@@ -271,9 +243,9 @@ def test_the_whole_level(tmp_path, monkeypatch):
     `solids` cover the whole level, and nothing of the camera is the host's: a pan's key goes back to the client."""
     s = wide_fight(tmp_path, monkeypatch)
     n = map_node(s)
-    assert len(n["cells"][0]) == len(n["floor"][0]) == len(n["solids"]["cells"][0]) == 120  # noqa: PLR2004
+    assert len(n["cells"][0]) == len(n["floor"][0]) == len(n["solids"]["cells"][0]) == 120  # noqa: PLR2004  the wide room's columns
     assert not {"cam", "flat", "tactical", "zoom"} & set(n)
-    s.handle({"type": "key", "key": "m"})
+    page_key(s, "m")
     patch = s.handle({"type": "key", "key": "shift+right"})  # pressed before the page knew of the focus
     assert not ops_of(patch, "map")
     assert s.take_plays() == [{"type": "map_key", "id": "map", "key": "shift+right"}]
@@ -291,18 +263,15 @@ def test_a_click_on_any_cell_of_the_level(tmp_path, monkeypatch):
 
 
 def test_callouts_float_not_on_the_floor(tmp_path, monkeypatch):
-    """A callout held over the map is in the node's `calls`, in both views, and in neither the cells nor the floor."""
+    """A callout held over the map is in the node's `calls`, and in neither the cells nor the floor."""
     s = web_fight(tmp_path, monkeypatch)
     m = s.presenter.maps["map"]
     text = lambda rows: "".join(c[0] for row in rows for c in row)  # noqa: E731
-    for view in ("3D", "tactical"):
-        m.held = (("target", AIDA, "miss", "bold #ffffff on #aa0000"),)
-        s.presenter.board.refresh_map()
-        n = map_node(s)
-        assert ("floor" in n) is (view == "3D")
-        assert "miss" not in text(n.get("floor", ())) and "miss" not in text(n["cells"])
-        assert n["calls"] == [[*node_cell(s, AIDA), "miss", "#ffffff", MD.CALLOUT_BG]]  # on Aida's own cell
-        s.handle({"type": "key", "key": "3"})  # the key ends them
+    m.held = (("target", AIDA, "miss", "bold #ffffff on #aa0000"),)
+    s.presenter.board.refresh_map()
+    n = map_node(s)
+    assert "miss" not in text(n["floor"]) and "miss" not in text(n["cells"])
+    assert n["calls"] == [[*node_cell(s, AIDA), "miss", "#ffffff", MD.CALLOUT_BG]]  # on Aida's own cell
 
 
 # =========================================================================== the editor
@@ -315,24 +284,23 @@ def test_a_taller_counter(data, monkeypatch):
     doc = open_tileset(h, tile="bar_counter")
     assert all(h.find(cid) is not None for cid in ("tile-height", "tile-inset", "tile-face"))
     h.set_field("tile-height", "0.6")
-    assert doc.data["tiles"]["bar_counter"]["height"] == 0.6  # noqa: PLR2004
+    assert doc.data["tiles"]["bar_counter"]["height"] == 0.6  # noqa: PLR2004  the height typed
     h.presenter.focused = "ts-tiles"
     h.press("ctrl+s")
     saved = json.loads(doc.source.path.read_text(encoding="utf-8"))
-    assert saved["tiles"]["bar_counter"]["height"] == 0.6  # noqa: PLR2004
+    assert saved["tiles"]["bar_counter"]["height"] == 0.6  # noqa: PLR2004  the height typed
     grid = R.load_map(data / "maps" / "bar.json")
     out = LY.solid_field(grid, saved | {"_memo": {}}, None, (0, 0))
     counter = next((x, y) for (x, y), e in grid["cells"].items() if e["name"] == "the bar")
-    assert out["shapes"][out["cells"][counter[1]][counter[0]] - 1][0] == 0.6  # noqa: PLR2004
+    assert out["shapes"][out["cells"][counter[1]][counter[0]] - 1][0] == 0.6  # noqa: PLR2004  the height typed
 
 
 # =========================================================================== map-3d-cards: the actor's cell
 def test_the_actors_cell_in_3d(tmp_path, monkeypatch):
-    """map-3d-cards, "The actor's marker in 3D": with `view3d` on, the acting fighter's cell in the map node's
+    """map-3d-cards, "The actor's marker in 3D": the acting fighter's cell in the map node's
     `cells` carries ACTOR (the client marks that card) and no other cell does."""
     s = web_fight(tmp_path, monkeypatch)
     n = map_node(s)
-    assert n["view3d"] is True
     flagged = [(x, y) for y, row in enumerate(n["cells"]) for x, c in enumerate(row) if c[3] & SP.ACTOR]
     fp = s.presenter
     assert fp.actor["name"] in {"Aida Grassi", "Zoie Ross"}

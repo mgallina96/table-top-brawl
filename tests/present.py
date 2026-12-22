@@ -21,19 +21,22 @@
 The screen stack is a list: a push attaches the new presenter and calls its `mounted()`, a pop hands its value to the
 callback the push gave. `quit` (ctrl+q) exits with None, `keys` (`?`) pushes a KeysPresenter whose `groups` a test
 reads. A focused map's view keys are the browser's (web/client/src/view.ts): `press()` stands in for what of them the
-host hears, the cursor's new cell (and a level asked for); a pan, a zoom, a fit do nothing. A test on the harness starts no app and carries no `tui_*` marker. Nothing is laid out: a component's size is
+host hears, the cursor's new cell and the level shown; a pan, a zoom, a fit do nothing. So are the fight screen's
+switches (screen.ts): switch() tells what the page would, where the focus went and what is on the whole screen. A test on the harness starts no app and carries no `tui_*` marker. Nothing is laid out: a component's size is
 what a test reports (`report()`, as a browser's would come), and a list's page (`pageup` / `pagedown`) its reported
 height, else BH.DEFAULT_PAGE.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from fights.present import behave as BH
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
+from fights.present import map as MD
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
 from fights.present.watch import Watches, call_worker
 
@@ -217,7 +220,7 @@ class Harness:
         for key in keys:
             if self.exited:
                 raise AssertionError(f"the app has exited: {key!r} pressed after")
-            if self.view_key(key):
+            if self.view_key(key) or self.switch(key):
                 self.look()
                 continue
             self.presenter.input_seen()
@@ -283,9 +286,28 @@ class Harness:
             to = (at or state.cursor) if name == "recentre" else cells[(here + int(args[0])) % len(cells)]
             self.jumped[state.id] = (state.actor, to)
             if to is not None:
-                state.show_cell(to)
+                state.show_level(state.level_of(to))
+                state.redraw()
+        elif name == "level" and state.level is not None:
+            order = MD.level_order(state.grid)
+            if (at := order.index(state.level) + int(args[0])) in range(len(order)):
+                state.show_level(order[at])
+                state.redraw()
         self.presenter.drain_maps()
         return True
+
+    def switch(self, key: str) -> bool:
+        """`key` answered by the fight screen's browser (page_says()), the presenter told; whether it was."""
+        said = page_says(self.presenter, self.view(), key)
+        if said is not None:
+            self.told(*said[1:])
+        return said is not None and said[0]
+
+    def told(self, focus: str, whole: str = "", hidden: Sequence[str] = ()) -> None:
+        """The page's `focus` message: where the focus went, what is on the whole screen, the panes hidden."""
+        self.presenter.screen_told(whole, list(hidden))
+        if focus != self.presenter.focused and K.find(self.view(), focus) is not None:
+            self.presenter.handle(EV.Focused(focus))
 
     @staticmethod
     def next_shaded(state, dx: int, dy: int) -> tuple[int, int] | None:
@@ -515,6 +537,40 @@ class Harness:
 
 class WatchMet(BaseException):  # noqa: N818  not an error (nor caught as one by the worker): until() is met
     """until()'s condition held after a worker's progress: the worker stops there, its result never delivered."""
+
+
+def page_says(p: Presenter, view: K.Root, key: str) -> tuple[bool, str, str, list[str]] | None:
+    """What the fight screen's browser tells the presenter of `key` (kit.Panes; web/client/src/screen.ts): whether the
+    key ends there, the focus, what takes the whole screen, the panes hidden. None: nothing.
+
+    Only what the presenter hears of. The sides, the 3D view, a wide map and a hidden log are the page's own (its
+    tests: web/client/test/screen.test.ts).
+    """
+    panes = next((c for c in K.walk(view) if isinstance(c, K.Panes)), None)
+    if panes is None or isinstance(p.focused_component(), (K.Input, K.CodeEditor)) or not hasattr(p, "screen_told"):
+        return None
+    focus, whole = p.focused, p.whole
+    if key in panes.acts:  # the panes back, then the key
+        return (False, "actions" if whole == "log" else focus, "", []) if whole else None
+    if key not in panes.switches:
+        return None
+    name, args = KY.parse_action(panes.switches[key])
+    if name == "expand":
+        return (True, focus, "", []) if whole == "map" else (True, "map", "map", [])
+    if name == "map":
+        return (True, "actions", "", ["mappane"]) if whole == "map" else (True, "map", "", [])
+    if name != "focus_pane":
+        return (True, focus, whole, sorted(p.unseen))
+    ids = args[0].split("|")
+    if "log" not in ids:
+        if whole == "map":  # behind the big map: a notice
+            return (True, focus, whole, sorted(p.unseen))
+        return (True, ids[0], "", sorted(p.unseen))
+    if whole == "log":  # the log goes round: its pane, the whole screen, back
+        return (True, "actions", "", [])
+    if focus in ids:
+        return (True, "log", "log", [])
+    return (True, "strip" if whole == "map" else "log", whole, [])
 
 
 def tree_path(nodes: tuple[K.TreeNode, ...], nid: str) -> list[K.TreeNode] | None:

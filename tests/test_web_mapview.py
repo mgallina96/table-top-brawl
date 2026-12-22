@@ -295,7 +295,7 @@ def test_a_click_on_a_cell():
     s, p = fixture_session()
     mouse(s, "down", (12, 2), "map")
     mouse(s, "up", (12, 2), "map")
-    clicked = lambda: [e.cell for e in p.got if isinstance(e, (EV.FighterClicked, EV.MapPicked))]  # noqa: E731
+    clicked = lambda: [e.cell for e in p.got if isinstance(e, (EV.FighterClicked, EV.MapPicked))]  # noqa: E731  read after each click
     assert clicked() == [(12, 2)]
     mouse(s, "down", None, "map")
     mouse(s, "up", None, "map")
@@ -1216,7 +1216,7 @@ def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
         patches = page.evaluate("window.__fights.patches")
 
         def redrawn() -> None:
-            fp.board.drawn = None  # the key doesn't know of the patch
+            fp.board.drawn = {}  # the key doesn't know of the patch
             fp.board.laid.clear()
             s.changed()
 

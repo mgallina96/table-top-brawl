@@ -1,9 +1,9 @@
 """Motions in the 3D view (map-3d-motion): what a `play` carries for it, on the host's Session.
 
 The frames set the map's `living` where a fighter moves, carry the 3D floor's changed cells as a `floor` op and, on a
-hit, the `strike` and the flashed cards. The client's side (the slide, the hop, the lunge) is tested in
+hit, the `strike` and the flashed cards (in every fight a layers client has: which view shows is the page's). The client's side (the slide, the hop, the lunge) is tested in
 `web/client/test/moves.test.ts`; the browser's in `tests/test_web_map_3d.py`. The fights are
-`test_web_mapview.fire_fight()`'s, with the 3D view on (settings.map_3d() patched true: nothing is written).
+`test_web_mapview.fire_fight()`'s.
 """
 
 from __future__ import annotations
@@ -21,11 +21,9 @@ A_ID, B_ID = "aida_grassi", "zoie_ross"
 
 
 def fight_3d(tmp_path, monkeypatch, *fighters: tuple[str, tuple[int, int]]) -> H.Session:
-    """fire_fight() with the 3D view on (a client that draws the layers, motion on)."""
+    """fire_fight(), as the 3D view is opened on it (a client that draws the layers, motion on)."""
     monkeypatch.setattr(SET, "map_3d", lambda _data=None: True)
-    s = fire_fight(tmp_path, *fighters)
-    assert s.presenter.view3d
-    return s
+    return fire_fight(tmp_path, *fighters)
 
 
 def living_sets(play: dict, fid: str) -> list[list[int]]:
@@ -106,7 +104,7 @@ def test_no_strike_on_a_flash_with_no_one(tmp_path, monkeypatch):
         MD.Frame(0.1, flash={(5, 4): (MD.HIT_BG, 0.5)}, phase=MD.ACT),
         MD.Frame(0.1, flash={(5, 4): MD.HIT_BG}, phase=MD.ACT),
     ]
-    got = LY.strikes_of(frames, fp.chars, A_ID, (0, 0))
+    got = LY.strikes_of(frames, fp.chars, A_ID, (0, 0), (0, 10))
     assert got[0] == {}
     assert got[1] == {"flash": [[5, 4, MD.HIT_BG, 0.5]]}
     assert got[2] == {"strike": [A_ID, 5, 4], "flash": [[5, 4, MD.HIT_BG, 1.0]]}
