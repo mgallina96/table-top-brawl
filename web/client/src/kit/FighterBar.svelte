@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The fighters side by side: a card each with their map label and name, two thin bars (HP, stamina) and an icon per
-  // thing that affects them. The cards share the width; past their least width the bar scrolls sideways (the wheel
-  // does it too), the acting fighter's card kept in view. A card's details are App's tooltip (FighterTip.svelte).
+  // The fighters side by side: a narrow card each with their map label, two thin bars (HP, stamina) and an icon per
+  // thing that affects them, "+3" for those with no room. Past the bar's width it scrolls sideways (the wheel does it
+  // too), the acting fighter's card kept in view. A card's name and details are App's tooltip (FighterTip.svelte).
   import { inkOn, parse } from "../colour";
   import type { FighterCard } from "../protocol";
+  import { fitIcons } from "../statusicons";
   import { ui } from "../store.svelte";
   import { box as layoutBox, kindOf, rulesOf } from "../style";
   import Frame from "./Frame.svelte";
@@ -19,6 +20,8 @@
   const part = (value: number, top: number) => `${top ? Math.max(0, Math.min(100, (100 * value) / top)) : 0}%`;
   const colour = (c: FighterCard) => inkOn(parse(c.background) ?? b.ink.bg, parse(c.color) ?? b.ink.fg);
 
+  let room = $state(0); // an icon row's width (px): every card is as wide
+
   let row: HTMLElement | undefined = $state();
   $effect(() => {
     void ui.generation;
@@ -33,7 +36,8 @@
 
 <Frame {b} id={n.id} kind="fighters" click>
   <div class="fbar" bind:this={row} onwheel={wheel}>
-    {#each cards as c (c.id)}
+    {#each cards as c, k (c.id)}
+      {@const icons = fitIcons(c.icons ?? [], room || Infinity)}
       <div
         class="fcard {c.state ? `-${c.state}` : ''} {c.mark ? `-${c.mark}` : ''}"
         data-opt={c.id}
@@ -43,15 +47,16 @@
       >
         <div class="fname">
           <span class="flabel" style="color:{colour(c)}">{c.label}</span>
-          <span class="fwho">{c.name}</span>
           {#if c.auto}<span class="fauto">AI</span>{/if}
         </div>
         <div class="fmeter -hp"><div style="width:{part(c.hp, c.max_hp)};background-color:{c.hp_color}"></div></div>
         <div class="fmeter -st"><div style="width:{part(c.stamina, c.max_stamina)}"></div></div>
+        {#if k === 0}<div bind:clientWidth={room}></div>{/if}
         <div class="ficons">
-          {#each c.icons ?? [] as [icon, count], i (i)}
+          {#each icons.shown as [icon, count], i (i)}
             <span class="ficon"><StatusIcon name={icon} />{#if count > 1}{count}{/if}</span>
           {/each}
+          {#if icons.more}<span class="ficon fmore">+{icons.more}</span>{/if}
         </div>
       </div>
     {/each}

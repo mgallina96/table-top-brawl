@@ -276,7 +276,7 @@ def _flag(key: str, data: str | Path | None) -> bool:
 
 
 def hide_log(data: str | Path | None = None) -> bool:
-    """`hide_log` of the data root's `settings.json`: the fight opens with no log pane (its `G` writes it)."""
+    """`hide_log` of the data root's `settings.json`: the fight opens with no log pane (its `N` writes it)."""
     return _flag("hide_log", data)
 
 

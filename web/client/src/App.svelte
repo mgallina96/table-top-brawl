@@ -346,7 +346,9 @@
   }
 
   const tipStyle = $derived.by(() => {
-    const [x, y] = tipAt;
+    let [x, y] = tipAt;
+    // a fighter's details go under their card, its icons in sight
+    if (tipCard && tipEl) y = Math.max(y, tipEl.getBoundingClientRect().bottom - metrics.lh);
     const half = tipWidth / 2; // kept inside the window: a card in the corner has its tooltip beside the mouse
     return `left:${Math.max(half, Math.min(x, window.innerWidth - half))}px;top:${y + metrics.lh}px`;
   });

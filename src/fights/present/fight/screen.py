@@ -410,13 +410,16 @@ class FightPresenter(FightLogic, Presenter):
     def action_focus_pane(self, wid: str) -> None:
         """A panel key: the pane `wid` focused (`log|strip`: whichever is shown), or a warning it isn't shown.
 
-        The log's key on the focused log makes it take the whole screen, and gives the panes back the next time; any
-        other panel's key gives them back first. A hidden log is shown again by its key.
+        The log's key goes round: the log focused, on the whole screen, hidden (over the big map: back to it), and
+        shown again. Any other panel's key gives the panes back first.
         """
         if wid == FK.LOG.id and not self.log_shown and not self.expanded:
             self.show_log(on=True)
         if self.log_tall:
+            hide = wid == FK.LOG.id and not self.expanded and not self.reading()
             self.set_log_tall(on=False)
+            if hide:
+                self.show_log(on=False)
             if wid == FK.LOG.id:
                 return
         elif wid == FK.LOG.id and self.focused in {"log", "strip"}:

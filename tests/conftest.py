@@ -277,6 +277,21 @@ def _clean_globals(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fixture_flags_kept(monkeypatch):
+    """A screen's switch remembered in settings.json (the log hidden, the 3D view) is never written into the fixtures'
+    data root, which every other test reads; a test's own data root is written as it is for real."""
+    from fights.engine import settings as SET
+
+    real, fixtures = SET.set_flag, (Path(__file__).parent / "fixtures" / "data").resolve()
+
+    def set_flag(key, value, data=None):
+        if Path(SET._data(data)).resolve() != fixtures:  # noqa: SLF001  the root the real one writes in
+            real(key, value, data)
+
+    monkeypatch.setattr(SET, "set_flag", set_flag)
+
+
+@pytest.fixture(autouse=True)
 def _flat_map(monkeypatch):
     """A missing `map_3d` reads as false (map-3d-motion made it true): a fight opens on the flat map unless the test
     turns the 3D view on (a settings.json with `"map_3d": true`, or `shipped_3d_default`)."""

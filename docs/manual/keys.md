@@ -49,8 +49,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `y` | Next target of the second blow (a spread action) |
 | `F` | Fighters |
 | `D` | Details |
-| `N` | The log; N again: on the whole screen; N again: back |
-| `G` | Its rows go to the map; remembered for the next fights |
+| `N` | The log; N again: on the whole screen; N again: hidden, its rows to the map; N again: back |
 | `V` | The narrator's passages; V again: closed |
 | `X` | In the narration: show or hide the hidden passages (rewritten, taken back, hidden by you) |
 | `esc` | Back to the actions |

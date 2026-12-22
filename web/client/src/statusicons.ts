@@ -62,4 +62,19 @@ export const UNKNOWN: StatusIcon = {
   colour: NEUTRAL,
 };
 
+const ICON = 16; // an icon's width (px), kit.css's .sicon
+const GAP = 5; // between two icons, .ficons' gap
+const DIGIT = 8; // a character of a count or of the "+3"
+
+/** The icons that fit in `width` px and how many are left out: when some don't fit, room is kept for the "+3" that
+ * says so (the card's tooltip has them all). */
+export function fitIcons(icons: [string, number][], width: number): { shown: [string, number][]; more: number } {
+  const wide = ([, count]: [string, number]) => ICON + (count > 1 ? 1 + DIGIT * String(count).length : 0);
+  const total = (list: [string, number][]) => list.reduce((sum, icon) => sum + wide(icon) + GAP, -GAP);
+  if (total(icons) <= width) return { shown: icons, more: 0 };
+  let n = icons.length - 1;
+  while (n > 0 && total(icons.slice(0, n)) + GAP + DIGIT * (1 + String(icons.length - n).length) > width) n--;
+  return { shown: icons.slice(0, n), more: icons.length - n };
+}
+
 export const iconOf = (name: string): StatusIcon => STATUS_ICONS[name] ?? UNKNOWN;

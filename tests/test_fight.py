@@ -2911,7 +2911,7 @@ class TestAutoplayDelay:
 
     def test_subtitle_with_auto_fighter(self, duo):
         async def t(app, pilot):
-            assert "AI delay 1.5 s" in app.sub_title and "On the ground" in app.sub_title
+            assert app.sub_title == "AI delay 1.5 s"  # nothing else to say
 
         self.run(duo, t, auto={"B"}, delay=1.5)
 
@@ -4577,7 +4577,7 @@ class TestLayout:
         run_app(big_app(self.warehouse(make_char)), t, size=(120, 35))
 
     def test_the_log_hidden_and_shown(self, make_char, monkeypatch):
-        """G hides the log, its rows to the map, and remembers it; G or the log's own key (N) shows it again."""
+        """N goes round: the log focused, on the whole screen, hidden (its rows to the map, remembered), shown again."""
         written = []
         monkeypatch.setattr(SET, "set_flag", lambda key, value: written.append((key, value)))
 
@@ -4586,14 +4586,15 @@ class TestLayout:
             await settled(pilot)
             log = lambda: K.find(fight_of(app).view(), "logpane").style.get("display") != "none"  # noqa: E731
             assert log() and view.window.rows == 18
-            await press(pilot, "G")
-            assert not log() and view.window.rows == 18 + 7 and written == [("hide_log", True)]
+            await press(pilot, "N", "N")
+            assert app.log_tall and app.focused == "log" and not written
+            await press(pilot, "N")  # hidden: the actions take the focus
+            assert not log() and not app.log_tall and app.focused == "actions"
+            assert view.window.rows == 18 + 7 and written == [("hide_log", True)]
             await press(pilot, "N")
             assert log() and app.focused == "log" and view.window.rows == 18 and written[-1] == ("hide_log", False)
-            await press(pilot, "G")  # hidden while it has the focus: the actions take it
-            assert not log() and app.focused == "actions"
-            await press(pilot, "G")
-            assert log() and app.focused == "actions"
+            await press(pilot, "N", "escape")  # Esc from the whole screen: back in its pane, not hidden
+            assert log() and not app.log_tall and app.focused == "actions" and len(written) == 2
 
         run_app(big_app(self.warehouse(make_char)), t, size=(120, 35))
 
@@ -5881,16 +5882,16 @@ class TestOverlaysInTheApp:
                 seen.append(app.overlays)
             assert seen == [("threat",), ("sight",), ("threat", "sight"), ()]
             await press(pilot, "O")
-            assert app.sub_title.endswith("|  threat")
+            assert app.sub_title == "threat"
             hook = app.board.map_overlay(app.actor, app.chars)
             assert hook((5, 4)) is not None and hook((1, 1)) is None  # B's reach, not the far corner
             await press(pilot, "O")
-            assert app.sub_title.endswith("|  sight")
+            assert app.sub_title == "sight"
             await press(pilot, "M")  # the big map's legend has the overlay's sample
             assert "unseen" in str(mapv(app).render())
             await press(pilot, "M")
             await press(pilot, "O")
-            assert app.sub_title.endswith("|  threat + sight")
+            assert app.sub_title == "threat + sight"
             await press(pilot, "O")
             assert "threat" not in app.sub_title and "sight" not in app.sub_title
 

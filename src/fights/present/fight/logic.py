@@ -262,7 +262,7 @@ class FightLogic:
         self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
         self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
         self.map_tall = False  # m's step: the map takes the turn panel's and the details' columns (both hidden)
-        self.log_shown = not SET.hide_log()  # `G`: the log pane, as the data root's settings.json remembers it
+        self.log_shown = not SET.hide_log()  # the log pane (`N`), as the data root's settings.json remembers it
         self.expanded = False  # M: the map takes the whole screen
         self.log_tall = False  # N on the focused log: the log takes the whole screen (over the big map too)
         self.narration_on = False  # V: the narration panel is open
@@ -650,26 +650,26 @@ class FightLogic:
         self.log_strip.redraw_strip()
 
     def update_subtitle(self) -> None:
-        """The ground objects, plus the auto-play delay while the AI plays anyone, and the motion speed when not 1."""
-        text = "On the ground: " + (", ".join(o["name"] for o in self.session.state.ground) or "nothing")
+        """The scenario, the round and its objective, then what is on: the AI's delay, the overlays, the motion."""
+        parts = []
+        if self.scenario:
+            parts.append(f"Scenario: {self.scenario_name or Path(self.scenario).stem}")
         if self.objectives is not None:  # "Round 3 · survive to round 8"
             hint = OB.hint(self.objectives, self.chars, self.sides, self.sc)
-            text = f"Round {self.round_no}" + (f" · {hint}" if hint else "") + "  |  " + text
-        if self.scenario:
-            text = f"Scenario: {self.scenario_name or Path(self.scenario).stem}  |  " + text
+            parts.append(f"Round {self.round_no}" + (f" · {hint}" if hint else ""))
         if self.auto:
-            text += f"  |  AI delay {self.delay:g} s"
+            parts.append(f"AI delay {self.delay:g} s")
         if self.with_positions:
-            text += "  |  with positions"
+            parts.append("with positions")
         if self.overlays:
-            text += "  |  " + " + ".join(self.overlays)
+            parts.append(" + ".join(self.overlays))
         if self.side_overlay:
-            text += "  |  sides"
+            parts.append("sides")
         if self.motion_said and not self.motion:
-            text += "  |  motion off"
+            parts.append("motion off")
         if self.motion_speed != 1:
-            text += f"  |  motion ×{self.motion_speed:g}"
-        self.show_sub_title(text)
+            parts.append(f"motion ×{self.motion_speed:g}")
+        self.show_sub_title("  |  ".join(parts))
 
     # ------------------------------------------------------------------ the map: destination and away cell
     def action_overlay_cycle(self) -> None:
@@ -745,12 +745,8 @@ class FightLogic:
             self.board.refresh_map()
         self.roster.refresh_roster()
 
-    def action_toggle_log(self) -> None:
-        """G: the log pane hidden (its rows go to the map and the panels) or shown; remembered for the next fights."""
-        self.show_log(on=not self.log_shown)
-
     def show_log(self, *, on: bool) -> None:
-        """The log pane shown or hidden, the choice written to the data root's settings.json."""
+        """The log pane shown or hidden (its rows to the map); remembered in the data root's settings.json."""
         self.log_shown = on
         SET.set_flag("hide_log", not on)
         if not on:
@@ -758,7 +754,7 @@ class FightLogic:
                 self.set_log_tall(on=False)
             elif self.has_focus("log"):
                 self.part("actions").focus()
-        self.notify("Log shown" if on else "Log hidden: G or N shows it")
+        self.notify("Log shown" if on else "Log hidden: N shows it")
         self.fit_map()
 
     def action_zoom_fit(self) -> None:

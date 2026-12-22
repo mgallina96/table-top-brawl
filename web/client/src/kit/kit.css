@@ -335,9 +335,7 @@ button.k {
 
 .fcard {
   box-sizing: border-box;
-  flex: 1 1 0;
-  min-width: calc(17 * var(--cell));
-  max-width: calc(36 * var(--cell));
+  flex: 0 0 calc(13 * var(--cell));
   padding: 1px var(--cell) 0;
   border-right: 1px solid var(--surface-lighten-1);
 }
@@ -359,7 +357,7 @@ button.k {
   opacity: 0.6;
 }
 
-.fcard.-dead .fwho {
+.fcard.-dead .flabel {
   text-decoration: line-through;
 }
 
@@ -371,16 +369,8 @@ button.k {
   white-space: pre;
 }
 
-.flabel,
-.fcard.-actor .fwho {
+.flabel {
   font-weight: 700;
-}
-
-.fwho {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .fauto {
@@ -450,4 +440,12 @@ button.k {
 /* its lines are elements: the whitespace between them is the markup's */
 .ftip {
   white-space: normal;
+}
+
+.ftip .fauto {
+  margin-left: 0.6em;
+}
+
+.fmore {
+  opacity: 0.75;
 }

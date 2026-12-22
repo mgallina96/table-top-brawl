@@ -753,7 +753,7 @@ class TestScreen:
             await press(pilot, "Z")
             assert app.motion and "Motion: on" in app.logged and "motion off" not in app.sub_title
             await press(pilot, "Z")
-            assert not app.motion and app.logged[-1] == "Motion: off" and app.sub_title.endswith("|  motion off")
+            assert not app.motion and app.logged[-1] == "Motion: off" and app.sub_title.endswith("motion off")
 
         run(App(scene, "", None), t)
 

@@ -122,8 +122,8 @@ def test_the_log_scrolls_once_focused(duo):
 
 
 def test_the_log_on_the_whole_screen(duo):
-    """Scenario "The log on the whole screen": N again on the log, and once more or Esc back; what needs the panes
-    gives them back."""
+    """Scenario "The log on the whole screen": N again on the log; once more hides it, Esc puts it back; what needs the
+    panes gives them back."""
 
     async def t(app, pilot):
         h = app.harness
@@ -138,7 +138,9 @@ def test_the_log_on_the_whole_screen(duo):
         await press(pilot, "N")
         assert app.focused == "log" and big()
         await press(pilot, "N")
-        assert app.focused == "actions" and not big()
+        assert app.focused == "actions" and not big() and not app.log_shown
+        await press(pilot, "N")
+        assert app.log_shown and app.focused == "log" and not big()
         for key, focus in (("escape", "actions"), ("F", "side"), ("m", "map")):
             await press(pilot, "a", "N", "N")
             assert big()

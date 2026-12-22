@@ -8,7 +8,7 @@
 </script>
 
 <div class="ftip">
-  <div class="ftname">{card.name}{#if card.auto}<span class="fauto"> AI</span>{/if}</div>
+  <div class="ftname">{card.name}{#if card.auto}<span class="fauto">AI</span>{/if}</div>
   <div><span style="color:{card.hp_color}">HP {card.hp}/{card.max_hp}</span> · <span class="ftst">Stamina {card.stamina}/{card.max_stamina}</span></div>
   {#each card.details ?? [] as [icon, words], i (i)}
     <div class="ftline">{#if icon}<StatusIcon name={icon} />{/if}<span>{words}</span></div>

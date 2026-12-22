@@ -109,7 +109,7 @@ def test_toggled(tmp_path):
     assert not fp.board.side_overlay_shown() and "sides" not in fp.sub_title
     h.press("S")
     assert fp.side_overlay and fp.board.side_overlay_shown()
-    assert fp.sub_title.endswith("|  sides") or "|  sides" in fp.sub_title
+    assert "sides" in fp.sub_title
     assert h.find("map").side_overlay
     h.press("S")
     assert not fp.side_overlay and not fp.board.side_overlay_shown() and "sides" not in fp.sub_title

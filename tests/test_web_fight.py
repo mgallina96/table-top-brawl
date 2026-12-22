@@ -834,7 +834,7 @@ def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
 @pytest.mark.web
 def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
     """fight-screen, "The log on the whole screen": N, N: the log's box fills the page between the header and the
-    footer; scrolled up it holds while lines come; N again: its pane, at the newest line."""
+    footer; scrolled up it holds while lines come; Esc: its pane, at the newest line; N round again: hidden."""
     from fights.web import server as SV
     from web_browser import serving
 
@@ -858,9 +858,13 @@ def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
         page.wait_for_function(at_end, timeout=15000)
         page.keyboard.press("PageUp")
         page.wait_for_function(f"() => !({at_end})()", timeout=15000)
-        page.keyboard.press("N")
+        page.keyboard.press("Escape")
         poll(page, lambda: abs(pane.bounding_box()["height"] - small) < 1)
         page.wait_for_function(at_end, timeout=15000)
+        for _ in range(3):
+            page.keyboard.press("N")
+        page.wait_for_function("!document.querySelector('[data-id=logpane]')?.offsetHeight", timeout=15000)
+        assert not fp.log_shown and fp.focused == "actions"
 
 
 def cell_size(page) -> tuple[float, float]:
