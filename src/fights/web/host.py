@@ -795,7 +795,10 @@ class Session:
                 self.beside(comp, new, held, out, ops)
                 self.moving_figures(comp, node, held[cid], out, ops)
                 self.moving_paths(comp, node, held[cid], out, ops)
-                self.moving_living(comp, node, held[cid], out, ops)
+                living = [[list(x) for x in f] for f in comp.living_frames]
+                self.moving_field("living", living, held[cid], node=node, out=out, ops=ops)
+                calls = [T.calls_json(f) for f in comp.call_frames]
+                self.moving_field("calls", calls, held[cid], node=node, out=out, ops=ops)
                 self.moving_floor(comp, node, held[cid], out, ops)
                 for frame, strike in zip(out, comp.strikes if len(comp.strikes) == len(out) else (), strict=False):
                     frame.update(strike)  # map-3d-motion: the strike and the flashed cards, for the 3D view
@@ -875,7 +878,12 @@ class Session:
         mine = held[cid]
         node["cells"] = mine["cells"]
         ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
-        moving = (("figures", comp.figure_frames), ("paths", comp.path_frames), ("living", comp.living_frames))
+        moving = (
+            ("figures", comp.figure_frames),
+            ("paths", comp.path_frames),
+            ("living", comp.living_frames),
+            ("calls", comp.call_frames),
+        )
         fields = [f for f, frames in moving if frames]
         for name in fields:
             if name in mine:
@@ -1011,24 +1019,25 @@ class Session:
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
 
-    def moving_living(self, comp: K.Map, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
-        """A motion's `living` (map-3d-motion: `comp.living_frames`) into its frames, as moving_figures() does.
+    def moving_field(
+        self, name: str, frames: Sequence[list], held: dict, *, node: dict, out: list[dict], ops: list[dict]
+    ) -> None:
+        """A motion's field `name` (`living`, `calls`: the 3D view's) into its frames, as moving_figures() does.
 
-        A `set` of the map's `living` in each frame where it changes (the 3D view's cards move with the frames); the
-        patch's own `set` of it goes and the tree held for the client takes the last frame's.
+        `frames`: its value at each. A `set` of it in each frame where it changes (the 3D view's cards and callouts go
+        with the frames); the patch's own `set` of it goes and the tree held for the client takes the last frame's.
         """
-        if not comp.living_frames or len(comp.living_frames) != len(out) or not comp.id or "living" not in held:
+        if not frames or len(frames) != len(out) or name not in held:
             return
         s = len(self.sent.screens) - 1 if self.sent else 0
-        last = held.get("living")
-        for frame, living in zip(out, comp.living_frames, strict=True):
-            now = [list(x) for x in living]
+        last = held[name]
+        for frame, now in zip(out, frames, strict=True):
             if now != last:
-                frame.setdefault("ops", []).append({"op": "set", "s": s, "id": comp.id, "f": {"living": now}})
+                frame.setdefault("ops", []).append({"op": "set", "s": s, "id": node["id"], "f": {name: now}})
                 last = now
-        node["living"] = last
-        for op in [op for op in ops if op["op"] == "set" and op["id"] == comp.id and "living" in op["f"]]:
-            del op["f"]["living"]
+        node[name] = last
+        for op in [op for op in ops if op["op"] == "set" and op["id"] == node["id"] and name in op["f"]]:
+            del op["f"][name]
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
 

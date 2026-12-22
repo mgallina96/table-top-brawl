@@ -836,6 +836,8 @@ class Map(Component):
     flat: tuple | None = None
     view_key: str = ""  # map-3d-tactical-transition: the key of the view switch (`3`), on the fight map's node
     living_frames: tuple = ()  # map-3d-motion: `living` at each of `frames` (a host paints them with the frame)
+    calls: tuple | None = None  # the 3D view's callouts: (col, row, text, style) on the cell each is about
+    call_frames: tuple = ()  # ... at each of `frames`
     floor_frames: tuple = ()  # map-3d-motion: `floor` at each of `frames` (Text or str each)
     strikes: tuple = ()  # map-3d-motion: each frame's `strike` and `flash` ({} for none), layers.strikes_of()
 

@@ -386,8 +386,12 @@ def test_callouts_float_not_on_the_floor(tmp_path, monkeypatch):
     s.presenter.board.refresh_map()
     n = map_node(s)
     text = lambda rows: "".join(c[0] for row in rows for c in row)  # noqa: E731
-    assert "miss" in text(n["cells"])
     assert "miss" not in text(n["floor"])
+    assert n["calls"] == [[*node_cell(s, AIDA), "miss", "#ffffff", MD.CALLOUT_BG]]  # on Aida's own cell, not beside it
+    s.handle({"type": "key", "key": "3"})
+    m.held = (("target", AIDA, "miss", "bold"),)  # the key ended them
+    s.presenter.board.refresh_map()
+    assert "calls" not in map_node(s) and "miss" in text(map_node(s)["cells"])  # the flat map places it as text
 
 
 def test_a_click_on_a_cell_reaches_the_host():

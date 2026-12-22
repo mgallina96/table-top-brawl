@@ -686,7 +686,8 @@ remembered in the data root's `settings.json`). Its shape, and why:
   draws the window again (`MapState.no3d`), or the flat fallback would show a whole level it can't pan.
 - **The floor is a second set of cells.** `map_text(..., bare=True)` draws the map with no fighters, no bodies, no
   figures, and the standing cells as their own tiles; the board leaves the callouts out of it (the scene floats them as
-  tags). The host sends it as `floor` and patches it with its own op kind `floor` (the same cell diff as `cells`; kept
+  tags, from `calls`: the cell each is about, `layers.calls_of()`; read off the flat text they stood where
+  `place_callouts()` found free cells beside the fighter, then lifted: over someone else). The host sends it as `floor` and patches it with its own op kind `floor` (the same cell diff as `cells`; kept
   apart so the motion code, which filters `cells` ops, is untouched). It is the texture of the floor and of the
   standing cells' tops: the flat `cells` are never drawn in 3D (their callouts showed twice, once painted on a shelf).
   Both are sent only while `view3d` is on and the client draws the layers: a flat map pays nothing.
@@ -712,7 +713,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
   with the card, it kept the light of the cell the fighter started on (a fighter who left a red room kept blinking
   red).
 - **Motions play in 3D (map-3d-motion).** The host puts every fighter's place into the frames as `set` ops of `living`
-  where it changes (`moving_living()`, from `layers.living_of()` with each frame's `fighters`), the 3D floor's changed
+  where it changes (`moving_field()`, from `layers.living_of()` with each frame's `fighters`), the 3D floor's changed
   cells as a `floor` op in the frame's `ops` (`moving_floor()`: each frame's bare floor, drawn with the frame's
   flashes, glyphs and callouts), and a hit's `strike` and `flash` beside its `ms` (`layers.strikes_of()`); the held
   tree takes the last frame's of each, so the motion's end brings the rest. `living` and `floor` are held in

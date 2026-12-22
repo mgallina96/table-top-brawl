@@ -392,6 +392,7 @@ class Board:
                 look=(self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset)),
                 side_overlay=self.side_overlay_shown(),
                 actor=self.turn_actor() if view.playing else None,
+                calls=view.shown_callouts() if self.shows_3d() else None,
             )
         )
 

@@ -21,6 +21,8 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING
 
+from rich.text import Text
+
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.style import as_text
@@ -28,8 +30,6 @@ from fights.web import spans as SP
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-
-    from rich.text import Text
 
     from fights.present.presenter import Presenter, Program
 
@@ -382,19 +382,26 @@ class Serializer:
             }
         if c.light is not None:  # web-dynamic-lighting: the client's light pass
             out["light"] = light_json(c.light)
-        if c.view3d:  # web-map-3d: the 3D view over the map, its floor and its standing cells
-            out["view3d"] = True
-            if c.floor is not None:
-                out["floor"] = map_cells(c.floor, c.cell_width)
-            if c.solids is not None:
-                out["solids"] = solids_json(c.solids)
-            if c.camera is not None:
-                out["cam"] = list(c.camera)
-                if c.tactical is not None:
-                    out["tactical"] = list(c.tactical)  # map-3d-tactical-transition: the camera's other end
-                    out["flat"] = list(c.flat or c.camera)
+        if c.view3d:
+            self.map_3d_fields(c, out)
         if c.view_key:
             out["view_key"] = c.view_key  # map-3d-tactical-transition: the key that switches the views
+
+    @staticmethod
+    def map_3d_fields(c: K.Map, out: dict) -> None:
+        """web-map-3d: the 3D view over the map, its floor, its callouts, its standing cells and its camera."""
+        out["view3d"] = True
+        if c.floor is not None:
+            out["floor"] = map_cells(c.floor, c.cell_width)
+        if c.calls is not None:
+            out["calls"] = calls_json(c.calls)
+        if c.solids is not None:
+            out["solids"] = solids_json(c.solids)
+        if c.camera is not None:
+            out["cam"] = list(c.camera)
+            if c.tactical is not None:
+                out["tactical"] = list(c.tactical)  # map-3d-tactical-transition: the camera's other end
+                out["flat"] = list(c.flat or c.camera)
 
     def field(self, c: K.Input, out: dict) -> None:
         """A text field: its value and version, placeholder, type, limits, suggestions, validity and selection."""
@@ -472,6 +479,15 @@ def wet_json(wet: dict | None) -> dict:
     out["fg"] = dict(wet.get("fg") or {})
     out["shift"] = list(wet.get("shift") or (0, 0))
     out["light"] = bool(wet.get("light"))
+    return out
+
+
+def calls_json(calls: Iterable[tuple]) -> list[list]:
+    """The 3D view's callouts (layers.calls_of()) as `[col, row, text, fg, bg]`."""
+    out = []
+    for col, row, text, style in calls:
+        wire = SP.cells(Text.assemble((text[:1], style)), width=1)[0][0]
+        out.append([col, row, text, wire[1], wire[2]])
     return out
 
 

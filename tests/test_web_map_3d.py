@@ -21,7 +21,7 @@ from fights.engine import settings as SET
 from fights.present.map import draw as MD
 from fights.web import host as H
 from test_web_light import OPEN, light_room, node_cell, with_light
-from web_browser import poll, settled
+from web_browser import frames, poll, settled
 
 CARD_LEAN = 20  # degrees (web/client/src/map3d/cards.ts: LEAN)
 PERSON_CELLS = 1.45  # a person's card's height in cells (cards.ts: PERSON_CELLS)
@@ -556,6 +556,22 @@ FLAT_FIRE_JS = """() => { window.__fire = false;
   look(); }"""
 
 
+CALLS = (
+    "() => { const canvas = "
+    + CANVAS
+    + """, box = canvas.getBoundingClientRect(), m = canvas.dataset.view.split(",").map(Number);
+    const at = (x, z) => { const w = m[3] * x + m[11] * z + m[15];
+        return [((m[0] * x + m[8] * z + m[12]) / w + 1) / 2 * box.width, (1 - (m[1] * x + m[9] * z + m[13]) / w) / 2 * box.height]; };
+    const out = {};
+    for (const [c, r, text] of window.__calls) {
+        const el = [...document.querySelectorAll(".map3d-callout")].find((e) => e.textContent === text).getBoundingClientRect();
+        const cell = at(c + 1, r + 0.5)[0] - at(c, r + 0.5)[0];
+        out[`${text}@${c},${r}`] = [el.left - box.left, el.top - box.top, el.right - box.left, el.bottom - box.top, at(c + 0.5, r + 0.5), cell];
+    }
+    return out; }"""
+)  # each callout's box and its cell's middle on the canvas (CSS pixels), and that cell's width
+
+
 @pytest.mark.web
 def test_a_miss_called_out_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "A miss called out": a jab that misses, callouts on: the 3D view shows the tag "miss"."""
@@ -577,6 +593,23 @@ def test_a_miss_called_out_in_chromium(chromium, tmp_path, monkeypatch):
             "Array.from(document.querySelectorAll('.map3d-labels .map3d-callout')).some((e) => e.textContent === 'miss')",
             timeout=15000,
         )  # the page's text, over the canvas
+        m = fp.maps["map"]
+        poll(page, lambda: not m.playing)
+        m.held = (("actor", (4, 4), "heavy hook", "bold"), ("target", (5, 4), "miss", "bold"), ("trap", (9, 7), "trap!", "bold"))
+        monkeypatch.setattr(m, "clear_callouts", lambda: False)  # the key that sends them would end them
+        page.keyboard.press("m")
+        page.evaluate("document.fonts.ready")
+        page.wait_for_function(f"{CANVAS}.dataset.callouts === 'heavy hook;miss;trap!' && {CANVAS}.dataset.gliding === '0'")
+        frames(page, 2)
+        calls = [[*node_cell(srv, c), t] for c, t in (((4, 4), "heavy hook"), ((5, 4), "miss"), ((9, 7), "trap!"))]
+        page.evaluate("(c) => { window.__calls = c; }", calls)
+        got = page.evaluate(CALLS)
+        for text, (x, y) in {"heavy hook": (4, 4), "miss": (5, 4), "trap!": (9, 7)}.items():
+            left, top, right, bottom, feet, cell = got[f"{text}@{','.join(map(str, node_cell(srv, (x, y))))}"]
+            assert abs((left + right) / 2 - feet[0]) < cell / 3, text  # centred over its fighter (or its cell)
+            assert 0 < feet[1] - bottom < 3.2 * cell, text  # above the feet: over the head, or raised past a neighbour's
+        (al, at, ar, ab), (bl, bt, br, bb) = (v[:4] for k, v in got.items() if not k.startswith("trap"))
+        assert ar <= bl or br <= al or ab <= bt or bb <= at  # neither covers the other
         assert not errors
 
 

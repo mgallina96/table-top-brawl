@@ -7,9 +7,10 @@ import { CellGrid, SOLID, TOP } from "../src/grid";
 import type { LivingEntry } from "../src/lying";
 import { Player } from "../src/player";
 import type { Cell, Op, PlayFrame } from "../src/protocol";
-import { calloutsOf, shadowCells } from "../src/map3d/cards";
+import { shadowCells } from "../src/map3d/cards";
 import { EMBERS, embersAt, RISE } from "../src/map3d/embers";
 import { PausableCanvas } from "../src/map3d/idle";
+import { raised, type Box } from "../src/map3d/labels";
 import { HOP, LUNGE, flashAt, lungeAt, motionOf, placeAt, shotPlace } from "../src/map3d/moves";
 
 const A = "aida_grassi";
@@ -149,14 +150,11 @@ describe("callouts and the idle flat map", () => {
     expect([...called].sort()).toEqual([...bare].sort());
   });
 
-  it("A miss called out: the run of TOP cells is one tag, its text trimmed, in its colours", () => {
-    const plain: Cell = [". ", "#444444", "#111111", 0];
-    const top = (g: string): Cell => [g, "#ffffff", "#802020", TOP];
-    const rows: Cell[][] = [
-      [plain, plain, plain, plain],
-      [plain, top(" m"), top("is"), top("s ")],
-    ];
-    expect(calloutsOf(rows, TOP)).toEqual([{ col: 1, row: 1, cells: 3, text: "miss", fg: "#ffffff", bg: "#802020" }]);
+  it('Scenario "Side by side": a callout over another is raised clear of it, one beside it stays', () => {
+    const taken: Box[] = [[100, 50, 60, 16]];
+    expect(raised([140, 52, 60, 16], taken)).toEqual([140, 33, 60, 16]);
+    expect(raised([170, 52, 60, 16], taken)).toEqual([170, 52, 60, 16]);
+    expect(raised([140, 52, 60, 16], [...taken, [120, 30, 60, 16]])).toEqual([140, 13, 60, 16]); // over both
   });
 
   it("Back to flat after a turn: a paused canvas paints nothing, unpaused it paints again", () => {

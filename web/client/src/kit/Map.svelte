@@ -70,7 +70,7 @@
   import { PausableCanvas } from "../map3d/idle";
   import type { Toward } from "../map3d/morph";
   import { gpuOff } from "../gpu";
-  import type { SceneData } from "../map3d/scene";
+  import type { CallEntry, SceneData } from "../map3d/scene";
   import type { Solids } from "../map3d/solids";
   import type { KitProps } from "./props";
 
@@ -137,6 +137,7 @@
           living,
           lying: lyingList,
           figures: figureList,
+          calls: (n.calls as CallEntry[] | undefined) ?? [],
           upright: (n.upright as string[] | undefined) ?? [],
           icons: iconShapes,
           light: lightData,

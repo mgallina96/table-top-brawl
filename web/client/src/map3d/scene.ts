@@ -39,7 +39,7 @@ import { coverStains, stainKey } from "../bloodied";
 import { drawCrack, type Planned } from "../bursts";
 import { STANDING_STEP_MS, type FireEffect } from "../fire";
 import { FogLayer, type FogData } from "../fog";
-import { ACTOR, CellGrid, MapCanvas, TOP, type Metrics } from "../grid";
+import { ACTOR, CellGrid, MapCanvas, type Metrics } from "../grid";
 import { Ground, YOUNG_FRAME_MS, type GroundMark, type LiquidCells, type MarkStyle } from "../ground";
 import { sceneOf } from "../gore";
 import type { FigureEntry, IconShape } from "../icons";
@@ -52,7 +52,7 @@ import type { Cell, CellPatch, PlayFrame } from "../protocol";
 import { SHOT_COLOUR, type ShotEffect } from "../shots";
 import type { WetField } from "../wet";
 import type { SpillsField } from "../acid";
-import { calloutsOf, shadowCells, cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Callout, type Card } from "./cards";
+import { shadowCells, cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Card } from "./cards";
 import { Labels, type Label } from "./labels";
 import { burning, embersAt, type Fire } from "./embers";
 import { flashAt, lungeAt, motionOf, placeAt, shotPlace, type CardMotion } from "./moves";
@@ -81,7 +81,8 @@ export const FOG_PLANES: [number, number][] = [
 export const CARD_LEAST = 0.5; // a card is drawn at least this lit: a fighter in the dark can still be found
 export const FOOT_AHEAD = 0.3; // a standing card's foot is this much of their footprint south of its centre
 export const MARGIN = 0.92; // the window's share of the view (its edges kept clear of the pane's)
-export const CALLOUT_HEIGHT = 1.6; // a callout's tag: this high over its cell
+const CALL_DROP = 0.25; // a callout this much lower than a name tag's middle (cells)
+export const CALLOUT_HEIGHT = 0.6; // a callout about a cell nobody is on (a trap): this high over it
 export const SIDE_RING = 2; // the side overlay: the ring this many times as thick ...
 export const SIDE_TAG = 1.15; // ... and the name tag this many times as big
 export const GLIDE_MS = 110; // the camera's glide to a new window: the time constant of its ease (ms)
@@ -112,6 +113,7 @@ export interface SceneData {
   floor: Cell[][];
   solids: Solids;
   living: LivingEntry[];
+  calls: CallEntry[]; // the callouts shown
   upright: string[]; // the figures as tall as a person (one-cell humanoids)
   lying: LyingEntry[];
   figures: FigureEntry[];
@@ -276,9 +278,13 @@ interface Standing {
   feet: THREE.Object3D[]; // the dark disc and, in the side overlay, the side's ring (hidden once the card lies)
   marker: THREE.Object3D; // the actor's ring (map-3d-cards): shown on the actor's card only, standing or lying
   tag: THREE.Object3D | null; // the name tag's anchor (the side overlay's; a body has none): over the card, lying too
-  tagStand: THREE.Vector3; // the tag's place over the standing card (in the body's frame)
+  topStand: THREE.Vector3; // over the head of the standing card (in the body's frame): the tag's place, a callout's
+  top: THREE.Vector3; // ... and where that is now (the card may lie)
   litAt: string; // the floor cell the card's light is read at, as last set (the attribute follows the card)
 }
+
+/** A callout: the cell it is about, its text and its colours. */
+export type CallEntry = [number, number, string, string, string];
 
 /** A shot flying (map-3d-motion): its effect, when it leaves (effect clock), its sprite. */
 interface Flying {
@@ -387,7 +393,7 @@ export class Scene3D {
   private embersMax = 0;
   private fireLit = 0;
   private flying: Flying[] = [];
-  private callouts: [Callout, THREE.Vector3][] = []; // each callout and its anchor
+  private callouts: CallEntry[] = [];
   private labels: Labels;
   private labelList: Label[] = [];
   private placed = ""; // the labels' places last set (set again only when they move)
@@ -601,17 +607,25 @@ export class Scene3D {
     this.dirty = true;
   }
 
-  /** The callouts (the cells flagged TOP) as tags CALLOUT_HEIGHT over their cells, unlit, over everything. */
+  /** The callouts (the node's `calls`): each hangs over the fighter on its cell (callAt()), unlit, over everything. */
   private setCallouts(): void {
-    const [c0, r0, cw, rh] = this.win;
-    const callouts = calloutsOf(this.artGrid.rows, TOP).filter((c) => c.row >= r0 && c.row < r0 + rh && c.col + c.cells > c0 && c.col < c0 + cw);
-    const key = JSON.stringify(callouts);
+    const calls = this.data?.calls ?? [];
+    const key = JSON.stringify(calls);
     if (key === this.shown.callouts) return;
     this.shown.callouts = key;
-    this.callouts = callouts.map((c: Callout) => [c, new THREE.Vector3(c.col + c.cells / 2, CALLOUT_HEIGHT, c.row + 0.5)]);
+    this.callouts = calls;
     this.setLabels();
-    this.canvas.dataset.callouts = callouts.map((c) => c.text).join(";");
+    this.canvas.dataset.callouts = calls.map((c) => c[2]).join(";");
     this.dirty = true;
+  }
+
+  /** Where a callout about the cell (`col`, `row`) hangs: over the head of the card there now (lying: over it), a
+   * living one's before a body's; over the cell when nobody is on it (a trap). */
+  private callAt([col, row]: CallEntry): THREE.Vector3 {
+    const on = this.standing.filter(({ card: { cell, size } }) => col >= cell[0] && col < cell[0] + size && row >= cell[1] && row < cell[1] + size);
+    const who = on.find((s) => s.card.tag) ?? on[0];
+    const down = new THREE.Vector3(0, -CALL_DROP, 0); // it stands on its place, the name tag is centred on it
+    return who ? who.body.localToWorld(who.top.clone().add(down)) : new THREE.Vector3(col + 0.5, CALLOUT_HEIGHT, row + 0.5);
   }
 
   /** The node's cells a patch changed: kept (the callouts, the fighters' cells), the light told. */
@@ -625,7 +639,6 @@ export class Scene3D {
     const outside = patch.filter(([x, y]) => x < c0 || y < r0 || x >= c0 + cw || y >= r0 + rh);
     if (outside.length) this.floorMap.drawCells(this.floorGrid, this.floorGrid.apply(outside));
     this.light.poke();
-    this.setCallouts(); // a frame's callout (map-3d-motion)
     this.dirty = true;
   }
 
@@ -900,7 +913,7 @@ export class Scene3D {
       ...this.standing
         .filter((s) => s.tag)
         .map((s): Label => ({ key: `t:${s.card.key}`, text: s.card.label, kind: "tag", fg: s.card.colour, bg: "", scale: side })),
-      ...this.callouts.map(([c]): Label => ({ key: `c:${c.col},${c.row}`, text: c.text, kind: "callout", fg: c.fg, bg: c.bg, scale: 1 })),
+      ...this.callouts.map(([, , text, fg, bg], i): Label => ({ key: `c:${i}`, text, kind: "callout", fg, bg, scale: 1 })),
     ];
     this.labels.set(this.labelList);
     this.placed = "";
@@ -917,11 +930,11 @@ export class Scene3D {
     };
     const places: [string, [number, number] | null][] = [];
     for (const s of this.standing) if (s.tag) places.push([`t:${s.card.key}`, s.tag.visible ? at(s.tag.getWorldPosition(new THREE.Vector3())) : null]);
-    for (const [c, p] of this.callouts) places.push([`c:${c.col},${c.row}`, at(p)]);
+    this.callouts.forEach((c, i) => places.push([`c:${i}`, at(this.callAt(c))]));
     const key = places.map(([k, p]) => `${k}@${p ? p.map(Math.round).join(",") : "-"}`).join(";");
     if (key === this.placed) return;
     this.placed = key;
-    for (const [k, p] of places) this.labels.place(k, p);
+    this.labels.place(places, [w, h]);
   }
 
   private stand(card: Card, d: SceneData): Standing {
@@ -966,17 +979,16 @@ export class Scene3D {
     marker.visible = card.actor;
     body.add(...feet, marker, mesh);
     let tag: THREE.Object3D | null = null;
-    const tagStand = new THREE.Vector3();
+    const lean = LEAN * RAD;
+    const topStand = new THREE.Vector3(0, Math.cos(lean) * h * 1.02 + 0.3, FOOT_AHEAD * card.size - Math.sin(lean) * h * 1.02);
     if (card.tag && d.sideOverlay) {
       // the tag's anchor: the label over everything (a tall thing in front never hides who is behind it)
-      const lean = LEAN * RAD;
       tag = new THREE.Object3D();
-      tagStand.set(0, Math.cos(lean) * h * 1.02 + 0.3, FOOT_AHEAD * card.size - Math.sin(lean) * h * 1.02);
-      tag.position.copy(tagStand);
+      tag.position.copy(topStand);
       body.add(tag);
     }
     this.scene.add(body);
-    return { card, body, mesh, picture, feet, marker, tag, tagStand, litAt: `${cx},${cz}` };
+    return { card, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
   }
 
   /** Every card placed and turned at `now`: its cell (the motion's slide and hop, map-3d-motion), the strike's lunge,
@@ -1014,11 +1026,9 @@ export class Scene3D {
       for (const f of s.feet) f.visible = share < 0.5 && card.tag;
       s.marker.visible = card.actor; // set on every update: a new actor needs no rebuild
       for (const o of [...s.feet, s.marker]) ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (o.userData.alpha as number) * this.fold.fade;
-      if (s.tag) {
-        // a fighter down keeps their name: the tag comes down over the middle of the lying card
-        const lie = new THREE.Vector3(pLie.x, LYING_TAG, pLie.z);
-        s.tag.position.lerpVectors(s.tagStand, lie, share);
-      }
+      // a fighter down keeps their name: the tag (and a callout) comes down over the middle of the lying card
+      s.top.lerpVectors(s.topStand, new THREE.Vector3(pLie.x, LYING_TAG, pLie.z), share);
+      s.tag?.position.copy(s.top);
       // the light is read where the card stands now (its cell's middle), not where it was made
       const litAt = `${centre[0].toFixed(3)},${centre[1].toFixed(3)}`;
       if (litAt !== s.litAt) {

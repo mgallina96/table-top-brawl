@@ -186,47 +186,12 @@ export function inkAt(canvas: HTMLCanvasElement, u: number, v: number): boolean 
   return g.getImageData(x, y, 1, 1).data[3] > 16;
 }
 
-/** A callout as the 3D view draws it (map-3d-motion): a run of TOP cells in a row of the node's cells. */
-export interface Callout {
-  col: number; // its first cell
-  row: number;
-  cells: number; // how many cells it spans
-  text: string;
-  fg: string;
-  bg: string;
-}
-
 /** The cells whose fighter casts a shadow: the ones flagged SOLID, and a living fighter's under a callout (its flags
  * are the callout's there). */
 export function shadowCells(rows: (Cell | null | undefined)[][], living: LivingEntry[]): [number, number][] {
   const out: [number, number][] = [];
   rows.forEach((row, r) => row.forEach((cell, c) => cell && cell[3] & SOLID && out.push([c, r])));
   for (const [c, r] of living) if ((rows[r]?.[c]?.[3] ?? 0) & TOP) out.push([c, r]);
-  return out;
-}
-
-/** The callouts in a grid's rows: each run of cells flagged `top` (grid.ts's TOP) in a row, its glyphs trimmed. */
-export function calloutsOf(rows: (Cell | null | undefined)[][], top: number): Callout[] {
-  const out: Callout[] = [];
-  rows.forEach((row, r) => {
-    let run: Cell[] = [];
-    let first = 0;
-    const flush = () => {
-      const text = run.map((c) => c[0]).join("").trim();
-      if (text) {
-        const ink = run.find((c) => c[0].trim()) ?? run[0];
-        out.push({ col: first, row: r, cells: run.length, text, fg: ink[1], bg: ink[2] });
-      }
-      run = [];
-    };
-    for (let c = 0; c <= row.length; c++) {
-      const cell = row[c];
-      if (cell && cell[3] & top) {
-        if (!run.length) first = c;
-        run.push(cell);
-      } else if (run.length) flush();
-    }
-  });
   return out;
 }
 

@@ -118,7 +118,7 @@ SHALL NOT be drawn in it.
 #### Scenario: A callout only once
 
 - **WHEN** a callout "miss" is held over the map in 3D
-- **THEN** `cells` holds it (the 3D view floats it as a tag) and `floor` doesn't (no top or floor shows it)
+- **THEN** `calls` holds it (the 3D view floats it as a tag) and `floor` doesn't (no top or floor shows it)
 
 #### Scenario: A cursor move patches the floor
 
@@ -338,14 +338,22 @@ the 3D view.
 
 ### Requirement: Callouts in 3D
 
-In the 3D view each callout (a cell flagged TOP) SHALL be drawn as a tag 1.6 cells over its cell with the callout's
-glyphs and colours, unlit, over everything: the page's text over the canvas. A callout SHALL leave the light of the
+In the 3D view each callout SHALL be drawn as a tag centred over the head of the fighter it is about (over the lying
+card of one down or dead; 0.6 cells over its cell when nobody stands there: a trap), following them through a motion,
+with the callout's text and colours, unlit, over everything: the page's text over the canvas. The host SHALL send them
+as the map node's `calls` (`[col, row, text, fg, bg]`, the cell each is about) only while the 3D view shows, and with a
+motion's frames. One that would cover a name tag or another callout SHALL be raised clear of it. A callout SHALL leave the light of the
 cells under it as it is, the shadow of a fighter it covers included.
 
 #### Scenario: A miss called out
 
-- **WHEN** a frame calls out "miss" over a fighter's cell
-- **THEN** the 3D view shows the tag "miss", the page's text, over that cell for the frame
+- **WHEN** a frame calls out "miss" about a fighter
+- **THEN** the 3D view shows the tag "miss", the page's text, over that fighter's head for the frame
+
+#### Scenario: Side by side
+
+- **WHEN** "heavy hook" is called out about a fighter and "miss" about the one on the next cell
+- **THEN** each tag is centred over its own fighter and neither covers the other
 
 #### Scenario: A callout changes no light
 

@@ -22,6 +22,7 @@ from fights.engine import soil as SOIL
 from fights.engine.tilesets import load_tileset, marks_of
 from fights.present.map.draw import (
     ACT,
+    CALLOUT_BG,
     FOG_COLOR,
     LIGHT_COLOR,
     LIQUIDS,
@@ -83,6 +84,7 @@ def ground_layers(
     spills: Iterable[Mapping] = (),
     side_overlay: bool = False,
     actor: str | None = None,
+    calls: Sequence[tuple] | None = None,
 ) -> dict:
     """The ground layers' `kit.Map` fields: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`...
 
@@ -117,7 +119,8 @@ def ground_layers(
     field, is whether the client draws the side overlay.
     Map-3d-motion: `living_frames` the `living` entries at each frame of `anim` (living_of() with the frame's
     `fighters`), and `strikes` each frame's strike and the flashes on the fighters' cells (strikes_of(); `actor`: the
-    id of the turn's actor, None: no strike).
+    id of the turn's actor, None: no strike). `calls`: the callouts shown (callout_specs() entries) as the node's
+    `calls`, each on the cell it is about, and `call_frames` those of each frame of `anim` (calls_of()); None: neither.
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -202,6 +205,8 @@ def ground_layers(
         "raised": raised,
         "living": living,
         "living_frames": living_frames,
+        "calls": None if calls is None else calls_of(calls, (dx0, dy0), span),
+        "call_frames": () if calls is None else tuple(calls_of(f.calls, (dx0, dy0), span) for f in anim),
         "strikes": strikes_of(anim, chars, actor, (dx0, dy0)),
         "lying": lying,
         "side_overlay": bool(side_overlay),
@@ -222,6 +227,19 @@ def ground_layers(
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
         "light": light_field(grid, tileset, window, (dx0, dy0)),
     }
+
+
+def calls_of(specs: Sequence[tuple], shift: tuple[int, int], rows: tuple[int, int]) -> tuple:
+    """The callouts `specs` (callout_specs()) for the 3D view: `(col, row, text, style)`, the cell each is about.
+
+    Not placed as text (place_callouts() puts them in the free cells beside it): the client hangs each over its
+    fighter. `shift` and `rows` as living_of()'s: the ones on another level are left out.
+    """
+    return tuple(
+        (x + shift[0], y + shift[1], text, f"{style} on {CALLOUT_BG}")
+        for _, (x, y), text, style, *_ in specs
+        if rows[0] <= y < rows[1]
+    )
 
 
 def living_of(
