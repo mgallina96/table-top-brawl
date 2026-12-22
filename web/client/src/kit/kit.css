@@ -115,17 +115,6 @@ button.k {
   user-select: text;
 }
 
-/* the roster's bars: every glyph its own, nothing joining two (no ligature, contextual alternate or kerning), so
-   "12/20" sits and weighs as the terminal draws it */
-.exact {
-  font-variant-ligatures: none;
-  font-feature-settings:
-    "liga" 0,
-    "calt" 0,
-    "kern" 0;
-  font-kerning: none;
-}
-
 /* a button's label */
 .lbl {
   white-space: pre;

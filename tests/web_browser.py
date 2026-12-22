@@ -9,6 +9,7 @@ Starlette app on a free port in a thread and yields its address. `poll()` and `f
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 import threading
@@ -76,6 +77,16 @@ def poll(page: object, ok: object, timeout: float = 10.0) -> None:
         if time.monotonic() > deadline:
             raise AssertionError("not reached in the browser")
         page.wait_for_timeout(20)  # type: ignore[attr-defined]
+
+
+def on_server[T](session: object, call: Callable[[], T]) -> T:
+    """`call()` run on the server's thread, its result: what a test does to a presenter by hand, never while the server
+    answers the page's own message (two threads in one presenter break it, now and then)."""
+
+    async def run() -> T:
+        return call()
+
+    return asyncio.run_coroutine_threadsafe(run(), session.loop).result(timeout=30)  # type: ignore[attr-defined]
 
 
 FRAMES_JS = "n => new Promise(done => { const on = k => k ? requestAnimationFrame(() => on(k - 1)) : done(); on(n); })"

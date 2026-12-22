@@ -384,6 +384,7 @@ export class Scene3D {
   private pieces = new Pieces();
   private vfxMeshes: VfxMeshes;
   private vfxMax = 0;
+  private turning = false; // a card still turned at the last frame (one more pose lays it flat, however late it comes)
   private vfxLive = false; // the last write drew a motion's effect or a flight (one more write clears them)
   private standingAt = -Infinity; // when the burning tiles alone were last drawn (at most every STANDING_STEP_MS)
   private cracks = new Map<Planned, THREE.Sprite>();
@@ -1563,7 +1564,9 @@ export class Scene3D {
     }
     // map-3d-motion: the cards while a motion plays (and once at its end), a turn, the effects, the embers, the shots
     const t = this.motionTime(now);
-    if (t !== null || this.moves || this.lying.moving(now) || moved) {
+    const turning = this.lying.moving(now);
+    if (t !== null || this.moves || turning || this.turning || moved) {
+      this.turning = turning;
       if (t === null) this.moves = null; // the motion over: every card at its cell as the node has it
       this.pose(now);
       moved = true;

@@ -218,8 +218,10 @@ def test_a_slow_server_in_chromium(chromium, tmp_path, monkeypatch):
         page.keyboard.press("m")
         poll(page, lambda: srv.presenter.focused == "map")
         m.pan(10, 8)
+        panned = m.window.x0
         page.keyboard.press("Shift+ArrowRight")
-        settled(page, lambda: page.evaluate(f"{CANVAS}.dataset.cam"))
+        poll(page, lambda: m.window.x0 > panned)  # the key's own pan is in, here and on the page: else it moves the floor later
+        page.wait_for_function(f"{CANVAS}.dataset.cam.startsWith('{m.window.x0},')", timeout=30000)
         page.wait_for_function(f"{CANVAS}.dataset.gliding === '0'", timeout=30000)
         gate, handle, first = threading.Event(), srv.handle, m.window.x0
 
@@ -954,6 +956,39 @@ def with_marks(fp, *marks: dict) -> None:
 
     fp.session.state = dataclasses.replace(fp.session.state, marks=fp.session.state.marks + tuple(marks))
     fp.board.refresh_map()
+
+
+@pytest.mark.web
+def test_a_slow_frame_while_falling_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A slow frame while they fall": the page held up for longer than the turn right after its first frame:
+    the fighter who went down still ends flat (they stayed upright until something else drew the scene again)."""
+    from fights.engine import dice as D
+
+    s = three_d(light_room(tmp_path, ("Aida Grassi", (6, 2)), ("Zoie Ross", (6, 1)), dark=False), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        fp = srv.presenter
+        zoie = next(R.fid(c) for c in fp.chars if c["name"] == "Zoie Ross")
+        fp.session.set_status(zoie, {**fp.session.state.fighters[zoie], "hp": 1})
+        fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=6, spare=True)
+        fp.action_id = "jab"
+        fp.actions.rebuild_actions()
+        page.evaluate(
+            f"""() => {{ const c = {CANVAS}; window.held = 0; let from = null;
+            const at = () => {{ const lies = (c.dataset.cards || "").includes("{zoie}:")
+                && c.dataset.cards.split(";").some((e) => e.startsWith("{zoie}:") && e.split(":")[3] === "1");
+              if (lies && from === null) from = Number(c.dataset.renders);
+              if (from !== null && Number(c.dataset.renders) > from) {{
+                const t = performance.now(); while (performance.now() - t < 500); window.held = 1; return; }}
+              requestAnimationFrame(at); }}; at(); }}"""
+        )
+        page.keyboard.press("x")
+        page.wait_for_function("window.held === 1", timeout=30000)
+        page.wait_for_function(
+            f"{CANVAS}.dataset.places.split(';').some((e) => e.startsWith('{zoie}:') && Math.abs(Number(e.split(',')[3])) === 1)",
+            timeout=5000,
+        )
+        assert not errors
 
 
 @pytest.mark.web

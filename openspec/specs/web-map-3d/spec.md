@@ -284,6 +284,11 @@ A card standing on a flashed cell SHALL be drawn in the flash's colour for that 
 - **THEN** after the motion's last frame their card turns down onto the floor to the right, and lies flat once the
   lying clock's turn is done, their name tag still shown
 
+#### Scenario: A slow frame while they fall
+
+- **WHEN** the page is held up for longer than the turn right after its first frame
+- **THEN** the next frame draws their card flat, and nothing else has to redraw the scene for it
+
 #### Scenario: A jab lands
 
 - **WHEN** A, at (4, 4), jabs B at (5, 4) and the hit's frame flashes (5, 4)

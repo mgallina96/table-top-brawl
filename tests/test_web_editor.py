@@ -211,6 +211,7 @@ def test_keys_a_click_and_export_in_chromium(chromium, data):
     """web-editor, "Keys and a click in Chromium": `down` opens the next action, a click on the Roll section's
     title closes it, `t` focuses the tree; "Export stays in the page": ctrl+e on a fighter opens the Export dialog,
     the page keeping the focus (`web`, Chromium)."""
+    from web_browser import on_server
     from web_browser import poll
     from web_browser import serving
 
@@ -229,8 +230,8 @@ def test_keys_a_click_and_export_in_chromium(chromium, data):
         page.keyboard.press("t")
         poll(page, lambda: p.focused == "tree")
         pete = next(o for o in p.model.owners if o.scope == "sheet")
-        p.handle(EP.EV.NodeToggled("tree", "group:sheet", expanded=True))
-        p.handle(EP.EV.NodeHighlighted("tree", f"owner:{pete.key}"))
+        on_server(session, lambda: p.handle(EP.EV.NodeToggled("tree", "group:sheet", expanded=True)))
+        on_server(session, lambda: p.handle(EP.EV.NodeHighlighted("tree", f"owner:{pete.key}")))
         assert p.model.mode == "sheet" and p.model.target_kind() == "fighter"
         page.keyboard.press("Control+e")
         poll(page, lambda: isinstance(session.presenter, EP.AskPresenter), timeout=30)  # a loaded run: slow

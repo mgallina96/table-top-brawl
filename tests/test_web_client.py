@@ -483,13 +483,17 @@ def editor_server(data) -> SV.Server:
 def open_record(page, session, nid: str) -> None:
     """Record `nid` opened from the tree (its ancestors opened), as a click on its node does, and painted."""
     p = session.presenter
-    tree = K.find(p.view(), "tree")
     from present import tree_path
+    from web_browser import on_server
 
-    for anc in tree_path(tree.nodes, nid)[:-1]:
-        p.handle(EV.NodeToggled("tree", anc.id, expanded=True))
-    p.handle(EV.NodeHighlighted("tree", nid))
-    session.changed()
+    def opened() -> None:
+        tree = K.find(p.view(), "tree")
+        for anc in tree_path(tree.nodes, nid)[:-1]:
+            p.handle(EV.NodeToggled("tree", anc.id, expanded=True))
+        p.handle(EV.NodeHighlighted("tree", nid))
+        session.changed()
+
+    on_server(session, opened)
 
 
 @pytest.mark.web
@@ -548,7 +552,7 @@ def test_a_name_typed_and_enter_in_a_field(chromium, data):
 def test_a_side_suggested(chromium, data):
     """Scenario "A side suggested": a new entry's side field with a scenario's sides: the first letters typed show the
     rest of the side dimmed after the caret, and `right` makes the value the whole side."""
-    from web_browser import serving
+    from web_browser import on_server, serving
 
     server = editor_server(data)
     with serving(server.app()) as url:
@@ -558,11 +562,15 @@ def test_a_side_suggested(chromium, data):
         doc = next(d for d in p.model.scenarios if d.name == "Dogs in the Alley")
         open_record(page, session, f"scenario:{doc.source.path}")
         page.wait_for_selector("[data-id=ent-side] input", timeout=15000)
-        p.focused = "ent-side"
-        p.handle(EV.Changed("ent-side", ""))
-        session.changed()
+
+        def emptied() -> str:
+            p.focused = "ent-side"
+            p.handle(EV.Changed("ent-side", ""))
+            session.changed()
+            return K.find(p.view(), "ent-side").suggestions[0]
+
+        side = on_server(session, emptied)
         field_focused(page, "ent-side")
-        side = K.find(p.view(), "ent-side").suggestions[0]
         page.keyboard.type(side[:1])
         page.wait_for_selector("[data-id=ent-side] .sug", timeout=15000)
         assert page.inner_text("[data-id=ent-side] .sug") == side[1:]
@@ -591,9 +599,10 @@ def test_beside_then_above_in_the_browser(chromium, data):
         real = p.handle
 
         def heard(event):
+            answer = real(event)
             if isinstance(event, EV.Sized) and event.target == "scn-body":
-                widths.append(event.width)
-            return real(event)
+                widths.append(event.width)  # once handled: the layout read after it is this width's
+            return answer
 
         p.handle = heard
         doc = next(d for d in p.model.scenarios if d.name == "Dogs in the Alley")
@@ -607,7 +616,8 @@ def test_beside_then_above_in_the_browser(chromium, data):
             frames(page)
             if SC.stacked(p.laid_sizes["scn-body"], grid):
                 break
-        assert len(set(widths)) >= 2 and SC.stacked(p.laid_sizes["scn-body"], grid)
+        poll(page, lambda: SC.stacked(p.laid_sizes["scn-body"], grid))  # a busy server follows the window later
+        assert len(set(widths)) >= 2
         page.wait_for_function(  # the stacked layout drawn: the list below the map
             """() => { const [p, e] = ['placer', 'entries'].map(
               id => document.querySelector(`[data-id=${id}]`).getBoundingClientRect().top); return e > p; }""",
