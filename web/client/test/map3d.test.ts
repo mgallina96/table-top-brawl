@@ -11,7 +11,7 @@ import type { FigureEntry, IconShape } from "../src/icons";
 
 import type { LivingEntry, LyingEntry } from "../src/lying";
 import { atlasU, faceAtlas, FACE_PX } from "../src/map3d/faces";
-import { floorCell, textPlace } from "../src/map3d/pick";
+import { floorCell } from "../src/map3d/pick";
 import { buildSolids, CUT_HEIGHT, drawnHeight, LIT_OUT, type Shape, type Solids } from "../src/map3d/solids";
 
 const make: MakeCanvas = (w, h) => createCanvas(w, h) as unknown as HTMLCanvasElement;
@@ -276,12 +276,6 @@ describe("cards soiled and labelled (map-3d-cards)", () => {
 });
 
 describe("the mouse", () => {
-  it("A click on a cell: offset (4, 1), window corner (10, 0) in the node's cells (2, 2): column 8, row 3", () => {
-    // the node's cells start at the window's corner, so the map's cell (12, 2) is the node's (2, 2)
-    const node: [number, number] = [12 - 10, 2 - 0];
-    expect(textPlace(node, [4, 1], 2)).toEqual([8, 3]);
-  });
-
   it("The floor's cell under a point, none outside the window", () => {
     const win: [number, number, number, number] = [1, 1, 10, 6];
     expect(floorCell(2.5, 3.2, win)).toEqual([2, 3]);

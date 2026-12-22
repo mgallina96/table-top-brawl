@@ -105,6 +105,8 @@ export const FOG_FLOOR = 0.02; // the fog's lowest plane comes down to this heig
 export const SHEET_Y = 0.004; // the tactical sheet lies this high over the floor
 const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
 const BACKGROUND = "#0b0d0f";
+const HOVER_Y = 0.012; // the hovered cell's outline: just over the floor
+export const HOVER_INK = "#d7e3ee";
 const BLANK: Cell = ["  ", "#000000", BACKGROUND, 0];
 
 /** What the scene draws: the map node's fields. */
@@ -135,13 +137,15 @@ export interface SceneData {
   gore: boolean;
   overkill: boolean;
   sideOverlay: boolean; // side-overlay: every card flat in its side's colour, with its ring and name tag
-  cam: [number, number, number, number] | null; // what the camera looks at: the host's window [col, row, cols, rows]
-  // map-3d-tactical-transition: where the tactical view puts the window's first cell on its text (chars, lines), the
-  // map's zoom and its background (the level beyond the window fades to it)
-  tactical: [number, number] | null;
-  flat: [number, number, number, number] | null; // the tactical view's window: inside the map, where `cam` may leave it
+  bg: string; // the map's background: the level beyond the window fades to it (map-3d-tactical-transition)
+}
+
+/** What the camera looks at, from the map's view (view.ts), in the level's cells: the loose window [col, row, cols,
+ * rows], the strict one the tactical view shows for it (inside the map), the map's zoom. */
+export interface Sight {
+  cam: [number, number, number, number];
+  flat: [number, number, number, number];
   zoom: number;
-  bg: string;
 }
 
 /** What the scene tells its view on each display frame of a transition: its hook, the 3D canvas's opacity, the
@@ -403,8 +407,9 @@ export class Scene3D {
   private goal: Eye | null = null; // where it glides to (fitted to `cam`)
   private goalKey = "";
   private eyeAt = 0; // the last glide step's time
-  private held: [number, number] = [0, 0]; // a drag's: how far (cells) the camera is from the window's middle ...
-  private grabbed = false; // ... and whether the button is down (it follows the mouse, without a glide)
+  private sight: Sight | null = null;
+  private outlined: THREE.LineLoop | null = null; // the cell under the mouse
+  private grabbed = false; // a drag: the camera is on the window at once, without a glide
   private running = false;
   private dirty = true;
   private ray = new THREE.Raycaster();
@@ -1221,21 +1226,22 @@ export class Scene3D {
 
   /** Where the tactical view draws the window, as this canvas sees it (null: no window, no place, no size yet). */
   private layout(): Layout | null {
-    const d = this.data;
+    const s = this.sight;
     const [w, h] = this.size;
-    if (!d?.cam || !d.tactical || !w || !h) return null;
-    const z = d.zoom || 1;
+    if (!s || !w || !h) return null;
+    const z = s.zoom || 1;
     const m = this.metrics;
     const zoomed = z === 1 ? [m.cw, m.lh] : [m.cw * z, m.lh * z]; // as the flat map's zoomed() metrics
     const size: [number, number] = [this.canvas.width, this.canvas.height];
     const box = this.flatBox();
     const corner: [number, number] = box ? [box[0], box[1]] : [0, 0];
-    return { cam: d.flat ?? d.cam, tactical: d.tactical, cw: zoomed[0], lh: zoomed[1], dpr: m.dpr, pr: size[0] / w, size, corner };
+    // the flat canvas starts at the window's first cell: its corner has the padding and the rulers in it
+    return { cam: s.flat, tactical: [0, 0], cw: zoomed[0], lh: zoomed[1], dpr: m.dpr, pr: size[0] / w, size, corner };
   }
 
   /** The page's metrics at the map's zoom, as the flat map's zoomed() gives them. */
   private zoomed(): Metrics {
-    const z = this.data?.zoom || 1;
+    const z = this.sight?.zoom || 1;
     const m = this.metrics;
     return z === 1 ? m : { ...m, cw: m.cw * z, lh: m.lh * z, ascent: m.ascent * z, fontSize: m.fontSize * z };
   }
@@ -1396,7 +1402,7 @@ export class Scene3D {
     u.flatten.value = f.e;
     u.keep.value = 1 - f.e;
     u.outside.value = f.outside;
-    const [c0, r0, cw, rh] = this.data?.flat ?? this.data?.cam ?? this.win;
+    const [c0, r0, cw, rh] = this.sight?.flat ?? this.win;
     (u.inside.value as THREE.Vector4).set(c0, r0, c0 + cw, r0 + rh);
     (u.bgInk.value as THREE.Color).setStyle(this.data?.bg ?? BACKGROUND, THREE.NoColorSpace); // a display value
   }
@@ -1452,19 +1458,19 @@ export class Scene3D {
   /** The camera at `now`: its goal fitted again when the window or the pane changed (a new pane, or none yet: there
    * at once), then a step of its glide there; whether it still moves. */
   private steer(now: number): boolean {
-    const target = this.data?.cam ?? this.win;
+    const target = this.sight?.cam ?? this.win;
     const [w, h] = this.size;
     const key = `${target.join()}|${w},${h}`;
     if (key !== this.goalKey) {
       const resized = !this.goalKey || this.goalKey.split("|")[1] !== `${w},${h}`;
       this.goalKey = key;
       this.goal = this.fit(target);
-      this.canvas.dataset.cam = target.join(",");
+      this.canvas.dataset.cam = target.map((v) => Math.round(v * 1000) / 1000).join(",");
       if (resized || !this.eye) this.eye = { ...this.goal };
     }
     const [e, goal] = [this.eye, this.goal];
     if (!e || !goal) return false;
-    const g = { cx: goal.cx + this.held[0], cz: goal.cz + this.held[1], r: goal.r };
+    const g = goal;
     if (this.grabbed) [e.cx, e.cz] = [g.cx, g.cz]; // under the mouse: no glide
     const k = 1 - Math.exp(-Math.max(0, Math.min(100, now - this.eyeAt)) / GLIDE_MS);
     this.eyeAt = now;
@@ -1491,11 +1497,40 @@ export class Scene3D {
     return groundAt((x / w) * 2 - 1, 1 - (y / h) * 2, this.goal.r, w / h, TILT * RAD, FOV * RAD);
   }
 
-  /** A drag: the camera `off` cells from the window's middle, there at once while `grabbed`, else gliding there. */
-  hold(off: [number, number], grabbed: boolean): void {
-    if (off[0] === this.held[0] && off[1] === this.held[1] && grabbed === this.grabbed) return;
-    this.held = off;
+  /** The map's view moved: the camera glides to its window, or is there at once while `grabbed` (a drag). */
+  see(sight: Sight | null, grabbed = false): void {
+    this.sight = sight;
     this.grabbed = grabbed;
+    this.dirty = true;
+    this.run();
+  }
+
+  /** The view's own looks over the floor's cells (the cursor), `changed` drawn again. */
+  dress(look: ((x: number, y: number, cell: Cell) => Cell) | null, changed: [number, number][]): void {
+    this.floorMap.dress = look;
+    const cells = changed.filter(([x, y]) => this.floorGrid.at(x, y));
+    if (!cells.length || this.floorDirty) return;
+    this.composeFloor(performance.now());
+    this.floorRev++;
+    this.floorMap.drawCells(this.floorGrid, cells as unknown as CellPatch[]);
+    this.floorTex.needsUpdate = true;
+    this.dirty = true;
+    this.run();
+  }
+
+  /** The cell under the mouse, outlined on the floor (null: none). */
+  outline(cell: [number, number] | null): void {
+    if (this.outlined) this.drop(this.outlined);
+    this.outlined = null;
+    if (cell) {
+      const [x, z] = cell;
+      const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]].map(([a, b]) => new THREE.Vector3(a, HOVER_Y, b));
+      const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), new THREE.LineBasicMaterial({ color: HOVER_INK }));
+      line.renderOrder = 2;
+      this.scene.add(line);
+      this.outlined = line;
+    }
+    this.canvas.dataset.hover = cell ? cell.join(",") : "";
     this.dirty = true;
     this.run();
   }

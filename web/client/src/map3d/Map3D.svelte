@@ -2,7 +2,7 @@
   // The 3D view of a map (web-map-3d), laid over the flat map's canvases by Map.svelte while the node's `view3d` is
   // on and the detail view shows. Its scene (scene.ts) takes the node's fields whole and its patches (cells(),
   // floor(), which Map.svelte calls); the mouse finds the cell under the pointer (a card's ink, a standing cell, the
-  // floor) and hands it on as the flat map's place on the map's text (pick.ts). A motion plays in it (map-3d-motion):
+  // floor) and hands it on as a cell of the level. A motion plays in it (map-3d-motion):
   // play() with the frames (the cards' moves), effects() with the motion's effects, on the player's clocks
   // (`clock`, `motionTime`). Where no WebGL2 renderer can be made (`?gpu=0`, none, a software renderer, a lost
   // context) the flat map shows, under the label "3D needs WebGL2"; `drawing` says whether the scene draws.
@@ -14,9 +14,9 @@
   import { gpuOff } from "../gpu";
   import { metrics } from "../net";
   import type { FireEffect } from "../fire";
-  import type { CellPatch, PlayFrame } from "../protocol";
+  import type { Cell, CellPatch, PlayFrame } from "../protocol";
   import type { Toward } from "./morph";
-  import { Scene3D, makeRenderer, type MorphState, type SceneData } from "./scene";
+  import { Scene3D, makeRenderer, type MorphState, type SceneData, type Sight } from "./scene";
 
   let {
     data,
@@ -25,25 +25,27 @@
     clock = (now: number) => now,
     motionTime = () => null,
     onCell,
-    onLeave,
     onPan,
     onFailed = () => {},
     morph = null,
     onMorphEnd = () => {},
     flatBox = () => null,
+    sight = null,
+    grabbed = false,
   }: {
     data: SceneData | null;
     hidden?: boolean;
     drawing?: boolean;
     clock?: (now: number) => number;
     motionTime?: (now: number) => number | null;
-    onCell: (action: string, ev: MouseEvent, cell: [number, number]) => void;
-    onLeave: () => void;
+    onCell: (action: string, ev: MouseEvent, cell: [number, number] | null) => void; // the level's cell (null: none)
     onPan: (ev: MouseEvent) => void;
-    onFailed?: () => void; // no renderer: the host is told, and draws the flat map as it always did
+    onFailed?: () => void; // no renderer: the flat map shows
     morph?: Toward | null; // the transition to play (map-3d-tactical-transition), null: none
     onMorphEnd?: (toward: Toward) => void; // the transition reached its end
     flatBox?: () => [number, number, number, number] | null; // the flat canvas's box in this canvas's (CSS pixels)
+    sight?: Sight | null; // what the camera looks at (view.ts)
+    grabbed?: boolean; // the middle button drags it
   } = $props();
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -65,6 +67,7 @@
     if (Math.abs(now[0] - nudge[0]) > 1e-6 || Math.abs(now[1] - nudge[1]) > 1e-6) nudge = now;
   }
   let scene: Scene3D | null = null;
+  let dressed: ((x: number, y: number, cell: Cell) => Cell) | null = null;
   let failed = $state(false);
   // the transition's handoff: the canvas's opacity (0 until the first render toward 3D) and the labels' fade
   let opacity = $state(untrack(() => (morph === "3d" ? 0 : 1)));
@@ -95,9 +98,15 @@
     return scene.groundAt(ev.clientX - box.left, ev.clientY - box.top);
   }
 
-  /** A drag: the camera `off` cells from the window's middle, at once while `grabbed`, else gliding. */
-  export function hold(off: [number, number], grabbed: boolean): void {
-    scene?.hold(off, grabbed);
+  /** The view's own looks over the floor's cells, `changed` drawn again (Scene3D.dress()). */
+  export function dress(look: ((x: number, y: number, cell: Cell) => Cell) | null, changed: [number, number][]): void {
+    dressed = look;
+    scene?.dress(look, changed);
+  }
+
+  /** The cell under the mouse, outlined (null: none). */
+  export function outline(cell: [number, number] | null): void {
+    scene?.outline(cell);
   }
 
   /** The node's cells a patch changed (Map.svelte's). */
@@ -157,6 +166,8 @@
     });
     ro.observe(box);
     untrack(() => {
+      made.dress(dressed, []);
+      made.see(sight, grabbed); // before the data: the first pose is the window's
       if (data) made.set(data);
       if (morph) made.morphTo(morph);
     });
@@ -166,6 +177,11 @@
       scene = null;
       drawing = false;
     };
+  });
+
+  $effect(() => {
+    const [s, on] = [sight, grabbed];
+    untrack(() => scene?.see(s, on));
   });
 
   $effect(() => {
@@ -193,8 +209,6 @@
     });
   });
 
-  let lastMove = "";
-  let inside = false;
   function mouse(action: string, ev: MouseEvent): void {
     if (!scene || !canvasEl) return;
     if (scene.morphing) {
@@ -202,20 +216,7 @@
       scene.endMorph(); // a press: the transition at its end, then the pick (the camera at rest)
     }
     const r = canvasEl.getBoundingClientRect();
-    const cell = scene.cellAt(ev.clientX - r.left, ev.clientY - r.top);
-    if (!cell) {
-      if (inside) onLeave();
-      inside = false;
-      lastMove = "";
-      return;
-    }
-    inside = true;
-    if (action === "move") {
-      const key = `${cell[0]},${cell[1]}`;
-      if (key === lastMove) return;
-      lastMove = key;
-    }
-    onCell(action, ev, cell);
+    onCell(action, ev, scene.cellAt(ev.clientX - r.left, ev.clientY - r.top));
   }
 </script>
 
@@ -234,11 +235,9 @@
     ev.stopPropagation();
     if (ev.button !== 1) mouse("up", ev);
   }}
-  onmousemove={(ev) => mouse("move", ev)}
-  onmouseleave={() => {
-    lastMove = "";
-    inside = false;
-    onLeave();
+  onmousemove={(ev) => {
+    ev.stopPropagation(); // not the flat map's under it
+    mouse("move", ev);
   }}
   onwheel={(ev) => {
     ev.preventDefault(); // the wheel does nothing over a map, nor to the page

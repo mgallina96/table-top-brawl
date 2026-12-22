@@ -11,6 +11,8 @@ export class NodeBox {
   n = $state.raw<Node>({ k: "", id: "" });
   kids = $state.raw<NodeBox[]>([]);
   parent: NodeBox | null;
+  /** A pane's: the words of the map view in it, before its own subtitle (Map.svelte sets them). */
+  lead = $state("");
   /** A map's canvas: told of the cells an op changed (set by the Map component). */
   onCells: ((cells: CellPatch[]) => void) | null = null;
   /** A map's 3D view: told of the floor's cells a `floor` op changed (web-map-3d). */

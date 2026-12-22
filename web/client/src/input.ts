@@ -73,114 +73,11 @@ function zoomKey(ev: KeyLike): string | null {
   return null;
 }
 
-/** The pans of a drag sent one at a time: while one waits for its answer (`sendPan` calls `done` when the server's
- * answer to it is in), the moves that follow add up and go as one pan after it, so a fast drag never queues a frame
- * per cell behind the mouse. */
-export class PanSender {
-  private pending: [number, number] = [0, 0];
-  private inFlight = false;
+const PUNCTUATION: Record<string, string> = { "[": "left_square_bracket", "]": "right_square_bracket" };
 
-  /** Called when the last pan's answer is in and nothing is held back. */
-  onIdle: (() => void) | null = null;
-
-  constructor(
-    private readonly sendPan: (dx: number, dy: number, done: () => void) => void,
-  ) {}
-
-  pan(dx: number, dy: number): void {
-    this.pending = [this.pending[0] + dx, this.pending[1] + dy];
-    if (!this.inFlight) this.flush();
-  }
-
-  /** Nothing sent waits for its answer, nothing is held back. */
-  get idle(): boolean {
-    return !this.inFlight && !this.pending[0] && !this.pending[1];
-  }
-
-  private flush(): void {
-    const [dx, dy] = this.pending;
-    if (!dx && !dy) return this.onIdle?.();
-    this.pending = [0, 0];
-    this.inFlight = true;
-    this.sendPan(dx, dy, () => {
-      this.inFlight = false;
-      this.flush();
-    });
-  }
-}
-
-/** Where a window's first cell can go: columns from, to, rows from, to (the node's `reach`). */
-export type Reach = [number, number, number, number];
-
-/** A middle-button drag on a map: the pixels it moved, turned into whole cells (`cell`: a cell's width and height in
- * pixels), what's left kept for the next move. `pan(dx, dy)` gets the window's move: the opposite way (the map
- * follows the mouse). In the 3D view the places are the floor's points under the mouse, in cells: a cell is 1. slide() is how far to shift the drawn map so it sits under the mouse between two frames. */
-export class DragPan {
-  private x = 0;
-  private y = 0;
-  private totalX = 0; // the mouse's move since the press, px
-  private totalY = 0;
-  private sentX = 0; // the window's move asked for, cells
-  private sentY = 0;
-  private win: [number, number] | null = null; // the window's first cell at the press
-  private reach: Reach | null = null;
-
-  constructor(
-    private readonly cell: () => [number, number],
-    private readonly pan: (dx: number, dy: number) => void,
-  ) {}
-
-  /** A press with the window at `win`; `waiting`: the drag before still waits for its frames, so this one goes on from
-   * where that one left the window (counted from `win`, the map jumped back and then forward again). */
-  start(x: number, y: number, win: [number, number] | null = null, reach: Reach | null = null, waiting = false): void {
-    if (waiting && win && this.win) win = [this.win[0] + this.sentX, this.win[1] + this.sentY];
-    [this.x, this.y, this.totalX, this.totalY, this.sentX, this.sentY] = [x, y, 0, 0, 0, 0];
-    this.win = win ? [win[0], win[1]] : null;
-    this.reach = reach;
-  }
-
-  move(x: number, y: number): void {
-    this.totalX += x - this.x;
-    this.totalY += y - this.y;
-    [this.x, this.y] = [x, y];
-    this.ask((v, c) => Math.trunc(v / c));
-  }
-
-  /** The release: the rest of a cell rounded (more than half: one more), so the map settles on the nearest cell. */
-  end(): void {
-    this.ask((v, c) => Math.round(v / c));
-    const [w, h] = this.cell();
-    [this.totalX, this.totalY] = [-this.sentX * w, -this.sentY * h];
-  }
-
-  /** The window's move the mouse asks for now (cells, `cells(px, cell)`), less what was asked already: sent. */
-  private ask(cells: (px: number, cell: number) => number): void {
-    const [w, h] = this.cell();
-    const [tx, ty] = this.total(w, h);
-    const dx = -cells(tx, w) - this.sentX;
-    const dy = -cells(ty, h) - this.sentY;
-    if (!dx && !dy) return;
-    this.sentX += dx;
-    this.sentY += dy;
-    this.pan(dx || 0, dy || 0);
-  }
-
-  /** The mouse's move (px), held where the window's reach ends (coming back it moves again as the mouse is there). */
-  private total(w: number, h: number): [number, number] {
-    if (!this.reach || !this.win) return [this.totalX, this.totalY];
-    const [c, r] = this.win;
-    const [x0, x1, y0, y1] = [this.reach[0] - c, this.reach[1] - c, this.reach[2] - r, this.reach[3] - r];
-    return [Math.max(-x1 * w, Math.min(-x0 * w, this.totalX)), Math.max(-y1 * h, Math.min(-y0 * h, this.totalY))];
-  }
-
-  /** The shift (px) that puts the map drawn with its window at `win` under the mouse: the mouse's move less what the
-   * frames have moved it already, however late they are; none without a window to go by. */
-  slide(win: [number, number] | null): [number, number] {
-    if (!win || !this.win) return [0, 0];
-    const [w, h] = this.cell();
-    const [tx, ty] = this.total(w, h);
-    return [tx + (win[0] - this.win[0]) * w || 0, ty + (win[1] - this.win[1]) * h || 0];
-  }
+/** The key a keydown's message names, a typed character as the server names it (those a map's view keys use). */
+export function keyName(msg: { type: "key"; key: string } | { type: "text"; text: string }): string {
+  return msg.type === "key" ? msg.key : (PUNCTUATION[msg.text] ?? msg.text);
 }
 
 /** The modifiers a mouse message carries (protocol 1.1): only those held, so a plain event stays as small. */
