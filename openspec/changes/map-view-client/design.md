@@ -108,3 +108,31 @@ then the cursor and hover, then the old fields go. No saved file changes. Going 
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **A pan paints the window again** (tasks 4.1, decision 2): the flat canvas is exactly the window's cells and is
+  repainted when the window moves; only a drag has cells to spare round it (6 a side) and slides. Drawing just the
+  incoming cells needed every layer's canvas (ground, light, fog, figures) to scroll its content and saved nothing that
+  showed: a pan is on the next frame either way.
+- **The cursor and the callouts are looks put on the cells as they are painted** (decisions 4 and 9), not a canvas over
+  them: a cursor under a label recolours the label's own cell, which an overlay can't. The 3D floor takes the same
+  looks.
+- **`opens`** ("", "fit", "shrink", "grow") says how a map opens, in place of a flag: the placers shrink to fit, the 3D
+  view of a small map grows to it, both in the browser, which alone knows the pane. It waits until the first zoom of
+  the player's, so the first `3` on a fight opened flat may still fit a small map.
+- **A look on another level** (`turn`, a jump with `]`) makes the browser ask for that level (`level`, with the cell) and
+  apply the look when it comes: one round trip, as the level shown stays the server's.
+- **`free_keys`** beside `view_keys`: the zoom's keys, which work whatever has the focus. A focused component that is no
+  map node of its own (the fight's map pane) carries its `view_keys` too, for a key pressed before the focus is known.
+- **The rulers' "no room for them now" is gone** from `R`'s notice: the host doesn't know the pane's size any more. They
+  come and go with the room.
+- **The rulers and the off-screen line are the page's text**, not cells of a canvas.
+- **The editor's maps are drawn at every message** (task 1.3): they have no key. They are small and cost little in the
+  profile; the fight's, the placement's and the replay's are the ones that did.
+- **`calls` go only to a host that draws the layers**, which every browser tab is.
+- **The sides' colours** are given out in the order things are first drawn, so the fight still draws its map before the
+  fighters' bar when it opens: with the window gone from the server nothing else asked for it, and the colours of the
+  sides swapped.
+- **The painter's map is centred** in its pane when smaller than it, as the fight's is ("A small map is shown whole"); it
+  used to lie in the corner.
