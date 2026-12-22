@@ -73,19 +73,18 @@ function zoomKey(ev: KeyLike): string | null {
   return null;
 }
 
-/** The pans of a drag sent one at a time: while one waits for its answer (`wait(done)` calls `done` when the server's
- * next frame is in), the moves that follow add up and go as one pan after it, so a fast drag never queues a frame
+/** The pans of a drag sent one at a time: while one waits for its answer (`sendPan` calls `done` when the server's
+ * answer to it is in), the moves that follow add up and go as one pan after it, so a fast drag never queues a frame
  * per cell behind the mouse. */
 export class PanSender {
   private pending: [number, number] = [0, 0];
   private inFlight = false;
 
-  /** Called when the last answer is in and nothing is held back. */
+  /** Called when the last pan's answer is in and nothing is held back. */
   onIdle: (() => void) | null = null;
 
   constructor(
-    private readonly sendPan: (dx: number, dy: number) => void,
-    private readonly wait: (done: () => void) => void,
+    private readonly sendPan: (dx: number, dy: number, done: () => void) => void,
   ) {}
 
   pan(dx: number, dy: number): void {
@@ -103,19 +102,14 @@ export class PanSender {
     if (!dx && !dy) return this.onIdle?.();
     this.pending = [0, 0];
     this.inFlight = true;
-    this.sendPan(dx, dy);
-    this.wait(() => {
+    this.sendPan(dx, dy, () => {
       this.inFlight = false;
       this.flush();
     });
   }
 }
 
-/** How far (in cells) the map slides ahead of the server's frames during a drag, at most: the rest of a cell and a
- * pan in flight; at the map's edge, where the window can't move, the map slides no further than this. */
-export const SLIDE_MAX = 1.5;
-
-/** How far a window can move, in cells: [least, most] across, [least, most] down. */
+/** Where a window's first cell can go: columns from, to, rows from, to (the node's `reach`). */
 export type Reach = [number, number, number, number];
 
 /** A middle-button drag on a map: the pixels it moved, turned into whole cells (`cell`: a cell's width and height in
@@ -129,14 +123,17 @@ export class DragPan {
   private sentX = 0; // the window's move asked for, cells
   private sentY = 0;
   private win: [number, number] | null = null; // the window's first cell at the press
-  private reach: Reach | null = null; // how far the window can move from there, where the caller knows
+  private reach: Reach | null = null;
 
   constructor(
     private readonly cell: () => [number, number],
     private readonly pan: (dx: number, dy: number) => void,
   ) {}
 
-  start(x: number, y: number, win: [number, number] | null = null, reach: Reach | null = null): void {
+  /** A press with the window at `win`; `waiting`: the drag before still waits for its frames, so this one goes on from
+   * where that one left the window (counted from `win`, the map jumped back and then forward again). */
+  start(x: number, y: number, win: [number, number] | null = null, reach: Reach | null = null, waiting = false): void {
+    if (waiting && win && this.win) win = [this.win[0] + this.sentX, this.win[1] + this.sentY];
     [this.x, this.y, this.totalX, this.totalY, this.sentX, this.sentY] = [x, y, 0, 0, 0, 0];
     this.win = win ? [win[0], win[1]] : null;
     this.reach = reach;
@@ -170,20 +167,19 @@ export class DragPan {
 
   /** The mouse's move (px), held where the window's reach ends (coming back it moves again as the mouse is there). */
   private total(w: number, h: number): [number, number] {
-    if (!this.reach) return [this.totalX, this.totalY];
-    const [x0, x1, y0, y1] = this.reach;
+    if (!this.reach || !this.win) return [this.totalX, this.totalY];
+    const [c, r] = this.win;
+    const [x0, x1, y0, y1] = [this.reach[0] - c, this.reach[1] - c, this.reach[2] - r, this.reach[3] - r];
     return [Math.max(-x1 * w, Math.min(-x0 * w, this.totalX)), Math.max(-y1 * h, Math.min(-y0 * h, this.totalY))];
   }
 
   /** The shift (px) that puts the map drawn with its window at `win` under the mouse: the mouse's move less what the
-   * frames have moved it already, at most SLIDE_MAX cells either way (any, with a reach: the move stops at it); none without a window to go by. */
+   * frames have moved it already, however late they are; none without a window to go by. */
   slide(win: [number, number] | null): [number, number] {
     if (!win || !this.win) return [0, 0];
     const [w, h] = this.cell();
-    const most = this.reach ? Infinity : SLIDE_MAX;
     const [tx, ty] = this.total(w, h);
-    const clamp = (v: number, c: number) => Math.max(-most * c, Math.min(most * c, v)) || 0;
-    return [clamp(tx + (win[0] - this.win[0]) * w, w), clamp(ty + (win[1] - this.win[1]) * h, h)];
+    return [tx + (win[0] - this.win[0]) * w || 0, ty + (win[1] - this.win[1]) * h || 0];
   }
 }
 

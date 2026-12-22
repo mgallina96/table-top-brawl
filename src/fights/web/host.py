@@ -490,8 +490,17 @@ class Session:
 
     # ------------------------------------------------------------------ messages in
 
-    def handle(self, msg: object) -> dict:  # noqa: PLR0912  one case per message
-        """A client message answered: the next `view` or `patch`, `exit` once the program ended, or an `error`."""
+    def handle(self, msg: object) -> dict:
+        """A client message answered (answer()); one with a number `n` (a drag's pan) has it back as `ack`.
+
+        The client can't count the answers: the frames a timer sends come between them.
+        """
+        out = self.answer(msg)
+        n = msg.get("n") if isinstance(msg, dict) else None
+        return {**out, "ack": n} if isinstance(n, int) else out
+
+    def answer(self, msg: object) -> dict:  # noqa: PLR0912  one case per message
+        """A client message's answer: the next `view` or `patch`, `exit` once the program ended, or an `error`."""
         self.used = self.clock()
         if not isinstance(msg, dict):
             return {"type": "error", "message": "not a JSON object"}

@@ -666,6 +666,7 @@ class FightPresenter(FightLogic, Presenter):
                     motion=m.motion if frames else 0,
                     zoom=m.zoom,
                     window=None if m.window is None else (m.window.x0, m.window.y0),
+                    reach=None if m.window is None else m.window.reach(),
                     id="map",
                     style={"height": str(max(1, math.ceil(n * m.zoom)))},
                     view3d=self.view3d,  # web-map-3d: `3`

@@ -114,6 +114,7 @@ def map_component(
         cell_width=2,
         offset=(state.pad[0], state.pad[1]),
         window=None if state.window is None else (state.window.x0, state.window.y0),
+        reach=None if state.window is None else state.window.reach(),
         tooltip=tooltip,
         frames=frames,
         motion=state.motion if frames else 0,

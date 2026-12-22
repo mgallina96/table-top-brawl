@@ -290,11 +290,13 @@ A middle-button drag over a map SHALL pan its window for as long as the button i
 mouse's move into whole cells at the map's zoom, keep the rest for the next move and send a `pan` map action with
 `dx`, `dy` (the window's move, the opposite of the mouse's: the map follows it), never a press, a release, a click or
 a hover; the window SHALL move by them, clamped to the map, following off. The answer to a pan that
-moved the window SHALL carry the moved map, events or none. One pan SHALL wait for the server's answer
-at a time (250 ms at most), the moves meanwhile sent as one pan after it. A map with a window SHALL carry its first
-cell as `win`; between two frames the client SHALL slide the drawn map with the mouse by the move less what the
-frames have moved it, at most 1.5 cells either way. The release SHALL settle on the nearest cell (more than half a
-cell left: one more) and the slide SHALL go once the last pan's frame is in.
+moved the window SHALL carry the moved map, events or none. Each pan SHALL carry a number `n` that its answer gives
+back as `ack`; one pan SHALL wait for its own answer at a time, however late, the moves meanwhile sent as one pan after
+it (a new connection's first view ends the wait). A map with a window SHALL carry its first cell as `win` and where that
+cell can go as `reach` (columns from, to, rows from, to); between two frames the client SHALL slide the drawn map with
+the mouse by the move less what the frames have moved it, stopping where the window does. A drag begun before the last
+one's answers are in SHALL go on from where that one left the map. The release SHALL settle on the nearest cell (more than half a
+cell left: one more) and the slide SHALL go once the last pan's answer is in, never before.
 
 `0` on the fight screen SHALL zoom the map to fit: the biggest zoom, in steps of 0.05 from 0.25 to the last of
 `ZOOMS`, at which the window holds the whole map (on a map with levels, the level shown), kept as the pane is
@@ -353,6 +355,18 @@ SHALL leave the zoom at 100% and say that it works in the browser.
 - **WHEN** the middle button drags half a row, then a whole row whose frame isn't in yet
 - **THEN** the map is slid by the pixels moved, then by the whole row, and by the rest once the frame moved the window
   (client test; a browser test sees the slide during a drag and none after the release)
+
+#### Scenario: A slow server
+
+- **WHEN** two drags are made and released while the first pan's answer is still to come
+- **THEN** the map stays where they left it, and no frame shows it further back as the answers come in (client test; a
+  browser test in the 3D view)
+
+#### Scenario: The map's edge
+
+- **WHEN** a drag goes past where the window can move
+- **THEN** the map stops there and nothing springs back at the release; moving back past the edge moves it again (client
+  test)
 
 #### Scenario: The release settles on a cell
 

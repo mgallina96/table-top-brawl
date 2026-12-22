@@ -79,6 +79,7 @@ export interface ViewMessage {
   focus: string | null;
   toasts: ToastData[];
   session?: string;
+  ack?: number; // the number of the message it answers (a drag's pan)
 }
 
 export type Op =
@@ -94,6 +95,7 @@ export interface PatchMessage {
   ops: Op[];
   focus?: string | null;
   toasts?: ToastData[];
+  ack?: number;
 }
 
 /** One frame of a motion: the cells it changes from the frame before, and how long it shows. */
@@ -122,6 +124,7 @@ export interface ExitMessage {
 export interface ErrorMessage {
   type: "error";
   message: string;
+  ack?: number;
 }
 
 /** A text for the browser's clipboard (a presenter copied it: `s`, ctrl+c on the log's selection). */

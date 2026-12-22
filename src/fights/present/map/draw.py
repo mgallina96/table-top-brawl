@@ -2686,14 +2686,17 @@ class Viewport:
 
     def clamp(self) -> Viewport:
         """Keep the window (a loose one: its middle cell) inside the map (the level's band); returns it."""
+        left, right, top, bottom = self.reach()
+        self.x0 = max(left, min(self.x0, right))
+        self.y0 = max(top, min(self.y0, bottom))
+        return self
+
+    def reach(self) -> tuple[int, int, int, int]:
+        """Where the window's first cell can go: least and most column, least and most row (a drag stops there)."""
         if self.loose:
             cx, cy = self.cols // 2, self.rows // 2
-            self.x0 = max(-cx, min(self.x0, self.w - 1 - cx))
-            self.y0 = self.y_min + max(-cy, min(self.y0 - self.y_min, self.h - 1 - cy))
-            return self
-        self.x0 = max(0, min(self.x0, self.w - self.cols))
-        self.y0 = max(self.y_min, min(self.y0, self.y_min + self.h - self.rows))
-        return self
+            return (-cx, self.w - 1 - cx, self.y_min - cy, self.y_min + self.h - 1 - cy)
+        return (0, max(0, self.w - self.cols), self.y_min, self.y_min + max(0, self.h - self.rows))
 
     def centre(self) -> tuple:
         """The cell in the middle of the window."""

@@ -12,6 +12,7 @@ are `test_web_light.light_room()`'s, their data root pointed at `tmp_path` befor
 from __future__ import annotations
 
 import math
+import threading
 
 import pytest
 
@@ -202,6 +203,58 @@ def test_a_drag_holds_the_floor_in_chromium(chromium, tmp_path, monkeypatch):
             f"{m.window.x0},{m.window.y0},')",
             timeout=30000,
         )
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_slow_server_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A slow server": two drags released while the first pan's answer is still to come: the floor stays
+    where they left it, and doesn't move as the answers come in (it went back to where it was, then forward again)."""
+    wide = ["#" * 60] + ["#" + "." * 58 + "#"] * 38 + ["#" * 60]
+    s = three_d(light_room(tmp_path, rows=wide, dark=False), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        m = srv.presenter.maps["map"]
+        page.keyboard.press("m")
+        poll(page, lambda: srv.presenter.focused == "map")
+        m.pan(10, 8)
+        page.keyboard.press("Shift+ArrowRight")
+        settled(page, lambda: page.evaluate(f"{CANVAS}.dataset.cam"))
+        page.wait_for_function(f"{CANVAS}.dataset.gliding === '0'", timeout=30000)
+        gate, handle, first = threading.Event(), srv.handle, m.window.x0
+
+        def slow(msg):
+            if msg.get("action") == "pan":
+                gate.wait(20)
+            return handle(msg)
+
+        monkeypatch.setattr(srv, "handle", slow)
+        box = page.locator("canvas.map3d").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        try:
+            for _ in range(2):
+                page.mouse.move(x, y)
+                page.mouse.down(button="middle")
+                page.mouse.move(x - 150, y, steps=5)
+                page.mouse.up(button="middle")
+            page.wait_for_timeout(600)  # noqa: PLR2004  longer than a client would give up after (it was 250 ms)
+            page.wait_for_function(f"{CANVAS}.dataset.gliding === '0'", timeout=30000)
+            left = page.evaluate(UNDER, [x, y])
+            assert m.window.x0 == first  # nothing answered yet
+            page.evaluate(
+                f"""() => {{ window.seen = []; const at = () => {{
+                window.seen.push({CANVAS}.dataset.view); requestAnimationFrame(at); }}; at(); }}"""
+            )
+        finally:
+            gate.set()
+        poll(page, lambda: m.window.x0 > first + 1)
+        settled(page, lambda: m.window.x0)
+        page.wait_for_timeout(300)  # noqa: PLR2004  the last answer drawn
+        assert page.evaluate(UNDER, [x, y]) == pytest.approx(left, abs=0.05)
+        assert page.evaluate(
+            """() => { const m = window.seen.map((v) => v.split(",").map(Number));
+            return Math.max(...m.map((v) => Math.abs(v[12] - m[0][12]))); }"""
+        ) < 0.05  # noqa: PLR2004  not one frame went back
         assert not errors
 
 

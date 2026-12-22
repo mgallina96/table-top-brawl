@@ -10,19 +10,30 @@ export function send(msg: object): void {
   sender(msg);
 }
 
-// what waits for the server's next answer (a patch, a view, an error): the server answers every message in order
-let waiting: (() => void)[] = [];
+// what waits for a message's own answer, by its number: the server's timers send frames between the answers, and other
+// messages (a hover, a key) have answers too
+let numbered = 0;
+const waiting = new Map<number, () => void>();
 
-/** Run `fn` once the server's next answer has been applied (a pan held back until the last one's frame is in). */
-export function afterAnswer(fn: () => void): void {
-  waiting.push(fn);
+/** Send `msg` with a number; `done` runs once its answer has been applied, however late (or a reconnection's view). */
+export function request(msg: object, done: () => void): void {
+  numbered += 1;
+  waiting.set(numbered, done);
+  send({ ...msg, n: numbered });
 }
 
-/** App: an answer applied; what waited for it runs. */
-export function answered(): void {
-  const now = waiting;
-  waiting = [];
-  for (const fn of now) fn();
+/** App: the answer to message `n` applied; what waited for it runs. */
+export function answered(n: number | undefined): void {
+  const done = n === undefined ? undefined : waiting.get(n);
+  if (n !== undefined) waiting.delete(n);
+  done?.();
+}
+
+/** App: a new connection's first view applied: what the old one never answered won't be; all that waited runs. */
+export function reconnected(): void {
+  const all = [...waiting.values()];
+  waiting.clear();
+  for (const done of all) done();
 }
 
 /** The cell's size in CSS pixels (App measures it once the font is in). */

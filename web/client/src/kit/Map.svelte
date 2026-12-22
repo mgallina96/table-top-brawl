@@ -54,7 +54,7 @@
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
   import { SideOverlay } from "../sideoverlay";
-  import { afterAnswer, metrics, send } from "../net";
+  import { metrics, request, send } from "../net";
   import { MapMotion } from "../motion";
   import { Player } from "../player";
   import type { Cell, CellPatch, PlayedMessage, PlayFrame } from "../protocol";
@@ -875,6 +875,7 @@
   /** The 3D view's mouse (web-map-3d): its cell sent as the place on the map's text of that cell's first character. */
   function mouse3d(action: string, ev: MouseEvent, cell: [number, number]): void {
     const [x, y] = textPlace(cell, [offX, offY], cw);
+    if (action === "move" && panEnd) return; // no hover while the middle button pans
     if (action === "down") settleMaps("press"); // the server ends the motions before it answers a press
     send({ type: "map", id: n.id, action, x, y, button: ev.button, ...modifiers(ev) });
   }
@@ -887,23 +888,10 @@
   }
 
   // the middle button held and dragged pans the window, cell by cell (never a press, a click, a zone or a hover):
-  // one pan at a time, the moves meanwhile added up into the next (a frame per cell queued fell behind the mouse);
-  // an answer that never comes holds the next one back PAN_WAIT_MS at most
-  const PAN_WAIT_MS = 250;
+  // one pan at a time, the moves meanwhile added up into the next (a frame per cell queued fell behind the mouse).
+  // The slide stays until the pan's own answer is in, however late: given up on, the map went back and forth
   let grab3d = false; // the drag under way is the 3D view's
-  const panSender = new PanSender(
-    (dx, dy) => send({ type: "map", id: n.id, action: "pan", dx, dy }),
-    (done) => {
-      let over = false;
-      const once = () => {
-        if (over) return;
-        over = true;
-        done();
-      };
-      afterAnswer(once);
-      setTimeout(once, PAN_WAIT_MS);
-    },
-  );
+  const panSender = new PanSender((dx, dy, done) => request({ type: "map", id: n.id, action: "pan", dx, dy }, done));
   const dragPan = new DragPan(
     () => {
       if (grab3d) return [1, 1]; // web-map-3d: the drag's places are the floor's points, in cells
@@ -916,8 +904,8 @@
   // between two frames the drawn map slides with the mouse (its canvases shifted, the box clipping them), so it
   // follows the drag to the pixel; a frame moving the window takes the slide back by as much. After the release the
   // slide goes once the last pan's frame is in.
-  // web-map-3d: in the 3D view the window is what its camera looks at (`cam`): the whole level is drawn
-  const win = $derived(idle && Array.isArray(n.cam) ? ([n.cam[0], n.cam[1]] as [number, number]) : ((n.win as [number, number] | undefined) ?? null));
+  // web-map-3d: in the 3D view the window is what its camera looks at: it moves instead, the whole level is drawn
+  const win = $derived((n.win as [number, number] | undefined) ?? null);
   let sliding = false;
   function slide(): void {
     if (!inner) return;
@@ -945,23 +933,12 @@
   const MIDDLE = 4; // MouseEvent.buttons' bit for the middle button
   let panEnd: (() => void) | null = null;
 
-  /** How far the 3D view's window can move: its middle cell stays on the level (the host's Viewport, loose). */
-  function reach3d(): Reach | null {
-    const d = sceneData;
-    if (!d?.cam) return null;
-    const [c, r, w, h] = d.cam;
-    const [mx, my] = [c + Math.floor(w / 2), r + Math.floor(h / 2)];
-    const [x0, y0] = d.solids.at;
-    const cols = d.floor.reduce((most, row) => Math.max(most, row.length), 0);
-    return [x0 - mx, x0 + cols - 1 - mx, y0 - my, y0 + d.floor.length - 1 - my];
-  }
-
   function panStart(ev: MouseEvent): void {
     ev.preventDefault(); // the browser's autoscroll
     panEnd?.();
     grab3d = idle && !!map3d?.groundAt(ev);
     const at = (e: MouseEvent): [number, number] => (grab3d && map3d?.groundAt(e)) || [e.clientX, e.clientY];
-    dragPan.start(...at(ev), win, grab3d ? reach3d() : null);
+    dragPan.start(...at(ev), win, (n.reach as Reach | undefined) ?? null, sliding);
     sliding = true;
     const move = (e: MouseEvent) => {
       if (!(e.buttons & MIDDLE)) return end();

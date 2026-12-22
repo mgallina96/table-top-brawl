@@ -12,7 +12,7 @@
   import Node from "./kit/Node.svelte";
   import Text from "./kit/Text.svelte";
   import { maps, settleMaps } from "./maps";
-  import { answered, metrics, setSender } from "./net";
+  import { answered, metrics, reconnected, setSender } from "./net";
   import { BAD_TOKEN, LAYERS, type FighterCard, type Op, type ServerMessage } from "./protocol";
   import { reveal, scrollerOf } from "./reveal";
   import { add, measure as timed, perfOn } from "./perf";
@@ -120,7 +120,7 @@
     }
     if (msg.type === "error") {
       console.warn("server:", msg.message);
-      answered();
+      answered(msg.ack);
       return;
     }
     if (msg.type === "exit") {
@@ -138,7 +138,8 @@
       showFocus();
       pointerMoved = false;
       drawn("view");
-      answered();
+      answered(msg.ack);
+      if (msg.session) reconnected();
       return;
     }
     const before = ui.focus;
@@ -153,7 +154,7 @@
     pointerMoved = false;
     tipAfterPatch();
     drawn("patch");
-    answered();
+    answered(msg.ack);
   }
 
   /** The section of the page op `op` changes (?perf): the nearest pane holding its node (its id), else the screen's
