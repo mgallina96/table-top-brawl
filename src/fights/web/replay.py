@@ -4,10 +4,10 @@
 entry (session.apply_entry(), the engine's replay), the narrator's line of each played turn and the fight's settings
 (who the AI plays). `ReplayProgram` is what the web host runs for a tab; its one presenter, `Replay`, holds the entry
 shown and the side colours given out (as the fight screen gives them: the roster first, then the map, kept for the
-session), and its view is the fight screen's panes as kit components with explicit sizes in cells (the layout engine
-only places them): the header, the fighters' bar, the turn panel's border over the details, the map (a `kit.Map` the
+session), and its view is the fight screen's panes, laid out by the browser as the fight screen's are (kit.Panes,
+nothing to hide): the header, the fighters' bar, the turn panel's border over the details, the map (a `kit.Map` the
 client draws on its canvas), the log and the footer. `left` / `right` step one entry, `home` / `end` go to the opening
-and the last one; `S` turns the side overlay on and off (side-overlay).
+and the last one; `S` turns the side overlay on and off in the browser (side-overlay).
 
 The map is interactive: `m` or a click focuses it, and its MapState then takes the map's keys (the cursor over the
 actor's free move, the pans, `z` the whole map, `<` / `>` the levels), the pane's subtitle says the cursor's cell
@@ -15,9 +15,8 @@ and what is there, hovering a cell shows its words as a tooltip; Esc gives the k
 plays its animation (build_animation() from the state before the entry to the state after, the outcome re-resolved
 from the recorded dice) and then holds its callouts, as the fight screen does with callouts on.
 
-The layout is the fight screen's own arithmetic (fight_layout()), the bar's cards are roster_cards()'
-and the map is map_text() for the whole level: the same functions the fight screen calls, so
-the two can't drift.
+The bar's cards are roster_cards()' and the map is map_text() for each whole level: the same functions the fight
+screen calls, so the two can't drift.
 """
 
 from __future__ import annotations
@@ -54,20 +53,15 @@ from fights.present.map.state import TURN
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
 from fights.present.fight.keys import ACTIONS, DETAILS, LOG, MAP, SIDE
-from fights.present.fight.layout import fight_layout
 from fights.present.fight.roster import roster_cards, side_words
 from fights.present.fight.text import SUMMARY_STYLE, TELL_STYLE
 from fights.present.keys import title_with_key
-from fights.web import spans as SP
 
 TITLE = "Brawl"  # the header's title, as the fight screen's
 TILESET = "dark"  # v3 has one theme (the TUI's textual-dark, frozen) with the dark tileset
-DEFAULT_SIZE = (160, 45)  # the size a session is laid out for before the client sends its own
-MIN_SIZE = (56, 22)  # a smaller window is laid out at this size (the panes need room for their borders)
 SETTINGS = "fight.settings"  # the fight screen's settings file in the folder (read for who the AI plays)
 LOG_KEEP = 200  # the log pane keeps the last lines, as the fight screen's strip does
-DETAIL_SHARE = 0.4  # the details' share of the column beside the map, under the turn panel (as the fight screen's)
-TURN_TOP = 1  # the turn panel's first row holds the target selector: the action list's border starts under it
+ROLES = {"side": "bar", "turn": "turn", "details": "details", "map": "map", "log": "log"}  # its panes (kit.Panes)
 REPLAY_MAP_BINDINGS = (KY.Binding("z", "map.fit", "The whole map"),)  # over the map's own
 MAP_ID = "mapcells"  # the map component's id (the pane's is MAP's, "map")
 
@@ -131,9 +125,9 @@ def _outcome(before: FightState, e: dict) -> object | None:
     return S.entry_outcome(before, e) if e["op"] == "act" else None
 
 
-def _pane(width: int, height: int, border: str, padding: str) -> dict[str, str]:
-    """A replay pane's style: its size in cells, its round border's colour and its padding."""
-    return {"width": str(max(0, width)), "height": str(max(0, height)), "border": f"round {border}", "padding": padding}
+def _pane(border: str, padding: str) -> dict[str, str]:
+    """A replay pane's style: its round border's colour and its padding, filling the place the browser gives it."""
+    return {"width": "1fr", "height": "1fr", "border": f"round {border}", "padding": padding}
 
 
 class Replay(Presenter):
@@ -148,29 +142,22 @@ class Replay(Presenter):
         KY.Binding("S", "side_overlay", "Sides", tooltip="Every fighter's side, above everything", show=False),
     )
 
-    def __init__(self, data: ReplayData, entry: int = -1, size: tuple[int, int] = DEFAULT_SIZE) -> None:
-        """The replay of `data` at `entry` (-1: the last), laid out for `size` until the host says otherwise."""
+    def __init__(self, data: ReplayData, entry: int = -1) -> None:
+        """The replay of `data` at `entry` (-1: the last)."""
         super().__init__()
         self.data = data
         self.entry = data.count if entry < 0 else entry
-        self.size = size
         self.colors: dict = {}
-        self.shown: tuple[tuple, dict] | None = None  # the last view's panes but the map, with the entry and size
+        self.shown: tuple[int, dict] | None = None  # the last view's panes but the map, with the entry
+        self.log = K.LogBuffer(max_lines=LOG_KEEP)
+        self.logged = -1  # the entry the log's lines go up to (-1: none written)
         self.tooltip: str | None = None  # the hovered cell's words
         self.calls: list = []  # the callouts of the turn being animated (held once its motion is done)
         self.frame_shade: set = set()  # the shading the client shows when a motion starts (its frames keep it)
         self.map_at: int | None = None  # the entry the map's state was set for
         self.sides: dict[str, int] = {}  # web-lying-labels: {fighter id: the side they fell to}, while they lie
-        self.side_overlay = False  # `S` (side-overlay): every fighter's side drawn above the map's layers
         self.add_map(MAP_ID, MapState(MAP_ID)).map_id = str(data.folder)
         self.give_colours()
-
-    def handle(self, event: EV.Event) -> bool:
-        """The base's handling; a size below MIN_SIZE is laid out at MIN_SIZE."""
-        taken = super().handle(event)
-        if isinstance(event, EV.Resized):
-            self.resize(event.cols, event.rows)
-        return taken
 
     def give_colours(self) -> None:
         """The side colours given out as the fight screen gives them at its start: the map, then the roster.
@@ -207,14 +194,9 @@ class Replay(Presenter):
         order = [i for i in (turns.order if turns else ()) if i in ids]
         return order + [i for i in ids if i not in order]
 
-    def layout(self) -> dict:
-        """fight_layout() for the size in cells (the map pane and the log shown)."""
-        return fight_layout(*self.size, pane=True)
-
     def subtitle(self) -> str:
-        """The header's sub-title: the folder's name and the entry shown ("fight · entry 3 of 4"), "sides" with `S`."""
-        sides = " · sides" if self.side_overlay else ""
-        return f"{self.data.folder.name} · entry {self.entry} of {self.data.count}{sides}"
+        """The header's sub-title: the folder's name and the entry shown ("fight · entry 3 of 4")."""
+        return f"{self.data.folder.name} · entry {self.entry} of {self.data.count}"
 
     def cards(self, chars: list, actor: dict | None) -> tuple[K.FighterCard, ...]:
         """The fighters' bar's cards: roster_cards() for the fight at the entry shown (no target: a replay has none)."""
@@ -269,18 +251,15 @@ class Replay(Presenter):
                 floor_flag=self.layers,
             )
 
-    def log_text(self, width: int, height: int) -> Text:
-        """The log's last `height` lines, wrapped to `width` as the fight screen's log wraps them, at the bottom.
-
-        Once the lines overflow the pane, its scrollbar takes a column and the log shows its end (RichLog).
-        """
-        log = [ln for e in range(self.entry + 1) for ln in self.data.lines[e]][-LOG_KEEP:]
-        wrapped = [w for ln in log for w in ln.wrap(SP.CONSOLE, max(1, width))]
-        if len(wrapped) > height:
-            wrapped = [w for ln in log for w in ln.wrap(SP.CONSOLE, max(1, width - 1))][-max(0, height) :]
-        out = Text("\n" * max(0, height - len(wrapped)))
-        out.append_text(Text("\n").join(wrapped))
-        return out
+    def write_log(self) -> None:
+        """The log's lines up to the entry shown (a step back writes them again)."""
+        if self.entry < self.logged:
+            self.log.clear()
+            self.logged = -1
+        for e in range(self.logged + 1, self.entry + 1):
+            for line in self.data.lines[e]:
+                self.log.write(line)
+        self.logged = self.entry
 
     def entry_words(self) -> str:
         """The details of the entry shown: its number and what it did (the opening before the first)."""
@@ -297,45 +276,38 @@ class Replay(Presenter):
     # ------------------------------------------------------------------ the view
 
     def view(self) -> K.Root:
-        """The fight screen's panes laid out by fight_layout(), each with its size in cells.
+        """The fight screen's panes, which the browser lays out (kit.Panes): what each holds.
 
-        Built once per entry and size: the host asks again for each event, and nothing else changes what it shows.
+        Built once per entry, but for the map: the host asks again for each event, and nothing else changes it.
         """
-        key = (self.entry, self.size)
-        if self.shown is None or self.shown[0] != key:
-            self.shown = (key, self.build())
+        if self.shown is None or self.shown[0] != self.entry:
+            self.shown = (self.entry, self.build())
         parts = self.shown[1]
-        chars, actor, sizes = parts["chars"], parts["actor"], parts["sizes"]
-        main = K.Row(
-            parts["work"],
-            self._map(chars, actor, sizes, self.size[0] - sizes["side"]),
-            id="main",
-            style={"height": str(sizes["main"])},
+        body = K.Panes(
+            parts["bar"],
+            *parts["work"],
+            self._map(parts["chars"], parts["actor"]),
+            parts["log"],
+            id="body",
+            roles=ROLES,
+            switches={k: b.action for b in self.BINDINGS if b.action == "side_overlay" for k in b.keys},
+            fight=str(self.data.folder),
         )
-        body = K.Column(parts["bar"], main, parts["log"], id="body")
         return K.Root(K.Header(title=TITLE, sub_title=self.subtitle()), body, K.Footer())
 
     def build(self) -> dict:
-        """The panes of the entry shown at the size but the map (built for each view: its state moves)."""
+        """The panes of the entry shown but the map (built for each view: its state moves)."""
         chars = self.state().scene()
         actor = self.actor(chars)
-        sizes = self.layout()
-        cols, _rows = self.size
         bar = K.Pane(
             title=title_with_key(SIDE),
             body=(K.FighterBar(cards=self.cards(chars, actor), id="status", style={"height": "1fr"}),),
             id="side",
             scroll=True,
-            style=_pane(cols, sizes["bar"], "$secondary", "0"),
+            style=_pane("$secondary", "0"),
         )
-        return {
-            "chars": chars,
-            "actor": actor,
-            "sizes": sizes,
-            "bar": bar,
-            "work": self._work(sizes),
-            "log": self._log(cols, sizes["log"]),
-        }
+        self.write_log()
+        return {"chars": chars, "actor": actor, "bar": bar, "work": self._work(), "log": self._log()}
 
     def sync_map(self, chars: list, actor: dict | None) -> MapState:
         """The map's state for the entry shown: the free move, the fighters, the actor looked at.
@@ -357,7 +329,7 @@ class Replay(Presenter):
             m.focus()
         return m
 
-    def _map(self, chars: list, actor: dict | None, sizes: dict, width: int) -> K.Pane:
+    def _map(self, chars: list, actor: dict | None) -> K.Pane:
         """The map pane: its border, title and subtitle (the cursor's cell) and the map."""
         m = self.sync_map(chars, actor)
         focused = self.focused == MAP_ID
@@ -380,7 +352,6 @@ class Replay(Presenter):
                 round_no=M.round_of(state),
                 sides=self.lying_sides(chars),
                 look=(state.sides, self.colors, palette_of(TILESET)),
-                side_overlay=self.side_overlay,
                 calls=m.shown_callouts(),
             )
 
@@ -389,20 +360,20 @@ class Replay(Presenter):
             m,
             lambda frame: self.map_text(chars, actor, frame),
             focused=focused,
-            key=(self.entry, m.level, playing, tuple(m.held), self.side_overlay, self.layers),
+            key=(self.entry, playing, tuple(m.held), self.layers),
             layers=layers,
             tooltip=self.tooltip,
             style={"height": "1fr"},
             bindings=REPLAY_MAP_BINDINGS,
             offscreen=True,
-            elsewhere=elsewhere(m.shown, chars, state.sides, self.colors),
+            elsewhere=lambda: elsewhere(m.shown, chars, state.sides, self.colors),
             name="" if actor is None else actor["name"],
         )
         return K.Pane(
-            title=title_with_key(MAP, title=self.state().defs.grid["name"]),
+            title=title_with_key(MAP, title=state.defs.grid["name"] + ("" if m.level is None else K.LEVEL_MARK)),
             body=(comp,),
             id="map",
-            style=_pane(width, sizes["map"], "$primary", "0 1"),
+            style=_pane("$primary", "0 1"),
             subtitle=self.map_subtitle(chars) if focused else "",
         )
 
@@ -425,31 +396,27 @@ class Replay(Presenter):
                 state.defs.grid, cell, chars, state.ground, self.traps(), lambda c: side_words(c, sides), short=short
             )
 
-    def _work(self, sizes: dict) -> K.Component:
-        """The turn panel (its action list's border) over the details, left of the map."""
-        side, main = sizes["side"], sizes["main"]
-        details = int(main * DETAIL_SHARE)
-        turn = _pane(side, main - details - TURN_TOP, "$primary", "0") | {"margin": f"{TURN_TOP} 0 0 0"}
-        return K.Column(
-            K.Pane(title=title_with_key(ACTIONS), id="turn", style=turn),
+    def _work(self) -> tuple[K.Component, K.Component]:
+        """The turn panel (its action list's border) and the details."""
+        return (
+            K.Column(  # the turn panel's first row holds the fight's target selector: the border starts under it
+                K.Pane(title=title_with_key(ACTIONS), style=_pane("$primary", "0") | {"margin": "1 0 0 0"}), id="turn"
+            ),
             K.Pane(
                 title=title_with_key(DETAILS),
                 body=(K.Static(Text(self.entry_words()), id="detailstext"),),
                 id="details",
-                style=_pane(side, details, "$secondary", "0 1"),
+                style=_pane("$secondary", "0 1"),
             ),
-            id="work",
-            style={"width": str(side), "height": str(main)},
         )
 
-    def _log(self, width: int, height: int) -> K.Pane:
-        """The log pane: the narrator's lines of the turns played so far, the last at the bottom."""
-        text = self.log_text(max(1, width - 2), max(0, height - 2))
+    def _log(self) -> K.Pane:
+        """The log pane: the narrator's lines of the turns played so far, at their end."""
         return K.Pane(
             title=title_with_key(LOG),
-            body=(K.Static(text, id="logtext"),),
+            body=(K.Log(buffer=self.log, wrap=True, selectable=True, id="logtext", style={"height": "1fr"}),),
             id="log",
-            style=_pane(width, height, "$secondary", "0"),
+            style=_pane("$secondary", "0") | {"background": "$surface", "scrollbar-size-vertical": "1"},
         )
 
     # ------------------------------------------------------------------ keys
@@ -470,10 +437,6 @@ class Replay(Presenter):
         actor = self.data.entries[n - 1].get("command", {}).get("actor") if n else None
         self.sides = remember_sides(self.sides, chars, lambda: self.data.states[n - 1].scene() if n else None, actor)
         return self.sides
-
-    def resize(self, cols: int, rows: int) -> None:
-        """Lay the screen out for `cols` x `rows` cells (at least MIN_SIZE)."""
-        self.size = (max(MIN_SIZE[0], int(cols)), max(MIN_SIZE[1], int(rows)))
 
     def action_step(self, by: int) -> None:
         """← and →: one entry back or on; on onto a played turn plays its animation (then holds its callouts)."""
@@ -566,10 +529,6 @@ class Replay(Presenter):
         elif isinstance(event, EV.MotionDone) and self.calls:
             calls, self.calls = self.calls, []
             m.hold_callouts(calls)
-
-    def action_side_overlay(self) -> None:
-        """S: the side overlay on or off (side-overlay; no pick happens here, so the key alone decides)."""
-        self.side_overlay = not self.side_overlay
 
     def action_opening(self) -> None:
         """Home: the opening."""

@@ -463,7 +463,8 @@ class PainterView:
     def render(self) -> Text:
         """What the painter shows (the map with its overlays, or the broken map's line)."""
         comp = K.find(self.app.ed.view(), MF.PAINTER)
-        text = getattr(comp, "text", "")
+        shown = next((lv for lv in getattr(comp, "levels", ()) if lv.z == self.state.level), comp)
+        text = getattr(shown, "text", "")
         return text if isinstance(text, Text) else Text(str(text))
 
     def draw(self) -> None:

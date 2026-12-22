@@ -695,7 +695,7 @@ class TestScreen:
     def test_not_with_the_map_hidden(self, scene, quick):
         async def t(app, pilot):
             await dash(app, pilot)
-            app.board.show_map(on=False)
+            app.screen_told("", ["mappane"])  # the page hid it
             await settled(pilot)
             assert not app.board.animates()
             app.action_act()

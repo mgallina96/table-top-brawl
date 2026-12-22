@@ -224,7 +224,7 @@ def test_the_canvas_in_the_pane(chromium, tmp_path):
         box = page.locator("canvas[data-map=map]").bounding_box()
         cw, lh = cell_size(page)
         assert (box["width"], box["height"]) == pytest.approx((cols * 2 * cw * zoom, rows * lh * zoom), abs=1)
-        assert rows < 50 and session.presenter.grid["h"] == 50  # noqa: PLR2004
+        assert rows < 50 and session.presenter.grid["h"] == 50  # noqa: PLR2004  the warehouse's rows
 
 
 def test_the_cursor_on_the_actor(chromium, tmp_path):

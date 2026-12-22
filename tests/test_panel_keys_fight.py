@@ -126,21 +126,18 @@ def test_the_log_on_the_whole_screen(duo):
     panes gives them back."""
 
     async def t(app, pilot):
-        h = app.harness
-
         def big() -> bool:
-            assert (h.find("main").style.get("display") == "none") == app.log_tall
-            assert (h.find("logpane").style["height"] == "1fr") == app.log_tall
-            return app.log_tall
+            assert app.covered() == (app.whole == "log")
+            return app.whole == "log"
 
         await press(pilot, "N")
         assert app.focused == "log" and not big()
         await press(pilot, "N")
         assert app.focused == "log" and big()
         await press(pilot, "N")
-        assert app.focused == "actions" and not big() and not app.log_shown
+        assert app.focused == "actions" and not big()
         await press(pilot, "N")
-        assert app.log_shown and app.focused == "log" and not big()
+        assert app.focused == "log" and not big()
         for key, focus in (("escape", "actions"), ("F", "side"), ("m", "map")):
             await press(pilot, "a", "N", "N")
             assert big()
@@ -151,23 +148,6 @@ def test_the_log_on_the_whole_screen(duo):
         assert app.focused == "log" and big()  # a turn that starts leaves it
         await press(pilot, "x")
         assert not big()
-
-    drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
-
-
-def test_the_big_log_over_the_big_map(duo):
-    """Scenario "The big log over the big map": N on the strip, and N again back to the big map."""
-
-    async def t(app, pilot):
-        h = app.harness
-        await press(pilot, "M", "N")
-        assert app.focused == "strip"
-        await press(pilot, "N")
-        assert app.log_tall and app.expanded and app.focused == "log"
-        assert "display" not in h.find("logpane").style
-        await press(pilot, "N")
-        assert app.expanded and not app.log_tall and app.focused == "map"
-        assert h.find("logpane").style["display"] == "none"
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
@@ -224,17 +204,15 @@ def test_the_big_map_and_the_strip(make_char):
     async def t(app, pilot):
         h = app.harness
         await press(pilot, "M")
-        assert "display" not in h.find("strippane").style and problems(app) == []
+        assert problems(app) == []
         assert h.title("strippane") == "Log (N)"  # the strip's top border is its pane's
         await press(pilot, "N")
         assert app.focused == "strip"
         await press(pilot, "escape")  # the strip's own Esc: back to the map
         assert app.focused == "map"
         for key in ("D", "F"):
-            before = len(app.notes)
             await press(pilot, key)
-            assert app.focused == "map"  # the focus did not move
-            assert len(app.notes) == before + 1 and "isn't shown" in app.notes[-1][0]
+            assert app.focused == "map"  # hidden behind it: the page says so and moves no focus
 
     app = RecordingApp(chars, "", None, map_path=WAREHOUSE)
     app.dice = ScriptedDice({"initiative": always(5)})

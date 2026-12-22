@@ -4,7 +4,8 @@
 //
 // Cells: everything the node says and everything told to the server is a map cell (the engine's; levels lie one under
 // the other in its rows); the window is in the cells of the level shown, from its first, so another level shows the
-// same part. Two windows: the strict one stays inside the map (the flat map); the loose one (`loose`: what the 3D
+// same part. Which level shows is the view's too: `<` and `>`, a fighter looked at, a look of the server's; it tells
+// the server (levelShown) when it was the one to change it. Two windows: the strict one stays inside the map (the flat map); the loose one (`loose`: what the 3D
 // view's camera looks at) keeps its size and goes past the map's edges while its middle cell is on the map.
 // At rest `x` and `y` are whole; a drag moves them by fractions.
 
@@ -17,16 +18,24 @@ export const FIT_MIN = 0.25; // a fit's zooms: from here to the last of ZOOMS, i
 export const FIT_STEP = 0.05;
 export const RULER_MIN: XY = [12, 8]; // the rulers are drawn on a window of this many cells or more
 
+/** A level of the map (a map without levels is one): its place in the engine's cells and whether its cells are in. */
+export interface LevelInfo {
+  z: number;
+  name: string;
+  size: XY; // its columns and rows
+  origin: XY;
+  ready: boolean;
+}
+
 /** What the node says of the view (kit.Map's fields). */
 export interface ViewFields {
-  size: XY; // the level's columns and rows
-  origin: XY;
+  levels: LevelInfo[]; // from left to right
   shade: "all" | XY[];
   home: XY | null;
   actor: XY | null;
   name: string;
   jumps: XY[];
-  cursor: [number, number, number] | null;
+  cursor: [number, number, number] | null | undefined; // undefined: an answer older than what the page did, let be
   look: [number, number, number, string] | null;
   opens: string;
   fixed: number | null; // a fixed zoom
@@ -48,8 +57,11 @@ export interface ViewLayout {
 export interface ViewHooks {
   changed: () => void;
   cursorMoved: (cell: XY) => void; // a step of ours, for the server
-  levelWanted: (cell: XY) => void; // it follows a cell on a level not shown
+  levelShown: (z: number, cursor: XY | null) => void; // it went to another level by itself
+  notice: (text: string, severity: "information" | "warning") => void;
 }
+
+const NOWHERE: LevelInfo = { z: 0, name: "", size: [1, 1], origin: [0, 0], ready: false };
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const half = (n: number) => Math.floor(n / 2);
@@ -60,7 +72,9 @@ export class MapView {
   follow = true;
   loose = false;
   cursor: XY | null = null;
-  hooks: ViewHooks = { changed: () => {}, cursorMoved: () => {}, levelWanted: () => {} };
+  hooks: ViewHooks = { changed: () => {}, cursorMoved: () => {}, levelShown: () => {}, notice: () => {} };
+  /** Which of the node's levels shows. */
+  level = 0;
   dragging = false;
 
   private x = 0;
@@ -72,8 +86,10 @@ export class MapView {
   private shaded = new Set<string>();
   private lookedAt = 0; // the number of the last look applied ...
   private last: { cell: XY; kind: string } | null = null; // ... and the look itself, until a gesture
-  private pending: [XY, string] | null = null; // a look waiting for the pane's size or for its level
-  private wanted = ""; // the cell whose level was asked for
+  // a look waiting for the pane's size or for its level to come in; `own`: the player's, the server not knowing it
+  private pending: { cell: XY; kind: string; own?: boolean; once?: boolean } | null = null;
+  private asked: number | null = null; // the level `<` or `>` asked for, not in yet
+  private guess: XY | null = null; // where focus() put the cursor, till the server puts it there itself
   private cursorAt = 0; // the number of the last cursor taken
   private jumped: number | null = null;
   private before: { zoom: number; x: number; y: number } | null = null; // before the fit
@@ -92,23 +108,41 @@ export class MapView {
     const look = f.look && f.look[0] !== this.lookedAt ? f.look : null;
     if (look) {
       this.lookedAt = look[0];
-      this.pending = [[look[1], look[2]], look[3]];
+      this.pending = { cell: [look[1], look[2]], kind: look[3] };
+      this.asked = null;
     }
-    const levelled = !!was && was.origin.join() !== f.origin.join();
-    if (levelled && !this.pending) {
-      this.follow = false; // the player went to another level
-      this.last = null;
-    }
+    if (!was || this.level >= f.levels.length) this.level = this.opensOn(look && [look[1], look[2]]);
     this.fit();
-    if (!f.cursor) this.cursor = null;
-    const placed = !!f.cursor && (this.cursor === null || f.cursor[0] !== this.cursorAt);
-    if (f.cursor && placed) {
-      this.cursorAt = f.cursor[0];
-      this.cursor = [f.cursor[1], f.cursor[2]];
-    }
+    const placed = this.placeCursor(f.cursor);
     this.applyLook();
+    if (this.asked !== null && f.levels[this.asked]?.ready) this.goLevel(this.asked, true);
     if (placed) this.reveal(this.cursor);
     this.hooks.changed();
+  }
+
+  /** The server's cursor taken; whether it put it somewhere (a step of ours comes back with the number it had). */
+  private placeCursor(at: ViewFields["cursor"]): boolean {
+    if (at === undefined) return false;
+    if (at === null) {
+      this.cursor = this.guess = null;
+      return false;
+    }
+    if (this.cursor !== null && at[0] === this.cursorAt) return false;
+    const guessed = this.guess?.[0] === at[1] && this.guess[1] === at[2];
+    [this.cursorAt, this.guess] = [at[0], null];
+    if (guessed) return false; // where focus() put it, the steps since kept
+    this.cursor = [at[1], at[2]];
+    return true;
+  }
+
+  /** The level a map opens on: the one with the cell looked at, the actor's, the first that is in. */
+  private opensOn(cell: XY | null): number {
+    const f = this.f!;
+    for (const c of [cell, f.home, f.actor]) {
+      const i = c ? this.levelOf(c) : -1;
+      if (i >= 0 && f.levels[i].ready) return i;
+    }
+    return Math.max(0, f.levels.findIndex((l) => l.ready));
   }
 
   /** The pane's room: characters and lines at 100% (`auto`: that side takes the map's own size). */
@@ -131,23 +165,98 @@ export class MapView {
 
   private applyLook(): void {
     if (!this.pending || !this.sized || !this.f) return;
-    const [cell, kind] = this.pending;
-    if (kind === "follow" && !this.follow) {
+    const { cell, kind, own, once } = this.pending;
+    const to = this.levelOf(cell);
+    if (to < 0 || (kind === "follow" && !this.follow)) {
       this.pending = null;
       return;
     }
-    if (!this.onLevel(cell)) {
-      if (kind !== "follow") this.pending = null;
-      else if (this.wanted !== cell.join()) {
-        this.wanted = cell.join(); // asked once; the look waits for the level
-        this.hooks.levelWanted(cell);
-      }
-      return;
-    }
+    if (!this.f.levels[to].ready) return; // shown once it is in
     this.pending = null;
-    this.wanted = "";
-    this.last = { cell, kind };
+    if (to !== this.level) this.goLevel(to, !!own || kind === "follow");
+    if (kind === "level") return; // the level alone, the window where it is
+    this.last = once ? null : { cell, kind };
     this.show(cell, kind);
+  }
+
+  /** `cell` looked at by the page itself (the panes switched), until a gesture. */
+  lookAt(cell: XY | null, kind: "show" | "turn"): void {
+    if (!cell || !this.f) return;
+    this.pending = { cell, kind, own: true };
+    this.applyLook();
+    this.hooks.changed();
+  }
+
+  // ------------------------------------------------------------------ the levels
+
+  private get lv(): LevelInfo {
+    return this.f?.levels[this.level] ?? NOWHERE;
+  }
+
+  /** Which level holds a map cell (-1: none). */
+  private levelOf([x, y]: XY): number {
+    return (this.f?.levels ?? []).findIndex(({ origin: o, size: s }) => x >= o[0] && y >= o[1] && x < o[0] + s[0] && y < o[1] + s[1]);
+  }
+
+  /** Level `i` shown, the window on the same part of it, the cursor on its shaded cell nearest where it was (`tell`:
+   * the server doesn't know). */
+  private goLevel(i: number, tell: boolean): void {
+    if (i === this.level) return;
+    const from = this.lv.origin;
+    this.level = i;
+    this.asked = null;
+    this.fit();
+    if (tell && this.cursor && !this.onLevel(this.cursor)) this.cursor = this.nearest([this.cursor[0], this.cursor[1] + this.lv.origin[1] - from[1]]);
+    if (tell) this.hooks.levelShown(this.lv.z, this.cursor);
+  }
+
+  /** The level's shaded cell nearest `at` (null: none). */
+  private nearest(at: XY): XY | null {
+    if (this.f?.shade === "all") return at;
+    let best: [number, XY] | null = null;
+    for (const c of (this.f?.shade ?? []) as XY[]) {
+      if (!this.onLevel(c)) continue;
+      const far = Math.max(Math.abs(c[0] - at[0]), Math.abs(c[1] - at[1]));
+      const before = best && (far - best[0] || c[1] - best[1][1] || c[0] - best[1][0]);
+      if (before === null || before < 0) best = [far, c];
+    }
+    return best && best[1];
+  }
+
+  /** `<` (-1) and `>` (1): the level on the left or the right, following off. */
+  private levelStep(step: number): void {
+    const levels = this.f?.levels ?? [];
+    if (levels.length < 2) return this.hooks.notice("This map has one level", "warning");
+    const at = this.asked ?? this.level;
+    if (!levels[at + step]) return this.hooks.notice(`No level ${step < 0 ? "below" : "above"} ${levels[at].name}`, "information");
+    this.gesture();
+    this.follow = false;
+    if (levels[at + step].ready) this.goLevel(at + step, true);
+    else this.asked = at + step; // shown as soon as it is in
+    this.hooks.changed();
+  }
+
+  // ------------------------------------------------------------------ the focus the page gives and takes
+
+  /** The map takes the focus here: the cursor where the server will put it, so the keys that follow move it. */
+  focus(): void {
+    if (this.cursor || !this.f) return;
+    const { shade, home } = this.f;
+    if (shade !== "all") {
+      const here = shade.filter((c) => this.onLevel(c));
+      const cells = here.length || this.f.levels.length < 2 ? here : shade;
+      const first = [...cells].sort((a, b) => a[0] - b[0] || a[1] - b[1])[0];
+      const homed = home && cells.some((c) => c[0] === home[0] && c[1] === home[1]);
+      this.cursor = homed ? home : (first ?? null);
+    } else this.cursor = home && this.onLevel(home) ? home : this.lv.origin;
+    this.guess = this.cursor;
+    this.reveal(this.cursor);
+    this.hooks.changed();
+  }
+
+  blur(): void {
+    this.cursor = this.guess = null;
+    this.hooks.changed();
   }
 
   private show(cell: XY, kind: string): void {
@@ -159,19 +268,19 @@ export class MapView {
   // ------------------------------------------------------------------ the window
 
   private rel([x, y]: XY): XY {
-    const o = this.f?.origin ?? [0, 0];
+    const o = this.lv.origin;
     return [x - o[0], y - o[1]];
   }
 
   private onLevel(cell: XY): boolean {
     const [x, y] = this.rel(cell);
-    const [w, h] = this.f?.size ?? [0, 0];
+    const [w, h] = this.lv.size;
     return x >= 0 && y >= 0 && x < w && y < h;
   }
 
   /** The cells of room the pane has at zoom `z`, the rulers' among them, and whether they are drawn. */
   private room(z: number): { cols: number; rows: number; ruler: boolean } {
-    const [w, h] = this.f?.size ?? [1, 1];
+    const [w, h] = this.lv.size;
     const p = this.pane ?? { chars: 0, lines: 0, autoW: false, autoH: false };
     const ruler = !!this.f?.rulers && (p.autoW || half(p.chars) >= RULER_MIN[0]) && (p.autoH || p.lines >= RULER_MIN[1]);
     const r = ruler ? 1 : 0;
@@ -181,7 +290,7 @@ export class MapView {
   }
 
   private holdsAll(z: number): boolean {
-    const [w, h] = this.f!.size;
+    const [w, h] = this.lv.size;
     const { cols, rows, ruler } = this.room(z);
     if (this.pane?.autoW && this.pane.autoH) return z <= 1; // the map gives the room
     return cols - Number(ruler) >= w && rows - Number(ruler) >= h;
@@ -205,13 +314,13 @@ export class MapView {
   private fit(): void {
     if (!this.f || !this.sized) return;
     if (this.f.fixed !== null) this.zoom = this.f.fixed;
-    else if (this.opening && this.f.opens) {
-      this.opening = false;
+    else if (this.opening && this.lv.ready) {
+      this.opening = false; // as the map opens, never after
       const whole = this.holdsAll(1);
-      this.fitted = this.f.opens === "fit" || (this.f.opens === "shrink" ? !whole : whole);
+      this.fitted = !!this.f.opens && (this.f.opens === "fit" || (this.f.opens === "shrink" ? !whole : whole));
     }
     if (this.fitted) this.zoom = this.fitZoom();
-    const [w, h] = this.f.size;
+    const [w, h] = this.lv.size;
     const { cols, rows, ruler } = this.room(this.zoom);
     const [c, r] = [cols - Number(ruler), rows - Number(ruler)];
     if (this.loose) {
@@ -232,7 +341,7 @@ export class MapView {
 
   /** Where the window's first cell can go: columns from, to, rows from, to. */
   private reach(): [number, number, number, number] {
-    const [w, h] = this.f?.size ?? [1, 1];
+    const [w, h] = this.lv.size;
     if (this.loose) return [-half(this.cols), w - 1 - half(this.cols), -half(this.rows), h - 1 - half(this.rows)];
     return [0, Math.max(0, w - this.cols), 0, Math.max(0, h - this.rows)];
   }
@@ -244,7 +353,7 @@ export class MapView {
 
   /** The strict window of a loose one (the window itself otherwise). */
   private strict(): Rect {
-    const [w, h] = this.f?.size ?? [1, 1];
+    const [w, h] = this.lv.size;
     const [cols, rows] = [Math.min(this.cols, w), Math.min(this.rows, h)];
     const [mx, my] = this.middle();
     return [clamp(mx - half(cols), 0, w - cols), clamp(my - half(rows), 0, h - rows), cols, rows];
@@ -252,7 +361,7 @@ export class MapView {
 
   private centreOn(cell: XY): void {
     let [x, y] = this.rel(cell);
-    const [w, h] = this.f!.size;
+    const [w, h] = this.lv.size;
     if (this.loose) {
       if (this.cols >= w) x = half(w); // room for the whole map: nothing to look for
       if (this.rows >= h) y = half(h);
@@ -271,8 +380,8 @@ export class MapView {
       if (v > o + size - 1 - m) return Math.max(o, Math.min(v - (size - 1 - m), Math.max(0, full - size)));
       return o;
     };
-    this.x = side(at[0], this.x, this.cols, this.f.size[0]);
-    this.y = side(at[1], this.y, this.rows, this.f.size[1]);
+    this.x = side(at[0], this.x, this.cols, this.lv.size[0]);
+    this.y = side(at[1], this.y, this.rows, this.lv.size[1]);
     this.clampIn();
   }
 
@@ -280,6 +389,7 @@ export class MapView {
 
   private gesture(): void {
     this.last = this.pending = null;
+    this.asked = null;
   }
 
   pan(dx: number, dy: number): void {
@@ -386,11 +496,8 @@ export class MapView {
 
   private goTo(cell: XY | null): void {
     if (cell && this.f) {
-      if (this.onLevel(cell)) this.centreOn(cell);
-      else {
-        this.pending = [cell, "turn"]; // shown once its level is
-        this.hooks.levelWanted(cell);
-      }
+      this.pending = { cell, kind: "turn", own: true, once: true };
+      this.applyLook();
     }
     this.hooks.changed();
   }
@@ -423,6 +530,7 @@ export class MapView {
     else if (name === "fit") this.toggleFit();
     else if (name === "recentre") this.recentre();
     else if (name === "jump") this.jump(a);
+    else if (name === "level") this.levelStep(a);
     else return false;
     return true;
   }
@@ -448,7 +556,7 @@ export class MapView {
     const col = (px / (cw * zoom) - tactical[0]) / 2;
     const row = py / (lh * zoom) - tactical[1];
     if (col < 0 || row < 0 || col >= win[2] || row >= win[3]) return null;
-    const o = this.f?.origin ?? [0, 0];
+    const o = this.lv.origin;
     return [Math.floor(col + win[0]) + o[0], Math.floor(row + win[1]) + o[1]];
   }
 

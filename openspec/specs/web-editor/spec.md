@@ -377,7 +377,7 @@ placer (the map with the presets in side colours, the slots, the objects and the
 `SELECT_BG`), the entry list and the selected entry's, objective's or wave's fields, side by side or stacked as the
 form's width allows. The placer SHALL answer its keys as in Textual (`f`, `s`, `o`, `w`, Enter or a click moving the
 selected entry, `z` and `y` and `x` marking a zone by two corners or a drag, `Y`, `X`, `c`, `delete`, `v` for the
-overview, `<` and `>`), every change SHALL be one undo step, and the sides' fields SHALL suggest the scenario's
+whole map, `<` and `>`), every change SHALL be one undo step, and the sides' fields SHALL suggest the scenario's
 sides as Textual's do.
 
 #### Scenario: A slot added

@@ -44,8 +44,9 @@ def web_main(monkeypatch, tmp_path, *argv: str) -> int:
     return F.main()
 
 
-def setup_of(tmp_path, *extra: str) -> FS.FightSetup:
-    """The fixture duo on the Night Alley side by side (seed 3), from a command line, as `fight` reads it."""
+def setup_of(tmp_path, *extra: str, places: tuple[str, str] = ("3,5", "2,5")) -> FS.FightSetup:
+    """The fixture duo on the Night Alley side by side (Aida's cell, Zoie's; seed 3), from a command line, as `fight`
+    reads it."""
     p = F.parser()
     args = p.parse_args(
         [
@@ -54,9 +55,9 @@ def setup_of(tmp_path, *extra: str) -> FS.FightSetup:
             "--map",
             ALLEY,
             "--place",
-            "Zoie Ross=2,5",
+            f"Zoie Ross={places[1]}",
             "--place",
-            "Aida Grassi=3,5",
+            f"Aida Grassi={places[0]}",
             "--logs",
             str(tmp_path / "logs"),
             "--seed",
@@ -520,38 +521,6 @@ def test_the_scene_tags_and_an_object_in_the_harness(tmp_path):
     assert h.presenter is fp
 
 
-def test_the_big_map_and_back(tmp_path):
-    """M gives the map the whole screen and takes it back (the panes hidden, then shown)."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    h.press("M")
-    assert fp.expanded and fp.focused == "map"
-    assert h.find("side").style["display"] == "none" and h.find("work").style["display"] == "none"
-    h.press("M")
-    assert not fp.expanded and "display" not in h.find("side").style
-
-
-def test_the_tall_map_fills_its_column(tmp_path):
-    """The map's pane fills its column (1fr), tall or not: a fixed height left the browser's spare fraction of a row as
-    a line above the log. The tall map's column is the whole width: the turn panel and the details are hidden."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    h.press("m", "m")
-    assert fp.map_tall and h.find("work").style["display"] == "none"
-    assert h.find("mappane").style["height"] == "1fr"
-    h.press("m", "m")
-    assert not fp.map_tall and h.find("mappane").style["height"] == "1fr"
-    assert h.find("work").style["width"] == str(fp.sizes["side"]) and h.find("work").shown
-
-
-def test_a_resize_lays_it_out_again(tmp_path):
-    """A narrow screen hides the map (as the TUI did under MAP_MIN_ROWS rows)."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    fp.handle(EV.Resized(100, 28))
-    assert h.find("mappane").style.get("display") == "none" and not h.find("right").shown
-
-
 # =========================================================================== the browser
 
 
@@ -666,17 +635,18 @@ def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
         page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
         session = next(iter(server.sessions.by_id.values()))
         fp = session.presenter
+        wide = "getComputedStyle(document.querySelector('[data-role=turn]')).visibility == 'hidden'"
         for keys in (("m", "m"), ("t", "m", "m")):
             for k in keys:  # t: the next target picked first
                 page.keyboard.press(k)
-            poll(page, lambda: fp.map_tall)
+            page.wait_for_function(wide, timeout=15000)
             page.wait_for_function(
                 "Math.abs(document.querySelector('[data-id=mappane]')?.getBoundingClientRect().bottom"
                 " - document.querySelector('[data-id=logpane]')?.getBoundingClientRect().top) < 1",
                 timeout=15000,
             )
             page.keyboard.press("m")  # hidden again
-            poll(page, lambda: not fp.map_tall)
+            poll(page, lambda: "mappane" in fp.unseen)
 
 
 @pytest.mark.web
@@ -711,8 +681,10 @@ def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
         page.wait_for_function(at_end, timeout=15000)
         for _ in range(3):
             page.keyboard.press("N")
-        page.wait_for_function("!document.querySelector('[data-id=logpane]')?.offsetHeight", timeout=15000)
-        assert not fp.log_shown and fp.focused == "actions"
+        page.wait_for_function(
+            "getComputedStyle(document.querySelector('[data-id=logpane]')).visibility == 'hidden'", timeout=15000
+        )
+        poll(page, lambda: "logpane" in fp.unseen and fp.focused == "actions")
 
 
 def cell_size(page) -> tuple[float, float]:

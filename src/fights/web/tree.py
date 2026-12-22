@@ -238,7 +238,7 @@ def text_flags(value: Text | str) -> dict:
     return out
 
 
-CUT_KEPT = 8  # the maps' texts whose cells a serializer keeps (a map's text and its floor, a few maps)
+CUT_KEPT = 24  # the maps' texts whose cells a serializer keeps (each level's text and its floor, a few maps)
 
 
 class Serializer:
@@ -346,12 +346,14 @@ class Serializer:
                 out["keys"] = [[KY.key_display(b), b.description, b.keys[0]] for b in rows]
             case K.Map():
                 self.map_fields(c, out)
+            case K.Level():
+                self.level(c, out)
+            case K.Panes():
+                out |= panes_json(c)
 
     def map_fields(self, c: K.Map, out: dict) -> None:
-        """A map: its cells and where they are, what its view is made from, its guides, its ground layers."""
+        """A map: what its view is made from, and what it draws (its levels do, on a map with more than one)."""
         out |= {
-            "cells": self.map_cells(c.text),
-            "origin": list(c.origin),
             "map_id": c.map_id,
             "shade": c.shade if isinstance(c.shade, str) else [list(x) for x in sorted(c.shade)],
             "home": as_list(c.home),
@@ -361,11 +363,9 @@ class Serializer:
             "cursor": as_list(c.cursor),
             "cursor_look": c.cursor_look,
             "look": as_list(c.look),
-            "elsewhere": [list(x) for x in c.elsewhere],
             "view_keys": c.view_keys or {},
             "free_keys": c.free_keys or {},
             "tip": as_list(c.tip),
-            "calls": calls_json(c.calls),
             "rulers": c.rulers,
             "offscreen": c.offscreen,
             "opens": c.opens,
@@ -374,6 +374,25 @@ class Serializer:
             out |= {"zoom": c.zoom, "fixed_zoom": True}  # a still, the icon preview: the zoom keys leave it alone
         if c.guides:
             out["guides"] = True  # icon-preview: the grid and the baselines over the map
+        if any(p.ground is not None for p in c.levels or (c,)):  # a layers client's
+            out["picking"] = bool(c.picking)  # side-overlay: shown for a pick, whatever the key says
+        if not c.levels:
+            out["origin"] = list(c.origin)
+            self.level_fields(c, out)
+
+    def level(self, c: K.Level, out: dict) -> None:
+        """A level of a map: where it is, and what it draws once it is in (MapState.whole)."""
+        out |= {"z": c.z, "name": c.name, "size": list(c.size), "origin": list(c.origin)}
+        if c.text:
+            self.level_fields(c, out)
+
+    def level_fields(self, c: K.MapLayers, out: dict) -> None:
+        """What one level draws: its cells, who is on the others, its callouts, its ground layers, its 3D floor."""
+        out |= {
+            "cells": self.map_cells(c.text),
+            "elsewhere": [list(x) for x in c.elsewhere],
+            "calls": calls_json(c.calls),
+        }
         if c.ground is not None:  # web-ground-layers: the marks and the fog, for the client to draw
             out |= {
                 "ground": [list(m) for m in c.ground],
@@ -382,7 +401,6 @@ class Serializer:
                 "raised": [list(x) for x in c.raised],
                 "living": [list(x) for x in c.living],
                 "lying": [list(x) for x in c.lying],
-                "side_overlay": bool(c.side_overlay),  # side-overlay: every side drawn above every layer
                 "fog": dict(c.fog) if c.fog else None,
                 "mark_style": dict(c.mark_style or {}),
                 "liquid": {k: [list(x) for x in cells] for k, cells in (c.liquid or {}).items()},  # liquid-surfaces
@@ -402,17 +420,9 @@ class Serializer:
             }
         if c.light is not None:  # web-dynamic-lighting: the client's light pass
             out["light"] = light_json(c.light)
-        if c.view3d:
-            self.map_3d_fields(c, out)
-        if c.view_key:
-            out["view_key"] = c.view_key  # map-3d-tactical-transition: the key that switches the views
-
-    def map_3d_fields(self, c: K.Map, out: dict) -> None:
-        """web-map-3d: the 3D view over the map, its floor and its standing cells."""
-        out["view3d"] = True
         if c.floor is not None:
             out["floor"] = self.map_cells(c.floor)
-        if c.solids is not None:
+        if c.solids is not None:  # web-map-3d: with the floor, what the 3D view draws besides
             out["solids"] = solids_json(c.solids)
 
     def map_cells(self, value: Text | str) -> list:
@@ -486,6 +496,22 @@ class Serializer:
             out["selectable"] = 1
 
 
+def panes_json(c: K.Panes) -> dict:
+    """The fight's panes: their roles, the page's keys, what of the layout is the host's (kit.Panes)."""
+    return {
+        "layout": c.layout,
+        "roles": c.roles,
+        "switches": c.switches,
+        "acts": list(c.acts),
+        "home": list(c.home),
+        "names": c.names,
+        "beside": c.beside,
+        "strip": c.strip,
+        "fight": c.fight,
+        "back": c.back,
+    }
+
+
 def option(o: K.Option) -> list:
     """An option on the wire: `[id, lines, disabled, tooltip, flags]`."""
     return [o.id, text(o.label), 1 if o.disabled else 0, o.tooltip, text_flags(o.label)]
@@ -551,6 +577,8 @@ def map_cells(value: object) -> list:
 
 # ---------------------------------------------------------------------------- the patch
 
+MAP_NODES = frozenset(("Map", "Level"))  # the nodes that hold a map's cells
+
 
 def diff(old: dict, new: dict, screen: int = 0) -> list[dict] | None:
     """The ops from tree `old` to tree `new` (None: the roots differ, send the view whole)."""
@@ -571,14 +599,13 @@ def _diff(old: dict, new: dict, ops: list[dict], screen: int) -> None:
     gone = [k for k in old if k != "c" and k not in new]
     if new["k"] == "Log" and "lines" in changed:
         log_op(old, new, changed, ops, screen)
-    if new["k"] == "Map" and "ground" in changed:
-        ground_op(old, new, changed, ops, screen)
-    if new["k"] == "Map" and "cells" in changed and (cells := cell_diff(old["cells"], new["cells"])):
-        del changed["cells"]
-        ops.append({"op": "cells", "s": screen, "id": new["id"], "cells": cells})
-    if new["k"] == "Map" and "floor" in changed and "floor" in old and (cells := cell_diff(old["floor"], new["floor"])):
-        del changed["floor"]  # web-map-3d: the 3D view's floor patched as the cells are
-        ops.append({"op": "floor", "s": screen, "id": new["id"], "cells": cells})
+    if new["k"] in MAP_NODES:
+        if "ground" in changed:
+            ground_op(old, new, changed, ops, screen)
+        for name in ("cells", "floor"):  # web-map-3d: the 3D view's floor patched as the cells are
+            if name in changed and name in old and (cells := cell_diff(old[name], new[name])):
+                del changed[name]
+                ops.append({"op": name, "s": screen, "id": new["id"], "cells": cells})
     if changed or gone:
         op: dict = {"op": "set", "s": screen, "id": new["id"], "f": changed}
         if gone:

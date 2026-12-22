@@ -4,11 +4,14 @@
     node(view, "home-new")        # a node of the top screen (AssertionError when there is none)
     words(node)                   # the plain words a node shows: its text, label, title, options, lines, value
     held(session)                 # the top tree the session last sent (what the client holds)
+    page_key(session, "m")        # a key of the page's: a switch of the fight's told, any other sent
+    level(map_node, 1)            # what a map draws of a level: its node on a map with levels, the map's on another
 """
 
 from __future__ import annotations
 
 from fights.web import tree as T
+from present import page_says
 
 
 def top(view: dict) -> dict:
@@ -57,6 +60,25 @@ def words(n: dict) -> str:
 def held(session: object) -> dict:
     """The top screen's tree a session last sent (what its client holds)."""
     return session.sent.screens[-1]  # type: ignore[attr-defined]
+
+
+def page_key(session: object, name: str) -> dict:
+    """`name` pressed on the page: a switch of the fight screen's told as the client tells it, another key sent."""
+    p = session.presenter  # type: ignore[attr-defined]
+    said = page_says(p, p.view(), name)
+    answer: dict = {}
+    if said is not None:
+        ends, focus, whole, hidden = said
+        n = session.focus_n + 1  # type: ignore[attr-defined]
+        answer = session.handle({"type": "focus", "id": focus, "n": n, "whole": whole, "hidden": hidden})  # type: ignore[attr-defined]
+        if ends:
+            return answer
+    return session.handle({"type": "key", "key": name})  # type: ignore[attr-defined]
+
+
+def level(n: dict, z: int = 0) -> dict:
+    """What map node `n` draws of level `z`: the level's own node, the map's on a map without levels."""
+    return next((c for c in n.get("c", ()) if c["z"] == z), n)
 
 
 def ops_of(patch: dict, nid: str) -> list[dict]:

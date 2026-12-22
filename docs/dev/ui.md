@@ -30,7 +30,7 @@ Since v3 the web is the only front end: the Textual apps ended with v2 (tag `v2-
 - **The fight is its presenter.** `FightLogic` (`fights.present.fight.logic`) is the turn flow, the order, the AI's
   turns, the roster, the scenario, the settings; `FightPresenter` (`fights.present.fight.screen`) is `FightLogic`
   plus `Presenter`. What the logic touches on a screen goes through the host's side named on `FightLogic`
-  (`part(id)`, `apply_layout()`, `later()`, `in_worker()`, the dialogs' `open_*()`); the parts
+  (`part(id)`, `later()`, `in_worker()`, the dialogs' `open_*()`); the parts
   (`fights.present.fight.parts`) are what the view reads. Every dialog is a presenter of
   `fights.present.fight.screens` pushed through the context (`ctx.push()`); `FightDialog` draws the fight below it.
   The keys screen is `KeysPresenter` over `FightPresenter.key_rows()`.
@@ -56,13 +56,19 @@ it names `ascii` or a file, and the fighters' cards have one set of backgrounds 
 
 ## The fight screen
 
-- **Layout.** `fight_layout()` (`fights.present.fight.layout`) is the arithmetic of the layout as a plain function
-  of the window's size in cells: the fighters' bar on top, the turn panel over the details on the left, the map in the
-  rest, the log at the bottom or hidden. The replay viewer is laid out by it too. Keep it pure: the tests and the manual's screenshots feed it sizes.
+- **Layout.** The browser lays the fight screen out (display-switches-client): the presenter's view holds every pane,
+  with no size, in one `kit.Panes`, whatever shows, and never knows what does but for `whole` and `unseen`.
+  `web/client/src/layout.ts` is the arithmetic as plain functions of the window's size and the panes shown, and `web/client/src/kit/Panes.svelte` a grid of its
+  tracks; the replay viewer is laid out by it too, by its panes' roles. A pane out of sight keeps its size and stays in the
+  page (`visibility: hidden`), so a log keeps its scroll and a map its window; one hidden with `display: none` loses both.
+  Which key shows what: [web.md](web.md), "Who answers a key of the fight screen".
 - **The fighters' bar.** `roster_cards()` (`fights.present.fight.roster`) makes a `kit.FighterBar`'s cards from the
   fight, for the fight screen and the replay viewer. A card holds icons and a tooltip's lines, both from
   `condition_items()`: a new condition shows there by itself, and `statusicons.ts` draws its icon.
-- **The log's visibility** is `hide_log` in the data root's `settings.json` (`SET.hide_log()`), written by `N`'s cycle.
+- **The log's visibility** is `hide_log` in the data root's `settings.json` (`SET.hide_log()`), written when `N`'s cycle
+  in the page says so (a `setting` message).
+- **The sides' colours** are given out when the turn begins, down the map's rows and then in the turn order
+  (`give_colours()`), before anything is drawn: given as things were drawn, they swapped when the drawing's order did.
 - **Keys.** Bindings are declared in named groups (`KEY_GROUPS`, `fights.present.fight.keys`), so a new key goes in a
   group. The footer shows only the spec's keys; the keys screen and the manual's key reference are made from the
   groups.
@@ -89,8 +95,9 @@ it names `ascii` or a file, and the fighters' cards have one set of backgrounds 
 - **Tournaments.** The engine side is in [scenarios.md](scenarios.md). On screen, `TournamentFlow` builds a match
   (`MatchFight`) per match from the record (`saved_match()` rebuilds one on resume from the match's recorded
   fighters and sides); a finished match's result is recorded once, which is why undo is refused in it.
-- **Levels.** `MapState.level` (None without levels) is the window's level; the window keeps to one level's band,
-  and every level layer is gated on the map having levels, so a flat map draws exactly as before.
+- **Levels.** Every level is drawn (`MapState.levels`, `at_level()`); `MapState.level` (None without levels) is the one the
+  browser said it shows, for the cursor and the clicks. Every level layer is gated on the map having levels, so a flat map
+  draws exactly as before.
 
 ## Panel keys
 

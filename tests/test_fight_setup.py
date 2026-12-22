@@ -35,7 +35,7 @@ def test_the_moved_modules_load_no_textual():
     code = (
         "import sys\n"
         "import fights.present.fight.setup, fights.present.scenario, fights.present.fight.roster\n"
-        "import fights.present.fight.layout, fights.present.fight.text, fights.present.fight.keys\n"
+        "import fights.present.fight.text, fights.present.fight.keys\n"
         "import fights.present.fight.turn, fights.present.fight.board, fights.present.fight.auto\n"
         "import fights.present.fight.log, fights.present.fight.undo, fights.present.fight.owner\n"
         "import fights.web.replay\n"

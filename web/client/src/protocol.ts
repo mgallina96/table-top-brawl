@@ -7,7 +7,9 @@
 // the clipboard), `scroll` (a component scrolled into view, or a focused log scrolled by a key), `exit`, `error`.
 // The client sends keys (Textual's names), typed text with no field focused, clicks by component, a field's edits
 // with their version, the map cell under the mouse and the cursor's, the sizes it measured, the window's size,
-// and a code editor's edits and focus.
+// and a code editor's edits and focus. What the page switches by itself it tells: its focus (`focus`, with a number
+// every answer carries back as `n`: the last taken, so an answer made before the page's latest move doesn't undo it)
+// and the two switches kept between fights (`setting`, on the same count).
 
 import type { FireEffect } from "./fire";
 
@@ -78,6 +80,8 @@ export interface ViewMessage {
   screens: Screen[];
   focus: string | null;
   toasts: ToastData[];
+  n?: number; // the page's last numbered message the server had taken
+  settings?: { map_3d: boolean; hide_log: boolean };
   session?: string;
 }
 
@@ -94,12 +98,20 @@ export interface PatchMessage {
   ops: Op[];
   focus?: string | null;
   toasts?: ToastData[];
+  n?: number;
+}
+
+/** What a frame changes on one level of a map: its cells, the strike and the flashes for the 3D view. */
+export interface LevelFrame {
+  cells: CellPatch[];
+  [field: string]: unknown;
 }
 
 /** One frame of a motion: the cells it changes from the frame before, and how long it shows. */
 export interface PlayFrame {
   ms: number;
   cells: CellPatch[];
+  levels?: Record<string, LevelFrame>; // a map with levels: each one's, by its node's id (`cells` is empty then)
   ops?: Op[]; // other components changed with this frame (the roster's flash with the map's), painted with it
 }
 

@@ -133,19 +133,19 @@ list's page SHALL be its reported height, else 10. A test on the harness SHALL c
 
 A presenter SHALL learn what happens on its map through events: `MapPicked` (the map's id and the cell), `MapCleared`,
 `FighterClicked` (a cell the cursor can't go to), `ZoneMarked` (the two corners), `CellHovered` (the cell, or None on
-leaving) and `MotionDone`; and SHALL tell the map, before its view, the data `MapView`'s owner gives through
-callbacks today: the shaded cells, the home cell, the actor's cell, the fighters' cells in order, and whether drags
-mark a zone. A notice the map gives (a level that isn't there) SHALL reach the context's `notify` with its severity.
+leaving) and `MotionDone`; and SHALL tell the map, before its view, the shaded cells, the home cell, the actor's cell, the fighters' cells in order, whether drags
+mark a zone, and a cell it wants seen. It SHALL be told the cursor's cell (`MapState.cursor`) and SHALL NOT know the
+window or the zoom. A notice the map gives (a level that isn't there) SHALL reach the context's `notify` with its severity.
 
-#### Scenario: Esc out of the detail view
+#### Scenario: Esc on the map
 
-- **WHEN** a presenter's focused map is in the detail view and `escape` is pressed
+- **WHEN** a presenter has a focused map and `escape` is pressed
 - **THEN** the presenter receives `MapCleared` for its map
 
-#### Scenario: Esc out of the overview
+#### Scenario: The cursor told
 
-- **WHEN** the map is in the overview and `escape` is pressed
-- **THEN** the detail view is back and the presenter receives no `MapCleared`
+- **WHEN** the client says the cursor is on the shaded cell (6, 2), then on (0, 0), which isn't shaded
+- **THEN** the presenter's map has its cursor on (6, 2)
 
 ### Requirement: The new components behave as Textual's
 
@@ -333,20 +333,21 @@ nodes, collapsed state, active tab, value, suggestion or validity frozen from Te
 
 A `Map` with `bindings` SHALL try them, while it has the focus, before `MAP_BINDINGS`, as a `MapView` subclass's
 `BINDINGS` act before its base's: an owner binding SHALL run the presenter's action of that name, or the map's own
-action when it is named `map.<action>` (the placers' `v` is `map.overview`), and a key it doesn't bind SHALL go on to
+action when it is named `map.<action>` (the placers' `v` is `map.fit`), and a key it doesn't bind SHALL go on to
 `MAP_BINDINGS`, then to the presenter. The footer, the keys screen and the manual's key reference SHALL list a map's
-owner bindings as they list a `MapView` subclass's. A `Map` with `fit` SHALL size its window to its content size,
-refitted when that changes, with the cursor kept in view and kept where it was when the map loses the focus.
+owner bindings as they list a `MapView` subclass's. A `Map` SHALL fill its content size with cells,
+refitted by the client when that changes, the cursor kept in view; one with `keep_cursor` SHALL keep the cursor where it was
+when the map loses the focus.
 
 #### Scenario: The placer's z and v
 
-- **WHEN** a presenter's focused map has the bindings `z` (the presenter's `zone`) and `v` (`map.overview`), and `z`
+- **WHEN** a presenter's focused map has the bindings `z` (the presenter's `zone`) and `v` (`map.fit`), and `z`
   then `v` are pressed
-- **THEN** the presenter's `zone` action runs and the overview doesn't open on `z`, and on `v` the overview opens
+- **THEN** the presenter's `zone` action runs and the zoom doesn't change on `z`, and on `v` the whole map shows
 
 #### Scenario: A fitted window
 
-- **WHEN** a fitted map of Night Alley (32×12) is laid out with a content size of 40×10 cells
+- **WHEN** a map of Night Alley (32×12) is laid out with a content size of 40×10 cells
 - **THEN** its window is 20 cells wide and 10 high, with the cursor inside it
 
 ### Requirement: Sizes and scrolling through the context
@@ -394,9 +395,8 @@ prompt, blank allowed or not), `Checkbox` (a label and a value, drawn as `Tick`)
 label, children, expanded or not; the cursor's node), `Tabs` (tab panes with an id and a label, the active one),
 `Switcher` (children of which the current one is shown), `Collapsible` (a title, collapsed or not, its children),
 `CodeEditor` (a text, its version, the tab behaviour, `soft_wrap`), `Header` (title and sub-title), `Footer` (the
-bindings it shows) and `Map` (the map's drawn Rich text, its cell width of two characters or one in the overview, the
-offset of padding and rulers before its first cell, its tooltip, the animation to play, focusable, the owner's
-`bindings`, and `fit`). Any component MAY carry a tooltip and MAY ask to have its size reported. Each component SHALL
+bindings it shows) and `Map` (the drawn Rich text of the whole level, two characters a cell, the cell its text starts at, its tooltip, the animation to play, focusable, the owner's
+`bindings`, the cell to look at). Any component MAY carry a tooltip and MAY ask to have its size reported. Each component SHALL
 carry its layout as a subset of Textual CSS (`width`, `height`, `min-width`, `max-width`, `min-height`, `max-height`,
 `margin`, `padding`, `align`, `content-align`, `text-align`, `dock`, `display`, `layout`, `grid-size`,
 `grid-columns`, `grid-gutter`, `color`, `background`, `text-style`, `border`), which the layout engine and the renderer

@@ -8,7 +8,8 @@
 </script>
 
 <script lang="ts">
-  // A map on a canvas inside its box (the pane's border and title are the pane's). The node holds the whole level; what
+  // A map on a canvas inside its box (the pane's border and title are the pane's). The node holds the whole map, one
+  // with levels every level as a child of its own (its cells and layers: `lv` is the one shown); what
   // shows of it is the view's (view.ts, one a map, outside this component): the window, the zoom, the cursor, taken
   // from the node's fields and moved by the keys (App.svelte, through `act`) and the middle button with no message.
   // The canvas is the window's cells; a drag gives it some more round them and slides it. The cells are as the server
@@ -32,18 +33,20 @@
   // (light.ts); the fire layer hands it each motion's fire effects. A motion played to its end sends `played` with its
   // number (the server ends it then, animation-pace), and the effect layers run on the player's effect clock. Only
   // this client's key or press and a new view end a motion early: cells that arrive meanwhile wait for the frames'
-  // end, and a resize draws the frame on show again (motion.ts, steady-motion). With `view3d` (web-map-3d) its 3D
+  // end, and a resize draws the frame on show again (motion.ts, steady-motion). Whether the 3D view and the sides show
+  // is the page's (screen.ts, kept in `ui.fight`), for a map on the fight screen. With `view3d` (web-map-3d) its 3D
   // view (map3d/Map3D.svelte) is laid over all of it in the detail view; motions play in it too, their effects drawn
   // by its own layers, and the flat map idles meanwhile (its state kept, nothing painted: map-3d-motion). `3` plays a
   // transition between the 3D view and the tactical view (the flat map) both ways (map-3d-tactical-transition): the
-  // host draws the other view at once; toward the tactical view the last scene is held and the 3D view kept until it
+  // node holds what both draw; toward the tactical view the last scene is held and the 3D view kept until it
   // has faded over the flat map (painted under it from the start), toward 3D the flat map's look is kept as a still
   // picture until the 3D view covers it.
   import { untrack } from "svelte";
   import { ZoomGlide, corner, placeOver, type Layout } from "../zoom";
   import { modifiers } from "../input";
   import { ACTOR, CELL_CHARS, CellGrid, FIGURE, LABEL, SOLID, TOP, drawGuides } from "../grid";
-  import { offScreen, placeCalls, viewOf, type Call, type Rect, type ViewFields, type ViewLayout, type XY } from "../view";
+  import { sidesOn, type PanesNode } from "../screen";
+  import { offScreen, placeCalls, viewOf, type Call, type LevelInfo, type Rect, type ViewFields, type ViewLayout, type XY } from "../view";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { BurstLayer, type BurstEffect } from "../bursts";
@@ -64,13 +67,13 @@
   import { metrics, send, sendCursor } from "../net";
   import { MapMotion } from "../motion";
   import { Player } from "../player";
-  import type { Cell, CellPatch, PlayedMessage, PlayFrame } from "../protocol";
+  import type { Cell, CellPatch, Node as ServerNode, PlayedMessage, PlayFrame } from "../protocol";
   import { cellsOf } from "../sizes";
-  import { applyOps, keepCells, ui } from "../store.svelte";
+  import { applyOps, around, keepCells, stale, titled, ui, type NodeBox } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
   import { hex, inkHex } from "../colour";
   import { framePainted, frameLate, motionCut, stalled, timings } from "../timing";
-  import { maps, settleMaps } from "../maps";
+  import { maps, page, settleMaps } from "../maps";
   import Frame from "./Frame.svelte";
   import Map3D from "../map3d/Map3D.svelte";
   import { PausableCanvas } from "../map3d/idle";
@@ -84,49 +87,70 @@
   let { box, parent, ink, collapse = 0, pane }: KitProps = $props();
 
   const n = $derived(box.n);
+  // the level shown (view.ts says which): its own box on a map with levels, the map's on another
+  let moved = $state(0); // counts the view's changes
+  const view = $derived(viewOf(n.id, (n.map_id as string | undefined) ?? ""));
+  const at = $derived.by<NodeBox>(() => {
+    void moved;
+    return box.kids[Math.min(view.level, box.kids.length - 1)] ?? box;
+  });
+  const lv = $derived(at.n);
+  const leveled = $derived(box.kids.length > 0);
+  // the fight screen's switches (screen.ts), for a map in its panes; the pane it is in not shown: at rest
+  const panes = $derived(around(box, "Panes")?.n as PanesNode | undefined);
+  const shows = $derived(panes && ui.fight?.key === panes.fight ? ui.fight.state : null);
+  const holder = $derived(around(box, "Pane"));
+  const away = $derived(!!holder?.hidden);
   const focus = $derived(ui.focus === n.id);
   const rules = $derived(rulesOf(n, { focus, within: focus, pane }));
   const b = $derived(layoutBox(rules, { ...parent, collapse }, ink, "map"));
   // what the canvas draws, as values: a `set` of another field (a tooltip) leaves them equal, so nothing is drawn
   // again and a motion playing goes on
   const id = $derived(n.id);
-  const cells = $derived((n.cells as Cell[][]) ?? EMPTY);
+  const cells = $derived((lv.cells as Cell[][]) ?? EMPTY);
   const bg = $derived(hex(b.ink.bg));
   const autoW = $derived(rules.width === "auto");
   const autoH = $derived(rules.height === "auto");
   // the ground layers: each field one raw value, swapped by a `set` (a motion's patch holds `ground` back)
-  const layered = $derived(Array.isArray(n.ground));
-  const marks = $derived((n.ground as GroundMark[] | undefined) ?? EMPTY);
+  const layered = $derived(Array.isArray(lv.ground));
+  const marks = $derived((lv.ground as GroundMark[] | undefined) ?? EMPTY);
   // stacking-marks: the node's round (the blood's age is measured against it) and the first mark the change shown made
-  const roundNow = $derived(typeof n.round === "number" ? n.round : 0);
-  const freshFrom = $derived(typeof n.fresh_from === "number" ? n.fresh_from : marks.length);
-  const raised = $derived((n.raised as [number, number][] | undefined) ?? EMPTY);
-  const living = $derived((n.living as LivingEntry[] | undefined) ?? EMPTY);
-  const lyingList = $derived((n.lying as LyingEntry[] | undefined) ?? EMPTY);
-  const fogData = $derived((n.fog as FogData | null | undefined) ?? null);
-  const markStyle = $derived((n.mark_style as MarkStyle | undefined) ?? MARK_STYLE);
-  const pathList = $derived((n.paths as PathEntry[] | undefined) ?? EMPTY);
-  const pathColours = $derived((n.mark_style as { paths?: PathColours } | undefined)?.paths);
-  const figureList = $derived((n.figures as FigureEntry[] | undefined) ?? EMPTY);
-  const iconShapes = $derived((n.icons as Record<string, IconShape[]> | undefined) ?? EMPTY_RECORD);
-  const baselines = $derived((n.baselines as Record<string, number> | undefined) ?? EMPTY_RECORD);
+  const roundNow = $derived(typeof lv.round === "number" ? lv.round : 0);
+  // ... none on a level the player just turned to: its marks have been there
+  let turnedTo: [string, GroundMark[], boolean] | null = null;
+  const freshFrom = $derived.by(() => {
+    const [on, list] = [lv.id, marks];
+    if (turnedTo?.[0] !== on) turnedTo = [on, list, turnedTo !== null];
+    if (turnedTo[2] && turnedTo[1] === list) return list.length;
+    return typeof lv.fresh_from === "number" ? lv.fresh_from : list.length;
+  });
+  const raised = $derived((lv.raised as [number, number][] | undefined) ?? EMPTY);
+  const living = $derived((lv.living as LivingEntry[] | undefined) ?? EMPTY);
+  const lyingList = $derived((lv.lying as LyingEntry[] | undefined) ?? EMPTY);
+  const fogData = $derived((lv.fog as FogData | null | undefined) ?? null);
+  const markStyle = $derived((lv.mark_style as MarkStyle | undefined) ?? MARK_STYLE);
+  const pathList = $derived((lv.paths as PathEntry[] | undefined) ?? EMPTY);
+  const pathColours = $derived((lv.mark_style as { paths?: PathColours } | undefined)?.paths);
+  const figureList = $derived((lv.figures as FigureEntry[] | undefined) ?? EMPTY);
+  const iconShapes = $derived((lv.icons as Record<string, IconShape[]> | undefined) ?? EMPTY_RECORD);
+  const baselines = $derived((lv.baselines as Record<string, number> | undefined) ?? EMPTY_RECORD);
   const guided = $derived(!!n.guides);
-  const flameCells = $derived((n.flames as [number, number][] | undefined) ?? EMPTY);
-  const liquidField = $derived((n.liquid as LiquidCells | undefined) ?? null);
+  const flameCells = $derived((lv.flames as [number, number][] | undefined) ?? EMPTY);
+  const liquidField = $derived((lv.liquid as LiquidCells | undefined) ?? null);
   const waterCells = $derived(new Set((liquidField?.water ?? []).map(([c, r]) => `${c},${r}`)));
-  const wetField = $derived((n.wet as WetField | undefined) ?? null); // wet-surfaces: the puddles' still film
-  const spillsField = $derived((n.spills as SpillsField | undefined) ?? null); // acid-splash: the acid's film
-  const lightData = $derived((n.light as LightData | undefined) ?? null);
+  const wetField = $derived((lv.wet as WetField | undefined) ?? null); // wet-surfaces: the puddles' still film
+  const spillsField = $derived((lv.spills as SpillsField | undefined) ?? null); // acid-splash: the acid's film
+  const lightData = $derived((lv.light as LightData | undefined) ?? null);
   // gore-effects: the flag (missing, an old server: off) and the cells where blood dries slowly
-  const goreOn = $derived(n.gore === true);
-  const overkillOn = $derived(n.gore_overkill === true); // overkill-unbound: its effects' raised caps
-  // side-overlay: every living fighter's side drawn above every layer (the key, or a pick under way)
-  const sideOn = $derived(n.side_overlay === true);
-  const coldCells = $derived((n.cold as [number, number][] | undefined) ?? EMPTY);
+  const goreOn = $derived(lv.gore === true);
+  const overkillOn = $derived(lv.gore_overkill === true); // overkill-unbound: its effects' raised caps
+  // side-overlay: every living fighter's side drawn above every layer (the page's key, or a pick under way)
+  const sideOn = $derived(sidesOn(n.picking, shows));
+  const coldCells = $derived((lv.cold as [number, number][] | undefined) ?? EMPTY);
   // web-map-3d: the 3D view, its floor and its standing cells
-  const view3d = $derived(n.view3d === true);
-  const floorCells = $derived((n.floor as Cell[][] | undefined) ?? null);
-  const solids = $derived((n.solids as Solids | undefined) ?? null);
+  const view3d = $derived(!!shows?.view3d && layered && Array.isArray(lv.floor));
+  const floorCells = $derived((lv.floor as Cell[][] | undefined) ?? null);
+  const solids = $derived((lv.solids as Solids | undefined) ?? null);
   const sceneData = $derived<SceneData | null>(
     view3d && floorCells && solids
       ? {
@@ -136,8 +160,8 @@
           living,
           lying: lyingList,
           figures: figureList,
-          calls: (n.calls as CallEntry[] | undefined) ?? [],
-          upright: (n.upright as string[] | undefined) ?? [],
+          calls: (lv.calls as CallEntry[] | undefined) ?? [],
+          upright: (lv.upright as string[] | undefined) ?? [],
           icons: iconShapes,
           light: lightData,
           fog: fogData,
@@ -166,10 +190,9 @@
   // switch's key (it turns a transition back instead of ending it)
   let morph = $state<Toward | null>(null);
   let held = $state<SceneData | null>(null);
-  const viewKey = $derived((n.view_key as string | undefined) ?? "");
   const shownScene = $derived(sceneData ?? (morph === "tactical" ? held : null));
   // map-3d-motion: the flat map idle while the 3D view shows (its canvases not painted; painted at once on the way back)
-  const idle = $derived(view3d && !!sceneData && drawing3d);
+  const idle = $derived(away || (view3d && !!sceneData && drawing3d));
 
   let inner: HTMLElement | undefined = $state();
   let stage: HTMLElement | undefined = $state(); // the map's room: the box, less the off-screen line
@@ -181,20 +204,25 @@
   // ---------------------------------------------------------------- the view (view.ts)
 
   let no3d = $state(false); // the 3D view failed here (no renderer): the flat map shows, `3` switches at once
-  const view = $derived(viewOf(id, (n.map_id as string | undefined) ?? ""));
-  let moved = $state(0); // counts the view's changes
   const lineOff = $derived(n.offscreen === true);
+  const infoOf = (l: ServerNode): LevelInfo => {
+    const rows = (l.cells as Cell[][] | undefined) ?? EMPTY;
+    const size = (l.size as XY | undefined) ?? [rows.reduce((w, row) => Math.max(w, row.length), 0), rows.length];
+    return { z: (l.z as number | undefined) ?? 0, name: (l.name as string | undefined) ?? "", size, origin: (l.origin as XY | undefined) ?? [0, 0], ready: !!l.cells };
+  };
+  const levels = $derived((leveled ? box.kids.map((k) => k.n) : [n]).map(infoOf));
+  const here = $derived((void moved, levels[Math.min(view.level, levels.length - 1)] ?? levels[0]));
   const fields = $derived<ViewFields>({
-    size: [cells.reduce((w, row) => Math.max(w, row.length), 0), cells.length],
-    origin: (n.origin as XY | undefined) ?? [0, 0],
+    levels,
     shade: (n.shade as "all" | XY[] | undefined) ?? (EMPTY as XY[]),
     home: (n.home as XY | null | undefined) ?? null,
     actor: (n.actor as XY | null | undefined) ?? null,
     name: (n.name as string | undefined) ?? "",
     jumps: (n.jumps as XY[] | undefined) ?? (EMPTY as XY[]),
-    cursor: (n.cursor as [number, number, number] | null | undefined) ?? null,
+    // an answer from before the page moved the focus says nothing of the cursor
+    cursor: panes && stale() ? undefined : ((n.cursor as [number, number, number] | null | undefined) ?? null),
     look: (n.look as [number, number, number, string] | null | undefined) ?? null,
-    opens: (n.opens as string | undefined) ?? "",
+    opens: n.opens === "grow" && !untrack(() => view3d) ? "" : ((n.opens as string | undefined) ?? ""), // a small map grows only opening in 3D
     fixed: n.fixed_zoom ? ((n.zoom as number | undefined) ?? 1) : null,
     rulers: n.rulers === true,
     loose: view3d && !gpuOff && !no3d,
@@ -205,7 +233,8 @@
       v.hooks = {
         changed: () => moved++,
         cursorMoved: ([x, y]) => sendCursor({ type: "map", id, action: "cursor", x, y }),
-        levelWanted: ([x, y]) => send({ type: "map", id, action: "level", x, y }),
+        levelShown: (level, at) => sendCursor({ type: "map", id, action: "cursor", ...(at && { x: at[0], y: at[1] }), level, look: 1 }),
+        notice: (text, severity) => page.note(text, severity),
       };
       v.take(f);
     });
@@ -226,7 +255,7 @@
   let regionNow: Rect = [0, 0, 1, 1];
   const regionKey = $derived.by(() => {
     const [x, y, cols, rows] = lay.win;
-    const [w, h] = fields.size;
+    const [w, h] = here.size;
     const [x1, y1] = [Math.ceil(x + cols), Math.ceil(y + rows)];
     if (!dragging || view3d) regionNow = [Math.round(x), Math.round(y), cols, rows];
     else {
@@ -259,18 +288,18 @@
     const r = Number(lay.ruler);
     const line = lineOff ? metrics.lh : 0;
     if (!autoW && !autoH) return `position: absolute; left: 0; top: 0; right: 0; bottom: ${line}px`;
-    const w = autoW ? `${(fields.size[0] + r) * place.w}px` : "100%";
-    const h = autoH ? `${(fields.size[1] + r) * place.h}px` : `${Math.max(0, frame[1] * metrics.lh - line)}px`;
+    const w = autoW ? `${(here.size[0] + r) * place.w}px` : "100%";
+    const h = autoH ? `${(here.size[1] + r) * place.h}px` : `${Math.max(0, frame[1] * metrics.lh - line)}px`;
     return `position: relative; width: ${w}; height: ${h}`;
   });
   /** The map cell's in the level's cells, and back. */
-  const inLevel = ([x, y]: XY): XY => [x - fields.origin[0], y - fields.origin[1]];
-  const onMap = ([x, y]: XY): XY => [x + fields.origin[0], y + fields.origin[1]];
+  const inLevel = ([x, y]: XY): XY => [x - here.origin[0], y - here.origin[1]];
+  const onMap = ([x, y]: XY): XY => [x + here.origin[0], y + here.origin[1]];
   const same = (a: XY | null, b: XY | null) => a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
 
   // the view's own looks over the cells: [column, row, characters (null: the cell's own), ink, background, flags]
   type Dress = [number, number, string | null, string | null, string, number];
-  const callList = $derived((n.calls as Call[] | undefined) ?? (EMPTY as Call[]));
+  const callList = $derived((lv.calls as Call[] | undefined) ?? (EMPTY as Call[]));
   const dressKey = $derived.by(() => {
     void moved;
     const out: Dress[] = [];
@@ -319,21 +348,21 @@
   const cursorAt = $derived((void moved, view.cursor?.join(",") ?? "")); // the tests' hook
 
   // the words of the view in the pane's border, before the host's own
-  const words = $derived((void moved, view.words().join(" · ")));
+  const words = $derived((void moved, [...view.words(), ...(shows?.sides ? ["sides"] : [])].join(" · ")));
   const sub = $derived([words, (pane?.sub as string) ?? ""].filter(Boolean).join(" · "));
   $effect(() => {
-    let around = pane ? null : box.parent;
-    while (around && around.n.k !== "Pane") around = around.parent;
-    if (!around) return;
-    const [frameOf, said] = [around, words];
-    untrack(() => (frameOf.lead = said));
-    return () => (frameOf.lead = "");
+    const frameOf = pane ? null : holder;
+    if (!frameOf) return;
+    const said = words;
+    const level = leveled ? here.name : "";
+    untrack(() => ([frameOf.lead, frameOf.level] = [said, level]));
+    return () => ([frameOf.lead, frameOf.level] = ["", ""]);
   });
   const offLine = $derived.by(() => {
     if (!lineOff) return [];
     const win = fields.loose ? lay.cam : lay.win;
     const fighters = living.map((e): [XY, string] => [[e[0], e[1]], String(e[5] ?? "")]);
-    return offScreen(fighters, win, fields.actor && inLevel(fields.actor), (n.elsewhere as [string, string, number][] | undefined) ?? [], frame[0]);
+    return offScreen(fighters, win, fields.actor && inLevel(fields.actor), (lv.elsewhere as [string, string, number][] | undefined) ?? [], frame[0]);
   });
 
   // the cell under the mouse: outlined at once, its words shown when they come, while the mouse is still on it
@@ -356,6 +385,40 @@
       map3d?.cells(cells);
     },
   );
+  /** A motion's cells painted: on the level shown, and kept for the others (the player may turn to them mid-motion). */
+  function paintFrame(cells: CellPatch[], levels?: Record<string, CellPatch[]>): void {
+    for (const [on, there] of Object.entries(levels ?? {})) {
+      const kid = box.kids.find((k) => k.n.id === on);
+      if (!kid || kid === at) continue;
+      keepCells(kid, there);
+    }
+    const mine = levels?.[at.n.id];
+    const now = mine ? [...cells, ...mine] : cells;
+    keepCells(at, now); // the node's cells follow the frames: drawn again from them (a resize), the same
+    measure("cells", () => canvas?.drawCells(grid, grid.apply(now)));
+    light?.poke(); // a fighter's shadow moved
+    map3d?.cells(now);
+  }
+  // the playing motion's frames and effects, for a level turned to in the middle of it
+  let motionNow: { frames: PlayFrame[]; effects: FireEffect[]; start: number | null } | null = null;
+  const framesOn = (on: string, frames: PlayFrame[]): PlayFrame[] => (leveled ? frames.map((f) => ({ ...f, cells: [], ...f.levels?.[on] })) : frames);
+  function startEffects(effects: FireEffect[], start: number): void {
+    const on = leveled ? effects.filter((e) => (e as { level?: string }).level === at.n.id) : effects;
+    if (idle && map3d) return map3d.effects(on, start); // map-3d-motion: the 3D view's own layers
+    if (away) return;
+    placeFire();
+    fire?.start(on, start);
+    bursts?.start(on as unknown as BurstEffect[], start); // gore-effects: a crack, dust
+    acid?.start(on as unknown as AcidEffect[], start); // acid-splash: a spray, a burn
+    shots?.start(on as unknown as ShotEffect[], start); // web-shot-lines: what flies
+  }
+  function dropEffects(): void {
+    fire?.drop();
+    bursts?.drop();
+    acid?.drop();
+    shots?.drop();
+    map3d?.dropEffects();
+  }
   let fogEl: HTMLCanvasElement | undefined = $state();
   let fog: FogLayer | null = null;
   let fireEl: HTMLCanvasElement | undefined = $state();
@@ -703,35 +766,20 @@
     canvas.dress = dress;
     canvas.onDrawn = sideSoon; // side-overlay: the overlay follows every paint (a frame, a young mark, a patch)
     player = new Player(
-      (cells) => {
-        keepCells(box, cells); // the node's cells follow the frames: drawn again from them (a resize), the same
-        measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
-        light?.poke(); // a fighter's shadow moved
-        map3d?.cells(cells);
-      },
+      paintFrame,
       (fn) => requestAnimationFrame(fn),
       framePainted,
       (ops) => measure("frame ops", () => applyOps(ops)),
       (effects, start) => {
-        if (idle && map3d) return map3d.effects(effects, start); // map-3d-motion: the 3D view's own layers
-        placeFire();
-        fire?.start(effects, start);
-        bursts?.start(effects as unknown as BurstEffect[], start); // gore-effects: a crack, dust
-        acid?.start(effects as unknown as AcidEffect[], start); // acid-splash: a spray, a burn
-        shots?.start(effects as unknown as ShotEffect[], start); // web-shot-lines: what flies
+        if (motionNow) motionNow.start = start;
+        startEffects(effects, start);
       },
-      () => {
-        fire?.drop();
-        bursts?.drop();
-        acid?.drop();
-        shots?.drop();
-        map3d?.dropEffects();
-      },
+      dropEffects,
       () => performance.now(),
       () => {
         // the frames played to their end, or ended by a view, a new play, the map gone: the server ends the motion now
         if (playing !== null) send({ type: "played", id: mine, motion: playing } satisfies PlayedMessage);
-        playing = null;
+        playing = motionNow = null;
       },
       { late: frameLate, stall: stalled, cut: motionCut },
     );
@@ -741,12 +789,14 @@
       play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[], motion?: number, speed?: number) => {
         endMorph(); // a turn mid-transition: played where the transition was going
         motionStarted(`${mine}: ${frames.length} frames${effects?.length ? `, ${effects.length} fire` : ""}`, frames.reduce((s, f) => s + f.ms, 0));
-        map3d?.play(mine, frames); // map-3d-motion: the cards move with the frames
-        player?.play(frames, after, layered ? (effects ?? []) : [], speed ?? 1);
+        const shown = layered ? (effects ?? []) : [];
+        map3d?.play(at.n.id, framesOn(at.n.id, frames)); // map-3d-motion: the cards move with the frames
+        player?.play(frames, after, shown, speed ?? 1);
+        motionNow = { frames, effects: player ? player.effectsNow : shown, start: null };
         playing = motion ?? null;
       },
-      settle: (reason, key) => {
-        if (!(reason === "key" && key && key === untrack(() => viewKey))) endMorph(); // the view key turns it back
+      settle: (reason) => {
+        endMorph();
         player?.finish(reason);
       },
       act: (action) => {
@@ -754,15 +804,31 @@
         if (action.startsWith("step")) player?.finish("key"); // taking a turn; looking around leaves the motion playing
         return untrack(() => view).act(action);
       },
+      focus: () => untrack(() => view).focus(),
+      blur: () => untrack(() => view).blur(),
+      look: (kind) => {
+        const v = untrack(() => view);
+        const dest = fields.home && !same(fields.home, fields.actor) ? fields.home : null; // where the actor is to go
+        v.lookAt(kind === "turn" ? (v.cursor ?? dest ?? fields.actor) : (dest ?? v.cursor ?? fields.actor), kind);
+      },
     });
-    box.onCells = (cells) => mapMotion.cells(cells);
-    box.onFloor = (cells) => map3d?.floor(cells);
     const own = player;
     return () => {
       if (maps.get(mine)?.settle) maps.delete(mine);
-      box.onCells = null;
-      box.onFloor = null;
       own.finish("stale"); // the map gone mid-motion (a `replace`): reported played, never waited out
+    };
+  });
+
+  // the cells patched: the level's shown painted, another's (in its node already) only behind a motion's frames
+  $effect(() => {
+    const [shown, all] = [at, leveled ? box.kids : [box]];
+    for (const b of all) {
+      const on = leveled ? b.n.id : undefined;
+      b.onCells = b === shown || !on ? (cells) => mapMotion.cells(cells, on) : (cells) => void (player?.playing && player.defer(cells, on));
+      b.onFloor = b === shown ? (cells) => map3d?.floor(cells) : null;
+    }
+    return () => {
+      for (const b of all) b.onCells = b.onFloor = null;
     };
   });
 
@@ -890,10 +956,20 @@
   });
 
   // the cells whole (a view, a new shape) and the frame's size: drawn again; a motion playing goes on (motion.ts)
+  let levelDrawn: string | null = null;
   $effect(() => {
-    const whole = cells;
+    const [whole, on] = [cells, lv.id];
     void [regionKey, bg, zoom, layKey.length && canvasEl];
-    mapMotion.whole(whole);
+    untrack(() => {
+      if (levelDrawn === null || levelDrawn === on) return mapMotion.whole(whole, leveled ? on : undefined);
+      mapMotion.level(whole); // another level: at once, the motion on it from here
+      hover = null;
+      if (!player?.playing || !motionNow) return;
+      dropEffects();
+      map3d?.play(on, framesOn(on, motionNow.frames));
+      if (motionNow.start !== null) startEffects(motionNow.effects, motionNow.start);
+    });
+    levelDrawn = on;
   });
 
   // the view's looks over the cells (the cursor, the callouts): what they left and what they cover painted again
@@ -1040,6 +1116,7 @@
 
   /** The mouse on map cell `cell` (null: on none), told to the server: a move once a cell, a leave once. */
   function mouse(action: string, ev: MouseEvent, cell: XY | null): void {
+    if (action === "down") page.focus(id);
     if (action === "move") {
       if (dragging || morph || same(cell, hover)) return; // no hover while the middle button pans, nor mid-transition
       hover = cell;
@@ -1270,7 +1347,7 @@
   id={n.id}
   kind="map"
   cls={n.cls ?? ""}
-  title={(pane?.title as string) ?? ""}
+  title={titled((pane?.title as string) ?? "", leveled ? here.name : "")}
   {sub}
   measure={!!n.rs}
   {tip}
@@ -1315,6 +1392,7 @@
           data-map={n.id}
           data-window={(fields.loose ? lay.cam : lay.win).join(",")}
           data-zoom={zoom}
+          data-level={here.z}
           data-cursor={cursorAt}
           data-hover={hover ? hover.join(",") : ""}
         ></canvas>
@@ -1339,7 +1417,7 @@
         bind:this={map3d}
         bind:drawing={drawing3d}
         data={shownScene}
-        hidden={!shownScene}
+        hidden={!shownScene || away}
         {morph}
         onMorphEnd={endedAt}
         {flatBox}

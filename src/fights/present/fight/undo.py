@@ -102,7 +102,7 @@ class Undo:
         f.board.follow_actor()
         f.show_turn_start()
         f.update_subtitle()
-        if not (f.expanded or f.covered()):
+        if not (f.whole or f.covered()):
             f.part("actions").focus()
         self.take_back_logs(undone)
         if f.auto:

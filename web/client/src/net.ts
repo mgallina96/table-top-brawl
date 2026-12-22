@@ -11,13 +11,28 @@ export function send(msg: object): void {
   sender(msg);
 }
 
+/** A map's cursor: the cell it is on, and the level the map shows when that changed (`look`: nothing else did). */
+export interface CursorMessage {
+  type: "map";
+  action: "cursor";
+  id: string;
+  x?: number;
+  y?: number;
+  level?: number;
+  look?: 1;
+}
+
 // a map's cursor: the last cell of a display frame, always sent before anything else (Enter picks what the user saw)
-let cursor: object | null = null;
+let cursor: CursorMessage | null = null;
 
 /** Tell the server where a map's cursor is: on the next display frame, or before the next message. */
-export function sendCursor(msg: object): void {
+export function sendCursor(msg: CursorMessage): void {
+  if (cursor && cursor.id !== msg.id) flushCursor();
   if (!cursor) requestAnimationFrame(flushCursor);
-  cursor = msg;
+  const { level, look } = cursor ?? { level: undefined, look: 1 };
+  cursor = { ...msg };
+  if (msg.level === undefined && level !== undefined) cursor.level = level; // a step on the level just shown
+  if (!look) delete cursor.look; // a step in it is a step
 }
 
 /** The cursor waiting to be told, told now. */

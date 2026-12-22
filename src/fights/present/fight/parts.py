@@ -162,9 +162,9 @@ class LogPart(Part):
 class MapPart(Part):
     """The map pane: a MapView's interface over the presenter's MapState (its fields and actions are the state's).
 
-    `text` is the level shown as Board draws it, `floor` the same drawn bare while the 3D view shows; the
-    callbacks Board sets (`pick`, `clear`, `blurred`, `redraw`, `describe`, `pick_fighter`, `actor_cell`,
-    `fighter_cells`) are called by the presenter for the state's events.
+    `draws` holds each level as Board draws it, {level: (its text, the same drawn bare for the 3D view or None)},
+    `text` the one shown; the callbacks Board sets (`pick`, `clear`, `blurred`, `redraw`, `describe`, `pick_fighter`,
+    `actor_cell`, `fighter_cells`) are called by the presenter for the state's events.
     """
 
     OWN = frozenset(
@@ -175,8 +175,7 @@ class MapPart(Part):
             "border_title",
             "border_subtitle",
             "state",
-            "text",
-            "floor",
+            "draws",
             "pick",
             "clear",
             "blurred",
@@ -192,8 +191,7 @@ class MapPart(Part):
         """The map `pid` over `state` (the presenter's `maps[pid]`)."""
         object.__setattr__(self, "state", state)
         super().__init__(owner, pid)
-        self.text: Text = Text()
-        self.floor: Text | None = None
+        self.draws: dict[int, tuple[Text, Text | None]] = {}
         self.pick: Callable[[tuple[int, int]], None] = lambda _cell: None
         self.clear: Callable[[], None] = lambda: None
         self.blurred: Callable[[], None] = lambda: None
@@ -215,10 +213,7 @@ class MapPart(Part):
         else:
             setattr(self.state, name, value)
 
-    def update(self, text: Text) -> None:
-        """Show `text` (the map pane's whole content)."""
-        self.text = text
-
-    def render(self) -> Text:
-        """What the pane shows (MapView.render()'s): the map and the off-screen line."""
-        return self.text
+    @property
+    def text(self) -> Text:
+        """The level shown, as drawn last."""
+        return self.draws.get(self.state.level or 0, (Text(), None))[0]

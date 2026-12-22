@@ -34,7 +34,6 @@ from fights.engine.state import copy_status
 from fights.engine.steps import query as Q
 from fights.present.fight.auto import TAKE, AutoPlay
 from fights.present.fight.board import Board
-from fights.present.fight.layout import fight_layout
 from fights.present.fight.log import STRIP_SIZES, LogStrip
 from fights.present.fight.narrate import Narrate
 from fights.present.fight.roster import RosterPanel, side_words
@@ -44,11 +43,12 @@ from fights.present.fight.text import NO_SPOT, SELF, SUMMARY_STYLE, fmt_initiati
 from fights.present.fight.turn import TurnPanel
 from fights.present.map.draw import (
     MOTION_SPEEDS,
-    NARROW,
     build_animation,
     callout_frames,
     fighter_flash,
     load_tileset,
+    palette_of,
+    side_color,
     standing,
 )
 from fights.present.map.layers import walked_paths
@@ -58,8 +58,6 @@ if TYPE_CHECKING:
 
     from fights.engine.events import Outcome
     from fights.present.fight.owner import Timer
-
-MAP_MIN_ROWS = 30  # under this many rows (or NARROW columns) the map starts hidden (m shows it)
 
 
 def new_dice(seed: int | None) -> D.Dice:
@@ -221,10 +219,8 @@ class FightLogic:
         self.summary_actor: str | None = None  # who played that turn (the positions line's horizon)
         self.with_positions = False  # `P`: `s` copies the positions line first (not saved)
         self.overlays: tuple = ()  # `O`: the map's overlays, OVERLAYS in turn (not saved)
-        self.side_overlay = False  # `S`: every fighter's side drawn above the map's layers (side-overlay; not saved)
         self.target_list_open = False  # `T`'s list is up: a pick under way (the side overlay shows)
         self.rulers = False  # `R`: coordinate rulers on the map pane (when it has room; not saved)
-        self.view3d = SET.map_3d()  # `3`: the map in 3D (web-map-3d), as the data root's settings.json remembers it
         # `Z` / --motion: a turn is animated on the map before the next one starts (off in library use and tests)
         self.motion = motion
         self.motion_said = motion  # the sub-title says "motion off" once motion was on (or Z was pressed)
@@ -260,11 +256,10 @@ class FightLogic:
         self.then: tuple | None = None  # where the actor moves after the action (W; None = no move after it)
         self.then_mode = False  # the map cursor is picking `then` (W) instead of `dest`
         self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
-        self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
-        self.map_tall = False  # m's step: the map takes the turn panel's and the details' columns (both hidden)
-        self.log_shown = not SET.hide_log()  # the log pane (`N`), as the data root's settings.json remembers it
-        self.expanded = False  # M: the map takes the whole screen
-        self.log_tall = False  # N on the focused log: the log takes the whole screen (over the big map too)
+        # what the browser shows is its own (web/client/src/screen.ts); it says so with the focus (screen_told())
+        self.whole = ""  # which pane has the whole screen there: "map" (M), "log" (N on the focused log), "": none
+        self.unseen: frozenset = frozenset()  # the ids of the panes hidden there
+        self.given_back = 0  # how often a pick or an undo gave the panes back from it (panes_back())
         self.narration_on = False  # V: the narration panel is open
         self.narration_all = False  # X: it shows the hidden passages too
         # the log strip under the expanded map: the narrator's lines ("summary") or every line ("all", B), b's height
@@ -638,8 +633,7 @@ class FightLogic:
         rows = STRIP_SIZES[self.strip_size]
         self.notify(f"Log strip: {rows} lines" if rows else "Log strip hidden")
         self.log_strip.fit_strip()
-        if self.expanded:
-            self.after_refresh(self.log_strip.redraw_strip)
+        self.log_strip.redraw_strip()
 
     def action_strip_mode(self) -> None:
         """B: the strip shows the narrator's lines, or the whole log."""
@@ -661,8 +655,6 @@ class FightLogic:
             parts.append("with positions")
         if self.overlays:
             parts.append(" + ".join(self.overlays))
-        if self.side_overlay:
-            parts.append("sides")
         if self.motion_said and not self.motion:
             parts.append("motion off")
         if self.motion_speed != 1:
@@ -674,115 +666,48 @@ class FightLogic:
         """`O`: the map's overlays, in turn: none, threat, sight, threat and sight (the sub-title says which)."""
         self.board.cycle_overlays()
 
-    def action_side_overlay(self) -> None:
-        """`S`: the side overlay on or off (side-overlay; the sub-title says when it is on)."""
-        self.side_overlay = not self.side_overlay
-        self.notify("Sides " + ("shown" if self.side_overlay else "hidden"))
-        self.update_subtitle()
-        if self.panes_up():
-            self.board.refresh_map()
-
-    def action_view_3d(self) -> None:
-        """`3`: the map in 3D or the tactical view (web-map-3d), drawn at once.
-
-        The client plays the transition (map-3d-tactical-transition); the choice is written to the data root's
-        settings.json.
-        """
-        self.view3d = not self.view3d
-        SET.set_flag("map_3d", self.view3d)
-        self.notify("3D view" if self.view3d else "Tactical view")
-        if self.panes_up():
-            self.board.refresh_map()
-
     def action_rulers(self) -> None:
         """`R`: coordinate rulers on the map's top and left edges, or not (the browser draws them where they fit)."""
         self.rulers = not self.rulers
         self.notify("Rulers " + ("on" if self.rulers else "off"))
 
-    def pane_shown(self) -> bool:
-        """The map pane is shown in the normal layout: the user's m, else from NARROW columns and MAP_MIN_ROWS rows."""
-        if self.map_shown is not None:
-            return self.map_shown
-        w, h = self.screen_size()
-        return w >= NARROW and h >= MAP_MIN_ROWS
-
-    def layout(self) -> dict:
-        """The screen's sizes for the terminal (columns and rows).
-
-        fight_layout()'s: the fighters' bar, the turn panel and the details, the map, the log.
-        """
-        w, h = self.screen_size()
-        pane = self.pane_shown()
-        tall = pane and self.map_tall
-        return fight_layout(w, h, pane=pane, tall=tall, log=self.log_shown)
-
     def fit_map(self) -> None:
-        """Lay the screen out for the terminal (layout()).
-
-        Lay the screen out for the terminal (layout()): the map pane shown unless the terminal is narrow and the
-        user hasn't asked for it (m) (the big map, M, takes everything), the turn panel's width, the log's height.
-        """
+        """The map and the fighters' bar drawn, the map first (which panes show, and where, is the browser's)."""
         if not self.panes_up():
             return
-        view = self.part("map")
-        was = view.display
-        view.display = self.expanded or self.pane_shown()
-        self.apply_layout(self.layout())  # the host's widths and heights (the log's too)
+        self.give_colours()
         self.log_strip.fit_strip()
-        if self.board.drawn is None or (view.display and not was):
-            self.board.refresh_map()  # before the bar: the sides take their colours in the order they are drawn
+        if not self.board.drawn:
+            self.board.refresh_map()
         self.roster.refresh_roster()
 
-    def show_log(self, *, on: bool) -> None:
-        """The log pane shown or hidden (its rows to the map); remembered in the data root's settings.json."""
-        self.log_shown = on
-        SET.set_flag("hide_log", not on)
-        if not on:
-            if self.log_tall:
-                self.set_log_tall(on=False)
-            elif self.has_focus("log"):
-                self.part("actions").focus()
-        self.notify("Log shown" if on else "Log hidden: N shows it")
-        self.fit_map()
+    def give_colours(self) -> None:
+        """The sides' colours, given out once: down the map's rows as the fighters stand, then in the turn order.
 
-    def action_expand(self) -> None:
-        """M: the big map in, or back out unchanged (from the big log: the big map, whatever it covered)."""
-        if self.panes_up():
-            if self.log_tall:
-                self.set_log_tall(on=False)
-                self.board.set_expanded(on=True)
-                return
-            self.board.set_expanded(on=not self.expanded)
+        Before anything is drawn, so a side's colour doesn't depend on what is drawn first.
+        """
+        placed = sorted((c for c in self.chars if R.on_grid(c)), key=lambda c: R.position(c)[::-1])
+        for c in [*placed, *map(self.by_id, self.order)]:
+            side_color(c, self.sides, self.side_colors, palette_of(self.tileset))
+
+    def screen_told(self, whole: str, hidden: Iterable[str]) -> None:
+        """The browser says what it shows: the pane with the whole screen (`whole`), the panes hidden."""
+        self.whole = whole if whole in {"map", "log"} else ""
+        self.unseen = frozenset(hidden)
+
+    def map_seen(self) -> bool:
+        """The map shows in the browser (a turn is animated and called out only on one that does)."""
+        return "mappane" not in self.unseen and not self.covered()
+
+    def panes_back(self) -> None:
+        """The panes given back from the big map or the whole-screen log, if the browser has one."""
+        if self.whole:
+            self.whole = ""
+            self.given_back += 1
 
     def action_status_order(self) -> None:
         """v: the next order for a big fight's status table (distance, initiative, side)."""
         self.roster.next_status_order()
-
-    def action_map(self) -> None:
-        """m: show and focus the map; focused, the tall map; tall, hide it (the big map: back and hidden).
-
-        The tall map takes the turn panel's and the details' columns (both hidden; Board.set_tall()).
-        """
-        view = self.board.map_view()
-        if view is None:
-            return
-        if self.log_tall:
-            self.set_log_tall(on=False)
-        if self.expanded:
-            self.board.set_expanded(on=False)
-            self.board.show_map(on=False)
-            self.part("actions").focus()
-            return
-        if not view.display:
-            self.board.show_map(on=True)
-            view.focus()
-        elif not self.has_focus("map"):
-            view.focus()
-        elif not self.map_tall:
-            self.board.set_tall(on=True)
-        else:
-            self.board.show_map(on=False)
-            self.part("actions").focus()
 
     def action_where_away(self) -> None:
         """w: pick on the map where the selected slipping-away action ends."""
@@ -796,7 +721,6 @@ class FightLogic:
             return self.notify(f"{a['name']}: nowhere to slip away to from there", severity="warning")
         view = self.board.map_view()
         self.away_mode = True
-        self.board.show_map(on=True)
         view.cursor = self.away if self.away in cells else cells[0]
         if self.has_focus("map"):
             self.board.refresh_map()
@@ -818,7 +742,6 @@ class FightLogic:
             return self.notify(f"{a['name']}: no move after it from there", severity="warning")
         view = self.board.map_view()
         self.then_mode, self.away_mode = True, False
-        self.board.show_map(on=True)
         view.cursor = self.then if self.then in cells else self.board.action_cell(a)
         if self.has_focus("map"):
             self.board.refresh_map()
@@ -944,7 +867,7 @@ class FightLogic:
         self.board.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         self.show_turn_start()
-        if not (self.expanded or self.covered()):  # the big map and the big log keep the focus
+        if not (self.whole or self.covered()):  # the big map and the big log keep the focus
             self.part("actions").focus()
         self.autoplay.start_auto()
         return None
@@ -2024,15 +1947,11 @@ class FightLogic:
         return self.thinking and self.actor is not None and R.fid(self.actor) in self.auto
 
     def action_act(self) -> None:
-        """`x`: act (from the big map and the big log too, which give the panes back)."""
-        self.set_log_tall(on=False)
-        self.board.set_expanded(on=False)  # x and d work from the big map too, and bring the panes back
+        """`x`: act (the browser gives the panes back first, from the big map and the big log)."""
         self.do_action(dry=False)
 
     def action_dry_run(self) -> None:
-        """`d`: dry run (from the big map and the big log too, which give the panes back)."""
-        self.set_log_tall(on=False)
-        self.board.set_expanded(on=False)
+        """`d`: dry run (the browser gives the panes back first, from the big map and the big log)."""
         self.do_action(dry=True)
 
     # ------------------------------------------------------------------ the host's side (FightPresenter)
@@ -2048,21 +1967,9 @@ class FightLogic:
         """The part `pid` has the focus."""
         raise NotImplementedError
 
-    def screen_size(self) -> tuple[int, int]:
-        """The screen's (columns, rows)."""
-        raise NotImplementedError
-
-    def apply_layout(self, sizes: dict) -> None:
-        """The widths and heights of fight_layout() (`sizes`) given to the parts (the log's height too)."""
-        raise NotImplementedError
-
-    def set_log_tall(self, *, on: bool) -> None:
-        """The log on the whole screen (`on`), or back in its pane."""
-        raise NotImplementedError
-
     def covered(self) -> bool:
         """The log or the narration panel has the whole screen: the panes are hidden and the focus stays there."""
-        return self.log_tall
+        return self.whole == "log"
 
     def show_passage(self, entry: int) -> None:
         """The passage just written at log index `entry` shown in the narration panel."""
@@ -2070,10 +1977,6 @@ class FightLogic:
 
     def show_answer(self, entry: int, who: str) -> None:
         """The answer just given on the autopsy of `who` in the passage `entry` shown in the narration panel."""
-        raise NotImplementedError
-
-    def show_expanded(self, *, on: bool) -> None:
-        """The big map in (`on`) or out: the sidebar, the work row and the log hidden or shown."""
         raise NotImplementedError
 
     def show_sub_title(self, text: str) -> None:

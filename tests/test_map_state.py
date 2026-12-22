@@ -121,13 +121,12 @@ def test_the_cursor_skips_what_isnt_shaded(alley):
 
 
 def test_one_level(alley):
-    """Scenario "One level": `>` on the alley says so in a warning; nothing else changes."""
+    """Scenario "One level", the presenter's side: `>` on the alley changes nothing (view.test.ts has the warning)."""
     grid, _ = alley
     h, p = harness(grid)
     before = h.find("map")
     h.press("greater_than_sign")
-    assert h.notifications == [("This map has one level", "warning")]
-    assert h.find("map") == before
+    assert h.find("map") == before and not h.find("map").levels
 
 
 def test_up_a_level():
@@ -140,10 +139,10 @@ def test_up_a_level():
     s.cursor = (2, 2)
     assert s.level == 0
     h.press("greater_than_sign")
-    assert s.level == 1 and h.find("map").origin == (0, band[0])
+    assert s.level == 1 and [c.origin for c in h.find("map").levels] == [(0, 0), (0, band[0])]
     assert s.cursor == (4, band[0] + 2)
-    h.press("greater_than_sign")
-    assert h.notifications == [("No level above the mezzanine", "information")]
+    h.press("greater_than_sign")  # the page says there is none above (view.test.ts)
+    assert s.level == 1
 
 
 def test_picking_a_cell(alley):
@@ -209,7 +208,7 @@ def test_a_look_is_numbered(alley):
     first = s.asked
     s.look((4, band[0] + 2), MS.FOLLOW)
     assert first[1:] == (2, 2, "turn") and s.asked[0] > first[0] and s.level == 0  # following: the browser's to know
-    s.show_cell((4, band[0] + 2))  # ... and it follows
+    s.cursor_told(None, 1)  # ... and it follows
     assert s.level == 1
     s.look((2, 2), MS.SHOW)
     assert s.level == 0

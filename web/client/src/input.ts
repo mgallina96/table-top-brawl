@@ -73,7 +73,12 @@ function zoomKey(ev: KeyLike): string | null {
   return null;
 }
 
-const PUNCTUATION: Record<string, string> = { "[": "left_square_bracket", "]": "right_square_bracket" };
+const PUNCTUATION: Record<string, string> = {
+  "[": "left_square_bracket",
+  "]": "right_square_bracket",
+  "<": "less_than_sign",
+  ">": "greater_than_sign",
+};
 
 /** The key a keydown's message names, a typed character as the server names it (those a map's view keys use). */
 export function keyName(msg: { type: "key"; key: string } | { type: "text"; text: string }): string {

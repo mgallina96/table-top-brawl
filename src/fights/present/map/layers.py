@@ -81,7 +81,6 @@ def ground_layers(
     turn_paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
     round_no: int = 0,
     spills: Iterable[Mapping] = (),
-    side_overlay: bool = False,
     actor: str | None = None,
     calls: Sequence[tuple] = (),
 ) -> dict:
@@ -110,12 +109,11 @@ def ground_layers(
     (settings.gore_overkill()); a motion's gore bursts are `effects` too (gore_effects()). `spills` (spills): the
     state's spills, sent as `spills` (spill_cells()); a motion's sprays and burns are `effects` (spray_effects()).
     Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the fighter's
-    side colour as a hex (side_hex()) and its 7th their label (overlay_label()); `side_overlay`, the node's field, is
-    whether the client draws the side overlay. Map-3d-motion: `living_frames` the `living` entries at each frame of
-    `anim` (living_of() with the frame's `fighters`), and `strikes` each frame's strike and the flashes on the fighters'
-    cells (strikes_of(); `actor`: the id of the turn's actor, None: no strike). `calls`: the callouts shown
-    (callout_specs() entries) as the node's `calls`, each on the cell it is about, and `call_frames` those of each frame
-    of `anim` (calls_of()).
+    side colour as a hex (side_hex()) and its 7th their label (overlay_label()). Map-3d-motion:
+    `living_frames` the `living` entries at each frame of `anim` (living_of() with the frame's `fighters`), and
+    `strikes` each frame's strike and the flashes on the fighters' cells (strikes_of(); `actor`: the id of the turn's
+    actor, None: no strike). `calls`: the callouts shown (callout_specs() entries) as the node's `calls`, each on the
+    cell it is about, and `call_frames` those of each frame of `anim` (calls_of()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -202,9 +200,8 @@ def ground_layers(
         "living_frames": living_frames,
         "calls": calls_of(calls, (dx0, dy0), span),
         "call_frames": tuple(calls_of(f.calls, (dx0, dy0), span) for f in anim),
-        "strikes": strikes_of(anim, chars, actor, (dx0, dy0)),
+        "strikes": strikes_of(anim, chars, actor, (dx0, dy0), span),
         "lying": lying,
-        "side_overlay": bool(side_overlay),
         "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
         "mark_style": {
             "opacity": style["opacity"],
@@ -277,13 +274,16 @@ def living_of(
     return tuple(out)
 
 
-def strikes_of(anim: Sequence[Frame], chars: Sequence[dict], actor: str | None, shift: Sequence[int]) -> tuple:
+def strikes_of(
+    anim: Sequence[Frame], chars: Sequence[dict], actor: str | None, shift: Sequence[int], rows: tuple[int, int]
+) -> tuple:
     """Each frame's strike and the flashes on its fighters' cells (map-3d-motion), {} for a frame with neither.
 
     `strike`: `[actor, col, row]` in a frame of phase ACT whose `flash` puts a full flash (a colour, not a fade's
     `(colour, share)`) on a cell another fighter stands on in that frame, the first such cell; `flash`: `[col, row,
     colour, share]` of every flashed cell a fighter stands on (share 1 for a full flash), so the 3D view draws their
-    card in it. Cells in the node's cells (`shift` added).
+    card in it. Cells in the node's cells (`shift` added); `rows` as living_of()'s: a flash on another level is that
+    level's to show.
     """
     dx, dy = int(shift[0]), int(shift[1])
     out = []
@@ -301,7 +301,7 @@ def strikes_of(anim: Sequence[Frame], chars: Sequence[dict], actor: str | None, 
         flashed = []
         for cell, value in frame.flash.items():
             who = taken.get(tuple(cell))
-            if who is None:
+            if who is None or not rows[0] <= cell[1] < rows[1]:
                 continue
             colour, share = (value, 1.0) if isinstance(value, str) else (value[0], float(value[1]))
             flashed.append([cell[0] + dx, cell[1] + dy, colour, share])

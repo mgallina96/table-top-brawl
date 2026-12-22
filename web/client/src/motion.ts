@@ -36,18 +36,25 @@ export class MapMotion {
     private paintNow: (cells: CellPatch[]) => void,
   ) {}
 
-  /** A `cells` op of the map: painted after the frames while a motion plays, else now. */
-  cells(cells: CellPatch[]): void {
+  /** A `cells` op of the map: painted after the frames while a motion plays, else now (`on`: its level's node). */
+  cells(cells: CellPatch[], on?: string): void {
     const p = this.player();
-    if (p?.playing) p.defer(cells);
+    if (p?.playing) p.defer(cells, on);
     else this.paintNow(cells);
   }
 
+  /** Another level's cells shown: drawn at once, a motion playing on there. */
+  level(rows: Cell[][]): void {
+    this.shown = rows;
+    this.grid.set(rows);
+    this.draw();
+  }
+
   /** The node's whole cells or its place and size changed (`rows`: its cells now): set or deferred, drawn again. */
-  whole(rows: Cell[][]): void {
+  whole(rows: Cell[][], on?: string): void {
     const p = this.player();
     if (rows !== this.shown && p?.playing) {
-      if (this.shown !== null && sameShape(rows, this.grid.rows)) p.defer(patchOf(rows));
+      if (this.shown !== null && sameShape(rows, this.grid.rows)) p.defer(patchOf(rows), on);
       else p.finish("stale"); // another map: it can't wait for the frames
     }
     if (rows !== this.shown && !p?.playing) this.grid.set(rows);
