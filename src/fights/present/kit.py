@@ -831,6 +831,8 @@ class Map(Component):
     # map-3d-tactical-transition: where the tactical view (the flat map) draws the window's first cell on its text,
     # (chars, lines), its padding and rulers counted, for the same window; sent with `camera`
     tactical: tuple | None = None
+    # the window the flat map would show for it (inside the map, where `camera` may reach past its edges): `tactical`'s
+    flat: tuple | None = None
     view_key: str = ""  # map-3d-tactical-transition: the key of the view switch (`3`), on the fight map's node
     living_frames: tuple = ()  # map-3d-motion: `living` at each of `frames` (a host paints them with the frame)
     floor_frames: tuple = ()  # map-3d-motion: `floor` at each of `frames` (Text or str each)

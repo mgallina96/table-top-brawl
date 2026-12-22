@@ -9,7 +9,7 @@
 // soil (bloodied.ts's painter, as the flat map soils their label) drawn over its ink only. Nothing here assumes the
 // picture is one colour: the plate and the stains go over whatever ink is there (a later portrait's many colours).
 import { figureStains, stainGlyph, stainKey, type Stain } from "../bloodied";
-import { ACTOR } from "../grid";
+import { ACTOR, SOLID, TOP } from "../grid";
 import { drawMarks, mosaicOf, type FigureEntry, type IconShape } from "../icons";
 import type { MakeCanvas } from "../ground";
 import type { LivingEntry, LyingEntry } from "../lying";
@@ -193,6 +193,15 @@ export interface Callout {
   text: string;
   fg: string;
   bg: string;
+}
+
+/** The cells whose fighter casts a shadow: the ones flagged SOLID, and a living fighter's under a callout (its flags
+ * are the callout's there). */
+export function shadowCells(rows: (Cell | null | undefined)[][], living: LivingEntry[]): [number, number][] {
+  const out: [number, number][] = [];
+  rows.forEach((row, r) => row.forEach((cell, c) => cell && cell[3] & SOLID && out.push([c, r])));
+  for (const [c, r] of living) if ((rows[r]?.[c]?.[3] ?? 0) & TOP) out.push([c, r]);
+  return out;
 }
 
 /** The callouts in a grid's rows: each run of cells flagged `top` (grid.ts's TOP) in a row, its glyphs trimmed. */

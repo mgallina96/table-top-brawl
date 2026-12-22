@@ -465,9 +465,9 @@ def test_a_screenshot_recipe_runs(tmp_path, chromium):
     cells times the client's measured cell) with the same bytes on a rerun, and docs/manual/images is left alone."""
     S = load("screenshots")
     before = {p.name: p.stat().st_mtime_ns for p in IMAGES.glob("*")}
-    first = S.run(["scenario-picker"], tmp_path, chromium)
-    assert first == [tmp_path / "scenario-picker.png"]
-    recipe = S.BY_NAME["scenario-picker"]
+    first = S.run(["start-menu"], tmp_path, chromium)  # (no map in it: water and flames move between two shots)
+    assert first == [tmp_path / "start-menu.png"]
+    recipe = S.BY_NAME["start-menu"]
     camera = S.Camera(chromium)  # the same shot again, the camera kept to read the cell it measured
     S.SET.activate(S.SET.choose(env=False))
     camera.shoot(S.session_of(S.drive(recipe, tmp_path / "work")), recipe.size, tmp_path / "again.png")

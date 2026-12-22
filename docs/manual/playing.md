@@ -45,7 +45,7 @@ menu says so, with the real loading error). It has the same frame.
   "unusable"; Enter on it says why instead of starting.
 - The **map** pane, titled with the map's name and size, draws the highlighted scenario's map with the fight's tiles
   and markers: the fighters already there on their cells, and the slots' cells and zones lit in their side's colour.
-  When the whole map doesn't fit at full size it shows the overview instead.
+  The whole map always shows, scaled to the pane.
 - The **Briefing** pane under it gives the briefing, the goals of each side, the waves (when they come and what they
   bring), who is in the scene (by side, AI or player) and the slots. It scrolls when it is longer than its space.
 
@@ -95,7 +95,7 @@ stamina, no conditions, nothing on the ground, whatever happened to them in othe
 ### The map picker
 
 When `data/settings/modern-city/maps/` holds two or more maps and you didn't give `--map`, the map picker comes first. It lists each map with
-its size (and its file, unless that is a uuid name), and previews the highlighted one: the whole map, the cells you can stand on, its exits, scene tags
+its size (and its file, unless that is a uuid name), and previews the highlighted one: the whole map as the fight's 2D view draws it, the cells you can stand on, its exits, scene tags
 and features. Enter starts on the highlighted map; Esc takes the default arena. A broken map file is listed as
 unusable with the reason.
 

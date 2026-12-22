@@ -2580,6 +2580,10 @@ class Viewport:
     map. On a map with levels (`levels` > 1) the window stays inside one level's band of the stacked grid: rows `y_min`
     to `y_min + h - 1` (`h` one level's height, level z's band starting at z * (h + 1)); centre_on() and reveal() go to
     the cell's level, show_level() to another one. A map's MapState keeps one and the host draws only its cells.
+
+    A `loose` window (loosen(): what the 3D view's camera looks at) is not cut to the map: it keeps its size on a map
+    smaller than it, and goes past the map's edges as long as its middle cell is on the map, so any cell can be centred.
+    strict() is the window the flat map shows for it.
     """
 
     def __init__(
@@ -2603,7 +2607,22 @@ class Viewport:
         self.w = cols if w is None else w
         self.h = rows if h is None else h
         self.levels, self.y_min = levels, y_min
+        self.loose = False
         self.clamp()
+
+    def loosen(self, *, on: bool) -> Viewport:
+        """Make the window loose or strict again (cut to the map, about the same middle cell); returns it."""
+        if self.loose and not on:
+            flat = self.strict()
+            self.x0, self.y0, self.cols, self.rows = flat.x0, flat.y0, flat.cols, flat.rows
+        self.loose = on
+        return self
+
+    def strict(self) -> Viewport:
+        """The window inside the map with the same middle cell where it can: what the flat map shows for a loose one."""
+        (x, y), cols, rows = self.centre(), min(self.cols, self.w), min(self.rows, self.h)
+        corner = (x - cols // 2, y - rows // 2) if self.loose else (self.x0, self.y0)
+        return Viewport(*corner, cols, rows, w=self.w, h=self.h, levels=self.levels, y_min=self.y_min)
 
     def __repr__(self) -> str:
         """The window as Viewport(x0, y0, cols, rows, w=, h=) (and levels=, y_min= on a map with levels)."""
@@ -2629,11 +2648,17 @@ class Viewport:
         """At most `cols` x `rows` cells of the map, keeping the top-left corner where it can.
 
         At most `cols` x `rows` cells of the map (a map that fits is shown whole, from 0,0; on a map with levels, the
-        level shown whole), keeping the top-left corner where it can.
+        level shown whole), keeping the top-left corner where it can. A loose window: exactly `cols` x `rows` cells,
+        keeping its middle cell.
         """
         self.w, self.h, self.levels = grid["w"], grid["h"], grid.get("levels", 1)
         if self.y_min >= self.levels * (self.h + 1):
             self.y_min = 0
+        if self.loose:
+            x, y = self.centre()
+            self.cols, self.rows = max(1, cols), max(1, rows)
+            self.x0, self.y0 = x - self.cols // 2, y - self.rows // 2
+            return self.clamp()
         self.cols, self.rows = max(1, min(cols, self.w)), max(1, min(rows, self.h))
         return self.clamp()
 
@@ -2661,7 +2686,12 @@ class Viewport:
         return self.cols >= self.w and self.rows >= self.h
 
     def clamp(self) -> Viewport:
-        """Keep the window inside the map (the level's band); returns it."""
+        """Keep the window (a loose one: its middle cell) inside the map (the level's band); returns it."""
+        if self.loose:
+            cx, cy = self.cols // 2, self.rows // 2
+            self.x0 = max(-cx, min(self.x0, self.w - 1 - cx))
+            self.y0 = self.y_min + max(-cy, min(self.y0 - self.y_min, self.h - 1 - cy))
+            return self
         self.x0 = max(0, min(self.x0, self.w - self.cols))
         self.y0 = max(self.y_min, min(self.y0, self.y_min + self.h - self.rows))
         return self
@@ -2671,9 +2701,16 @@ class Viewport:
         return (self.x0 + self.cols // 2, self.y0 + self.rows // 2)
 
     def centre_on(self, cell: Sequence[int]) -> Viewport:
-        """Centre the window on `cell` (on its level; clamped to the map); returns it."""
+        """Centre the window on `cell` (on its level; clamped to the map); returns it.
+
+        A loose window with room for the whole map on an axis centres the map there instead: nothing to look for.
+        """
         self.show_level(self.level_of(cell))
-        self.x0, self.y0 = cell[0] - self.cols // 2, cell[1] - self.rows // 2
+        x, y = cell[0], cell[1]
+        if self.loose:
+            x = self.w // 2 if self.cols >= self.w else x
+            y = self.y_min + self.h // 2 if self.rows >= self.h else y
+        self.x0, self.y0 = x - self.cols // 2, y - self.rows // 2
         return self.clamp()
 
     def reveal(self, cell: Sequence[int], margin: int = MARGIN) -> bool:
@@ -2687,10 +2724,12 @@ class Viewport:
         for axis, size in ((0, self.cols), (1, self.rows)):
             m = max(0, min(margin, (size - 1) // 2))
             v, o = cell[axis], self.x0 if axis == 0 else self.y0
+            # the margin never scrolls past the map's edges (a loose window may be past them already: it stays)
+            start, room = (0, self.w - size) if axis == 0 else (self.y_min, self.h - size)
             if v < o + m:
-                o = v - m
+                o = min(o, max(v - m, start + min(0, room)))
             elif v > o + size - 1 - m:
-                o = v - (size - 1 - m)
+                o = max(o, min(v - (size - 1 - m), start + max(0, room)))
             if axis == 0:
                 self.x0 = o
             else:

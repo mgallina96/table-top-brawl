@@ -25,9 +25,12 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight.setup import file_note, map_preview, sheet_files
 from fights.present.fight.text import ANYWHERE, TELL_STYLE, obj_details, obj_label
-from fights.present.map.draw import Viewport, label_of, legend_text, map_text, offscreen, offscreen_text
+from fights.present.map.draw import Viewport, fog_of, label_of, legend_text, map_text, offscreen, offscreen_text
+from fights.present.map.layers import ground_layers
 from fights.present.map.state import MapState
+from fights.present.map.view import map_picture
 from fights.present.presenter import WARNING, KeysPresenter, Presenter
+from fights.present.scenario import text_lines
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -602,6 +605,7 @@ def creature_summary(fight: FightLogic, tpl: dict) -> Text:
 
 # ---------------------------------------------------------------------------- the map picker
 
+PICK_MAP = "pickmap"  # the map in it
 PREVIEW = "pickpreview"  # the preview pane, which reports its size
 PREVIEW_COLS = 4 + 40 + 4  # the box's border and padding, the list, the pane's border and padding (preview_size())
 PREVIEW_ROWS = 2 + 1 + 1 + 2  # the box's border, the hint, the message line, the pane's border
@@ -636,8 +640,9 @@ class MapPick(FightDialog):
         )
         self.highlighted[self.LIST] = self.default
         self.message = ""  # the status line (a broken map's "can't use")
-        self.preview_text: Text | None = None  # the preview as last drawn
-        self.drawn: tuple | None = None  # (index, columns, rows) the preview was drawn for
+        self.words: tuple[Text, Text] | None = None  # what the preview says over and under its map, as last drawn
+        self.drawing: tuple[K.Component, ...] = ()  # the preview as last drawn
+        self.drawn: tuple | None = None  # (index, columns, rows, layers) the preview was drawn for
         self.focused = self.LIST
 
     def label(self, m: dict) -> Text:
@@ -665,32 +670,46 @@ class MapPick(FightDialog):
         cols, rows = self.size or SCREEN
         return max(1, cols * 95 // 100 - PREVIEW_COLS), max(1, rows * 90 // 100 - PREVIEW_ROWS)
 
-    def preview(self) -> Text:
-        """The highlighted map's preview at the pane's size (drawn again only when either changed)."""
+    def preview(self) -> tuple[K.Component, ...]:
+        """The highlighted map's preview at the pane's size: words, map, legend (drawn again only when one changed)."""
         i = self.highlighted.get(self.LIST)
         cols, rows = self.preview_size()
-        if self.drawn != (i, cols, rows):
-            m = self.current
-            self.drawn = (i, cols, rows)
-            self.preview_text = (
-                None
-                if m is None
-                else map_preview(m, self.fight.chars, cols, rows, self.folder, tileset=self.fight.tileset)
-            )
-        return self.preview_text or Text("")
+        layers = self.fight.board.layers()
+        if self.drawn == (i, cols, rows, layers):
+            return self.drawing
+        self.drawn = (i, cols, rows, layers)
+        self.words, self.drawing = None, ()
+        if (m := self.current) is None:
+            return ()
+        head, legend = self.words = map_preview(m, self.fight.chars, cols, self.folder, tileset=self.fight.tileset)
+        parts: list[K.Component] = [K.Static(head, id="pickinfo", style={"height": "auto"})]
+        if m.get("grid") is not None:
+            under = text_lines(legend.plain, cols) if legend.plain else 0
+            room = (cols, max(1, rows - text_lines(head.plain, cols) - under))
+            parts.append(self.picture(m["grid"], room, layers=layers))
+            parts.append(K.Static(legend, id="picklegend", style={"height": "auto"}))
+        self.drawing = tuple(parts)
+        return self.drawing
+
+    def picture(self, grid: dict, room: tuple[int, int], *, layers: bool) -> K.Component:
+        """The map `grid` in the 2D view, nobody on it, scaled to `room` (map_picture())."""
+        tileset, fog = self.fight.tileset, fog_of(grid)
+        return map_picture(
+            grid,
+            room,
+            lambda win: map_text(grid, [], window=win, tileset=tileset, fog=None if layers else fog, floor_flag=layers),
+            cid=PICK_MAP,
+            layers=(lambda win: ground_layers(grid, [], (), win, fog=fog, tileset=tileset)) if layers else None,
+        )
 
     @property
     def shown(self) -> Text | None:
-        """The preview of the highlighted map, as drawn (None: none highlighted)."""
+        """The preview's words, over and under the map, as drawn (None: none highlighted)."""
         self.preview()
-        return self.preview_text
+        return None if self.words is None else Text("\n").join(t for t in self.words if t.plain)
 
     def view(self) -> K.Root:
         """The hint, the list beside the preview, and the message line."""
-        return self.frame(self.preview())
-
-    def frame(self, preview: Text) -> K.Root:
-        """The screen with `preview` in the preview pane."""
         return K.Root(
             K.Column(
                 K.Static(PICK_HINT, id="pickhead", style={"height": "1", "color": "$text-muted"}),
@@ -699,11 +718,11 @@ class MapPick(FightDialog):
                         id=self.LIST,
                         options=tuple(K.Option(f"m{i}", self.label(m)) for i, m in enumerate(self.catalog)),
                         highlighted=self.highlighted.get(self.LIST),
-                        style={"width": "40", "border": "round $secondary"},  # an OptionList's height: auto
+                        style={"width": "40", "height": "1fr", "border": "round $secondary"},  # as tall as the preview
                         focus_style=LIST_FOCUS,
                     ),
-                    K.Static(
-                        preview,
+                    K.Column(
+                        *self.preview(),
                         id=PREVIEW,
                         style={"width": "1fr", "height": "1fr", "border": "round $secondary", "padding": "0 1"},
                         report_size=True,  # its size is the preview's (preview_size())

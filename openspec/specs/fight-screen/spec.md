@@ -942,8 +942,8 @@ pass the catalog of `--maps DIR` (default `data/maps/`) only for a fight started
 `--resume`, `--place` and `--zone` and only when the folder has two or more usable maps; with exactly one usable map it
 SHALL use that map without the picker, and with none it SHALL exit with an error listing each file's reason. The
 picker SHALL list every map file of the folder (subfolders included, hidden files skipped) with its name, size and
-file, preselect the default arena (else the first usable map), and preview the highlighted map: the whole map drawn to
-fit the pane, its size, the cells one can stand on, its exits, its scene tags, its features legend and the fighters who
+file, preselect the default arena (else the first usable map), and preview the highlighted map in a pane as tall as the list: the whole map in the
+fight's 2D view (its tiles, light and fog; a map with levels, one map a level), scaled to fit the pane, its size, the cells one can stand on, its exits, its scene tags, its features legend and the fighters who
 have a recorded cell. Picking a map in the picker (Enter or Esc) SHALL clear every fighter's recorded cell, so everyone
 is placed fresh on it. Enter SHALL start the fight on the highlighted map, Esc on the preselected default;
 the log file SHALL be opened only once a map is picked. The picked map SHALL be saved in `fight.settings` as `map`,
@@ -958,7 +958,7 @@ the default arena as `null`.
 #### Scenario: A 50x50 map fits the preview
 
 - **WHEN** Warehouse is highlighted in a preview pane 40 columns by 20 rows
-- **THEN** the whole map is drawn within 40 columns and 20 rows
+- **THEN** the whole map's own cells are drawn, scaled down to fit within 40 columns and 20 rows with its words
 
 #### Scenario: Esc takes the arena
 

@@ -39,7 +39,7 @@ import { coverStains, stainKey } from "../bloodied";
 import { drawCrack, type Planned } from "../bursts";
 import { STANDING_STEP_MS, type FireEffect } from "../fire";
 import { FogLayer, type FogData } from "../fog";
-import { ACTOR, CellGrid, MapCanvas, SOLID, TOP, type Metrics } from "../grid";
+import { ACTOR, CellGrid, MapCanvas, TOP, type Metrics } from "../grid";
 import { Ground, YOUNG_FRAME_MS, type GroundMark, type LiquidCells, type MarkStyle } from "../ground";
 import { sceneOf } from "../gore";
 import type { FigureEntry, IconShape } from "../icons";
@@ -52,7 +52,7 @@ import type { Cell, CellPatch, PlayFrame } from "../protocol";
 import { SHOT_COLOUR, type ShotEffect } from "../shots";
 import type { WetField } from "../wet";
 import type { SpillsField } from "../acid";
-import { calloutsOf, cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Callout, type Card } from "./cards";
+import { calloutsOf, shadowCells, cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Callout, type Card } from "./cards";
 import { Labels, type Label } from "./labels";
 import { burning, embersAt, type Fire } from "./embers";
 import { flashAt, lungeAt, motionOf, placeAt, shotPlace, type CardMotion } from "./moves";
@@ -136,6 +136,7 @@ export interface SceneData {
   // map-3d-tactical-transition: where the tactical view puts the window's first cell on its text (chars, lines), the
   // map's zoom and its background (the level beyond the window fades to it)
   tactical: [number, number] | null;
+  flat: [number, number, number, number] | null; // the tactical view's window: inside the map, where `cam` may leave it
   zoom: number;
   bg: string;
 }
@@ -746,22 +747,18 @@ export class Scene3D {
     this.floorAt = now;
   }
 
-  /** The light's view: the node's cells at LIGHT_PX a cell, the fighters' cells and the callouts' read from the cells. */
+  /** The light's view: the node's cells at LIGHT_PX a cell, the fighters' cells read from the cells. */
   private setLight(d: SceneData): void {
     const P = LIGHT_PX;
-    const flagged = (flag: number) => () => {
-      const out: [number, number][] = [];
-      this.artGrid.rows.forEach((row, r) => row.forEach((cell, c) => cell && cell[3] & flag && out.push([c, r])));
-      return out;
-    };
+    // a callout floats over the scene, off the light's canvas: its cells are lit as any other (no `unshaded`), and a
+    // fighter under one (its cell's flags are the callout's) still casts their shadow, from `living`
     this.light.set(d.light, {
       cols: this.cols,
       rows: this.rows,
       place: { w: P, h: P, ox: 0, oy: 0 },
       size: [this.cols * P, this.rows * P],
       rect: (c, r) => [c * P, r * P, (c + 1) * P, (r + 1) * P],
-      fighters: flagged(SOLID),
-      unshaded: flagged(TOP),
+      fighters: () => shadowCells(this.artGrid.rows, this.data?.living ?? []),
     });
   }
 
@@ -1256,7 +1253,7 @@ export class Scene3D {
     const size: [number, number] = [this.canvas.width, this.canvas.height];
     const box = this.flatBox();
     const corner: [number, number] = box ? [box[0], box[1]] : [0, 0];
-    return { cam: d.cam, tactical: d.tactical, cw: zoomed[0], lh: zoomed[1], dpr: m.dpr, pr: size[0] / w, size, corner };
+    return { cam: d.flat ?? d.cam, tactical: d.tactical, cw: zoomed[0], lh: zoomed[1], dpr: m.dpr, pr: size[0] / w, size, corner };
   }
 
   /** The page's metrics at the map's zoom, as the flat map's zoomed() gives them. */
@@ -1423,7 +1420,7 @@ export class Scene3D {
     u.flatten.value = f.e;
     u.keep.value = 1 - f.e;
     u.outside.value = f.outside;
-    const [c0, r0, cw, rh] = this.data?.cam ?? this.win;
+    const [c0, r0, cw, rh] = this.data?.flat ?? this.data?.cam ?? this.win;
     (u.inside.value as THREE.Vector4).set(c0, r0, c0 + cw, r0 + rh);
     (u.bgInk.value as THREE.Color).setStyle(this.data?.bg ?? BACKGROUND, THREE.NoColorSpace); // a display value
   }

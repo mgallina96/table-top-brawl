@@ -633,7 +633,8 @@ token: change both together (there is no generator since Textual left).
 - **The UI is in the dark too, but not the callouts.** The selection's shading, the cursor and the paths lie under the
   darkness on purpose (the user's choice): a pitch-black area is as hard to read for the player as for the fighter. The
   callouts (the cells flagged TOP, the light view's unshaded cells in `light.ts`) are cut out of both light canvases
-  after each render (white on the darkness, nothing on the glow): shaded, they were often unreadable.
+  after each render (white on the darkness, nothing on the glow): shaded, they were often unreadable. In 3D nothing is
+  cut out: the callouts float over the canvas, and a cut-out showed as a lit patch of floor under them.
 - **The eye shuts fast, opens slowly** (`eye.close_s` 0.15 s, `eye.open_s` 0.8 s): a flash reads as a flash.
 - **The look is data, the model is code (lighting-config).** A setting's `lighting.json` (settings.lighting(), merged
   key by key up the chain over `DEFAULT_LIGHTING`) reaches the client as `light.look` (the eye, the ambient, the glow,
@@ -674,7 +675,9 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **The scene is the level; the window is the camera's.** While 3D shows, the board draws through `MapState.scene`
   (`draw.level_window()`: the whole level shown, no rulers, no padding; `MapState.drawn`, `drawn_pad`, `drawn_ruler`
   are what every drawing and `cell_at()` go through) and sends the window as `cam`. The window still moves as on the
-  flat map (keys, wheel, drag, zoom, following), so the camera glides to `cam` and nothing is built again. A scene of
+  flat map (keys, wheel, drag, zoom, following), so the camera glides to `cam` and nothing is built again. In 3D it is
+  loose (`Viewport.loosen()`): the pane's cells at the zoom, not cut to the map, its middle cell on it. Cut to the map,
+  a border fighter couldn't be centred and zoom steps past the map's size gave the same `cam`. A scene of
   the window alone was rebuilt at every pan, jumped, and had nothing beyond its edges (the first version did that).
   The mouse sends the place of the picked cell's first character (`pick.ts`), read by `cell_at()` through the drawn
   window; a drag counts cells by the scene's cell size at the view's middle. Where the client can't draw 3D it sends `no3d` and the host
@@ -784,7 +787,8 @@ remembered in the data root's `settings.json`). Its shape, and why:
   (the new node has none) and the flat map paints from the first frame under it; toward 3D a pre-effect (before the
   flat canvases take the 3D node and repaint idle) draws a still of the flat map as the page shows it, each flat
   canvas at its place with its blend as the composite operation, dropped when the 3D canvas is opaque. The host only
-  adds two fields to the 3D node: `tactical` (where the flat map's text puts the window's first cell: pad plus rulers)
+  adds three fields to the 3D node: `tactical` (where the flat map's text puts the window's first cell: pad plus rulers),
+  `flat` (that window, `Viewport.strict()`: `cam` may reach past the map, the flat map's never does)
   and `view_key` (the key bound to `view_3d`, so a key's settle can tell the switch key from any other: it reverses
   the move, any other ends it). The poses are `map3d/morph.ts` (no three.js, unit tested): a dolly zoom whose straight
   down end is affine, so the last frame is the flat map's metrics without an orthographic camera; the camera's

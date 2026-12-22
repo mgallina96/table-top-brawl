@@ -691,6 +691,7 @@ class FightLogic:
         settings.json.
         """
         self.view3d = not self.view3d
+        self.board.opening = False
         SET.set_flag("map_3d", self.view3d)
         self.notify("3D view" if self.view3d else "Tactical view")
         if self.panes_up():

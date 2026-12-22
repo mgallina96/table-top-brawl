@@ -325,6 +325,8 @@ class Board:
             scene = chars  # no selection, preview or shading while it plays: the turn is over
         self._map_home(view, actor, scene)
         overview = view.overview and self.fight.has_focus("map")
+        if view.window is not None and view.window.loose != self.shows_3d():
+            self.fit_window()  # the view switched: the 3D view's window is loose, the flat map's inside the map
         # web-map-3d: the 3D view draws the whole level shown, its camera looking at the window
         view.scene = level_window(view.window) if self.shows_3d() and not overview else None
         win = view.drawn
@@ -433,10 +435,13 @@ class Board:
         )  # ground_layers()'
         with R.seen_traps(self.fight.traps):
             solids = solid_field(self.fight.grid, self.fight.tileset, win, shift)
-        camera = None if eye is None else (eye.x0 + shift[0], eye.y0 + shift[1], eye.cols, eye.rows)
-        # map-3d-tactical-transition: where the flat map's text puts the window's first cell, for the same window
+        camera, flat = (
+            None if v is None else (v.x0 + shift[0], v.y0 + shift[1], v.cols, v.rows)
+            for v in (eye, eye and eye.strict())
+        )
+        # map-3d-tactical-transition: `flat`, the window the flat map would show, and where its text puts its first cell
         tactical = (view.pad[0] + view.ruler[0], view.pad[1] + view.ruler[1])
-        return {"floor": view.floor, "solids": solids, "camera": camera, "tactical": tactical}
+        return {"floor": view.floor, "solids": solids, "camera": camera, "tactical": tactical, "flat": flat}
 
     def view_key(self) -> str:
         """The key of the view switch (the `view_3d` binding's, map-3d-tactical-transition), from the screen's keys."""
@@ -1008,6 +1013,10 @@ class Board:
         view = self.fight.board.map_view()
         if view is None or view.grid is None or view.window is None or not self.fight.screen_size()[0]:
             return False
+        view.window.loosen(on=self.shows_3d())
+        if self.opening and view.window.loose:  # a fight opened in 3D: a map that fits the pane fills it
+            self.opening = False
+            view.fitted = self.whole_at(view, view.zoom)
         if view.fitted and not self.fitting:
             view.zoom = self.fit_zoom(view)
         w, h = self.fight.screen_size()
@@ -1044,41 +1053,49 @@ class Board:
             view.window.fit(self.fight.grid, cols - rw, rows - rw)
             view.budget = (2 * cols, rows)
             view.frame = (cols, rows)
-            view.pad = (cols - view.window.cols - rw, (rows - view.window.rows - rw) // 2)
+            flat = view.window.strict()
+            view.pad = (cols - flat.cols - rw, (rows - flat.rows - rw) // 2)
         return (view.window.key(), view.frame, view.pad, view.ruler) != before
 
-    fitting = False  # fit_zoom() is trying zooms through fit_window()
+    fitting = False  # whole_at() is trying a zoom through fit_window()
+    opening = True  # no view or zoom chosen yet: a fight opened in 3D fits its map (fit_window())
+
+    def whole_at(self, view: MapState, zoom: float) -> bool:
+        """At `zoom` the window has room for the whole map (or level); the view's zoom is put back."""
+        was, self.fitting = view.zoom, True
+        view.zoom = zoom
+        try:
+            self.fit_window()
+            return view.window.cols >= view.grid["w"] and view.window.rows >= view.window.h
+        finally:
+            view.zoom, self.fitting = was, False
 
     def fit_zoom(self, view: MapState) -> float:
         """The biggest zoom (FIT_MIN to ZOOMS' last, in FIT_STEP) at which the window holds the whole map (or level)."""
 
         def whole(z: float) -> bool:
-            view.zoom = z
-            self.fit_window()
-            return view.window.cols >= view.grid["w"] and view.window.rows >= view.window.h
+            return self.whole_at(view, z)
 
         def at(k: int) -> float:
             return round(k * FIT_STEP, 2)
 
-        was, self.fitting = view.zoom, True
-        try:
-            lo, hi = round(FIT_MIN / FIT_STEP), round(ZOOMS[-1] / FIT_STEP)
-            if whole(at(hi)):
-                return at(hi)
-            while hi - lo > 1:  # whole(lo) is taken as true: a map too big even at FIT_MIN is drawn at FIT_MIN
-                mid = (lo + hi) // 2
-                lo, hi = (mid, hi) if whole(at(mid)) else (lo, mid)
-            return at(lo)
-        finally:
-            view.zoom, self.fitting = was, False
+        lo, hi = round(FIT_MIN / FIT_STEP), round(ZOOMS[-1] / FIT_STEP)
+        if whole(at(hi)):
+            return at(hi)
+        while hi - lo > 1:  # whole(lo) is taken as true: a map too big even at FIT_MIN is drawn at FIT_MIN
+            mid = (lo + hi) // 2
+            lo, hi = (mid, hi) if whole(at(mid)) else (lo, mid)
+        return at(lo)
 
     def zoomed(self) -> None:
         """The map's zoom changed (MapZoomed): its window fitted again, the cursor (else the actor) kept in view."""
         view = self.map_view()
         if view is None or view.window is None:
             return
+        self.opening = False
         self.fit_window()
-        if (cell := view.cursor or self.fight.dest or self.actor_cell()) is not None:
+        kept = view.window.loose and not view.follow and not view.fitted  # 3D, panned by the player: zoomed in place
+        if not kept and (cell := view.cursor or self.fight.dest or self.actor_cell()) is not None:
             view.window.centre_on(cell)
         self.refresh_map()
 

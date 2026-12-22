@@ -1098,7 +1098,8 @@ def test_pixels_at_the_handoff_in_chromium(chromium, tmp_path, monkeypatch):
         at_rest(page)
         m = srv.presenter.maps["map"]
         cam = [int(v) for v in page.evaluate(f"{CANVAS}.dataset.cam").split(",")]
-        node = lambda x, y: (cam[0] + x - m.window.x0, cam[1] + y - m.window.y0)  # noqa: E731  the 3D node's cells
+        dx, dy = cam[0] - m.window.x0, cam[1] - m.window.y0  # read in 3D: the tactical view's window is another
+        node = lambda x, y: (x + dx, y + dy)  # noqa: E731  the 3D node's cells
         page.evaluate(HOLD.format("true"))
         page.keyboard.press("3")
         held_at_m(page)

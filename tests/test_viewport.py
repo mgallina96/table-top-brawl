@@ -96,6 +96,19 @@ class TestViewport:
         v.fit(big_grid(), 30, 20)
         assert (v.x0, v.y0, v.cols, v.rows) == (10, 10, 30, 20)
 
+    def test_a_loose_window_leaves_the_map(self):
+        v = PM_DRAW.Viewport(0, 0).fit(big_grid(), 20, 10).loosen(on=True)
+        assert v.centre_on((0, 49)).centre() == (0, 49)
+        v.pan(-9, 9)
+        assert v.centre() == (0, 49)  # its middle cell stays on the map
+        flat = v.strict()
+        assert (flat.x0, flat.y0, flat.cols, flat.rows) == (0, 40, 20, 10)
+        assert not v.reveal((1, 49))  # shown already, at the map's edge: it stays
+        v.fit(big_grid(), 80, 60)
+        assert (v.cols, v.rows) == (80, 60) and v.centre() == (0, 49)  # not cut to the map, its middle kept
+        assert v.centre_on((3, 3)).centre() == (25, 25)  # room for the whole map: the map centred
+        assert v.loosen(on=False) == PM_DRAW.Viewport.whole(big_grid())
+
 
 # --------------------------------------------------------------------------- drawing
 

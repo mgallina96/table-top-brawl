@@ -862,7 +862,7 @@ def dragon_sheet(tmp_path) -> str:
 def node_cell(s: H.Session, cell) -> list[int]:
     """Map cell `cell` in the map node's own cells (the window's first cell after the rulers)."""
     m = s.presenter.maps["map"]
-    return [m.ruler[0] // 2 + cell[0] - m.window.x0, m.ruler[1] + cell[1] - m.window.y0]
+    return [m.drawn_ruler[0] // 2 + cell[0] - m.drawn.x0, m.drawn_ruler[1] + cell[1] - m.drawn.y0]
 
 
 def act(s: H.Session, action: str, aim: tuple[int, int] | None = None) -> list[dict]:

@@ -157,6 +157,7 @@
           sideOverlay: layered && sideOn,
           cam: (n.cam as [number, number, number, number] | undefined) ?? null,
           tactical: (n.tactical as [number, number] | undefined) ?? null,
+          flat: (n.flat as [number, number, number, number] | undefined) ?? null,
           zoom,
           bg,
         }
@@ -1073,14 +1074,13 @@
     if (!box) return null;
     const flat = morph === "3d" && stillBox ? stillBox : canvasEl ? rectOf(canvasEl) : null;
     if (!flat) return null;
-    // the page shows the flat canvas's buffer stretched over whole device pixels: across from its box's left edge
-    // rounded to its right edge rounded, down from its top's pixel to its bottom's (floored; measured in Chromium at
-    // several pixel ratios); the 3D canvas sits on a whole device pixel (Map3D's nudge): the box as it shows
+    // the page shows the flat canvas's buffer stretched between its box's edges rounded to whole CSS pixels, then to
+    // device pixels (measured in Chromium at pixel ratios of 1 to 2: a top at 137.81 shows at 138); the 3D canvas
+    // sits on a whole device pixel (Map3D's nudge): the box as it shows
     const d = window.devicePixelRatio || 1;
-    const x = (v: number) => Math.round(v * d + 1e-3);
-    const y = (v: number) => Math.floor(v * d + 1e-3);
-    const [l, t] = [x(flat[0]), y(flat[1])];
-    return [(l - Math.round(box.left * d)) / d, (t - Math.round(box.top * d)) / d, (x(flat[0] + flat[2]) - l) / d, (y(flat[1] + flat[3]) - t) / d];
+    const at = (v: number) => Math.round(Math.round(v) * d);
+    const [l, t] = [at(flat[0]), at(flat[1])];
+    return [(l - Math.round(box.left * d)) / d, (t - Math.round(box.top * d)) / d, (at(flat[0] + flat[2]) - l) / d, (at(flat[1] + flat[3]) - t) / d];
   }
 
   function rectOf(el: HTMLElement): [number, number, number, number] {

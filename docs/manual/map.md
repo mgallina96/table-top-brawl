@@ -223,7 +223,9 @@ stains its glyph.
 
 The mouse works as on the tactical view: a click on a fighter's card, a wall or the floor is a click on that cell, and the
 wheel and a middle-button drag do what they do there. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
-the fighter whose turn it is move the camera, which glides there; the rest of the map stays in the scene around it. The keys are the flat map's. The overview (`z`) is drawn flat;
+the fighter whose turn it is move the camera, which glides there; the rest of the map stays in the scene around it.
+The camera can go past the map's edges, so a fighter by a wall can be in the middle of the view (`c`, `[`, `]`), and a
+zoom keeps the spot you panned to. A small map opens zoomed to fit. The keys are the flat map's. The overview (`z`) is drawn flat;
 the 3D view comes back with the detail view. Who is on which side is yours on demand: `S` draws every fighter flat in their side's
 colour, with a ring of that colour at their feet and their label over their head (a fighter down keeps theirs over
 the lying card, a body has none). The rings and the labels over the heads show only then, and by themselves while you

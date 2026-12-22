@@ -391,6 +391,7 @@ class Serializer:
                 out["cam"] = list(c.camera)
                 if c.tactical is not None:
                     out["tactical"] = list(c.tactical)  # map-3d-tactical-transition: the camera's other end
+                    out["flat"] = list(c.flat or c.camera)
         if c.view_key:
             out["view_key"] = c.view_key  # map-3d-tactical-transition: the key that switches the views
 

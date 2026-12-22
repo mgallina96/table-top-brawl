@@ -5249,16 +5249,12 @@ class TestMapPicker:
     def test_preview_fits(self):
         cat = R.map_catalog(R.MAPS_PATH)
         ware = next(m for m in cat if m["grid"] and m["grid"]["name"] == "Warehouse")
-        text = PF_SETUP.map_preview(ware, [], 40, 20, R.MAPS_PATH).plain
-        lines = text.split("\n")
-        assert len(lines) <= 20 and max(map(len, lines)) <= 40
+        head, legend = (t.plain for t in PF_SETUP.map_preview(ware, [], 40, R.MAPS_PATH))
+        text, lines = head + "\n" + legend, head.split("\n")
+        assert max(map(len, legend.split("\n"))) <= 40
         assert "Warehouse" in lines[0] and "50x50" in lines[0] and "warehouse.json" in lines[0]
         assert "cells to stand on" in text and "exits" in text and "scene tags: none" in text
         assert "the wall" in text and "the loading door" in text
-        assert "▀" in text  # the map itself is drawn
-        small = PF_SETUP.map_preview(ware, [], 20, 12).plain  # a narrow pane wraps the long lines
-        assert FSC.text_lines(small, 20) <= 12
-        assert all(len(line) <= 20 for line in small.split("\n") if "▀" in line)
 
     def test_preview_in_the_screen_fits_the_pane(self, duo):
         app = picker_app(duo)
@@ -5268,7 +5264,14 @@ class TestMapPicker:
             screen.query_one("#picklist", OptionList).highlighted = index_of(screen, "Warehouse")
             await settled(pilot)
             cols, rows = screen.preview_size()
-            assert FSC.text_lines(screen.shown.plain, cols) <= rows
+            node = screen.query_one("#pickmap")._comp()
+            assert isinstance(node, K.Map) and not node.focusable  # the 2D view's own cells, the whole map
+            lines = node.text.plain.split("\n")
+            assert (len(lines), max(map(len, lines))) == (50, 100)
+            assert 100 * node.zoom <= cols and 50 * node.zoom + FSC.text_lines(screen.shown.plain, cols) <= rows
+            view = screen.view()
+            tall = {K.find(view, cid).style["height"] for cid in ("picklist", "pickpreview")}
+            assert tall == {"1fr"}  # the list as tall as the preview
 
         run_app(app, t, size=(100, 30))
 
@@ -6892,8 +6895,9 @@ class TestScenarioApp:
     def test_what_the_picker_shows(self):
         async def t(app, pilot):
             screen = await self.wolves(app, pilot)
-            assert screen.full and screen.focused == "scnlist"  # full size at 160x45, and the list keeps the keys
-            assert not isinstance(screen.query_one("#scnmap")._comp(), K.Map)  # a text: it can't take the focus
+            node = screen.query_one("#scnmap")._comp()
+            assert isinstance(node, K.Map) and node.zoom >= 1  # full size or bigger at 160x45
+            assert not node.focusable and screen.focused == "scnlist"  # a picture: the list keeps the keys
             assert app.focused == "scnlist"
             text = screen.shown.plain
             for words in (
@@ -6912,8 +6916,8 @@ class TestScenarioApp:
             assert brief.content is screen.shown
             # the slots' zone lit in the players' colour: the map's zone cells differ from the plain drawing
             sc = screen.current["scenario"]
-            lit, _ = FSC.scenario_map(sc, screen.grid, 80, 24, lit=sc["slots"], tileset=app.tileset)
-            plain, _ = FSC.scenario_map(sc, screen.grid, 80, 24, tileset=app.tileset)
+            lit = FSC.scenario_map(sc, screen.grid, lit=sc["slots"], tileset=app.tileset)
+            plain = FSC.scenario_map(sc, screen.grid, tileset=app.tileset)
             assert lit.plain == plain.plain and lit.spans != plain.spans
 
         self.run_at(self.shipped(), (160, 45), t)
@@ -6923,7 +6927,8 @@ class TestScenarioApp:
             screen = await self.wolves(app, pilot)
             for wid in ("#scnlist", "#scnmap", "#scnbrief"):
                 assert screen.query_one(wid) is not None, wid
-            assert not screen.full  # the overview
+            node = screen.query_one("#scnmap")._comp()
+            assert isinstance(node, K.Map) and node.zoom < 1  # the same drawing, smaller
 
         self.run_at(self.shipped(), (80, 24), t)
 

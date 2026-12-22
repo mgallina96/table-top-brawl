@@ -3,11 +3,11 @@
 // scene itself on a GPU is what tests/test_web_map_3d.py checks.
 import { createCanvas } from "@napi-rs/canvas";
 import { describe, expect, it } from "vitest";
-import { CellGrid, TOP } from "../src/grid";
+import { CellGrid, SOLID, TOP } from "../src/grid";
 import type { LivingEntry } from "../src/lying";
 import { Player } from "../src/player";
 import type { Cell, Op, PlayFrame } from "../src/protocol";
-import { calloutsOf } from "../src/map3d/cards";
+import { calloutsOf, shadowCells } from "../src/map3d/cards";
 import { EMBERS, embersAt, RISE } from "../src/map3d/embers";
 import { PausableCanvas } from "../src/map3d/idle";
 import { HOP, LUNGE, flashAt, lungeAt, motionOf, placeAt, shotPlace } from "../src/map3d/moves";
@@ -141,6 +141,14 @@ describe("effects in 3D", () => {
 });
 
 describe("callouts and the idle flat map", () => {
+  it("A callout changes no light: a fighter under it still casts their shadow, and its other cells cast none", () => {
+    const cell = (flags: number): Cell => ["x", "#ffffff", "#000000", flags];
+    const living = [[1, 0, A], [3, 0, B]] as unknown as LivingEntry[];
+    const shadows = (flags: number[]) => shadowCells([flags.map(cell)], living);
+    const [bare, called] = [shadows([0, SOLID, 0, SOLID]), shadows([TOP, TOP, TOP, SOLID])];
+    expect([...called].sort()).toEqual([...bare].sort());
+  });
+
   it("A miss called out: the run of TOP cells is one tag, its text trimmed, in its colours", () => {
     const plain: Cell = [". ", "#444444", "#111111", 0];
     const top = (g: string): Cell => [g, "#ffffff", "#802020", TOP];

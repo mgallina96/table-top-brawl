@@ -1395,7 +1395,7 @@ It SHALL NOT be drawn while the tab is hidden.
 
 #### Scenario: Callouts ignore the light
 
-- **WHEN** a callout is held over a dark part of a dark map
+- **WHEN** a callout is held over a dark part of a dark map in the tactical view
 - **THEN** the darkness over its cells (the cells flagged TOP) is white and the glow there black: the callout is an
   overlay the light neither shades nor tints, while the dark cells beside it are shaded as ever
 

@@ -36,7 +36,7 @@ from fights.engine.fightfiles import (
     picker_scenarios,
     sheet_name,
 )
-from fights.present.map.draw import legend_text, overview_text, standing
+from fights.present.map.draw import legend_text, standing
 from fights.present.scenario import preset_names, scenario_stubs, text_lines  # re-exported: F.text_lines
 
 if TYPE_CHECKING:
@@ -113,24 +113,17 @@ def file_note(path: str, folder: str | Path | None = None) -> str:
 
 
 def map_preview(
-    entry: dict,
-    chars: list[dict],
-    cols: int,
-    rows: int,
-    folder: str | Path | None = None,
-    *,
-    tileset: dict | str | None = None,
-) -> Text:
-    """The picker's preview of one catalog entry in `cols` x `rows` characters.
+    entry: dict, chars: list[dict], cols: int, folder: str | Path | None = None, *, tileset: dict | str | None = None
+) -> tuple[Text, Text]:
+    """The words over and under the picker's preview of one catalog entry, `cols` characters wide.
 
-    The picker's preview of one catalog entry ({path, grid, error}) in `cols` x `rows` characters: name, file,
-    size, the cells one can stand on, exits, scene tags, who will be placed fresh (fighters with a recorded cell),
-    then the whole map (overview_text(), no fighters) and its features legend; a broken file: only its reason.
+    Of a catalog entry ({path, grid, error}): over its map, the name, file, size, the cells one can stand on, exits,
+    scene tags and who will be placed fresh (fighters with a recorded cell); under it, its features legend. A broken
+    file: its reason, and nothing under it.
     """
-    cols, rows = max(1, cols), max(1, rows)
     grid = entry.get("grid")
     if grid is None:
-        return Text(f"{map_file(entry['path'], folder)}: can't use this map\n{entry['error']}")
+        return Text(f"{map_file(entry['path'], folder)}: can't use this map\n{entry['error']}"), Text("")
     stand = sum(not cell["blocks"] for cell in grid["cells"].values())
     exits = sum("exit" in cell["tags"] for cell in grid["cells"].values())
     info = [
@@ -141,17 +134,7 @@ def map_preview(
     fresh = [f"{c['name']} (was {R.fmt_cell(R.position(c))})" for c in chars if R.position(c) is not None]
     if fresh:
         info.append("Placed fresh: " + ", ".join(fresh))
-    head = "\n".join(info)
-    legend = legend_text(grid, [], None, {}, cols, tileset=tileset)
-    spare = rows - text_lines(head, cols) - (text_lines(legend.plain, cols) if legend.plain else 0)
-    out = Text(head + "\n", end="")
-    if spare >= 1:
-        drawn, _ = overview_text(grid, [], cols=cols, rows=spare, tileset=tileset)
-        out.append_text(drawn)
-        out.append("\n")
-    out.append_text(legend)
-    out.rstrip()
-    return out
+    return Text("\n".join(info)), legend_text(grid, [], None, {}, max(1, cols), tileset=tileset)
 
 
 SCENARIO_EXCLUSIVE = "--scenario sets the map, the cells and the creatures"

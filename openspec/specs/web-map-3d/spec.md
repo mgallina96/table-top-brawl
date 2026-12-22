@@ -46,18 +46,34 @@ the map's window as for the flat map, and `view3d` SHALL stay as the player set 
 
 While the 3D view shows, the host SHALL draw the whole level shown (its text, `floor`, `solids` and the ground's
 layers, with no rulers and no padding) and SHALL send the map's window as `cam` (`[col, row, cols, rows]` in the
-node's cells). The 3D view SHALL hold every cell of the level and look at `cam` from a perspective camera looking
+node's cells). In 3D that window SHALL be the cells the pane holds at the map's zoom, never cut to the map: it MAY reach
+past the map's edges as long as its middle cell is on the map, so every cell can be centred; where it has room for the
+whole map on an axis, following and centring on a fighter SHALL centre the map there instead. The 3D view SHALL hold every cell of the level and look at `cam` from a perspective camera looking
 north, tilted 38 degrees from straight down with a vertical field of view of 26 degrees, the whole window in view and
 centred in the map's pane; one cell SHALL be one unit of the scene. When `cam` changes the camera SHALL glide there
 (an ease with a time constant of 110 ms) without building the scene again; a new pane size SHALL put it there at once.
 Panning (the keys, the wheel, a middle-button drag), zoom and following the actor SHALL move the window on the host as
-on the flat map; a drag SHALL count its cells by a cell's size at the middle of the 3D view.
+on the flat map; a drag SHALL count its cells by a cell's size at the middle of the 3D view. Every zoom step SHALL
+change `cam`'s size; a zoom SHALL keep the middle of a view the player panned. A fight opened in 3D on a map its pane
+holds whole at 100% SHALL open zoomed to fit.
 
 #### Scenario: The camera after a pan
 
 - **WHEN** the 3D view shows a map 120 cells wide, wider than its pane, and the player pans right with shift+right
 - **THEN** `floor` and `solids` keep all 120 columns, `cam` is the new window in the node's cells, no `floor` patch is
   sent, and the camera glides to the new window
+
+#### Scenario: Past the map's edge
+
+- **WHEN** the 3D view, zoomed in, centres on a fighter at 3,3 and the player then pans far up and left
+- **THEN** the window's middle cell is 3,3, then 0,0, `cam` starting off the map, and `3` shows the tactical view with
+  its window inside the map
+
+#### Scenario: Every zoom step
+
+- **WHEN** a fight opens in 3D on the arena, smaller than its pane, and the player zooms all the way out, pans, then
+  zooms all the way in
+- **THEN** it opens zoomed to fit, `cam` is smaller at every step in, and the window's middle cell stays the same
 
 #### Scenario: A click off the window
 
@@ -316,12 +332,18 @@ the 3D view.
 ### Requirement: Callouts in 3D
 
 In the 3D view each callout (a cell flagged TOP) SHALL be drawn as a tag 1.6 cells over its cell with the callout's
-glyphs and colours, unlit, over everything: the page's text over the canvas.
+glyphs and colours, unlit, over everything: the page's text over the canvas. A callout SHALL leave the light of the
+cells under it as it is, the shadow of a fighter it covers included.
 
 #### Scenario: A miss called out
 
 - **WHEN** a frame calls out "miss" over a fighter's cell
 - **THEN** the 3D view shows the tag "miss", the page's text, over that cell for the frame
+
+#### Scenario: A callout changes no light
+
+- **WHEN** a callout is held over a living fighter's cell and the cells beside it
+- **THEN** the light pass gets no unshaded cell, and the same fighters' cells as without the callout
 
 ### Requirement: The side overlay in 3D
 
@@ -861,10 +883,11 @@ flat map. Toward the 3D view the transition SHALL play the same backwards.
 ### Requirement: The handoff matches the tactical view
 
 The map node of the 3D view SHALL carry `tactical`: `[chars, lines]`, where the tactical view draws the top-left of
-the window's first cell on the flat map's text (its padding and its rulers counted) for the same window. At the end
+the window's first cell on the flat map's text (its padding and its rulers counted) for the same window, and `flat`: that window (`[col,
+row, cols, rows]`), `cam` moved and cut to be inside the map. At the end
 of the morph the 3D camera SHALL map the corners of every cell of the window to the corners the flat map's
-`MapCanvas.cellRect()` gives the same cell at the node's zoom (its column `tactical[0] + 2 (c - cam[0])`, its line
-`tactical[1] + (r - cam[1])`), placed by the flat canvas's corner in the 3D canvas's box, within half a device pixel.
+`MapCanvas.cellRect()` gives the same cell at the node's zoom (its column `tactical[0] + 2 (c - flat[0])`, its line
+`tactical[1] + (r - flat[1])`), placed by the flat canvas's corner in the 3D canvas's box, within half a device pixel.
 The cells of the window that the two views draw alike (no fighter, body, figure or callout on them) SHALL then show
 the same colours in both, within the difference of the floor texture's resampling.
 
@@ -876,8 +899,9 @@ the same colours in both, within the difference of the floor texture's resamplin
 
 #### Scenario: The corners line up
 
-- **WHEN** the end pose is computed for a window at `cam` [10, 3, 24, 12] with `tactical` [8, 2], 8.4 by 19 pixel
-  characters, zoom 1.25, a device-pixel ratio of 1.5 and the flat canvas 6 pixels right of the 3D canvas's corner
+- **WHEN** the end pose is computed for a window at `flat` [10, 3, 24, 12] with `tactical` [8, 2], 8.4 by 19 pixel
+  characters, zoom 1.25, a device-pixel ratio of 1.5 and the flat canvas 6 pixels right of the 3D canvas's corner,
+  from a camera over its middle and from one looking past its edge
 - **THEN** every corner of every cell of the window projects within 0.5 device pixels of the corner `cellRect()` gives
   it
 

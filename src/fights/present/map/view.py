@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from fights.engine import resolve as R
 from fights.present import kit as K
+from fights.present.map.draw import Viewport, level_window
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -15,6 +17,55 @@ if TYPE_CHECKING:
     from fights.present.map.state import MapState
 
 MS = 1000  # milliseconds a second
+PICTURE_ZOOMS = (0.1, 2.0)  # how small and how big map_picture() draws a map to fit its room
+LEVEL_GAP = 2  # the characters between two levels of a picture
+
+
+def map_picture(
+    grid: dict,
+    room: tuple[int, int],
+    draw: Callable[[Viewport], Text],
+    *,
+    cid: str,
+    layers: Callable[[Viewport], dict] | None = None,
+) -> K.Component:
+    """The whole of `grid` as the fight's 2D view draws it, scaled to `room` (characters, lines): a still picture.
+
+    `draw(window)` gives the text of a window on the map, `layers(window)` its ground layers (ground_layers(), for a
+    host that draws them). A map with levels: one map a level side by side, each under its name. It takes no focus.
+    """
+    n = grid.get("levels", 1)
+    leveled = R.leveled(grid)
+    cols, rows = room[0] - LEVEL_GAP * (n - 1), room[1] - leveled
+    lo, hi = PICTURE_ZOOMS
+    zoom = max(lo, min(hi, cols / (2 * grid["w"] * n), rows / grid["h"]))
+    maps = []
+    for z in range(n):
+        window = Viewport.whole(grid)
+        window.show_level(z)
+        window = level_window(window) or window
+        maps.append(
+            K.Map(
+                text=draw(window),
+                id=cid if z == 0 else f"{cid}-{z}",
+                zoom=int(zoom * 1000) / 1000,  # down: never a hair over the room
+                fixed_zoom=True,
+                can_focus=False,
+                style={"width": "auto", "height": "auto"},
+                **(layers(window) if layers is not None else {}),
+            )
+        )
+    if not leveled:
+        return maps[0]
+    named = [
+        K.Column(
+            K.Static(R.level_name(z, grid), style={"width": "auto", "height": "1"}),
+            m,
+            style={"width": "auto", "height": "auto", "margin": f"0 {LEVEL_GAP if z < n - 1 else 0} 0 0"},
+        )
+        for z, m in enumerate(maps)
+    ]
+    return K.Row(*named, id=f"{cid}-levels", style={"width": "auto", "height": "auto"})
 
 
 def map_component(

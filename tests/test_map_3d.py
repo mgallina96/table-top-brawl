@@ -8,6 +8,7 @@ names are found (the fixture data stays as it is). The client's side (the quads,
 
 from __future__ import annotations
 
+import itertools
 import json
 
 from fights import fight as F
@@ -19,7 +20,7 @@ from fights.present.fight import setup as FS
 from fights.present.fight.screen import FightPresenter, FightProgram
 from fights.present.map import draw as MD
 from fights.present.map import layers as LY
-from fights.present.map.state import MapState
+from fights.present.map.state import ZOOMS, MapState
 from fights.web import host as H
 from fights.web import spans as SP
 from present import Harness
@@ -184,10 +185,11 @@ def test_the_hosts_place(tmp_path, monkeypatch):
     n = map_node(s)
     assert m.pad != (0, 0) and m.ruler != (0, 0)  # padded, with rulers
     assert n["tactical"] == [m.pad[0] + m.ruler[0], m.pad[1] + m.ruler[1]]
-    window = m.window.key()
+    window = m.window.strict()
+    assert n["flat"] == [*node_cell(s, (window.x0, window.y0)), window.cols, window.rows]
     s.handle({"type": "key", "key": "3"})  # the tactical view of the same window
     flat = map_node(s)
-    assert m.window.key() == window and "view3d" not in flat
+    assert m.window == window and "view3d" not in flat
     assert flat["offset"] == list(m.pad)
     assert m.cell_at(*n["tactical"]) == (m.window.x0, m.window.y0)
     assert m.cell_at(n["tactical"][0] - 1, n["tactical"][1]) is None  # the ruler before it
@@ -322,6 +324,45 @@ def test_the_whole_level_and_the_camera(tmp_path, monkeypatch):
     sets = [op["f"] for op in ops_of(patch, "map") if op["op"] == "set"]
     assert any(f.get("cam") == [*node_cell(s, (m.window.x0, m.window.y0)), m.window.cols, m.window.rows] for f in sets)
     assert not any(op["op"] == "floor" for op in ops_of(patch, "map"))  # the scene stays: the camera moves
+
+
+def test_the_camera_past_the_edges(tmp_path, monkeypatch):
+    """Scenario "Past the map's edge": in 3D the window centres on a fighter by the border and pans until its middle
+    cell is the map's last; `flat` stays inside the map, and so does the tactical view's window."""
+    s = wide_fight(tmp_path, monkeypatch)
+    m = s.presenter.maps["map"]
+    m.zoom = 3.0
+    s.presenter.board.zoomed()
+    m.window.centre_on((3, 3))
+    assert m.window.centre() == (3, 3) and m.window.x0 < 0
+    m.pan(-50, -50)
+    assert m.window.centre() == (0, 0)
+    n = map_node(s)
+    assert n["cam"][:2] == list(node_cell(s, (m.window.x0, m.window.y0)))
+    assert n["flat"][:2] == list(node_cell(s, (0, 0)))
+    s.handle({"type": "key", "key": "3"})
+    assert (m.window.x0, m.window.y0) == (0, 0) and not m.window.loose
+
+
+def test_every_zoom_step_moves_the_camera(tmp_path, monkeypatch):
+    """Scenario "Every zoom step": on a map smaller than its pane a fight opens with the map fitted; then each step
+    out and in gives `cam` another size, bigger out and smaller in, and a view the player panned stays where it is."""
+    s = web_fight(tmp_path, monkeypatch)
+    m = s.presenter.maps["map"]
+    assert m.fitted and m.window.cols >= m.grid["w"]
+    while m.zoom_step(-1):
+        pass
+    s.presenter.board.zoomed()
+    m.pan(3, 2)
+    sizes, centre = [], m.window.centre()
+    while True:
+        sizes.append(tuple(map_node(s)["cam"][2:]))
+        if not m.zoom_step(1):
+            break
+        s.presenter.board.zoomed()
+        assert m.window.centre() == centre
+    assert len(sizes) == len(ZOOMS)
+    assert all(a > b for one, two in itertools.pairwise(sizes) for a, b in zip(one, two, strict=True))
 
 
 def test_a_click_through_the_whole_level(tmp_path, monkeypatch):
