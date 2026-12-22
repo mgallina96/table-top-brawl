@@ -108,7 +108,7 @@ The client SHALL play the frames on a motion timeline:
 So an on-time frame never moves the frames after it, a duration is rounded to the nearest display frame, and a late
 display frame pauses the motion instead of compressing it.
 
-A frame MAY carry `ops` (patch ops of other components that change with it: the roster's text with a hit's flash),
+A frame MAY carry `ops` (patch ops of other components that change with it: the fighters' cards with a hit's flash),
 which the client SHALL apply in the same paint as the frame's cells; the patch with the `play` SHALL then leave those
 fields out (the tree held for the client takes the last frame's).
 
@@ -168,16 +168,16 @@ The client SHALL record its pace in `window.__fights`:
 - **THEN** the client gets one `play` of the fight's map with the turn's frames and the map's motion number, and the
   patch after it changes no field of the map (a changed field would draw the map again)
 
-#### Scenario: The roster's flash in the frames
+#### Scenario: The fighters' flash in the frames
 
 - **WHEN** a jab that hits is played on the fight screen in a web session
-- **THEN** each frame of the `play` that flashes the target's cell carries a `set` of the roster's text, and the patch
-  with the `play` sets no roster text
+- **THEN** each frame of the `play` that flashes the target's cell carries a `set` of the fighters' cards, and the patch
+  with the `play` sets no cards
 
 #### Scenario: A worker's post mid-motion
 
 - **WHEN** a worker posts to the fight screen (the AI turn stream's pick) while a played turn's frames are playing
-- **THEN** the patch it brings holds no cells of the map and no roster text, and the patch the motion's end brings
+- **THEN** the patch it brings holds no cells of the map and no fighters' cards, and the patch the motion's end brings
   holds every cell that differs from the last frame
 
 #### Scenario: The client ends the motion

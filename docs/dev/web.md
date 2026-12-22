@@ -167,7 +167,7 @@ token: change both together (there is no generator since Textual left).
   own paint (`dueAt = now + ms`, animation-pace's): each frame then grows by up to a display frame, by how the vsync
   times' sub-millisecond jitter falls (50 ms flipped between three and four 60 Hz frames), and the motion drifts. A
   catch-up (painting the frames already due together, to keep the server's pace) read as a stutter, and a server's clock
-  that ended the motion cut its tail. A frame's `ops` (the kit Map's `beside`: the roster's text per frame, so its hit
+  that ended the motion cut its tail. A frame's `ops` (the kit Map's `beside`: the fighters' cards per frame, so its hit
   flash shows with the map's) are applied in that same paint; `Session.beside()` takes them out of the patch and holds
   the last frame's, as for the cells. Never sync another component to a motion with server timers: the client's display
   frames drift from them.

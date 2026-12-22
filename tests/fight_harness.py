@@ -60,7 +60,7 @@ def box_style(owner, cid: str) -> dict:
 
 
 def styled_size(owner, comp: K.Component) -> tuple[int, int] | None:
-    """The cells a component's own style gives it (the fight screen's panes carry screen_layout()'s sizes).
+    """The cells a component's own style gives it (the fight screen's panes carry fight_layout()'s sizes).
 
     Not a layout, the arithmetic of explicit sizes only: a size in cells is taken as it is; a fraction (or none)
     across a row or a column is the container's content; a fraction along a row or a column shares what the
@@ -270,7 +270,7 @@ class View:
         return _Size(*size) if size is not None else None
 
     def _styled(self):
-        """The size its style gives it in cells (the presenters give their panes screen_layout()'s), or None."""
+        """The size its style gives it in cells (the presenters give their panes fight_layout()'s), or None."""
         comp = self._comp()
         if comp is None:
             return None

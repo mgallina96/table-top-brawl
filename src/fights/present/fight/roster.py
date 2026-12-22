@@ -1,9 +1,8 @@
 """The fight's roster: who is in it, their HP and stamina, their side and conditions.
 
-roster_cards() makes the fight screen's bar as a pure function of the fight: a card per fighter, with an icon for each
-thing that affects them and the words for the card's tooltip. RosterPanel is the bar's logic (`app.roster`): it makes
-the cards from what the fight holds and makes a clicked opponent the target. roster_text() draws the replay viewer's
-sidebar: a fighter's lines with bars, the distance to the actor, then their side and every condition in words.
+roster_cards() makes the fighters' bar as a pure function of the fight (the fight screen's and the replay viewer's): a
+card per fighter, with an icon for each thing that affects them and the words for the card's tooltip. RosterPanel is
+the bar's logic (`app.roster`): it makes the cards from what the fight holds and makes a clicked opponent the target.
 """
 
 from __future__ import annotations
@@ -33,55 +32,11 @@ BIG_FIGHT = 12  # more fighters than this: the status table sorts (actor first, 
 
 STATUS_ORDERS = ("initiative", "distance", "side")  # v cycles through these (initiative first: the default)
 
-HP_COLORS = ("#d05050", "#e0b040", "#5cbf5c")  # the roster's HP bar: low, middle, high (by thirds)
+HP_COLORS = ("#d05050", "#e0b040", "#5cbf5c")  # the HP bar's colour: low, middle, high (by thirds)
 
-METER_W = 7  # the roster's bars (cells), "27/30" written over them
+ROSTER_BG = ("#1f3a5c", "#4a3a14")  # the cards' backgrounds: the actor's, the target's
 
-METER_BG = "#3a3a3a"  # the empty part of a bar
-
-ROSTER_BG = ("#1d2128", "#1f3a5c", "#4a3a14")  # the roster's backgrounds: the stripe, the actor, the target
-
-ROSTER_BASE = "#121212"  # what a fading flash blends over on a row with no background (the theme's background)
-
-ROSTER_NAME_MIN = 14  # under this many characters for the name the roster puts the bars on their own line
-
-
-def meter(value: int, top: int, colors: Sequence[str]) -> Text:
-    """A bar of METER_W cells with "value/top" written over it.
-
-    A bar of METER_W cells with "value/top" written over it: the filled share on its colour (thirds of `colors`,
-    low to high), the rest on a dark ground.
-    """
-    share = max(0.0, min(1.0, value / top)) if top else 0.0
-    filled = round(share * METER_W)
-    col = colors[min(len(colors) - 1, int(share * len(colors)))] if len(colors) > 1 else colors[0]
-    label = f"{value}/{top}".center(METER_W)[:METER_W]
-    out = Text()
-    for i, ch in enumerate(label):
-        out.append(ch, style=f"bold #101010 on {col}" if i < filled else f"#d0d0d0 on {METER_BG}")
-    return out
-
-
-def pack(items: list[str], width: int, sep: str = " · ") -> list[str]:
-    """Items joined by `sep` into lines of at most `width` characters (an item longer than a line gets its own)."""
-    lines, cur = [], ""
-    split = []
-    for it in items:  # an item longer than a line is broken at its spaces
-        rest = it
-        while len(rest) > width and " " in rest[:width]:
-            cut = rest.rfind(" ", 0, width + 1)
-            split.append(rest[:cut])
-            rest = rest[cut + 1 :]
-        split.append(rest)
-    for it in split:
-        if cur and len(cur) + len(sep) + len(it) > width:
-            lines.append(cur)
-            cur = it
-        else:
-            cur = f"{cur}{sep}{it}" if cur else it
-    if cur:
-        lines.append(cur)
-    return lines
+ROSTER_BASE = "#121212"  # what a fading flash blends over on a card with no background (the theme's background)
 
 
 def status_order(chars: list[dict], actor: dict | None, mode: str = "initiative", sides: dict | None = None) -> list:
@@ -186,11 +141,6 @@ def condition_items(c: dict, chars: Sequence[dict]) -> list[tuple[str, int, str]
     return out
 
 
-def full_conditions(c: dict, chars: Sequence[dict]) -> list[str]:
-    """Every condition of a fighter in words (condition_items())."""
-    return [words for _, _, words in condition_items(c, chars)]
-
-
 def kind_items(c: dict, sides: dict | None, grid: dict) -> list[str]:
     """What a fighter is, before their conditions: their kind (not a humanoid), side, level, whether they are fixed."""
     kind = [R.creature_type(c)] if R.creature_type(c) != "humanoid" else []
@@ -214,15 +164,15 @@ def roster_cards(
 ) -> tuple[K.FighterCard, ...]:
     """The fighters' bar: a card per fighter of `order` (ids, the turn order), the dead last.
 
-    A pure function of the fight, with roster_text()'s arguments: the side colours are given out into `colors` from
-    `palette`, a big fight is in the order `mode` picks (status_order()), `flash` lights a card as the map lights its
-    fighter's cell.
+    A pure function of the fight (the replay viewer's too): the side colours are given out into `colors` from
+    `palette`, `auto` are the AI-played, a big fight is in the order `mode` picks (status_order()), `flash` lights a
+    card as the map lights its fighter's cell.
     """
     by_id = {R.fid(c): c for c in chars}
     rows = [by_id[n] for n in order if n in by_id]
     rows = status_order(rows, actor, mode if len(rows) > BIG_FIGHT else "initiative", sides)
     names = [c["name"] for c in chars]
-    _, mine, aimed = ROSTER_BG
+    mine, aimed = ROSTER_BG
     out = []
     for c in rows:
         fid, b = R.fid(c), R.band(c)
@@ -262,140 +212,11 @@ def roster_cards(
     return tuple(out)
 
 
-class _RosterLook(NamedTuple):
-    """What every fighter's lines of one roster share (roster_text())."""
-
-    actor: dict | None
-    target: str | None
-    names: list
-    sides: dict | None
-    colors: dict
-    palette: tuple
-    auto: Collection[str]
-    grid: dict
-    chars: Sequence[dict]
-    nw: int
-    stacked: bool
-    here: tuple | None
-    inner: int
-
-
-def roster_text(
-    chars: Sequence[dict],
-    order: Sequence[str],
-    actor: dict | None,
-    *,
-    sides: dict | None,
-    colors: dict,
-    palette: tuple,
-    width: int,
-    grid: dict,
-    mode: str = "initiative",
-    target: str | None = None,
-    auto: Collection[str] = (),
-    lines: list | None = None,
-    flash: dict | None = None,
-) -> Text:
-    """The roster (the sidebar's text): per fighter their bars, distance, side and conditions.
-
-    A pure function of the fight, called by the web replay presenter. Per
-    fighter of `order` (ids, the turn order) a line with the actor's mark, the map label in the side's colour (given
-    out into `colors` from `palette`), the name (`auto`, AI-played: "AI"), HP and stamina bars with "value/max" over
-    them and the distance to `actor` in steps, then their side and every condition in full (timers, holds,
-    compulsions), wrapped to the sidebar's `width` (its columns, border included). The dead come last; big fights:
-    the order `mode` picks (status_order()). `target`: the selected target's id (marked
-    and lit). `lines`, when given, gets the fighter id each line is about (None for
-    the header). `flash`: {id: colour, or (colour, share) fading} the map's hit or crit flash on that fighter, as
-    their lines' background.
-    """
-    by_id = {R.fid(c): c for c in chars}
-    rows = [by_id[n] for n in order if n in by_id]
-    rows = status_order(rows, actor, mode if len(rows) > BIG_FIGHT else "initiative", sides)  # big: the order v picks
-    inner = max(20, width - 2 - 1 - 1)  # the border, the padding, the scrollbar's gutter
-    nw = inner - 4 - 1 - METER_W - 1 - METER_W - 5
-    stacked = nw < ROSTER_NAME_MIN  # too narrow: the bars go on a line of their own under the name
-    if stacked:
-        nw = inner - 4 - 5
-    here = R.position(actor) if actor is not None else None
-    names = [c["name"] for c in chars]
-    look = _RosterLook(actor, target, names, sides, colors, palette, auto, grid, chars, nw, stacked, here, inner)
-    head = " " * 4 + "".ljust(nw)
-    if not stacked:
-        head += " " + "HP".center(METER_W) + " " + "Stamina".center(METER_W)
-    out = Text(head + " " + "dist".rjust(4), style="dim")
-    ids: list = [None]  # the fighter (id) each line of the roster is about (roster_click())
-    stripe, mine, aimed = ROSTER_BG
-    for i, c in enumerate(rows):
-        row = _roster_row(c, look)
-        # every other fighter on a stripe; the actor and the target each lit in their own colour
-        bg = mine if c is actor else aimed if R.fid(c) == target else stripe if i % 2 else None
-        if flash and (lit := flash.get(R.fid(c))) is not None:
-            bg = fade_over(*lit, bg or ROSTER_BASE) if isinstance(lit, tuple) else lit
-        for line in row.split("\n"):
-            ids.append(R.fid(c))
-            line.pad_right(inner - line.cell_len)
-            if bg:
-                line.stylize_before(f"on {bg}")
-            out.append("\n")
-            out.append_text(line)
-    if lines is not None:
-        lines[:] = ids
-    return out
-
-
 def fade_over(colour: str, share: float, under: str) -> str:
     """`colour` laid at `share` over `under` (a fading flash on a row's background)."""
     top, back = Color.parse(colour).get_truecolor(), Color.parse(under).get_truecolor()
     r, g, b = (round(u + (t - u) * share) for t, u in zip(top, back, strict=True))
     return f"#{r:02x}{g:02x}{b:02x}"
-
-
-def _roster_row(c: dict, look: _RosterLook) -> Text:
-    """One fighter's lines of the roster (roster_text()).
-
-    roster_text(): one fighter's lines: the mark, the label, the name, the bars, the distance to the actor, then
-    their kind, side, level (a map with levels) and conditions.
-    """
-    name, actor, nw = c["name"], look.actor, look.nw
-    b = R.band(c)
-    style = "dim strike" if b["dead"] else "dim" if not standing(c) else "bold" if c is actor else ""
-    out = Text()
-    if c is actor:
-        out.append("▶", style="bold")
-    elif R.fid(c) == look.target:
-        out.append("◎", style="bold yellow")
-    else:
-        out.append(" ")
-    out.append(label_of(name, look.names), style=f"bold {side_color(c, look.sides, look.colors, look.palette)}")
-    out.append(" ")
-    label = name + (" AI" if R.fid(c) in look.auto else "")
-    if len(label) > nw:
-        label = label[: nw - 1] + "…"
-    out.append(label[: len(name)], style=style)
-    out.append(label[len(name) :], style="magenta")
-    out.append(" " * (nw - len(label)))
-    bars = Text()
-    bars.append_text(meter(b["hp"], b["max_hp"], HP_COLORS))
-    bars.append(" ")
-    bars.append_text(meter(b["stamina"], b["max_stamina"], ("#5aa0e0",)))
-    if not look.stacked:
-        out.append(" ")
-        out.append_text(bars)
-    if c is actor or look.here is None:
-        dist = "—" if c is actor else ""
-    elif R.position(c) is None:
-        dist = "off"
-    else:
-        steps = R.steps_to(look.grid, R.position(c), look.here)
-        dist = str(steps) if steps < R.UNREACHABLE else "∞"
-    out.append(" " + dist.rjust(4))
-    if look.stacked:
-        out.append("\n    ")
-        out.append_text(bars)
-    items = kind_items(c, look.sides, look.grid) + full_conditions(c, look.chars)
-    for line in pack(items, look.inner - 4):
-        out.append("\n    " + line, style="dim")
-    return out
 
 
 class RosterPanel:

@@ -52,12 +52,17 @@ Since v3 the web is the only front end: the Textual apps ended with v2 (tag `v2-
 One dark theme, Textual's `textual-dark` frozen at the cut-over: its tokens are in `src/fights/web/theme.json` (what
 the server's spans resolve) and `web/client/src/theme.css` (what the client paints), kept by hand and held equal by
 `test_the_two_theme_files_agree`. There is no light theme and no shipped `light` tileset: `--tiles` is `dark` unless
-it names `ascii` or a file, and the roster's backgrounds have one set (`ROSTER_BG`).
+it names `ascii` or a file, and the fighters' cards have one set of backgrounds (`ROSTER_BG`).
 
 ## The fight screen
 
-- **Layout.** `screen_layout()` (`fights.present.fight.layout`) is the arithmetic of the layout as a plain function
-  of the window's size in cells. Keep it pure: the tests and the manual's screenshots feed it sizes.
+- **Layout.** `fight_layout()` (`fights.present.fight.layout`) is the arithmetic of the layout as a plain function
+  of the window's size in cells: the fighters' bar on top, the turn panel over the details on the left, the map in the
+  rest, the log at the bottom or hidden. The replay viewer is laid out by it too. Keep it pure: the tests and the manual's screenshots feed it sizes.
+- **The fighters' bar.** `roster_cards()` (`fights.present.fight.roster`) makes a `kit.FighterBar`'s cards from the
+  fight, for the fight screen and the replay viewer. A card holds icons and a tooltip's lines, both from
+  `condition_items()`: a new condition shows there by itself, and `statusicons.ts` draws its icon.
+- **The log's visibility** is `hide_log` in the data root's `settings.json` (`SET.hide_log()`), written by `N`'s cycle.
 - **Keys.** Bindings are declared in named groups (`KEY_GROUPS`, `fights.present.fight.keys`), so a new key goes in a
   group. The footer shows only the spec's keys; the keys screen and the manual's key reference are made from the
   groups.

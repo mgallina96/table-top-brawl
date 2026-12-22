@@ -643,24 +643,22 @@ class TestScreen:
         run(App([a, b], "", None, motion=True), t)
 
     def test_the_roster_draws_a_flash(self, make_char, ground):
-        """roster_text()'s `flash`: the fighter's lines on the flash's colour; a fading one laid over the row's own
-        background at its share (the stripe here), as the map fades it over the cell."""
+        """roster_cards()'s `flash`: the fighter's card in the flash's colour; a fading one laid over the card's own
+        background at its share (the actor's, or the theme's under a card with none), as the map fades it."""
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (3, 4)])
 
-        def bg_of(flash):
-            lines = []
-            out = FR.roster_text(
-                [a, b], ["A", "B"], a, sides=None, colors={}, palette=MD.palette_of(None), width=60,
-                grid=R.default_grid(), flash=flash, lines=lines,
+        def bg_of(fid, flash):
+            cards = FR.roster_cards(
+                [a, b], ["A", "B"], a, sides=None, colors={}, palette=MD.palette_of(None),
+                grid=R.default_grid(), flash=flash,
             )  # fmt: skip
-            row = lines.index("B")
-            start = sum(len(line) + 1 for line in out.plain.split("\n")[:row])
-            return {str(sp.style) for sp in out.spans if sp.start <= start < sp.end}
+            return next(c.background for c in cards if c.id == fid)
 
-        stripe = FR.ROSTER_BG[0]
-        assert f"on {stripe}" in bg_of({})
-        assert f"on {MD.HIT_BG}" in bg_of({"B": MD.HIT_BG})
-        assert f"on {FR.fade_over(MD.HIT_BG, 0.45, stripe)}" in bg_of({"B": (MD.HIT_BG, 0.45)})
+        mine = FR.ROSTER_BG[0]
+        assert (bg_of("A", {}), bg_of("B", {})) == (mine, "")
+        assert bg_of("B", {"B": MD.HIT_BG}) == MD.HIT_BG
+        assert bg_of("B", {"B": (MD.HIT_BG, 0.45)}) == FR.fade_over(MD.HIT_BG, 0.45, FR.ROSTER_BASE)
+        assert bg_of("A", {"A": (MD.HIT_BG, 0.45)}) == FR.fade_over(MD.HIT_BG, 0.45, mine)
 
     def test_a_key_finishes_it_and_still_does_its_job(self, scene, slow):
         async def t(app, pilot):

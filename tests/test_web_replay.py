@@ -21,8 +21,8 @@ from fights import fight as F
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.present import kit as K
-from fights.present.fight.layout import screen_layout
-from fights.present.fight.roster import roster_text
+from fights.present.fight.layout import fight_layout
+from fights.present.fight.roster import roster_cards
 from fights.present.map.draw import Viewport
 from fights.present.map.draw import map_text, palette_of
 from fights.web import host as H
@@ -80,8 +80,8 @@ def test_a_fight_opens_at_its_last_entry(data):
 
 
 def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
-    """The viewer's roster is roster_text() for the fight as the fight screen holds it, span for span (the fight
-    screen itself shows the fighters' bar).
+    """Scenario "The same fighters' bar as the fight screen": the viewer's cards are the ones the fight screen shows,
+    but for the target's mark (a replay has none).
     The fight screen resumes a copy (its start begins the next turn, an entry of its own), and the viewer opens that
     copy as the screen left it."""
     copy = tmp_path / "copy"
@@ -93,30 +93,27 @@ def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
     shown = {}
 
     async def look(app, pilot):
-        shown["roster"] = roster_text(
+        shown["roster"] = roster_cards(
             app.chars, app.order, app.actor, sides=app.sides, colors=app.side_colors, palette=palette_of(app.tileset),
-            width=screen_layout(*SIZE, pane=True, grid_h=app.grid["h"], rulers=False)["side"], grid=app.grid,
-            auto=app.auto,
+            grid=app.grid, auto=app.auto,
         )  # fmt: skip
 
     run_fight(apps[0], look, size=SIZE)
     shown = shown["roster"]
     s = session(RP.ReplayData.load(copy))
-    roster = K.find(s.presenter.view(), "sidetext")
-    assert SP.text_lines(roster.text) == SP.text_lines(shown)
-    assert "▶" in shown.plain  # someone's turn: the actor's mark is part of what matched
-    sent = words(node(s.view_message(), "sidetext")).split("\n")
-    assert shown.plain.split("\n")[0].rstrip() in sent[0]
+    assert K.find(s.presenter.view(), "status").cards == shown
+    assert [c.mark for c in shown].count("actor") == 1  # someone's turn: the actor's mark is part of what matched
+    assert [c["name"] for c in node(s.view_message(), "status")["cards"]] == [c.name for c in shown]
 
 
 def test_the_map_cell_by_cell(data):
     """Scenario "The map cell by cell": at 160x45 the map region's cells are map_text()'s for that state in the window
-    screen_layout(160, 45, ...) gives (centred on the actor, the actor's free move shaded, as at a turn's start)."""
+    fight_layout(160, 45, ...) gives (centred on the actor, the actor's free move shaded, as at a turn's start)."""
     s = session(data)
     view = s.view_message()
     state = data.states[-1]
     grid, chars = state.defs.grid, state.scene()
-    sizes = screen_layout(*SIZE, pane=True, grid_h=grid["h"], rulers=False)
+    sizes = fight_layout(*SIZE, pane=True)
     actor = next(c for c in chars if R.fid(c) == state.turns.order[state.turns.at])
     win = Viewport.whole(grid).fit(grid, *sizes["window"]).centre_on(R.position(actor))
     with R.seen_traps({"spent": state.traps.spent, "revealed": state.traps.revealed}):
@@ -253,21 +250,24 @@ def test_lan_binds_everywhere_with_a_token(folder, monkeypatch, capsys):
 
 
 def test_laid_out_for_the_window(data):
-    """Scenario "Laid out for the window": a resize to 160x45 gets a whole view whose panes have screen_layout()'s
+    """Scenario "Laid out for the window": a resize to 160x45 gets a whole view whose panes have fight_layout()'s
     sizes."""
     with TestClient(viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "cols": 120, "rows": 40})
         assert ws.receive_json()["version"] == H.PROTOCOL
         ws.send_json({"type": "resize", "cols": 160, "rows": 45})
         view = ws.receive_json()
-    sizes = screen_layout(160, 45, pane=True, grid_h=data.states[-1].defs.grid["h"], rulers=False)
+    sizes = fight_layout(160, 45, pane=True)
     assert view["type"] == "view" and view["size"] == [160, 45]
-    assert node(view, "side")["style"]["width"] == str(sizes["side"])
-    assert node(view, "side")["style"]["height"] == str(sizes["main"])
+    assert node(view, "side")["style"]["width"] == "160"
+    assert node(view, "side")["style"]["height"] == str(sizes["bar"])
+    assert node(view, "work")["style"]["width"] == str(sizes["side"])
+    turn, details = (int(node(view, i)["style"]["height"]) for i in ("turn", "details"))
+    assert turn + details + 1 == sizes["main"]  # the turn panel's border starts a row down
     assert node(view, "map")["style"]["height"] == str(sizes["map"])
     assert node(view, "mapcells")["style"]["height"] == str(sizes["window"][1])
     assert node(view, "log")["style"]["height"] == str(sizes["log"])
-    assert node(view, "turn")["style"]["width"] == str(sizes["turn"])
+    assert node(view, "turn")["style"]["width"] == str(sizes["side"])
 
 
 def test_a_message_it_doesnt_know(data):
@@ -410,46 +410,3 @@ def test_a_key_in_the_browser(chromium, data):
         page.keyboard.press("ArrowLeft")
         page.wait_for_function(f"document.querySelector('.k-header').innerText.includes('entry {ENTRIES - 1} of')")
         assert f"entry {ENTRIES - 1} of {ENTRIES}" in page.inner_text(".k-header")
-
-
-@pytest.mark.web
-def test_twelve_of_twenty_in_the_browser(chromium, data):
-    """Scenario "Twelve of twenty": a fighter at 12 of 20 HP in the viewer's roster: the bar's element reads "12/20"
-    centred as meter() makes it, the filled part's span bold, with `font-variant-ligatures: none`."""
-    from rich.text import Text
-
-    from fights.present.presenter import Presenter, Program
-    from fights.present.fight.roster import METER_W, meter
-    from web_browser import serving
-
-    bar = meter(12, 20, ["#d84a4a", "#d8a84a", "#4ad86a"])
-
-    class Roster(Presenter):
-        def view(self) -> K.Root:
-            pane = K.Pane(
-                title="Fighters",
-                body=(K.Static(Text("HP ").append_text(bar), id="rostertext", classes="exact"),),
-                id="roster",
-                style={"width": "30", "height": "3"},
-            )
-            return K.Root(pane)
-
-    class One(Program):
-        def first(self) -> Presenter:
-            return Roster()
-
-    with serving(SV.Server(One).app()) as url:
-        page = chromium.new_page(viewport={"width": 800, "height": 300})
-        page.goto(url)
-        page.wait_for_selector("[data-id=rostertext] .ln")
-        got = page.evaluate("""() => {
-            const el = document.querySelector('[data-id=rostertext]');
-            const spans = [...el.querySelectorAll('.ln span')];
-            return {text: el.innerText, liga: getComputedStyle(el).fontVariantLigatures,
-                    spans: spans.map(s => [s.textContent, getComputedStyle(s).fontWeight])};
-        }""")
-    assert got["text"].startswith("HP " + "12/20".center(METER_W).rstrip())
-    assert got["liga"] == "none"
-    filled = round(12 / 20 * METER_W)
-    chars = [(ch, w) for text, w in got["spans"] for ch in text][3 : 3 + METER_W]
-    assert all(w == "700" for _, w in chars[:filled]) and all(w == "400" for _, w in chars[filled:])

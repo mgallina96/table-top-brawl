@@ -5,20 +5,20 @@
 From the top:
 
 - **The title bar** shows the scenario, the round and the first objective with a count ("Round 4 · 0 of 1 out"),
-  what lies on the ground, and the toggles that are on: the AI's delay while someone is AI-played, an overlay, "with
+  and the toggles that are on: the AI's delay while someone is AI-played, an overlay, "with
   positions", "motion off", the motion speed when it isn't ×1 ("motion ×2", [Motion and callouts](map.md#motion-and-callouts)).
-- **The roster** (left, "Fighters (F)") lists every fighter.
-- **The map pane** (top right, titled with the map's name and "(m)") shows the room.
-- **The turn panel** ("Action (a)") and **the details** ("Details (D)", under the map) are where you choose and read
+- **The fighters' bar** ("Fighters (F)", across the top) has a small card for every fighter.
+- **The turn panel** ("Action (a)", left) and **the details** ("Details (D)", under it) are where you choose and read
   about this turn's move.
-- **The log** (bottom, "Log (N)") records everything.
+- **The map pane** (the rest, titled with the map's name and "(m)") shows the room.
+- **The log** ("Log (N)", across the bottom) records everything. It can be hidden, and the map takes its rows.
 - **The footer** shows the keys of every turn: `x` Act, `d` Dry run, `i` AI suggest, `m` Map, `f` Fighters, `?` Keys,
   ctrl+q Quit. Every other key works too; `?` lists them all ([Keys](keys.md)).
 
 ## A peaceful place
 
 In a world's [peaceful place](worlds.md#peaceful-places) the screen opens **in peace**: the sub-title says "In
-peace", the roster lists the party first with no initiative, and the turn panel is about the highlighted party
+peace", the fighters' bar shows the party first with no initiative, and the turn panel is about the highlighted party
 fighter. Its action list holds only what peace offers (picking things up, a container's lock and contents, a kit,
 patching up), played at once with
 `x`; Enter on the map walks the highlighted fighter to any cell a way leads to, or highlights the party fighter who
@@ -48,25 +48,30 @@ Esc takes you back to the action list from the fighters, the details, the log an
 it keeps its own meaning (drop the destination, "Stay"). A key whose pane isn't on screen (the big map hides the
 fighters, the details and the log; a narrow window hides some) says so in a toast and leaves the focus alone.
 
-## The roster
+## The fighters' bar
 
-One block per fighter, in initiative order:
+One narrow card per fighter, in initiative order:
 
-- `▶` marks whose turn it is, `◎` the current target; their lines have their own background colour.
-- The map label (the first two letters of the name, `G1`, `G2` when names clash) in the side's colour, the name, and
-  `AI` when the AI plays them.
-- HP and stamina as bars, with "value/max" written on them; the HP bar turns from green to red as they get hurt.
-- The distance to the fighter whose turn it is, in steps ("—" for them, "off" for someone with no cell).
-- Under the name: the creature type (when not a person), the side, the level they stand on (on a map with
-  [levels](maps.md#levels): "the mezzanine"), "fixed" for a trap, every condition with the turns it has left
-  (`prone (1) · bleeding ×2 (2, 3)`, `burning ×2 (2, 3)`), a hold or a compulsion, what they hold, and what they
-  carry with its load against their capacity ("pack: bandage ×2, kitchen knife · 3/10", [Inventory](objects.md#inventory)),
-  and what they wear ("wearing: motorcycle helmet, leather jacket", [Equipment](objects.md#equipment)).
+- the map label (the first two letters of the name, `G1`, `G2` when names clash) in the side's colour, and `AI` when the
+  AI plays them;
+- two bars: HP on top, turning from green to red as they get hurt, and stamina in blue under it;
+- an icon for each thing that affects them: a condition, wounds, a hold, a compulsion, something in their hands. A
+  number on an icon is how many of it they have (two bleeding cuts). Three icons fit; "+2" says there are two more.
 
-A click on an opponent's lines makes them the target. The roster keeps the initiative order the fight started with,
-however many fight, and the dead drop to the bottom of the list. With more than 12, `v` can order it by distance
-instead (the fighter whose turn it is first, then the nearest) or by side, and back to initiative. When the list doesn't fit, each turn scrolls it to the
-fighter whose turn it is.
+The card of the fighter whose turn it is, and the current target's, each have their own background colour and a line on
+top. The down are dimmed, and the dead are struck through.
+
+Hover a card for everything about that fighter: the full name, HP and stamina in numbers, the creature type (when not a
+person), the side, the level they stand on (on a map with [levels](maps.md#levels): "the mezzanine"), "fixed" for a
+trap, every condition with the turns it has left (`prone (1)`, `bleeding ×2 (2, 3)`), a hold or a compulsion, what they
+hold, what they carry with its load against their capacity ("pack: bandage ×2, kitchen knife · 3/10",
+[Inventory](objects.md#inventory)), what they wear ("wearing: motorcycle helmet, leather jacket",
+[Equipment](objects.md#equipment)) and their traits.
+
+A click on an opponent's card makes them the target. The bar keeps the initiative order the fight started with, however
+many fight, and the dead go to its end. With more than 12, `v` can order it by distance instead (the fighter whose turn
+it is first, then the nearest) or by side, and back to initiative. When the cards don't fit, the mouse wheel scrolls the
+bar sideways, and each turn brings the card of the fighter whose turn it is into view.
 
 ## The map pane
 
@@ -84,8 +89,8 @@ fighter's cell gets a coloured background (the first of those that applies).
 
 Big maps scroll; [The map in play](map.md) explains moving around, the levels and the big map. Under 100 columns or
 30 rows the map pane starts hidden: `m` shows it. `m` cycles: it shows and focuses the map, then on the focused map
-makes it tall (the turn panel and the details hidden, the map taking their rows: the fighters and the log stay), then
-hides it.
+makes it wide (the turn panel and the details hidden, the map taking their columns: the fighters and the log stay),
+then hides it.
 
 ## The turn panel
 
@@ -153,8 +158,10 @@ lists the AI's four best moves with their reasons.
 ## The log
 
 `N` focuses the log, and PgUp / PgDn scroll it; Esc goes back to the actions. `N` again shows the log on the whole
-screen, where it stays while the AI plays and holds its place when you scroll up; `N` or Esc brings the panes back, and
-so does playing a move (`x`) or going to another pane. From the big map's strip it works the same, back to the big map.
+screen, where it stays while the AI plays and holds its place when you scroll up. From there Esc brings the panes back,
+and so does playing a move (`x`) or going to another pane, while `N` once more hides the log and gives its rows to the
+map. The next `N` shows it again. A hidden log stays hidden in your next fights too, and goes on recording. From the big
+map's strip `N` opens the whole screen in the same way, and `N` or Esc takes you back to the big map.
 
 Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
 
@@ -176,8 +183,8 @@ Big events also pop up as toasts: the end of the fight, someone fleeing or joini
 
 ## Small windows
 
-The layout adapts to the window's size in cells (the page's font, at the browser's zoom). Under 100 columns or 30 rows the map starts hidden (`m` shows it). When
-the details don't fit beside the turn panel they go under it. `M` gives the whole screen to the map.
+The layout adapts to the window's size in cells (the page's font, at the browser's zoom). Under 100 columns or 30 rows the map starts hidden (`m` shows it), and the
+turn panel and the details sit side by side in its place. `M` gives the whole screen to the map.
 
 ## The narration panel
 

@@ -497,34 +497,6 @@ def test_the_same_steps_on_the_host(dogs):
             assert f"entry {entry} of {ENTRIES}" in header(held)
 
 
-def test_twelve_of_twenty():
-    """The roster's bars on the host: a fighter at 12 of 20 HP: the bar's text is "12/20" centred as meter() makes it
-    in a component with the class `exact`, the filled part's spans bold and the rest regular."""
-    from fights.present.fight.roster import METER_W, meter
-
-    bar = meter(12, 20, ["#d84a4a", "#d8a84a", "#4ad86a"])
-
-    class Roster(Presenter):
-        def view(self) -> K.Root:
-            pane = K.Pane(
-                title="Fighters",
-                body=(K.Static(Text("HP ").append_text(bar), id="rostertext", classes="exact"),),
-                id="roster",
-                style={"width": "30", "height": "3"},
-            )
-            return K.Root(pane)
-
-    s = H.Session(One(Roster()), (40, 5))
-    text = node(s.view_message(), "rostertext")
-    assert text["cls"] == "exact"
-    chars = [(ch, st) for t, st in text["text"][0] for ch in t]
-    shown = chars[3 : 3 + METER_W]
-    assert "".join(c for c, _ in shown) == "12/20".center(METER_W)
-    filled = round(12 / 20 * METER_W)
-    assert all(st.get("b") == 1 for _, st in shown[:filled])
-    assert all("b" not in st for _, st in shown[filled:])
-
-
 # =========================================================================== in the browser
 
 

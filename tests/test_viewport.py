@@ -19,7 +19,7 @@ from fights.present.map import draw as PM_DRAW
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
-from fights.present.fight.roster import roster_text
+from fights.present.fight.roster import roster_cards
 from fights.present.map.draw import palette_of
 from conftest import spring_trap
 from conftest import stub as sheet
@@ -622,13 +622,10 @@ class TestStatusOrder:
     def test_the_dead_at_the_bottom_of_a_small_roster(self):
         cs = self.chars()[:6]
         R.st(cs[1])["hp"] = -50
-        lines: list = []
-        roster_text(
-            cs, [R.fid(c) for c in cs], cs[0], sides=None, colors={}, palette=palette_of(None), width=60,
-            grid=R.default_grid(), lines=lines,
-        )  # fmt: skip
-        shown = list(dict.fromkeys(x for x in lines if x))
-        assert shown == [R.fid(c) for c in [cs[0], *cs[2:], cs[1]]]
+        cards = roster_cards(
+            cs, [R.fid(c) for c in cs], cs[0], sides=None, colors={}, palette=palette_of(None), grid=R.default_grid()
+        )
+        assert [c.id for c in cards] == [R.fid(c) for c in [cs[0], *cs[2:], cs[1]]]
 
     def test_no_actor_yet(self):
         cs = self.chars()

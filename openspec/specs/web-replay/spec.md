@@ -35,24 +35,23 @@ no token.
 ### Requirement: The fight screen as the viewer draws it
 
 For a size in cells the client sends, the viewer's view SHALL lay the fight screen out with the fight screen's own
-arithmetic (`screen_layout()`) and hold: the header (the title "Brawl" and, as the sub-title, the folder's name and
-"entry N of M"), the roster sidebar (the lines `roster_text()` gives for the fight at that entry, the Textual roster's
-own function), the map pane (the cells `map_text()` draws for that entry's state in the window the layout gives, with
-the fight's tileset and side colours), the turn panel and the details as their titled, bordered panes, the log (the
+arithmetic (`fight_layout()`) and hold: the header (the title "Brawl" and, as the sub-title, the folder's name and
+"entry N of M"), the fighters' bar (the cards `roster_cards()` gives for the fight at that entry, the fight screen's
+own function, with no target), the map pane (the cells `map_text()` draws for that entry's state in the window the layout gives, with
+the fight's tileset and side colours), the turn panel over the details, left of the map, as their titled, bordered panes, the log (the
 narrator's lines of the entries up to that one, styled as the fight screen's log styles them) and the footer (the
 viewer's keys). A fight opens at its last entry.
 
-#### Scenario: The same roster as the fight screen
+#### Scenario: The same fighters' bar as the fight screen
 
 - **WHEN** a fight folder of Dogs in the Alley played four entries is opened in the viewer and, on a copy, in the
-  Textual fight screen with `--resume`
-- **THEN** the viewer's roster spans and the Textual roster's text are the same `roster_text()` output, character for
-  character and style for style
+  fight screen with `--resume`
+- **THEN** the viewer's cards are the ones `roster_cards()` gives for the fight the screen holds, but for the target's mark
 
 #### Scenario: The map cell by cell
 
 - **WHEN** the viewer is resized to 160×45 cells at that fight's last entry
-- **THEN** the map pane's cells are exactly what `map_text()` draws for that state in the window `screen_layout(160,
+- **THEN** the map pane's cells are exactly what `map_text()` draws for that state in the window `fight_layout(160,
   45, ...)` gives
 
 ### Requirement: Stepping through a fight
@@ -152,16 +151,3 @@ isn't the browser's own.
 
 - **WHEN** the viewer is open in Chromium (Playwright) on a fight with four entries and `ArrowLeft` is pressed
 - **THEN** the header's element reads "entry 3 of 4"
-
-### Requirement: The roster's bars in their characters
-
-The text written over a roster's HP and stamina bars SHALL be drawn in the characters `meter()` makes, in Fira Code
-with ligatures and contextual alternates off, bold on the filled part and regular on the rest, as on the Textual
-roster.
-
-#### Scenario: Twelve of twenty
-
-- **WHEN** a fighter at 12 of 20 HP is in the viewer's roster
-- **THEN** the bar's element reads "12/20" centred as `meter()` makes it, the filled part's span bold, with
-  `font-variant-ligatures: none`
-

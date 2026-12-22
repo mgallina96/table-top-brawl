@@ -12,7 +12,7 @@ New here? Start with [Getting started](getting-started.md).
 1. [Getting started](getting-started.md): install, the start menu, your first scenario, your first free fight.
 2. [Playing a fight](playing.md): the start menu, the scenario picker, slots, placement, the map picker, taking a turn, how a fight
    ends, saving and resuming, your saves on another machine.
-3. [The fight screen](fight-screen.md): the roster, the map pane, the turn panel, the details, the log.
+3. [The fight screen](fight-screen.md): the fighters' bar, the turn panel, the details, the map pane, the log.
 4. [The map in play](map.md): moving, previews, overlays, the big map, motion.
 5. [The AI](ai.md): suggestions, fighters the AI plays, sides, lethality, speed, pausing.
 6. [Tournaments](tournaments.md): knockout tournaments, the bracket screen, matches, resuming.

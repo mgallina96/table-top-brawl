@@ -4705,7 +4705,7 @@ class TestTurnPanel:
 
     def test_the_roster_lights_the_actor_and_the_target(self, make_char):
         async def t(app, pilot):
-            _, mine, aimed = PF_ROSTER.ROSTER_BG
+            mine, aimed = PF_ROSTER.ROSTER_BG
             assert [card_of(app, n).background for n in "ABC"] == [mine, "", aimed]
             assert [card_of(app, n).mark for n in "ABC"] == ["actor", "", "target"]
             await press(pilot, "t")  # B the target now: the light moves with it

@@ -209,7 +209,7 @@ by keys and clicks and reads its panes' titles and keys, the focus and the words
 #### Scenario: A turn in the browser
 
 - **WHEN** a fight of Aida Grassi and Pete Rammer is open in Chromium and the jab is chosen and confirmed
-- **THEN** the log shows the jab's narration line, the roster's HP changes, and the turn passes, read from the DOM
+- **THEN** the log shows the jab's narration line, the HP change on the fighters' bar, and the turn passes, read from the DOM
 
 #### Scenario: The editor's kinds
 

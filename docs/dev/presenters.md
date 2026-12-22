@@ -73,7 +73,7 @@ stack with results. It lays nothing out: a click is by component (`click(id, opt
 asks, a list's page; otherwise `BH.DEFAULT_PAGE`). `ctx.scroll_to()` is recorded in `scrolled`, `ctx.copy()` in
 `clipboard`. The fight's and the editor's test views (`tests/fight_harness.py`, `tests/editor_harness.py`,
 `tests/editor_views.py`) read a pane's size from its style's explicit cells (the presenters give their panes
-`screen_layout()`'s), never from a layout. A command line's program is run on the harness through the test seams
+`fight_layout()`'s), never from a layout. A command line's program is run on the harness through the test seams
 `served_fights()` and `served()` (`tests/fight_harness.py`, `tests/loop_scripts.py`), which stand in for the server.
 
 ### A long-running progress worker: the AI turn stream

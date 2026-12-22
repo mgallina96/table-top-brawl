@@ -798,7 +798,7 @@ uv run editor --open world:Ashford/anchor
 ## The replay viewer in the browser
 
 `uv run fights-web --replay <fight folder>` shows a fight in the browser as the fight screen shows it, one entry of
-its log at a time: the roster, the map, the log of the narrator's lines, the header saying which entry is shown. It
+its log at a time: the fighters' bar, the map, the log of the narrator's lines, the header saying which entry is shown. It
 only reads the folder, never writes it. Nothing can be played in it yet, but its map answers the keys and the mouse.
 
 - `←` / `→` step one entry back and forward, `home` goes to the opening and `end` to the last entry. A fight opens at

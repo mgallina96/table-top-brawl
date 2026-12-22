@@ -110,7 +110,7 @@ and the ruler counts its rows. The other levels aren't hidden:
 - a fighter on a level above is marked `↑` on the cell under them, in their side's colour;
 - the line under the map counts the fighters on other levels: "2 above ■ ■", "1 below ■".
 
-The roster names everyone's level, and the turn panel says when a target is on another level ("· on the bar floor").
+A fighter's tooltip in the fighters' bar names their level, and the turn panel says when a target is on another level ("· on the bar floor").
 A fall shows on the level it starts from: the faller goes onto the open air, "falls" is called out there, and their
 landing flashes on the level below.
 

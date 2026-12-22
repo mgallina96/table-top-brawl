@@ -1334,6 +1334,17 @@ def flat_map(*, on: bool) -> Iterator[None]:
 
 
 @contextlib.contextmanager
+def log_shown() -> Iterator[None]:
+    """Fights open with their log pane while it lasts, whatever the data root's settings.json says (nothing written)."""
+    real = SET.hide_log
+    SET.hide_log = lambda _data=None: False
+    try:
+        yield
+    finally:
+        SET.hide_log = real
+
+
+@contextlib.contextmanager
 def gore_flag(*, on: bool) -> Iterator[None]:
     """The gore flag on while it lasts (`on`), whatever the data root's settings.json says; nothing is written."""
     if not on:
@@ -1352,7 +1363,7 @@ def drive(recipe: Recipe, work: Path) -> Harness:
 
     A recipe shot without the GPU shows the flat map (flat_map()): its fight's view state starts flat.
     """
-    with flat_map(on=not recipe.gpu):
+    with flat_map(on=not recipe.gpu), log_shown():
         h = Harness(recipe.app(work), recipe.size)
         shot = Shot(h)
         settle(h)
@@ -1370,21 +1381,24 @@ def run(names: list[str], out: Path, browser: object = None) -> list[Path]:
     SET.activate(SET.choose(env=False))  # as a program opens it: the default setting's library
     out.mkdir(parents=True, exist_ok=True)
     written = []
-    cameras: dict[bool, Camera] = {}
+    camera, gpu = None, False  # one at a time: Playwright runs once in a thread
     try:
         for recipe in [r for r in RECIPES if r.name in names]:
-            if recipe.gpu not in cameras:
-                cameras[recipe.gpu] = Camera(browser, gpu=recipe.gpu)
+            if camera is None or recipe.gpu != gpu:
+                if camera is not None:
+                    camera.close()
+                    camera = None  # closed: not again, should the next one fail to start
+                camera, gpu = Camera(browser, gpu=recipe.gpu), recipe.gpu
             with (
                 tempfile.TemporaryDirectory(prefix="fights_shot_", ignore_cleanup_errors=True) as tmp,
                 gore_flag(on=recipe.gore),
             ):
                 h = drive(recipe, Path(tmp))
                 path = out / f"{recipe.name}.png"
-                cameras[recipe.gpu].shoot(session_of(h), recipe.size, path, gpu=recipe.gpu)
+                camera.shoot(session_of(h), recipe.size, path, gpu=recipe.gpu)
                 written.append(path)
     finally:
-        for camera in cameras.values():
+        if camera is not None:
             camera.close()
     return written
 
