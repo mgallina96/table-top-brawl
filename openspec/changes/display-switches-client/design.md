@@ -77,6 +77,30 @@ above the mezzanine", "3D view" and "Log hidden: N shows it" are raised in the p
 **9. The sides' colours stay in their order.** One tree and several levels change what is drawn first; the colours are
 asked for in the fight's own order of sides when it opens, before anything is drawn.
 
+## What changed in practice
+
+- **A map with one level keeps its node** (decision 5): no `Level` child, its cells and layers on the map's node as
+  before, so the painter, the placer and the world's maps needed no new shape.
+- **The host still holds the level shown**, told by the page: `level` and `look` ride on the `cursor` message, since the
+  cursor's words, a click and the next `home` are about that level. The `level` message is gone, and `level_step()` with it.
+- **`focus` says more than the focus** (decision 3): what has the whole screen and which panes are hidden. Only a map
+  that shows is animated, and Tab skips a hidden pane. No map or pane comes back for it.
+- **`setting` shares the focus's number**: an answer to a `setting` sent before a focus must not move it back either.
+- **The page guesses the map's cursor when it focuses the map**, as the host will place it, so arrows typed at once
+  move it; the guess goes when the host's answer comes.
+- **The panes given back by the host** (a target picked, an undo) are a counter on the `Panes` node, `back`: raised, the
+  page drops the big map and the whole-screen log. A map the page had hidden shows when the host focuses it.
+- **A switch key that reaches the host** (before the page had the view) comes back as a `map_key`, like a view key.
+- **Esc on the map stays the host's**: it also ends an aim and a destination. The replay always shows its map.
+- **The panel of the narrator** (`V`) takes its columns by the node's `beside`: whether it opens is the host's.
+- **The colours** (decision 9) go down the map's rows, then in the turn order: what the drawing did while the map
+  showed. A fight opened with its map hidden gave them in the roster's order, and now gives them as any other.
+- **Two notices went**: "Sides shown" and "Sides hidden" (the map's border says "sides"); the header no longer does.
+- **`3` keeps the zoom** (decision 4): a small map in a fight opened flat no longer grows to fit at the first `3`.
+- **A level's name in the pane's title** is written by the page over a mark the host leaves.
+- **What it costs**: the warehouse's first view flat goes from 106 to 202 KB (what the 3D view's always was), and a
+  change of the flat map draws its floor too.
+
 ## Risks / Trade-offs
 
 - [Two sides route keys] → only the keys in `switches` and `view_keys` are the client's, both made from the bindings the
