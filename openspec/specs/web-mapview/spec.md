@@ -5,15 +5,15 @@ TBD - created by archiving change web-mapview. Update Purpose after archive.
 ## Requirements
 ### Requirement: Map keys as MapView answers them
 
-A focused map SHALL answer the keys of `MapView.BINDINGS` through `MapState`, one source for both hosts: the arrows
-and `h` `j` `k` `l` move the cursor to the next shaded cell that way (a cell not shaded is skipped; none: it stays),
-the window keeping `MARGIN` cells round the cursor; `H` `J` `K` `L` and shift+arrows pan the window by `PAN` cells and
-PgUp / PgDn by its height, following off; `c` centres the window on the actor (the cursor when there is none),
-following on; `[` / `]` centre the previous / next fighter in the order the owner gives; `<` / `>` show the level on the
-left / right, the cursor going to the nearest shaded cell of that level; `z` opens and closes the overview, where the
-arrows move the overview's cursor and the window with it, Enter or a click centres the detail view there and `z` or
-Esc puts the window back where it was; Enter on a shaded cell picks it and Esc clears. A key the map doesn't bind
-SHALL go on to the presenter.
+A focused map's view keys SHALL be answered by the client, from the node's `view_keys` (made from `MAP_BINDINGS` and the
+owner's bindings): the arrows and `h` `j` `k` `l` move the cursor to the next shaded cell that way (a cell not shaded is
+skipped; none: it stays), the window keeping `MARGIN` cells round the cursor; `H` `J` `K` `L` and shift+arrows pan the
+window by `PAN` cells and PgUp / PgDn by its height, following off; `c` centres the window on the actor (the cursor when
+there is none), following on; `[` / `]` centre the previous / next fighter in the order the owner gives; an owner's key
+for `map.fit` (`z` on the replay viewer and the editor's painter and picker, `v` on the placers; `0` on the fight's)
+zooms the map to fit, and back. `<` / `>` (the level on the left / right, the cursor going to the nearest shaded cell of
+that level), Enter (picks the cursor's shaded cell), Esc and every key the map doesn't bind SHALL go to the host. A view
+key that reaches the host SHALL be sent back to the client, which answers it.
 
 #### Scenario: The cursor skips what isn't shaded
 
@@ -28,42 +28,44 @@ SHALL go on to the presenter.
 #### Scenario: Up a level
 
 - **WHEN** the map of `two_level_loft.json` shows the ground and `>` is pressed
-- **THEN** the window shows the mezzanine, following is off, and the cursor is on the mezzanine's shaded cell nearest
+- **THEN** the map shows the mezzanine, following is off, and the cursor is on the mezzanine's shaded cell nearest
   where it was
 
-#### Scenario: The overview and back
+#### Scenario: Fit and back
 
-- **WHEN** `z` is pressed on a focused map, then `right` twice, then `z` again
-- **THEN** the overview is shown with its cursor moved two characters' worth of cells, and after `z` the window's
-  corner is where it was before the overview opened
+- **WHEN** `z` is pressed on a focused map whose owner binds it to `map.fit`, then `z` again
+- **THEN** the whole map shows, then the zoom and the window are what they were
 
 #### Scenario: Picking a cell
 
 - **WHEN** a presenter's focused map has its cursor on the shaded cell (5, 4) and `enter` is pressed
 - **THEN** the presenter receives `MapPicked` for its map with the cell (5, 4)
 
+#### Scenario: A key before the focus
+
+- **WHEN** `m` and `right` are pressed before the answer to `m` is in
+- **THEN** the map has the focus and its cursor has moved one shaded cell right
+
 ### Requirement: The mouse on the map
 
-The client SHALL send a press, a release, a move and a wheel turn over a map as the place on the map's text (the
-column and row in characters from the text's corner) with the modifiers, and the web host SHALL turn it into a map
-cell as `MapView.cell_at()` makes it: the map's offset (padding and rulers) taken off, two characters a cell in the
-detail view, `overview_cell()` in the overview (below the level names' line on a map with levels), nothing outside
-the map's cells. A click on a shaded cell SHALL move the cursor there and pick it (`MapPicked`); a click on another
-cell SHALL give the presenter `FighterClicked` with it; a click in the overview SHALL centre the detail view there. A
-wheel turn SHALL pan the window `WHEEL` rows (with shift, columns), following off, and SHALL NOT scroll the page. A
-move onto a new cell SHALL give the presenter `CellHovered` with it once, and the text the presenter sets as the map's
-tooltip SHALL be drawn as Textual's tooltip; leaving the map SHALL clear the hovered cell and the tooltip.
+The client SHALL find the map cell under a press, a release and a move, through its window, zoom and rulers, and SHALL
+send it as that cell with the modifiers; outside the map's cells a press or a release SHALL send no cell and a move
+SHALL send `leave`. A click on a shaded cell SHALL move the cursor there and pick it (`MapPicked`); a click on another
+cell SHALL give the presenter `FighterClicked` with it. The wheel over a map SHALL do nothing: no message, no pan, no
+zoom, and no scroll or zoom of the page. A move onto a new cell SHALL give the presenter `CellHovered` with it once, and
+the text the presenter gives for it SHALL be drawn as a tooltip; leaving the map SHALL clear the hovered cell and the
+tooltip.
 
-#### Scenario: A click two characters a cell
+#### Scenario: A click through the window
 
-- **WHEN** the map's offset is (4, 1), its window's corner is (10, 0), and a click lands at column 9, row 3 of the
-  map's text
-- **THEN** the cell clicked is (12, 2)
+- **WHEN** the rulers take 4 characters and 1 line, the window's corner is (10, 0), and a click lands on the third cell
+  of the window's third row
+- **THEN** the cell sent is (12, 2)
 
-#### Scenario: The wheel with shift
+#### Scenario: The wheel does nothing
 
-- **WHEN** the wheel turns down once over the map with shift held
-- **THEN** the window moves 3 columns right and following is off
+- **WHEN** the wheel turns over the map, with shift held or not
+- **THEN** the window stays where it is
 
 #### Scenario: Hovering a cell
 
@@ -107,7 +109,7 @@ The client SHALL play the frames on a motion timeline:
 So an on-time frame never moves the frames after it, a duration is rounded to the nearest display frame, and a late
 display frame pauses the motion instead of compressing it.
 
-A frame MAY carry `ops` (patch ops of other components that change with it: the roster's text with a hit's flash),
+A frame MAY carry `ops` (patch ops of other components that change with it: the fighters' cards with a hit's flash),
 which the client SHALL apply in the same paint as the frame's cells; the patch with the `play` SHALL then leave those
 fields out (the tree held for the client takes the last frame's).
 
@@ -167,16 +169,16 @@ The client SHALL record its pace in `window.__fights`:
 - **THEN** the client gets one `play` of the fight's map with the turn's frames and the map's motion number, and the
   patch after it changes no field of the map (a changed field would draw the map again)
 
-#### Scenario: The roster's flash in the frames
+#### Scenario: The fighters' flash in the frames
 
 - **WHEN** a jab that hits is played on the fight screen in a web session
-- **THEN** each frame of the `play` that flashes the target's cell carries a `set` of the roster's text, and the patch
-  with the `play` sets no roster text
+- **THEN** each frame of the `play` that flashes the target's cell carries a `set` of the fighters' cards, and the patch
+  with the `play` sets no cards
 
 #### Scenario: A worker's post mid-motion
 
 - **WHEN** a worker posts to the fight screen (the AI turn stream's pick) while a played turn's frames are playing
-- **THEN** the patch it brings holds no cells of the map and no roster text, and the patch the motion's end brings
+- **THEN** the patch it brings holds no cells of the map and no fighters' cards, and the patch the motion's end brings
   holds every cell that differs from the last frame
 
 #### Scenario: The client ends the motion
@@ -276,93 +278,67 @@ The client SHALL record its pace in `window.__fights`:
 
 ### Requirement: Zoom
 
-Ctrl+plus and ctrl+minus SHALL step a zoomable map's zoom through `ZOOMS` (plus: in): the client SHALL send them as
-the keys `ctrl+plus` and `ctrl+minus` whatever key the layout puts plus and minus on (`=` and `_` on theirs, the
-numpad's), stopping the browser's page zoom, and the screen's bindings SHALL step the map (the fight's map, the icon
-preview's main map); its owner SHALL fit the window to the pane at that zoom (fewer, bigger cells in the same room).
-The client SHALL draw every character of the map that many times bigger and turn the mouse into the place on the
-map's text through it. The wheel SHALL never zoom a map: with ctrl or cmd held (a trackpad's pinch) it SHALL send
-nothing, the page's zoom stopped too. The `zoom` map action SHALL still step a zoomable map. The fight's map SHALL be
-zoomable, its subtitle naming a zoom other than 100%. A map that isn't zoomable SHALL ignore a step; the terminal
-draws every map at 100%, and the zoom keys there SHALL leave it so.
+Ctrl+plus and ctrl+minus SHALL step a map's zoom through `ZOOMS` (plus: in) in the client, whatever key the layout puts
+plus and minus on (`=` and `_` on theirs, the numpad's), stopping the browser's page zoom, on every map that has no fixed
+zoom; the screen's one map SHALL take them without the focus. The client SHALL draw every character of the map that
+many times bigger and fit the window to the pane at that zoom (fewer, bigger cells in the same room). The wheel SHALL
+never zoom a map. The pane's border SHALL name a zoom other than 100%. A zoom step SHALL leave the map's room as tall as it
+was, and on the flat map SHALL glide (160 ms): the map drawn at the new zoom grows or shrinks from where its cells were,
+over the look it had.
 
-A middle-button drag over a map SHALL pan its window for as long as the button is held: the client SHALL turn the
-mouse's move into whole cells at the map's zoom, keep the rest for the next move and send a `pan` map action with
-`dx`, `dy` (the window's move, the opposite of the mouse's: the map follows it), never a press, a release, a click or
-a hover; the window SHALL move by them, clamped to the map, following off. The answer to a pan or a wheel that
-moved the window SHALL carry the moved map, events or none. One pan SHALL wait for the server's answer
-at a time (250 ms at most), the moves meanwhile sent as one pan after it. A map with a window SHALL carry its first
-cell as `win`; between two frames the client SHALL slide the drawn map with the mouse by the move less what the
-frames have moved it, at most 1.5 cells either way. The release SHALL settle on the nearest cell (more than half a
-cell left: one more) and the slide SHALL go once the last pan's frame is in.
+A middle-button drag over a map SHALL move its window with the mouse, to the pixel, for as long as the button is held
+(the map follows the mouse), stopping where the window can go no further, following off, and SHALL send nothing: no press,
+release, click or hover. The release SHALL settle the window on the nearest cell.
 
-`0` on the fight screen SHALL zoom the map to fit: the biggest zoom, in steps of 0.05 from 0.25 to the last of
-`ZOOMS`, at which the window holds the whole map (on a map with levels, the level shown), kept as the pane is
-resized, the subtitle saying "zoom fit" and the percentage. A zoom key from a fit SHALL step to the next of `ZOOMS`
-that way and end the fit; `0` again SHALL go back to 100%. Without a client that scales the map (no `layers`), `0`
-SHALL leave the zoom at 100% and say that it works in the browser.
+Zoom to fit (`0` on the fight screen, the owner's `map.fit` key elsewhere) SHALL take the biggest zoom, in steps of 0.05
+from 0.25 to the last of `ZOOMS`, at which the window holds the whole level shown, kept as the pane is resized, the
+border saying "zoom fit" and the percentage. A zoom key from a fit SHALL step to the next of `ZOOMS` that way and end the
+fit; the key again SHALL go back to the zoom and the window before it.
 
 #### Scenario: Zoom to fit
 
-- **WHEN** the user presses `0` in the browser on a fight on the warehouse, bigger than the pane
-- **THEN** the window holds the whole map at the biggest such zoom, the subtitle says "zoom fit", a bigger pane fits it
+- **WHEN** the user presses `0` on a fight on the warehouse, bigger than the pane
+- **THEN** the window holds the whole map at the biggest such zoom, the border says "zoom fit", a bigger pane fits it
   again at a bigger zoom, and `0` again is 100%
-
-#### Scenario: Zoom to fit in the terminal
-
-- **WHEN** the user presses `0` without a client that scales the map
-- **THEN** the zoom stays 100%
 
 #### Scenario: Zoomed in
 
-- **WHEN** the user presses ctrl+plus on the fight in the browser
-- **THEN** the zoom is 125%, the window holds fewer cells, the map's box is no taller than before and the subtitle
-  says "zoom 125%"
-
-#### Scenario: Zoom keys without a scaling client
-
-- **WHEN** the user presses ctrl+plus without a client that scales the map
-- **THEN** the zoom stays 100%
+- **WHEN** the user presses ctrl+plus on the fight
+- **THEN** the zoom is 125%, the window holds fewer cells, the map's box is as tall as before, the border says "zoom
+  125%" and no message is sent
 
 #### Scenario: Zoom keys
 
 - **WHEN** ctrl is held with `=`, `+` (on its own key, as on an Italian keyboard, or the numpad's), `-` or the
   numpad's minus
-- **THEN** the client sends `ctrl+plus` or `ctrl+minus` (client test)
+- **THEN** the map's zoom steps and the page's doesn't
 
-#### Scenario: The wheel never zooms
+#### Scenario: The same room at every zoom
 
-- **WHEN** the wheel turns over a map with ctrl or cmd held
-- **THEN** no message is sent; without them it pans (client test)
+- **WHEN** the fight's map is zoomed through every step, flat or in 3D
+- **THEN** its height on the page doesn't change
 
-#### Scenario: Not zoomable
+#### Scenario: A smooth zoom
 
-- **WHEN** a zoom step reaches a map whose owner doesn't fit it to a zoom
-- **THEN** its zoom stays 100%
+- **WHEN** ctrl+plus zooms the flat map from 100% to 125%
+- **THEN** every cell starts where it was drawn and glides to its new place
+
+#### Scenario: A fixed zoom isn't stepped
+
+- **WHEN** ctrl+plus is pressed over a map with a fixed zoom
+- **THEN** its zoom doesn't change
 
 #### Scenario: Drag to pan
 
-- **WHEN** the middle button drags over the map 25 pixels right with cells 20 pixels wide, then 20 more right and 32
-  up with lines 16 high
-- **THEN** the client sends a `pan` of one column left, then one column left and two rows down (client test), and the
-  server moves the window by a `pan`'s cells, clamped, following off, with no press, click or hover, each answer
-  carrying the moved map (a browser test drags and checks every pan's answer)
+- **WHEN** the middle button drags the map 45 pixels right and 32 up, with cells 20 pixels wide and 16 high, and is
+  released
+- **THEN** the map follows the mouse to the pixel, the window then starts two columns further left and two rows further
+  down, and no message was sent
 
-#### Scenario: A fast drag never queues
+#### Scenario: The map's edge
 
-- **WHEN** three moves ask for pans while the first waits for its answer
-- **THEN** the second and third go as one pan once the answer is in (client test)
-
-#### Scenario: The map follows the mouse
-
-- **WHEN** the middle button drags half a row, then a whole row whose frame isn't in yet
-- **THEN** the map is slid by the pixels moved, then by the whole row, and by the rest once the frame moved the window
-  (client test; a browser test sees the slide during a drag and none after the release)
-
-#### Scenario: The release settles on a cell
-
-- **WHEN** the button is released a column and a half left of the press
-- **THEN** a second column's pan is sent and nothing stays slid once both frames are in (client test)
+- **WHEN** a drag goes past where the window can move
+- **THEN** the map stops there and nothing springs back at the release; moving back past the edge moves it again
 
 ### Requirement: The client draws ground layers
 
@@ -1053,6 +1029,11 @@ figures; with `guides` false (the default, not sent) the map SHALL draw as befor
 ### Requirement: A fixed zoom
 A `kit.Map` with `fixed_zoom` true SHALL keep its presenter's `zoom`: the zoom keys SHALL never step it.
 
+#### Scenario: The zoom strip's maps
+
+- **WHEN** the icon preview's strip shows its maps with `fixed_zoom` at 0.75, 1, 1.5, 2 and 3 and ctrl+plus is pressed
+- **THEN** each keeps its zoom
+
 ### Requirement: Liquids drawn as a looping mosaic in the browser
 
 The client SHALL draw a cell with flag WATER or LAVA as a looping mosaic of characters in the place of its glyph,
@@ -1395,7 +1376,7 @@ It SHALL NOT be drawn while the tab is hidden.
 
 #### Scenario: Callouts ignore the light
 
-- **WHEN** a callout is held over a dark part of a dark map
+- **WHEN** a callout is held over a dark part of a dark map in the tactical view
 - **THEN** the darkness over its cells (the cells flagged TOP) is white and the glow there black: the callout is an
   overlay the light neither shades nor tints, while the dark cells beside it are shaded as ever
 
@@ -1517,40 +1498,41 @@ A node or an effect without these fields SHALL be drawn with the shipped default
 
 ### Requirement: The map on a canvas in its pane
 
-The client SHALL draw a `Map` component as a canvas placed by the DOM inside its pane, its cells cut from the map's
-text by the host (two characters a cell in the detail view, one in the overview) with their characters and colours as
-`map_text()` draws them, and after an event the host SHALL send only the map cells that changed. The pane's border,
-title and subtitle SHALL be the pane component's.
+The host SHALL send a `Map` component as the cells of the whole level shown, two characters a cell, cut from the map's
+text with their characters and colours as `map_text()` draws them (no cursor, padding, ruler or callout among them) and
+`origin`, the map cell of the first one; after an event it SHALL send only the map cells that changed. The client SHALL
+draw the cells its window holds on a canvas inside the map's pane, a map smaller than the window centred. The pane's
+border, title and subtitle SHALL be the pane component's, the client putting the view's own words (the zoom, the actor off
+screen) before the host's in the subtitle.
 
 #### Scenario: One cell moved
 
 - **WHEN** the cursor moves one cell on a focused map in the browser
-- **THEN** the patch holds the map's two cells whose look changed and the pane's subtitle, and nothing else of the map
+- **THEN** no patch holds a cell of the map, and the pane's subtitle names the new cell
+
+#### Scenario: The whole level
+
+- **WHEN** a fight on the 50×50 warehouse is opened at 160×45
+- **THEN** the node holds 50 rows of 50 cells, and the canvas draws those the window holds
 
 #### Scenario: The canvas in the pane
 
 - **WHEN** the fight screen is open in Chromium at 160×45
-- **THEN** the map's canvas is inside the map pane's element, and its size is the map window's cells times the cell's
-  size
+- **THEN** the map's canvas is inside the map pane's element, and its size is the window's cells times the cell's size
 
 ### Requirement: Marks sent by appending
 
 When a `layers` map node's `ground` changes and its old `ground` is a prefix of the new one, the server SHALL send
 `{"op": "ground", "s": screen, "id": node, "add": [entries]}` with the entries past the old length, and SHALL leave
 `ground` out of the node's `set` (its `round` and `fresh_from` go in the `set` as other fields do). Any other change
-of `ground` (a pan, a level shown, an undo) SHALL be sent whole in the `set`, as before. A `ground` held back during a
-motion SHALL be sent at its end against the `ground` the client holds, as an op when that is a prefix. The client
-SHALL append an op's entries to the node's `ground`.
+of `ground` (a level shown, an undo) SHALL be sent whole in the `set`. A `ground` held back during a motion SHALL be sent
+at its end against the `ground` the client holds, as an op when that is a prefix. The client SHALL append an op's entries
+to the node's `ground`.
 
 #### Scenario: A turn appends
 
-- **WHEN** a `layers` session shows a fight whose window holds 300 marks, and a turn adds a `spray` in the window
+- **WHEN** a `layers` session shows a fight whose level holds 300 marks, and a turn adds a `spray` on it
 - **THEN** the patch holds a `ground` op adding one entry, and no `set` of `ground`
-
-#### Scenario: A pan sends it whole
-
-- **WHEN** the window pans one cell
-- **THEN** the patch sets the node's `ground` whole
 
 #### Scenario: An undo sends it whole
 
@@ -1564,9 +1546,9 @@ SHALL append an op's entries to the node's `ground`.
 
 ### Requirement: The map's drawing and state in `fights.present.map`
 
-The map's drawing (`map_text()`, `draw_cell()`, `Viewport`, `overview_text()`, `legend_text()`, `offscreen()`,
-`ruled()`, `build_animation()`, `Frame`, `Animation`, the callouts) and the map's state and actions (`MapState`)
-SHALL live in the package `fights.present.map`, which loads no `textual` module, and every module that draws or
+The package `fights.present.map` SHALL hold the map's drawing (`map_text()`, `draw_cell()`, `Viewport`,
+`legend_text()`, `elsewhere()`, `build_animation()`, `Frame`, `Animation`, the callouts) and the host's part of its state
+(`MapState`), which loads no `textual` module, and every module that draws or
 moves a map SHALL import them from there.
 
 #### Scenario: A fresh interpreter draws a map
@@ -1581,4 +1563,89 @@ moves a map SHALL import them from there.
 - **WHEN** the modules under `src/`, `tests/` and `docs/` are searched for an import of `map_text`, `Viewport` or
   `build_animation`
 - **THEN** every one imports it from `fights.present.map`
+
+### Requirement: The browser owns the map's view
+
+The client SHALL hold, for each map, its window (the first cell shown and how many fit the pane), its zoom, whether it
+follows the action and its cursor, and SHALL draw every change of them on the next display frame without sending a
+message or waiting for one, the cursor's place excepted (Cursor and hover answer at once). The host SHALL NOT hold a
+window, a zoom or whether the map follows. The view SHALL outlive a patch that replaces the map's pane and a
+reconnection, and SHALL start afresh for another map. A pan, a zoom or a drag during a motion SHALL move the view and
+leave the motion playing.
+
+#### Scenario: A pan with a server that doesn't answer
+
+- **WHEN** the server stops answering and the user pans the warehouse with `shift+right`, drags it and zooms it
+- **THEN** each shows on the next display frame, no message is sent, and nothing moves back when the server answers
+  again
+
+#### Scenario: A pan during a turn
+
+- **WHEN** an AI turn's motion plays and the user pans
+- **THEN** the window moves and the motion's later frames still play
+
+#### Scenario: The pane replaced
+
+- **WHEN** the map is panned to (10, 5) and a patch replaces the pane it is in
+- **THEN** the window still starts at (10, 5)
+
+### Requirement: The host asks for a look
+
+The map node SHALL carry `look`, `[n, x, y, kind]`, when the host wants a cell seen, `n` higher than the one before,
+and the client SHALL apply each `n` once: `turn` SHALL centre the window on the cell, `follow` SHALL centre it only while
+the map follows the action, and `show` SHALL scroll it by the least that shows the cell 2 cells from the edge.
+
+#### Scenario: An AI turn while looking elsewhere
+
+- **WHEN** the user has panned away and a `look` of kind `follow` arrives
+- **THEN** the window stays
+
+#### Scenario: Applied once
+
+- **WHEN** a `look` of kind `turn` was applied, the user pans, and a patch arrives with the same `n`
+- **THEN** the window stays where the user put it
+
+### Requirement: Cursor and hover answer at once
+
+The client SHALL draw the cursor's new cell and the hovered cell's outline on the display frame after the key or the
+mouse move. It SHALL send the cursor's cell to the host (one message a display frame at most, the last cell) before
+any key or press that follows it, and the host SHALL ignore a cell that isn't shaded. The host's words and previews for
+the cursor SHALL be drawn when they arrive. A hovered cell SHALL be sent once, and its tooltip SHALL be shown only
+while the mouse is on the cell it was made for.
+
+#### Scenario: The cursor doesn't wait
+
+- **WHEN** the server takes a second to answer and `right` is pressed three times on a focused map
+- **THEN** the cursor is three shaded cells further right at once
+
+#### Scenario: Enter picks what the user saw
+
+- **WHEN** `right` then `enter` are pressed on a slow server
+- **THEN** the presenter receives `MapPicked` with the cell the cursor was drawn on
+
+#### Scenario: A late tooltip
+
+- **WHEN** the mouse goes from (7, 3) to (8, 3) before the words for (7, 3) arrive
+- **THEN** the words for (7, 3) are not shown
+
+### Requirement: The map drawn only when it changes
+
+The host SHALL draw a map's text and layers only when something they show changed since they were last drawn, and at
+most once for one message; a message that changes nothing they show SHALL draw no map and SHALL send no cell of it. The
+map drawn SHALL always be the one a fresh drawing gives.
+
+#### Scenario: A step in the action list
+
+- **WHEN** the highlight moves between two actions that shade and preview nothing on the map
+- **THEN** `map_text()` isn't called and the patch holds no op for the map
+
+#### Scenario: Drawn once
+
+- **WHEN** a destination is set on a map in the 3D view
+- **THEN** the map's text is drawn once and its bare floor once
+
+#### Scenario: Never stale
+
+- **WHEN** a scripted fight goes through moves, picks, overlays, levels, turns and an undo
+- **THEN** after every key the map sent equals one drawn afresh
 

@@ -6,11 +6,18 @@
 // component). The focus (`ui.focus`) and the ids of the nodes holding it (`ui.path`) are what the components read
 // for their focus looks.
 import type { CellPatch, Node, Op, Screen, ToastData } from "./protocol";
+import { opening, type PanesNode, type ScreenState, type Settings } from "./screen";
 
 export class NodeBox {
   n = $state.raw<Node>({ k: "", id: "" });
   kids = $state.raw<NodeBox[]>([]);
   parent: NodeBox | null;
+  /** A pane's: the words of the map view in it, before its own subtitle (Map.svelte sets them). */
+  lead = $state("");
+  /** ... the name of the level it shows (what LEVEL_MARK in the pane's title stands for), and "sides" after its words. */
+  level = $state("");
+  /** A pane of the fight screen not shown (Panes.svelte sets it): kept in the page, its map at rest. */
+  hidden = $state(false);
   /** A map's canvas: told of the cells an op changed (set by the Map component). */
   onCells: ((cells: CellPatch[]) => void) | null = null;
   /** A map's 3D view: told of the floor's cells a `floor` op changed (web-map-3d). */
@@ -40,6 +47,12 @@ export const ui = $state({
   focus: null as string | null,
   path: new Set<string>() as Set<string>,
   toasts: [] as ToastData[],
+  notes: [] as ToastData[], // the page's own, after the server's
+  size: [160, 45] as [number, number], // the window's cells
+  told: 0, // the number of the page's last message with one (a focus, a setting) ...
+  taken: 0, // ... and of the last the server had taken when it made its last answer
+  settings: { map_3d: true, hide_log: false } as Settings,
+  fight: null as { key: string; back: number; state: ScreenState } | null, // the panes' state, kept while the fight is
   generation: 0, // a new view (the components scroll their focus and highlights into view again)
 });
 
@@ -52,6 +65,36 @@ export function setView(screens: Screen[], focus: string | null, toasts: ToastDa
   ui.toasts = toasts;
   ui.generation++;
   setFocus(focus);
+}
+
+export const LEVEL_MARK = "\ue000"; // in a map's pane's title: the level shown is named there (kit.LEVEL_MARK)
+
+/** A pane's title, the level its map shows named in it. */
+export const titled = (title: string, level: string): string => title.replace(LEVEL_MARK, level ? ` · ${level}` : "");
+
+/** An answer older than what the page did since: its focus and its maps' cursors are let be. */
+export const stale = (): boolean => ui.taken < ui.told;
+
+/** The nearest box of kind `k` round `box` (itself not). */
+export function around(box: NodeBox, k: string): NodeBox | null {
+  let at = box.parent;
+  while (at && at.n.k !== k) at = at.parent;
+  return at;
+}
+
+/** The fight screen's box on the top screen (or the topmost one with it: `anywhere`), or null. */
+export function fightBox(anywhere = false): NodeBox | null {
+  for (const s of [...ui.screens].reverse()) {
+    for (const box of s.index.values()) if (box.n.k === "Panes") return box;
+    if (!anywhere) return null;
+  }
+  return null;
+}
+
+/** The panes' state for the fight on the page, a new fight's as the settings say. */
+export function openFight(): void {
+  const panes = fightBox(true)?.n as PanesNode | undefined;
+  if (panes && ui.fight?.key !== panes.fight) ui.fight = { key: panes.fight, back: panes.back, state: opening(ui.settings, panes) };
 }
 
 /** The focus moved (or not): the ids holding it found again. */

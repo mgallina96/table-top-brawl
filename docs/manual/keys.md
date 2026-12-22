@@ -49,7 +49,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `y` | Next target of the second blow (a spread action) |
 | `F` | Fighters |
 | `D` | Details |
-| `N` | The log; N again: on the whole screen; N again: back |
+| `N` | The log; N again: on the whole screen; N again: hidden, its rows to the map; N again: back |
 | `V` | The narrator's passages; V again: closed |
 | `X` | In the narration: show or hide the hidden passages (rewritten, taken back, hidden by you) |
 | `esc` | Back to the actions |
@@ -71,9 +71,9 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `m` | Map |
 | `M` | Big map |
-| `0` | The whole map in the pane (the browser only); 0 again: 100% |
-| `^+` | The map's cells bigger (the browser only) |
-| `^-` | The map's cells smaller (the browser only) |
+| `0` | The whole map in the pane; 0 again: as it was |
+| `^+` | The map's cells bigger |
+| `^-` | The map's cells smaller |
 | `v` | Order fighters |
 | `O` | Overlays: threat, sight |
 | `S` | Every fighter's side, above everything |
@@ -85,7 +85,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `}` | Motion faster |
 | `{` | Motion slower |
 | | *on the focused map:* |
-| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
+| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
 | `pgdn` | Page down |
@@ -96,7 +96,6 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `]` | Next fighter |
 | `<` | Previous level (the tab on the left) |
 | `>` | Next level (the tab on the right) |
-| `z` | Overview |
 
 ### Fight
 
@@ -539,6 +538,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `o` | Outline |
 | `-` | Line |
 | `e` | Pick glyph |
+| `z` | The whole map |
 | `0` | Risk 0 |
 | `1` | Risk 1 |
 | `2` | Risk 2 |
@@ -549,7 +549,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `7` | Risk 7 |
 | `8` | Risk 8 |
 | `9` | Risk 9 |
-| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
+| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
 | `pgdn` | Page down |
@@ -558,7 +558,6 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `]` | Next fighter |
 | `<` | Previous level (the tab on the left) |
 | `>` | Next level (the tab on the right) |
-| `z` | Overview |
 
 ### The map form
 
@@ -586,8 +585,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `X` | Clear trigger zones |
 | `c` | Clear slot |
 | `del` | Remove |
-| `v` | Overview |
-| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
+| `v` | The whole map |
+| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
 | `pgdn` | Page down |
@@ -611,8 +610,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `>` | Map below the entry |
 | `⏎` | Select |
 | `esc` | Cancel marking |
-| `v` | Overview |
-| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
+| `v` | The whole map |
+| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
 | `pgdn` | Page down |
@@ -626,6 +625,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `⏎` | Pick |
 | `esc` | Cancel |
+| `z` | The whole map |
 
 ### The scenario form
 

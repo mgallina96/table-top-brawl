@@ -126,7 +126,7 @@ a list of them, each:
 At the end of every turn, played or skipped, every fighter who can act (not down, not out cold) goes through the
 turn's deaths and downs, in the order they joined the fight, and each trait fires at most once for each of them. The
 log says it ("Ghoul 2 loses heart as Ghoul Alpha 1 falls"). A trait rolls no dice: a fight without traits plays
-exactly as before. The fight's roster lists a fighter's traits by name, and the details list the target's with
+exactly as before. Hovering a fighter's card lists their traits by name, and the details list the target's with
 their descriptions.
 
 The shipped ghouls (`monsters.json`) are a pack: every one is tagged `ghoul`, the alpha and the omega `pack_leader`

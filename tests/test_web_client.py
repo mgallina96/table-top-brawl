@@ -27,7 +27,7 @@ from fights.web import tree as T
 from menu_runs import LOAD, chronicle_with_a_save, runs
 from present import Harness
 from test_editor import data, mirror  # noqa: F401  the editor's fixture copies
-from web_browser import field_focused, frames, poll, settled
+from web_browser import field_focused, frames, poll, settled, window_of
 from web_tree import node, ops_of, words
 
 SIZE = (160, 45)
@@ -425,16 +425,15 @@ def test_a_panel_key_moves_the_focus(chromium, tmp_path):
         inside = page.evaluate("!!document.querySelector('[data-id=mappane] canvas[data-map=map]')")
         frame = page.evaluate("""() => { const c = document.querySelector('canvas[data-map=map]');
             const r = c.getBoundingClientRect(); return [r.width, r.height]; }""")
-        win = page.evaluate("""() => { const i = document.querySelector('[data-id=map] > .in');
-            return [i.clientWidth, i.clientHeight]; }""")
+        (_, _, cols, rows), zoom = window_of(page)
     assert inside
-    assert abs(frame[0] - round(win[0] / cw) * cw) < 1 and abs(frame[1] - round(win[1] / lh) * lh) < 1  # noqa: PLR2004
+    assert frame == pytest.approx([cols * 2 * cw * zoom, rows * lh * zoom], abs=1)
 
 
 @pytest.mark.web
 def test_a_turn_in_the_browser(chromium, tmp_path):
     """Scenario "A turn in the browser": the jab chosen and confirmed: the log shows its narration line, the roster's
-    HP changes and the turn passes, read from the DOM."""
+    cards change and the turn passes, read from the DOM."""
     from web_browser import serving
 
     server = fight_server(tmp_path)
@@ -443,7 +442,7 @@ def test_a_turn_in_the_browser(chromium, tmp_path):
         session = next(iter(server.sessions.by_id.values()))
         fp = session.presenter
         first = fp.actor["name"]
-        roster = page.inner_text("[data-id=status]")
+        roster = page.inner_html("[data-id=status]")
         jab = next(i for i, o in enumerate(fp.parts["actions"].options) if o.id == "jab")
         page.click(f"[data-id=actions] [data-opt='{jab}']")  # chosen
         poll(page, lambda: fp.action_id == "jab")
@@ -453,7 +452,19 @@ def test_a_turn_in_the_browser(chromium, tmp_path):
         log = page.inner_text("[data-id=logpane]")
         written = [line for line in fp.parts["log"].buffer.plain if "jab" in line.lower() or "Jab" in line]
         assert written and all(line.strip() in log for line in written[-2:])  # the jab's lines, the narration's
-        page.wait_for_function(f"document.querySelector('[data-id=status]').innerText !== {roster!r}")
+        page.wait_for_function(f"document.querySelector('[data-id=status]').innerHTML !== {roster!r}")
+
+
+def test_every_condition_has_its_icon():
+    """The fighters' bar draws an icon of its own for every condition (statusicons.ts), and for what roster.py adds."""
+    import re
+
+    from fights.engine import paths, vocab
+
+    source = (paths.ROOT / "web" / "client" / "src" / "statusicons.ts").read_text(encoding="utf-8")
+    drawn = set(re.findall(r"^  (\w+): \{", source, flags=re.MULTILINE))
+    wanted = {"resist" if c.startswith(vocab.RESIST_PREFIX) else c for c in vocab.CONDITIONS}
+    assert wanted | {"hold", "holding", "dead"} <= drawn
 
 
 # ---------------------------------------------------------------------- the editor in the browser
@@ -471,13 +482,17 @@ def editor_server(data) -> SV.Server:
 def open_record(page, session, nid: str) -> None:
     """Record `nid` opened from the tree (its ancestors opened), as a click on its node does, and painted."""
     p = session.presenter
-    tree = K.find(p.view(), "tree")
     from present import tree_path
+    from web_browser import on_server
 
-    for anc in tree_path(tree.nodes, nid)[:-1]:
-        p.handle(EV.NodeToggled("tree", anc.id, expanded=True))
-    p.handle(EV.NodeHighlighted("tree", nid))
-    session.changed()
+    def opened() -> None:
+        tree = K.find(p.view(), "tree")
+        for anc in tree_path(tree.nodes, nid)[:-1]:
+            p.handle(EV.NodeToggled("tree", anc.id, expanded=True))
+        p.handle(EV.NodeHighlighted("tree", nid))
+        session.changed()
+
+    on_server(session, opened)
 
 
 @pytest.mark.web
@@ -536,7 +551,7 @@ def test_a_name_typed_and_enter_in_a_field(chromium, data):
 def test_a_side_suggested(chromium, data):
     """Scenario "A side suggested": a new entry's side field with a scenario's sides: the first letters typed show the
     rest of the side dimmed after the caret, and `right` makes the value the whole side."""
-    from web_browser import serving
+    from web_browser import on_server, serving
 
     server = editor_server(data)
     with serving(server.app()) as url:
@@ -546,11 +561,15 @@ def test_a_side_suggested(chromium, data):
         doc = next(d for d in p.model.scenarios if d.name == "Dogs in the Alley")
         open_record(page, session, f"scenario:{doc.source.path}")
         page.wait_for_selector("[data-id=ent-side] input", timeout=15000)
-        p.focused = "ent-side"
-        p.handle(EV.Changed("ent-side", ""))
-        session.changed()
+
+        def emptied() -> str:
+            p.focused = "ent-side"
+            p.handle(EV.Changed("ent-side", ""))
+            session.changed()
+            return K.find(p.view(), "ent-side").suggestions[0]
+
+        side = on_server(session, emptied)
         field_focused(page, "ent-side")
-        side = K.find(p.view(), "ent-side").suggestions[0]
         page.keyboard.type(side[:1])
         page.wait_for_selector("[data-id=ent-side] .sug", timeout=15000)
         assert page.inner_text("[data-id=ent-side] .sug") == side[1:]
@@ -579,9 +598,10 @@ def test_beside_then_above_in_the_browser(chromium, data):
         real = p.handle
 
         def heard(event):
+            answer = real(event)
             if isinstance(event, EV.Sized) and event.target == "scn-body":
-                widths.append(event.width)
-            return real(event)
+                widths.append(event.width)  # once handled: the layout read after it is this width's
+            return answer
 
         p.handle = heard
         doc = next(d for d in p.model.scenarios if d.name == "Dogs in the Alley")
@@ -595,7 +615,8 @@ def test_beside_then_above_in_the_browser(chromium, data):
             frames(page)
             if SC.stacked(p.laid_sizes["scn-body"], grid):
                 break
-        assert len(set(widths)) >= 2 and SC.stacked(p.laid_sizes["scn-body"], grid)
+        poll(page, lambda: SC.stacked(p.laid_sizes["scn-body"], grid))  # a busy server follows the window later
+        assert len(set(widths)) >= 2
         page.wait_for_function(  # the stacked layout drawn: the list below the map
             """() => { const [p, e] = ['placer', 'entries'].map(
               id => document.querySelector(`[data-id=${id}]`).getBoundingClientRect().top); return e > p; }""",

@@ -830,15 +830,13 @@ class TestHelpers:
         assert P_SCENARIO.place_cells(sc["slots"][0], grid) == {(x, y) for x in range(1, 4) for y in range(3, 6)}
         assert P_SCENARIO.place_cells(sc["slots"][1], grid) == {(5, 5)}
         assert P_SCENARIO.place_cells({"label": "x"}, grid) == set()
-        text, full = P_SCENARIO.scenario_map(sc, grid, 2 * grid["w"], grid["h"], lit=sc["slots"])
-        assert full and len(text.plain.split("\n")) == grid["h"]
+        text = P_SCENARIO.scenario_map(sc, grid, lit=sc["slots"])
+        assert len(text.plain.split("\n")) == grid["h"]
         rows = text.plain.split("\n")
         assert rows[4][58:60] == "G1" and rows[5][56:58] == "G2"  # the dogs, the fight's markers
         assert rows[5][10:12] == "Lo"  # a slot with a cell: its label
-        plain, _ = P_SCENARIO.scenario_map(sc, grid, 2 * grid["w"], grid["h"])
+        plain = P_SCENARIO.scenario_map(sc, grid)
         assert text.plain == plain.plain and text.spans != plain.spans  # the slots' cells only tinted
-        small, full = P_SCENARIO.scenario_map(sc, grid, 40, 6)
-        assert not full and len(small.plain.split("\n")) <= 6 and max(map(len, small.plain.split("\n"))) <= 40
 
     def test_bottom_rows(self):
         grid = {"w": 40, "h": 24}

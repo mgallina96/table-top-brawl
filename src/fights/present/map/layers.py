@@ -22,6 +22,7 @@ from fights.engine import soil as SOIL
 from fights.engine.tilesets import load_tileset, marks_of
 from fights.present.map.draw import (
     ACT,
+    CALLOUT_BG,
     FOG_COLOR,
     LIGHT_COLOR,
     LIQUIDS,
@@ -72,7 +73,6 @@ def ground_layers(
     *,
     fog: Mapping | None,
     tileset: str | dict | None,
-    ruler: Sequence[int] = (0, 0),
     anim: Sequence[Frame] = (),
     before: Iterable[Mapping] | None = None,
     sides: Mapping[str, int] | None = None,
@@ -81,47 +81,44 @@ def ground_layers(
     turn_paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
     round_no: int = 0,
     spills: Iterable[Mapping] = (),
-    side_overlay: bool = False,
     actor: str | None = None,
+    calls: Sequence[tuple] = (),
 ) -> dict:
     """The ground layers' `kit.Map` fields: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`...
 
     `marks`: a state's marks (engine cells, the newest last; they only grow, stacking-marks); `window`: the cells
-    drawn (None: the whole map, its first level's rows when it has levels); `ruler`: the characters and lines the
-    rulers take before the first cell; `anim`: the motion playing (its frames' fiery areas become `effects`,
-    fire_effects()); `before`: the marks before the change shown (the marks past their count are the ones it made:
-    `fresh_from` is the index of the first of them in `ground`, its length when none; None: none is fresh);
-    `round_no`: the state's round (marks.round_of()), the node's `round`. A ground entry's 9th element is its mark's
-    round (mark_round()), so an entry depends only on its mark, the window and the level (the web appends it, never
-    changes it);
-    `sides`: the side each lying fighter falls to (remember_sides(); one missing falls RIGHT); `paths`: the turn's
-    previews ((kind, engine cells), draw.Previews.paths()), each sent whole even where it leaves the window (the client
-    clips it, and a line leaving the window still points the right way; web-path-lines); `look`: (sides, colors,
-    palette), map_text()'s, for the `figures` (creature-icons: the fighters with an icon, figures_of(), and per frame
-    of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their `icons` and
-    `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()). `turn_paths`: the previews
-    the turn playing in `anim` was chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the
-    window's cells and one round it whose tile has a `liquid`, by liquid (liquid_cells()). `flames`
-    (standing-flames): likewise those whose tile has `flames` (flame_cells()). `light` (web-dynamic-lighting): the
-    map's walls, cover and lights for the client's light pass (light_field()). Gore-effects: each ground entry's 11th
-    element is the mark's gore fields (GORE_FIELDS, {} without any), each living entry's 4th the fighter's soil
-    (soil_shares(), fighter-soil; a lying entry's 5th, after its side) and its last, the fighter's material and colour
-    when not plain blood (stain_look()),
-    `cold` the cells whose tile is cold (as `flames`), `gore` the data root's flag (settings.gore()) and
-    `gore_overkill` the one that raises its caps (settings.gore_overkill()); a
-    motion's gore bursts are `effects` too (gore_effects()). `spills` (spills): the state's spills, sent as
-    `spills` (spill_cells()); a motion's sprays and burns are `effects` (spray_effects()).
-    Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the
-    fighter's side colour as a hex (side_hex()) and its 7th their label (overlay_label()); `side_overlay`, the node's
-    field, is whether the client draws the side overlay.
-    Map-3d-motion: `living_frames` the `living` entries at each frame of `anim` (living_of() with the frame's
-    `fighters`), and `strikes` each frame's strike and the flashes on the fighters' cells (strikes_of(); `actor`: the
-    id of the turn's actor, None: no strike).
+    drawn (None: the whole map, its first level's rows when it has levels); `anim`: the motion playing (its frames'
+    fiery areas become `effects`, fire_effects()); `before`: the marks before the change shown (the marks past their
+    count are the ones it made: `fresh_from` is the index of the first of them in `ground`, its length when none; None:
+    none is fresh); `round_no`: the state's round (marks.round_of()), the node's `round`. A ground entry's 9th element
+    is its mark's round (mark_round()), so an entry depends only on its mark, the window and the level (the web appends
+    it, never changes it); `sides`: the side each lying fighter falls to (remember_sides(); one missing falls RIGHT);
+    `paths`: the turn's previews ((kind, engine cells), draw.Previews.paths()), each sent whole even where it leaves the
+    window (the client clips it, and a line leaving the window still points the right way; web-path-lines); `look`:
+    (sides, colors, palette), map_text()'s, for the `figures` (creature-icons: the fighters with an icon, figures_of(),
+    and per frame of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their
+    `icons` and `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()), `upright` the ids
+    of the figures as tall as a person in 3D (upright()). `turn_paths`: the previews the turn playing in `anim` was
+    chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the window's cells and one round it whose
+    tile has a `liquid`, by liquid (liquid_cells()). `flames` (standing-flames): likewise those whose tile has `flames`
+    (flame_cells()). `light` (web-dynamic-lighting): the map's walls, cover and lights for the client's light pass
+    (light_field()). Gore-effects: each ground entry's 11th element is the mark's gore fields (GORE_FIELDS, {} without
+    any), each living entry's 4th the fighter's soil (soil_shares(), fighter-soil; a lying entry's 5th, after its side)
+    and its last, the fighter's material and colour when not plain blood (stain_look()), `cold` the cells whose tile is
+    cold (as `flames`), `gore` the data root's flag (settings.gore()) and `gore_overkill` the one that raises its caps
+    (settings.gore_overkill()); a motion's gore bursts are `effects` too (gore_effects()). `spills` (spills): the
+    state's spills, sent as `spills` (spill_cells()); a motion's sprays and burns are `effects` (spray_effects()).
+    Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the fighter's
+    side colour as a hex (side_hex()) and its 7th their label (overlay_label()). Map-3d-motion:
+    `living_frames` the `living` entries at each frame of `anim` (living_of() with the frame's `fighters`), and
+    `strikes` each frame's strike and the flashes on the fighters' cells (strikes_of(); `actor`: the id of the turn's
+    actor, None: no strike). `calls`: the callouts shown (callout_specs() entries) as the node's `calls`, each on the
+    cell it is about, and `call_frames` those of each frame of `anim` (calls_of()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
     )
-    dx0, dy0 = int(ruler[0]) // 2 - win_x, int(ruler[1]) - win_y
+    dx0, dy0 = -win_x, -win_y
 
     def near(cell: Sequence[int]) -> bool:
         return win_x - SPILL <= cell[0] < win_x + cols + SPILL and win_y - SPILL <= cell[1] < win_y + rows + SPILL
@@ -186,6 +183,7 @@ def ground_layers(
         "figure_frames": frames,
         "icons": {n: tuple((cls, tag, dict(attrs), dots) for cls, tag, attrs, dots in IC.load(n)) for n in icon_names},
         "baselines": {n: IC.baseline(n) for n in icon_names},
+        "upright": tuple(sorted(f for f in {x[3] for x in figures} if upright(by_id[f]))),
         "effects": (
             *fire_effects(anim, (dx0, dy0), near),
             *gore_effects(anim, (dx0, dy0), near),
@@ -200,9 +198,10 @@ def ground_layers(
         "raised": raised,
         "living": living,
         "living_frames": living_frames,
-        "strikes": strikes_of(anim, chars, actor, (dx0, dy0)),
+        "calls": calls_of(calls, (dx0, dy0), span),
+        "call_frames": tuple(calls_of(f.calls, (dx0, dy0), span) for f in anim),
+        "strikes": strikes_of(anim, chars, actor, (dx0, dy0), span),
         "lying": lying,
-        "side_overlay": bool(side_overlay),
         "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
         "mark_style": {
             "opacity": style["opacity"],
@@ -220,6 +219,19 @@ def ground_layers(
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
         "light": light_field(grid, tileset, window, (dx0, dy0)),
     }
+
+
+def calls_of(specs: Sequence[tuple], shift: tuple[int, int], rows: tuple[int, int]) -> tuple:
+    """The callouts `specs` (callout_specs()) as `(col, row, text, style)`, the cell each is about.
+
+    Not placed: the client puts each beside its fighter inside the view, or hangs it over their head in 3D. `shift` and
+    `rows` as living_of()'s: the ones on another level are left out.
+    """
+    return tuple(
+        (x + shift[0], y + shift[1], text, f"{style} on {CALLOUT_BG}")
+        for _, (x, y), text, style, *_ in specs
+        if rows[0] <= y < rows[1]
+    )
 
 
 def living_of(
@@ -262,13 +274,16 @@ def living_of(
     return tuple(out)
 
 
-def strikes_of(anim: Sequence[Frame], chars: Sequence[dict], actor: str | None, shift: Sequence[int]) -> tuple:
+def strikes_of(
+    anim: Sequence[Frame], chars: Sequence[dict], actor: str | None, shift: Sequence[int], rows: tuple[int, int]
+) -> tuple:
     """Each frame's strike and the flashes on its fighters' cells (map-3d-motion), {} for a frame with neither.
 
     `strike`: `[actor, col, row]` in a frame of phase ACT whose `flash` puts a full flash (a colour, not a fade's
     `(colour, share)`) on a cell another fighter stands on in that frame, the first such cell; `flash`: `[col, row,
     colour, share]` of every flashed cell a fighter stands on (share 1 for a full flash), so the 3D view draws their
-    card in it. Cells in the node's cells (`shift` added).
+    card in it. Cells in the node's cells (`shift` added); `rows` as living_of()'s: a flash on another level is that
+    level's to show.
     """
     dx, dy = int(shift[0]), int(shift[1])
     out = []
@@ -286,7 +301,7 @@ def strikes_of(anim: Sequence[Frame], chars: Sequence[dict], actor: str | None, 
         flashed = []
         for cell, value in frame.flash.items():
             who = taken.get(tuple(cell))
-            if who is None:
+            if who is None or not rows[0] <= cell[1] < rows[1]:
                 continue
             colour, share = (value, 1.0) if isinstance(value, str) else (value[0], float(value[1]))
             flashed.append([cell[0] + dx, cell[1] + dy, colour, share])
@@ -585,6 +600,11 @@ def lying_cells(grid: dict, chars: Iterable[dict], figured: Collection[str] = ()
         if cell not in taken or R.fid(c) in figured:
             out[R.fid(c)] = (cell[0], cell[1])
     return out
+
+
+def upright(c: dict) -> bool:
+    """`c`, drawn as an icon, stands as tall as a person in the 3D view: a humanoid on one cell (a ghoul)."""
+    return R.foot(c) == 1 and R.creature_type(c) == "humanoid"
 
 
 def figures_of(

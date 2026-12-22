@@ -121,17 +121,16 @@ def test_the_cursor_skips_what_isnt_shaded(alley):
 
 
 def test_one_level(alley):
-    """Scenario "One level": `>` on the alley says so in a warning; the window doesn't move."""
+    """Scenario "One level", the presenter's side: `>` on the alley changes nothing (view.test.ts has the warning)."""
     grid, _ = alley
     h, p = harness(grid)
-    before = p.state.window.key()
+    before = h.find("map")
     h.press("greater_than_sign")
-    assert h.notifications == [("This map has one level", "warning")]
-    assert p.state.window.key() == before
+    assert h.find("map") == before and not h.find("map").levels
 
 
 def test_up_a_level():
-    """Scenario "Up a level": the loft's mezzanine shown, following off, the cursor on its nearest shaded cell."""
+    """Scenario "Up a level": the loft's mezzanine shown, the cursor on its nearest shaded cell (following off: view.ts)."""
     grid = fixture_map("two_level_loft.json")
     h, p = harness(grid)
     s = p.state
@@ -140,28 +139,10 @@ def test_up_a_level():
     s.cursor = (2, 2)
     assert s.level == 0
     h.press("greater_than_sign")
-    assert s.level == 1 and s.follow is False
+    assert s.level == 1 and [c.origin for c in h.find("map").levels] == [(0, 0), (0, band[0])]
     assert s.cursor == (4, band[0] + 2)
-    h.press("greater_than_sign")
-    assert h.notifications == [("No level above the mezzanine", "information")]
-
-
-def test_the_overview_and_back(alley):
-    """Scenario "The overview and back": `z`, `right` twice, `z`: the overview's cursor two characters on, the
-    window's corner back where it was."""
-    grid, chars = alley
-    h, p = harness(grid, chars)
-    s = p.state
-    corner = (s.window.x0, s.window.y0)
-    h.press("z")
-    assert s.overview and h.find("map").cell_width == 1
-    start = s.ov_cursor
-    cw = getattr(s.ov_scale, "cw", s.ov_scale)
-    h.press("right", "right")
-    assert s.ov_cursor == (min(MD.ov_size(grid)[0] - 1, start[0] + 2 * cw), start[1])
-    h.press("z")
-    assert not s.overview and (s.window.x0, s.window.y0) == corner
-    assert h.find("map").cell_width == 2
+    h.press("greater_than_sign")  # the page says there is none above (view.test.ts)
+    assert s.level == 1
 
 
 def test_picking_a_cell(alley):
@@ -181,15 +162,6 @@ def test_esc_out_of_the_detail_view(alley):
     assert events_of(p, EV.MapCleared) == [EV.MapCleared("map")]
 
 
-def test_esc_out_of_the_overview(alley):
-    """Scenario "Esc out of the overview": the detail view back, no MapCleared."""
-    grid, _ = alley
-    h, p = harness(grid)
-    h.press("z", "escape")
-    assert not p.state.overview
-    assert events_of(p, EV.MapCleared) == []
-
-
 def test_a_key_the_map_doesnt_bind_goes_on(alley):
     """A key the map doesn't bind goes on to the presenter (here: nothing takes it, nothing happens)."""
     grid, _ = alley
@@ -201,55 +173,66 @@ def test_a_key_the_map_doesnt_bind_goes_on(alley):
 # =========================================================================== the mouse
 
 
-def test_a_click_two_characters_a_cell(alley):
-    """Scenario "A click two characters a cell": offset (4, 1), the window's corner (10, 0), a click at column 9,
-    row 3 of the content is the cell (12, 2)."""
+def test_a_click_on_a_cell(alley):
+    """Scenario "A click through the window", the presenter's side: the cell the browser found, picked when it is
+    shaded, else a fighter's click."""
     grid, _ = alley
-    h, p = harness(grid, window=(14, 12))
+    h, p = harness(grid)
     s = p.state
-    s.pad = (4, 1)
-    s.window.x0, s.window.y0 = 10, 0
-    assert s.cell_at(9, 3) == (12, 2)
-    for action in ("down", "up"):  # a click at that place on the map's text
-        h.map_mouse("map", action, 9, 3)
+    h.map_click("map", (12, 2))
     assert events_of(p, EV.FighterClicked) == [EV.FighterClicked("map", (12, 2))]
     s.shade = {(12, 2)}
-    for action in ("down", "up"):
-        h.map_mouse("map", action, 9, 3)
+    h.map_click("map", (12, 2))
     assert events_of(p, EV.MapPicked) == [EV.MapPicked("map", (12, 2))] and s.cursor == (12, 2)
 
 
-def test_the_wheel_with_shift(alley):
-    """Scenario "The wheel with shift": the window 3 columns right, following off."""
+def test_the_cursor_told(alley):
+    """Scenario "The cursor told": a shaded cell is taken, another refused, the cursor sent back where it was."""
     grid, _ = alley
-    h, p = harness(grid, window=(10, 6))
+    h, p = harness(grid)
     s = p.state
-    s.window.x0 = 0
-    h.map_mouse("map", "wheel", 2, 2, direction=1, shift=True)
-    assert s.window.x0 == MD.WHEEL and s.follow is False
-    h.map_mouse("map", "wheel", 2, 2, direction=1)
-    assert s.window.y0 == MD.WHEEL
+    s.shade = {(5, 2), (6, 2)}
+    s.cursor = (5, 2)
+    placed = h.find("map").cursor[0]
+    assert s.cursor_told([6, 2]) and h.find("map").cursor == (placed, 6, 2)  # no new number: the browser put it there
+    assert not s.cursor_told([0, 0]) and s.cursor == (6, 2)
+    assert h.find("map").cursor[0] > placed  # a new one: the browser's goes back
+
+
+def test_a_look_is_numbered(alley):
+    """MapState.look(): one number higher each time, on a map made afresh too; a `turn` shows the cell's level."""
+    grid = fixture_map("two_level_loft.json")
+    _, p = harness(grid)
+    s, band = p.state, MD.level_rows(grid, 1)
+    s.look((2, 2))
+    first = s.asked
+    s.look((4, band[0] + 2), MS.FOLLOW)
+    assert first[1:] == (2, 2, "turn") and s.asked[0] > first[0] and s.level == 0  # following: the browser's to know
+    s.cursor_told(None, 1)  # ... and it follows
+    assert s.level == 1
+    s.look((2, 2), MS.SHOW)
+    assert s.level == 0
+    _, again = harness(grid)
+    again.state.look((2, 2))
+    assert again.state.asked[0] > s.asked[0]
 
 
 def test_hovering_a_cell(alley):
     """Scenario "Hovering a cell": two moves within (7, 3), then onto (8, 3): CellHovered once for each."""
     grid, _ = alley
     h, p = harness(grid)
-    s = p.state
-    x0 = 2 * (7 - s.window.x0) + s.pad[0]
-    y0 = 3 - s.window.y0 + s.pad[1]
-    h.map_mouse("map", "move", x0, y0)
-    h.map_mouse("map", "move", x0 + 1, y0)
-    h.map_mouse("map", "move", x0 + 2, y0)
+    h.map_mouse("map", "move", 7, 3)
+    h.map_mouse("map", "move", 7, 3)
+    h.map_mouse("map", "move", 8, 3)
     assert events_of(p, EV.CellHovered) == [EV.CellHovered("map", (7, 3)), EV.CellHovered("map", (8, 3))]
-    assert h.find("map").tooltip is not None
+    assert h.find("map").tip[:2] == (8, 3)  # the words, with the cell they are about
     h.map_mouse("map", "leave", 0, 0)  # off the map: the hovered cell and its tooltip go
-    assert events_of(p, EV.CellHovered)[-1] == EV.CellHovered("map", None) and h.find("map").tooltip is None
+    assert events_of(p, EV.CellHovered)[-1] == EV.CellHovered("map", None) and h.find("map").tip is None
 
 
 def screen_of(h: Harness, p: MapFixture, cell: tuple[int, int]) -> tuple[int, int]:
     """The place on the map's text of map cell `cell`."""
-    return h.map_place("map", cell)
+    return cell
 
 
 def test_from_one_corner_to_the_other(alley):

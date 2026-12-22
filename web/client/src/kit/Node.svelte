@@ -5,6 +5,7 @@
   import CodeEditor from "./CodeEditor.svelte";
   import Collapsible from "./Collapsible.svelte";
   import Container from "./Container.svelte";
+  import FighterBar from "./FighterBar.svelte";
   import Footer from "./Footer.svelte";
   import Header from "./Header.svelte";
   import Input from "./Input.svelte";
@@ -12,6 +13,7 @@
   import MapView from "./Map.svelte";
   import OptionList from "./OptionList.svelte";
   import Pane from "./Pane.svelte";
+  import Panes from "./Panes.svelte";
   import Select from "./Select.svelte";
   import Static from "./Static.svelte";
   import Tabs from "./Tabs.svelte";
@@ -22,6 +24,7 @@
 
   const KINDS = {
     Pane,
+    Panes,
     Static,
     Selector: Static,
     Log,
@@ -35,6 +38,7 @@
     Tabs,
     Collapsible,
     CodeEditor,
+    FighterBar,
     Header,
     Footer,
     Map: MapView,

@@ -10,8 +10,8 @@ The fight screen SHALL have the key `3` ("3D / tactical view", in its Map group)
 the notice SHALL be "3D view" or "Tactical view", the view switched to. The host SHALL draw the view switched to at
 once; the client SHALL play the transition between them (The tactical transition). Pressing it SHALL write `map_3d`
 (true or false) to the data root's `settings.json`, and a fight SHALL open in the view `settings.map_3d()` gives, with
-no transition. The 3D view SHALL apply to the fight screen's map in its detail view only: the overview, the editor's
-maps and the replay viewer SHALL stay flat, and entering or leaving the overview SHALL switch at once.
+no transition. The 3D view SHALL apply to the fight screen's map only: the editor's maps and the replay viewer SHALL stay
+flat.
 
 #### Scenario: Switching on and off
 
@@ -24,18 +24,12 @@ maps and the replay viewer SHALL stay flat, and entering or leaving the overview
 - **WHEN** the data root's `settings.json` has `"map_3d": true` and a fight is opened
 - **THEN** the map node's `view3d` is true, and the 3D view shows with no transition
 
-#### Scenario: The overview stays flat
-
-- **WHEN** the 3D view is on and the player presses `z`
-- **THEN** the client draws the overview on the flat map at once, with no transition, and the 3D view comes back,
-  again at once, when `z` is pressed again
-
 ### Requirement: The 3D view falls back to the flat map
 
 The client SHALL draw the 3D view only where its renderer can draw by the rules of `Gpu.can()` (no `?gpu=0`, a
 WebGL2 context, not on a software renderer, the context not lost). Where it can't, the client SHALL draw the flat map
-with the label "3D needs WebGL2" over the map's corner, SHALL tell the host (the map message `no3d`), which then draws
-the map's window as for the flat map, and `view3d` SHALL stay as the player set it.
+with the label "3D needs WebGL2" over the map's corner, from the cells the node already holds and with no message to the
+host, and `view3d` SHALL stay as the player set it.
 
 #### Scenario: No GPU
 
@@ -44,20 +38,42 @@ the map's window as for the flat map, and `view3d` SHALL stay as the player set 
 
 ### Requirement: The scene holds the level, the camera looks at the window
 
-While the 3D view shows, the host SHALL draw the whole level shown (its text, `floor`, `solids` and the ground's
-layers, with no rulers and no padding) and SHALL send the map's window as `cam` (`[col, row, cols, rows]` in the
-node's cells). The 3D view SHALL hold every cell of the level and look at `cam` from a perspective camera looking
+While the 3D view shows, the node SHALL hold `floor` and `solids` for the whole level shown beside the cells the flat
+map has, and the client SHALL aim the camera at its own window of the map. In 3D that window SHALL be the cells the pane holds at the map's zoom, never cut to the map: it MAY reach
+past the map's edges as long as its middle cell is on the map, so every cell can be centred; where it has room for the
+whole map on an axis, following and centring on a fighter SHALL centre the map there instead. The 3D view SHALL hold every cell of the level and look at the window from a perspective camera looking
 north, tilted 38 degrees from straight down with a vertical field of view of 26 degrees, the whole window in view and
-centred in the map's pane; one cell SHALL be one unit of the scene. When `cam` changes the camera SHALL glide there
+centred in the map's pane; one cell SHALL be one unit of the scene. When the window moves the camera SHALL glide there
 (an ease with a time constant of 110 ms) without building the scene again; a new pane size SHALL put it there at once.
-Panning (the keys, the wheel, a middle-button drag), zoom and following the actor SHALL move the window on the host as
-on the flat map; a drag SHALL count its cells by a cell's size at the middle of the 3D view.
+Panning (the keys, a middle-button drag), zoom and following the actor SHALL move the window in the client as
+on the flat map, with no message. While the middle button drags, the floor's point pressed SHALL stay under the mouse, the camera
+following it with no glide and the window following cell by cell, both stopping where the window's middle cell would
+leave the map; the release SHALL settle the camera on the window. Every zoom step SHALL
+change the window's size; a zoom SHALL keep the middle of a view the player panned. A fight opened in 3D on a map its pane
+holds whole at 100% SHALL open zoomed to fit.
 
 #### Scenario: The camera after a pan
 
 - **WHEN** the 3D view shows a map 120 cells wide, wider than its pane, and the player pans right with shift+right
-- **THEN** `floor` and `solids` keep all 120 columns, `cam` is the new window in the node's cells, no `floor` patch is
-  sent, and the camera glides to the new window
+- **THEN** `floor` and `solids` keep all 120 columns, nothing is sent either way, and the camera glides to the new window
+
+#### Scenario: A drag holds the floor
+
+- **WHEN** the middle button is pressed near the top of the 3D view, the mouse moves down, across and back, and the
+  button is released
+- **THEN** the floor's point pressed is under the mouse at every step, and the camera then glides to the window
+
+#### Scenario: Past the map's edge
+
+- **WHEN** the 3D view, zoomed in, centres on a fighter at 3,3 and the player then pans far up and left
+- **THEN** the window's middle cell is 3,3, then 0,0, the window starting off the map, and `3` shows the tactical view with
+  its window inside the map
+
+#### Scenario: Every zoom step
+
+- **WHEN** a fight opens in 3D on the arena, smaller than its pane, and the player zooms all the way out, pans, then
+  zooms all the way in
+- **THEN** it opens zoomed to fit, the window is smaller at every step in, and the window's middle cell stays the same
 
 #### Scenario: A click off the window
 
@@ -100,7 +116,7 @@ SHALL NOT be drawn in it.
 #### Scenario: A callout only once
 
 - **WHEN** a callout "miss" is held over the map in 3D
-- **THEN** `cells` holds it (the 3D view floats it as a tag) and `floor` doesn't (no top or floor shows it)
+- **THEN** `calls` holds it (the 3D view floats it as a tag) and `floor` doesn't (no top or floor shows it)
 
 #### Scenario: A cursor move patches the floor
 
@@ -166,8 +182,8 @@ unlit, as the flat map is.
 ### Requirement: Fighters as standing cards
 
 The 3D view SHALL draw every living fighter as a card standing at their footprint's centre, facing the camera and
-leaning back 20 degrees: the icon's mosaic for a fighter with an icon, the footprint's size; the client's person shape,
-1.45 cells tall, for one without. The card SHALL be in the side's colour, with a dark shadow at its feet and its label
+leaning back 20 degrees: the icon's mosaic for a fighter with an icon, the footprint's size (1.45 cells tall for a
+humanoid on one cell); the client's person shape, 1.45 cells tall, for one without. The card SHALL be in the side's colour, with a dark shadow at its feet and its label
 printed on its chest (The chest label). The ring of the side's colour at its feet and the name tag with the fighter's
 label above it SHALL show only while the side overlay shows (The side overlay in 3D), the tag drawn over everything.
 A lying fighter and a body SHALL lie flat on their cell, turned to the side they fell to; a lying fighter SHALL keep
@@ -178,6 +194,11 @@ their name tag, over the lying card, while the side overlay shows; a body SHALL 
 - **WHEN** two fighters with no icon and a dragon of footprint 3 stand on a map in 3D, the side overlay off
 - **THEN** the scene has three cards, the dragon's 3 cells wide, the others 1.45 cells tall, each with its label on its
   chest, and no name tag and no side ring shows
+
+#### Scenario: A ghoul
+
+- **WHEN** a ghoul (a humanoid of one cell with an icon) stands on a map in 3D
+- **THEN** its card is its icon, 1.45 cells tall
 
 #### Scenario: A body
 
@@ -197,15 +218,12 @@ cell above the floor.
 ### Requirement: The mouse in 3D
 
 In the 3D view the client SHALL find the cell under the pointer (a card where it has ink, else a standing cell's top
-or side, else the floor) and SHALL send each press, release, move and wheel turn as the place on the map's text of
-that cell's first character, so the host handles it as on the flat map; a pointer over no cell SHALL send `leave`.
+or side, else the floor) and SHALL send each press, release and move as that cell, as the flat map does; a pointer over no cell SHALL send `leave`.
 
 #### Scenario: A click on a cell
 
-- **WHEN** the map's offset is (4, 1) and its window's corner is (10, 0), and the player clicks the floor of the cell
-  (12, 2) in 3D
-- **THEN** the client sends a press and a release at column 8, row 3 of the map's text, and the host gives the
-  presenter the cell (12, 2)
+- **WHEN** the window's corner is (10, 0) and the player clicks the floor of the cell (12, 2) in 3D
+- **THEN** the client sends a press and a release on the cell (12, 2), and the host gives it to the presenter
 
 #### Scenario: A click on a fighter's card
 
@@ -261,6 +279,11 @@ A card standing on a flashed cell SHALL be drawn in the flash's colour for that 
 - **THEN** after the motion's last frame their card turns down onto the floor to the right, and lies flat once the
   lying clock's turn is done, their name tag still shown
 
+#### Scenario: A slow frame while they fall
+
+- **WHEN** the page is held up for longer than the turn right after its first frame
+- **THEN** the next frame draws their card flat, and nothing else has to redraw the scene for it
+
 #### Scenario: A jab lands
 
 - **WHEN** A, at (4, 4), jabs B at (5, 4) and the hit's frame flashes (5, 4)
@@ -315,13 +338,27 @@ the 3D view.
 
 ### Requirement: Callouts in 3D
 
-In the 3D view each callout (a cell flagged TOP) SHALL be drawn as a tag 1.6 cells over its cell with the callout's
-glyphs and colours, unlit, over everything: the page's text over the canvas.
+In the 3D view each callout SHALL be drawn as a tag centred over the head of the fighter it is about (over the lying
+card of one down or dead; 0.6 cells over its cell when nobody stands there: a trap), following them through a motion,
+with the callout's text and colours, unlit, over everything: the page's text over the canvas. The host SHALL send them
+as the map node's `calls` (`[col, row, text, fg, bg]`, the cell each is about), on the flat map too, and with a
+motion's frames. One that would cover a name tag or another callout SHALL be raised clear of it. A callout SHALL leave the light of the
+cells under it as it is, the shadow of a fighter it covers included.
 
 #### Scenario: A miss called out
 
-- **WHEN** a frame calls out "miss" over a fighter's cell
-- **THEN** the 3D view shows the tag "miss", the page's text, over that cell for the frame
+- **WHEN** a frame calls out "miss" about a fighter
+- **THEN** the 3D view shows the tag "miss", the page's text, over that fighter's head for the frame
+
+#### Scenario: Side by side
+
+- **WHEN** "heavy hook" is called out about a fighter and "miss" about the one on the next cell
+- **THEN** each tag is centred over its own fighter and neither covers the other
+
+#### Scenario: A callout changes no light
+
+- **WHEN** a callout is held over a living fighter's cell and the cells beside it
+- **THEN** the light pass gets no unshaded cell, and the same fighters' cells as without the callout
 
 ### Requirement: The side overlay in 3D
 
@@ -480,6 +517,16 @@ so the side's shade, the darkening toward its foot and the light read in front o
 a side cut low SHALL show the part of its stains under its drawn height. The stains SHALL add no draw call to the
 scene, and SHALL be sent to the GPU again only when a side's stains change: a new mark, a round that ages them, a
 spill that changes, a fresh stain still running.
+
+The stains SHALL be drawn in the floor's mosaic: the same block, shade and braille characters, 8 across a cell and 4
+lines down it, picked by the same rules and at the tileset's opacity of the marks, the lines standing on the side's
+foot.
+
+#### Scenario: In the floor's characters
+
+- **WHEN** a side 1.15 tall holds a spray's splashes
+- **THEN** each quadrant of a character on it is one flat colour, bare, or braille dots, on a grid of 8 characters
+  across the cell and 4 lines a cell up from the foot
 
 #### Scenario: The same on every load
 
@@ -850,24 +897,25 @@ flat map. Toward the 3D view the transition SHALL play the same backwards.
 
 ### Requirement: The handoff matches the tactical view
 
-The map node of the 3D view SHALL carry `tactical`: `[chars, lines]`, where the tactical view draws the top-left of
-the window's first cell on the flat map's text (its padding and its rulers counted) for the same window. At the end
+The client SHALL work out where the tactical view draws the same window: `flat`, the window moved and cut to be inside
+the map, and `tactical`, the characters and lines before its first cell (its padding and its rulers counted). At the end
 of the morph the 3D camera SHALL map the corners of every cell of the window to the corners the flat map's
-`MapCanvas.cellRect()` gives the same cell at the node's zoom (its column `tactical[0] + 2 (c - cam[0])`, its line
-`tactical[1] + (r - cam[1])`), placed by the flat canvas's corner in the 3D canvas's box, within half a device pixel.
+`MapCanvas.cellRect()` gives the same cell at the map's zoom (its column `tactical[0] + 2 (c - flat[0])`, its line
+`tactical[1] + (r - flat[1])`), placed by the flat canvas's corner in the 3D canvas's box, within half a device pixel.
 The cells of the window that the two views draw alike (no fighter, body, figure or callout on them) SHALL then show
 the same colours in both, within the difference of the floor texture's resampling.
 
-#### Scenario: The host's place
+#### Scenario: The tactical view's place
 
 - **WHEN** the arena is shown in 3D in a pane larger than the map (the flat map padded), with rulers on
-- **THEN** the node's `tactical` is the flat map's padding plus its rulers, and in the tactical view of the same
-  window the host takes the place `tactical` as the window's first cell
+- **THEN** `tactical` is the flat map's padding plus its rulers, and in the tactical view of the same window a click there is
+  on the window's first cell
 
 #### Scenario: The corners line up
 
-- **WHEN** the end pose is computed for a window at `cam` [10, 3, 24, 12] with `tactical` [8, 2], 8.4 by 19 pixel
-  characters, zoom 1.25, a device-pixel ratio of 1.5 and the flat canvas 6 pixels right of the 3D canvas's corner
+- **WHEN** the end pose is computed for a window at `flat` [10, 3, 24, 12] with `tactical` [8, 2], 8.4 by 19 pixel
+  characters, zoom 1.25, a device-pixel ratio of 1.5 and the flat canvas 6 pixels right of the 3D canvas's corner,
+  from a camera over its middle and from one looking past its edge
 - **THEN** every corner of every cell of the window projects within 0.5 device pixels of the corner `cellRect()` gives
   it
 
@@ -882,7 +930,7 @@ the same colours in both, within the difference of the floor texture's resamplin
 The fight map's node SHALL carry `view_key`, the key of the view switch (`3`), in the detail view of a client that
 draws the layers. During a transition the client SHALL treat input so: the view key SHALL reverse the transition from
 where it is (the time already played played back); any other key SHALL end it at its destination before the key is
-sent; a press or a wheel turn on the map SHALL end it at its destination and SHALL then be taken by the view that
+answered in the client or sent; a press on the map SHALL end it at its destination and SHALL then be taken by the view that
 shows; a pointer move SHALL send nothing; a motion (`play`) reaching the map SHALL end it at its destination and play
 there.
 
@@ -895,7 +943,7 @@ there.
 #### Scenario: A key mid-way
 
 - **WHEN** a transition toward the tactical view is running and the player presses shift+right
-- **THEN** the transition has ended in the tactical view before the key reaches the host, and the tactical view pans
+- **THEN** the transition has ended in the tactical view before the pan, and the tactical view pans
 
 #### Scenario: A click mid-way
 
@@ -910,8 +958,7 @@ there.
 ### Requirement: Where the transition doesn't run
 
 The client SHALL switch at once, with no transition, where the 3D view doesn't draw (the renderer can't draw by the
-rules of `Gpu.can()`: the flat map stays as it was), when the map's cell width changes (the overview), and on a map's
-first node.
+rules of `Gpu.can()`: the flat map stays as it was) and on a map's first node.
 
 #### Scenario: No GPU, no transition
 

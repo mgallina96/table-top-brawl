@@ -3,5 +3,6 @@
   "gore": true,
   "gore_overkill": true,
   "narrator_model": "claude-opus-5-5",
-  "map_3d": true
+  "map_3d": true,
+  "hide_log": true
 }

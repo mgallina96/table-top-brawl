@@ -280,11 +280,10 @@ class PeaceFight(PlaceFight):
         return super().begin_turn()
 
     def update_subtitle(self) -> None:
-        """In peace: the place, "In peace" and the ground; in the fight, as any place's."""
+        """In peace: the place and "In peace"; in the fight, as any place's."""
         super().update_subtitle()
         if self.sc.peace:
-            ground = ", ".join(o["name"] for o in self.session.state.ground) or "nothing"
-            self.show_sub_title(f"{self.step.title}  |  In peace  |  On the ground: {ground}")
+            self.show_sub_title(f"{self.step.title}  |  In peace")
 
     def listed_actions(self, actor: dict) -> list[dict]:
         """In peace the actions peace offers (F: all of them); in the fight, all."""

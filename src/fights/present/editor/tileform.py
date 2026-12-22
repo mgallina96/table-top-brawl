@@ -42,12 +42,11 @@ RULES_PANEL = KY.Panel(RIGHT, "Rules", "R")
 FORM_BINDINGS = (KY.Binding("ctrl+z", "tileset_undo", "Undo"), KY.Binding("ctrl+y", "tileset_redo", "Redo"))
 RULE_LISTS = {"default": "defaults", "object": "objects"}  # a rule row's kind -> the tileset's list
 SWATCHED = ("fg", "bg", "checker", "light_color")
-OVERVIEW = ("floor", "block", "feature")
 TILE_BUTTONS = ("ts-newtile", "ts-copytile", "ts-renametile", "ts-deltile")
 SECTIONS = (
     ("ts-defaults-box", "Default rules (legend tags -> tile; the first that matches wins)"),
     ("ts-objects-box", "Object rules (object tags -> glyph)"),
-    ("ts-colours-box", "Side and overview colours"),
+    ("ts-colours-box", "Side colours"),
 )
 
 # the TUI editor's CSS (the tileset form's rules), as the components' styles
@@ -80,7 +79,6 @@ TIPS = {
     "ts-name": "the tileset's name (--tiles takes it by file name)",
     "ts-floor": "the floor's tile",
     "ts-sample": "side_sample: how the legend shows a side (a sample label, or the old square)",
-    "ts-braille": "a big map's overview may use braille (off: half blocks only)",
     "ts-newtile": "a new tile (ctrl+n with the list focused); in every tileset by default",
     "ts-copytile": "the tile as <name>_copy",
     "ts-renametile": "rename it in every tileset, their rules and the maps that name it",
@@ -88,7 +86,6 @@ TIPS = {
     "ts-adddefault": "a rule before the last",
     "ts-addobject": "a rule before the last",
     "ts-sides": "the side colours handed out in order (#rrggbb, comma separated); empty: the default palette",
-    **{f"ts-ov-{k}": f"the overview's {k} colour (#rrggbb); empty: from the tiles" for k in OVERVIEW},
 }
 RULE_TIPS = {
     "tags": "the legend entry's (or object's) tags this rule asks for, comma separated; empty: every entry",
@@ -274,15 +271,6 @@ class TilesetArea:
                 style=SELECT,
                 tooltip=TIPS["ts-sample"],
             ),
-            K.Checkbox(
-                id="ts-braille",
-                label="braille",
-                value=data.get("braille", True) is not False,
-                compact=True,
-                parts=FM.TICK,
-                style=TICK,
-                tooltip=TIPS["ts-braille"],
-            ),
             classes="mapline",
             style=MAPLINE,
         )
@@ -390,7 +378,6 @@ class TilesetArea:
                 )
             )
         sides = data.get("sides")
-        ov = data.get("overview") if isinstance(data.get("overview"), dict) else {}
         colours = [
             K.Row(
                 K.Static("sides", style=RLABEL),
@@ -407,24 +394,6 @@ class TilesetArea:
                 style=MAPLINE,
             )
         ]
-        for key in OVERVIEW:
-            cid = f"ts-ov-{key}"
-            colours.append(
-                K.Row(
-                    K.Static(f"overview {key}", style=RLABEL),
-                    K.Input(
-                        id=cid,
-                        value=v.get(cid, str(ov.get(key) or "")),
-                        placeholder="from the tiles",
-                        compact=True,
-                        parts=FM.PLACEHOLDER,
-                        style=INPUT,
-                        tooltip=TIPS[cid],
-                    ),
-                    classes="mapline",
-                    style=MAPLINE,
-                )
-            )
         body.append(self.section(*SECTIONS[2], colours))
         return K.Pane(
             id=RIGHT,
@@ -575,9 +544,8 @@ class TilesetArea:
             self.field_changed(cid, value)
 
     def on_toggled(self, cid: str, on: bool) -> None:  # noqa: FBT001  the tick's state
-        """The braille tick."""
-        if cid == "ts-braille":
-            self.field_changed(cid, on)
+        """No tick of the form's changes the tileset."""
+        del on
         self.ed.selected.pop(cid, None)  # the view says the tick from the data
 
     def on_submitted(self, cid: str) -> bool:
@@ -645,15 +613,9 @@ class TilesetArea:
             return value != K.BLANK and set_key(trial, "floor", value)
         if cid == "ts-sample":
             return set_key(trial, "side_sample", None if value == "label" and "side_sample" not in data else value)
-        if cid == "ts-braille":
-            return set_key(trial, "braille", None if value and "braille" not in data else bool(value))
         if cid == "ts-sides":
             cs = [c.strip() for c in str(value).split(",") if c.strip()]
             return set_key(trial, "sides", cs or None)
-        if cid.startswith("ts-ov-"):
-            ov = dict(trial.get("overview") or {}) if isinstance(trial.get("overview"), dict) else {}
-            set_key(ov, cid.removeprefix("ts-ov-"), str(value).strip() or None)
-            return set_key(trial, "overview", ov or None)
         if cid.startswith("tile-") and self.tile in doc.tiles:
             new = tile_field_value(cid.removeprefix("tile-"), str(value))
             if new is _UNREAD:

@@ -20,10 +20,14 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.presenter import Presenter, Program
-from fights.present.map.draw import NO_SIDE_COLOR, Look, map_text, overview_text, palette_of, side_color
+from fights.present.map.draw import NO_SIDE_COLOR, Look, fog_of, map_text, palette_of, side_color
+from fights.present.map.layers import ground_layers
+from fights.present.map.view import map_picture
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
+
+    from fights.present.map.draw import Viewport
 
 zone_rect = PO.zone_rect
 
@@ -115,37 +119,39 @@ def scenario_objects(sc: dict) -> list[dict]:
 def scenario_map(
     sc: dict,
     grid: dict,
-    cols: int,
-    rows: int,
+    window: Viewport | None = None,
     *,
     stubs: list[dict] | None = None,
     lit: Iterable[dict] = (),
     colors: dict | None = None,
     tileset: dict | str | None = None,
-) -> tuple[Text, bool]:
-    """The scenario screens' map in `cols` x `rows` characters.
+    floor_flag: bool = False,
+) -> Text:
+    """The scenario screens' map: map_text() of `window` (None: the whole map) as the fight draws it.
 
-    When the whole map fits at full size (2 characters a cell): map_text() with the scenario's objects, `stubs` (default
-    scenario_stubs()) drawn as the fight's markers (the AI's presets underlined) and the cells of the slots in `lit`
-    (place_cells()) and the zones of the presets in one tinted with their side's colour (a Look, SLOT_TINT). Else
-    overview_text() fitted to the space.
-    Returns (text, full).
+    With the scenario's objects, `stubs` (default scenario_stubs()) drawn as the fight's markers (the AI's presets
+    underlined) and the cells of the slots in `lit` (place_cells()) and the zones of the presets in one tinted with
+    their side's colour (a Look, SLOT_TINT). `floor_flag`: map_text()'s, for a host that draws the ground layers.
     """
     stubs = scenario_stubs(sc) if stubs is None else stubs
     colors = scenario_colors(sc, tileset) if colors is None else colors
-    if 2 * grid["w"] > cols or R.tall(grid) > rows:
-        text, _ = overview_text(grid, stubs, colors=colors, cols=max(1, cols), rows=max(1, rows), tileset=tileset)
-        return text, False
     tint = {}
     for s in [*lit, *(f for f in sc["fighters"] if f.get("zone") is not None)]:
         col = colors.get(s["side"], NO_SIDE_COLOR) if s.get("side") else NO_SIDE_COLOR
         for cell in place_cells(s, grid):
             tint[cell] = Look(tint=col, share=SLOT_TINT)
     auto = {R.fid(stub) for stub, f in zip(stubs, sc["fighters"], strict=False) if f.get("auto", True)}
-    text = map_text(
-        grid, stubs, colors=colors, auto=auto, objects=scenario_objects(sc), tileset=tileset, overlay=tint.get
+    return map_text(
+        grid,
+        stubs,
+        colors=colors,
+        auto=auto,
+        objects=scenario_objects(sc),
+        window=window,
+        tileset=tileset,
+        overlay=tint.get,
+        floor_flag=floor_flag,
     )
-    return text, True
 
 
 EVERYONE = "everyone"  # who a sideless objective (a race's `finish`) is for
@@ -286,7 +292,7 @@ def bottom_rows(height: int, width: int, need: int, grid: dict | None) -> int:
     The rows of the scenario screens' bottom pane (Briefing, Fighter: `need` rows with its border) under the map
     pane, in a right column of `width` x `height`. When the map fits at full size (border and padding counted): all
     it needs if the map still fits above it, else what the map leaves (at least BRIEF_MIN, or `need` if less). When
-    it doesn't, or that leaves no room: at most half the column (the map falls back to its overview).
+    it doesn't, or that leaves no room: at most half the column (the map is drawn smaller).
     """
     need = max(3, need)
     if grid is not None and 2 * grid["w"] + 4 <= width:
@@ -313,7 +319,13 @@ TITLE = "Brawl"
 SCREEN = (160, 45)  # a screen's size until the host says (Resized)
 MAP_PANE = "scnmappane"  # the scenario screens' map pane (its title the map's name and size) and the map in it
 MAP = "scnmap"
-MAP_PANE_STYLE = {"width": "1fr", "height": "1fr", "border": "round $primary", "padding": "0 1"}
+MAP_PANE_STYLE = {
+    "width": "1fr",
+    "height": "1fr",
+    "border": "round $primary",
+    "padding": "0 1",
+    "align": "center middle",
+}
 MSG_STYLE = {"height": "auto", "color": "$warning", "padding": "0 1"}
 PICK_PANELS = (KY.Panel("scnlist", "Scenarios", "s"), KY.Panel("scnbrief", "Briefing", "b"))
 
@@ -322,8 +334,8 @@ class ScenarioPanes(Presenter):
     """What the picker and the slot screen share: the map pane over a bottom pane, in the fight screen's frame.
 
     The left column is 2/7 of the screen's width within `LEFT_W`; the bottom pane (`bottom_text`, with its border)
-    is sized by bottom_rows(); the map is drawn in what is left (scenario_map(): at full size when it fits, else the
-    overview), titled with the map's name and size. The arithmetic is the view's, from the screen's size.
+    is sized by bottom_rows(); the map is drawn in what is left (scenario_map(), the 2D view scaled to fit:
+    map_picture()), titled with the map's name and size. The arithmetic is the view's, from the screen's size.
     """
 
     LEFT_W = (20, 32)  # the left pane's width: 2/7 of the screen's, within these
@@ -334,7 +346,6 @@ class ScenarioPanes(Presenter):
         self.tileset = tileset
         self.grid: dict | None = None
         self.bottom_text: Text = Text("")
-        self.full = False  # the map shown at full size (else its overview)
 
     def map_args(self) -> dict | None:
         """scenario_map()'s keywords (sc, stubs, lit, colors) for the screen's scenario; None: nothing to draw."""
@@ -356,20 +367,22 @@ class ScenarioPanes(Presenter):
     def map_pane(self, width: int, rows: int) -> K.Pane:
         """The map pane, `width` x `rows` with its border: the scenario's map drawn in it, titled."""
         args = self.map_args() if self.grid is not None else None
-        text, title = Text(""), ""
+        body: tuple[K.Component, ...] = (K.Static("", id=MAP),)
+        title = ""
         if args is not None and self.grid is not None:
-            sc = args.pop("sc")
-            text, self.full = scenario_map(
-                sc, self.grid, max(1, width - 4), max(1, rows - 2), tileset=self.tileset, **args
+            sc, grid, tileset, on = args.pop("sc"), self.grid, self.tileset, self.layers
+            picture = map_picture(
+                grid,
+                (max(1, width - 4), max(1, rows - 2)),
+                lambda win: scenario_map(sc, grid, win, tileset=tileset, floor_flag=on, **args),
+                cid=MAP,
+                layers=(lambda win: ground_layers(grid, [], (), win, fog=fog_of(grid, sc), tileset=tileset))
+                if on
+                else None,
             )
+            body = (picture,)
             title = f"{self.grid['name']}  {self.grid['w']}×{self.grid['h']}"
-        return K.Pane(
-            title=title,
-            body=(K.Static(text, id=MAP, style={"width": "1fr", "height": "1fr", "content-align": "center middle"}),),
-            id=MAP_PANE,
-            classes="",
-            style=MAP_PANE_STYLE,
-        )
+        return K.Pane(title=title, body=body, id=MAP_PANE, classes="", style=MAP_PANE_STYLE)
 
     def frame(self, left: K.Component, bottom: K.Component, right_id: str, panes_id: str) -> K.Root:
         """The header, the left pane beside the map over `bottom`, the message line and the footer."""

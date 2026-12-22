@@ -73,122 +73,16 @@ function zoomKey(ev: KeyLike): string | null {
   return null;
 }
 
-export interface WheelLike {
-  deltaX: number;
-  deltaY: number;
-  shiftKey: boolean;
-  ctrlKey: boolean;
-  altKey: boolean;
-  metaKey: boolean;
-}
+const PUNCTUATION: Record<string, string> = {
+  "[": "left_square_bracket",
+  "]": "right_square_bracket",
+  "<": "less_than_sign",
+  ">": "greater_than_sign",
+};
 
-/** What the wheel over map `id` at `at` (its text's characters, lines) sends: a pan; null for no move, and with ctrl
- * (or cmd, a trackpad's pinch) held: the map zooms on ctrl+plus / ctrl+minus, never on the wheel. */
-export function wheelMessage(id: string, ev: WheelLike, at: [number, number]): Record<string, unknown> | null {
-  if (!ev.deltaY && !ev.deltaX) return null;
-  if (ev.ctrlKey || ev.metaKey) return null;
-  const [x, y] = at;
-  const dy = (ev.deltaY || ev.deltaX) > 0 ? 1 : -1;
-  return { type: "map", id, action: "wheel", x, y, dy, ...modifiers(ev), ...(ev.deltaX && !ev.deltaY ? { shift: true } : {}) };
-}
-
-/** The pans of a drag sent one at a time: while one waits for its answer (`wait(done)` calls `done` when the server's
- * next frame is in), the moves that follow add up and go as one pan after it, so a fast drag never queues a frame
- * per cell behind the mouse. */
-export class PanSender {
-  private pending: [number, number] = [0, 0];
-  private inFlight = false;
-
-  /** Called when the last answer is in and nothing is held back. */
-  onIdle: (() => void) | null = null;
-
-  constructor(
-    private readonly sendPan: (dx: number, dy: number) => void,
-    private readonly wait: (done: () => void) => void,
-  ) {}
-
-  pan(dx: number, dy: number): void {
-    this.pending = [this.pending[0] + dx, this.pending[1] + dy];
-    if (!this.inFlight) this.flush();
-  }
-
-  /** Nothing sent waits for its answer, nothing is held back. */
-  get idle(): boolean {
-    return !this.inFlight && !this.pending[0] && !this.pending[1];
-  }
-
-  private flush(): void {
-    const [dx, dy] = this.pending;
-    if (!dx && !dy) return this.onIdle?.();
-    this.pending = [0, 0];
-    this.inFlight = true;
-    this.sendPan(dx, dy);
-    this.wait(() => {
-      this.inFlight = false;
-      this.flush();
-    });
-  }
-}
-
-/** How far (in cells) the map slides ahead of the server's frames during a drag, at most: the rest of a cell and a
- * pan in flight; at the map's edge, where the window can't move, the map slides no further than this. */
-export const SLIDE_MAX = 1.5;
-
-/** A middle-button drag on a map: the pixels it moved, turned into whole cells (`cell`: a cell's width and height in
- * pixels), what's left kept for the next move. `pan(dx, dy)` gets the window's move: the opposite way (the map
- * follows the mouse). slide() is how far to shift the drawn map so it sits under the mouse between two frames. */
-export class DragPan {
-  private x = 0;
-  private y = 0;
-  private totalX = 0; // the mouse's move since the press, px
-  private totalY = 0;
-  private sentX = 0; // the window's move asked for, cells
-  private sentY = 0;
-  private win: [number, number] | null = null; // the window's first cell at the press
-
-  constructor(
-    private readonly cell: () => [number, number],
-    private readonly pan: (dx: number, dy: number) => void,
-  ) {}
-
-  start(x: number, y: number, win: [number, number] | null = null): void {
-    [this.x, this.y, this.totalX, this.totalY, this.sentX, this.sentY] = [x, y, 0, 0, 0, 0];
-    this.win = win ? [win[0], win[1]] : null;
-  }
-
-  move(x: number, y: number): void {
-    this.totalX += x - this.x;
-    this.totalY += y - this.y;
-    [this.x, this.y] = [x, y];
-    this.ask((v, c) => Math.trunc(v / c));
-  }
-
-  /** The release: the rest of a cell rounded (more than half: one more), so the map settles on the nearest cell. */
-  end(): void {
-    this.ask((v, c) => Math.round(v / c));
-    const [w, h] = this.cell();
-    [this.totalX, this.totalY] = [-this.sentX * w, -this.sentY * h];
-  }
-
-  /** The window's move the mouse asks for now (cells, `cells(px, cell)`), less what was asked already: sent. */
-  private ask(cells: (px: number, cell: number) => number): void {
-    const [w, h] = this.cell();
-    const dx = -cells(this.totalX, w) - this.sentX;
-    const dy = -cells(this.totalY, h) - this.sentY;
-    if (!dx && !dy) return;
-    this.sentX += dx;
-    this.sentY += dy;
-    this.pan(dx || 0, dy || 0);
-  }
-
-  /** The shift (px) that puts the map drawn with its window at `win` under the mouse: the mouse's move less what the
-   * frames have moved it already, at most SLIDE_MAX cells either way; none without a window to go by. */
-  slide(win: [number, number] | null): [number, number] {
-    if (!win || !this.win) return [0, 0];
-    const [w, h] = this.cell();
-    const clamp = (v: number, c: number) => Math.max(-SLIDE_MAX * c, Math.min(SLIDE_MAX * c, v)) || 0;
-    return [clamp(this.totalX + (win[0] - this.win[0]) * w, w), clamp(this.totalY + (win[1] - this.win[1]) * h, h)];
-  }
+/** The key a keydown's message names, a typed character as the server names it (those a map's view keys use). */
+export function keyName(msg: { type: "key"; key: string } | { type: "text"; text: string }): string {
+  return msg.type === "key" ? msg.key : (PUNCTUATION[msg.text] ?? msg.text);
 }
 
 /** The modifiers a mouse message carries (protocol 1.1): only those held, so a plain event stays as small. */

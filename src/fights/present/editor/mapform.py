@@ -34,6 +34,7 @@ from fights.present.editor import maps as MP
 from fights.present.editor import records as PR
 from fights.present.editor.dialogs import Ask
 from fights.present.editor.docs import MapDoc, Source
+from fights.present.map.state import LEVEL
 from fights.present.map.view import map_component
 from fights.present.presenter import ERROR, INFO, WARNING, Presenter
 
@@ -55,6 +56,7 @@ PAINTER_BINDINGS = (
     KY.Binding("o", "map_tool('outline')", "Outline"),
     KY.Binding("minus", "map_tool('line')", "Line"),
     KY.Binding("e", "map_eyedrop", "Pick glyph"),
+    KY.Binding("z", "map.fit", "The whole map"),
     *(KY.Binding(str(d), f"map_digit({d})", f"Risk {d}", show=False) for d in range(10)),
 )
 FORM_BINDINGS = (KY.Binding("ctrl+z", "map_undo", "Undo"), KY.Binding("ctrl+y", "map_redo", "Redo"))
@@ -240,6 +242,7 @@ class MapArea:
         if self.glyph not in ([".", *self.legend()]):
             self.glyph = "."
         self.painter.anchor = self.tool = None
+        self.painter.map_id = doc.source.rel
         self.ed.values.pop("map-fog-color", None)
         self.show(doc.data)
         self.ed.sub_title = f"map: {doc.source.rel}"
@@ -247,7 +250,7 @@ class MapArea:
         self.changed()
 
     def show(self, data: dict | None) -> None:
-        """The painter on `data` (a new map, or its rows or legend changed): its grid again, the window refitted."""
+        """The painter on `data` (a new map, or its rows or legend changed): its grid again."""
         p = self.painter
         grid = None if data is None else MP.paint_grid(data)
         p.grid = grid
@@ -256,16 +259,10 @@ class MapArea:
             return
         p.shade = set(grid["cells"])
         self.rows = MP.stacked_rows(data)  # type: ignore[arg-type]
-        if p.window is None:
-            p.window = PM.Viewport()
         if p.cursor is not None and p.cursor not in p.shade:
             p.cursor = (min(p.cursor[0], grid["w"] - 1), min(p.cursor[1], grid["h"] - 1))
         if p.anchor not in p.shade:
             p.anchor = self.tool = None
-        if p.fit_size is not None:
-            p.refit()
-        else:
-            p.window.fit(grid, grid["w"], grid["h"])
 
     # ------------------------------------------------------------------ the view
 
@@ -462,21 +459,12 @@ class MapArea:
                 cursor=p.cursor,
                 anchor=p.anchor,
                 tool=self.tool,
-                window=p.window,
+                window=p.shown,
                 tileset=self.tileset,
                 layer=self.layer,
             )
 
-        def overview() -> tuple[Text, int]:
-            cols, rows = p.fit_size or (None, None)
-            return PM.overview_text(
-                p.grid, (), window=p.window, cursor=p.ov_cursor, cols=cols, rows=rows, glyph_rows=self.rows,
-                tileset=self.tileset,
-            )  # fmt: skip
-
-        comp = map_component(
-            p, detail, overview, focused=focused, style=PAINTER_STYLE, bindings=PAINTER_BINDINGS, fit=True
-        )
+        comp = map_component(p, detail, focused=focused, style=PAINTER_STYLE, bindings=PAINTER_BINDINGS)
         comp = dataclasses.replace(comp, focus_style=PAINTER_FOCUS if focused else {})
         return K.Pane(title=MAP_PANEL.title, key=MAP_PANEL.key, body=(comp,), classes="")
 
@@ -981,13 +969,13 @@ class MapArea:
     def action_paint(self) -> None:
         """Space: the selected glyph on the cursor's cell."""
         p = self.painter
-        if p.grid is not None and p.cursor is not None and not p.overview:
+        if p.grid is not None and p.cursor is not None:
             self.stroke([p.cursor])
 
     def action_tool(self, kind: str) -> None:
         """First press: the anchor; the second press of the same key applies the shape to the cursor."""
         p = self.painter
-        if p.grid is None or p.cursor is None or p.overview:
+        if p.grid is None or p.cursor is None:
             return
         if p.anchor is None or self.tool != kind:
             p.anchor, self.tool = p.cursor, kind
@@ -999,7 +987,7 @@ class MapArea:
     def action_digit(self, d: int) -> None:
         """A digit on the risk layer: that risk on the cursor's cell (and the shapes paint it next)."""
         p = self.painter
-        if self.layer != LY.RISK or p.grid is None or p.cursor is None or p.overview:
+        if self.layer != LY.RISK or p.grid is None or p.cursor is None:
             return
         self.risk = str(d)
         self.stroke([p.cursor])
@@ -1232,10 +1220,10 @@ class MapArea:
         self.after_edit(rows=False)
 
     def select_level(self, z: int) -> None:
-        """Paint level `z` (the painter shows it)."""
+        """Paint level `z` (the painter shows it, its window where it is)."""
         p = self.painter
-        if p.grid is not None and p.show_level(z):
-            p.follow, p.overview = False, False
+        if p.grid is not None:
+            p.look((0, z * (p.grid["h"] + 1)), LEVEL)
 
     def add_level(self) -> None:
         """`+`: a level on top, all open air (the legend's open-air entry, made when missing); the painter on it."""

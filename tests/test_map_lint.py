@@ -200,8 +200,6 @@ def test_map_text_from_rows_in_memory():
     names = {g: e["name"] for g, e in edited["legend"].items()}
     legend = PM_DRAW.legend_text(R.grid_of(edited), (), None, {}, 80, rows=edited["rows"], names=names).plain
     assert "the wall" in legend and "the door" in legend
-    ov, _ = PM_DRAW.overview_text(R.grid_of(edited), (), glyph_rows=edited["rows"])
-    assert ov.plain == PM_DRAW.overview_text(grid, ())[0].plain  # 4,4 and the walls are both grey
 
 
 # --------------------------------------------------------------------------- feature names without digits

@@ -1,61 +1,56 @@
 """The fight screen's map pane: Board, what the map shows and what a pick on it does.
 
-The map pane is the fight's part `map` (its MapState's fields, `update()`, the titles, `focus()`, `display`); Board
-draws it (refresh_map(): the fight, the selection's shading, the destination, the path and the overlays), answers its
-hover and keys (describe_cell(), map_pick(), map_clear()) and holds the turn's cells: the destination, the away cell and
-the move after the action (to_for(), then_for(), shade_cells(), away_cells()), the big map (set_expanded()) and the
-turn's motion and callouts. The fight's state (the fighters, the selection, the cells picked) is the fight's.
+The map pane is the fight's part `map` (its MapState's fields, the drawn text, the titles, `focus()`, `display`); Board
+draws it, once while nothing it shows changes (MapKey; refresh_map(): the fight, the selection's shading, the
+destination, the path and the overlays), answers its hover and keys (describe_cell(), map_pick(), map_clear()) and holds
+the turn's cells: the destination, the away cell and the move after the action (to_for(), then_for(), shade_cells(),
+away_cells()) and the turn's motion and callouts. The fight's state (the fighters, the
+selection, the cells picked) is the fight's.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from rich.text import Text
+from typing import TYPE_CHECKING, NamedTuple
 
 from fights.engine import ai as AI
 from fights.engine import marks as MK
 from fights.engine import playout as PO
 from fights.engine import resolve as R
+from fights.engine import settings as SET
+from fights.engine.state import copy_status
 from fights.engine.steps import query as Q
 from fights.present.fight.keys import MAP
+from fights.present.kit import LEVEL_MARK
 from fights.present.map.describe import describe_cell
-from fights.present.map.layers import ground_layers, remember_sides, solid_field
+from fights.present.map.layers import calls_of, ground_layers, remember_sides, solid_field
 from fights.present.fight.text import is_self
 from fights.present.map.draw import (
     OVERLAYS,
-    Viewport,
     callout_specs,
     fog_of,
-    framed,
-    legend_text,
-    level_window,
     map_text,
-    offscreen,
-    offscreen_text,
     area_overlay,
     overlay_for,
-    overview_text,
     palette_of,
-    place_callouts,
     Previews,
     push_cells,
-    ruled,
+    seen_below,
     seen_cells,
     side_color,
     sight_line,
     terrain_mark,
 )
-from fights.present.fight.layout import LEGEND_LINES  # re-exported (the layout reads it)
 from fights.present.keys import title_with_key
-from fights.present.map.state import ZOOMS
+from fights.present.map.state import FOLLOW, TURN
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
+
+    from rich.text import Text
 
     from fights.engine.events import Outcome
     from fights.present.fight.owner import Fight
-    from fights.present.map.draw import Frame, Look
+    from fights.present.map.draw import Frame, Look, Viewport
     from fights.present.map.state import MapState
 
 
@@ -63,9 +58,56 @@ APART_CELLS = PO.APART_CELLS  # cells: fighters this far apart (or farther) are 
 
 SIGHT_MEMO = 64  # sight overlays the map pane remembers (emptied when it holds more)
 
-FIT_MIN = 0.25  # the smallest zoom z (fit) goes to: a map bigger than the pane even there is drawn at it, scrolled
-FIT_STEP = 0.05  # the zooms a fit tries, in steps of this
-RULER_MIN = (12, 8)  # the smallest window (cells) the rulers (R) are drawn on
+
+class Same:
+    """A value a MapKey compares by identity, held so that no later one takes its place in memory.
+
+    For what is replaced whole and never changed in place: the fight's state, the grid, a memo's result.
+    """
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: object) -> None:
+        """Hold `value`."""
+        self.value = value
+
+    def __eq__(self, other: object) -> bool:
+        """The very same value."""
+        return isinstance(other, Same) and other.value is self.value
+
+    def __hash__(self) -> int:
+        """The value's identity."""
+        return id(self.value)
+
+
+class MapKey(NamedTuple):
+    """Everything the map's text, its bare floor and its layers are drawn from (Board.map_key()).
+
+    An equal key draws the same map, so nothing is drawn again. An input map_text() or ground_layers() gains goes here
+    too: tests/test_map_draw.py ("Never stale") compares every map sent with one drawn afresh.
+    """
+
+    state: Same  # the fight's state: the fighters, the ground, the marks, the spills, the spent traps
+    grid: Same
+    before: Same  # the state before the last change: the fresh marks
+    actor: str | None
+    sides: tuple
+    colors: tuple
+    auto: frozenset
+    shade: frozenset
+    foot: int
+    dest: tuple | None
+    away: tuple | None
+    previews: Previews
+    controls: tuple
+    overlays: tuple  # the O overlays on (the cells they tint and dim follow from the state and the actor)
+    area: tuple | None  # the highlighted area's cells and whom it catches
+    lying: tuple  # the side each one lying fell to
+    layers: bool
+    tileset: object
+    fog_phase: float
+    motion: int  # the motion playing (0: none): its effects, frames and the previews it was chosen with
+    gore: tuple  # settings.json's gore flags
 
 
 class Board:
@@ -77,12 +119,16 @@ class Board:
         self.dest_only = False  # shade_cells_for_dest(): the free move's reach, not an aim
         self.sides: dict[str, int] = {}  # web-lying-labels: {fighter id: the side they fell to}, while they lie
         self.turn_paths: tuple = ()  # the previews the turn playing was chosen with (Previews.paths(), do_action())
+        self.drawn: dict[int, tuple] = {}  # {level: (its key, the text, the bare floor)}: the map as last drawn
+        self.laid: dict[tuple, tuple] = {}  # {(a map's id, its level): (its key, map_layers())}: as last cut
+        self.keyed: tuple | None = None  # (the MapKey last made, {level: level_key()}): the levels' keys for it
+        self.framed: tuple = (None, {})  # (the motion, {(level, frame_key()): drawn}): the frames drawn for it
 
     def setup_view(self) -> None:
-        """The map pane on the fight's map, its window whole (fit_window() sizes it), its hooks wired."""
+        """The map pane on the fight's map, its hooks wired."""
         view = self.fight.part("map")
         view.grid = self.fight.grid
-        view.window = Viewport.whole(self.fight.grid)  # sized by fit_window() from the terminal
+        view.map_id = str(self.fight.session.folder or id(self.fight.session))
         view.describe, view.pick_fighter = self.describe_cell, self.fight.actions.map_target
         view.redraw, view.pick, view.clear, view.blurred = (
             self.refresh_map,
@@ -317,134 +363,247 @@ class Board:
             return
         chars = self.fight.chars if scene is None else scene
         live = scene is None  # the fight itself, not a dry run's copies
-        actor = None
-        if not self.fight.over and self.fight.order and self.fight.turn_no:
-            actor = next((c for c in chars if R.fid(c) == self.fight.order[self.fight.turn]), None)
+        actor = self.turn_fighter(chars)
         shown = view.frame_now if view.playing and scene is None else None  # a turn being animated
         if shown is not None:
             scene = chars  # no selection, preview or shading while it plays: the turn is over
         self._map_home(view, actor, scene)
-        overview = view.overview and self.fight.has_focus("map")
-        # web-map-3d: the 3D view draws the whole level shown, its camera looking at the window
-        view.scene = level_window(view.window) if self.shows_3d() and not overview else None
-        win = view.drawn
-        frame = None if view.scene is not None else view.frame  # the pane's fixed window (the flat map's)
-        hint = Text("overview: arrows move the window, Enter or a click goes there, z or Esc back", style="dim")
-        if overview:
-            text = self._map_overview(view, chars, actor, win)
-            if frame is None:
-                text.append("\n")
-                text.append_text(hint)
-        else:
-            text = self._map_grid(view, chars, actor, win, scene=scene, shown=shown)
-        # web-map-3d: the window drawn bare, the 3D view's floor (only while it shows: a second drawing of the map),
-        # with the frame's flashes, glyphs and callouts while a motion's frames are drawn (map-3d-motion)
-        view.floor = (
-            self._map_grid(view, chars, actor, win, scene=scene, shown=shown, bare=True)
-            if self.shows_3d() and not overview
-            else None
-        )
-        if frame is not None:
-            px, py = (0, 0) if overview else view.pad
-            text = framed(text, px, py, frame[1])
-        view.grid_lines = text.plain.count("\n") + 1  # the map's own lines (a presenter's host draws them as cells)
-        width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.fight.grid["w"]), 24)
-        self._map_legend(text, chars, actor, width, frame, level=view.level)
-        self._map_offscreen(text, view, chars, actor, win=win, frame=frame, overview=overview, hint=hint, width=width)
-        view.update(text)
+        if live and shown is None:
+            key = self.map_key(view, actor)
+            for z in view.levels:
+                of = self.level_key(key, z, actor)
+                if z not in self.drawn or self.drawn[z][0] != of:
+                    self.drawn[z] = (of, *self._map_drawn(view, chars, actor, z=z, scene=scene, shown=shown))
+            view.draws = {z: self.drawn[z][1:] for z in view.levels}
+        elif shown is not None:  # a motion's frame: a level it doesn't touch is drawn once for them all
+            if self.framed[0] != view.motion:
+                self.framed = (view.motion, {})
+            kept = self.framed[1]
+            for z in view.levels:
+                of = (z, self.frame_key(shown, chars, z))
+                if of not in kept:
+                    kept[of] = self._map_drawn(view, chars, actor, z=z, scene=scene, shown=shown)
+                view.draws[z] = kept[of]
+        else:  # a dry run's scene: drawn for itself
+            view.draws = {z: self._map_drawn(view, chars, actor, z=z, scene=scene, shown=shown) for z in view.levels}
         view.border_title = title_with_key(MAP, title=self.map_title(view))  # the map's name and its key (m)
-        view.fog_clock(on=self.fog_shown(view))
+        view.fog_clock(on=self.fog_shown())
         if live and (shown is not None or self.fight.roster_flashed):
-            self.fight.roster.refresh_roster_text()  # the target's lines flash with the frame's flash on their cell
-        view.border_subtitle = self._map_subtitle(view, actor, win, note)
+            self.fight.roster.refresh_roster()  # the target's lines flash with the frame's flash on their cell
+        view.border_subtitle = self._map_subtitle(view, note)
+
+    def _map_drawn(
+        self, view: MapState, chars: list, actor: dict | None, *, z: int, scene: list | None, shown: Frame | None
+    ) -> tuple[Text, Text | None]:
+        """refresh_map(): level `z`'s text, and the same drawn bare for the 3D view (its floor), None without layers.
+
+        The floor has the frame's flashes and glyphs while a motion's frames are drawn (map-3d-motion).
+        """
+        with view.at_level(z):
+            text = self._map_grid(view, chars, actor, scene=scene, shown=shown)
+            floor = self._map_grid(view, chars, actor, scene=scene, shown=shown, bare=True) if self.layers() else None
+        return text, floor
+
+    def shows_on(self, z: int) -> Callable[[tuple[int, int]], bool]:
+        """Whether an engine cell shows on level `z`: its own, one seen through open air, one hung over from above."""
+        grid = self.fight.grid
+        step = grid["h"] + 1
+
+        def shows(cell: tuple[int, int]) -> bool:
+            on = cell[1] // step
+            if on == z:
+                return True
+            here = (cell[0], cell[1] + (z - on) * step)
+            return here in grid["cells"] if on > z else seen_below(here, grid) == tuple(cell)
+
+        return shows
+
+    def level_key(self, key: MapKey, z: int, actor: dict | None) -> object:
+        """What level `z` is drawn from, of all the map's (`key`): equal while nothing that shows on it changed.
+
+        A map with one level has the whole key. With an overlay of `O` on, too: what it tints follows from everyone.
+        """
+        f = self.fight
+        if not R.leveled(f.grid):
+            return key
+        if self.keyed is None or self.keyed[0] != key:
+            self.keyed = (key, {})
+        kept = self.keyed[1]
+        if z not in kept:
+            kept[z] = key if key.overlays else self._level_key(key, z, actor)
+        return kept[z]
+
+    def _level_key(self, key: MapKey, z: int, actor: dict | None) -> tuple:
+        """level_key() of a map with levels: the fields of `key` that aren't about cells, and what shows on `z`."""
+        f, shows = self.fight, self.shows_on(z)
+        state = f.session.state
+        step = f.grid["h"] + 1
+
+        def cells(some: Iterable | None) -> tuple:
+            return tuple(sorted(tuple(x) for x in some or () if shows(tuple(x))))
+
+        who = []
+        for c in f.chars:
+            at = R.cells_of(c) if R.on_grid(c) else [tuple(x) for x in [R.st(c).get("died_at")] if x]
+            if not (here := cells(at)):
+                continue
+            above = all(x[1] // step > z for x in here)  # only the mark under them
+            who.append((R.fid(c), here, R.dead(c) if above else copy_status(R.st(c))))
+        near = [any(shows((x, y)) for x, y in path) for _, path in key.previews.paths()]
+        before = f.session.marks_before()
+        made = len(state.marks) if before is None else len(before)  # the ones past it are fresh
+        marks = [(i >= made, m) for i, m in enumerate(state.marks) if m.get("at") and shows(tuple(m["at"]))]
+        mine = {w[0] for w in who}
+        return (
+            key.grid,
+            key.sides,
+            key.colors,
+            key.layers,
+            key.tileset,
+            key.fog_phase,
+            key.motion,
+            key.gore,
+            tuple(c["name"] for c in f.chars),
+            who,
+            key.actor if key.actor in mine else None,
+            key.auto & mine,
+            tuple(x for x in key.lying if x[0] in mine),
+            cells(key.shade),
+            cells([x for x in (key.dest,) if x]),
+            cells([x for x in (key.away,) if x]),
+            key.foot if actor is not None and (key.dest or key.away) else 1,
+            cells(key.controls),
+            None if key.area is None else (cells(key.area[0]), [i for i in key.area[1] if i in mine]),
+            key.previews if any(near) or (key.previews.arrow and cells(key.previews.arrow[0])) else None,
+            [o for o in state.ground if o.get("at") and shows(tuple(o["at"]))],
+            marks,
+            [s for s in state.spills if s.get("at") and shows(tuple(s["at"]))],
+            repr(f.traps),
+            MK.round_of(state),
+        )
+
+    def frame_key(self, frame: Frame, chars: list, z: int) -> tuple:
+        """What of a motion's `frame` shows on level `z`: whom it moves there or away, its glyphs and flashes there."""
+        if not R.leveled(self.fight.grid):
+            return (id(frame),)
+        shows = self.shows_on(z)
+        own = {R.fid(c): R.position(c) for c in chars if R.on_grid(c)}
+        moved = tuple(
+            (i, tuple(at)) for i, at in frame.fighters.items() if shows(tuple(at)) or (i in own and shows(own[i]))
+        )
+        glyphs = tuple((x, v) for x, v in frame.glyphs.items() if shows(tuple(x)))
+        return moved, glyphs, tuple((x, v) for x, v in frame.flash.items() if shows(tuple(x)))
+
+    def map_key(self, view: MapState, actor: dict | None) -> MapKey:
+        """What the map is drawn from now (MapKey)."""
+        f = self.fight
+        before, _ = f.session.last_change()
+        area = self.area_preview() if actor is not None else None
+        return MapKey(
+            state=Same(f.session.state),
+            grid=Same(f.grid),
+            before=Same(before),
+            actor=None if actor is None else R.fid(actor),
+            sides=tuple(f.sides.items()) if f.sides else (),
+            colors=tuple(f.side_colors.items()) if f.side_colors else (),
+            auto=frozenset(f.auto),
+            shade=frozenset(view.shade),
+            foot=self.foot(actor),
+            dest=f.dest,
+            away=f.away,
+            previews=self.previews(),
+            controls=self.aim_controls(f.chars) if actor is not None and self.layers() else (),
+            overlays=tuple(f.overlays),
+            area=None if area is None else (tuple(area[0]), tuple(R.fid(c) for c in area[1])),
+            lying=tuple(self.lying_sides(f.chars).items()) if self.layers() else (),
+            layers=self.layers(),
+            tileset=f.tileset if isinstance(f.tileset, str | None) else Same(f.tileset),
+            fog_phase=view.fog_phase,
+            motion=view.motion if view.playing else 0,
+            gore=(SET.gore(), SET.gore_overkill()),
+        )
+
+    def foot(self, actor: dict | None) -> int:
+        """The side of the square the cursor and the destination cover: where a big mover lands, whole."""
+        return R.foot(actor) if actor is not None and not self.aiming() else 1
 
     def map_fog(self) -> dict | None:
         """The fog the fight's map is drawn with (fog_of()): its scenario's over its map's."""
         return fog_of(self.fight.grid, self.fight.scenario_record())
 
-    def fog_shown(self, view: MapState) -> bool:
+    def fog_shown(self) -> bool:
         """The map has fog and shows (the pane or the big map): its clock runs.
 
         Never for a host that draws the fog itself (`layers`): its client moves it on its own clock.
         """
         if self.layers():
             return False
-        return bool(self.map_fog()) and view.display and (self.fight.expanded or self.fight.pane_shown())
+        return bool(self.map_fog())
 
     def layers(self) -> bool:
         """The host's client draws the marks and the fog as layers of its own (web-ground-layers)."""
         return bool(getattr(self.fight, "layers", False))
 
     def map_layers(self, view: MapState, chars: list) -> dict | None:
-        """The map's ground layers (ground_layers()) for a host that draws them, else None.
+        """The ground layers (ground_layers()) of the level `view` is at, None for a host that doesn't draw them.
 
-        Their `paths` are the turn's previews (previews()), none while a motion plays: the text then holds only a
-        push's arrow of them (web-path-lines). While it plays, the previews the turn was chosen with go with its
-        frames (`path_frames`).
+        (With no map picked, too.) Cut again only when what shows on that level changed (level_key()). Their `paths`
+        are the turn's previews (previews()), none while a motion plays: the text then holds only a push's arrow of
+        them (web-path-lines). While it plays, the previews the turn was chosen with go with its frames (`path_frames`).
         """
-        if not self.layers():
+        shown = view.shown
+        if not self.layers() or shown is None:
             return None
-        return (
-            self.map_3d(view)
-            | {"view_key": self.view_key()}
-            | ground_layers(
+        actor = self.turn_fighter(chars)
+        with R.seen_traps(self.fight.traps):
+            of = (view.id, shown.level)
+            key = self.level_key(self.map_key(view, actor), shown.level, actor)
+            kept = self.laid.get(of)
+            if kept is None or kept[0] != key:
+                kept = self.laid[of] = (key, self._map_cut(view, chars, shown))
+        calls = calls_of(view.shown_callouts(), (0, -shown.y0), (shown.y0, shown.y0 + shown.rows))
+        return kept[1] | {"calls": calls}
+
+    def turn_fighter(self, chars: list) -> dict | None:
+        """The fighter of `chars` whose turn it is (None: nobody's)."""
+        if self.fight.over or not self.fight.order or not self.fight.turn_no:
+            return None
+        return next((c for c in chars if R.fid(c) == self.fight.order[self.fight.turn]), None)
+
+    def _map_cut(self, view: MapState, chars: list, shown: Viewport) -> dict:
+        """map_layers(): the layers of the level `shown`, cut afresh (all but the held callouts)."""
+        band = range(shown.y0, shown.y0 + shown.rows)
+
+        def on(paths: Iterable) -> list:
+            """The paths with a cell on the level (each sent whole)."""
+            return [p for p in paths if shown.levels == 1 or any(y in band for _, y in p[1])]
+
+        return {
+            "solids": solid_field(self.fight.grid, self.fight.tileset, shown, (0, -shown.y0)),
+            **ground_layers(
                 self.fight.grid,
                 chars,
                 self.fight.session.state.marks,
-                view.drawn,
+                shown,
                 fog=self.map_fog(),
                 tileset=self.fight.tileset,
-                ruler=view.drawn_ruler,
                 anim=view.anim if view.playing else (),
                 spills=self.fight.session.state.spills,
                 before=self.fight.session.marks_before(),
                 round_no=MK.round_of(self.fight.session.state),
                 sides=self.lying_sides(chars),
-                paths=() if view.playing else self.previews().paths(),
-                turn_paths=self.turn_paths if view.playing else (),
+                paths=() if view.playing else on(self.previews().paths()),
+                turn_paths=on(self.turn_paths) if view.playing else (),
                 look=(self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset)),
-                side_overlay=self.side_overlay_shown(),
                 actor=self.turn_actor() if view.playing else None,
-            )
-        )
+            ),
+        }
 
     def turn_actor(self) -> str | None:
         """The id of the actor of the change shown (the session's last: the turn a motion plays), None: no turn."""
         _, entry = self.fight.session.last_change()
         actor = (entry or {}).get("command", {}).get("actor")
         return actor if isinstance(actor, str) else None
-
-    def shows_3d(self) -> bool:
-        """The map's 3D view is on (`3`, web-map-3d) for a host that draws the layers (its overview stays flat).
-
-        Not where the client said it can't draw one (MapState.no3d: no WebGL2): the flat map stays as it is.
-        """
-        view = self.fight.parts.get("map")
-        return bool(getattr(self.fight, "view3d", False)) and self.layers() and not getattr(view, "no3d", False)
-
-    def map_3d(self, view: MapState) -> dict:
-        """The 3D view's `floor` and `solids` (web-map-3d) while it is on, else nothing."""
-        if not self.shows_3d() or view.floor is None:
-            return {}
-        win, eye = view.drawn, view.window
-        shift = (
-            view.drawn_ruler[0] // 2 - (win.x0 if win else 0),
-            view.drawn_ruler[1] - (win.y0 if win else 0),
-        )  # ground_layers()'
-        with R.seen_traps(self.fight.traps):
-            solids = solid_field(self.fight.grid, self.fight.tileset, win, shift)
-        camera = None if eye is None else (eye.x0 + shift[0], eye.y0 + shift[1], eye.cols, eye.rows)
-        # map-3d-tactical-transition: where the flat map's text puts the window's first cell, for the same window
-        tactical = (view.pad[0] + view.ruler[0], view.pad[1] + view.ruler[1])
-        return {"floor": view.floor, "solids": solids, "camera": camera, "tactical": tactical}
-
-    def view_key(self) -> str:
-        """The key of the view switch (the `view_3d` binding's, map-3d-tactical-transition), from the screen's keys."""
-        return next((b.key for b in self.fight.BINDINGS if b.action == "view_3d"), "")
-
-    def side_overlay_shown(self) -> bool:
-        """The side overlay shows (side-overlay): `S` turned it on, or the player picks a target (picking())."""
-        return self.fight.side_overlay or self.picking()
 
     def picking(self) -> bool:
         """A pick under way on a turn the player plays (side-overlay).
@@ -482,9 +641,8 @@ class Board:
         return self.sides
 
     def map_title(self, view: MapState) -> str:
-        """The map pane's title: the map's name, and on a map with levels the level shown ("Loft · the mezzanine")."""
-        name = self.fight.grid["name"]
-        return name if view.level is None else f"{name} · {R.level_name(view.level, self.fight.grid)}"
+        """The map pane's title: the map's name, where the browser adds the level shown ("Loft · the mezzanine")."""
+        return self.fight.grid["name"] + ("" if view.level is None else LEVEL_MARK)
 
     def _map_home(self, view: MapState, actor: dict | None, scene: list | None) -> None:
         """refresh_map(): the shaded cells, the cell the map's cursor comes home to, and the cursor."""
@@ -501,39 +659,21 @@ class Board:
         if self.fight.then_mode and actor is not None:
             view.home = self.fight.then or self.action_cell(self.fight.selected_action())
         if self.fight.has_focus("map") and view.cursor not in view.shade:  # back home, if home is on the level shown
-            shown = view.window is None or view.window.level_of(view.home or (0, 0)) == view.window.level
-            view.cursor = view.home if view.home in view.shade and shown else None
-
-    def _map_overview(self, view: MapState, chars: list, actor: dict | None, win: Viewport | None) -> Text:
-        """refresh_map(): the overview of the whole map (its scale kept on the view)."""
-        cols, rows = view.budget or (2 * self.fight.grid["w"], R.tall(self.fight.grid))
-        text, view.ov_scale = overview_text(
-            self.fight.grid,
-            chars,
-            sides=self.fight.sides,
-            colors=self.fight.side_colors,
-            actor=actor,
-            window=win,
-            cursor=view.ov_cursor,
-            cols=cols,
-            rows=rows,
-            tileset=self.fight.tileset,
-        )
-        return text
+            here = view.level is None or view.level_of(view.home or (0, 0)) == view.level
+            view.cursor = view.home if view.home in view.shade and here else None
 
     def _map_grid(
         self,
         view: MapState,
         chars: list,
         actor: dict | None,
-        win: Viewport | None,
         *,
         scene: list | None,
         shown: Frame | None,
         bare: bool = False,
     ) -> Text:
-        """refresh_map(): the map's window, cell by cell, with its ruler (`bare`: the 3D view's floor, no ruler)."""
-        text = map_text(
+        """refresh_map(): the level shown, cell by cell (`bare`: the 3D view's floor)."""
+        return map_text(
             self.fight.grid,
             chars,
             sides=self.fight.sides,
@@ -541,86 +681,26 @@ class Board:
             actor=actor,
             auto=self.fight.auto,
             shade=view.shade,
-            cursor=view.cursor if self.fight.has_focus("map") else None,
             dest=None if scene is not None else self.fight.dest,
             away=None if scene is not None else self.fight.away,
             objects=self.fight.session.state.ground,
-            window=win,
+            window=view.shown,
             tileset=self.fight.tileset,
             overlay=self.map_overlay(actor, chars),
             marks=None if scene is not None else self.previews().marks(arrow_only=self.layers()),
             frame=shown,
-            callouts=place_callouts(view.shown_callouts(), self.fight.grid, win)
-            if (scene is None or shown is not None) and not bare  # the 3D view floats them as tags (web-map-3d)
-            else None,
             ground_marks=() if self.layers() else self.fight.session.state.marks,
             fog=None if self.layers() else self.map_fog(),
             fog_phase=view.fog_phase,
             floor_flag=self.layers(),
-            foot=R.foot(actor) if actor is not None and not self.aiming() else 1,  # where a big mover lands, whole
+            foot=self.foot(actor),
             controls=self.aim_controls(chars) if scene is None and actor is not None and self.layers() else (),
             bare=bare,
         )
-        if view.drawn_ruler != (0, 0) and win is not None and not bare:
-            text = ruled(text, win)
-        return text
 
-    def _map_legend(
-        self, text: Text, chars: list, actor: dict | None, width: int, frame: tuple | None, *, level: int | None
-    ) -> None:
-        """refresh_map(): the legend after the map (the features of the `level` shown)."""
-        if frame is None or LEGEND_LINES:  # the legend after the map: the map gives the sides' colors out first
-            text.append("\n")
-            legend = legend_text(
-                self.fight.grid,
-                chars,
-                self.fight.sides,
-                self.fight.side_colors,
-                width,
-                objects=self.fight.session.state.ground,
-                max_lines=LEGEND_LINES if frame else None,
-                tileset=self.fight.tileset,
-                overlays=self.fight.overlays if actor is not None else (),
-                level=level,
-            )
-            if frame is not None:  # exactly LEGEND_LINES lines
-                legend.append("\n" * (LEGEND_LINES - 1 - legend.plain.count("\n")))
-            text.append_text(legend)
-
-    def _map_offscreen(
-        self,
-        text: Text,
-        view: MapState,
-        chars: list,
-        actor: dict | None,
-        *,
-        win: Viewport | None,
-        frame: tuple | None,
-        overview: bool,
-        hint: Text,
-        width: int,
-    ) -> None:
-        """refresh_map(): the off-screen line (or the overview's hint) under the legend."""
-        counts = None if view.overview else offscreen(win, chars, self.fight.sides, actor)
-        if frame is not None:  # the off-screen line, blank when everyone is in the window; the overview's hint
-            text.append("\n")
-            if overview:
-                hint.truncate(width, overflow="ellipsis")
-                text.append_text(hint)
-            elif counts:
-                text.append_text(offscreen_text(counts, self.fight.side_colors, width))
-        elif counts:
-            text.append("\n")
-            text.append_text(offscreen_text(counts, self.fight.side_colors))
-
-    def _map_subtitle(self, view: MapState, actor: dict | None, win: Viewport | None, note: str) -> str:
-        """refresh_map(): the line under the map: the overview's scale, the note, the cursor's cell, the move."""
-        if view.overview and self.fight.has_focus("map"):
-            s = view.ov_scale
-            sub = f"overview, 1 character = {getattr(s, 'cw', s)}x{getattr(s, 'ch', 2 * s)} cells" + (
-                " (braille)" if getattr(s, "mode", "half") == "braille" else ""
-            )
-        elif note:
+    def _map_subtitle(self, view: MapState, note: str) -> str:
+        """refresh_map(): the line under the map: the note, the cursor's cell, the move."""
+        if note:
             sub = note
         elif self.fight.has_focus("map") and view.cursor is not None:
             sub = (
@@ -642,12 +722,6 @@ class Board:
             sub = f"then {R.fmt_cell(self.fight.then)}"
         else:
             sub = ""
-        if actor is not None and win is not None and R.on_grid(actor) and not win.contains(R.position(actor)):
-            sub = f"{actor['name']} off screen (c)" + (f" · {sub}" if sub else "")
-        if view.fitted and not view.overview:
-            sub = f"zoom fit {round(view.zoom * 100)}%" + (f" · {sub}" if sub else "")
-        elif view.zoom != 1 and not view.overview:
-            sub = f"zoom {round(view.zoom * 100)}%" + (f" · {sub}" if sub else "")
         return sub
 
     def describe_cell(self, cell: tuple[int, int], *, short: bool = False) -> str | None:
@@ -794,11 +868,6 @@ class Board:
         a = self.fight.selected_action() if self.fight.order else None
         return bool(a and Q.aims(a) and not self.fight.away_mode and not self.fight.then_mode and not self.fight.over)
 
-    def ruler_room(self) -> bool:
-        """The map pane has room for the rulers: the big map, or the pane at a window bigger than the smallest."""
-        cols, rows = self.window_size()
-        return self.fight.expanded or (cols >= RULER_MIN[0] and rows >= RULER_MIN[1])
-
     def map_pick(self, cell: tuple[int, int]) -> None:
         """Enter or a click on the map: the cell becomes the destination (or the away cell with w)."""
         if self.fight.over or not self.fight.panes_up():
@@ -814,8 +883,7 @@ class Board:
             self.fight.then = None if tuple(cell) == self.action_cell(a) else tuple(cell)
             self.fight.then_mode = False
             self.fight.actions.rebuild_actions()
-            if self.fight.expanded:
-                self.set_expanded(on=False)
+            self.fight.panes_back()
             return None
         if self.aiming():  # an area action highlighted: the cell is its aim (a spread one's: each shell's in turn)
             return self.aim_pick(tuple(cell))
@@ -824,8 +892,7 @@ class Board:
             self.fight.dest = None if tuple(cell) == R.position(self.fight.actor) else tuple(cell)
             self.fight.away = None
             self.fight.actions.rebuild_actions()  # every action judged from there
-            if self.fight.expanded:  # picked on the big map: back to the panes, the window showing the destination
-                self.set_expanded(on=False)
+            self.fight.panes_back()  # picked on the big map: back to the panes, the destination in view
         return None
 
     def aim_pick(self, cell: tuple) -> None:
@@ -839,8 +906,8 @@ class Board:
         else:
             self.fight.aim, self.fight.shells = cell, []
         self.fight.actions.rebuild_actions()
-        if self.fight.expanded and not (Q.spread(a) and len(self.fight.shells) < Q.hits(a) - 1):
-            self.set_expanded(on=False)
+        if not (Q.spread(a) and len(self.fight.shells) < Q.hits(a) - 1):
+            self.fight.panes_back()
 
     def map_clear(self) -> None:
         """Esc on the map: stay (or let the engine pick where to slip away to)."""
@@ -857,8 +924,7 @@ class Board:
             self.fight.dest, self.fight.away = None, None
         view.cursor = R.position(self.fight.actor)
         self.fight.actions.rebuild_actions()
-        if self.fight.expanded:
-            self.set_expanded(on=False)
+        self.fight.panes_back()
 
     def map_blurred(self) -> None:
         """The map lost the focus: picking the away cell or the second destination ends."""
@@ -876,70 +942,16 @@ class Board:
         """The cells [ and ] go through: everyone on the map, in initiative order."""
         return [R.position(self.fight.by_id(n)) for n in self.fight.order if R.on_grid(self.fight.by_id(n))]
 
-    def set_expanded(self, *, on: bool) -> None:
-        """`M`: the map takes the whole screen, or comes back to its pane.
-
-        M: the map takes the whole screen (the panes, controls, log and table hidden; the map focused), or comes
-        back to its pane. The window is fitted again, around the cursor going in and the destination coming out.
-        """
-        view = self.map_view()
-        if view is None or self.fight.expanded == on:
-            return
-        self.fight.expanded = on
-        self.fight.show_expanded(on=on)
-        self.fight.fit_map()
-        self.fit_window()
-        if on:
-            view.focus()
-            self.fight.after_refresh(
-                self.fight.log_strip.redraw_strip
-            )  # the strip comes in at the bottom of the newest lines
-            cell = view.cursor or self.fight.dest or self.actor_cell()
-            if cell is not None:
-                view.window.centre_on(cell)
-        else:
-            view.overview = False
-            if (cell := self.fight.dest or view.cursor or self.actor_cell()) is not None:
-                view.reveal(cell)
-            if not view.display and self.fight.has_focus("map"):
-                self.fight.part("actions").focus()
-        self.refresh_map()
-
-    def show_map(self, *, on: bool) -> None:
-        """m: the map pane shown or hidden; the layout follows (the details fold or come back under it).
-
-        Hidden, it isn't tall any more: shown again it comes back in its pane, the work row under it.
-        """
-        self.fight.map_shown = on
-        if not on:
-            self.fight.map_tall = False
-        self.fight.fit_map()
-
-    def set_tall(self, *, on: bool) -> None:
-        """M's step: the map takes the work row's rows (the turn panel and the details hidden), or gives them back.
-
-        The window is fitted to the taller pane, the destination or the cursor kept in view.
-        """
-        view = self.map_view()
-        if view is None or self.fight.map_tall == on:
-            return
-        self.fight.map_tall = on
-        self.fight.fit_map()
-        if view.window is not None and (cell := self.fight.dest or view.cursor or self.actor_cell()) is not None:
-            view.reveal(cell)
-        self.refresh_map()
-
     def follow_actor(self) -> None:
         """At the start of a turn the window centres on the actor.
 
         At the start of a turn the window centres on the actor: always for a fighter the user plays (they must see
-        them), for an AI-played one only while the map follows (c), so a user looking elsewhere isn't pulled away.
+        them), for an AI-played one only while the map follows (c), which the browser knows, so a user looking
+        elsewhere isn't pulled away.
         """
         view = self.map_view()
-        if view is None or view.window is None or not R.on_grid(self.fight.actor):
-            return
-        if R.fid(self.fight.actor) not in self.fight.auto or view.follow:
-            view.window.centre_on(R.position(self.fight.actor))
+        if view is not None and R.on_grid(self.fight.actor):
+            view.look(R.position(self.fight.actor), FOLLOW if R.fid(self.fight.actor) in self.fight.auto else TURN)
 
     def turn_callouts(self, ev: Outcome, actor: dict, a: dict | None = None) -> list:
         """The callouts of a played turn (mapview.callout_specs(), not yet placed).
@@ -949,13 +961,7 @@ class Board:
         side colour.
         """
         view = self.map_view()
-        if (
-            not self.fight.callouts
-            or view is None
-            or not view.display
-            or self.fight.covered()
-            or not (self.fight.expanded or self.fight.pane_shown())
-        ):
+        if not self.fight.callouts or view is None or not self.fight.map_seen():
             return []
 
         def cell(fid: str | None) -> tuple | None:
@@ -970,10 +976,7 @@ class Board:
 
     def animates(self) -> bool:
         """A played turn is animated: motion on (Z, --motion) and the map pane showing."""
-        if not self.fight.motion or self.fight.covered():
-            return False
-        view = self.map_view()
-        return view is not None and view.display and (self.fight.expanded or self.fight.pane_shown())
+        return bool(self.fight.motion) and self.map_view() is not None and self.fight.map_seen()
 
     def motion_playing(self) -> bool:
         """A turn is being animated on the map."""
@@ -991,96 +994,7 @@ class Board:
         self.fight.notify("Map overlays: " + (" + ".join(self.fight.overlays) or "off"))
         self.fight.update_subtitle()
         if self.fight.panes_up():
-            self.fit_window()
             self.fight.board.refresh_map()
-
-    def window_size(self) -> tuple[int, int]:
-        """The map pane's window (cols, rows of cells): as many as the pane's content holds."""
-        return self.fight.layout()["window"]
-
-    def fit_window(self) -> bool:
-        """The map's window: in the pane, or the whole screen with M.
-
-        The map's window: in the pane, the fixed cols x rows of window_size() (a map smaller than that drawn whole,
-        centred in the frame through `pad`; the overview gets the frame's characters); the whole screen with M (the
-        full legend and the off-screen line come out of its rows). True when the window changed.
-        """
-        view = self.fight.board.map_view()
-        if view is None or view.grid is None or view.window is None or not self.fight.screen_size()[0]:
-            return False
-        if view.fitted and not self.fitting:
-            view.zoom = self.fit_zoom(view)
-        w, h = self.fight.screen_size()
-        before = (view.window.key(), view.frame, view.pad, view.ruler)
-        rw = int(
-            self.fight.rulers and self.fight.board.ruler_room()
-        )  # the rulers take a cell column (2 characters) and a line
-        view.ruler = (2 * rw, rw)
-        z = view.zoom  # a zoomed map: fewer, bigger cells in the same room (the web draws them `z` times bigger)
-        if self.fight.expanded:
-            cols, rows = (
-                max(1, int((w - 4) // 2 / z)),
-                max(1, int((h - 4 - self.fight.log_strip.strip_rows()) / z)),
-            )  # header, footer, border, strip
-            width = max(2 * min(cols, self.fight.grid["w"]), 24)
-            lines = legend_text(
-                self.fight.grid,
-                self.fight.chars,
-                self.fight.sides,
-                dict(self.fight.side_colors),
-                width,
-                objects=self.fight.session.state.ground,
-                tileset=self.fight.tileset,
-                overlays=self.fight.overlays,
-                level=view.level,
-            ).plain
-            spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
-            view.window.fit(self.fight.grid, max(1, cols - rw), max(1, rows - spare - rw))
-            view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint, the legend
-            view.frame, view.pad = None, (0, 0)
-        else:
-            cols, rows = self.window_size()
-            cols, rows = max(1, int(cols / z)), max(1, int(rows / z))
-            view.window.fit(self.fight.grid, cols - rw, rows - rw)
-            view.budget = (2 * cols, rows)
-            view.frame = (cols, rows)
-            view.pad = (cols - view.window.cols - rw, (rows - view.window.rows - rw) // 2)
-        return (view.window.key(), view.frame, view.pad, view.ruler) != before
-
-    fitting = False  # fit_zoom() is trying zooms through fit_window()
-
-    def fit_zoom(self, view: MapState) -> float:
-        """The biggest zoom (FIT_MIN to ZOOMS' last, in FIT_STEP) at which the window holds the whole map (or level)."""
-
-        def whole(z: float) -> bool:
-            view.zoom = z
-            self.fit_window()
-            return view.window.cols >= view.grid["w"] and view.window.rows >= view.window.h
-
-        def at(k: int) -> float:
-            return round(k * FIT_STEP, 2)
-
-        was, self.fitting = view.zoom, True
-        try:
-            lo, hi = round(FIT_MIN / FIT_STEP), round(ZOOMS[-1] / FIT_STEP)
-            if whole(at(hi)):
-                return at(hi)
-            while hi - lo > 1:  # whole(lo) is taken as true: a map too big even at FIT_MIN is drawn at FIT_MIN
-                mid = (lo + hi) // 2
-                lo, hi = (mid, hi) if whole(at(mid)) else (lo, mid)
-            return at(lo)
-        finally:
-            view.zoom, self.fitting = was, False
-
-    def zoomed(self) -> None:
-        """The map's zoom changed (MapZoomed): its window fitted again, the cursor (else the actor) kept in view."""
-        view = self.map_view()
-        if view is None or view.window is None:
-            return
-        self.fit_window()
-        if (cell := view.cursor or self.fight.dest or self.actor_cell()) is not None:
-            view.window.centre_on(cell)
-        self.refresh_map()
 
     def input_seen(self) -> None:
         """A key or a click (the host tells): a running animation finishes and the turn's callouts go."""

@@ -35,6 +35,20 @@ export function labelStyle(l: Label): string {
   ].join("; ");
 }
 
+/** A label's box on the canvas: its left, top, width and height. */
+export type Box = [number, number, number, number];
+
+/** `box` raised until it overlaps none of `taken`. */
+export function raised(box: Box, taken: Box[]): Box {
+  const [x, , w, h] = box;
+  let y = box[1];
+  for (;;) {
+    const hit = taken.find(([tx, ty, tw, th]) => x < tx + tw && tx < x + w && y < ty + th && ty < y + h);
+    if (!hit) return [x, y, w, h];
+    y = hit[1] - h - 1;
+  }
+}
+
 /** The labels on an element laid over the 3D canvas: set() what they are, place() each one where it shows. */
 export class Labels {
   private els = new Map<string, HTMLDivElement>();
@@ -78,22 +92,36 @@ export class Labels {
     }
   }
 
-  /** Label `key` centred on (`x`, `y`) CSS pixels of the canvas, its corner on a whole pixel (its text sharp: a
-   * half pixel blurs it); null: hidden. */
-  place(key: string, at: [number, number] | null): void {
-    const el = this.els.get(key);
-    if (!el) return;
-    if (!at) {
-      el.style.display = "none";
-      return;
+  /** Each label at its anchor on the canvas (CSS pixels, `size` its own): a name tag centred on it, a callout standing
+   * on it, raised clear of the tags and the callouts before it (fighters side by side) and kept inside the canvas. Null:
+   * hidden. Corners on whole pixels (a half pixel blurs the text). */
+  place(places: [string, [number, number] | null][], [w]: [number, number]): void {
+    const taken: Box[] = [];
+    // the callouts after the tags, the nearest (lowest on the canvas) first: the farther ones are raised
+    const order = [...places].sort((a, b) => Number(this.call(a[0])) - Number(this.call(b[0])) || (this.call(a[0]) ? (b[1]?.[1] ?? 0) - (a[1]?.[1] ?? 0) : 0));
+    for (const [key, at] of order) {
+      const el = this.els.get(key);
+      if (!el) continue;
+      el.style.display = at ? "" : "none";
+      if (!at) continue;
+      let size = this.sizes.get(key);
+      if (!size) {
+        size = [el.offsetWidth, el.offsetHeight];
+        this.sizes.set(key, size);
+      }
+      let box: Box = [Math.round(at[0] - size[0] / 2), Math.round(at[1] - size[1] / 2), ...size];
+      if (this.call(key)) {
+        const x = Math.max(0, Math.min(w - size[0], box[0]));
+        box = raised([x, Math.round(at[1] - size[1]), ...size], taken);
+        box[1] = Math.max(0, box[1]);
+      }
+      taken.push(box);
+      el.style.transform = `translate(${box[0]}px, ${box[1]}px)`;
     }
-    el.style.display = "";
-    let size = this.sizes.get(key);
-    if (!size) {
-      size = [el.offsetWidth, el.offsetHeight];
-      this.sizes.set(key, size);
-    }
-    el.style.transform = `translate(${Math.round(at[0] - size[0] / 2)}px, ${Math.round(at[1] - size[1] / 2)}px)`;
+  }
+
+  private call(key: string): boolean {
+    return this.els.get(key)?.className === "map3d-callout";
   }
 
   /** Every label gone. */

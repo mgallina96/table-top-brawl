@@ -1,5 +1,6 @@
-"""The map's window and its helpers: Viewport, the windowed drawing, the off-screen counts, the
-overview, the status order of a big fight and deploy zones (parsing, checks, auto-placement)."""
+"""The map's drawing and its helpers: a Viewport drawn, what the browser is asked to look at, bodies, overlays, the status
+order of a big fight and deploy zones (parsing, checks, auto-placement). The window itself is the browser's
+(web/client/test/view.test.ts)."""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from fights.present.map import draw as PM_DRAW
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
-from fights.present.fight.roster import roster_text
+from fights.present.fight.roster import roster_cards
 from fights.present.map.draw import palette_of
 from conftest import spring_trap
 from conftest import stub as sheet
@@ -27,6 +28,7 @@ from syrupy.extensions.json import JSONSnapshotExtension
 
 ROOT = paths.ROOT
 WAREHOUSE = str(paths.DATA / "maps" / "warehouse.json")
+LOFT = str(paths.DATA / "maps" / "two_level_loft.json")
 
 
 def at(c: dict, x: int, y: int) -> dict:
@@ -42,59 +44,7 @@ def fighters(n: int, side_of=lambda i: None, **kw) -> list[dict]:
     return out
 
 
-def big_grid(w: int = 50, h: int = 50) -> dict:
-    return {"w": w, "h": h}
-
-
 # --------------------------------------------------------------------------- Viewport
-
-
-class TestViewport:
-    def test_a_map_that_fits_is_shown_whole(self):
-        grid = R.default_grid()
-        v = PM_DRAW.Viewport(5, 5).fit(grid, 48, 19)
-        assert (v.x0, v.y0, v.cols, v.rows) == (0, 0, 10, 10) and v.is_whole
-        assert v.cells() == [(x, y) for y in range(10) for x in range(10)]
-        assert PM_DRAW.Viewport.whole(grid) == v
-
-    def test_clamped_to_the_map(self):
-        v = PM_DRAW.Viewport(0, 0).fit(big_grid(), 48, 19)
-        assert (v.cols, v.rows) == (48, 19)
-        v.centre_on((49, 49))
-        assert (v.x0, v.y0) == (2, 31)  # the window stays inside: right and bottom edges
-        v.centre_on((0, 0))
-        assert (v.x0, v.y0) == (0, 0)
-        v.centre_on((25, 25))
-        assert (v.x0, v.y0) == (1, 16) and v.centre() == (25, 25)
-
-    def test_pan_stops_at_the_edges(self):
-        v = PM_DRAW.Viewport(0, 0).fit(big_grid(), 20, 10)
-        assert not v.pan(-4, 0) and (v.x0, v.y0) == (0, 0)
-        assert v.pan(4, 4) and (v.x0, v.y0) == (4, 4)
-        v.pan(100, 100)
-        assert (v.x0, v.y0) == (30, 40)
-        assert not v.pan(4, 0)  # at the right edge: panning right does nothing
-
-    def test_reveal_keeps_a_margin(self):
-        v = PM_DRAW.Viewport(0, 0).fit(big_grid(), 20, 10)
-        assert not v.reveal((17, 5))  # 2 cells from the right edge: no scroll
-        assert v.reveal((18, 5))  # 1 cell from it: the window scrolls one cell
-        assert v.x0 == 1 and v.from_cell((18, 5)) == (17, 5)  # 2 cells between the cursor and the edge again
-        v.reveal((40, 30))
-        assert v.contains((40, 30)) and v.from_cell((40, 30)) == (17, 7)
-        v.reveal((0, 0))
-        assert (v.x0, v.y0) == (0, 0)  # the map's edge: less than the margin is fine
-
-    def test_cell_mapping(self):
-        v = PM_DRAW.Viewport(20, 10, 10, 10, w=50, h=50)
-        assert v.to_cell(1, 5) == (21, 15) and v.from_cell((21, 15)) == (1, 5)
-        assert v.contains((29, 19)) and not v.contains((30, 19)) and not v.contains((19, 10))
-
-    def test_fit_keeps_the_corner(self):
-        v = PM_DRAW.Viewport(0, 0).fit(big_grid(), 20, 10)
-        v.pan(10, 10)
-        v.fit(big_grid(), 30, 20)
-        assert (v.x0, v.y0, v.cols, v.rows) == (10, 10, 30, 20)
 
 
 # --------------------------------------------------------------------------- drawing
@@ -135,7 +85,7 @@ def draw_arena(window=None, tileset=None):
 def test_the_arena_is_drawn_as_before_windows(snapshot):
     """A map that fits looks exactly as it did before windows (frozen before the change), with or without one."""
     assert draw_arena() == snapshot.use_extension(JSONSnapshotExtension)
-    assert draw_arena(PM_DRAW.Viewport(3, 3).fit(R.default_grid(), 48, 19)) == draw_arena()
+    assert draw_arena(PM_DRAW.Viewport.whole(R.default_grid())) == draw_arena()
 
 
 def test_the_ascii_tileset_is_the_drawing_before_tiles():
@@ -143,19 +93,17 @@ def test_the_ascii_tileset_is_the_drawing_before_tiles():
     frozen = draw_arena()
     assert draw_arena(tileset="ascii") == frozen
     assert draw_arena(tileset=TILESETS.load_tileset("ascii")) == frozen
-    assert draw_arena(PM_DRAW.Viewport(3, 3).fit(R.default_grid(), 48, 19), tileset="ascii") == frozen
+    assert draw_arena(PM_DRAW.Viewport.whole(R.default_grid()), tileset="ascii") == frozen
 
 
 def test_only_the_window_is_drawn():
     grid = R.load_map(WAREHOUSE)
-    win = PM_DRAW.Viewport(0, 0).fit(grid, 48, 19)
-    win.centre_on((25, 25))
+    win = PM_DRAW.Viewport(1, 16, 48, 19, w=50, h=50)
     chars = [at(sheet("Inside"), 25, 25), at(sheet("Outside"), 2, 2)]
     text = PM_DRAW.map_text(grid, chars, window=win)
     rows = text.plain.split("\n")
     assert len(rows) == 19 and {len(r) for r in rows} == {96}
-    col, row = win.from_cell((25, 25))
-    assert rows[row][2 * col : 2 * col + 2] == "In"
+    assert rows[25 - 16][2 * (25 - 1) :][:2] == "In"
     assert "Ou" not in text.plain
     legend = PM_DRAW.legend_text(grid, chars, None, {}, 2 * win.cols)
     assert max(len(line) for line in legend.plain.split("\n")) <= 96
@@ -323,8 +271,6 @@ class TestTiles:
             assert PM_DRAW.legend_text(bar, chars, None, {}, 90, tileset=ts) == PM_DRAW.legend_text(
                 plain, chars, None, {}, 90, tileset=ts
             )
-            for kw in ({}, {"cols": 12, "rows": 4}):
-                assert PM_DRAW.overview_text(bar, chars, tileset=ts, **kw) == PM_DRAW.overview_text(plain, chars, tileset=ts, **kw)
         assert PM_DRAW.tile_of(bar, PLATE, "dark") == PM_DRAW.tile_of(plain, PLATE, "dark")
         drawn = PM_DRAW.map_text(bar, chars, tileset="dark")
         floor = TILESETS.load_tileset("dark")["tiles"]["floor"]
@@ -337,128 +283,7 @@ class TestTiles:
 # --------------------------------------------------------------------------- off screen
 
 
-class TestOffscreen:
-    def test_counts_by_direction_and_side(self):
-        win = PM_DRAW.Viewport(20, 20, 10, 10, w=50, h=50)
-        chars = [
-            at(sheet("R1", side="red"), 5, 22),
-            at(sheet("R2", side="red"), 3, 27),
-            at(sheet("B1", side="blue"), 40, 5),
-            at(sheet("In", side="blue"), 25, 25),
-            at(sheet("Solo"), 25, 45),
-        ]
-        dead = at(sheet("Dead", side="red"), 1, 25)
-        R.st(dead)["hp"] = -50
-        actor = at(sheet("Me", side="blue"), 1, 1)
-        counts = PM_DRAW.offscreen(win, chars + [dead, actor], None, actor)
-        assert counts == {"←": {"red": 2}, "↗": {"blue": 1}, "↓": {None: 1}}
-        text = PM_DRAW.offscreen_text(counts, {"red": "#ef5350", "blue": "#4fc3f7"})
-        assert text.plain == "off screen:  ← 2 ■  ↗ 1 ■  ↓ 1 ■"
-        red = text.plain.index("■")
-        assert any(s.start == red and "#ef5350" in str(s.style) for s in text.spans)
-
-    def test_nothing_when_everyone_is_inside(self):
-        win = PM_DRAW.Viewport.whole(R.default_grid())
-        chars = scene()
-        assert PM_DRAW.offscreen(win, chars) == {} and PM_DRAW.offscreen_text({}, {}).plain == ""
-        assert PM_DRAW.offscreen(None, chars) == {}
-
-
 # --------------------------------------------------------------------------- overview
-
-
-class TestOverview:
-    def test_one_cell_per_column_two_per_row(self):
-        grid = R.load_map(WAREHOUSE)
-        text, s = PM_DRAW.overview_text(grid, [], cols=100, rows=25)
-        rows = text.plain.split("\n")
-        assert s == 1 and len(rows) == 25 and {len(r) for r in rows} == {50}
-
-    @pytest.mark.parametrize("cols, rows, scale", [(50, 25, 1), (56, 21, 2), (56, 7, 4), (13, 7, 4), (10, 10, 5)])
-    def test_the_scale_when_it_does_not_fit(self, cols, rows, scale):
-        grid = R.load_map(WAREHOUSE)
-        assert PM_DRAW.overview_scale(grid, cols, rows) == scale
-        text, s = PM_DRAW.overview_text(grid, [], cols=cols, rows=rows)
-        lines = text.plain.split("\n")
-        assert s == scale and len(lines) <= rows and max(map(len, lines)) <= cols
-
-    def test_colours_by_priority(self):
-        grid = R.load_map(WAREHOUSE)
-        me, foe = at(sheet("Me", side="red"), 20, 20), at(sheet("Foe", side="blue"), 30, 31)
-        down = at(sheet("Down", side="blue"), 21, 20)
-        R.st(down)["hp"] = 0
-        colors: dict = {}
-        text, _ = PM_DRAW.overview_text(grid, [me, foe, down], colors=colors, actor=me, cols=50, rows=25)
-
-        def style(col, row):
-            i = row * 51 + col
-            return " ".join(str(sp.style) for sp in text.spans if sp.start <= i < sp.end)
-
-        assert style(20, 10).startswith(PM_DRAW.OV_ACTOR)  # the actor: the upper half of the character at 20,10
-        assert style(30, 15).endswith(f"on {colors['blue']}")  # 30,31: the lower half of row 15
-        assert colors["blue"] not in style(21, 10)  # down: dimmed
-        assert style(0, 5).startswith(PM_DRAW.OV_BLOCK)  # the west wall
-        assert style(24, 0) == f"{PM_DRAW.OV_FEATURE} on {PM_DRAW.OV_FLOOR}"  # the loading door over the floor
-        coarse, s = PM_DRAW.overview_text(grid, [me, foe], actor=me, cols=10, rows=5)
-        assert s == 5 and PM_DRAW.OV_ACTOR in str([sp.style for sp in coarse.spans])  # the actor wins its block
-
-    def test_the_window_is_outlined_and_the_cursor_shown(self):
-        grid = R.load_map(WAREHOUSE)
-        win = PM_DRAW.Viewport(10, 10, 20, 10, w=50, h=50)
-        text, _ = PM_DRAW.overview_text(grid, [], window=win, cursor=(40, 40), cols=50, rows=25)
-        plain = text.plain.split("\n")
-        assert plain[20][40] == "◆"
-        styles = {str(sp.style) for sp in text.spans}
-        light = PM_DRAW._mix(PM_DRAW.OV_FLOOR, "#ffffff", 0.4)
-        assert any(st.startswith(light) for st in styles)  # the window's border cells
-        assert PM_DRAW.overview_cell(1, 40, 20) == (40, 41) and PM_DRAW.overview_cell(2, 3, 4) == (7, 18)
-
-
-class TestOverviewTiles:
-    def test_braille_for_the_warehouse_in_the_pane(self):
-        grid = R.load_map(WAREHOUSE)
-        cols, rows = 48, 16  # the large pane's budget (2 x 24 characters, 16 lines)
-        assert PM_DRAW.overview_scale(grid, cols, rows) == 2  # half blocks would need 2 cells per half block
-        text, s = PM_DRAW.overview_text(grid, [], cols=cols, rows=rows, tileset="dark")
-        lines = text.plain.split("\n")
-        assert s.mode == "braille" and s == 1 and (s.cw, s.ch) == (2, 4)
-        assert len(lines) == 13 and {len(r) for r in lines} == {25}  # 50 / 2 x 50 / 4, inside 48 x 16
-        assert all(0x2800 <= ord(ch) <= 0x28FF for r in lines for ch in r)
-        assert lines[0][0] != chr(0x2800)  # the corner wall: dots on
-        assert PM_DRAW.overview_cell(s, 10, 5) == (21, 22)
-
-    def test_braille_colours_and_the_cursor(self):
-        grid = R.load_map(WAREHOUSE)
-        me = at(sheet("Me", side="red"), 21, 21)
-        win = PM_DRAW.Viewport(10, 10, 20, 10, w=50, h=50)
-        text, s = PM_DRAW.overview_text(grid, [me], actor=me, window=win, cursor=(40, 40), cols=48, rows=16, tileset="dark")
-        lines = text.plain.split("\n")
-        assert lines[10][20] == "◆"  # 40 // 2, 40 // 4
-        i = 5 * 26 + 10  # the character holding 21,21: 21 // 2, 21 // 4
-        assert [str(sp.style) for sp in text.spans if sp.start <= i < sp.end][0].startswith(PM_DRAW.OV_ACTOR)
-        wall = TILESETS.load_tileset("dark")["tiles"]["stone_wall"]["fg"]
-        assert str(text.spans[0].style).startswith(wall)  # a blocking tile's dots: its ink (half blocks: its bg)
-
-    def test_half_blocks_where_they_fit(self):
-        grid = R.default_grid()
-        text, s = PM_DRAW.overview_text(grid, [], cols=20, rows=10, tileset="dark")
-        ascii_, _ = PM_DRAW.overview_text(grid, [], cols=20, rows=10)
-        assert s.mode == "half" and s == 1
-        assert text.plain == ascii_.plain == "\n".join(["▀" * 10] * 5)  # the same shape as before tiles
-        assert PM_DRAW.overview_text(R.load_map(WAREHOUSE), [], cols=48, rows=16)[1].mode == "half"  # ascii: no braille
-
-    def test_tile_colours(self):
-        grid = R.default_grid()
-        text, _ = PM_DRAW.overview_text(grid, [], cols=20, rows=10, tileset="dark")
-        ts = TILESETS.load_tileset("dark")
-        floor_col = ts["tiles"]["floor"]["checker"]
-        door = 4 * 11 + 4  # 4,9: the lower half of row 4 (4,8 the floor above it)
-        style = [str(sp.style) for sp in text.spans if sp.start <= door < sp.end][0]
-        assert style == f"{floor_col} on {ts['tiles']['door']['fg']}"  # a standable feature: its foreground
-        wall = [str(sp.style) for sp in text.spans if sp.start <= 0 < sp.end][0]
-        assert wall == f"{ts['tiles']['stone_wall']['bg']} on {ts['tiles']['stone_wall']['bg']}"
-        floor = [str(sp.style) for sp in text.spans if sp.start <= 11 + 3 < sp.end][0]  # 3,2 over 3,3
-        assert floor == f"{floor_col} on {floor_col}"
 
 
 # --------------------------------------------------------------------------- the dead on the map
@@ -520,7 +345,7 @@ class TestBodies:
         assert self.cell(text, 5, 3) == ("Da", PM_DRAW.DEAD_STYLE)
 
     @pytest.mark.parametrize(
-        "kw, shown", [({"cursor": (5, 3), "ghost": "Ma"}, "Ma"), ({"dest": (5, 3)}, "[]"), ({"away": (5, 3)}, "<>")]
+        "kw, shown", [({"dest": (5, 3)}, "[]"), ({"away": (5, 3)}, "<>")]
     )
     def test_the_markers_win_over_a_body(self, kw, shown):
         text, _, _ = self.draw([corpse("Dario", (5, 3))], **kw)
@@ -547,15 +372,12 @@ class TestBodies:
         text, _, _ = self.draw([wolf, wolf2])
         assert self.cell(text, 5, 3)[0] == "W1" and self.cell(text, 6, 3)[0] == "W2"
 
-    def test_not_in_the_overview_nor_counted_off_screen(self):
-        grid = R.default_grid()
+    def test_not_counted_on_another_level(self):
+        grid = R.load_map(LOFT)
         dario, marco = corpse("Dario", (5, 3), side="street"), at(sheet("Marco", side="bar"), 2, 3)
-        with_body, _ = PM_DRAW.overview_text(grid, [marco, dario], cols=20, rows=5)
-        without, _ = PM_DRAW.overview_text(grid, [marco], cols=20, rows=5)
-        assert [(sp.start, sp.end, str(sp.style)) for sp in with_body.spans] == [
-            (sp.start, sp.end, str(sp.style)) for sp in without.spans
-        ]
-        assert PM_DRAW.offscreen(PM_DRAW.Viewport(0, 0, 3, 3, w=10, h=10), [marco, dario]) == {"↓": {"bar": 1}}  # not ↘
+        colors = {"bar": "#4fc3f7"}
+        assert PM_DRAW.elsewhere(PM_DRAW.Viewport.whole(grid, 1), [marco, dario], None, colors) == (("below", "#4fc3f7", 1),)
+        assert PM_DRAW.elsewhere(PM_DRAW.Viewport.whole(grid, 0), [marco, dario], None, colors) == ()
 
     def test_the_fled_are_not_drawn(self):
         fled = sheet("Dario")  # fled: no position, no died_at, alive
@@ -609,13 +431,10 @@ class TestStatusOrder:
     def test_the_dead_at_the_bottom_of_a_small_roster(self):
         cs = self.chars()[:6]
         R.st(cs[1])["hp"] = -50
-        lines: list = []
-        roster_text(
-            cs, [R.fid(c) for c in cs], cs[0], sides=None, colors={}, palette=palette_of(None), width=60,
-            grid=R.default_grid(), lines=lines,
-        )  # fmt: skip
-        shown = list(dict.fromkeys(x for x in lines if x))
-        assert shown == [R.fid(c) for c in [cs[0], *cs[2:], cs[1]]]
+        cards = roster_cards(
+            cs, [R.fid(c) for c in cs], cs[0], sides=None, colors={}, palette=palette_of(None), grid=R.default_grid()
+        )
+        assert [c.id for c in cards] == [R.fid(c) for c in [cs[0], *cs[2:], cs[1]]]
 
     def test_no_actor_yet(self):
         cs = self.chars()
@@ -863,16 +682,6 @@ class TestOverlays:
         assert PM_DRAW.overlay_for(("threat",), {(2, 2): 2})((2, 2)) == PM_DRAW.Look(PM_DRAW.THREAT_BG, PM_DRAW.THREAT_SHARES[1], 0.0)
         assert look((3, 3)) == PM_DRAW.Look(PM_DRAW.THREAT_BG, PM_DRAW.THREAT_SHARES[0], PM_DRAW.DIM_SHARE)
         assert look((5, 5)) is None
-
-    def test_rulers(self):
-        grid = R.load_map(WAREHOUSE)
-        win = PM_DRAW.Viewport(10, 20, 6, 3, w=50, h=50)
-        text = PM_DRAW.ruled(PM_DRAW.map_text(grid, [], window=win), win)
-        lines = text.plain.split("\n")
-        assert lines[0] == "  0 1 2 3 4 5 " and [ln[:2] for ln in lines[1:]] == ["20", "21", "22"]
-        assert len(lines) == 4 and {len(ln) for ln in lines} == {14}
-        bold = [text.plain[sp.start : sp.end] for sp in text.spans if str(sp.style) == "bold"]
-        assert "0 " in bold and "5 " in bold and "20" in bold  # every fifth emphasised
 
     def test_legend_items_for_the_overlays(self):
         grid = R.default_grid()

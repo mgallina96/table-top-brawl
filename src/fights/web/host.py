@@ -3,7 +3,7 @@
 One `Session` per tab: the program, its stack of presenters, the toasts, the timers (on the server's event loop),
 the workers (on threads; their results come back as `WorkerDone` on the loop) and the trees last sent. A client
 message (`key`, `text`, `click`, `input`, `map`, `sizes`, `select`, `resize`, and a code editor's `edit` and
-`focus`) goes
+`focus`), and the page's own focus and settings (`focus` with a number, `setting`) go
 through the same code the harness runs (`fights.present.keys.route`, `behave`, `focus`); after it the top screen's
 view is turned into its tree (`fights.web.tree`) and the client gets a `view` (a new screen, a new size, a
 reconnect) or a `patch` of the nodes that changed. A presenter acts through its `WebContext`, the host's side of
@@ -11,7 +11,9 @@ reconnect) or a `patch` of the nodes that changed. A presenter acts through its 
 
 The host lays nothing out and draws nothing: the browser builds the components, places them by CSS and reports the
 sizes a presenter asks for (`sizes`: `Sized` to the presenter, a list's page). A click comes as the component (and
-its option); the mouse on a map as its place on the map's text, which the host turns into a map cell.
+its option); the mouse on a map as the map cell under it. A map's window, zoom and cursor steps are the browser's
+(web/client/src/view.ts): it says where the cursor went, and a view key that reached the host goes back to it. So are
+the fight screen's switches (kit.Panes): it says where the focus went and what shows.
 
 Free of Textual: it imports the presenters' package and Rich only (`tests/test_web_shell.py` checks it in a fresh
 interpreter).
@@ -29,6 +31,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from fights.engine import settings as SET
 from fights.present import behave as BH
 from fights.present import events as EV
 from fights.present import keys as KY
@@ -49,9 +52,9 @@ PROTOCOL = "2.0"  # the component tree and its patches (v1: regions of cells)
 IDLE_SECONDS = 3600.0  # a session nobody has used for an hour is dropped
 DEFAULT_SIZE = (160, 45)
 MIN_SIZE = (20, 6)
-MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
-MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "pan", "zoom", "leave", "no3d"})  # no3d: web-map-3d
+MAP_ACTIONS = frozenset({"down", "up", "move", "leave", "cursor"})
+BESIDE_FIELDS = ("text", "cards")  # what a motion's frames change on another component (tree.beside_field())
 # held back while its motion plays (hold_ground()): the spills too, so a puddle lands as the spray ends
 HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "spills"})
 # the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
@@ -59,17 +62,6 @@ HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "spills"})
 # hundred path lookups took seconds (a click opening a choice on the scenario form: 13 s)
 WORKER_SWITCH = 0.0002
 WORKER_GRACE = 0.15  # seconds a frame waits for a worker just started (a quick AI pick: one update, not two)
-
-
-def _window_of(state: object) -> tuple | None:
-    """A map's window as a value (its first cell and level), to tell a move of it (None: no window)."""
-    win = getattr(state, "window", None)
-    return None if win is None else (win.x0, win.y0, win.y_min)
-
-
-def _int(value: object) -> int:
-    """A message's number as an int (0: none, or not a number)."""
-    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
 
 @dataclass
@@ -89,6 +81,18 @@ class Frame:
     presenter: Presenter
     on_result: Callable[[object], None] | str | None = None
     pusher: Presenter | None = None
+
+
+SETTINGS = ("map_3d", "hide_log")  # the flags of settings.json the browser's switches keep
+
+
+def _held_out(ops: list[dict], fields: dict[str, Sequence[str]]) -> None:
+    """The `set`s in `ops` without the `fields` ({node: names}) held back; one left empty goes."""
+    for op in [op for op in ops if op["op"] == "set" and fields.get(op["id"])]:
+        for name in fields[op["id"]]:
+            op["f"].pop(name, None)
+        if not op["f"] and not op.get("del"):
+            ops.remove(op)
 
 
 def empty_patch(msg: dict, focus: str | None) -> bool:
@@ -244,6 +248,7 @@ class Session:
         self.running: set[asyncio.Future] = set()  # the workers on the pool now
         self.fresh_until = 0.0  # the loop's time until which a frame waits for them (WORKER_GRACE after a start)
         self.hold: asyncio.TimerHandle | None = None  # a frame held for a worker: sent when it lands, or at this
+        self.focus_n = 0  # the number of the page's last focus or setting taken: every answer carries it
         self.layers = False  # the tab's client draws the maps' ground marks and fog itself (web-ground-layers)
         self.push(program.first(), None, None)
 
@@ -283,7 +288,16 @@ class Session:
         presenter.attach(WebContext(self, presenter))
         presenter.handle(EV.Resized(*self.size))
         self.stack.append(Frame(presenter, on_result, pusher))
+        self.stage(presenter)
         presenter.mounted()
+        self.stage(presenter)  # ... and the maps it made there
+
+    @staticmethod
+    def stage(presenter: Presenter) -> None:
+        """`presenter`'s maps not seen yet are drawn and sent the level shown first, the others by rest()."""
+        for state in presenter.maps.values():
+            if not state.staged:
+                state.staged, state.whole = True, False
 
     def pop(self, presenter: Presenter, value: object) -> None:
         """Pop `presenter` (on top) and answer `value` to whoever pushed it."""
@@ -468,6 +482,19 @@ class Session:
                 self.send(play)
             if not empty_patch(main, focus):
                 self.send(main)
+            if (more := self.rest()) is not None:
+                self.send(more)
+
+    def rest(self) -> dict | None:
+        """The patch with the levels a map's first view left out (MapState.whole), None when none is waiting."""
+        if self.exited:
+            return None
+        waiting = [m for p, _ in self.screens() for m in p.maps.values() if not m.whole]
+        for state in waiting:
+            state.whole = True
+            if state.level is not None:
+                state.redraw()
+        return self.frame() if any(m.level is not None for m in waiting) else None
 
     def take_plays(self) -> list[dict]:
         """The `play`, `copy` and `scroll` messages the last frame made (they go out before it), and none kept."""
@@ -491,7 +518,7 @@ class Session:
     # ------------------------------------------------------------------ messages in
 
     def handle(self, msg: object) -> dict:  # noqa: PLR0912  one case per message
-        """A client message answered: the next `view` or `patch`, `exit` once the program ended, or an `error`."""
+        """A client message's answer: the next `view` or `patch`, `exit` once the program ended, or an `error`."""
         self.used = self.clock()
         if not isinstance(msg, dict):
             return {"type": "error", "message": "not a JSON object"}
@@ -519,6 +546,13 @@ class Session:
             self.resize(msg.get("cols", self.size[0]), msg.get("rows", self.size[1]))
         elif kind == "played" and isinstance(msg.get("id"), str):
             changed = self.motion_played(msg["id"], msg.get("motion"))
+        elif kind == "focus" and isinstance(msg.get("n"), int):
+            self.focus_told(msg)
+        elif kind == "setting" and msg.get("key") in SETTINGS and isinstance(msg.get("value"), bool):
+            SET.set_flag(msg["key"], msg["value"])
+            self.focus_n = max(self.focus_n, msg["n"] if isinstance(msg.get("n"), int) else 0)
+        elif kind == "setting":
+            return {"type": "error", "message": f"no setting {msg.get('key')!r} to write"}
         elif kind in ("edit", "focus") and isinstance(msg.get("id"), str):
             changed = self.code_message(msg)
         else:
@@ -529,6 +563,19 @@ class Session:
         if not changed and self.sent is not None:
             return {"type": "patch", "ops": []}
         return self.frame()
+
+    def focus_told(self, msg: dict) -> None:
+        """The page's own focus (a panel key, Esc, a click), its number `n`, and what of the fight's panes shows there.
+
+        Dropped when the component isn't there any more (a dialog came up): the answer carries the host's focus.
+        """
+        self.focus_n = max(self.focus_n, msg["n"])
+        p, cid = self.presenter, msg.get("id")
+        if (told := getattr(p, "screen_told", None)) is not None:
+            hidden = msg.get("hidden")
+            told(str(msg.get("whole") or ""), [str(x) for x in hidden] if isinstance(hidden, list) else [])
+        if isinstance(cid, str) and cid != p.focused and K.find(p.view(), cid) is not None:
+            p.handle(EV.Focused(cid))
 
     def exit_message(self) -> dict:
         """What the tab is told once the program ended."""
@@ -541,10 +588,16 @@ class Session:
         return max(1, self.pages.get(cid or "", BH.DEFAULT_PAGE))
 
     def key(self, name: str) -> None:
-        """A key, where Textual would send it (a focused log's scroll keys are the client's: it scrolls itself)."""
+        """A key, where Textual would send it (a focused log's scroll keys and a map's view keys are the client's)."""
         focused = self.presenter.focused_component()
+        if (cid := self.switch_of(focused, name)) is not None:
+            self.plays.append({"type": "map_key", "id": cid, "key": name})
+            return
         if isinstance(focused, K.Log) and name in BH.LOG_SCROLL_KEYS:
             self.plays.append({"type": "scroll", "id": focused.id or "", "key": name})
+            return
+        if (cid := self.view_key_of(focused, name)) is not None:
+            self.plays.append({"type": "map_key", "id": cid, "key": name})
             return
         page = self.page() if name in PAGE_KEYS else BH.DEFAULT_PAGE
         outcome = KY.route(self.presenter, self.program.BINDINGS, name, page)
@@ -552,6 +605,22 @@ class Session:
             self.end(None)
         elif outcome == "keys":
             self.show_keys()
+
+    def switch_of(self, focused: K.Component | None, key: str) -> str | None:
+        """The panes whose browser answers `key` (kit.Panes' switches, pressed before the page knew), else None."""
+        if isinstance(focused, (K.Input, K.CodeEditor)) or self.sent is None:
+            return None
+        nodes = (n for n in T.walk(self.sent.screens[-1]) if n["k"] == "Panes" and key in n["switches"])
+        return next((n["id"] for n in nodes), None)
+
+    def view_key_of(self, focused: K.Component | None, key: str) -> str | None:
+        """The map whose view answers `key` in the browser (it was pressed before the page knew), else None."""
+        if isinstance(focused, K.Map) and key in (focused.view_keys or {}):
+            return focused.id
+        if isinstance(focused, (K.Input, K.CodeEditor)) or self.sent is None:
+            return None
+        nodes = (n for n in T.walk(self.sent.screens[-1]) if n["k"] == "Map" and key in n["free_keys"])
+        return next((n["id"] for n in nodes), None)
 
     def text(self, chars: str) -> None:
         """Characters typed with no field holding the browser's focus: into the server's focused field, else keys."""
@@ -643,44 +712,53 @@ class Session:
         return True
 
     def map_mouse(self, msg: dict) -> bool:
-        """The mouse on a map at its place on the map's text (`x`, `y`): its events to the presenter.
+        """The mouse or the cursor on a map, at the map cell `x`, `y` (none: off its cells).
 
         A press first ends a running motion and focuses the map; a release on the map the press went down on is its
-        click; a move leaves every other map's hovered cell. Whether anything changed.
+        click; a move leaves every other map's hovered cell; `cursor`: the browser's cursor went there, or nowhere on
+        the `level` it now shows (`look`: only a level shown or a fighter looked at, so a motion plays on). Whether
+        anything changed.
         """
         cid, action = msg["id"], msg["action"]
         state = self.presenter.maps.get(cid)
-        at = (int(msg.get("x", 0)), int(msg.get("y", 0))) if action != "leave" else None
-        mods = dict(zip(MODIFIERS, (bool(msg.get(m)) for m in MODIFIERS), strict=True))
-        if action == "down":
+        cell = (msg["x"], msg["y"]) if isinstance(msg.get("x"), int) and isinstance(msg.get("y"), int) else None
+        if action == "down" or (action == "cursor" and not msg.get("look")):
             self.cut_short = self.cut_short or self.playing()
-            self.presenter.input_seen()  # a press ends a running motion first, as on the fight screen
+            self.presenter.input_seen()  # a running motion ends first, as on the fight screen
+        if action == "cursor":
+            return state is not None and self.map_told(state, cell, msg.get("level"))
+        if action == "down":
             self.press_at = cid
-            self.close_choices(self.presenter.view(), cid)
-            comp = K.find(self.presenter.view(), cid)
+            view = self.presenter.view()
+            if self.close_choices(view, cid):
+                view = self.presenter.view()
+            comp = K.find(view, cid)
             if comp is not None and comp.focusable:
                 self.presenter.handle(EV.Focused(cid))
         moved = self.leave_maps(cid if action != "leave" else None) if action in {"move", "leave"} else False
         if state is None:
             return moved or action == "down"
-        if action == "no3d":  # web-map-3d: the client can't draw the 3D view; the flat map, as it always was
-            state.no3d = True
-            state.redraw()
-            return True
-        direction = 1 if (msg.get("dy") or 1) > 0 else -1
-        delta = (_int(msg.get("dx")), _int(msg.get("dy"))) if action == "pan" else (0, 0)
-        before = _window_of(state)
-        events = BH.map_mouse(
-            state, "leave" if action == "leave" else action, at, direction=direction, shift=mods["shift"], delta=delta
-        )
+        events = BH.map_mouse(state, action, cell)
         if action == "up":
             pressed, self.press_at = self.press_at, None
             if pressed == cid:
-                events += BH.map_mouse(state, "click", at)
+                events += BH.map_mouse(state, "click", cell)
         for event in events:
             self.presenter.handle(event)
-        # a wheel or a drag moves the window and tells no one: the frame shows it all the same
-        return bool(events) or moved or action in {"down", "up"} or _window_of(state) != before
+        return bool(events) or moved or action in {"down", "up"}
+
+    def map_told(self, state: MapState, cell: tuple[int, int] | None, level: object) -> bool:
+        """The browser's cursor on `cell` (dropped where it can't be), `level` the level its view went to."""
+        level = level if isinstance(level, int) and not isinstance(level, bool) else None
+        if state.grid is None or (cell is None and level is None):
+            return False
+        mine = self.presenter.focused == state.id or state.keep_cursor
+        if (cell is not None and cell not in state.grid["cells"]) or (level is None and not mine):
+            return False
+        if state.cursor_told(cell if mine else None, level):
+            state.redraw()
+        self.presenter.drain_maps()
+        return True
 
     def leave_maps(self, keep: str | None) -> bool:
         """The mouse left every map but `keep`: their hovered cells go (CellHovered None); whether one had one."""
@@ -761,7 +839,7 @@ class Session:
         self.motion_messages(trees[-1], old.screens[-1] if ops is not None and old else None, ops)
         if ops is None:
             return self.view_message()
-        patch: dict = {"type": "patch", "ops": ops, "focus": focus}
+        patch: dict = {"type": "patch", "ops": ops, "focus": focus, "n": self.focus_n}
         if toasts != old.toasts:  # type: ignore[union-attr]
             patch["toasts"] = toasts
         return patch
@@ -776,58 +854,95 @@ class Session:
         next one's. The tree held for the client takes the last frame's cells, so that patch holds every cell that
         differs. A motion cut short (a key, a press) leaves the client on the last frame too (it paints what was
         left at once): the next patch holds every cell its frames touched.
+
+        A map with levels plays on every one: a frame then holds its cells and strikes by level (`levels`, {the level
+        node's id: {"cells", "strike", "flash"}}), and an effect says whose cells it is in (`level`).
         """
-        comps = {c.id: c for c in K.walk(self.presenter.view()) if isinstance(c, K.Map) and c.id}
+        top = self.serializer.view  # the view the top screen's tree was just made from
+        comps = [c for c in K.walk(top) if isinstance(c, K.Map) and c.id]
         held = {n["id"]: n for n in T.walk(old)} if old is not None else {}
-        for cid, comp in comps.items():
-            motion = comp.motion
-            node = T.find(new, cid)
-            if node is None:
+        for comp in comps:
+            cid = comp.id or ""
+            parts = [p for p in comp.levels or (comp,) if p.id]  # what draws the cells: the map, or each level of it
+            motion = max((p.motion for p in parts), default=0)
+            nodes = {p.id: n for p in parts if (n := T.find(new, p.id)) is not None}
+            if len(nodes) != len(parts):
                 continue
+            known = ops is not None and all("cells" in held.get(p.id, ()) for p in parts)
             laying: list[dict] = []  # a new motion's frames, to lay its marks hit by hit in (web-hit-by-hit)
-            if motion and motion != self.motions.get(cid) and comp.frames and cid in held and ops is not None:
-                frames = [[ms, T.map_cells(text, comp.cell_width)] for text, ms in comp.frames]
-                out, before = [], held[cid]["cells"]
-                for ms, cells in frames:
-                    out.append({"ms": ms, "cells": T.grid_diff(before, cells)})
-                    before = cells
-                self.beside(comp, new, held, out, ops)
-                self.moving_figures(comp, node, held[cid], out, ops)
-                self.moving_paths(comp, node, held[cid], out, ops)
-                self.moving_living(comp, node, held[cid], out, ops)
-                self.moving_floor(comp, node, held[cid], out, ops)
-                for frame, strike in zip(out, comp.strikes if len(comp.strikes) == len(out) else (), strict=False):
-                    frame.update(strike)  # map-3d-motion: the strike and the flashed cards, for the 3D view
-                play = self.play_message(cid, motion, out)
-                if comp.effects:  # web-fire-areas: a layers client's flames, on the motion's own clock
-                    play["effects"] = [dict(e) for e in comp.effects]
-                self.plays.append(play)
-                laying = out
-                node["cells"] = [list(row) for row in before]  # what the client holds once the frames are painted
-                self.played[cid] = {(x, y) for f in out for x, y, *_ in f["cells"]}
-                ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
-            elif motion and motion == self.motions.get(cid) and cid in held and ops is not None:
-                self.hold_playing(comp, new, node, held, ops)
-            elif not motion and (touched := self.played.pop(cid, None)) and self.cut_short and ops is not None:
-                have = next((op for op in ops if op["op"] == "cells" and op["id"] == cid), None)
-                if have is None:
-                    have = {"op": "cells", "s": len(self.sent.screens) - 1 if self.sent else 0, "id": cid, "cells": []}
-                    ops.append(have)
-                seen = {(c[0], c[1]) for c in have["cells"]}
-                cells = node["cells"]
-                have["cells"] += [
-                    [x, y, *cells[y][x]]
-                    for x, y in sorted(touched, key=lambda c: (c[1], c[0]))
-                    if (x, y) not in seen and y < len(cells) and x < len(cells[y])
-                ]
-                if not have["cells"]:
-                    ops.remove(have)
-            if comp.frames and comp.ground is not None and cid in held and ops is not None:
-                self.hold_ground(cid, node, held[cid], ops)
-                if laying:
-                    self.laying_ground(comp, node, laying)
+            if motion and motion != self.motions.get(cid) and known and all(p.frames for p in parts):
+                laying = self.play_frames(comp, parts, new, held, ops)
+            elif motion and motion == self.motions.get(cid) and known:
+                self.hold_beside(comp, new, held, ops)
+                for p in parts:
+                    self.hold_playing(p, nodes[p.id], held, ops)
+            elif not motion and ops is not None:
+                for p in parts:
+                    self.touched_again(p.id or "", nodes[p.id], ops)
+            for p in parts:
+                if p.frames and p.ground is not None and p.id in held and ops is not None:
+                    self.hold_ground(p.id, nodes[p.id], held[p.id], ops)
+                    if laying:
+                        self.laying_ground(p, nodes[p.id], laying)
             self.motions[cid] = motion
         self.cut_short = False
+
+    def play_frames(
+        self, comp: K.Map, parts: Sequence[K.MapLayers], new: dict, held: dict, ops: list[dict]
+    ) -> list[dict]:
+        """motion_messages(): the `play` of map `comp`'s new motion, its frames on each of `parts` (its levels)."""
+        out: list[dict] = [{"ms": ms, "cells": []} for _, ms in parts[0].frames]
+        self.beside(comp, new, held, out, ops)
+        effects: list[dict] = []
+        for p in parts:
+            pid, node = p.id or "", T.find(new, p.id or "")
+            before, mine = held[pid]["cells"], held[pid]
+            touched: set[tuple[int, int]] = set()
+            for i, (frame, (text, _ms)) in enumerate(zip(out, p.frames, strict=True)):
+                cells = T.map_cells(text)
+                changed = T.grid_diff(before, cells) if cells is not before else []
+                before = cells
+                touched |= {(x, y) for x, y, *_ in changed}
+                strike = p.strikes[i] if len(p.strikes) == len(out) else {}  # map-3d-motion: for the 3D view
+                if p is comp:
+                    frame.update({"cells": changed, **strike})
+                elif changed or strike:
+                    frame.setdefault("levels", {})[pid] = {"cells": changed, **strike}
+            self.moving_figures(p, node, mine, out, ops)
+            self.moving_paths(p, node, mine, out, ops)
+            living = [[list(x) for x in f] for f in p.living_frames]
+            self.moving_field("living", living, mine, node=node, out=out, ops=ops)
+            calls = [T.calls_json(f) for f in p.call_frames]
+            self.moving_field("calls", calls, mine, node=node, out=out, ops=ops)
+            self.moving_floor(p, node, mine, out, ops)
+            effects += [dict(e) if p is comp else {**e, "level": pid} for e in p.effects]
+            node["cells"] = before  # what the client holds once the frames are painted
+            self.played[pid] = touched
+            ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == pid)]
+        play = self.play_message(comp.id or "", max(p.motion for p in parts), out)
+        if effects:  # web-fire-areas: a layers client's flames, on the motion's own clock
+            play["effects"] = effects
+        self.plays.append(play)
+        return out
+
+    def touched_again(self, pid: str, node: dict, ops: list[dict]) -> None:
+        """motion_messages(): the cells the frames of a motion cut short touched, all of them in the patch."""
+        touched = self.played.pop(pid, None)
+        if not touched or not self.cut_short:
+            return
+        have = next((op for op in ops if op["op"] == "cells" and op["id"] == pid), None)
+        if have is None:
+            have = {"op": "cells", "s": len(self.sent.screens) - 1 if self.sent else 0, "id": pid, "cells": []}
+            ops.append(have)
+        seen = {(c[0], c[1]) for c in have["cells"]}
+        cells = node["cells"]
+        have["cells"] += [
+            [x, y, *cells[y][x]]
+            for x, y in sorted(touched, key=lambda c: (c[1], c[0]))
+            if (x, y) not in seen and y < len(cells) and x < len(cells[y])
+        ]
+        if not have["cells"]:
+            ops.remove(have)
 
     def play_message(self, cid: str, motion: int, frames: list[dict]) -> dict:
         """Map `cid`'s `play` of motion number `motion`: its frames, the speed they were made at (when not 1).
@@ -862,19 +977,23 @@ class Session:
         return True
 
     @staticmethod
-    def hold_playing(comp: K.Map, new: dict, node: dict, held: dict, ops: list[dict]) -> None:
+    def hold_playing(comp: K.MapLayers, node: dict, held: dict, ops: list[dict]) -> None:
         """A frame drawn while a motion already sent plays: what its `play` paints held back, as at its start.
 
-        Its cells, figures, paths and beside texts (the roster's) stay the last frame's in the tree held for the
-        client, their ops out: a `cells` op ends the client's frames at once, and a patch made mid-motion (a worker's
-        post: the AI turn stream's picks, computed while turns animate) cut the motion short. The patch the motion's
-        end brings holds them all.
+        Its cells, figures and paths stay the last frame's in the tree held for the client, their ops out: a `cells`
+        op ends the client's frames at once, and a patch made mid-motion (a worker's post: the AI turn stream's picks,
+        computed while turns animate) cut the motion short. The patch the motion's end brings holds them all.
         """
         cid = comp.id
         mine = held[cid]
         node["cells"] = mine["cells"]
         ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
-        moving = (("figures", comp.figure_frames), ("paths", comp.path_frames), ("living", comp.living_frames))
+        moving = (
+            ("figures", comp.figure_frames),
+            ("paths", comp.path_frames),
+            ("living", comp.living_frames),
+            ("calls", comp.call_frames),
+        )
         fields = [f for f, frames in moving if frames]
         for name in fields:
             if name in mine:
@@ -882,16 +1001,17 @@ class Session:
         if comp.floor_frames and "floor" in mine:  # map-3d-motion: the 3D view's floor, held as the cells are
             node["floor"] = mine["floor"]
             ops[:] = [op for op in ops if not (op["op"] == "floor" and op["id"] == cid)]
+        _held_out(ops, {cid: fields})
+
+    @staticmethod
+    def hold_beside(comp: K.Map, new: dict, held: dict, ops: list[dict]) -> None:
+        """hold_playing() for the texts painted with the frames (`comp.beside`: the roster's)."""
         texts = {oid for oid, _ in comp.beside if oid in held}
         for oid in texts:
-            if (other := T.find(new, oid)) is not None and "text" in held[oid]:
-                other["text"] = held[oid]["text"]
-        for op in [op for op in ops if op["op"] == "set"]:
-            drop = fields if op["id"] == cid else ["text"] if op["id"] in texts else []
-            for name in drop:
-                op["f"].pop(name, None)
-            if drop and not op["f"] and not op.get("del"):
-                ops.remove(op)
+            for name in BESIDE_FIELDS:
+                if (other := T.find(new, oid)) is not None and name in held[oid]:
+                    other[name] = held[oid][name]
+        _held_out(ops, dict.fromkeys(texts, BESIDE_FIELDS))
 
     @staticmethod
     def hold_ground(cid: str, node: dict, held: dict, ops: list[dict]) -> None:
@@ -915,7 +1035,7 @@ class Session:
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
 
-    def laying_ground(self, comp: K.Map, node: dict, out: list[dict]) -> None:
+    def laying_ground(self, comp: K.MapLayers, node: dict, out: list[dict]) -> None:
         """A motion's marks laid hit by hit (web-hit-by-hit: `comp.ground_frames`) in its frames, held back no more.
 
         A `ground` op in each frame where more of the node's entries show (with a `set` of its `fresh_from` and
@@ -953,19 +1073,20 @@ class Session:
             node = T.find(new, oid)
             if node is None or oid not in held or len(texts) != len(out):
                 continue
-            last = held[oid].get("text")
+            name = T.beside_field(texts[0])[0]
+            last = held[oid].get(name)
             for frame, value in zip(out, texts, strict=True):
-                now = T.text(value)
+                now = T.beside_field(value)[1]
                 if now != last:
-                    frame.setdefault("ops", []).append({"op": "set", "s": s, "id": oid, "f": {"text": now}})
+                    frame.setdefault("ops", []).append({"op": "set", "s": s, "id": oid, "f": {name: now}})
                     last = now
-            node["text"] = last
-            for op in [op for op in ops if op["op"] == "set" and op["id"] == oid and "text" in op["f"]]:
-                del op["f"]["text"]
+            node[name] = last
+            for op in [op for op in ops if op["op"] == "set" and op["id"] == oid and name in op["f"]]:
+                del op["f"][name]
                 if not op["f"] and not op.get("del"):
                     ops.remove(op)
 
-    def moving_figures(self, comp: K.Map, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
+    def moving_figures(self, comp: K.MapLayers, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
         """A motion's figures (creature-icons: `comp.figure_frames`) into its frames, as beside() does the texts.
 
         A `set` of the map's `figures` in each frame where they change, painted with its cells (a walking dragon
@@ -986,7 +1107,7 @@ class Session:
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
 
-    def moving_paths(self, comp: K.Map, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
+    def moving_paths(self, comp: K.MapLayers, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
         """A motion's paths (web-path-lines: `comp.path_frames`) into its frames, as moving_figures() does the figures.
 
         A `set` of the map's `paths` in each frame where they change: the moves' lines stay until the turn ends, the
@@ -1008,28 +1129,29 @@ class Session:
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
 
-    def moving_living(self, comp: K.Map, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
-        """A motion's `living` (map-3d-motion: `comp.living_frames`) into its frames, as moving_figures() does.
+    def moving_field(
+        self, name: str, frames: Sequence[list], held: dict, *, node: dict, out: list[dict], ops: list[dict]
+    ) -> None:
+        """A motion's field `name` (`living`, `calls`: the 3D view's) into its frames, as moving_figures() does.
 
-        A `set` of the map's `living` in each frame where it changes (the 3D view's cards move with the frames); the
-        patch's own `set` of it goes and the tree held for the client takes the last frame's.
+        `frames`: its value at each. A `set` of it in each frame where it changes (the 3D view's cards and callouts go
+        with the frames); the patch's own `set` of it goes and the tree held for the client takes the last frame's.
         """
-        if not comp.living_frames or len(comp.living_frames) != len(out) or not comp.id or "living" not in held:
+        if not frames or len(frames) != len(out) or name not in held:
             return
         s = len(self.sent.screens) - 1 if self.sent else 0
-        last = held.get("living")
-        for frame, living in zip(out, comp.living_frames, strict=True):
-            now = [list(x) for x in living]
+        last = held[name]
+        for frame, now in zip(out, frames, strict=True):
             if now != last:
-                frame.setdefault("ops", []).append({"op": "set", "s": s, "id": comp.id, "f": {"living": now}})
+                frame.setdefault("ops", []).append({"op": "set", "s": s, "id": node["id"], "f": {name: now}})
                 last = now
-        node["living"] = last
-        for op in [op for op in ops if op["op"] == "set" and op["id"] == comp.id and "living" in op["f"]]:
-            del op["f"]["living"]
+        node[name] = last
+        for op in [op for op in ops if op["op"] == "set" and op["id"] == node["id"] and name in op["f"]]:
+            del op["f"][name]
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
 
-    def moving_floor(self, comp: K.Map, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
+    def moving_floor(self, comp: K.MapLayers, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
         """A motion's floor (map-3d-motion: `comp.floor_frames`) into its frames: a `floor` op of the cells it changes.
 
         Each frame's op holds the floor's cells that differ from the frame before (the first from the floor the client
@@ -1039,7 +1161,7 @@ class Session:
         if not comp.floor_frames or len(comp.floor_frames) != len(out) or not comp.id or "floor" not in held:
             return
         s = len(self.sent.screens) - 1 if self.sent else 0
-        floors = [T.map_cells(text, comp.cell_width) for text in comp.floor_frames]
+        floors = [T.map_cells(text) for text in comp.floor_frames]
         before = held["floor"]
         if any(T.cell_diff(before, now) is None for now in floors):
             return  # another shape (a pan): the patch's own op stands
@@ -1058,9 +1180,9 @@ class Session:
             self.sent = Sent(
                 (tuple(id(p) for p, _ in shown), self.size), trees, self.presenter.focused, self.toast_list()
             )
-            for comp in K.walk(self.presenter.view()):
+            for comp in K.walk(self.serializer.view):
                 if isinstance(comp, K.Map) and comp.id:
-                    self.motions[comp.id] = comp.motion
+                    self.motions[comp.id] = max((p.motion for p in comp.levels or (comp,)), default=0)
         modal = [p.MODAL for p, _ in self.screens()]
         return {
             "type": "view",
@@ -1068,12 +1190,14 @@ class Session:
             "size": list(self.size),
             "screens": [{"modal": 1 if m else 0, "root": t} for m, t in zip(modal, self.sent.screens, strict=False)],
             "focus": self.sent.focus,
+            "n": self.focus_n,
+            "settings": {k: getattr(SET, k)() for k in SETTINGS},
             "toasts": self.sent.toasts,
         }
 
     def resend(self) -> dict:
-        """A whole `view` drawn afresh (a tab reconnecting)."""
-        self.sent = None
+        """A whole `view` drawn afresh (a tab reconnecting): the page's own numbers start again."""
+        self.sent, self.focus_n = None, 0
         return self.view_message()
 
 

@@ -7,22 +7,39 @@ export function setSender(fn: (msg: object) => void): void {
 }
 
 export function send(msg: object): void {
+  flushCursor();
   sender(msg);
 }
 
-// what waits for the server's next answer (a patch, a view, an error): the server answers every message in order
-let waiting: (() => void)[] = [];
-
-/** Run `fn` once the server's next answer has been applied (a pan held back until the last one's frame is in). */
-export function afterAnswer(fn: () => void): void {
-  waiting.push(fn);
+/** A map's cursor: the cell it is on, and the level the map shows when that changed (`look`: nothing else did). */
+export interface CursorMessage {
+  type: "map";
+  action: "cursor";
+  id: string;
+  x?: number;
+  y?: number;
+  level?: number;
+  look?: 1;
 }
 
-/** App: an answer applied; what waited for it runs. */
-export function answered(): void {
-  const now = waiting;
-  waiting = [];
-  for (const fn of now) fn();
+// a map's cursor: the last cell of a display frame, always sent before anything else (Enter picks what the user saw)
+let cursor: CursorMessage | null = null;
+
+/** Tell the server where a map's cursor is: on the next display frame, or before the next message. */
+export function sendCursor(msg: CursorMessage): void {
+  if (cursor && cursor.id !== msg.id) flushCursor();
+  if (!cursor) requestAnimationFrame(flushCursor);
+  const { level, look } = cursor ?? { level: undefined, look: 1 };
+  cursor = { ...msg };
+  if (msg.level === undefined && level !== undefined) cursor.level = level; // a step on the level just shown
+  if (!look) delete cursor.look; // a step in it is a step
+}
+
+/** The cursor waiting to be told, told now. */
+export function flushCursor(): void {
+  const msg = cursor;
+  cursor = null;
+  if (msg) sender(msg);
 }
 
 /** The cell's size in CSS pixels (App measures it once the font is in). */

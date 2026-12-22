@@ -6,8 +6,10 @@
 // map's changed cells). Besides: `play` (a map's motion, its frames as the cells each changes), `copy` (a text for
 // the clipboard), `scroll` (a component scrolled into view, or a focused log scrolled by a key), `exit`, `error`.
 // The client sends keys (Textual's names), typed text with no field focused, clicks by component, a field's edits
-// with their version, the mouse on a map as its place on the map's text, the sizes it measured, the window's size,
-// and a code editor's edits and focus.
+// with their version, the map cell under the mouse and the cursor's, the sizes it measured, the window's size,
+// and a code editor's edits and focus. What the page switches by itself it tells: its focus (`focus`, with a number
+// every answer carries back as `n`: the last taken, so an answer made before the page's latest move doesn't undo it)
+// and the two switches kept between fights (`setting`, on the same count).
 
 import type { FireEffect } from "./fire";
 
@@ -44,6 +46,25 @@ export interface Node {
   [field: string]: unknown;
 }
 
+/** A fighter of a FighterBar (kit.FighterCard); what is at its default isn't sent. */
+export interface FighterCard {
+  id: string;
+  label: string;
+  name: string;
+  color: string;
+  hp: number;
+  max_hp: number;
+  hp_color: string;
+  stamina: number;
+  max_stamina: number;
+  mark?: "actor" | "target";
+  state?: "dead" | "down";
+  auto?: boolean;
+  icons?: [string, number][];
+  details?: [string, string][]; // an icon ("": none) and its words, a line of the tooltip each
+  background?: string;
+}
+
 export interface Screen {
   modal: 0 | 1;
   root: Node;
@@ -59,6 +80,8 @@ export interface ViewMessage {
   screens: Screen[];
   focus: string | null;
   toasts: ToastData[];
+  n?: number; // the page's last numbered message the server had taken
+  settings?: { map_3d: boolean; hide_log: boolean };
   session?: string;
 }
 
@@ -75,12 +98,20 @@ export interface PatchMessage {
   ops: Op[];
   focus?: string | null;
   toasts?: ToastData[];
+  n?: number;
+}
+
+/** What a frame changes on one level of a map: its cells, the strike and the flashes for the 3D view. */
+export interface LevelFrame {
+  cells: CellPatch[];
+  [field: string]: unknown;
 }
 
 /** One frame of a motion: the cells it changes from the frame before, and how long it shows. */
 export interface PlayFrame {
   ms: number;
   cells: CellPatch[];
+  levels?: Record<string, LevelFrame>; // a map with levels: each one's, by its node's id (`cells` is empty then)
   ops?: Op[]; // other components changed with this frame (the roster's flash with the map's), painted with it
 }
 
@@ -111,6 +142,13 @@ export interface CopyMessage {
   text: string;
 }
 
+/** A view key that reached the server (pressed before the page knew the map had the focus): the map's view answers it. */
+export interface MapKeyMessage {
+  type: "map_key";
+  id: string;
+  key: string;
+}
+
 /** A component scrolled into view (`top`: at its pane's top; `lines`: only its lines [first, count]), or a focused
  *  log scrolled by a key. */
 export interface ScrollMessage {
@@ -127,6 +165,7 @@ export type ServerMessage =
   | PlayMessage
   | CopyMessage
   | ScrollMessage
+  | MapKeyMessage
   | ExitMessage
   | ErrorMessage;
 

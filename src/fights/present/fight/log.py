@@ -255,8 +255,8 @@ class LogStrip:
             self.strip_note()
 
     def strip_rows(self) -> int:
-        """Rows the strip takes under the expanded map (0: not shown)."""
-        rows = STRIP_SIZES[self.fight.strip_size] if self.fight.expanded else 0
+        """Rows the strip takes under the big map, which the browser shows (0: hidden by `b`)."""
+        rows = STRIP_SIZES[self.fight.strip_size]
         return rows + STRIP_BORDER if rows else 0
 
     def strip_note(self) -> None:

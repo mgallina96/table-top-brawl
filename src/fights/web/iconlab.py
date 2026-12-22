@@ -43,7 +43,7 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.editor import forms as FM
 from fights.present.map import MapState, Viewport, build_animation, map_text, palette_of
-from fights.present.map.state import ZOOMS
+from fights.present.map.state import TURN
 from fights.present.map.layers import ground_layers
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
@@ -234,8 +234,8 @@ class IconLab(Presenter):
     """One tab's icon preview: the controls' values, the fight built from them, the icon's last good read."""
 
     BINDINGS = (
-        KY.Binding("ctrl+plus", "zoom(1)", "Zoom in", show=False),
-        KY.Binding("ctrl+minus", "zoom(-1)", "Zoom out", show=False),
+        KY.Binding("ctrl+plus", "map.zoom(1)", "Zoom in", show=False),
+        KY.Binding("ctrl+minus", "map.zoom(-1)", "Zoom out", show=False),
     )
 
     def __init__(self, setup: Setup) -> None:
@@ -259,9 +259,7 @@ class IconLab(Presenter):
         self.built = Built()
         self.rev = 0  # raised on every change the maps show
         self.drawn: tuple | None = None  # (key, the preview's components) of the last view
-        m = self.add_map(MAP_ID, MapState())
-        m.zoomable = True
-        m.fitted = True  # the main map opens fitted to its pane; ctrl+plus / minus then step from the fit
+        self.add_map(MAP_ID, MapState(MAP_ID))
         self.rebuild()
 
     # ------------------------------------------------------------------ the fight built from the controls
@@ -455,14 +453,9 @@ class IconLab(Presenter):
         anim = build_animation(out, chars, chars, state.defs.grid, tileset=TILESET)
         self.maps[MAP_ID].play(anim)
 
-    def action_zoom(self, step: int) -> None:
-        """ctrl+plus (`step` 1) / ctrl+minus (-1): the main map's zoom a step of ZOOMS in or out."""
-        if self.maps[MAP_ID].zoom_step(step):
-            self.drain_maps()
-
     def on_map(self, event: EV.MapEvent) -> None:
-        """The main map's zoom stepped (ctrl+plus / minus), a motion ended: drawn again."""
-        if isinstance(event, (EV.MapZoomed, EV.MotionDone)):
+        """A motion ended: drawn again."""
+        if isinstance(event, EV.MotionDone):
             self.rev += 1
 
     # ------------------------------------------------------------------ drawing
@@ -533,7 +526,7 @@ class IconLab(Presenter):
         return {"width": width, "main": main, "strip": strip, "body": body}
 
     def main_map(self, sizes: dict[str, int]) -> K.Component:
-        """The main map pane: the map round the fighter at the wheel's zoom, its subtitle (reloaded, stale)."""
+        """The main map pane: the map zoomed to fit it, looking at the fighter, its subtitle (reloaded, stale)."""
         state = self.built.state
         m = self.maps[MAP_ID]
         width, height = sizes["width"], sizes["main"]
@@ -542,30 +535,23 @@ class IconLab(Presenter):
         if state is None:
             return K.Pane(title=title, id="mappane", style=_pane(width, height), subtitle=subtitle)
         grid = state.defs.grid
-        if m.fitted:  # the whole map in the pane, as big as it fits (at most the biggest step)
-            fit = min((width - 4) / (2 * grid["w"]), (height - 2) / grid["h"])
-            m.zoom = max(ZOOMS[0], min(ZOOMS[-1], fit))
-        zoom = m.zoom or 1.0
-        win = Viewport.whole(grid).fit(grid, max(1, int((width - 4) / (2 * zoom))), max(1, int((height - 2) / zoom)))
+        m.map_id, m.grid = f"{grid['name']} {self.map_path}", grid
         if (top := self.anchor()) is not None:
             n = self.side()
-            win.centre_on((top[0] + n // 2, top[1] + n // 2))
-        m.grid, m.window, m.pad = grid, win, (0, 0)
-        layers = self.draw(win, anim=tuple(m.anim) if m.playing else ())[1]
-
-        def detail(frame: object) -> Text:
-            return self.draw(win, frame)[0]
-
+            at = (top[0] + n // 2, top[1] + n // 2)
+            if at != m.actor and at in grid["cells"]:
+                m.actor = at
+                m.look(at, TURN)
         comp = map_component(
             m,
-            detail,
-            lambda: (Text(""), 1),
+            lambda frame: self.draw(m.shown, frame)[0],
             focused=False,
             can_focus=False,
-            style={"height": str(max(1, height - 2))},
-            layers=layers,
+            style={"height": "1fr"},
+            layers=lambda: self.draw(m.shown, anim=tuple(m.anim) if m.playing else ())[1],
+            opens="fit",
         )
-        comp = replace(comp, zoom=zoom, guides=self.guides)
+        comp = replace(comp, guides=self.guides)
         return K.Pane(title=title, body=(comp,), id="mappane", style=_pane(width, height), subtitle=subtitle)
 
     def strip(self, sizes: dict[str, int]) -> K.Component:
@@ -581,6 +567,7 @@ class IconLab(Presenter):
                 w, h = max(math.ceil(2 * win.cols * z), len(title) + TITLE_ROOM), math.ceil(win.rows * z)
                 comp = K.Map(
                     text=text,
+                    origin=(win.x0, win.y0),
                     zoom=z,
                     fixed_zoom=True,
                     guides=self.guides,
@@ -697,7 +684,7 @@ class IconLab(Presenter):
     def view(self) -> K.Root:
         """The controls column and the preview column: the main map, the zoom strip, the problems."""
         m = self.maps[MAP_ID]
-        key = (self.rev, m.motion, m.playing, m.zoom, self.size)
+        key = (self.rev, m.motion, m.playing, self.size)
         if self.drawn is None or self.drawn[0] != key:
             sizes = self.sizes()
             preview = K.Column(

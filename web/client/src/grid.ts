@@ -5,7 +5,7 @@ import { baselineY, paintFigureCell, type FigureEntry, type FigureLayer } from "
 import { liquidOf, type LiquidKind } from "./liquid";
 import type { Cell, CellPatch } from "./protocol";
 
-export const CELL_CHARS = 2; // characters per map cell (map_text()); the overview's cells are one
+export const CELL_CHARS = 2; // characters per map cell (map_text())
 const BOLD = 1;
 const ITALIC = 2;
 const UNDERLINE = 4;
@@ -229,6 +229,7 @@ export class MapCanvas {
   underPaths: Set<string> = new Set(); // "col,row" of a figure's footprint a path starts in: the figure is over it
   stains: Map<string, Stain> = new Map(); // "col,row" of a bloodied label (gore-effects): its stain (bloodied.ts)
   coverStains: Map<string, Stain> = new Map(); // "col,row" of a stained partial cover (gore-effects): its glyph's stain
+  dress: ((x: number, y: number, cell: Cell) => Cell) | null = null; // the view's own looks over a cell (the cursor, a callout)
   onDrawn: (() => void) | null = null; // called after every drawAll() and drawCells() (side-overlay: the overlay follows)
   private glyphs = new Map<string, HTMLCanvasElement>();
   private patterns = new Map<string, CanvasPattern | null>();
@@ -300,8 +301,10 @@ export class MapCanvas {
   /** One cell: its background, then its glyph from the cache, with the ground's slices between (the passes). */
   drawCell(x: number, y: number, cell: Cell): void {
     if (!this.m) return;
-    const [, , bg, flags] = cell;
     const [x0, y0, x1, y1] = this.cellRect(x, y);
+    if (x1 <= 0 || y1 <= 0 || x0 >= this.canvas.width || y0 >= this.canvas.height) return; // outside the window
+    if (this.dress) cell = this.dress(x, y, cell);
+    const [, , bg, flags] = cell;
     this.ctx.fillStyle = bg;
     this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     const ground = this.ground;

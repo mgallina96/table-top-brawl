@@ -519,7 +519,7 @@ class TurnPanel:
         if self.fight.part("targets").value != fid:
             self.rebuild_targets()
         self.rebuild_actions()  # legality depends on the target
-        self.fight.roster.refresh_roster_text()
+        self.fight.roster.refresh_roster()
 
     def map_target(self, cell: tuple[int, int]) -> None:
         """A click on an opponent on the map: they become the target."""

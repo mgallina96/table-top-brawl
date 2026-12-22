@@ -354,7 +354,7 @@ def test_the_map_picker_leaves_uuid_file_names_out(tmp_path):
         PF_SETUP.file_note(str(uuid_map), maps) == "" and PF_SETUP.file_note(str(maps / "warehouse.json"), maps) == "  warehouse.json"
     )
     entry = next(m for m in R.map_catalog(maps) if m["path"] == str(uuid_map))
-    assert PF_SETUP.map_preview(entry, [], 60, 20, maps).plain.split("\n")[0] == "Warehouse  50x50"
+    assert PF_SETUP.map_preview(entry, [], 60, maps)[0].plain.split("\n")[0] == "Warehouse  50x50"
 
 
 def test_a_high_risk_rounds_stem_follows(data):

@@ -231,12 +231,12 @@ notify who is left (pointing to `f` to bring someone in), and disable Act and Dr
 
 The system SHALL let the user set, per fight, each fighter's side and lethality in a sides screen (`g`) and with
 `--side NAME=SIDE` / `--lethality NAME=LEVEL` (names must be in the fight, lethality one of unconscious, down,
-dead), log them when the screen closes, and show each side in the status table.
+dead), log them when the screen closes, and show each side in the fighters' tooltips.
 
 #### Scenario: Setting a side
 
 - **WHEN** B's side is set to "cops" in the sides screen
-- **THEN** the log line starting with "Sides:" mentions "B cops" and the status table shows "(cops)"
+- **THEN** the log line starting with "Sides:" mentions "B cops" and B's tooltip names "cops"
 
 ### Requirement: The AI suggestion never acts
 
@@ -459,12 +459,12 @@ on. The fight's own end SHALL work as for user-played fights.
 
 ### Requirement: Auto fighters are visible
 
-The status table SHALL mark auto fighters with `[AI]` next to their name.
+The fighters' bar SHALL mark auto fighters with "AI" beside their label.
 
-#### Scenario: Status table
+#### Scenario: An auto fighter's card
 
 - **WHEN** Wolf is an auto fighter
-- **THEN** its row in the status table shows `[AI]` next to the name Wolf
+- **THEN** its card shows "AI" beside its label
 
 ### Requirement: Auto fighters are saved with the fight settings
 
@@ -610,10 +610,10 @@ it. A penalized pick's log line SHALL say the penalty.
 
 The fight screen SHALL show the map with 2 characters per cell: features with their glyph or tile, fighters as
 2-letter labels colored by side, the actor highlighted, down and unconscious fighters dimmed, the dead on the cell
-where they fell (see "The dead on the map"), as a window on the map, in the map pane at the top of the right column.
+where they fell (see "The dead on the map"), as a window on the map, in the map pane on the right.
 Under 100 columns or 30 rows the pane SHALL start hidden. `m` SHALL show and focus it; on the focused map it SHALL make
-the map tall (the turn panel and the details hidden, the map pane taking their rows, the window fitted to it, the
-focus kept); on the tall map it SHALL hide it, and shown again it SHALL be back over the turn panel. Under the window the pane SHALL keep exactly one line for the fighters off screen (blank when nobody is off
+the map tall (the turn panel and the details hidden, the map pane taking their columns, the window fitted to it, the
+focus kept); on the tall map it SHALL hide it, and shown again it SHALL be back beside the turn panel. Under the window the pane SHALL keep exactly one line for the fighters off screen (blank when nobody is off
 screen).
 
 #### Scenario: Fighters on the map
@@ -624,7 +624,7 @@ screen).
 #### Scenario: The tall map
 
 - **WHEN** the map has the focus and the user presses `m`
-- **THEN** the turn panel and the details are hidden, the map pane takes their rows and shows more rows of the map,
+- **THEN** the turn panel and the details are hidden, the map pane takes their columns and shows more columns of the map,
   and the next `m` hides the map
 
 #### Scenario: No line left under the tall map
@@ -683,13 +683,13 @@ living fighters.
 Auto-placement SHALL put a side's fighters inside its zone while it has free cells, and otherwise as before.
 `--place NAME=X,Y` SHALL place before it; anyone still unplaced after it SHALL be auto-placed.
 `--auto-place` SHALL skip the screen and auto-place everyone unplaced, joiners included.
-The placement screen SHALL be drawn as soon as it opens, and the status table and map behind it SHALL show every
+The placement screen SHALL be drawn as soon as it opens, and the fighters' bar and map behind it SHALL show every
 fighter (nobody's turn yet before the first one) and follow each placement and undo.
 
 #### Scenario: Drawn before any key
 
 - **WHEN** the placement screen opens at the start
-- **THEN** its map and cursor are drawn, and the status table lists every fighter with no actor marked
+- **THEN** its map and cursor are drawn, and the fighters' bar shows every fighter with no actor marked
 
 #### Scenario: Auto-placement
 
@@ -713,14 +713,15 @@ fighter (nobody's turn yet before the first one) and follow each placement and u
 
 ### Requirement: The map is a window
 
-The fight screen SHALL show the part of the map that fits the map pane's window and draw only that part. A map that
+The fight screen SHALL show the part of the map that fits the map pane's window, the browser holding the whole level and
+drawing only that part. A map that
 fits the window SHALL be shown whole, centred in the window's frame. The window SHALL be recomputed when the pane's size
 changes.
 
 #### Scenario: A big map
 
 - **WHEN** the 50×50 warehouse is shown at 120×35
-- **THEN** only 39×11 cells are drawn
+- **THEN** only 39×18 cells are drawn
 
 #### Scenario: A small map is shown whole
 
@@ -729,9 +730,8 @@ changes.
 
 ### Requirement: Moving around the map
 
-The window SHALL scroll with the cursor so that it stays at least 2 cells from every edge while the map allows. With the
-map focused, `H J K L` and shift+arrows SHALL pan the window by 4 cells, `PgUp` and `PgDn` by a window, the mouse wheel
-by 3 rows (shift: columns), `c` SHALL recentre it on the actor and `[` and `]` SHALL centre the previous and the next
+The window SHALL scroll with the cursor so that it stays at least 2 cells from every edge while the map allows. All of it SHALL happen in the browser, on the next display frame. With the
+map focused, `H J K L` and shift+arrows SHALL pan the window by 4 cells, `PgUp` and `PgDn` by a window, `c` SHALL recentre it on the actor and `[` and `]` SHALL centre the previous and the next
 fighter in initiative order. The window SHALL stay inside the map. A click or Enter SHALL act on the cell under the
 pointer or the cursor, offset by the window.
 
@@ -753,7 +753,8 @@ pointer or the cursor, offset by the window.
 ### Requirement: Following the action
 
 The window SHALL centre on the fighter whose turn it is at the start of every turn played by the user. For a turn
-played by the AI it SHALL do so only while following is on. Panning, jumping to a fighter or scrolling the overview SHALL
+played by the AI it SHALL do so only while following is on. The fight SHALL ask for both (the map node's `look`), and
+the browser, which alone knows whether the map follows, SHALL apply them. Panning, or jumping to a fighter SHALL
 turn following off, `c` SHALL turn it on again and recentre, and while the actor is outside the window the pane's
 subtitle SHALL say so.
 
@@ -774,8 +775,8 @@ subtitle SHALL say so.
 
 ### Requirement: The expanded map
 
-`M` SHALL hide the left column and the details so the map fills the screen, with the window recomputed for the
-larger pane, the legend shown in full, and the map focused. Enter on a reachable cell SHALL set the destination and
+`M` SHALL hide every other pane so the map fills the screen, with the window recomputed for the
+larger pane, and the map focused. Enter on a reachable cell SHALL set the destination and
 return to the normal layout, Esc SHALL reset the destination and return, `M` SHALL return without changing anything,
 and a click on a reachable cell SHALL set the destination and return. Returning SHALL give the map pane back its fixed
 size.
@@ -793,87 +794,66 @@ size.
 #### Scenario: Back to the fixed size
 
 - **WHEN** the user presses `M` at 200×55 on the warehouse and then `M` again
-- **THEN** the map pane is 144×24 with a 50×21 window and the work row (turn panel and details) is under it
-
-### Requirement: The overview
-
-`z` on the focused map SHALL swap the pane to an overview of the whole map: one character per cell horizontally and two
-cells per text row (half blocks), one character standing for a block of cells (the actor first, then a fighter, then a
-feature, then floor) when even that doesn't fit the window's frame (in the map pane, 2 characters × the window's columns
-by the window's rows; in the expanded map, the screen), fighters coloured by side, the window's rectangle outlined.
-In the map pane the hint SHALL take the off-screen line, so the pane keeps its size.
-In the overview the arrows SHALL move the window by a character, Enter or a click SHALL centre the detail view on that
-cell and return to it, and `z` or Esc SHALL return without moving. A destination SHALL be picked in the detail view
-only.
-
-#### Scenario: The whole map in the pane
-
-- **WHEN** the overview is shown for a 50×50 map in the map pane at 200×55 (a 50×21 window)
-- **THEN** one character stands for 2×4 cells, it takes 25 columns and 13 rows, and the pane is still 144×24
-
-#### Scenario: The whole map in the expanded map
-
-- **WHEN** the overview is shown for a 50×50 map in the expanded map at 200×55
-- **THEN** it takes 50 columns and 25 rows, one cell per column
-
-#### Scenario: Jump from the overview
-
-- **WHEN** the user moves the overview's cursor to a cell and presses Enter
-- **THEN** the detail view is back, centred on that cell, with following off
+- **THEN** the map pane is 144×37 with a 50×34 window, the turn panel and the details beside it
 
 ### Requirement: Fighters off screen
 
-The fight screen SHALL show under the map, on a line of its own, for the fighters outside the window, how many stand
+The browser SHALL show under the fight's map, on a line of its own, for the fighters outside the window, how many stand
 in each of the 8 directions, by side colour, cut with `…` to the window's width, and SHALL leave that line blank when
-everyone is inside it.
+everyone is inside it. The line SHALL follow a pan and a zoom at once, and SHALL count the fighters on other levels the
+map node names ("2 above", "1 below").
 
 #### Scenario: Two enemies to the west
 
 - **WHEN** two living fighters of side red stand left of the window, at its rows
 - **THEN** the line under the map shows "←" with 2 and the red square
 
-### Requirement: The status table with many fighters
+#### Scenario: Panned onto them
 
-The roster SHALL scroll when its fighters don't fit. With more than 12 fighters it SHALL list them in the order chosen
+- **WHEN** the user pans until both are in the window
+- **THEN** the line is blank on the same display frame, with no message sent
+
+### Requirement: The fighters' bar with many fighters
+
+The fighters' bar SHALL scroll sideways when its cards don't fit (the mouse wheel scrolls it). With more than 12 fighters it SHALL list them in the order chosen
 with `v`, named in its title: by initiative (the default) in the turn order the fight's start rolled, the living never
 changing places as turns pass (the actor marked where they stand); by distance (the actor first, then the nearest
-living) or by side and then distance. The fled have left the roster. With 12 or fewer it SHALL stay in initiative
+living) or by side and then distance. The fled have left the bar. With 12 or fewer it SHALL stay in initiative
 order. In every order and at any size the dead SHALL come last, dimmed and struck through, in initiative order among
-themselves. Each new turn SHALL scroll the roster the
-least way that shows the actor's lines (nothing when they show already), once per turn, so a scroll of the user's
-during the turn stays.
+themselves. Each new turn SHALL scroll the bar the least way that shows the actor's card (nothing when it shows
+already).
 
 #### Scenario: The actor scrolled into view
 
-- **WHEN** 40 fighters are in the fight, the roster is scrolled to its end and the next turn is of a fighter near its top
-- **THEN** the roster scrolls back so that fighter's lines show
+- **WHEN** 40 fighters are in the fight, the bar is scrolled to its end and the next turn is of a fighter near its start
+- **THEN** the bar scrolls back so that fighter's card shows
 
 #### Scenario: Big fights keep the initiative order
 
 - **WHEN** 40 fighters are in the fight and a turn passes
-- **THEN** the roster is in the turn order before and after it, by initiative in its title
+- **THEN** the bar is in the turn order before and after it, by initiative in its title
 
 #### Scenario: Nearest first
 
 - **WHEN** 40 fighters are in the fight, it is Marco's turn and `v` picked the order by distance
-- **THEN** Marco is the first in the roster and the nearest living fighter the second
+- **THEN** Marco is the first in the bar and the nearest living fighter the second
 
 #### Scenario: The dead go to the bottom
 
 - **WHEN** 6 fighters are in the fight and the second in the turn order dies
-- **THEN** the roster lists the other five in initiative order and the dead one last
+- **THEN** the bar shows the other five in initiative order and the dead one last
 
 #### Scenario: Small fights are unchanged
 
 - **WHEN** 6 fighters are in the fight, all alive
-- **THEN** the roster is in initiative order with the actor marked, as before
+- **THEN** the bar is in initiative order with the actor marked
 
 ### Requirement: The footer shows the keys of every turn
 
 The fight screen's footer SHALL show only `x` Act, `d` Dry run, `i` AI suggest, `m` Map, `f` Fighters, `?` Keys and
 `ctrl+q` Quit from the fight screen's own bindings, and no command palette entry. Every other binding SHALL
 stay bound and do what it did before, without a footer entry. While the map is focused the footer SHALL also show
-the map's Enter, Esc, `c` and `z`. Modal screens (placement, roster, sides, add object) SHALL keep their hint line and
+the map's Enter, Esc and `c`. Modal screens (placement, roster, sides, add object) SHALL keep their hint line and
 SHALL NOT get a footer of their own.
 
 #### Scenario: A short footer
@@ -889,7 +869,7 @@ SHALL NOT get a footer of their own.
 #### Scenario: Map keys while the map is focused
 
 - **WHEN** the user presses `m` and the map gets the focus
-- **THEN** the footer also shows Enter "Go there", Esc "Stay", `c` "Recentre" and `z` "Overview"
+- **THEN** the footer also shows Enter "Go there", Esc "Stay", and `c` "Recentre"
 
 ### Requirement: The keys screen
 
@@ -942,8 +922,8 @@ pass the catalog of `--maps DIR` (default `data/maps/`) only for a fight started
 `--resume`, `--place` and `--zone` and only when the folder has two or more usable maps; with exactly one usable map it
 SHALL use that map without the picker, and with none it SHALL exit with an error listing each file's reason. The
 picker SHALL list every map file of the folder (subfolders included, hidden files skipped) with its name, size and
-file, preselect the default arena (else the first usable map), and preview the highlighted map: the whole map drawn to
-fit the pane, its size, the cells one can stand on, its exits, its scene tags, its features legend and the fighters who
+file, preselect the default arena (else the first usable map), and preview the highlighted map in a pane as tall as the list: the whole map in the
+fight's 2D view (its tiles, light and fog; a map with levels, one map a level), scaled to fit the pane, its size, the cells one can stand on, its exits, its scene tags, its features legend and the fighters who
 have a recorded cell. Picking a map in the picker (Enter or Esc) SHALL clear every fighter's recorded cell, so everyone
 is placed fresh on it. Enter SHALL start the fight on the highlighted map, Esc on the preselected default;
 the log file SHALL be opened only once a map is picked. The picked map SHALL be saved in `fight.settings` as `map`,
@@ -958,7 +938,7 @@ the default arena as `null`.
 #### Scenario: A 50x50 map fits the preview
 
 - **WHEN** Warehouse is highlighted in a preview pane 40 columns by 20 rows
-- **THEN** the whole map is drawn within 40 columns and 20 rows
+- **THEN** the whole map's own cells are drawn, scaled down to fit within 40 columns and 20 rows with its words
 
 #### Scenario: Esc takes the arena
 
@@ -1050,18 +1030,15 @@ fighter in the scene on their `current_status.died_at` cell with their `label_of
 grey whatever their side (Rich style `dim strike #9e9e9e`), never reversed or underlined. On a cell, a living fighter SHALL
 win over a body, and so SHALL the placement ghost, the empty destination `[]` and the empty away cell `<>`; a body SHALL
 win over a ground object (`∘`) and the floor or feature. When two bodies share a cell the later one in the scene order
-SHALL be drawn. A `died_at` off the map or on a blocking cell SHALL not be drawn. The legend SHALL have a `dead` entry
-(a sample label in the same style), after the sides, whenever at least one body is drawable on the map; the sides list
-SHALL keep leaving the dead out. Labels SHALL be given out among every fighter in the scene, the dead included, so a dead fighter and a living
-one never show the same label. The overview and the off-screen counts SHALL leave the dead out. Fled fighters SHALL not
+SHALL be drawn. A `died_at` off the map or on a blocking cell SHALL not be drawn. Labels SHALL be given out among every fighter in the scene, the dead included, so a dead fighter and a living
+one never show the same label. The off-screen counts SHALL leave the dead out. Fled fighters SHALL not
 be drawn. A map picked in the map picker SHALL clear every fighter's `died_at`; a resume SHALL draw the bodies its
 sheets record.
 
 #### Scenario: A body where it fell
 
 - **WHEN** Dario (side street) died at 5,3 and nobody stands there
-- **THEN** the map shows "Da" at 5,3 with style `dim strike #9e9e9e` (not the street color), and the legend ends with
-  "dead"
+- **THEN** the map shows "Da" at 5,3 with style `dim strike #9e9e9e` (not the street color)
 
 #### Scenario: A body is not a downed fighter
 
@@ -1082,11 +1059,6 @@ sheets record.
 
 - **WHEN** Wolf 1 died and Wolf 2 is alive
 - **THEN** the body is drawn "W1" and the living wolf "W2"
-
-#### Scenario: Not in the overview
-
-- **WHEN** the overview is shown and Dario's body lies at 5,3
-- **THEN** that cell is painted as floor
 
 #### Scenario: Back after a resume
 
@@ -1135,7 +1107,7 @@ exit with "<name> is dead".
 ### Requirement: Terrain on the map pane
 
 What a cell is SHALL be said with its cost: a slow feature "a crowd (slow 2)", a crossable one "the bar (climb 3)" (in
-the hover tooltip, the cursor's line and the expanded map's legend). When a destination is set, the details SHALL say,
+the hover tooltip and the cursor's line). When a destination is set, the details SHALL say,
 after "Moves to X,Y", the features with effects the move enters or ends on and what they may do ("through the chairs:
 AGI 6 or prone"; "on broken glass: bleeding"). Shading SHALL show only the cells within the actor's budget with costs
 counted.
@@ -1154,7 +1126,7 @@ counted.
 
 The fight screen SHALL count only non-fixed fighters when deciding that a fight is over (fewer than two alive, or
 nobody standing) and when refusing to start; fixed fighters SHALL take their turns as usual, SHALL NOT be offered for
-leaving in the roster, and SHALL be shown as "fixed" in the status table.
+leaving in the roster, and SHALL be shown as "fixed" in their card's tooltip.
 
 #### Scenario: The last one standing
 
@@ -1173,14 +1145,14 @@ leaving in the roster, and SHALL be shown as "fixed" in the status table.
 
 ### Requirement: Traps on the fight screen
 
-The fight screen SHALL draw an unrevealed hidden cell as floor everywhere (the pane, the expanded map, the overview,
-the placement screen), leave it out of the legend and the details, and draw it with its glyph once revealed. A dry run
+The fight screen SHALL draw an unrevealed hidden cell as floor everywhere (the pane, the expanded map,
+the placement screen), leave it out of the tooltips and the details, and draw it with its glyph once revealed. A dry run
 SHALL leave spent and revealed traps as they were, and choosing a map in the picker SHALL clear them.
 
 #### Scenario: Nothing to see
 
 - **WHEN** a fight on the bar map starts
-- **THEN** no character of the pane, the legend or the details shows the pressure plate
+- **THEN** no character of the pane, the tooltips or the details shows the pressure plate
 
 #### Scenario: A dry run onto the plate
 
@@ -1255,23 +1227,12 @@ reproduce the drawing before tiles exactly (floor `· `, glyphs doubled, objects
 
 ### Requirement: Sides readable without colour
 
-Side colours SHALL come from a colour-blind-safe palette (overridable by the tileset), and the legend SHALL show each
-side with a sample label.
+Side colours SHALL come from a colour-blind-safe palette (overridable by the tileset).
 
 #### Scenario: Two sides
 
 - **WHEN** a fight has sides red and blue
-- **THEN** their colours are the palette's first two and the legend shows a sample label in each
-
-### Requirement: The overview uses tile colours and braille for big maps
-
-The overview SHALL take its colours from the tiles, and SHALL use braille characters (2×4 cells per character) when
-half blocks would need more than one map cell per half block.
-
-#### Scenario: The warehouse overview
-
-- **WHEN** the overview of the warehouse (50×50) is opened in the pane
-- **THEN** it is drawn in braille and fits the pane
+- **THEN** their colours are the palette's first two
 
 ### Requirement: The map pane's title
 
@@ -1309,7 +1270,7 @@ engine's cheapest-first search without changing which cells are reachable.
 ### Requirement: Threat and sight overlays
 
 The fight screen SHALL offer, cycled by `O` (off, threat, sight, threat and sight; not in the footer; shown in the
-sub-title and the legend; not saved), a threat tint on every cell some enemy of the actor who can act could attack next
+sub-title; not saved), a threat tint on every cell some enemy of the actor who can act could attack next
 turn (their reachable cells and the ring around them, and the cells they can see within reach of a ranged action;
 stronger for two or more enemies), computed with the same reach the AI's exposure uses, and a sight dimming of every
 cell the actor can't see, fighters and objects on them dimmed but drawn.
@@ -1395,11 +1356,11 @@ SHALL NOT be animated.
 - **THEN** the target's cell is `HIT_BG` (`CRIT_BG`) for one frame, then each `HIT_FADE` frame lays that colour at a
   smaller share over the cell's own background, then the cell is drawn as it is
 
-#### Scenario: The roster flashes with the map
+#### Scenario: The fighters' bar flashes with the map
 
 - **WHEN** a jab hits (or crits) with motion on
-- **THEN** the target's lines in the roster take the flash of the frame the map shows (the same colour, fading at the
-  same share over the row's own background), drawn with that frame, and are plain again once the motion is over
+- **THEN** the target's card takes the flash of the frame the map shows (the same colour, fading at the
+  same share over the card's own background), drawn with that frame, and is plain again once the motion is over
 
 #### Scenario: A long move at the same speed
 
@@ -1415,13 +1376,19 @@ SHALL NOT be animated.
 ### Requirement: Motion never gets in the way
 
 Any key or click during an animation SHALL finish it at once (the real state drawn) and SHALL then do what it does
-normally; a new turn SHALL finish any running animation first; the auto-play delay SHALL start only once the turn's
+normally, but for those that only move the view (a pan, a page, a zoom, a fit, a recentre, the previous or next fighter, a middle-button
+drag), which SHALL leave it playing; a new turn SHALL finish any running animation first; the auto-play delay SHALL start only once the turn's
 animation has finished.
 
 #### Scenario: Skipping
 
 - **WHEN** the user presses `x` while the previous turn's animation is playing
 - **THEN** the map shows the real state and the action is acted
+
+#### Scenario: Looking around
+
+- **WHEN** the user presses `shift+right` while an AI turn's animation is playing
+- **THEN** the window pans and the animation plays to its end
 
 #### Scenario: The AI waits for the motion
 
@@ -1484,7 +1451,8 @@ it), show for each resolved turn a short label next to the actor naming the acti
 pure move or a wait) and a label over the target with the first that applies of "dead", "down!", "out cold", the one
 condition the turn gave them, "crit!", "hit", "miss", plus "trap!" on each cell whose trap sprang; labels SHALL never
 cover the actor's or the target's own cell, SHALL show while the turn animates and `CALLOUT_HOLD` after (or until the
-next turn or a key), and SHALL carry no numbers. While the turn animates, the actor's label SHALL show from the action
+next turn or a key), and SHALL carry no numbers. They SHALL be kept inside
+the map's view, wherever it is panned. While the turn animates, the actor's label SHALL show from the action
 (not while they walk into position) and the target's from the hit (a miss or a condition from the action's moment,
 once a thrown object has landed); both SHALL follow the fighters where each frame draws them. The labels are the
 action's own animation: with a move after the action, the action's moment SHALL hold `CALLOUT_HOLD` with both labels
@@ -1495,6 +1463,11 @@ they be held after it. Dry runs SHALL show none.
 
 - **WHEN** Aida lands a jab on Dario
 - **THEN** "jab" appears next to Aida and "hit" over Dario, then both go after the hold
+
+#### Scenario: At the view's edge
+
+- **WHEN** "heavy hook" is called out about a fighter on the last column of the flat map's window
+- **THEN** the whole label shows inside the window
 
 #### Scenario: The labels follow the fighters
 
@@ -1548,23 +1521,41 @@ pauses (with its reason) and the fight stalls; ordinary turns SHALL NOT toast.
 
 ### Requirement: Map-first layout
 
-The fight screen SHALL lay out, between the header and the footer: the roster on the left (32% of the width, at least 36
-and at most 56 columns, the full height above the log); on the right the map pane and, under it, the work row with the
-turn panel (half the right column's width, 36 to 60 columns) and the details side by side (the work row 42% of the height
-above the log, at least 12 rows; a map shorter than its pane gives the pane only the rows it needs and the work row the
-rest); and the log across the full width at the bottom (20% of the height between header and footer, 6 to 14 rows).
-Shares SHALL be rounded to the nearest row or column, and no panel's size SHALL depend on how much it holds.
+The fight screen SHALL lay out, between the header and the footer: the fighters' bar across the full width at the top (5
+rows, its border included); the log across the full width at the bottom (20% of the height between header and footer, 6
+to 14 rows), or no log when it is hidden; and between them, on the left, the turn panel over the details (32% of the
+width, at least 36 and at most 56 columns; the turn panel 3 parts of the height, the details 2) and the map pane in all
+the rest. Shares SHALL be rounded to the nearest row or column, and no panel's size SHALL depend on how much it holds.
 
 #### Scenario: The warehouse at 160×45
 
 - **WHEN** the fight screen is shown at 160×45 on the warehouse
-- **THEN** the roster is 51 columns wide, the map pane 109×20, the turn panel 55×14 beside the details 54×14, and
+- **THEN** the fighters' bar is 160×5, the turn panel and the details are 51 columns wide, the map pane is 109×29 and
   the log 160×9
 
 #### Scenario: The arena at 200×55
 
 - **WHEN** the 10×10 arena is shown at 200×55
-- **THEN** the map pane is 13 rows high (the arena, its border and the off-screen line) and the work row under it 29
+- **THEN** the map pane is 144×37 and the arena is drawn whole in its middle
+
+### Requirement: The log can be hidden
+
+`N` SHALL go round the log's states: it focuses the log pane; on the focused log it shows the log on the whole screen;
+there it hides the log, whose rows go to the map, the actions focused; and with the log hidden it shows it again,
+focused. Whether the log is hidden SHALL be kept in the data root's `settings.json` (`hide_log`) and hold for the next
+fights. A hidden log SHALL go on recording. From the big map's strip, `N` on the whole-screen log SHALL go back to the
+big map and hide nothing.
+
+#### Scenario: Hidden and shown
+
+- **WHEN** the fight screen is shown at 120×35 and `N` is pressed three times, then once more
+- **THEN** after the third the log is gone, the map's window has 7 rows more and `hide_log` is true; after the fourth the
+  log is back with the focus, the window is as it was and `hide_log` is false
+
+#### Scenario: Esc hides nothing
+
+- **WHEN** the log is on the whole screen and Esc is pressed
+- **THEN** the panes are back with the log in its own
 
 ### Requirement: The map pane fills its panel
 
@@ -1575,55 +1566,63 @@ SHALL be drawn whole and centred; a click or Enter SHALL act on the cell drawn u
 #### Scenario: The warehouse at 200×55
 
 - **WHEN** the warehouse is shown at 200×55
-- **THEN** the window is 50×21 cells: all 50 columns, centred in a 70-cell frame, and 21 of its rows
+- **THEN** the window is 50×34 cells: all 50 columns, centred in a 70-cell frame, and 34 of its rows
 
 #### Scenario: The warehouse at 120×35
 
 - **WHEN** the warehouse is shown at 120×35
-- **THEN** the window is 39×11 cells and pans like any window
+- **THEN** the window is 39×18 cells and pans like any window
 
 ### Requirement: Narrow and short terminals
 
 Under 100 columns or under 30 rows the map SHALL start hidden; `m` SHALL show it anyway, at a window of at least 8×6
-cells. When the right column is too narrow for the details beside the turn panel (less than 34 columns left), the
-details SHALL go under the turn panel instead (40% of the work row). The expanded map (`M`) SHALL hide the roster, the
-work row and the log.
+cells. While the map is hidden the turn panel and the details SHALL share the whole width, side by side. The expanded
+map (`M`) SHALL hide the fighters' bar, the turn panel, the details and the log.
 
 #### Scenario: 90×30
 
 - **WHEN** the fight screen is shown at 90×30
-- **THEN** there is no map pane, the roster is 36 columns wide, and the turn panel (54×14) has the details (54×8)
-  under it
+- **THEN** there is no map pane and the turn panel has the details beside it; after `m` the map pane is 54×17 beside the
+  two, 36 columns wide
 
 #### Scenario: The map on a short terminal
 
 - **WHEN** the user presses `m` at 120×25 on the warehouse
-- **THEN** the map pane shows with a 39×6 window
+- **THEN** the map pane shows with a 39×9 window
 
-### Requirement: The roster
+### Requirement: The fighters' bar
 
-The roster SHALL draw, per fighter: the actor's `▶` or the target's `◎`, the map label in the side's colour, the name
-(cut with "…"; "AI" after it for an AI-played fighter), HP and stamina as bars with "value/max" written over them, and
-the distance to the actor in path steps ("—" for the actor, "off" without a cell); then, wrapped to the roster's width
-on further lines, the creature type (not humanoid), the side, "fixed", and every condition in full (timers,
-the instances of bleeding, burning and poison, wounds, a submission hold, a compulsion), and what they hold. Every other fighter SHALL be on a
-stripe, the actor's lines on their own background and the target's on another. When the roster is too narrow for the
-name, the bars SHALL go on a line of their own under it. A click on an opponent's lines SHALL make them the target.
+The fighters' bar SHALL show a card per fighter, 10 columns wide: the map label in the side's colour, "AI" for an
+AI-played fighter, two thin bars (HP over stamina, the HP bar's colour by thirds) and a row of icons, one for each thing
+that affects them (each condition, wounds, a submission hold, a compulsion, what they hold). An icon whose thing counts
+more than one (the instances of bleeding, burning and poison, wounds) SHALL carry the count. At most three icons SHALL
+show, then "+N" for the rest. The actor's and the target's cards SHALL each have their own background and a line on top;
+the down SHALL be dimmed, the dead dimmed with their label struck through and one icon. The bar SHALL show no distances.
+
+Hovering a card SHALL show a tooltip with the full name, HP and stamina as numbers, the creature type (not humanoid),
+the side, the level, "fixed", every condition in full (timers, the instances of bleeding, burning and poison), wounds, a
+hold's progress, a compulsion's order, what they hold, carry and wear, and their traits. A click on an opponent's card
+SHALL make them the target. The replay viewer SHALL draw the same bar.
 
 #### Scenario: A hurt target
 
 - **WHEN** Aria Calder, the target, has 9 of 28 HP and is prone for 1 turn and bleeding twice
-- **THEN** her bar reads "9/28", a line under her name says "prone (1) · bleeding ×2 (2, 3)", and her lines are on the
-  target's background
+- **THEN** her card is on the target's background with a prone icon and a bleeding icon counting 2, and its tooltip says
+  "9/28", "prone (1)" and "bleeding ×2 (2, 3)"
 
 #### Scenario: A burning fighter
 
 - **WHEN** Aria Calder, the target, burns twice with 2 and 3 turns left
-- **THEN** her lines say "burning ×2 (2, 3)"
+- **THEN** her card has a burning icon counting 2 and its tooltip says "burning ×2 (2, 3)"
 
-#### Scenario: A click on the roster
+#### Scenario: More icons than fit
 
-- **WHEN** the user clicks B's lines in the roster
+- **WHEN** five things affect a fighter
+- **THEN** their card shows three icons and "+2" (client test)
+
+#### Scenario: A click on a card
+
+- **WHEN** the user clicks B's card
 - **THEN** B is the target
 
 ### Requirement: One-line choices in the turn panel
@@ -1722,10 +1721,9 @@ that is over, `E` SHALL be refused with a notice.
 
 ### Requirement: What a cell is, on hover
 
-The map pane SHALL draw no legend: hovering a cell SHALL show a tooltip with the feature as the fight sees it (its cost,
+The fight's maps (the pane, the expanded map, the placement screen) SHALL draw no legend: hovering a cell SHALL show a tooltip with the feature as the fight sees it (its cost,
 "blocks", what it does), who stands there, a body, and the objects on it, and the focused map's cursor SHALL name its
-cell's feature in the pane's bottom border. An unrevealed hidden trap SHALL read as floor. The expanded map (`M`)
-SHALL keep the full legend.
+cell's feature in the pane's bottom border. An unrevealed hidden trap SHALL read as floor.
 
 #### Scenario: The fireplace
 
@@ -1741,10 +1739,10 @@ SHALL keep the full legend.
 
 Every vertical scrollbar of the fight screen SHALL be 1 column wide.
 
-#### Scenario: The roster scrolls
+#### Scenario: The details scroll
 
-- **WHEN** forty fighters are in the fight
-- **THEN** the roster scrolls with a 1-column scrollbar
+- **WHEN** the details hold more lines than their pane
+- **THEN** they scroll with a 1-column scrollbar, and the fighters' bar, which scrolls sideways, shows none
 
 ### Requirement: The log shows how each roll was made
 
@@ -2155,12 +2153,12 @@ the command line, the program SHALL exit when it ends, as before.
 
 On a map with levels, the fight screen's map SHALL draw one level at a time: while it follows the turn, the level of
 the fighter whose turn it is; `<` SHALL show the previous level and `>` the next one, in the order the levels are laid
-out from left to right (the ground level first, as the overview and the editor's level bar draw them), so `<` goes to
+out from left to right (the ground level first, as the editor's level bar draws them), so `<` goes to
 the level on the left and `>` to the one on the right (on a map without levels they SHALL do nothing and say so), and
 `[` / `]` (previous / next fighter) SHALL switch to that fighter's level. At the first or the last level the key SHALL
 say which way has no level ("No level below the bar floor", "No level above the mezzanine"). The map's title SHALL name
 the level shown; the ruler SHALL count rows within the level; the window, the cursor, the keyboard and mouse SHALL only
-reach cells of the level shown; the legend SHALL list the features of that level only.
+reach cells of the level shown.
 
 #### Scenario: Following the turn
 
@@ -2206,15 +2204,15 @@ count of fighters on other levels SHALL be shown with the off-screen count ("2 a
 - **WHEN** the ground level is shown and A stands on the mezzanine above a ground cell on screen
 - **THEN** that cell carries the ↑ mark, and the off-screen line counts 1 above
 
-### Requirement: Levels in the roster and the turn panel
+### Requirement: Levels in the fighters' bar and the turn panel
 
-On a map with levels, each roster row SHALL name the fighter's level, and the turn panel SHALL name a target's level
+On a map with levels, each fighter's tooltip in the fighters' bar SHALL name their level, and the turn panel SHALL name a target's level
 when it differs from the actor's.
 
-#### Scenario: The roster
+#### Scenario: A fighter's level
 
 - **WHEN** A is on the mezzanine and B on the ground floor
-- **THEN** A's roster row says "mezzanine" and B's "ground floor"
+- **THEN** A's tooltip says "mezzanine" and B's "ground floor"
 
 ### Requirement: A fall on screen
 
@@ -2231,8 +2229,7 @@ on the level they landed on, the landing cell flashes. The map SHALL then follow
 The placement screen SHALL show one level at a time with `<` / `>` to change it (`<` the level on the left, `>` the one
 on the right, as on the fight map); a zone's two corners SHALL be on the same level (a corner on another level SHALL
 be refused, saying why). Auto-placement SHALL put a fighter in their slot's or zone's level, and on the ground level
-when neither says. The overview SHALL show the levels side by side, each named, and picking a cell there SHALL show its
-level.
+when neither says.
 
 #### Scenario: A zone across levels
 
@@ -2251,7 +2248,7 @@ initiative keys, the last action and target per fighter, the selected target and
 and auto sets, the placement screen's undo steps and the animation frames; and SHALL save `sides`, `lethal` and
 `auto` in `fight.settings` by id with `"version": 2`. A `fight.settings` without `version` SHALL have those keys
 translated from names to ids on load (fight-state, Name-keyed states migrate on read). Everything it shows (the log,
-the roster, the map labels, the narration) SHALL still say names. On resume, a state entry whose id matches no sheet
+the fighters' bar, the map labels, the narration) SHALL still say names. On resume, a state entry whose id matches no sheet
 SHALL be reported as "no sheet for <id> (deleted?)".
 
 #### Scenario: A renamed sheet resumes
@@ -2270,7 +2267,7 @@ SHALL be reported as "no sheet for <id> (deleted?)".
 The fight screen SHALL take the last played turn back on `u` or `ctrl+z` ("Undo", in the Turn group, not in the
 footer), as often as asked down to the fight's first turn: the fight SHALL be as it stood when that turn began, with the
 same actor up, the same order and turn number, the same round, the same fighters present and where they stood, the
-same ground, sides and scene tags, and a scenario's waves and objectives as they were. The turn panel, the roster, the
+same ground, sides and scene tags, and a scenario's waves and objectives as they were. The turn panel, the fighters' bar, the
 map, the sub-title and the details SHALL show that turn's start again, with the destination and the held callouts
 cleared. A fight that had ended SHALL be open again, with Act and Dry run enabled. A dry run, which changes nothing,
 SHALL never be what is taken back. The dice generator SHALL NOT be rewound: the turn played again rolls new dice. The
@@ -2409,7 +2406,7 @@ panel's border title in parentheses. A panel is a focusable widget that is more 
 distance (v)`), `D` the details (`Details (D)`) and `N` the log (`Log (N)`); with the map big (`M`) `N` SHALL focus the
 log strip, which carries the same title on a top border. `N` on the focused log or strip SHALL show the log on the
 whole screen, between the header and the footer, with the focus; there it SHALL hold its place while scrolled up, and
-a turn that starts SHALL leave it up. `N` again or Esc SHALL give the panes back, at the log's newest line, the actions
+a turn that starts SHALL leave it up. `N` again SHALL hide it ("The log can be hidden"). Esc SHALL give the panes back, at the log's newest line, the actions
 focused (the big map, when it was opened from its strip); so SHALL any key that acts, or that focuses another pane. The one-line choices SHALL keep `t`, `o` and `c`, shown in the
 line. A focused fighters, details or log pane SHALL have the same lit border as the focused map. The log SHALL stay
 unfocused by a click, so selecting its text with the mouse does not take the focus from the turn panel. A key whose
@@ -2429,7 +2426,7 @@ the focus and SHALL say so in a toast.
 #### Scenario: The log on the whole screen
 
 - **WHEN** the log has the focus and the user presses `N`
-- **THEN** the log takes the whole screen and keeps it while the AI plays turns; `N` or Esc brings the panes back with
+- **THEN** the log takes the whole screen and keeps it while the AI plays turns; Esc brings the panes back with
   the actions focused, and `x`, `F` or `m` bring them back and do what they do
 
 #### Scenario: The big log over the big map
@@ -2698,7 +2695,7 @@ with one as `--resume <folder>` does. When a chronicle started from the menu is 
 ### Requirement: The peace state
 
 The fight screen SHALL have a peace state, saved with the fight and restored by a resume: the turn panel shows the
-highlighted party fighter's peace options (move, talk, pick up, tend), the roster has no initiative order, and the keys
+highlighted party fighter's peace options (move, talk, pick up, tend), the fighters' bar has no initiative order, and the keys
 `F` (pick a fight, on a party fighter) and `L` (leave, when a party fighter stands on an exit cell) are shown in the
 footer. Starting a fight SHALL leave the peace state on the same screen, everyone where they stood; the calm SHALL
 return to it.

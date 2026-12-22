@@ -275,6 +275,11 @@ def _flag(key: str, data: str | Path | None) -> bool:
     return isinstance(value, dict) and value.get(key) is True
 
 
+def hide_log(data: str | Path | None = None) -> bool:
+    """`hide_log` of the data root's `settings.json`: the fight opens with no log pane (its `N` writes it)."""
+    return _flag("hide_log", data)
+
+
 def narrator_model(data: str | Path | None = None) -> str | None:
     """`narrator_model` of the data root's `settings.json` (llm-narration): the model the narrator asks, read now.
 

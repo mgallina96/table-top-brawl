@@ -21,9 +21,9 @@ from fights import fight as F
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.present import kit as K
-from fights.present.fight.layout import screen_layout
+from fights.present.fight.roster import roster_cards
 from fights.present.map.draw import Viewport
-from fights.present.map.draw import map_text
+from fights.present.map.draw import map_text, palette_of
 from fights.web import host as H
 from fights.web import replay as RP
 from fights.web import server as SV
@@ -61,6 +61,16 @@ def header_text(msg: dict) -> str:
     return words(header(msg))
 
 
+def unnumbered(view: dict) -> dict:
+    """A view's top screen without the map's `look` (numbered on one count for every map there is, and asked once), nor
+    how often the log was written (`n`, and `base`, where its lines begin)."""
+    root = json.loads(json.dumps(view["screens"][-1]["root"]))
+    del node(root, "mapcells")["look"]
+    for f in ("n", "base"):
+        del node(root, "log")["c"][0][f]
+    return root
+
+
 def viewer(data: RP.ReplayData, token: str | None = None) -> SV.Server:
     return SV.Server(lambda: RP.ReplayProgram(data), token)
 
@@ -79,9 +89,10 @@ def test_a_fight_opens_at_its_last_entry(data):
 
 
 def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
-    """Scenario "The same roster as the fight screen": the viewer's roster is the fight screen's text, span for span.
+    """Scenario "The same fighters' bar as the fight screen": the viewer's cards are the ones the fight screen shows,
+    but for the target's mark (a replay has none).
     The fight screen resumes a copy (its start begins the next turn, an entry of its own), and the viewer opens that
-    copy as the screen left it; the screen's selected target is cleared first, since a replay has none."""
+    copy as the screen left it."""
     copy = tmp_path / "copy"
     shutil.copytree(folder, copy)
     apps = []
@@ -91,30 +102,27 @@ def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
     shown = {}
 
     async def look(app, pilot):
-        app.target_id = None
-        app.roster.refresh_roster_text()
-        shown["roster"] = app.roster_text
+        shown["roster"] = roster_cards(
+            app.chars, app.order, app.actor, sides=app.sides, colors=app.side_colors, palette=palette_of(app.tileset),
+            grid=app.grid, auto=app.auto,
+        )  # fmt: skip
 
     run_fight(apps[0], look, size=SIZE)
     shown = shown["roster"]
     s = session(RP.ReplayData.load(copy))
-    roster = K.find(s.presenter.view(), "sidetext")
-    assert SP.text_lines(roster.text) == SP.text_lines(shown)
-    assert "▶" in shown.plain  # someone's turn: the actor's mark is part of what matched
-    sent = words(node(s.view_message(), "sidetext")).split("\n")
-    assert shown.plain.split("\n")[0].rstrip() in sent[0]
+    assert K.find(s.presenter.view(), "status").cards == shown
+    assert [c.mark for c in shown].count("actor") == 1  # someone's turn: the actor's mark is part of what matched
+    assert [c["name"] for c in node(s.view_message(), "status")["cards"]] == [c.name for c in shown]
 
 
 def test_the_map_cell_by_cell(data):
-    """Scenario "The map cell by cell": at 160x45 the map region's cells are map_text()'s for that state in the window
-    screen_layout(160, 45, ...) gives (centred on the actor, the actor's free move shaded, as at a turn's start)."""
+    """Scenario "The map cell by cell": at 160x45 the map region's cells are map_text()'s for that state on the
+    whole level (the actor's free move shaded, as at a turn's start), and the actor is what it looks at."""
     s = session(data)
     view = s.view_message()
     state = data.states[-1]
     grid, chars = state.defs.grid, state.scene()
-    sizes = screen_layout(*SIZE, pane=True, grid_h=grid["h"], rulers=False)
     actor = next(c for c in chars if R.fid(c) == state.turns.order[state.turns.at])
-    win = Viewport.whole(grid).fit(grid, *sizes["window"]).centre_on(R.position(actor))
     with R.seen_traps({"spent": state.traps.spent, "revealed": state.traps.revealed}):
         text = map_text(
             grid,
@@ -125,14 +133,14 @@ def test_the_map_cell_by_cell(data):
             auto=data.auto,
             shade=R.reachable(actor, chars, grid, state.sides),
             objects=state.ground,
-            window=win,
+            window=Viewport.whole(grid),
             tileset="dark",
         )
     cells = node(view, "mapcells")
     assert cells["cells"] == SP.cells(text)
-    assert cells["style"]["height"] == str(sizes["window"][1])
-    assert len(cells["cells"]) == win.rows and all(len(row) == win.cols for row in cells["cells"])
-    assert node(view, "map")["style"]["height"] == str(sizes["map"])
+    assert cells["look"][1:] == [*R.position(actor), "turn"]
+    assert len(cells["cells"]) == grid["h"] and all(len(row) == grid["w"] for row in cells["cells"])
+    assert not node(view, "mapcells").get("c")  # a map with one level is its own
 
 
 def test_back_and_forth(data):
@@ -146,7 +154,7 @@ def test_back_and_forth(data):
         fresh = session(data, entry).view_message()
         assert f"entry {entry} of {ENTRIES}" in header_text(fresh)
         held = H.apply(held, patch)
-        assert held["screens"] == fresh["screens"]
+        assert unnumbered(held) == unnumbered(fresh)
 
 
 def test_stepping_stops_at_the_ends(data):
@@ -167,11 +175,11 @@ def test_only_what_changed(data):
     assert abs(aida_now[0] - aida_then[0]) + abs(aida_now[1] - aida_then[1]) == 1
     patch = s.handle({"type": "key", "key": "left"})
     after = node(s.resend(), "mapcells")["cells"]
-    assert [op["op"] for op in ops_of(patch, "mapcells")] == ["cells"]
+    (cells,) = [op["cells"] for op in ops_of(patch, "mapcells") if op["op"] == "cells"]
+    assert not any("cells" in op.get("f", {}) for op in ops_of(patch, "mapcells"))
     differ = {(x, y) for y, row in enumerate(after) for x, cell in enumerate(row) if before[y][x] != cell}
-    assert {(x, y) for x, y, *_ in ops_of(patch, "mapcells")[0]["cells"]} == differ
-    win = s.presenter.window(s.presenter.actor(data.states[-2].scene()))
-    assert {win.from_cell(aida_now), win.from_cell(aida_then)} <= differ
+    assert {(x, y) for x, y, *_ in cells} == differ
+    assert {tuple(aida_now), tuple(aida_then)} <= differ
     total = sum(len(row) for row in after)
     assert len(differ) < total // 10
 
@@ -249,21 +257,21 @@ def test_lan_binds_everywhere_with_a_token(folder, monkeypatch, capsys):
 
 
 def test_laid_out_for_the_window(data):
-    """Scenario "Laid out for the window": a resize to 160x45 gets a whole view whose panes have screen_layout()'s
-    sizes."""
+    """Scenario "Laid out for the window": the view holds the fight screen's panes for the client to lay out, none
+    with a size of its own, before a resize and after (their sizes: web/client/test/layout.test.ts)."""
     with TestClient(viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "cols": 120, "rows": 40})
-        assert ws.receive_json()["version"] == H.PROTOCOL
+        first = ws.receive_json()
+        assert first["version"] == H.PROTOCOL
         ws.send_json({"type": "resize", "cols": 160, "rows": 45})
         view = ws.receive_json()
-    sizes = screen_layout(160, 45, pane=True, grid_h=data.states[-1].defs.grid["h"], rulers=False)
     assert view["type"] == "view" and view["size"] == [160, 45]
-    assert node(view, "side")["style"]["width"] == str(sizes["side"])
-    assert node(view, "side")["style"]["height"] == str(sizes["main"])
-    assert node(view, "map")["style"]["height"] == str(sizes["map"])
-    assert node(view, "mapcells")["style"]["height"] == str(sizes["window"][1])
-    assert node(view, "log")["style"]["height"] == str(sizes["log"])
-    assert node(view, "turn")["style"]["width"] == str(sizes["turn"])
+    for v in (first, view):
+        body = node(v, "body")
+        assert body["layout"] == "fight" and list(body["roles"].values()) == ["bar", "turn", "details", "map", "log"]
+        assert [n["id"] for n in body["c"]] == list(body["roles"])
+        assert body["switches"] == {"S": "side_overlay"}  # nothing to hide
+        assert all(n.get("style", {}).get("width", "1fr") == "1fr" for n in body["c"])
 
 
 def test_a_message_it_doesnt_know(data):
@@ -329,7 +337,7 @@ def test_spans_resolve_colours_as_textual_does(snapshot):
 def test_the_maps_cells_are_cut_as_rich_renders_them(data):
     """spans.py cuts map_text()'s text at its spans directly; the cells are the ones Rich's own rendering gives."""
     replay = RP.Replay(data)
-    text, _win = replay.map_text(data.states[-1].scene(), replay.actor(data.states[-1].scene()))
+    text = replay.map_text(data.states[-1].scene(), replay.actor(data.states[-1].scene()))
     rendered = [(seg.text, seg.style) for seg in text.render(SP.CONSOLE, end="") if seg.text]
     by_rich, row, pending, first = [[]], None, "", None
     for chunk, style in rendered:
@@ -406,46 +414,3 @@ def test_a_key_in_the_browser(chromium, data):
         page.keyboard.press("ArrowLeft")
         page.wait_for_function(f"document.querySelector('.k-header').innerText.includes('entry {ENTRIES - 1} of')")
         assert f"entry {ENTRIES - 1} of {ENTRIES}" in page.inner_text(".k-header")
-
-
-@pytest.mark.web
-def test_twelve_of_twenty_in_the_browser(chromium, data):
-    """Scenario "Twelve of twenty": a fighter at 12 of 20 HP in the viewer's roster: the bar's element reads "12/20"
-    centred as meter() makes it, the filled part's span bold, with `font-variant-ligatures: none`."""
-    from rich.text import Text
-
-    from fights.present.presenter import Presenter, Program
-    from fights.present.fight.roster import METER_W, meter
-    from web_browser import serving
-
-    bar = meter(12, 20, ["#d84a4a", "#d8a84a", "#4ad86a"])
-
-    class Roster(Presenter):
-        def view(self) -> K.Root:
-            pane = K.Pane(
-                title="Fighters",
-                body=(K.Static(Text("HP ").append_text(bar), id="rostertext", classes="exact"),),
-                id="roster",
-                style={"width": "30", "height": "3"},
-            )
-            return K.Root(pane)
-
-    class One(Program):
-        def first(self) -> Presenter:
-            return Roster()
-
-    with serving(SV.Server(One).app()) as url:
-        page = chromium.new_page(viewport={"width": 800, "height": 300})
-        page.goto(url)
-        page.wait_for_selector("[data-id=rostertext] .ln")
-        got = page.evaluate("""() => {
-            const el = document.querySelector('[data-id=rostertext]');
-            const spans = [...el.querySelectorAll('.ln span')];
-            return {text: el.innerText, liga: getComputedStyle(el).fontVariantLigatures,
-                    spans: spans.map(s => [s.textContent, getComputedStyle(s).fontWeight])};
-        }""")
-    assert got["text"].startswith("HP " + "12/20".center(METER_W).rstrip())
-    assert got["liga"] == "none"
-    filled = round(12 / 20 * METER_W)
-    chars = [(ch, w) for text, w in got["spans"] for ch in text][3 : 3 + METER_W]
-    assert all(w == "700" for _, w in chars[:filled]) and all(w == "400" for _, w in chars[filled:])

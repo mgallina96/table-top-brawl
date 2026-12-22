@@ -143,7 +143,7 @@ describe("figures as a mosaic", () => {
     expect(mapSource).toContain("drawFigures(");
     expect(mapSource).toContain("lying.keyAngles(now)");
     expect(mapSource).toContain("lying.angles(now, new Set(figureList.map");
-    expect(mapSource).toContain("n.baselines");
+    expect(mapSource).toContain("lv.baselines");
   });
 });
 

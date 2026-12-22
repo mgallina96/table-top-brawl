@@ -16,10 +16,11 @@ function corners(): Layout {
 describe("the poses", () => {
   it("The corners line up: every corner of every cell of the window within half a device pixel of cellRect()'s", () => {
     const l = corners();
-    const start = { cx: l.cam[0] + l.cam[2] / 2, cz: l.cam[1] + l.cam[3] / 2, r: 57.3 };
-    const pose = poseAt(1, start, l);
+    const middle = { cx: l.cam[0] + l.cam[2] / 2, cz: l.cam[1] + l.cam[3] / 2, r: 57.3 };
     let worst = 0;
-    for (let r = l.cam[1]; r < l.cam[1] + l.cam[3]; r++)
+    // from the window's middle, and from a camera that looks past the map's edge (the flat window stops at it)
+    for (const pose of [middle, { ...middle, cx: l.cam[0] + 0.5, cz: l.cam[1] - 2 }].map((start) => poseAt(1, start, l)))
+      for (let r = l.cam[1]; r < l.cam[1] + l.cam[3]; r++)
       for (let c = l.cam[0]; c < l.cam[0] + l.cam[2]; c++) {
         const [x0, y0, x1, y1] = tacticalRect(l, c, r);
         const want: [number, number, number, number][] = [

@@ -50,6 +50,15 @@ class StaticPart(Part):
         self.text = text
 
 
+class CardsPart(Part):
+    """The fighters' bar: its `cards`."""
+
+    def __init__(self, owner: Presenter, pid: str) -> None:
+        """The bar `pid`, with nobody in it."""
+        super().__init__(owner, pid)
+        self.cards: tuple[K.FighterCard, ...] = ()
+
+
 class ButtonPart(Part):
     """A button: `disabled` or not."""
 
@@ -153,9 +162,9 @@ class LogPart(Part):
 class MapPart(Part):
     """The map pane: a MapView's interface over the presenter's MapState (its fields and actions are the state's).
 
-    `update(text)` keeps the pane's text (the map, its legend and the off-screen line, as Board draws it); the
-    callbacks Board sets (`pick`, `clear`, `blurred`, `redraw`, `describe`, `pick_fighter`, `actor_cell`,
-    `fighter_cells`) are called by the presenter for the state's events.
+    `draws` holds each level as Board draws it, {level: (its text, the same drawn bare for the 3D view or None)},
+    `text` the one shown; the callbacks Board sets (`pick`, `clear`, `blurred`, `redraw`, `describe`, `pick_fighter`,
+    `actor_cell`, `fighter_cells`) are called by the presenter for the state's events.
     """
 
     OWN = frozenset(
@@ -166,8 +175,7 @@ class MapPart(Part):
             "border_title",
             "border_subtitle",
             "state",
-            "text",
-            "grid_lines",
+            "draws",
             "pick",
             "clear",
             "blurred",
@@ -176,7 +184,6 @@ class MapPart(Part):
             "pick_fighter",
             "actor_cell",
             "fighter_cells",
-            "on_z",
         }
     )
 
@@ -184,8 +191,7 @@ class MapPart(Part):
         """The map `pid` over `state` (the presenter's `maps[pid]`)."""
         object.__setattr__(self, "state", state)
         super().__init__(owner, pid)
-        self.text: Text = Text()
-        self.grid_lines: int | None = None  # the lines of `text` the map's cells take (the legend follows)
+        self.draws: dict[int, tuple[Text, Text | None]] = {}
         self.pick: Callable[[tuple[int, int]], None] = lambda _cell: None
         self.clear: Callable[[], None] = lambda: None
         self.blurred: Callable[[], None] = lambda: None
@@ -194,7 +200,6 @@ class MapPart(Part):
         self.pick_fighter: Callable[[tuple[int, int]], None] | None = None
         self.actor_cell: Callable[[], tuple | None] = lambda: None
         self.fighter_cells: Callable[[], list] = list
-        self.on_z = None
         state.redraw = lambda: self.redraw()  # noqa: PLW0108  Board sets `redraw` later
 
     def __getattr__(self, name: str) -> object:
@@ -208,10 +213,7 @@ class MapPart(Part):
         else:
             setattr(self.state, name, value)
 
-    def update(self, text: Text) -> None:
-        """Show `text` (the map pane's whole content)."""
-        self.text = text
-
-    def render(self) -> Text:
-        """What the pane shows (MapView.render()'s): the map, its legend and the off-screen line."""
-        return self.text
+    @property
+    def text(self) -> Text:
+        """The level shown, as drawn last."""
+        return self.draws.get(self.state.level or 0, (Text(), None))[0]

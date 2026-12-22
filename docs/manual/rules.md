@@ -1,7 +1,7 @@
 # How the rules work
 
 Everything is decided by ten-sided dice and six stats. This page explains what happens on a turn and what the words in
-the roster and the log mean. The details pane shows the numbers for the action you have highlighted.
+the fighters' bar and the log mean. The details pane shows the numbers for the action you have highlighted.
 
 ## Stats
 
@@ -161,7 +161,7 @@ doesn't stop a condition. Down, wounded, pinned and compelled can't be made immu
 | resist_blunt, resist_slashing, resist_piercing, resist_fire, resist_poison, resist_bleed, resist_acid | | | 3 turns | resistant to that damage type |
 
 Modifiers add up, and speed factors multiply: slowed and hastened together are ×0.75. Speed is rounded half up and
-never drops below 1, except when rooted. "Lasts" counts the owner's own turns; the number in brackets in the roster is
+never drops below 1, except when rooted. "Lasts" counts the owner's own turns; the number in brackets in a fighter's tooltip is
 what is left. An action can give a condition only on a good enough roll ("dazed, margin ≥ 2") or for longer than
 usual. Bleeding, burning and poison stack: each cut, flame or dose runs on its own timer. Worn gear can stop a
 condition outright (a gas mask against poison) or give a check against it (a motorcycle helmet against a daze: d10 +

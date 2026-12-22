@@ -1128,7 +1128,6 @@ def test_opening_a_map_from_the_tree(data):
             "D",
         ]
         p = app.map_form.painter()
-        await until(pilot, lambda: p.window.is_whole)  # fitted once the form has its size
         assert (p.grid["w"], p.grid["h"]) == (10, 10)
         assert "##" in str(p.render())
         assert "no problems" in str(app.main.query_one("#problems", Static).render())
@@ -1253,19 +1252,20 @@ def test_line_cells_follow_bresenham():
     assert PE_MAPS.outline_cells((0, 0), (2, 2)) == [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2)]
 
 
-def test_the_warehouse_window_follows_the_cursor(data):
+def test_the_warehouse_is_sent_whole(data):
+    """The painter's node: every cell of a map bigger than its pane, and a cursor the browser moves over any of them."""
+
     async def test(app, pilot):
         await open_map(app, pilot, "Warehouse")
-        app.harness.report("painter", 60, 20)  # the painter's size as the browser reports it: 30 of 50 cells
         p = app.map_form.painter()
-        assert p.window.cols < 50 and p.window.x0 == 0
         p.focus()
         await settled(pilot)
         p.cursor = (0, 0)
-        for _ in range(p.window.cols + 2):
+        for _ in range(40):
             await press(pilot, "right")
-        assert p.cursor == (p.window.cols + 2, 0)
-        assert p.window.x0 > 0 and p.window.contains(p.cursor)
+        assert p.cursor == (40, 0)
+        n = app.harness.find("painter")
+        assert len(n.text.plain.split("\n")) == 50 and n.shade == "all" and n.cursor[1:] == (40, 0)
 
     drive(editor_app(data), test)
 

@@ -45,7 +45,7 @@ menu says so, with the real loading error). It has the same frame.
   "unusable"; Enter on it says why instead of starting.
 - The **map** pane, titled with the map's name and size, draws the highlighted scenario's map with the fight's tiles
   and markers: the fighters already there on their cells, and the slots' cells and zones lit in their side's colour.
-  When the whole map doesn't fit at full size it shows the overview instead.
+  The whole map always shows, scaled to the pane.
 - The **Briefing** pane under it gives the briefing, the goals of each side, the waves (when they come and what they
   bring), who is in the scene (by side, AI or player) and the slots. It scrolls when it is longer than its space.
 
@@ -95,7 +95,7 @@ stamina, no conditions, nothing on the ground, whatever happened to them in othe
 ### The map picker
 
 When `data/settings/modern-city/maps/` holds two or more maps and you didn't give `--map`, the map picker comes first. It lists each map with
-its size (and its file, unless that is a uuid name), and previews the highlighted one: the whole map, the cells you can stand on, its exits, scene tags
+its size (and its file, unless that is a uuid name), and previews the highlighted one: the whole map as the fight's 2D view draws it, the cells you can stand on, its exits, scene tags
 and features. Enter starts on the highlighted map; Esc takes the default arena. A broken map file is listed as
 unusable with the reason.
 
@@ -134,7 +134,7 @@ that order; one pass is a round.
 On your fighter's turn:
 
 1. **Target.** The line at the top of the turn panel says who you are aiming at, nearest first: `t` steps through
-   them, `T` opens a list you can filter by typing, and a click on someone on the map or in the roster targets them.
+   them, `T` opens a list you can filter by typing, and a click on someone on the map or in the fighters' bar targets them.
    The last choice is "self / no target", for actions on yourself.
 2. **Move (optional).** Every turn can start with a free move of up to your speed in cells. Press `m` to focus the map,
    move the cursor over the shaded cells and press Enter; the actions are then judged as if you stood there. Esc goes
@@ -165,7 +165,7 @@ and their bleeding and conditions still tick.
 turn. The fight is as it stood when that turn began: the same fighter is up, in the same round and turn number, with
 everyone where they stood and as hurt as they were, the same objects on the ground, and a scenario's waves and
 objectives as they were (a wave that had arrived hasn't, and arrives again when its round comes). A fight that had
-ended is open again. The turn panel, the roster and the map show that turn's start, with no destination chosen.
+ended is open again. The turn panel, the fighters' bar and the map show that turn's start, with no destination chosen.
 
 - What isn't taken back: who the AI plays (`A`), the delay, lethality and the zones, and the dice. A turn you play
   again rolls new dice, so it may come out differently. Who joined or left through `f` after the turn began, the

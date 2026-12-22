@@ -1,6 +1,6 @@
-"""The side overlay (side-overlay spec): on the wire, the key in the fight and in the replay viewer, on by itself while
-the player picks a target, and the controls flagged so the client draws them on top. The drawing itself is the
-client's (web/client/test/sideoverlay.test.ts)."""
+"""The side overlay (side-overlay spec): on the wire, on by itself while the player picks a target, and the controls
+flagged so the client draws them on top. The key and the drawing are the client's (web/client/test/screen.test.ts,
+sideoverlay.test.ts)."""
 
 from __future__ import annotations
 
@@ -22,6 +22,11 @@ def self_action(fp: FightPresenter) -> str:
     return next(a["id"] for a in R.all_actions(fp.actor) if is_self(a))
 
 
+def attack(fp: FightPresenter) -> str:
+    """The id of an action of the actor's that takes an opponent."""
+    return next(a["id"] for a in R.all_actions(fp.actor) if a.get("target", "opponent") == "opponent")
+
+
 def highlight(fp: FightPresenter, action: str) -> None:
     """The actor's `action` highlighted, the map drawn again."""
     fp.action_id = action
@@ -38,8 +43,8 @@ def entry_of(n: dict, fid: str) -> list:
 
 
 def test_on_the_wire(tmp_path):
-    """Scenario "On the wire": a layers fight with the overlay on: the node has `side_overlay` true and Aida's
-    `living` entry carries her side's colour (the first side's) and "Ai"."""
+    """Scenario "On the wire": the player aims in a layers fight: the node has `picking` true and Aida's `living`
+    entry carries her side's colour (the first side's) and "Ai"."""
     s = layered_fight(tmp_path)
     fp = s.presenter
     aida = next(c for c in fp.chars if c["name"] == "Aida Grassi")
@@ -47,11 +52,11 @@ def test_on_the_wire(tmp_path):
     fp.sides.update({R.fid(aida): "first", R.fid(zoie): "second"})
     fp.side_colors.clear()
     fp.side_colors["first"] = MD.palette_of(fp.tileset)[0]  # given out first
-    highlight(fp, self_action(fp))  # no pick under way: the key alone decides
-    assert map_node(s)["side_overlay"] is False
-    key(s, "S")
+    highlight(fp, self_action(fp))
+    assert map_node(s)["picking"] is False
+    highlight(fp, attack(fp))
     n = map_node(s)
-    assert n["side_overlay"] is True
+    assert n["picking"] is True
     entry = entry_of(n, R.fid(aida))
     assert entry[5] == MD.palette_of(fp.tileset)[0] == fp.side_colors["first"]
     assert entry[6] == "Ai"
@@ -59,11 +64,11 @@ def test_on_the_wire(tmp_path):
 
 
 def test_not_for_an_old_client(tmp_path):
-    """Scenario "Not for an old client": a session without ground layers turns the overlay on: no `side_overlay`."""
+    """Scenario "Not for an old client": the player aims in a session without ground layers: no `picking`."""
     s = layered_fight(tmp_path, layers=False)
-    key(s, "S")
-    assert s.presenter.side_overlay
-    assert "side_overlay" not in map_node(s)
+    highlight(s.presenter, attack(s.presenter))
+    assert s.presenter.board.picking()
+    assert "picking" not in map_node(s)
 
 
 def test_the_actor_is_a_control(tmp_path):
@@ -97,47 +102,6 @@ def test_an_aim_is_a_control(tmp_path):
     assert tuple(node_cell(s, (5, 5))) in controls  # the actor
 
 
-# =========================================================================== the key
-
-
-def test_toggled(tmp_path):
-    """Scenario "Toggled": S in a fight, and again: the overlay shows, then doesn't, the sub-title saying so between."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    fp.ctx.layers = True  # a client that draws the layers
-    highlight(fp, self_action(fp))
-    assert not fp.board.side_overlay_shown() and "sides" not in fp.sub_title
-    h.press("S")
-    assert fp.side_overlay and fp.board.side_overlay_shown()
-    assert fp.sub_title.endswith("|  sides") or "|  sides" in fp.sub_title
-    assert h.find("map").side_overlay
-    h.press("S")
-    assert not fp.side_overlay and not fp.board.side_overlay_shown() and "sides" not in fp.sub_title
-    assert not h.find("map").side_overlay
-
-
-def test_not_saved(tmp_path):
-    """The overlay is screen state: not in the fight's saved settings."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    h.press("S")
-    settings = fp.session.folder / "fight.settings"
-    assert "side_overlay" not in (settings.read_text(encoding="utf-8") if settings.exists() else "")
-
-
-def test_in_the_replay(data, loop):
-    """Scenario "In the replay": S in the replay viewer: the overlay shows on its map, the sub-title says so."""
-    s = H.Session(RP.ReplayProgram(data), SIZE, loop=loop)
-    s.set_layers(on=True)
-    s.presenter.show(3)
-    assert node(s.resend(), RP.MAP_ID)["side_overlay"] is False
-    key(s, "S")
-    assert node(s.resend(), RP.MAP_ID)["side_overlay"] is True
-    assert s.presenter.subtitle().endswith("· sides")
-    key(s, "S")
-    assert node(s.resend(), RP.MAP_ID)["side_overlay"] is False
-
-
 # =========================================================================== on while the player picks
 
 
@@ -146,26 +110,25 @@ def test_aiming(tmp_path):
     action instead: it doesn't."""
     s = fire_fight(tmp_path, (spitter_sheet(tmp_path), (5, 5)), ("Zoie Ross", (6, 5)))
     fp = s.presenter
-    assert fp.actor["name"] == "Spitter" and R.fid(fp.actor) not in fp.auto and not fp.side_overlay
+    assert fp.actor["name"] == "Spitter" and R.fid(fp.actor) not in fp.auto
     highlight(fp, "acid_splash")
-    assert fp.board.aiming() and map_node(s)["side_overlay"] is True
+    assert fp.board.aiming() and map_node(s)["picking"] is True
     highlight(fp, self_action(fp))
-    assert map_node(s)["side_overlay"] is False
+    assert map_node(s)["picking"] is False
 
 
 def test_an_attack_and_the_target_list(tmp_path):
     """An action taking an opponent highlighted is a pick (on); so is the target list (T) while it is up."""
     fp = FightPresenter(setup_of(tmp_path))
     h = Harness(fp, SIZE)
-    jab = next(a["id"] for a in R.all_actions(fp.actor) if a.get("target", "opponent") == "opponent")
-    highlight(fp, jab)
-    assert fp.board.side_overlay_shown()
+    highlight(fp, attack(fp))
+    assert fp.board.picking()
     highlight(fp, self_action(fp))
-    assert not fp.board.side_overlay_shown()
+    assert not fp.board.picking()
     h.press("T")
-    assert fp.target_list_open and fp.board.side_overlay_shown()
+    assert fp.target_list_open and fp.board.picking()
     h.press("escape")
-    assert h.presenter is fp and not fp.target_list_open and not fp.board.side_overlay_shown()
+    assert h.presenter is fp and not fp.target_list_open and not fp.board.picking()
 
 
 def test_not_for_the_ai(tmp_path):
@@ -175,30 +138,5 @@ def test_not_for_the_ai(tmp_path):
     fp = s.presenter
     fp.auto.add(R.fid(fp.actor))
     highlight(fp, "acid_splash")
-    assert fp.board.aiming() and not fp.board.side_overlay_shown()
-    assert map_node(s)["side_overlay"] is False
-
-
-def test_the_key_wins_after_the_pick(tmp_path):
-    """Scenario "The key wins after the pick": on by the key, the player picks a target and acts: still on."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    h.press("S")
-    first = fp.turn_no
-    other = next(c for c in fp.chars if c is not fp.actor)
-    jab = next(
-        a["id"]
-        for a in R.all_actions(fp.actor)
-        if a.get("target", "opponent") == "opponent"
-        and R.why_not(fp.session.state, R.Command(actor=fp.actor, action=a, target=other)) is None
-    )
-    highlight(fp, jab)
-    h.press("T")
-    h.highlight("tgtlist", R.fid(other))
-    h.press("enter")
-    assert fp.target_id == R.fid(other)
-    h.press("x")
-    h.advance(5)
-    assert fp.turn_no > first
-    highlight(fp, self_action(fp))
-    assert fp.side_overlay and fp.board.side_overlay_shown()
+    assert fp.board.aiming() and not fp.board.picking()
+    assert map_node(s)["picking"] is False

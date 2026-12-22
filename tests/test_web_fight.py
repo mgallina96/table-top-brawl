@@ -16,13 +16,15 @@ from fights.present.fight import text as PF_TEXT
 from fights import fight as F
 from fights.engine import resolve as R
 from fights.present import events as EV
+from fights.present import kit as K
 from fights.present.fight import setup as FS
 from fights.present.fight.screen import FightPresenter, FightProgram
 from fights.web import host as WH
 from fights.web.tree import walk
 from fights.web import server as WEB
 from present import Harness
-from web_browser import poll
+from web_browser import cell_on, poll
+from web_tree import node
 
 SIZE = (160, 45)
 ALLEY = str(R.MAPS_PATH / "alley.json")
@@ -42,8 +44,9 @@ def web_main(monkeypatch, tmp_path, *argv: str) -> int:
     return F.main()
 
 
-def setup_of(tmp_path, *extra: str) -> FS.FightSetup:
-    """The fixture duo on the Night Alley side by side (seed 3), from a command line, as `fight` reads it."""
+def setup_of(tmp_path, *extra: str, places: tuple[str, str] = ("3,5", "2,5")) -> FS.FightSetup:
+    """The fixture duo on the Night Alley side by side (Aida's cell, Zoie's; seed 3), from a command line, as `fight`
+    reads it."""
     p = F.parser()
     args = p.parse_args(
         [
@@ -52,9 +55,9 @@ def setup_of(tmp_path, *extra: str) -> FS.FightSetup:
             "--map",
             ALLEY,
             "--place",
-            "Zoie Ross=2,5",
+            f"Zoie Ross={places[1]}",
             "--place",
-            "Aida Grassi=3,5",
+            f"Aida Grassi={places[0]}",
             "--logs",
             str(tmp_path / "logs"),
             "--seed",
@@ -84,8 +87,7 @@ def test_two_sheets_in_a_tab(monkeypatch, tmp_path, served):
     session = WH.Session(served[0](), SIZE)
     fp = session.presenter
     assert isinstance(fp, FightPresenter)
-    roster = fp.parts["status"].text.plain
-    assert "Aida Grassi" in roster and "Zoie Ross" in roster
+    assert {c.name for c in fp.parts["status"].cards} == {"Aida Grassi", "Zoie Ross"}
     assert fp.parts["map"].border_title.startswith("Night Alley")
     assert fp.focused == "actions"
     shown = {n["id"] for n in walk(session.view_message()["screens"][-1]["root"])}
@@ -242,7 +244,7 @@ def test_the_rosters_flash_plays_with_the_maps(tmp_path):
     assert lit and len(play["frames"]) == len(anim)
     sets = [i for i, f in enumerate(play["frames"]) if any(op["id"] == "status" for op in f.get("ops", ()))]
     assert set(lit) <= set(sets)  # each frame of the flash, with the map's
-    assert not any(op["id"] == "status" and "text" in op.get("f", {}) for op in patch["ops"])
+    assert not any(op["id"] == "status" and "cards" in op.get("f", {}) for op in patch["ops"])
 
 
 def test_a_workers_post_mid_motion(tmp_path):
@@ -262,162 +264,51 @@ def test_a_workers_post_mid_motion(tmp_path):
     fp.handle(EV.WorkerProgress("stream", None))  # a post of a stale stream: ignored, but the screen is drawn again
     mid = session.frame()
     assert not any(
-        op["id"] in ("map", "status") and (op["op"] == "cells" or "text" in op.get("f", {})) for op in mid["ops"]
+        op["id"] in ("map", "status") and (op["op"] == "cells" or "cards" in op.get("f", {})) for op in mid["ops"]
     )
     fp.maps["map"].on_timer("motion")
     end = session.frame()
     assert any(op["op"] == "cells" and op["id"] == "map" for op in end["ops"])
 
 
-def test_a_new_turn_scrolls_the_roster_to_the_actor(tmp_path):
-    """A new turn on the web: a `scroll` of the roster with the actor's lines ([first, count]), for the client to
-    bring into view the least way."""
-    session = WH.Session(FightProgram(setup_of(tmp_path, "--motion", "off")), SIZE)
-    session.view_message()
-    fp = session.presenter
-    session.take_plays()
-    fp.action_id = "back_off"
-    fp.actions.rebuild_actions()
-    session.handle({"type": "key", "key": "x"})
-    fid = R.fid(fp.actor)
-    want = {
-        "type": "scroll",
-        "id": "status",
-        "top": 0,
-        "lines": [fp.roster_lines.index(fid), fp.roster_lines.count(fid)],
-    }
-    assert want in session.take_plays()
-
-
-def test_ctrl_plus_zooms_the_map(tmp_path):
-    """web-mapview, "Zoomed in": ctrl+plus on the fight zooms the map in a step (fewer, bigger cells: the window
-    fitted to the pane at that zoom, the map's box no taller than before), the client told the zoom, its subtitle says
-    it; ctrl+minus twice is back past 100% to 75%."""
-    from fights.present import kit as K
-    from fights.present.map.state import ZOOMS
-
+def test_the_maps_keys_without_the_focus(tmp_path):
+    """web-mapview, "Zoomed in" and "Zoom to fit" (the host's side): the fight's map node names the keys the browser
+    answers whatever has the focus, ctrl+plus and minus and `0`; pressed before the page is there, they go back to it."""
     session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
     session.set_layers(on=True)
-    session.view_message()
-    fp = session.presenter
-    m = fp.parts["map"]
-    cols, rows = m.frame
-    height = K.find(fp.view(), "map").style["height"]
-    patch = session.handle({"type": "key", "key": "ctrl+plus"})
-    z = ZOOMS[ZOOMS.index(1.0) + 1]
-    assert m.zoom == z and m.frame == (int(cols / z), int(rows / z))
-    assert int(K.find(fp.view(), "map").style["height"]) <= int(height)
-    assert any(op["id"] == "map" and op.get("f", {}).get("zoom") == z for op in patch["ops"] if op["op"] == "set")
-    assert m.border_subtitle.startswith(f"zoom {round(z * 100)}%")
-    for _ in range(2):
-        session.handle({"type": "key", "key": "ctrl+minus"})
-    assert m.zoom == ZOOMS[ZOOMS.index(1.0) - 1] and m.frame[0] > cols
+    keys = node(session.view_message(), "map")["free_keys"]
+    assert keys == {"ctrl+plus": "zoom(1)", "ctrl+minus": "zoom(-1)", "0": "fit"}
+    patch = session.handle({"type": "key", "key": "0"})
+    assert patch["ops"] == [] and session.take_plays() == [{"type": "map_key", "id": "map", "key": "0"}]
 
 
-def test_the_zoom_keys_in_the_terminal(tmp_path):
-    """web-mapview, "Zoom keys without a scaling client": ctrl+plus without `layers` leaves the zoom at 100%."""
-    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
-    session.view_message()
-    session.handle({"type": "key", "key": "ctrl+plus"})
-    assert session.presenter.parts["map"].zoom == 1.0
+@pytest.mark.web
+def test_a_smooth_zoom_in_chromium(chromium, tmp_path):
+    """Scenario "A smooth zoom": ctrl+plus on the flat map: its canvases grow from where the cells were over the look
+    they had, and nothing of it is left at the end."""
+    from fights.web import server as SV
+    from web_browser import serving
 
-
-def test_a_middle_drag_pans_the_map(tmp_path):
-    """web-mapview, "Drag to pan": a `pan` map action moves the window by its cells (clamped), following off; no
-    press, click or hover comes of it."""
-    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
-    session.set_layers(on=True)
-    session.view_message()
-    m = session.presenter.parts["map"]
-    for _ in range(3):  # zoomed in: the window smaller than the warehouse both ways
-        session.handle({"type": "key", "key": "ctrl+plus"})
-    m.window.x0 = m.window.y0 = 0
-    session.handle({"type": "map", "id": "map", "action": "pan", "dx": 2, "dy": 1})
-    assert (m.window.x0, m.window.y0) == (2, 1) and not m.follow and m.pressed is None and m.hover is None
-    session.handle({"type": "map", "id": "map", "action": "pan", "dx": -9, "dy": -9})
-    assert (m.window.x0, m.window.y0) == (0, 0)
-
-
-def test_the_map_node_carries_its_window(tmp_path):
-    """web-mapview, "The map follows the mouse": the fight's map node carries its window's first cell as `win`, and a
-    pan's patch sends the new one (the client slides the map by what the frame moved)."""
-    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
-    session.set_layers(on=True)
-    session.view_message()
-    m = session.presenter.parts["map"]
-    for _ in range(3):  # zoomed in: the window smaller than the warehouse
-        session.handle({"type": "key", "key": "ctrl+plus"})
-    session.handle({"type": "map", "id": "map", "action": "pan", "dx": -99, "dy": -99})
-    patch = session.handle({"type": "map", "id": "map", "action": "pan", "dx": 0, "dy": 3})
-    wins = [op["f"]["win"] for op in patch["ops"] if op["id"] == "map" and "win" in op.get("f", {})]
-    assert wins == [[0, 3]]
-    assert any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])  # the window's cells with it
-
-
-def test_the_wheel_sends_the_panned_map(tmp_path):
-    """The wheel over the map moves its window and the answer carries it at once (it used to wait for the next
-    message that changed something, a hover)."""
-    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
-    session.set_layers(on=True)
-    session.view_message()
-    for _ in range(3):
-        session.handle({"type": "key", "key": "ctrl+plus"})
-    session.handle({"type": "map", "id": "map", "action": "pan", "dx": -99, "dy": -99})
-    patch = session.handle({"type": "map", "id": "map", "action": "wheel", "x": 3, "y": 3, "dy": 1})
-    assert any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])
-
-
-def test_zoom_to_fit(tmp_path):
-    """0 in the browser: the map zoomed so the whole map fits the pane (the biggest such zoom, a FIT_STEP more
-    doesn't), the subtitle says "zoom fit"; a resize keeps it fitted; ctrl+plus leaves the fit for the next step;
-    0 again is 100%."""
-    from fights.present.fight import board as BD
-    from fights.present.map.state import ZOOMS
-
-    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
-    session.set_layers(on=True)
-    session.view_message()
-    fp = session.presenter
-    m = fp.parts["map"]
-    grid = fp.grid
-    assert (m.window.cols, m.window.rows) != (grid["w"], grid["h"])  # the warehouse is bigger than the pane
-    session.handle({"type": "key", "key": "0"})
-    z = m.zoom
-    assert m.fitted and z < 1 and (m.window.cols, m.window.rows) == (grid["w"], grid["h"])
-    assert m.border_subtitle.startswith(f"zoom fit {round(z * 100)}%")
-    assert fp.board.fit_zoom(m) == z  # the same again, and the biggest: one step more and it no longer fits
-    m.fitted, m.zoom = False, round(z + BD.FIT_STEP, 2)
-    fp.board.fit_window()
-    assert (m.window.cols, m.window.rows) != (grid["w"], grid["h"])
-    m.fitted, m.zoom = True, z
-    fp.board.fit_window()
-    session.resize(SIZE[0] + 40, SIZE[1] + 10)  # a bigger pane: fitted again, at a bigger zoom
-    assert m.fitted and m.zoom > z and (m.window.cols, m.window.rows) == (grid["w"], grid["h"])
-    session.handle({"type": "key", "key": "0"})
-    assert not m.fitted and m.zoom == 1.0
-    session.handle({"type": "key", "key": "0"})
-    fit = m.zoom
-    session.handle({"type": "key", "key": "ctrl+plus"})
-    assert not m.fitted and m.zoom == min(s for s in ZOOMS if s > fit)  # the next step in from the fit
-
-
-def test_zoom_to_fit_in_the_terminal(tmp_path):
-    """0 without a client that scales the map (no `layers`): the zoom stays 100% and the user is told why."""
-    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
-    session.view_message()
-    fp = session.presenter
-    session.handle({"type": "key", "key": "0"})
-    assert fp.parts["map"].zoom == 1.0 and not fp.parts["map"].fitted
-
-
-def test_a_map_that_isnt_zoomable_stays(tmp_path):
-    """A map whose owner doesn't fit it to a zoom (not `zoomable`): a zoom step leaves it as it is."""
-    from fights.present.map.state import MapState
-
-    state = MapState("m")
-    assert not state.zoom_step(1) and state.zoom == 1.0 and state.take() == []
-    state.zoomable = True
-    assert state.zoom_step(1) and state.zoom > 1 and [type(e).__name__ for e in state.take()] == ["MapZoomed"]
+    program = FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json")))
+    server = SV.Server(lambda: program)
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        page.goto(url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        page.evaluate(
+            """() => { window.glides = []; const animate = Element.prototype.animate;
+            Element.prototype.animate = function (frames, timing) {
+              window.glides.push([this.className, frames[0].transform]); return animate.call(this, frames, timing); }; }"""
+        )
+        page.keyboard.press("Control+Equal")
+        page.wait_for_function("window.glides.length > 1", timeout=15000)
+        glides = dict(page.evaluate("window.glides"))
+        assert "scale(1)" in glides["map-zoom"]
+        assert "scale(0.8)" in glides["map-layers"]  # 100% over 125%
+        page.wait_for_function(
+            "!document.querySelector('.map-zoom') && !document.getAnimations().some((a) => a.effect.target.matches('.map-layers'))",
+            timeout=5000,
+        )
 
 
 def test_the_summary_in_the_browser(tmp_path):
@@ -630,38 +521,6 @@ def test_the_scene_tags_and_an_object_in_the_harness(tmp_path):
     assert h.presenter is fp
 
 
-def test_the_big_map_and_back(tmp_path):
-    """M gives the map the whole screen and takes it back (the panes hidden, then shown)."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    h.press("M")
-    assert fp.expanded and fp.focused == "map"
-    assert h.find("side").style["display"] == "none" and h.find("work").style["display"] == "none"
-    h.press("M")
-    assert not fp.expanded and "display" not in h.find("side").style
-
-
-def test_the_tall_map_fills_its_column(tmp_path):
-    """The tall map's pane fills the right column (1fr), as the big map's does: a fixed height left the browser's
-    spare fraction of a row as a line above the log; back in its pane it has its fixed rows again."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    fixed = h.find("mappane").style["height"]
-    h.press("m", "m")
-    assert fp.map_tall and h.find("work").style["display"] == "none"
-    assert h.find("mappane").style["height"] == "1fr"
-    h.press("m", "m")
-    assert not fp.map_tall and h.find("mappane").style["height"] == fixed != "1fr"
-
-
-def test_a_resize_lays_it_out_again(tmp_path):
-    """A narrow screen hides the map (as the TUI did under MAP_MIN_ROWS rows)."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    fp.handle(EV.Resized(100, 28))
-    assert h.find("mappane").style.get("display") == "none" and fp.sizes["side"] < 51
-
-
 # =========================================================================== the browser
 
 
@@ -714,9 +573,8 @@ def test_the_placement_map_in_chromium(chromium, tmp_path):
 @pytest.mark.web
 def test_a_turn_in_chromium(chromium, tmp_path):
     """web-fight, "A turn in Chromium" and "Undo stays in the page": `down` moves the list's highlight, `x` plays,
-    `u` takes it back, ctrl+z too (the browser doing nothing of its own), `]` on the focused map jumps to the next
-    fighter (a punctuation key through the client), and a click south of the actor marks the destination (east is
-    the other fighter)."""
+    `u` takes it back, ctrl+z too (the browser doing nothing of its own), and a click south of the actor marks the destination
+    (east is the other fighter)."""
     from fights.web import server as SV
     from web_browser import serving
 
@@ -742,17 +600,8 @@ def test_a_turn_in_chromium(chromium, tmp_path):
         assert page.url.startswith(url)
         page.keyboard.press("m")
         poll(page, lambda: fp.focused == "map")
-        page.keyboard.press("]")  # the next fighter: a punctuation binding through the client's key names
-        poll(page, lambda: fp.maps["map"].jumped is not None and not fp.maps["map"].follow)
-        page.keyboard.press("c")  # back on the actor
-        poll(page, lambda: fp.maps["map"].follow)
-        m = fp.maps["map"]
         ax, ay = R.position(fp.actor)
-        wx, wy = m.window.from_cell((ax, ay + 1))
-        cw, lh = cell_size(page)
-        box = page.locator("canvas[data-map=map]").bounding_box()
-        x, y = m.pad[0] + m.ruler[0] + 2 * wx, m.pad[1] + m.ruler[1] + wy
-        page.mouse.click(box["x"] + (x + 1) * cw, box["y"] + (y + 0.5) * lh)
+        page.mouse.click(*cell_on(page, (ax, ay + 1)))
         poll(page, lambda: fp.dest is not None)
         assert fp.dest == (ax, ay + 1)
         # the log's selection: the browser selects, the server copies what is selected in its log
@@ -773,59 +622,6 @@ def test_a_turn_in_chromium(chromium, tmp_path):
 
 
 @pytest.mark.web
-def test_a_middle_drag_in_chromium(chromium, tmp_path):
-    """web-mapview, "Drag to pan" in a browser: ctrl+plus zooms the map in; the middle button held and dragged moves
-    the window the other way, the map sliding with the mouse between cells; released over the map, the slide goes,
-    the drag is over and a move pans no more."""
-    from fights.web import server as SV
-    from web_browser import serving
-
-    warehouse = str(R.MAPS_PATH / "warehouse.json")
-    server = SV.Server(lambda: FightProgram(setup_of(tmp_path, "--map", warehouse, "--motion", "off")))
-    with serving(server.app()) as url:
-        page = chromium.new_page(viewport={"width": 1600, "height": 910})
-        page.goto(url)
-        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
-        session = next(iter(server.sessions.by_id.values()))
-        fp = session.presenter
-        m = fp.parts["map"]
-        answers: list[tuple[str, bool]] = []  # each map message and whether its answer redrew the map
-        handle = session.handle
-
-        def spy(msg: object) -> dict:
-            out = handle(msg)
-            if isinstance(msg, dict) and msg.get("type") == "map":
-                answers.append((msg["action"], any(op.get("id") == "map" for op in out.get("ops", ()))))
-            return out
-
-        session.handle = spy
-        for _ in range(3):
-            page.keyboard.press("Control+Equal")
-        poll(page, lambda: m.zoom > 1.5)
-        m.window.x0 = m.window.y0 = 5
-        box = page.locator("canvas[data-map=map]").bounding_box()
-        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-        page.mouse.move(x, y)
-        page.wait_for_timeout(100)  # noqa: PLR2004  the hover's message has landed
-        answers.clear()
-        page.mouse.down(button="middle")
-        page.mouse.move(x - 200, y - 120, steps=8)  # the mouse left and up: the window right and down
-        poll(page, lambda: m.window.x0 > 5 and m.window.y0 > 5)
-        page.mouse.move(x - 205, y - 125)  # a few pixels more: the map slides with them, no pan yet
-        page.wait_for_function("document.querySelector('canvas[data-map=map]').style.translate !== ''", timeout=5000)
-        page.mouse.up(button="middle")
-        page.wait_for_function("document.querySelector('canvas[data-map=map]').style.translate === ''", timeout=5000)
-        page.wait_for_timeout(100)  # noqa: PLR2004  the release's message has landed
-        held, during = (m.window.x0, m.window.y0), list(answers)
-        page.mouse.move(x + 200, y + 120, steps=8)
-        page.wait_for_timeout(200)  # noqa: PLR2004  any pan a move would send has landed
-        assert (m.window.x0, m.window.y0) == held and m.pressed is None
-        pans = [redrew for action, redrew in during if action == "pan"]
-        assert pans and all(pans)  # every pan's answer carried the moved map
-        assert not [a for a, _ in during if a != "pan"]  # no hover, press or click while the middle button panned
-
-
-@pytest.mark.web
 def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
     """fight-screen, "No line left under the tall map": a window a fraction of a row taller than its rows (the
     client floors them), `m` twice: the map pane's box reaches the log pane's, with or without a target picked."""
@@ -839,23 +635,24 @@ def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
         page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
         session = next(iter(server.sessions.by_id.values()))
         fp = session.presenter
+        wide = "getComputedStyle(document.querySelector('[data-role=turn]')).visibility == 'hidden'"
         for keys in (("m", "m"), ("t", "m", "m")):
             for k in keys:  # t: the next target picked first
                 page.keyboard.press(k)
-            poll(page, lambda: fp.map_tall)
+            page.wait_for_function(wide, timeout=15000)
             page.wait_for_function(
-                "Math.abs(document.querySelector('[data-id=mappane]').getBoundingClientRect().bottom"
-                " - document.querySelector('[data-id=logpane]').getBoundingClientRect().top) < 1",
+                "Math.abs(document.querySelector('[data-id=mappane]')?.getBoundingClientRect().bottom"
+                " - document.querySelector('[data-id=logpane]')?.getBoundingClientRect().top) < 1",
                 timeout=15000,
             )
             page.keyboard.press("m")  # hidden again
-            poll(page, lambda: not fp.map_tall)
+            poll(page, lambda: "mappane" in fp.unseen)
 
 
 @pytest.mark.web
 def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
     """fight-screen, "The log on the whole screen": N, N: the log's box fills the page between the header and the
-    footer; scrolled up it holds while lines come; N again: its pane, at the newest line."""
+    footer; scrolled up it holds while lines come; Esc: its pane, at the newest line; N round again: hidden."""
     from fights.web import server as SV
     from web_browser import serving
 
@@ -879,9 +676,15 @@ def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
         page.wait_for_function(at_end, timeout=15000)
         page.keyboard.press("PageUp")
         page.wait_for_function(f"() => !({at_end})()", timeout=15000)
-        page.keyboard.press("N")
+        page.keyboard.press("Escape")
         poll(page, lambda: abs(pane.bounding_box()["height"] - small) < 1)
         page.wait_for_function(at_end, timeout=15000)
+        for _ in range(3):
+            page.keyboard.press("N")
+        page.wait_for_function(
+            "getComputedStyle(document.querySelector('[data-id=logpane]')).visibility == 'hidden'", timeout=15000
+        )
+        poll(page, lambda: "logpane" in fp.unseen and fp.focused == "actions")
 
 
 def cell_size(page) -> tuple[float, float]:

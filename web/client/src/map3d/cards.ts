@@ -9,7 +9,7 @@
 // soil (bloodied.ts's painter, as the flat map soils their label) drawn over its ink only. Nothing here assumes the
 // picture is one colour: the plate and the stains go over whatever ink is there (a later portrait's many colours).
 import { figureStains, stainGlyph, stainKey, type Stain } from "../bloodied";
-import { ACTOR } from "../grid";
+import { ACTOR, SOLID, TOP } from "../grid";
 import { drawMarks, mosaicOf, type FigureEntry, type IconShape } from "../icons";
 import type { MakeCanvas } from "../ground";
 import type { LivingEntry, LyingEntry } from "../lying";
@@ -64,11 +64,12 @@ export function looksOf(c: Card): unknown[] {
 }
 
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in
- * `lying`, not living). A fighter in `figures` is their icon over their footprint; the others the person shape.
+ * `lying`, not living). A fighter in `figures` is their icon over their footprint (a one-cell
+ * humanoid's, in `upright`, as tall as a person); the others the person shape.
  * `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
  * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
  * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's none. */
-export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false): Card[] {
+export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = []): Card[] {
   const at: CellAt = typeof cells === "function" ? cells : (c, r) => cells[r]?.[c];
   const figs = new Map(figures.map((f) => [f[3], f]));
   const down = new Map(lying.map((e) => [e[2], e]));
@@ -78,7 +79,7 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
   const card = (key: string, col: number, row: number, colour: string, label: string, alive: boolean): Card => {
     const fig = figs.get(key);
     const size = fig ? fig[2] : 1;
-    const span = fig ? size : PERSON_CELLS;
+    const span = fig && !upright.includes(key) ? size : PERSON_CELLS;
     const fell = down.get(key);
     let actor = alive && flagged(col, row);
     for (let i = 0; fig && alive && !actor && i < size * size; i++) actor = flagged(fig[0] + (i % size), fig[1] + Math.floor(i / size));
@@ -185,38 +186,12 @@ export function inkAt(canvas: HTMLCanvasElement, u: number, v: number): boolean 
   return g.getImageData(x, y, 1, 1).data[3] > 16;
 }
 
-/** A callout as the 3D view draws it (map-3d-motion): a run of TOP cells in a row of the node's cells. */
-export interface Callout {
-  col: number; // its first cell
-  row: number;
-  cells: number; // how many cells it spans
-  text: string;
-  fg: string;
-  bg: string;
-}
-
-/** The callouts in a grid's rows: each run of cells flagged `top` (grid.ts's TOP) in a row, its glyphs trimmed. */
-export function calloutsOf(rows: (Cell | null | undefined)[][], top: number): Callout[] {
-  const out: Callout[] = [];
-  rows.forEach((row, r) => {
-    let run: Cell[] = [];
-    let first = 0;
-    const flush = () => {
-      const text = run.map((c) => c[0]).join("").trim();
-      if (text) {
-        const ink = run.find((c) => c[0].trim()) ?? run[0];
-        out.push({ col: first, row: r, cells: run.length, text, fg: ink[1], bg: ink[2] });
-      }
-      run = [];
-    };
-    for (let c = 0; c <= row.length; c++) {
-      const cell = row[c];
-      if (cell && cell[3] & top) {
-        if (!run.length) first = c;
-        run.push(cell);
-      } else if (run.length) flush();
-    }
-  });
+/** The cells whose fighter casts a shadow: the ones flagged SOLID, and a living fighter's under a callout (its flags
+ * are the callout's there). */
+export function shadowCells(rows: (Cell | null | undefined)[][], living: LivingEntry[]): [number, number][] {
+  const out: [number, number][] = [];
+  rows.forEach((row, r) => row.forEach((cell, c) => cell && cell[3] & SOLID && out.push([c, r])));
+  for (const [c, r] of living) if ((rows[r]?.[c]?.[3] ?? 0) & TOP) out.push([c, r]);
   return out;
 }
 

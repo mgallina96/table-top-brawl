@@ -49,6 +49,7 @@ export class Player {
   private frames: PlayFrame[] = [];
   private starts: number[] = [0]; // start[k]: the frames' ms before frame k (start[n]: the total)
   private after: CellPatch[] = [];
+  private afterOn: Record<string, CellPatch[]> = {}; // ... on a map with levels, by level
   private next = 0; // the frame to paint next (frames.length: the frames all painted)
   private running = false;
   private effects: FireEffect[] = [];
@@ -61,7 +62,7 @@ export class Player {
   private restWall = 0;
 
   constructor(
-    private paint: (cells: CellPatch[]) => void,
+    private paint: (cells: CellPatch[], levels?: Record<string, CellPatch[]>) => void,
     private schedule: Schedule = (fn) => requestAnimationFrame(fn),
     private onFrame: (now: number) => void = () => {},
     private apply: (ops: Op[]) => void = () => {},
@@ -75,6 +76,11 @@ export class Player {
   /** Whether frames are still to be painted (or the last one is still showing). */
   get playing(): boolean {
     return this.running;
+  }
+
+  /** The motion's effects, on the effect clock's scale. */
+  get effectsNow(): FireEffect[] {
+    return this.effects;
   }
 
   /** Half the display's frame interval: the median of its recent gaps, or 60 Hz's before any. */
@@ -134,6 +140,7 @@ export class Player {
     this.finish("stale");
     this.frames = frames;
     this.after = [...after];
+    this.afterOn = {};
     this.speed = speed > 0 && Number.isFinite(speed) ? speed : 1;
     // the effects' times on the effect clock: in a motion it runs `speed` times as fast as the frames' ms
     const k = this.speed;
@@ -150,10 +157,12 @@ export class Player {
     this.schedule((now) => this.tick(now));
   }
 
-  /** Cells for the map that arrived while it plays: painted after the last frame, in order (at once when idle). */
-  defer(cells: CellPatch[]): void {
-    if (this.running) this.after.push(...cells);
-    else this.paint(cells);
+  /** Cells for the map (its level `on`) that arrived while it plays: painted after the last frame, in order (at once
+   * when idle). */
+  defer(cells: CellPatch[], on?: string): void {
+    if (!this.running) this.paint(on ? [] : cells, on ? { [on]: cells } : undefined);
+    else if (on) (this.afterOn[on] ??= []).push(...cells);
+    else this.after.push(...cells);
   }
 
   /** End the motion now for `reason`: what was left painted at once (the frames in order, then the after-cells). */
@@ -172,7 +181,7 @@ export class Player {
     // every frame painted, the last one only showing out its ms: the motion's end, reached a little early
     if (this.next >= this.frames.length && this.next > 0) this.onFrame(now);
     for (; this.next < this.frames.length; this.next++) this.show(this.frames[this.next]);
-    this.paint(this.after);
+    this.paint(this.after, this.afterOn);
     this.frames = [];
     this.after = [];
     if (!user) this.onPlayed(); // the server would otherwise wait out its fallback
@@ -186,7 +195,8 @@ export class Player {
   }
 
   private show(frame: PlayFrame): void {
-    this.paint(frame.cells);
+    const levels = frame.levels && Object.fromEntries(Object.entries(frame.levels).map(([id, f]) => [id, f.cells]));
+    this.paint(frame.cells, levels);
     if (frame.ops?.length) this.apply(frame.ops);
   }
 
@@ -210,7 +220,7 @@ export class Player {
       // the last frame has shown for its time: the motion played to its end
       this.rest(now, this.t);
       this.running = false;
-      this.paint(this.after);
+      this.paint(this.after, this.afterOn);
       this.frames = [];
       this.after = [];
       this.effects = [];

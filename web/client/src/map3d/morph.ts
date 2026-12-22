@@ -23,7 +23,7 @@ const RAD = Math.PI / 180;
 
 /** Where the tactical view draws the window, as the 3D canvas sees it. */
 export interface Layout {
-  cam: [number, number, number, number]; // the window: [col, row, cols, rows] of the 3D node's cells
+  cam: [number, number, number, number]; // the tactical view's window (inside the map): [col, row, cols, rows] of the 3D node's cells
   tactical: [number, number]; // where the flat map's text puts the window's first cell (chars, lines)
   cw: number; // a character's width at the map's zoom (CSS pixels: the flat MapCanvas's metrics)
   lh: number; // a line's height at the zoom
@@ -86,9 +86,10 @@ export function poseAt(e: number, start: Start, l: Layout): Pose {
   const [ax1, ay1] = [2 * l.cw * l.pr, l.lh * l.pr]; // ... and tactical (across, down)
   const fx = a0 ** (1 - e) * ax1 ** e * r;
   const fy = a0 ** (1 - e) * ay1 ** e * r;
+  // where the look point shows in the tactical view (off the window's centre when the camera looks past the map)
   const centre: [number, number] = [
-    l.corner[0] * l.pr + (l.tactical[0] + l.cam[2]) * l.cw * l.pr,
-    l.corner[1] * l.pr + (l.tactical[1] + l.cam[3] / 2) * l.lh * l.pr,
+    l.corner[0] * l.pr + (l.tactical[0] + 2 * (start.cx - l.cam[0])) * l.cw * l.pr,
+    l.corner[1] * l.pr + (l.tactical[1] + start.cz - l.cam[1]) * l.lh * l.pr,
   ];
   const px = w / 2 + (centre[0] - w / 2) * e;
   const py = h / 2 + (centre[1] - h / 2) * e;

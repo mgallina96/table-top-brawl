@@ -1866,15 +1866,15 @@ def test_the_panel_toggles(duo):
     """Scenario "The panel toggles": `V` opens the panel beside the fight with the focus, `V` there closes it."""
 
     async def t(app, pilot):
-        wide = app.screen_size()[0]
+        beside = lambda: pilot.harness.find("fight").beside  # noqa: E731  the columns the page keeps for it
         assert not pilot.harness.find(NN.NARRATION.id).shown
         await press(pilot, "V")
         assert app.focused == NN.NARRATION.id and pilot.harness.text("toldempty") == NN.EMPTY
-        assert app.screen_size()[0] == wide - NN.narration_width(wide) and pilot.harness.find("fight").shown
+        assert beside() == NN.narration_width(app.size[0]) and pilot.harness.find("fight").shown
         await press(pilot, "escape")
         assert app.focused == "actions" and pilot.harness.find(NN.NARRATION.id).shown
         await press(pilot, "V", "V")
-        assert app.focused == "actions" and app.screen_size()[0] == wide
+        assert app.focused == "actions" and beside() == 0
         assert not pilot.harness.find(NN.NARRATION.id).shown
 
     run(make_app(duo), t)

@@ -7,10 +7,11 @@ import type { MakeCanvas } from "../src/icons";
 import type { Cell } from "../src/protocol";
 import { cardCanvas, cardsOf, CHEST_W, inkAt, PERSON_CELLS, PLATE, type Card } from "../src/map3d/cards";
 import { stainKey } from "../src/bloodied";
-import type { IconShape } from "../src/icons";
+import type { FigureEntry, IconShape } from "../src/icons";
+
 import type { LivingEntry, LyingEntry } from "../src/lying";
 import { atlasU, faceAtlas, FACE_PX } from "../src/map3d/faces";
-import { floorCell, textPlace } from "../src/map3d/pick";
+import { floorCell } from "../src/map3d/pick";
 import { buildSolids, CUT_HEIGHT, drawnHeight, LIT_OUT, type Shape, type Solids } from "../src/map3d/solids";
 
 const make: MakeCanvas = (w, h) => createCanvas(w, h) as unknown as HTMLCanvasElement;
@@ -108,6 +109,13 @@ describe("cards", () => {
     ]);
     // each label on its chest: the plate on every picture
     for (const c of cards) expect(count(cardCanvas(c, { dragon: DRAGON }, make), PLATE)).toBeGreaterThan(50);
+  });
+
+  it('Scenario "A ghoul": a one-cell humanoid drawn as an icon is as tall as a person', () => {
+    const living: LivingEntry[] = [[0, 0, "g", undefined, "", "#5ab0e0", "G1"], [2, 0, "b", undefined, "", "#5ab0e0", "B1"]];
+    const figures: FigureEntry[] = [[0, 0, 1, "g", "ghoul", "#5ab0e0"], [2, 0, 1, "b", "blobling", "#5ab0e0"]];
+    const [ghoul, blob] = cardsOf(living, [], figures, [], false, false, ["g"]);
+    expect([ghoul.h, blob.h]).toEqual([PERSON_CELLS, 1]);
   });
 
   it("A body: lies flat on its cell, no tag, its label and colour from the cells, printed on its chest", () => {
@@ -268,12 +276,6 @@ describe("cards soiled and labelled (map-3d-cards)", () => {
 });
 
 describe("the mouse", () => {
-  it("A click on a cell: offset (4, 1), window corner (10, 0) in the node's cells (2, 2): column 8, row 3", () => {
-    // the node's cells start at the window's corner, so the map's cell (12, 2) is the node's (2, 2)
-    const node: [number, number] = [12 - 10, 2 - 0];
-    expect(textPlace(node, [4, 1], 2)).toEqual([8, 3]);
-  });
-
   it("The floor's cell under a point, none outside the window", () => {
     const win: [number, number, number, number] = [1, 1, 10, 6];
     expect(floorCell(2.5, 3.2, win)).toEqual([2, 3]);

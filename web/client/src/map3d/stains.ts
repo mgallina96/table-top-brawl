@@ -9,14 +9,18 @@
 //
 // The painting (StainAtlas) puts each stained side's stains on a slot of one canvas, STAIN_PX a cell, the slots in
 // shelves STAIN_WIDTH wide with a GUTTER round each; a slot is painted again only when its stains change (a
-// signature a side) or while a fresh one lands, dries and runs. The scene reads it through the sides' `suv`
+// signature a side) or while a fresh one lands, dries and runs. A slot is drawn as the floor's marks are: its shapes
+// rastered at the mosaic's resolution, then turned into block, shade and braille characters (mosaic.ts), whose lines
+// stand on the side's foot. The scene reads it through the sides' `suv`
 // attribute under the STAINS define (scene.ts): no draw call is added, nothing z-fights, and a stain is lit as its
 // face. Coordinates on a side: `u` 0 to 1 across its cell's whole edge (the face atlas's: west to east on a south
 // side, east to west on a north side, south to north on an east side, north to south on a west side), `y` in cells
 // over the floor, up to the shape's full height (a cut side shows what is under its drawn height).
 import { INK as ACID_INK, type SpillsField } from "../acid";
 import * as GO from "../gore";
-import { DRY_FROM_S, DRY_S, YOUNG_FRAME_MS, ageOf, etchInks, goreInks, rng, sprayCone, sprayDrops, sprayReach, type GroundMark, type MakeCanvas, type MarkStyle, type WallDrop } from "../ground";
+import { BLOOD_OPACITY, DRY_FROM_S, DRY_S, YOUNG_FRAME_MS, ageOf, etchInks, goreInks, rng, sprayCone, sprayDrops, sprayReach, type GroundMark, type MakeCanvas, type MarkStyle, type WallDrop } from "../ground";
+import { RX, RY, drawInked, mosaicOfImage } from "../mosaic";
+import { ACROSS } from "../icons";
 import { CUT_FROM, type Facing, type Quad, type Shape } from "./solids";
 
 export const WALL_SALT = 0x2f6b; // a wall's own draws: the mark's seed xor this
@@ -35,6 +39,9 @@ export const LOWEST = 0.08; // ... never under this ...
 export const UNDER_TOP = 0.05; // ... nor over the side's height less this
 export const DRIP_FROM_R = 0.08; // a drop at least this big runs down a side at least CUT_FROM tall ...
 export const DRIP_LEN: [number, number] = [0.15, 0.5]; // ... this far below its splash ...
+export const DRIP_W = 1 / (2 * ACROSS); // a drip is at least this wide, half a character, and stands on such a column: thinner or
+// across two, the mosaic left a few faint dots of it
+export const SPECK_FAT = 1.7; // a splash's specks, this many times the prototype's, for the same reason
 export const DRIP_FOOT = 0.02; // ... ending at least this over the foot
 export const DRIP_BY_MAT: Record<string, number> = { ichor: 0.5, oil: 1.5, bone: 0, ash: 0 }; // a drip's length, by material
 export const BONE_DROPS = 9; // bone's spray: chips of its first drops only, as the floor draws them
@@ -365,20 +372,25 @@ export function paintStain(g: G, s: Stain, style: MarkStyle, age: number): void 
     const specks = 2 + Math.floor(r() * 2);
     for (let i = 0; i < specks; i++) {
       const [a, d] = [r() * TAU, s.w + 0.03 + r() * 0.08];
-      oval(g, s.u + Math.cos(a) * d, s.y + Math.sin(a) * d * 1.2, (0.012 + r() * 0.014) * k, (0.012 + r() * 0.014) * k);
+      const [rx, ry] = [0.012 + r() * 0.014, 0.012 + r() * 0.014].map((v) => v * SPECK_FAT * k);
+      oval(g, s.u + Math.cos(a) * d, s.y + Math.sin(a) * d * 1.2, rx, ry);
     }
     if (s.drip !== undefined) {
       const p = clamp01((age - LAND_S) / RUN_S);
       const end = s.y - (s.y - s.drip) * ease(p);
-      const [top, foot] = [s.w * 0.4, s.w * 0.14];
+      const foot = Math.max(s.w * 0.14, DRIP_W / 2);
+      const top = Math.max(s.w * 0.4, foot);
+      const x = (Math.min(1 / DRIP_W - 1, Math.floor(s.u / DRIP_W)) + 0.5) * DRIP_W;
       g.beginPath();
-      g.moveTo(s.u - top, s.y);
-      g.lineTo(s.u + top, s.y);
-      g.lineTo(s.u + foot, end);
-      g.lineTo(s.u - foot, end);
+      g.moveTo(x - top, s.y);
+      g.lineTo(x + top, s.y);
+      g.lineTo(x + foot, (s.y + end) / 2);
+      g.lineTo(x + foot, end);
+      g.lineTo(x - foot, end);
+      g.lineTo(x - foot, (s.y + end) / 2);
       g.closePath();
       g.fill();
-      oval(g, s.u, end, foot * 1.8, foot * 2.2);
+      oval(g, x, end, foot * 1.8, foot * 2.2);
     }
     g.globalAlpha = 1;
     return;
@@ -438,10 +450,14 @@ export function paintStain(g: G, s: Stain, style: MarkStyle, age: number): void 
   }
 }
 
+/** Whether `s` is of the floor's blood layer (the rest: soot, acid, scuffs), whose raster BLOOD_OPACITY scales. */
+const isBlood = (s: Stain): boolean => s.kind === "splash" || s.kind === "lump";
+
 /** The stain canvas: a slot a stained side, painted from placeStains()'s stains, read through the sides' `suv`. */
 export class StainAtlas {
   readonly canvas: HTMLCanvasElement;
   private g: CanvasRenderingContext2D;
+  private scratch: HTMLCanvasElement | null = null; // a side's shapes at the mosaic's resolution, read back
   private index = new Map<string, number>(); // each stained side's slot
   private sigs = new Map<string, string>(); // each slot's stains as last painted
   private born = new Map<string, number>(); // when each stain's mark arrived (ms; -Infinity: there as it is)
@@ -450,7 +466,7 @@ export class StainAtlas {
   private shelves = 0;
   dropped = 0; // the stained sides past STAIN_SLOTS_MAX, left plain
 
-  constructor(make: MakeCanvas) {
+  constructor(private make: MakeCanvas) {
     this.canvas = make(STAIN_WIDTH, 1);
     this.g = this.canvas.getContext("2d")!;
   }
@@ -577,13 +593,33 @@ export class StainAtlas {
     g.beginPath();
     g.rect(x, y, STAIN_PX, this.tall);
     g.clip();
-    g.setTransform(STAIN_PX, 0, 0, -STAIN_PX, x, y + this.tall); // cell units, y up from the foot
-    for (const s of list) {
-      const born = this.born.get(s.key) ?? -Infinity;
-      paintStain(g, s, style, born === -Infinity ? Infinity : Math.max(0, (now - born) / 1000));
-      g.globalAlpha = 1;
+    const rows = Math.max(1, Math.ceil(this.tall / STAIN_PX)); // the raster's whole cells, its last one on the foot
+    const top = y + this.tall - rows * STAIN_PX;
+    const rect = (_: number, r: number): [number, number, number, number] => [x, top + r * STAIN_PX, x + STAIN_PX, top + (r + 1) * STAIN_PX];
+    for (let i = 0; i < list.length; ) {
+      const blood = isBlood(list[i]);
+      const run: Stain[] = []; // a mosaic a run of one layer, as on the floor
+      for (; i < list.length && isBlood(list[i]) === blood; i++) run.push(list[i]);
+      const marks = mosaicOfImage(this.raster(run, rows, style, now), blood ? BLOOD_OPACITY : 1);
+      drawInked(g, marks, 0, 0, rect, style.opacity);
     }
     g.restore();
+  }
+
+  /** The stains of `run` at `now` on a side `rows` cells tall, RX x RY samples a cell. */
+  private raster(run: Stain[], rows: number, style: MarkStyle, now: number): ImageData {
+    const [w, h] = [RX, rows * RY];
+    if (this.scratch?.height !== h) this.scratch = this.make(w, h);
+    const s = this.scratch.getContext("2d", { willReadFrequently: true }) as G;
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.clearRect(0, 0, w, h);
+    s.setTransform(RX, 0, 0, -RY, 0, h); // cell units, y up from the foot
+    for (const st of run) {
+      const born = this.born.get(st.key) ?? -Infinity;
+      paintStain(s, st, style, born === -Infinity ? Infinity : Math.max(0, (now - born) / 1000));
+      s.globalAlpha = 1;
+    }
+    return s.getImageData(0, 0, w, h);
   }
 
   /** Side `side`'s point (`u` across, `y` over the floor) on the canvas as texture coordinates (v up, as the GPU

@@ -63,17 +63,29 @@ model, why it is shaped so, and the recipe for a new screen.
 - **The footer** shows a focused map's own keys first, then a pane's bindings (innermost first), then the
   presenter's and the program's; a border title is the presenter's text with Rich markup removed (`markup_plain()`).
 
+## A map on a screen
+
+- A presenter keeps a `MapState` per map (`add_map()`) and gives `map_component()` the drawing; it never knows which
+  part shows, nor the zoom. To bring a cell into view it asks (`MapState.look()`), once per thing that happened, not
+  once per view: each call is a new number, which the browser obeys.
+- `shade` is where the cursor may stand, `home` where it goes when the map gets the focus. The cursor moves in the browser and is told afterwards (`MapState.cursor`), so a view that names the
+  cursor's cell may be a step behind for a moment, never wrong when a key is handled.
+- Give `map_component()` a `key` only when the drawing shows in a profile, and then with every input it reads
+  (`docs/dev/web.md`, "Drawn on change").
+- `map_id` names what the map is of: change it when the player's place and zoom must start afresh.
+
 ## The harness
 
 `tests/present.py`: `Harness(program_or_presenter, size)`, `press()`, `click()`, `view()`, `find()`, `text()`,
 `options()`, `highlight()`, `title()`, `message`, `notifications`, `advance()` (the only clock), `run_workers()`, the
 stack with results. It lays nothing out: a click is by component (`click(id, option)`, `click_node()`,
-`click_tab()`), the mouse on a map is at a place on its text (`map_mouse(id, action, x, y)`, `map_place()`,
-`map_click()`), and a size is what a test reports as a browser would (`report(id, w, h)`: `Sized` to a presenter that
+`click_tab()`), the mouse on a map is on a map cell (`map_mouse(id, action, x, y)`, `map_click()`), and a size is what a test reports as a browser would (`report(id, w, h)`: `Sized` to a presenter that
 asks, a list's page; otherwise `BH.DEFAULT_PAGE`). `ctx.scroll_to()` is recorded in `scrolled`, `ctx.copy()` in
 `clipboard`. The fight's and the editor's test views (`tests/fight_harness.py`, `tests/editor_harness.py`,
-`tests/editor_views.py`) read a pane's size from its style's explicit cells (the presenters give their panes
-`screen_layout()`'s), never from a layout. A command line's program is run on the harness through the test seams
+`tests/editor_views.py`) read a pane's size from its style's explicit cells, never from a layout. The fight's panes have
+none and are all in the view: which shows and how big it is are the page's, asked in `web/client/test/` (`screen.test.ts`,
+`layout.test.ts`). The harness stands in for the page's side of the fight's keys (`page_says()`): it tells the presenter
+what the page would (the focus, the pane on the whole screen), and no more. A command line's program is run on the harness through the test seams
 `served_fights()` and `served()` (`tests/fight_harness.py`, `tests/loop_scripts.py`), which stand in for the server.
 
 ### A long-running progress worker: the AI turn stream

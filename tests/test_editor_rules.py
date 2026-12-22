@@ -455,11 +455,6 @@ def test_the_fireplace_round_trip(data):
 # --------------------------------------------------------------------------- the placer shows whole maps
 
 
-def placer_size(app):
-    p = app.scenario_form.placer()
-    return p.content_size.width, p.content_size.height, p.window.cols, p.window.rows
-
-
 def test_night_alley_whole_at_200x50(data):
     """Dogs in the Alley in an editor sized 200x50: the placer draws all 32x12 cells of Night Alley."""
 
@@ -468,12 +463,11 @@ def test_night_alley_whole_at_200x50(data):
         app.harness.report("scn-body", 116, 36)  # the browser's sizes at 200x50: the body, the placer beside the list
         app.harness.report("placer", 64, 14)
         p = app.scenario_form.placer()
-        await until(pilot, lambda: p.grid is not None and p.content_size.height > 0)
+        await until(pilot, lambda: p.grid is not None)
         await settled(pilot)
         assert (p.grid["w"], p.grid["h"]) == (32, 12)
-        assert p.window.is_whole, placer_size(app)
-        lines = [line for line in str(p.render()).split("\n") if line.strip()]
-        assert len(lines) >= 12 and not p.overview
+        n = app.harness.find("placer")
+        assert n.text.plain.count("\n") == 11 and n.opens == "shrink"  # whole, and shown whole when it opens
 
     drive(editor_app(data), test, size=(200, 50))
 
@@ -488,13 +482,13 @@ def test_the_warehouse_still_uses_a_window(data):
         app.harness.report("scn-body", 116, 36)  # the browser's sizes at 200x50
         app.harness.report("placer", 64, 14)
         p = app.scenario_form.placer()
-        await until(pilot, lambda: p.grid is not None and p.grid["w"] == 50 and p.content_size.width > 0)
+        await until(pilot, lambda: p.grid is not None and p.grid["w"] == 50)
         await settled(pilot)
-        assert not p.window.is_whole and not app.main.query_one("#scn-body").has_class("stacked")
+        assert app.harness.find("placer").opens == "shrink" and not app.main.query_one("#scn-body").has_class("stacked")
         doc.data["map"] = "arena.json"  # a small map beside the list, as before
         app.scenario_form.select_scenario(doc)
         await settled(pilot)
-        await until(pilot, lambda: p.window.is_whole and p.grid["w"] == 10)
+        await until(pilot, lambda: p.grid["w"] == 10)
         assert not app.main.query_one("#scn-body").has_class("stacked")
 
     drive(editor_app(data), test, size=(200, 50))

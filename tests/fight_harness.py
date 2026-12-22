@@ -60,7 +60,7 @@ def box_style(owner, cid: str) -> dict:
 
 
 def styled_size(owner, comp: K.Component) -> tuple[int, int] | None:
-    """The cells a component's own style gives it (the fight screen's panes carry screen_layout()'s sizes).
+    """The cells a component's own style gives it (the fight screen's panes carry fight_layout()'s sizes).
 
     Not a layout, the arithmetic of explicit sizes only: a size in cells is taken as it is; a fraction (or none)
     across a row or a column is the container's content; a fraction along a row or a column shares what the
@@ -157,7 +157,7 @@ class View:
         return (getattr(self._owner, "maps", None) or {}).get(self._cid)
 
     def _thing(self):
-        """The part, else the map's MapState (a dialog's map: cursor, shade, window), else the component."""
+        """The part, else the map's MapState (a dialog's map: cursor, shade, level), else the component."""
         part = self._part()
         if part is not None:
             return part
@@ -270,7 +270,7 @@ class View:
         return _Size(*size) if size is not None else None
 
     def _styled(self):
-        """The size its style gives it in cells (the presenters give their panes screen_layout()'s), or None."""
+        """The size its style gives it in cells (the presenters give their panes fight_layout()'s), or None."""
         comp = self._comp()
         if comp is None:
             return None
@@ -500,10 +500,10 @@ class HarnessPilot:
         return self._map_mouse("move", widget, offset)
 
     def _map_mouse(self, action: str, widget, offset, **kw) -> bool:
-        """The mouse on a map at `offset` from its corner (its border's): the place on its text, to the harness."""
+        """The mouse on a map at `offset` from its corner (its border's): the cell there, the level drawn whole."""
         cid = self._map_of(widget)
         gx, gy = gutter(self.harness.presenter, cid)
-        self.harness.map_mouse(cid, action, offset[0] - gx, offset[1] - gy, **kw)
+        self.harness.map_mouse(cid, action, *text_cell(self.harness, cid, offset[0] - gx, offset[1] - gy), **kw)
         return True
 
     async def click(self, widget=None, offset=(0, 0), **_kw) -> bool:
@@ -606,6 +606,12 @@ async def until(pilot, cond, timeout: float = 5.0, what: str | None = None, trie
     raise AssertionError(f"never reached on the harness: {what or cond}")
 
 
+def text_cell(h: Harness, cid: str, x: int, y: int) -> tuple[int, int]:
+    """The cell of map `cid` at a place on its text (characters, lines): the whole level, from its corner."""
+    shown = h.presenter.maps[cid].shown
+    return shown.x0 + x // 2, shown.y0 + y
+
+
 async def click(pilot, selector: str, offset: tuple[int, int] = (0, 0)) -> bool:
     """A click on `#id` at `offset` from its top-left corner (its border's), then settled().
 
@@ -627,8 +633,7 @@ async def click(pilot, selector: str, offset: tuple[int, int] = (0, 0)) -> bool:
             ix, iy = gutter(h.presenter, cid)
             x, y = x - ix, y - iy
     if isinstance(comp, K.Map):
-        h.map_mouse(cid, "down", x, y)
-        h.map_mouse(cid, "up", x, y)
+        h.map_click(cid, text_cell(h, cid, x, y))
     elif isinstance(comp, K.Selector):
         styled = styled_size(h.presenter, comp)
         width = h.presenter.laid_sizes.get(cid, (0, 0))[0] or (styled[0] - 2 * gx if styled else 2 * max(1, x + 1))

@@ -19,16 +19,19 @@ from rich.text import Text
 from starlette.testclient import TestClient
 
 from fights import fight as F
+from fights.engine import paths
 from fights.engine import resolve as R
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import style as ST
+from fights.present.fight.screen import FightProgram
 from fights.present.presenter import Presenter, Program
 from fights.present.start import screens as PS
 from fights.web import host as H
 from fights.web import server as SV
 from menu_runs import runs
+from test_web_fight import setup_of
 from web_fight import ENTRIES, dogs_fight
 from web_tree import has, held, node, ops_of, words
 
@@ -385,11 +388,7 @@ def test_every_program_without_textual(tmp_path):
     fights.web module loaded by them: ui-presenters), fights.fight, fights.editor and the web host, and drawing a
     start-menu, a fight and an editor session, has no textual or fights.ui module."""
     out = subprocess.run(
-        [sys.executable, "-c", CHECK, str(tmp_path / "logs")],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=ROOT,
+        [sys.executable, "-c", CHECK, str(tmp_path / "logs")], capture_output=True, text=True, check=False, cwd=ROOT
     )
     assert out.returncode == 0, out.stderr
     got = json.loads(out.stdout.strip().splitlines()[-1])
@@ -495,34 +494,6 @@ def test_the_same_steps_on_the_host(dogs):
             ws.send_json({"type": "key", "key": key})
             held = H.apply(held, ws.receive_json())
             assert f"entry {entry} of {ENTRIES}" in header(held)
-
-
-def test_twelve_of_twenty():
-    """The roster's bars on the host: a fighter at 12 of 20 HP: the bar's text is "12/20" centred as meter() makes it
-    in a component with the class `exact`, the filled part's spans bold and the rest regular."""
-    from fights.present.fight.roster import METER_W, meter
-
-    bar = meter(12, 20, ["#d84a4a", "#d8a84a", "#4ad86a"])
-
-    class Roster(Presenter):
-        def view(self) -> K.Root:
-            pane = K.Pane(
-                title="Fighters",
-                body=(K.Static(Text("HP ").append_text(bar), id="rostertext", classes="exact"),),
-                id="roster",
-                style={"width": "30", "height": "3"},
-            )
-            return K.Root(pane)
-
-    s = H.Session(One(Roster()), (40, 5))
-    text = node(s.view_message(), "rostertext")
-    assert text["cls"] == "exact"
-    chars = [(ch, st) for t, st in text["text"][0] for ch in t]
-    shown = chars[3 : 3 + METER_W]
-    assert "".join(c for c, _ in shown) == "12/20".center(METER_W)
-    filled = round(12 / 20 * METER_W)
-    assert all(st.get("b") == 1 for _, st in shown[:filled])
-    assert all("b" not in st for _, st in shown[filled:])
 
 
 # =========================================================================== in the browser
@@ -667,6 +638,81 @@ def test_a_quick_worker_is_one_update(slow, shown):
         return sent
 
     assert said(asyncio.run(go())) == shown
+
+
+def fight_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> H.Session:
+    """The fixture duo's fight in a tab, its settings.json in `tmp_path`."""
+    program = FightProgram(setup_of(tmp_path, "--motion", "off"))
+    monkeypatch.setattr(paths, "DATA", tmp_path)
+    s = H.Session(program, SIZE)
+    s.set_layers(on=True)
+    return s
+
+
+def test_a_setting_remembered(tmp_path, monkeypatch):
+    """Scenario "Remembered": `hide_log` true written, and the view of a fight opened then says so (the page opens it
+    with no log: web/client/test/screen.test.ts, "hidden when the settings say so")."""
+    s = fight_session(tmp_path, monkeypatch)
+    assert s.view_message()["settings"]["hide_log"] is False
+    answer = s.handle({"type": "setting", "key": "hide_log", "value": True, "n": 1})
+    assert answer["type"] == "patch" and not answer["ops"]
+    assert json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))["hide_log"] is True
+    assert H.Session(s.program, SIZE).view_message()["settings"]["hide_log"] is True
+
+
+@pytest.mark.parametrize(
+    "msg", [{"key": "narrator_model", "value": "x"}, {"key": "hide_log", "value": "yes"}, {"value": True}, {"key": []}]
+)
+def test_another_setting(tmp_path, monkeypatch, msg):
+    """Scenario "Another key": anything but `map_3d` and `hide_log` with a boolean is an error, and writes nothing."""
+    s = fight_session(tmp_path, monkeypatch)
+    s.view_message()
+    assert s.handle({"type": "setting", **msg})["type"] == "error"
+    assert not (tmp_path / "settings.json").exists()
+
+
+def test_every_key_has_one_side(tmp_path, monkeypatch):
+    """Scenario "Every key has one side": with the actions focused, then the map, the page answers the keys of
+    `switches` and of the map's `view_keys` (without the focus, its `free_keys`), and the host's bindings hold every
+    other: a key of both reaches the host as one to give back, and does nothing there."""
+    s = fight_session(tmp_path, monkeypatch)
+    s.view_message()
+    fp = s.presenter
+    keys = {k for b in fp.BINDINGS for k in b.keys}
+    for focus in ("actions", "map"):
+        s.handle({"type": "focus", "id": focus, "n": s.focus_n + 1, "whole": "", "hidden": []})
+        panes, m = node(held(s), "fight"), node(held(s), "map")
+        view = set(m["free_keys"]) | (set(m["view_keys"]) if focus == "map" else set())
+        page = set(panes["switches"]) | view
+        assert set(panes["switches"]) == {"a", "F", "D", "m", "M", "N", "S", "3"} & keys
+        assert not set(panes["switches"]) & view
+        assert not set(panes["acts"]) & page
+        for k in sorted(page):
+            s.take_plays()
+            before = (fp.focused, fp.whole, fp.message)
+            answer = s.handle({"type": "key", "key": k})
+            assert answer["ops"] == [], k
+            assert [(p["type"], p["key"]) for p in s.take_plays()] == [("map_key", k)], k
+            assert (fp.focused, fp.whole, fp.message) == before, k
+        ours = [k for k in sorted(keys - page) if KY.binding_for(fp.BINDINGS, k) is not None]
+        assert not [
+            k for k in ours if s.switch_of(fp.focused_component(), k) or s.view_key_of(fp.focused_component(), k)
+        ]
+
+
+def test_the_focus_told_and_the_hosts_own(tmp_path, monkeypatch):
+    """The focus's number: each answer says the last the host took; a component gone keeps the host's focus (a dialog
+    came up first), which the answer then carries."""
+    s = fight_session(tmp_path, monkeypatch)
+    s.view_message()
+    answer = s.handle({"type": "focus", "id": "detailbox", "n": 1, "whole": "", "hidden": []})
+    assert (answer["focus"], answer["n"]) == ("detailbox", 1)
+    s.handle({"type": "key", "key": "question_mark"})  # the keys screen
+    dialog = s.presenter
+    was = dialog.focused
+    answer = s.handle({"type": "focus", "id": "side", "n": 2, "whole": "", "hidden": []})
+    assert s.presenter is dialog and dialog.focused == was
+    assert answer["n"] == 2 and answer.get("focus", was) == was  # noqa: PLR2004  the page's second move
 
 
 def test_a_worker_leaves_the_loop_its_turns(monkeypatch):

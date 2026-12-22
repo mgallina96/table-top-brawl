@@ -26,7 +26,7 @@ Mark a fighter as AI-played and their turns play themselves:
 
 In a scenario, the creatures it brings are AI-played already, and your slots are yours.
 
-An AI-played fighter is marked `AI` in the roster and underlined on the map. Before each of its turns the log says
+An AI-played fighter is marked `AI` in the fighters' bar and underlined on the map. Before each of its turns the log says
 what it picked and why. While it thinks, the screen keeps answering your keys; Act and Dry run wait.
 
 The AI also works ahead while auto-play runs: it picks the next fighters' moves
@@ -75,7 +75,7 @@ zone-of-control and flanking rules follow sides too. A fighter's side comes from
 3. else, for creatures, their kind: all the wolves of a fight stick together;
 4. else nobody: they are on their own and everyone is their enemy.
 
-The roster shows each fighter's side and the map colours them by it.
+The fighters' bar and the map colour each fighter by their side, and hovering a fighter's card names it.
 
 ## Traps
 

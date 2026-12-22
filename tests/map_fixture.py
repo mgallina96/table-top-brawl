@@ -1,7 +1,7 @@
 """A presenter holding one map, for the map's tests (no test here): `MapFixture` and the fixture maps.
 
 `MapFixture(grid, chars)` shows a pane (`mappane`, titled with the map's name, its subtitle the cursor's cell) holding
-a `kit.Map` (`map`) of `grid` with `chars` on it, through a window of WINDOW cells, the map focused; it records the
+a `kit.Map` (`map`) of `grid` with `chars` on it, in a pane of WINDOW cells, the map focused; it records the
 map's events in `got` and answers a hovered cell with its words (`describe_cell()`) as the tooltip. The fixture fight is tests/web_fight.py's (the alley, Aida
 Grassi, Zoie Ross and three dogs).
 """
@@ -12,12 +12,13 @@ from rich.text import Text
 
 from fights.engine import resolve as R
 from fights.present import events as EV
+from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present.map import MapState, Viewport, describe_cell, map_text, overview_text, place_callouts
+from fights.present.map import MapState, describe_cell, map_text
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
 
-WINDOW = (30, 12)  # the map's window, in cells
+WINDOW = (30, 12)  # the map's pane, in cells
 TILESET = "dark"
 
 
@@ -45,9 +46,7 @@ class MapFixture(Presenter):
         self.got: list = []
         state = self.add_map("map", MapState())
         state.grid = grid
-        state.window = Viewport.whole(grid).fit(grid, *window)
-        cols, rows = window
-        state.pad = (cols - state.window.cols, (rows - state.window.rows) // 2)  # a small map centred (fit_window())
+        state.map_id = grid["name"]
         self.window_size = window
         if focus:
             self.focused = "map"
@@ -73,26 +72,9 @@ class MapFixture(Presenter):
             sides=self.sides,
             colors=self.colors,
             shade=s.shade,
-            cursor=s.cursor if self.focused == "map" else None,
-            window=s.window,
+            window=s.shown,
             tileset=TILESET,
             frame=frame,
-            callouts=place_callouts(s.shown_callouts(), self.grid, s.window),
-        )
-
-    def overview(self) -> tuple[Text, int]:
-        s = self.state
-        cols, rows = self.window_size
-        return overview_text(
-            self.grid,
-            self.chars,
-            sides=self.sides,
-            colors=self.colors,
-            window=s.window,
-            cursor=s.ov_cursor,
-            cols=2 * cols,
-            rows=rows,
-            tileset=TILESET,
         )
 
     def view(self) -> K.Root:
@@ -102,9 +84,9 @@ class MapFixture(Presenter):
         comp = map_component(
             s,
             self.detail,
-            self.overview,
             focused=self.focused == "map",
             tooltip=self.tooltip,
+            bindings=(KY.Binding("z", "map.fit", "The whole map"),),
             style={"width": str(2 * cols), "height": str(rows)},
         )
         pane = K.Pane(

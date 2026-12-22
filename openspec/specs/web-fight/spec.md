@@ -17,7 +17,7 @@ SHALL end when that fight is quit. `--tournament`, `--campaign` and `--resume` o
 
 - **WHEN** `fight --no-browser --port 8766 "Aida Grassi" "Zoie Ross" --map "Night Alley" --auto-place --seed 3`
   runs and a client connects at 160×45
-- **THEN** the first screen is the fight screen with Aida Grassi and Zoie Ross in the roster, Night Alley in the map
+- **THEN** the first screen is the fight screen with Aida Grassi and Zoie Ross in the fighters' bar, Night Alley in the map
   pane, and the first fighter's action list focused
 
 #### Scenario: A scenario's slots first

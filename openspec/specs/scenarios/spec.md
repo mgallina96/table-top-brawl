@@ -130,7 +130,7 @@ with the screen's keys.
 The picker SHALL show a `Scenarios` pane filling the height of the screen, two lines per scenario (the name, then the
 presets' sides and the slot count), in alphabetical order by name (any case; a file that doesn't load by its file
 name), broken files dimmed and refused; a map pane titled with the map's name and size,
-drawing the map with the fight screen's tiles when it fits (else its overview), the presets as fight markers and the
+drawing the map in the fight's 2D view scaled to fit the pane, the presets as fight markers and the
 slots' cells and zones lit in their side's colour; and a `Briefing` pane with the briefing, the objectives by side, the
 waves (when, and what arrives), who is in the scene (name, side, AI or player) and the slots.
 
@@ -186,7 +186,7 @@ slot first".
 #### Scenario: A small terminal
 
 - **WHEN** the picker opens at 80×24
-- **THEN** the list, the map (in its overview drawing if needed) and the Briefing pane all show, the Briefing pane
+- **THEN** the list, the map (scaled down) and the Briefing pane all show, the Briefing pane
   scrolling if it is longer than its space
 
 ### Requirement: Objectives

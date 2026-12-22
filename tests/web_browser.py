@@ -9,6 +9,7 @@ Starlette app on a free port in a thread and yields its address. `poll()` and `f
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 import threading
@@ -78,6 +79,16 @@ def poll(page: object, ok: object, timeout: float = 10.0) -> None:
         page.wait_for_timeout(20)  # type: ignore[attr-defined]
 
 
+def on_server[T](session: object, call: Callable[[], T]) -> T:
+    """`call()` run on the server's thread, its result: what a test does to a presenter by hand, never while the server
+    answers the page's own message (two threads in one presenter break it, now and then)."""
+
+    async def run() -> T:
+        return call()
+
+    return asyncio.run_coroutine_threadsafe(run(), session.loop).result(timeout=30)  # type: ignore[attr-defined]
+
+
 FRAMES_JS = "n => new Promise(done => { const on = k => k ? requestAnimationFrame(() => on(k - 1)) : done(); on(n); })"
 
 
@@ -99,6 +110,57 @@ def settled[T](page: object, read: Callable[[], T], quiet: float = 0.25, timeout
         if now != last:
             last, since = now, time.monotonic()
     return last
+
+
+def window_of(page: object, mid: str = "map") -> tuple[list[float], float]:
+    """The cells of map `mid`'s level the browser shows (column, row, columns, rows: whole but during a drag) and its
+    zoom."""
+    got = page.evaluate(  # type: ignore[attr-defined]
+        "id => { const d = document.querySelector(`canvas[data-map=${id}]`).dataset; return [d.window, d.zoom]; }", mid
+    )
+    return [float(v) if "." in v else int(v) for v in got[0].split(",")], float(got[1])
+
+
+def cell_box(page: object, cell: tuple[int, int], mid: str = "map") -> tuple[float, float, float, float]:
+    """Where map `mid` shows `cell` (of the level's own columns and rows) on its flat canvas: left, top, width, height
+    in CSS pixels."""
+    (x0, y0, *_), zoom = window_of(page, mid)
+    root = "getComputedStyle(document.documentElement).getPropertyValue"
+    w, h = page.evaluate(f"[2 * parseFloat({root}('--cell')), parseFloat({root}('--line'))]")  # type: ignore[attr-defined]
+    return (cell[0] - x0) * w * zoom, (cell[1] - y0) * h * zoom, w * zoom, h * zoom
+
+
+def cell_on(page: object, cell: tuple[int, int], mid: str = "map") -> tuple[float, float]:
+    """The middle of `cell` of map `mid` on the page, for the mouse."""
+    box = page.locator(f"canvas[data-map={mid}]").bounding_box()  # type: ignore[attr-defined]
+    x, y, w, h = cell_box(page, cell, mid)
+    return box["x"] + x + w / 2, box["y"] + y + h / 2
+
+
+def key_window(page: object, key: str, mid: str = "map") -> list[int]:
+    """`key` pressed and the window it moved to, on the frames that follow (no answer waited for)."""
+    page.keyboard.press(key)  # type: ignore[attr-defined]
+    frames(page)
+    return window_of(page, mid)[0]
+
+
+@contextlib.contextmanager
+def silent(page: object, session: object, monkeypatch: object):
+    """The server doesn't answer while the block runs (its messages wait their turn): yields what they were once it
+    answers again at the end, each the map's action (a mouse's, `cursor`) or the message's type."""
+    gate, handle, asked = threading.Event(), session.handle, []  # type: ignore[attr-defined]
+
+    def slow(msg: object) -> object:
+        gate.wait(30)
+        asked.append(msg.get("action") or msg.get("type"))  # type: ignore[attr-defined]
+        return handle(msg)
+
+    monkeypatch.setattr(session, "handle", slow)  # type: ignore[attr-defined]
+    try:
+        yield asked
+    finally:
+        gate.set()
+    settled(page, lambda: len(asked))
 
 
 def field_focused(page: object, fid: str) -> None:

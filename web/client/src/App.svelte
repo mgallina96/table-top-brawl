@@ -1,28 +1,32 @@
 <script lang="ts">
   // The web client: measure a cell, connect (hello with the session id, the token and the size in cells), build the
   // screens the server sends as components (kit/), patch them, send keys (a focused field keeps its editing keys),
-  // clicks by component, the window's size, and reconnect when the socket drops. Tooltips after half a second under
+  // clicks by component, the window's size, and reconnect when the socket drops. The fight screen's switches, its
+  // panels' keys, Esc and a click move what shows and the focus here at once (screen.ts), the server told after. Tooltips after half a second under
   // the mouse, the toast rack bottom right.
   import { flushSync, onMount, tick } from "svelte";
   import { COPY_FAILED, pageClipboard, writeClipboard } from "./clipboard";
   import { parse } from "./colour";
-  import { keyMessage } from "./input";
+  import { keyMessage, keyName } from "./input";
   import { fieldKeeps } from "./keys";
+  import FighterTip from "./kit/FighterTip.svelte";
   import Node from "./kit/Node.svelte";
   import Text from "./kit/Text.svelte";
-  import { maps, settleMaps } from "./maps";
-  import { answered, metrics, setSender } from "./net";
-  import { BAD_TOKEN, LAYERS, type Op, type ServerMessage } from "./protocol";
+  import { maps, page as doing, settleMaps } from "./maps";
+  import { flushCursor, metrics, setSender } from "./net";
+  import { BAD_TOKEN, LAYERS, type FighterCard, type Node as ServerNode, type Op, type ServerMessage } from "./protocol";
   import { reveal, scrollerOf } from "./reveal";
   import { add, measure as timed, perfOn } from "./perf";
   import { remeasure } from "./sizes";
-  import { applyOps, setFocus, setView, ui } from "./store.svelte";
+  import { act, ACTIONS, escape, focused, press, visible, type Move, type Page, type PanesNode, type Setting } from "./screen";
+  import { applyOps, fightBox, openFight, setFocus, setView, stale, ui } from "./store.svelte";
   import type { Ink, Parent } from "./style";
-  import { drawn, keySent, resizeSent } from "./timing";
+  import { drawn, keyAnswered, keySent, resizeSent } from "./timing";
 
   const FONT = "'Fira Code', monospace";
   const SESSION_KEY = "fights-session";
   const RECONNECT_MS = 500;
+  const NOTE_MS = 5000; // a notice's time, as the server's (style.TOAST_TIMEOUT)
   const TOOLTIP_MS = 500; // Textual's tooltip delay
   const BASE: Ink = { fg: parse("$foreground")!, bg: parse("$background")! };
   const TOAST_INK: Ink = { fg: parse("$foreground")!, bg: parse("$panel-lighten-1")! };
@@ -64,10 +68,15 @@
     return [fixed[0] || fit(window.innerWidth, metrics.cw), fixed[1] || fit(window.innerHeight, metrics.lh)];
   }
 
-  function send(msg: object): void {
+  function toServer(msg: object): void {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
   }
-  setSender(send);
+  setSender(toServer);
+
+  function send(msg: object): void {
+    flushCursor(); // a map's cursor goes before what follows it
+    toServer(msg);
+  }
 
   /** The element of component `id` in the top screen. */
   function elementOf(id: string): HTMLElement | null {
@@ -82,6 +91,134 @@
     const el = elementOf(ui.focus);
     const sc = el && scrollerOf(el);
     if (el && sc) reveal(sc, el, "center");
+  }
+
+  // ---------------------------------------------------------------- the fight screen's panes and the focus (screen.ts)
+
+  /** The fight screen on the top screen, as a key finds it; null: another screen, a dialog over it. */
+  function pageNow(): Page | null {
+    const box = fightBox();
+    if (!box || !ui.fight) return null;
+    const panes = box.n as PanesNode;
+    const index = ui.screens[ui.screens.length - 1].index;
+    const holds: Page["holds"] = (id) => {
+      let at = index.get(id) ?? null;
+      if (!at?.n.f) return null;
+      while (at) {
+        if (at.n.style?.display === "none") return null;
+        if (at.parent === box) return panes.roles[at.n.id] ?? null;
+        at = at.parent;
+      }
+      return null;
+    };
+    return { panes, size: [ui.size[0] - panes.beside, ui.size[1]], focus: ui.focus, holds };
+  }
+
+  let known = ""; // what the server knows of the focus and the panes (seen())
+
+  /** The focus and what shows of the panes, as the server is told. */
+  function seen(focus: string | null = ui.focus): { id: string | null; whole: string; hidden: string[] } {
+    const p = pageNow();
+    const s = ui.fight?.state;
+    if (!p || !s) return { id: focus, whole: "", hidden: [] };
+    const hidden = Object.entries(p.panes.roles).filter(([, role]) => !visible(role, s, p));
+    // the strip and its note are the big map's: only what a key could show otherwise is worth a message
+    return { id: focus, whole: s.full ? "log" : s.big ? "map" : "", hidden: hidden.map(([id]) => id).filter((id) => !id.startsWith("strip")) };
+  }
+
+  /** The server told of the focus and the panes when they aren't as it knows them. */
+  function tell(): void {
+    if (!pageNow()) return;
+    const now = seen();
+    const key = JSON.stringify(now);
+    if (key === known) return;
+    known = key;
+    send({ type: "focus", ...now, n: ++ui.told });
+  }
+
+  /** The focus moved here, before the server says so. */
+  function moveFocus(id: string): void {
+    if (id === ui.focus) return;
+    if (ui.focus) maps.get(ui.focus)?.blur();
+    setFocus(id);
+    maps.get(id)?.focus();
+  }
+  doing.focus = (id) => {
+    if (!pageNow()?.holds(id)) return;
+    moveFocus(id);
+    tell();
+  };
+
+  let notes = 0;
+  /** A notice of the page's own, in the server's rack. */
+  function note(text: string, severity: string): void {
+    const number = --notes;
+    ui.notes = [...ui.notes, [number, severity, [[[text, {}]]]]];
+    setTimeout(() => (ui.notes = ui.notes.filter((t) => t[0] !== number)), NOTE_MS);
+  }
+  doing.note = note;
+
+  function set(key: Setting, value: boolean): void {
+    ui.settings = { ...ui.settings, [key]: value };
+    send({ type: "setting", key, value, n: ++ui.told });
+  }
+
+  /** A switch's answer done (screen.ts). */
+  function make(move: Move): void {
+    if (!ui.fight) return;
+    ui.fight.state = move.state;
+    if (move.focus) moveFocus(move.focus);
+    if (move.look) maps.get("map")?.look(move.look);
+    if (move.notice) note(...move.notice);
+    if (move.setting) set(...move.setting);
+    tell();
+  }
+
+  /** What the server said of the focus, the settings and the panes, taken unless the page moved on since: call after
+   * the message's nodes are in. `was`: the focus before it. */
+  function heard(focus: string | null | undefined, fresh: boolean): void {
+    const was = ui.focus;
+    if (focus !== undefined && (fresh || (was !== null && !ui.screens[ui.screens.length - 1]?.index.has(was)))) setFocus(focus);
+    else setFocus(was); // its place in the tree, found again
+    openFight();
+    const [p, f] = [pageNow(), ui.fight];
+    if (!p || !f) return;
+    if (fresh) {
+      if (focus !== undefined) known = known && JSON.stringify({ ...JSON.parse(known), id: focus });
+      else if (known === "") known = JSON.stringify({ id: ui.focus, whole: "", hidden: [] });
+      if (ui.focus !== was) f.state = focused(f.state, ui.focus, p);
+      if (p.panes.back !== f.back) {
+        const { state, look } = act(f.state, p);
+        f.state = state;
+        if (look) maps.get("map")?.look(look);
+      }
+    }
+    f.back = p.panes.back;
+    tell();
+  }
+
+  /** `key` answered here: a map's view key, a switch of the fight's, Esc from a panel; false: it is the server's. */
+  function pageKey(key: string): boolean {
+    if (viewKey(key)) return true;
+    const p = pageNow();
+    if (!p || !ui.fight || typing(key)) return false;
+    const action = p.panes.switches[key];
+    const move = action ? press(ui.fight.state, action, p) : key === "escape" ? escape(ui.fight.state, p) : null;
+    if (move) make(move);
+    return !!move;
+  }
+
+  /** A key on its way to the server: one that acts gives the panes back first. */
+  function goes(key: string): void {
+    const p = pageNow();
+    if (p && ui.fight && !typing(key) && p.panes.acts.includes(key)) make(act(ui.fight.state, p));
+    settleMaps("key"); // the server ends the motions before it answers a key
+  }
+
+  /** The focused component takes `key` as typed text. */
+  function typing(key: string): boolean {
+    const k = ui.screens[ui.screens.length - 1]?.index.get(ui.focus ?? "")?.n.k;
+    return (k === "Input" || k === "CodeEditor") && !key.startsWith("ctrl+");
   }
 
   /** A `scroll`: a component into view in its scroll pane (at its top when asked), or a focused log by a key. */
@@ -117,9 +254,16 @@
       scrollMessage(msg.id, !!msg.top, msg.key, msg.lines);
       return;
     }
+    if (msg.type === "map_key") {
+      await tick(); // the patch before it (the focus, the shaded cells) is in the map's view
+      const n = ui.screens[ui.screens.length - 1]?.index.get(msg.id)?.n;
+      if (n?.k === "Panes") return void pageKey(msg.key); // a switch pressed before the page knew of the panes
+      const action = n && actionOf(n, msg.key);
+      if (action) maps.get(msg.id)?.act(action);
+      return;
+    }
     if (msg.type === "error") {
       console.warn("server:", msg.message);
-      answered();
       return;
     }
     if (msg.type === "exit") {
@@ -130,29 +274,35 @@
     }
     if (msg.type === "view") {
       settleMaps("view"); // a new screen: the motions end, each reported played
-      if (msg.session) sessionStorage.setItem(SESSION_KEY, msg.session);
-      setView(msg.screens, msg.focus, msg.toasts);
+      if (msg.session) {
+        sessionStorage.setItem(SESSION_KEY, msg.session);
+        [ui.told, known] = [msg.n ?? 0, ""]; // a connection's first: what was on its way is lost
+      }
+      ui.taken = msg.n ?? ui.taken;
+      const fresh = !stale();
+      if (msg.settings && fresh) ui.settings = msg.settings;
+      setView(msg.screens, fresh ? msg.focus : ui.focus, msg.toasts);
+      heard(msg.focus, fresh);
       await tick();
       remeasure();
       showFocus();
       pointerMoved = false;
       drawn("view");
-      answered();
       return;
     }
     const before = ui.focus;
+    ui.taken = msg.n ?? ui.taken;
     if (perfOn) renderBySection(msg.ops);
     else applyOps(msg.ops);
     const flushed = performance.now();
     if (msg.toasts) ui.toasts = msg.toasts;
-    setFocus(msg.focus === undefined ? ui.focus : msg.focus);
+    heard(msg.focus, !stale());
     await tick();
     add("render", performance.now() - flushed); // Svelte's update of the components the patch changed
     if (ui.focus !== before) showFocus();
     pointerMoved = false;
     tipAfterPatch();
     drawn("patch");
-    answered();
   }
 
   /** The section of the page op `op` changes (?perf): the nearest pane holding its node (its id), else the screen's
@@ -189,7 +339,7 @@
     socket = ws;
     ws.onopen = () => {
       status = "";
-      size = cellsOfWindow();
+      ui.size = size = cellsOfWindow();
       send({
         type: "hello",
         session: sessionStorage.getItem(SESSION_KEY),
@@ -212,6 +362,23 @@
     };
   }
 
+  // ---------------------------------------------------------------- the keys a map's view answers here (view.ts)
+
+  /** The view's action for `key` on map node `n`: with the focus its `view_keys`, always its `free_keys`. */
+  function actionOf(n: ServerNode, key: string, focused = true): string | undefined {
+    const own = focused ? (n.view_keys as Record<string, string> | undefined)?.[key] : undefined;
+    return own ?? (n.free_keys as Record<string, string> | undefined)?.[key];
+  }
+
+  /** `key` answered by the focused map, or by the top screen's one map; false: it is the server's. */
+  function viewKey(key: string): boolean {
+    const nodes = [...(ui.screens[ui.screens.length - 1]?.index.values() ?? [])].map((b) => b.n);
+    const focused = nodes.find((n) => n.id === ui.focus);
+    const map = focused?.k === "Map" ? focused : nodes.find((n) => n.k === "Map" && !n.fixed_zoom && maps.has(n.id));
+    const action = map && !typing(key) ? actionOf(map, key, map === focused) : undefined;
+    return !!action && !!maps.get(map!.id)?.act(action);
+  }
+
   function onKey(ev: KeyboardEvent): void {
     const msg = keyMessage(ev);
     if (msg === null) return;
@@ -219,9 +386,10 @@
     if (target instanceof HTMLInputElement && target.dataset.field !== undefined && fieldKeeps(msg)) return;
     if (msg.type === "key" && msg.key === "ctrl+c" && (window.getSelection()?.toString() ?? "") && !selectedLog()) return; // the browser copies
     ev.preventDefault(); // every key sent is the app's: no reload, no address bar, no browser undo (GUARDED)
-    keySent();
     pointerMoved = false;
-    if (msg.type === "key") settleMaps("key", msg.key); // the server ends the motions before it answers a key
+    if (pageKey(keyName(msg))) return keyAnswered();
+    keySent();
+    goes(keyName(msg));
     send(msg);
   }
 
@@ -230,8 +398,12 @@
     metrics.dpr = window.devicePixelRatio || 1;
     const now = cellsOfWindow();
     if (now[0] === size[0] && now[1] === size[1]) return;
-    size = now;
+    ui.size = size = now;
+    const p = pageNow();
+    const role = p && ui.focus ? p.holds(ui.focus) : null;
+    if (p && ui.fight && role === "map" && !visible(role, ui.fight.state, p)) moveFocus(ACTIONS); // too small for it
     resizeSent();
+    tell();
     send({ type: "resize", cols: size[0], rows: size[1] });
   }
 
@@ -290,11 +462,13 @@
     pressed = null;
     if (!hit || !same(was, hit)) return;
     if (hit.key) {
-      settleMaps("key", hit.key);
+      if (pageKey(hit.key)) return;
+      goes(hit.key);
       send({ type: "key", key: hit.key });
       return;
     }
     const node = ui.screens[ui.screens.length - 1]?.index.get(hit.id)?.n;
+    if (node?.f && !(node.k === "Log" && node.selectable)) doing.focus(hit.id); // the click follows it
     let option: string | number | null = hit.opt;
     if (node?.k === "Selector") option = hit.x < Math.floor(hit.w / metrics.cw / 2) * metrics.cw ? "<" : ">";
     else if ((node?.k === "OptionList" || node?.k === "SelectionList") && hit.opt !== null) option = Number(hit.opt);
@@ -306,9 +480,18 @@
   let tipText = $state("");
   let tipAt = $state<[number, number]>([0, 0]);
   let tipShown = $state(false);
+  let tipCard = $state.raw<FighterCard | null>(null); // the fighter whose details the tooltip shows
+  let tipWidth = $state(0);
   let tipEl: HTMLElement | null = null;
   let tipTimer: ReturnType<typeof setTimeout> | null = null;
   let hovered: HTMLElement | null = null; // the element under the mouse
+
+  /** The fighter whose card (FighterBar.svelte) `el` is: their tooltip is their details. */
+  function cardOf(el: HTMLElement): FighterCard | null {
+    const bar = el.closest<HTMLElement>("[data-id]")?.dataset.id ?? "";
+    const cards = ui.screens[ui.screens.length - 1]?.index.get(bar)?.n.cards as FighterCard[] | undefined;
+    return cards?.find((c) => c.id === el.dataset.fighter) ?? null;
+  }
 
   /** The tooltip under the mouse: the nearest component or option with one; shown after TOOLTIP_MS. */
   function findTip(): void {
@@ -320,12 +503,14 @@
       tipTimer = el ? setTimeout(() => (tipShown = true), TOOLTIP_MS) : null;
     }
     tipText = el?.dataset.tip ?? "";
+    tipCard = el?.dataset.fighter === undefined ? null : cardOf(el);
   }
 
   function onMove(ev: MouseEvent): void {
     hovered = ev.target as HTMLElement | null;
     tipAt = [ev.clientX, ev.clientY];
     findTip();
+    void tick().then(findTip); // a map drops its words as the mouse leaves the cell they are about
   }
 
   /** After a patch: a map's tooltip follows its hovered cell (the server sets it), so it is looked for again. */
@@ -335,8 +520,11 @@
   }
 
   const tipStyle = $derived.by(() => {
-    const [x, y] = tipAt;
-    return `left:${x}px;top:${y + metrics.lh}px`;
+    let [x, y] = tipAt;
+    // a fighter's details go under their card, its icons in sight
+    if (tipCard && tipEl) y = Math.max(y, tipEl.getBoundingClientRect().bottom - metrics.lh);
+    const half = tipWidth / 2; // kept inside the window: a card in the corner has its tooltip beside the mouse
+    return `left:${Math.max(half, Math.min(x, window.innerWidth - half))}px;top:${y + metrics.lh}px`;
   });
 
   onMount(() => {
@@ -365,9 +553,9 @@
         <Node box={s.root} parent={SCREEN} ink={BASE} modal={s.modal} />
       </div>
     {/each}
-    {#if ui.toasts.length}
+    {#if ui.toasts.length + ui.notes.length}
       <div class="toasts">
-        {#each ui.toasts as [num, severity, lines] (num)}
+        {#each [...ui.toasts, ...ui.notes] as [num, severity, lines] (num)}
           <div class="toast -{severity}" style="--sev:{SEVERITY[severity] ?? SEVERITY.information}">
             <Text {lines} ink={TOAST_INK} />
           </div>
@@ -375,7 +563,9 @@
       </div>
     {/if}
     {#if tipShown && tipText}
-      <div class="tooltip" style={tipStyle}>{tipText}</div>
+      <div class="tooltip" style={tipStyle} bind:offsetWidth={tipWidth}>
+        {#if tipCard}<FighterTip card={tipCard} />{:else}{tipText}{/if}
+      </div>
     {/if}
   {/if}
   {#if status}<div class="status">{status}</div>{/if}

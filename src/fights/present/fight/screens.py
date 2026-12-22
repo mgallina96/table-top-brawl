@@ -25,9 +25,12 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight.setup import file_note, map_preview, sheet_files
 from fights.present.fight.text import ANYWHERE, TELL_STYLE, obj_details, obj_label
-from fights.present.map.draw import Viewport, label_of, legend_text, map_text, offscreen, offscreen_text
-from fights.present.map.state import MapState
+from fights.present.map.draw import elsewhere, fog_of, label_of, map_text
+from fights.present.map.layers import ground_layers
+from fights.present.map.state import SHOW, MapState
+from fights.present.map.view import map_component, map_picture
 from fights.present.presenter import WARNING, KeysPresenter, Presenter
+from fights.present.scenario import text_lines
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -602,6 +605,7 @@ def creature_summary(fight: FightLogic, tpl: dict) -> Text:
 
 # ---------------------------------------------------------------------------- the map picker
 
+PICK_MAP = "pickmap"  # the map in it
 PREVIEW = "pickpreview"  # the preview pane, which reports its size
 PREVIEW_COLS = 4 + 40 + 4  # the box's border and padding, the list, the pane's border and padding (preview_size())
 PREVIEW_ROWS = 2 + 1 + 1 + 2  # the box's border, the hint, the message line, the pane's border
@@ -636,8 +640,9 @@ class MapPick(FightDialog):
         )
         self.highlighted[self.LIST] = self.default
         self.message = ""  # the status line (a broken map's "can't use")
-        self.preview_text: Text | None = None  # the preview as last drawn
-        self.drawn: tuple | None = None  # (index, columns, rows) the preview was drawn for
+        self.words: tuple[Text, Text] | None = None  # what the preview says over and under its map, as last drawn
+        self.drawing: tuple[K.Component, ...] = ()  # the preview as last drawn
+        self.drawn: tuple | None = None  # (index, columns, rows, layers) the preview was drawn for
         self.focused = self.LIST
 
     def label(self, m: dict) -> Text:
@@ -665,32 +670,46 @@ class MapPick(FightDialog):
         cols, rows = self.size or SCREEN
         return max(1, cols * 95 // 100 - PREVIEW_COLS), max(1, rows * 90 // 100 - PREVIEW_ROWS)
 
-    def preview(self) -> Text:
-        """The highlighted map's preview at the pane's size (drawn again only when either changed)."""
+    def preview(self) -> tuple[K.Component, ...]:
+        """The highlighted map's preview at the pane's size: words, map, legend (drawn again only when one changed)."""
         i = self.highlighted.get(self.LIST)
         cols, rows = self.preview_size()
-        if self.drawn != (i, cols, rows):
-            m = self.current
-            self.drawn = (i, cols, rows)
-            self.preview_text = (
-                None
-                if m is None
-                else map_preview(m, self.fight.chars, cols, rows, self.folder, tileset=self.fight.tileset)
-            )
-        return self.preview_text or Text("")
+        layers = self.fight.board.layers()
+        if self.drawn == (i, cols, rows, layers):
+            return self.drawing
+        self.drawn = (i, cols, rows, layers)
+        self.words, self.drawing = None, ()
+        if (m := self.current) is None:
+            return ()
+        head, legend = self.words = map_preview(m, self.fight.chars, cols, self.folder, tileset=self.fight.tileset)
+        parts: list[K.Component] = [K.Static(head, id="pickinfo", style={"height": "auto"})]
+        if m.get("grid") is not None:
+            under = text_lines(legend.plain, cols) if legend.plain else 0
+            room = (cols, max(1, rows - text_lines(head.plain, cols) - under))
+            parts.append(self.picture(m["grid"], room, layers=layers))
+            parts.append(K.Static(legend, id="picklegend", style={"height": "auto"}))
+        self.drawing = tuple(parts)
+        return self.drawing
+
+    def picture(self, grid: dict, room: tuple[int, int], *, layers: bool) -> K.Component:
+        """The map `grid` in the 2D view, nobody on it, scaled to `room` (map_picture())."""
+        tileset, fog = self.fight.tileset, fog_of(grid)
+        return map_picture(
+            grid,
+            room,
+            lambda win: map_text(grid, [], window=win, tileset=tileset, fog=None if layers else fog, floor_flag=layers),
+            cid=PICK_MAP,
+            layers=(lambda win: ground_layers(grid, [], (), win, fog=fog, tileset=tileset)) if layers else None,
+        )
 
     @property
     def shown(self) -> Text | None:
-        """The preview of the highlighted map, as drawn (None: none highlighted)."""
+        """The preview's words, over and under the map, as drawn (None: none highlighted)."""
         self.preview()
-        return self.preview_text
+        return None if self.words is None else Text("\n").join(t for t in self.words if t.plain)
 
     def view(self) -> K.Root:
         """The hint, the list beside the preview, and the message line."""
-        return self.frame(self.preview())
-
-    def frame(self, preview: Text) -> K.Root:
-        """The screen with `preview` in the preview pane."""
         return K.Root(
             K.Column(
                 K.Static(PICK_HINT, id="pickhead", style={"height": "1", "color": "$text-muted"}),
@@ -699,11 +718,11 @@ class MapPick(FightDialog):
                         id=self.LIST,
                         options=tuple(K.Option(f"m{i}", self.label(m)) for i, m in enumerate(self.catalog)),
                         highlighted=self.highlighted.get(self.LIST),
-                        style={"width": "40", "border": "round $secondary"},  # an OptionList's height: auto
+                        style={"width": "40", "height": "1fr", "border": "round $secondary"},  # as tall as the preview
                         focus_style=LIST_FOCUS,
                     ),
-                    K.Static(
-                        preview,
+                    K.Column(
+                        *self.preview(),
                         id=PREVIEW,
                         style={"width": "1fr", "height": "1fr", "border": "round $secondary", "padding": "0 1"},
                         report_size=True,  # its size is the preview's (preview_size())
@@ -746,7 +765,7 @@ class MapPick(FightDialog):
 
 # ---------------------------------------------------------------------------- placement
 
-MIN_CELLS = 10  # the placement screen's map window is never smaller than this many cells either way
+MIN_CELLS = 10  # the placement screen's map is never cut to fewer cells than this either way
 FOOT_MARK = "▒▒"  # the placement screen: a big fighter's footprint under the cursor (its cells but the cursor's)
 PLACE_MAP = "placemap"
 
@@ -757,7 +776,7 @@ class Placement(FightDialog):
     The cursor moves over the free cells, Enter (or a click) places the current one, `a` auto-places the rest, `u`
     undoes the last one, Esc auto-places the rest. `z` starts a deploy zone: Enter on one corner and on the opposite
     one places every unplaced fighter of the current one's side in that rectangle (the fight keeps it as the side's
-    zone; both corners on one level), `u` undoes the group, Esc cancels the zone. The map is a window like the fight
+    zone; both corners on one level), `u` undoes the group, Esc cancels the zone. The map is like the fight
     screen's (one level of a map with levels: `<` / `>`, its title naming it). `entry`: joiners, the cursor starts by
     an exit (or in their side's zone). Closed with the ids placed by hand.
     """
@@ -785,9 +804,9 @@ class Placement(FightDialog):
         self.note: Text | str = ""
         self.closed = False
         self.map = self.add_map(PLACE_MAP, MapState(PLACE_MAP))
-        self.map.on_z = self.action_zone
+        self.tooltip: str | None = None  # what the cell under the mouse is, as on the fight's map
         self.map.grid = fight.grid
-        self.map.window = Viewport.whole(fight.grid)
+        self.map.map_id = f"place {fight.grid['name']}"
         self.map.fighters = []
 
     def placed(self) -> set:
@@ -801,24 +820,15 @@ class Placement(FightDialog):
         return self.fight.by_id(left[0]) if left else None
 
     def mounted(self) -> None:
-        """The window fitted, the first fighter to place, the map focused."""
-        self.fit_window()
+        """The first fighter to place, the map focused."""
         self.start()
         if not self.closed:
             self.focused = PLACE_MAP
 
-    def handle(self, event: EV.Event) -> bool:
-        """The base's handling; a new size fits the window again."""
-        taken = super().handle(event)
-        if isinstance(event, EV.Resized):
-            self.fit_window()
-        return taken
-
-    def fit_window(self) -> None:
-        """The window for the screen: the box takes up to 90% of the width; the header, messages and legend the rest."""
-        w, h = self.size or (0, 0)
-        if w and h and self.map.window is not None:
-            self.map.window.fit(self.fight.grid, max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14))
+    def room(self) -> tuple[int, int]:
+        """The most cells the map shows: the box takes up to 90% of the width; the header and the messages the rest."""
+        w, h = self.size or SCREEN
+        return max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14)
 
     def free(self, c: dict) -> set:
         """The cells `c` can be placed on (the top-left of their footprint)."""
@@ -860,7 +870,7 @@ class Placement(FightDialog):
         view.shade = self.reachable_cells(c)
         fits = self.free(c)
         view.cursor = view.home = self.fight.entry_cell(c, fits) if self.entry else self.fight.suggest_cell(c)
-        view.reveal(view.cursor)
+        view.look(view.cursor, SHOW)
 
     def zone_shown(self, c: dict) -> set:
         """The cells drawn as a zone: the rectangle being marked, else the current fighter's side's zone."""
@@ -895,22 +905,19 @@ class Placement(FightDialog):
             head += ", < / > the level on the left / right"
         return head
 
-    def drawn(self, c: dict) -> tuple[Text, Text]:
-        """The map's cells and what goes under them (the legend, the off-screen line)."""
+    def drawn(self, c: dict) -> Text:
+        """The level shown, the zone and a big fighter's footprint on it."""
         f, view = self.fight, self.map
-        win = view.window  # (z is the zone here, not the overview)
         with R.seen_traps(f.traps):
-            cells = map_text(
+            return map_text(
                 f.grid,
                 f.chars,
                 sides=f.sides,
                 colors=f.side_colors,
                 auto=f.auto,
                 shade=view.shade,
-                cursor=view.cursor,
-                ghost=None if self.zone_mode else label_of(c["name"], [x["name"] for x in f.chars]),
                 objects=f.session.state.ground,
-                window=win,
+                window=view.shown,
                 zone=self.zone_shown(c),
                 tileset=f.tileset,
                 marks=self.footprint(c),
@@ -919,45 +926,41 @@ class Placement(FightDialog):
                 fog_phase=view.fog_phase,
                 floor_flag=f.board.layers(),
             )
-            foot = legend_text(
-                f.grid,
-                f.chars,
-                f.sides,
-                f.side_colors,
-                max(2 * win.cols, 24),
-                objects=f.session.state.ground,
-                tileset=f.tileset,
-                level=view.level,
-            )
-        if counts := offscreen(win, f.chars, f.sides):
-            foot.append("\n")
-            foot.append_text(offscreen_text(counts, f.side_colors))
-        return cells, foot
+
+    def map_pane(self, c: dict) -> K.Map:
+        """The map for the fighter `c`: as big as it is, cut to the room() (then a line for who is off screen)."""
+        f, view = self.fight, self.map
+        cols, rows = self.room()
+        cut = f.grid["w"] > cols or f.grid["h"] > rows
+        view.fighters = [R.position(x) for x in f.chars if R.on_grid(x)]
+        return map_component(
+            view,
+            lambda _frame: self.drawn(c),
+            focused=self.focused == PLACE_MAP,
+            key=(f.board.map_key(view, None), frozenset(self.zone_shown(c)), tuple(self.footprint(c).items())),
+            layers=lambda: (f.board.map_layers(view, f.chars) or {}) | {"solids": None},  # flat: no 3D to draw
+            style={"width": str(2 * min(cols, f.grid["w"])), "height": str(min(rows, f.grid["h"]) + cut)},
+            offscreen=cut,
+            elsewhere=lambda: elsewhere(view.shown, f.chars, f.sides, f.side_colors),
+            tooltip=self.tooltip,
+            ghost="" if self.zone_mode else label_of(c["name"], [x["name"] for x in f.chars]),
+        )
 
     def map_title(self) -> str:
-        """The map pane's title: the map's name (and level) and the cursor's cell."""
+        """The map pane's title: the map's name (the browser adds the level) and the cursor's cell."""
         cursor = self.map.cursor
         return self.fight.board.map_title(self.map) + (f"  {R.fmt_cell(cursor, self.fight.grid)}" if cursor else "")
 
     def view(self) -> K.Root:
-        """The header, the map (its cells over the legend) and the message line."""
+        """The header, the map and the message line."""
         c = self.current
-        layers = None
-        if c is None:
-            cells, foot, head = Text(""), Text(""), ""
-        else:
-            cells, foot = self.drawn(c)
-            head = self.head(c)
-            layers = self.fight.board.map_layers(self.map, self.fight.chars)
+        head = "" if c is None else self.head(c)
         return K.Root(
             K.Column(
                 K.Static(Text(head), id="placehead", style={"width": "auto", "max-width": "70"}),
                 K.Pane(
                     title=self.map_title() if c is not None else "",
-                    body=(
-                        K.Map(text=cells, id=PLACE_MAP, style={"width": "auto", "height": "auto"}, **(layers or {})),
-                        K.Static(foot, id="placefoot", style={"width": "auto", "height": "auto"}),
-                    ),
+                    body=(self.map_pane(c) if c is not None else K.Map(id=PLACE_MAP),),
                     id="placepane",
                     style={"width": "auto", "height": "auto"},
                 ),
@@ -983,6 +986,8 @@ class Placement(FightDialog):
                 for corner in (a, b):  # both corners picked, as Enter on each
                     self.map.cursor = corner
                     self.place(corner)
+            case EV.CellHovered(_, cell):
+                self.tooltip = self.fight.board.describe_cell(cell) if cell is not None else None
 
     def place(self, cell: tuple[int, int]) -> None:
         """Enter or a click on `cell`: the current fighter goes there (in zone mode: a corner is marked)."""
