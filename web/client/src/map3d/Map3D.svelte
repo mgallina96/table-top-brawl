@@ -235,10 +235,7 @@
     ev.stopPropagation();
     if (ev.button !== 1) mouse("up", ev);
   }}
-  onmousemove={(ev) => {
-    ev.stopPropagation(); // not the flat map's under it
-    mouse("move", ev);
-  }}
+  onmousemove={(ev) => mouse("move", ev)}
   onwheel={(ev) => {
     ev.preventDefault(); // the wheel does nothing over a map, nor to the page
     ev.stopPropagation();

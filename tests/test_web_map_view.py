@@ -186,6 +186,23 @@ def test_a_late_tooltip(chromium, tmp_path):
         assert fp.actor["name"] not in words
 
 
+def test_a_hover_draws_nothing_again(chromium, tmp_path):
+    """Scenario "The words draw nothing": the words for the hovered cell arrive: the map's canvas isn't drawn again."""
+    with fight_page(chromium, tmp_path, "--motion", "off") as (page, session, _errors):
+        fp = session.presenter
+        near = (R.position(fp.actor)[0], R.position(fp.actor)[1] + 1)
+        settled(page, lambda: page.evaluate(f"{CANVAS}.toDataURL().length"))
+        page.evaluate(
+            """() => { window.drawn = 0; const C = CanvasRenderingContext2D.prototype;
+              for (const k of ['drawImage', 'fillRect', 'clearRect', 'fillText']) { const f = C[k];
+                C[k] = function (...a) { if (this.canvas.dataset?.map === 'map') window.drawn++; return f.apply(this, a); }; } }"""
+        )
+        page.mouse.move(*cell_on(page, near))
+        page.wait_for_selector(".tooltip", timeout=15000)
+        assert page.inner_text(".tooltip") == fp.board.describe_cell(near)
+        assert page.evaluate("window.drawn") == 0
+
+
 def test_a_pan_during_a_turn(chromium, tmp_path, monkeypatch):
     """Scenarios "A pan during a turn" and "Looking around": a turn's walk plays; `shift+right` moves the window and
     the walk plays on to its last frame."""

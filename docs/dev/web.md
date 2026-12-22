@@ -158,7 +158,9 @@ token: change both together (there is no generator since Textual left).
   centred when it was out of view; `ctx.scroll_to()` reaches the client as `scroll` (its `lines`, [first, count],
   revealed as a span of the element: the line height times them).
 - Tooltips: half a second under the mouse, the nearest component's or option's, at most 40 cells, on `$panel`. A
-  map's tooltip is the presenter's text for the hovered cell, looked for again after each patch.
+  map's tooltip is the presenter's text for the hovered cell, looked for again after each patch. It follows the mouse
+  by the moves that reach the page: nothing under it stops a `mousemove` (the 3D canvas did: no tooltip there, or one
+  left where the flat map's last was).
 - Sizes (`sizes.ts`): a ResizeObserver on every component that reports its size, every list, tree and log, sent
   as one `sizes` message a frame with only what changed; the host gives them to the presenter as `Sized` and keeps
   the pages. Until a size comes a presenter draws with its defaults (the map picker's preview guesses its pane).
@@ -1066,7 +1068,9 @@ browser pane starves requestAnimationFrame, so an episode there never ends (nor 
   starts.
 - A `play` lasts only while nothing redraws the map whole: the Map component draws again only when its cells, offset,
   cell width, background or frame really change (values, not the node), so a `set` of another field (a tooltip)
-  leaves the frames going. A presenter whose map plays a motion gives the `K.Map` its `frames` and `motion` (the
-  fight screen draws each frame through its board once per motion, `motion_frames()`); without them no `play` goes.
+  leaves the frames going. An effect that draws reads derived values only, never a field of `n` or `lv` itself: each
+  `set` makes a new node object, and one `lv.id` there drew the whole map at every hovered cell. A presenter whose
+  map plays a motion gives the `K.Map` its `frames` and `motion` (the fight screen draws each frame through its board
+  once per motion, `motion_frames()`); without them no `play` goes.
 - Playwright's Chromium is a separate download (`uv run playwright install chromium`); `tests/web_browser.py` also
   finds another Playwright build's Chromium in the browsers folder, and the `web` tests skip when none starts.
