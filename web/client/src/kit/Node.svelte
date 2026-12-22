@@ -13,6 +13,7 @@
   import MapView from "./Map.svelte";
   import OptionList from "./OptionList.svelte";
   import Pane from "./Pane.svelte";
+  import Panes from "./Panes.svelte";
   import Select from "./Select.svelte";
   import Static from "./Static.svelte";
   import Tabs from "./Tabs.svelte";
@@ -23,6 +24,7 @@
 
   const KINDS = {
     Pane,
+    Panes,
     Static,
     Selector: Static,
     Log,

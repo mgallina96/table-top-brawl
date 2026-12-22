@@ -50,9 +50,11 @@ describe("keys", () => {
 });
 
 it("a typed character is the key a map's view keys name", () => {
-  expect(["[", "]", "H", "0"].map((text) => keyName({ type: "text", text }))).toEqual([
+  expect(["[", "]", "<", ">", "H", "0"].map((text) => keyName({ type: "text", text }))).toEqual([
     "left_square_bracket",
     "right_square_bracket",
+    "less_than_sign",
+    "greater_than_sign",
     "H",
     "0",
   ]);

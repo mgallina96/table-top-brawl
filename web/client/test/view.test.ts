@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { MapView, forgetViews, offScreen, placeCalls, viewOf, type ViewFields, type XY } from "../src/view";
+import { MapView, forgetViews, offScreen, placeCalls, viewOf, type LevelInfo, type ViewFields, type XY } from "../src/view";
+
+/** A map's one level of `size`. */
+const one = (size: XY): LevelInfo[] => [{ z: 0, name: "", size, origin: [0, 0], ready: true }];
+
+/** Two levels of `size`, as the engine lays them: the second under the first, a row between. */
+const loft = (size: XY): LevelInfo[] => [
+  { z: 0, name: "the bar floor", size, origin: [0, 0], ready: true },
+  { z: 1, name: "the mezzanine", size, origin: [0, size[1] + 1], ready: true },
+];
+const LOFT = loft([10, 6]);
 
 const FIELDS: ViewFields = {
-  size: [50, 50],
-  origin: [0, 0],
+  levels: one([50, 50]),
   shade: "all",
   home: null,
   actor: null,
@@ -18,11 +27,12 @@ const FIELDS: ViewFields = {
 };
 
 /** A view of a map with `f` over FIELDS, in a pane of `cols` x `rows` cells at 100%. */
-function made(f: Partial<ViewFields> = {}, cols = 20, rows = 10): MapView & { told: XY[]; levels: XY[]; now: (g: Partial<ViewFields>) => void } {
+function made(f: Partial<ViewFields> = {}, cols = 20, rows = 10): MapView & { told: XY[]; levels: [number, XY | null][]; notes: string[]; now: (g: Partial<ViewFields>) => void } {
   const v = new MapView() as ReturnType<typeof made>;
   v.told = [];
   v.levels = [];
-  v.hooks = { changed: () => {}, cursorMoved: (c) => v.told.push(c), levelWanted: (c) => v.levels.push(c) };
+  v.notes = [];
+  v.hooks = { changed: () => {}, cursorMoved: (c) => v.told.push(c), levelShown: (z, c) => v.levels.push([z, c]), notice: (t, s) => v.notes.push(`${s}: ${t}`) };
   let fields = { ...FIELDS, ...f };
   v.now = (g) => v.take((fields = { ...fields, ...g }));
   v.resize(2 * cols, rows);
@@ -39,7 +49,7 @@ describe("the window", () => {
   });
 
   it('Scenario "A small map is shown whole": every cell, centred', () => {
-    const l = made({ size: [10, 10] }, 40, 18).layout();
+    const l = made({ levels: one([10, 10]) }, 40, 18).layout();
     expect(l.win).toEqual([0, 0, 10, 10]);
     expect(l.tactical).toEqual([30, 4]);
   });
@@ -56,7 +66,7 @@ describe("the window", () => {
   });
 
   it('Scenario "A fitted window": Night Alley in 40 x 10 characters, the cursor inside', () => {
-    const v = made({ size: [32, 12], cursor: [1, 25, 11] }, 20, 5);
+    const v = made({ levels: one([32, 12]), cursor: [1, 25, 11] }, 20, 5);
     v.resize(40, 10);
     const [x, y, cols, rows] = win(v);
     expect([cols, rows]).toEqual([20, 10]);
@@ -75,11 +85,110 @@ describe("the window", () => {
   });
 
   it("a level's cells are the map's own", () => {
-    const v = made({ size: [10, 6], origin: [0, 7], actor: [3, 8] });
+    const v = made({ levels: LOFT, actor: [3, 8] });
+    expect(v.level).toBe(1); // it opens on the actor's
     expect(v.cellAt(v.layout().tactical[0] * 10 + 1, v.layout().tactical[1] * 20 + 1, 10, 20)).toEqual([0, 7]);
     expect(v.actorOff).toBe(false);
-    v.now({ origin: [0, 0] }); // `<`: another level, not following any more
+    v.act("level(-1)"); // `<`: another level, not following any more
     expect([v.follow, v.actorOff]).toEqual([false, true]);
+  });
+});
+
+describe("the levels", () => {
+  const SHADE: XY[] = [[2, 2], [8, 3], [4, 9], [7, 10]];
+
+  it('Scenarios "Up a level" and "Looking right": the cursor on its nearest shaded cell, following off', () => {
+    const v = made({ levels: LOFT, shade: SHADE, cursor: [1, 2, 2], actor: [2, 2] });
+    v.act("level(1)");
+    expect([v.level, v.cursor, v.follow]).toEqual([1, [4, 9], false]);
+    expect(v.levels).toEqual([[1, [4, 9]]]); // the server told once
+  });
+
+  it('Scenario "Looking left": the ground, its cells under the mouse', () => {
+    const v = made({ levels: LOFT, shade: SHADE, actor: [3, 8] });
+    v.act("level(-1)");
+    const [c, r] = v.layout().tactical;
+    expect(v.cellAt((c + 2 * 8) * 10 + 5, (r + 3) * 20 + 5, 10, 20)).toEqual([8, 3]);
+    expect(v.levels).toEqual([[0, null]]); // no cursor: the map isn't focused
+  });
+
+  it('Scenario "The end of the levels"', () => {
+    const v = made({ levels: LOFT, actor: [3, 8] });
+    v.act("level(1)");
+    v.act("level(-1)");
+    v.act("level(-1)");
+    expect([v.level, v.notes]).toEqual([0, ["information: No level above the mezzanine", "information: No level below the bar floor"]]);
+  });
+
+  it('Scenarios "One level" and "A single-level map": a warning, the window still', () => {
+    const v = made();
+    v.act("pan(5,5)");
+    v.act("level(1)");
+    expect([corner(v), v.notes]).toEqual([[5, 5], ["warning: This map has one level"]]);
+  });
+
+  it('Scenario "Following the turn": a `follow` on the other level goes there while following, and tells', () => {
+    const v = made({ levels: LOFT, actor: [2, 2] });
+    v.now({ actor: [3, 8], look: [1, 3, 8, "follow"] });
+    expect([v.level, v.follow, v.levels]).toEqual([1, true, [[1, null]]]);
+    v.act("level(-1)");
+    v.now({ look: [2, 3, 8, "follow"] });
+    expect(v.level).toBe(0);
+  });
+
+  it("the server's own looks aren't told back; `level` leaves the window", () => {
+    const v = made({ levels: loft([40, 40]) });
+    v.act("pan(6,6)");
+    v.now({ look: [1, 20, 60, "level"] });
+    expect([v.level, corner(v), v.levels]).toEqual([1, [6, 6], []]);
+    v.now({ look: [2, 30, 30, "turn"] });
+    expect([v.level, corner(v), v.levels]).toEqual([0, [20, 25], []]);
+  });
+
+  it("[ and ] go to a fighter's level, c to the actor's, following again", () => {
+    const v = made({ levels: LOFT, actor: [2, 2], jumps: [[2, 2], [3, 8]] });
+    v.act("jump(1)");
+    expect([v.level, v.follow]).toEqual([1, false]);
+    v.act("recentre");
+    expect([v.level, v.follow]).toEqual([0, true]);
+  });
+
+  it("a level asked for before it is in shows as soon as it is", () => {
+    const [ground, up] = LOFT;
+    const v = made({ levels: [ground, { ...up, ready: false }] });
+    v.act("level(1)");
+    expect([v.level, v.levels]).toEqual([0, []]);
+    v.now({ levels: LOFT });
+    expect([v.level, v.levels]).toEqual([1, [[1, null]]]);
+  });
+});
+
+describe("the focus the page gives", () => {
+  it("the cursor where the server will put it, the steps since kept", () => {
+    const v = made({ shade: [[3, 3], [4, 3], [5, 3]], home: [3, 3] });
+    v.focus();
+    expect(v.cursor).toEqual([3, 3]);
+    v.act("step(1,0)");
+    v.now({ cursor: [7, 3, 3] }); // the answer to the focus
+    expect(v.cursor).toEqual([4, 3]);
+    v.now({ cursor: [7, 4, 3] }); // ... and to the step
+    expect(v.cursor).toEqual([4, 3]);
+    v.now({ cursor: [8, 5, 3] }); // the server puts it elsewhere
+    expect(v.cursor).toEqual([5, 3]);
+  });
+
+  it("an answer older than the page's move says nothing of the cursor", () => {
+    const v = made({ cursor: [1, 5, 5] });
+    v.blur();
+    v.now({ cursor: undefined });
+    expect(v.cursor).toBeNull();
+  });
+
+  it("a look of the page's own holds through a resize", () => {
+    const v = made();
+    v.lookAt([25, 25], "turn");
+    v.resize(80, 20);
+    expect(corner(v)).toEqual([5, 15]);
   });
 });
 
@@ -122,13 +231,13 @@ describe("the host's looks", () => {
     expect(corner(v)).toEqual([4, 0]);
   });
 
-  it("one followed onto a level not shown: its level asked for once, the look applied when it comes", () => {
-    const v = made({ size: [40, 40] });
+  it("one followed onto a level not in yet: applied when it comes", () => {
+    const [ground, up] = loft([40, 40]);
+    const v = made({ levels: [ground, { ...up, ready: false }] });
     v.now({ look: [3, 30, 71, "follow"] });
-    v.now({});
-    expect(v.levels).toEqual([[30, 71]]);
-    v.now({ origin: [0, 41] });
-    expect([corner(v), v.follow]).toEqual([[20, 25], true]);
+    expect(v.level).toBe(0);
+    v.now({ levels: [ground, up] });
+    expect([v.level, corner(v), v.follow]).toEqual([1, [20, 25], true]);
   });
 
   it("one that came before the pane had a size waits for it, and holds through a resize until a gesture", () => {
@@ -209,7 +318,7 @@ describe("the zoom", () => {
     v.act("fit");
     v.act("zoom(1)");
     expect([v.zoom, v.fitted]).toEqual([0.5, false]);
-    const w = made({ size: [30, 15] }, 40, 20); // fits at 130%
+    const w = made({ levels: one([30, 15]) }, 40, 20); // fits at 130%
     w.act("fit");
     expect(w.zoom).toBe(1.3);
     w.act("zoom(-1)");
@@ -226,8 +335,8 @@ describe("the zoom", () => {
   it("opens at 100%, whole when it doesn't fit (the placer) or when it does (the 3D view)", () => {
     expect(made({}, 40, 20).zoom).toBe(1);
     expect(made({ opens: "shrink" }, 40, 20).zoom).toBe(0.4);
-    expect(made({ opens: "shrink", size: [10, 10] }, 40, 20).zoom).toBe(1);
-    expect(made({ opens: "grow", size: [10, 10] }, 40, 20).zoom).toBe(2);
+    expect(made({ opens: "shrink", levels: one([10, 10]) }, 40, 20).zoom).toBe(1);
+    expect(made({ opens: "grow", levels: one([10, 10]) }, 40, 20).zoom).toBe(2);
     expect(made({ opens: "grow" }, 40, 20).zoom).toBe(1);
   });
 });
@@ -273,7 +382,7 @@ describe("the fighters in order", () => {
 
 describe("the loose window (3D)", () => {
   it('Scenario "Past the map\'s edge": the middle cell on the map, the strict one inside it', () => {
-    const v = made({ size: [40, 40], loose: true, actor: [3, 3] });
+    const v = made({ levels: one([40, 40]), loose: true, actor: [3, 3] });
     v.act("recentre");
     expect(v.layout().cam).toEqual([-7, -2, 20, 10]);
     v.pan(-40, -40);
@@ -284,7 +393,7 @@ describe("the loose window (3D)", () => {
   });
 
   it('Scenario "Every zoom step": the size changes at each, the middle stays', () => {
-    const v = made({ size: [10, 10], loose: true, opens: "grow", actor: [2, 2] }, 40, 20);
+    const v = made({ levels: one([10, 10]), loose: true, opens: "grow", actor: [2, 2] }, 40, 20);
     expect(v.fitted).toBe(true);
     while (v.zoomStep(-1));
     v.pan(2, -1);
@@ -303,14 +412,14 @@ describe("the loose window (3D)", () => {
   });
 
   it('Scenario "The tactical view\'s place": the padding and the rulers before the window', () => {
-    const v = made({ size: [10, 10], loose: true, rulers: true }, 40, 20);
+    const v = made({ levels: one([10, 10]), loose: true, rulers: true }, 40, 20);
     const l = v.layout();
     expect(l.tactical).toEqual([40 - 1 - 10 + 2, Math.floor((20 - 1 - 10) / 2) + 1]);
     expect(v.cellAt(l.tactical[0] * 10 + 1, l.tactical[1] * 20 + 1, 10, 20)).toEqual([0, 0]);
   });
 
   it("with room for the whole map the actor's look centres the map", () => {
-    const v = made({ size: [10, 10], loose: true, look: [1, 0, 0, "turn"] }, 40, 20);
+    const v = made({ levels: one([10, 10]), loose: true, look: [1, 0, 0, "turn"] }, 40, 20);
     expect(v.layout().cam).toEqual([-15, -5, 40, 20]);
   });
 });
