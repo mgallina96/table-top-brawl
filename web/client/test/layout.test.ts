@@ -45,8 +45,9 @@ describe("the fight screen's sizes", () => {
     expect(sized(w, h).log).toBe(rows);
   });
 
-  it("the turn panel takes 3 parts of the height and the details 2", () => {
-    expect(tracks([160, 45], SHOWN).rows).toBe(`calc(${BAR_ROWS} * var(--line)) minmax(0, 3fr) minmax(0, 2fr) calc(9 * var(--line))`);
+  it("the turn panel takes 3 parts of the height and the details 2, their border over it", () => {
+    const turn = `calc((100% - ${BAR_ROWS + 9 + 2} * var(--line)) * 0.6)`;
+    expect(tracks([160, 45], SHOWN).rows).toBe(`calc(${BAR_ROWS} * var(--line)) ${turn} minmax(0, 1fr) calc(9 * var(--line))`);
   });
 
   it("the big map over its log strip, and its line of new ones", () => {

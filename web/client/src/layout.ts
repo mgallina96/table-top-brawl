@@ -4,6 +4,8 @@
 
 const SIDE = { share: 0.32, min: 36, max: 56 }; // the turn panel and the details, left of the map (columns)
 const LOG = { share: 0.2, min: 6, max: 14 }; // the log, full width at the bottom (rows)
+const TURN_SHARE = 0.6; // the turn panel's part of the column beside the map, the details' the rest ...
+const DETAILS_BOX = 2; // ... and their border's rows (two columns each) on top
 export const BAR_ROWS = 5; // the fighters' bar at the top, its border included
 export const NARROW = 100; // under this many columns ...
 export const MAP_MIN_ROWS = 30; // ... or rows the map starts hidden
@@ -65,10 +67,11 @@ export function tracks([width, height]: Size, shown: Shown, strip = 0, note = fa
   const end = log ? ` ${lines(s.log)}` : "";
   if (shown.map === "wide") return { columns: fr(1), rows: `${lines(s.bar)} ${fr(1)}${end}`, areas: [["bar"], ["map"], ...bottom(1)] };
   if (shown.map === "hidden")
-    return { columns: `${fr(1)} ${fr(1)}`, rows: `${lines(s.bar)} ${fr(1)}${end}`, areas: [["bar", "bar"], ["turn", "details"], ...bottom(2)] };
+    return { columns: `calc((100% - ${2 * DETAILS_BOX} * var(--cell)) / 2) ${fr(1)}`, rows: `${lines(s.bar)} ${fr(1)}${end}`, areas: [["bar", "bar"], ["turn", "details"], ...bottom(2)] };
+  const turn = `calc((100% - ${s.bar + s.log + DETAILS_BOX} * var(--line)) * ${TURN_SHARE})`;
   return {
     columns: `${cols(s.side)} ${fr(1)}`,
-    rows: `${lines(s.bar)} ${fr(3)} ${fr(2)}${end}`,
+    rows: `${lines(s.bar)} ${turn} ${fr(1)}${end}`,
     areas: [["bar", "bar"], ["turn", "map"], ["details", "map"], ...bottom(2)],
   };
 }

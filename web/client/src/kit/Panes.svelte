@@ -19,7 +19,7 @@
   const b = $derived(layoutBox(rulesOf(n, { focus: false, within: false }), { ...parent, collapse }, ink, "vertical"));
   const size = $derived<[number, number]>([ui.size[0] - n.beside, ui.size[1]]);
   const s = $derived(ui.fight?.key === n.fight ? ui.fight.state : null);
-  const noted = $derived(box.kids.some((c) => n.roles[c.n.id] === "note" && c.n.style?.display !== "none")); // lines came below
+  const noted = $derived(box.kids.some((c) => n.roles[c.n.id] === "note" && (c.n.text as unknown[][] | undefined)?.some((l) => l.length))); // lines came below
   const grid = $derived(s && tracks(size, shownOf(s, size), n.strip, noted));
   const areas = $derived(grid?.areas.map((row) => `"${row.join(" ")}"`).join(" ") ?? "");
 
