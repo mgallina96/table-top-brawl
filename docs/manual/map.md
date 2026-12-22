@@ -93,6 +93,9 @@ A big map doesn't fit the pane: you see a window on it that follows the cursor. 
 - `[` and `]` centre the previous and the next fighter in initiative order;
 - `c` recentres on the fighter whose turn it is.
 
+Panning, zooming and the cursor answer at once, whatever the fight is doing: you can look around while a turn plays (it
+plays on) or while the AI thinks. Any other key, the cursor's arrows too, still finishes the animation first.
+
 The window centres on the fighter whose turn it is at the start of each of your turns, and of AI turns too while it is
 following. Panning or jumping stops it following AI turns; `c` turns it back on. While the actor is outside the window
 the pane says so.
@@ -102,7 +105,7 @@ the pane says so.
 A map with [levels](maps.md#levels) (a mezzanine over a bar, a balcony) is drawn one level at a time, the one the
 fighter whose turn it is stands on while the map follows the turn; the pane's title names it. With the map focused,
 `<` shows the level on the left and `>` the one on the right, in the order the editor's level bar draws them (the ground first; on a map without levels they say so, and at either end they say which way has no level); `[` and `]` go
-to the level of the fighter they show. The cursor, the keys and the mouse stay on the level shown, the
+to the level of the fighter they show. The cursor, the keys and the mouse stay on the level shown,
 and the ruler counts its rows. The other levels aren't hidden:
 
 - through open air (the railing gap) you see the level below, dimmed: its floor, fighters, bodies and objects;
@@ -134,8 +137,8 @@ ctrl+plus and ctrl+minus zoom the map (the numpad's too, on any keyboard layout;
 page zoom is left alone), from 50% to 400%: zoomed in, the cells are drawn bigger and the window holds fewer of them;
 zoomed out, more of the map fits. The wheel does nothing over a map. The line under the map says the zoom
 when it isn't 100%. `0` zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and kept
-fitted when the window is resized ("zoom fit" under the map); `0` again goes back to 100%, and ctrl+plus or
-ctrl+minus step on from the fit. Hold the middle button (the wheel) and drag to pan: the map follows the mouse
+fitted when the window is resized ("zoom fit" under the map); `0` again goes back to the zoom and the place you had, and ctrl+plus or
+ctrl+minus step on from the fit. Each map keeps its zoom and its place until you close it. Hold the middle button (the wheel) and drag to pan: the map follows the mouse
 while the button is held, and settles on the nearest cell when you let go.
 
 ## Overlays
@@ -229,8 +232,8 @@ embers over them and a glow on the floor (a burning tile's flames too); with gor
 off the struck fighter and land where their stains appear (a drop that hits a wall ends on the wall's splash), and a
 squeeze's crack shows over the held fighter; dust puffs up from a fighter shoved into a wall, with stone chips;
 acid arcs from the spitter's mouth and splats on the floor, and a burn fizzes up from its cell; a thrown thing flies
-at chest height along its line with a short trail. The callouts ("miss", "crit!") float over their cell. Any key ends
-the animation at once, as on the flat map; the flat map's own effects are as they always were.
+at chest height along its line with a short trail. The callouts ("miss", "crit!") float over their cell. Any key but
+a look around ends the animation at once, as on the flat map; the flat map's own effects are as they always were.
 
 The 3D view needs WebGL2 with a real graphics card. Without one (an old browser, a software renderer, `?gpu=0` in the
 page's address) the tactical view shows instead, with "3D needs WebGL2" over it.
@@ -358,7 +361,7 @@ thrown bottle flies, a hit flashes red (brighter for a critical) and fades back,
 fighter list, a pushed fighter slides. A turn plays
 in order: the move before the action, the action and its effects (with a short pause to read them), then a move after
 it. Any key or click finishes the animation at once and then
-does what it does. `Z` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
+does what it does, but for the ones that only look around the map (panning, zooming, `c`, `[`, `]`). `Z` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
 
 Motion keeps fixed speeds: a fighter walks a cell in a twentieth of a second, however far they go, so a long dash
 takes longer than a step (a 24-cell run is over a second), and a long throw flies longer than a short one. The turn

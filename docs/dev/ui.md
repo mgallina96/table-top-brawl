@@ -113,7 +113,7 @@ title and its key can't drift apart. A row id may be `a|b` for a key that serves
 - **The log is focusable but not by a click**, so selecting its text never takes the focus from the actions. The
   strip under the big map has a top border for its title, so `strip_rows()` counts `STRIP_BORDER` on top of the
   lines.
-- **Levels.** `<` and `>` step along `level_order()`, the order the overview and the editor's level bar draw the
+- **Levels.** `<` and `>` step along `level_order()`, the order the editor's level bar draws the
   levels left to right; change the order there.
 
 ## Timers and readiness
@@ -128,9 +128,9 @@ title and its key can't drift apart. A row id may be `a|b` for a key that serves
 
 ## Drawing the map
 
-- **Where it lives.** The drawing and the map's logic are in `fights.present.map` (`draw.py`: the drawing, the
-  window, the overview, motion and callouts; `state.py`: `MapState`, the keys, the mouse, the motion and the held
-  callouts on a clock it is given; `describe.py`: a cell in words). A test that patches a motion or callout constant
+- **Where it lives.** The drawing and the map's logic are in `fights.present.map` (`draw.py`: the drawing,
+  motion and callouts; `state.py`: `MapState`, the cursor and what it may stand on, the looks asked for, the mouse, the
+  motion and the held callouts on a clock it is given; the window and the zoom are the browser's, `docs/dev/web.md`; `describe.py`: a cell in words). A test that patches a motion or callout constant
   patches `fights.present.map.draw`.
 - `map_text()` draws the pane; `draw_cell()` draws one cell from a **tile** (`engine/tilesets.py`; `ascii` reads
   glyphs from the map file because the engine's grid keeps none). A tileset's glyphs must be single-width (wcwidth),
@@ -139,7 +139,7 @@ title and its key can't drift apart. A row id may be `a|b` for a key that serves
   them as they are), the ground marks (`ground_marks=`, the state's blood and scorch: a tint, a glyph on bare floor),
   objects, fighters (a label from the name's first letters), overlays (threat and sight, off by default so the frozen
   drawing is unchanged), the turn's marks (move path, `to` and `then` destination, shaded cells), the fog (`fog=`,
-  over the content), the cursor and the selection (above the fog). Each layer is a pure function over the grid, so
+  over the content), the cursor and the selection (above the fog; the editor's only, a screen's cursor is the browser's). Each layer is a pure function over the grid, so
   the editor's painter and the onion skin reuse them; the editor passes no ground marks and no fog.
 - **Two kinds of marks.** `map_text(marks=)` is the turn's path marks (`preview_marks()`); `ground_marks=` is the
   state's `marks` (`fights.engine.marks`). The names differ on purpose: the path marks came first and every caller
@@ -153,8 +153,8 @@ title and its key can't drift apart. A row id may be `a|b` for a key that serves
   the state before and after and the turn's events (`Moved`, `Fled`, push and landing slides, the move after the
   action) and returns frames; `callout_specs()` turns the same events into short words, never numbers. Neither may
   write to the state, and both are skipped on a dry run and when the map isn't showing.
-- The `Viewport` is the window: fitted to the pane, refitted on resize, one level at a time on a levelled map. The
-  overview scales through `OvScale`.
+- A `Viewport` is the cells drawn, one level at a time on a levelled map: the whole level (`Viewport.whole()`), but for
+  a still of a part of it (the icon preview's strip).
 
 ## The editor
 

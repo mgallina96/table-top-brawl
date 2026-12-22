@@ -3,7 +3,7 @@
     uv run python tests/bench_ui.py                    # every measurement, 50 runs each, on the fixture fight
     uv run python tests/bench_ui.py -n 10 --only web   # fewer runs; server or browser (web: both)
     uv run python tests/bench_ui.py -n 20 --only start # the start menu on the web host
-    uv run python tests/bench_ui.py -n 20 --map        # the map: cursor, pan, overview, an animation's frames
+    uv run python tests/bench_ui.py -n 20 --map        # the map: cursor, pan, fit, an animation's frames
     uv run python tests/bench_ui.py -n 20 --fight      # the fight screen: start-up, keys, act, undo, an AI turn
     uv run python tests/bench_ui.py -n 10 --campaign-tournament  # the bracket, a match, the campaign screen
     uv run python tests/bench_ui.py -n 10 --world                # the world screen, its keys, a peaceful step
@@ -23,8 +23,8 @@ printout (--out). The Textual baselines these rows were once held to are gone wi
 - The start menu (`--only start`, and in a full run): the web host's (a Session's start-up and handle() of `down`)
   and in Chromium start-up to the first paint and `down` / `up` in the New list to the next paint.
 
---map (the map, web-mapview): the viewer's map for a cursor move (`right` / `left`), a pan (`L` / `H`) and the
-overview's toggle (`z`): the host's handle() and Chromium's key to the next paint; then the intervals between an
+--map (the map, web-mapview): the viewer's map for a cursor move (`right` / `left`), a pan (`L` / `H`) and the whole
+map's toggle (`z`): Chromium's key to the next paint; the host's handle() of a cursor told and of a hover; then the intervals between an
 animation's painted frames in Chromium (Aida's step, entry 3 to 4) and a `play` message's size.
 
 --fight (web-fight): the fight screen of the fixture duo on the Night Alley (side by side, motion and callouts off)
@@ -206,12 +206,13 @@ def bench_browser(folder: Path, runs: int) -> dict | None:
 # --------------------------------------------------------------------------- the map (--map)
 
 KEY_BUDGET = 1000 / 60  # the roadmap's budget: key to paint within a frame at p95, an animation at 60 frames a second
-MAP_KEYS = {"cursor": ("right", "left"), "pan": ("L", "H"), "overview": ("z", "z")}
+MAP_KEYS = {"cursor": ("right", "left"), "pan": ("L", "H"), "fit": ("z", "z")}
 BROWSER_KEYS = {"right": "ArrowRight", "left": "ArrowLeft", "L": "Shift+L", "H": "Shift+H", "z": "z"}
 
 
 def bench_map_server(folder: Path, runs: int) -> dict:
-    """The viewer's host on the map: handle() of a cursor move, a pan, the overview, and the size of a `play`."""
+    """The viewer's host on the map: handle() of a cursor told and of a hover (a pan and a zoom send nothing), and the
+    size of a `play`."""
     from fights.web.host import Session  # noqa: PLC0415
     from fights.web.replay import ReplayData, ReplayProgram  # noqa: PLC0415
 
@@ -219,12 +220,13 @@ def bench_map_server(folder: Path, runs: int) -> dict:
     s.presenter.show(3)
     s.view_message()
     s.handle({"type": "key", "key": "m"})
-    out: dict[str, list[float]] = {k: [] for k in MAP_KEYS}
-    out["play_bytes"] = []
+    out: dict[str, list[float]] = {"cursor": [], "hover": [], "play_bytes": []}
+    cells = sorted(s.presenter.maps["mapcells"].shade)[:2]
     for i in range(runs):
-        for what, keys in MAP_KEYS.items():
+        x, y = cells[i % 2]
+        for what, action in (("cursor", "cursor"), ("hover", "move")):
             t0 = time.perf_counter()
-            s.handle({"type": "key", "key": keys[i % 2]})
+            s.handle({"type": "map", "id": "mapcells", "action": action, "x": x, "y": y})
             out[what].append(1000 * (time.perf_counter() - t0))
     s.handle({"type": "key", "key": "escape"})
     for _ in range(runs):
@@ -235,7 +237,7 @@ def bench_map_server(folder: Path, runs: int) -> dict:
 
 
 def bench_map_browser(folder: Path, runs: int) -> dict | None:
-    """The viewer's map in Chromium: key to the next paint for a cursor move, a pan and the overview's toggle, and
+    """The viewer's map in Chromium: key to the next paint for a cursor move, a pan and the whole map's toggle, and
     the intervals between an animation's painted frames (Aida's step, entry 3 to 4, again and again)."""
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
 

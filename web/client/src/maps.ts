@@ -9,6 +9,8 @@ export interface MapHandle {
   // end a playing motion now (steady-motion: only this client's key or press, or a new view), and a transition
   // between its views (map-3d-tactical-transition) unless `key` is its view key (the host's answer turns it back)
   settle: (reason: CutReason, key?: string) => void;
+  // a view key's action (the node's `view_keys`, `free_keys`), done by the map's view; false: not one of its
+  act: (action: string) => boolean;
 }
 
 export const maps = new Map<string, MapHandle>();

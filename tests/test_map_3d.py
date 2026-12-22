@@ -8,7 +8,6 @@ names are found (the fixture data stays as it is). The client's side (the quads,
 
 from __future__ import annotations
 
-import itertools
 import json
 
 from fights import fight as F
@@ -20,7 +19,6 @@ from fights.present.fight import setup as FS
 from fights.present.fight.screen import FightPresenter, FightProgram
 from fights.present.map import draw as MD
 from fights.present.map import layers as LY
-from fights.present.map.state import ZOOMS, MapState
 from fights.web import host as H
 from fights.web import spans as SP
 from present import Harness
@@ -81,15 +79,9 @@ def map_node(s: H.Session) -> dict:
 
 
 def node_cell(s: H.Session, cell: tuple[int, int]) -> tuple[int, int]:
-    """Map cell `cell` in the map node's own cells (through the window drawn: the 3D view's whole level)."""
-    m = s.presenter.maps["map"]
-    return m.drawn_ruler[0] // 2 + cell[0] - m.drawn.x0, m.drawn_ruler[1] + cell[1] - m.drawn.y0
-
-
-def floor_cell(s: H.Session, cell: tuple[int, int]) -> tuple[int, int]:
-    """Map cell `cell` in the node's `floor` (the drawn window's own cells)."""
-    m = s.presenter.maps["map"]
-    return cell[0] - m.drawn.x0, cell[1] - m.drawn.y0
+    """Map cell `cell` in the map node's own cells (the whole level shown)."""
+    shown = s.presenter.maps["map"].shown
+    return cell[0] - shown.x0, cell[1] - shown.y0
 
 
 def floor_glyph(grid: dict, cell: tuple[int, int], tileset: str | dict | None) -> str:
@@ -169,26 +161,6 @@ def test_the_wire(tmp_path, monkeypatch):
 # =========================================================================== the tactical transition
 
 
-def test_the_hosts_place(tmp_path, monkeypatch):
-    """Scenario "The host's place": the arena in 3D in a pane larger than the map (padded), rulers on: `tactical` is
-    the padding plus the rulers; in the tactical view of the same window that place is the window's first cell."""
-    s = web_fight(tmp_path, monkeypatch)
-    fp, m = s.presenter, s.presenter.maps["map"]
-    if not fp.rulers:
-        s.handle({"type": "key", "key": "R"})
-    n = map_node(s)
-    assert m.pad != (0, 0) and m.ruler != (0, 0)  # padded, with rulers
-    assert n["tactical"] == [m.pad[0] + m.ruler[0], m.pad[1] + m.ruler[1]]
-    window = m.window.strict()
-    assert n["flat"] == [*node_cell(s, (window.x0, window.y0)), window.cols, window.rows]
-    s.handle({"type": "key", "key": "3"})  # the tactical view of the same window
-    flat = map_node(s)
-    assert m.window == window and "view3d" not in flat
-    assert flat["offset"] == list(m.pad)
-    assert m.cell_at(*n["tactical"]) == (m.window.x0, m.window.y0)
-    assert m.cell_at(n["tactical"][0] - 1, n["tactical"][1]) is None  # the ruler before it
-
-
 def test_the_view_key_on_the_node(tmp_path, monkeypatch):
     """`view_key` is the view switch's key (`3`) on the map node in both views."""
     s = web_fight(tmp_path, monkeypatch)
@@ -208,7 +180,7 @@ def test_the_floor_under_a_fighter(tmp_path, monkeypatch):
     fp = s.presenter
     x, y = node_cell(s, AIDA)
     assert n["cells"][y][x][0] == MD.label_of("Aida Grassi", [c["name"] for c in fp.chars])
-    fx, fy = floor_cell(s, AIDA)
+    fx, fy = node_cell(s, AIDA)
     floor = n["floor"][fy][fx]
     assert floor[0] == floor_glyph(fp.grid, AIDA, fp.tileset)
     assert floor[3] & SP.FLOOR and not floor[3] & (SP.LABEL | SP.SOLID)
@@ -227,20 +199,16 @@ def test_a_wall_in_the_floor():
         assert floor[y][x][0] != floor_glyph(grid, (x, y), "dark"), (x, y)
 
 
-def test_a_cursor_move_patches_the_floor(tmp_path, monkeypatch):
-    """Scenario "A cursor move patches the floor": the cursor one cell on the focused map: a `floor` op with the two
-    cells whose look changed, as the `cells` op has."""
+def test_a_cursor_move_patches_nothing(tmp_path, monkeypatch):
+    """The cursor told one cell further on the focused map: no op of the 3D view's floor nor of the cells (the client
+    draws the cursor on both itself)."""
     s = web_fight(tmp_path, monkeypatch)
     s.handle({"type": "key", "key": "m"})
     m = s.presenter.maps["map"]
-    before = m.cursor
-    patch = s.handle({"type": "key", "key": "right"})
-    assert m.cursor != before
-    ops = {op["op"]: op for op in ops_of(patch, "map")}
-    assert len(ops["floor"]["cells"]) == 2  # noqa: PLR2004  the cell it left and the one it entered
-    assert len(ops["cells"]["cells"]) == 2  # noqa: PLR2004
-    left, entered = (floor_cell(s, before), floor_cell(s, m.cursor))
-    assert {(c[0], c[1]) for c in ops["floor"]["cells"]} == {left, entered}
+    to = Harness.next_shaded(m, 1, 0)
+    patch = s.handle({"type": "map", "id": "map", "action": "cursor", "x": to[0], "y": to[1]})
+    assert m.cursor == to
+    assert not {op["op"] for op in ops_of(patch, "map")} & {"floor", "cells"}
 
 
 # =========================================================================== standing cells
@@ -276,14 +244,13 @@ def test_a_flat_tile_that_blocks():
     assert list(out["shapes"][out["cells"][0][0] - 1])[:3] == [2.0, 0.1, "brick"]
 
 
-def test_the_window_and_its_shift(tmp_path, monkeypatch):
-    """`solids` covers the drawn window (its first cell `at` in the node's cells), as `floor` does."""
+def test_the_whole_levels_shapes(tmp_path, monkeypatch):
+    """`solids` and `floor` cover the level shown, as the node's cells do (its first cell theirs)."""
     s = web_fight(tmp_path, monkeypatch)
     n = map_node(s)
-    m = s.presenter.maps["map"]
-    assert n["solids"]["at"] == list(node_cell(s, (m.drawn.x0, m.drawn.y0)))
-    assert len(n["solids"]["cells"]) == len(n["floor"]) == m.drawn.rows
-    assert len(n["solids"]["cells"][0]) == len(n["floor"][0]) == m.drawn.cols
+    assert n["solids"]["at"] == [0, 0]
+    assert len(n["solids"]["cells"]) == len(n["floor"]) == len(n["cells"]) == 10  # noqa: PLR2004
+    assert len(n["solids"]["cells"][0]) == len(n["floor"][0]) == len(n["cells"][0]) == 10  # noqa: PLR2004
 
 
 WALLS = {"#": {"name": "the wall", "blocks": True, "opaque": True}}
@@ -299,110 +266,43 @@ def wide_fight(tmp_path, monkeypatch, *, on: bool = True) -> H.Session:
     )
 
 
-def test_the_whole_level_and_the_camera(tmp_path, monkeypatch):
+def test_the_whole_level(tmp_path, monkeypatch):
     """Scenario "The camera after a pan" (the host's side): a map wider than its pane in 3D: the text, `floor` and
-    `solids` cover the whole level, `cam` is the window in the node's cells, and a pan moves `cam` alone."""
+    `solids` cover the whole level, and nothing of the camera is the host's: a pan's key goes back to the client."""
     s = wide_fight(tmp_path, monkeypatch)
-    m = s.presenter.maps["map"]
     n = map_node(s)
-    assert m.window.cols < 120  # noqa: PLR2004  the map is wider than its pane
-    assert len(n["floor"][0]) == len(n["solids"]["cells"][0]) == 120  # noqa: PLR2004
-    assert len(n["cells"]) >= 12 and len(n["cells"][0]) >= 120  # noqa: PLR2004  the whole level, no rulers
-    assert n["cam"] == [*node_cell(s, (m.window.x0, m.window.y0)), m.window.cols, m.window.rows]
+    assert len(n["cells"][0]) == len(n["floor"][0]) == len(n["solids"]["cells"][0]) == 120  # noqa: PLR2004
+    assert not {"cam", "flat", "tactical", "zoom"} & set(n)
     s.handle({"type": "key", "key": "m"})
-    patch = s.handle({"type": "key", "key": "shift+right"})
-    assert m.window.x0 > 0
-    sets = [op["f"] for op in ops_of(patch, "map") if op["op"] == "set"]
-    assert any(f.get("cam") == [*node_cell(s, (m.window.x0, m.window.y0)), m.window.cols, m.window.rows] for f in sets)
-    assert not any(op["op"] == "floor" for op in ops_of(patch, "map"))  # the scene stays: the camera moves
+    patch = s.handle({"type": "key", "key": "shift+right"})  # pressed before the page knew of the focus
+    assert not ops_of(patch, "map")
+    assert s.take_plays() == [{"type": "map_key", "id": "map", "key": "shift+right"}]
 
 
-def test_the_camera_past_the_edges(tmp_path, monkeypatch):
-    """Scenario "Past the map's edge": in 3D the window centres on a fighter by the border and pans until its middle
-    cell is the map's last; `flat` stays inside the map, and so does the tactical view's window."""
+def test_a_click_on_any_cell_of_the_level(tmp_path, monkeypatch):
+    """Scenarios "A click on a cell" and "A click off the window" (the host's side): the cell sent is the presenter's,
+    wherever the client's window is."""
     s = wide_fight(tmp_path, monkeypatch)
-    m = s.presenter.maps["map"]
-    m.zoom = 3.0
-    s.presenter.board.zoomed()
-    m.window.centre_on((3, 3))
-    assert m.window.centre() == (3, 3) and m.window.x0 < 0
-    m.pan(-50, -50)
-    assert m.window.centre() == (0, 0)
-    n = map_node(s)
-    assert n["cam"][:2] == list(node_cell(s, (m.window.x0, m.window.y0)))
-    assert n["flat"][:2] == list(node_cell(s, (0, 0)))
-    s.handle({"type": "key", "key": "3"})
-    assert (m.window.x0, m.window.y0) == (0, 0) and not m.window.loose
-
-
-def test_every_zoom_step_moves_the_camera(tmp_path, monkeypatch):
-    """Scenario "Every zoom step": on a map smaller than its pane a fight opens with the map fitted; then each step
-    out and in gives `cam` another size, bigger out and smaller in, and a view the player panned stays where it is."""
-    s = web_fight(tmp_path, monkeypatch)
-    m = s.presenter.maps["map"]
-    assert m.fitted and m.window.cols >= m.grid["w"]
-    while m.zoom_step(-1):
-        pass
-    s.presenter.board.zoomed()
-    m.pan(3, 2)
-    sizes, centre = [], m.window.centre()
-    while True:
-        sizes.append(tuple(map_node(s)["cam"][2:]))
-        if not m.zoom_step(1):
-            break
-        s.presenter.board.zoomed()
-        assert m.window.centre() == centre
-    assert len(sizes) == len(ZOOMS)
-    assert all(a > b for one, two in itertools.pairwise(sizes) for a, b in zip(one, two, strict=True))
-
-
-def test_a_click_through_the_whole_level(tmp_path, monkeypatch):
-    """In 3D a place on the text is a cell of the whole level drawn (MapState.drawn), whatever the window shows."""
-    s = wide_fight(tmp_path, monkeypatch)
-    m = s.presenter.maps["map"]
-    far = (100, 4)
-    assert far[0] >= m.window.x0 + m.window.cols  # off the window: still in the scene
-    x, y = node_cell(s, far)
-    assert m.cell_at(2 * x, y) == far
-
-
-def test_the_flat_map_where_3d_cant_draw(tmp_path, monkeypatch):
-    """Scenario "No GPU" (the host's side): the client's `no3d`: the window drawn again (no floor, no camera), the
-    flat map as it always was; `view3d` stays as the player set it."""
-    s = wide_fight(tmp_path, monkeypatch)
-    m = s.presenter.maps["map"]
-    s.handle({"type": "map", "id": "map", "action": "no3d"})
-    n = map_node(s)
-    assert m.scene is None and m.drawn is m.window
-    assert not {"floor", "solids", "cam"} & set(n)
-    assert s.presenter.view3d
+    clicked = []
+    s.presenter.board.fight.maps["map"].emit = clicked.append
+    for action in ("down", "up"):
+        s.handle({"type": "map", "id": "map", "action": action, "x": 100, "y": 4})
+    assert [e.cell for e in clicked if hasattr(e, "cell")] == [(100, 4)]
 
 
 def test_callouts_float_not_on_the_floor(tmp_path, monkeypatch):
-    """A callout held over the map is in `cells` (the client floats it as a tag) and not in `floor`: shown once."""
+    """A callout held over the map is in the node's `calls`, in both views, and in neither the cells nor the floor."""
     s = web_fight(tmp_path, monkeypatch)
     m = s.presenter.maps["map"]
-    m.held = (("target", AIDA, "miss", "bold #ffffff on #aa0000"),)
-    s.presenter.board.refresh_map()
-    n = map_node(s)
     text = lambda rows: "".join(c[0] for row in rows for c in row)  # noqa: E731
-    assert "miss" not in text(n["floor"])
-    assert n["calls"] == [[*node_cell(s, AIDA), "miss", "#ffffff", MD.CALLOUT_BG]]  # on Aida's own cell, not beside it
-    s.handle({"type": "key", "key": "3"})
-    m.held = (("target", AIDA, "miss", "bold"),)  # the key ended them
-    s.presenter.board.refresh_map()
-    assert "calls" not in map_node(s) and "miss" in text(map_node(s)["cells"])  # the flat map places it as text
-
-
-def test_a_click_on_a_cell_reaches_the_host():
-    """Scenario "A click on a cell" (the host's side): offset (4, 1), the window's corner (10, 0): the place the
-    client sends for the cell (12, 2), column 8, row 3, is the cell (12, 2) for MapState.cell_at()."""
-    grid = R.load_map(BAR)
-    state = MapState()
-    state.grid = grid
-    state.window = MD.Viewport(10, 0, 10, 10, w=grid["w"], h=grid["h"])
-    state.pad = (4, 1)
-    assert state.cell_at(8, 3) == (12, 2)
+    for view in ("3D", "tactical"):
+        m.held = (("target", AIDA, "miss", "bold #ffffff on #aa0000"),)
+        s.presenter.board.refresh_map()
+        n = map_node(s)
+        assert ("floor" in n) is (view == "3D")
+        assert "miss" not in text(n.get("floor", ())) and "miss" not in text(n["cells"])
+        assert n["calls"] == [[*node_cell(s, AIDA), "miss", "#ffffff", MD.CALLOUT_BG]]  # on Aida's own cell
+        s.handle({"type": "key", "key": "3"})  # the key ends them
 
 
 # =========================================================================== the editor

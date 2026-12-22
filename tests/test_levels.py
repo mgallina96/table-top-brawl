@@ -148,7 +148,7 @@ class TestMapFile:
         win = PM_DRAW.Viewport.whole(g)
         ground = PM_DRAW.map_text(g, [c], tileset="ascii", window=win).plain.splitlines()
         assert len(ground) == g["h"] and "A " not in "".join(ground)
-        win.show_level(1)
+        win = PM_DRAW.Viewport.whole(g, 1)
         mezz = PM_DRAW.map_text(g, [c], tileset="ascii", window=win).plain.splitlines()
         assert len(mezz) == g["h"] and mezz[2][4:6] == "A "
         lines = PM_DRAW.map_text(g, [c], tileset="ascii").plain.splitlines()
@@ -158,7 +158,7 @@ class TestMapFile:
         """The stair (`up`, the ground's 1,4) is drawn on its landing too (the mezzanine's 1,4, a plain floor cell)."""
         win = PM_DRAW.Viewport.whole(g)
         ground = PM_DRAW.map_text(g, [], tileset="ascii", window=win).plain.splitlines()
-        win.show_level(1)
+        win = PM_DRAW.Viewport.whole(g, 1)
         mezz = PM_DRAW.map_text(g, [], tileset="ascii", window=win).plain.splitlines()
         assert ground[4][2] == "S" and mezz[4][2] == "S" and mezz[4][4] == ground[4][4] != "S"  # only the landing
         assert PM_DRAW.stair_below(up(g, 1, 4), g, PM_DRAW.map_layout(g)[0]) == (1, 4)
@@ -1070,8 +1070,7 @@ def char_at(name, cell):
 
 def drawn(g, chars, level, **kw):
     """map_text() of one whole level: (its lines, the Text, the window)."""
-    win = PM_DRAW.Viewport.whole(g)
-    win.show_level(level)
+    win = PM_DRAW.Viewport.whole(g, level)
     text = PM_DRAW.map_text(g, chars, tileset="ascii", window=win, **kw)
     return text.plain.split("\n"), text, win
 
@@ -1083,22 +1082,10 @@ def style_at(text, w, x, y):
 
 
 class TestOneLevel:
-    def test_the_window_keeps_to_a_level(self, g):
-        win = PM_DRAW.Viewport(0, 0, 4, 3, w=10, h=6, levels=2)
-        assert (win.level, win.y_min) == (0, 0)
-        win.centre_on(up(g, 8, 4))  # a mezzanine cell: the window goes up there
-        assert win.level == 1 and win.y0 >= 7 and win.y0 + win.rows <= 13 and win.contains(up(g, 8, 4))
-        win.pan(0, -20)  # never into the bar floor's band
-        assert win.y0 == 7
-        assert win.reveal((2, 2)) and win.level == 0 and win.contains((2, 2))
-        assert win.show_level(1) and win.y0 == 8 and not win.show_level(1)  # the same part of the other level
-        assert PM_DRAW.Viewport.whole(g).key() == (0, 0, 10, 6, 10, 6)
-
-    def test_the_ruler_counts_rows_within_the_level(self, g):
-        win = PM_DRAW.Viewport.whole(g)
-        win.show_level(1)
-        lines = PM_DRAW.ruled(PM_DRAW.map_text(g, [], window=win), win).plain.split("\n")
-        assert [line[:2] for line in lines[1:]] == [" 0", " 1", " 2", " 3", " 4", " 5"]
+    def test_one_level_whole(self, g):
+        for level in (0, 1):
+            win = PM_DRAW.Viewport.whole(g, level)
+            assert (win.level, win.x0, win.y0, win.cols, win.rows) == (level, 0, 7 * level, 10, 6)
 
     def test_the_legend_lists_the_level_shown(self, g):
         ground = PM_DRAW.legend_text(g, [], None, {}, 200, level=0).plain
@@ -1137,32 +1124,16 @@ class TestOneLevel:
     def test_someone_overhead(self, g):
         """The ground is shown and A stands on the mezzanine above a ground cell: the ↑ mark, 1 above."""
         a, b = char_at("A", up(g, 2, 2)), char_at("Bo", (6, 4))
-        lines, _, win = drawn(g, [a, b], 0)
+        lines, _, ground = drawn(g, [a, b], 0)
         assert lines[2][4:6] == PM_DRAW.OVERHEAD and "A " not in "".join(lines)
-        counts = PM_DRAW.offscreen(win, [a, b])
-        assert counts == {"above": {None: 1}}
-        assert "1 above" in PM_DRAW.offscreen_text(counts, {}).plain
-        win.show_level(1)
-        assert PM_DRAW.offscreen(win, [a, b]) == {"below": {None: 1}}
+        assert PM_DRAW.elsewhere(ground, [a, b]) == (("above", PM_DRAW.NO_SIDE_COLOR, 1),)
+        assert PM_DRAW.elsewhere(PM_DRAW.Viewport.whole(g, 1), [a, b]) == (("below", PM_DRAW.NO_SIDE_COLOR, 1),)
 
-    def test_the_overview_shows_the_levels_side_by_side(self, g):
-        a = char_at("A", up(g, 2, 2))
-        text, s = PM_DRAW.overview_text(g, [a], cols=40, rows=10)
-        lines = text.plain.split("\n")
-        assert lines[0].startswith("the bar f") and "the mezza" in lines[0]  # each cut to its level's width
-        assert PM_DRAW.ov_size(g) == (22, 6)
-        assert PM_DRAW.ov_spot(up(g, 2, 2), g) == (14, 2) and PM_DRAW.ov_unspot((14, 2), g) == up(g, 2, 2)
-        assert PM_DRAW.ov_unspot((10, 2), g) is None  # between the two levels
-        assert PM_DRAW.ov_unspot(PM_DRAW.overview_cell(s, 14, 1), g) == up(g, 2, 3)
-        assert PM_DRAW.ov_spot((3, 4), R.default_grid()) == (3, 4)
-
-    def test_the_level_order_is_the_order_drawn_left_to_right(self, g):
-        """`<` / `>` follow PM_DRAW.level_order(): the overview puts each level at its place in it, ground first."""
+    def test_the_level_order_is_the_ground_first(self, g):
+        """`<` / `>` and the editor's level bar follow PM_DRAW.level_order(): the ground first."""
         assert PM_DRAW.level_order(g) == [0, 1]
         assert PM_DRAW.level_order({"levels": 3}) == [0, 1, 2]
         assert PM_DRAW.level_order(R.default_grid()) == [0]  # a map without levels
-        for place, z in enumerate(PM_DRAW.level_order(g)):
-            assert PM_DRAW.ov_spot(up(g, 2, 2, z), g)[0] == 2 + place * (g["w"] + PM_DRAW.OV_GAP)
 
 
 class TestFallOnScreen:
@@ -1188,12 +1159,11 @@ class TestFallOnScreen:
         PM_DRAW.callout_frames(anim, specs)
         assert not any(sp[0] == "fall" for sp in anim[on_air[-1]].calls)
         assert any(sp[0] == "fall" for sp in anim[landed].calls)
-        win = PM_DRAW.Viewport.whole(g)
-        win.show_level(1)
+        win = PM_DRAW.Viewport.whole(g, 1)
         frame = PM_DRAW.map_text(g, scene, window=win, frame=anim[on_air[-1]], tileset="ascii")
         assert frame.plain.split("\n")[2][8:10] == "Bo" and "dim" not in style_at(frame, 10, 4, 2)
-        placed = PM_DRAW.place_callouts(specs, g, win)
-        assert [(c.kind, c.text) for c in placed if c.kind != "actor"] == [("fall", "falls")]  # B's own: downstairs
+        upstairs = [(kind, text) for kind, (_, y), text, _ in specs if kind != "actor" and y in win.spans()[1]]
+        assert upstairs == [("fall", "falls")]  # B's own: downstairs
         after = PM_DRAW.map_text(g, scene, window=win, tileset="ascii")
         assert "dim" in style_at(after, 10, 4, 2)  # seen through the gap now, no longer on the mezzanine
 
@@ -1322,16 +1292,12 @@ class TestFightScreen:
         async def t(app, pilot):
             view = app.part("map")
             await press(pilot, "m")  # the map focused
-            assert view.level == 1
+            assert view.level == 1 and app.harness.find("map").origin == (0, 7)
             await press(pilot, "less_than_sign")
-            assert view.level == 0 and not view.follow and "the bar floor" in str(view.border_title)
-            assert (2, 3) in view.shade
-            col, row = view.window.from_cell((2, 3))
-            await click(
-                pilot,
-                "#mappane",
-                offset=(2 + view.pad[0] + view.ruler[0] + 2 * col, 1 + view.pad[1] + view.ruler[1] + row),
-            )
+            assert view.level == 0 and "the bar floor" in str(view.border_title)
+            node = app.harness.find("map")
+            assert node.origin == (0, 0) and (2, 3) in node.shade and all(y < 6 for _, y in node.shade)
+            app.harness.map_click("map", (2, 3))
             assert app.dest == (2, 3)
             view.focus()
             await press(pilot, "greater_than_sign")
@@ -1347,7 +1313,7 @@ class TestFightScreen:
         async def t(app, pilot):
             view = app.part("map")
             await press(pilot, "m", "right_square_bracket")  # the next fighter: B, downstairs
-            assert view.level == 0 and view.window.contains((7, 2))
+            assert view.level == 0
             await press(pilot, "right_square_bracket")
             assert view.level == 1
 
@@ -1378,9 +1344,10 @@ class TestFightScreen:
         async def t(app, pilot):
             view = app.part("map")
             await press(pilot, "m")
-            before = (view.window.key(), str(view.render()))
+            before = app.harness.find("map")
             await press(pilot, "less_than_sign")
-            assert view.level is None and (view.window.key(), str(view.render())) == before
+            after = app.harness.find("map")
+            assert view.level is None and (after.look, after.text) == (before.look, before.text)
             assert app.notes[-1] == "This map has one level"
             assert str(view.border_title) == app.grid["name"] + " (m)"
 
@@ -1392,8 +1359,8 @@ class TestFightScreen:
         async def t(app, pilot):
             assert R.fight_map() is app.grid and app.grid["levels"] == 2
             view = app.part("map")
-            assert view.window.rows == app.grid["h"]  # one level at a time
-            assert "1 below" in str(view.render())  # B downstairs, under the mezzanine's floor
+            assert view.shown.rows == app.grid["h"]  # one level at a time
+            assert [e[::2] for e in app.harness.find("map").elsewhere] == [("below", 1)]  # B downstairs
             app.board.refresh_map()
             await settled(pilot)
 

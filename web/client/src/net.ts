@@ -7,33 +7,24 @@ export function setSender(fn: (msg: object) => void): void {
 }
 
 export function send(msg: object): void {
+  flushCursor();
   sender(msg);
 }
 
-// what waits for a message's own answer, by its number: the server's timers send frames between the answers, and other
-// messages (a hover, a key) have answers too
-let numbered = 0;
-const waiting = new Map<number, () => void>();
+// a map's cursor: the last cell of a display frame, always sent before anything else (Enter picks what the user saw)
+let cursor: object | null = null;
 
-/** Send `msg` with a number; `done` runs once its answer has been applied, however late (or a reconnection's view). */
-export function request(msg: object, done: () => void): void {
-  numbered += 1;
-  waiting.set(numbered, done);
-  send({ ...msg, n: numbered });
+/** Tell the server where a map's cursor is: on the next display frame, or before the next message. */
+export function sendCursor(msg: object): void {
+  if (!cursor) requestAnimationFrame(flushCursor);
+  cursor = msg;
 }
 
-/** App: the answer to message `n` applied; what waited for it runs. */
-export function answered(n: number | undefined): void {
-  const done = n === undefined ? undefined : waiting.get(n);
-  if (n !== undefined) waiting.delete(n);
-  done?.();
-}
-
-/** App: a new connection's first view applied: what the old one never answered won't be; all that waited runs. */
-export function reconnected(): void {
-  const all = [...waiting.values()];
-  waiting.clear();
-  for (const done of all) done();
+/** The cursor waiting to be told, told now. */
+export function flushCursor(): void {
+  const msg = cursor;
+  cursor = null;
+  if (msg) sender(msg);
 }
 
 /** The cell's size in CSS pixels (App measures it once the font is in). */

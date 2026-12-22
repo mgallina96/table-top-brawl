@@ -6,20 +6,20 @@
   import { flushSync, onMount, tick } from "svelte";
   import { COPY_FAILED, pageClipboard, writeClipboard } from "./clipboard";
   import { parse } from "./colour";
-  import { keyMessage } from "./input";
+  import { keyMessage, keyName } from "./input";
   import { fieldKeeps } from "./keys";
   import FighterTip from "./kit/FighterTip.svelte";
   import Node from "./kit/Node.svelte";
   import Text from "./kit/Text.svelte";
   import { maps, settleMaps } from "./maps";
-  import { answered, metrics, reconnected, setSender } from "./net";
-  import { BAD_TOKEN, LAYERS, type FighterCard, type Op, type ServerMessage } from "./protocol";
+  import { flushCursor, metrics, setSender } from "./net";
+  import { BAD_TOKEN, LAYERS, type FighterCard, type Node as ServerNode, type Op, type ServerMessage } from "./protocol";
   import { reveal, scrollerOf } from "./reveal";
   import { add, measure as timed, perfOn } from "./perf";
   import { remeasure } from "./sizes";
   import { applyOps, setFocus, setView, ui } from "./store.svelte";
   import type { Ink, Parent } from "./style";
-  import { drawn, keySent, resizeSent } from "./timing";
+  import { drawn, keyAnswered, keySent, resizeSent } from "./timing";
 
   const FONT = "'Fira Code', monospace";
   const SESSION_KEY = "fights-session";
@@ -65,10 +65,15 @@
     return [fixed[0] || fit(window.innerWidth, metrics.cw), fixed[1] || fit(window.innerHeight, metrics.lh)];
   }
 
-  function send(msg: object): void {
+  function toServer(msg: object): void {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
   }
-  setSender(send);
+  setSender(toServer);
+
+  function send(msg: object): void {
+    flushCursor(); // a map's cursor goes before what follows it
+    toServer(msg);
+  }
 
   /** The element of component `id` in the top screen. */
   function elementOf(id: string): HTMLElement | null {
@@ -118,9 +123,15 @@
       scrollMessage(msg.id, !!msg.top, msg.key, msg.lines);
       return;
     }
+    if (msg.type === "map_key") {
+      await tick(); // the patch before it (the focus, the shaded cells) is in the map's view
+      const n = ui.screens[ui.screens.length - 1]?.index.get(msg.id)?.n;
+      const action = n && actionOf(n, msg.key);
+      if (action) maps.get(msg.id)?.act(action);
+      return;
+    }
     if (msg.type === "error") {
       console.warn("server:", msg.message);
-      answered(msg.ack);
       return;
     }
     if (msg.type === "exit") {
@@ -138,8 +149,6 @@
       showFocus();
       pointerMoved = false;
       drawn("view");
-      answered(msg.ack);
-      if (msg.session) reconnected();
       return;
     }
     const before = ui.focus;
@@ -154,7 +163,6 @@
     pointerMoved = false;
     tipAfterPatch();
     drawn("patch");
-    answered(msg.ack);
   }
 
   /** The section of the page op `op` changes (?perf): the nearest pane holding its node (its id), else the screen's
@@ -214,6 +222,24 @@
     };
   }
 
+  // ---------------------------------------------------------------- the keys a map's view answers here (view.ts)
+
+  /** The view's action for `key` on map node `n`: with the focus its `view_keys`, always its `free_keys`. */
+  function actionOf(n: ServerNode, key: string, focused = true): string | undefined {
+    const own = focused ? (n.view_keys as Record<string, string> | undefined)?.[key] : undefined;
+    return own ?? (n.free_keys as Record<string, string> | undefined)?.[key];
+  }
+
+  /** `key` answered by the focused map, or by the top screen's one map; false: it is the server's. */
+  function viewKey(key: string): boolean {
+    const nodes = [...(ui.screens[ui.screens.length - 1]?.index.values() ?? [])].map((b) => b.n);
+    const focused = nodes.find((n) => n.id === ui.focus);
+    const typing = (focused?.k === "Input" || focused?.k === "CodeEditor") && !key.startsWith("ctrl+");
+    const map = focused?.k === "Map" ? focused : nodes.find((n) => n.k === "Map" && !n.fixed_zoom && maps.has(n.id));
+    const action = map && !typing ? actionOf(map, key, map === focused) : undefined;
+    return !!action && !!maps.get(map!.id)?.act(action);
+  }
+
   function onKey(ev: KeyboardEvent): void {
     const msg = keyMessage(ev);
     if (msg === null) return;
@@ -221,8 +247,9 @@
     if (target instanceof HTMLInputElement && target.dataset.field !== undefined && fieldKeeps(msg)) return;
     if (msg.type === "key" && msg.key === "ctrl+c" && (window.getSelection()?.toString() ?? "") && !selectedLog()) return; // the browser copies
     ev.preventDefault(); // every key sent is the app's: no reload, no address bar, no browser undo (GUARDED)
-    keySent();
     pointerMoved = false;
+    if (viewKey(keyName(msg))) return keyAnswered();
+    keySent();
     if (msg.type === "key") settleMaps("key", msg.key); // the server ends the motions before it answers a key
     send(msg);
   }
@@ -292,6 +319,7 @@
     pressed = null;
     if (!hit || !same(was, hit)) return;
     if (hit.key) {
+      if (viewKey(hit.key)) return;
       settleMaps("key", hit.key);
       send({ type: "key", key: hit.key });
       return;
@@ -338,6 +366,7 @@
     hovered = ev.target as HTMLElement | null;
     tipAt = [ev.clientX, ev.clientY];
     findTip();
+    void tick().then(findTip); // a map drops its words as the mouse leaves the cell they are about
   }
 
   /** After a patch: a map's tooltip follows its hovered cell (the server sets it), so it is looked for again. */

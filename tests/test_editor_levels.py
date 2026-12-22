@@ -349,13 +349,13 @@ def test_onion_skin(data):
         update = p.update
         p.update = lambda t: (drawn.append(t), update(t))[1]
         p.draw()
-        ground_text, ground_style = cell_look(drawn[-1], p.window, (5, 2))  # floor under the open edge
+        ground_text, ground_style = cell_look(drawn[-1], p.shown, (5, 2))  # floor under the open edge
         app.map_form.level_bar().select_level(1)
         await settled(pilot)
         p.draw()
         h = p.grid["h"] + 1
         assert p.grid["cells"][(5, 2 + h)].get("open")
-        text, style = cell_look(drawn[-1], p.window, (5, 2 + h))
+        text, style = cell_look(drawn[-1], p.shown, (5, 2 + h))
         assert text == ground_text and "o" not in text
         assert style != ground_style  # dimmed
 

@@ -4,8 +4,8 @@
 export const ZOOM_MS = 160;
 const EASE = "cubic-bezier(0.2, 0, 0.2, 1)";
 
-/** Where a map's cells are drawn: its zoom, its window's first cell, its text's offset (characters, lines), a cell's
- * width in characters. */
+/** Where a map's cells are drawn: its zoom, its window's first cell, the characters and lines before it (at that zoom:
+ * the canvas starts there), a cell's width in characters. */
 export interface Layout {
   zoom: number;
   win: [number, number];
@@ -20,11 +20,22 @@ export interface Place {
   y: number;
 }
 
-/** The place that puts the map drawn at `to` over the same cells drawn at `from` (`cell`: a character's box at 100%). */
-export function placeOver(from: Layout, to: Layout, cell: [number, number]): Place {
-  const cols = from.offset[0] - to.offset[0] + (to.win[0] - from.win[0]) * to.cw;
-  const rows = from.offset[1] - to.offset[1] + (to.win[1] - from.win[1]);
-  return { k: from.zoom / to.zoom, x: cols * cell[0] * from.zoom, y: rows * cell[1] * from.zoom };
+const REST: Place = { k: 1, x: 0, y: 0 };
+
+/** Where the canvas starts, px (`cell`: a character's box at 100%). */
+export function corner(l: Layout, cell: [number, number]): [number, number] {
+  return [l.offset[0] * cell[0] * l.zoom, l.offset[1] * cell[1] * l.zoom];
+}
+
+/** The place that puts the map drawn at `to` over the same cells drawn at `from`, themselves placed at `now` then (a
+ * step under way). */
+export function placeOver(from: Layout, to: Layout, cell: [number, number], now: Place = REST): Place {
+  const [a, b] = [corner(from, cell), corner(to, cell)];
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const x = (to.win[0] - from.win[0]) * to.cw * cell[0] * from.zoom;
+  const y = (to.win[1] - from.win[1]) * cell[1] * from.zoom;
+  const was = through(now, { k: from.zoom / to.zoom, x, y }); // from the old canvas's corner
+  return { k: was.k, x: was.x - dx, y: was.y - dy };
 }
 
 /** `inner` seen through `outer` (a step begun before the last one ended). */
@@ -37,7 +48,6 @@ export function undo(p: Place): Place {
   return { k: 1 / p.k, x: -p.x / p.k || 0, y: -p.y / p.k || 0 };
 }
 
-const REST: Place = { k: 1, x: 0, y: 0 };
 const css = (p: Place) => ({ transform: `translate(${p.x}px, ${p.y}px) scale(${p.k})` });
 
 /** The zoom steps of one map: `look`, a picture of the map as the page showed it, under its canvases. */

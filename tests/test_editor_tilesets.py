@@ -274,11 +274,5 @@ def test_rules_and_colours(data):
         await settled(pilot)
         assert doc.data["defaults"][-2] == {"tags": ["new_tag"], "tile": "feature"}
         await until(pilot, lambda: "no problems" in problems_text(app))
-        app.main.query_one("#ts-braille").value = False
-        await until(pilot, lambda: doc.data.get("braille") is False)
-        app.main.query_one("#ts-ov-floor", Input).value = "#101010"
-        await until(pilot, lambda: doc.data.get("overview") == {"floor": "#101010"})
-        app.main.query_one("#ts-ov-floor", Input).value = ""
-        await until(pilot, lambda: "overview" not in doc.data)
 
     drive(editor_app(data, tiles="dark"), test)

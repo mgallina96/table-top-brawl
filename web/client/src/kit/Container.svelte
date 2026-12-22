@@ -53,7 +53,7 @@
   {kind}
   cls={n.cls ?? ""}
   title={(n.title as string) ?? ""}
-  sub={(n.sub as string) ?? ""}
+  sub={[box.lead, (n.sub as string) ?? ""].filter(Boolean).join(" · ")}
   {click}
   tip={n.tip}
   measure={!!n.rs}

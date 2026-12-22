@@ -3,13 +3,18 @@
   // deriveds below equal and draws nothing again (a fresh `[]` or `{}` per `set` repainted a layerless map whole)
   const EMPTY = [] as never[];
   const EMPTY_RECORD = {} as Record<string, never>;
+  const OVER = "position: absolute; left: 0; top: 0; pointer-events: none"; // a canvas over the map's
   const MARK_STYLE = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 </script>
 
 <script lang="ts">
-  // A map on a canvas inside its box (the pane's border and title are the pane's): its cells as the server cut
-  // them from the map's text, patched cell by cell, its motions played (player.ts); the mouse sent as its place on
-  // the map's text (the host turns it into a map cell), never the wheel (it does nothing over a map). A node with
+  // A map on a canvas inside its box (the pane's border and title are the pane's). The node holds the whole level; what
+  // shows of it is the view's (view.ts, one a map, outside this component): the window, the zoom, the cursor, taken
+  // from the node's fields and moved by the keys (App.svelte, through `act`) and the middle button with no message.
+  // The canvas is the window's cells; a drag gives it some more round them and slides it. The cells are as the server
+  // cut them from the map's text, patched cell by cell, its motions played (player.ts); the mouse is sent as the map
+  // cell under it, never the wheel (it does nothing over a map). The cursor and the callouts are the view's looks over
+  // the cells, put on as they are painted (`dressing`), the rulers and the off-screen line the page's text. A node with
   // `ground` (web-ground-layers) has its marks drawn as shapes between its cells' passes (ground.ts) and its fog on a
   // canvas over the map's (fog.ts), both on the client's own clock. A motion's fire effects (web-fire-areas) burn on
   // the effects canvas between the two (fire.ts). Its `spills` (acid-splash) are a fizzing film the ground draws
@@ -35,9 +40,10 @@
   // has faded over the flat map (painted under it from the start), toward 3D the flat map's look is kept as a still
   // picture until the 3D view covers it.
   import { untrack } from "svelte";
-  import { ZoomGlide, placeOver, through, type Layout } from "../zoom";
-  import { DragPan, PanSender, modifiers, type Reach } from "../input";
-  import { ACTOR, CellGrid, FIGURE, MapCanvas, SOLID, TOP, drawGuides } from "../grid";
+  import { ZoomGlide, corner, placeOver, type Layout } from "../zoom";
+  import { modifiers } from "../input";
+  import { ACTOR, CELL_CHARS, CellGrid, FIGURE, LABEL, SOLID, TOP, drawGuides } from "../grid";
+  import { offScreen, placeCalls, viewOf, type Call, type Rect, type ViewFields, type ViewLayout, type XY } from "../view";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { BurstLayer, type BurstEffect } from "../bursts";
@@ -54,8 +60,8 @@
   import { Lying, type LivingEntry, type LyingEntry } from "../lying";
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
-  import { SideOverlay } from "../sideoverlay";
-  import { metrics, request, send } from "../net";
+  import { CONTROL, SideOverlay } from "../sideoverlay";
+  import { metrics, send, sendCursor } from "../net";
   import { MapMotion } from "../motion";
   import { Player } from "../player";
   import type { Cell, CellPatch, PlayedMessage, PlayFrame } from "../protocol";
@@ -67,11 +73,11 @@
   import { maps, settleMaps } from "../maps";
   import Frame from "./Frame.svelte";
   import Map3D from "../map3d/Map3D.svelte";
-  import { textPlace } from "../map3d/pick";
   import { PausableCanvas } from "../map3d/idle";
   import type { Toward } from "../map3d/morph";
+  import { HOVER_INK } from "../map3d/scene";
   import { gpuOff } from "../gpu";
-  import type { CallEntry, SceneData } from "../map3d/scene";
+  import type { CallEntry, SceneData, Sight } from "../map3d/scene";
   import type { Solids } from "../map3d/solids";
   import type { KitProps } from "./props";
 
@@ -85,17 +91,9 @@
   // again and a motion playing goes on
   const id = $derived(n.id);
   const cells = $derived((n.cells as Cell[][]) ?? EMPTY);
-  const cw = $derived((n.cw as number) ?? 2);
-  const offX = $derived((n.offset as [number, number] | undefined)?.[0] ?? 0);
-  const offY = $derived((n.offset as [number, number] | undefined)?.[1] ?? 0);
-  // a zoomed map (the server fitted its window to it): every character drawn `zoom` times bigger
-  const zoom = $derived((n.zoom as number | undefined) ?? 1);
   const bg = $derived(hex(b.ink.bg));
-  // an `auto` size on an axis is the cells' (the canvas is what gives the box its size there)
   const autoW = $derived(rules.width === "auto");
   const autoH = $derived(rules.height === "auto");
-  const needW = $derived((offX + cw * cells.reduce((w, row) => Math.max(w, row.length), 0)) * zoom);
-  const needH = $derived((offY + cells.length) * zoom);
   // the ground layers: each field one raw value, swapped by a `set` (a motion's patch holds `ground` back)
   const layered = $derived(Array.isArray(n.ground));
   const marks = $derived((n.ground as GroundMark[] | undefined) ?? EMPTY);
@@ -125,8 +123,8 @@
   // side-overlay: every living fighter's side drawn above every layer (the key, or a pick under way)
   const sideOn = $derived(n.side_overlay === true);
   const coldCells = $derived((n.cold as [number, number][] | undefined) ?? EMPTY);
-  // web-map-3d: the 3D view, its floor and its standing cells (the detail view only)
-  const view3d = $derived(n.view3d === true && cw === 2);
+  // web-map-3d: the 3D view, its floor and its standing cells
+  const view3d = $derived(n.view3d === true);
   const floorCells = $derived((n.floor as Cell[][] | undefined) ?? null);
   const solids = $derived((n.solids as Solids | undefined) ?? null);
   const sceneData = $derived<SceneData | null>(
@@ -158,10 +156,6 @@
           gore: goreOn,
           overkill: overkillOn,
           sideOverlay: layered && sideOn,
-          cam: (n.cam as [number, number, number, number] | undefined) ?? null,
-          tactical: (n.tactical as [number, number] | undefined) ?? null,
-          flat: (n.flat as [number, number, number, number] | undefined) ?? null,
-          zoom,
           bg,
         }
       : null,
@@ -178,8 +172,174 @@
   const idle = $derived(view3d && !!sceneData && drawing3d);
 
   let inner: HTMLElement | undefined = $state();
+  let stage: HTMLElement | undefined = $state(); // the map's room: the box, less the off-screen line
+  let clip: HTMLElement | undefined = $state(); // the window's cells
+  let layers: HTMLElement | undefined = $state(); // every canvas, slid by a drag
   let canvasEl: HTMLCanvasElement | undefined = $state();
   let frame = $state<[number, number]>([0, 0]);
+
+  // ---------------------------------------------------------------- the view (view.ts)
+
+  let no3d = $state(false); // the 3D view failed here (no renderer): the flat map shows, `3` switches at once
+  const view = $derived(viewOf(id, (n.map_id as string | undefined) ?? ""));
+  let moved = $state(0); // counts the view's changes
+  const lineOff = $derived(n.offscreen === true);
+  const fields = $derived<ViewFields>({
+    size: [cells.reduce((w, row) => Math.max(w, row.length), 0), cells.length],
+    origin: (n.origin as XY | undefined) ?? [0, 0],
+    shade: (n.shade as "all" | XY[] | undefined) ?? (EMPTY as XY[]),
+    home: (n.home as XY | null | undefined) ?? null,
+    actor: (n.actor as XY | null | undefined) ?? null,
+    name: (n.name as string | undefined) ?? "",
+    jumps: (n.jumps as XY[] | undefined) ?? (EMPTY as XY[]),
+    cursor: (n.cursor as [number, number, number] | null | undefined) ?? null,
+    look: (n.look as [number, number, number, string] | null | undefined) ?? null,
+    opens: (n.opens as string | undefined) ?? "",
+    fixed: n.fixed_zoom ? ((n.zoom as number | undefined) ?? 1) : null,
+    rulers: n.rulers === true,
+    loose: view3d && !gpuOff && !no3d,
+  });
+  $effect.pre(() => {
+    const [v, f] = [view, fields];
+    untrack(() => {
+      v.hooks = {
+        changed: () => moved++,
+        cursorMoved: ([x, y]) => sendCursor({ type: "map", id, action: "cursor", x, y }),
+        levelWanted: ([x, y]) => send({ type: "map", id, action: "level", x, y }),
+      };
+      v.take(f);
+    });
+  });
+  $effect.pre(() => {
+    const [v, [chars, lines], w, h] = [view, frame, autoW, autoH];
+    const room = lines - (lineOff ? 1 : 0);
+    untrack(() => v.resize(chars, room, w, h));
+  });
+  // as text, so an unchanged layout leaves everything drawn from it alone
+  const layKey = $derived((void moved, JSON.stringify([view.layout(), view.dragging])));
+  const lay = $derived((JSON.parse(layKey) as [ViewLayout, boolean])[0]);
+  const dragging = $derived((JSON.parse(layKey) as [ViewLayout, boolean])[1]);
+  const zoom = $derived(lay.zoom);
+  // the cells on the canvas: the window's, with SPARE more round them while a drag slides it (drawn again only when it
+  // runs out of them)
+  const SPARE = 6;
+  let regionNow: Rect = [0, 0, 1, 1];
+  const regionKey = $derived.by(() => {
+    const [x, y, cols, rows] = lay.win;
+    const [w, h] = fields.size;
+    const [x1, y1] = [Math.ceil(x + cols), Math.ceil(y + rows)];
+    if (!dragging || view3d) regionNow = [Math.round(x), Math.round(y), cols, rows];
+    else {
+      const [rx, ry, rc, rr] = regionNow;
+      if (x < rx || y < ry || x1 > rx + rc || y1 > ry + rr) {
+        const [a, b] = [Math.max(0, Math.floor(x) - SPARE), Math.max(0, Math.floor(y) - SPARE)];
+        regionNow = [a, b, Math.min(w, x1 + SPARE) - a, Math.min(h, y1 + SPARE) - b];
+      }
+    }
+    return regionNow.join();
+  });
+  const region = $derived(regionKey.split(",").map(Number) as Rect);
+  /** A place on the page's own pixels, so the canvases are never resampled. */
+  const px = (v: number) => Math.round(v * metrics.dpr) / metrics.dpr;
+  const place = $derived.by(() => {
+    const [w, h] = [CELL_CHARS * metrics.cw * zoom, metrics.lh * zoom];
+    return {
+      left: px(lay.tactical[0] * metrics.cw * zoom),
+      top: px(lay.tactical[1] * h),
+      width: lay.win[2] * w,
+      height: lay.win[3] * h,
+      dx: px((region[0] - lay.win[0]) * w),
+      dy: px((region[1] - lay.win[1]) * h),
+      w,
+      h,
+    };
+  });
+  // an `auto` side is the map's own size; the other the box's
+  const stageCss = $derived.by(() => {
+    const r = Number(lay.ruler);
+    const line = lineOff ? metrics.lh : 0;
+    if (!autoW && !autoH) return `position: absolute; left: 0; top: 0; right: 0; bottom: ${line}px`;
+    const w = autoW ? `${(fields.size[0] + r) * place.w}px` : "100%";
+    const h = autoH ? `${(fields.size[1] + r) * place.h}px` : `${Math.max(0, frame[1] * metrics.lh - line)}px`;
+    return `position: relative; width: ${w}; height: ${h}`;
+  });
+  /** The map cell's in the level's cells, and back. */
+  const inLevel = ([x, y]: XY): XY => [x - fields.origin[0], y - fields.origin[1]];
+  const onMap = ([x, y]: XY): XY => [x + fields.origin[0], y + fields.origin[1]];
+  const same = (a: XY | null, b: XY | null) => a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
+
+  // the view's own looks over the cells: [column, row, characters (null: the cell's own), ink, background, flags]
+  type Dress = [number, number, string | null, string | null, string, number];
+  const callList = $derived((n.calls as Call[] | undefined) ?? (EMPTY as Call[]));
+  const dressKey = $derived.by(() => {
+    void moved;
+    const out: Dress[] = [];
+    const look = n.cursor_look as { bg: string; foot?: number; ghost?: string } | null | undefined;
+    if (view.cursor && look) {
+      const [x, y] = inLevel(view.cursor);
+      const foot = look.foot ?? 1;
+      for (let i = 0; i < foot * foot; i++) {
+        const at: XY = [x + (i % foot), y + Math.floor(i / foot)];
+        const taken = living.some((e) => e[0] === at[0] && e[1] === at[1]);
+        const ghost = !i && look.ghost && !taken ? look.ghost : null;
+        out.push([...at, ghost && ghost.padEnd(CELL_CHARS).slice(0, CELL_CHARS), ghost && hex(b.ink.fg), look.bg, CONTROL | (ghost ? BOLD | ITALIC : 0)]);
+      }
+    }
+    if (!idle && callList.length) {
+      const [x, y, cols, rows] = lay.win;
+      for (const c of placeCalls(callList, [Math.ceil(x), Math.ceil(y), cols, rows]))
+        c.chars.forEach((t, i) => out.push([c.cell[0] + i, c.cell[1], t, c.fg, c.bg, BOLD | TOP]));
+    }
+    return JSON.stringify(out);
+  });
+  const BOLD = 1;
+  const ITALIC = 2;
+  let dressing = new Map<string, Dress>();
+  // on the actor, drawn reversed, the cursor is their label's ink, and nothing on their figure (its ink is one colour)
+  const dress = (x: number, y: number, cell: Cell): Cell => {
+    const d = dressing.get(`${x},${y}`);
+    if (!d) return cell;
+    if (d[2] === null) return cell[3] & ACTOR ? [cell[0], cell[3] & FIGURE ? cell[1] : d[4], cell[2], cell[3] | d[5]] : [cell[0], cell[1], d[4], cell[3] | d[5]];
+    return [d[2], d[3]!, d[4], d[5] | (d[5] & TOP ? 0 : cell[3] & ~LABEL)];
+  };
+  /** The grid as it is painted, the view's looks on it (the side overlay reads the controls' cells). */
+  function dressedGrid(): CellGrid {
+    if (!dressing.size) return grid;
+    const out = new CellGrid();
+    out.rows = [...grid.rows];
+    for (const [x, y] of dressing.values()) {
+      const cell = grid.at(x, y);
+      if (!cell) continue;
+      if (out.rows[y] === grid.rows[y]) out.rows[y] = [...grid.rows[y]];
+      out.rows[y][x] = dress(x, y, cell);
+    }
+    return out;
+  }
+
+  const cursorAt = $derived((void moved, view.cursor?.join(",") ?? "")); // the tests' hook
+
+  // the words of the view in the pane's border, before the host's own
+  const words = $derived((void moved, view.words().join(" · ")));
+  const sub = $derived([words, (pane?.sub as string) ?? ""].filter(Boolean).join(" · "));
+  $effect(() => {
+    let around = pane ? null : box.parent;
+    while (around && around.n.k !== "Pane") around = around.parent;
+    if (!around) return;
+    const [frameOf, said] = [around, words];
+    untrack(() => (frameOf.lead = said));
+    return () => (frameOf.lead = "");
+  });
+  const offLine = $derived.by(() => {
+    if (!lineOff) return [];
+    const win = fields.loose ? lay.cam : lay.win;
+    const fighters = living.map((e): [XY, string] => [[e[0], e[1]], String(e[5] ?? "")]);
+    return offScreen(fighters, win, fields.actor && inLevel(fields.actor), (n.elsewhere as [string, string, number][] | undefined) ?? [], frame[0]);
+  });
+
+  // the cell under the mouse: outlined at once, its words shown when they come, while the mouse is still on it
+  let hover = $state.raw<XY | null>(null);
+  const tipOf = $derived(n.tip as unknown as [number, number, string] | undefined | null);
+  const tip = $derived(hover ? (tipOf && same(hover, [tipOf[0], tipOf[1]]) ? tipOf[2] : "") : undefined);
   const grid = new CellGrid();
   let canvas: PausableCanvas | null = null;
   let player: Player | null = null;
@@ -398,14 +558,12 @@
     requestAnimationFrame(tick);
   }
 
-  /** A canvas laid over the map's: its size and place. */
+  /** A canvas laid over the map's: its size (they all start at the layers' corner). */
   function overlay(el: HTMLCanvasElement, [w, h]: [number, number]): void {
     if (!canvasEl) return;
     if (el.width !== w || el.height !== h) [el.width, el.height] = [w, h];
     el.style.width = canvasEl.style.width;
     el.style.height = canvasEl.style.height;
-    el.style.left = `${canvasEl.offsetLeft}px`;
-    el.style.top = `${canvasEl.offsetTop}px`;
   }
 
   /** The guides' canvas over the map's: the cell grid and the figures' baselines, or nothing (icon-preview). */
@@ -449,11 +607,9 @@
     return out;
   }
 
-  /** The callouts' cells (flagged TOP): an overlay the light leaves alone, readable however dark the map. */
+  /** The callouts' cells: an overlay the light leaves alone, readable however dark the map. */
   function calloutCells(): [number, number][] {
-    const out: [number, number][] = [];
-    grid.rows.forEach((row, r) => row.forEach((cell, c) => cell && cell[3] & TOP && out.push([c, r])));
-    return out;
+    return [...dressing.values()].filter((d) => d[5] & TOP).map((d) => [d[0], d[1]]);
   }
 
   /** The light's canvases over the map's (their size and place), showing the node's light. */
@@ -502,7 +658,7 @@
         figures: figureList,
         icons: iconShapes,
         baselines,
-        grid,
+        grid: dressedGrid(),
         tilts: mc.tilts,
         turns: lying.keyAngles(performance.now()),
         source: layered ? canvasEl : null,
@@ -532,9 +688,7 @@
   /** The canvas at its size and place now, painted (`soon`: once every change of this update is in, painted once). */
   function drawAll(soon = false): void {
     if (!canvas || !canvasEl) return;
-    const w = autoW ? Math.max(frame[0], needW) : frame[0];
-    const h = autoH ? Math.max(frame[1], needH) : frame[1];
-    canvas.setup(zoomed(), Math.ceil(w / zoom), Math.ceil(h / zoom), [offX, offY], bg, cw);
+    canvas.setup(zoomed(), region[2] * CELL_CHARS, region[3], [-region[0] * CELL_CHARS, -region[1]], bg, CELL_CHARS);
     untrack(() => {
       if (soon) invalidate(null);
       else repaint();
@@ -546,6 +700,7 @@
   $effect(() => {
     if (!canvasEl) return;
     canvas = new PausableCanvas(canvasEl);
+    canvas.dress = dress;
     canvas.onDrawn = sideSoon; // side-overlay: the overlay follows every paint (a frame, a young mark, a patch)
     player = new Player(
       (cells) => {
@@ -593,6 +748,11 @@
       settle: (reason, key) => {
         if (!(reason === "key" && key && key === untrack(() => viewKey))) endMorph(); // the view key turns it back
         player?.finish(reason);
+      },
+      act: (action) => {
+        endMorph(); // the view the player sees is the one that moves
+        if (action.startsWith("step")) player?.finish("key"); // taking a turn; looking around leaves the motion playing
+        return untrack(() => view).act(action);
       },
     });
     box.onCells = (cells) => mapMotion.cells(cells);
@@ -732,8 +892,32 @@
   // the cells whole (a view, a new shape) and the frame's size: drawn again; a motion playing goes on (motion.ts)
   $effect(() => {
     const whole = cells;
-    void [offX, offY, cw, bg, frame, autoW, autoH, zoom];
+    void [regionKey, bg, zoom, layKey.length && canvasEl];
     mapMotion.whole(whole);
+  });
+
+  // the view's looks over the cells (the cursor, the callouts): what they left and what they cover painted again
+  $effect(() => {
+    const now = JSON.parse(dressKey) as Dress[];
+    untrack(() => {
+      const before = [...dressing.values()];
+      dressing = new Map(now.map((d) => [`${d[0]},${d[1]}`, d]));
+      const touched = [...before, ...now].map((d): Box => [d[0], d[1], d[0], d[1]]);
+      if (touched.length) invalidate(touched);
+      if ([...before, ...now].some((d) => d[5] & TOP)) placeLight();
+    });
+  });
+  $effect(() => {
+    void dressKey;
+    if (map3d && drawing3d) {
+      const list = (JSON.parse(dressKey) as Dress[]).filter((d) => !(d[5] & TOP));
+      map3d.dress(dress, untrack(() => [...onFloor, ...list.map((d): XY => [d[0], d[1]])]));
+      onFloor = list.map((d): XY => [d[0], d[1]]);
+    }
+  });
+  let onFloor: XY[] = []; // the cells the 3D floor shows dressed
+  $effect(() => {
+    if (map3d && drawing3d) map3d.outline(hover && !dragging ? inLevel(hover) : null);
   });
 
   // the marks: a new list (a fresh mark the node never drew is an arrival, animated), the raised cells, the tileset's look
@@ -854,30 +1038,26 @@
     return () => ro.disconnect();
   });
 
-  function at(ev: MouseEvent): [number, number] {
-    const r = inner!.getBoundingClientRect();
-    const m = zoomed(); // the place on the map's text, whose characters are drawn at the zoom
-    return [Math.floor((ev.clientX - r.left) / m.cw), Math.floor((ev.clientY - r.top) / m.lh)];
-  }
-
-  let lastMove = "";
-  function mouse(action: string, ev: MouseEvent): void {
-    if (!inner) return;
-    const [x, y] = at(ev);
+  /** The mouse on map cell `cell` (null: on none), told to the server: a move once a cell, a leave once. */
+  function mouse(action: string, ev: MouseEvent, cell: XY | null): void {
     if (action === "move") {
-      const key = `${x},${y}`;
-      if (key === lastMove) return;
-      lastMove = key;
+      if (dragging || morph || same(cell, hover)) return; // no hover while the middle button pans, nor mid-transition
+      hover = cell;
+      if (!cell) return send({ type: "map", id, action: "leave" });
     }
-    send({ type: "map", id: n.id, action, x, y, button: ev.button, ...modifiers(ev) });
+    const at = cell ? { x: cell[0], y: cell[1] } : {};
+    send({ type: "map", id, action, ...at, button: ev.button, ...modifiers(ev) });
   }
 
-  /** The 3D view's mouse (web-map-3d): its cell sent as the place on the map's text of that cell's first character. */
-  function mouse3d(action: string, ev: MouseEvent, cell: [number, number]): void {
-    const [x, y] = textPlace(cell, [offX, offY], cw);
-    if (action === "move" && panEnd) return; // no hover while the middle button pans
-    if (action === "down") settleMaps("press"); // the server ends the motions before it answers a press
-    send({ type: "map", id: n.id, action, x, y, button: ev.button, ...modifiers(ev) });
+  function leave(): void {
+    if (hover) send({ type: "map", id, action: "leave" });
+    hover = null;
+  }
+
+  /** The map cell under the mouse on the flat map. */
+  function cellAt(ev: MouseEvent): XY | null {
+    const r = stage!.getBoundingClientRect();
+    return view.cellAt(ev.clientX - r.left, ev.clientY - r.top, metrics.cw, metrics.lh);
   }
 
   /** The wheel does nothing over a map (the middle button's drag pans, and turning it by accident got in its way),
@@ -887,46 +1067,8 @@
     ev.stopPropagation();
   }
 
-  // the middle button held and dragged pans the window, cell by cell (never a press, a click, a zone or a hover):
-  // one pan at a time, the moves meanwhile added up into the next (a frame per cell queued fell behind the mouse).
-  // The slide stays until the pan's own answer is in, however late: given up on, the map went back and forth
-  let grab3d = false; // the drag under way is the 3D view's
-  const panSender = new PanSender((dx, dy, done) => request({ type: "map", id: n.id, action: "pan", dx, dy }, done));
-  const dragPan = new DragPan(
-    () => {
-      if (grab3d) return [1, 1]; // web-map-3d: the drag's places are the floor's points, in cells
-      const m = zoomed();
-      return [m.cw * cw, m.lh];
-    },
-    (dx, dy) => panSender.pan(dx, dy),
-  );
-
-  // between two frames the drawn map slides with the mouse (its canvases shifted, the box clipping them), so it
-  // follows the drag to the pixel; a frame moving the window takes the slide back by as much. After the release the
-  // slide goes once the last pan's frame is in.
-  // web-map-3d: in the 3D view the window is what its camera looks at: it moves instead, the whole level is drawn
-  const win = $derived((n.win as [number, number] | undefined) ?? null);
-  let sliding = false;
-  function slide(): void {
-    if (!inner) return;
-    if (idle) {
-      const [c, r] = sliding && grab3d ? dragPan.slide(win) : [0, 0]; // web-map-3d: the camera moves instead
-      map3d?.hold([-c || 0, -r || 0], !!panEnd && grab3d);
-    }
-    const [x, y] = sliding && !idle && !grab3d ? dragPan.slide(win) : [0, 0];
-    const to = x || y ? `${x}px ${y}px` : "";
-    for (const c of inner.querySelectorAll("canvas")) c.style.translate = to;
-  }
-  panSender.onIdle = () => {
-    if (panEnd || !sliding) return;
-    sliding = false;
-    slide();
-  };
-  $effect(() => {
-    void win; // a frame with the window moved: the slide less what it moved
-    untrack(slide);
-  });
-
+  // the middle button held and dragged moves the window with the mouse, to the pixel (in 3D the floor's point pressed
+  // stays under it), and tells nobody: no press, no click, no zone, no hover
   // the drag lasts while the middle button is held: its release anywhere ends it (listened to in the capture phase,
   // as the canvas stops its own mouseup), and so does a move without it held (a release the page never saw: outside
   // the window, an alt+tab) or the window losing focus
@@ -936,14 +1078,19 @@
   function panStart(ev: MouseEvent): void {
     ev.preventDefault(); // the browser's autoscroll
     panEnd?.();
-    grab3d = idle && !!map3d?.groundAt(ev);
-    const at = (e: MouseEvent): [number, number] => (grab3d && map3d?.groundAt(e)) || [e.clientX, e.clientY];
-    dragPan.start(...at(ev), win, (n.reach as Reach | undefined) ?? null, sliding);
-    sliding = true;
+    endMorph();
+    leave();
+    const v = view;
+    v.grab();
+    const cell = [metrics.cw * CELL_CHARS * zoom, metrics.lh * zoom];
+    const in3d = idle && !!map3d?.groundAt(ev);
+    // the mouse's place in cells: on the flat map from the page's corner, in 3D the floor's point from the camera's
+    const at = (e: MouseEvent): XY => (in3d && map3d?.groundAt(e)) || [e.clientX / cell[0], e.clientY / cell[1]];
+    const from = at(ev);
     const move = (e: MouseEvent) => {
       if (!(e.buttons & MIDDLE)) return end();
-      dragPan.move(...at(e));
-      slide();
+      const now = at(e);
+      v.drag(now[0] - from[0], now[1] - from[1]);
     };
     const up = (e: MouseEvent) => {
       if (e.button === 1) end();
@@ -953,9 +1100,7 @@
       window.removeEventListener("mouseup", up, true);
       window.removeEventListener("blur", end);
       panEnd = null;
-      dragPan.end(); // settled on the nearest cell
-      if (panSender.idle) sliding = false;
-      slide();
+      v.drop(); // settled on the nearest cell
     };
     window.addEventListener("mousemove", move, true);
     window.addEventListener("mouseup", up, true);
@@ -965,19 +1110,20 @@
 
   $effect(() => () => panEnd?.()); // the map gone mid-drag
   $effect(() => {
-    void idle; // the view switched mid-drag: the drag is over
-    untrack(() => {
-      panEnd?.();
-      sliding = false;
-      slide();
-    });
+    void view3d; // the view switched mid-drag: the drag is over
+    untrack(() => panEnd?.());
   });
 
   // ---------------------------------------------------------------- the tactical transition (map-3d-tactical-transition)
 
   let lastLive: SceneData | null = null; // the last scene the node had (held toward the tactical view)
-  let was: { on: boolean; cw: number } | null = null; // the view and the cell width before (null: the map's first node)
-  let no3d = false; // the 3D view failed here (no renderer): `3` switches at once
+  let was: boolean | null = null; // the view before (null: the map's first node)
+  let lastSight: Sight | null = null;
+  // what the camera looks at: the view's window, the last one kept while the scene is held toward the tactical view
+  const sight = $derived.by(() => {
+    if (view3d) lastSight = { cam: lay.cam, flat: lay.win, zoom: lay.zoom };
+    return lastSight;
+  });
   let still: HTMLCanvasElement | null = null;
 
   // a zoom step on the flat map (zoom.ts): before its canvases take the new node, their look is kept and they are
@@ -985,47 +1131,44 @@
   const zoomGlide = new ZoomGlide();
   let laid: Layout | null = null; // the flat map's layout as last drawn (null: none, or the 3D view)
   $effect.pre(() => {
-    const now: Layout | null = win && !view3d ? { zoom, win, offset: [offX, offY], cw } : null;
+    const now: Layout | null = view3d ? null : { zoom, win: [lay.win[0], lay.win[1]], offset: lay.tactical, cw: CELL_CHARS };
     untrack(() => {
       const before = laid;
       laid = now;
-      if (!before || !now || before.zoom === now.zoom || before.cw !== now.cw || !canvasEl || !inner || morph) return;
-      const start = through(zoomGlide.now(canvasEl), placeOver(before, now, [metrics.cw, metrics.lh]));
-      const layers = [...inner.querySelectorAll<HTMLCanvasElement>("canvas:not(.map3d):not(.map-zoom)")];
+      if (!before || !now || before.zoom === now.zoom || !layers || !stage || morph) return;
+      const cell: XY = [metrics.cw, metrics.lh];
+      const start = placeOver(before, now, cell, zoomGlide.now(layers));
       const look = lookNow();
       if (!look) return;
       look.className = "map-zoom";
-      zoomGlide.start(layers, look, start, [canvasEl.offsetLeft, canvasEl.offsetTop]);
+      zoomGlide.start([layers], look, start, corner(now, cell));
     });
   });
   $effect(() => () => zoomGlide.end());
 
-  // before the flat canvases take the new node: a switch by `3` (the cell width 2 before and after, not the map's
-  // first node) starts a transition, or turns the running one back
+  // before the flat canvases take the new node: a switch by `3` (not the map's first node) starts a transition, or turns the running one back
   $effect.pre(() => {
     const on = view3d;
-    const width = cw;
     const live = sceneData;
     untrack(() => {
       const before = was;
-      was = { on, cw: width };
-      if (before && before.on !== on) switched(on, before.cw === 2 && width === 2);
+      was = on;
+      if (before !== null && before !== on) switched(on);
       if (live) lastLive = live;
     });
   });
 
-  /** The view switched to 3D (`on`) or to the tactical view: a transition where it can play (`by3`: by the view key,
-   * not the overview's), else at once. */
-  function switched(on: boolean, by3: boolean): void {
+  /** The view switched to 3D (`on`) or to the tactical view: a transition where it can play, else at once. */
+  function switched(on: boolean): void {
     zoomGlide.end();
     if (!on) {
-      if (!by3 || !drawing3d || !lastLive) return endedAt(null);
+      if (!drawing3d || !lastLive) return endedAt(null);
       held = lastLive;
       dropStill(); // the flat map paints the tactical view live from now on
       morph = "tactical";
       return;
     }
-    if (!by3 || gpuOff || no3d) return endedAt(null);
+    if (gpuOff || no3d) return endedAt(null);
     takeStill();
     held = null;
     morph = "3d";
@@ -1049,21 +1192,25 @@
   /** The flat map's look as the page shows it now, on a canvas of the box's size (each layer at its place with its
    * page blend). */
   function lookNow(): HTMLCanvasElement | null {
-    if (!inner) return null;
+    if (!stage || !clip) return null;
     const dpr = window.devicePixelRatio || 1;
-    const box = inner.getBoundingClientRect();
+    const shown = clip.getBoundingClientRect(); // a drag's spare cells are outside it
+    const box = stage.getBoundingClientRect();
     const c = document.createElement("canvas");
     c.setAttribute("aria-hidden", "true");
     [c.width, c.height] = [Math.max(1, Math.round(box.width * dpr)), Math.max(1, Math.round(box.height * dpr))];
     c.style.cssText = `position: absolute; left: 0; top: 0; width: ${box.width}px; height: ${box.height}px; pointer-events: none`;
-    inner.prepend(c); // under the layers
+    stage.prepend(c); // under the layers
     const at = c.getBoundingClientRect();
     const g = c.getContext("2d");
     if (!g) return c;
     g.fillStyle = bg;
     g.fillRect(0, 0, c.width, c.height);
-    for (const el of inner.querySelectorAll("canvas")) {
-      if (el === c || el.classList.contains("map3d") || !el.width || !el.height) continue;
+    g.beginPath();
+    g.rect((shown.left - at.left) * dpr, (shown.top - at.top) * dpr, shown.width * dpr, shown.height * dpr);
+    g.clip();
+    for (const el of clip.querySelectorAll("canvas")) {
+      if (!el.width || !el.height) continue;
       const cs = getComputedStyle(el);
       if (cs.display === "none" || cs.visibility === "hidden") continue;
       const r = el.getBoundingClientRect();
@@ -1082,7 +1229,7 @@
     if (!c || !canvasEl) return;
     c.className = "map-still";
     c.style.zIndex = "1";
-    inner!.appendChild(c);
+    stage!.appendChild(c);
     stillBox = rectOf(canvasEl); // the tactical view's canvas, before it takes the 3D node
     c.dataset.still = canvasEl.dataset.draws ?? "0";
     still = c;
@@ -1097,7 +1244,7 @@
    * cells are, toward 3D where they were (the still's flat canvas: its place and size when it was taken). */
   let stillBox: [number, number, number, number] | null = null;
   function flatBox(): [number, number, number, number] | null {
-    const box = inner?.querySelector("canvas.map3d")?.getBoundingClientRect();
+    const box = stage?.querySelector("canvas.map3d")?.getBoundingClientRect();
     if (!box) return null;
     const flat = morph === "3d" && stillBox ? stillBox : canvasEl ? rectOf(canvasEl) : null;
     if (!flat) return null;
@@ -1124,64 +1271,95 @@
   kind="map"
   cls={n.cls ?? ""}
   title={(pane?.title as string) ?? ""}
-  sub={(pane?.sub as string) ?? ""}
+  {sub}
   measure={!!n.rs}
-  tip={n.tip}
+  {tip}
+  innerExtra=";position:relative;overflow:hidden"
   bind:inner
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <canvas
-    bind:this={canvasEl}
-    class="map"
-    data-map={n.id}
+  <div
+    bind:this={stage}
+    class="map-stage"
+    style="{stageCss}; overflow: hidden"
     onmousedown={(ev) => {
       ev.stopPropagation();
       if (ev.button === 1) return panStart(ev);
       settleMaps("press"); // the server ends the motions before it answers a press
-      mouse("down", ev);
+      mouse("down", ev, cellAt(ev));
     }}
     onmouseup={(ev) => {
       ev.stopPropagation();
-      if (ev.button !== 1) mouse("up", ev);
+      if (ev.button !== 1) mouse("up", ev, cellAt(ev));
     }}
-    onmousemove={(ev) => {
-      if (!panEnd && !morph) mouse("move", ev); // no hover while the middle button pans, nor mid-transition
-    }}
-    onmouseleave={() => {
-      lastMove = "";
-      send({ type: "map", id: n.id, action: "leave" });
-    }}
+    onmousemove={(ev) => mouse("move", ev, cellAt(ev))}
+    onmouseleave={leave}
     onwheel={noWheel}
-  ></canvas>
-  <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
-  <canvas bind:this={fireGlEl} class="effects-gl" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen; display: none"></canvas>
-  <canvas bind:this={burstEl} class="bursts" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
-  <canvas bind:this={acidEl} class="acid" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
-  <canvas bind:this={shotEl} class="shots" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
-  <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
-  <canvas bind:this={lightMulEl} class="light-dark" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: multiply"></canvas>
-  <canvas bind:this={lightScrEl} class="light-glow" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
-  <canvas bind:this={sideEl} class="sides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
-  <canvas bind:this={guidesEl} class="guides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
-  {#if view3d || morph === "tactical"}
-    <Map3D
-      bind:this={map3d}
-      bind:drawing={drawing3d}
-      data={shownScene}
-      hidden={!shownScene}
-      {morph}
-      onMorphEnd={endedAt}
-      {flatBox}
-      clock={effectClock}
-      motionTime={(now) => (player?.playing ? player.motionTime(now) : null)}
-      onCell={mouse3d}
-      onLeave={() => send({ type: "map", id: n.id, action: "leave" })}
-      onPan={panStart}
-      onFailed={() => {
-        no3d = true;
-        endedAt(null);
-        send({ type: "map", id: n.id, action: "no3d" });
-      }}
-    />
+  >
+    {#if lay.ruler}
+      <div class="map-ruler" aria-hidden="true" style="position: absolute; inset: 0; overflow: hidden; white-space: pre; font-size: {metrics.fontSize * zoom}px; line-height: {place.h}px">
+        <div class="map-ruler-top" style="position: absolute; left: {place.left}px; top: {place.top - place.h}px; width: {place.width}px; height: {place.h}px; overflow: hidden">
+          {#each { length: region[2] } as _, i (i)}{@const x = region[0] + i}<span style="position: absolute; left: {place.dx + i * place.w}px; {x % 5 ? 'opacity: 0.6' : 'font-weight: 700'}">{x % 10}</span>{/each}
+        </div>
+        <div class="map-ruler-left" style="position: absolute; left: {place.left - place.w}px; top: {place.top}px; width: {place.w}px; height: {place.height}px; overflow: hidden">
+          {#each { length: region[3] } as _, i (i)}{@const y = region[1] + i}<span style="position: absolute; top: {place.dy + i * place.h}px; {y % 5 ? 'opacity: 0.6' : 'font-weight: 700'}">{String(y % 100).padStart(2)}</span>{/each}
+        </div>
+      </div>
+    {/if}
+    <div bind:this={clip} class="map-clip" style="position: absolute; left: {place.left}px; top: {place.top}px; width: {place.width}px; height: {place.height}px; overflow: hidden">
+      <div bind:this={layers} class="map-layers" style="position: absolute; left: {place.dx}px; top: {place.dy}px; width: {region[2] * place.w}px; height: {region[3] * place.h}px; isolation: isolate">
+        <canvas
+          bind:this={canvasEl}
+          class="map"
+          style="position: absolute; left: 0; top: 0"
+          data-map={n.id}
+          data-window={(fields.loose ? lay.cam : lay.win).join(",")}
+          data-zoom={zoom}
+          data-cursor={cursorAt}
+          data-hover={hover ? hover.join(",") : ""}
+        ></canvas>
+        <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="{OVER}; mix-blend-mode: screen"></canvas>
+        <canvas bind:this={fireGlEl} class="effects-gl" aria-hidden="true" style="{OVER}; mix-blend-mode: screen; display: none"></canvas>
+        <canvas bind:this={burstEl} class="bursts" aria-hidden="true" style={OVER}></canvas>
+        <canvas bind:this={acidEl} class="acid" aria-hidden="true" style={OVER}></canvas>
+        <canvas bind:this={shotEl} class="shots" aria-hidden="true" style={OVER}></canvas>
+        <canvas bind:this={fogEl} class="fog" aria-hidden="true" style={OVER}></canvas>
+        <canvas bind:this={lightMulEl} class="light-dark" aria-hidden="true" style="{OVER}; mix-blend-mode: multiply"></canvas>
+        <canvas bind:this={lightScrEl} class="light-glow" aria-hidden="true" style="{OVER}; mix-blend-mode: screen"></canvas>
+        <canvas bind:this={sideEl} class="sides" aria-hidden="true" style={OVER}></canvas>
+        <canvas bind:this={guidesEl} class="guides" aria-hidden="true" style={OVER}></canvas>
+        {#if hover && !idle && !dragging}
+          {@const [hx, hy] = inLevel(hover)}
+          <div class="map-hover" style="{OVER}; left: {(hx - region[0]) * place.w}px; top: {(hy - region[1]) * place.h}px; width: {place.w}px; height: {place.h}px; box-sizing: border-box; border: 1px solid {HOVER_INK}"></div>
+        {/if}
+      </div>
+    </div>
+    {#if view3d || morph === "tactical"}
+      <Map3D
+        bind:this={map3d}
+        bind:drawing={drawing3d}
+        data={shownScene}
+        hidden={!shownScene}
+        {morph}
+        onMorphEnd={endedAt}
+        {flatBox}
+        {sight}
+        grabbed={dragging}
+        clock={effectClock}
+        motionTime={(now) => (player?.playing ? player.motionTime(now) : null)}
+        onCell={(action, ev, cell) => {
+          if (action === "down") settleMaps("press"); // the server ends the motions before it answers a press
+          mouse(action, ev, cell && onMap(cell));
+        }}
+        onPan={panStart}
+        onFailed={() => {
+          no3d = true;
+          endedAt(null);
+        }}
+      />
+    {/if}
+  </div>
+  {#if lineOff}
+    <div class="map-off" style="position: absolute; left: 0; right: 0; bottom: 0; height: {metrics.lh}px; overflow: hidden; white-space: pre">{#each offLine as p, i (i)}<span style="{p.bold ? 'font-weight: 700;' : ''}{p.dim ? 'opacity: 0.6;' : ''}{p.colour ? `color: ${p.colour}` : ''}">{p.t}</span>{/each}</div>
   {/if}
 </Frame>

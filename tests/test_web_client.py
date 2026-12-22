@@ -27,7 +27,7 @@ from fights.web import tree as T
 from menu_runs import LOAD, chronicle_with_a_save, runs
 from present import Harness
 from test_editor import data, mirror  # noqa: F401  the editor's fixture copies
-from web_browser import field_focused, frames, poll, settled
+from web_browser import field_focused, frames, poll, settled, window_of
 from web_tree import node, ops_of, words
 
 SIZE = (160, 45)
@@ -425,10 +425,9 @@ def test_a_panel_key_moves_the_focus(chromium, tmp_path):
         inside = page.evaluate("!!document.querySelector('[data-id=mappane] canvas[data-map=map]')")
         frame = page.evaluate("""() => { const c = document.querySelector('canvas[data-map=map]');
             const r = c.getBoundingClientRect(); return [r.width, r.height]; }""")
-        win = page.evaluate("""() => { const i = document.querySelector('[data-id=map] > .in');
-            return [i.clientWidth, i.clientHeight]; }""")
+        (_, _, cols, rows), zoom = window_of(page)
     assert inside
-    assert abs(frame[0] - round(win[0] / cw) * cw) < 1 and abs(frame[1] - round(win[1] / lh) * lh) < 1  # noqa: PLR2004
+    assert frame == pytest.approx([cols * 2 * cw * zoom, rows * lh * zoom], abs=1)
 
 
 @pytest.mark.web

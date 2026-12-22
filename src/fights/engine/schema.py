@@ -2306,7 +2306,7 @@ class ObjectRule(Strict):
 
 
 class OverviewColours(Strict):
-    """Overview colours that win over the tiles' (the ascii tileset keeps the old overview)."""
+    """The old overview map's colours: accepted in a file, read by nothing (the whole map is the map zoomed out)."""
 
     floor: Colour | None = None
     block: Colour | None = None
@@ -2335,8 +2335,8 @@ class Tileset(Strict):
     """A tileset (<setting>/tiles/*.json; `_`-prefixed keys are notes).
 
     Tiles by name, the default rules from legend tags to a tile, the floor's tile, the rules for ground objects and an
-    optional side palette. `side_sample` is how the legend shows a side (a sample label, or the old square); `braille`
-    lets a big map's overview use braille; `overview` overrides its colours.
+    optional side palette. `side_sample` is how the legend shows a side (a sample label, or the old square);
+    `braille` and `overview` are the old overview map's: accepted, read by nothing.
     """
 
     name: Text

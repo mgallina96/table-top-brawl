@@ -238,6 +238,9 @@ def text_flags(value: Text | str) -> dict:
     return out
 
 
+CUT_KEPT = 8  # the maps' texts whose cells a serializer keeps (a map's text and its floor, a few maps)
+
+
 class Serializer:
     """A presenter's view as protocol v2's nodes (see the module's docstring).
 
@@ -251,6 +254,7 @@ class Serializer:
         self.versions = versions
         self.held = held
         self.logs: dict[int, tuple[K.LogBuffer, dict[int, list]]] = {}  # each buffer's lines on the wire, by index
+        self.cut: list[tuple[object, list]] = []  # the maps' texts last cut into cells, with the cells (map_cells())
 
     def screen(self, presenter: Presenter, view: K.Root | None = None) -> dict:
         """The tree of `presenter`'s view (`view`: when the caller has it)."""
@@ -344,16 +348,30 @@ class Serializer:
                 self.map_fields(c, out)
 
     def map_fields(self, c: K.Map, out: dict) -> None:
-        """A map: its cells, their width and offset, its zoom (fixed or not), its guides, its ground layers."""
-        out |= {"cells": map_cells(c.text, c.cell_width), "cw": c.cell_width, "offset": list(c.offset)}
-        if c.window is not None:
-            out["win"] = list(c.window)  # a middle-button drag slides the map until this moves
-        if c.reach is not None:
-            out["reach"] = list(c.reach)  # ... and stops where the window does
-        if c.zoom != 1:
-            out["zoom"] = c.zoom  # the client draws the cells that many times bigger
+        """A map: its cells and where they are, what its view is made from, its guides, its ground layers."""
+        out |= {
+            "cells": self.map_cells(c.text),
+            "origin": list(c.origin),
+            "map_id": c.map_id,
+            "shade": c.shade if isinstance(c.shade, str) else [list(x) for x in sorted(c.shade)],
+            "home": as_list(c.home),
+            "actor": as_list(c.actor),
+            "name": c.name,
+            "jumps": [list(x) for x in c.jumps],
+            "cursor": as_list(c.cursor),
+            "cursor_look": c.cursor_look,
+            "look": as_list(c.look),
+            "elsewhere": [list(x) for x in c.elsewhere],
+            "view_keys": c.view_keys or {},
+            "free_keys": c.free_keys or {},
+            "tip": as_list(c.tip),
+            "calls": calls_json(c.calls),
+            "rulers": c.rulers,
+            "offscreen": c.offscreen,
+            "opens": c.opens,
+        }
         if c.fixed_zoom:
-            out["fixed_zoom"] = True  # icon-preview: the zoom keys leave it alone
+            out |= {"zoom": c.zoom, "fixed_zoom": True}  # a still, the icon preview: the zoom keys leave it alone
         if c.guides:
             out["guides"] = True  # icon-preview: the grid and the baselines over the map
         if c.ground is not None:  # web-ground-layers: the marks and the fog, for the client to draw
@@ -389,21 +407,25 @@ class Serializer:
         if c.view_key:
             out["view_key"] = c.view_key  # map-3d-tactical-transition: the key that switches the views
 
-    @staticmethod
-    def map_3d_fields(c: K.Map, out: dict) -> None:
-        """web-map-3d: the 3D view over the map, its floor, its callouts, its standing cells and its camera."""
+    def map_3d_fields(self, c: K.Map, out: dict) -> None:
+        """web-map-3d: the 3D view over the map, its floor and its standing cells."""
         out["view3d"] = True
         if c.floor is not None:
-            out["floor"] = map_cells(c.floor, c.cell_width)
-        if c.calls is not None:
-            out["calls"] = calls_json(c.calls)
+            out["floor"] = self.map_cells(c.floor)
         if c.solids is not None:
             out["solids"] = solids_json(c.solids)
-        if c.camera is not None:
-            out["cam"] = list(c.camera)
-            if c.tactical is not None:
-                out["tactical"] = list(c.tactical)  # map-3d-tactical-transition: the camera's other end
-                out["flat"] = list(c.flat or c.camera)
+
+    def map_cells(self, value: Text | str) -> list:
+        """A map's drawn text as rows of `[glyph, fg, bg, flags]` (spans.cells()), kept by the text they are cut from.
+
+        A presenter gives the same Text while its map is unchanged, so a message that leaves the map alone cuts none.
+        """
+        for kept, cells in self.cut:
+            if kept is value:
+                return cells
+        cells = map_cells(value)
+        self.cut = [*self.cut[1 - CUT_KEPT :], (value, cells)]
+        return cells
 
     def field(self, c: K.Input, out: dict) -> None:
         """A text field: its value and version, placeholder, type, limits, suggestions, validity and selection."""
@@ -485,7 +507,7 @@ def wet_json(wet: dict | None) -> dict:
 
 
 def calls_json(calls: Iterable[tuple]) -> list[list]:
-    """The 3D view's callouts (layers.calls_of()) as `[col, row, text, fg, bg]`."""
+    """A map's callouts (layers.calls_of()) as `[col, row, text, fg, bg]`."""
     out = []
     for col, row, text, style in calls:
         wire = SP.cells(Text.assemble((text[:1], style)), width=1)[0][0]
@@ -517,9 +539,14 @@ def light_json(light: dict) -> dict:
     }
 
 
-def map_cells(value: object, width: int) -> list:
+def as_list(value: Iterable | None) -> list | None:
+    """`value` as JSON has it, None kept."""
+    return None if value is None else list(value)
+
+
+def map_cells(value: object) -> list:
     """A map's drawn text as rows of `[glyph, fg, bg, flags]` (spans.cells())."""
-    return SP.cells(as_text(value), width=width)  # type: ignore[arg-type]
+    return SP.cells(as_text(value), width=SP.CELL)  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------- the patch

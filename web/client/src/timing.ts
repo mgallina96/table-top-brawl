@@ -86,6 +86,15 @@ export function keySent(): void {
   pendingKey = performance.now();
 }
 
+/** A key the page answers itself: the next paint closes the sample. */
+export function keyAnswered(): void {
+  const at = performance.now();
+  afterPaint(
+    () => timings.keys.push(performance.now() - at),
+    () => timings.keyFrames.push(performance.now() - at),
+  );
+}
+
 /** A resize was sent: the next view's paint closes the sample. */
 export function resizeSent(): void {
   pendingResize = performance.now();

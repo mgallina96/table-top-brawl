@@ -53,7 +53,7 @@ STACK_ENTRIES = 10  # rows the entry list needs under a placer that shows a whol
 WAVE_BG = "on #4a2e5a"  # the selected wave's fighters on the placer
 
 SCENARIO_HELP = (
-    "Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
+    "Arrows / hjkl move the cursor, H J K L pan, v the whole map. f adds a fighter or a creature on the "
     "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
     "click moves the selected entry there; z marks the zone of the selected slot, preset, reach objective, "
     "wave trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
@@ -625,7 +625,6 @@ def placer_text(
         layers.stubs,
         colors=colors,
         shade=preview,
-        cursor=cursor,
         anchor=anchor if zoning else None,
         zone=layers.zones - sel,
         objects=layers.objects,

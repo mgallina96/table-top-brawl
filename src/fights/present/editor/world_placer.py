@@ -40,7 +40,7 @@ PLACER_BINDINGS = (
     KY.Binding("greater_than_sign", "wd_key('down')", "Map below the entry"),
     KY.Binding("enter", "map.pick", "Select"),
     KY.Binding("escape", "map.clear", "Cancel marking", show=False),
-    KY.Binding("v", "map.overview", "Overview", show=False),
+    KY.Binding("v", "map.fit", "The whole map", show=False),
 )
 
 
@@ -74,7 +74,6 @@ def world_placer_text(
         grid,
         (),
         shade=set(preview),
-        cursor=cursor,
         anchor=anchor if marking is not None else None,
         zone=mark_cells(marks) - sel,
         window=window,

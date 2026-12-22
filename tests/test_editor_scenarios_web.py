@@ -47,14 +47,6 @@ def select(h: Harness, sel: tuple) -> None:
     h.highlight("entries", SC.sel_id(sel))
 
 
-def cell_xy(h: Harness, cell: tuple[int, int]) -> tuple[int, int]:
-    """The place on the placer's text of its map cell `cell` (through its window)."""
-    x, y = h.map_place("placer", cell)
-    s = h.presenter.maps["placer"]
-    assert s.cell_at(x, y) == cell
-    return x, y
-
-
 def tree_labels(h: Harness) -> str:
     """Every node's label of the tree, one a line."""
     out = []
@@ -86,6 +78,16 @@ def test_a_scenario_opens_in_the_form(data):
     assert doc.name in h.text("stats") and "Who" in h.text("stats")
 
 
+def test_the_entry_selected_shows_on_the_placer(data):
+    """An entry selected in the list: the placer's cursor on its cell, though the list has the focus."""
+    h = editor(data)
+    open_scenario(h)
+    select(h, ("fighters", 0))
+    assert h.presenter.focused != "placer"
+    cell = h.presenter.maps["placer"].cursor
+    assert cell is not None and h.find("placer").cursor[1:] == cell
+
+
 def test_a_slot_added(data):
     """Scenario "A slot added": the cursor on (6, 4) and `s`: Slot 3 of side players there, selected."""
     h = editor(data)
@@ -108,8 +110,8 @@ def test_a_zone_by_a_drag(data):
     select(h, ("slots", slot_index(doc, "First in")))
     h.presenter.focused = "placer"
     h.press("z")
-    h.map_mouse("placer", "down", *cell_xy(h, (4, 1)))
-    h.map_mouse("placer", "up", *cell_xy(h, (6, 3)))
+    h.map_mouse("placer", "down", 4, 1)
+    h.map_mouse("placer", "up", 6, 3)
     players = [s for s in doc.data["slots"] if s.get("side") == "players"]
     assert len(players) == 2  # noqa: PLR2004  the scenario's two slots
     assert all(s["zone"] == [4, 1, 6, 3] and "at" not in s for s in players)
@@ -289,8 +291,7 @@ def test_the_placer_in_chromium(chromium, data):
     to (6, 3): the two slots' zone shaded on the placer and the scenario's node unsaved; then tags typed with a
     comma (a punctuation key through the client) and ctrl+z kept in the page (`web`, Chromium)."""
     from fights.web import server as SV  # noqa: PLC0415
-    from test_web_fight import cell_size  # noqa: PLC0415
-    from web_browser import field_focused, poll  # noqa: PLC0415
+    from web_browser import cell_on, field_focused, poll  # noqa: PLC0415
     from web_browser import serving  # noqa: PLC0415
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -313,14 +314,9 @@ def test_the_placer_in_chromium(chromium, data):
         page.keyboard.press("z")
         poll(page, lambda: p.scenario_area.zoning)
         state = p.maps["placer"]
-        win = state.window
-        cw, lh = cell_size(page)
-        box = page.locator("canvas[data-map=placer]").bounding_box()
 
         def at(cell: tuple[int, int]) -> tuple[float, float]:
-            x = state.pad[0] + state.ruler[0] + (cell[0] - win.x0) * 2
-            y = state.pad[1] + state.ruler[1] + cell[1] - win.y0
-            return box["x"] + (x + 0.5) * cw, box["y"] + (y + 0.5) * lh
+            return cell_on(page, cell, "placer")
 
         page.mouse.move(*at((4, 1)))
         page.mouse.down()

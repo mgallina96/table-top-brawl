@@ -410,27 +410,25 @@ def test_a_hit_flash():
 
 
 def test_a_small_map_fills_the_pane():
-    """Scenario "A small map fills the pane": the Arena opens bigger than zoom 1, all of it in the window."""
+    """Scenario "A small map fills the pane" (the host's side): the main map is sent whole and opens fitted, looking at
+    the fighter (view.ts fits it, bigger than zoom 1 when there is room)."""
     s = session()
-    m = lab(s).maps[IL.MAP_ID]
-    lab(s).view()
+    n = node(s.resend(), IL.MAP_ID)
     grid = lab(s).built.state.defs.grid
-    assert m.fitted
-    assert m.zoom > 1
-    assert (m.window.cols, m.window.rows) == (grid["w"], grid["h"])
+    assert (len(n["cells"][0]), len(n["cells"])) == (grid["w"], grid["h"])
+    assert n["opens"] == "fit" and n["look"][3] == "turn" and tuple(n["look"][1:3]) == lab(s).maps[IL.MAP_ID].actor
 
 
 def test_the_zoom_keys():
-    """Scenario "The zoom keys": ctrl+plus steps the main map in from its fit, ctrl+minus back out; the strip stays."""
+    """Scenario "The zoom keys" (the host's side): ctrl+plus and ctrl+minus are the main map's view's, with no focus on
+    it; the strip's zooms are fixed."""
     s = session()
-    m = lab(s).maps[IL.MAP_ID]
-    lab(s).view()
-    fit = m.zoom
-    s.handle({"type": "key", "key": "ctrl+plus"})
-    assert not m.fitted and m.zoom > fit
-    s.handle({"type": "key", "key": "ctrl+minus"})
-    assert m.zoom < fit
-    assert [K.find(lab(s).view(), f"{IL.STRIP_ID}{i}").zoom for i in range(5)] == list(IL.STRIP_ZOOMS)
+    n = node(s.resend(), IL.MAP_ID)
+    assert (n["free_keys"]["ctrl+plus"], n["free_keys"]["ctrl+minus"]) == ("zoom(1)", "zoom(-1)")
+    s.handle({"type": "key", "key": "ctrl+plus"})  # one that reached the host: sent back
+    assert s.take_plays() == [{"type": "map_key", "id": IL.MAP_ID, "key": "ctrl+plus"}]
+    strip = [K.find(lab(s).view(), f"{IL.STRIP_ID}{i}") for i in range(5)]
+    assert [m.zoom for m in strip] == list(IL.STRIP_ZOOMS) and all(m.fixed_zoom for m in strip)
 
 
 def test_five_zooms():

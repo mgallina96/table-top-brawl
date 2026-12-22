@@ -639,8 +639,6 @@ class FightLogic:
         self.notify(f"Log strip: {rows} lines" if rows else "Log strip hidden")
         self.log_strip.fit_strip()
         if self.expanded:
-            if self.board.fit_window():
-                self.board.refresh_map()
             self.after_refresh(self.log_strip.redraw_strip)
 
     def action_strip_mode(self) -> None:
@@ -691,25 +689,15 @@ class FightLogic:
         settings.json.
         """
         self.view3d = not self.view3d
-        self.board.opening = False
         SET.set_flag("map_3d", self.view3d)
         self.notify("3D view" if self.view3d else "Tactical view")
         if self.panes_up():
             self.board.refresh_map()
 
     def action_rulers(self) -> None:
-        """`R`: coordinate rulers on the map's top and left edges, or not (shown only when the pane has room)."""
+        """`R`: coordinate rulers on the map's top and left edges, or not (the browser draws them where they fit)."""
         self.rulers = not self.rulers
-        view = self.board.map_view()
-        roomy = view is None or self.board.ruler_room()
-        self.notify(
-            "Rulers "
-            + ("on" if self.rulers else "off")
-            + ("" if roomy or not self.rulers else " (the map pane has no room for them now)")
-        )
-        if view is not None:
-            self.board.fit_window()
-            self.board.refresh_map()
+        self.notify("Rulers " + ("on" if self.rulers else "off"))
 
     def pane_shown(self) -> bool:
         """The map pane is shown in the normal layout: the user's m, else from NARROW columns and MAP_MIN_ROWS rows."""
@@ -721,7 +709,7 @@ class FightLogic:
     def layout(self) -> dict:
         """The screen's sizes for the terminal (columns and rows).
 
-        fight_layout()'s: the fighters' bar, the turn panel and the details, the map and its window (cells), the log.
+        fight_layout()'s: the fighters' bar, the turn panel and the details, the map, the log.
         """
         w, h = self.screen_size()
         pane = self.pane_shown()
@@ -732,8 +720,7 @@ class FightLogic:
         """Lay the screen out for the terminal (layout()).
 
         Lay the screen out for the terminal (layout()): the map pane shown unless the terminal is narrow and the
-        user hasn't asked for it (m) (the big map, M, takes everything), the turn panel's width, the map's window
-        fitted, the log's height.
+        user hasn't asked for it (m) (the big map, M, takes everything), the turn panel's width, the log's height.
         """
         if not self.panes_up():
             return
@@ -742,8 +729,8 @@ class FightLogic:
         view.display = self.expanded or self.pane_shown()
         self.apply_layout(self.layout())  # the host's widths and heights (the log's too)
         self.log_strip.fit_strip()
-        if self.board.fit_window() or (view.display and not was):
-            self.board.refresh_map()
+        if self.board.drawn is None or (view.display and not was):
+            self.board.refresh_map()  # before the bar: the sides take their colours in the order they are drawn
         self.roster.refresh_roster()
 
     def show_log(self, *, on: bool) -> None:
@@ -757,36 +744,6 @@ class FightLogic:
                 self.part("actions").focus()
         self.notify("Log shown" if on else "Log hidden: N shows it")
         self.fit_map()
-
-    def action_zoom_fit(self) -> None:
-        """0: the map zoomed so the whole map (its level) fits the pane, kept fitted on a resize; 0 again: 100%.
-
-        Only a host that scales the map's characters (the browser's, a `layers` client) can: the terminal says so.
-        """
-        view = self.board.map_view()
-        if view is None or not view.zoomable:
-            return
-        if not self.layers:
-            self.notify("Zoom to fit works in the browser (fight --web)")
-            return
-        view.fitted = not view.fitted
-        if not view.fitted:
-            view.zoom = 1.0
-        self.board.zoomed()
-
-    def action_zoom(self, step: int) -> None:
-        """ctrl+plus (`step` 1) / ctrl+minus (-1): the map's zoom a step of ZOOMS in or out, the window fitted to it.
-
-        Only a host that scales the map's characters can, as for zoom to fit.
-        """
-        view = self.board.map_view()
-        if view is None or not view.zoomable:
-            return
-        if not self.layers:
-            self.notify("Zoom works in the browser (fight --web)")
-            return
-        if view.zoom_step(step):
-            self.drain_maps()
 
     def action_expand(self) -> None:
         """M: the big map in, or back out unchanged (from the big log: the big map, whatever it covered)."""

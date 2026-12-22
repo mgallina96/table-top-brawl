@@ -22,6 +22,8 @@ from fights.present.map import state as MS
 from fights.web import host as H
 from fights.web import replay as RP
 from map_fixture import MapFixture, MapProgram, fixture_map
+from present import Harness
+from web_browser import cell_box, cell_on, frames, key_window, serving, settled, window_of
 from web_fight import ENTRIES, dogs_fight
 from web_tree import node, ops_of, words
 
@@ -70,16 +72,10 @@ def spy(s: H.Session) -> list:
     return got
 
 
-def text_at(s: H.Session, cell: tuple[int, int], mid: str = MAP) -> tuple[int, int]:
-    """The place on map `mid`'s text (characters, lines) of map cell `cell`: what the client sends for the mouse."""
-    m = s.presenter.maps[mid]
-    x, y = m.window.from_cell(cell)
-    return m.pad[0] + m.ruler[0] + 2 * x, m.pad[1] + m.ruler[1] + y
-
-
-def mouse(s: H.Session, action: str, at: tuple[int, int], mid: str = MAP, **kw) -> dict:
-    """A `map` message at a place on map `mid`'s text."""
-    return s.handle({"type": "map", "id": mid, "action": action, "x": at[0], "y": at[1], **kw})
+def mouse(s: H.Session, action: str, cell: tuple[int, int] | None, mid: str = MAP, **kw) -> dict:
+    """A `map` message about a cell of map `mid` (None: no cell under the mouse)."""
+    at = {} if cell is None else {"x": cell[0], "y": cell[1]}
+    return s.handle({"type": "map", "id": mid, "action": action, **at, **kw})
 
 
 def by_name(chars, name):
@@ -94,19 +90,44 @@ def header(s: H.Session) -> str:
 
 
 def test_one_cell_moved(data, loop):
-    """Scenario "One cell moved": the cursor moves one cell on the focused map: the patch holds the map's two cells
-    whose look changed and the pane's subtitle, and nothing else of the map."""
+    """Scenario "One cell moved" (the host's side): the client says the cursor is one cell further on: no cell of the
+    map in the patch, only the pane's subtitle."""
     s = session(data, loop, 3)
     key(s, "m")
     m = s.presenter.maps[MAP]
-    assert s.presenter.focused == MAP and m.cursor is not None
     before = m.cursor
-    patch = key(s, "right")
+    assert s.presenter.focused == MAP and before is not None
+    patch = mouse(s, "cursor", Harness.next_shaded(m, 1, 0))
     assert m.cursor != before and m.cursor[1] == before[1]
-    cells = ops_of(patch, MAP)
-    assert [op["op"] for op in cells] == ["cells"] and len(cells[0]["cells"]) == 2
+    assert not any(op["op"] == "cells" for op in ops_of(patch, MAP))
     assert [list(op["f"]) for op in ops_of(patch, PANE)] == [["sub"]]
     assert ops_of(patch, PANE)[0]["f"]["sub"] == "go to " + R.fmt_cell(m.cursor)
+
+
+def test_a_cursor_that_cant_be_there(data, loop):
+    """Scenario "The cursor told": a cell that isn't shaded is dropped, and the host's own sent back with a new number."""
+    s = session(data, loop, 3)
+    key(s, "m")
+    m = s.presenter.maps[MAP]
+    before, placed = m.cursor, node(s.resend(), MAP)["cursor"][0]
+    patch = mouse(s, "cursor", (0, 0))
+    assert m.cursor == before
+    (sent,) = [op["f"]["cursor"] for op in ops_of(patch, MAP) if "cursor" in op.get("f", {})]
+    assert sent[1:] == list(before) and sent[0] > placed
+
+
+def test_a_key_before_the_focus(data, loop):
+    """Scenario "A key before the focus" (the host's side): `right` sent before the client knew the map had the focus
+    goes back to it as a `map_key`; the cursor waits for the client's word. A zoom key too, whatever has the focus."""
+    s = session(data, loop, 3)
+    key(s, "m")
+    before = s.presenter.maps[MAP].cursor
+    key(s, "right")
+    assert s.take_plays() == [{"type": "map_key", "id": MAP, "key": "right"}]
+    assert s.presenter.maps[MAP].cursor == before
+    key(s, "escape")
+    key(s, "ctrl+plus")
+    assert s.take_plays() == [{"type": "map_key", "id": MAP, "key": "ctrl+plus"}]
 
 
 def test_a_step_east(data, loop):
@@ -120,8 +141,7 @@ def test_a_step_east(data, loop):
     key(s, "right")
     plays = s.take_plays()
     assert [p["type"] for p in plays] == ["play"] and plays[0]["id"] == MAP
-    win = s.presenter.maps[MAP].window
-    path = {win.from_cell((zoie_from[0] + i, zoie_from[1])) for i in range(3)}
+    path = {(zoie_from[0] + i, zoie_from[1]) for i in range(3)}
     for f in plays[0]["frames"]:
         assert f["ms"] == round(MD.MOVE_STEP * 1000)
         assert {(x, y) for x, y, *_ in f["cells"]} <= path
@@ -239,19 +259,21 @@ def test_the_fallback_for_a_silent_tab(data, loop, monkeypatch):
 
 
 def test_callouts_held_then_gone(data, loop):
-    """Scenario "Callouts held, then gone": a "hit" callout held; past CALLOUT_HOLD a patch clears its cells."""
-    s = session(data, loop, 4)
+    """Scenario "Callouts held, then gone": a "hit" callout held; past CALLOUT_HOLD a patch takes it off the node."""
+    s = H.Session(RP.ReplayProgram(data), SIZE, loop=loop)
+    s.set_layers(on=True)
+    s.presenter.show(4)
+    s.view_message()
     m = s.presenter.maps[MAP]
     aida = R.position(by_name(data.states[4].scene(), "Aida Grassi"))
     m.hold_callouts([("target", aida, "hit", "bold #ff6b6b")])
-    shown = s.frame()
-    cells = {(x, y) for op in ops_of(shown, MAP) for x, y, *_ in op.get("cells", ())}
-    assert cells
+    (calls,) = [op["f"]["calls"] for op in ops_of(s.frame(), MAP) if "calls" in op.get("f", {})]
+    assert [c[:3] for c in calls] == [[*aida, "hit"]]
     sent: list = []
     s.send = sent.append
     wait(loop, MD.CALLOUT_HOLD + 0.05)
     assert m.held == ()
-    assert sent and {(x, y) for op in ops_of(sent[-1], MAP) for x, y, *_ in op.get("cells", ())} == cells
+    assert sent and not node(s.resend(), MAP)["calls"]
 
 
 def test_the_protocol_is_2(data, loop):
@@ -267,30 +289,27 @@ def fixture_session() -> tuple[H.Session, MapFixture]:
     return s, p
 
 
-def test_a_click_two_characters_a_cell():
-    """Scenario "A click two characters a cell": the map's offset is (4, 1), its window's corner (10, 0), and a click
-    lands at column 9, row 3 of the map's text: the cell clicked is (12, 2)."""
+def test_a_click_on_a_cell():
+    """Scenario "A click through the window" (the host's side): the press and the release on the cell the client found
+    under the mouse reach the presenter as that cell; one off the map's cells names none."""
     s, p = fixture_session()
-    m = p.state
-    m.pad, m.ruler = (4, 1), (0, 0)
-    m.window.x0, m.window.y0 = 10, 0
-    assert m.cell_at(9, 3) == (12, 2)
-    mouse(s, "down", (9, 3), "map")
-    mouse(s, "up", (9, 3), "map")
-    clicked = [e for e in p.got if isinstance(e, (EV.FighterClicked, EV.MapPicked))]
-    assert [e.cell for e in clicked] == [(12, 2)]
+    mouse(s, "down", (12, 2), "map")
+    mouse(s, "up", (12, 2), "map")
+    clicked = lambda: [e.cell for e in p.got if isinstance(e, (EV.FighterClicked, EV.MapPicked))]  # noqa: E731
+    assert clicked() == [(12, 2)]
+    mouse(s, "down", None, "map")
+    mouse(s, "up", None, "map")
+    assert clicked() == [(12, 2)]
 
 
 def test_hovering_a_cell():
     """Scenario "Hovering a cell": the mouse moves twice within the cell (7, 3), then onto (8, 3): the presenter gets
     CellHovered for (7, 3) once and then for (8, 3)."""
     s, p = fixture_session()
-    at = text_at(s, (7, 3), "map")
-    mouse(s, "move", at, "map")
-    mouse(s, "move", (at[0] + 1, at[1]), "map")  # the cell's second character
-    mouse(s, "move", text_at(s, (8, 3), "map"), "map")
+    for cell in ((7, 3), (7, 3), (8, 3)):
+        mouse(s, "move", cell, "map")
     assert [e.cell for e in p.got if isinstance(e, EV.CellHovered)] == [(7, 3), (8, 3)]
-    mouse(s, "leave", (0, 0), "map")
+    mouse(s, "leave", None, "map")
     assert [e.cell for e in p.got if isinstance(e, EV.CellHovered)][-1] is None
 
 
@@ -298,14 +317,15 @@ def test_hovering_a_cell():
 
 
 def test_into_the_map_and_out(data, loop):
-    """Scenario "Into the map and out": `m`, `right` (the cursor one shaded cell east, still entry 3), Esc, `left`:
-    entry 2."""
+    """Scenario "Into the map and out": `m`, the cursor one shaded cell east (still entry 3), Esc, `left`: entry 2."""
     s = session(data, loop, 3)
     key(s, "m")
     m = s.presenter.maps[MAP]
     start = m.cursor
-    key(s, "right")
     east = min((c for c in m.shade if c[1] == start[1] and c[0] > start[0]), default=start)
+    n = node(s.resend(), MAP)
+    assert n["view_keys"]["right"] == "step(1,0)" and n["cursor"][1:] == list(start) and list(east) in n["shade"]
+    mouse(s, "cursor", east)
     assert m.cursor == east != start
     assert f"entry 3 of {ENTRIES}" in header(s)
     key(s, "escape")
@@ -328,13 +348,14 @@ def test_hovering_a_fighter(data, loop):
     s = session(data, loop, 4)
     chars = data.states[4].scene()
     aida = R.position(by_name(chars, "Aida Grassi"))
-    patch = mouse(s, "move", text_at(s, aida))
+    patch = mouse(s, "move", aida)
     said = s.presenter.describe(chars, aida)
     assert "Aida Grassi" in said
     tip = next(op["f"]["tip"] for op in ops_of(patch, MAP) if op["op"] == "set" and "tip" in op["f"])
-    assert all(part in tip for part in said.split("\n"))
-    patch = mouse(s, "leave", (0, 0))
-    assert any("tip" in op.get("del", ()) for op in ops_of(patch, MAP))
+    assert tip[:2] == list(aida)  # the cell the words are about: the client shows them only while the mouse is on it
+    assert all(part in tip[2] for part in said.split("\n"))
+    patch = mouse(s, "leave", None)
+    assert [op["f"]["tip"] for op in ops_of(patch, MAP) if "tip" in op.get("f", {})] == [None]
 
 
 def test_aidas_step(data, loop):
@@ -343,11 +364,10 @@ def test_aidas_step(data, loop):
     key(s, "right")
     plays = s.take_plays()
     assert len(plays) == 1 and plays[0]["id"] == MAP
-    win = s.presenter.maps[MAP].window
     a = R.position(by_name(data.states[3].scene(), "Aida Grassi"))
     b = R.position(by_name(data.states[4].scene(), "Aida Grassi"))
     assert b == (a[0] + 1, a[1])
-    assert {(x, y) for f in plays[0]["frames"] for x, y, *_ in f["cells"]} <= {win.from_cell(a), win.from_cell(b)}
+    assert {(x, y) for f in plays[0]["frames"] for x, y, *_ in f["cells"]} <= {a, b}
     assert f"entry {ENTRIES} of {ENTRIES}" in header(s)
 
 
@@ -356,12 +376,9 @@ def test_back_is_not_animated(data, loop):
     s = session(data, loop, 4)
     patch = key(s, "left")
     assert s.take_plays() == []
-    win = s.presenter.maps[MAP].window
     a = R.position(by_name(data.states[3].scene(), "Aida Grassi"))
     b = R.position(by_name(data.states[4].scene(), "Aida Grassi"))
-    assert {win.from_cell(a), win.from_cell(b)} <= {
-        (x, y) for op in ops_of(patch, MAP) for x, y, *_ in op.get("cells", ())
-    }
+    assert {a, b} <= {(x, y) for op in ops_of(patch, MAP) for x, y, *_ in op.get("cells", ())}
 
 
 # =========================================================================== the browser
@@ -373,7 +390,6 @@ def test_the_same_characters_as_the_canvas(chromium, data):
     zoom 1 and 3, are the same kind of character in 98% of the places either drew (`window.__fights.compareMosaics`).
     Skipped where this Chromium has no GPU path to compare (no WebGL2, or a software renderer)."""
     from fights.web import server as SV
-    from web_browser import serving
 
     with serving(SV.Server(lambda: RP.ReplayProgram(data)).app()) as url:
         page = chromium.new_page(viewport={"width": 800, "height": 600})
@@ -393,10 +409,8 @@ def test_the_map_in_the_browser(chromium, data, loop):
     """In Chromium: `m` focuses the map, `right` moves its cursor, a hover shows the tooltip, Esc gives the keys
     back, `right` onto Aida's step paints its animation's frames, and the header reads entry 4 of 4."""
     from fights.web import server as SV
-    from web_browser import serving
 
-    probe = session(data, loop, 3)
-    aida = text_at(probe, R.position(by_name(data.states[3].scene(), "Aida Grassi")))
+    aida = R.position(by_name(data.states[3].scene(), "Aida Grassi"))
     with serving(SV.Server(lambda: RP.ReplayProgram(data)).app()) as url:
         page = chromium.new_page(viewport={"width": 1600, "height": 900})
         page.goto(url + "?cols=160&rows=45")
@@ -406,12 +420,7 @@ def test_the_map_in_the_browser(chromium, data, loop):
         page.keyboard.press("m")
         page.keyboard.press("ArrowRight")
         page.wait_for_function("document.querySelector('[data-id=map]').textContent.includes('go to')")
-        box = page.locator(f"canvas[data-map={MAP}]").bounding_box()
-        cw, lh = page.evaluate(
-            "[parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell')),"
-            " parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--line'))]"
-        )
-        page.mouse.move(box["x"] + (aida[0] + 1) * cw, box["y"] + (aida[1] + 0.5) * lh)
+        page.mouse.move(*cell_on(page, aida, MAP))
         page.wait_for_selector(".tooltip", timeout=15000)
         assert "Aida Grassi" in page.inner_text(".tooltip")
         page.keyboard.press("Escape")
@@ -482,11 +491,10 @@ def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
     layered = map_node(s)
     assert fp.maps["map"].fog_timer is None
     assert layered["fog"] == {"density": 0.5, "color": MD.FOG_COLOR}
-    s.set_layers(on=False)  # Textual's drawing of the map, with no marks, no fog and no light
-    with_marks(s)
     monkeypatch.setattr(type(fp.board), "map_fog", lambda _self: None)
     monkeypatch.setattr(MD, "light_map", lambda *_a, **_k: {})
-    fp.board.refresh_map()
+    s.set_layers(on=False)  # Textual's drawing of the map, with no marks, no fog and no light
+    with_marks(s)
     plain = map_node(s)
     assert "ground" not in plain
     # wet-surfaces: a layers client gets the alley's puddle drawn as the floor under it, the film its own
@@ -497,32 +505,27 @@ def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
 
 
 def test_the_fields(tmp_path):
-    """Scenario "The fields": a `layers` session showing a drip at 4,3 with dir [1, 0], the window starting at map
-    cell 2,1: `ground` holds [2, 2, "drip", seed, 1, 0, -1, -1, 0, "", {}] (not fresh: no turn made it) and the cell at column 2, row 2 holds no tint; bare
-    floor cells carry FLOOR, the fighters' don't; the living fighters' cells, and only theirs, carry SOLID (their
+    """Scenario "The fields": a `layers` session showing a drip at 4,3 with dir [1, 0]: `ground` holds
+    [4, 3, "drip", seed, 1, 0, -1, -1, 0, "", {}] (not fresh: no turn made it) and the cell holds no tint; bare floor cells carry FLOOR, the fighters' don't; the living fighters' cells, and only theirs, carry SOLID (their
     figures are drawn over the floor's marks)."""
     from fights.web import spans as SP
 
     s = layered_fight(tmp_path)
     fp = s.presenter
-    m = fp.maps["map"]
-    m.window = MD.Viewport(2, 1, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
-    m.follow = False
     with_marks(s)
     bare = map_node(s)["cells"]
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
     n = map_node(s)
-    assert (m.window.x0, m.window.y0) == (2, 1) and m.ruler == (0, 0)
-    assert n["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, "", {}]]  # gore-effects: no gore fields
+    assert n["ground"] == [[4, 3, "drip", 77, 1, 0, -1, -1, 0, "", {}]]  # gore-effects: no gore fields
     assert n["round"] == MK.round_of(fp.session.state) and n["fresh_from"] == 1  # stacking-marks: no change made it
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0), "blood": "#0d5a0d"})
-    assert map_node(s)["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, "#0d5a0d", {}]]  # "Their own colour on the wire"
+    assert map_node(s)["ground"] == [[4, 3, "drip", 77, 1, 0, -1, -1, 0, "#0d5a0d", {}]]  # "Their own colour on the wire"
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
-    assert n["cells"][2][2] == bare[2][2]
+    assert n["cells"][3][4] == bare[3][4]
     assert n["mark_style"] == {"opacity": 0.65, "blood": "#6a0d0d", "scorch": "#060403", "paths": MD.PATH_COLORS}
     assert n["fog"] is None
-    assert n["raised"] and all(R.blocking(fp.grid, m.window.to_cell(x, y)) for x, y in n["raised"])
-    living = {m.window.from_cell(R.position(c)) for c in fp.chars if R.on_grid(c)}
+    assert n["raised"] and all(R.blocking(fp.grid, (x, y)) for x, y in n["raised"])
+    living = {tuple(R.position(c)) for c in fp.chars if R.on_grid(c)}
     assert {tuple(c[:2]) for c in n["living"]} == living
     flags = {(x, y): cell[3] for y, row in enumerate(n["cells"]) for x, cell in enumerate(row)}
     assert any(f & SP.FLOOR for f in flags.values())
@@ -536,13 +539,12 @@ def test_an_old_client(tmp_path):
     """Scenario "An old client": a session whose hello has no `layers`: the map node has no `ground` and its cells
     hold the drip's tint."""
     s = layered_fight(tmp_path, layers=False)
-    m = s.presenter.maps["map"]
     with_marks(s)
     bare = map_node(s)
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
     n = map_node(s)
     assert not {"ground", "raised", "living", "lying", "fog", "mark_style", "paths"} & set(n)
-    x, y = m.window.from_cell((4, 3))
+    x, y = node_cell(s, (4, 3))
     assert n["cells"][y][x] != bare["cells"][y][x]
     assert not any(cell[3] & 16 for row in n["cells"] for cell in row)  # noqa: PLR2004  FLOOR
 
@@ -604,25 +606,6 @@ def test_fresh_marks(tmp_path):
     assert len(ground) > start and "drip" in {g[2] for g in ground[start:]}  # the walk's (and the bleed's blood)
 
 
-def test_a_pan_is_no_change(tmp_path):
-    """Scenario "A pan is no change": after a turn that made no marks, the window pans twice over a fight's pools:
-    each node's `fresh_from` is the length of its `ground`."""
-    s = layered_fight(tmp_path, "--callouts", "off")
-    s.view_message()
-    pools = [{"at": (x, 2), "kind": "pool", "seed": 5 + x} for x in range(2, 14, 2)]  # off the back-off's way
-    with_marks(s, *pools)
-    n = bleeding_back_off(s, bleeding=False)
-    assert n["fresh_from"] == len(n["ground"])
-    fp = s.presenter
-    m = fp.maps["map"]
-    m.follow = False
-    for x0 in (2, 4):
-        m.window = MD.Viewport(x0, 1, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
-        fp.board.refresh_map()
-        n = map_node(s)
-        assert n["ground"] and n["fresh_from"] == len(n["ground"])
-
-
 def test_the_round_on_the_wire(tmp_path):
     """Scenario "The round on the wire": a fight in round 4 whose pool was made in round 2: the node's `round` is 4
     and the pool's entry carries 2 as its 9th element."""
@@ -635,47 +618,30 @@ def test_the_round_on_the_wire(tmp_path):
     assert [g[8] for g in n["ground"]] == [2]
 
 
-def windowed(tmp_path, count: int) -> tuple[H.Session, MD.Viewport]:
-    """A `layers` session whose fixed window (from map cell 2,1, 12 x 8) holds `count` drips, the view sent."""
+def with_drips(tmp_path, count: int) -> H.Session:
+    """A `layers` session whose level holds `count` drips, the view sent."""
     s = layered_fight(tmp_path)
-    fp = s.presenter
-    m = fp.maps["map"]
-    m.follow = False
-    m.window = MD.Viewport(2, 1, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
-    floor = [c for c in fp.grid["cells"] if m.window.x0 <= c[0] < m.window.x0 + 12 and 1 <= c[1] < 9]  # noqa: PLR2004
-    floor = [c for c in floor if not R.blocking(fp.grid, c)]
+    grid = s.presenter.grid
+    floor = [c for c in grid["cells"] if not R.blocking(grid, c)]
     with_marks(s, *({"at": floor[i % len(floor)], "kind": "drip", "seed": i, "dir": (1, 0)} for i in range(count)))
     s.view_message()
-    return s, m.window
+    return s
 
 
 def test_a_turn_appends(tmp_path):
-    """Scenario "A turn appends": a window holding 300 marks gets a `spray` in it: the patch holds a `ground` op
+    """Scenario "A turn appends": a level holding 300 marks gets a `spray`: the patch holds a `ground` op
     adding one entry, and no `set` of `ground`."""
-    s, win = windowed(tmp_path, 300)
+    s = with_drips(tmp_path, 300)
     fp = s.presenter
     assert len(map_node(s)["ground"]) >= 300  # noqa: PLR2004  the scenario's marks (and the spill round them)
     s.view_message()
-    spray = {"at": (win.x0 + 3, win.y0 + 3), "kind": "spray", "seed": 999, "dir": (1, 0), "round": 0}
+    spray = {"at": (5, 4), "kind": "spray", "seed": 999, "dir": (1, 0), "round": 0}
     fp.session.state = fp.session.state.replace(marks=(*fp.session.state.marks, spray))
     fp.board.refresh_map()
     ops = ops_of(s.frame(), "map")
     assert not any("ground" in op.get("f", {}) for op in ops)
     (op,) = [op for op in ops if op["op"] == "ground"]
     assert len(op["add"]) == 1 and op["add"][0][2] == "spray"
-
-
-def test_a_pan_sends_it_whole(tmp_path):
-    """Scenario "A pan sends it whole": the window pans one cell: the patch sets the node's `ground` whole."""
-    s, win = windowed(tmp_path, 40)
-    fp = s.presenter
-    s.view_message()
-    fp.maps["map"].window = MD.Viewport(win.x0 + 1, win.y0, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
-    fp.board.refresh_map()
-    ops = ops_of(s.frame(), "map")
-    assert not any(op["op"] == "ground" for op in ops)
-    sets = [op["f"]["ground"] for op in ops if "ground" in op.get("f", {})]
-    assert sets and sets[0] == map_node(s)["ground"]
 
 
 def test_an_undo_sends_it_whole(tmp_path):
@@ -721,7 +687,6 @@ def test_a_walk_on_pools_in_chromium(chromium, tmp_path):
     drawn again from its node's cells (the box resized) shows what the frames left, not the cells before the walk."""
     import test_web_fight as WF
     from fights.web import server as SV
-    from web_browser import frames, serving, settled
 
     made = layered_fight(tmp_path, "--callouts", "off", "--place", "Zoie Ross=6,6", "--place", "Aida Grassi=9,6")
     fp = made.presenter
@@ -739,11 +704,6 @@ def test_a_walk_on_pools_in_chromium(chromium, tmp_path):
         s = next(iter(server.sessions.by_id.values()))
         fp = s.presenter
         m = fp.maps["map"]
-        cw, lh = WF.cell_size(page)
-
-        def box(cell: tuple[int, int]) -> list[float]:  # a window cell's box on the canvas, in CSS pixels
-            x, y = m.pad[0] + m.ruler[0] + 2 * cell[0], m.pad[1] + m.ruler[1] + cell[1]
-            return [x * cw, y * lh, (x + 2) * cw, (y + 1) * lh]
 
         page.wait_for_function("document.querySelector('canvas[data-map=map]').width > 0", timeout=15000)
         frames(page)
@@ -754,7 +714,9 @@ def test_a_walk_on_pools_in_chromium(chromium, tmp_path):
         WF.poll(page, lambda: R.position(fp.chars[0]) == (6, 9) or R.position(fp.chars[1]) == (6, 9))
         page.wait_for_function("window.__fights.frames.length >= 3", timeout=15000)
         WF.poll(page, lambda: not m.playing)
-        whole = box((0, 0))[:2] + box((12, m.window.rows - 1))[2:]
+        _, _, w, h = cell_box(page, (0, 0))
+        cols, rows = window_of(page)[0][2:]
+        whole = [0, 0, min(cols, 13) * w, rows * h]
         drawn = settled(page, lambda: page.evaluate(PIXELS_JS, whole))  # the motion's last frame and its marks
         width = "document.querySelector('canvas[data-map=map]').parentElement.getBoundingClientRect().width"
         before = page.evaluate(width)
@@ -771,7 +733,6 @@ def test_the_fog_in_chromium(chromium, tmp_path):
     the map (the destination)."""
     import test_web_fight as WF
     from fights.web import server as SV
-    from web_browser import frames, serving
 
     made = layered_fight(tmp_path, "--motion", "off", "--callouts", "off", fog=0.6, layers=False)
     server = SV.Server(lambda: made.program)
@@ -790,13 +751,8 @@ def test_the_fog_in_chromium(chromium, tmp_path):
         assert s.used == used
         assert page.evaluate(count) == seen
         fp = s.presenter
-        m = fp.maps["map"]
         ax, ay = R.position(fp.actor)
-        wx, wy = m.window.from_cell((ax, ay + 1))
-        cw, lh = WF.cell_size(page)
-        box = page.locator("canvas[data-map=map]").bounding_box()
-        x, y = m.pad[0] + m.ruler[0] + 2 * wx, m.pad[1] + m.ruler[1] + wy
-        page.mouse.click(box["x"] + (x + 1) * cw, box["y"] + (y + 0.5) * lh)
+        page.mouse.click(*cell_on(page, (ax, ay + 1)))
         WF.poll(page, lambda: fp.dest is not None)
         assert fp.dest == (ax, ay + 1)
 
@@ -848,9 +804,9 @@ def dragon_sheet(tmp_path) -> str:
 
 
 def node_cell(s: H.Session, cell) -> list[int]:
-    """Map cell `cell` in the map node's own cells (the window's first cell after the rulers)."""
-    m = s.presenter.maps["map"]
-    return [m.drawn_ruler[0] // 2 + cell[0] - m.drawn.x0, m.drawn_ruler[1] + cell[1] - m.drawn.y0]
+    """Map cell `cell` in the map node's own cells (the whole level shown)."""
+    shown = s.presenter.maps["map"].shown
+    return [cell[0] - shown.x0, cell[1] - shown.y0]
 
 
 def act(s: H.Session, action: str, aim: tuple[int, int] | None = None) -> list[dict]:
@@ -1019,7 +975,6 @@ def test_out_and_back_in_chromium(chromium, tmp_path):
     "The wheel does nothing" too: turned over the map (with shift as well) it leaves the window where it is."""
     import test_web_fight as WF
     from fights.web import server as SV
-    from web_browser import serving, settled
 
     made = fire_fight(tmp_path, ("Zoie Ross", (3, 4)), ("Aida Grassi", (4, 4)), rows=["." * 120] * 10)
     server = SV.Server(lambda: made.program)
@@ -1031,7 +986,7 @@ def test_out_and_back_in_chromium(chromium, tmp_path):
         s = next(iter(server.sessions.by_id.values()))
         fp = s.presenter
         m = fp.maps["map"]
-        assert s.layers and m.window.cols < 120 - 10
+        assert s.layers and window_of(page)[0][2] < 120 - 10
         actor = R.fid(fp.actor)
         fp.session.state = fp.session.state.with_status(
             actor, {**fp.session.state.fighters[actor], "conditions": {"bleeding": [3]}}
@@ -1045,19 +1000,21 @@ def test_out_and_back_in_chromium(chromium, tmp_path):
         assert any(mk["kind"] == "drip" for mk in fp.session.state.marks)
         box = page.locator("canvas[data-map=map]").bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        held = window_of(page)[0]
         page.mouse.wheel(0, 100)  # the wheel does nothing
         page.keyboard.down("Shift")
         page.mouse.wheel(0, 100)
         page.keyboard.up("Shift")
+        frames(page)
+        assert window_of(page)[0] == held
         page.keyboard.press("m")  # the keys on the map
+        WF.poll(page, lambda: fp.focused == "map")
         drawn = "window.__fights.patches + window.__fights.views"
         for i in range(3):  # away: 12 columns east, the drips out of the window and the cell round it
-            page.keyboard.press("Shift+ArrowRight")
-            WF.poll(page, lambda i=i: m.window.x0 == (i + 1) * MD.PAN)
+            assert key_window(page, "Shift+ArrowRight")[0] == (i + 1) * MD.PAN
         settled(page, lambda: page.evaluate(drawn))  # the window drawn there
         for i in range(3):  # and back
-            page.keyboard.press("Shift+ArrowLeft")
-            WF.poll(page, lambda i=i: m.window.x0 == (2 - i) * MD.PAN)
+            assert key_window(page, "Shift+ArrowLeft")[0] == (2 - i) * MD.PAN
         settled(page, lambda: page.evaluate(drawn))
         assert settled(page, lambda: page.evaluate(arrivals)) == seen
 
@@ -1226,7 +1183,6 @@ def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
     from fights.engine import dice as D
     from fights.present.map import layers as LY
     from fights.web import server as SV
-    from web_browser import frames, serving, settled
 
     made = fire_fight(tmp_path, ("Aida Grassi", (5, 4)), ("Zoie Ross", (4, 4)))
     server = SV.Server(lambda: made.program)
@@ -1238,17 +1194,16 @@ def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
         fp = s.presenter
         m = fp.maps["map"]
         assert s.layers
-        cw, lh = WF.cell_size(page)
         page.wait_for_function("document.querySelector('canvas[data-map=map]').width > 0", timeout=15000)
         frames(page)
 
         def cell_pixels() -> tuple[list[int], int, int]:
-            x, y = m.window.from_cell((4, 4))
-            x, y = m.pad[0] + m.ruler[0] + 2 * x, m.pad[1] + m.ruler[1] + y
+            x, y, w, h = cell_box(page, (4, 4))
             k = page.evaluate("(() => { const c = document.querySelector('canvas[data-map=map]'); "
                               "return c.width / c.getBoundingClientRect().width; })()")  # fmt: skip
-            l, t, r, b = (round(v * k) for v in (x * cw, y * lh, (x + 2) * cw, (y + 1) * lh))
-            return page.evaluate(PIXELS_JS, [x * cw, y * lh, (x + 2) * cw, (y + 1) * lh]), r - l, b - t
+            box = [x, y, x + w, y + h]
+            l, t, r, b = (round(v * k) for v in box)
+            return page.evaluate(PIXELS_JS, box), r - l, b - t
 
         fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
         fp.action_id = "trip"
@@ -1259,7 +1214,13 @@ def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
         lying, w, h = settled(page, cell_pixels)  # the label tipped over
         monkeypatch.setattr(LY, "lying_cells", lambda _grid, _chars, _figured=(): {})  # B up on the client, the cell the same
         patches = page.evaluate("window.__fights.patches")
-        s.running_loop().call_soon_threadsafe(s.changed)  # a frame from the server: it brings `lying` empty
+
+        def redrawn() -> None:
+            fp.board.drawn = None  # the key doesn't know of the patch
+            fp.board.laid.clear()
+            s.changed()
+
+        s.running_loop().call_soon_threadsafe(redrawn)  # a frame from the server: it brings `lying` empty
         WF.poll(page, lambda: node(s.sent.screens[-1], "map")["lying"] == [])
         page.wait_for_function(f"window.__fights.patches > {patches}", timeout=15000)
         upright, w2, h2 = settled(page, cell_pixels)  # B got up
@@ -1322,7 +1283,7 @@ def test_the_move_after_the_action(tmp_path):
     )
     then = next(p["cells"] for p in n["paths"] if p["kind"] == "then")
     assert then[0] == node_cell(s, (4, 3)) and then[-1] == node_cell(s, (6, 3))
-    assert all(cell_text(s, n, s.presenter.maps["map"].window.to_cell(*c)) != MD.THEN_MARK[0] for c in then[1:])
+    assert all(cell_text(s, n, c) != MD.THEN_MARK[0] for c in then[1:])
 
 
 def test_a_throws_line(tmp_path):
@@ -1427,12 +1388,9 @@ def icon_sheet(tmp_path, name: str = "Wyrm", size: str = "huge", icon: str = "dr
 
 
 def icon_fight(tmp_path, *, size: str = "huge", layers: bool = True, at=(4, 3)) -> tuple[H.Session, dict]:
-    """A web fight with the Wyrm (an icon) at `at` and Zoie at 12,8, the window from 2,1: the session, the Wyrm."""
+    """A web fight with the Wyrm (an icon) at `at` and Zoie at 12,8: the session, the Wyrm."""
     s = fire_fight(tmp_path, (icon_sheet(tmp_path, size=size), at), ("Zoie Ross", (12, 8)), layers=layers)
     fp = s.presenter
-    m = fp.maps["map"]
-    m.window = MD.Viewport(2, 1, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
-    m.follow = False
     fp.board.refresh_map()
     return s, by_name(fp.chars, "Wyrm")
 
@@ -1450,8 +1408,8 @@ def footprint(s: H.Session, top: tuple[int, int], size: int) -> list[tuple[int, 
 
 
 def test_a_dragon_on_the_wire(tmp_path):
-    """Scenario "A dragon on the wire": a huge fighter with "icon": "dragon" at map cell 4,3, the window from 2,1:
-    `figures` holds [2, 2, 3, id, "dragon", colour], `icons` holds dragon's shapes, and the nine cells of the
+    """Scenario "A dragon on the wire": a huge fighter with "icon": "dragon" at map cell 4,3:
+    `figures` holds [4, 3, 3, id, "dragon", colour], `icons` holds dragon's shapes, and the nine cells of the
     footprint hold blank text, no ▒ and no LABEL flag, each in the label's style (glyph-icons: bold, in the label's
     colour, reversed as the Wyrm acts, with the FIGURE flag)."""
     from fights.engine import icons as I
@@ -1460,7 +1418,7 @@ def test_a_dragon_on_the_wire(tmp_path):
     s, wyrm = icon_fight(tmp_path)
     n = map_node(s)
     colour = MD.figure_colour(wyrm, figure_look(s))
-    assert n["figures"] == [[2, 2, 3, R.fid(wyrm), "dragon", colour]]
+    assert n["figures"] == [[4, 3, 3, R.fid(wyrm), "dragon", colour]]
     assert n["icons"] == {"dragon": [[c, t, a, d] for c, t, a, d in I.load("dragon")]}
     assert n["baselines"] == {"dragon": I.DEFAULT_BASELINE}  # the fixture icon names none
     looks = set()
@@ -1480,7 +1438,7 @@ def test_an_icon_on_a_medium_fighter(tmp_path):
 
     s, wyrm = icon_fight(tmp_path, size="medium")
     n = map_node(s)
-    assert [f[:5] for f in n["figures"]] == [[2, 2, 1, R.fid(wyrm), "dragon"]]
+    assert [f[:5] for f in n["figures"]] == [[4, 3, 1, R.fid(wyrm), "dragon"]]
     (x, y) = footprint(s, (4, 3), 1)[0]
     glyph, fg, bg, flags = n["cells"][y][x]
     assert not glyph.strip() and flags & SP.FIGURE and flags & SP.FLAG_BITS["b"]
@@ -1493,7 +1451,7 @@ def footprint_styles(s: H.Session, *, actor: dict | None = None, frame: MD.Frame
     from rich.style import Style
 
     fp = s.presenter
-    win = fp.maps["map"].window
+    win = fp.maps["map"].shown
     text = MD.map_text(
         fp.grid, fp.chars, sides=fp.sides, colors=fp.side_colors, actor=actor, window=win,
         tileset=fp.tileset, floor_flag=True, frame=frame, **kw,
@@ -1548,14 +1506,17 @@ def test_the_landing_footprint_lit(tmp_path):
 
 
 def test_the_board_lights_the_movers_footprint(tmp_path, monkeypatch):
-    """The fight's map is drawn with the actor's footprint for the cursor (`foot`: the Wyrm's 3)."""
+    """The fight's map is drawn, and its node made, with the actor's footprint for the destination and the cursor
+    (`foot`: the Wyrm's 3)."""
     from fights.present.fight import board as BD
 
     s, wyrm = icon_fight(tmp_path)
     seen = []
     real = BD.map_text
     monkeypatch.setattr(BD, "map_text", lambda *a, **kw: seen.append(kw.get("foot")) or real(*a, **kw))
+    s.presenter.dest = (5, 3)  # something new to draw
     s.presenter.board.refresh_map()
+    assert map_node(s)["cursor_look"]["foot"] == 3
     assert seen and seen[-1] == 3
 
 
@@ -1601,18 +1562,6 @@ def test_a_figure_over_a_body(tmp_path):
     assert flags & SP.FIGURE and not flags & SP.LABEL
 
 
-def test_a_callout_over_a_figure(tmp_path):
-    """A callout over a living figure's footprint: its cells carry TOP_META (the client paints them over every layer,
-    the figure included) and none of the figure's metas; the footprint's other cells keep theirs."""
-    s, wyrm = icon_fight(tmp_path)
-    call = MD.Callout((5, 4), "hit", "bold #ff6b6b", "above", "target", (4, 3))
-    styles = footprint_styles(s, callouts=[call])
-    for cell in [(5, 4), (6, 4)]:
-        meta = styles[cell].meta
-        assert meta.get(MD.TOP_META) and not meta.get(MD.FIGURE_META) and not meta.get(MD.SOLID_META)
-    assert styles[(4, 4)].meta.get(MD.FIGURE_META) and not styles[(4, 4)].meta.get(MD.TOP_META)
-
-
 def test_a_body_with_an_icon_greyed(tmp_path):
     """A body with an icon: its footprint's cells are blank in FIGURE_BODY_STYLE with the FIGURE flag."""
     s, wyrm = icon_fight(tmp_path)
@@ -1654,10 +1603,10 @@ def test_a_figure_walks_with_the_frames(tmp_path):
     fp = s.presenter
     frames = [MD.Frame(0.1, fighters={R.fid(wyrm): (5, 3)}), MD.Frame(0.1, fighters={R.fid(wyrm): (6, 3)})]
     got = L.ground_layers(
-        fp.grid, fp.chars, (), fp.maps["map"].window, fog=None, tileset=fp.tileset, anim=frames, look=figure_look(s)
+        fp.grid, fp.chars, (), fp.maps["map"].shown, fog=None, tileset=fp.tileset, anim=frames, look=figure_look(s)
     )
-    assert [[f[:3] for f in fr] for fr in got["figure_frames"]] == [[(3, 2, 3)], [(4, 2, 3)]]
-    assert [f[:3] for f in got["figures"]] == [(2, 2, 3)]
+    assert [[f[:3] for f in fr] for fr in got["figure_frames"]] == [[(5, 3, 3)], [(6, 3, 3)]]
+    assert [f[:3] for f in got["figures"]] == [(4, 3, 3)]
 
 
 def test_a_one_cell_humanoids_icon_stands_as_tall_as_a_person(make_char):
@@ -1869,10 +1818,8 @@ def wet_fight(tmp_path, rows: list[str], legend: dict, places: tuple[str, str], 
 
 
 def grocery(tmp_path, *, layers: bool = True) -> H.Session:
-    """A web fight on the test-owned grocery store, shown whole."""
+    """A web fight on the test-owned grocery store."""
     s = wet_fight(tmp_path, GROCERY_ROWS, GROCERY_LEGEND, ("1,1", "3,1"), layers=layers)
-    m = s.presenter.maps["map"]
-    assert (m.window.cols, m.window.rows) == (26, 14) and (m.window.x0, m.window.y0) == (0, 0)  # whole
     return s
 
 
@@ -1890,8 +1837,7 @@ def test_the_grocery_stores_puddles_on_the_wire(tmp_path):
     assert sorted(wet["oil"]) == sorted(node_cell(s, c) for c in glyph_cells("s"))
     assert not {tuple(c) for c in wet["water"]} & {tuple(c) for c in wet["oil"]}
     assert wet["fg"] == {"water": "#5a8ab0", "oil": "#c09040"}  # the fixture's puddle and oil_spill
-    m = s.presenter.maps["map"]
-    assert wet["shift"] == [m.ruler[0] // 2 - m.window.x0, m.ruler[1] - m.window.y0]
+    assert wet["shift"] == [0, 0]
     assert wet["light"] is False  # the dark tileset's floor: the stains on the film take its inks
     from fights.engine.tilesets import load_tileset
 

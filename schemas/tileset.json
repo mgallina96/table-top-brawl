@@ -76,7 +76,7 @@
     "braille": {
       "default": true,
       "type": "boolean",
-      "description": "Whether a big map's overview may use braille (default true)."
+      "description": "The old overview map's, read by nothing: a file may keep it."
     },
     "overview": {
       "anyOf": [
@@ -87,7 +87,7 @@
           "type": "null"
         }
       ],
-      "description": "The overview's colours, over the tiles' own."
+      "description": "The old overview map's colours, read by nothing: a file may keep them."
     },
     "marks": {
       "anyOf": [

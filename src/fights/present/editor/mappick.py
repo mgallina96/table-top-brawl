@@ -43,7 +43,7 @@ MPMARKS = {"height": "auto", "max-height": "8"}
 PICK_BINDINGS = (
     KY.Binding("enter", "map.pick", "Pick"),
     KY.Binding("escape", "map.clear", "Cancel"),
-    KY.Binding("z", "map.overview", "Overview"),
+    KY.Binding("z", "map.fit", "The whole map"),
 )
 
 
@@ -113,7 +113,6 @@ def pick_text(
         grid,
         (),
         shade=set(preview),
-        cursor=cursor,
         anchor=anchor,
         zone=mark_cells(marks),
         window=window,
@@ -138,7 +137,6 @@ class MapPickPresenter(Presenter):
     """
 
     MODAL = True
-    SIZED = True  # the map's window is fitted to its size
     HELP_GROUP = "Map picker"
 
     def __init__(
@@ -162,15 +160,13 @@ class MapPickPresenter(Presenter):
         self.grid = paint_grid(data)
         self.rows = stacked_rows(data) if self.grid is not None else []
         state = self.add_map(PICK_MAP, PM.MapState())
-        state.fitted = True
+        state.map_id = f"{title} {data.get('name')}"
         state.grid = self.grid
-        state.window = PM.Viewport()
         state.keep_cursor = True
         if self.grid is not None:
             cells = self.grid["cells"]
             state.shade = set(cells)
             state.cursor = self.at if self.at in cells else min(cells, key=lambda c: (c[1], c[0]))
-            state.window.fit(self.grid, self.grid["w"], self.grid["h"])
         state.drags = zone
         self.focused = PICK_MAP
 
@@ -204,25 +200,18 @@ class MapPickPresenter(Presenter):
                     self.marks,
                     cursor=s.cursor,
                     anchor=s.anchor,
-                    window=s.window,
+                    window=s.shown,
                     rows=self.rows,
                     tileset=self.tileset,
                 )
 
-            def overview() -> tuple[Text, int]:
-                cols, rows = s.fit_size or (None, None)
-                return PM.overview_text(self.grid, (), window=s.window, cursor=s.ov_cursor, cols=cols, rows=rows,  # type: ignore[arg-type]
-                                        glyph_rows=self.rows, tileset=self.tileset)  # fmt: skip
-
             body = map_component(
                 s,
                 detail,
-                overview,
                 focused=self.focused == PICK_MAP,
                 tooltip=describe_marks(self.marks, s.hover),
                 style=MPMAP,
                 bindings=PICK_BINDINGS,
-                fit=True,
             )
             body = dataclasses.replace(body, focus_style={})
         box = K.Column(

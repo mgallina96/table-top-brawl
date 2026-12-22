@@ -6,7 +6,7 @@
 // map's changed cells). Besides: `play` (a map's motion, its frames as the cells each changes), `copy` (a text for
 // the clipboard), `scroll` (a component scrolled into view, or a focused log scrolled by a key), `exit`, `error`.
 // The client sends keys (Textual's names), typed text with no field focused, clicks by component, a field's edits
-// with their version, the mouse on a map as its place on the map's text, the sizes it measured, the window's size,
+// with their version, the map cell under the mouse and the cursor's, the sizes it measured, the window's size,
 // and a code editor's edits and focus.
 
 import type { FireEffect } from "./fire";
@@ -79,7 +79,6 @@ export interface ViewMessage {
   focus: string | null;
   toasts: ToastData[];
   session?: string;
-  ack?: number; // the number of the message it answers (a drag's pan)
 }
 
 export type Op =
@@ -95,7 +94,6 @@ export interface PatchMessage {
   ops: Op[];
   focus?: string | null;
   toasts?: ToastData[];
-  ack?: number;
 }
 
 /** One frame of a motion: the cells it changes from the frame before, and how long it shows. */
@@ -124,13 +122,19 @@ export interface ExitMessage {
 export interface ErrorMessage {
   type: "error";
   message: string;
-  ack?: number;
 }
 
 /** A text for the browser's clipboard (a presenter copied it: `s`, ctrl+c on the log's selection). */
 export interface CopyMessage {
   type: "copy";
   text: string;
+}
+
+/** A view key that reached the server (pressed before the page knew the map had the focus): the map's view answers it. */
+export interface MapKeyMessage {
+  type: "map_key";
+  id: string;
+  key: string;
 }
 
 /** A component scrolled into view (`top`: at its pane's top; `lines`: only its lines [first, count]), or a focused
@@ -149,6 +153,7 @@ export type ServerMessage =
   | PlayMessage
   | CopyMessage
   | ScrollMessage
+  | MapKeyMessage
   | ExitMessage
   | ErrorMessage;
 

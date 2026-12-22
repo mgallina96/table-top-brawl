@@ -981,13 +981,9 @@ async def drag(pilot, view, a, b) -> None:
     owner.handle(EV.Focused(cid))
     h.view()
 
-    def at(cell):
-        w = state.window
-        return ((cell[0] - w.x0) * 2 + state.pad[0] + state.ruler[0], cell[1] - w.y0 + state.pad[1] + state.ruler[1])
-
     for action, cell in (("down", a), ("up", b), ("click", b)):
         h.view()
-        for event in BH.map_mouse(state, action, at(cell)):
+        for event in BH.map_mouse(state, action, tuple(cell)):
             owner.handle(event)
     h.synced()
     await settled(pilot)

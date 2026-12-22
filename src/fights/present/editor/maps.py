@@ -37,7 +37,7 @@ MIN_WALLED = 3  # narrowest / shortest map with walls around
 EXITS_SHOWN = 8  # exits the map summary lists by cell
 
 PAINTER_HELP = (
-    "Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
+    "Arrows / hjkl move the cursor, H J K L pan, z the whole map, c recentre. Space, Enter or a click paint "
     "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
     "it); e takes the glyph under the cursor; < / > paint the level on the left / right (the level bar too); "
     "ctrl+z / ctrl+y undo and redo. An overworld map's layers (the buttons above the painter): risk, where the digits "
@@ -632,7 +632,6 @@ def paint_text(
         grid,
         (),
         shade=set(shape_preview(tool, anchor, cursor)),
-        cursor=cursor,
         anchor=anchor,
         window=window,
         rows=rows,
