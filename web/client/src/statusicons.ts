@@ -62,19 +62,11 @@ export const UNKNOWN: StatusIcon = {
   colour: NEUTRAL,
 };
 
-const ICON = 16; // an icon's width (px), kit.css's .sicon
-const GAP = 5; // between two icons, .ficons' gap
-const DIGIT = 8; // a character of a count or of the "+3"
+export const ICONS_SHOWN = 3; // a card's width is made for this many (kit.css's .fcard)
 
-/** The icons that fit in `width` px and how many are left out: when some don't fit, room is kept for the "+3" that
- * says so (the card's tooltip has them all). */
-export function fitIcons(icons: [string, number][], width: number): { shown: [string, number][]; more: number } {
-  const wide = ([, count]: [string, number]) => ICON + (count > 1 ? 1 + DIGIT * String(count).length : 0);
-  const total = (list: [string, number][]) => list.reduce((sum, icon) => sum + wide(icon) + GAP, -GAP);
-  if (total(icons) <= width) return { shown: icons, more: 0 };
-  let n = icons.length - 1;
-  while (n > 0 && total(icons.slice(0, n)) + GAP + DIGIT * (1 + String(icons.length - n).length) > width) n--;
-  return { shown: icons.slice(0, n), more: icons.length - n };
+/** The icons a card shows, the first ICONS_SHOWN, and how many are left out (its "+2"; the tooltip has them all). */
+export function fitIcons(icons: [string, number][]): { shown: [string, number][]; more: number } {
+  return { shown: icons.slice(0, ICONS_SHOWN), more: Math.max(0, icons.length - ICONS_SHOWN) };
 }
 
 export const iconOf = (name: string): StatusIcon => STATUS_ICONS[name] ?? UNKNOWN;

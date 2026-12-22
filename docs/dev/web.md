@@ -771,6 +771,11 @@ remembered in the data root's `settings.json`). Its shape, and why:
   added, nothing z-fights, and a stain is lit, shaded and footed as its face; overlay quads would have needed a third
   mesh, a polygon offset and the lighting attributes copied, and the face atlas is per shape (a stain there is on
   every wall).
+- **The walls' stains are the floor's mosaic.** A slot is rastered at RX x RY a cell and drawn through
+  mosaicOfImage()/drawInked(), a run of one layer at a time, as Ground's compose does (blood scaled by BLOOD_OPACITY,
+  the dots at the style's opacity), on the canvas path: a slot is small and settles. The character lines stand on the
+  foot, not the top (heights aren't whole characters). Pitfall: a shape thinner than half a character leaves a few
+  faint dots, so a drip is DRIP_W wide on a half character's column and the specks are SPECK_FAT times bigger.
 - **The flat map idles.** While the 3D view draws, Map.svelte's canvas is a PausableCanvas (`map3d/idle.ts`) that paints nothing; its
   grid, player and ground still follow every patch. The flat effect layers get no effects, the light, the fog and
   the standing flames are given nothing, and the side overlay's canvas is cleared. Back to flat, it paints at once.

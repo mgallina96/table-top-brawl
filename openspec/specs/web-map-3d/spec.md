@@ -481,6 +481,16 @@ a side cut low SHALL show the part of its stains under its drawn height. The sta
 scene, and SHALL be sent to the GPU again only when a side's stains change: a new mark, a round that ages them, a
 spill that changes, a fresh stain still running.
 
+The stains SHALL be drawn in the floor's mosaic: the same block, shade and braille characters, 8 across a cell and 4
+lines down it, picked by the same rules and at the tileset's opacity of the marks, the lines standing on the side's
+foot.
+
+#### Scenario: In the floor's characters
+
+- **WHEN** a side 1.15 tall holds a spray's splashes
+- **THEN** each quadrant of a character on it is one flat colour, bare, or braille dots, on a grid of 8 characters
+  across the cell and 4 lines a cell up from the foot
+
 #### Scenario: The same on every load
 
 - **WHEN** the 3D view places the stains of a node, gore on, whose `ground` holds a `spray` at 4,3 with dir 1,0 and

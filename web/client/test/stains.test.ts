@@ -269,4 +269,26 @@ describe("the stain canvas", () => {
     expect(c.width).toBe(2048);
     expect(c.height).toBe(Math.ceil(STAIN_PX * 1.15) + 4); // one shelf of slots, their gutters
   });
+
+  it("In the floor's characters: a stained side's blocks and dots lie on its grid of 8 x 4 characters from the foot", () => {
+    const atlas = new StainAtlas(make);
+    atlas.set(placedOf(), 1.15, STYLE, 0);
+    const tall = Math.ceil(STAIN_PX * 1.15);
+    const d = atlas.canvas.getContext("2d")!.getImageData(2, 2, STAIN_PX, tall).data; // the first slot
+    const px = (x: number, y: number) => Array.from(d.slice((y * STAIN_PX + x) * 4, (y * STAIN_PX + x) * 4 + 4)).join(",");
+    const inks = new Set<string>();
+    let whole = 0;
+    // a quadrant of a character (4 x 8 px) is one flat colour (a block, or nothing) or holds braille dots
+    for (let y = tall - 8; y >= 0; y -= 8)
+      for (let x = 0; x < STAIN_PX; x += 4) {
+        const seen = new Set<string>();
+        for (let j = 0; j < 8; j++) for (let k = 0; k < 4; k++) seen.add(px(x + k, y + j));
+        if (seen.size === 1 && !seen.has("0,0,0,0")) {
+          whole++;
+          inks.add([...seen][0]);
+        } else if (seen.size > 1) expect(Number(px(x, y).split(",")[3])).toBeLessThan(32); // dots: a quadrant's corner is bare
+      }
+    expect(whole).toBeGreaterThanOrEqual(4);
+    expect(inks.size).toBeGreaterThan(1); // shades, not one flat fill
+  });
 });

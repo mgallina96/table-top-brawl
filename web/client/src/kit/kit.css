@@ -335,8 +335,8 @@ button.k {
 
 .fcard {
   box-sizing: border-box;
-  flex: 0 0 calc(13 * var(--cell));
-  padding: 1px var(--cell) 0;
+  flex: 0 0 calc(10 * var(--cell)); /* three icons and a "+2" (statusicons.ts) */
+  padding: 1px calc(var(--cell) / 2) 0;
   border-right: 1px solid var(--surface-lighten-1);
 }
 
@@ -444,6 +444,20 @@ button.k {
 
 .ftip .fauto {
   margin-left: 0.6em;
+}
+
+.ficon {
+  position: relative;
+}
+
+.fcount {
+  position: absolute;
+  right: -3px;
+  bottom: -1px;
+  color: var(--foreground);
+  font-size: 10px;
+  line-height: 10px;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
 }
 
 .fmore {

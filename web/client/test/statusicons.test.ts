@@ -1,16 +1,15 @@
-// The fighters' bar's icon row: what fits a card, and the count of what doesn't.
+// The fighters' bar's icon row: what a card shows, and the count of what it doesn't.
 import { expect, it } from "vitest";
 import { fitIcons } from "../src/statusicons";
 
-const row = (n: number, count = 1): [string, number][] => Array.from({ length: n }, () => ["prone", count]);
+const row = (n: number): [string, number][] => Array.from({ length: n }, (_, i) => [`icon${i}`, 1]);
 
-it("shows every icon that fits, with no count", () => {
-  expect(fitIcons([], 100)).toEqual({ shown: [], more: 0 });
-  expect(fitIcons(row(5), 100)).toEqual({ shown: row(5), more: 0 }); // 5 x 16 + 4 x 5
+it("shows up to three icons with no count", () => {
+  expect(fitIcons([])).toEqual({ shown: [], more: 0 });
+  expect(fitIcons(row(3))).toEqual({ shown: row(3), more: 0 });
 });
 
-it("keeps room for the count of those left out", () => {
-  expect(fitIcons(row(6), 100)).toEqual({ shown: row(4), more: 2 });
-  expect(fitIcons(row(5, 2), 100)).toEqual({ shown: row(2, 2), more: 3 }); // "x2" beside an icon takes room too
-  expect(fitIcons(row(15), 60)).toEqual({ shown: row(1), more: 14 });
+it("counts those left out", () => {
+  expect(fitIcons(row(4))).toEqual({ shown: row(3), more: 1 });
+  expect(fitIcons(row(15))).toEqual({ shown: row(3), more: 12 });
 });
