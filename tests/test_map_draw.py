@@ -107,6 +107,50 @@ def test_a_step_in_the_action_list(tmp_path, monkeypatch, drawn, view3d):
     assert quiet > 0, "no two neighbouring actions left the map alone"
 
 
+@pytest.mark.parametrize("size", ["medium", "huge"])
+def test_only_the_rows_shaded_anew(tmp_path, monkeypatch, size):
+    """Scenarios "A preview draws no text" and "Only the rows whose shading changed": going through the whole list, a step
+    that changes only the previewed paths draws no text, one that changes the shading draws some rows, and the map is
+    always the one drawn afresh, a big figure standing across the edge of the rows included."""
+    s = web_fight(tmp_path, monkeypatch)
+    board = s.presenter.board
+    if size == "huge":
+        s.presenter.chars[1]["size"] = size
+        assert R.foot(s.presenter.chars[1]) == 3  # noqa: PLR2004 - a huge one's square
+        board.drawn = {}
+        s.resend()
+    windows: list = []
+    real = BD.map_text
+
+    def seen(*args, **kw):
+        windows.append(kw["window"].rows)
+        return real(*args, **kw)
+
+    monkeypatch.setattr(BD, "map_text", seen)
+    paths_only = shading = 0
+    fewest = s.presenter.grid["h"]
+    for step in ("down",) * 14 + ("up",) * 14:
+        view, actor = s.presenter.part("map"), s.presenter.actor
+        before = board.map_key(view, actor)
+        windows.clear()
+        key(s, step)
+        after, drew = board.map_key(view, actor), list(windows)
+        if after != before and after._replace(previews=before.previews) == before:
+            paths_only += 1
+            assert drew == []
+        elif after != before and after._replace(previews=before.previews, shade=before.shade) == before:
+            shading += 1
+            assert len(drew) == 2  # noqa: PLR2004 - the text and the floor
+            fewest = min(fewest, *drew)
+        sent = T.find(s.sent.screens[-1], "map")
+        kept = board.drawn
+        new = fresh(s)
+        assert [k for k in new if new[k] != sent.get(k)] == [], f"after {step}"
+        board.drawn = kept  # the next step goes on from the rows put together, not from the fresh drawing
+    assert paths_only and shading, (paths_only, shading)
+    assert fewest < s.presenter.grid["h"], "every change of shading drew the whole map"
+
+
 def test_drawn_once(tmp_path, monkeypatch, drawn):
     """Scenario "Drawn once": a destination set in the 3D view draws the text once and its bare floor once."""
     s = web_fight(tmp_path, monkeypatch, view3d=True)

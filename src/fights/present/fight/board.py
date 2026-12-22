@@ -39,6 +39,8 @@ from fights.present.map.draw import (
     side_color,
     sight_line,
     terrain_mark,
+    Viewport,
+    with_rows,
 )
 from fights.present.keys import title_with_key
 from fights.present.map.state import FOLLOW, TURN
@@ -50,7 +52,7 @@ if TYPE_CHECKING:
 
     from fights.engine.events import Outcome
     from fights.present.fight.owner import Fight
-    from fights.present.map.draw import Frame, Look, Viewport
+    from fights.present.map.draw import Frame, Look
     from fights.present.map.state import MapState
 
 
@@ -110,6 +112,9 @@ class MapKey(NamedTuple):
     gore: tuple  # settings.json's gore flags
 
 
+KEYS_KEPT = 2  # the MapKeys whose levels' keys are kept: the text's (no paths in it) and the layers'
+
+
 class Board:
     """The map pane's logic: drawing it, the cells of the turn, picks on it, the big map, motion and callouts."""
 
@@ -121,7 +126,7 @@ class Board:
         self.turn_paths: tuple = ()  # the previews the turn playing was chosen with (Previews.paths(), do_action())
         self.drawn: dict[int, tuple] = {}  # {level: (its key, the text, the bare floor)}: the map as last drawn
         self.laid: dict[tuple, tuple] = {}  # {(a map's id, its level): (its key, map_layers())}: as last cut
-        self.keyed: tuple | None = None  # (the MapKey last made, {level: level_key()}): the levels' keys for it
+        self.keyed: list[tuple] = []  # [(a MapKey, {level: level_key()})]: the levels' keys of the last KEYS_KEPT
         self.framed: tuple = (None, {})  # (the motion, {(level, frame_key()): drawn}): the frames drawn for it
 
     def setup_view(self) -> None:
@@ -369,11 +374,7 @@ class Board:
             scene = chars  # no selection, preview or shading while it plays: the turn is over
         self._map_home(view, actor, scene)
         if live and shown is None:
-            key = self.map_key(view, actor)
-            for z in view.levels:
-                of = self.level_key(key, z, actor)
-                if z not in self.drawn or self.drawn[z][0] != of:
-                    self.drawn[z] = (of, *self._map_drawn(view, chars, actor, z=z, scene=scene, shown=shown))
+            self._draw_changed(view, chars, actor)
             view.draws = {z: self.drawn[z][1:] for z in view.levels}
         elif shown is not None:  # a motion's frame: a level it doesn't touch is drawn once for them all
             if self.framed[0] != view.motion:
@@ -392,16 +393,62 @@ class Board:
             self.fight.roster.refresh_roster()  # the target's lines flash with the frame's flash on their cell
         view.border_subtitle = self._map_subtitle(view, note)
 
+    def _draw_changed(self, view: MapState, chars: list, actor: dict | None) -> None:
+        """refresh_map(): draw the levels whose text changed since they were last drawn (`drawn`)."""
+        key = self.map_key(view, actor)
+        if key.layers:  # the browser draws the previews' paths: the text has only a push's arrow
+            key = key._replace(previews=Previews(arrow=key.previews.arrow))
+        for z in view.levels:
+            of = self.level_key(key, z, actor)
+            if z in self.drawn and self.drawn[z][0] == of:
+                continue
+            rows = self.shaded_rows(of, z)
+            text, floor = self._map_drawn(view, chars, actor, z=z, scene=None, shown=None, rows=rows)
+            if rows is not None:
+                _, old, old_floor = self.drawn[z]
+                text = with_rows(old, text, rows.start)
+                floor = floor and with_rows(old_floor, floor, rows.start)
+            self.drawn[z] = (of, text, floor)
+
+    def shaded_rows(self, key: object, z: int) -> range | None:
+        """The rows to draw again when `key` differs from what level `z` was drawn from only by its shading.
+
+        None: draw it all (another change, or a map with levels). A figure takes the look of any of its cells, so the
+        rows go as far as the biggest one reaches past the cells changed.
+        """
+        old = self.drawn[z][0] if z in self.drawn else None
+        if not isinstance(key, MapKey) or not isinstance(old, MapKey) or old._replace(shade=key.shade) != key:
+            return None
+        ys = [y for _, y in old.shade ^ key.shade]
+        reach = max((R.foot(c) for c in self.fight.chars), default=1) - 1
+        return range(max(0, min(ys) - reach), min(self.fight.grid["h"], max(ys) + reach + 1))
+
     def _map_drawn(
-        self, view: MapState, chars: list, actor: dict | None, *, z: int, scene: list | None, shown: Frame | None
+        self,
+        view: MapState,
+        chars: list,
+        actor: dict | None,
+        *,
+        z: int,
+        scene: list | None,
+        shown: Frame | None,
+        rows: range | None = None,
     ) -> tuple[Text, Text | None]:
         """refresh_map(): level `z`'s text, and the same drawn bare for the 3D view (its floor), None without layers.
 
-        The floor has the frame's flashes and glyphs while a motion's frames are drawn (map-3d-motion).
+        The floor has the frame's flashes and glyphs while a motion's frames are drawn (map-3d-motion). `rows`: only
+        those rows of a map without levels (shaded_rows()).
         """
         with view.at_level(z):
-            text = self._map_grid(view, chars, actor, scene=scene, shown=shown)
-            floor = self._map_grid(view, chars, actor, scene=scene, shown=shown, bare=True) if self.layers() else None
+            win = view.shown
+            if rows is not None:
+                win = Viewport(0, rows.start, win.w, len(rows), w=win.w, h=win.h)
+            text = self._map_grid(view, chars, actor, scene=scene, shown=shown, window=win)
+            floor = (
+                self._map_grid(view, chars, actor, scene=scene, shown=shown, window=win, bare=True)
+                if self.layers()
+                else None
+            )
         return text, floor
 
     def shows_on(self, z: int) -> Callable[[tuple[int, int]], bool]:
@@ -426,9 +473,10 @@ class Board:
         f = self.fight
         if not R.leveled(f.grid):
             return key
-        if self.keyed is None or self.keyed[0] != key:
-            self.keyed = (key, {})
-        kept = self.keyed[1]
+        kept = next((levels for made, levels in self.keyed if made == key), None)
+        if kept is None:
+            kept = {}
+            self.keyed = [*self.keyed[1 - KEYS_KEPT :], (key, kept)]
         if z not in kept:
             kept[z] = key if key.overlays else self._level_key(key, z, actor)
         return kept[z]
@@ -670,9 +718,10 @@ class Board:
         *,
         scene: list | None,
         shown: Frame | None,
+        window: Viewport | None,
         bare: bool = False,
     ) -> Text:
-        """refresh_map(): the level shown, cell by cell (`bare`: the 3D view's floor)."""
+        """refresh_map(): the cells of `window`, on the level shown (`bare`: the 3D view's floor)."""
         return map_text(
             self.fight.grid,
             chars,
@@ -684,7 +733,7 @@ class Board:
             dest=None if scene is not None else self.fight.dest,
             away=None if scene is not None else self.fight.away,
             objects=self.fight.session.state.ground,
-            window=view.shown,
+            window=window,
             tileset=self.fight.tileset,
             overlay=self.map_overlay(actor, chars),
             marks=None if scene is not None else self.previews().marks(arrow_only=self.layers()),

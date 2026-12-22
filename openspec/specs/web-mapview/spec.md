@@ -1632,7 +1632,19 @@ while the mouse is on the cell it was made for.
 
 The host SHALL draw a map's text and layers only when something they show changed since they were last drawn, and at
 most once for one message; a message that changes nothing they show SHALL draw no map and SHALL send no cell of it. The
-map drawn SHALL always be the one a fresh drawing gives.
+turn's previewed paths, which the client draws, SHALL draw no text, and a change of the shaded cells alone SHALL, on a map
+with one level, draw only the rows it reaches. The map drawn SHALL always be the one a fresh drawing gives.
+
+#### Scenario: A preview draws no text
+
+- **WHEN** the highlight moves between two actions with the same shading and different previewed paths
+- **THEN** `map_text()` isn't called and no cell is sent
+
+#### Scenario: Only the rows whose shading changed
+
+- **WHEN** the highlight moves on the arena to an action that shades other cells, on some of its rows only
+- **THEN** fewer rows than the map's are drawn, and the map sent equals one drawn afresh, a huge fighter standing across
+  the edge of those rows included
 
 #### Scenario: A step in the action list
 

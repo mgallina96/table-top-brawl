@@ -463,6 +463,21 @@ def map_text(
     return out
 
 
+def with_rows(old: Text, rows: Text, first: int) -> Text:
+    """`old`, a map's text (map_text()), with `rows` (the same map's, drawn alone) in place of its rows from `first`."""
+    lines = old.plain.split("\n")
+    count = rows.plain.count("\n") + 1
+    start = sum(len(x) + 1 for x in lines[:first])
+    end = start + sum(len(x) + 1 for x in lines[first : first + count]) - 1
+    shift = len(rows.plain) - (end - start)
+    spans = [
+        *(s for s in old.spans if s.end <= start),
+        *(s.move(start) for s in rows.spans),
+        *(s.move(shift) if shift else s for s in old.spans if s.start >= end),
+    ]
+    return Text(old.plain[:start] + rows.plain + old.plain[end:], no_wrap=True, end="", spans=spans)
+
+
 def _tile_lookup(
     grid: dict, ts: dict, rows: list, *, author: bool, wets: set | None
 ) -> Callable[[tuple[int, int]], dict | None]:

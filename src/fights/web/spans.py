@@ -189,6 +189,20 @@ def flags_of(wire: dict) -> int:
     return sum(bit for key, bit in FLAG_BITS.items() if wire.get(key))
 
 
+def _map_flags(style: Style | None) -> int:
+    """The flags of a map cell its style's meta names (map_text(floor_flag=))."""
+    meta = style.meta if style is not None else {}
+    marks = (
+        (FLOOR_META, FLOOR),
+        (LABEL_META, LABEL),
+        (FIGURE_META, FIGURE),
+        (SOLID_META, SOLID),
+        (CONTROL_META, CONTROL),
+        (ACTOR_META, ACTOR),
+    )
+    return sum(flag for name, flag in marks if meta.get(name)) | LIQUID_FLAGS.get(meta.get(LIQUID_META), 0)
+
+
 def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int = CELL) -> list[list[list]]:
     """The map's `text` (map_text(): two characters per cell) as rows of `[glyph, fg, bg, flags]`.
 
@@ -202,26 +216,22 @@ def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int =
     bg = bg or theme()["background"]
     rows: list[list[list]] = [[]]
     pending = ""  # the cell's characters so far
-    first: dict | None = None
-    floor = 0
+    first = (fg, bg, 0)  # its first character's look
+    looks: dict[Style | None, tuple[str, str, int]] = {}
     for chunk, style in _chars(text):
-        wire = resolve(style, fg, bg) if style is not None else {"fg": fg, "bg": bg}
-        bare = FLOOR if style is not None and style.meta.get(FLOOR_META) else 0
-        bare |= LABEL if style is not None and style.meta.get(LABEL_META) else 0
-        bare |= FIGURE if style is not None and style.meta.get(FIGURE_META) else 0
-        bare |= SOLID if style is not None and style.meta.get(SOLID_META) else 0
-        bare |= CONTROL if style is not None and style.meta.get(CONTROL_META) else 0
-        bare |= ACTOR if style is not None and style.meta.get(ACTOR_META) else 0
-        bare |= LIQUID_FLAGS.get(style.meta.get(LIQUID_META), 0) if style is not None else 0
+        if style not in looks:  # a map has few styles, and a style's meta is unpickled at every read
+            wire = resolve(style, fg, bg) if style is not None else {"fg": fg, "bg": bg}
+            looks[style] = (wire["fg"], wire["bg"], flags_of(wire) | _map_flags(style))
+        look = looks[style]
         for ch in chunk:
             if ch == "\n":
                 rows.append([])
-                pending, first = "", None
+                pending = ""
                 continue
             if not pending:
-                first, floor = wire, bare
+                first = look
             pending += ch
             if len(pending) == width:
-                rows[-1].append([pending, first["fg"], first["bg"], flags_of(first) | floor])
+                rows[-1].append([pending, *first])
                 pending = ""
     return rows
