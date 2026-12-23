@@ -142,10 +142,10 @@ again once its file changes.
 
 ### Requirement: The world's logic in `fights.present`
 
-The world screen's and the DM app's presenters, the journal, the tend screen, the trade panel with its count and
-partner screens, the talk screen, the DM menu and form, the save keys, the save-as name, the Load screen, a place's
-fight and a peaceful place's presenters, and the world's loop (`next_screen()`) SHALL live in `fights.present` and load
-no `textual` module, and every module of `src/`, `tests/` and `docs/manual/` SHALL import them from there.
+The world's logic SHALL live in `fights.present` and load no `textual` module: the world screen's and the DM app's
+presenters, the journal, the tend screen, the trade panel with its count and partner screens, the talk screen, the DM
+menu and form, the save keys, the save-as name, the Load screen, a place's fight and a peaceful place's presenters, and
+the world's loop (`next_screen()`). Every module of `src/`, `tests/` and `docs/manual/` SHALL import them from there.
 
 #### Scenario: A move in a fresh interpreter
 

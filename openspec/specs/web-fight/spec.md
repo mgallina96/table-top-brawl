@@ -84,8 +84,8 @@ refused the clipboard".
 
 ### Requirement: Fights from the start menu
 
-In the start menu, New fight (the fighter picker), New scenario (the scenario picker) and Resume of a fight's folder
-SHALL open their screens in the same tab; quitting what they opened (ctrl+q) SHALL bring the start menu back with its
+The start menu SHALL open in the same tab the screens of New fight (the fighter picker), New scenario (the scenario
+picker) and Resume of a fight's folder; quitting what they opened (ctrl+q) SHALL bring the start menu back with its
 resume list read again, and a setup error (what `p.error()` says) SHALL come back as the menu's message line, as
 `menu()` shows it. New tournament, New campaign and Resume of their folders SHALL open as the
 `web-campaign-tournament` capability says, and New world and Resume of a chronicle as the `web-world` capability says.
@@ -103,10 +103,11 @@ resume list read again, and a setup error (what `p.error()` says) SHALL come bac
 
 ### Requirement: The fight's logic in `fights.present`
 
-The fight screen's presenter, its areas (`board`, `actions`, `roster`, `log_strip` with its `undo`, `autoplay`), its
-screens' presenters (the map picker, placement, the roster dialog, the sides screen, the add-object screen, the target
-list, the scene tags, the scenario picker, the slot screen), the play loop and the fight's setup (`FightSetup` from the
-command line's or the start menu's arguments) SHALL live in `fights.present` and load no `textual` module.
+The fight's logic SHALL live in `fights.present` and load no `textual` module: the fight screen's presenter, its areas
+(`board`, `actions`, `roster`, `log_strip` with its `undo`, `autoplay`), its screens' presenters (the map picker,
+placement, the roster dialog, the sides screen, the add-object screen, the target list, the scene tags, the scenario
+picker, the slot screen), the play loop and the fight's setup (`FightSetup` from the command line's or the start menu's
+arguments).
 `fights.fight` SHALL hold the command line's `parser()` and `main()` only, and every other module SHALL import the fight's
 names from `fights.present`.
 

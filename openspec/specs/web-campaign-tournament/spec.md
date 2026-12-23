@@ -5,8 +5,8 @@ TBD - created by archiving change web-campaign-tournament. Update Purpose after 
 ## Requirements
 ### Requirement: The start menu's tournaments and campaigns in the browser
 
-In the start menu, New tournament and New campaign (their pickers, then the choice) and Resume of a tournament's or a
-campaign's folder SHALL open the run in the same tab; when the run ends (quit on its bracket, campaign screen or
+The start menu SHALL open a run in the same tab from New tournament and New campaign (their pickers, then the choice) and
+from Resume of a tournament's or a campaign's folder; when the run ends (quit on its bracket, campaign screen or
 fight, or Esc on the party picker) the start menu SHALL come back with its resume list read again, and a setup error
 SHALL come back as the menu's message line.
 
@@ -102,10 +102,10 @@ end when the run is quit (ctrl+q on the bracket, the campaign screen or a fight,
 
 ### Requirement: The runs' logic in `fights.present`
 
-The bracket's, the match's, the party picker's, the campaign screen's and the step's presenters (`Bracket`,
-`MatchFight`, `Party`, `Campaign`, `StepFight`), the runs' text helpers, their set-up from the command line's or the
-start menu's arguments and their flows (`TournamentFlow`, `CampaignFlow`) SHALL live in `fights.present` and load no
-`textual` module, and every module of `src/`, `tests/` and `docs/manual/` SHALL import them from there.
+The runs' logic SHALL live in `fights.present` and load no `textual` module: the bracket's, the match's, the party
+picker's, the campaign screen's and the step's presenters (`Bracket`, `MatchFight`, `Party`, `Campaign`, `StepFight`),
+the runs' text helpers, their set-up from the command line's or the start menu's arguments and their flows
+(`TournamentFlow`, `CampaignFlow`). Every module of `src/`, `tests/` and `docs/manual/` SHALL import them from there.
 
 #### Scenario: A match in a fresh interpreter
 

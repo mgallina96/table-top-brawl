@@ -110,10 +110,10 @@ and their look is the signed-off side-by-side page and the DOM tests (`web-clien
 
 ### Requirement: A browser smoke test per screen
 
-Every screen group (the start menu; the fight, its pickers and slots; the tournament and its match; the campaign and
-its party; the world, its places, peace, trade, talk, journal and saves; the DM view and DM app; the editor's records;
-the editor's maps, tilesets, scenarios, tournaments, campaigns and worlds) SHALL keep a test that drives it in
-Playwright's Chromium with keys and the mouse and checks what the next paints show. These tests SHALL carry `web`,
+Every screen group SHALL keep a test that drives it in Playwright's Chromium with keys and the mouse and checks what the
+next paints show. The groups: the start menu; the fight, its pickers and slots; the tournament and its match; the
+campaign and its party; the world, its places, peace, trade, talk, journal and saves; the DM view and DM app; the
+editor's records; the editor's maps, tilesets, scenarios, tournaments, campaigns and worlds. These tests SHALL carry `web`,
 and a test that uses the `chromium` fixture without `web` SHALL fail naming the marker.
 
 #### Scenario: Every group has one
