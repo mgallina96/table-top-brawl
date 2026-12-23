@@ -105,3 +105,28 @@ those letters are edited in `openspec/specs/` by a task, and `keyboard`'s table 
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **Every ctrl key of the table arrives; none moved.** Tried on Windows in a visible Chromium with real key messages
+  sent to its window (not the test driver's): ctrl+arrows, plus, minus, `0`, `,`, `.`, home, `i`, `k`, `z` and `c` each
+  reached the page and did nothing of the browser's. ctrl+PgDn (kept) and ctrl+t (a new tab) were pressed too, to see
+  that the trial can tell. The `web` test only checks that the page gets each key and stops its default: a driver's keys skip the
+  browser's own shortcuts. Firefox wasn't tried.
+- **`N` and Enter retry.** Decision 8 says the chooser already starts on what the quick key told. With nothing new it
+  started on "No turn", which asks nothing. The last passage again now comes first there, so `N` and Enter do what the
+  quick key did. An aftermath or an autopsy for a passage of its own then needs "No turn" picked: up and down go through the list from
+  the Narrate button.
+- **A finisher by chance is a choice of the chooser**, the one a kill starts on: the chooser used to skip the setting's
+  chance, which with one key left would never have been rolled.
+- **`web-map-3d`: no `view_key` field.** The node carries the switch among its `view_keys` (`v`: `view_3d`), as any key of
+  the focused map; the page knows the action, not the letter.
+- **Typed fast.** The page answers the panels' keys by itself, so an `f` right after ctrl+k would have moved the focus
+  behind the list. The tree names the keys that open a dialog (`opens`), and the page sends every key on until the answer to such
+  a key is in (its message carries a number, `n`).
+- **`?` runs a row through a `press` message**: the page presses the keys one by one, each after the answer to the
+  one before, the map's key first for a row of the focused map's.
+- **`z` and `q` in the story** are the host's (decision 4), and the host no longer hands them back there (`keeps_switch()`).
+- **ctrl+i with the map hidden does nothing**, as the other view keys.
+- **`=` is no longer a second key for "AI faster"**: the list has `+` alone.
+- **The danger overlay from ctrl+k** starts its ratings itself: no event of the world screen follows a key of the list.

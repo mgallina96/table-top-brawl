@@ -235,7 +235,7 @@ the pace, the party (HP of max, wounds, held object, pack; the dead struck throu
 seen on this map and the log (moves, arrivals, places and their results, the load check's warnings). In the player
 view unseen cells SHALL be drawn blank and an entry SHALL show only when a cell of its zone is seen. The cursor SHALL
 pick a destination (the reachable cells shaded) and Enter move there; `e` SHALL enter the entry the party stands in,
-`x` leave by the exit it stands on, `u` undo, `a` toggle the highlighted fighter's AI, and ctrl+q quit with the state
+`x` leave by the exit it stands on, `u` undo, `A` toggle the highlighted fighter's AI, and ctrl+q quit with the state
 saved. `D` SHALL toggle the DM view: every cell drawn, every entry shown with its id and its place's id and whether it
 is done, and "DM view" in the title. `uv run fight --resume <chronicle folder>` SHALL go back to the world screen, or
 reopen the place in progress.
@@ -344,7 +344,7 @@ per direction, counts in words, with no digits and never "turn", and SHALL not t
 
 ### Requirement: Trading on the world map
 
-On the world map a living party fighter SHALL be able to trade (`r`) with another living party fighter. It SHALL not
+On the world map a living party fighter SHALL be able to trade (`B`) with another living party fighter. It SHALL not
 move the clock or roll for an encounter.
 
 #### Scenario: Sharing the money

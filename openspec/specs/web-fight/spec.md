@@ -53,8 +53,8 @@ be answered.
 
 #### Scenario: The screen answers while the AI thinks
 
-- **WHEN** the AI's worker for the auto fighter is running and `D` is pressed, then `x`
-- **THEN** the Details pane has the focus after `D`, and after `x` a warning says "The AI is still thinking" and the
+- **WHEN** the AI's worker for the auto fighter is running and `d` is pressed, then `x`
+- **THEN** the Details pane has the focus after `d`, and after `x` a warning says "The AI is still thinking" and the
   log is unchanged
 
 #### Scenario: The delay on the clock
@@ -65,15 +65,15 @@ be answered.
 ### Requirement: Copying to the clipboard
 
 The fight SHALL copy text through the context.
-`s` (the latest summary, with the positions line first under `P`) and ctrl+c (the text selected in the log with the
+`Y` (the latest summary, with the positions line first while they are on) and ctrl+c (the text selected in the log with the
 mouse) SHALL copy through the context: in Textual to the terminal's clipboard as before, in the browser by a `copy`
 message the client writes to the browser's clipboard. A copy the browser refuses SHALL warn "Copy failed: the browser
 refused the clipboard".
 
 #### Scenario: The summary in the browser
 
-- **WHEN** a jab has been played in the browser and `s` is pressed
-- **THEN** the client receives a `copy` message holding that turn's summary, and the toast says what `s` says in the
+- **WHEN** a jab has been played in the browser and `Y` is pressed
+- **THEN** the client receives a `copy` message holding that turn's summary, and the toast says what `Y` says in the
   terminal
 
 #### Scenario: The log's selection

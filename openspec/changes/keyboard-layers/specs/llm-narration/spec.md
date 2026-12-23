@@ -20,8 +20,8 @@ while a request is running SHALL only show the notice "The narrator is still wri
 
 ### Requirement: Picking the turn
 
-`N` SHALL open a panel that lists what can be told: the turns of the recap window, when there are any, then no turn, the last
-passage again when no turn is new, and every played turn, newest first, with its number in the log and its narrator
+`N` SHALL open a panel that lists what can be told: the turns of the recap window, or the last passage again when no turn
+is new, then no turn, and every played turn, newest first, with its number in the log and its narrator
 line, filtered by what is typed; the first is
 highlighted and the Narrate button has the focus, so Enter alone tells it. A form beside the list SHALL give what goes with the one
 highlighted: the finisher of each kill in its turns, an aftermath, an autopsy. Only the panel's Narrate button SHALL

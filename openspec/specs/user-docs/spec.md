@@ -38,7 +38,7 @@ The players' pages SHALL explain, in plain second person and with no internal fu
 
 #### Scenario: Letting the AI play a side
 - **WHEN** a player reads `ai.md`
-- **THEN** it explains `i` (a suggestion), `A` (the AI plays the current fighter), `p` (pause), `.` (one step), `+`/`-` (faster, slower) and `--auto NAME --delay SECONDS` on the command line
+- **THEN** it explains `i` (a suggestion), `A` (the AI plays the current fighter), `p` (pause), `.` (one step), ctrl+k then `+`/`-` (faster, slower) and `--auto NAME --delay SECONDS` on the command line
 
 #### Scenario: No internal names
 - **WHEN** the players' pages are searched for `why_not`, `R.`, `FightApp` or `MapView`
@@ -192,15 +192,15 @@ The page SHALL carry a screenshot of the start menu, and the generated keys refe
 
 The manual SHALL explain, on the fight screen's page and the editor's page, that every panel can be focused by a key
 written on its border (plain letters, active whenever no text field has the focus), that Esc leaves a text field and then the key works,
-how Esc returns, and that `<` and `>` go to the tab on the left and on the right of the levels. The
+how Esc returns, and that ctrl+`,` and ctrl+`.` on the fight screen, `<` and `>` on the other maps, go to the tab on the left and on the right of the levels. The
 generated `keys.md` SHALL list the panel keys under the screens that bind them, and the pages SHALL carry a
 screenshot showing the keys on the borders.
 
 #### Scenario: The fight screen's page
 
 - **WHEN** a reader opens `docs/manual/fight-screen.md`
-- **THEN** it names `a`, `m`, `F`, `D` and `N` as the keys of the action list, the map, the fighters, the details and
-  the log, and says Esc returns to the action list
+- **THEN** it names `a`, `m`, `f`, `d`, `l` and `s` as the keys of the action list, the map, the fighters, the details,
+  the log and the story, and says Esc returns to the action list
 
 #### Scenario: The editor's page
 
@@ -211,7 +211,7 @@ screenshot showing the keys on the borders.
 #### Scenario: Generated keys
 
 - **WHEN** `uv run python docs/manual/generate.py` runs
-- **THEN** `keys.md` lists `F`, `D` and `N` under the fight screen's Panes group and the panel keys under the editor
+- **THEN** `keys.md` lists `f`, `d`, `l` and `s` under the fight screen's Panels group and the panel keys under the editor
 
 ### Requirement: The manual covers fire, water and poison
 

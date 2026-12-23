@@ -114,7 +114,7 @@ and Esc rules SHALL be the presenters' through `fights.present.keys`.
 
 #### Scenario: The focus doesn't wait
 
-- **WHEN** the server takes a second to answer and `D` then `F` are pressed
+- **WHEN** the server takes a second to answer and `d` then `f` are pressed
 - **THEN** the fighters' pane has the lit border at once, and keeps it as both answers come in
 
 #### Scenario: A key after the focus

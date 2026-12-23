@@ -42,30 +42,30 @@ the passages told of them, are given to the model neither as turns nor as the st
 
 #### Scenario: A fresh start after an edit
 
-- **WHEN** a turn is told, another is played, a fighter is edited by hand, a third turn is played and the player presses `l`
+- **WHEN** a turn is told, another is played, a fighter is edited by hand, a third turn is played and the player presses `N` and Enter
 - **THEN** the request carries the third turn only, how the fighters stand after the edit, and no earlier passage
 
 #### Scenario: A recap of several turns
 
-- **WHEN** three turns are played after a `tell` and the player presses `l`
+- **WHEN** three turns are played after a `tell` and the player presses `N` and Enter
 - **THEN** the request carries those three turns' summaries and events, and the new `tell` entry's `through` is the
   third turn's entry number
 
 #### Scenario: Turns played while it writes
 
-- **WHEN** the player presses `l`, a turn is played before the reply arrives, and the player presses `l` again after
+- **WHEN** the player presses `N` and Enter, a turn is played before the reply arrives, and the player presses `N` and Enter again after
   it
 - **THEN** the first `tell` covers through the turn before the press, and the second request carries only the turn
   played meanwhile
 
 #### Scenario: Nothing new
 
-- **WHEN** the player presses `l` before anything was played or told
+- **WHEN** the player presses `N` and Enter before anything was played or told
 - **THEN** the notice "Nothing new to narrate" is shown and no request is made
 
 #### Scenario: A retry
 
-- **WHEN** the player presses `l` right after a line was recorded
+- **WHEN** the player presses `N` and Enter right after a line was recorded
 - **THEN** the same turns are asked again without that line in the story so far, and the new line replaces it in the
   command log and narration.txt, the old one being shelved
 
@@ -76,13 +76,13 @@ the passages told of them, are given to the model neither as turns nor as the st
 
 #### Scenario: A long fight
 
-- **WHEN** fifteen turns are played and the player presses `l`
+- **WHEN** fifteen turns are played and the player presses `N` and Enter
 - **THEN** the request carries all fifteen turns' summaries, the last twelve with their events and the first three
   without, and says nothing of earlier exchanges
 
 #### Scenario: A very long silence
 
-- **WHEN** more turns than the window holds are played without a line and the player presses `l`
+- **WHEN** more turns than the window holds are played without a line and the player presses `N` and Enter
 - **THEN** the request carries the latest ones and says that earlier exchanges went untold
 
 ### Requirement: What the narrator is given
@@ -126,7 +126,7 @@ be stored per turn.
 
 #### Scenario: The request's contents
 
-- **WHEN** the player presses `l` after a `tell` "Opening line." and a turn where A knocks B down
+- **WHEN** the player presses `N` and Enter after a `tell` "Opening line." and a turn where A knocks B down
 - **THEN** the scripted provider's request has the style text, A and B by name, "Opening line." among the last lines,
   the turn's summary, and a knockdown event naming B (no fighter id)
 
@@ -166,7 +166,7 @@ when it arrives (its turns were undone meanwhile) SHALL be dropped with a notice
 
 #### Scenario: Undo keeps an older turn's line
 
-- **WHEN** two turns are played, the first is told alone with `L`, and the player undoes the second
+- **WHEN** two turns are played, the first is told alone with `N`, and the player undoes the second
 - **THEN** the line stays in the command log, narration.txt and the panel, and the second turn's own line goes
 
 #### Scenario: Resume shows the line
@@ -181,12 +181,12 @@ when it arrives (its turns were undone meanwhile) SHALL be dropped with a notice
 
 #### Scenario: Undo takes it back
 
-- **WHEN** a turn is played, `l` records a line, and the player undoes
+- **WHEN** a turn is played, `N` and Enter record a line, and the player undoes
 - **THEN** both the turn and the `tell` entry are gone (the line shelved), and the next press narrates from the previous `tell`
 
 #### Scenario: A reply after its turns were undone
 
-- **WHEN** the player presses `l` and undoes the turn before the reply arrives
+- **WHEN** the player presses `N` and Enter and undoes the turn before the reply arrives
 - **THEN** the reply is dropped with a notice and nothing is recorded
 
 #### Scenario: Replay is unchanged
@@ -223,7 +223,7 @@ victim dies of it; it adds no exchange and changes no outcome. A death
 with no killer (an `upkeep`: bleeding out, burning) SHALL never be one. The chance SHALL be `finisher_chance` (a
 percent, 0 to 100) of the nearest `setting.json` along the active chain that names one, else 40, read on every press.
 The roll is made when the request is built and is not recorded; the passage is.
-With `l`, a finisher that ends the fight (when the next turn begins, no enemy of the killer's can act, fixtures aside)
+A finisher left to that chance that ends the fight (when the next turn begins, no enemy of the killer's can act, fixtures aside)
 SHALL have an autopsy without being asked; with several, the last one only.
 
 #### Scenario: The finisher that ends the fight
@@ -289,18 +289,18 @@ The narrator SHALL take finisher ideas from the `finishers` of an action, a shee
 from it. For a finisher, the killing action's ideas, the killer's and the common ones the killer fits SHALL be pooled and one roll SHALL pick one by
 their chances, scaled down when they add up to more than 80 so that at least 20 percent is always left for none.
 A picked idea SHALL be named in the request as a starting point to vary and never copy; with none, the model invents
-the finisher. `L` SHALL let the player choose each kill's finisher instead (none, invented, a line the
+the finisher. `N` SHALL let the player choose each kill's finisher instead of that chance, which it opens on (none, invented, a line the
 player writes, or one of its ideas). A written line SHALL be used as a picked idea is and saved nowhere but the
 passage's note; the field SHALL offer the last one again while the fight is open.
 #### Scenario: Choosing the finisher
 
-- **WHEN** the player presses `L` after a kill whose killer has an idea, and picks that idea
+- **WHEN** the player presses `N` after a kill whose killer has an idea, and picks that idea
 - **THEN** the request makes that death a finisher with that idea, whatever the chance, and so does the retry; picking "No
   finisher" asks none, Esc makes no request, and with no kill there is no finisher to pick
 
 #### Scenario: Writing a finisher
 
-- **WHEN** the player presses `L` after a kill, picks "Write your own" and types a line
+- **WHEN** the player presses `N` after a kill, picks "Write your own" and types a line
 - **THEN** the request names that line as the finisher's idea and no sheet or action changes; an empty line is asked for
   before anything is sent, and the next time the field holds the last line
 
@@ -338,14 +338,14 @@ passage SHALL note it.
 
 #### Scenario: An aftermath
 
-- **WHEN** the player presses `L` after a kill, ticks the aftermath, types "feeds on the belly" and ticks the autopsy
+- **WHEN** the player presses `N` after a kill, ticks the aftermath, types "feeds on the belly" and ticks the autopsy
 - **THEN** the request tells the kill, then the killer feeding on the body, then the body's autopsy, and the fight's state
   is as it was; with the line empty nothing is asked
 
 #### Scenario: One after the other
 
-- **WHEN** two aftermaths are asked with no turn, then `l` is pressed, then an autopsy of the body is asked
-- **THEN** the second is given what the first did, each is a passage of its own, `l` writes the second again as it was
+- **WHEN** two aftermaths are asked with no turn, then `N` and Enter are pressed, then an autopsy of the body is asked
+- **THEN** the second is given what the first did, each is a passage of its own, `N` and Enter write the second again as it was
   asked, and the autopsy lists both after the wounds
 
 #### Scenario: Nobody dead
@@ -366,7 +366,7 @@ passage SHALL note it.
 ### Requirement: Autopsy
 
 The panel SHALL offer an autopsy of anyone in the fight, dead or alive, the dead first, or of the aftermath's body when
-there is one. It is unticked at every `L` and noted with the passage. The request SHALL then ask, after everything else, for a
+there is one. It is unticked for a passage not told yet and noted with the passage. The request SHALL then ask, after everything else, for a
 last paragraph on how the body and each injury look, in plain words without medical terms, the longest and most detailed
 of the passage, telling no action; it SHALL give how they are, the summary and the kinds of harm of every turn that hurt
 them in the fight, turns told before included (since the last edit by hand), what the aftermaths told so far did to
@@ -383,13 +383,13 @@ fresh, never as found later, and SHALL call it a close look: the word "autopsy" 
 
 #### Scenario: An autopsy
 
-- **WHEN** B, hurt in a turn already told, is killed, and the player presses `L`, ticks the autopsy and picks a finisher
+- **WHEN** B, hurt in a turn already told, is killed, and the player presses `N`, ticks the autopsy and picks a finisher
 - **THEN** the request asks for the autopsy of B after the finisher, with both turns that hurt B, and the passage notes it;
-  the next `L` starts unticked
+  the next `N` starts unticked on anything but that passage again
 
 #### Scenario: An autopsy alone
 
-- **WHEN** A kills B and the player presses `L`, picks no turn and B's autopsy, then presses `l`
+- **WHEN** A kills B and the player presses `N`, picks no turn and B's autopsy, then presses `N` and Enter
 - **THEN** the first request has no exchange and B's autopsy, and the second tells the kill
 
 #### Scenario: The cause of death
@@ -405,7 +405,7 @@ fresh, never as found later, and SHALL call it a close look: the word "autopsy" 
 
 #### Scenario: The latest autopsy
 
-- **WHEN** two passages have an autopsy of B and the player opens the roster (`f`) on B
+- **WHEN** two passages have an autopsy of B and the player opens the roster (`F`) on B
 - **THEN** B's summary ends with the later one and the turns it is about; a fighter with none shows nothing
 
 #### Scenario: An autopsy of something not flesh
@@ -541,7 +541,7 @@ lint warning.
 
 #### Scenario: A malformed common finisher
 
-- **WHEN** a finishers file has an entry with no id, an unknown key or an empty text, and the player presses `l` after a kill
+- **WHEN** a finishers file has an entry with no id, an unknown key or an empty text, and the player presses `N` and Enter after a kill
 - **THEN** a notice names the file and the reason, no request is made and the fight goes on
 
 ### Requirement: The narrator provider
@@ -566,7 +566,7 @@ sent again; the prompt closed SHALL show the notice. Tests SHALL NOT construct t
 
 #### Scenario: The key asked for
 
-- **WHEN** the provider reports missing credentials for `l` or an autopsy's question, and the player pastes a key in
+- **WHEN** the provider reports missing credentials for a passage or an autopsy's question, and the player pastes a key in
   the prompt and presses Enter
 - **THEN** the key is saved to the key file, the request is sent again and its line recorded; an empty field says so
   and saves nothing; Esc closes the prompt with the notice, nothing saved or recorded
@@ -585,8 +585,8 @@ sent again; the prompt closed SHALL show the notice. Tests SHALL NOT construct t
 
 #### Scenario: Picking the model
 
-- **WHEN** the player presses `L` and picks another model in its list
-- **THEN** that model writes the passage, and the next ones of the fight, `l` included, and no file changes
+- **WHEN** the player presses `N` and picks another model in its list
+- **THEN** that model writes the passage, and the next ones of the fight, `N` and Enter included, and no file changes
 
 #### Scenario: The model's name
 

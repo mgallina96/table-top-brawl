@@ -70,13 +70,13 @@ narrator line, and moving on; the dead are skipped without upkeep.
 ### Requirement: Choosing where a blow hits
 
 While the highlighted action has `hit_spot`, the turn panel SHALL show a line with where it hits, "anywhere" at the start
-of every turn. `C` SHALL open a list of the parts of the body that filters as the player types and offers what they typed
+of every turn. `h` SHALL open a list of the parts of the body that filters as the player types and offers what they typed
 as a place of its own, refusing words the summary can't hold; Esc SHALL change nothing. The choice SHALL stay while the
 player moves between actions, be used by those with `hit_spot` only, and never be set by the AI's picks.
 
 #### Scenario: A place from the list
 
-- **WHEN** the player highlights the jab, presses `C`, types "jaw", presses Enter and acts
+- **WHEN** the player highlights the jab, presses `h`, types "jaw", presses Enter and acts
 - **THEN** the line says "the jaw", the turn's summary has "aimed at the jaw", and the next turn starts at "anywhere"
 
 #### Scenario: The player's own words
@@ -87,7 +87,7 @@ player moves between actions, be used by those with `hit_spot` only, and never b
 #### Scenario: An action that takes none
 
 - **WHEN** the highlighted action has no `hit_spot`
-- **THEN** the line is hidden and `C` only says so
+- **THEN** the line is hidden and `h` only says so
 
 ### Requirement: Acting and dry runs
 
@@ -138,9 +138,9 @@ damage, conditions, submission, compulsion, and its requirements in words.
 
 The system SHALL append every log line to the fight folder's `log.txt` (`<saves>/<date>_<time>/log.txt`, or
 `DIR/log.txt` with `--resume DIR`) unless `--no-log`, show the narrator line of every played or skipped turn in a
-colour nothing else uses, copy the mouse selection with ctrl+c (which never quits; ctrl+q quits), and copy with `s`
+colour nothing else uses, copy the mouse selection with ctrl+c (which never quits; ctrl+q quits), and copy with `Y`
 the last played turn's narrator line plus those of the turns skipped after it. While the "with positions" toggle is
-on, `s` SHALL copy the positions line (`R.positions_prose()` of the fighters in the fight, with the last played turn's
+on, `Y` SHALL copy the positions line (`R.positions_prose()` of the fighters in the fight, with the last played turn's
 actor as the actor) first, then those narrator lines, one per line.
 
 #### Scenario: The log is in the fight's folder
@@ -155,13 +155,13 @@ actor as the actor) first, then those narrator lines, one per line.
 
 #### Scenario: Copy with positions
 
-- **WHEN** on the warehouse Marco (24,1) has just jabbed Dario (25,1), the toggle is on and `s` is pressed
+- **WHEN** on the warehouse Marco (24,1) has just jabbed Dario (25,1), the toggle is on and `Y` is pressed
 - **THEN** the clipboard's first line is "Marco is by the loading door, close to Dario; Dario is by the loading door,
   close to Marco." and the next line is that turn's narrator line
 
 #### Scenario: Copy without positions
 
-- **WHEN** the toggle is off and `s` is pressed
+- **WHEN** the toggle is off and `Y` is pressed
 - **THEN** the clipboard holds only the narrator lines, as before
 
 ### Requirement: Leaving the fight
@@ -220,7 +220,7 @@ fewer than two alive the fight SHALL end, and the one who fled SHALL remain a jo
 ### Requirement: The end of a fight
 
 The system SHALL end the fight when one or no fighter is alive or nobody alive can act or will wake up, log and
-notify who is left (pointing to `f` to bring someone in), and disable Act and Dry run.
+notify who is left (pointing to `F` to bring someone in), and disable Act and Dry run.
 
 #### Scenario: Last one standing
 
@@ -229,7 +229,7 @@ notify who is left (pointing to `f` to bring someone in), and disable Act and Dr
 
 ### Requirement: Sides and lethality per fight
 
-The system SHALL let the user set, per fight, each fighter's side and lethality in a sides screen (`g`) and with
+The system SHALL let the user set, per fight, each fighter's side and lethality in a sides screen (`S`) and with
 `--side NAME=SIDE` / `--lethality NAME=LEVEL` (names must be in the fight, lethality one of unconscious, down,
 dead), log them when the screen closes, and show each side in the fighters' tooltips.
 
@@ -331,11 +331,11 @@ dropped and placed again.
 
 The system SHALL show the ground pool when the highlighted action picks something up (objects the actor can't lift
 dimmed) and pass the highlighted entry's index in the ground so the engine takes it off the ground, and SHALL let
-the user add an instance of a common object to the ground with `n`.
+the user add an instance of a common object to the ground with `O`.
 
 #### Scenario: Adding an object
 
-- **WHEN** a baseball bat is added with `n`
+- **WHEN** a baseball bat is added with `O`
 - **THEN** it appears on the ground, the fight's state is saved with it and the log has a `ground` entry
 
 ### Requirement: AI-played fighters
@@ -485,7 +485,7 @@ given with `--resume` SHALL add to them. A settings file without the entry SHALL
 
 The fight screen SHALL play each auto turn after a per-fight delay in seconds (`FightApp.delay`), set at the start
 with `--delay SECONDS` (a finite number >= 0; the default is `fight.DELAY`, 0.8; a negative or non-numeric value is a
-usage error) and changed while the fight runs with `+` (faster) and `-` (slower), which step through the ladder
+usage error) and changed while the fight runs with ctrl+k and `+` (faster) or `-` (slower), which step through the ladder
 0, 0.2, 0.4, 0.8, 1.5, 3, 6. From a value off the ladder a key SHALL go to the nearest ladder value in its direction,
 and at the end of the ladder it SHALL leave the delay as it is and say so. Every change SHALL be logged, notified and
 saved to `fight.settings`. A change SHALL apply from the next auto turn scheduled; one already scheduled plays at the
@@ -495,17 +495,17 @@ delay of 0 SHALL play the next auto turn as soon as the screen can.
 
 #### Scenario: Faster and slower
 
-- **WHEN** the delay is 0.8 and the user presses `+` and then `-` twice
+- **WHEN** the delay is 0.8 and the user presses ctrl+k, `+` and then `-` twice
 - **THEN** the delay is 0.4, then 0.8, then 1.5, each change logged
 
 #### Scenario: End of the ladder
 
-- **WHEN** the delay is 0 and the user presses `+`
+- **WHEN** the delay is 0 and the user presses ctrl+k and `+`
 - **THEN** the delay stays 0 and a notification says it is already as fast as it goes
 
 #### Scenario: Option off the ladder
 
-- **WHEN** the fight starts with `--delay 1` and the user presses `+`
+- **WHEN** the fight starts with `--delay 1` and the user presses ctrl+k and `+`
 - **THEN** the delay is 0.8
 
 #### Scenario: Invalid option
@@ -515,7 +515,7 @@ delay of 0 SHALL play the next auto turn as soon as the screen can.
 
 #### Scenario: Already scheduled turn
 
-- **WHEN** an auto turn is scheduled with a 3 s delay and the user presses `+`
+- **WHEN** an auto turn is scheduled with a 3 s delay and the user presses ctrl+k and `+`
 - **THEN** that turn still plays after its 3 s, and the next auto turn is scheduled with 1.5 s
 
 #### Scenario: The pick counts toward the delay
@@ -816,7 +816,7 @@ map node names ("2 above", "1 below").
 ### Requirement: The fighters' bar with many fighters
 
 The fighters' bar SHALL scroll sideways when its cards don't fit (the mouse wheel scrolls it). With more than 12 fighters it SHALL list them in the order chosen
-with `v`, named in its title: by initiative (the default) in the turn order the fight's start rolled, the living never
+with `v` on the focused bar, named in its title: by initiative (the default) in the turn order the fight's start rolled, the living never
 changing places as turns pass (the actor marked where they stand); by distance (the actor first, then the nearest
 living) or by side and then distance. The fled have left the bar. With 12 or fewer it SHALL stay in initiative
 order. In every order and at any size the dead SHALL come last, dimmed and struck through, in initiative order among
@@ -1072,19 +1072,19 @@ sheets record.
 
 ### Requirement: The positions toggle
 
-`P` SHALL toggle "with positions" (off when the fight screen starts, not saved in `fight.settings`), say the new
+ctrl+k and `p` SHALL toggle "with positions" (off when the fight screen starts, not saved in `fight.settings`), say the new
 state in the log and a notification, and show "with positions" in the sub-title while it is on. The binding SHALL be in
-the "Fight" group of `KEY_GROUPS` next to `s`, with a description and `show=False` (not in the footer).
+the "More" group of `KEY_GROUPS`, with a description and `show=False` (not in the footer).
 
 #### Scenario: Toggling
 
-- **WHEN** `P` is pressed once and then again
+- **WHEN** ctrl+k and `p` are pressed, and then again
 - **THEN** the sub-title shows "with positions" after the first press and not after the second
 
 #### Scenario: Listed with the keys
 
 - **WHEN** the keys screen is opened
-- **THEN** the Fight group lists `P` with its description, and the footer doesn't show it
+- **THEN** the More group lists `^k p` with its description, and the footer doesn't show it
 
 ### Requirement: The dead are not placed at the start
 
@@ -1269,7 +1269,7 @@ engine's cheapest-first search without changing which cells are reachable.
 
 ### Requirement: Threat and sight overlays
 
-The fight screen SHALL offer, cycled by `O` (off, threat, sight, threat and sight; not in the footer; shown in the
+The fight screen SHALL offer, cycled by ctrl+k and `o` (off, threat, sight, threat and sight; not in the footer; shown in the
 sub-title; not saved), a threat tint on every cell some enemy of the actor who can act could attack next
 turn (their reachable cells and the ring around them, and the cells they can see within reach of a ranged action;
 stronger for two or more enemies), computed with the same reach the AI's exposure uses, and a sight dimming of every
@@ -1308,7 +1308,7 @@ when no selection background is on it.
 
 ### Requirement: Rulers
 
-`R` SHALL toggle coordinate rulers on the map pane's top and left edges (x and y of the window's cells), shown only
+ctrl+k and `r` SHALL toggle coordinate rulers on the map pane's top and left edges (x and y of the window's cells), shown only
 when the pane has room for them; a click SHALL still pick the cell under it.
 
 #### Scenario: Reading a cell
@@ -1387,7 +1387,7 @@ animation has finished.
 
 #### Scenario: Looking around
 
-- **WHEN** the user presses `shift+right` while an AI turn's animation is playing
+- **WHEN** the user presses `ctrl+right` while an AI turn's animation is playing
 - **THEN** the window pans and the animation plays to its end
 
 #### Scenario: The AI waits for the motion
@@ -1398,7 +1398,7 @@ animation has finished.
 ### Requirement: Motion can be turned off
 
 Motion SHALL be on by default for `fight.py` (`--motion on|off`), off for `FightApp` built without it (library use and
-tests), and toggled by `Z` (Map group, not in the footer, logged and shown in the sub-title, not saved).
+tests), and toggled by ctrl+k and `m` (More group, not in the footer, logged and shown in the sub-title, not saved).
 
 #### Scenario: Off in tests
 
@@ -1648,23 +1648,23 @@ nearest standing opponent (a compulsion's forced target first).
 ### Requirement: Blocked actions folded
 
 The fight screen run from the command line SHALL list the usable actions and, in place of the blocked ones, one line
-"+ N blocked (h)" (the selected action stays listed even when blocked); `h` SHALL show the blocked actions, marked and
+"+ N blocked (v)" (the selected action stays listed even when blocked); `v` on the actions SHALL show the blocked actions, marked and
 grouped as before, and hide them again. The choice SHALL not be saved; `FightApp` used as a library lists every
 action unless built with `fold_blocked=True`.
 
 #### Scenario: Ten blocked
 
 - **WHEN** the actor has 10 usable and 10 blocked actions
-- **THEN** the list shows the 10 usable ones and "+ 10 blocked (h)", and after `h` all 20 with the blocked marked ✗
+- **THEN** the list shows the 10 usable ones and "+ 10 blocked (v)", and after `v` all 20 with the blocked marked ✗
 
 ### Requirement: Scene tags in a dialog
 
-The fight screen SHALL NOT show a scene tags box; `e` SHALL open a dialog with the fight's tags and the map's own
+The fight screen SHALL NOT show a scene tags box; `G` SHALL open a dialog with the fight's tags and the map's own
 (Enter applies, logs "Scene tags: …" and saves them in `fight.settings`, Esc cancels).
 
 #### Scenario: Editing the tags
 
-- **WHEN** the user presses `e`, types "blinding" and Enter
+- **WHEN** the user presses `G`, types "blinding" and Enter
 - **THEN** the log says "Scene tags: blinding", `fight.settings` saves it and actions that need `blinding` become
   usable
 
@@ -2506,7 +2506,7 @@ dialogs) SHALL need none.
 
 Every app of the fight program SHALL quit with `ctrl+q` (the fight screen and a tournament match, the start menu, the
 scenario screens, the bracket screen), a priority binding shown in the footer as `^q` "Quit", and no screen or app
-SHALL bind a plain `q` to quit. `q` SHALL stay free (the keys screen still closes on it). Quitting SHALL do what it did:
+SHALL bind a plain `q` to quit. On the fight screen `q` hides a panel (`keyboard`). Quitting SHALL do what it did:
 a fight is saved after every turn, a bracket is saved, a tournament match goes back to its bracket.
 
 #### Scenario: The start menu
@@ -2657,7 +2657,7 @@ the rules refuse SHALL show the reason and not act.
 
 ### Requirement: Attitude per fight
 
-The system SHALL let the user set, per fight, each fighter's attitude in the sides screen (`g`, a column next to
+The system SHALL let the user set, per fight, each fighter's attitude in the sides screen (`S`, a column next to
 lethality) and with `uv run fight --attitude NAME=ATTITUDE` (the name must be in the fight, the attitude one of
 aggressive, defensive, passive, avoiding, follow; anything else is a usage error). The overrides SHALL be saved in
 `fight.settings` as `attitude` (by fighter id), read back on resume, and overridden by `--attitude` given with
@@ -2696,7 +2696,7 @@ with one as `--resume <folder>` does. When a chronicle started from the menu is 
 
 The fight screen SHALL have a peace state, saved with the fight and restored by a resume: the turn panel shows the
 highlighted party fighter's peace options (move, talk, pick up, tend), the fighters' bar has no initiative order, and the keys
-`F` (pick a fight, on a party fighter) and `L` (leave, when a party fighter stands on an exit cell) are shown in the
+`P` (pick a fight, on a party fighter) and `L` (leave, when a party fighter stands on an exit cell) are shown in the
 footer. Starting a fight SHALL leave the peace state on the same screen, everyone where they stood; the calm SHALL
 return to it.
 
@@ -2773,7 +2773,7 @@ presenter.
 
 The fight screen SHALL keep a motion speed per fight (default 1), a multiplier that divides every duration of a
 turn's animation (its frames and the effects a host draws with them; not `CALLOUT_HOLD`), applied from the next
-motion. `}` SHALL step it to the next rung of `MOTION_SPEEDS` (0.5, 0.75, 1, 1.5, 2, 3) above it and `{` to the next
+motion. ctrl+k and `}` SHALL step it to the next rung of `MOTION_SPEEDS` (0.5, 0.75, 1, 1.5, 2, 3) above it and `{` to the next
 one below (from an off-ladder value, the nearest rung in that direction); at either end of the ladder it SHALL leave
 the speed as it is and say so in a warning. Every change SHALL be logged (`Motion speed: ×1.5`), notified, and shown
 in the sub-title (`motion ×1.5`) while the speed is not 1. `--motion-speed X` SHALL set it at the start (a positive
@@ -2783,17 +2783,17 @@ it SHALL load with 1. The keys and the speed SHALL work in the terminal and in t
 
 #### Scenario: Faster
 
-- **WHEN** the motion speed is 1 and the user presses `}` twice
+- **WHEN** the motion speed is 1 and the user presses ctrl+k, then `}` twice
 - **THEN** the speed is 1.5, then 2, each change logged, and the sub-title says `motion ×2`
 
 #### Scenario: Slower at the end of the ladder
 
-- **WHEN** the motion speed is 0.5 and the user presses `{`
+- **WHEN** the motion speed is 0.5 and the user presses ctrl+k and `{`
 - **THEN** the speed stays 0.5 and a warning says it is already as slow as it goes
 
 #### Scenario: Off the ladder
 
-- **WHEN** the fight starts with `--motion-speed 1.2` and the user presses `}`
+- **WHEN** the fight starts with `--motion-speed 1.2` and the user presses ctrl+k and `}`
 - **THEN** the speed is 1.5
 
 #### Scenario: Twice as fast
