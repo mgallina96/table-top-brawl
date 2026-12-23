@@ -4,12 +4,12 @@ pitfalls. Browser tests open the fight as `test_web_map_3d.three_d()` does, on t
 
 ## 1. The split (no change to the picture)
 
-- [ ] 1.1 `map3d/level.ts`: `Level3D`, a `THREE.Group` with what is drawn from one level's fields, moved out of
+- [x] 1.1 `map3d/level.ts`: `Level3D`, a `THREE.Group` with what is drawn from one level's fields, moved out of
       `Scene3D` as it is: the floor (grid, canvas, texture, owed boxes, `stepFloor()`), `Ground`, `LiquidLayer`,
       `LightLayer`, `FogLayer`, the solids, the stains, `Vfx` with its meshes, the embers, the shots, the cracks
-- [ ] 1.2 `Scene3D` keeps the renderer, the camera, the cards, the labels, the picking, the outline, the transition and
+- [x] 1.2 `Scene3D` keeps the renderer, the camera, the cards, the labels, the picking, the outline, the transition and
       its sheet, and drives one `Level3D`; the hooks keep their names and values
-- [ ] 1.3 The vitest suite, `tests/test_map_3d.py` and `tests/test_web_map_3d.py` pass with no test edited; commit
+- [x] 1.3 The vitest suite, `tests/test_map_3d.py` and `tests/test_web_map_3d.py` pass with no test edited; commit
 
 ## 2. The wire (host)
 

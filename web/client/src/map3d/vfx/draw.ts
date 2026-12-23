@@ -107,7 +107,7 @@ export class VfxMeshes {
   private atlas: THREE.DataTexture;
 
   constructor(
-    private scene: THREE.Scene,
+    private scene: THREE.Object3D, // the level's group
     pieces: Pieces,
   ) {
     const { data, width, height } = flameAtlas();
