@@ -699,17 +699,11 @@ def test_a_miss_called_out_in_chromium(chromium, tmp_path, monkeypatch):
         )  # the page's text, over the canvas
         m = fp.maps["map"]
         poll(page, lambda: not m.playing)
-        m.held = (
-            ("actor", (4, 4), "heavy hook", "bold"),
-            ("target", (5, 4), "miss", "bold"),
-            ("trap", (9, 7), "trap!", "bold"),
-        )
+        m.held = (("actor", (4, 4), "heavy hook", "bold"), ("target", (5, 4), "miss", "bold"), ("trap", (9, 7), "trap!", "bold"))
         monkeypatch.setattr(m, "clear_callouts", lambda: False)  # the key that sends them would end them
         page.keyboard.press("m")
         page.evaluate("document.fonts.ready")
-        page.wait_for_function(
-            f"{CANVAS}.dataset.callouts === 'heavy hook;miss;trap!' && {CANVAS}.dataset.gliding === '0'"
-        )
+        page.wait_for_function(f"{CANVAS}.dataset.callouts === 'heavy hook;miss;trap!' && {CANVAS}.dataset.gliding === '0'")
         frames(page, 2)
         calls = [[*node_cell(srv, c), t] for c, t in (((4, 4), "heavy hook"), ((5, 4), "miss"), ((9, 7), "trap!"))]
         page.evaluate("(c) => { window.__calls = c; }", calls)
@@ -717,9 +711,7 @@ def test_a_miss_called_out_in_chromium(chromium, tmp_path, monkeypatch):
         for text, (x, y) in {"heavy hook": (4, 4), "miss": (5, 4), "trap!": (9, 7)}.items():
             left, top, right, bottom, feet, cell = got[f"{text}@{','.join(map(str, node_cell(srv, (x, y))))}"]
             assert abs((left + right) / 2 - feet[0]) < cell / 3, text  # centred over its fighter (or its cell)
-            assert 0 < feet[1] - bottom < 3.2 * cell, (
-                text
-            )  # above the feet: over the head, or raised past a neighbour's
+            assert 0 < feet[1] - bottom < 3.2 * cell, text  # above the feet: over the head, or raised past a neighbour's
         (al, at, ar, ab), (bl, bt, br, bb) = (v[:4] for k, v in got.items() if not k.startswith("trap"))
         assert ar <= bl or br <= al or ab <= bt or bb <= at  # neither covers the other
         assert not errors
@@ -1260,9 +1252,7 @@ def test_into_the_3d_view_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "Into the 3D view": `v` on the tactical view: the `morph` hook reads `3d`, falling from 1; the still
     shows under the 3D canvas while it fades in; at the end the camera is at its 38-degree pose over the window."""
     with opened(chromium, plain_room(tmp_path, monkeypatch, on=False), flat=True) as (page, _srv, errors):
-        record(
-            page, f"(c.dataset.morph || '') + '|' + !!{STILL} + '|' + c.style.opacity"
-        )  # before the key: a loaded machine misses no frame
+        record(page, f"(c.dataset.morph || '') + '|' + !!{STILL} + '|' + c.style.opacity")  # before the key: a loaded machine misses no frame
         switch_view(page)
         page.wait_for_function(f"['gl', 'off', 'lost'].includes({MODE})", timeout=15000)
         if page.evaluate(MODE) != "gl":
@@ -1313,7 +1303,6 @@ def test_pixels_at_the_handoff_in_chromium(chromium, tmp_path, monkeypatch):
         cells = [(x, y) for x in range(1, 15) for y in range(1, 9)]
         corners = project_many(page, [p for c, r in cells for p in ((c, 0, r), (c + 1, 0, r + 1))])
         rects = {cell: (corners[2 * i], corners[2 * i + 1]) for i, cell in enumerate(cells)}  # the view is held
-
         floor = [c for c in cells if c not in {(2, 6), (12, 6)} and not (4 <= c[0] <= 7 and 3 <= c[1] <= 4)]
         points = []
         for cell in floor:
@@ -1635,9 +1624,7 @@ def test_under_the_mezzanine_in_chromium(chromium, tmp_path, monkeypatch):
         (x0, y0), (x1, y1) = project(page, (1.2, 0, 1.2)), project(page, (3.8, 0, 3.8))
         return page.screenshot(clip={"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0})
 
-    fights = [
-        loft_fight(tmp_path / at, "8,4,1", at) for at in ("8,3", "2,2")
-    ]  # both before three_d() moves the data root
+    fights = [loft_fight(tmp_path / at, "8,4,1", at) for at in ("8,3", "2,2")]  # both before three_d() moves the data root
     with opened(chromium, three_d(fights[0], tmp_path, monkeypatch)) as (page, _srv, errors):
         scene(page)
         without = look(page)
