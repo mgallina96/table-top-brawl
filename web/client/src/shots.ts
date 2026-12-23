@@ -13,6 +13,8 @@ export interface ShotEffect {
   ms: number;
   glyph: string;
   colour: string;
+  level?: string; // a map with levels: the level's node its cells are in ...
+  to_level?: number; // ... and the level it ends on when that is another: `to` is in that one's cells (map-3d-levels)
 }
 
 /** Where the cells are: a cell's size and the first cell's corner, in device pixels (MapCanvas.place()). */

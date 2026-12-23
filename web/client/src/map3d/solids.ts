@@ -6,7 +6,8 @@
 // One cell is one unit: x the node's column, z its row, y up. Two neighbouring standing cells of the same height join:
 // no side between them and no inset on that edge, so a wall with a lamp in it is one wall and a row of tables one
 // table. A cell at least CUT_FROM tall whose north neighbour (in the window) is not as tall is drawn CUT_HEIGHT tall:
-// from this camera a whole wall would hide about three quarters of the cell behind it.
+// from this camera a whole wall would hide about three quarters of the cell behind it. One with a drawn floor over it
+// (map-3d-levels: `roof`) stands up to that floor and is never cut: the floor hides what the cut would show.
 
 /** A standing cell's look: its height and inset (cells), its sides' pattern, its colours. */
 export type Shape = [number, number, string, string, string];
@@ -16,6 +17,8 @@ export interface Solids {
   at: [number, number];
   shapes: Shape[];
   cells: number[][];
+  open?: V2[]; // map-3d-levels: the level's open-air cells and its stairs (none, or absent, on a map with one level)
+  up?: V2[];
 }
 
 export type V3 = [number, number, number];
@@ -59,17 +62,25 @@ export function heightOf(s: Solids, c: number, r: number): number {
   return k ? s.shapes[k - 1][0] : 0;
 }
 
-/** The height window cell (`c`, `r`) is drawn at: its shape's, or CUT_HEIGHT for a tall cell with a lower cell
- * north of it in the window (`cut` false: never cut). */
-export function drawnHeight(s: Solids, c: number, r: number, cut = true): number {
+/** The cells ("col,row", the node's) with a drawn floor over them, and the height of that floor (map-3d-levels): a cell
+ * at least CUT_FROM tall there stands up to it. */
+export interface Roof {
+  cells: ReadonlySet<string>;
+  height: number;
+}
+
+/** The height window cell (`c`, `r`) is drawn at: its shape's; up to the floor over it (`roof`) for a tall one under
+ * it; or CUT_HEIGHT for a tall cell with a lower cell north of it in the window (`cut` false: never cut). */
+export function drawnHeight(s: Solids, c: number, r: number, cut = true, roof: Roof | null = null): number {
   const h = heightOf(s, c, r);
+  if (roof && h >= CUT_FROM && roof.cells.has(`${s.at[0] + c},${s.at[1] + r}`)) return roof.height;
   if (!cut || h < CUT_FROM || r === 0) return h;
   return heightOf(s, c, r - 1) < h ? Math.min(h, CUT_HEIGHT) : h;
 }
 
 /** The window's standing cells as quads: the tops, then the sides. `glow`: the node's cells ("col,row") that give
- * light or burn, drawn at least OWN lit. */
-export function buildSolids(s: Solids, glow: Set<string> = new Set(), cut = true): { tops: Quad[]; sides: Quad[] } {
+ * light or burn, drawn at least OWN lit; `roof`: the floor over them (map-3d-levels), if any. */
+export function buildSolids(s: Solids, glow: Set<string> = new Set(), cut = true, roof: Roof | null = null): { tops: Quad[]; sides: Quad[] } {
   const tops: Quad[] = [];
   const sides: Quad[] = [];
   const [ax, ay] = s.at;
@@ -77,7 +88,7 @@ export function buildSolids(s: Solids, glow: Set<string> = new Set(), cut = true
     row.forEach((k, c) => {
       if (!k) return;
       const [height, inset] = s.shapes[k - 1];
-      const h = drawnHeight(s, c, r, cut);
+      const h = drawnHeight(s, c, r, cut, roof);
       if (h <= 0) return;
       const [x, z] = [ax + c, ay + r];
       const own = glow.has(`${x},${z}`) ? OWN : 0;
@@ -102,10 +113,10 @@ export function buildSolids(s: Solids, glow: Set<string> = new Set(), cut = true
       const flat = top.map((p): V2 => [p[0], p[2]]);
       tops.push({ p: top, uv: inset > SMALL ? whole : flat, lit: flat, shade: [TOP_SHADE, TOP_SHADE, TOP_SHADE, TOP_SHADE], own, cell: [x, z], shape: k - 1 });
       const side = (dc: number, dr: number, a: V2, b: V2, shade: number, face: Facing) => {
-        const low = same(dc, dr) ? drawnHeight(s, c + dc, r + dr, cut) : 0;
+        const low = same(dc, dr) ? drawnHeight(s, c + dc, r + dr, cut, roof) : 0;
         if (low >= h) return;
         const out = (p: V2): V2 => [p[0] + dc * LIT_OUT, p[1] + dr * LIT_OUT]; // lit as the floor before it
-        const v = (y: number) => Math.min(1, y / height);
+        const v = (y: number) => Math.min(1, y / Math.max(height, h));
         sides.push({
           p: [
             [a[0], low, a[1]],

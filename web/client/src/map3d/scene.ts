@@ -35,9 +35,15 @@
 // node's marks and paints them on one stain canvas, which the sides' own material reads through their `suv`
 // attribute under the STAINS define, before the light (no draw call more). The covers' tops are stained on the
 // floor's canvas, as the flat map stains their glyphs.
+//
+// On a map with levels (map-3d-levels) the scene is a building: a Level3D for each level at or below the one shown,
+// which stands at y = 0 whichever it is (levels.ts). The levels above are cut away, their living fighters left as
+// ghosts; a fighter below seen through open air but hidden by the slab's edge has a silhouette. Turning to another
+// level moves the building past the camera (Turn). The cards belong to the scene, not to a level: they cross them.
 import * as THREE from "three";
 import { stainKey } from "../bloodied";
 import type { FireEffect } from "../fire";
+import { Gpu } from "../gpu";
 import { ACTOR, CellGrid, MapCanvas, type Metrics } from "../grid";
 import { Ground } from "../ground";
 import { sceneOf } from "../gore";
@@ -47,10 +53,13 @@ import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
 import { cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Card } from "./cards";
 import { Labels, type Label } from "./labels";
-import { BACKGROUND, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
-import { flashAt, lungeAt, motionOf, placeAt, type CardMotion } from "./moves";
-import { floorCell } from "./pick";
+import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
+import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
+import { cardAt, flashAt, lungeAt, motionOn, type CardMotion, type Place } from "./moves";
 import { groundAt } from "./grab";
+import type { Solids } from "./solids";
+import { MAX_VFX } from "./vfx/arc";
+import type { Rising } from "./vfx/shots";
 import { FOV, TILT, Transition, foldAt, poseAt, type Fold, type Layout, type Pose, type Toward } from "./morph";
 
 export type { CallEntry, SceneData };
@@ -75,8 +84,31 @@ const ONE = new THREE.Vector3(1, 1, 1);
 export const FOLD_Y = 0.03; // a card folded onto its footprint lies this high (as a lying one does)
 export const SHEET_Y = 0.004; // the tactical sheet lies this high over the floor
 const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
+const LINE_ALPHA = 0.8; // a ghost's line down to the level shown: its opacity
 const HOVER_Y = 0.012; // the hovered cell's outline: just over the floor
 export const HOVER_INK = "#d7e3ee";
+
+/** A level of the map as the scene takes it: its node's id, its number and its fields (null: not come yet). */
+export interface LevelData {
+  id: string;
+  z: number;
+  data: SceneData | null;
+}
+
+/** The map as the scene takes it: its levels from the ground up (one, on a map without levels) and the one shown. */
+export interface StackData {
+  levels: LevelData[];
+  shown: number;
+}
+
+/** A level of the map in the scene: its fields, its own cells (the flat map's: read for the callouts and the
+ * fighters' cells, never drawn) and, once it was drawn, its Level3D. */
+interface Storey extends LevelData {
+  grid: CellGrid;
+  drawn: Level3D | null;
+  built: string; // what its Level3D was last set from beside its data: the cells with a floor over them
+  given: SceneData | null; // its data as its Level3D was last given it
+}
 
 /** What the camera looks at, from the map's view (view.ts), in the level's cells: the loose window [col, row, cols,
  * rows], the strict one the tactical view shows for it (inside the map), the map's zoom. */
@@ -106,6 +138,7 @@ interface Eye {
  * actor's marker. */
 interface Standing {
   card: Card;
+  z: number; // the level they are on
   looks: string; // its looksOf(), as it was built
   body: THREE.Group;
   mesh: THREE.Mesh;
@@ -115,6 +148,10 @@ interface Standing {
   tag: THREE.Object3D | null; // the name tag's anchor (the side overlay's; a body has none): over the card, lying too
   topStand: THREE.Vector3; // over the head of the standing card (in the body's frame): the tag's place, a callout's
   top: THREE.Vector3; // ... and where that is now (the card may lie)
+  shade: THREE.Mesh | null; // their silhouette, once they had one (map-3d-levels)
+  line: THREE.Line | null; // a ghost's line down to the level shown, once they were one
+  ghost: boolean; // on a level above the one shown, now
+  hidden: boolean; // under a floor of the level shown: no tag, no callout
   litAt: string; // the floor cell the card's light is read at, as last set (the attribute follows the card)
 }
 
@@ -137,10 +174,18 @@ export class Scene3D implements Stage {
   onLost: () => void = () => {};
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 600);
-  // the level drawn, its own cells (the flat map's): read for the callouts and the fighters' cells, never drawn (the
-  // tops of the standing cells are the floor's: `floor` draws them as their tiles, with no callout and no fighter)
-  private artGrid = new CellGrid();
-  private level: Level3D;
+  // the map's levels, the ground first (one on a map without levels), and the one shown; `at`: the level at y = 0 now
+  private storeys: Storey[] = [];
+  private shownZ = 0;
+  private at = 0;
+  private turn: Turn | null = null;
+  private everTurned = false; // a level that comes in from then on was there all along: nothing on it is fresh
+  readonly lightGpu = new Gpu(make(1, 1)); // the levels' light is worked out on one WebGL context
+  private plainMul: THREE.Texture; // no darkness and no glow: a ghost's light
+  private plainScr: THREE.Texture;
+  private motionFx: { effects: FireEffect[]; start: number } | null = null; // the last motion's effects (a level may come in)
+  private flights = new Map<number, string>(); // each level's shots now (the hook)
+  private dressed: { z: number; look: ((x: number, y: number, cell: Cell) => Cell) | null } = { z: 0, look: null };
   private standing: Standing[] = [];
   private cardsShared = ""; // what every card's looks depend on, as they were built (setCards())
   private shown = { cards: "", callouts: "" };
@@ -152,7 +197,7 @@ export class Scene3D implements Stage {
   private moves: CardMotion | null = null;
   private lying = new Lying();
   private turning = false; // a card still turned at the last frame (one more pose lays it flat, however late it comes)
-  private callouts: CallEntry[] = [];
+  private callouts: { call: CallEntry; z: number }[] = [];
   private labels: Labels;
   private labelList: Label[] = [];
   private placed = ""; // the labels' places last set (set again only when they move)
@@ -202,8 +247,10 @@ export class Scene3D implements Stage {
   ) {
     this.labels = new Labels(labelRoot);
     this.scene.background = new THREE.Color(BACKGROUND);
-    this.level = new Level3D(this, this.artGrid);
-    this.scene.add(this.level.group);
+    this.plainMul = this.plain([0, 0, 0, 0]);
+    this.plainScr = this.plain([0, 0, 0, 0]);
+    this.storeys = [this.storey({ id: "", z: 0, data: null })];
+    this.raise(this.storeys[0]);
     this.sheetLiquid.onReady = () => (this.sheetKey = ""); // drawn again on the transition's next frame
     canvas.addEventListener("webglcontextlost", this.lose);
     canvas.dataset.mode = "gl";
@@ -219,13 +266,50 @@ export class Scene3D implements Stage {
     this.onLost();
   };
 
-  private get data(): SceneData | null {
-    return this.level.data;
+  /** The level shown: what the camera, the drag, the zoom and the transition work on. */
+  private get level(): Level3D {
+    return this.storeys[this.shownZ].drawn as Level3D;
   }
 
-  /** A level's test hook, on the canvas. */
-  say(_level: Level3D, name: string, value: string): void {
-    this.canvas.dataset[name] = value;
+  private get data(): SceneData | null {
+    return this.storeys[this.shownZ].data;
+  }
+
+  /** The floors' device pixels a CSS pixel: fewer on a map of many levels, which all have a canvas. */
+  get floorDpr(): number {
+    return this.storeys.length >= STACKED ? FLOOR_DPR_STACKED : FLOOR_DPR;
+  }
+
+  /** The hooks on the canvas are those of the level shown. */
+  say(level: Level3D, name: string, value: string): void {
+    if (level === this.storeys[this.shownZ]?.drawn) this.canvas.dataset[name] = value;
+  }
+
+  /** The `shots` hook: every level's, at their heights in the scene. */
+  shots(level: Level3D, places: [number, number, number][][]): void {
+    const text = places.map((shot) => shot.map(([x, y, z]) => [x, y + level.group.position.y, z].map((v) => v.toFixed(3)).join(",")).join("|")).join(";");
+    this.flights.set(level.z, text);
+    this.canvas.dataset.shots = [...this.flights.values()].filter(Boolean).join(";");
+  }
+
+  /** A texture of one pixel. */
+  private plain(rgba: [number, number, number, number]): THREE.Texture {
+    const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1);
+    t.colorSpace = THREE.NoColorSpace;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  private storey(l: LevelData): Storey {
+    return { ...l, grid: new CellGrid(), drawn: null, built: "", given: null };
+  }
+
+  /** A level's Level3D made and hung in the scene. */
+  private raise(s: Storey): Level3D {
+    const made = new Level3D(this, s.z, s.grid);
+    s.drawn = made;
+    this.scene.add(made.group);
+    return made;
   }
 
   /** Something changed: drawn on the next display frame. */
@@ -234,78 +318,256 @@ export class Scene3D implements Stage {
     this.run();
   }
 
-  /** The node's fields: what changed is built again. */
+  /** The fields of a map with one level: what changed is built again. */
   set(d: SceneData): void {
-    if (d.cells !== this.data?.cells) this.artGrid.set(d.cells);
-    this.level.set(d);
+    this.setLevels({ levels: [{ id: "", z: 0, data: d }], shown: 0 });
+  }
+
+  /** The map's levels, from the ground up, and the one shown: what changed is built again. Another level shown than
+   * before turns the view to it. */
+  setLevels({ levels, shown }: StackData): void {
+    const first = !this.data;
+    for (const s of this.storeys.splice(levels.length)) s.drawn?.dispose();
+    levels.forEach((l, i) => {
+      const s = (this.storeys[i] ??= this.storey(l));
+      if (l.data && l.data.cells !== s.data?.cells) s.grid.set(l.data.cells);
+      Object.assign(s, l);
+    });
+    const was = Math.min(this.shownZ, levels.length - 1);
+    if (shown !== was || shown !== this.shownZ) this.show(shown, first);
+    const s = this.storeys[shown];
+    if (!s.data) return;
+    if (!s.drawn || s.drawn.resting) this.bringIn(s, !first); // the level shown at once, the others one a display frame
+    this.arrange();
     this.applyFold();
-    const now = performance.now();
-    const [c0, r0, cw, rh] = this.level.win;
-    this.lying.update(d.lying, d.living, now, (c, r) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh);
-    this.setCards(d);
-    this.setCallouts();
+    this.setEveryone();
     this.touch();
   }
 
-  /** A motion of map `id` starts (map-3d-motion): its frames, for the cards' moves (from the `living` the node has). */
-  play(id: string, frames: PlayFrame[]): void {
-    this.moves = motionOf(id, frames, this.data?.living ?? []);
+  /** Level `shown` is the one shown: the view turns to it, or is there at once (`now`: nothing was drawn yet). */
+  private show(shown: number, now: boolean): void {
+    const before = this.storeys[this.shownZ]?.drawn?.hooks ?? {};
+    this.shownZ = shown;
+    if (now) this.at = shown;
+    this.turn = now ? null : new Turn(this.at, shown);
+    this.everTurned ||= !now;
+    this.sheetKey = "";
+    this.canvas.dataset.turning = this.turn ? "1" : "";
+    const hooks = this.storeys[shown].drawn?.hooks ?? {};
+    for (const name of Object.keys(before)) if (!(name in hooks)) delete this.canvas.dataset[name];
+    Object.assign(this.canvas.dataset, hooks);
+  }
+
+  /** The turn to another level at its end at once (a press). */
+  endTurn(): void {
+    if (!this.turn) return;
+    this.at = this.turn.to;
+    this.turned();
+    this.pose(performance.now());
+    this.touch();
+  }
+
+  /** The turn over: the levels above cut away, the walls under the one shown at their height. */
+  private turned(): void {
+    this.turn = null;
+    this.canvas.dataset.turning = "";
+    this.arrange();
+  }
+
+  /** A level that wasn't drawn comes in. `known`: what lies on its floor lies there (nothing on it is fresh), and a
+   * motion that plays plays on it from here. */
+  private bringIn(s: Storey, known: boolean): void {
+    const level = s.drawn ?? this.raise(s);
+    if (!s.data) return;
+    s.built = this.builtOn(s);
+    s.given = s.data;
+    if (this.dressed.z === s.z) level.floorMap.dress = this.dressed.look;
+    level.set(known ? { ...s.data, freshFrom: s.data.ground.length } : s.data, this.roofOver(s));
+    if (this.motionFx && this.motionTime(performance.now()) !== null) {
+      const { effects, start } = this.motionFx;
+      const own = this.effectsOn(s, effects);
+      if (own.length) level.effects(own, start);
+      this.flyShots();
+    }
+  }
+
+  /** The cells of level `s` with a drawn floor over them; null: the level over it isn't drawn. While the view turns the
+   * walls stand as at whichever end of the turn has the lower level: the slab hides them as they change. */
+  private roofOver(s: Storey): Set<string> | null {
+    const top = this.turn ? Math.floor(Math.min(this.turn.from, this.turn.to)) : this.shownZ;
+    const above = this.storeys[s.z + 1]?.data;
+    return above && s.data && s.z + 1 <= top ? roofed(s.data.solids, above.solids) : null;
+  }
+
+  /** roofOver() as a key. */
+  private builtOn(s: Storey): string {
+    const roof = this.roofOver(s);
+    return roof ? `under ${[...roof].join(";")}` : "";
+  }
+
+  /** The levels drawn given what changed, those above the one shown put at rest (not while the view leaves them), and
+   * every one placed. */
+  private arrange(): void {
+    const top = this.turn ? Math.max(this.shownZ, Math.ceil(this.at)) : this.shownZ;
+    for (const s of this.storeys) {
+      if (!s.drawn || s.drawn.resting) continue;
+      if (s.z > top || !s.data) {
+        s.drawn.rest();
+        s.built = "";
+        continue;
+      }
+      const built = this.builtOn(s);
+      if (s.given === s.data && s.built === built && this.leveled) continue;
+      [s.given, s.built] = [s.data, built];
+      s.drawn.set(s.data, this.roofOver(s));
+    }
+    this.place();
+  }
+
+  /** Every level at its height. */
+  private place(): void {
+    const standing = this.inScene();
+    for (const { z, drawn } of standing) drawn.place(heightOf(z, this.at), veilOf(z, this.at), dimOf(z, this.at), z === this.shownZ);
+    const up = standing.filter((s) => s.drawn.ready || s.z === this.shownZ).sort((a, b) => a.z - b.z);
+    this.canvas.dataset.levels = up.map((s) => `${s.z}:${heightOf(s.z, this.at).toFixed(3)}`).join(";");
+  }
+
+  /** The levels in the scene, the one shown first, then downwards, then one the view leaves. */
+  private inScene(): (Storey & { drawn: Level3D })[] {
+    const order = (s: Storey) => (s.z <= this.shownZ ? this.shownZ - s.z : this.storeys.length + s.z);
+    return this.storeys.filter((s): s is Storey & { drawn: Level3D } => !!s.drawn && !s.drawn.resting && !!s.data).sort((a, b) => order(a) - order(b));
+  }
+
+  private get leveled(): boolean {
+    return this.storeys.length > 1;
+  }
+
+  /** The fighters, their turns and the callouts of every level. */
+  private setEveryone(): void {
+    const all = this.storeys.flatMap((s) => (s.data ? [s.data] : []));
+    const [c0, r0, cw, rh] = this.level.win;
+    const inView = (c: number, r: number) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh;
+    this.lying.update(all.flatMap((d) => d.lying), all.flatMap((d) => d.living), performance.now(), inView);
+    this.setCards();
+    this.setCallouts();
+  }
+
+  /** A motion starts (map-3d-motion): its frames, for the cards' moves (from the `living` the levels have). */
+  play(frames: PlayFrame[]): void {
+    this.moves = motionOn(this.storeys.map((s) => ({ id: s.id, z: s.z, living: s.data?.living ?? [] })), frames);
     this.dirty = true;
     this.run();
   }
 
-  /** The motion's effects from `start` (effect clock), each planned once for the scene's own pieces. */
+  /** The motion's effects from `start` (effect clock), each planned once for the scene's own pieces, on its level. */
   effects(effects: FireEffect[], start: number): void {
-    this.level.effects(effects, start);
+    if (!this.leveled) return this.level.effects(effects, start);
+    this.motionFx = { effects, start };
+    for (const s of this.inScene()) s.drawn.effects(this.effectsOn(s, effects), start);
+    this.flyShots();
+  }
+
+  /** Level `s`'s own effects, the shots left out (flyShots()). */
+  private effectsOn(s: Storey, effects: FireEffect[]): FireEffect[] {
+    return effects.filter((e) => (e as { level?: string }).level === s.id && (e.kind as string) !== "shot");
+  }
+
+  /** The motion's shots handed to the levels: each once, to the level it leaves when that is drawn, else to the one it
+   * ends on; none between two levels that aren't. (Every level's node has every shot; the one whose floor it leaves
+   * says where it ends.) */
+  private flyShots(): void {
+    if (!this.motionFx) return;
+    const { effects, start } = this.motionFx;
+    const inScene = new Map(this.inScene().map((s) => [s.z, s.drawn]));
+    for (const level of inScene.values()) level.dropShots();
+    this.flights.clear();
+    for (const e of effects as unknown as Rising[]) {
+      const from = this.storeys.find((s) => s.id === e.level);
+      const rows = from?.data?.solids;
+      if (e.kind !== "shot" || !from || !rows || e.from[1] < rows.at[1] || e.from[1] >= rows.at[1] + rows.cells.length) continue;
+      const to = e.to_level ?? from.z;
+      const rise = (to - from.z) * STOREY;
+      const start0 = inScene.get(from.z);
+      const host = start0 ?? inScene.get(to);
+      host?.effects([{ ...e, y0: start0 ? 0 : -rise, rise } as unknown as FireEffect], start);
+    }
   }
 
   /** The effects gone at once (a key cut the motion short): the motion's, not the burning tiles nor the marks. */
   dropEffects(): void {
-    this.level.dropEffects();
+    this.motionFx = null;
+    for (const s of this.storeys) s.drawn?.dropEffects();
   }
 
-  /** The callouts (the node's `calls`): each hangs over the fighter on its cell (callAt()), unlit, over everything. */
+  /** The callouts (the nodes' `calls`, not those of the levels above nor under the floor of the one shown): each hangs over the fighter on its cell (callAt()), unlit, over everything. */
   private setCallouts(): void {
-    const calls = this.data?.calls ?? [];
+    const calls = this.storeys
+      .slice(0, this.shownZ + 1)
+      .flatMap((s) => (s.data?.calls ?? []).map((call) => ({ call, z: s.z })))
+      .filter(({ call, z }) => this.over(call[0], call[1], z) === "open");
     const key = JSON.stringify(calls);
     if (key === this.shown.callouts) return;
     this.shown.callouts = key;
     this.callouts = calls;
     this.setLabels();
-    this.canvas.dataset.callouts = calls.map((c) => c[2]).join(";");
+    this.canvas.dataset.callouts = calls.map((c) => c.call[2]).join(";");
     this.dirty = true;
   }
 
   /** Where a callout about the cell (`col`, `row`) hangs: over the head of the card there now (lying: over it), a
    * living one's before a body's; over the cell when nobody is on it (a trap). */
-  private callAt([col, row]: CallEntry): THREE.Vector3 {
-    const on = this.standing.filter(({ card: { cell, size } }) => col >= cell[0] && col < cell[0] + size && row >= cell[1] && row < cell[1] + size);
+  private callAt({ call: [col, row], z }: { call: CallEntry; z: number }): THREE.Vector3 {
+    const on = this.standing.filter(({ z: level, card: { cell, size } }) => level === z && col >= cell[0] && col < cell[0] + size && row >= cell[1] && row < cell[1] + size);
     const who = on.find((s) => s.card.tag) ?? on[0];
     const down = new THREE.Vector3(0, -CALL_DROP, 0); // it stands on its place, the name tag is centred on it
-    return who ? who.body.localToWorld(who.top.clone().add(down)) : new THREE.Vector3(col + 0.5, CALLOUT_HEIGHT, row + 0.5);
+    return who ? who.body.localToWorld(who.top.clone().add(down)) : new THREE.Vector3(col + 0.5, CALLOUT_HEIGHT + heightOf(z, this.at), row + 0.5);
   }
 
-  /** The node's cells a patch changed: kept (the callouts, the fighters' cells), the light told. */
-  cells(patch: CellPatch[]): void {
+  /** What is over a cell of level `z` up to the one shown: open air, or a floor. */
+  private over(col: number, row: number, z: number): "open" | "floor" {
+    return overhead(col, row, z, this.shownZ, (k) => this.airOf(k));
+  }
+
+  /** Level `z`'s open air, as a set. */
+  private airOf(z: number): ReadonlySet<string> | undefined {
+    const solids = this.storeys[z]?.data?.solids;
+    if (!solids) return undefined;
+    let air = this.air.get(solids);
+    if (!air) this.air.set(solids, (air = cellSet(solids.open ?? [])));
+    return air;
+  }
+  private air = new WeakMap<Solids, ReadonlySet<string>>();
+
+  /** The level of the node `id` (none: the one shown). */
+  private storeyOf(id?: string): Storey {
+    return (id !== undefined && this.storeys.find((s) => s.id === id)) || this.storeys[this.shownZ];
+  }
+
+  /** The cells a patch changed on level `id`: kept (the callouts, the fighters' cells), the light told. */
+  cells(patch: CellPatch[], id?: string): void {
+    const s = this.storeyOf(id);
     // a new actor comes as a patch (their cell's ACTOR flag): the cards read the cells again (the marker, the soil)
-    const actorMoved = patch.some(([x, y, , , , flags]) => (flags | (this.artGrid.at(x, y)?.[3] ?? 0)) & ACTOR);
-    this.artGrid.apply(patch);
-    if (actorMoved && this.data) this.setCards(this.data);
-    this.level.cells(patch);
+    const actorMoved = patch.some(([x, y, , , , flags]) => (flags | (s.grid.at(x, y)?.[3] ?? 0)) & ACTOR);
+    s.grid.apply(patch);
+    if (actorMoved && this.data) this.setCards();
+    s.drawn?.cells(patch);
     this.dirty = true;
   }
 
-  /** The floor's cells a patch changed (in the window's cells): drawn again. */
-  floor(patch: CellPatch[]): void {
-    this.level.floor(patch);
+  /** The floor's cells a patch changed on level `id` (in the window's cells): drawn again. */
+  floor(patch: CellPatch[], id?: string): void {
+    this.storeyOf(id).drawn?.floor(patch); // one cut away too: a few cells, and it is ready to come in
   }
 
   /** The fighters as cards: a standing one leans back facing the camera, a lying one lies flat on their cell. A
    * card is built again only when its own looks change (not its cell, not its lying: pose() places and turns them on
    * every display frame): a turn changes two or three (the actor's soil, a wound), and a picture takes ms to draw. */
-  private setCards(d: SceneData): void {
-    const cards = cardsOf(d.living, d.lying, d.figures, (c, r) => this.artGrid.at(c, r), d.gore, !!d.wet?.light, d.upright); // the cells as patched
-    const shared = JSON.stringify([Object.keys(d.icons), d.sideOverlay]); // what every card's looks depend on
+  private setCards(): void {
+    const everyone = this.cardsNow();
+    const cards = everyone.map((c) => c.card);
+    const icons = Object.assign({}, ...this.storeys.map((s) => s.data?.icons)) as SceneData["icons"];
+    const sideOverlay = !!this.data?.sideOverlay;
+    const shared = JSON.stringify([Object.keys(icons).sort(), sideOverlay]); // what every card's looks depend on
     const looks = cards.map((card) => JSON.stringify(looksOf(card)));
     const key = JSON.stringify([shared, looks]);
     if (key === this.shown.cards) {
@@ -318,18 +580,35 @@ export class Scene3D implements Stage {
       this.standing = cards.map((card, i) => {
         const same = had.get(looks[i]);
         had.delete(looks[i]);
-        return same ? Object.assign(same, { card }) : this.stand(card, d, looks[i]);
+        return same ? Object.assign(same, { card }) : this.stand(card, { icons, sideOverlay }, looks[i]);
       });
       const kept = new Set(this.standing);
       for (const s of was) if (!kept.has(s)) this.drop(s.body);
       this.setLabels();
     }
+    everyone.forEach(({ z }, i) => (this.standing[i].z = z));
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
-    this.canvas.dataset.sides = d.sideOverlay ? "1" : "0";
+    this.canvas.dataset.sides = sideOverlay ? "1" : "0";
     this.canvas.dataset.soil = cards.flatMap((c) => (c.stain ? [`${c.key}=${stainKey(c.stain)}`] : [])).join(";");
     this.canvas.dataset.actor = cards.find((c) => c.actor)?.key ?? "";
     this.canvas.dataset.chest = cards.flatMap((c) => (c.label.trim() ? [`${c.key}=${c.label.trim()}`] : [])).join(";");
     this.pose(performance.now());
+  }
+
+  /** The cards of every level's fighters, each with their level. */
+  private cardsNow(): { card: Card; z: number }[] {
+    const out: { card: Card; z: number }[] = [];
+    for (const { data: d, grid, z } of this.storeys)
+      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright)) out.push({ card, z }); // the cells as patched
+    if (!this.leveled) return out;
+    // one card a fighter, on whichever level they live
+    const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));
+    const seen = new Set<string>();
+    return out.filter(({ card }) => {
+      if (seen.has(card.key) || (!card.tag && alive.has(card.key))) return false;
+      seen.add(card.key);
+      return true;
+    });
   }
 
   /** The labels: each card's name tag (the side overlay's: stand() makes the anchors only then), then each callout (labels.ts: the page's text over the canvas). */
@@ -339,7 +618,7 @@ export class Scene3D implements Stage {
       ...this.standing
         .filter((s) => s.tag)
         .map((s): Label => ({ key: `t:${s.card.key}`, text: s.card.label, kind: "tag", fg: s.card.colour, bg: "", scale: side })),
-      ...this.callouts.map(([, , text, fg, bg], i): Label => ({ key: `c:${i}`, text, kind: "callout", fg, bg, scale: 1 })),
+      ...this.callouts.map(({ call: [, , text, fg, bg] }, i): Label => ({ key: `c:${i}`, text, kind: "callout", fg, bg, scale: 1 })),
     ];
     this.labels.set(this.labelList);
     this.placed = "";
@@ -355,7 +634,7 @@ export class Scene3D implements Stage {
       return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
     };
     const places: [string, [number, number] | null][] = [];
-    for (const s of this.standing) if (s.tag) places.push([`t:${s.card.key}`, s.tag.visible ? at(s.tag.getWorldPosition(new THREE.Vector3())) : null]);
+    for (const s of this.standing) if (s.tag) places.push([`t:${s.card.key}`, s.tag.visible && s.body.visible ? at(s.tag.getWorldPosition(new THREE.Vector3())) : null]);
     this.callouts.forEach((c, i) => places.push([`c:${i}`, at(this.callAt(c))]));
     const key = places.map(([k, p]) => `${k}@${p ? p.map(Math.round).join(",") : "-"}`).join(";");
     if (key === this.placed) return;
@@ -363,7 +642,7 @@ export class Scene3D implements Stage {
     this.labels.place(places, [w, h]);
   }
 
-  private stand(card: Card, d: SceneData, looks: string): Standing {
+  private stand(card: Card, d: Pick<SceneData, "icons" | "sideOverlay">, looks: string): Standing {
     const picture = cardCanvas(card, d.icons, make);
     const q = new Quads();
     const [w, h] = [card.w, card.h];
@@ -414,11 +693,12 @@ export class Scene3D implements Stage {
       body.add(tag);
     }
     this.scene.add(body);
-    return { card, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+    return { card, z: 0, shade: null, line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
   }
 
   /** Every card placed and turned at `now`: its cell (the motion's slide and hop, map-3d-motion), the strike's lunge,
-   * the frame's flash, and its turn between standing and lying on the lying clock (lying.ts). */
+   * the frame's flash, and its turn between standing and lying on the lying clock (lying.ts); its height and what it
+   * is from the level shown (map-3d-levels): there, a ghost, or a silhouette behind the slab. */
   private pose(now: number): void {
     const t = this.motionTime(now);
     const angles = this.lying.keyAngles(now);
@@ -426,12 +706,20 @@ export class Scene3D implements Stage {
     const lits: string[] = [];
     const tags: string[] = [];
     const rings: string[] = [];
+    const ghosts: string[] = [];
+    const silhouettes: string[] = [];
     for (const s of this.standing) {
       const { card } = s;
-      const at = placeAt(this.moves, card.key, card.cell, t);
+      const at = cardAt(this.moves, card.key, card.cell, s.z, t, (p) => this.lift(p) > 0);
       const centre: [number, number] = [at.x + card.size / 2, at.z + card.size / 2];
       const [lx, lz] = lungeAt(this.moves, card.key, centre, t);
-      s.body.position.set(centre[0] + lx, at.y, centre[1] + lz);
+      const [low, high] = [at.from, at.to].map((p) => heightOf(p[2], this.at) + this.lift(p) * (1 - this.fold.e));
+      const y = low + (high - low) * at.way + at.y;
+      s.body.position.set(centre[0] + lx, y, centre[1] + lz);
+      // how far they are over the level shown: from 0 (one of it, or below) to 1 (a ghost, a body not drawn at all)
+      const up = Math.min(1, Math.max(0, at.level - this.at));
+      s.ghost = up > 0.5;
+      if (s.ghost && card.tag) ghosts.push(card.key);
       // the turn: 0 standing, 1 lying flat toward the side (the angle's sign); the lying clock knows every lying
       // card (one never drawn standing lies at once), and a turn just started reads 0 (not in keyAngles())
       const angle = angles.get(card.key) ?? 0;
@@ -449,9 +737,9 @@ export class Scene3D implements Stage {
       s.mesh.quaternion.slerpQuaternions(qStand, qLie, share);
       s.mesh.position.lerpVectors(pStand, pLie, share);
       s.mesh.scale.lerpVectors(sStand, ONE, share);
-      for (const f of s.feet) f.visible = share < 0.5 && card.tag;
-      s.marker.visible = card.actor; // set on every update: a new actor needs no rebuild
-      for (const o of [...s.feet, s.marker]) ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (o.userData.alpha as number) * this.fold.fade;
+      for (const f of s.feet) f.visible = share < 0.5 && card.tag && !s.ghost;
+      s.marker.visible = card.actor && !s.ghost; // set on every update: a new actor needs no rebuild
+      for (const o of [...s.feet, s.marker]) ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (o.userData.alpha as number) * this.fold.fade * (1 - up);
       // a fighter down keeps their name: the tag (and a callout) comes down over the middle of the lying card
       s.top.lerpVectors(s.topStand, new THREE.Vector3(pLie.x, LYING_TAG, pLie.z), share);
       s.tag?.position.copy(s.top);
@@ -464,26 +752,85 @@ export class Scene3D implements Stage {
         lit.needsUpdate = true;
       }
       lits.push(`${card.key}:${s.litAt}`);
-      if (s.tag?.visible) tags.push(card.key);
-      if (s.feet[1]?.visible) rings.push(card.key); // the side's ring (the overlay's)
       // a frame's flash on the cards of the flashed cells
       const cells: [number, number][] = [];
       for (let i = 0; i < card.size; i++) for (let j = 0; j < card.size; j++) cells.push([Math.round(at.x) + i, Math.round(at.z) + j]);
-      const flash = flashAt(this.moves, cells, t);
-      const uniforms = (s.mesh.material as THREE.ShaderMaterial).uniforms;
-      [uniforms.mul.value, uniforms.scr.value] = [this.level.mul, this.level.scr]; // made again when the level's shape changes
+      const z = Math.round(at.level); // the level they are on, or nearest to
+      const below = this.leveled && z < this.shownZ;
+      s.hidden = below && cells.every(([c, r]) => this.over(c, r, z) === "floor");
+      if (s.tag) s.tag.visible = !s.hidden;
+      if (s.tag?.visible) tags.push(card.key);
+      if (s.feet[1]?.visible) rings.push(card.key); // the side's ring (the overlay's)
+      const flash = flashAt(this.moves, cells, t, z);
+      const material = s.mesh.material as THREE.ShaderMaterial;
+      const uniforms = material.uniforms;
+      const on = this.storeys[z]?.drawn;
+      const lit = on && !on.resting ? on : null; // a ghost has no light: their level isn't drawn
+      [uniforms.mul.value, uniforms.scr.value] = lit ? [lit.mul, lit.scr] : [this.plainMul, this.plainScr]; // made again when the level's shape changes
       (uniforms.cells.value as THREE.Vector2).set(Math.max(1, this.level.cols), Math.max(1, this.level.rows));
+      uniforms.dim.value = dimOf(at.level, this.at);
+      // a ghost: a living fighter on a level above, faded out by the tactical view; their dead aren't drawn
+      const seen = card.tag ? 1 - (1 - GHOST * this.fold.fade) * up : 1 - up;
+      uniforms.veil.value = seen;
+      s.mesh.visible = seen > 0;
+      material.depthWrite = !s.ghost;
+      this.ghostLine(s, y, card.tag ? up : 0);
+      const shaded = below && !s.hidden;
+      this.silhouette(s, shaded ? this.fold.fade : 0);
+      if (shaded) silhouettes.push(card.key);
       const tint = uniforms.tint.value as THREE.Vector4;
       if (flash) {
         const c = new THREE.Color(flash[0]);
         tint.set(c.r, c.g, c.b, Math.min(1, flash[1]) * 0.85);
       } else tint.set(0, 0, 0, 0);
-      places.push(`${card.key}:${s.body.position.x.toFixed(3)},${at.y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
+      places.push(`${card.key}:${s.body.position.x.toFixed(3)},${y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
     }
     this.canvas.dataset.places = places.join(";");
     this.canvas.dataset.lit = lits.join(";"); // where each card's light is read
     this.canvas.dataset.tags = tags.join(";"); // the cards whose name tag shows
     this.canvas.dataset.rings = rings.join(";"); // ... and whose side ring
+    this.canvas.dataset.ghosts = ghosts.join(";"); // the fighters on the levels above
+    this.canvas.dataset.silhouettes = silhouettes.join(";"); // ... and those below seen through open air
+  }
+
+  /** How much higher than their level a fighter at `p` stands: half the steps' height on a stair. */
+  private lift([c, r, z]: Place): number {
+    const s = this.storeys[z];
+    const up = s?.data?.solids.up;
+    if (!up?.some(([x, y]) => x === c && y === r)) return 0;
+    return (s.drawn && !s.drawn.resting ? s.drawn.stairs : stairHeight(false)) / 2;
+  }
+
+  /** The line from a ghost `y` over the level shown down to its floor, in their side's colour (`up`: how much of a
+   * ghost they are, 0 none). */
+  private ghostLine(s: Standing, y: number, up: number): void {
+    if (up > 0 && !s.line) {
+      const down = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -1, 0)]);
+      s.line = new THREE.Line(down, new THREE.LineBasicMaterial({ color: s.card.colour, transparent: true, depthWrite: false }));
+      s.line.renderOrder = 3;
+      s.body.add(s.line);
+    }
+    if (!s.line) return;
+    s.line.visible = up > 0;
+    s.line.scale.y = Math.max(0.001, y - HOVER_Y);
+    (s.line.material as THREE.LineBasicMaterial).opacity = up * LINE_ALPHA * this.fold.fade;
+  }
+
+  /** The card's silhouette at `share` of its opacity (0: none): the card again, in their side's colour, only where
+   * something is in front of it. A child of the card, so it moves and folds with it. */
+  private silhouette(s: Standing, share: number): void {
+    if (share > 0 && !s.shade) {
+      const map = (s.mesh.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture;
+      const material = this.material(map, 0, { transparent: true, side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.GreaterDepth });
+      const c = new THREE.Color().setStyle(s.card.colour, THREE.NoColorSpace); // a display value, as it goes out
+      material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1);
+      s.shade = new THREE.Mesh(s.mesh.geometry, material);
+      s.shade.renderOrder = 2; // before the cards: only the floors and what stands on them are in front of it
+      s.mesh.add(s.shade);
+    }
+    if (!s.shade) return;
+    s.shade.visible = share > 0;
+    (s.shade.material as THREE.ShaderMaterial).uniforms.veil.value = SILHOUETTE * share;
   }
 
   /** `o` out of the scene, its geometry and its own textures given back (not `kept`'s); its materials after the next
@@ -720,7 +1067,7 @@ export class Scene3D implements Stage {
    * effects, the background beyond the level, the shared uniforms (the cards are folded by pose()). */
   private applyFold(): void {
     const f = this.fold;
-    for (const m of [this.sheetMesh, ...this.standing.map((s) => s.mesh)]) if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
+    for (const m of [this.sheetMesh, ...this.standing.flatMap((s) => [s.mesh, s.shade])]) if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
     if (this.sheetMesh) {
       const u = (this.sheetMesh.material as THREE.ShaderMaterial).uniforms;
       u.alpha.value = f.outside;
@@ -728,7 +1075,7 @@ export class Scene3D implements Stage {
       // texels, its buffer stretched over its box with no filtering), before it filtered (it was moving)
       u.map.value = f.e >= NEAR_FROM ? this.sheetNear : this.sheetTex;
     }
-    this.level.applyFold();
+    for (const s of this.inScene()) s.drawn.applyFold();
     this.backdrop.set(BACKGROUND).lerp(new THREE.Color(this.data?.bg ?? BACKGROUND), f.outside);
     this.scene.background = this.backdrop;
   }
@@ -843,13 +1190,19 @@ export class Scene3D implements Stage {
     this.run();
   }
 
-  /** The view's own looks over the floor's cells (the cursor), `changed` drawn again. */
-  dress(look: ((x: number, y: number, cell: Cell) => Cell) | null, changed: [number, number][]): void {
-    this.level.dress(look, changed);
+  /** The view's own looks over the floor's cells of level `id` (the cursor), `changed` drawn again. */
+  dress(look: ((x: number, y: number, cell: Cell) => Cell) | null, changed: [number, number][], id?: string): void {
+    const s = this.storeyOf(id);
+    if (this.dressed.z !== s.z) {
+      const before = this.storeys[this.dressed.z]?.drawn;
+      if (before) before.floorMap.dress = null; // the cells it leaves are in the caller's list for that level
+    }
+    this.dressed = { z: s.z, look };
+    s.drawn?.dress(look, changed);
   }
 
-  /** The cell under the mouse, outlined on the floor (null: none). */
-  outline(cell: [number, number] | null): void {
+  /** The cell of level `id` under the mouse, outlined on its floor (null: none). */
+  outline(cell: [number, number] | null, id?: string): void {
     if (this.outlined) this.drop(this.outlined);
     this.outlined = null;
     if (cell) {
@@ -857,7 +1210,9 @@ export class Scene3D implements Stage {
       const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]].map(([a, b]) => new THREE.Vector3(a, HOVER_Y, b));
       const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), new THREE.LineBasicMaterial({ color: HOVER_INK }));
       line.renderOrder = 2;
-      this.scene.add(line);
+      const s = this.storeyOf(id);
+      line.position.y = 2 * this.lift([x, z, s.z]); // on a stair, round its last step
+      (s.drawn?.group ?? this.scene).add(line); // it moves with its level
       this.outlined = line;
     }
     this.canvas.dataset.hover = cell ? cell.join(",") : "";
@@ -892,11 +1247,17 @@ export class Scene3D implements Stage {
   private frame(now: number): void {
     if (this.lost || !this.data || !this.size[0] || !this.size[1]) return;
     let moved = this.steer(now) || this.dirty;
+    if (this.turn) {
+      const over = this.turn.step(now);
+      this.at = this.turn.at;
+      if (over) this.turned();
+      moved = true;
+    }
     if (this.transition) {
       this.morphFrame(now, true); // the camera posed over the steer's, the fold set (the cards' pose reads it)
       moved = true;
     }
-    moved = this.level.step(now) || moved;
+    moved = this.stepLevels(now) || moved;
     // map-3d-motion: the cards while a motion plays (and once at its end), a turn; then the effects (map-3d-vfx)
     const t = this.motionTime(now);
     const turning = this.lying.moving(now);
@@ -906,7 +1267,11 @@ export class Scene3D implements Stage {
       this.pose(now);
       moved = true;
     }
-    moved = this.level.stepEffects(now, moved);
+    let room = MAX_VFX; // the pieces' cap is the scene's: the level shown takes its own first
+    for (const { drawn } of this.inScene()) {
+      moved = drawn.stepEffects(now, moved, room);
+      room -= drawn.drawnPieces;
+    }
     if (!moved) return;
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
@@ -917,25 +1282,75 @@ export class Scene3D implements Stage {
     this.canvas.dataset.renders = String(this.renders);
   }
 
-  /** The node's cell under the pointer at (`x`, `y`) CSS pixels from the canvas's corner: a card where it has ink,
-   * then a standing cell's top or side, then the floor; null over no cell of the window. */
-  cellAt(x: number, y: number): [number, number] | null {
+  /** The levels' own steps of a display frame: whether anything moved. One a frame comes in or is drawn whole, the one
+   * shown first: a floor's first drawing takes ms. */
+  private stepLevels(now: number): boolean {
+    let moved = false;
+    let whole = true;
+    for (const { drawn } of this.inScene()) {
+      const due = drawn.undrawn;
+      moved = drawn.step(now, whole) || moved;
+      if (due) whole = false;
+    }
+    const next = whole && this.leveled ? this.storeys.slice(0, this.shownZ).filter((s) => s.data && (!s.drawn || s.drawn.resting)).pop() : undefined;
+    if (next) {
+      this.bringIn(next, this.everTurned);
+      next.drawn?.applyFold();
+      next.drawn?.step(now);
+      moved = true;
+    }
+    if (moved || this.turn || this.dirty) this.place();
+    if (this.leveled) this.canvas.dataset.floorDraws = this.storeys.flatMap((s) => (s.drawn ? [`${s.z}:${s.drawn.floorRev}`] : [])).join(";");
+    return moved;
+  }
+
+  /** cellAt() on any level drawn: the cell and its level's number. */
+  pick(x: number, y: number): { cell: [number, number]; z: number } | null {
     const [w, h] = this.size;
     if (!w || !h) return null;
     this.ray.setFromCamera(new THREE.Vector2((x / w) * 2 - 1, 1 - (y / h) * 2), this.camera);
-    for (const s of this.standing) {
-      const hit = this.ray.intersectObject(s.mesh)[0];
-      if (hit?.uv && inkAt(s.picture, hit.uv.x, hit.uv.y)) return s.card.cell;
+    this.scene.updateMatrixWorld();
+    const cards = this.standing.flatMap((s) => {
+      if (s.ghost) return []; // the cell under a ghost is the likely target, and `>` is one key away
+      const hit = this.ray.intersectObject(s.mesh, false)[0];
+      return hit?.uv && inkAt(s.picture, hit.uv.x, hit.uv.y) ? [{ s, far: hit.distance }] : [];
+    });
+    const place = ({ s }: { s: Standing }) => ({ cell: s.card.cell, z: s.z });
+    if (!this.leveled) {
+      if (cards.length) return place(cards[0]); // a card before anything in front of it, as its fighter is what one aims at
+      const cell = this.surface(this.storeys[0])?.cell;
+      return cell ? { cell, z: 0 } : null;
     }
-    const hit = this.ray.intersectObjects(this.level.solids)[0];
-    if (hit?.face) {
-      const n = hit.face.normal;
-      const p = hit.point;
-      const cell = floorCell(p.x - n.x * 0.01, p.z - n.z * 0.01, this.level.win);
-      if (cell) return cell;
-    }
-    const p = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-    return p ? floorCell(p.x, p.z, this.level.win) : null;
+    // with levels, the nearest thing: a floor hides who is under it, but a silhouette is its card
+    const under = this.inScene().flatMap((s) => {
+      const hit = this.surface(s);
+      return hit ? [{ ...hit, z: s.z }] : [];
+    });
+    under.sort((a, b) => a.far - b.far);
+    const near = under[0]?.far ?? Infinity;
+    const card = cards.sort((a, b) => a.far - b.far).find((c) => c.far <= near || c.s.shade?.visible);
+    if (card) return place(card);
+    return under.length ? { cell: under[0].cell, z: under[0].z } : null;
+  }
+
+  /** The nearest cell of level `s` the ray meets: a standing cell's top or side (a step's, a slab's edge), then its
+   * floor; null over no cell of the window. */
+  private surface(s: Storey): { cell: [number, number]; far: number } | null {
+    if (!s.drawn) return null;
+    const y = s.drawn.group.position.y;
+    const p = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+    const on = p && s.drawn.cellOn(p.x, p.z);
+    const floor = p && on ? { cell: on, far: p.distanceTo(this.ray.ray.origin) } : null;
+    const hit = this.ray.intersectObjects(s.drawn.solids, false)[0];
+    const cell = hit && s.drawn.cellBehind(hit);
+    // a slab's edge hangs under its floor: the floor can be the nearer of the two
+    return cell && hit.distance <= (floor?.far ?? Infinity) + 1e-6 ? { cell, far: hit.distance } : floor;
+  }
+
+  /** The node's cell under the pointer at (`x`, `y`) CSS pixels from the canvas's corner: a card where it has ink,
+   * then a standing cell's top or side, then the floor; null over no cell of the window. */
+  cellAt(x: number, y: number): [number, number] | null {
+    return this.pick(x, y)?.cell ?? null;
   }
 
   /** Everything given back (the map goes, or the view is switched off). */
@@ -943,7 +1358,9 @@ export class Scene3D implements Stage {
     this.running = false;
     this.labels.clear();
     this.canvas.removeEventListener("webglcontextlost", this.lose);
-    this.level.dispose();
+    for (const s of this.storeys) s.drawn?.dispose();
+    this.lightGpu.release();
+    for (const t of [this.plainMul, this.plainScr]) t.dispose();
     for (const o of [...this.scene.children]) this.drop(o);
     this.sweep();
     this.dropSheet();

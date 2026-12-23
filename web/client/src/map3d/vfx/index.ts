@@ -82,6 +82,11 @@ export class Vfx {
     this.shots = [];
   }
 
+  /** The shots' trails gone (a turn to another level hands them out again, map-3d-levels). */
+  dropShots(): void {
+    this.shots = [];
+  }
+
   /** Whether anything but the burning tiles moves at `now` (effect clock) and `wall` (the marks' clock). */
   lively(now: number, wall: number): boolean {
     return this.fires.length + this.bursts.length + this.acid.length + this.shots.length > 0 || this.flights.some((f) => wall < f.ends);

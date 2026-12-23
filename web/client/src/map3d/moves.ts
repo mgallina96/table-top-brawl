@@ -5,6 +5,9 @@
 // `strike` ([actor, col, row]) moves the actor's card LUNGE of a cell toward that cell and back over the frame; a
 // frame's `flash` ([col, row, colour, share]) tints the cards on those cells for the frame.
 //
+// On a map with levels (map-3d-levels) a place has its level too: a fighter who leaves one level's `living` and comes
+// into another's in the same frame slides in height as well (motionOn(), cardAt()).
+//
 // Times are the motion's own (ms of its frames, Player.motionTime()); null: no motion plays, every card at its cell
 // as the node has it (a motion ended early has painted every frame, so the node holds the last frame's places).
 import type { LivingEntry } from "../lying";
@@ -16,10 +19,14 @@ export const LUNGE = 0.25; // cells the striker's card moves toward the cell it 
 
 export type Xz = [number, number]; // a card's cell: column (x) and row (z), in the node's cells
 
+/** A card's place on a map with levels: its cell and its level (0 on a map with one). */
+export type Place = [number, number, number];
+
 /** A card's move in one frame: from one cell to the next, over the frame. */
 export interface Step {
   from: Xz;
   to: Xz;
+  levels: [number, number]; // the level of each
   start: number; // the frame's start (motion ms)
   ms: number;
 }
@@ -28,6 +35,7 @@ export interface Step {
 export interface Strike {
   key: string;
   at: Xz;
+  z: number; // the level of the cell struck
   start: number;
   ms: number;
 }
@@ -36,6 +44,7 @@ export interface Strike {
 export interface Flash {
   start: number;
   ms: number;
+  z: number; // the cells' level
   cells: [number, number, string, number][];
 }
 
@@ -53,31 +62,49 @@ interface Struck {
   flash?: [number, number, string, number][];
 }
 
+/** A level as a motion reads it: its node's id (what the frames call it by), its number, the `living` it had when the
+ * motion started. A map with one level is one, by the map's id. */
+export interface LevelBefore {
+  id: string;
+  z: number;
+  living: LivingEntry[];
+}
+
 /** The cards' motion of map `id`'s frames; `before`: the `living` the node had when the motion started. */
 export function motionOf(id: string, frames: PlayFrame[], before: LivingEntry[]): CardMotion {
-  const at = new Map<string, Xz>();
-  for (const [c, r, key] of before) if (key !== undefined) at.set(key, [c, r]);
+  return motionOn([{ id, z: 0, living: before }], frames);
+}
+
+/** The cards' motion of a map's frames on all its levels: a fighter who leaves one level's `living` and comes into
+ * another's in the same frame goes from the one place to the other. */
+export function motionOn(levels: readonly LevelBefore[], frames: PlayFrame[]): CardMotion {
+  const at = new Map<string, Place>();
+  const levelOf = new Map(levels.map((l) => [l.id, l.z]));
+  for (const { z, living } of levels) for (const [c, r, key] of living) if (key !== undefined) at.set(key, [c, r, z]);
   const out: CardMotion = { steps: new Map(), strikes: [], flashes: [], total: 0 };
   let start = 0;
   for (const frame of frames) {
     for (const op of frame.ops ?? []) {
-      if (op.op !== "set" || op.id !== id) continue;
+      const z = op.op === "set" ? levelOf.get(op.id) : undefined;
+      if (op.op !== "set" || z === undefined) continue;
       const living = (op.f as { living?: LivingEntry[] }).living;
       if (!living) continue;
       for (const [c, r, key] of living) {
         if (key === undefined) continue;
         const was = at.get(key);
-        if (was && (was[0] !== c || was[1] !== r)) {
+        if (was && (was[0] !== c || was[1] !== r || was[2] !== z)) {
           const steps = out.steps.get(key) ?? [];
-          steps.push({ from: was, to: [c, r], start, ms: frame.ms });
+          steps.push({ from: [was[0], was[1]], to: [c, r], levels: [was[2], z], start, ms: frame.ms });
           out.steps.set(key, steps);
         }
-        at.set(key, [c, r]);
+        at.set(key, [c, r, z]);
       }
     }
-    const extra = frame as PlayFrame & Struck;
-    if (extra.strike) out.strikes.push({ key: extra.strike[0], at: [extra.strike[1], extra.strike[2]], start, ms: frame.ms });
-    if (extra.flash?.length) out.flashes.push({ start, ms: frame.ms, cells: extra.flash });
+    for (const { id, z } of levels) {
+      const extra = (frame.levels ? frame.levels[id] : frame) as Struck | undefined;
+      if (extra?.strike) out.strikes.push({ key: extra.strike[0], at: [extra.strike[1], extra.strike[2]], z, start, ms: frame.ms });
+      if (extra?.flash?.length) out.flashes.push({ start, ms: frame.ms, z, cells: extra.flash });
+    }
     start += frame.ms;
   }
   out.total = start;
@@ -86,21 +113,52 @@ export function motionOf(id: string, frames: PlayFrame[], before: LivingEntry[])
 
 const share = (start: number, ms: number, t: number) => (ms > 0 ? Math.min(1, Math.max(0, (t - start) / ms)) : 1);
 
-/** Where card `key` is at motion time `t` (null: no motion): its cell (x, z, fractional) and its height off the
- * floor (the hop). `rest`: its cell as the node has it now. */
-export function placeAt(m: CardMotion | null, key: string, rest: Xz, t: number | null): { x: number; z: number; y: number } {
+/** Where a card is: its cell (x, z, fractional), its height off its floor (`y`: the hop) and its place between the
+ * levels: `level` (fractional while it goes from one to another), the two it goes between, and the way (0 to 1). */
+export interface CardPlace {
+  x: number;
+  z: number;
+  y: number;
+  level: number;
+  from: Place;
+  to: Place;
+  way: number;
+}
+
+/** Whether a cell of a level is a stair. */
+export type StairAt = (at: Place) => boolean;
+
+/** Where card `key` is at motion time `t` (null: no motion). `rest`: its cell as the node has it now, `level` the level.
+ * A step to another level has no hop: evenly along a stair (`stair`: either end is one), else a fall, which speeds up
+ * as it goes. */
+export function cardAt(m: CardMotion | null, key: string, rest: Xz, level: number, t: number | null, stair: StairAt = () => false): CardPlace {
+  const still = (p: Place): CardPlace => ({ x: p[0], z: p[1], y: 0, level: p[2], from: p, to: p, way: 1 });
   const steps = m && t !== null ? m.steps.get(key) : undefined;
-  if (!steps?.length || t === null) return { x: rest[0], z: rest[1], y: 0 };
-  if (t < steps[0].start) return { x: steps[0].from[0], z: steps[0].from[1], y: 0 };
+  if (!steps?.length || t === null) return still([rest[0], rest[1], level]);
+  if (t < steps[0].start) return still([...steps[0].from, steps[0].levels[0]]);
   let s = steps[0];
   for (const step of steps) if (step.start <= t) s = step;
   const u = share(s.start, s.ms, t);
-  const far = Math.max(Math.abs(s.to[0] - s.from[0]), Math.abs(s.to[1] - s.from[1]));
+  const from: Place = [...s.from, s.levels[0]];
+  const to: Place = [...s.to, s.levels[1]];
+  const far = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
+  const crosses = from[2] !== to[2];
+  const down = crosses && !stair(from) && !stair(to) ? u * u : u;
   return {
-    x: s.from[0] + (s.to[0] - s.from[0]) * u,
-    z: s.from[1] + (s.to[1] - s.from[1]) * u,
-    y: far > 0 && far <= HOP_MOST ? HOP * Math.sin(Math.PI * u) : 0,
+    x: from[0] + (to[0] - from[0]) * u,
+    z: from[1] + (to[1] - from[1]) * u,
+    y: !crosses && far > 0 && far <= HOP_MOST ? HOP * Math.sin(Math.PI * u) : 0,
+    level: from[2] + (to[2] - from[2]) * down,
+    from,
+    to,
+    way: down,
   };
+}
+
+/** cardAt() on one level: the cell and the hop. */
+export function placeAt(m: CardMotion | null, key: string, rest: Xz, t: number | null): { x: number; z: number; y: number } {
+  const { x, z, y } = cardAt(m, key, rest, 0, t);
+  return { x, z, y };
 }
 
 /** The striker's offset (cells, x and z) at motion time `t`: LUNGE of a cell toward the struck cell's centre at the
@@ -116,19 +174,20 @@ export function lungeAt(m: CardMotion | null, key: string, centre: Xz, t: number
   return [(dx / len) * k, (dz / len) * k];
 }
 
-/** The flash on a card covering `cells` at motion time `t`: its colour and share, or null. */
-export function flashAt(m: CardMotion | null, cells: Xz[], t: number | null): [string, number] | null {
+/** The flash on a card covering `cells` of level `level` at motion time `t`: its colour and share, or null. */
+export function flashAt(m: CardMotion | null, cells: Xz[], t: number | null, level = 0): [string, number] | null {
   if (!m || t === null) return null;
-  const f = m.flashes.find((x) => x.start <= t && t < x.start + x.ms);
+  const f = m.flashes.find((x) => x.z === level && x.start <= t && t < x.start + x.ms);
   if (!f) return null;
   const hit = f.cells.find(([c, r]) => cells.some(([x, z]) => x === c && z === r));
   return hit ? [hit[2], hit[3]] : null;
 }
 
 /** A shot's place at `t` ms of its flight (its `from` and `to` cells, `ms` long): over the line between the two cells'
- * centres, `height` cells above the floor; null before it leaves or once it landed. */
-export function shotPlace(from: Xz, to: Xz, ms: number, t: number, height: number): [number, number, number] | null {
+ * centres, `height` cells above the floor, `rise` more at its end (a flight to another level: straight there); null
+ * before it leaves or once it landed. */
+export function shotPlace(from: Xz, to: Xz, ms: number, t: number, height: number, rise = 0): [number, number, number] | null {
   if (t < 0 || t > ms) return null;
   const k = ms > 0 ? t / ms : 1;
-  return [from[0] + 0.5 + (to[0] - from[0]) * k, height, from[1] + 0.5 + (to[1] - from[1]) * k];
+  return [from[0] + 0.5 + (to[0] - from[0]) * k, height + rise * k, from[1] + 0.5 + (to[1] - from[1]) * k];
 }

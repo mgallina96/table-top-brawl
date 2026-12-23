@@ -34,13 +34,13 @@ void main() {
   vec3 n = turn(normal, k, iSpin.x);
   vShade = 0.7 + 0.3 * max(0.0, n.y) + 0.1 * max(0.0, n.z);
   vCol = iCol; vLit = iPos.xz; vUv = uv;
-  gl_Position = projectionMatrix * viewMatrix * vec4(iPos + p, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(iPos + p, 1.0);
 }`;
 
 // a square turned to the camera (in view space)
 const SPECK_VS = `${INSTANCE}
 void main() {
-  vec4 at = viewMatrix * vec4(iPos, 1.0);
+  vec4 at = modelViewMatrix * vec4(iPos, 1.0);
   at.xy += position.xy * iSize.xy;
   vShade = 1.0; vCol = iCol; vLit = iPos.xz; vUv = uv;
   gl_Position = projectionMatrix * at;
@@ -62,18 +62,18 @@ void main() {
     p = iPos + right * position.x * iSize.x + (vec3(0.0, cos(iSpin.y), 0.0) + lean) * v * iSize.y;
   }
   vHeat = iSize.z; vCol = iCol; vShade = 1.0; vLit = iPos.xz; vUv = uv;
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
 // `fade` (map-3d-tactical-transition): every piece fades out as the camera comes down onto the tactical view
 const LIT_FS = `
-uniform sampler2D mul; uniform sampler2D scr; uniform vec2 cells; uniform float fade;
+uniform sampler2D mul; uniform sampler2D scr; uniform vec2 cells; uniform float fade; uniform float dim;
 varying vec4 vCol; varying vec2 vLit; varying vec2 vUv; varying float vShade;
 void main() {
   vec2 at = vec2(vLit.x / cells.x, 1.0 - vLit.y / cells.y);
   vec4 m = texture2D(mul, at), s = texture2D(scr, at);
   vec3 lit = min(vec3(1.0), vCol.rgb * vShade * mix(vec3(1.0), m.rgb, m.a)); // as the page blends the light: multiply ...
-  gl_FragColor = vec4(1.0 - (1.0 - lit) * (1.0 - s.rgb * s.a * 0.8), vCol.a * fade); // ... then screen
+  gl_FragColor = vec4((1.0 - (1.0 - lit) * (1.0 - s.rgb * s.a * 0.8)) * dim, vCol.a * fade); // ... then screen
 }`;
 
 const ADD_FS = `
@@ -116,7 +116,7 @@ export class VfxMeshes {
     this.atlas.colorSpace = THREE.NoColorSpace;
     this.atlas.needsUpdate = true;
     const lit = (vs: string, opts: THREE.ShaderMaterialParameters = {}) => {
-      const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: LIT_FS, uniforms: { mul: { value: null }, scr: { value: null }, cells: { value: new THREE.Vector2(1, 1) }, fade: { value: 1 } }, transparent: true, ...opts });
+      const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: LIT_FS, uniforms: { mul: { value: null }, scr: { value: null }, cells: { value: new THREE.Vector2(1, 1) }, fade: { value: 1 }, dim: { value: 1 } }, transparent: true, ...opts });
       this.lit.push(m);
       return m;
     };
@@ -131,9 +131,11 @@ export class VfxMeshes {
     for (const d of this.drawn) if (d) this.all.push(d.mesh.material as THREE.ShaderMaterial);
   }
 
-  /** Every piece drawn at `f` of its opacity (the tactical transition fades them out). */
-  fade(f: number): void {
+  /** Every piece drawn at `f` of its opacity (the tactical transition fades them out), the lit ones at `dim` of their
+   * light (a level below the one shown). */
+  fade(f: number, dim = 1): void {
     for (const m of this.all) m.uniforms.fade.value = f;
+    for (const m of this.lit) m.uniforms.dim.value = dim;
   }
 
   private mesh(pieces: Pieces, kind: number, shape: THREE.BufferGeometry, material: THREE.ShaderMaterial): Drawn {

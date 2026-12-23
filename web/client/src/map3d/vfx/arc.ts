@@ -28,6 +28,7 @@ export class Pieces {
   readonly counts = new Int32Array(KINDS);
   total = 0; // every kind's together: at most MAX_VFX
   asked = 0; // how many were pushed, the refused too
+  room = MAX_VFX; // the most it takes: what the other levels leave of MAX_VFX (map-3d-levels)
 
   /** Empty again (a new frame). */
   reset(): void {
@@ -36,10 +37,10 @@ export class Pieces {
     this.asked = 0;
   }
 
-  /** One piece of `kind`; false (and nothing written) past MAX_VFX. */
+  /** One piece of `kind`; false (and nothing written) past `room`. */
   push(kind: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, r: number, g: number, b: number, a: number, s0 = 0, s1 = 0): boolean {
     this.asked++;
-    if (this.total >= MAX_VFX) return false;
+    if (this.total >= this.room) return false;
     const d = this.data[kind];
     let i = this.counts[kind] * FLOATS;
     d[i++] = x;

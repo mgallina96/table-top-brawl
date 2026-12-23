@@ -80,7 +80,7 @@
   import type { Toward } from "../map3d/morph";
   import { HOVER_INK } from "../map3d/scene";
   import { gpuOff } from "../gpu";
-  import type { CallEntry, SceneData, Sight } from "../map3d/scene";
+  import type { CallEntry, SceneData, Sight, StackData } from "../map3d/scene";
   import type { Solids } from "../map3d/solids";
   import type { KitProps } from "./props";
 
@@ -150,47 +150,61 @@
   const coldCells = $derived((lv.cold as [number, number][] | undefined) ?? EMPTY);
   // web-map-3d: the 3D view, its floor and its standing cells
   const view3d = $derived(!!shows?.view3d && layered && Array.isArray(lv.floor));
-  const floorCells = $derived((lv.floor as Cell[][] | undefined) ?? null);
-  const solids = $derived((lv.solids as Solids | undefined) ?? null);
-  const sceneData = $derived<SceneData | null>(
-    view3d && floorCells && solids
-      ? {
-          cells,
-          floor: floorCells,
-          solids,
-          living,
-          lying: lyingList,
-          figures: figureList,
-          calls: (lv.calls as CallEntry[] | undefined) ?? [],
-          upright: (lv.upright as string[] | undefined) ?? [],
-          icons: iconShapes,
-          light: lightData,
-          fog: fogData,
-          ground: marks,
-          markStyle,
-          freshFrom,
-          round: roundNow,
-          raised,
-          liquid: liquidField,
-          wet: wetField,
-          spills: spillsField,
-          paths: pathList,
-          pathColours,
-          flames: flameCells,
-          cold: coldCells,
-          gore: goreOn,
-          overkill: overkillOn,
-          sideOverlay: layered && sideOn,
-          bg,
-        }
-      : null,
-  );
+  /** A level's node as the scene takes it (null: its cells haven't come). */
+  function levelScene(l: ServerNode, fresh: number): SceneData | null {
+    if (!Array.isArray(l.floor) || !l.solids || !l.cells) return null;
+    const ground = (l.ground as GroundMark[] | undefined) ?? EMPTY;
+    return {
+      cells: l.cells as Cell[][],
+      floor: l.floor as Cell[][],
+      solids: l.solids as Solids,
+      living: (l.living as LivingEntry[] | undefined) ?? EMPTY,
+      lying: (l.lying as LyingEntry[] | undefined) ?? EMPTY,
+      figures: (l.figures as FigureEntry[] | undefined) ?? EMPTY,
+      calls: (l.calls as CallEntry[] | undefined) ?? EMPTY,
+      upright: (l.upright as string[] | undefined) ?? EMPTY,
+      icons: (l.icons as Record<string, IconShape[]> | undefined) ?? EMPTY_RECORD,
+      light: (l.light as LightData | undefined) ?? null,
+      fog: (l.fog as FogData | null | undefined) ?? null,
+      ground,
+      markStyle: (l.mark_style as MarkStyle | undefined) ?? MARK_STYLE,
+      freshFrom: l.id === lv.id ? fresh : typeof l.fresh_from === "number" ? l.fresh_from : ground.length,
+      round: typeof l.round === "number" ? l.round : 0,
+      raised: (l.raised as [number, number][] | undefined) ?? EMPTY,
+      liquid: (l.liquid as LiquidCells | undefined) ?? null,
+      wet: (l.wet as WetField | undefined) ?? null,
+      spills: (l.spills as SpillsField | undefined) ?? null,
+      paths: (l.paths as PathEntry[] | undefined) ?? EMPTY,
+      pathColours: (l.mark_style as { paths?: PathColours } | undefined)?.paths,
+      flames: (l.flames as [number, number][] | undefined) ?? EMPTY,
+      cold: (l.cold as [number, number][] | undefined) ?? EMPTY,
+      gore: l.gore === true,
+      overkill: l.gore_overkill === true,
+      sideOverlay: layered && sideOn,
+      bg,
+    };
+  }
+  // the levels' scenes as last made (map-3d-levels): one whose fields are all the same stays the same object, so a
+  // `set` on one level (or of a tooltip) has the scene look at that level alone
+  const scenes = new Map<string, SceneData>();
+  function keptScene(l: ServerNode, fresh: number): SceneData | null {
+    const now = levelScene(l, fresh);
+    const had = scenes.get(l.id);
+    if (now && had && (Object.keys(now) as (keyof SceneData)[]).every((k) => now[k] === had[k])) return had;
+    if (now) scenes.set(l.id, now);
+    return now;
+  }
+  const sceneData = $derived.by<StackData | null>(() => {
+    if (!view3d || !lv.solids) return null;
+    const nodes = leveled ? box.kids.map((k) => k.n) : [n];
+    return { levels: nodes.map((l, z) => ({ id: l.id, z, data: keptScene(l, freshFrom) })), shown: Math.max(0, nodes.findIndex((l) => l.id === lv.id)) };
+  });
   let map3d: Map3D | undefined = $state();
   let drawing3d = $state(false); // the 3D view draws (a WebGL2 renderer was made)
   // map-3d-tactical-transition: the transition playing (its way), the scene held toward the tactical view, the view
   // switch's key (it turns a transition back instead of ending it)
   let morph = $state<Toward | null>(null);
-  let held = $state<SceneData | null>(null);
+  let held = $state.raw<StackData | null>(null);
   const shownScene = $derived(sceneData ?? (morph === "tactical" ? held : null));
   // map-3d-motion: the flat map idle while the 3D view shows (its canvases not painted; painted at once on the way back)
   const idle = $derived(away || (view3d && !!sceneData && drawing3d));
@@ -293,9 +307,13 @@
     const h = autoH ? `${(here.size[1] + r) * place.h}px` : `${Math.max(0, frame[1] * metrics.lh - line)}px`;
     return `position: relative; width: ${w}; height: ${h}`;
   });
-  /** The map cell's in the level's cells, and back. */
+  /** The map cell's in the level's cells. */
   const inLevel = ([x, y]: XY): XY => [x - here.origin[0], y - here.origin[1]];
-  const onMap = ([x, y]: XY): XY => [x + here.origin[0], y + here.origin[1]];
+  /** The level a map cell is on (map-3d-levels: in 3D the mouse finds the cells of the levels below too). */
+  const levelAt = ([, y]: XY): number => {
+    const on = levels.findIndex((l) => y >= l.origin[1] && y < l.origin[1] + l.size[1]);
+    return on < 0 ? levels.indexOf(here) : on;
+  };
   const same = (a: XY | null, b: XY | null) => a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
 
   // the view's own looks over the cells: [column, row, characters (null: the cell's own), ink, background, flags]
@@ -398,14 +416,14 @@
     keepCells(at, now); // the node's cells follow the frames: drawn again from them (a resize), the same
     measure("cells", () => canvas?.drawCells(grid, grid.apply(now)));
     light?.poke(); // a fighter's shadow moved
+    for (const [on, there] of Object.entries(levels ?? {})) if (on !== at.n.id) map3d?.cells(there, on);
     map3d?.cells(now);
   }
   // the playing motion's frames and effects, for a level turned to in the middle of it
   let motionNow: { frames: PlayFrame[]; effects: FireEffect[]; start: number | null } | null = null;
-  const framesOn = (on: string, frames: PlayFrame[]): PlayFrame[] => (leveled ? frames.map((f) => ({ ...f, cells: [], ...f.levels?.[on] })) : frames);
   function startEffects(effects: FireEffect[], start: number): void {
+    if (idle && map3d) return map3d.effects(effects, start); // map-3d-motion: the 3D view's own layers, on every level
     const on = leveled ? effects.filter((e) => (e as { level?: string }).level === at.n.id) : effects;
-    if (idle && map3d) return map3d.effects(on, start); // map-3d-motion: the 3D view's own layers
     if (away) return;
     placeFire();
     fire?.start(on, start);
@@ -791,7 +809,7 @@
         endMorph(); // a turn mid-transition: played where the transition was going
         motionStarted(`${mine}: ${frames.length} frames${effects?.length ? `, ${effects.length} fire` : ""}`, frames.reduce((s, f) => s + f.ms, 0));
         const shown = layered ? (effects ?? []) : [];
-        map3d?.play(at.n.id, framesOn(at.n.id, frames)); // map-3d-motion: the cards move with the frames
+        map3d?.play(frames); // map-3d-motion: the cards move with the frames
         player?.play(frames, after, shown, speed ?? 1);
         motionNow = { frames, effects: player ? player.effectsNow : shown, start: null };
         playing = motion ?? null;
@@ -825,8 +843,9 @@
     const [shown, all] = [at, leveled ? box.kids : [box]];
     for (const b of all) {
       const on = leveled ? b.n.id : undefined;
-      b.onCells = b === shown || !on ? (cells) => mapMotion.cells(cells, on) : (cells) => void (player?.playing && player.defer(cells, on));
-      b.onFloor = b === shown ? (cells) => map3d?.floor(cells) : null;
+      const other = (cells: CellPatch[]) => (player?.playing ? player.defer(cells, on) : map3d?.cells(cells, on));
+      b.onCells = b === shown || !on ? (cells) => mapMotion.cells(cells, on) : other;
+      b.onFloor = (cells) => map3d?.floor(cells, on);
     }
     return () => {
       for (const b of all) b.onCells = b.onFloor = null;
@@ -965,9 +984,8 @@
       if (levelDrawn === null || levelDrawn === on) return mapMotion.whole(whole, leveled ? on : undefined);
       mapMotion.level(whole); // another level: at once, the motion on it from here
       hover = null;
-      if (!player?.playing || !motionNow) return;
+      if (!player?.playing || !motionNow || idle) return; // in 3D the scene has every level: the motion goes on
       dropEffects();
-      map3d?.play(on, framesOn(on, motionNow.frames));
       if (motionNow.start !== null) startEffects(motionNow.effects, motionNow.start);
     });
     levelDrawn = on;
@@ -986,15 +1004,33 @@
   });
   $effect(() => {
     void dressKey;
-    if (map3d && drawing3d) {
-      const list = (JSON.parse(dressKey) as Dress[]).filter((d) => !(d[5] & TOP));
-      map3d.dress(dress, untrack(() => [...onFloor, ...list.map((d): XY => [d[0], d[1]])]));
-      onFloor = list.map((d): XY => [d[0], d[1]]);
-    }
+    if (!map3d || !drawing3d) return;
+    const scene = map3d;
+    untrack(() => {
+      // the cursor may be on another level than the one shown: its cells are in that one's there (map-3d-levels)
+      const own = levels[view.cursor ? levelAt(view.cursor) : levels.indexOf(here)] ?? here;
+      const [dx, dy] = [here.origin[0] - own.origin[0], here.origin[1] - own.origin[1]];
+      const on = leveled ? box.kids[levels.indexOf(own)]?.n.id : undefined;
+      const look = dx || dy ? (x: number, y: number, cell: Cell): Cell => dress(x - dx, y - dy, cell) : dress;
+      const dressedNow = (JSON.parse(dressKey) as Dress[]).filter((d) => !(d[5] & TOP)).map((d): Dress => [d[0] + dx, d[1] + dy, d[2], d[3], d[4], d[5]]);
+      const list = dressedNow.map((d): XY => [d[0], d[1]]);
+      const key = JSON.stringify([on, dressedNow]);
+      if (key === onFloor.key) return scene.dress(look, [], on); // another level shown, the same cells dressed: nothing to draw
+      if (onFloor.on !== on) scene.dress(null, onFloor.cells, onFloor.on);
+      scene.dress(look, [...(onFloor.on === on ? onFloor.cells : []), ...list], on);
+      onFloor = { key, on, cells: list };
+    });
   });
-  let onFloor: XY[] = []; // the cells the 3D floor shows dressed
+  let onFloor: { key: string; on: string | undefined; cells: XY[] } = { key: "", on: undefined, cells: [] }; // the cells the 3D floor shows dressed
   $effect(() => {
-    if (map3d && drawing3d) map3d.outline(hover && !dragging ? inLevel(hover) : null);
+    if (!map3d || !drawing3d) return;
+    if (!hover || dragging) return map3d.outline(null);
+    const [scene, [x, y]] = [map3d, hover];
+    untrack(() => {
+      const z = levelAt([x, y]);
+      const { origin } = levels[z];
+      scene.outline([x - origin[0], y - origin[1]], leveled ? box.kids[z].n.id : undefined);
+    });
   });
 
   // the marks: a new list (a fresh mark the node never drew is an arrival, animated), the raised cells, the tileset's look
@@ -1198,7 +1234,7 @@
 
   // ---------------------------------------------------------------- the tactical transition (map-3d-tactical-transition)
 
-  let lastLive: SceneData | null = null; // the last scene the node had (held toward the tactical view)
+  let lastLive: StackData | null = null; // the last scene the node had (held toward the tactical view)
   let was: boolean | null = null; // the view before (null: the map's first node)
   let lastSight: Sight | null = null;
   // what the camera looks at: the view's window, the last one kept while the scene is held toward the tactical view
@@ -1432,9 +1468,10 @@
         grabbed={dragging}
         clock={effectClock}
         motionTime={(now) => (player?.playing ? player.motionTime(now) : null)}
-        onCell={(action, ev, cell) => {
+        onCell={(action, ev, cell, level) => {
           if (action === "down") settleMaps("press"); // the server ends the motions before it answers a press
-          mouse(action, ev, cell && onMap(cell));
+          const { origin } = levels[level] ?? here;
+          mouse(action, ev, cell && [cell[0] + origin[0], cell[1] + origin[1]]);
         }}
         onPan={panStart}
         onFailed={() => {
