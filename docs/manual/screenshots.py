@@ -898,6 +898,14 @@ RECIPES = [
         keys=("m", ">"),
     ),
     Recipe(
+        "map-3d-levels",
+        "the same in 3D: the mezzanine on its slab, the bar floor a storey under it through the gap",
+        scenario_fight("Up on the Mezzanine", "Aida Grassi", "Zoie Ross"),
+        steps=[Turns(1)],
+        keys=("m", ">"),
+        gpu=True,
+    ),
+    Recipe(
         "threat-overlay",
         "O: the threat overlay on the bar",
         free_fight("The Bar", *BAR_FOUR, sides=TWO_SIDES),

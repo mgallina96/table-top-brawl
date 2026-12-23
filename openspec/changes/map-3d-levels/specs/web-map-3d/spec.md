@@ -28,7 +28,7 @@ be drawn as without this requirement.
 ### Requirement: Open air and floors in 3D
 
 The map node's `solids` SHALL carry `open`, the level's open-air cells, and `up`, its stair cells, as `[column, row]` in
-the level's cells, both empty on a map with one level. The 3D view SHALL leave the open-air cells out of a level's floor, so the level
+the level's cells, both empty on a map with one level; nothing SHALL stand on an open-air cell. The 3D view SHALL leave the open-air cells out of a level's floor, so the level
 below shows through them. A level above the ground SHALL have an edge 0.15 of a cell thick, down from its floor, along
 every side between open air and any other cell, and round the map. A standing cell at least 0.8 tall whose cell directly
 above is on a drawn level and isn't open air SHALL be drawn 1.6 tall, up to that level, and SHALL NOT be cut low; any other
