@@ -41,6 +41,8 @@ PROJECT_JS = """([x, y, z]) => {
   const r = c.getBoundingClientRect();
   return [r.left + ((v[0] / v[3] + 1) / 2) * r.width, r.top + ((1 - v[1] / v[3]) / 2) * r.height];
 }"""
+# PROJECT_JS for many points in one call (a round trip to a page busy drawing every frame is slow)
+PROJECT_MANY_JS = f"(points) => points.map({PROJECT_JS})"
 # the scene's pixel at a place on the page (the canvas keeps its drawing: preserveDrawingBuffer)
 PIXEL_JS = """([px, py]) => {
   const c = document.querySelector('canvas.map3d');
@@ -112,6 +114,11 @@ def renders(page) -> int:
 
 def project(page, point: tuple[float, float, float]) -> list[float]:
     return page.evaluate(PROJECT_JS, list(point))
+
+
+def project_many(page, points: list[tuple[float, float, float]]) -> list[list[float]]:
+    """`project` for every point of `points`, in one round trip."""
+    return page.evaluate(PROJECT_MANY_JS, [list(p) for p in points])
 
 
 def brightness(page, at: list[float]) -> int:
@@ -891,10 +898,10 @@ def test_while_picking_a_target_in_chromium(chromium, tmp_path, monkeypatch):
 
 
 @pytest.mark.web
-def test_marked_and_clean_while_acting_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenarios "Marked", "The next turn" and "Clean while acting": gore on, both fighters bloodied, Aida's turn:
-    the `actor` hook is Aida's key and only Zoie's card is soiled; Aida jabs (a miss) and Zoie's turn begins: the
-    marker is Zoie's, and Aida's card is soiled again while Zoie's is drawn clean."""
+def test_marked_and_soiled_while_acting_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "Marked", "The next turn" and "Soiled while acting": gore on, both fighters bloodied, Aida's turn:
+    the `actor` hook is Aida's key and both cards are soiled; Aida jabs (a miss) and Zoie's turn begins: the
+    marker is Zoie's, and both cards are still soiled."""
     from fights.engine import dice as D
 
     gore_on(monkeypatch)
@@ -907,7 +914,7 @@ def test_marked_and_clean_while_acting_in_chromium(chromium, tmp_path, monkeypat
     with opened(chromium, s) as (page, srv, errors):
         scene(page)
         page.wait_for_function(f"{CANVAS}.dataset.actor === 'aida_grassi'", timeout=15000)
-        assert soil_keys(page) == ["zoie_ross=blood8"]
+        assert sorted(soil_keys(page)) == ["aida_grassi=blood8", "zoie_ross=blood8"]
         fp = srv.presenter
         fp.dice = D.Scripted({"attack": 1, "defense": 10}, otherwise=5, spare=True)
         fp.action_id = "jab"
@@ -915,7 +922,7 @@ def test_marked_and_clean_while_acting_in_chromium(chromium, tmp_path, monkeypat
         page.keyboard.press("x")
         poll(page, lambda: fp.actor["name"] == "Zoie Ross")
         page.wait_for_function(f"{CANVAS}.dataset.actor === 'zoie_ross'", timeout=15000)
-        assert soil_keys(page) == ["aida_grassi=blood8"]
+        assert sorted(soil_keys(page)) == ["aida_grassi=blood8", "zoie_ross=blood8"]
         assert not errors
 
 
@@ -1293,22 +1300,20 @@ def test_pixels_at_the_handoff_in_chromium(chromium, tmp_path, monkeypatch):
         held_at_m(page)
         frames(page, 3)
 
-        def rect(cell: tuple[int, int]) -> tuple[list[float], list[float]]:
-            c, r = cell
-            return project(page, (c, 0, r)), project(page, (c + 1, 0, r + 1))
-
         cells = [(x, y) for x in range(1, 15) for y in range(1, 9)]
+        corners = project_many(page, [p for c, r in cells for p in ((c, 0, r), (c + 1, 0, r + 1))])
+        rects = {cell: (corners[2 * i], corners[2 * i + 1]) for i, cell in enumerate(cells)}  # the view is held
         floor = [c for c in cells if c not in {(2, 6), (12, 6)} and not (4 <= c[0] <= 7 and 3 <= c[1] <= 4)]
         points = []
         for cell in floor:
-            (x0, y0), (x1, y1) = rect(cell)
+            (x0, y0), (x1, y1) = rects[cell]
             points += [[x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy] for fx in (0.2, 0.5, 0.8) for fy in (0.2, 0.5, 0.8)]
         # the wall block (4..7, 3..4): a line across its west edge from the floor at 2,3, and one down its south edge
-        (wx0, wy0), (wx1, wy1) = rect((4, 3))
-        (fx0, _), _ = rect((2, 3))
+        (wx0, wy0), (wx1, wy1) = rects[(4, 3)]
+        (fx0, _), _ = rects[(2, 3)]
         across = [[x + 0.5, wy0 + (wy1 - wy0) * 0.2] for x in range(int(fx0), int(wx1))]  # clear of the glyphs
-        (sx0, sy0), (sx1, _) = rect((5, 4))
-        (_, _), (_, gy1) = rect((5, 6))
+        (sx0, sy0), (sx1, _) = rects[(5, 4)]
+        (_, _), (_, gy1) = rects[(5, 6)]
         down = [[sx0 + (sx1 - sx0) * 0.2, y + 0.5] for y in range(int(gy1), int(sy0) - 1, -1)]
         three = shot(page)
         page.evaluate(HOLD.format("false"))
@@ -1852,9 +1857,9 @@ def test_the_handoff_over_a_gap_in_chromium(chromium, tmp_path, monkeypatch):
         switch_view(page)
         held_at_m(page)
         frames(page, 3)
+        corners = project_many(page, [p for x, y in GAP for p in ((x, 0, y), (x + 1, 0, y + 1))])  # the view is held
         points = []
-        for x, y in GAP:
-            (x0, y0), (x1, y1) = project(page, (x, 0, y)), project(page, (x + 1, 0, y + 1))
+        for (x0, y0), (x1, y1) in itertools.batched(corners, 2):
             points += [[x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy] for fx in (0.2, 0.5, 0.8) for fy in (0.2, 0.5, 0.8)]
         three = shot(page)
         page.evaluate(HOLD.format("false"))

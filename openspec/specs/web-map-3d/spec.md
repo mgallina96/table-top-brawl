@@ -416,7 +416,7 @@ body's: their `lying` entry's, the soil they died with), `blood` in the look of 
 `acid` and `poison`, each at the flat map's level (none below 0.05 of the max HP, full at 0.5), its blotches seeded by
 the fighter's key, painted over the picture's ink only (the chest label's included) and nowhere outside it. The soil
 SHALL be part of the picture: lit, shaded, fogged and laid down with the card. The acting fighter's card (their cell
-flagged ACTOR) SHALL be drawn without soil while they act. With `gore` false no card SHALL carry soil.
+flagged ACTOR) SHALL keep its soil while they act (the flat map draws them clean; the 3D view doesn't). With `gore` false no card SHALL carry soil.
 
 #### Scenario: A bloodied card
 
@@ -444,10 +444,10 @@ flagged ACTOR) SHALL be drawn without soil while they act. With `gore` false no 
 - **WHEN** a fighter dies with soil `{"blood": 0.25}`, the gore flag on
 - **THEN** their body's card, lying flat, carries the blood coat of level 4 (of 8)
 
-#### Scenario: Clean while acting
+#### Scenario: Soiled while acting
 
 - **WHEN** the bloodied fighter of "A bloodied card" is the acting fighter
-- **THEN** their card is drawn without the stain, and with it again once the next fighter acts
+- **THEN** their card is drawn with the stain, as it is once the next fighter acts
 
 #### Scenario: The same blotches
 

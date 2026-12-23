@@ -229,10 +229,10 @@ describe("cards soiled and labelled (map-3d-cards)", () => {
     expect(body.stain?.coats).toEqual([{ soil: "blood", level: 4 }]);
   });
 
-  it("Clean while acting: the actor's card carries no stain, and gets it back once another acts", () => {
+  it("Soiled while acting: the actor's card keeps its stain, as once another acts", () => {
     const living = [fighter({ blood: 0.5 }), fighter(undefined, "", "b", [5, 5], "Zo", "#e06c75")];
     const acting = cardsOf(living, [], [], grid([2, 2]), true);
-    expect([acting[0].actor, acting[0].stain, acting[1].actor]).toEqual([true, null, false]);
+    expect([acting[0].actor, acting[0].stain?.coats, acting[1].actor]).toEqual([true, [{ soil: "blood", level: 8 }], false]);
     const next = cardsOf(living, [], [], grid([5, 5]), true);
     expect([next[0].actor, next[0].stain?.coats, next[1].actor]).toEqual([false, [{ soil: "blood", level: 8 }], true]);
   });

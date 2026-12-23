@@ -51,8 +51,8 @@ export interface Card {
   lying: boolean;
   side: number; // the side a lying card falls to: 1 to the right, -1 to the left
   tag: boolean; // a name tag over them in the side overlay (a body has none)
-  stain: Stain | null; // their soil on the picture (map-3d-cards: the gore flag on, not acting), or none
-  actor: boolean; // the acting fighter (their cell flagged ACTOR): marked, drawn clean
+  stain: Stain | null; // their soil on the picture (map-3d-cards: the gore flag on, acting or not), or none
+  actor: boolean; // the acting fighter (their cell flagged ACTOR): marked, soil kept
 }
 
 /** A cell of the node's cells by column and row (none outside them). */
@@ -68,7 +68,8 @@ export function looksOf(c: Card): unknown[] {
  * humanoid's, in `upright`, as tall as a person); the others the person shape.
  * `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
  * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
- * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's none. */
+ * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's
+ * included (the flat map draws theirs clean, the 3D view doesn't). */
 export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = []): Card[] {
   const at: CellAt = typeof cells === "function" ? cells : (c, r) => cells[r]?.[c];
   const figs = new Map(figures.map((f) => [f[3], f]));
@@ -95,7 +96,7 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
       lying: !!fell,
       side: fell ? fell[3] || 1 : 1,
       tag: alive,
-      stain: actor ? null : (stains.get(key) ?? null),
+      stain: stains.get(key) ?? null,
       actor,
     };
   };

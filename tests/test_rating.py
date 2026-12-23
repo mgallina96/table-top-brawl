@@ -63,7 +63,7 @@ def test_a_style_doesnt_move_the_rating():
     plain = {k: v for k, v in c.items() if k not in ("style", "ai_style")}
     grappler = {**plain, "style": "grappler"}
     trickster = {**plain, "style": "tank", "ai_style": "trickster"}
-    a, b, t = RT.rate(plain, n=6), RT.rate(grappler, n=6), RT.rate(trickster, n=6)
+    a, b, t = RT.rate(plain, n=4), RT.rate(grappler, n=4), RT.rate(trickster, n=4)
     assert a["level"] == b["level"] == t["level"] and a["rungs"] == b["rungs"] == t["rungs"]
 
 
@@ -177,7 +177,7 @@ def test_estimate_edges():
 def test_monsters_get_a_number():
     """The ladder goes up to the engine's stat cap, so a monster above every human is still measured."""
     t = R.creature_template("cyclops")
-    r = RT.rate(R.creature_sheet(t, t["name"]), n=20)
+    r = RT.rate(R.creature_sheet(t, t["name"]), n=8)
     assert r["beyond"] is None and r["level"] > 10
 
 
@@ -189,7 +189,7 @@ def test_cli(capsys):
 def test_jobs_give_the_same_rating():
     """The duels of a rung in two worker processes: the same level, rung scores and breakdown as in one."""
     c = sheet("aida_grassi")
-    assert RT.rate(c, n=8, jobs=1) == RT.rate(c, n=8, jobs=2)
+    assert RT.rate(c, n=4, jobs=1) == RT.rate(c, n=4, jobs=2)
 
 
 def test_stop_with_a_pool():

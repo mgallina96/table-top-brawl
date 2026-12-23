@@ -40,8 +40,16 @@ def test_a_trace(snapshot):
 
 
 def pytest_run(*args: str, cwd: Path, extra_path: Path | None = None) -> subprocess.CompletedProcess:
-    """`pytest args` in a fresh interpreter (xdist and the cache off), tests/ (and `extra_path`) importable."""
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(str(p) for p in (TESTS, extra_path) if p is not None)}
+    """`pytest args` in a fresh interpreter (xdist, the cache and bytecode off), tests/ (and `extra_path`) importable.
+
+    No bytecode: a test file rewritten to the same size within the same second would otherwise run from its stale
+    cached (assertion-rewritten) module.
+    """
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join(str(p) for p in (TESTS, extra_path) if p is not None),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
     return subprocess.run(
         [
             sys.executable,
