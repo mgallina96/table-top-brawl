@@ -822,7 +822,8 @@ remembered in the data root's `settings.json`). Its shape, and why:
   meshes (6), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
   ACTOR flag, and a new turn's flag arrives as a cells patch, not a new node: Scene.cells() runs setCards() again
   when a patch touches an ACTOR cell, and cardsOf() reads the patched grid (its level's), never `d.cells` (which a
-  patch doesn't replace). The actor's card is drawn clean, so a new actor rebuilds two soiled cards.
+  patch doesn't replace). The actor's card keeps its soil (the flat map's label is drawn clean, the card isn't), so a
+  new actor rebuilds no picture for the soil.
 - **Effects are the scene's own pieces, from the flat plans (map-3d-vfx).** `map3d/vfx/` (no three.js but
   `draw.ts`) writes every effect at a display frame as mosaic pieces (tongues, glows, cubes, specks, trail specks)
   into one `Pieces` pool made once (Float32Arrays a kind, a count each, MAX_VFX together, refused past it in plan

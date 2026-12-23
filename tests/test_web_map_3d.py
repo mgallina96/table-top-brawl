@@ -891,10 +891,10 @@ def test_while_picking_a_target_in_chromium(chromium, tmp_path, monkeypatch):
 
 
 @pytest.mark.web
-def test_marked_and_clean_while_acting_in_chromium(chromium, tmp_path, monkeypatch):
-    """Scenarios "Marked", "The next turn" and "Clean while acting": gore on, both fighters bloodied, Aida's turn:
-    the `actor` hook is Aida's key and only Zoie's card is soiled; Aida jabs (a miss) and Zoie's turn begins: the
-    marker is Zoie's, and Aida's card is soiled again while Zoie's is drawn clean."""
+def test_marked_and_soiled_while_acting_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "Marked", "The next turn" and "Soiled while acting": gore on, both fighters bloodied, Aida's turn:
+    the `actor` hook is Aida's key and both cards are soiled; Aida jabs (a miss) and Zoie's turn begins: the
+    marker is Zoie's, and both cards are still soiled."""
     from fights.engine import dice as D
 
     gore_on(monkeypatch)
@@ -907,7 +907,7 @@ def test_marked_and_clean_while_acting_in_chromium(chromium, tmp_path, monkeypat
     with opened(chromium, s) as (page, srv, errors):
         scene(page)
         page.wait_for_function(f"{CANVAS}.dataset.actor === 'aida_grassi'", timeout=15000)
-        assert soil_keys(page) == ["zoie_ross=blood8"]
+        assert sorted(soil_keys(page)) == ["aida_grassi=blood8", "zoie_ross=blood8"]
         fp = srv.presenter
         fp.dice = D.Scripted({"attack": 1, "defense": 10}, otherwise=5, spare=True)
         fp.action_id = "jab"
@@ -915,7 +915,7 @@ def test_marked_and_clean_while_acting_in_chromium(chromium, tmp_path, monkeypat
         page.keyboard.press("x")
         poll(page, lambda: fp.actor["name"] == "Zoie Ross")
         page.wait_for_function(f"{CANVAS}.dataset.actor === 'zoie_ross'", timeout=15000)
-        assert soil_keys(page) == ["aida_grassi=blood8"]
+        assert sorted(soil_keys(page)) == ["aida_grassi=blood8", "zoie_ross=blood8"]
         assert not errors
 
 
