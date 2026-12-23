@@ -20,11 +20,15 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fights.engine import dm as DM
 from fights.engine import paths
 from fights.engine import saves as SV
 from fights.engine import world as W
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 LOCAL_S = 10  # a git call that stays on this machine
 NETWORK_S = 30  # a pull, a push or a clone: bounds how long ctrl+c waits on a hanging remote
@@ -35,6 +39,7 @@ FIRST = "Saves repo"
 NO_GIT = "git not found: the saves aren't synced"
 NOT_A_REPO = "isn't a git repo: these saves stay on this machine (fights-saves init or clone)"
 NO_UPSTREAM = "has no remote: these saves stay on this machine (fights-saves init --remote URL)"
+CUT_SHORT = "the sync was interrupted: what isn't pushed stays on this machine, the next session syncs it"
 OLD_SAVES = "Your saves are still in data/logs: run fights-saves migrate"
 CLI = "cli"  # the CLI's scratch fight (resolve.CLI_FIGHT's folder name under the saves root)
 IGNORED = (  # never committed: the lock and heartbeat, saves being written, the autosave slots, the CLI's scratch
@@ -266,17 +271,35 @@ def launch(root: str | Path) -> SyncReport:
     return report
 
 
-def close(root: str | Path, started: dt.datetime, ended: dt.datetime | None = None) -> SyncReport:
+def close(
+    root: str | Path,
+    started: dt.datetime,
+    ended: dt.datetime | None = None,
+    *,
+    waiting: Callable[[str], None] | None = None,
+) -> SyncReport:
     """After a web session: commit what it wrote (one `Play session ...` commit), then push when there is an upstream.
 
     Nothing to commit makes no commit. What another machine pushed meanwhile is taken in first (join()); no push when
     it can't be (the warning says so). A failed push is a warning (the commit stays here, the next sync pushes it). No
-    git or no repo root: nothing.
+    git or no repo root: nothing. `waiting` is told before the network is asked, which may take a while; ctrl+c
+    meanwhile (the player won't wait) is a warning too.
     """
-    root = Path(root)
-    report = SyncReport(root)
+    report = SyncReport(Path(root))
+    try:
+        _close(report, started, ended, waiting)
+    except KeyboardInterrupt:
+        report.warnings.append(CUT_SHORT)
+    return report
+
+
+def _close(
+    report: SyncReport, started: dt.datetime, ended: dt.datetime | None, waiting: Callable[[str], None] | None
+) -> None:
+    """close()'s steps, into `report`: what was done before a ctrl+c stays in it."""
+    root = report.root
     if not git_found() or not is_repo_root(root):
-        return report
+        return
     ended = ended or dt.datetime.now()  # noqa: DTZ005  the player's own clock, as the session's folders are named
     message = SESSION.format(
         date=f"{started:%Y-%m-%d}", start=f"{started:%H:%M}", end=f"{ended:%H:%M}", host=socket.gethostname()
@@ -288,12 +311,13 @@ def close(root: str | Path, started: dt.datetime, ended: dt.datetime | None = No
         report.done.append(f"committed the session ({', '.join(touched)})")
     up = upstream(root)
     if up is None or not (ahead_behind(root) or (0, 0))[0]:
-        return report
+        return
+    if waiting is not None:
+        waiting(f"syncing with {up} (ctrl+c: leave it for the next session)")
     if git(root, "fetch", "--quiet", timeout=NETWORK_S).returncode == 0 and (warning := join(root, up)):
         report.warnings.append(f"not pushed: {warning}")
-        return report
+        return
     _push(root, up, report)
-    return report
 
 
 # --------------------------------------------------------------------------- the files and the commands

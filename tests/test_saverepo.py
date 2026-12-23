@@ -340,6 +340,34 @@ def test_a_session_committed_and_pushed(served, repo):
 
 
 @needs_git
+def test_interrupted_while_it_pushes(served, capsys, repo, monkeypatch):
+    """save-repo, "Interrupted while it pushes": a second ctrl+c during the close's push is a warning, not a traceback;
+    the commit is local and the next launch pushes it."""
+    root, bare = repo
+    real = SR.git
+
+    def impatient(at, *args, **kw):
+        if args[0] == "push":
+            raise KeyboardInterrupt
+        return real(at, *args, **kw)
+
+    before = branch_of(bare, root)
+
+    def play() -> None:
+        fight_in(root / "played")
+        monkeypatch.setattr(SR, "git", impatient)
+
+    assert served(root, play) == 130
+    out = capsys.readouterr().out
+    assert "saves: syncing with origin/" in out
+    assert "saves: committed the session (played)" in out and f"saves: warning: {SR.CUT_SHORT}" in out
+    assert subjects(root)[0].startswith("Play session ") and branch_of(bare, root) == before
+    monkeypatch.setattr(SR, "git", real)
+    assert not SR.launch(root).warnings
+    assert branch_of(bare, root) == g(root, "rev-parse", "HEAD")
+
+
+@needs_git
 def test_offline(tmp_path, served, capsys, repo):
     """save-repo, "Offline": the remote unreachable at launch and close, the session plays, the close commit is
     local and the console warns twice; with the remote back, the next close pushes both."""

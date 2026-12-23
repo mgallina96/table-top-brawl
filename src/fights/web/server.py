@@ -341,7 +341,7 @@ def serve(
         done.set()
         server.stopped()
         if saves is not None:
-            _report(SR.close(saves, started))
+            _report(SR.close(saves, started, waiting=lambda line: print(f"saves: {line}", flush=True)))  # noqa: T201  a wait is said
     return status
 
 

@@ -411,6 +411,7 @@ example): then `fight` keeps it in step by itself.
   killed), takes in what another machine pushed and pushes what it lacks. The console says *up to date*, or that these
   saves stay on this machine (no git repository, or no remote).
 - When it ends (ctrl+q in the tab, or ctrl+c), it commits the session (`Play session <date> <start>–<end> on <machine>`) and pushes.
+  A push can take a few seconds; ctrl+c skips it, and the next session's start pushes instead.
 - Offline, or with no remote, it says so on the console and you play on: the next close pushes everything.
 - Different fights played on two machines without syncing in between are put together by themselves. The *same* fight
   (or campaign, or chronicle) played on both is never merged. The start menu's message line names it; play goes on with this machine's saves, and its commits stay here. Reconcile once by

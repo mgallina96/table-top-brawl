@@ -88,7 +88,9 @@ upstream, SHALL be named on the console as staying on this machine. When the ser
 files of the fights still open, then commit what the session wrote with the
 message `Play session <date> <start>–<end> on <host>` (the body naming each top-level folder touched) and, when the
 branch has an upstream, take in what was pushed meanwhile and push. Nothing to commit SHALL make no commit. A failed pull or push SHALL be a warning on the
-console and, for the launch, on the start menu's message line; the session SHALL go on. `fights-web --replay` and
+console and, for the launch, on the start menu's message line; the session SHALL go on. The console SHALL say when the
+close starts to sync with the upstream, and ctrl+c while the close runs SHALL end it with a warning, what isn't pushed
+left for the next session's launch. `fights-web --replay` and
 `--icons` SHALL NOT sync. Every git call SHALL run with `GIT_TERMINAL_PROMPT=0` and a timeout.
 
 #### Scenario: Leftovers committed at launch
@@ -112,6 +114,12 @@ console and, for the launch, on the start menu's message line; the session SHALL
 - **WHEN** the remote can't be reached at launch and at close
 - **THEN** the session plays, the close commit is made locally, the console warns twice, and the next close with the
   remote back pushes both
+
+#### Scenario: Interrupted while it pushes
+
+- **WHEN** a session was played, the server is stopped, and ctrl+c is pressed again while the close pushes
+- **THEN** the program ends with a warning and no traceback, the session's commit is local, and the next launch pushes
+  it
 
 #### Scenario: A fight still open when the server stops
 
