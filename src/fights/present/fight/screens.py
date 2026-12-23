@@ -57,7 +57,7 @@ class FightDialog(Presenter):
     def action_keys(self) -> None:
         """`?`: the keys screen, this dialog's keys first, then the fight screen's groups."""
         own = [b for b in self.BINDINGS if b is not KEYS]
-        groups = [(self.HELP_GROUP or "", KY.binding_rows(own))]
+        groups: list[tuple[str, list[KY.KeyRow]]] = [(self.HELP_GROUP or "", KY.binding_rows(own))]
         rows = getattr(self.fight, "key_rows", None)
         if callable(rows):
             groups += rows()
@@ -162,7 +162,7 @@ class TargetPick(Presenter):
 
 
 class SpotPick(TargetPick):
-    """C: where a blow hits, from the parts of the body or in the player's own words; Enter picks, Esc cancels."""
+    """h: where a blow hits, from the parts of the body or in the player's own words; Enter picks, Esc cancels."""
 
     HELP_GROUP = "Choose where it hits"
     BINDINGS = (
@@ -210,7 +210,7 @@ class SpotPick(TargetPick):
 
 
 class SceneTags(Presenter):
-    """e: the fight's scene tags (comma-separated; the map's own come on top). Enter applies, Esc cancels."""
+    """G: the fight's scene tags (comma-separated; the map's own come on top). Enter applies, Esc cancels."""
 
     HELP_GROUP = "Scene tags"
     MODAL = True
@@ -257,7 +257,7 @@ class SceneTags(Presenter):
 
 
 class Spawn(FightDialog):
-    """n: pick a common object and drop an instance of it on the ground (the shared pool)."""
+    """O: pick a common object and drop an instance of it on the ground (the shared pool)."""
 
     HELP_GROUP = "Add object"
     MODAL = True
@@ -352,7 +352,7 @@ ROSTER_HINT = (
 
 
 class RosterDialog(FightDialog):
-    """f: add or remove fighters mid-fight.
+    """F: add or remove fighters mid-fight.
 
     Enter on a fighter makes them leave, Enter on a sheet from the sheets folders (or a path typed below) brings it
     in, Enter on a creature spawns a new one that joins.

@@ -468,7 +468,7 @@ class Board:
     def level_key(self, key: MapKey, z: int, actor: dict | None) -> object:
         """What level `z` is drawn from, of all the map's (`key`): equal while nothing that shows on it changed.
 
-        A map with one level has the whole key. With an overlay of `O` on, too: what it tints follows from everyone.
+        A map with one level has the whole key. With an overlay on, too: what it tints follows from everyone.
         """
         f = self.fight
         if not R.leveled(f.grid):
@@ -779,9 +779,9 @@ class Board:
         return describe_cell(f.grid, cell, f.chars, f.session.state.ground, f.traps, f.side_label, short=short)
 
     def map_overlay(self, actor: dict | None, chars: list) -> Callable[[tuple[int, int]], Look | None] | None:
-        """The map's overlay hook for the active overlays (O).
+        """The map's overlay hook for the active overlays (ctrl+k o).
 
-        The map's overlay hook for the active overlays (O): the threat tint of the actor's enemies
+        The map's overlay hook for the active overlays (ctrl+k o): the threat tint of the actor's enemies
         (ai.threat_cells(), kept while the situation doesn't change: everyone's cell, whether they can act and move,
         the sides) and the dimming of what the actor can't see (mapview.seen_cells(), kept per actor cell). None
         when no overlay is on or nobody's turn.

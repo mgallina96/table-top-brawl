@@ -166,11 +166,10 @@ def footer_bindings(
                       KY.Binding("escape", "dismiss", "Dismiss menu")])  # fmt: skip
     elif kind in WIDGET_KEYS:
         chain.append([KY.Binding(k, f"_widget_{k}", show=False) for k in WIDGET_KEYS[kind]])
-    if kind == MAP_KIND:  # MapView's own bindings (Go there, Stay, Recentre, Overview)
-        from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys
-
+    if kind == MAP_KIND:  # the map's own bindings (Go there, Stay, Recentre, Overview)
         own = comp.bindings if isinstance(comp, K.Map) else ()
-        chain.append(KY.merged_bindings(MAP_BINDINGS, own))  # a map's owner's keys over MapView's
+        state = presenter.maps.get(comp.id or "") if comp is not None else None
+        chain.append(KY.merged_bindings(state.keys if state is not None else (), own))  # its owner's keys over them
     chain.extend(KY.scoped_chain(presenter, view))  # the panes holding the focus, innermost first
     chain.append(list(presenter.BINDINGS))
     chain.append([*program_bindings, *APP_KEYS])
@@ -292,12 +291,14 @@ class Serializer:
             return c.shown_children
         return c.children
 
-    def fields(self, c: K.Component, out: dict) -> None:  # noqa: PLR0912  one case per kind
+    def fields(self, c: K.Component, out: dict) -> None:  # noqa: PLR0912, PLR0915  one case per kind
         """The kind's own fields of `c` into `out`."""
         p = self.presenter
         match c:
             case K.Pane():
                 out |= {"title": c.border_title, "sub": c.subtitle} | ({"scroll": 1} if c.scroll else {})
+                if c.keys:
+                    out["keys"] = c.keys
                 if c.is_list:
                     out["list"] = 1
             case K.Static():
@@ -503,6 +504,7 @@ def panes_json(c: K.Panes) -> dict:
         "roles": c.roles,
         "switches": c.switches,
         "acts": list(c.acts),
+        "opens": list(c.opens),
         "home": list(c.home),
         "names": c.names,
         "beside": c.beside,

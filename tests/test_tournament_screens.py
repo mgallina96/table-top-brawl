@@ -497,7 +497,7 @@ def test_side_locked_ai_free(tmp_path, monkeypatch):
 
     async def script(app, pilot):
         name = app.match.names[0]
-        await press(pilot, "g")
+        await press(pilot, "S")
         screen = app.harness.presenter
         assert isinstance(screen, Sides) and screen.locked
         box = next(b for b in screen.query(Tick) if b.name == name)
@@ -703,7 +703,7 @@ def test_no_matchdays_in_a_knockout(tmp_path, monkeypatch):
         await press(pilot, "right")
         seen["same"] = columns(app) == before and app.day is None
         await press(pilot, "question_mark")
-        seen["keys"] = [d for _, rows in app.harness.presenter.groups for _, d in rows]
+        seen["keys"] = [d for _, rows in app.harness.presenter.groups for _, d, *_ in rows]
         await press(pilot, "escape")
         await press(pilot, "ctrl+q")
 

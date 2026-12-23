@@ -1,15 +1,16 @@
-"""The fight screen's narrator key (llm-narration): `l` asks for a passage about the recent turns.
+"""The fight screen's narrator key (llm-narration): `N` asks for a passage about the recent turns.
 
 `Narrate.press()` snapshots the window (narrator.window()) and builds the request on the screen's thread, then runs the
 provider in the worker `narrate`; play goes on meanwhile, one request at a time. `arrived()` records a line that passed
 the checks as a `tell` entry, with the numbers of its turns, its autopsies and what was asked for, writes it to
 narration.txt under the round and shows it in the narration panel (narrationpane.py; the log has none of it). A reply
 whose turns were taken back meanwhile (the entry its window ended at is no longer in the log) is dropped. Pressed when
-nothing was played since the last line, `l` is a retry: the same turns asked again, and the new line replaces the last
-one in the log of commands and narration.txt, with what was picked for it (the old one is shelved: X shows it in the
-panel). `L` opens the panel (narratepanel.py), which offers the turns `l` would tell, no turn at all, the last passage
-again or any one turn (`offers()`), and gives back the one picked with its narrator.Choices. The model is the
-provider's (llm.model_name()) until another is picked in that panel: `use_model()` keeps it for the rest of the fight.
+nothing was played since the last line, the first offer is a retry: the same turns asked again, and the new line
+replaces the last one in the log of commands and narration.txt, with what was picked for it (the old one is shelved: v
+shows it in the panel). It opens the panel (narratepanel.py), which offers the turns since the last passage (or that
+passage again), no turn at all or any one turn (`offers()`), and gives back the one picked with its narrator.Choices.
+The model is the provider's (llm.model_name()) until another is picked in that panel: `use_model()` keeps it for the
+rest of the fight.
 An autopsy's Ask button (narrationpane.py) opens askpanel.py: `question()` sends what was asked the same way, and
 `answered()` keeps the answer in the entry of the passage, under the autopsy.
 """
@@ -92,27 +93,18 @@ class Narrate:
         if model != provider.model:
             provider.model = model
 
-    def press(self, *, choose: bool = False) -> None:
-        """`l`: a request for the turns since the last line, unless one is out or nothing was played since.
+    def press(self) -> None:
+        """`N`: the panel that picks what is told and what goes with it, unless a request is out or nothing was played.
 
-        `choose` (`L`): the panel picks what is told and what goes with it; Esc there asks nothing.
+        It opens on the turns since the last passage (none: that passage again), its Narrate button focused, so
+        Enter alone tells them; Esc there asks nothing.
         """
         f = self.fight
         if self.busy:
             f.notify(STILL_WRITING)
             return
-        if choose:
-            if offers := self.offers():
-                f.open_narrate(offers, self.picked)
-            else:
-                f.notify(NOTHING_NEW)
-            return
-        entries = f.session.entries
-        win = NR.window(entries)
-        if win.picks:
-            self.ask(Offer(RECENT, "", win))
-        elif (again := self.again()) is not None:
-            self.ask(again)
+        if offers := self.offers():
+            f.open_narrate(offers, self.picked)
         else:
             f.notify(NOTHING_NEW)
 
@@ -124,8 +116,8 @@ class Narrate:
         return Offer(SAME, AGAIN, win, k, choices=NR.choices_of(entries[k]))
 
     def offers(self) -> list[Offer]:
-        """What the panel offers: what `l` would tell, no turn, then each turn, newest first; nothing before a turn is
-        played or a fighter edited.
+        """What the panel offers: the turns since the last passage (none: that passage again), no turn, then each turn,
+        newest first; nothing before a turn is played or a fighter edited.
         """  # noqa: D205  the summary is one sentence over two lines
         session = self.fight.session
         entries = session.entries
@@ -133,10 +125,12 @@ class Narrate:
         if not still.through:
             return []
         win = NR.window(entries)
-        out = [Offer(RECENT, SINCE.format(len(win.picks)), win)] if win.picks else []
-        out.append(Offer(STILL, NO_TURN, still))
-        if not win.picks and (again := self.again()) is not None:
+        out = []
+        if win.picks:
+            out.append(Offer(RECENT, SINCE.format(len(win.picks)), win))
+        elif (again := self.again()) is not None:  # first, so `N` and Enter with nothing new is a retry
             out.append(again)
+        out.append(Offer(STILL, NO_TURN, still))
         # a turn's own passage is written again: the last one about it and nothing else
         tells = [(k, NR.retold_window(entries, k).picks) for k, e in enumerate(entries) if e["op"] == TELL_OP]
         own = {picks[0]: k for k, picks in tells if len(picks) == 1}

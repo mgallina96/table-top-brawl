@@ -5,7 +5,7 @@
   import { hex, inkOn, over, parse, textStyle } from "../colour";
   import type { OptionData } from "../protocol";
   import { reveal } from "../reveal";
-  import { ui } from "../store.svelte";
+  import { titleOf, ui } from "../store.svelte";
   import { box as layoutBox, kindOf, rulesOf } from "../style";
   import Frame from "./Frame.svelte";
   import Text from "./Text.svelte";
@@ -47,7 +47,7 @@
   id={n.id}
   {kind}
   cls={n.cls ?? ""}
-  title={(pane?.title as string) ?? ""}
+  title={titleOf(box, pane)}
   sub={(pane?.sub as string) ?? ""}
   click
   measure

@@ -376,7 +376,7 @@ class TurnPanel:
         obj = self.chosen_object() if real else {"name": "object", "tags": []}
         why, content = None, self.chosen_content()
         if Q.picks_up(a) and real and not obj:
-            why = "needs an object: pick one from the ground (o), or add one with n"
+            why = "needs an object: pick one from the ground (o), or add one with O"
         elif Q.on_container(a):
             why, obj, content = self.container_choice(a, obj, content, real=real)
         if why:
@@ -528,7 +528,7 @@ class TurnPanel:
             self.set_target(R.fid(c))
 
     def rebuild_actions(self) -> None:
-        """The action list again: usable actions first, by category; the blocked ones marked, or folded (h)."""
+        """The action list again: usable actions first, by category; the blocked ones marked, or folded (v)."""
         if not self.fight.panes_up():
             return
         self.fight.board.fit_dest()
@@ -539,7 +539,7 @@ class TurnPanel:
         checked.sort(key=lambda x: (x[1] is not None, x[0].get("category", ""), x[0]["name"].lower()))
         # category sits in its own left column on the first action of each group
         hidden = 0
-        if not self.fight.show_blocked:  # folded into one line (h shows them); the selected one stays in view
+        if not self.fight.show_blocked:  # folded into one line (v shows them); the selected one stays in view
             hidden = sum(1 for a, why in checked if why is not None and a["id"] != self.fight.action_id)
             checked = [(a, why) for a, why in checked if why is None or a["id"] == self.fight.action_id]
         cats = [a.get("category") or "other" for a, _ in checked]
@@ -563,10 +563,10 @@ class TurnPanel:
                 label.append("  ★", style="yellow")
             opts.append(K.Option(a["id"], label))
         if hidden:
-            opts.append(K.Option("", Text(f"  + {hidden} blocked (h)", style="italic #b86a6a"), disabled=True))
+            opts.append(K.Option("", Text(f"  + {hidden} blocked (v)", style="italic #b86a6a"), disabled=True))
         ol.set_options(opts)
         ol.border_title = title_with_key(
-            ACTIONS, "  [cost]  ★ personal" + ("  ✗ blocked (h hides)" if self.fight.show_blocked else "")
+            ACTIONS, "  [cost]  ★ personal" + ("  ✗ blocked (v hides)" if self.fight.show_blocked else "")
         )
         ol.border_subtitle = self.fight.actions_hint()
         ids = [o.id for o in opts if o.id]

@@ -53,6 +53,7 @@ def table(cls: type) -> tuple:
 
 # the classes with at most one panel, and why: the panel-key test asks nothing of them
 ONE_PANEL = {
+    "MorePresenter": "no panel: the ctrl+k list, a key for each line",
     "Journal": "one scroll box, the journal",
     "Tend": "one list, the choices",
     "Count": "one field, the number",
@@ -103,7 +104,7 @@ ONE_PANEL = {
 
 # the tables, key by key (a regression test for the letters: change one here when the design changes)
 TABLES = {
-    "FightPresenter": {"actions": "a", "map": "m", "side": "F", "detailbox": "D", "log|strip": "N"},
+    "FightPresenter": {"actions": "a", "map": "m", "log": "l", "side": "f", "detailbox": "d", "narration": "s"},
     "ScenarioPick": {"scnlist": "s", "scnbrief": "b"},
     "FighterPick": {"picksheets": "f", "pickcreatures": "c", "pickcard": "s"},
     "TournamentPick": {"tourlist": "t", "toursum": "s"},
@@ -154,9 +155,9 @@ def owner_map(own: tuple) -> type:
 
 
 class MapKeys:
-    """The focused map's keys (MapState's), as a widget's BINDINGS."""
+    """The fight's focused map's keys, as a widget's BINDINGS."""
 
-    BINDINGS = MAP_BINDINGS
+    BINDINGS = FK.FIGHT_MAP_BINDINGS
 
 
 class SelectorKeys:
@@ -188,7 +189,7 @@ def bound_keys(cls: type) -> list[tuple[str, str]]:
         for b in c.__dict__.get("BINDINGS", ()):
             if not isinstance(b, BINDINGS):
                 continue
-            if b.action.split("(")[0] in ("focus_panel", "focus_pane", "map"):
+            if b.action.split("(")[0] in ("focus_panel", "focus_pane", "story"):
                 continue
             out += [(k.strip(), b.action) for k in b.key.split(",")]
     return out
@@ -248,9 +249,8 @@ def test_the_panel_bindings_are_the_tables():
         panel_keys = {b.key for b in cls.BINDINGS if isinstance(b, BINDINGS) and "focus_panel" in b.action}
         assert panel_keys == {p.key for p in table(cls)}, cls.__name__
     fight = [b for _, group in FK.KEY_GROUPS for b in group]
-    fight_keys = {b.key for b in fight if "focus_pane" in b.action}
-    assert fight_keys | {"m"} == {p.key for p in FightPresenter.PANELS}  # `m` shows the map and focuses it
-    assert next(b for b in fight if b.key == "m").action == "map"
+    fight_keys = {b.key for b in fight if "focus_pane" in b.action or b.action == "story"}
+    assert fight_keys == {p.key for p in FightPresenter.PANELS}
 
 
 # ---------------------------------------------------------------------------- quit is ctrl+q

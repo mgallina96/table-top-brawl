@@ -149,6 +149,13 @@ export interface MapKeyMessage {
   key: string;
 }
 
+/** Keys to press as if typed here, once the answer after it is in (the keys screen's Enter): a page's own switch does
+ *  what it does from the keyboard. */
+export interface PressMessage {
+  type: "press";
+  keys: string[];
+}
+
 /** A component scrolled into view (`top`: at its pane's top; `lines`: only its lines [first, count]), or a focused
  *  log scrolled by a key. */
 export interface ScrollMessage {
@@ -166,6 +173,7 @@ export type ServerMessage =
   | CopyMessage
   | ScrollMessage
   | MapKeyMessage
+  | PressMessage
   | ExitMessage
   | ErrorMessage;
 

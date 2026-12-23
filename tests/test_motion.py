@@ -687,7 +687,7 @@ class TestScreen:
     def test_dry_runs_are_not_animated(self, scene, quick):
         async def t(app, pilot):
             await dash(app, pilot)
-            await press(pilot, "d")
+            await press(pilot, "X")
             assert app.played == [] and any(x.startswith("[DRY RUN") for x in app.logged)
 
         run(App(scene, "", None, motion=True), t)
@@ -745,21 +745,19 @@ class TestScreen:
 
         run(App(scene, "", None, motion=True, auto={"B"}), t)
 
-    def test_z_toggles_it(self, scene):
+    def test_the_more_list_toggles_it(self, scene):
         async def t(app, pilot):
             assert not app.motion and "motion" not in app.sub_title
-            await press(pilot, "Z")
+            await press(pilot, "ctrl+k", "m")
             assert app.motion and "Motion: on" in app.logged and "motion off" not in app.sub_title
-            await press(pilot, "Z")
+            await press(pilot, "ctrl+k", "m")
             assert not app.motion and app.logged[-1] == "Motion: off" and app.sub_title.endswith("motion off")
 
         run(App(scene, "", None), t)
 
-    def test_z_is_in_the_map_group_and_not_the_footer(self):
-        group = dict(FK.KEY_GROUPS)["Map"]
-        z = next(b for b in group if b.key == "Z")
-        assert z.action == "toggle_motion" and not z.show
-        assert "Z" not in {b.key for b in MS.MAP_BINDINGS}  # the map's own z (overview) is lower case
+    def test_it_is_on_the_more_list_and_not_the_footer(self):
+        b = next(b for b in dict(FK.KEY_GROUPS)["More"] if b.action == "toggle_motion")
+        assert b.key == "ctrl+k m" and not b.show
 
     def test_main_passes_motion(self, scene, monkeypatch, tmp_path):
         apps = []

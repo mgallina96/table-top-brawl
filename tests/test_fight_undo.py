@@ -353,14 +353,14 @@ class TestTheLogs:
 
     def test_the_strip_drops_the_summary_and_s_has_nothing(self, duo, tmp_path):
         async def t(app, pilot):
-            await press(pilot, "M")  # the big map and its strip, narrator lines only
+            await press(pilot, "m", "z")  # the big map and its strip, narrator lines only
             await play(app, pilot, "jab", "B", JAB)
             await until(pilot, lambda: len(app.strip_texts) == 1, what="the summary in the strip")
             line = app.strip_texts[0]
             await press(pilot, "u")
             assert line not in app.strip_texts and app.strip_texts == []
             assert app.summaries == []
-            await press(pilot, "s")
+            await press(pilot, "Y")
             assert ("No summary yet", "warning") in app.notes
 
         run(self.app(duo, tmp_path), t)

@@ -124,7 +124,7 @@ def test_the_keys_screen_lists_the_save_keys(monkeypatch, tmp_path):
     async def world(app, pilot):
         await press(pilot, "question_mark")
         await until(pilot, lambda: isinstance(app.screen, KeysPresenter))
-        shown["world"] = [d for _, rows in app.screen.groups for _, d in rows]
+        shown["world"] = [d for _, rows in app.screen.groups for _, d, *_ in rows]
         await press(pilot, "escape")
         await enter_the_bar(app, pilot)
 
@@ -132,7 +132,7 @@ def test_the_keys_screen_lists_the_save_keys(monkeypatch, tmp_path):
         await press(pilot, "question_mark")
         await until(pilot, lambda: isinstance(app.screen, KeysPresenter))
         shown["place"] = [name for name, _ in app.screen.groups]
-        shown["rows"] = [d for _, rows in app.screen.groups for _, d in rows]
+        shown["rows"] = [d for _, rows in app.screen.groups for _, d, *_ in rows]
         await press(pilot, "escape")
         await press(pilot, "ctrl+q")
 

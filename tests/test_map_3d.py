@@ -247,9 +247,9 @@ def test_the_whole_level(tmp_path, monkeypatch):
     assert len(n["cells"][0]) == len(n["floor"][0]) == len(n["solids"]["cells"][0]) == 120  # noqa: PLR2004  the wide room's columns
     assert not {"cam", "flat", "tactical", "zoom"} & set(n)
     page_key(s, "m")
-    patch = s.handle({"type": "key", "key": "shift+right"})  # pressed before the page knew of the focus
+    patch = s.handle({"type": "key", "key": "ctrl+right"})  # pressed before the page knew of the focus
     assert not ops_of(patch, "map")
-    assert s.take_plays() == [{"type": "map_key", "id": "map", "key": "shift+right"}]
+    assert s.take_plays() == [{"type": "map_key", "id": "map", "key": "ctrl+right"}]
 
 
 def test_a_click_on_any_cell_of_the_level(tmp_path, monkeypatch):

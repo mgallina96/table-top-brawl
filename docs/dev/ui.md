@@ -65,8 +65,8 @@ it names `ascii` or a file, and the fighters' cards have one set of backgrounds 
 - **The fighters' bar.** `roster_cards()` (`fights.present.fight.roster`) makes a `kit.FighterBar`'s cards from the
   fight, for the fight screen and the replay viewer. A card holds icons and a tooltip's lines, both from
   `condition_items()`: a new condition shows there by itself, and `statusicons.ts` draws its icon.
-- **The log's visibility** is `hide_log` in the data root's `settings.json` (`SET.hide_log()`), written when `N`'s cycle
-  in the page says so (a `setting` message).
+- **The log's visibility** is `hide_log` in the data root's `settings.json` (`SET.hide_log()`), written when `q` or `l`
+  in the page hides it or shows it (a `setting` message).
 - **The sides' colours** are given out when the turn begins, down the map's rows and then in the turn order
   (`give_colours()`), before anything is drawn: given as things were drawn, they swapped when the drawing's order did.
 - **Keys.** Bindings are declared in named groups (`KEY_GROUPS`, `fights.present.fight.keys`), so a new key goes in a
@@ -106,21 +106,35 @@ log, a tree, a record form); the controls (buttons, inputs, selects, ticks, the 
 are reached with Tab inside their panel and get no key. A presenter with two or more panels declares `PANELS` (rows
 of `Panel(id, title, key)`) and binds each key; the border title is made from the row (`title_with_key()`), so a
 title and its key can't drift apart. A row id may be `a|b` for a key that serves whichever component is shown
-(`log|strip`, `painter|placer`).
+(`painter|placer`).
 
-- **Plain letters, never modifiers.** A text field takes printable keys, so a panel key works whenever no field has
-  the focus and never steals typing; the browser keeps many `ctrl+` keys for itself. A focused component's own
+- **Plain letters.** A text field takes printable keys, so a panel key works whenever no field has
+  the focus and never steals typing. A focused component's own
   bindings win over the presenter's, so a key must differ from every binding active when no field has the focus:
-  that is why the editor's map is `M`, the tiles `T` and the rules `R` (not `m`, `r`, `l`), and why the fight never
-  uses `h j k l`. `tests/test_panel_keys.py` and its `_fight` and `_editor` siblings check the tables against the
+  that is why the editor's map is `M`, the tiles `T` and the rules `R` (not `m`, `r`, `l`), and why the fight's
+  focused map has keys of its own (`FIGHT_MAP_BINDINGS`) with no letter among them but the view's `v`: with the
+  map's `h j k l c z` a letter did one thing on the map and another off it. `tests/test_panel_keys.py` and its `_fight` and `_editor` siblings check the tables against the
   bindings on the harness (`tests/panel_check.py`).
+- **The fight's three layers** (the openspec capability `keyboard` has the table): lowercase acts or goes, a capital
+  edits, ctrl changes the view. The panels' keys are the lowercase letters, so the view's had to go elsewhere, and ctrl
+  is the only layer left that needs no second list. A browser keeps some ctrl keys whatever the
+  page does (`KEPT` in `web/client/src/input.ts`: ctrl+n, ctrl+t, ctrl+w), and Chromium ctrl+PgUp and PgDn: a new one is
+  tried by hand first, since a browser driven by Playwright hands the page keys the browser would have kept. One that
+  doesn't arrive goes on the ctrl+k list.
+- **A panel's key is idempotent.** It once cycled (focus, maximise, hide), which punished whoever had forgotten where
+  the focus was. Now it only goes there; `z`, `q` and `v` act on the focused panel, whose title says so.
+- **The ctrl+k list** is made of the bindings whose key is written `ctrl+k o`: no table of its own, so the manual, the
+  audit and the keys screen read them as any other. A new rare setting is such a binding, plus its value in
+  `more_value()`.
+- **The keys screen presses the key** (`ctx.press()`) and never runs an action itself: a page's key, a host's and a
+  disabled one then behave as typed.
 - **Esc leaves a text field** for the panel that holds it, else the tree (the editor). The roster dialog's Esc leaves
   the path field first, then closes. On the fight screen Esc goes back to the actions from the fighters, details, log
-  and selector lines (the map and the strip have their own).
+  and selector lines (the map has its own).
 - **The log is focusable but not by a click**, so selecting its text never takes the focus from the actions. The
   strip under the big map has a top border for its title, so `strip_rows()` counts `STRIP_BORDER` on top of the
   lines.
-- **Levels.** `<` and `>` step along `level_order()`, the order the editor's level bar draws the
+- **Levels.** `<` and `>` (ctrl+`,` and ctrl+`.` in a fight) step along `level_order()`, the order the editor's level bar draws the
   levels left to right; change the order there.
 
 ## Timers and readiness

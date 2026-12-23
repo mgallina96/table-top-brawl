@@ -270,7 +270,7 @@ def test_laid_out_for_the_window(data):
         body = node(v, "body")
         assert body["layout"] == "fight" and list(body["roles"].values()) == ["bar", "turn", "details", "map", "log"]
         assert [n["id"] for n in body["c"]] == list(body["roles"])
-        assert body["switches"] == {"S": "side_overlay"}  # nothing to hide
+        assert body["switches"] == {"ctrl+i": "side_overlay"}  # nothing to hide
         assert all(n.get("style", {}).get("width", "1fr") == "1fr" for n in body["c"])
 
 

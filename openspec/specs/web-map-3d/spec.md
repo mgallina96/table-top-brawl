@@ -70,7 +70,7 @@ holds whole at 100% SHALL open zoomed to fit.
 #### Scenario: Past the map's edge
 
 - **WHEN** the 3D view, zoomed in, centres on a fighter at 3,3 and the player then pans far up and left
-- **THEN** the window's middle cell is 3,3, then 0,0, the window starting off the map, and `3` shows the tactical view with
+- **THEN** the window's middle cell is 3,3, then 0,0, the window starting off the map, and `v` shows the tactical view with
   its window inside the map
 
 #### Scenario: Every zoom step
@@ -366,7 +366,7 @@ cells under it as it is, the shadow of a fighter it covers included.
 
 ### Requirement: The side overlay in 3D
 
-The 3D view SHALL draw every card unlit in its side's colour while the side overlay shows (by the `S` key, or by
+The 3D view SHALL draw every card unlit in its side's colour while the side overlay shows (by ctrl+i, or by
 itself, the node's `picking`, while the player picks a target on their own turn), with a ring of that colour at its feet (outer radius 0.46
 of its footprint, 0.2 of that radius thick) and over it the name tag with the fighter's label, the page's text in the
 side's colour, 1.15 times the size of the callouts' text. A lying fighter's tag SHALL be over the lying card. While it
@@ -374,8 +374,8 @@ doesn't show no card SHALL have a ring or a name tag.
 
 #### Scenario: Sides shown
 
-- **WHEN** the player presses `S` in the 3D view
-- **THEN** every card is drawn flat in its side's colour with its ring and its name tag, and pressing `S` again lights
+- **WHEN** the player presses ctrl+i in the 3D view
+- **THEN** every card is drawn flat in its side's colour with its ring and its name tag, and pressing ctrl+i again lights
   them as before and takes the rings and the tags away
 
 #### Scenario: While picking a target
@@ -398,13 +398,13 @@ node, keep it until the 3D canvas is opaque, and then idle the flat map.
 
 #### Scenario: Back to flat after a turn
 
-- **WHEN** a turn is played in 3D and the player presses `3`
+- **WHEN** a turn is played in 3D and the player presses `v`
 - **THEN** the flat map is painted with the state after the turn from the transition's start, and shows it when the
   transition ends
 
 #### Scenario: A still toward 3D
 
-- **WHEN** the tactical view shows and the player presses `3`
+- **WHEN** the tactical view shows and the player presses `v`
 - **THEN** the still picture is taken before the flat canvas paints the 3D node (its `draws` the flat canvas's when
   the still was taken), and once the transition ends the still is gone and the flat canvas is paused
 
@@ -863,7 +863,7 @@ it left from, fading from the head back. Nothing of it SHALL show once it has la
 
 ### Requirement: The tactical transition
 
-A switch between the 3D view and the tactical view by `3` SHALL play a transition of 480 ms on the display's clock:
+A switch between the 3D view and the tactical view by `v` SHALL play a transition of 480 ms on the display's clock:
 380 ms of morph, then 100 ms of handoff toward the tactical view (the handoff first, then the morph, toward the 3D
 view). Its time SHALL move by each display frame's gap, at most 50 ms; toward the 3D view it SHALL start at the 3D
 view's first render. During the morph toward the tactical view, on the smoothstep of its time, the camera SHALL tilt
@@ -877,14 +877,14 @@ flat map. Toward the 3D view the transition SHALL play the same backwards.
 
 #### Scenario: Into the tactical view
 
-- **WHEN** the 3D view shows the arena and the player presses `3`
+- **WHEN** the 3D view shows the arena and the player presses `v`
 - **THEN** the 3D canvas's `morph` hook reads `tactical` with its progress rising, the camera's pitch is between 0 and
   38 degrees half way through the morph, and after 480 ms of display frames the 3D canvas is gone and the flat canvas
   shows
 
 #### Scenario: Into the 3D view
 
-- **WHEN** the tactical view shows the arena and the player presses `3`
+- **WHEN** the tactical view shows the arena and the player presses `v`
 - **THEN** the `morph` hook reads `3d` with its progress falling from 1, the still picture shows under the 3D canvas
   while it fades in, and the transition ends with the camera at its 38-degree pose over the window (`cam`)
 
@@ -972,7 +972,7 @@ rules of `Gpu.can()`: the flat map stays as it was) and on a map's first node.
 
 #### Scenario: No GPU, no transition
 
-- **WHEN** the fight page is opened with `?gpu=0` and the player presses `3` twice
+- **WHEN** the fight page is opened with `?gpu=0` and the player presses `v` twice
 - **THEN** the flat canvas shows throughout, no `morph` hook is set and no still picture is taken
 
 ### Requirement: The levels stand one over the other in 3D
@@ -1082,14 +1082,14 @@ drawn and to 0.6 when it is cut away. A fighter standing on a stair cell SHALL s
 
 ### Requirement: Turning to another level in 3D
 
-When another level is shown (`<`, `>`, a fighter followed or looked at), the 3D view SHALL move every level to its new
+When another level is shown (ctrl+`,`, ctrl+`.`, a fighter followed or looked at), the 3D view SHALL move every level to its new
 height in 220 ms on the display's clock, a display frame counting for at most 50 ms, the window staying where it is: a
 level that comes into the drawing SHALL fade in and one that leaves it SHALL fade out. A press of the mouse SHALL end
 the move before the cell under it is looked for. A motion that plays SHALL go on. Nothing SHALL be asked of the host.
 
 #### Scenario: Up a level
 
-- **WHEN** the bar floor is shown in 3D and the player presses `>`
+- **WHEN** the bar floor is shown in 3D and the player presses ctrl+`.`
 - **THEN** the `levels` hook goes from `0:0.000` to `0:-1.600;1:0.000` through heights between them, and the `window` and
   `cam` hooks don't change
 

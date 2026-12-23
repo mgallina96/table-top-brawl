@@ -202,7 +202,7 @@ def test_a_line_with_a_number(duo):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert [e["text"] for e in tells(app)] == [line] and NA.DROPPED not in app.notes
 
     run(make_app(duo, [line]), t)
@@ -234,7 +234,7 @@ def test_a_refusal(duo):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert tells(app) == [] and NA.DROPPED in app.notes
 
     run(make_app(duo, [answer]), t)
@@ -262,7 +262,7 @@ def test_no_credentials(duo):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         note = app.notes[-1]
         assert "FIGHTS_ANTHROPIC_API_KEY" in note and "ant auth login" in note and " ANTHROPIC_API_KEY" in note
         assert tells(app) == [] and not app.teller.busy
@@ -282,7 +282,7 @@ def test_the_models_name(duo, monkeypatch):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert tells(app)[-1]["model"] == "claude-other-1" and tells(app)[-1]["text"] == LINE
 
     app = make_app(duo)
@@ -363,7 +363,7 @@ def test_the_key_asked_for(duo, monkeypatch, tmp_path):
     async def t(app, pilot):
         h = pilot.harness
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert isinstance(h.presenter, KP.KeyPanel)
         assert str(key_file) in h.text("keytext") and h.find(KP.KeyPanel.FIELD).password
         h.click(KP.KeyPanel.GO)
@@ -390,7 +390,7 @@ def test_the_key_prompt_closed(duo, monkeypatch, tmp_path):
     async def t(app, pilot):
         h = pilot.harness
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert isinstance(h.presenter, KP.KeyPanel)
         h.press("escape")
         assert not isinstance(h.presenter, KP.KeyPanel)
@@ -435,28 +435,28 @@ def test_nothing_new(duo, tmp_path):
     assert NR.window(session.entries).picks == () and NR.last_tell(session.entries) is None
 
     async def t(app, pilot):
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert app.notes[-1] == NA.NOTHING_NEW and provider(app).requests == [] and tells(app) == []
 
     run(make_app(duo, ["A jabs."]), t)
 
 
 def test_a_retry(duo):
-    """Scenario "A retry": `l` again with nothing played since: the same turns asked again, without the old line in
-    the story so far; the new line replaces it in the command log and the old one is shelved, hidden until `X`."""
+    """Scenario "A retry": `N` and Enter with nothing played since the last passage: the same turns asked again, without the old line in
+    the story so far; the new line replaces it in the command log and the old one is shelved, hidden until `v`."""
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         (first,) = tells(app)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert NA.RETRYING in app.notes
         (again,) = tells(app)
         assert again["text"] == "Two." and again["through"] == first["through"] and again["n"] == first["n"]
         one, two = provider(app).requests
         assert two.turns == one.turns and "One." not in two.last_lines
         assert read(pilot) == [("Turn 1", "Two.", None)]
-        await press(pilot, "X")
+        await press(pilot, "s", "v")
         assert read(pilot) == [("Turn 1", "One.", S.REWRITTEN), ("Turn 1", "Two.", None)]
         on_disk = [json.loads(x) for x in (app.session.folder / S.COMMANDS).read_text(encoding="utf-8").splitlines()]
         assert [e["text"] for e in on_disk if e.get("op") == "tell"] == ["Two."]
@@ -500,7 +500,7 @@ def test_finisher_noted(duo, monkeypatch):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         note = "Finisher asked: A kills B with jab, no idea: the narrator invents it"
         assert tells(app)[0]["notes"] == [note, "Autopsy asked: B"] and note in pilot.harness.text(
             f"{shown_id(app)}notes"
@@ -637,18 +637,18 @@ def test_undo_takes_it_back(duo):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         first = tells(app)[-1]
         await play(app, pilot, "wait")
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert [e["text"] for e in tells(app)] == ["One.", "Two."]
         await press(pilot, "u")
         assert [e["text"] for e in tells(app)] == ["One."] and app.turn_no == 2
         assert read(pilot) == [("Turn 1", "One.", None)]
-        await press(pilot, "X")
+        await press(pilot, "s", "v")
         assert read(pilot) == [("Turn 1", "One.", None), ("Turn 2", "Two.", S.TAKEN_BACK)]
         await play(app, pilot, "wait")
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert provider(app).requests[-1].last_lines == ("One.",)
         assert len(provider(app).requests[-1].turns) == 1 and tells(app)[-1]["through"] > first["through"]
 
@@ -660,7 +660,7 @@ def test_a_reply_after_its_turns_were_undone(duo):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l", workers=False)
+        await press(pilot, "N", "enter", workers=False)
         held = hold(pilot)
         await press(pilot, "u")
         await release(pilot, held)
@@ -675,13 +675,13 @@ def test_resume_shows_the_line(duo):
 
     async def first(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
 
     run(make_app(duo, [LINE]), first)
     again = make_app(duo, init=())
 
     async def second(app, pilot):
-        await press(pilot, "V")
+        await press(pilot, "s")
         assert read(pilot) == [("Turn 1", LINE, None)] and provider(app).requests == []
 
     run(again, second)
@@ -700,7 +700,7 @@ def test_a_finished_fight_is_resumed(duo):
         assert app.over and app.round_no == rounds[0]
         assert any("Fight over: A" in text for text, _ in app.logged)
         if app.narrator.answers:
-            await press(pilot, "l")
+            await press(pilot, "N", "enter")
             assert [t["text"] for t in tells(app)] == [LINE]
 
     async def undone(app, pilot):
@@ -722,7 +722,7 @@ def test_a_line_after_one_exchange(duo):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert read(pilot) == [("Turn 1", LINE, None)] and app.focused == "actions"
         assert pilot.harness.scrolled[-1] == (shown_id(app), True)
         assert not any(LINE in x for x, _ in app.logged)
@@ -739,8 +739,8 @@ def test_a_second_press_while_it_writes(duo):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l", workers=False)
-        await press(pilot, "l", workers=False)
+        await press(pilot, "N", "enter", workers=False)
+        await press(pilot, "N", "enter", workers=False)
         assert app.notes[-1] == NA.STILL_WRITING
         await settled(pilot)
         assert len(provider(app).requests) == 1 and len(tells(app)) == 1
@@ -755,12 +755,12 @@ def test_turns_played_while_it_writes(duo):
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
         before = last_act_n(app.session)
-        await press(pilot, "l", workers=False)
+        await press(pilot, "N", "enter", workers=False)
         held = hold(pilot)
         await play(app, pilot, "wait")
         await release(pilot, held)
         assert tells(app)[-1]["through"] == before
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         second = provider(app).requests[-1]
         assert len(second.turns) == 1 and second.turns[0].summary.startswith("B")  # only B's turn, played meanwhile
         assert tells(app)[-1]["through"] == last_act_n(app.session)
@@ -1140,8 +1140,9 @@ def test_creatures_are_described_once():
 
 
 @pytest.fixture
-def killing(make_char):
-    """A, whose sheet has a finisher idea, one jab from killing B."""
+def killing(make_char, monkeypatch):
+    """A, whose sheet has a finisher idea, one jab from killing B; the setting's chance of a finisher 0."""
+    monkeypatch.setattr(SET, "finisher_chance", lambda: 0)
     a = make_char("A", initiative=5, finishers=[{"text": "stamps the skull in", "chance": 10}])
     b = make_char("B", initiative=1)
     for c, x in ((a, 2), (b, 3)):
@@ -1152,9 +1153,9 @@ def killing(make_char):
 
 
 def panel(pilot):
-    """The panel, opened with `L`."""
+    """The panel, opened with `N`."""
     h = pilot.harness
-    h.press("L")
+    h.press("N")
     assert isinstance(h.presenter, NP)
     return h
 
@@ -1170,15 +1171,15 @@ async def narrate(pilot) -> None:
 
 def test_choosing_an_idea(killing):
     """Scenario "Choosing the finisher": the panel has, for the kill, no finisher, an invented one, the player's own
-    and each idea; the one picked is the request's, whatever the chance, and a retry with `l` asks for it again."""
+    and each idea; the one picked is the request's, whatever the chance, and a retry asks for it again."""
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
         h = panel(pilot)
-        assert [v for _, v in h.find(FIN).options] == [PN.NO_FINISHER, PN.INVENTED, PN.CUSTOM, f"{PN.IDEA}0"]
+        assert [v for _, v in h.find(FIN).options] == [PN.CHANCE, PN.NO_FINISHER, PN.INVENTED, PN.CUSTOM, f"{PN.IDEA}0"]
         h.pick(FIN, f"{PN.IDEA}0")
         await narrate(pilot)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         stamp = NR.Finisher("A", "B", "jab", "stamps the skull in")
         assert [r.finishers for r in provider(app).requests] == [(stamp,), (stamp,)]
         h = panel(pilot)
@@ -1252,14 +1253,15 @@ def test_an_aftermath(killing):
 
 def test_any_number_of_aftermaths(killing):
     """Scenario "One after the other": with no turn, each aftermath is a new passage that knows what the ones before
-    did to the body, and so does a later autopsy; `l` writes the last one again as it was asked."""
+    did to the body, and so does a later autopsy; `N` and Enter write the last one again as it was asked."""
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         for text in ("feeds", "drags the body off"):
             h = panel(pilot)
-            assert h.presenter.offer.id == NA.STILL  # nothing new to tell: no turn comes first
+            assert h.presenter.offer.id == NA.SAME  # nothing new to tell: the last passage again comes first
+            h.highlight(NP.LIST, NA.STILL)
             h.tick(NP.AFTER)
             h.set_field(NP.TEXT, text)
             await narrate(pilot)
@@ -1268,11 +1270,12 @@ def test_any_number_of_aftermaths(killing):
         assert "the passage is the aftermath alone" in req.message() and "A: feeds" in req.message()
         assert [(e["text"], e.get("still")) for e in tells(app)] == [("Kill.", None), ("One.", True), ("Two.", True)]
 
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert provider(app).requests[-1].aftermath == req.aftermath
         assert [e["text"] for e in tells(app)] == ["Kill.", "One.", "Two again."]
 
         h = panel(pilot)
+        h.highlight(NP.LIST, NA.STILL)
         h.tick(NP.AUTOPSY)
         await narrate(pilot)
         (body,) = provider(app).requests[-1].autopsies
@@ -1354,7 +1357,10 @@ def test_an_autopsy(killing):
         assert all("(harm: " in w for w in body.wounds)
         assert req.message().index("Make these deaths") < req.message().index("a close look at B")
         assert "Autopsy asked: B" in tells(app)[-1]["notes"]
-        assert not panel(pilot).presenter.ticked(NP.AUTOPSY)
+        h = panel(pilot)
+        assert h.presenter.ticked(NP.AUTOPSY)  # that passage again: as it was asked
+        h.highlight(NP.LIST, NA.STILL)
+        assert not h.presenter.ticked(NP.AUTOPSY)
 
     run(make_app(killing, ["One."]), t)
 
@@ -1368,18 +1374,40 @@ def test_an_autopsy_knows_what_is_inside(tmp_path):
 
 
 def test_a_malformed_finishers_file_is_a_notice(killing, tmp_path, monkeypatch):
-    """Scenario "A malformed common finisher": `l` says so and the fight goes on, nothing asked."""
+    """Scenario "A malformed common finisher": the panel says so and the fight goes on, nothing asked."""
     write_finishers(tmp_path, {"id": "x", "text": ""})
     monkeypatch.setattr(R, "COMMON_FINISHERS_PATH", tmp_path / "common" / "finishers")
     app = make_app(killing)
 
     async def test(app, pilot):
         await play(app, pilot, "jab", R.fid(killing[1]), HIT)
-        app.teller.press()
-        await press(pilot, "L", "enter", "enter")
+        await press(pilot, "N", "enter")
+        await press(pilot, "N", "enter")
         assert sum("some.json" in n for n in app.notes) == 2 and not provider(app).requests
 
     run(app, test)
+
+
+def test_one_kill_picked_the_other_by_chance(make_char, monkeypatch):
+    """The chooser starts each kill on the setting's chance: one set to no finisher leaves the other to it."""
+    monkeypatch.setattr(SET, "finisher_chance", lambda: 100)
+    a, b, c = make_char("A", initiative=5), make_char("B", initiative=3), make_char("C", initiative=1)
+    for x, who in enumerate((b, a, c), 2):
+        R.place_scene(who, (x, 4), [])
+    for who in (b, c):
+        a.session.set_range(a, who, "striking")
+        a.session.set_status(who, {**who.status, "hp": -(who.status["max_hp"] // 2)})
+
+    async def t(app, pilot):
+        await play(app, pilot, "jab", "B", HIT)
+        await play(app, pilot, "jab", "C", HIT)
+        h = panel(pilot)
+        assert h.find(FIN).value == h.find(f"{NP.FINISHER}1").value == PN.CHANCE
+        h.pick(FIN, PN.NO_FINISHER)
+        await narrate(pilot)
+        assert [f.victim for f in provider(app).requests[-1].finishers] == ["C"]
+
+    run(make_app([a, b, c], ["Both."], (1, 1, 1)), t)
 
 
 def test_choosing_none_or_cancelling(killing, monkeypatch):
@@ -1388,10 +1416,12 @@ def test_choosing_none_or_cancelling(killing, monkeypatch):
 
     async def t(app, pilot):
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "L", "escape")
+        await press(pilot, "N", "escape")
         assert provider(app).requests == [] and tells(app) == []
-        await press(pilot, "L", "enter", "enter")  # the first offer, as it is
-        await press(pilot, "l")
+        h = panel(pilot)
+        h.pick(FIN, PN.NO_FINISHER)
+        await narrate(pilot)
+        await press(pilot, "N", "enter")
         assert [r.finishers for r in provider(app).requests] == [(), ()]
 
     run(make_app(killing, ["A kills.", "Again."]), t)
@@ -1604,11 +1634,11 @@ def test_a_question_on_an_autopsy(killing):
             NR.Asked(b, "And the hands?", "Open, palms up.", NR.SCRIPTED_MODEL),
             NR.Asked(b, "Both?", "Both.", NR.SCRIPTED_MODEL),
         )
-        h.press("f")
+        h.press("F")
         h.highlight("rosterlist", f"l{b}")
         assert "And the hands?\nOpen, palms up." in h.text("rosterdetail")
         h.press("escape")
-        await press(pilot, "l")  # the kill, untold so far
+        await press(pilot, "N", "enter")  # the kill, untold so far
         assert "you answered: Open, palms up." in provider(app).requests[-1].message()
 
     run(make_app(killing, [BODY, "Open, palms up.", "Both.", "He falls."]), t)
@@ -1658,9 +1688,9 @@ def test_an_answer_after_an_undo(killing):
     async def t(app, pilot):
         h = pilot.harness
         button = await told_autopsy(app, pilot)
-        await press(pilot, "V")
+        await press(pilot, "s")
         h.click(told_button(pilot, BODY))
-        await press(pilot, "X")
+        await press(pilot, "s", "v")
         assert h.find(f"{shown_id(app)}autopsy0") and h.find(button) is None
         h.click(told_button(pilot, BODY))
         h.click(button)
@@ -1715,7 +1745,7 @@ def test_one_turn_alone(duo):
         assert told_of(app) == [("Two alone.", acts[1], acts[1])]
         assert ("Turn 2", None) in [(title, why) for title, _, why in read(pilot)]
 
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         req = provider(app).requests[-1]
         assert [bool(x.events) for x in req.turns] == [True, False, True]
         assert "Already told" in req.turns[1].summary and req.last_lines == ("Two alone.",)
@@ -1723,7 +1753,7 @@ def test_one_turn_alone(duo):
 
         h = panel(pilot)  # turn 2 has a passage of its own: it is written again, with no later line before it
         assert [NA.HAS_PASSAGE in x for x in h.options(NP.LIST)] == [False, False, False, True, False]
-        await press(pilot, "down", "down", "down", "enter", "enter")
+        await press(pilot, "down", "down", "down", "enter")
         assert provider(app).requests[-1].last_lines == ()
         assert told_of(app) == [("Two again.", acts[1], acts[1]), ("The rest.", None, acts[2])]
 
@@ -1760,10 +1790,10 @@ def test_one_turn_alone_cancelled_or_none(duo):
     """Esc on the list asks nothing; with nothing played there is no list."""
 
     async def t(app, pilot):
-        await press(pilot, "L")
+        await press(pilot, "N")
         assert app.notes[-1] == NA.NOTHING_NEW
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "L", "escape")
+        await press(pilot, "N", "escape")
         assert provider(app).requests == [] and tells(app) == []
 
     run(make_app(duo), t)
@@ -1777,7 +1807,7 @@ def test_undo_keeps_an_older_turns_line(duo, tmp_path):
         app.log_strip.narration.path = tmp_path / "narration.txt"
         await play(app, pilot, "jab", "B", HIT)
         await play(app, pilot, "jab", "A", HIT)
-        await press(pilot, "L", "down", "down", "down", "enter", "enter")
+        await press(pilot, "N", "down", "down", "down", "enter")
         await press(pilot, "u")
         assert [e["text"] for e in tells(app)] == ["One alone."]
         lines = [e[1].plain for e in app.log_strip.strip_buf["summary"]]
@@ -1843,10 +1873,11 @@ def test_an_autopsy_alone(killing):
         b = R.fid(killing[1])
         assert [(e["text"], e.get("autopsy"), e.get("still")) for e in tells(app)] == [("Body.", b, True)]
 
-        await press(pilot, "l")  # the kill itself was never told
+        await press(pilot, "N", "enter")  # the kill itself was never told
         assert len(provider(app).requests[-1].turns) == 1 and "autopsy" not in tells(app)[-1]
 
         h = panel(pilot)
+        h.highlight(NP.LIST, NA.STILL)
         h.tick(NP.AUTOPSY)
         h.pick(NP.WHOSE, R.fid(killing[0]))  # someone alive
         await narrate(pilot)
@@ -1863,17 +1894,17 @@ BODY = "B lies on one side, the jaw broken."
 
 
 def test_the_panel_toggles(duo):
-    """Scenario "The panel toggles": `V` opens the panel beside the fight with the focus, `V` there closes it."""
+    """Scenario "The panel toggles": `s` opens the panel beside the fight with the focus, `q` there closes it."""
 
     async def t(app, pilot):
         beside = lambda: pilot.harness.find("fight").beside  # noqa: E731  the columns the page keeps for it
         assert not pilot.harness.find(NN.NARRATION.id).shown
-        await press(pilot, "V")
+        await press(pilot, "s")
         assert app.focused == NN.NARRATION.id and pilot.harness.text("toldempty") == NN.EMPTY
         assert beside() == NN.narration_width(app.size[0]) and pilot.harness.find("fight").shown
         await press(pilot, "escape")
         assert app.focused == "actions" and pilot.harness.find(NN.NARRATION.id).shown
-        await press(pilot, "V", "V")
+        await press(pilot, "s", "q")
         assert app.focused == "actions" and beside() == 0
         assert not pilot.harness.find(NN.NARRATION.id).shown
 
@@ -1895,22 +1926,22 @@ def test_hidden_by_hand(duo, size):
         app.size = size
         h = pilot.harness
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l", "V")
+        await press(pilot, "N", "enter", "s")
         h.click(told_button(pilot, "One."))
         assert read(pilot) == [] and h.text("toldempty") == NN.ALL_HIDDEN
-        assert app.focused == NN.NARRATION.id and h.find(NN.NARRATION.id).subtitle == "1 hidden (X)"
+        assert app.focused == NN.NARRATION.id and h.find(NN.NARRATION.id).subtitle == "1 hidden (v)"
         (p,) = NR.passages(R.open_fight(app.session.folder))
         assert p.hidden and p.why is None
         await press(pilot, "escape")
         await play(app, pilot)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         two = provider(app).requests[-1]
         assert two.last_lines == () and len(two.turns) == 1
-        await press(pilot, "V", "X")
+        await press(pilot, "s", "v")
         assert [text for _, text, _ in read(pilot)] == ["One.", "Two."]
         assert NN.BY_HAND in h.text(f"{NN.passage_id(p.entry)}head")
         h.click(told_button(pilot, "One."))
-        await press(pilot, "X")
+        await press(pilot, "s", "v")
         assert [text for _, text, _ in read(pilot)] == ["One.", "Two."]
         assert not any(q.hidden for q in NR.passages(R.open_fight(app.session.folder)))
 
@@ -1923,20 +1954,20 @@ def test_the_older_version_restored(duo):
     async def t(app, pilot):
         h = pilot.harness
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
-        await press(pilot, "l")
-        await press(pilot, "X")
+        await press(pilot, "N", "enter")
+        await press(pilot, "N", "enter")
+        await press(pilot, "s", "v")
         h.click(told_button(pilot, "Old."))
         h.click(told_button(pilot, "New."))
-        await press(pilot, "X")
+        await press(pilot, "s", "v")
         assert read(pilot) == [("Turn 1", "Old.", S.REWRITTEN)]
         data = RP.ReplayData.load(app.session.folder)
         assert [x.plain for lines in data.lines for x in lines if x.plain in {"Old.", "New."}] == ["Old."]
         await press(pilot, "escape")
         await play(app, pilot)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert provider(app).requests[-1].last_lines == ("Old.",)
-        await press(pilot, "l")  # a retry: what came before its turns is still there
+        await press(pilot, "N", "enter")  # a retry: what came before its turns is still there
         assert provider(app).requests[-1].last_lines == ("Old.",)
         await press(pilot, "u")
         assert read(pilot) == [("Turn 1", "Old.", S.REWRITTEN)]
@@ -1956,15 +1987,15 @@ def test_the_panels_width():
 
 
 def test_a_narrow_screen(duo):
-    """Scenario "A narrow screen": a passage is only said to be there; `V` reads it on the whole screen, where a turn
+    """Scenario "A narrow screen": a passage is only said to be there; `s` reads it on the whole screen, where a turn
     starting leaves it, and Esc gives the panes back."""
 
     async def t(app, pilot):
         app.size = (110, 45)
         await play(app, pilot, "jab", "B", HIT)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert app.notes[-1] == SC.WRITTEN and not app.reading() and pilot.harness.find("fight").shown
-        await press(pilot, "V")
+        await press(pilot, "s")
         assert app.reading() and not pilot.harness.find("fight").shown and read(pilot) == [("Turn 1", LINE, None)]
         app.begin_turn()
         assert app.reading()
@@ -2022,7 +2053,7 @@ def test_an_autopsy_is_boxed_and_on_the_roster(killing):
         await narrate(pilot)
 
     def summary(h, who):
-        h.press("f")
+        h.press("F")
         h.highlight("rosterlist", f"l{who}")
         text = h.text("rosterdetail")
         h.press("escape")
@@ -2075,7 +2106,7 @@ def test_picking_the_model(duo):
         assert [v for _, v in h.find(NP.MODEL).options] == [*LLM.MODELS, NR.SCRIPTED_MODEL]
         h.pick(NP.MODEL, "claude-opus-5-5")
         await narrate(pilot)
-        await press(pilot, "l")
+        await press(pilot, "N", "enter")
         assert tells(app)[0]["model"] == "claude-opus-5-5"
         assert "opus-5-5" in pilot.harness.text(f"{shown_id(app)}head")
 

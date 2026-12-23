@@ -480,7 +480,7 @@ class TestTUI:
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
 
         async def t(app, pilot):
-            await press(pilot, "f")
+            await press(pilot, "F")
             ol = app.screen.query_one("#rosterlist", OptionList)
             ol.highlighted = ol.get_option_index("sguard_dog")
             await settled(pilot)

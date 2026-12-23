@@ -43,12 +43,12 @@ CHECK_WORDS = {  # a check's label in the log, and the word for passing it
     "steady": ("steadying check (wants to yield)", "steadied"),
     "lock_check": ("lock check", "opened"),
 }
-STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRIP_SIZES; 0 = hidden)
+STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (ctrl+k s cycles STRIP_SIZES; 0 = hidden)
 
 STRIP_SIZES = (STRIP_ROWS, 8, 0)
 
 STRIP_BORDER = 2  # the strip's box (its top border carries its title): a row over and one under STRIP_SIZES's lines
-STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (B)
+STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (ctrl+k l)
 
 NARRATION_FILE = "narration.txt"  # the narrator lines only, by round, beside it
 
@@ -255,7 +255,7 @@ class LogStrip:
             self.strip_note()
 
     def strip_rows(self) -> int:
-        """Rows the strip takes under the big map, which the browser shows (0: hidden by `b`)."""
+        """Rows the strip takes under the big map, which the browser shows (0: hidden by ctrl+k s)."""
         rows = STRIP_SIZES[self.fight.strip_size]
         return rows + STRIP_BORDER if rows else 0
 
@@ -292,7 +292,7 @@ class LogStrip:
         self.keep_narration(N.narration_line(ev))
 
     def log_news(self, text: str) -> None:
-        """A narrator line that isn't a turn's (a wave arriving): logged, copied with `s`, into the narration log."""
+        """A narrator line that isn't a turn's (a wave arriving): logged, copied with `Y`, into the narration log."""
         self.fight.summaries.append(f"[{text}]")
         self.fight.log_line(self.fight.summaries[-1], SUMMARY_STYLE)
         self.keep_narration(text)

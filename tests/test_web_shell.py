@@ -218,7 +218,7 @@ def test_push_pop_and_the_keys_screen(tmp_path):
     s = H.Session(menu(tmp_path), SIZE)
     s.frame()
     view = s.handle({"type": "key", "key": "question_mark"})
-    assert view["type"] == "view" and "Keys. Esc" in words(node(view, "keysbox"))
+    assert view["type"] == "view" and "Keys: type to filter" in words(node(view, "keysbox"))
     assert len(view["screens"]) == 2 and view["screens"][-1]["modal"] == 1  # over the home
     back = s.handle({"type": "key", "key": "escape"})
     assert back["type"] == "view" and has(back, "hometitle") and len(back["screens"]) == 1
@@ -408,8 +408,21 @@ GUARDED = {
     "ctrl+f",
     "ctrl+z",
     "ctrl+y",
-    "ctrl+c",
-}  # ctrl+c since web-fight (the log's selection)
+    "ctrl+c",  # the log's selection
+    # the fight screen's view keys (keyboard)
+    "ctrl+k",
+    "ctrl+i",
+    "ctrl+0",
+    "ctrl+plus",
+    "ctrl+minus",
+    "ctrl+comma",
+    "ctrl+full_stop",
+    "ctrl+home",
+    "ctrl+left",
+    "ctrl+right",
+    "ctrl+up",
+    "ctrl+down",
+}
 
 
 def generate():
@@ -466,7 +479,8 @@ def test_the_client_knows_the_same_keys():
 
     def listed(name: str) -> set[str]:
         line = next(ln for ln in source.splitlines() if ln.startswith(f"export const {name} = "))
-        return set(json.loads(line.split("=", 1)[1].strip().rstrip(";")))
+        text = line.split("=", 1)[1].strip().rstrip(";")
+        return set(json.loads(text.replace(", ...VIEW", ""))) | (listed("VIEW") if "...VIEW" in text else set())
 
     assert listed("KEPT") == KEPT and listed("GUARDED") == GUARDED
 
@@ -684,7 +698,7 @@ def test_every_key_has_one_side(tmp_path, monkeypatch):
         panes, m = node(held(s), "fight"), node(held(s), "map")
         view = set(m["free_keys"]) | (set(m["view_keys"]) if focus == "map" else set())
         page = set(panes["switches"]) | view
-        assert set(panes["switches"]) == {"a", "F", "D", "m", "M", "N", "S", "3"} & keys
+        assert set(panes["switches"]) == {"a", "m", "l", "f", "d", "z", "q", "ctrl+i"} & keys
         assert not set(panes["switches"]) & view
         assert not set(panes["acts"]) & page
         for k in sorted(page):

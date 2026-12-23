@@ -328,8 +328,8 @@ in the core tier.
 
 #### Scenario: A key that is already taken
 
-- **WHEN** a panel is given the key `h`, which the focused map binds
-- **THEN** the core test fails naming `h` and the map
+- **WHEN** a panel is given the key `v`, which the focused map binds
+- **THEN** the core test fails naming `v` and the map
 
 #### Scenario: A new screen
 

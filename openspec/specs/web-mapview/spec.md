@@ -290,16 +290,16 @@ A middle-button drag over a map SHALL move its window with the mouse, to the pix
 (the map follows the mouse), stopping where the window can go no further, following off, and SHALL send nothing: no press,
 release, click or hover. The release SHALL settle the window on the nearest cell.
 
-Zoom to fit (`0` on the fight screen, the owner's `map.fit` key elsewhere) SHALL take the biggest zoom, in steps of 0.05
+Zoom to fit (ctrl+0 on the fight screen, the owner's `map.fit` key elsewhere) SHALL take the biggest zoom, in steps of 0.05
 from 0.25 to the last of `ZOOMS`, at which the window holds the whole level shown, kept as the pane is resized, the
 border saying "zoom fit" and the percentage. A zoom key from a fit SHALL step to the next of `ZOOMS` that way and end the
 fit; the key again SHALL go back to the zoom and the window before it.
 
 #### Scenario: Zoom to fit
 
-- **WHEN** the user presses `0` on a fight on the warehouse, bigger than the pane
+- **WHEN** the user presses ctrl+0 on a fight on the warehouse, bigger than the pane
 - **THEN** the window holds the whole map at the biggest such zoom, the border says "zoom fit", a bigger pane fits it
-  again at a bigger zoom, and `0` again is 100%
+  again at a bigger zoom, and ctrl+0 again is 100%
 
 #### Scenario: Zoomed in
 
@@ -1575,7 +1575,7 @@ leave the motion playing.
 
 #### Scenario: A pan with a server that doesn't answer
 
-- **WHEN** the server stops answering and the user pans the warehouse with `shift+right`, drags it and zooms it
+- **WHEN** the server stops answering and the user pans the warehouse with ctrl+right, drags it and zooms it
 - **THEN** each shows on the next display frame, no message is sent, and nothing moves back when the server answers
   again
 
@@ -1674,14 +1674,14 @@ with one level, draw only the rows it reaches. The map drawn SHALL always be the
 
 ### Requirement: The browser holds every level
 
-For a map with levels the node SHALL hold each level's cells and layers, in the order `<` and `>` go through them, and the
+For a map with levels the node SHALL hold each level's cells and layers, in the order the level keys go through them, and the
 client SHALL hold which one shows. The first view SHALL carry the level the host asks to see, the others following it in a
 patch; a level asked for before it has come SHALL show as soon as it is in. A change on one level SHALL draw and send only
 the levels that show it. A motion SHALL play on every level it touches, whichever shows.
 
 #### Scenario: Up a level at once
 
-- **WHEN** the server stops answering and `>` is pressed on the ground level of `two_level_loft.json`
+- **WHEN** the server stops answering and ctrl+`.` is pressed on the ground level of `two_level_loft.json`
 - **THEN** the mezzanine shows on the next display frame and the title names it
 
 #### Scenario: Only the level that changed

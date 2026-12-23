@@ -252,9 +252,9 @@ def test_the_fallback_for_a_silent_tab(data, loop, monkeypatch):
     s.presenter.maps[MAP].set_timer = timer
     key(s, "right")
     assert times[-1] == pytest.approx(0.78 + MS.MOTION_SLACK)  # the fallback, started again as the frames go out
-    wait(loop, 0.78 + MS.MOTION_SLACK - 0.2)
+    wait(loop, 0.78)  # the frames' end: the whole slack is left for a loaded machine
     assert s.presenter.maps[MAP].playing
-    wait(loop, 0.3)
+    wait(loop, MS.MOTION_SLACK + 0.1)
     assert any(isinstance(e, EV.MotionDone) for e in got) and not s.presenter.maps[MAP].playing
 
 
@@ -1011,10 +1011,10 @@ def test_out_and_back_in_chromium(chromium, tmp_path):
         WF.poll(page, lambda: fp.focused == "map")
         drawn = "window.__fights.patches + window.__fights.views"
         for i in range(3):  # away: 12 columns east, the drips out of the window and the cell round it
-            assert key_window(page, "Shift+ArrowRight")[0] == (i + 1) * MD.PAN
+            assert key_window(page, "Control+ArrowRight")[0] == (i + 1) * MD.PAN
         settled(page, lambda: page.evaluate(drawn))  # the window drawn there
         for i in range(3):  # and back
-            assert key_window(page, "Shift+ArrowLeft")[0] == (2 - i) * MD.PAN
+            assert key_window(page, "Control+ArrowLeft")[0] == (2 - i) * MD.PAN
         settled(page, lambda: page.evaluate(drawn))
         assert settled(page, lambda: page.evaluate(arrivals)) == seen
 

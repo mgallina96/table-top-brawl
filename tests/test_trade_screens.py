@@ -60,7 +60,7 @@ async def open_with_the_barman(app, pilot) -> None:
     """In peace: Aida walks to the bar and opens the trade panel (`T`), the barman's column focused."""
     no_rolls(app)
     await walk(app, pilot, AIDA, BY_THE_BAR)
-    await press(pilot, "T")
+    await press(pilot, "B")
     await until(pilot, lambda: isinstance(getattr(app.screen, "presenter", app.screen), Trade), what="the trade panel")
     await press(pilot, "b")
 
@@ -150,7 +150,7 @@ def test_two_bandages_for_zoie(monkeypatch, tmp_path):
     shown = {}
 
     async def give(app, pilot):
-        await press(pilot, "r")
+        await press(pilot, "B")
         await until(
             pilot, lambda: isinstance(getattr(app.screen, "presenter", app.screen), Trade), what="the trade panel"
         )

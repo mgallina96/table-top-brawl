@@ -157,8 +157,8 @@ at 4 are worth 12). An object without one is worthless. Money has no value: it i
 checks refuse a `value` on an object tagged `money`). Every common object of `base` has one, except money and the
 containers; `modern-city` reads the same numbers as dollars.
 
-A party fighter **trades** in a [peaceful place](worlds.md#peaceful-places) (`T`) with a companion or with someone
-who isn't hostile next to them, and on the [world map](worlds.md#the-world-screen) (`r`) with a companion. The trade
+A party fighter **trades** in a [peaceful place](worlds.md#peaceful-places) (`B`) with a companion or with someone
+who isn't hostile next to them, and on the [world map](worlds.md#the-world-screen) (`B`) with a companion. The trade
 panel shows the two inventories side by side, each side's held object and pack (worn gear is taken off first), each
 item with its price, and each side's money on top. Moving an item (the arrow towards the other column, or space) puts
 it into the other side's pack; part of a stack asks how many. Between companions everything is free: that is giving,
@@ -262,7 +262,7 @@ they are knocked down, made prone, disarmed, knocked out or killed; a thrown obj
 broken one is gone. Objects never block a cell.
 
 To pick one up, a fighter with empty hands and not clinched uses **grab an object** on or next to its cell. On the fight
-screen the object line under the actions lists what is in reach after the move, and `o` steps through it. `n` puts a
+screen the object line under the actions lists what is in reach after the move, and `o` steps through it. `O` puts a
 fresh common object on the ground.
 
 A scenario can lay objects on its map (`objects` with a name and a cell), and a sheet can start a fight holding one

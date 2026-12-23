@@ -9,13 +9,13 @@ the presenter's panel keys as it is drawn now, so a test opens a screen on the h
 
 from __future__ import annotations
 
+from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present.map.state import MAP_BINDINGS
 
 # the single controls: Tab reaches them inside their panel (the kit's Selector is the turn panel's choice line)
 CONTROLS = (K.Button, K.Input, K.Select, K.Checkbox, K.Selector, K.Collapsible, K.Tabs)
-# an action that is the panel's own key (the fight's `m` shows the map and focuses it)
-OWN_ACTIONS = ("focus_panel", "focus_pane", "map")
+# an action that is the panel's own key (the fight's `s` opens the story and focuses it)
+OWN_ACTIONS = ("focus_panel", "focus_pane", "story")
 
 
 def panels_of(view: K.Component) -> list[K.Component]:
@@ -44,8 +44,11 @@ def bound_by(presenter, view: K.Component, program_bindings=()) -> list[tuple[st
         out += [(k, b.action, "the program") for b in program_bindings for k in b.keys]
     for c in K.shown_walk(view):
         own = list(getattr(c, "bindings", ()) or ())
-        if isinstance(c, K.Map):
-            own += [b for b in MAP_BINDINGS if not any(set(b.keys) & set(o.keys) for o in own)]
+        if isinstance(c, K.Map):  # what its view answers in the browser among them (the fight's `v`)
+            state = presenter.maps.get(c.id)
+            theirs = () if state is None else state.keys
+            theirs += tuple(KY.Binding(k, a) for k, a in (c.view_keys or {}).items())
+            own += [b for b in theirs if not any(set(b.keys) & set(o.keys) for o in own)]
         out += [(k, b.action, f"{type(c).__name__}#{c.id}") for b in own for k in b.keys]
     return out
 
@@ -75,6 +78,13 @@ def problems(presenter, program_bindings=()) -> list[str]:
         if key in keys and not action.split("(")[0].startswith(OWN_ACTIONS):
             found.append(f"the key {key!r} is also bound by {owner} to {action}")
     return found
+
+
+def lettered(presenter) -> list[str]:
+    """The letters a shown component of a fight binds for itself, but the map's `v`: none may (keyboard)."""
+    view = presenter.view()
+    own = [(k, a, o) for k, a, o in bound_by(presenter, view) if "#" in o]
+    return [f"{o} binds {k!r} to {a}" for k, a, o in own if len(k) == 1 and k.isalpha() and a != "view_3d"]
 
 
 def shown_rows_of(presenter) -> list:

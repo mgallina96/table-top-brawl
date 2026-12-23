@@ -1276,17 +1276,17 @@ class TestFightScreen:
             view = app.part("map")
             await press(pilot, "m")
             assert view.level == 0
-            await press(pilot, "greater_than_sign", "greater_than_sign")
+            await press(pilot, "ctrl+full_stop", "ctrl+full_stop")
             assert view.level == 2
-            await press(pilot, "less_than_sign")
+            await press(pilot, "ctrl+comma")
             assert view.level == 1
-            await press(pilot, "less_than_sign")
+            await press(pilot, "ctrl+comma")
             assert view.level == 0
 
         run_loft([a, b], t, map_path=str(path))
 
     def test_looking_down(self, g, make_char):
-        """The mezzanine shown, `<` (the tab on the left): the ground level, and a click picks that ground-level cell."""
+        """The mezzanine shown, ctrl+`,` (the tab on the left): the ground level, and a click picks that ground-level cell."""
         a, b, _ = placed_on_loft(make_char, up(g, 2, 4), (7, 2), speed=6)
 
         async def t(app, pilot):
@@ -1294,12 +1294,12 @@ class TestFightScreen:
             await press(pilot, "m")  # the map focused
             node = app.harness.find("map")
             assert view.level == 1 and node.levels[1].origin == (0, 7)
-            await press(pilot, "less_than_sign")
+            await press(pilot, "ctrl+comma")
             assert view.level == 0 and node.levels[0].origin == (0, 0) and (2, 3) in node.shade
             app.harness.map_click("map", (2, 3))
             assert app.dest == (2, 3)
             view.focus()
-            await press(pilot, "greater_than_sign")
+            await press(pilot, "ctrl+full_stop")
             assert view.level == 1
 
         run_loft([a, b], t)
@@ -1331,7 +1331,7 @@ class TestFightScreen:
         run_loft([a, b], t)
 
     def test_a_single_level_map(self, make_char):
-        """`<` on a map without levels: the map doesn't change (the page says it has one level)."""
+        """ctrl+`,` on a map without levels: the map doesn't change (the page says it has one level)."""
         a, b = make_char("A"), make_char("B")
         R.place_scene(a, (2, 2), [a])
         R.place_scene(b, (6, 6), [a, b])
@@ -1342,7 +1342,7 @@ class TestFightScreen:
             view = app.part("map")
             await press(pilot, "m")
             before = app.harness.find("map")
-            await press(pilot, "less_than_sign")
+            await press(pilot, "ctrl+comma")
             after = app.harness.find("map")
             assert view.level is None and (after.look, after.text) == (before.look, before.text)
             assert str(view.border_title) == app.grid["name"] + " (m)"

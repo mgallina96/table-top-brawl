@@ -36,13 +36,13 @@ work in the browser: the page keeps the browser from reloading, saving the page 
   the short rest is ready, and the **purse**: the money the living party carries, in the hand and in the packs
   ("Purse: 42 dollars"); each fighter's own money shows on their line with what they carry.
 - **The party** (`p`): each fighter with HP of max, wounds, what they hold and carry, and who plays them; the dead are
-  struck through. `a` hands the highlighted fighter to the AI or takes them back.
+  struck through. `A` hands the highlighted fighter to the AI or takes them back.
 - **Ways in**: the entries and road ends of this map the party has seen; `>` marks the one the party stands in.
 - **The log** (`l`): the briefing, every move, every way in and out, each rest, encounter and place's result in a
   line of words and, after a load, what the world no longer had.
 
 The keys: Enter moves, `e` enters the entry the party stands in (or takes the road whose end it stands in), `x` leaves by the exit the party stands on, `w` waits,
-`s` sleeps, `t` tends the party, `r` trades (the highlighted fighter with a companion: the
+`s` sleeps, `t` tends the party, `B` trades (the highlighted fighter with a companion: the
 [trade panel](objects.md#value-and-trade), free between companions; it takes no time), `u` takes back the last command, `j` opens the
 [journal](#stories-arcs), `D` toggles the **DM view**, and ctrl+q quits (everything is saved as it happens).
 
@@ -180,7 +180,7 @@ in (no slot screen) and the fight screen opens on the place's scenario **in peac
 them, no initiative, no turns. The sub-title says "In peace".
 
 - **Walking.** The highlighted party fighter is the one the turn panel is about; Enter (or a click) on another party
-  fighter on the map highlights them, `Y` goes to the next one. Enter on a free cell walks the highlighted fighter
+  fighter on the map highlights them, `n` goes to the next one. Enter on a free cell walks the highlighted fighter
   there, any distance, as long as a way leads there: no turn, no roll, as often as you like. The people of the place
   stay where they are.
 - **What peace offers.** The action list holds only picking things up, trying the lock of, looting and putting
@@ -189,11 +189,11 @@ them, no initiative, no turns. The sub-title says "In peace".
 - **Talking.** `y` talks to the one next to the highlighted fighter who has something to say (the target, when there
   are several): their greeting and your answers. An answer closes the talk, takes the party out of the place, or
   starts a fight with the one you were talking to.
-- **Trading.** `T` opens the [trade panel](objects.md#value-and-trade) with someone next to the highlighted fighter:
+- **Trading.** `B` opens the [trade panel](objects.md#value-and-trade) with someone next to the highlighted fighter:
   a companion (free), or someone up, humanoid and not hostile (not holding a grudge, not provoked, not aggressive),
   who buys and sells at the objects' values with the money they carry (the target, else a list when there are
   several). A settled trade rolls nothing and starts nothing. The AI never trades.
-- **Picking a fight.** `F` shows the highlighted fighter's whole action list. An attack on someone of the place, played
+- **Picking a fight.** `P` shows the highlighted fighter's whole action list. An attack on someone of the place, played
   from it with `x`, starts the fight: initiative is rolled for everyone, the attack lands first (the opening blow) and
   the round then starts from the top. Walking into a place's trigger zone (behind the counter) starts it too, and the
   place says why.
@@ -296,7 +296,7 @@ the risk as a heat (no colour for `0`, warmer for higher digits) with the cursor
 pane ("risk at 9,4: the docks, 50%"), the world flags set and what became of each NPC ("Vince: at home", "Dez:
 hostile"), and "DM view" in the title. The commands are the same, and three keys of its own run the world as its
 DM ([Running a world as its DM](dm.md)): `M` the DM menu (give, take, heal, move the party, flags, NPCs, encounters,
-results, stories, hidden notes), `R` the overlay (none, the risk heat, the danger of each place and table for the party
+results, stories, hidden notes), ctrl+k `o` the overlay (none, the risk heat, the danger of each place and table for the party
 as it is) and `E` the editor on the world, read again when it is saved. While a DM app (`uv run fight --dm <folder>`)
 is open on the chronicle, `D` is refused ("the DM is at the table") and the title says "DM present".
 

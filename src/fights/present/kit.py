@@ -178,10 +178,11 @@ class Panes(Container):
     (web/client/src/layout.ts, screen.ts), by its role in `roles` ({a child's id: "bar", "turn", "details", "map",
     "strip", "note" or "log"}).
     `switches`: the keys that change what shows, {key: action}, answered in the page; `acts`: the keys that act, which
-    give the panes back first; `home`: the ids Esc leaves for the actions; `names`: {id: the pane's title}, for the
-    notice that it isn't shown; `beside`: the columns the narration takes beside them; `strip`: the rows of the log's
+    give the panes back first; `opens`: the keys that open a dialog: what is typed after one waits for it on the host;
+    `home`: the ids Esc leaves for the actions; `names`: {role: the panel's title}, for the notice as it is hidden;
+    `beside`: the columns the narration takes beside them; `strip`: the rows of the log's
     strip under the big map (0: none). `fight`: which fight it is (another one starts from the settings); `back`: how
-    often the host gave the panes back from the big map or the whole-screen log (a pick made there).
+    often the host gave the panes back from a maximised one (a pick made on the big map).
     """
 
     def __init__(
@@ -190,6 +191,7 @@ class Panes(Container):
         roles: dict[str, str],
         switches: dict[str, str] | None = None,
         acts: Iterable[str] = (),
+        opens: Iterable[str] = (),
         home: Iterable[str] = (),
         names: dict[str, str] | None = None,
         beside: int = 0,
@@ -203,7 +205,7 @@ class Panes(Container):
         self.layout = "fight"
         self.roles = dict(roles)
         self.switches = dict(switches or {})
-        self.acts, self.home = tuple(acts), tuple(home)
+        self.acts, self.opens, self.home = tuple(acts), tuple(opens), tuple(home)
         self.names = dict(names or {})
         self.beside, self.strip, self.fight, self.back = beside, strip, fight, back
 
@@ -214,12 +216,14 @@ class Pane(Component):
 
     A pane holding one list and no id of its own is drawn as that list with the border (the list is the pane, as the
     screens have always drawn it); otherwise it is a container with `id`, scrolling when `scroll` is set (a scroll
-    pane takes the focus, as Textual's VerticalScroll does). `key` "" shows the title alone.
+    pane takes the focus, as Textual's VerticalScroll does). `key` "" shows the title alone. `keys`: what stands in
+    the title in place of its key while the panel has the focus ("l · z q"), put there by the browser.
     """
 
     title: str = ""
     key: str = ""
     body: tuple[Component, ...] = ()
+    keys: str = ""
     subtitle: str = ""  # in the bottom edge, on the right (Textual's border_subtitle)
     scroll: bool = False
     bindings: tuple = ()  # keys.Binding rows that act while the focus is inside the pane (a widget's BINDINGS)
@@ -397,19 +401,21 @@ class Log(Component):
     `wrap`: lines wrap at the width (else they run on); `follow`: FOLLOW_END, FOLLOW_BOTTOM or FOLLOW_NONE;
     `selectable`: the mouse selects its text and a click doesn't take the focus (the selection reaches the presenter
     as a TextSelected event); `min_width`: RichLog's (a line is never rendered narrower). A focused log scrolls on
-    the arrow, page, home and end keys; the wheel scrolls it. The buffer's `max_lines` is RichLog's.
+    the arrow, page, home and end keys; the wheel scrolls it. The buffer's `max_lines` is RichLog's. `can_focus`
+    False: only the wheel (the big map's log strip).
     """
 
     buffer: LogBuffer = field(default_factory=LogBuffer)
     wrap: bool = False
     follow: str = FOLLOW_END
     selectable: bool = False
+    can_focus: bool = True
     min_width: int = 78
 
     @property
     def focusable(self) -> bool:
         """A log takes the focus (from a panel key or Tab; a selectable one not from a click)."""
-        return True
+        return self.can_focus
 
 
 @dataclass

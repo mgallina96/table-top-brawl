@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { BAR_ROWS, fightLayout, tracks, type Shown } from "../src/layout";
 
-const SHOWN: Shown = { map: "shown", log: "shown" };
-const sized = (w: number, h: number, wide = false, log = true) => fightLayout(w, h, { map: true, wide, log });
+const SHOWN: Shown = { full: null, hidden: [] };
+const without = (...hidden: Shown["hidden"]): Shown => ({ full: null, hidden });
+const sized = (w: number, h: number, log = true) => fightLayout(w, h, { map: true, log });
 /** A map pane's window in characters and lines: less the border and the padding (the off-screen line in it). */
-const window = (w: number, h: number, wide = false, log = true) => [w - sized(w, h, wide, log).side - 4, sized(w, h, wide, log).map - 2];
+const window = (w: number, h: number, log = true) => [w - sized(w, h, log).side - 4, sized(w, h, log).map - 2];
 
 describe("the fight screen's sizes", () => {
   it('Scenario "The warehouse at 160×45"', () => {
@@ -22,7 +23,7 @@ describe("the fight screen's sizes", () => {
   });
 
   it('Scenario "90×30": the map hidden, the details beside the turn panel; then the map 54×17', () => {
-    const t = tracks([90, 30], { map: "hidden", log: "shown" });
+    const t = tracks([90, 30], without("map"));
     expect(t.areas).toEqual([["bar", "bar"], ["turn", "details"], ["log", "log"]]);
     expect(sized(90, 30)).toMatchObject({ side: 36, map: 17 });
   });
@@ -31,14 +32,9 @@ describe("the fight screen's sizes", () => {
     expect(window(120, 25)).toEqual([78, 10]);
   });
 
-  it('Scenario "The tall map": the panels\' columns go to it', () => {
-    expect(window(120, 35, true)).toEqual([116, 19]);
-    expect(tracks([120, 35], { ...SHOWN, map: "wide" }).areas).toEqual([["bar"], ["map"], ["log"]]);
-  });
-
-  it('Scenario "Hidden and shown": 7 rows more without the log', () => {
-    expect(window(120, 35, false, false)[1] - window(120, 35)[1]).toBe(7);
-    expect(tracks([120, 35], { map: "shown", log: "hidden" }).areas).toEqual([["bar", "bar"], ["turn", "map"], ["details", "map"]]);
+  it('Scenario "The log hidden and shown": 7 rows more without it', () => {
+    expect(window(120, 35, false)[1] - window(120, 35)[1]).toBe(7);
+    expect(tracks([120, 35], without("log")).areas).toEqual([["bar", "bar"], ["turn", "map"], ["details", "map"]]);
   });
 
   it.each([[200, 55, 11], [160, 45, 9], [120, 35, 7], [90, 30, 6], [300, 90, 14]])("the log at %i×%i has %i rows", (w, h, rows) => {
@@ -50,13 +46,26 @@ describe("the fight screen's sizes", () => {
     expect(tracks([160, 45], SHOWN).rows).toBe(`calc(${BAR_ROWS} * var(--line)) ${turn} minmax(0, 1fr) calc(9 * var(--line))`);
   });
 
-  it("the big map over its log strip, and its line of new ones", () => {
-    const big: Shown = { map: "big", log: "shown" };
-    expect(tracks([160, 45], big, 5, true).areas).toEqual([["map"], ["strip"], ["note"]]);
-    expect(tracks([160, 45], big, 0).areas).toEqual([["map"]]);
+  it('Scenario "The details hidden": the turn panel has their rows, or their columns', () => {
+    const t = tracks([160, 45], without("details"));
+    expect(t.areas).toEqual([["bar", "bar"], ["turn", "map"], ["log", "log"]]);
+    expect(t.rows).toBe(`calc(${BAR_ROWS} * var(--line)) minmax(0, 1fr) calc(9 * var(--line))`);
+    expect(tracks([90, 30], without("map", "details"))).toMatchObject({ columns: "minmax(0, 1fr)", areas: [["bar"], ["turn"], ["log"]] });
   });
 
-  it("the log on the whole screen covers the big map too", () => {
-    expect(tracks([160, 45], { map: "big", log: "full" }, 5).areas).toEqual([["log"]]);
+  it("the fighters hidden: their rows go to the panes between", () => {
+    expect(fightLayout(160, 45, { map: true, bar: false }).main - sized(160, 45).main).toBe(BAR_ROWS);
+    expect(tracks([160, 45], without("bar")).areas).toEqual([["turn", "map"], ["details", "map"], ["log", "log"]]);
+    expect(tracks([160, 45], without("bar", "details", "map", "log"))).toEqual({ columns: "minmax(0, 1fr)", rows: "minmax(0, 1fr)", areas: [["turn"]] });
+  });
+
+  it.each(["bar", "turn", "details", "log"] as const)("%s maximised: alone, whatever is hidden", (full) => {
+    expect(tracks([160, 45], { full, hidden: ["map"] }, 5)).toEqual({ columns: "minmax(0, 1fr)", rows: "minmax(0, 1fr)", areas: [[full]] });
+  });
+
+  it("the big map over its log strip, and its line of new ones", () => {
+    const big: Shown = { full: "map", hidden: [] };
+    expect(tracks([160, 45], big, 5, true).areas).toEqual([["map"], ["strip"], ["note"]]);
+    expect(tracks([160, 45], big, 0).areas).toEqual([["map"]]);
   });
 });

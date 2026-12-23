@@ -15,8 +15,8 @@
   const n = $derived(box.n);
   const focus = $derived(ui.focus === n.id);
   const b = $derived(layoutBox(rulesOf(n, { focus, within: focus }), { ...parent, collapse }, ink, "log"));
-  // the fight's log on the whole screen is read there: a new line doesn't move it
-  const reading = $derived(ui.fight?.state.full === true && n.id === "log" && !!around(box, "Panes"));
+  // the fight's log maximised is read there: a new line doesn't move it
+  const reading = $derived(ui.fight?.state.full === "log" && n.id === "log" && !!around(box, "Panes"));
   const lines = $derived((n.lines as Line[]) ?? []);
 
   let inner: HTMLElement | undefined = $state();

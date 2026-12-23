@@ -165,17 +165,32 @@ def test_not_yours_on_the_screen(tmp_path, monkeypatch):
 # =========================================================================== the overlays
 
 
+def test_the_ai_on_the_world_screen(tmp_path, monkeypatch):
+    """keyboard, "The AI on the world screen": `A` hands the highlighted fighter to the AI and back; `a` does nothing."""
+    chron = start(tmp_path)
+
+    async def script(app, pilot, timers):
+        await press(pilot, "a")
+        assert chron.control.get(AIDA_ID) != "ai"
+        await press(pilot, "A")
+        assert app.highlighted_fighter() == AIDA_ID and app.chron.control[AIDA_ID] == "ai"
+        await press(pilot, "A")
+        assert app.chron.control[AIDA_ID] != "ai"
+
+    run(WorldScreen(chron), monkeypatch, script)
+
+
 def test_cycling(tmp_path, monkeypatch):
     chron = start(tmp_path)
 
     async def script(app, pilot, timers):
-        await press(pilot, "R")
+        await press(pilot, "ctrl+k", "o")
         assert app.overlay == "risk" and not app.dm  # the player view has no overlay to cycle
         await dm_view(app, pilot)
         assert app.overlay == "risk"
-        await press(pilot, "R")
+        await press(pilot, "ctrl+k", "o")
         assert app.overlay == "danger"
-        await press(pilot, "R")
+        await press(pilot, "ctrl+k", "o")
         assert app.overlay == "none"
 
     run(WorldScreen(chron, rater=fake_rater()), monkeypatch, script)
@@ -187,7 +202,7 @@ def test_how_bad_is_the_alley(tmp_path, monkeypatch):
 
     async def script(app, pilot, timers):
         await dm_view(app, pilot)
-        await press(pilot, "R")
+        await press(pilot, "ctrl+k", "o")
         app.cursor = (3, 2)
         app.draw()
         await until(pilot, lambda: app.danger.get("results"), what="the first rating")
@@ -209,7 +224,7 @@ def test_ratings_follow_the_party(tmp_path, monkeypatch):
 
     async def script(app, pilot, timers):
         await dm_view(app, pilot)
-        await press(pilot, "R")
+        await press(pilot, "ctrl+k", "o")
         await until(pilot, lambda: calls and app.danger.get("results"), what="the first rating")
         first_key, first = app.danger["key"], len(calls)
         await press(pilot, "w")

@@ -85,7 +85,7 @@ naming the two entrants ("Night Shift vs Old Hands"). Everything works as in any
 - a match always has a winner. When nobody on either side can act again (all dead, or all down for good), or the
   tournament's round limit comes without an outcome, the **referee** calls it: the side with the larger share of its
   HP left (the mean over a team's fighters, a dead one lowest) wins, and a coin decides a tie;
-- the sides are the match's: the sides screen (`g`) refuses to move a fighter to another side ("sides are set by the
+- the sides are the match's: the sides screen (`S`) refuses to move a fighter to another side ("sides are set by the
   match"). Lethality and who the AI plays stay yours to change.
 
 A match of a high-risk round adds " · high risk" to its sub-title, and plays one more round after its outcome (see

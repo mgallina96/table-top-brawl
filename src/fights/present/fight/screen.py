@@ -3,7 +3,7 @@
 `FightPresenter` is `FightLogic` (fights.present.fight.logic) with the host's side done through the presenter's
 context: its parts (fights.present.fight.parts) stand for the widgets, its view holds every pane whatever is shown
 (the browser lays them out and answers the keys that switch them, kit.Panes), the AI's pick is the context's worker
-`ai`, the delay before an auto turn its timer `auto`, `s` and ctrl+c copy through it. The dialogs (placement, the
+`ai`, the delay before an auto turn its timer `auto`, `Y` and ctrl+c copy through it. The dialogs (placement, the
 sides, the roster, the add-object screen, the target list, the scene tags, the map picker) are the presenters of
 fights.present.fight.screens, pushed through the context.
 """
@@ -34,13 +34,14 @@ from fights.present.fight.logic import FightLogic
 from fights.present.fight.parts import ButtonPart, CardsPart, ListPart, LogPart, MapPart, SelectorPart, StaticPart
 from fights.present.fight.stream import STREAM_WORKER
 from fights.present.fight.turn import HIT_ROWS
-from fights.present.map.state import MAP_BINDINGS, MapState, view_keys
+from fights.present.map.state import MapState, view_keys
 from fights.present.map.draw import elsewhere
 from fights.present.map.view import MS, level_fields, map_view
 from fights.present.presenter import WARNING, KeysPresenter, Presenter, Program
+from fights.present.style import PANE_FOCUS_BORDER
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
     from fights.present.fight.setup import FightSetup
@@ -57,22 +58,26 @@ PANE_IDS = {  # the panes the browser lays out (web/client/src/layout.ts), by wh
     "stripnote": "note",
     "logpane": "log",
 }
-HOME_FROM = (
-    "side",
-    "detailbox",
-    "log",
-    "targets",
-    "pool",
-    "compel",
-    "spot",
-    *HIT_PARTS,
-    "strip",
-)  # Esc goes back to the actions from these (from the strip to the big map)
-SWITCHES = frozenset(("map", "expand", "focus_pane", "side_overlay", "view_3d"))  # the actions the browser answers
-ACTS = frozenset(("act", "dry_run"))  # what gives the panes back first
+CHOICES = ("targets", "pool", "compel", "spot", *HIT_PARTS)  # the turn panel's one-line choices
+HOME_FROM = ("side", "detailbox", "log", *CHOICES)  # Esc goes back to the actions from these
+FULL = {
+    "bar": "side",
+    "turn": "actions",
+    "details": "detailbox",
+    "map": "map",
+    "log": "log",
+}  # a maximised pane's focus
+# the actions the browser answers (web/client/src/screen.ts); `v` is the host's, but on the focused map (FK.VIEW_3D)
+SWITCHES = frozenset(("focus_pane", "side_overlay", "maximise", "hide_panel"))
+IN_STORY = frozenset(("maximise", "hide_panel"))  # ... but in the story, which is the host's
+ACTS = frozenset(("act", "dry_run", "story"))  # what gives the panes back first
+# what opens a dialog: the keys typed after it wait for it, the browser's own too (Panes.opens)
+OPENS = frozenset(
+    ("more", "keys", "pick_target", "pick_spot", "roster", "sides", "edit_fighter", "spawn_object", "scene_tags")
+) | {"narrate"}
 TITLE = "Brawl"
-ANSWERED = "The narrator has answered: V reads it"
-WRITTEN = "The narrator has written: V reads it"  # no room for the panel beside the fight
+ANSWERED = "The narrator has answered: s reads it"
+WRITTEN = "The narrator has written: s reads it"  # no room for the panel beside the fight
 
 
 class _Timer:
@@ -112,6 +117,7 @@ class FightPresenter(FightLogic, Presenter):
         *(b for _, group in FK.KEY_GROUPS for b in group if b.action != "quit"),
     ]
     PANELS = FK.FIGHT_PANELS
+    MORE_STEPS = FK.MORE_STEPS
     HELP_GROUP = None
     streams = True  # the AI turn stream runs here (ai-turn-stream)
 
@@ -132,11 +138,12 @@ class FightPresenter(FightLogic, Presenter):
         self.stream_sinks: tuple[Callable[[object], None], Callable[[object], None]] | None = None
         self.tooltip: str | None = None
         state = self.add_map("map", MapState("map"))
+        state.keys = FK.FIGHT_MAP_BINDINGS
         self.parts = {
             "targets": SelectorPart(self, "targets", "Target", "t"),
             "pool": SelectorPart(self, "pool", "Object", "o"),
             "compel": SelectorPart(self, "compel", "Compel", "c"),
-            "spot": SelectorPart(self, "spot", "Hits", "C"),
+            "spot": SelectorPart(self, "spot", "Hits", "h"),
             **{p: SelectorPart(self, p, f"Blow {p[3:]}", "y" if p == "hit2" else "") for p in HIT_PARTS},
             "actions": ListPart(self, "actions"),
             "act": ButtonPart(self, "act"),
@@ -174,13 +181,17 @@ class FightPresenter(FightLogic, Presenter):
         """The columns the open narration panel takes beside the fight (0: closed, or no room for both)."""
         return NN.narration_width((self.size or SIZE)[0]) if self.narration_on else 0
 
+    def in_story(self) -> bool:
+        """The narration panel has the focus."""
+        return self.narration_on and NN.inside(self.focused)
+
     def reading(self) -> bool:
-        """The narration panel has the whole screen: focused, with no room beside the fight."""
-        return self.narration_on and NN.inside(self.focused) and not self.narration_beside()
+        """The narration panel has the whole screen: focused, and maximised or with no room beside the fight."""
+        return self.in_story() and (self.narration_full or not self.narration_beside())
 
     def covered(self) -> bool:
-        """The log or the narration panel has the whole screen."""
-        return self.whole == "log" or self.reading()
+        """A panel other than the map has the whole screen."""
+        return super().covered() or self.reading()
 
     def show_passage(self, entry: int) -> None:
         """A passage written: the narration panel opened on it, the focus left where it is."""
@@ -202,11 +213,9 @@ class FightPresenter(FightLogic, Presenter):
         """The narration panel open (the browser lays the fight out beside it)."""
         self.narration_on = True
 
-    def action_narration(self) -> None:
-        """`V`: the narration panel opened and focused, at its last passage; focused, closed."""
-        if self.narration_on and NN.inside(self.focused):
-            self.leave_narration()
-            self.narration_on = False
+    def action_story(self) -> None:
+        """`s`: the narration panel opened and focused, at its last passage; focused already, nothing."""
+        if self.in_story():
             return
         fresh = not self.narration_beside()  # it wasn't on the screen
         self.open_narration()
@@ -214,16 +223,54 @@ class FightPresenter(FightLogic, Presenter):
         if fresh and (told := NN.shown(self)[0]):
             self.scroll_to(NN.passage_id(told[-1].entry), top=True)
 
-    def action_narration_all(self) -> None:
-        """`X`: the hidden passages shown in the panel (opened if it wasn't), or hidden again."""
-        self.narration_all = not (self.narration_on and self.narration_all)
-        self.open_narration()
-        if not self.narration_beside() or NN.inside(self.focused):  # a passage's button may be gone
-            self.focused = NN.NARRATION.id
+    def keeps_switch(self, key: str) -> bool:
+        """`z` and `q` in the story: it is beside the panes the browser lays out, so they are the host's there."""
+        b = KY.binding_for(self.BINDINGS, key)
+        return b is not None and b.action in IN_STORY and self.in_story()
+
+    def action_maximise(self) -> None:
+        """`z` in the story: the whole screen, and back (on the other panels it is the browser's)."""
+        if self.in_story():
+            self.narration_full = not self.narration_full
+
+    def action_hide_panel(self) -> None:
+        """`q` in the story: closed (on the other panels it is the browser's)."""
+        if self.in_story():
+            self.leave_narration()
+            self.narration_on = False
+
+    def action_switch_view(self) -> None:
+        """`v`: the focused panel's other view (the map's, 3D or tactical, is the browser's)."""
+        if self.in_story():
+            self.narration_all = not self.narration_all
+            self.focused = NN.NARRATION.id  # a passage's button may be gone
+        elif self.focused == "side":
+            self.action_status_order()
+        elif self.focused not in {"map", "log", "detailbox"}:
+            self.action_toggle_blocked()
+
+    def action_act(self) -> None:
+        """`x`: act, the panes given back first (the story here, the browser's own there)."""
+        self.leave_reading()
+        super().action_act()
+
+    def action_dry_run(self) -> None:
+        """`X`: a dry run, the panes given back first."""
+        self.leave_reading()
+        super().action_dry_run()
+
+    def leave_reading(self) -> None:
+        """The story gives the screen back, if it has it."""
+        if self.reading():
+            self.leave_narration()
 
     def leave_narration(self) -> None:
-        """The focus from the narration panel back to the big log, the big map or the actions."""
+        """The focus from the narration panel back to the maximised panel or the actions."""
         self.focused = self.whole or "actions"
+
+    def screen_told(self, whole: str, hidden: Iterable[str]) -> None:
+        """The browser says what it shows: the role of the maximised pane (`whole`), the panes hidden."""
+        super().screen_told(FULL.get(whole, ""), hidden)
 
     def show_sub_title(self, text: str) -> None:
         """The header's sub-title."""
@@ -369,13 +416,14 @@ class FightPresenter(FightLogic, Presenter):
         if self.ctx is not None:
             self.ctx.exit(None)
 
-    def key_rows(self) -> list[tuple[str, list[tuple[str, str]]]]:
-        """The keys screen's groups: the fight's KEY_GROUPS, the map's keys under Map."""
+    def key_rows(self) -> list[tuple[str, list[KY.KeyRow]]]:
+        """The keys screen's groups: the fight's KEY_GROUPS, the focused map's keys under Map."""
         out = []
         for name, bindings in FK.KEY_GROUPS:
             group = KY.binding_rows(bindings)
             if name == "Map":
-                group += [("", FK.MAP_SUBLINE), *KY.binding_rows(MAP_BINDINGS)]
+                own = KY.binding_rows(FK.FIGHT_MAP_BINDINGS, before=(FK.MAP.key,))
+                group += [KY.KeyRow("", FK.MAP_SUBLINE), *own]
             out.append((name, group))
         return out
 
@@ -396,13 +444,11 @@ class FightPresenter(FightLogic, Presenter):
     def action_home_pane(self) -> None:
         """Esc: back to the action list from the fighters, the details, the log and the one-line choices.
 
-        From the big map's log strip it goes back to the map (whose own Esc leaves the big map). The browser does it
-        first when it knows the focus (Panes.home); here for a key pressed before it did, and for the narration.
+        The browser does it first when it knows the focus (Panes.home); here for a key pressed before it did, and for
+        the story.
         """
         if NN.inside(self.focused):
             self.leave_narration()
-        elif self.focused == "strip":
-            self.focused = "map"
         elif self.focused in HOME_FROM:
             self.focused = "actions"
 
@@ -500,13 +546,18 @@ class FightPresenter(FightLogic, Presenter):
     def focused(self, target: str | None) -> None:
         """The focus moved; leaving the map ends picking the away cell (Board.map_blurred()) and redraws it.
 
-        Whatever takes the focus from the big log (the map for `w`, a suggestion's Act) gives the panes back, there too.
+        Whatever takes the focus from a maximised panel but the map (the map for `w`, a suggestion's Act) gives the
+        panes back, there too; leaving the story gives its room back.
         """
         old = Presenter.focused.fget(self)  # type: ignore[union-attr]
         Presenter.focused.fset(self, target)  # type: ignore[union-attr]
         parts = getattr(self, "parts", None)
-        if self.__dict__.get("whole") == "log" and target not in {None, "log"} and not NN.inside(target):
-            self.whole = ""
+        if not NN.inside(target):
+            self.narration_full = False
+            whole = self.__dict__.get("whole") or "map"
+            at = "actions" if target in {"act", "dry", *CHOICES} else target
+            if target is not None and whole not in {"map", at}:
+                self.whole = ""
         if parts is None or old == target or "map" not in (old, target):
             return
         if old == "map":
@@ -532,10 +583,20 @@ class FightPresenter(FightLogic, Presenter):
         if f in {"targets", "pool", "compel", "spot", *HIT_PARTS}:
             return p[f].component()
         if f == "map":
-            return K.Map(id="map", view_keys=view_keys())
-        if f in {"log", "strip"}:
-            return K.Log(buffer=p[f].buffer, wrap=True, selectable=f == "log", id=f)
+            return K.Map(id="map", view_keys=self.map_keys())
+        if f == "log":
+            return K.Log(buffer=p[f].buffer, wrap=True, selectable=True, id=f)
         return super().focused_component()
+
+    def map_keys(self) -> dict[str, str]:
+        """{key: action}: the keys the browser answers on the focused map: the view's own and `v`, 3D or tactical."""
+        return view_keys((), FK.FIGHT_MAP_BINDINGS) | {
+            k: FK.VIEW_3D for b in self.BINDINGS if b.action == "switch_view" for k in b.keys
+        }
+
+    def keys_of(self, actions: Iterable[str]) -> list[str]:
+        """The keys bound to one of `actions` (their names)."""
+        return [k for b in self.BINDINGS if KY.parse_action(b.action)[0] in actions for k in b.keys]
 
     def switches(self) -> dict[str, str]:
         """{key: action}: the keys that change what shows (SWITCHES), the browser's to answer (kit.Panes)."""
@@ -552,6 +613,7 @@ class FightPresenter(FightLogic, Presenter):
         p = self.parts
         side = K.Pane(
             title=self.title_of(p["side"].border_title),
+            keys=FK.panel_keys(FK.SIDE),
             body=(K.FighterBar(cards=p["status"].cards, id="status", style={"height": "1fr"}),),
             id="side",
             scroll=True,
@@ -567,6 +629,7 @@ class FightPresenter(FightLogic, Presenter):
         log = K.Pane(
             title=FK.LOG.title,
             key=FK.LOG.key,
+            keys=FK.panel_keys(FK.LOG),
             body=(lines,),
             id="logpane",
             focus_style={"background-tint": "$foreground 5%"},  # `#logpane:focus-within` (FIGHT_CSS)
@@ -591,9 +654,10 @@ class FightPresenter(FightLogic, Presenter):
                     id="fight",
                     roles=PANE_IDS,
                     switches=self.switches(),
-                    acts=[k for b in self.BINDINGS if b.action in ACTS for k in b.keys],
+                    acts=self.keys_of(ACTS),
+                    opens=self.keys_of(OPENS),
                     home=HOME_FROM,
-                    names={i: panel.title.lower() for panel in FK.FIGHT_PANELS for i in panel.id.split("|")},
+                    names={role: p.title.lower() for role, cid in FULL.items() for p in self.PANELS if p.id == cid},
                     beside=beside,
                     strip=(strip.rows or 0) if strip.display else 0,
                     fight=str(self.session.folder or id(self.session)),
@@ -610,7 +674,7 @@ class FightPresenter(FightLogic, Presenter):
     def map_pane(self) -> K.Pane:
         """The map pane: every level (a kit Map over the MapState)."""
         m = self.parts["map"]
-        m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what `c` and `[` / `]` go to
+        m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what ctrl+home and `[` / `]` go to
         frames, roster = self.motion_frames()
         actor = self.board.turn_fighter(self.chars)
 
@@ -628,8 +692,17 @@ class FightPresenter(FightLogic, Presenter):
                 **({"floor": floor, "floor_frames": tuple(f for _, f, _ in mine)} if layers else {}),
             }
 
+        shown = map_view(
+            m,
+            focused=self.focused == "map",
+            tooltip=self.tooltip,
+            free=self.BINDINGS,
+            foot=self.board.foot(actor),
+            name="" if actor is None else actor["name"],
+        )
         return K.Pane(
             title=self.title_of(m.border_title),
+            keys=FK.panel_keys(FK.MAP),
             subtitle=self.title_of(m.border_subtitle),
             body=(
                 K.Map(
@@ -640,14 +713,7 @@ class FightPresenter(FightLogic, Presenter):
                     offscreen=True,
                     opens="grow",
                     picking=self.board.picking(),
-                    **map_view(
-                        m,
-                        focused=self.focused == "map",
-                        tooltip=self.tooltip,
-                        free=self.BINDINGS,
-                        foot=self.board.foot(actor),
-                        name="" if actor is None else actor["name"],
-                    ),
+                    **shown | ({"view_keys": self.map_keys()} if shown else {}),
                     **level_fields(m, drawn),
                 ),
             ),
@@ -686,12 +752,20 @@ class FightPresenter(FightLogic, Presenter):
         return kept[1], kept[2]
 
     def strip(self) -> K.Pane:
-        """The big map's log strip (the browser shows it under the big map, at its size, b)."""
+        """The big map's log strip (the browser shows it under the big map), read with the mouse, never focused."""
         s = self.parts["strip"]
         return K.Pane(
             title=FK.LOG.title,
-            key=FK.LOG.key,
-            body=(K.Log(buffer=s.buffer, wrap=True, follow=K.FOLLOW_BOTTOM, id="strip", style={"height": "1fr"}),),
+            body=(
+                K.Log(
+                    buffer=s.buffer,
+                    wrap=True,
+                    follow=K.FOLLOW_BOTTOM,
+                    can_focus=False,
+                    id="strip",
+                    style={"height": "1fr"},
+                ),
+            ),
             id="strippane",
             style={**pane_style("$secondary", "0 1"), "background": "$surface"},  # boxed as the log it stands for
             classes="",
@@ -705,6 +779,7 @@ class FightPresenter(FightLogic, Presenter):
             p["targets"].component(),
             K.Pane(
                 title=self.title_of(acts.border_title),
+                keys=FK.panel_keys(FK.ACTIONS),
                 subtitle=self.title_of(acts.border_subtitle),
                 body=(
                     K.OptionList(
@@ -718,9 +793,10 @@ class FightPresenter(FightLogic, Presenter):
                             "text-wrap": "nowrap",
                             "text-overflow": "ellipsis",
                         },
+                        focus_style={"border": PANE_FOCUS_BORDER},
                     ),
                 ),
-                classes="",  # `#actions { border: round $primary }` outranks `OptionList:focus`: never lit
+                classes="",
             ),
             p["pool"].component(),
             p["compel"].component(),
@@ -728,7 +804,7 @@ class FightPresenter(FightLogic, Presenter):
             *(p[h].component() for h in HIT_PARTS),
             K.Row(
                 K.Button(label="Act x", variant="success", id="act"),
-                K.Button(label="Dry run d", variant="primary", id="dry"),
+                K.Button(label="Dry run X", variant="primary", id="dry"),
                 id="controls",
                 style={"display": "none"},
             ),
@@ -737,6 +813,7 @@ class FightPresenter(FightLogic, Presenter):
         )
         box = K.Pane(
             title=self.title_of(p["detailbox"].border_title),
+            keys=FK.panel_keys(FK.DETAILS),
             body=(K.Static(p["detail"].text, id="detail"),),
             id="detailbox",
             scroll=True,

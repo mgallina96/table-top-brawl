@@ -1,8 +1,8 @@
-"""The narration panel (`V`): the narrator's passages beside the fight, apart from the log (llm-narration).
+"""The narration panel (`s`): the narrator's passages beside the fight, apart from the log (llm-narration).
 
 `pane()` draws what `narrator.passages()` reads from the fight's log, in the story's order: each passage under the
 turns it is about and the model that wrote it, its autopsies boxed (a colour of their own). The hidden ones (rewritten,
-taken back, or hidden with their button) are left out until `X` shows them, dimmed; each passage has a button that hides
+taken back, or hidden with their button) are left out until `v` shows them, dimmed; each passage has a button that hides
 or restores it (`toggle()`), kept in the log, and each autopsy in sight one that asks a question on it
 (`ask_target()`), over the answers so far. `narration_width()` is the room the panel takes: beside the fight
 when the fight keeps BESIDE_MIN columns, else none, and the panel takes the whole screen while it has the focus.
@@ -21,17 +21,17 @@ from fights.engine import narrator as NR
 from fights.engine.session import REWRITTEN, TAKEN_BACK, is_hidden
 from fights.present import kit as K
 from fights.present.fight.askpanel import answers
-from fights.present.keys import Panel
+from fights.present.fight.keys import STORY, panel_keys
 from fights.present.map.draw import NARROW
 
 if TYPE_CHECKING:
     from fights.present.fight.logic import FightLogic
 
-NARRATION = Panel("narration", "Narration", "V")
+NARRATION = STORY
 SHARE, WIDTH_MIN, WIDTH_MAX = 0.38, 46, 88  # the panel's width (columns): a line no longer than reads well
 BESIDE_MIN = NARROW  # columns the fight keeps beside it (its map hides under that)
-EMPTY = "Nothing told yet: l tells the turns so far, L lets you choose what is told"
-ALL_HIDDEN = "Every passage is hidden: X shows them"
+EMPTY = "Nothing told yet: N tells the turns so far, or what you pick"
+ALL_HIDDEN = "Every passage is hidden: v shows them"
 WRITING = "The narrator is writing..."
 WHY = {REWRITTEN: "rewritten", TAKEN_BACK: "turns taken back"}
 BY_HAND = "hidden"  # the note of one hidden with its button
@@ -122,7 +122,7 @@ def passage(fight: FightLogic, p: NR.Passage) -> K.Column:
         label=RESTORE if p.hidden else HIDE,
         compact=True,
         id=f"{cid}{BUTTON}",
-        tooltip="Bring this passage back" if p.hidden else "Hide this passage: the narrator forgets it, X shows it",
+        tooltip="Bring this passage back" if p.hidden else "Hide this passage: the narrator forgets it, v shows it",
         style={"width": "auto", "min-width": "6"},
     )
     title = K.Static(head, id=f"{cid}head", style={"width": "1fr", "height": "auto"})
@@ -168,10 +168,11 @@ def pane(fight: FightLogic, width: str, *, on: bool) -> K.Pane:
             body.append(K.Static(Text(WRITING, style="dim italic"), id="toldwriting"))
         elif not body:
             body.append(K.Static(Text(ALL_HIDDEN if hidden else EMPTY, style="dim"), id="toldempty"))
-    said = ("X hides {}" if fight.narration_all else "{} hidden (X)").format(hidden) if hidden else ""
+    said = ("v hides {}" if fight.narration_all else "{} hidden (v)").format(hidden) if hidden else ""
     return K.Pane(
         title=NARRATION.title,
         key=NARRATION.key,
+        keys=panel_keys(NARRATION),
         subtitle=said,
         body=tuple(body),
         id=NARRATION.id,

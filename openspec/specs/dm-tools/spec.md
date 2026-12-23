@@ -129,7 +129,7 @@ nothing outside the DM view.
 
 ### Requirement: The danger overlay
 
-In the DM view, `R` SHALL cycle the overlay: none, risk, danger. The danger overlay SHALL tint every entry to a place
+In the DM view, ctrl+k and `o` SHALL cycle the overlay: none, risk, danger. The danger overlay SHALL tint every entry to a place
 by the difficulty band of its scenario for the living party with their current statuses, and every painted encounter
 area (and the map's default table) by its table's band, computed in a background worker, nearest to the cursor first,
 drawn after the first batch and refined as batches finish; the cursor SHALL show the band and its range ("the docks:
@@ -166,7 +166,7 @@ again and run the load check, appending its fixes as `reconcile` entries by `dm`
 ### Requirement: The DM app
 
 `uv run fight --dm <chronicle folder>` SHALL serve the chronicle in DM mode to every tab of a server of its own: the
-world screen in the DM view, which can't be turned off, with `M`, `R` and `E`, and no player commands bound. While a
+world screen in the DM view, which can't be turned off, with `M`, ctrl+k and `E`, and no player commands bound. While a
 tab is connected it SHALL keep a heartbeat file `chronicle.dm` (rewritten every 10 seconds, removed on exit, stale
 after a minute), so a closed tab goes stale as a closed terminal did. A player's world screen on the same chronicle,
 in a tab of the same server or of another, that sees a fresh heartbeat SHALL refuse `D` ("the DM is at the table") and

@@ -6,7 +6,7 @@ The AI can suggest a move for any fighter, and it can play fighters for you, one
 
 On any turn, `i` asks the AI what this fighter should do. It selects its pick in the panes (the move on the map, the
 target, the action, the object to pick up, who to compel), focuses Act, and lists its four best moves in the details,
-each with its move and its reasons. A toast sums up the first. Nothing is played: press `x` to play the pick, `d` to
+each with its move and its reasons. A toast sums up the first. Nothing is played: press `x` to play the pick, `X` to
 try it, or choose something else.
 
 ![An AI suggestion in the details](images/ai-suggestion.png)
@@ -22,7 +22,7 @@ Mark a fighter as AI-played and their turns play themselves:
 - `--auto NAME` on the command line (repeatable): `--auto "Wolf 1" --auto "Wolf 2"`;
 - `A` on their turn, which hands them to the AI from now on (press it again on a later turn of theirs to take them
   back);
-- the AI column of the sides screen (`g`).
+- the AI column of the sides screen (`S`).
 
 In a scenario, the creatures it brings are AI-played already, and your slots are yours.
 
@@ -38,7 +38,7 @@ Pausing, taking a turn back or changing a fighter's settings throws that work aw
 
 The AI waits a moment before each of its turns so you can follow: 0.8 seconds unless you say otherwise.
 
-- `+` (or `=`) makes it faster and `-` slower, through 0, 0.2, 0.4, 0.8, 1.5, 3 and 6 seconds. The title bar shows
+- ctrl+k `+` makes it faster and ctrl+k `-` slower (the list stays open, for more than one step), through 0, 0.2, 0.4, 0.8, 1.5, 3 and 6 seconds. The title bar shows
   "AI delay 0.8 s" while anyone is AI-played. The change applies from the next AI turn.
 - The delay counts from the start of the AI's turn, and the time the AI takes to pick counts toward it: a turn plays
   once its pick is in and the delay has passed, so a pick slower than the delay plays as soon as it lands.
@@ -70,7 +70,7 @@ so a loop of taunts gives way to a blow.
 Fighters on the same side are allies: the AI goes after their enemies, not after them, and flanks with them; the
 zone-of-control and flanking rules follow sides too. A fighter's side comes from:
 
-1. this fight's setting: the sides screen (`g`) or `--side NAME=SIDE`;
+1. this fight's setting: the sides screen (`S`) or `--side NAME=SIDE`;
 2. else their sheet's `side`;
 3. else, for creatures, their kind: all the wolves of a fight stick together;
 4. else nobody: they are on their own and everyone is their enemy.
@@ -135,7 +135,7 @@ How far the AI goes against an enemy who is losing, per fighter:
 | `down` | down (the default) |
 | `dead` | dead: it keeps going on the downed |
 
-Set it in the sides screen (`g`), with `--lethality NAME=LEVEL`, or in the sheet's `lethality`. Death Match sets
+Set it in the sides screen (`S`), with `--lethality NAME=LEVEL`, or in the sheet's `lethality`. Death Match sets
 `dead` for both of its slots.
 
 ## Attitudes
@@ -161,7 +161,7 @@ attackers' side if they should be left alone for good.
 Each fighter remembers who attacked them this fight (hit or miss; a trap is no grudge, nor is someone getting away
 from them), which is what a defensive fighter answers.
 
-Set it in the sides screen (`g`, the column after lethality), with `--attitude NAME=ATTITUDE`, in a scenario's preset
+Set it in the sides screen (`S`, the column after lethality), with `--attitude NAME=ATTITUDE`, in a scenario's preset
 or wave fighter (`attitude`), or in the sheet's or creature template's `attitude`. The shipped `man` and `woman` are
 passive. An attitude only shapes the AI's picks (its turns, suggestions and its playouts, where everyone plays at
 their own attitude), never what the rules allow a fighter you play yourself; the one rule it touches is a passive

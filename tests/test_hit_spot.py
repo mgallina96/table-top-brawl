@@ -136,7 +136,7 @@ def test_a_place_from_the_list(duo):
         h = pilot.harness
         await choose(app, pilot, "poke")
         assert app.part("spot").display and app.part("spot").value == ANYWHERE
-        await press(pilot, "C")
+        await press(pilot, "h")
         assert isinstance(h.presenter, SpotPick)
         h.set_field(SpotPick.FIELD, "jaw")
         h.press("enter")
@@ -157,17 +157,17 @@ def test_the_players_own_words(duo):
     async def t(app, pilot):
         h = pilot.harness
         await choose(app, pilot, "poke")
-        await press(pilot, "C")
+        await press(pilot, "h")
         h.set_field(SpotPick.FIELD, "just under the left eye")
         h.press("enter")
         assert app.part("spot").value == "just under the left eye"
-        await press(pilot, "C")
+        await press(pilot, "h")
         h.set_field(SpotPick.FIELD, "rib 3")
         h.press("enter")
         assert isinstance(h.presenter, SpotPick) and "no numbers" in h.presenter.title
         h.press("escape")
         assert app.spot == "just under the left eye"
-        await press(pilot, "C")
+        await press(pilot, "h")
         h.set_field(SpotPick.FIELD, ANYWHERE)
         h.press("enter")
         assert app.spot is None
@@ -176,7 +176,7 @@ def test_the_players_own_words(duo):
 
 
 def test_an_action_that_takes_none(duo):
-    """Scenario "An action that takes none": the line is hidden, C only says so, a choice made before isn't used."""
+    """Scenario "An action that takes none": the line is hidden, h only says so, a choice made before isn't used."""
 
     async def t(app, pilot):
         h = pilot.harness
@@ -184,7 +184,7 @@ def test_an_action_that_takes_none(duo):
         app.actions.set_spot("the jaw")
         await choose(app, pilot, "shin")
         assert not app.part("spot").display
-        await press(pilot, "C")
+        await press(pilot, "h")
         assert not isinstance(h.presenter, SpotPick)
         a = app.selected_action()
         assert app.actions.chosen_spot(a) is None and app.actions.check(a, real=True) is None

@@ -519,7 +519,7 @@ class TestAct:
         async def t(app, pilot):
             await choose(app, pilot, "guard")
             app.query_one("#actions", OptionList).focus()
-            await press(pilot, "d")
+            await press(pilot, "X")
             assert app.turn == 0 and any(line.startswith("[DRY RUN") for line in app.logged)
             await press(pilot, "x")
             assert app.turn == 1
@@ -573,7 +573,7 @@ class TestControls:
             app.do_action(dry=dry)
             await settled(pilot)
             assert app.notes[-1] == (
-                "grab an object: needs an object: pick one from the ground (o), or add one with n",
+                "grab an object: needs an object: pick one from the ground (o), or add one with O",
                 "error",
             )
             assert app.turn == 0
@@ -591,7 +591,7 @@ class TestControls:
             ol = app.query_one("#actions", OptionList)
             idx = lambda: ol.get_option_index("throw_dirt")
             before = idx()
-            await press(pilot, "e")  # the scene tags' dialog
+            await press(pilot, "G")  # the scene tags' dialog
             app.screen.query_one("#envinput", Input).value = " wall , blinding"
             await press(pilot, "enter")
             assert app.env == {"wall", "blinding"} and "Scene tags: blinding, wall" in app.logged
@@ -789,7 +789,7 @@ class TestFlow:
             await settled(pilot)
             assert app.over
             assert (
-                app.logged[-1] == "Fight over: A is the last one in the fight. Press f to bring in a fighter and go on."
+                app.logged[-1] == "Fight over: A is the last one in the fight. Press F to bring in a fighter and go on."
             )
             assert app.query_one("#act", Button).disabled and app.query_one("#dry", Button).disabled
             assert on_disk(chars[1])["hp"] == -15
@@ -814,7 +814,7 @@ class TestFlow:
             assert app.over
             assert (
                 app.logged[-1]
-                == "Nobody is left standing (everyone alive is down). Fight stopped. Press f to bring in a fighter and go on."
+                == "Nobody is left standing (everyone alive is down). Fight stopped. Press F to bring in a fighter and go on."
             )
             assert on_disk(chars[0])["hp"] == 0
 
@@ -826,8 +826,8 @@ class TestFlow:
                 R.st(c)["hp"] = -20
             app.finish()
             await settled(pilot)
-            assert app.logged[-1] == "Fight over: everybody is dead. Press f to bring in a fighter and go on."
-            assert app.notes[-1][0] == "Fight over: everybody is dead. Press f to bring in a fighter and go on."
+            assert app.logged[-1] == "Fight over: everybody is dead. Press F to bring in a fighter and go on."
+            assert app.notes[-1][0] == "Fight over: everybody is dead. Press F to bring in a fighter and go on."
 
         drive(duo, t, init=(5, 5))
 
@@ -837,7 +837,7 @@ class TestFlow:
         async def t(app, pilot):
             assert app.over
             assert (
-                app.logged[-1] == "Fight over: A is the last one in the fight. Press f to bring in a fighter and go on."
+                app.logged[-1] == "Fight over: A is the last one in the fight. Press F to bring in a fighter and go on."
             )
 
         drive(chars, t, init=(1, 1))
@@ -938,7 +938,7 @@ class TestFixedInTheApp:
         async def t(app, pilot):
             assert app.leave_blocker(app.by_name("Crossbow turret 1")) == "can't leave: fixed in place"
             assert "fixed" in " ".join(roster_of(app)["Crossbow turret 1"][1:])
-            await press(pilot, "f")
+            await press(pilot, "F")
             ids = [o.id for o in app.screen.query_one("#rosterlist", OptionList).options]
             assert "lA" in ids and "lCrossbow turret 1" not in ids
 
@@ -1403,7 +1403,7 @@ class TestRoster:
         make_char("D", initiative=0)
 
         async def t(app, pilot):
-            await press(pilot, "f")
+            await press(pilot, "F")
             ol = app.screen.query_one("#rosterlist", OptionList)
             ids = [o.id for o in ol.options]
             spawns = ["s" + t["id"] for t in R.common_creatures()]
@@ -1423,7 +1423,7 @@ class TestRoster:
         newcomer = make_char("D", current={"hp": 3})
 
         async def t(app, pilot):
-            await press(pilot, "f")
+            await press(pilot, "F")
             assert app.screen.reset
             await press(pilot, "r")
             assert not app.screen.reset
@@ -1444,7 +1444,7 @@ class TestRoster:
         duo[0].session.set_range(duo[0], duo[1], "clinch")
 
         async def t(app, pilot):
-            await press(pilot, "f")
+            await press(pilot, "F")
             scr = app.screen
             ol = scr.query_one("#rosterlist", OptionList)
             detail = lambda: str(scr.query_one("#rosterdetail", Static).render())
@@ -1561,7 +1561,7 @@ class TestAI:
 
     def test_sides_screen(self, duo):
         async def t(app, pilot):
-            await press(pilot, "g")
+            await press(pilot, "S")
             screen = app.screen
             assert isinstance(screen, FD.Sides)
             box = next(i for i in screen.query(Input) if i.name == "B")
@@ -1657,7 +1657,7 @@ class TestSettings:
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await settled(pilot)
                 assert (folder / FIGHTFILES.SETTINGS).stat().st_mtime_ns == stamp
-                await press(pilot, "g")
+                await press(pilot, "S")
                 box = next(i for i in app.screen.query(Input) if i.name == "B")
                 box.value = "cops"
                 sel = next(s for s in app.screen.query(Select) if s.name == "A")
@@ -1666,11 +1666,11 @@ class TestSettings:
                 await press(pilot, "escape")
                 saved = FIGHTFILES.load_settings(folder)
                 assert state_of(folder)["sides"] == {"B": "cops"} and saved["lethal"]["A"] == "dead"
-                await press(pilot, "e")
+                await press(pilot, "G")
                 app.screen.query_one("#envinput", Input).value = "wall,open"
                 await press(pilot, "enter")
                 assert state_of(folder)["env"] == ["open", "wall"]
-                await press(pilot, "f")  # the roster scans the folder: the settings file is no sheet
+                await press(pilot, "F")  # the roster scans the folder: the settings file is no sheet
                 assert all(not p.endswith(FIGHTFILES.SETTINGS) for _, p in app.screen.candidates())
 
         asyncio.run(go())
@@ -1684,7 +1684,7 @@ class TestSettings:
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
                 await start(app, pilot)
-                await press(pilot, "g")
+                await press(pilot, "S")
                 sel = next(s for s in app.screen.query(Select) if s.name == "B" and s.has_class("attitude"))
                 assert sel.value == "aggressive"
                 sel.value = "passive"
@@ -2501,7 +2501,7 @@ class TestAutoplay:
         folder = tmp_path / "fight"
 
         async def t(app, pilot):
-            await press(pilot, "g")
+            await press(pilot, "S")
             box = next(b for b in app.screen.query(Tick) if b.name == "B")
             assert not box.value and str(box.render()).startswith("[ ]")
             box.value = True
@@ -2534,7 +2534,7 @@ class TestAutoplay:
 
         async def t(app, pilot):
             assert app.thinking and app.actor["name"] == "A" and app.auto_best is None
-            await press(pilot, "g", workers=False)  # a key is handled meanwhile: the sides screen opens
+            await press(pilot, "S", workers=False)  # a key is handled meanwhile: the sides screen opens
             assert isinstance(app.screen, FD.Sides) and app.thinking
             await press(pilot, "escape", workers=False)
             assert not isinstance(app.screen, FD.Sides)
@@ -2830,17 +2830,17 @@ class TestAutoplayDelay:
 
     def test_keys_step_the_ladder(self, duo):
         async def t(app, pilot):
-            await press(pilot, "plus")
+            await press(pilot, "ctrl+k", "plus", "escape")
             assert app.delay == 0.4
-            await press(pilot, "minus")
-            await press(pilot, "minus")
+            await press(pilot, "ctrl+k", "minus", "escape")
+            await press(pilot, "ctrl+k", "minus", "escape")
             assert app.delay == 1.5
             assert [x for x in app.logged if x.startswith("Auto-play delay")] == [
                 "Auto-play delay: 0.4 s",
                 "Auto-play delay: 0.8 s",
                 "Auto-play delay: 1.5 s",
             ]
-            await press(pilot, "equals_sign")  # the same as plus
+            await press(pilot, "ctrl+k", "plus", "escape")
             assert app.delay == 0.8
 
         self.run(duo, t)
@@ -2848,24 +2848,24 @@ class TestAutoplayDelay:
     def test_ends_of_the_ladder(self, duo):
         async def t(app, pilot):
             app.delay = 0.2
-            await press(pilot, "plus")
+            await press(pilot, "ctrl+k", "plus", "escape")
             assert app.delay == 0 and "Auto-play delay: 0 s" in app.logged
             n = len(app.logged)
-            await press(pilot, "plus")
+            await press(pilot, "ctrl+k", "plus", "escape")
             assert app.delay == 0 and len(app.logged) == n
             assert "already as fast as it goes" in app.notes[-1][0]
             app.delay = AP.DELAYS[-1]
-            await press(pilot, "minus")
+            await press(pilot, "ctrl+k", "minus", "escape")
             assert app.delay == 6 and "already as slow as it goes" in app.notes[-1][0]
 
         self.run(duo, t)
 
     def test_off_the_ladder(self, duo):
         async def t(app, pilot):
-            await press(pilot, "plus")
+            await press(pilot, "ctrl+k", "plus", "escape")
             assert app.delay == 0.8
             app.delay = 1
-            await press(pilot, "minus")
+            await press(pilot, "ctrl+k", "minus", "escape")
             assert app.delay == 1.5
 
         self.run(duo, t, delay=1)
@@ -2888,7 +2888,7 @@ class TestAutoplayDelay:
         async def t(app, pilot):
             await until(pilot, lambda: app.timers)
             assert app.timers == [3]
-            await press(pilot, "plus")  # the pending timer is untouched
+            await press(pilot, "ctrl+k", "plus", "escape")  # the pending timer is untouched
             assert app.delay == 1.5 and app.timers == [3] and app.auto_timer is not None
             await press(pilot, "full_stop")  # A plays; B's turn is picked with the new delay
             await until(pilot, lambda: app.timers[-1] == 1.5)
@@ -2901,7 +2901,7 @@ class TestAutoplayDelay:
             assert "AI delay" not in app.sub_title
             await press(pilot, "A")
             assert "AI delay 0.8 s" in app.sub_title
-            await press(pilot, "plus")
+            await press(pilot, "ctrl+k", "plus", "escape")
             assert "AI delay 0.4 s" in app.sub_title
             await press(pilot, "A")
             assert "AI delay" not in app.sub_title
@@ -2919,7 +2919,7 @@ class TestAutoplayDelay:
 
         async def t(app, pilot):
             assert FIGHTFILES.load_settings(folder)["delay"] == 0.8
-            await press(pilot, "plus")
+            await press(pilot, "ctrl+k", "plus", "escape")
             assert FIGHTFILES.load_settings(folder)["delay"] == 0.4
 
         self.run(duo, t, creature_dir=folder)
@@ -3002,15 +3002,15 @@ class TestMotionSpeed:
 
         async def t(app, pilot):
             assert app.motion_speed == 1 and "motion ×" not in app.sub_title
-            await press(pilot, "right_curly_bracket")
+            await press(pilot, "ctrl+k", "right_curly_bracket", "escape")
             assert app.motion_speed == 1.5 and "motion ×1.5" in app.sub_title
-            await press(pilot, "right_curly_bracket")
+            await press(pilot, "ctrl+k", "right_curly_bracket", "escape")
             assert app.motion_speed == 2
             assert [x for x in app.logged if x.startswith("Motion speed")] == ["Motion speed: ×1.5", "Motion speed: ×2"]
             assert "motion ×2" in app.sub_title and app.notes[-1][0] == "Motion ×2"
             assert FIGHTFILES.load_settings(folder)["motion_speed"] == 2
-            await press(pilot, "left_curly_bracket")
-            await press(pilot, "left_curly_bracket")
+            await press(pilot, "ctrl+k", "left_curly_bracket", "escape")
+            await press(pilot, "ctrl+k", "left_curly_bracket", "escape")
             assert app.motion_speed == 1 and "motion ×" not in app.sub_title
 
         self.run(duo, t, creature_dir=folder)
@@ -3019,15 +3019,15 @@ class TestMotionSpeed:
         """Scenario "Slower at the end of the ladder": at 0.5, `{` leaves it and warns."""
 
         async def t(app, pilot):
-            await press(pilot, "left_curly_bracket")
-            await press(pilot, "left_curly_bracket")
+            await press(pilot, "ctrl+k", "left_curly_bracket", "escape")
+            await press(pilot, "ctrl+k", "left_curly_bracket", "escape")
             assert app.motion_speed == 0.5
             n = len(app.logged)
-            await press(pilot, "left_curly_bracket")
+            await press(pilot, "ctrl+k", "left_curly_bracket", "escape")
             assert app.motion_speed == 0.5 and len(app.logged) == n
             assert "already as slow as it goes" in app.notes[-1][0] and app.notes[-1][1] == "warning"
             app.motion_speed = 3.0  # MOTION_SPEEDS[-1]
-            await press(pilot, "right_curly_bracket")
+            await press(pilot, "ctrl+k", "right_curly_bracket", "escape")
             assert app.motion_speed == 3 and "already as fast as it goes" in app.notes[-1][0]
 
         self.run(duo, t)
@@ -3037,10 +3037,10 @@ class TestMotionSpeed:
 
         async def t(app, pilot):
             assert app.motion_speed == 1.2 and "motion ×1.2" in app.sub_title
-            await press(pilot, "right_curly_bracket")
+            await press(pilot, "ctrl+k", "right_curly_bracket", "escape")
             assert app.motion_speed == 1.5
             app.motion_speed = 1.2
-            await press(pilot, "left_curly_bracket")
+            await press(pilot, "ctrl+k", "left_curly_bracket", "escape")
             assert app.motion_speed == 1
 
         self.run(duo, t, motion_speed=1.2)
@@ -3127,7 +3127,7 @@ class TestMotionSpeedOption:
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
                 await start(app, pilot)
-                await press(pilot, "right_curly_bracket")
+                await press(pilot, "ctrl+k", "right_curly_bracket", "escape")
 
         asyncio.run(go())
         assert json.loads((folder / FIGHTFILES.SETTINGS).read_text(encoding="utf-8"))["motion_speed"] == 1.5
@@ -3326,10 +3326,7 @@ class TestDestination:
             for _ in range(6):
                 await press(pilot, "right")
             assert view.cursor == (5, 4)  # speed 3: the last reachable cell that way
-            for _ in range(6):
-                await press(pilot, "l")
-            assert view.cursor == (5, 4)
-            await press(pilot, "k", "k")
+            await press(pilot, "up", "up")
             assert view.cursor == (5, 2)
             assert app.dest is None  # moving the cursor sets nothing
             await press(pilot, "enter")
@@ -4067,7 +4064,7 @@ class TestFeaturesInTheApp:
         a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
 
         async def t(app, pilot):
-            await press(pilot, "n")
+            await press(pilot, "O")
             screen = app.screen
             assert isinstance(screen, FD.Spawn)
             ol = screen.query_one("#spawnlist", OptionList)
@@ -4257,14 +4254,14 @@ class TestMapWindow:
 
         async def t(app, pilot):
             back = lambda: app.harness.find("fight").back  # noqa: E731  read after each key
-            await press(pilot, "M")
+            await press(pilot, "m", "z")
             assert app.whole == "map" and app.focused == "map" and back() == 0
             await press(pilot, "right", "enter")  # Enter picks and comes back
             assert not app.whole and app.dest == (26, 25) and back() == 1
             assert app.board.to_for(app.selected_action()) == (26, 25)  # the actions are judged from there
-            await press(pilot, "M", "escape")  # Esc resets and comes back
+            await press(pilot, "m", "z", "escape")  # Esc resets and comes back
             assert not app.whole and app.dest is None and back() == 2  # noqa: PLR2004  the second time
-            await press(pilot, "M", "right", "M")  # M comes back unchanged, by the page alone
+            await press(pilot, "m", "z", "right", "z")  # z comes back unchanged, by the page alone
             assert not app.whole and app.dest is None and back() == 2  # noqa: PLR2004  as before
 
         run_app(big_app(chars), t, size=(200, 55))
@@ -4273,7 +4270,7 @@ class TestMapWindow:
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
 
         async def t(app, pilot):
-            await press(pilot, "M", "down", "down", "down", "enter")
+            await press(pilot, "m", "z", "down", "down", "down", "enter")
             assert app.dest == (25, 28)
             assert app.harness.find("fight").back == 1  # the page scrolls to the map's cursor as it lays the panes out
             assert app.harness.find("map").cursor[1:] == (25, 28)
@@ -4285,7 +4282,7 @@ class TestMapWindow:
 
         async def t(app, pilot):
             await choose(app, pilot, "wait")
-            await press(pilot, "M")
+            await press(pilot, "m", "z")
             assert app.whole == "map"
             await press(pilot, "x")
             assert not app.whole and app.actor["name"] == "B"
@@ -4477,10 +4474,10 @@ class TestTurnPanel:
             blocked = [a["id"] for a in R.all_actions(app.actor) if app.actions.check(a, real=False)]
             assert blocked and not set(blocked) & set(ids())
             last = str(ol.get_option_at_index(ol.option_count - 1).prompt)
-            assert last.strip() == f"+ {len(blocked)} blocked (h)"
-            await press(pilot, "h")
+            assert last.strip() == f"+ {len(blocked)} blocked (v)"
+            await press(pilot, "v")
             assert set(blocked) <= set(ids())
-            await press(pilot, "h")
+            await press(pilot, "v")
             assert not set(blocked) & set(ids())
 
         app = RecordingApp(self.trio(make_char), "", None, fold_blocked=True)
@@ -4489,7 +4486,7 @@ class TestTurnPanel:
 
     def test_the_scene_tags_dialog(self, make_char):
         async def t(app, pilot):
-            await press(pilot, "e")
+            await press(pilot, "G")
             screen = app.screen
             assert isinstance(screen, FD.SceneTags) and "The map's own: none" in str(
                 screen.query_one("#envmap", Static).render()
@@ -4497,7 +4494,7 @@ class TestTurnPanel:
             screen.query_one("#envinput", Input).value = "blinding"
             await press(pilot, "escape")  # cancelled: nothing
             assert app.env == set()
-            await press(pilot, "e")
+            await press(pilot, "G")
             app.screen.query_one("#envinput", Input).value = "blinding, wall"
             await press(pilot, "enter")
             assert app.env == {"blinding", "wall"} and "Scene tags: blinding, wall" in app.logged
@@ -4576,11 +4573,11 @@ class TestBigFight:
         async def t(app, pilot):
             actor = app.actor
             assert self.names(app) == app.order and len(app.order) == 40  # by initiative: the turn order as it is
-            assert app.status_title == "Fighters (F) · by initiative (v)" == app.query_one("#side").border_title
+            assert app.status_title == "Fighters (f) · by initiative (v)" == app.query_one("#side").border_title
             await wait_turn(app, pilot)
             assert app.actor is not actor and self.names(app) == app.order  # a turn later: not a row moved
             actor = app.actor
-            await press(pilot, "v")
+            await press(pilot, "f", "v")
             names = self.names(app)
             assert len(names) == 40 and names[0] == actor["name"]
             here = R.position(actor)
@@ -4589,9 +4586,9 @@ class TestBigFight:
                 key=lambda c: (R.cell_dist(here, R.position(c)), app.order.index(c["name"])),
             )
             assert names[1] == nearest["name"]
-            assert app.status_title == "Fighters (F) · by distance (v)"
+            assert app.status_title == "Fighters (f) · by distance (v)"
             await press(pilot, "v")
-            assert app.status_title == "Fighters (F) · by side (v)"
+            assert app.status_title == "Fighters (f) · by side (v)"
             await press(pilot, "v")
             assert app.status_mode == "initiative"
 
@@ -4604,7 +4601,7 @@ class TestBigFight:
         async def t(app, pilot):
             dead = [n for n in app.order if n in ("Red 0", "Red 1")]
             assert self.names(app) == [n for n in app.order if n not in dead] + dead  # by initiative too
-            await press(pilot, "v")  # by distance: the dead last
+            await press(pilot, "f", "v")  # by distance: the dead last
             assert self.names(app)[-2:] == [n for n in app.order if n in ("Red 0", "Red 1")]
             assert app.roster_cards[-1].state == "dead" and app.roster_cards[-1].icons == (("dead", 1),)
 
@@ -4614,7 +4611,7 @@ class TestBigFight:
         chars = on_map(*[(make_char(f"F{i}", initiative=6 - i), 1 + i, 4) for i in range(6)])
 
         async def t(app, pilot):
-            assert self.names(app) == app.order and app.status_title == "Fighters (F)"
+            assert self.names(app) == app.order and app.status_title == "Fighters (f)"
             assert roster_of(app)[app.order[0]][0].startswith("▶")
 
         run_app(RecordingApp(chars, "", None), t, size=(200, 55))
@@ -4742,7 +4739,7 @@ def ZONE_CELLS_SHOWN(screen) -> int:  # noqa: N802
 
 # =========================================================================== keys: the footer and the keys screen
 
-FOOTER_KEYS = {"x", "d", "i", "m", "f", "question_mark", "ctrl+q"}
+FOOTER_KEYS = {"x", "X", "i", "m", "ctrl+k", "question_mark", "ctrl+q"}
 
 
 def footer_shown(app) -> set[str]:
@@ -4764,7 +4761,7 @@ class TestKeys:
             assert footer_shown(app) == FOOTER_KEYS
             await press(pilot, "m")
             assert app.harness.focused == "map"
-            assert footer_shown(app) == FOOTER_KEYS | {"enter", "escape", "c"}
+            assert footer_shown(app) == FOOTER_KEYS | {"enter", "escape"}
 
         run_app(RecordingApp(chars, "", None), t, size=(120, 40))
 
@@ -4776,11 +4773,11 @@ class TestKeys:
             assert app.dest == (4, 4)
             await choose(app, pilot, "jab", "B")
             logged, turn_no = len(app.logged), app.turn_no
-            for close in ("escape", "question_mark", "q"):
+            for close in ("escape", "question_mark"):
                 await press(pilot, "question_mark")
                 assert isinstance(app.screen, KeysPresenter)
-                text = " ".join(str(s.content) for s in app.screen.query(".keygroup"))
-                assert "General" in text and "Slip away to" in text and "Pan the window" in text
+                text = " ".join(o.label.plain for o in app.harness.find("keyslist").options)
+                assert "General" in text and "Slip away to" in text and "Pan the map" in text
                 assert sum(isinstance(s, KeysPresenter) for s in app.screen_stack) == 1
                 await press(pilot, close)
                 assert not isinstance(app.screen, KeysPresenter), close
@@ -4794,23 +4791,16 @@ class TestKeys:
         async def t(app, pilot):
             await press(pilot, "question_mark")
             assert isinstance(app.screen, KeysPresenter)
-            groups = list(app.screen.query(".keygroup"))
-            assert [str(s.content).split("\n")[0] for s in groups][:2] == ["General", "Turn"]
-            for s in groups:
-                text = s.content
-                assert "underline" not in str(text.style)  # not the base style: the rows would inherit it
-                heading = text.plain.split("\n")[0]
-                under = [sp for sp in text.spans if "underline" in str(sp.style)]
-                assert [(sp.start, sp.end) for sp in under] == [(0, len(heading))], heading
-            turn = next(s.content for s in groups if s.content.plain.startswith("Turn"))
-            row = turn.plain.index("x ")
-            assert not any("underline" in str(sp.style) for sp in turn.spans if sp.start <= row < sp.end)
+            rows = app.harness.find("keyslist").options
+            under = [o.label.plain for o in rows if "underline" in str(o.label.style)]
+            assert under == [name for name, _ in app.screen.groups] and under[:2] == ["General", "Turn"]
+            assert not any("underline" in str(sp.style) for o in rows for sp in o.label.spans)
 
         drive(duo, t, init=(1, 1))
 
     def test_keys_over_the_roster(self, duo):
         async def t(app, pilot):
-            await press(pilot, "f")
+            await press(pilot, "F")
             assert isinstance(app.screen, FD.RosterDialog)
             await press(pilot, "question_mark")
             assert isinstance(app.screen, KeysPresenter)
@@ -4827,13 +4817,13 @@ class TestKeys:
     def test_hidden_keys_still_work(self, duo):
         async def t(app, pilot):
             app.delay = 0.8
-            await press(pilot, "plus")
+            await press(pilot, "ctrl+k", "plus", "escape")
             assert app.delay == 0.4
             assert app.target_id == "B"
             await press(pilot, "t")  # the next target: here "self / no target"
             assert app.target_id == PF_TEXT.SELF
             before = app.status_mode
-            await press(pilot, "v")
+            await press(pilot, "f", "v")
             assert app.status_mode != before
 
         drive(duo, t, init=(1, 1))
@@ -5164,21 +5154,19 @@ class TestPositionsCopy:
         m, d = make_char("Marco", initiative=5), make_char("Dario", initiative=1)
         return on_map_in(WAREHOUSE, (m, 24, 1), (d, 25, 1))
 
-    def test_p_is_in_the_fight_group_and_not_in_the_footer(self):
-        fight = dict(PF_KEYS.KEY_GROUPS)["Fight"]
-        keys = [b.key for b in fight]
-        p = fight[keys.index("P")]
-        assert keys.index("P") == keys.index("s") + 1 and not p.show and p.description
-        assert "P" not in FOOTER_KEYS
+    def test_it_is_on_the_more_list_and_not_in_the_footer(self):
+        p = next(b for b in dict(PF_KEYS.KEY_GROUPS)["More"] if b.action == "toggle_positions")
+        assert p.key == "ctrl+k p" and not p.show and p.description
+        assert "p" not in FOOTER_KEYS
 
     def test_toggle_shows_in_the_sub_title(self, by_the_door):
         async def t(app, pilot):
             assert not app.with_positions and "with positions" not in app.sub_title
-            await press(pilot, "P")
+            await press(pilot, "ctrl+k", "p")
             assert app.with_positions and "with positions" in app.sub_title
             assert any("With positions: on" in line for line in app.logged)
             assert ("With positions on", "information") in app.notes
-            await press(pilot, "P")
+            await press(pilot, "ctrl+k", "p")
             assert not app.with_positions and "with positions" not in app.sub_title
 
         run_app(big_app(by_the_door), t)
@@ -5191,8 +5179,8 @@ class TestPositionsCopy:
             app.action_act()
             await settled(pilot)
             line = app.summaries[-1]
-            await press(pilot, "s")  # off: the narrator lines only, as before
-            await press(pilot, "P", "s")
+            await press(pilot, "Y")  # off: the narrator lines only, as before
+            await press(pilot, "ctrl+k", "p", "Y")
             assert copied == [
                 line,
                 "Marco is by the loading door, close to Dario; Dario is by the loading door, close to Marco.\n" + line,
@@ -5488,7 +5476,7 @@ class TestTiles:
             assert app.tileset["name"] == "dark"  # the default theme is dark
             assert view.border_title == "Warehouse (m)"
             assert app.side_colors == {"red": MD.SIDE_COLORS[0], "blue": MD.SIDE_COLORS[1]}
-            await press(pilot, "M")
+            await press(pilot, "m", "z")
             assert view.border_title == "Warehouse (m)"  # the expanded map keeps it
 
         run_app(big_app(self.warehouse(make_char)), t, size=(120, 35))
@@ -5529,18 +5517,18 @@ class TestOverlaysInTheApp:
             assert app.overlays == () and "threat" not in app.sub_title
             seen = []
             for _ in range(4):
-                await press(pilot, "O")
+                await press(pilot, "ctrl+k", "o")
                 seen.append(app.overlays)
             assert seen == [("threat",), ("sight",), ("threat", "sight"), ()]
-            await press(pilot, "O")
+            await press(pilot, "ctrl+k", "o")
             assert app.sub_title == "threat"
             hook = app.board.map_overlay(app.actor, app.chars)
             assert hook((5, 4)) is not None and hook((1, 1)) is None  # B's reach, not the far corner
-            await press(pilot, "O")
+            await press(pilot, "ctrl+k", "o")
             assert app.sub_title == "sight"
-            await press(pilot, "O")
+            await press(pilot, "ctrl+k", "o")
             assert app.sub_title == "threat + sight"
-            await press(pilot, "O")
+            await press(pilot, "ctrl+k", "o")
             assert "threat" not in app.sub_title and "sight" not in app.sub_title
 
         drive([a, b], t, init=(5, 5))
@@ -5557,7 +5545,7 @@ class TestOverlaysInTheApp:
         monkeypatch.setattr(AI, "threat_cells", counting)
 
         async def t(app, pilot):
-            await press(pilot, "O")
+            await press(pilot, "ctrl+k", "o")
             n = len(calls)
             assert n >= 1
             mapv(app).focus()
@@ -5634,19 +5622,19 @@ class TestOverlaysInTheApp:
         asyncio.run(go())
 
     def test_r_rulers(self, make_char):
-        """`R`: the node asks for the rulers; the map's text and a click's cell are the same with them."""
+        """ctrl+k r: the node asks for the rulers; the map's text and a click's cell are the same with them."""
         me, other = make_char("Me", initiative=5), make_char("Other", initiative=1)
         on_map_in(WAREHOUSE, (me, 13, 22), (other, 40, 40))
 
         async def t(app, pilot):
             node = app.harness.find("map")
             assert not node.rulers
-            await press(pilot, "R")
+            await press(pilot, "ctrl+k", "r")
             ruled = app.harness.find("map")
             assert app.rulers and ruled.rulers and ruled.text.plain == node.text.plain
             app.harness.map_click("map", (12, 21))
             assert app.dest == (12, 21)
-            await press(pilot, "R")
+            await press(pilot, "ctrl+k", "r")
             assert not app.harness.find("map").rulers
 
         run_app(big_app([me, other]), t, size=(120, 35))
@@ -5675,18 +5663,18 @@ class TestStrip:
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
 
         async def t(app, pilot):
-            await press(pilot, "M")
+            await press(pilot, "m", "z")
             rows = []
             for _ in range(4):
                 rows.append(app.harness.find("fight").strip)
-                await press(pilot, "b")
+                await press(pilot, "ctrl+k", "s")
             assert rows == [FL.STRIP_ROWS + STRIP_BORDER, 8 + STRIP_BORDER, 0, FL.STRIP_ROWS + STRIP_BORDER]
 
         run_app(big_app(chars), t, size=(200, 55))
 
     def test_following(self, duo):
         async def t(app, pilot):
-            await press(pilot, "M")
+            await press(pilot, "m", "z")
             said = await played(app, pilot, 3)
             assert app.strip_texts[-3:] == said
             assert all(line.startswith("[") and line.endswith("]") for line in app.strip_texts)  # narrator only
@@ -5719,20 +5707,20 @@ class TestStrip:
     def test_lines_written_before_it_opened_are_there(self, duo):
         async def t(app, pilot):
             said = await played(app, pilot, 2)
-            await press(pilot, "M")
+            await press(pilot, "m", "z")
             await until(pilot, lambda: app.strip_texts[-2:] == said, what="the strip filled from its buffer")
 
         drive(duo, t, init=(1, 1))
 
     def test_B_switches_to_the_whole_log_and_back(self, duo):
         async def t(app, pilot):
-            await press(pilot, "M")
+            await press(pilot, "m", "z")
             said = await played(app, pilot, 2)
-            await press(pilot, "B")
+            await press(pilot, "ctrl+k", "l")
             assert app.strip_mode == "all" and app.strip_texts == app.logged  # every line, in order
             await played(app, pilot, 1)
             assert app.strip_texts == app.logged
-            await press(pilot, "B")
+            await press(pilot, "ctrl+k", "l")
             assert app.strip_mode == "summary" and app.strip_texts[:2] == said and len(app.strip_texts) == 3
 
         drive(duo, t, init=(1, 1))
@@ -5744,27 +5732,24 @@ class TestStrip:
             app.log_strip.strip_buf = {k: FL.deque(maxlen=3) for k in app.log_strip.strip_buf}
             said = await played(app, pilot, 5)
             assert len(app.strip_texts) <= 2 * 3  # the strip's own lines, the buffers' twice over
-            await press(pilot, "M", "B", "B")  # written again from the buffers
+            await press(pilot, "m", "z", "ctrl+k", "l", "ctrl+k", "l")  # written again from the buffers
             await until(pilot, lambda: app.strip_texts == said[-3:], what="the last three narrator lines")
 
         drive(duo, t, init=(1, 1))
 
-    def test_esc_gives_the_focus_back_to_the_map(self, duo):
+    def test_it_never_has_the_focus(self, duo):
         async def t(app, pilot):
-            await press(pilot, "M")
-            app.query_one("#strip").focus()
-            await settled(pilot)
-            assert app.focused == "strip"
-            await press(pilot, "escape")
-            assert app.focused == "map" and app.whole == "map"
+            await press(pilot, "m", "z")
+            assert not app.harness.find("strip").focusable and app.harness.find("fight").strip
+            await press(pilot, "l")  # the log itself, the map back in its pane
+            assert app.focused == "log" and not app.whole
 
         drive(duo, t, init=(1, 1))
 
-    def test_b_and_B_are_map_keys_not_in_the_footer(self):
-        group = dict(PF_KEYS.KEY_GROUPS)["Map"]
-        keys = {b.key: b for b in group}
-        assert keys["b"].action == "strip_size" and keys["B"].action == "strip_mode"
-        assert not keys["b"].show and not keys["B"].show
+    def test_its_keys_are_on_the_more_list_not_in_the_footer(self):
+        keys = {b.key: b for b in dict(PF_KEYS.KEY_GROUPS)["More"]}
+        assert keys["ctrl+k s"].action == "strip_size" and keys["ctrl+k l"].action == "strip_mode"
+        assert not any(b.show for b in keys.values())
 
 
 # =========================================================================== toasts for big events
@@ -6475,8 +6460,8 @@ class TestScenarioApp:
             await press(pilot, "question_mark")
             assert isinstance(app.screen, KeysPresenter)
             assert [g for g, _ in app.screen.groups] == ["Slots", "General"]
-            assert ("⏎", "Start the fight") in app.screen.groups[0][1]
-            assert ("?", "Keys") in app.screen.groups[1][1]
+            assert ("⏎", "Start the fight") in [r[:2] for r in app.screen.groups[0][1]]
+            assert ("?", "Keys") in [r[:2] for r in app.screen.groups[1][1]]
             await press(pilot, "escape")
             assert app.screen is slots
 

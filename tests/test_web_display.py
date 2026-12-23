@@ -3,7 +3,7 @@ waits", web-client "The fight screen laid out in the browser"): the panes, the f
 server that doesn't answer.
 
 Every test carries `web`. The rules of the switches are tested in web/client/test/screen.test.ts, the levels' in
-view.test.ts there, the transition between the views in tests/test_web_map_3d.py. `3` and `N` write settings.json: the
+view.test.ts there, the transition between the views in tests/test_web_map_3d.py. `v` on the map and `l`/`q` write settings.json: the
 data root is `tmp_path` once the fight is made.
 """
 
@@ -89,8 +89,8 @@ def title(page) -> str:
 
 
 def test_a_pane_hidden_with_a_silent_server(chromium, tmp_path, monkeypatch):
-    """Scenario "A pane hidden with a server that doesn't answer": `N` until the log hides: it is gone and the map has
-    its rows on the next frames; then `m` and `M` as quickly, the server told where it all ended."""
+    """Scenario "A pane hidden with a server that doesn't answer": `l`, `z` and `q`: the log is gone and the map has its rows on
+    the next frames; then the map maximised and hidden as quickly, the server told where it all ended."""
     with (
         fight_page(chromium, tmp_path, monkeypatch, WAREHOUSE, "--motion", "off") as (page, session, _got),
         pytest.MonkeyPatch.context() as mp,
@@ -98,16 +98,16 @@ def test_a_pane_hidden_with_a_silent_server(chromium, tmp_path, monkeypatch):
         assert shown(page, "logpane") and lit(page) == ""
         rows = window_of(page)[0][3]
         with silent(page, session, mp) as asked:
-            press(page, "N")
+            press(page, "l")
             assert lit(page) == "logpane"
-            press(page, "N")
+            press(page, "z")
             assert not shown(page, "mappane") and shown(page, "logpane")
-            press(page, "N")
+            press(page, "q")
             assert not shown(page, "logpane") and shown(page, "turn")
             assert window_of(page)[0][3] > rows
-            press(page, "M")
+            press(page, "m", "z")
             assert not shown(page, "turn") and shown(page, "strippane")
-            press(page, "M", "m", "m")
+            press(page, "q")
             assert not shown(page, "mappane") and not shown(page, "logpane")
             assert asked == []
         poll(page, lambda: session.presenter.unseen == {"mappane", "logpane"})
@@ -116,17 +116,16 @@ def test_a_pane_hidden_with_a_silent_server(chromium, tmp_path, monkeypatch):
 
 
 def test_nothing_sent_for_a_switch(chromium, tmp_path, monkeypatch):
-    """Scenario "Nothing sent for a switch": the map wide, big and back: the answers hold no pane, no cell of it."""
+    """Scenario "Nothing sent for a switch": the map maximised, back, and back in its place by the actions' key: the answers hold no pane, no cell of it."""
     with fight_page(chromium, tmp_path, monkeypatch, WAREHOUSE, "--motion", "off") as (page, session, got):
         press(page, "m")
         poll(page, lambda: session.presenter.focused == "map")
         settled(page, lambda: len(got))
         got.clear()
-        press(page, "m")
+        press(page, "z")
         assert not shown(page, "turn") and shown(page, "mappane")
-        press(page, "M")
         poll(page, lambda: session.presenter.whole == "map")
-        press(page, "M", "S")
+        press(page, "z", "z", "a", "Control+i")
         poll(page, lambda: not session.presenter.whole)
         settled(page, lambda: len(got))
         assert got and all(m["type"] == "patch" for m in got)
@@ -147,7 +146,7 @@ def test_a_pane_keeps_its_place(chromium, tmp_path, monkeypatch):
 
         on_server(session, write)
         page.wait_for_function(f"!!{SCROLLER} && {SCROLLER}.textContent.includes('line 79')", timeout=15000)
-        press(page, "m", "Shift+ArrowRight")
+        press(page, "Control+ArrowRight")
         at = page.evaluate(
             f"() => {{ const e = {SCROLLER};"
             " e.scrollTop -= 20 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--line'));"
@@ -155,18 +154,18 @@ def test_a_pane_keeps_its_place(chromium, tmp_path, monkeypatch):
         )
         frames(page)
         window = window_of(page)
-        press(page, "M")
+        press(page, "m", "z")
         assert not shown(page, "logpane")
-        press(page, "M")
+        press(page, "z")
         poll(page, lambda: not session.presenter.whole)
         assert page.evaluate(f"{SCROLLER}.scrollTop") == at > 0
         assert window_of(page)[1] == window[1] and window_of(page)[0][2:] == window[0][2:]
 
 
 def test_while_the_ai_thinks(chromium, tmp_path, monkeypatch):
-    """Scenarios "While the AI thinks", "Up a level at once" and "A switch with a server that doesn't answer": `M`, `>`
-    and `3` with a silent server: the map is big, the mezzanine shows and its title names it, and the 3D view is on once
-    its transition has played; `3`, `<` and `M` back."""
+    """Scenarios "While the AI thinks", "Up a level at once" and "A switch with a server that doesn't answer": the map
+    maximised, ctrl+`.` and `v` with a silent server: the map is big, the mezzanine shows and its title names it, and the
+    3D view is on once its transition has played; `v`, ctrl+`,` and `z` back."""
     with (
         fight_page(chromium, tmp_path, monkeypatch, LOFT, "--motion", "off", places=("2,2", "3,2")) as (
             page,
@@ -177,21 +176,21 @@ def test_while_the_ai_thinks(chromium, tmp_path, monkeypatch):
     ):
         page.wait_for_function(f"{MAP}.dataset.level === '0'", timeout=15000)
         with silent(page, session, mp) as asked:
-            press(page, "M")
+            press(page, "m", "z")
             assert not shown(page, "turn") and shown(page, "mappane")
-            press(page, ">")
+            press(page, "Control+.")
             assert page.evaluate(f"{MAP}.dataset.level") == "1" and "the mezzanine" in title(page)
-            press(page, "3")
+            press(page, "v")
             page.wait_for_function(
                 f"{THREE} && !{THREE}.dataset.morph && ['gl', 'off', 'lost'].includes({THREE}.dataset.mode)",
                 timeout=15000,
             )
             assert "3D view" in page.inner_text(".toast")
-            press(page, "3")
+            press(page, "v")
             page.wait_for_function(f"!{THREE}", timeout=15000)
-            press(page, "<")
+            press(page, "Control+,")
             assert page.evaluate(f"{MAP}.dataset.level") == "0" and "the bar floor" in title(page)
-            press(page, "M")
+            press(page, "z")
             assert shown(page, "turn")
             assert asked == []
         assert not SET.map_3d(tmp_path)
@@ -199,7 +198,7 @@ def test_while_the_ai_thinks(chromium, tmp_path, monkeypatch):
 
 
 def test_during_a_turn(chromium, tmp_path, monkeypatch):
-    """Scenario "During a turn": a walk plays; `N` until the log hides: the map takes its rows and every step of the
+    """Scenario "During a turn": a walk plays; `l`, `q`: the log hides, the map takes its rows and every step of the
     walk is still painted."""
     places = ("20,12", "30,20")
     with fight_page(chromium, tmp_path, monkeypatch, WAREHOUSE, "--motion", "on", places=places) as (
@@ -222,14 +221,14 @@ def test_during_a_turn(chromium, tmp_path, monkeypatch):
         page.evaluate("window.__fights.frames.length = 0")
         page.keyboard.press("x")
         page.wait_for_function("window.__fights.frames.length >= 1", timeout=15000)
-        press(page, "N", "N", "N", "S")
+        press(page, "l", "q", "Control+i")
         assert m.playing and not shown(page, "logpane") and window_of(page)[0][3] > rows
         poll(page, lambda: not m.playing)
         assert page.evaluate("window.__fights.frames.length") >= to[0] - x
 
 
 def test_the_focus_doesnt_wait(chromium, tmp_path, monkeypatch):
-    """Scenario "The focus doesn't wait": `D` then `F` with a slow server: the fighters' pane is lit at once, and in
+    """Scenario "The focus doesn't wait": `d` then `f` with a slow server: the fighters' pane is lit at once, and in
     every frame while both answers come in."""
     with (
         fight_page(chromium, tmp_path, monkeypatch, WAREHOUSE, "--motion", "off") as (page, session, _got),
@@ -241,11 +240,11 @@ def test_the_focus_doesnt_wait(chromium, tmp_path, monkeypatch):
             " requestAnimationFrame(look); }; look(); }"
         )
         with silent(page, session, mp) as asked:
-            press(page, "D")
+            press(page, "d")
             assert lit(page) == "detailbox"
-            press(page, "F")
+            press(page, "f")
             assert lit(page) == "side"
-        assert asked.count("focus") == 2  # noqa: PLR2004  D's and F's
+        assert asked.count("focus") == 2  # noqa: PLR2004  d's and f's
         assert lit(page) == "side" and session.presenter.focused == "side"
         runs = [k for k, _ in itertools.groupby(page.evaluate("window.__lit"))]
         assert len(runs) == 2, runs  # noqa: PLR2004  unlit, then lit for good
@@ -278,7 +277,7 @@ def test_a_key_after_the_focus(chromium, tmp_path, monkeypatch):
 def test_opened_as_remembered(chromium, tmp_path, monkeypatch):
     """Scenario "Remembered" (the settings kept by the host): the log hidden in one tab is hidden in the next one."""
     with fight_page(chromium, tmp_path, monkeypatch, WAREHOUSE, "--motion", "off") as (page, session, _got):
-        press(page, "N", "N", "N")
+        press(page, "l", "q")
         poll(page, lambda: SET.hide_log(tmp_path))
         poll(page, lambda: "logpane" in session.presenter.unseen)
         page.reload()

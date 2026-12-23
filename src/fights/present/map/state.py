@@ -74,11 +74,14 @@ MAP_BINDINGS: tuple[KY.Binding, ...] = (
 )
 
 
-def view_keys(bindings: Sequence[KY.Binding] = ()) -> dict[str, str]:
-    """{key: action}: the keys a focused map's browser answers itself (VIEW_ACTIONS), the owner's `bindings` first."""
+def view_keys(bindings: Sequence[KY.Binding] = (), own: Sequence[KY.Binding] = MAP_BINDINGS) -> dict[str, str]:
+    """{key: action}: the keys a focused map's browser answers itself (VIEW_ACTIONS), the owner's `bindings` first.
+
+    `own`: the map's own keys (MapState.keys).
+    """
     out: dict[str, str] = {}
     taken: set[str] = set()
-    for rows, prefix in ((bindings, KY.MAP_ACTION), (MAP_BINDINGS, "")):
+    for rows, prefix in ((bindings, KY.MAP_ACTION), (own, "")):
         for b in rows:
             action = b.action.removeprefix(prefix) if b.action.startswith(prefix) else ""
             if action and KY.parse_action(action)[0] in VIEW_ACTIONS:
@@ -104,6 +107,7 @@ class MapState:
     def __init__(self, target: str = "map") -> None:
         """A map with no grid or cursor yet, its hooks doing nothing (its events kept in `outbox`)."""
         self.id = target
+        self.keys: tuple[KY.Binding, ...] = MAP_BINDINGS  # its own keys while focused (a fight's has fewer)
         self._grid: dict | None = None
         self._map_id = ""
         self._level = 0

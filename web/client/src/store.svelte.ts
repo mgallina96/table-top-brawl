@@ -72,6 +72,18 @@ export const LEVEL_MARK = "\ue000"; // in a map's pane's title: the level shown 
 /** A pane's title, the level its map shows named in it. */
 export const titled = (title: string, level: string): string => title.replace(LEVEL_MARK, level ? ` · ${level}` : "");
 
+/** Pane `n`'s title, `box` it or in it: while its panel has the focus the panel's key is followed by those of z, q and v
+ * it answers ("Log (l · z q)", kit.Pane's `keys`). Among the fight's panes a panel is all of its place in the grid. */
+export function titleOf(box: NodeBox | null, n: Node | null | undefined): string {
+  const title = (n?.title as string) ?? "";
+  const keys = n?.keys as string | undefined;
+  if (!keys || !box) return title;
+  let at: NodeBox = box;
+  for (let up: NodeBox | null = box; up; up = up.parent) if (up.parent?.n.k === "Panes") at = up;
+  const lit = ui.path.has(at.n.id) || ui.focus === at.n.id;
+  return lit ? title.replace(`(${keys[0]})`, `(${keys})`) : title;
+}
+
 /** An answer older than what the page did since: its focus and its maps' cursors are let be. */
 export const stale = (): boolean => ui.taken < ui.told;
 

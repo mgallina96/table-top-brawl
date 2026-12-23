@@ -356,7 +356,7 @@ class TestTUI:
             assert app.over and [c["name"] for c in app.chars] == ["B"]
             assert "- A leaves the fight" in app.logged
             assert app.logged[-1] == (
-                "Fight over: B is the last one in the fight. Press f to bring in a fighter and go on."
+                "Fight over: B is the last one in the fight. Press F to bring in a fighter and go on."
             )
             app.open_roster()
             await settled(pilot)

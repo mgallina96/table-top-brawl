@@ -45,7 +45,7 @@ def test_bare_fight_shows_the_default_setting(monkeypatch, tmp_path):
     def look(h):
         shown["setting"] = home_setting(h)
         h.press("question_mark")
-        shown["home"] = dict(h.presenter.groups)["Home"]
+        shown["home"] = [r[:2] for r in dict(h.presenter.groups)["Home"]]
         h.press("escape")
         h.press("ctrl+q")
 

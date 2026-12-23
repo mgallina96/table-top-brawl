@@ -81,8 +81,8 @@ action with the id of a common one replaces it for this character. [Actions](act
 
 ### Optional fields
 
-- `pronoun`: `he`, `she`, `it` or `they`, what the narrator calls them, in the prose of `l`
-  ([Playing](playing.md#the-narrator-in-prose-l)). Without it the narrator uses their name and falls back on "they".
+- `pronoun`: `he`, `she`, `it` or `they`, what the narrator calls them, in the prose of `N`
+  ([Playing](playing.md#the-narrator-in-prose-n)). Without it the narrator uses their name and falls back on "they".
 - `finishers`: finisher ideas for the prose narrator when they kill, pooled with the killing action's
   ([Actions](actions.md#who-what-and-when)); a creature template's go to every one spawned from it.
 - `side`: the team they start every fight on; `lethality`: how far the AI takes them ([The AI](ai.md#lethality));
@@ -110,7 +110,7 @@ action with the id of a common one replaces it for this character. [Actions](act
 - `traits`: reactions that fire by themselves when someone dies or goes down near them, giving them a condition
   (a bodyguard who loses heart when the boss is killed): [Creatures](creatures.md#traits) has the fields.
 - `notes`: anything for the narrator: what they look like, how they carry themselves, how they act when it turns
-  ugly. The prose narrator (`l`) gets it with the tier, the style, `initiative_reason` and the stat `reasons`, so
+  ugly. The prose narrator (`N`) gets it with the tier, the style, `initiative_reason` and the stat `reasons`, so
   write them as you'd brief a writer; numbers in them are fine, the narrator turns them into words.
 
 The full list, with the editor's help for each field, is at the end of this page.

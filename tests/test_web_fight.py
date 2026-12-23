@@ -208,14 +208,14 @@ def test_a_turn_plays_on_the_client(tmp_path):
 
 
 def test_a_played_turn_at_motion_speed_two(tmp_path):
-    """fight-screen "Motion speed" in the browser: `}` steps it, and the next turn's `play` carries frames made at
+    """fight-screen "Motion speed" in the browser: ctrl+k `}` steps it, and the next turn's `play` carries frames made at
     that speed, and the speed (the client scales the effects' own durations by it)."""
     from fights.present.map import draw as MD
 
     session = WH.Session(FightProgram(setup_of(tmp_path, "--callouts", "off", "--motion-speed", "1.5")), SIZE)
     session.view_message()
     fp = session.presenter
-    session.handle({"type": "key", "key": "right_curly_bracket"})
+    key(session, "ctrl+k", "right_curly_bracket", "escape")
     assert fp.motion_speed == 2
     fp.action_id = "back_off"
     fp.actions.rebuild_actions()
@@ -273,13 +273,17 @@ def test_a_workers_post_mid_motion(tmp_path):
 
 def test_the_maps_keys_without_the_focus(tmp_path):
     """web-mapview, "Zoomed in" and "Zoom to fit" (the host's side): the fight's map node names the keys the browser
-    answers whatever has the focus, ctrl+plus and minus and `0`; pressed before the page is there, they go back to it."""
+    answers whatever has the focus, the view's ctrl keys; pressed before the page is there, they go back to it."""
     session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
     session.set_layers(on=True)
     keys = node(session.view_message(), "map")["free_keys"]
-    assert keys == {"ctrl+plus": "zoom(1)", "ctrl+minus": "zoom(-1)", "0": "fit"}
-    patch = session.handle({"type": "key", "key": "0"})
-    assert patch["ops"] == [] and session.take_plays() == [{"type": "map_key", "id": "map", "key": "0"}]
+    assert keys == {
+        **{f"ctrl+{way}": f"pan({by})" for way, by in {"left": "-4,0", "right": "4,0", "up": "0,-4", "down": "0,4"}.items()},
+        **{"ctrl+plus": "zoom(1)", "ctrl+minus": "zoom(-1)", "ctrl+0": "fit"},
+        **{"ctrl+comma": "level(-1)", "ctrl+full_stop": "level(1)", "ctrl+home": "recentre"},
+    }
+    patch = session.handle({"type": "key", "key": "ctrl+0"})
+    assert patch["ops"] == [] and session.take_plays() == [{"type": "map_key", "id": "map", "key": "ctrl+0"}]
 
 
 @pytest.mark.web
@@ -319,7 +323,7 @@ def test_the_summary_in_the_browser(tmp_path):
     fp.actions.rebuild_actions()
     key(session, "x")
     session.take_plays()
-    key(session, "s")
+    key(session, "Y")
     plays = session.take_plays()
     assert plays == [{"type": "copy", "text": fp.summaries[-1]}] and fp.summaries[-1].startswith("[Zoie Ross")
     assert session.toasts[-1].text == "Summary copied"
@@ -363,7 +367,7 @@ def test_the_screen_answers_while_the_ai_thinks(tmp_path):
     """web-fight, "The screen answers while the AI thinks": D focuses the details; x warns and logs nothing."""
     h, fp = auto_fight(tmp_path)
     assert fp.thinking
-    h.press("D")
+    h.press("d")
     assert fp.focused == "detailbox"
     before = list(fp.parts["log"].buffer.plain)
     h.press("x")
@@ -433,7 +437,7 @@ def test_the_sides_screen_in_the_harness(tmp_path):
 
     h = Harness(FightProgram(setup_of(tmp_path)), SIZE)
     fp = h.presenter
-    h.press("g")
+    h.press("S")
     sides = h.presenter
     assert isinstance(sides, Sides) and h.focused == "side0"
     first = sides.ids[0]
@@ -503,12 +507,12 @@ def test_the_scene_tags_and_an_object_in_the_harness(tmp_path):
 
     fp = FightPresenter(setup_of(tmp_path))
     h = Harness(fp, SIZE)
-    h.press("e")
+    h.press("G")
     assert isinstance(h.presenter, SceneTags) and "The map's own:" in h.text("envmap")
     h.set_field("envinput", "wall, blinding")
     h.press("enter")
     assert h.presenter is fp and fp.env == {"wall", "blinding"}
-    h.press("n")
+    h.press("O")
     assert isinstance(h.presenter, Spawn) and h.focused == "spawnlist"
     before = len(fp.session.state.ground)
     h.set_field("spawncell", "0,0")
@@ -605,7 +609,7 @@ def test_a_turn_in_chromium(chromium, tmp_path):
         poll(page, lambda: fp.dest is not None)
         assert fp.dest == (ax, ay + 1)
         # the log's selection: the browser selects, the server copies what is selected in its log
-        page.keyboard.press("N")
+        page.keyboard.press("l")
         poll(page, lambda: fp.focused == "log")
         lines = page.locator("[data-id=log] .ln")
         last = lines.count() - 1  # the log is at its end: its last two lines are in view
@@ -622,9 +626,9 @@ def test_a_turn_in_chromium(chromium, tmp_path):
 
 
 @pytest.mark.web
-def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
-    """fight-screen, "No line left under the tall map": a window a fraction of a row taller than its rows (the
-    client floors them), `m` twice: the map pane's box reaches the log pane's, with or without a target picked."""
+def test_no_line_under_the_map_in_chromium(chromium, tmp_path):
+    """A window a fraction of a row taller than its rows (the client floors them): the map pane's box reaches the log
+    pane's, no line left between them, with or without a target picked."""
     from fights.web import server as SV
     from web_browser import serving
 
@@ -633,26 +637,19 @@ def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
         page = chromium.new_page(viewport={"width": 1600, "height": 910})
         page.goto(url)
         page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
-        session = next(iter(server.sessions.by_id.values()))
-        fp = session.presenter
-        wide = "getComputedStyle(document.querySelector('[data-role=turn]')).visibility == 'hidden'"
-        for keys in (("m", "m"), ("t", "m", "m")):
-            for k in keys:  # t: the next target picked first
-                page.keyboard.press(k)
-            page.wait_for_function(wide, timeout=15000)
+        for k in ("m", "t"):  # t: the next target picked
+            page.keyboard.press(k)
             page.wait_for_function(
                 "Math.abs(document.querySelector('[data-id=mappane]')?.getBoundingClientRect().bottom"
                 " - document.querySelector('[data-id=logpane]')?.getBoundingClientRect().top) < 1",
                 timeout=15000,
             )
-            page.keyboard.press("m")  # hidden again
-            poll(page, lambda: "mappane" in fp.unseen)
 
 
 @pytest.mark.web
 def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
-    """fight-screen, "The log on the whole screen": N, N: the log's box fills the page between the header and the
-    footer; scrolled up it holds while lines come; Esc: its pane, at the newest line; N round again: hidden."""
+    """fight-screen, "The log on the whole screen": `l`, `z`: the log's box fills the page between the header and the
+    footer; scrolled up it holds while lines come; Esc: its pane, at the newest line; `l`, `q`: hidden."""
     from fights.web import server as SV
     from web_browser import serving
 
@@ -669,9 +666,9 @@ def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
             fp.log_line(f"line {i}")
         pane = page.locator("[data-id=logpane]")
         small = pane.bounding_box()["height"]
-        page.keyboard.press("N")
+        page.keyboard.press("l")
         poll(page, lambda: fp.focused == "log")
-        page.keyboard.press("N")
+        page.keyboard.press("z")
         poll(page, lambda: pane.bounding_box()["height"] > 800)
         page.wait_for_function(at_end, timeout=15000)
         page.keyboard.press("PageUp")
@@ -679,8 +676,8 @@ def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
         page.keyboard.press("Escape")
         poll(page, lambda: abs(pane.bounding_box()["height"] - small) < 1)
         page.wait_for_function(at_end, timeout=15000)
-        for _ in range(3):
-            page.keyboard.press("N")
+        for k in ("l", "q"):
+            page.keyboard.press(k)
         page.wait_for_function(
             "getComputedStyle(document.querySelector('[data-id=logpane]')).visibility == 'hidden'", timeout=15000
         )
@@ -783,7 +780,7 @@ def test_the_roster_in_the_harness(tmp_path):
 
     fp = FightPresenter(setup_of(tmp_path))
     h = Harness(fp, SIZE)
-    h.press("f")
+    h.press("F")
     assert isinstance(h.presenter, RosterDialog) and h.focused == "rosterlist"
     assert h.text("reset").startswith("[x] Reset") and h.title("rosterlist") == "Roster (l)"
     h.press("r")

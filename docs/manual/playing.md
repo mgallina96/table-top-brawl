@@ -140,14 +140,14 @@ On your fighter's turn:
    move the cursor over the shaded cells and press Enter; the actions are then judged as if you stood there. Esc goes
    back to standing still. [The map in play](map.md) has the details.
 3. **Action.** Pick one in the action list. Usable ones come first, by category; the blocked ones fold into one line,
-   "+ N blocked (h)", and `h` shows them with the reason each is blocked. The details pane says what the highlighted
+   "+ N blocked (v)", and `v` shows them with the reason each is blocked. The details pane says what the highlighted
    action rolls, what it does and what it needs.
 4. **Extra choices.** An action that picks something up shows a line with the objects in reach (`o` steps through
    them), and a compulsion that names a target shows who to send them after (`c`). An action that slips out of reach
    or throws someone lets you choose where with `w` and the map.
 5. **Move after (optional).** `W` picks a cell to move to after the action, within what is left of your speed. An
    enemy next to you who can still act keeps you in reach. See [Moving after the action](map.md#moving-after-the-action).
-6. **Dry run or act.** `d` plays the turn on a copy and logs what would have happened, tagged DRY RUN, changing
+6. **Dry run or act.** `X` plays the turn on a copy and logs what would have happened, tagged DRY RUN, changing
    nothing. `x` plays it for real: the dice are rolled, the result is logged, and the next fighter is up.
 
 Not sure? `i` asks the AI: it selects its pick (move, target and action) and lists its four best moves in the
@@ -168,7 +168,7 @@ objectives as they were (a wave that had arrived hasn't, and arrives again when 
 ended is open again. The turn panel, the fighters' bar and the map show that turn's start, with no destination chosen.
 
 - What isn't taken back: who the AI plays (`A`), the delay, lethality and the zones, and the dice. A turn you play
-  again rolls new dice, so it may come out differently. Who joined or left through `f` after the turn began, the
+  again rolls new dice, so it may come out differently. Who joined or left through `F` after the turn began, the
   sides and the scene tags changed after it began go back with it; initiative, the placement and the start of a
   scenario are not turns and stay.
 - `u` says "Nothing to undo" at the first turn, and refuses while the AI is thinking.
@@ -176,7 +176,7 @@ ended is open again. The turn panel, the fighters' bar and the map show that tur
   you could take the fighter over): `p` resumes it, `.` plays one turn.
 - In a tournament, `u` works inside a match until its result is recorded; after that the match can't be taken back.
 - The log pane and `log.txt` keep everything that was written and add a line, "# Undone: back to the start of turn 12
-  (Aida Grassi's turn)"; the big map's strip drops the narrator lines of the turns taken back, and `s` has nothing
+  (Aida Grassi's turn)"; the big map's strip drops the narrator lines of the turns taken back, and `Y` has nothing
   to copy until the next turn is played. `narration.txt` loses exactly those narrator lines (see below), so the narrator
   never reads a turn that didn't happen.
 
@@ -184,24 +184,24 @@ ended is open again. The turn panel, the fighters' bar and the map show that tur
 
 Whatever a fighter drops (knocked down, disarmed, thrown) lies on the ground where it fell, and the map shows it. To
 pick something up, move next to it (or onto it) and use **grab an object**: the object line lists what is in reach,
-dimming what this fighter isn't strong or skilled enough to lift. `n` adds a fresh object from `data/settings/base/common/objects/` to
+dimming what this fighter isn't strong or skilled enough to lift. `O` adds a fresh object from `data/settings/base/common/objects/` to
 the ground (on a cell you type, or next to the fighter whose turn it is). [Objects](objects.md) explains damage, throws
 and ranged weapons.
 
 ### Who is in the fight
 
-`f` opens the roster screen. Enter on a fighter makes them leave (only someone standing, not clinched, and not when it
+`F` opens the roster screen. Enter on a fighter makes them leave (only someone standing, not clinched, and not when it
 would leave fewer than two in the fight). Enter on a sheet brings it in: they roll initiative and are placed by an
 exit. Enter on a creature spawns a new one ("Wolf 1", "Wolf 2"...). `r` toggles whether a joiner comes back fresh or
 as they left. Beside the list, a fighter's summary ends with their latest autopsy, when the narrator wrote one.
 
-`g` opens the sides screen: each fighter's side (the same name means allies; empty means on their own), their
+`S` opens the sides screen: each fighter's side (the same name means allies; empty means on their own), their
 lethality (how far the AI goes with them), their attitude (how the AI plays them: aggressive, defensive, passive,
 avoiding or follow, [The AI](ai.md#attitudes)) and whether the AI plays them. These hold for this fight only and are
 saved with it. On the command line: `--side NAME=SIDE`, `--lethality NAME=LEVEL`, `--attitude NAME=ATTITUDE`,
 `--auto NAME`; an attitude that isn't one of the five stops with a usage error naming them.
 
-`e` edits the scene tags, words that some actions need (`blinding` for a flash of light, `wall` for a wall slam in a
+`G` edits the scene tags, words that some actions need (`blinding` for a flash of light, `wall` for a wall slam in a
 place with no wall on the map). `--env wall,blinding` sets them at the start.
 
 ### Editing a fighter
@@ -234,16 +234,16 @@ On the way there:
 - **Yielding.** Badly hurt fighters may lose their nerve and want out: for a few turns they can only break free, back
   off or run for it.
 - **Fleeing.** A fighter on or next to an exit, with nobody within reach, can **run for it**; if it works they leave the
-  fight (and can be brought back in with `f`).
+  fight (and can be brought back in with `F`).
 
 A scenario ends on its objectives instead: the first one met, in the order the scenario lists them, gives the outcome
-("Players win: ..."). `K` keeps playing after that, with no more objectives checked. `f` brings someone in after
+("Players win: ..."). `K` keeps playing after that, with no more objectives checked. `F` brings someone in after
 the end, and the fight goes on.
 
 ## The narrator's lines
 
-Every turn ends with a narrator line in its own colour: the turn in plain words, with no numbers. `s` copies the last
-turn's line (and those of any skipped turns after it) to the clipboard; with `P` on, it copies where everyone is,
+Every turn ends with a narrator line in its own colour: the turn in plain words, with no numbers. `Y` copies the last
+turn's line (and those of any skipped turns after it) to the clipboard; with positions on (ctrl+k `p`), it copies where everyone is,
 in words, first. ctrl+c copies the text you selected in the log with the mouse; it never quits.
 
 The narrator lines are also kept on their own in the fight's folder, in `narration.txt`, to write the scene from:
@@ -255,34 +255,35 @@ even its heading. A resumed fight goes on in the same file (a round you quit hal
 A turn you take back with `u` takes its narrator lines off the end of the file (the other lines are not touched, and
 a round left empty loses its heading); the turns played in its place are written under `Round N` again.
 
-## The narrator in prose (`l`)
+## The narrator in prose (`N`)
 
-`l` asks a language model (Claude Sonnet, by Anthropic) to tell the turns since its last passage as prose: one to four
+`N` and then Enter ask a language model (Claude Sonnet, by Anthropic) to tell the turns since its last passage as prose: one to four
 sentences after one exchange, a paragraph when several turns went by (a recap), two or three in a crowd, where every death and fall is told
 and the minor exchanges are grouped as the fight around them.
 Play goes on while it writes, usually a few seconds; the passage arrives in the log in the narrator's colour, in
-italics, shows in the big map's strip, and goes into `narration.txt` under its round. Pressing `l` again before it
-arrives only says "The narrator is still writing". Pressing it when nothing was played since its last passage is a
+italics, shows in the big map's strip, and goes into `narration.txt` under its round. Pressing `N` again before it
+arrives only says "The narrator is still writing". Asked again (`N`, Enter) when nothing was played since its last passage, it makes a
 **retry**: the narrator writes the same turns again, and the new passage replaces the old one in the fight's record,
 `narration.txt` and the strip (the log pane keeps both, under "# The narrator rewrote its last passage:"). Retry as
-often as you like; each one rolls the finisher again, unless you picked it (`L`, below). When a passage comes with a finisher, the log notes it first:
+often as you like; each one rolls the finisher again, unless you picked it (below). When a passage comes with a finisher, the log notes it first:
 `# Finisher asked: A kills B with jab, the idea "..."` (or "no idea: the narrator invents it").
 
-**Choosing what is told (`L`).** `L` (shift+l) opens a panel: what to tell on the left, what goes with it on the right.
-Only the **Narrate** button asks for the passage: a click on a turn just picks it, and Enter in the list or in a field
-goes to the button (Enter again presses it). Tab goes through the panel; Esc closes it and nothing is asked. On the
+**Choosing what is told.** `N` opens a panel: what to tell on the left, what goes with it on the right.
+Only the **Narrate** button asks for the passage. It has the focus as the panel opens, so Enter tells the first of the
+list at once; a click on a turn just picks it, and Enter in the list or in a field
+goes to the button (Enter again presses it). Up and down go through the list from the button too. Tab goes through the panel; Esc closes it and nothing is asked. On the
 left:
 
-- everything since the last passage, what `l` would tell;
-- no turn: an aftermath or an autopsy alone, as things are now. The turns not told yet stay for `l`;
-- the last passage again, when nothing is new, with what you had picked for it;
+- everything since the last passage, or, when nothing is new, the last passage again with what you had picked for it: the
+  first of the list;
+- no turn: an aftermath or an autopsy alone, as things are now. The turns not told yet stay for the next passage;
 - each turn of the fight, newest first, with its number in the log. It is told by itself, as things stood then. The next
-  `l` still tells the turns around it and skips that one. A turn marked "told" has its passage written again in place.
+  passage on the turns since still tells the turns around it and skips that one. A turn marked "told" has its passage written again in place.
 
 The field above filters the list ("turn 12", a name). In `narration.txt` a passage goes under the round you asked it in.
 
-**Finisher.** Shown for each kill in those turns: no finisher, one the narrator invents, one you write, or one of the
-ideas of the action and the killer. The setting's chance is skipped. What you write is for this passage only: it is never
+**Finisher.** Shown for each kill in those turns: by the setting's chance (as it opens), no finisher, one the narrator
+invents, one you write, or one of the ideas of the action and the killer. What you write is for this passage only: it is never
 saved on the sheet or the action, but the field offers it again until the fight is closed.
 
 **Aftermath.** Shown when someone is dead: something done to a body, for the story alone. Pick who does it (the killer
@@ -299,20 +300,20 @@ too. It works the same whatever the gore settings.
 
 **Autopsy.** One long last paragraph that shows how every injury of the whole fight looks at that moment, still fresh,
 in plain words, and what was done to the body since. It goes along the body part by part, whatever the order of the blows, and ends on the cause of
-death when they are dead. With an aftermath it is of the same body; else pick anyone, the dead first, the living too. `l`
-adds it by itself to a finisher that ends the fight, the one that leaves the killer no enemy able to act.
+death when they are dead. With an aftermath it is of the same body; else pick anyone, the dead first, the living too. The narrator
+adds it by itself to a finisher left to chance that ends the fight, the one that leaves the killer no enemy able to act.
 If something in it is vague or missing, **Ask about it** under it puts a question to the narrator
 ([The narration panel](fight-screen.md#the-narration-panel)).
 
-**Model.** Under the form: the one that writes this passage and the next ones until the fight is closed, `l` included. It
-starts on the one of the settings ([below](#the-narrator-in-prose-l)).
+**Model.** Under the form: the one that writes this passage and the next ones until the fight is closed. It
+starts on the one of the settings ([below](#the-narrator-in-prose-n)).
 
-Pressing `l` with nothing new played writes the last passage again with the same finisher, aftermath and autopsy you
-picked for it. The old one is hidden, not lost: `X` in the narration panel shows it, so you can compare two models,
+`N` and Enter with nothing new played write the last passage again with the same finisher, aftermath and autopsy you
+picked for it. The old one is hidden, not lost: `v` in the narration panel shows it, so you can compare two models,
 and restores it if you liked it better ([The narration panel](fight-screen.md#the-narration-panel)).
 
 **Setting up a situation (`E`).** To see how the narrator tells something in particular, don't play up to it: press
-`E` (shift+e), change the fighters, then play the one turn and press `l` or `L` ([Editing a
+`E` (shift+e), change the fighters, then play the one turn and press `N` ([Editing a
 fighter](#editing-a-fighter)). `u` takes the turn back to just after the edit, so the same situation can be played
 again with another action.
 
@@ -326,9 +327,9 @@ bottle on the floor), how everyone stands when those turns begin (hurt, on the g
 the fight. The one thing it may add is a finisher: now and then (the setting's `finisher_chance`,
 [Settings](settings.md#narratormd)) the action leaves the victim broken and the killer ends them with one more act,
 told in a paragraph of its own. A passage that comes back empty is dropped ("The narrator's line didn't fit
-and was dropped"), and nothing is recorded; press `l` again for another try.
+and was dropped"), and nothing is recorded; press `N` again for another try.
 
-- **What it sends, and to whom.** Only when you press `l` or ask something about an autopsy: the fighters' names and the facts of the turns, to
+- **What it sends, and to whom.** Only when you press Narrate or ask something about an autopsy: the fighters' names and the facts of the turns, to
   Anthropic's API. Nothing is sent otherwise.
 - **Credentials.** The narrator uses the Claude API, billed to a Claude Console account (platform.claude.com), not
   a Claude Pro or Max subscription. Give the game its own credential, so nothing else on the machine (Claude Code,
@@ -337,7 +338,7 @@ and was dropped"), and nothing is recorded; press `l` again for another try.
     folder (`%APPDATA%\fights\anthropic-api-key` on Windows, `~/Library/Application Support/fights/` on macOS,
     `~/.local/share/fights/` on Linux; `FIGHTS_ANTHROPIC_KEY_FILE` names another file). It is outside the checkout,
     so no commit carries it. You don't have to make it: the first time the narrator finds no key (or its key is
-    refused), `l` or an autopsy's Ask opens a prompt for one; paste the key, Enter saves it there and asks again,
+    refused), Narrate or an autopsy's Ask opens a prompt for one; paste the key, Enter saves it there and asks again,
     Esc closes the prompt with nothing saved. Or
   - `FIGHTS_ANTHROPIC_API_KEY`: an API key from the Console, for one terminal; or
   - `FIGHTS_ANTHROPIC_PROFILE`: the name of a profile made with `ant auth login --profile NAME` (a browser sign-in,
@@ -349,15 +350,15 @@ and was dropped"), and nothing is recorded; press `l` again for another try.
   `ANTHROPIC_API_KEY` or the active `ant` profile, like any program using the API; avoid setting `ANTHROPIC_API_KEY`
   for your whole account, since Claude Code would use it too. In PowerShell, for one terminal:
   `$env:FIGHTS_ANTHROPIC_API_KEY = "sk-ant-..."; uv run fight`. Offline, when the API fails, or when the key prompt is
-  closed, `l` says why and the fight goes on untouched.
+  closed, the narrator says why and the fight goes on untouched.
 - **The model.** `"narrator_model"` in `data/settings.json` ([Settings](settings.md#narrator_model)), or another one picked
-  in `L` for this fight. It ships as `claude-sonnet-5-5`: `claude-haiku-5-5` is about twenty times cheaper and faster, but
+  in the panel (`N`) for this fight. It ships as `claude-sonnet-5-5`: `claude-haiku-5-5` is about twenty times cheaper and faster, but
   softens grim finishers; `claude-opus-5-5` is about twice the price and `claude-fable-5-2` four times.
 - **The cost.** A passage is one request: about a cent with Sonnet, so a long fight costs well under a dollar.
 
 A passage is written once and kept in the fight's log (`fight.commands`): resuming, replaying (`uv run fights-web
 --replay DIR`) or forking the fight shows it again and never asks the model. Taking a turn back with `u` takes back
-the passages that told it (hidden in the panel, where `X` shows them; the narrator forgets them); a passage still being written when its turns are taken back is dropped.
+the passages that told it (hidden in the panel, where `v` shows them; the narrator forgets them); a passage still being written when its turns are taken back is dropped.
 
 ## Saving and resuming
 
@@ -393,8 +394,8 @@ To start the same fight over, with everyone fresh and the ground empty:
 uv run fight --resume <saves>/<date>_<time> --reset
 ```
 
-A fight that is already over opens at its end, as you left it: the narrator goes on with its aftermath (`l`, `L`), `u`
-takes the last turn back, `E` edits a fighter, and `f` brings someone in and the fight goes on.
+A fight that is already over opens at its end, as you left it: the narrator goes on with its aftermath (`N`), `u`
+takes the last turn back, `E` edits a fighter, and `F` brings someone in and the fight goes on.
 
 ## Your saves on another machine
 

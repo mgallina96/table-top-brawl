@@ -27,8 +27,8 @@ flat.
 
 ### Requirement: Input during the transition
 
-The fight map's node SHALL carry `view_key`, the key of the view switch on the focused map (`v`), in the detail view of a client that
-draws the layers. During a transition the client SHALL treat input so: the view key SHALL reverse the transition from
+The fight map's node SHALL carry the view switch's key on the focused map (`v`) among its `view_keys`, in the detail view of a
+client that draws the layers. During a transition the client SHALL treat input so: the view key SHALL reverse the transition from
 where it is (the time already played played back); any other key SHALL end it at its destination before the key is
 answered in the client or sent; a press on the map SHALL end it at its destination and SHALL then be taken by the view that
 shows; a pointer move SHALL send nothing; a motion (`play`) reaching the map SHALL end it at its destination and play

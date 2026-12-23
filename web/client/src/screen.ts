@@ -1,17 +1,16 @@
-// What of the fight screen's panes shows, the browser's own (display-switches-client): the map hidden, shown, over the
-// panels (wide) or on the whole screen (big), the log shown, on the whole screen or hidden, the sides, the 3D view. No
-// DOM, no Svelte: App.svelte gives press() a key's action (the tree's `switches`) and what is on the page, and does
-// what the answer asks: the focus moved, the map looked at, a notice, a setting kept by the server.
+// What of the fight screen's panes shows, the browser's own (display-switches-client, keyboard): the one that has all
+// the room (`full`), the ones hidden, the sides, the 3D view. No DOM, no Svelte: App.svelte gives press() a key's action
+// (the tree's `switches`) and what is on the page, and does what the answer asks: the focus moved, the map looked at, a
+// notice, a setting kept by the server.
 //
-// The big log lies over the big map: `big` stays while `full` is on, and shows again when it goes.
+// A panel's key only ever goes to the panel; what changes it (z, q, and v on the map) acts on the focused one.
 import { MAP_MIN_ROWS, NARROW, type Role, type Shown, type Size } from "./layout";
 import type { Node } from "./protocol";
 
 export interface ScreenState {
-  map: "auto" | "hidden" | "shown" | "wide"; // auto: hidden on a small window, till a key says
-  big: boolean;
-  log: boolean;
-  full: boolean; // the log on the whole screen
+  full: Role | null; // the pane with all the room between the header and the footer
+  map: "auto" | "hidden" | "shown"; // auto: hidden on a small window, till a key says
+  hidden: Role[]; // of the others: "bar", "details", "log"
   sides: boolean;
   view3d: boolean;
 }
@@ -24,8 +23,9 @@ export interface PanesNode extends Node {
   roles: Record<string, Role>; // {a child's id: which pane it is}
   switches: Record<string, string>; // {key: action}
   acts: string[];
+  opens: string[]; // what opens a dialog of the server's: the keys after it wait for the answer
   home: string[]; // Esc from these goes back to the actions
-  names: Record<string, string>; // {id: how a notice calls its pane}
+  names: Partial<Record<Role, string>>; // {role: how a notice calls its panel}
   beside: number; // the columns the narration takes
   strip: number; // the rows of the log under the big map (0: hidden)
   fight: string;
@@ -50,125 +50,112 @@ export interface Move {
 }
 
 export const ACTIONS = "actions";
-export const MAP = "map";
-const LOG_IDS = ["log", "strip"];
+export const VIEW_3D = "view_3d"; // the action of `v` among the focused map's view keys
 
-/** A fight as it opens (`panes`: a replay has no key for the 3D view nor for the log, so both are as they are there). */
+/** A fight as it opens (`panes`: a replay hides nothing and has no 3D view, so both are as they are there). */
 export function opening(settings: Settings, panes: PanesNode): ScreenState {
-  const actions = Object.values(panes.switches);
-  const logged = actions.some((a) => paneOf(a)?.includes("log"));
+  const fight = Object.values(panes.switches).includes("maximise");
   return {
-    map: actions.includes("map") ? "auto" : "shown",
-    big: false,
-    log: !(logged && settings.hide_log),
-    full: false,
+    full: null,
+    map: fight ? "auto" : "shown",
+    hidden: fight && settings.hide_log ? ["log"] : [],
     sides: false,
-    view3d: actions.includes("view_3d") && settings.map_3d,
+    view3d: fight && settings.map_3d,
   };
 }
 
 /** The panes' part of the layout. */
 export function shownOf(s: ScreenState, [cols, rows]: Size): Shown {
-  const map = s.map === "auto" ? (cols >= NARROW && rows >= MAP_MIN_ROWS ? "shown" : "hidden") : s.map;
-  return { map: s.big ? "big" : map, log: s.full ? "full" : s.log ? "shown" : "hidden" };
+  const map = s.map === "auto" ? cols >= NARROW && rows >= MAP_MIN_ROWS : s.map === "shown";
+  return { full: s.full, hidden: map ? s.hidden : [...s.hidden, "map"] };
 }
 
 /** Whether the pane of `role` shows. */
 export function visible(role: Role, s: ScreenState, page: Pick<Page, "size" | "panes">): boolean {
-  const shown = shownOf(s, page.size);
-  if (shown.log === "full") return role === "log";
-  if (shown.map === "big") return role === "map" || (role === "strip" && page.panes.strip > 0) || (role === "note" && page.panes.strip > 0);
-  if (role === "strip" || role === "note") return false;
-  if (role === "log") return shown.log === "shown";
-  if (role === "map") return shown.map !== "hidden";
-  return role === "bar" || shown.map !== "wide";
+  if (role === "strip" || role === "note") return s.full === "map" && page.panes.strip > 0;
+  if (s.full) return role === s.full;
+  return !shownOf(s, page.size).hidden.includes(role);
 }
 
 /** Whether the sides show: by the key, or while the server says a target is being picked. */
 export const sidesOn = (picking: unknown, s: ScreenState | null): boolean => picking === true || !!s?.sides;
 
-const paneOf = (action: string) => /^focus_pane\('([^']*)'\)$/.exec(action)?.[1].split("|") ?? null;
+const paneOf = (action: string): string | null => /^focus_pane\('([^']*)'\)$/.exec(action)?.[1] ?? null;
 
-/** `focus` when it shows with `s`, else the actions (else the map: the big map, the wide one). */
-function kept(s: ScreenState, page: Page, focus: string | null): string | undefined {
-  const role = focus === null ? null : page.holds(focus);
-  if (!role || visible(role, s, page)) return undefined;
-  return visible("turn", s, page) ? ACTIONS : MAP;
+const roleNow = (page: Page): Role | null => (page.focus === null ? null : page.holds(page.focus));
+
+/** `s` with the pane of `role` shown again, or hidden. */
+function put(s: ScreenState, role: Role, shown: boolean): ScreenState {
+  if (role === "map") return { ...s, map: shown ? "shown" : "hidden" };
+  const others = s.hidden.filter((r) => r !== role);
+  return { ...s, hidden: shown ? others : [...others, role] };
 }
 
-/** The answer to a key bound to `action` (null: not one of these). */
+/** The answer to a key bound to `action` (null: not one of these, or not the page's now: z and q in the story). */
 export function press(s: ScreenState, action: string, page: Page): Move | null {
-  if (action === "map") return mapKey(s, page);
-  if (action === "expand") return bigKey(s, page);
-  if (action === "side_overlay") return { state: { ...s, sides: !s.sides } };
-  if (action === "view_3d") {
+  if (action === "side_overlay") return visible("map", s, page) ? { state: { ...s, sides: !s.sides } } : { state: s };
+  if (action === VIEW_3D) {
     const view3d = !s.view3d;
     return { state: { ...s, view3d }, notice: [view3d ? "3D view" : "Tactical view", "information"], setting: ["map_3d", view3d] };
   }
-  const ids = paneOf(action);
-  if (!ids) return null;
-  return ids.includes("log") ? logKey(s, page) : paneKey(s, page, ids);
+  if (action === "maximise") return maximise(s, page);
+  if (action === "hide_panel") return hide(s, page);
+  const id = paneOf(action);
+  return id === null ? null : goTo(s, page, id);
 }
 
-/** m: the map shown and focused; focused, over the panels; there, hidden (the big map too). */
-function mapKey(was: ScreenState, page: Page): Move {
-  const s = { ...was, full: false };
-  if (s.big) return { state: { ...s, big: false, map: "hidden" }, focus: ACTIONS };
-  const map = shownOf(s, page.size).map;
-  if (map === "hidden") return { state: { ...s, map: "shown" }, focus: MAP };
-  if (was.full || page.focus !== MAP) return { state: s, focus: MAP };
-  if (map === "shown") return { state: { ...s, map: "wide" }, look: "show" };
-  return { state: { ...s, map: "hidden" }, focus: ACTIONS };
+/** A panel's key: it shows, another one's room given back, and has the focus. There already: nothing. */
+function goTo(s: ScreenState, page: Page, id: string): Move {
+  const role = page.holds(id);
+  if (!role) return { state: s };
+  const roomy = s.full === null || s.full === role ? s : { ...s, full: null };
+  const look = s.full === "map" && role !== "map" ? "show" : undefined;
+  if (visible(role, roomy, page)) return { state: roomy, focus: id, look };
+  return { state: put(roomy, role, true), focus: id, look, setting: role === "log" ? ["hide_log", false] : undefined };
 }
 
-/** M: the big map in, or back out (from the big log: the big map, whatever it covered). */
-function bigKey(s: ScreenState, page: Page): Move {
-  if (s.full || !s.big) return { state: { ...s, full: false, big: true }, focus: MAP, look: "turn" };
-  const state = { ...s, big: false };
-  return { state, focus: kept(state, page, page.focus), look: "show" };
+/** z: the focused panel has all the room, or gives it back; the focus stays. */
+function maximise(s: ScreenState, page: Page): Move | null {
+  const role = roleNow(page);
+  if (!role) return null;
+  const full = s.full === role ? null : role;
+  return { state: { ...s, full }, look: role === "map" ? (full ? "turn" : "show") : undefined };
 }
 
-/** N: the log (the big map's strip) focused; focused, on the whole screen; there, hidden (over the big map: back to
- * it); hidden, shown again. */
-function logKey(s: ScreenState, page: Page): Move {
-  if (s.full) {
-    const state = { ...s, full: false };
-    return s.big ? { state, focus: MAP } : { state: { ...state, log: false }, focus: ACTIONS, notice: ["Log hidden: N shows it", "information"], setting: ["hide_log", true] };
-  }
-  if (page.focus !== null && LOG_IDS.includes(page.focus)) return { state: { ...s, full: true }, focus: "log" };
-  if (!s.log && !s.big) return { state: { ...s, log: true }, focus: "log", notice: ["Log shown", "information"], setting: ["hide_log", false] };
-  return paneKey(s, page, LOG_IDS);
+/** q: the focused panel hidden, the actions focused; they stay. */
+function hide(s: ScreenState, page: Page): Move | null {
+  const role = roleNow(page);
+  if (!role) return null;
+  if (role === "turn") return { state: s };
+  const key = Object.entries(page.panes.switches).find(([, a]) => page.holds(paneOf(a) ?? "") === role)?.[0];
+  const name = page.panes.names[role] ?? role;
+  return {
+    state: put({ ...s, full: null }, role, false),
+    focus: ACTIONS,
+    notice: [`${name[0].toUpperCase()}${name.slice(1)} hidden: ${key} shows it`, "information"],
+    setting: role === "log" ? ["hide_log", true] : undefined,
+  };
 }
 
-/** A panel's key: the panes back from the big log, the first of `ids` that shows focused, or a word that none does. */
-function paneKey(was: ScreenState, page: Page, ids: string[]): Move {
-  const s = { ...was, full: false };
-  const role = (id: string) => page.holds(id);
-  const id = ids.find((x) => role(x) && visible(role(x)!, s, page));
-  if (id) return { state: s, focus: id };
-  const back = was.full ? { focus: s.big ? MAP : ACTIONS } : {};
-  return { state: s, ...back, notice: [`The ${page.panes.names[ids[0]] ?? ids[0]} pane isn't shown now`, "warning"] };
-}
-
-/** Esc: the big log back in its pane, the strip's focus to the big map, a panel's to the actions; null: the server's. */
+/** Esc: a maximised panel's room given back, a panel's focus to the actions; null: the server's (the map's Esc). */
 export function escape(s: ScreenState, page: Page): Move | null {
-  if (s.full) return page.focus === null || page.holds(page.focus) ? { state: { ...s, full: false }, focus: s.big ? MAP : ACTIONS } : null;
-  if (page.focus === null || !page.panes.home.includes(page.focus)) return null;
-  return { state: s, focus: page.focus === "strip" ? MAP : ACTIONS };
+  if (s.full && s.full !== "map") return page.focus === null || page.holds(page.focus) ? { state: { ...s, full: null }, focus: ACTIONS } : null;
+  return page.focus !== null && page.panes.home.includes(page.focus) ? { state: s, focus: ACTIONS } : null;
 }
 
-/** The panes given back before a key that acts is sent. */
+/** The panes given back before a key that acts is sent: the focus stays on a map or a choice, else on the actions. */
 export function act(s: ScreenState, page: Page): Move {
-  if (!s.full && !s.big) return { state: s };
-  const state = { ...s, full: false, big: false };
-  return { state, focus: s.full ? ACTIONS : kept(state, page, page.focus), look: s.big ? "show" : undefined };
+  if (!s.full) return { state: s };
+  const state = { ...s, full: null };
+  const role = roleNow(page);
+  const stays = role === "turn" || (role === "map" && visible("map", state, page));
+  return { state, focus: stays || !role ? undefined : ACTIONS, look: s.full === "map" ? "show" : undefined };
 }
 
-/** The server moved the focus to `id`: a hidden map shows for it, the big log goes for anything but itself. */
+/** The server moved the focus to `id`: its pane shows, and another's room is given back. */
 export function focused(s: ScreenState, id: string | null, page: Page): ScreenState {
   const role = id === null ? null : page.holds(id);
   if (!role) return s; // the narration beside the panes, a dialog over them
-  const out = s.full && role !== "log" ? { ...s, full: false } : s;
-  if (role === "map" && !visible("map", out, page)) return { ...out, map: "shown" };
-  return out;
+  const out = s.full && role !== s.full ? { ...s, full: null } : s;
+  return visible(role, out, page) ? out : put(out, role, true);
 }

@@ -74,7 +74,7 @@ class FightLogic:
     tournament's match, a campaign's step, a place of a world) overrides its methods as before.
     """
 
-    narrator = None  # the narrator's provider (narrator.Provider; None: Claude, made at the first `l`)
+    narrator = None  # the narrator's provider (narrator.Provider; None: Claude, made at the first `N`)
     OUTCOME_HINT = "K keeps going."  # said after a scenario's outcome (a tournament match says how to go back)
     # the AI turn stream (ai-turn-stream): the AI's picks computed ahead while turns animate (FightPresenter sets it;
     # off, the AI thinks turn by turn, the reference path tests/test_ai_stream.py compares with)
@@ -215,13 +215,13 @@ class FightLogic:
         """setup_fight(): the log file, the copied summaries, the map's overlays, rulers, motion and callouts."""
         self.log_path = log_path  # every log line is also appended here (opened on mount)
         self.log_file = None
-        self.summaries: list[str] = []  # narrator lines of the last played turn and the skipped ones after it, for `s`
+        self.summaries: list[str] = []  # narrator lines of the last played turn and the skipped ones after it, for `Y`
         self.summary_actor: str | None = None  # who played that turn (the positions line's horizon)
-        self.with_positions = False  # `P`: `s` copies the positions line first (not saved)
-        self.overlays: tuple = ()  # `O`: the map's overlays, OVERLAYS in turn (not saved)
+        self.with_positions = False  # ctrl+k p: `Y` copies the positions line first (not saved)
+        self.overlays: tuple = ()  # ctrl+k o: the map's overlays, OVERLAYS in turn (not saved)
         self.target_list_open = False  # `T`'s list is up: a pick under way (the side overlay shows)
-        self.rulers = False  # `R`: coordinate rulers on the map pane (when it has room; not saved)
-        # `Z` / --motion: a turn is animated on the map before the next one starts (off in library use and tests)
+        self.rulers = False  # ctrl+k r: coordinate rulers on the map pane (when it has room; not saved)
+        # ctrl+k m / --motion: a turn is animated on the map before the next one starts (off in library use and tests)
         self.motion = motion
         self.motion_said = motion  # the sub-title says "motion off" once motion was on (or Z was pressed)
         # --callouts: the action and its outcome as short labels on the map after each turn (off in library use)
@@ -257,11 +257,12 @@ class FightLogic:
         self.then_mode = False  # the map cursor is picking `then` (W) instead of `dest`
         self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
         # what the browser shows is its own (web/client/src/screen.ts); it says so with the focus (screen_told())
-        self.whole = ""  # which pane has the whole screen there: "map" (M), "log" (N on the focused log), "": none
+        self.whole = ""  # which pane has the whole screen there: the id its focus is on ("map", "log" ...), "": none
         self.unseen: frozenset = frozenset()  # the ids of the panes hidden there
         self.given_back = 0  # how often a pick or an undo gave the panes back from it (panes_back())
-        self.narration_on = False  # V: the narration panel is open
-        self.narration_all = False  # X: it shows the hidden passages too
+        self.narration_on = False  # s: the narration panel is open
+        self.narration_all = False  # v there: it shows the hidden passages too
+        self.narration_full = False  # z there: it has the whole screen
         # the log strip under the expanded map: the narrator's lines ("summary") or every line ("all", B), b's height
         self.strip_mode = "summary"
         self.strip_size = 0  # index in STRIP_SIZES
@@ -594,7 +595,7 @@ class FightLogic:
 
     def actions_hint(self) -> str:
         """The action list's bottom line: the keys that play the selected action."""
-        return "x act · d dry run"
+        return "x act · X dry run"
 
     def move_reach(self) -> dict:
         """The cells the actor's free move reaches, with their cost (a peaceful place: any distance, in peace)."""
@@ -628,7 +629,7 @@ class FightLogic:
 
     # ------------------------------------------------------------------ the log strip (expanded map)
     def action_strip_size(self) -> None:
-        """b: the expanded map's log strip, 4 lines -> 8 lines -> hidden."""
+        """ctrl+k s: the expanded map's log strip, 4 lines -> 8 lines -> hidden."""
         self.strip_size = (self.strip_size + 1) % len(STRIP_SIZES)
         rows = STRIP_SIZES[self.strip_size]
         self.notify(f"Log strip: {rows} lines" if rows else "Log strip hidden")
@@ -636,7 +637,7 @@ class FightLogic:
         self.log_strip.redraw_strip()
 
     def action_strip_mode(self) -> None:
-        """B: the strip shows the narrator's lines, or the whole log."""
+        """ctrl+k l: the strip shows the narrator's lines, or the whole log."""
         self.strip_mode = "all" if self.strip_mode == "summary" else "summary"
         self.notify("Log strip: " + ("the whole log" if self.strip_mode == "all" else "the narrator's lines"))
         self.log_strip.redraw_strip()
@@ -663,11 +664,11 @@ class FightLogic:
 
     # ------------------------------------------------------------------ the map: destination and away cell
     def action_overlay_cycle(self) -> None:
-        """`O`: the map's overlays, in turn: none, threat, sight, threat and sight (the sub-title says which)."""
+        """ctrl+k o: the map's overlays, in turn: none, threat, sight, threat and sight (the sub-title says which)."""
         self.board.cycle_overlays()
 
     def action_rulers(self) -> None:
-        """`R`: coordinate rulers on the map's top and left edges, or not (the browser draws them where they fit)."""
+        """ctrl+k r: coordinate rulers on the map's top and left edges, or not (the browser draws what fits)."""
         self.rulers = not self.rulers
         self.notify("Rulers " + ("on" if self.rulers else "off"))
 
@@ -691,8 +692,8 @@ class FightLogic:
             side_color(c, self.sides, self.side_colors, palette_of(self.tileset))
 
     def screen_told(self, whole: str, hidden: Iterable[str]) -> None:
-        """The browser says what it shows: the pane with the whole screen (`whole`), the panes hidden."""
-        self.whole = whole if whole in {"map", "log"} else ""
+        """What the browser shows: the part focused in the pane with the whole screen (`whole`), the panes hidden."""
+        self.whole = whole
         self.unseen = frozenset(hidden)
 
     def map_seen(self) -> bool:
@@ -700,13 +701,13 @@ class FightLogic:
         return "mappane" not in self.unseen and not self.covered()
 
     def panes_back(self) -> None:
-        """The panes given back from the big map or the whole-screen log, if the browser has one."""
+        """The panes given back from a maximised one, if the browser has one."""
         if self.whole:
             self.whole = ""
             self.given_back += 1
 
     def action_status_order(self) -> None:
-        """v: the next order for a big fight's status table (distance, initiative, side)."""
+        """V on the fighters: the next order for a big fight's bar (distance, initiative, side)."""
         self.roster.next_status_order()
 
     def action_where_away(self) -> None:
@@ -867,7 +868,7 @@ class FightLogic:
         self.board.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         self.show_turn_start()
-        if not (self.whole or self.covered()):  # the big map and the big log keep the focus
+        if not (self.whole or self.covered()):  # a maximised panel keeps the focus
             self.part("actions").focus()
         self.autoplay.start_auto()
         return None
@@ -889,19 +890,11 @@ class FightLogic:
         self.log_strip.undo.undo()
 
     def action_narrate(self) -> None:
-        """l: the narrator tells the turns since its last line (fight/narrate.py)."""
+        """N: what the narrator tells, the turns since its last passage unless another is picked (fight/narrate.py)."""
         self.teller.press()
 
-    def action_narrate_choosing(self) -> None:
-        """L: the same, the turns (or one turn) and each kill's finisher chosen from lists first."""
-        self.teller.press(choose=True)
-
-    def action_narration(self) -> None:
-        """V: the narration panel opened and focused; focused, closed."""
-        raise NotImplementedError
-
-    def action_narration_all(self) -> None:
-        """X: the hidden passages shown in the narration panel, or hidden again."""
+    def action_story(self) -> None:
+        """s: the narration panel opened and focused."""
         raise NotImplementedError
 
     def cleanup(self) -> None:
@@ -952,7 +945,7 @@ class FightLogic:
             msg = "Nobody is left standing (everyone alive is down). Fight stopped."
         else:
             msg = "Fight over: everybody is dead."
-        msg += " Press f to bring in a fighter and go on."
+        msg += " Press F to bring in a fighter and go on."
         self.log_line(msg, "bold green")
         self.notify(msg, timeout=10)
         self.actions.set_acting(on=False)
@@ -1089,7 +1082,7 @@ class FightLogic:
         if self.objectives is None or not self.over or not self.sc.outcome or self.sc.done:
             return self.notify("K keeps a scenario going after its outcome", severity="warning")
         if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
-            return self.notify("Nobody left to keep going with: press f to bring in a fighter", severity="warning")
+            return self.notify("Nobody left to keep going with: press F to bring in a fighter", severity="warning")
         self.sc.done = True
         self.over = False
         self.actions.set_acting(on=True)
@@ -1106,13 +1099,13 @@ class FightLogic:
         self.board.refresh_map()
 
     def action_toggle_blocked(self) -> None:
-        """h: the blocked actions in the list (marked, with their reasons in the details), or folded into a line."""
+        """`v` on the actions: the blocked ones in the list (marked, their reasons in the details), or folded away."""
         self.show_blocked = not self.show_blocked
         if not self.over:
             self.actions.rebuild_actions()
 
     def action_scene_tags(self) -> None:
-        """e: edit the fight's scene tags in a dialog (logged, saved, the actions judged again)."""
+        """G: edit the fight's scene tags in a dialog (logged, saved, the actions judged again)."""
         if not self.panes_up():
             return
 
@@ -1212,7 +1205,7 @@ class FightLogic:
         self.open_target_pick(done)
 
     def action_pick_spot(self) -> None:
-        """C: where the selected action hits, from a list or in the player's own words (an action with `hit_spot`)."""
+        """h: where the selected action hits, from a list or in the player's own words (an action with `hit_spot`)."""
         if self.over or not self.panes_up():
             return
         a = self.selected_action()
@@ -1281,19 +1274,19 @@ class FightLogic:
         self.autoplay.start_auto()
 
     def action_faster(self) -> None:
-        """`+`: a shorter pause before each AI turn."""
+        """ctrl+k +: a shorter pause before each AI turn."""
         self.autoplay.step_delay(faster=True)
 
     def action_slower(self) -> None:
-        """`-`: a longer pause before each AI turn."""
+        """ctrl+k -: a longer pause before each AI turn."""
         self.autoplay.step_delay(faster=False)
 
     def action_motion_faster(self) -> None:
-        """`}`: turns animated faster (the next rung of MOTION_SPEEDS)."""
+        """ctrl+k }: turns animated faster (the next rung of MOTION_SPEEDS)."""
         self.step_motion_speed(faster=True)
 
     def action_motion_slower(self) -> None:
-        """`{`: turns animated slower (the rung below on MOTION_SPEEDS)."""
+        """ctrl+k {: turns animated slower (the rung below on MOTION_SPEEDS)."""
         self.step_motion_speed(faster=False)
 
     def step_motion_speed(self, *, faster: bool) -> None:
@@ -1342,7 +1335,7 @@ class FightLogic:
         return None
 
     def action_sides(self) -> None:
-        """`g`: the sides screen."""
+        """`S`: the sides screen."""
         self.open_sides(self.after_sides)
 
     def after_sides(self) -> None:
@@ -1370,7 +1363,7 @@ class FightLogic:
         return side_words(c, self.sides)
 
     def action_spawn_object(self) -> None:
-        """`n`: the add-object screen."""
+        """`O`: the add-object screen."""
         if self.thinking:
             return self.notify("The AI is still thinking", severity="warning")
         self.open_spawn()
@@ -1401,7 +1394,7 @@ class FightLogic:
         return len(self.session.state.ground)
 
     def action_roster(self) -> None:
-        """`f`: the roster screen (add or remove fighters)."""
+        """`F`: the roster screen (add or remove fighters)."""
         if self.thinking:
             return self.notify("The AI is still thinking", severity="warning")
         self.open_roster()
@@ -1786,7 +1779,7 @@ class FightLogic:
         """
         self.memory.record(R.fid(actor), a["id"], fp)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
-        self.summaries = []  # a played turn starts the group `s` copies
+        self.summaries = []  # a played turn starts the group `Y` copies
         self.summary_actor = R.fid(actor)
         self.log_strip.log_summary(ev)
         self.last_target[R.fid(actor)] = self.target_id  # the selection they acted with
@@ -1893,7 +1886,7 @@ class FightLogic:
             self.begin_turn()
 
     def action_toggle_motion(self) -> None:
-        """`Z`: animate turns on the map, or not (logged, in the sub-title; not saved)."""
+        """ctrl+k m: animate turns on the map, or not (logged, in the sub-title; not saved)."""
         self.board.finish_motion()
         self.motion = not self.motion
         self.motion_said = True
@@ -1931,27 +1924,44 @@ class FightLogic:
         return N.positions_prose(chars, self.grid, actor)
 
     def action_toggle_positions(self) -> None:
-        """`P`: copy the positions line with the summaries (`s`), or not."""
+        """ctrl+k p: copy the positions line with the summaries (`Y`), or not."""
         self.with_positions = not self.with_positions
         state = "on" if self.with_positions else "off"
         self.log_line(
-            f"With positions: {state} (s copies where everyone is first)"
+            f"With positions: {state} (Y copies where everyone is first)"
             if self.with_positions
             else "With positions: off"
         )
         self.notify(f"With positions {state}")
         self.update_subtitle()
 
+    def more_value(self, action: str) -> str:
+        """What the setting that `action` changes is now, for the ctrl+k list."""
+        on = {True: "on", False: "off"}
+        rows = STRIP_SIZES[self.strip_size]
+        return {
+            "overlay_cycle": " + ".join(self.overlays) or "none",
+            "rulers": on[self.rulers],
+            "strip_size": f"{rows} lines" if rows else "hidden",
+            "strip_mode": "the whole log" if self.strip_mode == "all" else "the narrator's",
+            "toggle_motion": on[self.motion],
+            "toggle_positions": on[self.with_positions],
+            "faster": f"{self.delay:g} s",
+            "slower": f"{self.delay:g} s",
+            "motion_faster": f"×{self.motion_speed:g}",
+            "motion_slower": f"×{self.motion_speed:g}",
+        }.get(action, "")
+
     def ai_choosing(self) -> bool:
         """The AI is still picking an AI-played actor's move: the panes' selection is the last turn's, not shown."""
         return self.thinking and self.actor is not None and R.fid(self.actor) in self.auto
 
     def action_act(self) -> None:
-        """`x`: act (the browser gives the panes back first, from the big map and the big log)."""
+        """`x`: act (the browser gives the panes back first, from a maximised one)."""
         self.do_action(dry=False)
 
     def action_dry_run(self) -> None:
-        """`d`: dry run (the browser gives the panes back first, from the big map and the big log)."""
+        """`X`: dry run (the browser gives the panes back first, from a maximised one)."""
         self.do_action(dry=True)
 
     # ------------------------------------------------------------------ the host's side (FightPresenter)
@@ -1968,8 +1978,8 @@ class FightLogic:
         raise NotImplementedError
 
     def covered(self) -> bool:
-        """The log or the narration panel has the whole screen: the panes are hidden and the focus stays there."""
-        return self.whole == "log"
+        """A panel other than the map has the whole screen: the others are hidden and the focus stays there."""
+        return self.whole not in {"", "map"}
 
     def show_passage(self, entry: int) -> None:
         """The passage just written at log index `entry` shown in the narration panel."""
@@ -2033,11 +2043,11 @@ class FightLogic:
         raise NotImplementedError
 
     def open_spot_pick(self, done: Callable[[str | None], None]) -> None:
-        """The list of where a blow may hit (C); `done(the words, ANYWHERE, None: cancelled)`."""
+        """The list of where a blow may hit (h); `done(the words, ANYWHERE, None: cancelled)`."""
         raise NotImplementedError
 
     def open_narrate(self, offers: list, done: Callable[[object], None]) -> None:
-        """The narrator's panel (L) over what can be told (narrate.Offer); `done(the one picked, None: cancelled)`."""
+        """The narrator's panel (N) over what can be told (narrate.Offer); `done(the one picked, None: cancelled)`."""
         raise NotImplementedError
 
     def open_ask(self, name: str, body: str, asked: list, done: Callable[[str | None], None]) -> None:
@@ -2049,13 +2059,13 @@ class FightLogic:
         raise NotImplementedError
 
     def open_sides(self, done: Callable[[], None], sides: object = None) -> None:
-        """The sides screen (g; `sides`: a locked one, a match's or a step's), then `done()`."""
+        """The sides screen (S; `sides`: a locked one, a match's or a step's), then `done()`."""
         raise NotImplementedError
 
     def open_spawn(self) -> None:
-        """The add-object screen (n)."""
+        """The add-object screen (O)."""
         raise NotImplementedError
 
     def open_roster(self) -> None:
-        """The roster screen (f)."""
+        """The roster screen (F)."""
         raise NotImplementedError
