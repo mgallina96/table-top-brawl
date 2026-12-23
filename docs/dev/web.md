@@ -158,7 +158,9 @@ token: change both together (there is no generator since Textual left).
   centred when it was out of view; `ctx.scroll_to()` reaches the client as `scroll` (its `lines`, [first, count],
   revealed as a span of the element: the line height times them).
 - Tooltips: half a second under the mouse, the nearest component's or option's, at most 40 cells, on `$panel`. A
-  map's tooltip is the presenter's text for the hovered cell, looked for again after each patch.
+  map's tooltip is the presenter's text for the hovered cell, looked for again after each patch. It follows the mouse
+  by the moves that reach the page: nothing under it stops a `mousemove` (the 3D canvas did: no tooltip there, or one
+  left where the flat map's last was).
 - Sizes (`sizes.ts`): a ResizeObserver on every component that reports its size, every list, tree and log, sent
   as one `sizes` message a frame with only what changed; the host gives them to the presenter as `Sized` and keeps
   the pages. Until a size comes a presenter draws with its defaults (the map picker's preview guesses its pane).
@@ -786,6 +788,15 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **A strike comes from a flash.** A frame of phase ACT whose full flash (a colour, not a fade's `(colour, share)`)
   covers a cell another fighter stands on is the actor's strike; the actor is the session's last change's (the turn
   playing). An action with no flash shows no lunge; the fade frames don't lunge again.
+- **The 3D floor draws only what changed.** The cost of a floor step is the cells it draws (on a 48 x 24 map: 100 cells
+  60 fps, all of them 30), not the compose nor the texture's upload. So a new node owes its changed cells
+  (owe(): the grid's, the marks' `Ground.dirty()`, the paths' boxes) and a young mark's step the marks'
+  (`Ground.changed()`), drawn by stepFloor(); drawFloor() draws the whole floor only for a new size, a style, the
+  liquids, the raised cells or a new round's marks. Every compose adds its `Ground.changed()` to the owed boxes: it
+  remembers two composes only, and the cursor's are between two steps. Sizing the canvas clears it: never per node.
+- **A dropped material outlives the next render.** three.js deletes a shader with the last material that uses it, so
+  dropping the old cards before the new ones are drawn compiled the shaders again (over 100 ms, most turns).
+  `Scene3D.drop()` keeps the materials for `sweep()`, after the render.
 - **Cards keep their meshes.** A card is built again only when its looks change (cards.looksOf(): its key, label,
   colour, size, icon, tag, its stain's key; and the side overlay), never for its cell, its lying or its being the
   actor: pose() places it, turns it between standing and lying on
@@ -1057,7 +1068,9 @@ browser pane starves requestAnimationFrame, so an episode there never ends (nor 
   starts.
 - A `play` lasts only while nothing redraws the map whole: the Map component draws again only when its cells, offset,
   cell width, background or frame really change (values, not the node), so a `set` of another field (a tooltip)
-  leaves the frames going. A presenter whose map plays a motion gives the `K.Map` its `frames` and `motion` (the
-  fight screen draws each frame through its board once per motion, `motion_frames()`); without them no `play` goes.
+  leaves the frames going. An effect that draws reads derived values only, never a field of `n` or `lv` itself: each
+  `set` makes a new node object, and one `lv.id` there drew the whole map at every hovered cell. A presenter whose
+  map plays a motion gives the `K.Map` its `frames` and `motion` (the fight screen draws each frame through its board
+  once per motion, `motion_frames()`); without them no `play` goes.
 - Playwright's Chromium is a separate download (`uv run playwright install chromium`); `tests/web_browser.py` also
   finds another Playwright build's Chromium in the browsers folder, and the `web` tests skip when none starts.

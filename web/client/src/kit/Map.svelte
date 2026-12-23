@@ -107,6 +107,7 @@
   // what the canvas draws, as values: a `set` of another field (a tooltip) leaves them equal, so nothing is drawn
   // again and a motion playing goes on
   const id = $derived(n.id);
+  const levelId = $derived(lv.id); // an effect that reads `lv.id` itself runs on every `set`: the node is a new object
   const cells = $derived((lv.cells as Cell[][]) ?? EMPTY);
   const bg = $derived(hex(b.ink.bg));
   const autoW = $derived(rules.width === "auto");
@@ -958,7 +959,7 @@
   // the cells whole (a view, a new shape) and the frame's size: drawn again; a motion playing goes on (motion.ts)
   let levelDrawn: string | null = null;
   $effect(() => {
-    const [whole, on] = [cells, lv.id];
+    const [whole, on] = [cells, levelId];
     void [regionKey, bg, zoom, layKey.length && canvasEl];
     untrack(() => {
       if (levelDrawn === null || levelDrawn === on) return mapMotion.whole(whole, leveled ? on : undefined);
@@ -1136,6 +1137,10 @@
     const r = stage!.getBoundingClientRect();
     return view.cellAt(ev.clientX - r.left, ev.clientY - r.top, metrics.cw, metrics.lh);
   }
+
+  /** Whether the mouse is on the 3D view's canvas, which finds its own cell: its moves still come up through the page,
+   * whose tooltip follows them (App.svelte's onMove()). */
+  const on3d = (ev: MouseEvent): boolean => (ev.target as Element).classList.contains("map3d");
 
   /** The wheel does nothing over a map (the middle button's drag pans, and turning it by accident got in its way),
    * nor does it scroll or zoom the page (ctrl+wheel, a trackpad's pinch). */
@@ -1369,7 +1374,9 @@
       ev.stopPropagation();
       if (ev.button !== 1) mouse("up", ev, cellAt(ev));
     }}
-    onmousemove={(ev) => mouse("move", ev, cellAt(ev))}
+    onmousemove={(ev) => {
+      if (!on3d(ev)) mouse("move", ev, cellAt(ev));
+    }}
     onmouseleave={leave}
     onwheel={noWheel}
   >

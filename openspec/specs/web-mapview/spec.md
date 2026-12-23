@@ -1611,7 +1611,8 @@ The client SHALL draw the cursor's new cell and the hovered cell's outline on th
 mouse move. It SHALL send the cursor's cell to the host (one message a display frame at most, the last cell) before
 any key or press that follows it, and the host SHALL ignore a cell that isn't shaded. The host's words and previews for
 the cursor SHALL be drawn when they arrive. A hovered cell SHALL be sent once, and its tooltip SHALL be shown only
-while the mouse is on the cell it was made for.
+while the mouse is on the cell it was made for, under the mouse, in the tactical view and in the 3D view alike. The
+words' arrival SHALL draw nothing of the map again.
 
 #### Scenario: The cursor doesn't wait
 
@@ -1627,6 +1628,16 @@ while the mouse is on the cell it was made for.
 
 - **WHEN** the mouse goes from (7, 3) to (8, 3) before the words for (7, 3) arrive
 - **THEN** the words for (7, 3) are not shown
+
+#### Scenario: The words draw nothing
+
+- **WHEN** the words for the hovered cell arrive
+- **THEN** the tooltip shows them and the map's canvas is not drawn again
+
+#### Scenario: A tooltip in the 3D view
+
+- **WHEN** in the 3D view the mouse rests on a cell, then on another
+- **THEN** the tooltip shows each cell's words, under the mouse
 
 ### Requirement: The map drawn only when it changes
 

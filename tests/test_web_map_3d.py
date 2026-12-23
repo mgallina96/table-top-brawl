@@ -1382,6 +1382,24 @@ def test_a_key_mid_way_in_chromium(chromium, tmp_path, monkeypatch):
 
 
 @pytest.mark.web
+def test_a_tooltip_in_3d_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A tooltip in the 3D view": the mouse on Aida's cell, then on a cell further right: the tooltip shows
+    each cell's words, under the mouse both times."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch)) as (page, srv, errors):
+        scene(page)
+        at_rest(page)
+        for c, r in ((2, 6), (9, 2)):
+            x, y = project(page, (c + 0.5, 0, r + 0.5))
+            page.mouse.move(x, y)
+            words = srv.presenter.board.describe_cell((c, r))
+            page.wait_for_function("w => document.querySelector('.tooltip')?.innerText === w", arg=words, timeout=15000)
+            box = page.locator(".tooltip").bounding_box()
+            assert box["x"] <= x <= box["x"] + box["width"]
+            assert y < box["y"] < y + 40  # noqa: PLR2004  a line under the mouse
+        assert not errors
+
+
+@pytest.mark.web
 def test_a_click_mid_way_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "A click mid-way": a click on a floor cell while a transition toward the tactical view runs: it ends
     in the tactical view and the host takes the click on that cell."""
