@@ -126,7 +126,7 @@ def test_caught_napping(monkeypatch, tmp_path):
         app.auto = set()
         await walk(app, pilot, AIDA, BY_THE_BOUNCER)
         app.dice = D.Scripted({"attack": 9}, otherwise=D.Dice(5))
-        await press(pilot, "F")
+        await press(pilot, "P")
         app.actions.set_target(BOUNCER)
         app.action_id = "jab"
         app.actions.rebuild_actions()

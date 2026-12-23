@@ -206,6 +206,23 @@ def test_no_jab_in_peace(monkeypatch, tmp_path):
     assert shown["peaceful"]
 
 
+def test_peace_leaves_the_fights_letters_alone(monkeypatch, tmp_path):
+    """keyboard, "Peace leaves the fight's letters alone": `F` in peace adds and removes fighters, `P` picks a fight."""
+    chron = door(tmp_path)
+    shown = {}
+
+    async def look(app, pilot):
+        app.auto = set()
+        await press(pilot, "F")
+        shown["F"] = type(app.harness.presenter).__name__
+        await press(pilot, "escape", "P")
+        shown["P"] = "jab" in [a["id"] for a in app.listed_actions(app.actor)]
+        await quit_app(app, pilot)
+
+    play(monkeypatch, tmp_path, chron, look)
+    assert shown == {"F": "RosterDialog", "P": True}
+
+
 def test_a_punch_at_the_bar(monkeypatch, tmp_path):
     chron = door(tmp_path)
     shown = {}
@@ -214,7 +231,7 @@ def test_a_punch_at_the_bar(monkeypatch, tmp_path):
         app.auto = set()
         await walk(app, pilot, AIDA, BY_THE_BOUNCER)
         app.dice = D.Scripted({"attack": 9}, otherwise=D.Dice(5))
-        await press(pilot, "F")
+        await press(pilot, "P")
         shown["listed"] = "jab" in [a["id"] for a in app.listed_actions(app.actor)]
         app.actions.set_target(BOUNCER)
         app.action_id = "jab"
@@ -316,12 +333,12 @@ def test_not_while_fighting(monkeypatch, tmp_path):
         await start_trouble(app, pilot)
         await press(pilot, "L")
         shown["running"] = app.is_running and not app.in_peace
-        await press(pilot, "F")  # outside peace F is the fighters' pane key
+        await press(pilot, "P", "B", "n")  # outside peace they do nothing
         shown["focus"] = app.focused
         await quit_app(app, pilot)
 
     play(monkeypatch, tmp_path, chron, stuck)
-    assert shown["running"] and shown["focus"] == "side"
+    assert shown["running"] and shown["focus"] == "actions"
     assert W.Chronicle.load(chron.folder).entries[-1]["op"] == W.BRAWL
 
 

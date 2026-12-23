@@ -181,9 +181,9 @@ def fresh(s: H.Session) -> dict:
 
 
 SCRIPT = (
-    *("down", "down", "t", "down", "enter", "S", "O", "O", "O", "S", "m"),
-    *((4, 4), (5, 4), "enter", "O", "O", "x", "O", "3", "down", "x", "x", "u", "x", "R", "3", "N"),
-    *("down", "down", "down", "down", "down", "x", "u", "u", "V", "M", (3, 3), "escape", "M", "x"),
+    *("down", "down", "t", "down", "enter", "ctrl+i", "ctrl+k o", "ctrl+k o", "ctrl+k o", "ctrl+i", "m"),
+    *((4, 4), (5, 4), "enter", "ctrl+k o", "ctrl+k o", "x", "ctrl+k o", "v", "down", "x", "x", "u", "x", "ctrl+k r", "v", "l"),
+    *("down", "down", "down", "down", "down", "x", "u", "u", "s", "m", "z", (3, 3), "escape", "z", "x"),
 )
 
 
@@ -207,7 +207,8 @@ def test_never_stale(tmp_path, monkeypatch, map_name, places):
         elif isinstance(step, int):
             turned(s, step)
         else:
-            key(s, step)
+            for name in step.split(" "):  # `ctrl+k o`: a line of the list
+                key(s, name)
         assert s.presenter.__class__.__name__ == "FightPresenter", f"{step} (step {i}) opened another screen"
         sent = T.find(s.sent.screens[-1], "map")
         new = fresh(s)

@@ -207,7 +207,7 @@ def test_bare_fight(monkeypatch, tmp_path):
         shown["frame"] = (h.program.TITLE, h.program.SUB_TITLE)
         h.press("question_mark")
         shown["keys"] = [g for g, _ in h.presenter.groups]
-        shown["rows"] = h.presenter.groups[1][1]
+        shown["rows"] = [r[:2] for r in h.presenter.groups[1][1]]
         h.press("escape")
         h.press("r")  # nothing saved yet
         shown["resume"] = (h.message, isinstance(h.presenter, PS.Home))

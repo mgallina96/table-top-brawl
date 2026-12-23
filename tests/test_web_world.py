@@ -525,7 +525,7 @@ def test_a_newer_rating_stops_the_older(tmp_path):
         return {"band": "deadly", "range": ("deadly", "hard")}
 
     h = Harness(WorldProgram(WorldScreen(chron, rater=rater)), SIZE)
-    h.press("D", "R")
+    h.press("D", "ctrl+k", "o")
     first_gen = h.presenter.danger_gen
     h.run_workers()
     assert seen["first"]()  # the first worker was told to stop

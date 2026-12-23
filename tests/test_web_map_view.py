@@ -65,11 +65,11 @@ def test_the_window_waits_for_nothing(chromium, tmp_path):
             first = key_window(page, "Control+Equal")
             now = window_of(page)[1]
             assert (zoom, now) == (1.0, 1.25) and first[2] < full[2] and first[3] < full[3]
-            assert key_window(page, "Shift+ArrowLeft") == [first[0] - MD.PAN, *first[1:]]
+            assert key_window(page, "Control+ArrowLeft") == [first[0] - MD.PAN, *first[1:]]
             assert "zoom 125%" in page.evaluate(SUBTITLE)
             page.wait_for_function("!document.querySelector('.map-zoom')", timeout=5000)  # the glide over
             for _ in range(2):
-                key_window(page, "Shift+ArrowDown")
+                key_window(page, "Control+ArrowDown")
             before = window_of(page)[0]
             middle = (before[0] + before[2] // 2, before[1] + before[3] // 2)
             x, y = cell_on(page, middle)
@@ -97,7 +97,7 @@ def test_the_window_waits_for_nothing(chromium, tmp_path):
         assert window_of(page) == (after, now)
         assert not [a for a in asked if a not in {"move", "leave"}], asked  # a hover's cell is the presenter's to name
         # "The same room at every zoom": every step, the fit too, in a box as tall
-        for key in ["0", "0"] + ["Control+Minus"] * 4 + ["Control+Equal"] * 8:
+        for key in ["Control+0", "Control+0"] + ["Control+Minus"] * 4 + ["Control+Equal"] * 8:
             page.keyboard.press(key)
             frames(page, 1)
             assert page.evaluate(f"{CANVAS}.closest('.map-stage').getBoundingClientRect().height") == tall, key
@@ -146,7 +146,7 @@ def test_a_key_before_the_focus(chromium, tmp_path):
         fp = session.presenter
         x, y = cursor(page)
         want = min(c for c in fp.maps["map"].shade if c[1] == y and c[0] > x)
-        page.keyboard.press("N")
+        page.keyboard.press("l")
         poll(page, lambda: fp.focused == "log")
         page.wait_for_function(f"{CANVAS}.dataset.cursor === ''", timeout=15000)
         with silent(page, session, mp):
@@ -224,7 +224,7 @@ def test_a_pan_during_a_turn(chromium, tmp_path, monkeypatch):
         page.keyboard.press("x")
         page.wait_for_function("window.__fights.frames.length >= 1", timeout=15000)
         first = window_of(page)[0]
-        panned = key_window(page, "Shift+ArrowDown")
+        panned = key_window(page, "Control+ArrowDown")
         assert panned[1] == first[1] + MD.PAN
         assert m.playing  # not settled by the key
         poll(page, lambda: not m.playing)

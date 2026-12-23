@@ -231,7 +231,7 @@ class TestTUI:
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
 
         async def t(app, pilot):
-            await press(pilot, "s")  # nothing narrated yet
+            await press(pilot, "Y")  # nothing narrated yet
             assert app.clipboard == "" and app.notes[-1] == ("No summary yet", "warning")
             ol = app.query_one("#actions", OptionList)
             for summary in ("[A covers up.]", "[B covers up.]"):
@@ -239,7 +239,7 @@ class TestTUI:
                 await settled(pilot)
                 app.action_act()
                 await settled(pilot)
-                await press(pilot, "s")
+                await press(pilot, "Y")
                 assert app.clipboard == summary
 
         self.drive([a, b], t, init=(1, 1))
@@ -256,14 +256,14 @@ class TestTUI:
             app.action_act()  # A plays, then B (down) and D (out cold) are skipped on their own
             await settled(pilot)
             assert app.actor["name"] == "C"
-            await press(pilot, "s")
+            await press(pilot, "Y")
             assert app.clipboard == "[A covers up.]\n[B is down.]\n[D is out cold.]"
             assert app.notes[-1] == ("3 summaries copied", "information")
             ol.highlighted = ol.get_option_index("guard")
             await settled(pilot)
             app.action_act()  # C plays: a new group, then A is up
             await settled(pilot)
-            await press(pilot, "s")
+            await press(pilot, "Y")
             assert app.clipboard == "[C covers up.]"
 
         self.drive([a, b, d, c], t, init=(1, 1, 1, 1))

@@ -1,4 +1,4 @@
-"""The fight program's panel keys (ui-keyboard-polish, test-suite): the fight screen (F D N, Esc), and the pickers,
+"""The fight program's panel keys (ui-keyboard-polish, test-suite): the fight screen (a m l f d s, z q, Esc), and the pickers,
 menus, the bracket and the roster dialog, on the presenter harness (tests/fight_harness.py, tests/present.py);
 `panel_check.problems()` reads the presenter's view."""
 
@@ -10,13 +10,14 @@ from conftest import ScriptedDice, always
 from fight_harness import click, press, settled
 from fights import fight as F
 from fights.engine import tournament as T
+from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import scenario as SC
 from fights.present import tournament as PT
 from fights.present.fight import screens as FDS
 from fights.present.start import runs as PS_RUNS
 from fights.present.start import screens as PS
-from panel_check import problems, shown_rows_of
+from panel_check import lettered, problems, shown_rows_of
 from present import Harness
 from test_fight import (  # noqa: F401
     WAREHOUSE,
@@ -41,8 +42,18 @@ def focus_id(app) -> str | None:
 
 def test_the_fight_screen_has_no_problem(duo):
     async def t(app, pilot):
-        assert problems(app, app.harness.program.BINDINGS) == []
-        assert {p.id for p in shown_rows_of(app)} == {"actions", "map", "side", "detailbox", "log|strip"}
+        assert problems(app, app.harness.program.BINDINGS) == [] == lettered(app)
+        assert {p.id for p in shown_rows_of(app)} == {"actions", "map", "side", "detailbox", "log"}
+
+    drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
+
+
+def test_a_letter_bound_by_the_map(duo, monkeypatch):
+    """Scenario "A letter bound by the map": a letter among the fight's map keys fails the check, naming it."""
+
+    async def t(app, pilot):
+        app.maps["map"].keys = (*app.maps["map"].keys, KY.Binding("h", "step(-1,0)", "Move the cursor"))
+        assert lettered(app) == ["Map#map binds 'h' to step(-1,0)"]
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
@@ -65,29 +76,33 @@ def test_a_pane_without_a_row_is_a_problem(duo, monkeypatch):
 
 
 def test_a_key_already_taken_is_a_problem(duo, monkeypatch):
-    """test-suite, "A key that is already taken": a panel given `h`, which the focused map binds, fails naming `h`
+    """test-suite, "A key that is already taken": a panel given `v`, which the focused map binds, fails naming `v`
     and the map."""
     from fights.present.fight.screen import FightPresenter
 
-    rows = tuple(p if p.id != "map" else p._replace(key="h") for p in FightPresenter.PANELS)
+    rows = tuple(p if p.id != "map" else p._replace(key="v") for p in FightPresenter.PANELS)
 
     async def t(app, pilot):
         monkeypatch.setattr(type(app), "PANELS", rows)
         app.board.map_view()  # the map drawn with its (m) gone: the title check names it too
         found = problems(app)
-        assert any("'h'" in f and "Map#map" in f for f in found), found
+        assert any("'v'" in f and "Map#map" in f for f in found), found
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
 
 @pytest.mark.parametrize(
-    ("key", "wid", "title"), [("F", "side", "Fighters (F)"), ("D", "detailbox", "Details (D)"), ("N", "log", "Log (N)")]
+    ("key", "wid", "title"), [("f", "side", "Fighters (f)"), ("d", "detailbox", "Details (d)"), ("l", "log", "Log (l)")]
 )
 def test_a_panel_key_focuses_its_pane(duo, key, wid, title):
+    """The panel's key focuses it and shows it; pressed twice ("Pressed twice") it changes nothing."""
+
     async def t(app, pilot):
         assert focus_id(app) == "actions"
-        await press(pilot, key)
-        assert app.focused == wid and app.harness.title(wid if wid != "log" else "logpane") == title
+        for _ in range(2):
+            await press(pilot, key)
+            assert app.focused == wid and app.harness.title(wid if wid != "log" else "logpane") == title
+            assert not app.whole and not app.unseen
         view = app.harness.view()
         pane = next(c for c in K.walk(view) if isinstance(c, K.Pane) and wid in {c.id, *(b.id for b in c.body)})
         assert K.PANE_CLASS in pane.classes.split() or wid == "log"  # its pane lit like the focused map
@@ -101,7 +116,7 @@ def test_the_other_titles_carry_their_key(duo):
     async def t(app, pilot):
         assert app.query_one("#actions").border_title.startswith("Action (a)")
         assert app.query_one("#mappane").border_title.endswith("(m)")  # the map's border is its pane's
-        assert app.status_title == "Fighters (F)"
+        assert app.status_title == "Fighters (f)"
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
@@ -111,43 +126,77 @@ def test_the_log_scrolls_once_focused(duo):
         for i in range(60):
             app.log_line(f"line {i}")
         await settled(pilot)
-        log = app.query_one("#log")
-        await press(pilot, "N")
+        await press(pilot, "l")
         assert app.focused == "log"
         assert app.harness.scroll_log("pageup")  # the log's own key: its client scrolls it
         await press(pilot, "pageup")
-        assert app.focused == "log" and log is not None
+        assert app.focused == "log"
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
 
-def test_the_log_on_the_whole_screen(duo):
-    """Scenario "The log on the whole screen": N again on the log; once more hides it, Esc puts it back; what needs the
-    panes gives them back."""
+def test_the_log_maximised(duo):
+    """Scenarios "The log maximised", "Already maximised", "Another panel maximised" and "Acting": `z` gives the log the
+    screen and takes it back; its own key leaves it maximised; what goes elsewhere gives the panes back."""
 
     async def t(app, pilot):
         def big() -> bool:
             assert app.covered() == (app.whole == "log")
             return app.whole == "log"
 
-        await press(pilot, "N")
-        assert app.focused == "log" and not big()
-        await press(pilot, "N")
+        await press(pilot, "l", "z")
         assert app.focused == "log" and big()
-        await press(pilot, "N")
-        assert app.focused == "actions" and not big()
-        await press(pilot, "N")
+        await press(pilot, "l")
+        assert app.focused == "log" and big()
+        await press(pilot, "z")
         assert app.focused == "log" and not big()
-        for key, focus in (("escape", "actions"), ("F", "side"), ("m", "map")):
-            await press(pilot, "a", "N", "N")
+        for key, focus in (("escape", "actions"), ("f", "side"), ("m", "map"), ("a", "actions")):
+            await press(pilot, "l", "z")
             assert big()
             await press(pilot, key)
             assert app.focused == focus and not big()
-        await press(pilot, "a", "N", "N")
+        await press(pilot, "l", "z", "q")  # hidden from the whole screen: the others back in their places
+        assert app.focused == "actions" and not big() and "logpane" in app.unseen
+        await press(pilot, "l", "z")
         app.begin_turn()
         assert app.focused == "log" and big()  # a turn that starts leaves it
         await press(pilot, "x")
         assert not big()
+
+    drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
+
+
+@pytest.mark.parametrize(
+    ("key", "wid", "pane"),
+    [("f", "side", "side"), ("d", "detailbox", "detailbox"), ("m", "map", "mappane"), ("l", "log", "logpane")],
+)
+def test_a_panel_hidden_and_back(duo, key, wid, pane):
+    """Scenarios "The fighters maximised" and "A hidden panel" (what the page tells): `z`, `q`, and its key again."""
+
+    async def t(app, pilot):
+        await press(pilot, key, "z")
+        assert app.whole == wid and app.focused == wid
+        await press(pilot, "q")
+        assert app.focused == "actions" and app.unseen == {pane} and not app.whole
+        await press(pilot, key)
+        assert app.focused == wid and not app.unseen
+
+    drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
+
+
+def test_the_actions_stay(duo):
+    """Scenario "The actions stay": `q` on the actions, and on a one-line choice, hides nothing; `z` makes them big."""
+
+    async def t(app, pilot):
+        await press(pilot, "q")
+        assert app.focused == "actions" and not app.unseen
+        app.focused = "targets"
+        await press(pilot, "q")
+        assert app.focused == "targets" and not app.unseen
+        await press(pilot, "z")
+        assert app.whole == "actions" and app.focused == "targets"
+        await press(pilot, "z")
+        assert not app.whole
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
@@ -175,6 +224,18 @@ def test_esc_returns_from_the_one_line_choices(duo):
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
 
+def test_esc_from_the_details(duo):
+    """Scenario "Back from the details": Esc on the details goes to the action list."""
+
+    async def t(app, pilot):
+        await press(pilot, "d")
+        assert app.focused == "detailbox"
+        await press(pilot, "escape")
+        assert app.focused == "actions"
+
+    drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
+
+
 def test_the_map_keeps_its_esc(duo):
     async def t(app, pilot):
         await press(pilot, "m")
@@ -190,8 +251,8 @@ def test_the_map_keeps_its_esc(duo):
 def test_the_keys_screen_lists_the_panel_keys(duo):
     async def t(app, pilot):
         await press(pilot, "question_mark")
-        tokens = {tok for k, _ in dict(app.screen.groups)["Panes"] for tok in k.split()}
-        assert {"F", "D", "N"} <= tokens and any(tok.lower().startswith("esc") for tok in tokens)
+        tokens = {tok for k, *_ in dict(app.screen.groups)["Panels"] for tok in k.split()}
+        assert {"a", "m", "l", "f", "d", "s", "z", "q", "v"} <= tokens and any(tok.lower().startswith("esc") for tok in tokens)
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
@@ -203,16 +264,13 @@ def test_the_big_map_and_the_strip(make_char):
 
     async def t(app, pilot):
         h = app.harness
-        await press(pilot, "M")
-        assert problems(app) == []
-        assert h.title("strippane") == "Log (N)"  # the strip's top border is its pane's
-        await press(pilot, "N")
-        assert app.focused == "strip"
-        await press(pilot, "escape")  # the strip's own Esc: back to the map
-        assert app.focused == "map"
-        for key in ("D", "F"):
-            await press(pilot, key)
-            assert app.focused == "map"  # hidden behind it: the page says so and moves no focus
+        await press(pilot, "m", "z")
+        assert problems(app) == [] and app.whole == "map"
+        assert h.title("strippane") == "Log"  # the strip's top border is its pane's: no key, it is never focused
+        assert not h.find("strip").focusable
+        for key, wid in (("l", "log"), ("d", "detailbox"), ("f", "side")):
+            await press(pilot, "m", "z", key)
+            assert app.focused == wid and not app.whole  # the panes back, the panel focused
 
     app = RecordingApp(chars, "", None, map_path=WAREHOUSE)
     app.dice = ScriptedDice({"initiative": always(5)})
@@ -225,7 +283,7 @@ def test_the_big_map_and_the_strip(make_char):
 def test_the_roster_dialog_while_typing(duo):
     async def t(app, pilot):
         h = app.harness
-        await press(pilot, "f")
+        await press(pilot, "F")
         dialog = h.presenter
         assert isinstance(dialog, FDS.RosterDialog) and problems(dialog) == []
         assert h.title("rosterlist") == "Roster (l)"

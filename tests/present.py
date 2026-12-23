@@ -104,6 +104,9 @@ class HarnessContext:
     def show_keys(self) -> None:
         self.h.show_keys()
 
+    def press(self, keys) -> None:
+        self.h.press(*keys)
+
     def copy(self, text) -> None:
         self.h.clipboard.append(text)
 
@@ -263,17 +266,20 @@ class Harness:
         self.presenter.handle(EV.Attached(on=True))
 
     def view_key(self, key: str) -> bool:
-        """`key` answered by the focused map's browser (its `view_keys`), or a zoom key by any map; whether it was."""
+        """`key` answered by the focused map's browser (its `view_keys`), or by any map (its `free_keys`); whether it was."""
         focused = self.presenter.focused_component()
         maps = [c for c in K.walk(self.view()) if isinstance(c, K.Map)]
+        free = next((m for m in maps if key in (m.free_keys or {})), None)
         if isinstance(focused, K.Map) and key in (focused.view_keys or {}):
-            action = focused.view_keys[key]
-        elif isinstance(focused, (K.Input, K.CodeEditor)) or not any(key in (m.free_keys or {}) for m in maps):
+            on, action = focused, focused.view_keys[key]
+        elif isinstance(focused, (K.Input, K.CodeEditor)) or free is None:
             return False
-        else:
+        elif self.presenter.maps.get(free.id) is None:
             return True
+        else:
+            on, action = free, free.free_keys[key]
         name, args = KY.parse_action(action)
-        state = self.presenter.maps[focused.id]
+        state = self.presenter.maps[on.id]
         if name == "step":
             self.presenter.input_seen()
             if (cell := self.next_shaded(state, *(int(a) for a in args))) is not None and state.cursor_told(cell):
@@ -304,7 +310,7 @@ class Harness:
         return said is not None and said[0]
 
     def told(self, focus: str, whole: str = "", hidden: Sequence[str] = ()) -> None:
-        """The page's `focus` message: where the focus went, what is on the whole screen, the panes hidden."""
+        """The page's `focus` message: where the focus went, the role of the maximised pane, the panes hidden."""
         self.presenter.screen_told(whole, list(hidden))
         if focus != self.presenter.focused and K.find(self.view(), focus) is not None:
             self.presenter.handle(EV.Focused(focus))
@@ -539,38 +545,45 @@ class WatchMet(BaseException):  # noqa: N818  not an error (nor caught as one by
     """until()'s condition held after a worker's progress: the worker stops there, its result never delivered."""
 
 
+def role_of(view: K.Root, panes: K.Panes, cid: str | None) -> str | None:
+    """The role of the pane of the fight screen holding component `cid`, None for one elsewhere (screen.ts's holds())."""
+    up, node = K.parents(view), K.by_id(view).get(cid or "")
+    while node is not None and up.get(id(node)) is not panes:
+        node = up.get(id(node))
+    return None if node is None else panes.roles.get(node.id)
+
+
 def page_says(p: Presenter, view: K.Root, key: str) -> tuple[bool, str, str, list[str]] | None:
     """What the fight screen's browser tells the presenter of `key` (kit.Panes; web/client/src/screen.ts): whether the
-    key ends there, the focus, what takes the whole screen, the panes hidden. None: nothing.
+    key ends there, the focus, the role of the maximised pane, the panes hidden. None: nothing.
 
-    Only what the presenter hears of. The sides, the 3D view, a wide map and a hidden log are the page's own (its
-    tests: web/client/test/screen.test.ts).
+    Only what the presenter hears of. The sides, the 3D view and `hide_log` are the page's own (its tests:
+    web/client/test/screen.test.ts).
     """
     panes = next((c for c in K.walk(view) if isinstance(c, K.Panes)), None)
     if panes is None or isinstance(p.focused_component(), (K.Input, K.CodeEditor)) or not hasattr(p, "screen_told"):
         return None
-    focus, whole = p.focused, p.whole
+    at, whole = role_of(view, panes, p.focused), role_of(view, panes, p.whole) or ""
+    hidden = {role for cid, role in panes.roles.items() if cid in p.unseen} if not whole else set()
+
+    def said(focus: str, full: str, off: set[str]) -> tuple[bool, str, str, list[str]]:
+        return True, focus, full, sorted(cid for cid, role in panes.roles.items() if role in off)
+
     if key in panes.acts:  # the panes back, then the key
-        return (False, "actions" if whole == "log" else focus, "", []) if whole else None
-    if key not in panes.switches:
+        return (False, p.focused if at in {"turn", "map", None} else "actions", "", []) if whole else None
+    if key == "escape" and whole not in {"", "map"} and at is not None:
+        return said("actions", "", set())
+    if key not in panes.switches or p.keeps_switch(key):
         return None
     name, args = KY.parse_action(panes.switches[key])
-    if name == "expand":
-        return (True, focus, "", []) if whole == "map" else (True, "map", "map", [])
-    if name == "map":
-        return (True, "actions", "", ["mappane"]) if whole == "map" else (True, "map", "", [])
-    if name != "focus_pane":
-        return (True, focus, whole, sorted(p.unseen))
-    ids = args[0].split("|")
-    if "log" not in ids:
-        if whole == "map":  # behind the big map: a notice
-            return (True, focus, whole, sorted(p.unseen))
-        return (True, ids[0], "", sorted(p.unseen))
-    if whole == "log":  # the log goes round: its pane, the whole screen, back
-        return (True, "actions", "", [])
-    if focus in ids:
-        return (True, "log", "log", [])
-    return (True, "strip" if whole == "map" else "log", whole, [])
+    if name == "focus_pane":
+        to = role_of(view, panes, args[0])
+        return said(args[0], whole if whole == to else "", hidden - {to})
+    if name == "maximise" and at is not None:
+        return said(p.focused, "" if whole == at else at, hidden)
+    if name == "hide_panel" and at not in {None, "turn"}:
+        return said("actions", "", hidden | {at})
+    return said(p.focused, whole, hidden)
 
 
 def tree_path(nodes: tuple[K.TreeNode, ...], nid: str) -> list[K.TreeNode] | None:
