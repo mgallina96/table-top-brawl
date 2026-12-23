@@ -125,3 +125,6 @@ its own worktree and branch `changes/<name>`: implement, tests per spec scenario
 then a PR, merged as soon as the local run passes (CI's `lint` job doesn't block; tests run only on the `ci` or
 `full-tests` label, `docs/dev/testing.md`). Relay the PR URL. Archiving (`/opsx:archive`) happens after the merge, not
 in the PR; the change's artifacts are committed first.
+
+An issue labelled `to do` takes the same road in GitHub Actions (spec, discussion, PR, your approval, merge, archive;
+`small` skips the spec): `docs/dev/testing.md`, "The issue pipeline".

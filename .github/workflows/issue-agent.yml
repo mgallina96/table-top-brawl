@@ -1,0 +1,143 @@
+name: Issue agent
+
+# One stage of the issue pipeline for one issue (docs/dev/testing.md, "The issue pipeline"). Started by
+# issue-router.yml, or by hand. A dispatch and not the issue's or the PR's own event: on those the action takes
+# Claude's PR for an outsider's (no uv, no pytest, `.claude/` put back to main's).
+run-name: "${{ inputs.stage }}: issue ${{ inputs.issue }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        type: choice
+        options: [spec, implement, fix, finish]
+        required: true
+      issue:
+        description: The issue's number
+        type: number
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: issue-${{ inputs.issue }} # one stage at a time; of those waiting, the last
+  cancel-in-progress: false
+
+env:
+  STAGE: ${{ inputs.stage }}
+  ISSUE: ${{ inputs.issue }}
+  OPENSPEC: "@fission-ai/openspec@1.2.0" # as .claude/hooks/cloud-setup.sh
+
+jobs:
+  claude:
+    if: inputs.stage != 'finish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read # the pushes and the PR are the Claude app's: GITHUB_TOKEN's start no tests
+      id-token: write # the app's token
+      actions: read
+      checks: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Keep the pipeline's script
+        run: |
+          cp -r .github/issue-pipeline "$RUNNER_TEMP/pipeline"
+          echo "STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
+      - name: Prepare the branch and the notes
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 "$RUNNER_TEMP/pipeline/pipeline.py" prepare "$STAGE" "$ISSUE"
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.prepare.outputs.go == 'true'
+        with:
+          enable-cache: true
+
+      - name: Install the project and OpenSpec
+        if: steps.prepare.outputs.go == 'true'
+        run: |
+          uv sync --locked
+          npm install -g "$OPENSPEC" --no-audit --no-fund
+
+      - name: Cache the Playwright browsers
+        if: steps.prepare.outputs.go == 'true' && inputs.stage != 'spec'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+
+      - name: Install Chromium and the web client's packages
+        if: steps.prepare.outputs.go == 'true' && inputs.stage != 'spec'
+        run: |
+          uv run playwright install --with-deps chromium
+          cd web/client && npm ci --no-audit --no-fund
+
+      - name: Claude
+        id: claude
+        if: steps.prepare.outputs.go == 'true'
+        timeout-minutes: 150
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: github-actions # the router's dispatch; nothing else starts this workflow
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          claude_args: --model opus --permission-mode auto --disallowedTools AskUserQuestion
+
+      - name: Anything left behind?
+        id: undelivered
+        if: ${{ !cancelled() && steps.prepare.outputs.go == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 "$RUNNER_TEMP/pipeline/pipeline.py" undelivered "$ISSUE"
+
+      - name: Deliver it with a fresh token
+        if: ${{ !cancelled() && steps.undelivered.outputs.left == 'true' }}
+        timeout-minutes: 15
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: github-actions
+          prompt: ${{ steps.prepare.outputs.deliver }}
+          claude_args: --model sonnet --permission-mode auto --disallowedTools AskUserQuestion
+
+      - name: Report a run that died
+        if: ${{ always() && steps.prepare.outputs.go == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: python3 "$RUNNER_TEMP/pipeline/pipeline.py" report "$STAGE" "$ISSUE"
+
+  finish:
+    if: inputs.stage == 'finish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the merge, the archive's commit
+      pull-requests: write
+      issues: write
+      checks: read
+      actions: write # a conflict starts the fix stage
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge and archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp -r .github/issue-pipeline "$RUNNER_TEMP/pipeline"
+          npm install -g "$OPENSPEC" --no-audit --no-fund
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 "$RUNNER_TEMP/pipeline/pipeline.py" finish "$ISSUE"

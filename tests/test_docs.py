@@ -139,6 +139,9 @@ THIRD_PARTY = frozenset(
         "DSL",
         "RNG",
         "CLAUDE_CODE_REMOTE",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "GITHUB_ACTIONS",
+        "GITHUB_TOKEN",
     }
 )
 # Sheet, creature, object and action ids the specs and docs use as worked examples (data, not code).

@@ -31,6 +31,20 @@ Everything below holds, with these differences:
   the refusal's message.
 - **The report** adds what the cloud setup did or failed to do (the hook, `uv sync`, anything installed by hand).
 
+## In the issue pipeline
+
+In GitHub Actions (`GITHUB_ACTIONS` is `true`; `docs/dev/testing.md`, "The issue pipeline") everything below holds, with
+these differences:
+
+- **No worktree.** The runner's clone is yours, on the issue's branch `changes/issue-<number>`. The change, if there is
+  one, is on that branch, not on main. Python, the packages, OpenSpec and Chromium are installed.
+- **Tests** as in step 3; the `web` tests run there. The runner is smaller than a desktop: if the selection goes over
+  its budget only because of that, say so in the PR and go on, CI has the last word.
+- **The PR.** Write its body to `.scratch/pr-body.md`, with a line `Closes #<number>`, then open it with
+  `gh pr create --base main --head changes/issue-<number> --label ci --title "<change-name>" --body-file .scratch/pr-body.md`
+  (the issue's title when there is no change). The `ci` label runs the tests.
+- **Never merge it**, whatever step 7 says, and don't wait for CI: a failure or a review starts another run.
+
 ## 1. Worktree
 
 Work only in a dedicated worktree on the branch `changes/<change-name>`, never in the main checkout.

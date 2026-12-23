@@ -56,6 +56,25 @@ What each test file covers is in its docstring.
 - Layout rules are tests: `tests/test_layout.py` (import rules, no Textual anywhere, no test that waits a set time). There is no complexity or
   coupling gate (pyscn is an on-demand tool), and no test asserts wall-clock speed.
 
+## The issue pipeline
+
+An issue goes from the `to do` label to a merged PR in GitHub Actions (behaviour: the `issue-pipeline` spec). The steps
+are in `.github/issue-pipeline/pipeline.py`, Claude's instructions beside it, one Markdown file per stage. What isn't
+obvious:
+
+- **Two workflows.** `.github/workflows/issue-router.yml` reads the event and dispatches
+  `.github/workflows/issue-agent.yml`. On a PR's own events the Claude action treats Claude's PR as an outsider's: it
+  denies `uv` and pytest and puts `.claude/` back to main's. A dispatch has neither problem, and always runs main's files.
+- **Two tokens.** Claude pushes and opens the PR as the Claude app, since what `GITHUB_TOKEN` pushes starts no test run,
+  and a PR of your own couldn't be approved by you. The router, the merge and the archive use `GITHUB_TOKEN`.
+- **The app's token lasts an hour.** A longer session commits and ends; the "Deliver" step pushes with a new one.
+- **The state is on GitHub**: the labels, the branch `changes/issue-<number>`, the PR. Nothing else is remembered between
+  runs, so any stage can be started by hand: `gh workflow run issue-agent.yml -f stage=spec -f issue=12`.
+- **It's a public repository.** Only the owner's labels, comments and reviews count, and only the owner's and Claude's
+  words are given to Claude, besides the issue itself: read someone else's issue before labelling it.
+- Setup: the Claude GitHub App on the repository, the secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, valid
+  a year), the labels `to do`, `small`, `spec approved` and `ci`. The runs use the subscription's limits.
+
 ## Tests never read `data/`
 
 `conftest.py` sets `FIGHTS_DATA` (which `paths.DATA` honours) to `tests/fixtures/data/`, a test-owned snapshot laid

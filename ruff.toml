@@ -73,6 +73,7 @@ ignore = [
 "schemas/*.py" = ["T201", "INP001", "SLF001"]
 "src/fights/engine/steps/migrate.py" = ["T201"]  # `fights-migrate-actions` says what it rewrote
 ".claude/skills/brawl-character/scripts/*.py" = ["T201"]
+".github/issue-pipeline/*.py" = ["T201", "INP001"]  # a script run by path in the workflows
 
 [lint.pydocstyle]
 convention = "google"

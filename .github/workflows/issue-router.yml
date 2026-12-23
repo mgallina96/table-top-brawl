@@ -1,0 +1,42 @@
+name: Issue router
+
+# The issue pipeline's switchboard (docs/dev/testing.md, "The issue pipeline"): reads the event, decides the stage and
+# starts issue-agent.yml. No secret and no Claude here, and only the repository's owner is listened to.
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write # start issue-agent.yml
+  checks: read
+  issues: write # say when the fixes ran out
+  pull-requests: write
+
+jobs:
+  route:
+    # a test run counts whoever caused it (Claude's pushes do), if its branch is this repository's own
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'changes/issue-')) ||
+      (github.event_name != 'workflow_run' && github.event.sender.login == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main # never a PR's own copy of the script
+          persist-credentials: false
+
+      - name: Start the stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/issue-pipeline/pipeline.py route
