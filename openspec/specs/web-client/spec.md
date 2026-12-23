@@ -251,22 +251,22 @@ differences of pixels or of less than a cell are accepted.
 
 The client SHALL lay out a view marked `layout: "fight"` (the fight screen's and the replay viewer's) from the window's
 size and the panes shown, by the sizes of `fight-screen`'s "Map-first layout", and SHALL show and hide its panes itself:
-the map hidden, shown, wide or big, the log shown, on the whole screen or hidden. The host SHALL send every pane whatever
+any one pane maximised, and any but the turn panel hidden. The host SHALL send every pane whatever
 is shown, with no size. A pane hidden and shown again SHALL keep its scroll, and the map its view.
 
 #### Scenario: A pane hidden with a server that doesn't answer
 
-- **WHEN** the server stops answering and the user presses `N` until the log hides
+- **WHEN** the server stops answering and the user presses `l` and `q`
 - **THEN** the log is gone and the map has its rows on the next display frame
 
 #### Scenario: Nothing sent for a switch
 
-- **WHEN** the user makes the map wide with `m`
+- **WHEN** the user maximises the map with `z`
 - **THEN** the host's answers hold no pane and no cell of the map
 
 #### Scenario: A pane keeps its place
 
-- **WHEN** the log is scrolled up 20 lines, the map made big and brought back
+- **WHEN** the log is scrolled up 20 lines, the map maximised and brought back
 - **THEN** the log is where it was scrolled
 
 #### Scenario: Every key has one side

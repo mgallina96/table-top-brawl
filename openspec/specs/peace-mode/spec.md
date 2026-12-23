@@ -82,7 +82,7 @@ the preset and the choice taken.
 
 ### Requirement: Picking a fight
 
-`F` on a party fighter who is up SHALL open the actions a turn would offer them. Playing an opponent action from it
+`P` on a party fighter who is up SHALL open the actions a turn would offer them. Playing an opponent action from it
 SHALL start the fight: a `brawl` entry (`how: attack`), initiative rolled for everyone present, then the action played
 first as the opening blow, outside the initiative order, with its usual effects (`provoked_by` included); turns then
 follow the initiative order from its top.
@@ -200,7 +200,7 @@ absence and its `tried`, as they were at the last `calm`, `leave_place` or lost 
 
 ### Requirement: Trading in peace
 
-In peace a party fighter who is up SHALL be able to trade (`T`) with one of their trade partners (`trade`), the panel
+In peace a party fighter who is up SHALL be able to trade (`B`) with one of their trade partners (`trade`), the panel
 listing them when there are several. A settled trade SHALL be one entry of the place's fight log and one `trade`
 chronicle entry; it SHALL not end a turn, roll anything or start a fight.
 

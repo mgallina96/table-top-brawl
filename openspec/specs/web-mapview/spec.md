@@ -10,9 +10,11 @@ owner's bindings): the arrows and `h` `j` `k` `l` move the cursor to the next sh
 skipped; none: it stays), the window keeping `MARGIN` cells round the cursor; `H` `J` `K` `L` and shift+arrows pan the
 window by `PAN` cells and PgUp / PgDn by its height, following off; `c` centres the window on the actor (the cursor when
 there is none), following on; `[` / `]` centre the previous / next fighter in the order the owner gives; an owner's key
-for `map.fit` (`z` on the replay viewer and the editor's painter and picker, `v` on the placers; `0` on the fight's)
+for `map.fit` (`z` on the replay viewer and the editor's painter and picker, `v` on the placers)
 zooms the map to fit, and back; `<` / `>` show the level on the left / right, following off, the cursor going to the
-nearest shaded cell of that level. Enter (picks the cursor's shaded cell), Esc and every key the map doesn't bind SHALL go to the host. A view
+nearest shaded cell of that level. The fight screen's map (in a
+peaceful place too, but not the placement screen's) SHALL have only the arrows, PgUp / PgDn and `[` / `]` of these: its pan, fit, recentring
+and levels are the screen's ctrl keys, answered from the node's `free_keys` whatever has the focus (`keyboard`, "The view from any panel"). Enter (picks the cursor's shaded cell), Esc and every key the map doesn't bind SHALL go to the host. A view
 key that reaches the host SHALL be sent back to the client, which answers it.
 
 #### Scenario: The cursor skips what isn't shaded
@@ -22,12 +24,12 @@ key that reaches the host SHALL be sent back to the client, which answers it.
 
 #### Scenario: One level
 
-- **WHEN** `>` is pressed on a focused map of `alley.json`, which has one level
+- **WHEN** `>` is pressed on the editor's focused map of `alley.json`, which has one level
 - **THEN** a warning says "This map has one level" and the window doesn't move
 
 #### Scenario: Up a level
 
-- **WHEN** the map of `two_level_loft.json` shows the ground and `>` is pressed
+- **WHEN** the editor's focused map of `two_level_loft.json` shows the ground and `>` is pressed
 - **THEN** the map shows the mezzanine, following is off, and the cursor is on the mezzanine's shaded cell nearest
   where it was
 

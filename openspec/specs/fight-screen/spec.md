@@ -611,26 +611,13 @@ it. A penalized pick's log line SHALL say the penalty.
 The fight screen SHALL show the map with 2 characters per cell: features with their glyph or tile, fighters as
 2-letter labels colored by side, the actor highlighted, down and unconscious fighters dimmed, the dead on the cell
 where they fell (see "The dead on the map"), as a window on the map, in the map pane on the right.
-Under 100 columns or 30 rows the pane SHALL start hidden. `m` SHALL show and focus it; on the focused map it SHALL make
-the map tall (the turn panel and the details hidden, the map pane taking their columns, the window fitted to it, the
-focus kept); on the tall map it SHALL hide it, and shown again it SHALL be back beside the turn panel. Under the window the pane SHALL keep exactly one line for the fighters off screen (blank when nobody is off
+Under 100 columns or 30 rows the pane SHALL start hidden. Its keys are `keyboard`'s: `m` SHALL show and focus it, `z` maximise it ("The expanded map") and `q` hide it. Under the window the pane SHALL keep exactly one line for the fighters off screen (blank when nobody is off
 screen).
 
 #### Scenario: Fighters on the map
 
 - **WHEN** Marco (side bar) stands at 2,3 and Dario (side street) at 5,3
 - **THEN** the pane shows "Ma" and "Da" at those cells in two different colors
-
-#### Scenario: The tall map
-
-- **WHEN** the map has the focus and the user presses `m`
-- **THEN** the turn panel and the details are hidden, the map pane takes their columns and shows more columns of the map,
-  and the next `m` hides the map
-
-#### Scenario: No line left under the tall map
-
-- **WHEN** the map is tall in a browser whose window is a fraction of a row taller than its rows
-- **THEN** the map pane reaches down to the log pane, no line left between them
 
 #### Scenario: A fighter outside the window
 
@@ -730,8 +717,9 @@ changes.
 
 ### Requirement: Moving around the map
 
-The window SHALL scroll with the cursor so that it stays at least 2 cells from every edge while the map allows. All of it SHALL happen in the browser, on the next display frame. With the
-map focused, `H J K L` and shift+arrows SHALL pan the window by 4 cells, `PgUp` and `PgDn` by a window, `c` SHALL recentre it on the actor and `[` and `]` SHALL centre the previous and the next
+The window SHALL scroll with the cursor so that it stays at least 2 cells from every edge while the map allows. All of it SHALL happen in the browser, on the next display frame. From any
+panel, ctrl+arrows SHALL pan the window by 4 cells and ctrl+home recentre it on the actor. With the map focused, `PgUp` and
+`PgDn` SHALL pan it by a window, and `[` and `]` SHALL centre the previous and the next
 fighter in initiative order. The window SHALL stay inside the map. A click or Enter SHALL act on the cell under the
 pointer or the cursor, offset by the window.
 
@@ -755,7 +743,7 @@ pointer or the cursor, offset by the window.
 The window SHALL centre on the fighter whose turn it is at the start of every turn played by the user. For a turn
 played by the AI it SHALL do so only while following is on. The fight SHALL ask for both (the map node's `look`), and
 the browser, which alone knows whether the map follows, SHALL apply them. Panning, or jumping to a fighter SHALL
-turn following off, `c` SHALL turn it on again and recentre, and while the actor is outside the window the pane's
+turn following off, ctrl+home SHALL turn it on again and recentre, and while the actor is outside the window the pane's
 subtitle SHALL say so.
 
 #### Scenario: A user turn recentres
@@ -775,15 +763,15 @@ subtitle SHALL say so.
 
 ### Requirement: The expanded map
 
-`M` SHALL hide every other pane so the map fills the screen, with the window recomputed for the
-larger pane, and the map focused. Enter on a reachable cell SHALL set the destination and
-return to the normal layout, Esc SHALL reset the destination and return, `M` SHALL return without changing anything,
+`z` on the focused map SHALL hide every other pane but the log strip so the map fills the screen, with the window recomputed
+for the larger pane. Enter on a reachable cell SHALL set the destination and
+return to the normal layout, Esc SHALL reset the destination and return, `z` SHALL return without changing anything,
 and a click on a reachable cell SHALL set the destination and return. Returning SHALL give the map pane back its fixed
 size.
 
 #### Scenario: Pick a destination from the expanded map
 
-- **WHEN** the user presses `M`, moves the cursor to a reachable cell and presses Enter
+- **WHEN** the user presses `m`, `z`, moves the cursor to a reachable cell and presses Enter
 - **THEN** the panes are back, the destination is that cell and the action list is judged from it
 
 #### Scenario: Esc resets and returns
@@ -793,7 +781,7 @@ size.
 
 #### Scenario: Back to the fixed size
 
-- **WHEN** the user presses `M` at 200×55 on the warehouse and then `M` again
+- **WHEN** the user presses `m` and `z` at 200×55 on the warehouse and then `z` again
 - **THEN** the map pane is 144×37 with a 50×34 window, the turn panel and the details beside it
 
 ### Requirement: Fighters off screen
@@ -850,53 +838,26 @@ already).
 
 ### Requirement: The footer shows the keys of every turn
 
-The fight screen's footer SHALL show only `x` Act, `d` Dry run, `i` AI suggest, `m` Map, `f` Fighters, `?` Keys and
+The fight screen's footer SHALL show only `x` Act, `X` Dry run, `i` AI suggest, `m` Map, `ctrl+k` More, `?` Keys and
 `ctrl+q` Quit from the fight screen's own bindings, and no command palette entry. Every other binding SHALL
 stay bound and do what it did before, without a footer entry. While the map is focused the footer SHALL also show
-the map's Enter, Esc and `c`. Modal screens (placement, roster, sides, add object) SHALL keep their hint line and
+the map's Enter and Esc. Modal screens (placement, roster, sides, add object) SHALL keep their hint line and
 SHALL NOT get a footer of their own.
 
 #### Scenario: A short footer
 
 - **WHEN** the fight screen is shown on a 120-column terminal with the actions list focused
-- **THEN** the footer shows exactly x, d, i, m, f, ? and ^q, and no ^p palette entry
+- **THEN** the footer shows exactly x, X, i, m, ^k, ? and ^q, and no ^p palette entry
 
 #### Scenario: Hidden keys still work
 
-- **WHEN** the delay is 0.8 and the user presses `+`, which is not in the footer
-- **THEN** the delay is 0.4 and the change is logged, as before
+- **WHEN** the summary has a line and the user presses `Y`, which is not in the footer
+- **THEN** the summary is copied
 
 #### Scenario: Map keys while the map is focused
 
 - **WHEN** the user presses `m` and the map gets the focus
-- **THEN** the footer also shows Enter "Go there", Esc "Stay", and `c` "Recentre"
-
-### Requirement: The keys screen
-
-The fight screen SHALL open, on `?`, a keys screen listing every key of the fight screen in groups, in this order:
-General (`?`, `ctrl+c` and `ctrl+q`; no command palette), Turn (`x`, `d`, `w`, `r`, `h`, `u` and
-`ctrl+z`), Panes (`t`, `T`, `a`, `o`, `c`, `F`, `D`, `N` and `Esc`), AI (`i`, `A`, `p`, `.`, `+` and `=`, `-`), Map (`m`,
-`M`, `v`, `O`, `R`, `b`, `B`, `Z`, then the keys of the focused map: arrows and `h j k l`, `H J K L` and shift+arrows,
-PgUp and PgDn, Enter, Esc, `c`, `[` and `]`, `<` and `>`, `z`) and Fight (`f`, `g`, `e`, `n`, `s`, `P`, `K`), one row
-per description with every key bound to it. Opened over a modal screen, it SHALL list that screen's keys first. Esc, `?`
-or `q` SHALL close it, and opening or closing it SHALL change nothing in the fight (selection, destination, turn,
-auto-play timers).
-
-#### Scenario: Every key listed
-
-- **WHEN** the user presses `?` on the fight screen
-- **THEN** the keys screen shows the groups General, Turn, Panes, AI, Map and Fight in that order, with `w` under
-  Turn, `u ctrl+z` on one row under Turn, no `ctrl+p` under General, `F` under Panes, `+ =` on one row under AI and `shift+←` under Map
-
-#### Scenario: Closing changes nothing
-
-- **WHEN** jab and target B are selected, the destination is 4,4, and the user presses `?` and then Esc
-- **THEN** jab, B and 4,4 are still selected and no turn was played
-
-#### Scenario: Over the roster
-
-- **WHEN** the roster screen is open and the user presses `?`
-- **THEN** the keys screen lists the roster's keys (Esc close, `r` and `ctrl+r` toggle reset) before the General group
+- **THEN** the footer also shows Enter "Go there" and Esc "Stay"
 
 ### Requirement: Every key has a group
 
@@ -1494,10 +1455,9 @@ they be held after it. Dry runs SHALL show none.
 ### Requirement: A log strip under the expanded map
 
 The expanded map SHALL show a strip of the latest log lines across its bottom, the narrator's lines by default and the
-full log after `B`; `b` SHALL cycle its height through 4 lines, 8 lines and hidden; it SHALL follow the newest line
+full log after `l` in the ctrl+k list, whose `s` SHALL cycle its height through 4 lines, 8 lines and hidden; it SHALL follow the newest line
 until scrolled up, then hold its place and show "↓ N new" until scrolled back to the bottom. It SHALL not be shown
-outside the expanded map. It SHALL be boxed as the log pane is (a round border, its title "Log (N)" on top). `b` and
-`B` SHALL be in the Map group, not in the footer.
+outside the expanded map. It SHALL be boxed as the log pane is (a round border, its title "Log" on top) and SHALL never have the focus: the mouse scrolls it, and `l` goes to the log itself, the map back in its pane.
 
 #### Scenario: Following
 
@@ -1538,25 +1498,6 @@ the rest. Shares SHALL be rounded to the nearest row or column, and no panel's s
 - **WHEN** the 10×10 arena is shown at 200×55
 - **THEN** the map pane is 144×37 and the arena is drawn whole in its middle
 
-### Requirement: The log can be hidden
-
-`N` SHALL go round the log's states: it focuses the log pane; on the focused log it shows the log on the whole screen;
-there it hides the log, whose rows go to the map, the actions focused; and with the log hidden it shows it again,
-focused. Whether the log is hidden SHALL be told to the host, which keeps it in the data root's `settings.json` (`hide_log`), and SHALL hold for the next
-fights. A hidden log SHALL go on recording. From the big map's strip, `N` on the whole-screen log SHALL go back to the
-big map and hide nothing.
-
-#### Scenario: Hidden and shown
-
-- **WHEN** the fight screen is shown at 120×35 and `N` is pressed three times, then once more
-- **THEN** after the third the log is gone, the map's window has 7 rows more and `hide_log` is true; after the fourth the
-  log is back with the focus, the window is as it was and `hide_log` is false
-
-#### Scenario: Esc hides nothing
-
-- **WHEN** the log is on the whole screen and Esc is pressed
-- **THEN** the panes are back with the log in its own
-
 ### Requirement: The map pane fills its panel
 
 The map pane's window SHALL be as many cells as its content region holds (half its width, its height less the
@@ -1576,8 +1517,8 @@ SHALL be drawn whole and centred; a click or Enter SHALL act on the cell drawn u
 ### Requirement: Narrow and short terminals
 
 Under 100 columns or under 30 rows the map SHALL start hidden; `m` SHALL show it anyway, at a window of at least 8×6
-cells. While the map is hidden the turn panel and the details SHALL share the whole width, side by side. The expanded
-map (`M`) SHALL hide the fighters' bar, the turn panel, the details and the log.
+cells. While the map is hidden the turn panel and the details SHALL share the whole width, side by side. With the details hidden the turn panel SHALL have their
+room, and with the fighters or the log hidden their rows SHALL go to the panes between.
 
 #### Scenario: 90×30
 
@@ -2152,9 +2093,9 @@ the command line, the program SHALL exit when it ends, as before.
 ### Requirement: One level on the map at a time
 
 On a map with levels, the fight screen's map SHALL draw one level at a time: while it follows the turn, the level of
-the fighter whose turn it is; the browser holds which one shows; `<` SHALL show the previous level and `>` the next one, in the order the levels are laid
-out from left to right (the ground level first, as the editor's level bar draws them), so `<` goes to
-the level on the left and `>` to the one on the right (on a map without levels they SHALL do nothing and say so), and
+the fighter whose turn it is; the browser holds which one shows; ctrl+`,` SHALL show the previous level and ctrl+`.` the next one, in the order the levels are laid
+out from left to right (the ground level first, as the editor's level bar draws them), so ctrl+`,` goes to the level on the left and
+ctrl+`.` to the one on the right (on a map without levels they SHALL do nothing and say so), and
 `[` / `]` (previous / next fighter) SHALL switch to that fighter's level. At the first or the last level the key SHALL
 say which way has no level ("No level below the bar floor", "No level above the mezzanine"). The map's title SHALL name
 the level shown; the ruler SHALL count rows within the level; the window, the cursor, the keyboard and mouse SHALL only
@@ -2167,22 +2108,22 @@ reach cells of the level shown.
 
 #### Scenario: Looking left
 
-- **WHEN** the mezzanine (the right-hand level) is shown and the player presses `<`
+- **WHEN** the mezzanine (the right-hand level) is shown and the player presses ctrl+`,`
 - **THEN** the map shows the ground level, and clicking a cell picks that ground-level cell
 
 #### Scenario: Looking right
 
-- **WHEN** the ground level is shown and the player presses `>`
+- **WHEN** the ground level is shown and the player presses ctrl+`.`
 - **THEN** the map shows the mezzanine
 
 #### Scenario: The end of the levels
 
-- **WHEN** the mezzanine, the last level, is shown and the player presses `>`
+- **WHEN** the mezzanine, the last level, is shown and the player presses ctrl+`.`
 - **THEN** the map doesn't change and the screen says "No level above the mezzanine"
 
 #### Scenario: A single-level map
 
-- **WHEN** the player presses `<` on a map without levels
+- **WHEN** the player presses ctrl+`,` on a map without levels
 - **THEN** the map doesn't change and the screen says the map has one level
 
 ### Requirement: The levels around the one shown
@@ -2398,66 +2339,15 @@ plays) SHALL not be undone. A high-risk match's extra round SHALL be restored wi
 - **WHEN** a high-risk duel with two extra turns has played red's first extra turn and that turn is taken back
 - **THEN** red is up in the first extra round with the same fighters still to play, and the match isn't recorded
 
-### Requirement: Every panel of the fight screen has a focus key
-
-The fight screen SHALL let the user focus every panel from the keyboard and SHALL write the key at the end of the
-panel's border title in parentheses. A panel is a focusable widget that is more than one control. The keys SHALL be:
-`a` the action list ("Action (a)"), `m` the map, `F` the fighters (`Fighters (F)`; in a big fight `Fighters (F) · by
-distance (v)`), `D` the details (`Details (D)`) and `N` the log (`Log (N)`); with the map big (`M`) `N` SHALL focus the
-log strip, which carries the same title on a top border. `N` on the focused log or strip SHALL show the log on the
-whole screen, between the header and the footer, with the focus; there it SHALL hold its place while scrolled up, and
-a turn that starts SHALL leave it up. `N` again SHALL hide it ("The log can be hidden"). Esc SHALL give the panes back, at the log's newest line, the actions
-focused (the big map, when it was opened from its strip); so SHALL any key that acts, or that focuses another pane. The one-line choices SHALL keep `t`, `o` and `c`, shown in the
-line. A focused fighters, details or log pane SHALL have the same lit border as the focused map. The log SHALL stay
-unfocused by a click, so selecting its text with the mouse does not take the focus from the turn panel. A key whose
-pane is hidden (the big map hides the fighters, the details and the log; a narrow terminal hides some) SHALL not move
-the focus and SHALL say so in a toast.
-
-#### Scenario: Focus the fighters
-
-- **WHEN** the action list has the focus and the user presses `F`
-- **THEN** the pane titled "Fighters (F)" has the focus and its border is lit
-
-#### Scenario: The log has a key
-
-- **WHEN** the user presses `N`
-- **THEN** the log has the focus, and PgUp scrolls it
-
-#### Scenario: The log on the whole screen
-
-- **WHEN** the log has the focus and the user presses `N`
-- **THEN** the log takes the whole screen and keeps it while the AI plays turns; Esc brings the panes back with
-  the actions focused, and `x`, `F` or `m` bring them back and do what they do
-
-#### Scenario: The big log over the big map
-
-- **WHEN** the map is big, its strip has the focus and the user presses `N` twice
-- **THEN** the log takes the whole screen, then the big map is back with the focus on the map
-
-#### Scenario: A click does not focus the log
-
-- **WHEN** the user drags the mouse across three log lines while the action list has the focus
-- **THEN** the lines are selected and the action list still has the focus
-
-#### Scenario: The strip under the big map
-
-- **WHEN** the map is big (`M`), the strip is showing and the user presses `N`
-- **THEN** the log strip has the focus and its top border reads "Log (N)"
-
-#### Scenario: A hidden pane
-
-- **WHEN** the map is big and the user presses `D`
-- **THEN** the focus does not move and a toast says the details aren't shown now
-
 ### Requirement: Esc returns to the action list
 
-The fight screen SHALL return the focus to the action list on Esc while the fighters, the details, the log or a
-one-line choice (target, object, compel target) has the focus. Esc SHALL keep its own meaning on the map ("Stay"), the
-log strip (back to the map) and the dialogs, and SHALL do nothing else on the action list.
+The fight screen SHALL return the focus to the action list on Esc while the fighters, the details, the log, the story or a
+one-line choice (target, object, compel target) has the focus. Esc SHALL keep its own meaning on the map ("Stay") and
+in the dialogs, and SHALL do nothing else on the action list.
 
 #### Scenario: Back from the details
 
-- **WHEN** the details have the focus (`D`) and the user presses Esc
+- **WHEN** the details have the focus (`d`) and the user presses Esc
 - **THEN** the action list has the focus
 
 #### Scenario: The map keeps Esc
@@ -2813,16 +2703,16 @@ it SHALL load with 1. The keys and the speed SHALL work in the terminal and in t
 
 ### Requirement: Switching what is shown never waits
 
-`m`, `M`, `N`, `3`, `S`, `<`, `>`, `[`, `]`, the panels' focus keys and Esc back to the actions SHALL show their effect on the
+The panels' keys, `z`, `q`, the map's `v`, the ctrl keys of the map, `[`, `]` and Esc back to the actions SHALL show their effect on the
 next display frame, whatever the server is doing, the AI thinking included, and SHALL leave a running animation playing.
 
 #### Scenario: While the AI thinks
 
-- **WHEN** an AI turn is being worked out and the user presses `M`, `>` and `3`
+- **WHEN** an AI turn is being worked out and the map has the focus and the user presses `z`, ctrl+`.` and `v`
 - **THEN** the map is big, shows the next level and changes view, each at once
 
 #### Scenario: During a turn
 
-- **WHEN** a turn's animation plays and the user presses `N` until the log hides
+- **WHEN** a turn's animation plays and the user presses `l` and `q`
 - **THEN** the map takes its rows and the animation goes on
 
