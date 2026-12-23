@@ -547,6 +547,8 @@ def solids_json(solids: dict) -> dict:
         "at": list(solids["at"]),
         "shapes": [list(s) for s in solids["shapes"]],
         "cells": [list(r) for r in solids["cells"]],
+        "open": [list(c) for c in solids["open"]],
+        "up": [list(c) for c in solids["up"]],
     }
 
 

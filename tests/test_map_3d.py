@@ -24,6 +24,7 @@ from fights.web import spans as SP
 from present import Harness
 from test_editor import data  # noqa: F401  the fixture
 from test_editor_presenter_maps import editor, open_tileset
+from test_web_mapview import bottle_sheet
 from web_tree import node, ops_of, page_key
 
 SIZE = (160, 45)
@@ -322,3 +323,81 @@ def test_a_scuff_on_the_wire():
     (entry,) = out["ground"]
     assert entry[2] == "scuff" and (entry[4], entry[5]) == (1, 0) and entry[-1] == {}
     assert (entry[0], entry[1]) == (6, 2) and entry[8] == 2  # noqa: PLR2004  its round
+
+
+# =========================================================================== the levels (map-3d-levels)
+
+LOFT = str(R.MAPS_PATH / "two_level_loft.json")
+GAP = [[x, y] for y in (1, 2, 3) for x in (4, 5, 6, 7)]  # the mezzanine's open air
+
+
+def loft_fight(tmp_path, aida: str, zoie: str, *, sheet: str = "Aida Grassi", map_path: str = LOFT, motion: bool = False):
+    """A web fight of Aida (first to act) and Zoie at `x,y,level` on the two-level loft, for a layers client."""
+    p = F.parser()
+    args = p.parse_args(
+        [
+            sheet,
+            "Zoie Ross",
+            "--map",
+            map_path,
+            "--place",
+            f"Aida Grassi={aida}",
+            "--place",
+            f"Zoie Ross={zoie}",
+            "--logs",
+            str(tmp_path / "logs"),
+            "--seed",
+            "5",
+            "--callouts",
+            "off",
+            *(() if motion else ("--motion", "off")),
+        ]
+    )
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    s = H.Session(FightProgram(FS.fight_setup(p, args)), SIZE)
+    s.set_layers(on=True)
+    s.view_message()
+    return s
+
+
+def test_the_holes_on_the_wire(tmp_path):
+    """Scenario "The holes on the wire": the loft's levels: the mezzanine's `solids.open` is its gap and its `up` empty,
+    the bar floor's `open` empty and its `up` the stairs; on a map with one level both are empty."""
+    s = loft_fight(tmp_path, "3,3", "6,4")
+    s.rest()  # the level the first view leaves out
+    bar, mezzanine = map_node(s)["c"]
+    assert (bar["solids"]["open"], bar["solids"]["up"]) == ([], [[1, 4]])
+    assert (mezzanine["solids"]["open"], mezzanine["solids"]["up"]) == (GAP, [])
+    assert all(mezzanine["solids"]["cells"][y][x] == 0 for x, y in GAP)  # nothing stands on open air
+    flat = LY.solid_field(R.load_map(ARENA), "dark", None, (0, 0))
+    assert flat["open"] == flat["up"] == ()
+
+
+def test_a_bottle_thrown_down(tmp_path):
+    """Scenario "A bottle thrown down" (the wire): Aida on the mezzanine throws a bottle at Zoie on the bar floor: every
+    level has the flight, and the mezzanine's, which it leaves, ends on Zoie's cell with `to_level` 0."""
+    s = loft_fight(tmp_path, "3,2,1", "6,2", sheet=bottle_sheet(tmp_path).split("@", 1)[1], motion=True)
+    s.rest()
+    fp = s.presenter
+    fp.action_id, fp.target_id = "throw_object", R.fid(next(c for c in fp.chars if c["name"] == "Zoie Ross"))
+    fp.actions.rebuild_actions()
+    fp.board.refresh_map()
+    s.resend()
+    page_key(s, "x")
+    shots = [e for p in s.take_plays() for e in p.get("effects", []) if e["kind"] == "shot"]
+    down = [e for e in shots if "to_level" in e]
+    assert len(shots) == 2 and len(down) == 1  # noqa: PLR2004  one a level
+    assert (down[0]["from"], down[0]["to"], down[0]["to_level"]) == ([3, 2], [6, 2], 0)
+    other = next(e for e in shots if e is not down[0])
+    assert other["from"][1] >= R.load_map(LOFT)["h"]  # off the bar floor's own rows: not drawn from there
+
+
+def test_a_shot_on_its_own_level():
+    """A flight with both ends on one level has no `to_level`, whichever level the node draws."""
+    grid = R.load_map(LOFT)
+    anim = [MD.Frame(0.2, shot=((2, 9), (8, 9), "• ", "bold #ffe08a"))]
+    (own,) = LY.shot_effects(anim, (0, -7), grid)
+    assert (own["from"], own["to"]) == ([2, 2], [8, 2]) and "to_level" not in own
+    (other,) = LY.shot_effects(anim, (0, 0), grid)
+    assert "to_level" not in other

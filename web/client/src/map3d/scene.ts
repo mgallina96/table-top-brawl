@@ -2,7 +2,8 @@
 // on canvases as they do for the flat map (MapCanvas for the floor and for the tops, Ground's marks, the liquids'
 // loop, the paths, LightLayer's darkness and glow, FogLayer) and the scene takes those canvases as textures, sent to
 // the GPU again only when their canvas changed. New here: what stands up (solids.ts, faces.ts), the cards
-// (cards.ts), the camera and the picking.
+// (cards.ts), the camera and the picking. What is drawn from the level's fields is a Level3D (level.ts); the renderer, the
+// camera, the cards, the labels, the picking and the transition are here.
 //
 // One cell is one unit: x the node's column, z its row, y up; the scene is in the node's own cells, so every field
 // the node already has (the light, the fog, the marks, the fighters) is read as it comes. It shows the window the
@@ -34,51 +35,34 @@
 // node's marks and paints them on one stain canvas, which the sides' own material reads through their `suv`
 // attribute under the STAINS define, before the light (no draw call more). The covers' tops are stained on the
 // floor's canvas, as the flat map stains their glyphs.
+//
+// On a map with levels (map-3d-levels) the scene is a building: a Level3D for each level at or below the one shown,
+// which stands at y = 0 whichever it is (levels.ts). The levels above are cut away, their living fighters left as
+// ghosts; a fighter below seen through open air but hidden by the slab's edge has a silhouette. Turning to another
+// level moves the building past the camera (Turn). The cards belong to the scene, not to a level: they cross them.
 import * as THREE from "three";
-import { coverStains, stainKey } from "../bloodied";
-import { drawCrack, type Planned } from "../bursts";
-import { STANDING_STEP_MS, type FireEffect } from "../fire";
-import { FogLayer, type FogData } from "../fog";
+import { stainKey } from "../bloodied";
+import type { FireEffect } from "../fire";
+import { Gpu } from "../gpu";
 import { ACTOR, CellGrid, MapCanvas, type Metrics } from "../grid";
-import { boxCells, changedBoxes, pathBox } from "../dirty";
-import { Ground, YOUNG_FRAME_MS, type Box, type GroundMark, type LiquidCells, type MarkStyle } from "../ground";
+import { Ground } from "../ground";
 import { sceneOf } from "../gore";
-import type { FigureEntry, IconShape } from "../icons";
-import { LightLayer, type LightData } from "../light";
 import { LiquidLayer, frameAt } from "../liquid";
-import { Lying, type LivingEntry, type LyingEntry } from "../lying";
-import { drawPaths, type PathColours, type PathEntry } from "../paths";
-import { measure } from "../perf";
+import { Lying } from "../lying";
+import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
-import { SHOT_COLOUR, type ShotEffect } from "../shots";
-import type { WetField } from "../wet";
-import type { SpillsField } from "../acid";
-import { shadowCells, cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Card } from "./cards";
+import { cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Card } from "./cards";
 import { Labels, type Label } from "./labels";
-import { burning, embersAt, type Fire } from "./embers";
-import { flashAt, lungeAt, motionOf, placeAt, shotPlace, type CardMotion } from "./moves";
-import { atlasU, faceAtlas } from "./faces";
-import { floorCell } from "./pick";
+import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
+import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
+import { cardAt, flashAt, lungeAt, motionOn, type CardMotion, type Place } from "./moves";
 import { groundAt } from "./grab";
-import { buildSolids, type Quad, type Solids } from "./solids";
-import { builtSides, cornerU, placeStains, sideKey, StainAtlas, type BuiltSide } from "./stains";
-import { KIND_NAMES, Pieces } from "./vfx/arc";
-import { CRACK_HEIGHT, CRACK_SIZE } from "./vfx/dust";
-import { VfxMeshes } from "./vfx/draw";
-import { Vfx, type Effect } from "./vfx/index";
-import { SHOT_HEIGHT, SHOT_TRAIL, trailAt } from "./vfx/shots";
+import type { Solids } from "./solids";
+import { MAX_VFX } from "./vfx/arc";
+import type { Rising } from "./vfx/shots";
 import { FOV, TILT, Transition, foldAt, poseAt, type Fold, type Layout, type Pose, type Toward } from "./morph";
 
-export { SHOT_HEIGHT, TILT, FOV };
-export const FLOOR_DPR = 3; // the floor's canvas: device pixels a CSS pixel (about 58 px a cell)
-export const MAX_TEXTURE = 4096; // the floor's canvas is never wider or taller than this
-export const LIGHT_PX = 16; // the light's canvases: pixels a cell (the light is sampled 4 times a cell anyway)
-export const FOG_PX = 24; // the fog's canvas: pixels a cell
-export const FOG_PLANES: [number, number][] = [
-  [0.25, 0.4],
-  [0.55, 0.3],
-  [0.85, 0.2],
-]; // the fog's planes: height (cells) and opacity
+export type { CallEntry, SceneData };
 export const CARD_LEAST = 0.5; // a card is drawn at least this lit: a fighter in the dark can still be found
 export const FOOT_AHEAD = 0.3; // a standing card's foot is this much of their footprint south of its centre
 export const MARGIN = 0.92; // the window's share of the view (its edges kept clear of the pane's)
@@ -93,52 +77,37 @@ export const ACTOR_RING: [number, number] = [1.04, 1.14]; // the actor's marker:
 export const ACTOR_INK = "#ffffff"; // its colour (the flat overlay's OV_ACTOR) ...
 export const ACTOR_ALPHA = 0.85; // ... and opacity
 export const ACTOR_ORDER = 7; // drawn after the cards (3), the fog (5) and the effects (6): nothing of the world covers it
-export const CRACK_AHEAD = 0.5; // a crack's square: this far south of its cell's centre (in front of the card)
-const CRACK_PX = 64; // its canvas's side
-export const MIP_BIAS = -0.75; // the textures read this many mip levels sharper (the floor's text minified 3 times)
-const MAX_EMBERS = 4096;
 const RAD = Math.PI / 180;
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
 export const FOLD_Y = 0.03; // a card folded onto its footprint lies this high (as a lying one does)
-export const FOG_FLOOR = 0.02; // the fog's lowest plane comes down to this height, the others fade out
 export const SHEET_Y = 0.004; // the tactical sheet lies this high over the floor
 const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
-const BACKGROUND = "#0b0d0f";
+const LINE_ALPHA = 0.8; // a ghost's line down to the level shown: its opacity
 const HOVER_Y = 0.012; // the hovered cell's outline: just over the floor
 export const HOVER_INK = "#d7e3ee";
-const BLANK: Cell = ["  ", "#000000", BACKGROUND, 0];
 
-/** What the scene draws: the map node's fields. */
-export interface SceneData {
-  cells: Cell[][];
-  floor: Cell[][];
-  solids: Solids;
-  living: LivingEntry[];
-  calls: CallEntry[]; // the callouts shown
-  upright: string[]; // the figures as tall as a person (one-cell humanoids)
-  lying: LyingEntry[];
-  figures: FigureEntry[];
-  icons: Record<string, IconShape[]>;
-  light: LightData | null;
-  fog: FogData | null;
-  ground: GroundMark[];
-  markStyle: MarkStyle;
-  freshFrom: number;
-  round: number;
-  raised: [number, number][];
-  liquid: LiquidCells | null;
-  wet: WetField | null;
-  spills: SpillsField | null;
-  paths: PathEntry[];
-  pathColours: PathColours | undefined;
-  flames: [number, number][];
-  cold: [number, number][];
-  gore: boolean;
-  overkill: boolean;
-  sideOverlay: boolean; // side-overlay: every card flat in its side's colour, with its ring and name tag
-  bg: string; // the map's background: the level beyond the window fades to it (map-3d-tactical-transition)
+/** A level of the map as the scene takes it: its node's id, its number and its fields (null: not come yet). */
+export interface LevelData {
+  id: string;
+  z: number;
+  data: SceneData | null;
+}
+
+/** The map as the scene takes it: its levels from the ground up (one, on a map without levels) and the one shown. */
+export interface StackData {
+  levels: LevelData[];
+  shown: number;
+}
+
+/** A level of the map in the scene: its fields, its own cells (the flat map's: read for the callouts and the
+ * fighters' cells, never drawn) and, once it was drawn, its Level3D. */
+interface Storey extends LevelData {
+  grid: CellGrid;
+  drawn: Level3D | null;
+  built: string; // what its Level3D was last set from beside its data: the cells with a floor over them
+  given: SceneData | null; // its data as its Level3D was last given it
 }
 
 /** What the camera looks at, from the map's view (view.ts), in the level's cells: the loose window [col, row, cols,
@@ -165,118 +134,11 @@ interface Eye {
   r: number;
 }
 
-// STAINS (the sides' material only): the stain canvas read at `suv` ((-1, -1): an unstained side), laid on the face's
-// colour before the light (premultiplied: the canvas's edges never darken the face).
-// The tactical transition's fold (map-3d-tactical-transition): `lift` scales the heights (the standing cells come down
-// onto the floor), `flatten` (the morph's shape) moves a top's texture to its flat place (TOPS: `fuv`) and every
-// shade to 1, `keep` eases the least light to none, and a point beyond the window (`inside`, in cells) is mixed by
-// `outside` toward the map's background (`bgInk`): at the end the floor is lit and drawn as the flat map draws it.
-const VS = `
-attribute vec2 lit; attribute float shade; attribute float own;
-uniform float lift; uniform float flatten;
-varying vec2 vUv; varying vec2 vLit; varying float vShade; varying float vOwn;
-#ifdef STAINS
-attribute vec2 suv; varying vec2 vSuv;
-#endif
-#ifdef TOPS
-attribute vec2 fuv;
-#endif
-void main() {
-  vUv = uv; vLit = lit; vShade = mix(shade, 1.0, flatten); vOwn = own;
-#ifdef STAINS
-  vSuv = suv;
-#endif
-#ifdef TOPS
-  vUv = mix(uv, fuv, flatten);
-#endif
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x, position.y * lift, position.z, 1.0);
-}`;
-const FS = `
-uniform sampler2D map; uniform sampler2D mul; uniform sampler2D scr; uniform vec2 cells; uniform float least;
-uniform float alpha; uniform vec4 tint; uniform vec4 sideInk;
-uniform float keep; uniform vec4 inside; uniform float outside; uniform vec3 bgInk; uniform float flatten;
-varying vec2 vUv; varying vec2 vLit; varying float vShade; varying float vOwn;
-#ifdef STAINS
-uniform sampler2D stains; varying vec2 vSuv;
-#endif
-void main() {
-  vec4 c = texture2D(map, vUv, ${MIP_BIAS.toFixed(2)});
-#ifdef AREA
-  // the floor's drawing as the page draws it (map-3d-tactical-transition): folding down, the texture read over the
-  // pixel's whole footprint (3 x 3 samples of its sharpest level) instead of a blurred mip level
-  if (flatten > 0.0) {
-    vec2 dx = dFdx(vUv) / 3.0, dy = dFdy(vUv) / 3.0;
-    vec4 sum = vec4(0.0);
-    for (int i = -1; i <= 1; i++)
-      for (int j = -1; j <= 1; j++) sum += textureLod(map, vUv + float(i) * dx + float(j) * dy, 0.0);
-    c = mix(c, sum / 9.0, flatten);
-  }
-#endif
-  if (c.a * alpha < 0.02) discard;
-  bool out_ = outside > 0.0 && (vLit.x < inside.x || vLit.y < inside.y || vLit.x > inside.z || vLit.y > inside.w);
-  if (sideInk.a > 0.5) { gl_FragColor = vec4(out_ ? mix(sideInk.rgb, bgInk, outside) : sideInk.rgb, c.a * alpha); return; } // the side overlay: unlit, one colour
-#ifdef STAINS
-  if (vSuv.x >= 0.0) { vec4 st = texture2D(stains, vSuv, ${MIP_BIAS.toFixed(2)}); c.rgb = c.rgb * (1.0 - st.a) + st.rgb; }
-#endif
-  c.rgb = mix(c.rgb, tint.rgb, tint.a); // a frame's flash on a card
-  vec2 at = vec2(vLit.x / cells.x, 1.0 - vLit.y / cells.y);
-  vec4 m = texture2D(mul, at), s = texture2D(scr, at);
-  vec3 light = max(mix(vec3(1.0), m.rgb, m.a), vec3(max(least, vOwn) * keep)); // as the page blends it: multiply ...
-  vec3 lit = min(vec3(1.0), c.rgb * vShade * light);
-  vec3 col = 1.0 - (1.0 - lit) * (1.0 - s.rgb * s.a * 0.8); // ... then screen
-  gl_FragColor = vec4(out_ ? mix(col, bgInk, outside) : col, c.a * alpha);
-}`;
-
-const make = (w: number, h: number): HTMLCanvasElement => {
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(w));
-  c.height = Math.max(1, Math.round(h));
-  return c;
-};
-
-/** Quads gathered into one geometry (one draw call). */
-class Quads {
-  pos: number[] = [];
-  uv: number[] = [];
-  lit: number[] = [];
-  shade: number[] = [];
-  own: number[] = [];
-  count = 0;
-
-  add(p: number[][], uv: number[][], lit: number[][], shade: number[], own = 0): void {
-    for (const i of [0, 1, 2, 0, 2, 3]) {
-      this.pos.push(...p[i]);
-      this.uv.push(...uv[i]);
-      this.lit.push(...lit[i]);
-      this.shade.push(shade[i]);
-      this.own.push(own);
-    }
-    this.count++;
-  }
-
-  build(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    const put = (n: string, a: number[], k: number) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k));
-    put("position", this.pos, 3);
-    put("uv", this.uv, 2);
-    put("lit", this.lit, 2);
-    put("shade", this.shade, 1);
-    put("own", this.own, 1);
-    return g;
-  }
-}
-const UNIT = [
-  [0, 0],
-  [1, 0],
-  [1, 1],
-  [0, 1],
-];
-const ONES = [1, 1, 1, 1];
-
 /** A fighter in the scene: their card, its picture, its shadow, its ring and tag (the side overlay's) and the
  * actor's marker. */
 interface Standing {
   card: Card;
+  z: number; // the level they are on
   looks: string; // its looksOf(), as it was built
   body: THREE.Group;
   mesh: THREE.Mesh;
@@ -286,32 +148,11 @@ interface Standing {
   tag: THREE.Object3D | null; // the name tag's anchor (the side overlay's; a body has none): over the card, lying too
   topStand: THREE.Vector3; // over the head of the standing card (in the body's frame): the tag's place, a callout's
   top: THREE.Vector3; // ... and where that is now (the card may lie)
+  shade: THREE.Mesh | null; // their silhouette, once they had one (map-3d-levels)
+  line: THREE.Line | null; // a ghost's line down to the level shown, once they were one
+  ghost: boolean; // on a level above the one shown, now
+  hidden: boolean; // under a floor of the level shown: no tag, no callout
   litAt: string; // the floor cell the card's light is read at, as last set (the attribute follows the card)
-}
-
-/** A callout: the cell it is about, its text and its colours. */
-export type CallEntry = [number, number, string, string, string];
-
-/** A shot flying (map-3d-motion): its effect, when it leaves (effect clock), its sprite. */
-interface Flying {
-  effect: ShotEffect;
-  start: number;
-  sprite: THREE.Sprite;
-}
-
-/** A shot's glyph in its colour, for its sprite. */
-function shotCanvas(glyph: string, colour: string): HTMLCanvasElement {
-  const c = make(64, 64);
-  const g = c.getContext("2d")!;
-  g.font = "700 44px 'Fira Code', monospace";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.lineWidth = 6;
-  g.strokeStyle = "#000000";
-  g.strokeText(glyph, 32, 34);
-  g.fillStyle = colour;
-  g.fillText(glyph, 32, 34);
-  return c;
 }
 
 /** Whether a WebGL2 renderer could be made here, by Gpu.can()'s rules (`off`: `?gpu=0`). */
@@ -327,81 +168,36 @@ export function makeRenderer(canvas: HTMLCanvasElement, off: boolean): THREE.Web
 }
 
 /** The fight map's scene on a canvas: set() with the node's fields, cells() and floor() with its patches. */
-export class Scene3D {
+export class Scene3D implements Stage {
   renders = 0;
   lost = false;
   onLost: () => void = () => {};
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 600);
-  private data: SceneData | null = null;
-  private cols = 0; // the node's cells (the whole text, the rulers too)
-  private rows = 0;
-  private win: [number, number, number, number] = [0, 0, 0, 0]; // the window: [col, row, cols, rows] of the node's cells
-  // the floor: the node's cells with the window's taken from `floor` (no fighters, the standing cells' floor)
-  private floorGrid = new CellGrid();
-  private floorCanvas = make(1, 1);
-  private floorMap = new MapCanvas(this.floorCanvas);
-  private floorTex: THREE.CanvasTexture;
-  private floorDirty = true;
-  private floorAt = 0;
-  // the node's own cells (the flat map's): read for the callouts and the fighters' cells, never drawn (the tops of
-  // the standing cells are the floor's: `floor` draws them as their tiles, with no callout and no fighter on them)
-  private artGrid = new CellGrid();
-  private ground = new Ground();
-  private liquid = new LiquidLayer();
-  private wetFrame = -1;
-  private under = make(1, 1);
-  private over = make(1, 1);
-  private lines = make(1, 1);
-  private wet = make(1, 1);
-  private mul = make(1, 1);
-  private scr = make(1, 1);
-  private light: LightLayer;
-  private lightRenders = -1;
-  private mulTex: THREE.CanvasTexture;
-  private scrTex: THREE.CanvasTexture;
-  private fogCanvas = make(1, 1);
-  private fog: FogLayer;
-  private fogTex: THREE.CanvasTexture;
-  private fogPlanes: THREE.Mesh[] = [];
-  private floorMesh: THREE.Mesh | null = null;
-  private solids: THREE.Mesh[] = [];
-  private solidQuads: Quad[][] = [];
-  private atlasTex: THREE.CanvasTexture | null = null;
-  // map-3d-wall-stains: the stain canvas, its texture, each side quad's key, what the stains were last placed from
-  private stainAtlas = new StainAtlas(make);
-  private stainTex: THREE.CanvasTexture;
-  private sideKeys: string[] = [];
-  private stainFrom: unknown[] = [];
-  private stainAt = 0;
-  private stainUploads = 0;
-  private coverSig = "";
+  // the map's levels, the ground first (one on a map without levels), and the one shown; `at`: the level at y = 0 now
+  private storeys: Storey[] = [];
+  private shownZ = 0;
+  private at = 0;
+  private turn: Turn | null = null;
+  private everTurned = false; // a level that comes in from then on was there all along: nothing on it is fresh
+  readonly lightGpu = new Gpu(make(1, 1)); // the levels' light is worked out on one WebGL context
+  private plainMul: THREE.Texture; // no darkness and no glow: a ghost's light
+  private plainScr: THREE.Texture;
+  private motionFx: { effects: FireEffect[]; start: number } | null = null; // the last motion's effects (a level may come in)
+  private flights = new Map<number, string>(); // each level's shots now (the hook)
+  private dressed: { z: number; look: ((x: number, y: number, cell: Cell) => Cell) | null } = { z: 0, look: null };
   private standing: Standing[] = [];
   private cardsShared = ""; // what every card's looks depend on, as they were built (setCards())
-  private shown = { solids: "", cards: "", fog: "", callouts: "" };
-  // map-3d-motion: the motion's cards, the lying clock, the effects
+  private shown = { cards: "", callouts: "" };
   /** The motion's own time at `now` (Player.motionTime()), null while none plays. */
   motionTime: (now: number) => number | null = () => null;
   /** The effect clock at `now` (Player.clock()): the effects' layers, the embers and the shots run on it. */
   clock: (now: number) => number = (now) => now;
+  // map-3d-motion: the motion's cards, the lying clock
   private moves: CardMotion | null = null;
   private lying = new Lying();
-  // map-3d-vfx: the effects' plans, the pool their pieces are written into each frame, its meshes, the cracks' squares
-  private vfx = new Vfx();
-  private pieces = new Pieces();
-  private vfxMeshes: VfxMeshes;
-  private vfxMax = 0;
   private turning = false; // a card still turned at the last frame (one more pose lays it flat, however late it comes)
-  private vfxLive = false; // the last write drew a motion's effect or a flight (one more write clears them)
-  private standingAt = -Infinity; // when the burning tiles alone were last drawn (at most every STANDING_STEP_MS)
-  private cracks = new Map<Planned, THREE.Sprite>();
-  private built = new Map<string, BuiltSide>(); // the sides the scene builds (the flights end on their stains)
-  private fires: Fire[] = [];
-  private embers: THREE.Points | null = null;
-  private embersMax = 0;
-  private fireLit = 0;
-  private flying: Flying[] = [];
-  private callouts: CallEntry[] = [];
+  private callouts: { call: CallEntry; z: number }[] = [];
   private labels: Labels;
   private labelList: Label[] = [];
   private placed = ""; // the labels' places last set (set again only when they move)
@@ -419,7 +215,7 @@ export class Scene3D {
   // map-3d-tactical-transition: the transition running (none at rest), its fold now, where the flat canvas's corner
   // is in this canvas's box (CSS pixels, the view measures it), and what the view is told on each of its frames
   private transition: Transition | null = null;
-  private fold: Fold = foldAt(0);
+  fold: Fold = foldAt(0);
   /** The flat canvas's box in this canvas's box (CSS pixels: left, top, width, height); null: not there. */
   flatBox: () => [number, number, number, number] | null = () => null;
   onMorph: (state: MorphState) => void = () => {};
@@ -441,33 +237,21 @@ export class Scene3D {
   private sheetLiquid = new LiquidLayer(); // its water and lava, on the floor's clock (the same loop, frame for frame)
   private sheetWet = make(1, 1);
   private sheetFrame = -1; // the liquids' frame it shows
-  private floorOwed: Box[] = []; // the boxes of cells that changed and are not drawn on the floor's canvas yet
-  private floorDue = false; // some of them wait for no young mark's step: drawn on the next display frame
-  private floorSetup = ""; // what the floor's canvas was sized by (setFloor())
-  private groundSig = ""; // what changes the floor's marks anywhere (setGround()), as last drawn
   private gone: THREE.Material[] = []; // the materials dropped since the last render (drop())
-  private floorRev = 0; // the floor's drawings so far (the sheet is drawn again after one)
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    private renderer: THREE.WebGLRenderer,
-    private metrics: Metrics,
+    readonly renderer: THREE.WebGLRenderer,
+    readonly metrics: Metrics,
     labelRoot: HTMLElement | null = null, // the element laid over the canvas, for the labels (none: no text)
   ) {
     this.labels = new Labels(labelRoot);
     this.scene.background = new THREE.Color(BACKGROUND);
-    this.floorTex = this.texture(this.floorCanvas);
-    this.stainTex = this.stainTexture();
-    this.light = new LightLayer(this.mul, this.scr);
-    this.mulTex = this.smooth(this.mul);
-    this.scrTex = this.smooth(this.scr);
-    this.fog = new FogLayer(this.fogCanvas, make);
-    this.fogTex = this.smooth(this.fogCanvas);
-    this.liquid.onReady = () => (this.floorDirty = true);
+    this.plainMul = this.plain([0, 0, 0, 0]);
+    this.plainScr = this.plain([0, 0, 0, 0]);
+    this.storeys = [this.storey({ id: "", z: 0, data: null })];
+    this.raise(this.storeys[0]);
     this.sheetLiquid.onReady = () => (this.sheetKey = ""); // drawn again on the transition's next frame
-    this.light.effectClock = (now) => this.clock(now);
-    this.ground.airborne = true; // a fresh mark's flying pieces are the scene's (vfx/gore.ts) until they land
-    this.vfxMeshes = new VfxMeshes(this.scene, this.pieces);
     canvas.addEventListener("webglcontextlost", this.lose);
     canvas.dataset.mode = "gl";
     canvas.dataset.renders = "0";
@@ -482,473 +266,308 @@ export class Scene3D {
     this.onLost();
   };
 
-  private texture(c: HTMLCanvasElement, sharp = false): THREE.CanvasTexture {
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.NoColorSpace; // display values in, display values out: the canvases' colours, untouched
-    t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    if (sharp) t.magFilter = THREE.NearestFilter;
+  /** The level shown: what the camera, the drag, the zoom and the transition work on. */
+  private get level(): Level3D {
+    return this.storeys[this.shownZ].drawn as Level3D;
+  }
+
+  private get data(): SceneData | null {
+    return this.storeys[this.shownZ].data;
+  }
+
+  /** The floors' device pixels a CSS pixel: fewer on a map of many levels, which all have a canvas. */
+  get floorDpr(): number {
+    return this.storeys.length >= STACKED ? FLOOR_DPR_STACKED : FLOOR_DPR;
+  }
+
+  /** The hooks on the canvas are those of the level shown. */
+  say(level: Level3D, name: string, value: string): void {
+    if (level === this.storeys[this.shownZ]?.drawn) this.canvas.dataset[name] = value;
+  }
+
+  /** The `shots` hook: every level's, at their heights in the scene. */
+  shots(level: Level3D, places: [number, number, number][][]): void {
+    const text = places.map((shot) => shot.map(([x, y, z]) => [x, y + level.group.position.y, z].map((v) => v.toFixed(3)).join(",")).join("|")).join(";");
+    this.flights.set(level.z, text);
+    this.canvas.dataset.shots = [...this.flights.values()].filter(Boolean).join(";");
+  }
+
+  /** A texture of one pixel. */
+  private plain(rgba: [number, number, number, number]): THREE.Texture {
+    const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1);
+    t.colorSpace = THREE.NoColorSpace;
+    t.needsUpdate = true;
     return t;
   }
 
-  /** The stain canvas's texture: mipmapped, premultiplied (the shader adds it over the face). */
-  private stainTexture(): THREE.CanvasTexture {
-    const t = this.texture(this.stainAtlas.canvas);
-    t.premultiplyAlpha = true;
-    return t;
+  private storey(l: LevelData): Storey {
+    return { ...l, grid: new CellGrid(), drawn: null, built: "", given: null };
   }
 
-  private smooth(c: HTMLCanvasElement): THREE.CanvasTexture {
-    const t = this.texture(c);
-    t.generateMipmaps = false;
-    t.minFilter = THREE.LinearFilter;
-    return t;
+  /** A level's Level3D made and hung in the scene. */
+  private raise(s: Storey): Level3D {
+    const made = new Level3D(this, s.z, s.grid);
+    s.drawn = made;
+    this.scene.add(made.group);
+    return made;
   }
 
-  private material(map: THREE.Texture, { least = 0, alpha = 1 } = {}, opts: THREE.ShaderMaterialParameters = {}): THREE.ShaderMaterial {
-    const uniforms = {
-      map: { value: map },
-      mul: { value: this.mulTex },
-      scr: { value: this.scrTex },
-      cells: { value: new THREE.Vector2(Math.max(1, this.cols), Math.max(1, this.rows)) },
-      least: { value: least },
-      alpha: { value: alpha },
-      tint: { value: new THREE.Vector4(0, 0, 0, 0) },
-      sideInk: { value: new THREE.Vector4(0, 0, 0, 0) },
-      lift: { value: 1 },
-      flatten: { value: 0 },
-      keep: { value: 1 },
-      inside: { value: new THREE.Vector4(0, 0, 0, 0) },
-      outside: { value: 0 },
-      bgInk: { value: new THREE.Color(BACKGROUND) },
-    };
-    const material = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms, ...opts });
-    this.foldMaterial(material);
-    return material;
+  /** Something changed: drawn on the next display frame. */
+  touch(): void {
+    this.dirty = true;
+    this.run();
   }
 
-  /** The window as a plane at height `y`, its texture the node's cells' canvas (`uv` across the whole text). */
-  private sheet(y: number, material: THREE.Material): THREE.Mesh {
-    const [c0, r0, cw, rh] = this.win;
-    const q = new Quads();
-    const p = [
-      [c0, y, r0 + rh],
-      [c0 + cw, y, r0 + rh],
-      [c0 + cw, y, r0],
-      [c0, y, r0],
-    ];
-    q.add(
-      p,
-      p.map((v) => [v[0] / this.cols, 1 - v[2] / this.rows]),
-      p.map((v) => [v[0], v[2]]),
-      ONES,
-    );
-    const mesh = new THREE.Mesh(q.build(), material);
-    this.scene.add(mesh);
-    return mesh;
-  }
-
-  /** The node's fields: what changed is built again. */
+  /** The fields of a map with one level: what changed is built again. */
   set(d: SceneData): void {
-    const was = this.data;
-    this.data = d;
-    const rows = d.cells.length;
-    const cols = d.cells.reduce((w, r) => Math.max(w, r.length), 0);
-    const fr = d.floor.length;
-    const fc = d.floor.reduce((w, r) => Math.max(w, r.length), 0);
-    const win: [number, number, number, number] = [d.solids.at[0], d.solids.at[1], fc, fr];
-    const reshaped = cols !== this.cols || rows !== this.rows || win.join() !== this.win.join();
-    this.cols = cols;
-    this.rows = rows;
-    this.win = win;
-    this.canvas.dataset.window = win.join(",");
-    if (reshaped || d.cells !== was?.cells) this.artGrid.set(d.cells);
-    if (reshaped || d.floor !== was?.floor || d.cells !== was?.cells) this.setFloor(d);
-    if (reshaped) this.resizeLayers();
-    if (reshaped || !this.floorMesh) {
-      if (this.floorMesh) this.drop(this.floorMesh);
-      this.floorMesh = this.sheet(0, this.material(this.floorTex, {}, { defines: { AREA: "" } }));
+    this.setLevels({ levels: [{ id: "", z: 0, data: d }], shown: 0 });
+  }
+
+  /** The map's levels, from the ground up, and the one shown: what changed is built again. Another level shown than
+   * before turns the view to it. */
+  setLevels({ levels, shown }: StackData): void {
+    const first = !this.data;
+    for (const s of this.storeys.splice(levels.length)) s.drawn?.dispose();
+    levels.forEach((l, i) => {
+      const s = (this.storeys[i] ??= this.storey(l));
+      if (l.data && l.data.cells !== s.data?.cells) s.grid.set(l.data.cells);
+      Object.assign(s, l);
+    });
+    const was = Math.min(this.shownZ, levels.length - 1);
+    if (shown !== was || shown !== this.shownZ) this.show(shown, first);
+    const s = this.storeys[shown];
+    if (!s.data) return;
+    if (!s.drawn || s.drawn.resting) this.bringIn(s, !first); // the level shown at once, the others one a display frame
+    this.arrange();
+    this.applyFold();
+    this.setEveryone();
+    this.touch();
+  }
+
+  /** Level `shown` is the one shown: the view turns to it, or is there at once (`now`: nothing was drawn yet). */
+  private show(shown: number, now: boolean): void {
+    const before = this.storeys[this.shownZ]?.drawn?.hooks ?? {};
+    this.shownZ = shown;
+    if (now) this.at = shown;
+    this.turn = now ? null : new Turn(this.at, shown);
+    this.everTurned ||= !now;
+    this.sheetKey = "";
+    this.canvas.dataset.turning = this.turn ? "1" : "";
+    const hooks = this.storeys[shown].drawn?.hooks ?? {};
+    for (const name of Object.keys(before)) if (!(name in hooks)) delete this.canvas.dataset[name];
+    Object.assign(this.canvas.dataset, hooks);
+  }
+
+  /** The turn to another level at its end at once (a press). */
+  endTurn(): void {
+    if (!this.turn) return;
+    this.at = this.turn.to;
+    this.turned();
+    this.pose(performance.now());
+    this.touch();
+  }
+
+  /** The turn over: the levels above cut away, the walls under the one shown at their height. */
+  private turned(): void {
+    this.turn = null;
+    this.canvas.dataset.turning = "";
+    this.arrange();
+  }
+
+  /** A level that wasn't drawn comes in. `known`: what lies on its floor lies there (nothing on it is fresh), and a
+   * motion that plays plays on it from here. */
+  private bringIn(s: Storey, known: boolean): void {
+    const level = s.drawn ?? this.raise(s);
+    if (!s.data) return;
+    s.built = this.builtOn(s);
+    s.given = s.data;
+    if (this.dressed.z === s.z) level.floorMap.dress = this.dressed.look;
+    level.set(known ? { ...s.data, freshFrom: s.data.ground.length } : s.data, this.roofOver(s));
+    if (this.motionFx && this.motionTime(performance.now()) !== null) {
+      const { effects, start } = this.motionFx;
+      const own = this.effectsOn(s, effects);
+      if (own.length) level.effects(own, start);
+      this.flyShots();
     }
-    this.setGround(d, was);
-    this.setLight(d);
-    this.setSolids(d);
-    this.setStains(d);
-    this.setFlights(d);
-    this.setFog(d, reshaped);
-    const now = performance.now();
-    const [c0, r0, cw, rh] = this.win;
-    this.lying.update(d.lying, d.living, now, (c, r) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh);
-    this.setCards(d);
+  }
+
+  /** The cells of level `s` with a drawn floor over them; null: the level over it isn't drawn. While the view turns the
+   * walls stand as at whichever end of the turn has the lower level: the slab hides them as they change. */
+  private roofOver(s: Storey): Set<string> | null {
+    const top = this.turn ? Math.floor(Math.min(this.turn.from, this.turn.to)) : this.shownZ;
+    const above = this.storeys[s.z + 1]?.data;
+    return above && s.data && s.z + 1 <= top ? roofed(s.data.solids, above.solids) : null;
+  }
+
+  /** roofOver() as a key. */
+  private builtOn(s: Storey): string {
+    const roof = this.roofOver(s);
+    return roof ? `under ${[...roof].join(";")}` : "";
+  }
+
+  /** The levels drawn given what changed, those above the one shown put at rest (not while the view leaves them), and
+   * every one placed. */
+  private arrange(): void {
+    const top = this.turn ? Math.max(this.shownZ, Math.ceil(this.at)) : this.shownZ;
+    for (const s of this.storeys) {
+      if (!s.drawn || s.drawn.resting) continue;
+      if (s.z > top || !s.data) {
+        s.drawn.rest();
+        s.built = "";
+        continue;
+      }
+      const built = this.builtOn(s);
+      if (s.given === s.data && s.built === built && this.leveled) continue;
+      [s.given, s.built] = [s.data, built];
+      s.drawn.set(s.data, this.roofOver(s));
+    }
+    this.place();
+  }
+
+  /** Every level at its height. */
+  private place(): void {
+    const standing = this.inScene();
+    for (const { z, drawn } of standing) drawn.place(heightOf(z, this.at), veilOf(z, this.at), dimOf(z, this.at), z === this.shownZ);
+    const up = standing.filter((s) => s.drawn.ready || s.z === this.shownZ).sort((a, b) => a.z - b.z);
+    this.canvas.dataset.levels = up.map((s) => `${s.z}:${heightOf(s.z, this.at).toFixed(3)}`).join(";");
+  }
+
+  /** The levels in the scene, the one shown first, then downwards, then one the view leaves. */
+  private inScene(): (Storey & { drawn: Level3D })[] {
+    const order = (s: Storey) => (s.z <= this.shownZ ? this.shownZ - s.z : this.storeys.length + s.z);
+    return this.storeys.filter((s): s is Storey & { drawn: Level3D } => !!s.drawn && !s.drawn.resting && !!s.data).sort((a, b) => order(a) - order(b));
+  }
+
+  private get leveled(): boolean {
+    return this.storeys.length > 1;
+  }
+
+  /** The fighters, their turns and the callouts of every level. */
+  private setEveryone(): void {
+    const all = this.storeys.flatMap((s) => (s.data ? [s.data] : []));
+    const [c0, r0, cw, rh] = this.level.win;
+    const inView = (c: number, r: number) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh;
+    this.lying.update(all.flatMap((d) => d.lying), all.flatMap((d) => d.living), performance.now(), inView);
+    this.setCards();
     this.setCallouts();
-    this.vfx.standing(d.flames, this.clock(now)); // standing-flames: the burning tiles' tongues
+  }
+
+  /** A motion starts (map-3d-motion): its frames, for the cards' moves (from the `living` the levels have). */
+  play(frames: PlayFrame[]): void {
+    this.moves = motionOn(this.storeys.map((s) => ({ id: s.id, z: s.z, living: s.data?.living ?? [] })), frames);
     this.dirty = true;
     this.run();
   }
 
-  /** A motion of map `id` starts (map-3d-motion): its frames, for the cards' moves (from the `living` the node has). */
-  play(id: string, frames: PlayFrame[]): void {
-    this.moves = motionOf(id, frames, this.data?.living ?? []);
-    this.dirty = true;
-    this.run();
-  }
-
-  /** The motion's effects from `start` (effect clock): planned for the scene's own pieces (vfx/), the fires told to
-   * the light (the flames light the map, as on the flat map), the shots' sprites made. */
+  /** The motion's effects from `start` (effect clock), each planned once for the scene's own pieces, on its level. */
   effects(effects: FireEffect[], start: number): void {
-    this.vfx.start(effects as Effect[], start);
-    const fires = effects.filter((e) => e.kind === "fire" && e.cells?.length);
-    if (fires.length) {
-      this.light.addEffects(fires, start);
-      this.fireLit++;
-      this.canvas.dataset.fireLit = String(this.fireLit);
+    if (!this.leveled) return this.level.effects(effects, start);
+    this.motionFx = { effects, start };
+    for (const s of this.inScene()) s.drawn.effects(this.effectsOn(s, effects), start);
+    this.flyShots();
+  }
+
+  /** Level `s`'s own effects, the shots left out (flyShots()). */
+  private effectsOn(s: Storey, effects: FireEffect[]): FireEffect[] {
+    return effects.filter((e) => (e as { level?: string }).level === s.id && (e.kind as string) !== "shot");
+  }
+
+  /** The motion's shots handed to the levels: each once, to the level it leaves when that is drawn, else to the one it
+   * ends on; none between two levels that aren't. (Every level's node has every shot; the one whose floor it leaves
+   * says where it ends.) */
+  private flyShots(): void {
+    if (!this.motionFx) return;
+    const { effects, start } = this.motionFx;
+    const inScene = new Map(this.inScene().map((s) => [s.z, s.drawn]));
+    for (const level of inScene.values()) level.dropShots();
+    this.flights.clear();
+    for (const e of effects as unknown as Rising[]) {
+      const from = this.storeys.find((s) => s.id === e.level);
+      const rows = from?.data?.solids;
+      if (e.kind !== "shot" || !from || !rows || e.from[1] < rows.at[1] || e.from[1] >= rows.at[1] + rows.cells.length) continue;
+      const to = e.to_level ?? from.z;
+      const rise = (to - from.z) * STOREY;
+      const start0 = inScene.get(from.z);
+      const host = start0 ?? inScene.get(to);
+      host?.effects([{ ...e, y0: start0 ? 0 : -rise, rise } as unknown as FireEffect], start);
     }
-    for (const e of fires) this.fires.push({ effect: e, start: start + e.at });
-    for (const e of effects as unknown as ShotEffect[]) {
-      if (e.kind !== "shot" || !Array.isArray(e.from) || !Array.isArray(e.to)) continue;
-      const tex = new THREE.CanvasTexture(shotCanvas(e.glyph, e.colour || SHOT_COLOUR));
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
-      sprite.scale.set(0.7, 0.7, 1);
-      sprite.renderOrder = 8;
-      sprite.visible = false;
-      this.scene.add(sprite);
-      this.flying.push({ effect: e, start: start + e.at, sprite });
-    }
-    this.dirty = true;
-    this.run();
   }
 
   /** The effects gone at once (a key cut the motion short): the motion's, not the burning tiles nor the marks. */
   dropEffects(): void {
-    this.vfx.drop();
-    this.fires = [];
-    for (const f of this.flying) this.drop(f.sprite);
-    this.flying = [];
-    this.dirty = true;
+    this.motionFx = null;
+    for (const s of this.storeys) s.drawn?.dropEffects();
   }
 
-  /** The callouts (the node's `calls`): each hangs over the fighter on its cell (callAt()), unlit, over everything. */
+  /** The callouts (the nodes' `calls`, not those of the levels above nor under the floor of the one shown): each hangs over the fighter on its cell (callAt()), unlit, over everything. */
   private setCallouts(): void {
-    const calls = this.data?.calls ?? [];
+    const calls = this.storeys
+      .slice(0, this.shownZ + 1)
+      .flatMap((s) => (s.data?.calls ?? []).map((call) => ({ call, z: s.z })))
+      .filter(({ call, z }) => this.over(call[0], call[1], z) === "open");
     const key = JSON.stringify(calls);
     if (key === this.shown.callouts) return;
     this.shown.callouts = key;
     this.callouts = calls;
     this.setLabels();
-    this.canvas.dataset.callouts = calls.map((c) => c[2]).join(";");
+    this.canvas.dataset.callouts = calls.map((c) => c.call[2]).join(";");
     this.dirty = true;
   }
 
   /** Where a callout about the cell (`col`, `row`) hangs: over the head of the card there now (lying: over it), a
    * living one's before a body's; over the cell when nobody is on it (a trap). */
-  private callAt([col, row]: CallEntry): THREE.Vector3 {
-    const on = this.standing.filter(({ card: { cell, size } }) => col >= cell[0] && col < cell[0] + size && row >= cell[1] && row < cell[1] + size);
+  private callAt({ call: [col, row], z }: { call: CallEntry; z: number }): THREE.Vector3 {
+    const on = this.standing.filter(({ z: level, card: { cell, size } }) => level === z && col >= cell[0] && col < cell[0] + size && row >= cell[1] && row < cell[1] + size);
     const who = on.find((s) => s.card.tag) ?? on[0];
     const down = new THREE.Vector3(0, -CALL_DROP, 0); // it stands on its place, the name tag is centred on it
-    return who ? who.body.localToWorld(who.top.clone().add(down)) : new THREE.Vector3(col + 0.5, CALLOUT_HEIGHT, row + 0.5);
+    return who ? who.body.localToWorld(who.top.clone().add(down)) : new THREE.Vector3(col + 0.5, CALLOUT_HEIGHT + heightOf(z, this.at), row + 0.5);
   }
 
-  /** The node's cells a patch changed: kept (the callouts, the fighters' cells), the light told. */
-  cells(patch: CellPatch[]): void {
+  /** What is over a cell of level `z` up to the one shown: open air, or a floor. */
+  private over(col: number, row: number, z: number): "open" | "floor" {
+    return overhead(col, row, z, this.shownZ, (k) => this.airOf(k));
+  }
+
+  /** Level `z`'s open air, as a set. */
+  private airOf(z: number): ReadonlySet<string> | undefined {
+    const solids = this.storeys[z]?.data?.solids;
+    if (!solids) return undefined;
+    let air = this.air.get(solids);
+    if (!air) this.air.set(solids, (air = cellSet(solids.open ?? [])));
+    return air;
+  }
+  private air = new WeakMap<Solids, ReadonlySet<string>>();
+
+  /** The level of the node `id` (none: the one shown). */
+  private storeyOf(id?: string): Storey {
+    return (id !== undefined && this.storeys.find((s) => s.id === id)) || this.storeys[this.shownZ];
+  }
+
+  /** The cells a patch changed on level `id`: kept (the callouts, the fighters' cells), the light told. */
+  cells(patch: CellPatch[], id?: string): void {
+    const s = this.storeyOf(id);
     // a new actor comes as a patch (their cell's ACTOR flag): the cards read the cells again (the marker, the soil)
-    const actorMoved = patch.some(([x, y, , , , flags]) => (flags | (this.artGrid.at(x, y)?.[3] ?? 0)) & ACTOR);
-    this.artGrid.apply(patch);
-    if (actorMoved && this.data) this.setCards(this.data);
-    // the floor outside the window (a ruler) is the cells'
-    const [c0, r0, cw, rh] = this.win;
-    const outside = patch.filter(([x, y]) => x < c0 || y < r0 || x >= c0 + cw || y >= r0 + rh);
-    if (outside.length) this.floorMap.drawCells(this.floorGrid, this.floorGrid.apply(outside));
-    this.light.poke();
+    const actorMoved = patch.some(([x, y, , , , flags]) => (flags | (s.grid.at(x, y)?.[3] ?? 0)) & ACTOR);
+    s.grid.apply(patch);
+    if (actorMoved && this.data) this.setCards();
+    s.drawn?.cells(patch);
     this.dirty = true;
   }
 
-  /** The floor's cells a patch changed (in the window's cells): drawn again. */
-  floor(patch: CellPatch[]): void {
-    const [c0, r0] = this.win;
-    const moved = patch.map(([x, y, ...cell]): CellPatch => [x + c0, y + r0, ...cell] as CellPatch);
-    const changed = this.floorGrid.apply(moved);
-    if (!changed.length) return;
-    this.composeFloor(performance.now());
-    this.floorRev++;
-    this.floorMap.drawCells(this.floorGrid, changed);
-    this.floorTex.needsUpdate = true;
-    this.dirty = true;
-  }
-
-  private setupCanvas(map: MapCanvas): void {
-    const m = this.metrics;
-    const chars = this.cols * 2;
-    const dpr = Math.max(0.5, Math.min(FLOOR_DPR, MAX_TEXTURE / Math.max(1, chars * m.cw), MAX_TEXTURE / Math.max(1, this.rows * m.lh)));
-    map.setup({ ...m, dpr }, chars, this.rows, [0, 0], BACKGROUND);
-  }
-
-  /** The floor's grid: the node's cells, the window's from `floor`. */
-  private setFloor(d: SceneData): void {
-    const [c0, r0] = this.win;
-    const rows = d.cells.map((row, y) =>
-      Array.from({ length: this.cols }, (_, x): Cell => {
-        const f = d.floor[y - r0]?.[x - c0];
-        return f ?? row[x] ?? BLANK;
-      }),
-    );
-    // the same canvas: only the cells that changed are drawn again (a new node comes several times a turn, and sizing
-    // the canvas clears it: the whole map drawn and its texture made anew each time)
-    const setup = JSON.stringify([this.metrics, this.cols, this.rows]);
-    if (setup === this.floorSetup) {
-      const changed = this.floorGrid.apply(rows.flatMap((row, y) => row.map((cell, x): CellPatch => [x, y, ...cell])));
-      this.owe(changed.map(([x, y]): Box => [x, y, x, y]));
-      return;
-    }
-    this.floorSetup = setup;
-    this.floorGrid.set(rows);
-    this.setupCanvas(this.floorMap);
-    this.floorTex.dispose();
-    this.floorTex = this.texture(this.floorCanvas);
-    if (this.floorMesh) (this.floorMesh.material as THREE.ShaderMaterial).uniforms.map.value = this.floorTex;
-    if (this.solids[0]) (this.solids[0].material as THREE.ShaderMaterial).uniforms.map.value = this.floorTex; // the tops
-    this.floorDirty = true;
-  }
-
-  /** The ground's canvases (the marks, their light, the paths, the liquids) and the light's and the fog's, sized. */
-  private resizeLayers(): void {
-    this.floorDirty = true; // the ground's canvases are cleared
-    const [w, h] = this.floorMap.size;
-    for (const c of [this.under, this.over, this.lines, this.wet]) [c.width, c.height] = [Math.max(1, w), Math.max(1, h)];
-    for (const c of [this.mul, this.scr]) [c.width, c.height] = [Math.max(1, this.cols * LIGHT_PX), Math.max(1, this.rows * LIGHT_PX)];
-    this.mulTex.dispose();
-    this.scrTex.dispose();
-    this.mulTex = this.smooth(this.mul);
-    this.scrTex = this.smooth(this.scr);
-    [this.fogCanvas.width, this.fogCanvas.height] = [Math.max(1, this.cols * FOG_PX), Math.max(1, this.rows * FOG_PX)];
-    this.fogTex.dispose();
-    this.fogTex = this.smooth(this.fogCanvas);
-    this.shown = { solids: "", cards: "", fog: "", callouts: "" }; // their materials hold the old textures
-    if (this.floorMesh) {
-      this.drop(this.floorMesh);
-      this.floorMesh = null;
-    }
-  }
-
-  /** `boxes` of the floor's cells drawn again on the next display frame. */
-  private owe(boxes: Box[]): void {
-    if (!boxes.length) return;
-    this.floorOwed.push(...boxes);
-    this.floorDue = true;
-  }
-
-  private setGround(d: SceneData, was: SceneData | null): void {
-    const g = this.ground;
-    // the partial covers' stains on their tops: the floor's canvas draws them as the flat map stains their glyphs
-    const covers = d.gore ? coverStains(d.ground, d.round) : new Map();
-    const coverSig = JSON.stringify([...covers]);
-    if (coverSig !== this.coverSig) {
-      this.coverSig = coverSig;
-      this.floorMap.coverStains = covers;
-      this.canvas.dataset.covers = [...covers].map(([k, s]) => `${k}=${stainKey(s)}`).join(";");
-      this.floorDirty = true;
-    }
-    if (was && d.ground === was.ground && d.paths === was.paths && d.liquid === was.liquid && d.wet === was.wet && d.spills === was.spills && d.cells === was.cells && d.floor === was.floor && !this.floorDirty) return;
-    const now = performance.now();
-    g.setLiquid(d.liquid);
-    const wetted = g.setWet(d.wet, d.raised);
-    const spilt = g.setAcid(d.spills, d.wet, d.raised, now);
-    g.setGore(sceneOf(d.gore, d.raised, d.flames, d.cold, d.liquid?.water ?? [], d.overkill));
-    g.update(d.ground, d.markStyle, now, d.freshFrom, d.round);
-    const sig = JSON.stringify([d.liquid, d.raised, d.pathColours]);
-    const marks = d.ground.length || was?.ground.length ? g.dirty() : []; // null: anything may have changed (a pan, a new style)
-    if (wetted || spilt || sig !== this.groundSig || !marks) this.floorDirty = true;
-    else this.owe([...marks, ...changedBoxes(was?.paths ?? [], d.paths, pathBox)]);
-    this.groundSig = sig;
-  }
-
-  /** The floor's layers composed at `now` (the marks, their light, the paths, the liquids) for its canvas. */
-  private composeFloor(now: number): void {
-    const d = this.data;
-    if (!d) return;
-    const c = this.floorMap;
-    const rect = (x: number, y: number) => c.cellRect(x, y);
-    const water = new Set((d.liquid?.water ?? []).map(([x, y]) => `${x},${y}`));
-    const [w, h] = c.size;
-    const flows = this.liquid.prepare(this.floorGrid, water, `${w},${h}`);
-    if (flows) this.liquid.paint(this.wet.getContext("2d")!, rect, frameAt(now));
-    const lit = this.ground.compose(this.under, this.over, c.place(), d.raised, rect, now, make);
-    this.floorOwed.push(...this.ground.changed());
-    const lined = drawPaths(this.lines, c.place(), d.paths, d.pathColours);
-    c.ground = { under: this.under, over: lit ? this.over : null, paths: lined ? this.lines : null, liquid: flows ? { image: this.wet, ready: this.liquid.ready } : null };
-  }
-
-  private drawFloor(now: number): void {
-    this.composeFloor(now);
-    this.floorRev++;
-    this.floorMap.drawAll(this.floorGrid);
-    this.floorOwed = [];
-    this.floorTex.needsUpdate = true;
-    this.floorDirty = this.floorDue = false;
-    this.floorAt = now;
-  }
-
-  /** The floor composed again at `now`, then only the cells that may have changed drawn: those owed (owe(): a new
-   * node's), the young marks' (Ground.changed(), with those of a compose in between, the cursor's), and the liquids'
-   * when their loop stepped. The whole floor drawn at every young mark's step cost most of a big map's frames. */
-  private stepFloor(now: number): void {
-    this.composeFloor(now);
-    this.floorRev++;
-    const cells = boxCells(this.floorOwed, this.cols, this.rows);
-    this.floorOwed = [];
-    this.floorDue = false;
-    const f = frameAt(now);
-    if (f !== this.wetFrame) cells.push(...this.liquid.cells.map(([x, y]): [number, number] => [x, y]));
-    this.wetFrame = f;
-    this.floorMap.drawCells(this.floorGrid, cells as unknown as CellPatch[]);
-    this.floorTex.needsUpdate = true;
-    this.floorAt = now;
-  }
-
-  /** The light's view: the node's cells at LIGHT_PX a cell, the fighters' cells read from the cells. */
-  private setLight(d: SceneData): void {
-    const P = LIGHT_PX;
-    // a callout floats over the scene, off the light's canvas: its cells are lit as any other (no `unshaded`), and a
-    // fighter under one (its cell's flags are the callout's) still casts their shadow, from `living`
-    this.light.set(d.light, {
-      cols: this.cols,
-      rows: this.rows,
-      place: { w: P, h: P, ox: 0, oy: 0 },
-      size: [this.cols * P, this.rows * P],
-      rect: (c, r) => [c * P, r * P, (c + 1) * P, (r + 1) * P],
-      fighters: () => shadowCells(this.artGrid.rows, this.data?.living ?? []),
-    });
-  }
-
-  /** The cells ("col,row") that give light or burn: their standing cells drawn at least that lit. */
-  private glowing(d: SceneData): Set<string> {
-    return new Set([...(d.light?.lights ?? []).map(([x, y]) => `${x},${y}`), ...d.flames.map(([x, y]) => `${x},${y}`)]);
-  }
-
-  /** Every standing cell as quads in two meshes: the tops (the cells' drawing), the sides (the faces' patterns). */
-  private setSolids(d: SceneData): void {
-    const glow = this.glowing(d);
-    const key = JSON.stringify([d.solids, [...glow]]);
-    if (key === this.shown.solids && this.solids.length) return;
-    this.shown.solids = key;
-    for (const m of this.solids) this.drop(m);
-    const { tops, sides } = buildSolids(d.solids, glow);
-    const n = d.solids.shapes.length;
-    const [qt, qs] = [new Quads(), new Quads()];
-    for (const q of tops) qt.add(q.p, q.uv.map(([x, z]) => [x / this.cols, 1 - z / this.rows]), q.lit, q.shade, q.own);
-    for (const q of sides)
-      qs.add(
-        q.p,
-        q.uv.map(([u, v]) => [atlasU(q.shape, n, u), v]),
-        q.lit,
-        q.shade,
-        q.own,
-      );
-    this.atlasTex?.dispose();
-    this.atlasTex = this.texture(faceAtlas(d.solids.shapes, make), true);
-    this.atlasTex.wrapT = THREE.RepeatWrapping;
-    const sidesGeometry = qs.build();
-    sidesGeometry.setAttribute("suv", new THREE.Float32BufferAttribute(new Float32Array(sides.length * 12).fill(-1), 2));
-    const sidesMaterial = this.material(this.atlasTex, {}, { defines: { STAINS: "" } });
-    sidesMaterial.uniforms.stains = { value: this.stainTex };
-    // the tops' flat place on the floor's canvas (`fuv`): the fold moves a small thing's squeezed drawing to the
-    // floor's own under it (map-3d-tactical-transition)
-    const topsGeometry = qt.build();
-    const fuv = tops.flatMap((q) => [0, 1, 2, 0, 2, 3].flatMap((i) => [q.lit[i][0] / this.cols, 1 - q.lit[i][1] / this.rows]));
-    topsGeometry.setAttribute("fuv", new THREE.Float32BufferAttribute(fuv, 2));
-    this.solids = [new THREE.Mesh(topsGeometry, this.material(this.floorTex, {}, { defines: { TOPS: "", AREA: "" } })), new THREE.Mesh(sidesGeometry, sidesMaterial)];
-    this.solidQuads = [tops, sides];
-    this.sideKeys = sides.map((q) => sideKey(q.cell[0], q.cell[1], q.face ?? "s"));
-    this.stainFrom = []; // the sides are new: their `suv` written again
-    this.scene.add(...this.solids);
-    this.canvas.dataset.solids = `${tops.length},${sides.length}`;
-    this.applyFold();
-  }
-
-  /** The sides' stains (stains.ts): placed again when what they come from changed, the changed slots painted, the
-   * sides' `suv` written when the slots moved, the texture sent only when a slot was painted. */
-  private setStains(d: SceneData): void {
-    const from = [d.ground, d.spills, this.shown.solids, d.raised, d.round, d.gore, d.overkill, JSON.stringify(d.markStyle), d.freshFrom, d.flames, d.cold, !!d.wet?.light];
-    if (from.length === this.stainFrom.length && from.every((v, i) => v === this.stainFrom[i])) return;
-    const rebuilt = !this.stainFrom.length;
-    this.stainFrom = from;
-    const sides = this.solidQuads[1] ?? [];
-    const built = builtSides(sides, d.solids.shapes);
-    this.built = built;
-    const scene = sceneOf(d.gore, d.raised, d.flames, d.cold, d.liquid?.water ?? [], d.overkill);
-    const placed = placeStains(d.ground, built, scene, { style: d.markStyle, round: d.round, freshFrom: d.freshFrom, spills: d.spills, light: !!d.wet?.light });
-    const tallest = Math.max(0, ...d.solids.shapes.map((s) => s[0]));
-    const now = performance.now();
-    const { painted, moved, resized } = this.stainAtlas.set(placed, tallest, d.markStyle, now);
-    this.stainAt = now;
-    if (resized) {
-      this.stainTex.dispose();
-      this.stainTex = this.stainTexture();
-      const side = this.solids[1]?.material as THREE.ShaderMaterial | undefined;
-      if (side?.uniforms.stains) side.uniforms.stains.value = this.stainTex;
-    }
-    if (moved || rebuilt) this.writeSuv();
-    if (painted) this.uploadStains();
-    const counts = [...placed].map(([k, list]) => `${k}:${list.length}`).sort();
-    this.canvas.dataset.stains = `${this.stainAtlas.sides},${this.stainAtlas.slots}`;
-    this.canvas.dataset.stainSides = counts.join(";");
-  }
-
-  /** The fresh marks' flights (vfx/gore.ts), planned once each from the Ground's arrivals, on its clock. */
-  private setFlights(d: SceneData): void {
-    const scene = sceneOf(d.gore, d.raised, d.flames, d.cold, d.liquid?.water ?? [], d.overkill);
-    const sideHeight = (cell: [number, number], face: "n" | "s" | "e" | "w") => this.built.get(sideKey(cell[0], cell[1], face))?.height ?? null;
-    this.vfx.marks(this.ground.arrivals(), { scene, style: d.markStyle, round: d.round, sideHeight });
-  }
-
-  /** Each side quad's corners on the stain canvas ((-1, -1) on a side with no stain). */
-  private writeSuv(): void {
-    const mesh = this.solids[1];
-    const attr = mesh?.geometry.getAttribute("suv") as THREE.BufferAttribute | undefined;
-    if (!attr) return;
-    const sides = this.solidQuads[1] ?? [];
-    sides.forEach((q, i) => {
-      const key = this.sideKeys[i];
-      [0, 1, 2, 0, 2, 3].forEach((c, j) => {
-        const at = this.stainAtlas.suv(key, cornerU(q, c), q.p[c][1]);
-        attr.setXY(i * 6 + j, at ? at[0] : -1, at ? at[1] : -1);
-      });
-    });
-    attr.needsUpdate = true;
-    this.dirty = true;
-  }
-
-  private uploadStains(): void {
-    this.stainTex.needsUpdate = true;
-    this.stainUploads++;
-    this.canvas.dataset.stainUploads = String(this.stainUploads);
-    this.dirty = true;
-  }
-
-  /** The fog's canvas on FOG_PLANES planes one over the other: it has a depth seen from the camera. */
-  private setFog(d: SceneData, reshaped: boolean): void {
-    const around = d.living.map(([c, r]) => [c, r] as [number, number]);
-    this.fog.set(d.fog, around, d.fog ? { w: FOG_PX, h: FOG_PX, ox: 0, oy: 0, cols: this.cols, rows: this.rows } : null);
-    const key = d.fog ? "fog" : "";
-    if (key === this.shown.fog && !reshaped && (!d.fog || this.fogPlanes.length)) return;
-    this.shown.fog = key;
-    for (const p of this.fogPlanes) this.drop(p);
-    this.fogPlanes = d.fog
-      ? FOG_PLANES.map(([y, alpha]) => {
-          const mesh = this.sheet(y, this.material(this.fogTex, { alpha }, { transparent: true, depthWrite: false }));
-          mesh.renderOrder = 5;
-          mesh.userData.fog = [y, alpha];
-          return mesh;
-        })
-      : [];
-    this.canvas.dataset.fog = String(this.fogPlanes.length);
-    this.applyFold();
+  /** The floor's cells a patch changed on level `id` (in the window's cells): drawn again. */
+  floor(patch: CellPatch[], id?: string): void {
+    this.storeyOf(id).drawn?.floor(patch); // one cut away too: a few cells, and it is ready to come in
   }
 
   /** The fighters as cards: a standing one leans back facing the camera, a lying one lies flat on their cell. A
    * card is built again only when its own looks change (not its cell, not its lying: pose() places and turns them on
    * every display frame): a turn changes two or three (the actor's soil, a wound), and a picture takes ms to draw. */
-  private setCards(d: SceneData): void {
-    const cards = cardsOf(d.living, d.lying, d.figures, (c, r) => this.artGrid.at(c, r), d.gore, !!d.wet?.light, d.upright); // the cells as patched
-    const shared = JSON.stringify([Object.keys(d.icons), d.sideOverlay]); // what every card's looks depend on
+  private setCards(): void {
+    const everyone = this.cardsNow();
+    const cards = everyone.map((c) => c.card);
+    const icons = Object.assign({}, ...this.storeys.map((s) => s.data?.icons)) as SceneData["icons"];
+    const sideOverlay = !!this.data?.sideOverlay;
+    const shared = JSON.stringify([Object.keys(icons).sort(), sideOverlay]); // what every card's looks depend on
     const looks = cards.map((card) => JSON.stringify(looksOf(card)));
     const key = JSON.stringify([shared, looks]);
     if (key === this.shown.cards) {
@@ -961,18 +580,35 @@ export class Scene3D {
       this.standing = cards.map((card, i) => {
         const same = had.get(looks[i]);
         had.delete(looks[i]);
-        return same ? Object.assign(same, { card }) : this.stand(card, d, looks[i]);
+        return same ? Object.assign(same, { card }) : this.stand(card, { icons, sideOverlay }, looks[i]);
       });
       const kept = new Set(this.standing);
       for (const s of was) if (!kept.has(s)) this.drop(s.body);
       this.setLabels();
     }
+    everyone.forEach(({ z }, i) => (this.standing[i].z = z));
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
-    this.canvas.dataset.sides = d.sideOverlay ? "1" : "0";
+    this.canvas.dataset.sides = sideOverlay ? "1" : "0";
     this.canvas.dataset.soil = cards.flatMap((c) => (c.stain ? [`${c.key}=${stainKey(c.stain)}`] : [])).join(";");
     this.canvas.dataset.actor = cards.find((c) => c.actor)?.key ?? "";
     this.canvas.dataset.chest = cards.flatMap((c) => (c.label.trim() ? [`${c.key}=${c.label.trim()}`] : [])).join(";");
     this.pose(performance.now());
+  }
+
+  /** The cards of every level's fighters, each with their level. */
+  private cardsNow(): { card: Card; z: number }[] {
+    const out: { card: Card; z: number }[] = [];
+    for (const { data: d, grid, z } of this.storeys)
+      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright)) out.push({ card, z }); // the cells as patched
+    if (!this.leveled) return out;
+    // one card a fighter, on whichever level they live
+    const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));
+    const seen = new Set<string>();
+    return out.filter(({ card }) => {
+      if (seen.has(card.key) || (!card.tag && alive.has(card.key))) return false;
+      seen.add(card.key);
+      return true;
+    });
   }
 
   /** The labels: each card's name tag (the side overlay's: stand() makes the anchors only then), then each callout (labels.ts: the page's text over the canvas). */
@@ -982,7 +618,7 @@ export class Scene3D {
       ...this.standing
         .filter((s) => s.tag)
         .map((s): Label => ({ key: `t:${s.card.key}`, text: s.card.label, kind: "tag", fg: s.card.colour, bg: "", scale: side })),
-      ...this.callouts.map(([, , text, fg, bg], i): Label => ({ key: `c:${i}`, text, kind: "callout", fg, bg, scale: 1 })),
+      ...this.callouts.map(({ call: [, , text, fg, bg] }, i): Label => ({ key: `c:${i}`, text, kind: "callout", fg, bg, scale: 1 })),
     ];
     this.labels.set(this.labelList);
     this.placed = "";
@@ -998,7 +634,7 @@ export class Scene3D {
       return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
     };
     const places: [string, [number, number] | null][] = [];
-    for (const s of this.standing) if (s.tag) places.push([`t:${s.card.key}`, s.tag.visible ? at(s.tag.getWorldPosition(new THREE.Vector3())) : null]);
+    for (const s of this.standing) if (s.tag) places.push([`t:${s.card.key}`, s.tag.visible && s.body.visible ? at(s.tag.getWorldPosition(new THREE.Vector3())) : null]);
     this.callouts.forEach((c, i) => places.push([`c:${i}`, at(this.callAt(c))]));
     const key = places.map(([k, p]) => `${k}@${p ? p.map(Math.round).join(",") : "-"}`).join(";");
     if (key === this.placed) return;
@@ -1006,7 +642,7 @@ export class Scene3D {
     this.labels.place(places, [w, h]);
   }
 
-  private stand(card: Card, d: SceneData, looks: string): Standing {
+  private stand(card: Card, d: Pick<SceneData, "icons" | "sideOverlay">, looks: string): Standing {
     const picture = cardCanvas(card, d.icons, make);
     const q = new Quads();
     const [w, h] = [card.w, card.h];
@@ -1022,7 +658,7 @@ export class Scene3D {
       Array(4).fill([cx, cz]),
       ONES,
     );
-    const material = this.material(this.texture(picture), { least: CARD_LEAST }, { transparent: true, side: THREE.DoubleSide });
+    const material = this.material(this.texture(picture), CARD_LEAST, { transparent: true, side: THREE.DoubleSide });
     if (d.sideOverlay) {
       const c = new THREE.Color(card.colour);
       material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1); // unlit, one colour (side-overlay)
@@ -1057,11 +693,12 @@ export class Scene3D {
       body.add(tag);
     }
     this.scene.add(body);
-    return { card, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+    return { card, z: 0, shade: null, line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
   }
 
   /** Every card placed and turned at `now`: its cell (the motion's slide and hop, map-3d-motion), the strike's lunge,
-   * the frame's flash, and its turn between standing and lying on the lying clock (lying.ts). */
+   * the frame's flash, and its turn between standing and lying on the lying clock (lying.ts); its height and what it
+   * is from the level shown (map-3d-levels): there, a ghost, or a silhouette behind the slab. */
   private pose(now: number): void {
     const t = this.motionTime(now);
     const angles = this.lying.keyAngles(now);
@@ -1069,12 +706,20 @@ export class Scene3D {
     const lits: string[] = [];
     const tags: string[] = [];
     const rings: string[] = [];
+    const ghosts: string[] = [];
+    const silhouettes: string[] = [];
     for (const s of this.standing) {
       const { card } = s;
-      const at = placeAt(this.moves, card.key, card.cell, t);
+      const at = cardAt(this.moves, card.key, card.cell, s.z, t, (p) => this.lift(p) > 0);
       const centre: [number, number] = [at.x + card.size / 2, at.z + card.size / 2];
       const [lx, lz] = lungeAt(this.moves, card.key, centre, t);
-      s.body.position.set(centre[0] + lx, at.y, centre[1] + lz);
+      const [low, high] = [at.from, at.to].map((p) => heightOf(p[2], this.at) + this.lift(p) * (1 - this.fold.e));
+      const y = low + (high - low) * at.way + at.y;
+      s.body.position.set(centre[0] + lx, y, centre[1] + lz);
+      // how far they are over the level shown: from 0 (one of it, or below) to 1 (a ghost, a body not drawn at all)
+      const up = Math.min(1, Math.max(0, at.level - this.at));
+      s.ghost = up > 0.5;
+      if (s.ghost && card.tag) ghosts.push(card.key);
       // the turn: 0 standing, 1 lying flat toward the side (the angle's sign); the lying clock knows every lying
       // card (one never drawn standing lies at once), and a turn just started reads 0 (not in keyAngles())
       const angle = angles.get(card.key) ?? 0;
@@ -1092,9 +737,9 @@ export class Scene3D {
       s.mesh.quaternion.slerpQuaternions(qStand, qLie, share);
       s.mesh.position.lerpVectors(pStand, pLie, share);
       s.mesh.scale.lerpVectors(sStand, ONE, share);
-      for (const f of s.feet) f.visible = share < 0.5 && card.tag;
-      s.marker.visible = card.actor; // set on every update: a new actor needs no rebuild
-      for (const o of [...s.feet, s.marker]) ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (o.userData.alpha as number) * this.fold.fade;
+      for (const f of s.feet) f.visible = share < 0.5 && card.tag && !s.ghost;
+      s.marker.visible = card.actor && !s.ghost; // set on every update: a new actor needs no rebuild
+      for (const o of [...s.feet, s.marker]) ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (o.userData.alpha as number) * this.fold.fade * (1 - up);
       // a fighter down keeps their name: the tag (and a callout) comes down over the middle of the lying card
       s.top.lerpVectors(s.topStand, new THREE.Vector3(pLie.x, LYING_TAG, pLie.z), share);
       s.tag?.position.copy(s.top);
@@ -1107,135 +752,92 @@ export class Scene3D {
         lit.needsUpdate = true;
       }
       lits.push(`${card.key}:${s.litAt}`);
-      if (s.tag?.visible) tags.push(card.key);
-      if (s.feet[1]?.visible) rings.push(card.key); // the side's ring (the overlay's)
       // a frame's flash on the cards of the flashed cells
       const cells: [number, number][] = [];
       for (let i = 0; i < card.size; i++) for (let j = 0; j < card.size; j++) cells.push([Math.round(at.x) + i, Math.round(at.z) + j]);
-      const flash = flashAt(this.moves, cells, t);
-      const tint = (s.mesh.material as THREE.ShaderMaterial).uniforms.tint.value as THREE.Vector4;
+      const z = Math.round(at.level); // the level they are on, or nearest to
+      const below = this.leveled && z < this.shownZ;
+      s.hidden = below && cells.every(([c, r]) => this.over(c, r, z) === "floor");
+      if (s.tag) s.tag.visible = !s.hidden;
+      if (s.tag?.visible) tags.push(card.key);
+      if (s.feet[1]?.visible) rings.push(card.key); // the side's ring (the overlay's)
+      const flash = flashAt(this.moves, cells, t, z);
+      const material = s.mesh.material as THREE.ShaderMaterial;
+      const uniforms = material.uniforms;
+      const on = this.storeys[z]?.drawn;
+      const lit = on && !on.resting ? on : null; // a ghost has no light: their level isn't drawn
+      [uniforms.mul.value, uniforms.scr.value] = lit ? [lit.mul, lit.scr] : [this.plainMul, this.plainScr]; // made again when the level's shape changes
+      (uniforms.cells.value as THREE.Vector2).set(Math.max(1, this.level.cols), Math.max(1, this.level.rows));
+      uniforms.dim.value = dimOf(at.level, this.at);
+      // a ghost: a living fighter on a level above, faded out by the tactical view; their dead aren't drawn
+      const seen = card.tag ? 1 - (1 - GHOST * this.fold.fade) * up : 1 - up;
+      uniforms.veil.value = seen;
+      s.mesh.visible = seen > 0;
+      material.depthWrite = !s.ghost;
+      this.ghostLine(s, y, card.tag ? up : 0);
+      const shaded = below && !s.hidden;
+      this.silhouette(s, shaded ? this.fold.fade : 0);
+      if (shaded) silhouettes.push(card.key);
+      const tint = uniforms.tint.value as THREE.Vector4;
       if (flash) {
         const c = new THREE.Color(flash[0]);
         tint.set(c.r, c.g, c.b, Math.min(1, flash[1]) * 0.85);
       } else tint.set(0, 0, 0, 0);
-      places.push(`${card.key}:${s.body.position.x.toFixed(3)},${at.y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
+      places.push(`${card.key}:${s.body.position.x.toFixed(3)},${y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
     }
     this.canvas.dataset.places = places.join(";");
     this.canvas.dataset.lit = lits.join(";"); // where each card's light is read
     this.canvas.dataset.tags = tags.join(";"); // the cards whose name tag shows
     this.canvas.dataset.rings = rings.join(";"); // ... and whose side ring
+    this.canvas.dataset.ghosts = ghosts.join(";"); // the fighters on the levels above
+    this.canvas.dataset.silhouettes = silhouettes.join(";"); // ... and those below seen through open air
   }
 
-  /** The embers over the burning cells and the standing flames at `now` (effect clock): whether any shows. */
-  private setEmbers(now: number): boolean {
-    const d = this.data;
-    const standing = d ? d.flames : [];
-    this.fires = this.fires.filter((f) => burning([f], now));
-    if (!this.fires.length && !standing.length) {
-      if (this.embers) this.embers.visible = false;
-      this.canvas.dataset.embers = "0";
-      return false;
+  /** How much higher than their level a fighter at `p` stands: half the steps' height on a stair. */
+  private lift([c, r, z]: Place): number {
+    const s = this.storeys[z];
+    const up = s?.data?.solids.up;
+    if (!up?.some(([x, y]) => x === c && y === r)) return 0;
+    return (s.drawn && !s.drawn.resting ? s.drawn.stairs : stairHeight(false)) / 2;
+  }
+
+  /** The line from a ghost `y` over the level shown down to its floor, in their side's colour (`up`: how much of a
+   * ghost they are, 0 none). */
+  private ghostLine(s: Standing, y: number, up: number): void {
+    if (up > 0 && !s.line) {
+      const down = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -1, 0)]);
+      s.line = new THREE.Line(down, new THREE.LineBasicMaterial({ color: s.card.colour, transparent: true, depthWrite: false }));
+      s.line.renderOrder = 3;
+      s.body.add(s.line);
     }
-    if (!this.embers) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(MAX_EMBERS * 3), 3));
-      g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(MAX_EMBERS * 3), 3));
-      const m = new THREE.PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: this.fold.fade });
-      this.embers = new THREE.Points(g, m);
-      this.embers.renderOrder = 7;
-      this.embers.frustumCulled = false;
-      this.scene.add(this.embers);
+    if (!s.line) return;
+    s.line.visible = up > 0;
+    s.line.scale.y = Math.max(0.001, y - HOVER_Y);
+    (s.line.material as THREE.LineBasicMaterial).opacity = up * LINE_ALPHA * this.fold.fade;
+  }
+
+  /** The card's silhouette at `share` of its opacity (0: none): the card again, in their side's colour, only where
+   * something is in front of it. A child of the card, so it moves and folds with it. */
+  private silhouette(s: Standing, share: number): void {
+    if (share > 0 && !s.shade) {
+      const map = (s.mesh.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture;
+      const material = this.material(map, 0, { transparent: true, side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.GreaterDepth });
+      const c = new THREE.Color().setStyle(s.card.colour, THREE.NoColorSpace); // a display value, as it goes out
+      material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1);
+      s.shade = new THREE.Mesh(s.mesh.geometry, material);
+      s.shade.renderOrder = 2; // before the cards: only the floors and what stands on them are in front of it
+      s.mesh.add(s.shade);
     }
-    const list = embersAt(this.fires, standing, now).slice(0, MAX_EMBERS);
-    const g = this.embers.geometry;
-    const pos = g.getAttribute("position") as THREE.BufferAttribute;
-    const col = g.getAttribute("color") as THREE.BufferAttribute;
-    list.forEach(([x, y, z, heat], i) => {
-      pos.setXYZ(i, x, y, z);
-      col.setXYZ(i, 1, 0.25 + 0.45 * heat, 0.05 * heat); // orange turning red
-    });
-    pos.needsUpdate = col.needsUpdate = true;
-    g.setDrawRange(0, list.length);
-    this.embers.visible = list.length > 0;
-    this.embersMax = Math.max(this.embersMax, list.length);
-    this.canvas.dataset.embers = String(list.length);
-    this.canvas.dataset.embersMax = String(this.embersMax);
-    return list.length > 0;
+    if (!s.shade) return;
+    s.shade.visible = share > 0;
+    (s.shade.material as THREE.ShaderMaterial).uniforms.veil.value = SILHOUETTE * share;
   }
 
-  /** The effects' pieces at `now` (effect clock; the marks' flights at `wall`, the wall clock) into their meshes, the
-   * cracks' squares, the embers, and their hooks. */
-  private drawEffects(now: number, wall: number): void {
-    const written = measure("vfx", () => this.vfx.write(now, wall, this.pieces));
-    this.vfxMeshes.update(this.pieces, { mul: this.mulTex, scr: this.scrTex, cols: this.cols, rows: this.rows });
-    this.setCracks(written.cracks);
-    this.setEmbers(now);
-    this.vfxMax = Math.max(this.vfxMax, this.pieces.total);
-    this.canvas.dataset.vfx = KIND_NAMES.map((_, k) => this.pieces.counts[k]).join(",");
-    this.canvas.dataset.vfxMax = String(this.vfxMax);
-    this.canvas.dataset.airborne = String(written.airborne);
-  }
-
-  /** Each crack showing as its lines (bursts.ts drawCrack(), once) on a square turned to the camera CRACK_HEIGHT over
-   * its cell, in front of the held fighter's card, fading; the others' squares gone. */
-  private setCracks(showing: { plan: Planned; alpha: number }[]): void {
-    const keep = new Set(showing.map((c) => c.plan));
-    for (const [p, s] of this.cracks)
-      if (!keep.has(p)) {
-        this.drop(s);
-        this.cracks.delete(p);
-      }
-    for (const { plan, alpha } of showing) {
-      let sprite = this.cracks.get(plan);
-      if (!sprite) {
-        const c = make(CRACK_PX, CRACK_PX);
-        const span = 2 * CRACK_SIZE; // the crack's cells on its square: its lines drawn at half the flat size
-        const w = CRACK_PX / span;
-        const [cx, cy] = [plan.effect.cell[0] + 0.5, plan.effect.cell[1] + 0.5];
-        drawCrack(c.getContext("2d")!, plan, 0, (x, y) => [(x - cx) * w + CRACK_PX / 2, (y - cy) * w + CRACK_PX / 2], w);
-        const tex = new THREE.CanvasTexture(c);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-        sprite.scale.set(CRACK_SIZE, CRACK_SIZE, 1);
-        sprite.position.set(cx, CRACK_HEIGHT, cy + CRACK_AHEAD);
-        sprite.renderOrder = 6;
-        this.scene.add(sprite);
-        this.cracks.set(plan, sprite);
-      }
-      sprite.material.opacity = alpha * this.fold.fade;
-    }
-    this.canvas.dataset.cracks = String(this.cracks.size);
-  }
-
-  /** The shots at `now` (effect clock): each at its place on its line, SHOT_HEIGHT over the floor; whether any flies. */
-  private setShots(now: number): boolean {
-    const shown: string[] = [];
-    this.flying = this.flying.filter((f) => {
-      const t = now - f.start;
-      if (t > f.effect.ms) {
-        this.drop(f.sprite);
-        return false;
-      }
-      const at = shotPlace(f.effect.from, f.effect.to, f.effect.ms, t, SHOT_HEIGHT);
-      f.sprite.visible = !!at;
-      f.sprite.material.opacity = this.fold.fade;
-      if (at) {
-        f.sprite.position.set(...at);
-        // its place, then its trail's specks (vfx/shots.ts), each after a `|`
-        const trail = Array.from({ length: SHOT_TRAIL }, (_, i) => trailAt(f.effect, t, i + 1));
-        shown.push([at, ...trail.flatMap((p) => (p ? [[p[0], SHOT_HEIGHT, p[1]]] : []))].map((p) => p.map((v) => v.toFixed(3)).join(",")).join("|"));
-      }
-      return true;
-    });
-    this.canvas.dataset.shots = shown.join(";");
-    return this.flying.length > 0;
-  }
-
-  /** `o` out of the scene, its geometry and its own textures given back; its materials after the next render: three.js
-   * throws a shader away with the last material using it, so the ones made in its place would compile it again (over
-   * 100 ms, at the start of most turns). */
-  private drop(o: THREE.Object3D): void {
-    this.scene.remove(o);
+  /** `o` out of the scene, its geometry and its own textures given back (not `kept`'s); its materials after the next
+   * render: three.js throws a shader away with the last material using it, so the ones made in its place would compile
+   * it again (over 100 ms, at the start of most turns). */
+  drop(o: THREE.Object3D, kept: (THREE.Texture | null)[] = []): void {
+    o.removeFromParent();
     o.traverse((x) => {
       const mesh = x as THREE.Mesh;
       mesh.geometry?.dispose();
@@ -1243,10 +845,20 @@ export class Scene3D {
         if (!mat) continue;
         if (mat.map) mat.map.dispose();
         const own = mat.uniforms?.map?.value as THREE.Texture | undefined;
-        if (own && own !== this.floorTex && own !== this.fogTex && own !== this.atlasTex) own.dispose();
+        if (own && !kept.includes(own)) own.dispose();
         this.gone.push(mat);
       }
     });
+  }
+
+  private texture(c: HTMLCanvasElement, sharp = false): THREE.CanvasTexture {
+    return canvasTexture(this.renderer, c, sharp);
+  }
+
+  private material(map: THREE.Texture, least = 0, opts: THREE.ShaderMaterialParameters = {}): THREE.ShaderMaterial {
+    const material = litMaterial(this.level, map, { least }, opts);
+    this.foldMaterial(material);
+    return material;
   }
 
   /** The dropped materials given back. */
@@ -1328,7 +940,7 @@ export class Scene3D {
     const m = this.zoomed();
     const chars = Math.max(1, Math.round(box[2] / m.cw));
     const lines = Math.max(1, Math.round(box[3] / m.lh));
-    const key = JSON.stringify([l.cam, l.tactical, m.cw, m.lh, m.dpr, box[2], box[3], this.floorRev, d.bg]);
+    const key = JSON.stringify([l.cam, l.tactical, m.cw, m.lh, m.dpr, box[2], box[3], this.level.floorRev, d.bg]);
     if (key === this.sheetKey && this.sheetMesh) return this.stepSheet(now);
     const [c0, r0, cw, rh] = l.cam;
     const offset: [number, number] = [l.tactical[0] - 2 * c0, l.tactical[1] - r0];
@@ -1348,14 +960,14 @@ export class Scene3D {
     const lined = drawPaths(this.sheetLines, place, d.paths, d.pathColours);
     // the liquids as both views show them: taken from the whole floor, so the window's edge is no shore
     const water = new Set((d.liquid?.water ?? []).map(([x, y]) => `${x},${y}`));
-    const flows = this.sheetLiquid.prepare(this.floorGrid, water, `${w},${h},${JSON.stringify(place)}`);
+    const flows = this.sheetLiquid.prepare(this.level.floorGrid, water, `${w},${h},${JSON.stringify(place)}`);
     this.sheetKey = key; // after the loops asked for: one here already is in this drawing
     this.sheetFrame = frameAt(now);
     if (flows) this.sheetLiquid.paint(this.sheetWet.getContext("2d")!, (x, y) => this.sheetMap.cellRect(x, y), this.sheetFrame);
     const liquid = flows ? { image: this.sheetWet, ready: this.sheetLiquid.ready } : null;
     this.sheetMap.ground = { under: this.sheetUnder, over: lit ? this.sheetOver : null, paths: lined ? this.sheetLines : null, liquid };
-    this.sheetMap.coverStains = this.floorMap.coverStains;
-    this.sheetGrid.rows = this.floorGrid.rows.map((row, y) => {
+    this.sheetMap.coverStains = this.level.floorMap.coverStains;
+    this.sheetGrid.rows = this.level.floorGrid.rows.map((row, y) => {
       const out: Cell[] = [];
       if (y >= r0 && y < r0 + rh) for (let x = c0; x < c0 + cw; x++) if (row[x]) out[x] = row[x];
       return out;
@@ -1385,7 +997,7 @@ export class Scene3D {
     ];
     const uv = p.map(([x, , z]) => [((l.tactical[0] + 2 * (x - c0)) * m.cw) / box[2], 1 - ((l.tactical[1] + (z - r0)) * m.lh) / box[3]]);
     q.add(p, uv, p.map((v) => [v[0], v[2]]), ONES);
-    this.sheetMesh = new THREE.Mesh(q.build(), this.material(this.sheetTex, { alpha: 0 }, { transparent: true, depthWrite: false }));
+    this.sheetMesh = new THREE.Mesh(q.build(), this.material(this.sheetTex, 0, { transparent: true, depthWrite: false }));
     this.sheetMesh.renderOrder = 1;
     this.scene.add(this.sheetMesh);
     this.canvas.dataset.sheet = `${chars},${lines}`;
@@ -1455,9 +1067,7 @@ export class Scene3D {
    * effects, the background beyond the level, the shared uniforms (the cards are folded by pose()). */
   private applyFold(): void {
     const f = this.fold;
-    for (const m of [this.floorMesh, this.sheetMesh, ...this.solids, ...this.fogPlanes, ...this.standing.map((s) => s.mesh)]) {
-      if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
-    }
+    for (const m of [this.sheetMesh, ...this.standing.flatMap((s) => [s.mesh, s.shade])]) if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
     if (this.sheetMesh) {
       const u = (this.sheetMesh.material as THREE.ShaderMaterial).uniforms;
       u.alpha.value = f.outside;
@@ -1465,30 +1075,19 @@ export class Scene3D {
       // texels, its buffer stretched over its box with no filtering), before it filtered (it was moving)
       u.map.value = f.e >= NEAR_FROM ? this.sheetNear : this.sheetTex;
     }
-    for (const m of this.solids) {
-      (m.material as THREE.ShaderMaterial).uniforms.lift.value = f.lift;
-      m.visible = f.lift > 0.001; // flat: the floor under them is the same drawing
-    }
-    for (const p of this.fogPlanes) {
-      const [y, alpha] = p.userData.fog as [number, number];
-      const low = p === this.fogPlanes[0];
-      p.position.y = (FOG_FLOOR - y) * (low ? f.e : 0);
-      (p.material as THREE.ShaderMaterial).uniforms.alpha.value = low ? alpha + (1 - alpha) * f.e : alpha * (1 - f.e);
-    }
-    if (this.embers) (this.embers.material as THREE.PointsMaterial).opacity = f.fade;
-    this.vfxMeshes.fade(f.fade);
+    for (const s of this.inScene()) s.drawn.applyFold();
     this.backdrop.set(BACKGROUND).lerp(new THREE.Color(this.data?.bg ?? BACKGROUND), f.outside);
     this.scene.background = this.backdrop;
   }
 
   /** The fold's shared uniforms on a material of the scene's shader. */
-  private foldMaterial(material: THREE.ShaderMaterial): void {
+  foldMaterial(material: THREE.ShaderMaterial): void {
     const f = this.fold;
     const u = material.uniforms;
     u.flatten.value = f.e;
     u.keep.value = 1 - f.e;
     u.outside.value = f.outside;
-    const [c0, r0, cw, rh] = this.sight?.flat ?? this.win;
+    const [c0, r0, cw, rh] = this.sight?.flat ?? this.level.win;
     (u.inside.value as THREE.Vector4).set(c0, r0, c0 + cw, r0 + rh);
     (u.bgInk.value as THREE.Color).setStyle(this.data?.bg ?? BACKGROUND, THREE.NoColorSpace); // a display value
   }
@@ -1544,7 +1143,7 @@ export class Scene3D {
   /** The camera at `now`: its goal fitted again when the window or the pane changed (a new pane, or none yet: there
    * at once), then a step of its glide there; whether it still moves. */
   private steer(now: number): boolean {
-    const target = this.sight?.cam ?? this.win;
+    const target = this.sight?.cam ?? this.level.win;
     const [w, h] = this.size;
     const key = `${target.join()}|${w},${h}`;
     if (key !== this.goalKey) {
@@ -1591,21 +1190,19 @@ export class Scene3D {
     this.run();
   }
 
-  /** The view's own looks over the floor's cells (the cursor), `changed` drawn again. */
-  dress(look: ((x: number, y: number, cell: Cell) => Cell) | null, changed: [number, number][]): void {
-    this.floorMap.dress = look;
-    const cells = changed.filter(([x, y]) => this.floorGrid.at(x, y));
-    if (!cells.length || this.floorDirty) return;
-    this.composeFloor(performance.now());
-    this.floorRev++;
-    this.floorMap.drawCells(this.floorGrid, cells as unknown as CellPatch[]);
-    this.floorTex.needsUpdate = true;
-    this.dirty = true;
-    this.run();
+  /** The view's own looks over the floor's cells of level `id` (the cursor), `changed` drawn again. */
+  dress(look: ((x: number, y: number, cell: Cell) => Cell) | null, changed: [number, number][], id?: string): void {
+    const s = this.storeyOf(id);
+    if (this.dressed.z !== s.z) {
+      const before = this.storeys[this.dressed.z]?.drawn;
+      if (before) before.floorMap.dress = null; // the cells it leaves are in the caller's list for that level
+    }
+    this.dressed = { z: s.z, look };
+    s.drawn?.dress(look, changed);
   }
 
-  /** The cell under the mouse, outlined on the floor (null: none). */
-  outline(cell: [number, number] | null): void {
+  /** The cell of level `id` under the mouse, outlined on its floor (null: none). */
+  outline(cell: [number, number] | null, id?: string): void {
     if (this.outlined) this.drop(this.outlined);
     this.outlined = null;
     if (cell) {
@@ -1613,7 +1210,9 @@ export class Scene3D {
       const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]].map(([a, b]) => new THREE.Vector3(a, HOVER_Y, b));
       const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), new THREE.LineBasicMaterial({ color: HOVER_INK }));
       line.renderOrder = 2;
-      this.scene.add(line);
+      const s = this.storeyOf(id);
+      line.position.y = 2 * this.lift([x, z, s.z]); // on a stair, round its last step
+      (s.drawn?.group ?? this.scene).add(line); // it moves with its level
       this.outlined = line;
     }
     this.canvas.dataset.hover = cell ? cell.join(",") : "";
@@ -1648,45 +1247,18 @@ export class Scene3D {
   private frame(now: number): void {
     if (this.lost || !this.data || !this.size[0] || !this.size[1]) return;
     let moved = this.steer(now) || this.dirty;
+    if (this.turn) {
+      const over = this.turn.step(now);
+      this.at = this.turn.at;
+      if (over) this.turned();
+      moved = true;
+    }
     if (this.transition) {
       this.morphFrame(now, true); // the camera posed over the steer's, the fold set (the cards' pose reads it)
       moved = true;
     }
-    if (this.floorDirty) {
-      this.drawFloor(now);
-      moved = true;
-    } else if (this.floorDue || (this.ground.young(now) && now - this.floorAt >= YOUNG_FRAME_MS)) {
-      this.stepFloor(now);
-      moved = true;
-    } else if (this.liquid.cells.length) {
-      const f = frameAt(now);
-      if (f !== this.wetFrame) {
-        this.wetFrame = f;
-        const c = this.floorMap;
-        this.liquid.paint(this.wet.getContext("2d")!, (x, y) => c.cellRect(x, y), f);
-        c.drawCells(this.floorGrid, this.liquid.cells as unknown as CellPatch[]);
-        this.floorTex.needsUpdate = true;
-        moved = true;
-      }
-    }
-    if (this.data && now - this.stainAt >= YOUNG_FRAME_MS && this.stainAtlas.young(now)) {
-      // a fresh stain lands, runs down and dries: its slot painted again, as the floor's young marks are
-      this.stainAt = now;
-      if (this.stainAtlas.paint(this.data.markStyle, now)) {
-        this.uploadStains();
-        moved = true;
-      }
-    }
-    if (this.light.renders !== this.lightRenders) {
-      this.lightRenders = this.light.renders;
-      this.mulTex.needsUpdate = this.scrTex.needsUpdate = true;
-      moved = true;
-    }
-    if (this.fogPlanes.length) {
-      this.fogTex.needsUpdate = true;
-      moved = true;
-    }
-    // map-3d-motion: the cards while a motion plays (and once at its end), a turn, the effects, the embers, the shots
+    moved = this.stepLevels(now) || moved;
+    // map-3d-motion: the cards while a motion plays (and once at its end), a turn; then the effects (map-3d-vfx)
     const t = this.motionTime(now);
     const turning = this.lying.moving(now);
     if (t !== null || this.moves || turning || this.turning || moved) {
@@ -1695,20 +1267,10 @@ export class Scene3D {
       this.pose(now);
       moved = true;
     }
-    const fxNow = this.clock(now);
-    if (this.flying.length) {
-      this.setShots(fxNow);
-      moved = true;
-    }
-    // map-3d-vfx: the effects' pieces on every frame while one plays (and once after, to clear them); the burning
-    // tiles alone at most every STANDING_STEP_MS
-    const lively = this.vfx.lively(fxNow, now) || this.fires.length > 0;
-    const tiles = this.vfx.burning && now - this.standingAt >= STANDING_STEP_MS;
-    if (lively || this.vfxLive || tiles || moved) {
-      this.drawEffects(fxNow, now);
-      if (lively || this.vfxLive || tiles) moved = true;
-      this.vfxLive = lively;
-      this.standingAt = now;
+    let room = MAX_VFX; // the pieces' cap is the scene's: the level shown takes its own first
+    for (const { drawn } of this.inScene()) {
+      moved = drawn.stepEffects(now, moved, room);
+      room -= drawn.drawnPieces;
     }
     if (!moved) return;
     this.dirty = false;
@@ -1720,25 +1282,75 @@ export class Scene3D {
     this.canvas.dataset.renders = String(this.renders);
   }
 
-  /** The node's cell under the pointer at (`x`, `y`) CSS pixels from the canvas's corner: a card where it has ink,
-   * then a standing cell's top or side, then the floor; null over no cell of the window. */
-  cellAt(x: number, y: number): [number, number] | null {
+  /** The levels' own steps of a display frame: whether anything moved. One a frame comes in or is drawn whole, the one
+   * shown first: a floor's first drawing takes ms. */
+  private stepLevels(now: number): boolean {
+    let moved = false;
+    let whole = true;
+    for (const { drawn } of this.inScene()) {
+      const due = drawn.undrawn;
+      moved = drawn.step(now, whole) || moved;
+      if (due) whole = false;
+    }
+    const next = whole && this.leveled ? this.storeys.slice(0, this.shownZ).filter((s) => s.data && (!s.drawn || s.drawn.resting)).pop() : undefined;
+    if (next) {
+      this.bringIn(next, this.everTurned);
+      next.drawn?.applyFold();
+      next.drawn?.step(now);
+      moved = true;
+    }
+    if (moved || this.turn || this.dirty) this.place();
+    if (this.leveled) this.canvas.dataset.floorDraws = this.storeys.flatMap((s) => (s.drawn ? [`${s.z}:${s.drawn.floorRev}`] : [])).join(";");
+    return moved;
+  }
+
+  /** cellAt() on any level drawn: the cell and its level's number. */
+  pick(x: number, y: number): { cell: [number, number]; z: number } | null {
     const [w, h] = this.size;
     if (!w || !h) return null;
     this.ray.setFromCamera(new THREE.Vector2((x / w) * 2 - 1, 1 - (y / h) * 2), this.camera);
-    for (const s of this.standing) {
-      const hit = this.ray.intersectObject(s.mesh)[0];
-      if (hit?.uv && inkAt(s.picture, hit.uv.x, hit.uv.y)) return s.card.cell;
+    this.scene.updateMatrixWorld();
+    const cards = this.standing.flatMap((s) => {
+      if (s.ghost) return []; // the cell under a ghost is the likely target, and `>` is one key away
+      const hit = this.ray.intersectObject(s.mesh, false)[0];
+      return hit?.uv && inkAt(s.picture, hit.uv.x, hit.uv.y) ? [{ s, far: hit.distance }] : [];
+    });
+    const place = ({ s }: { s: Standing }) => ({ cell: s.card.cell, z: s.z });
+    if (!this.leveled) {
+      if (cards.length) return place(cards[0]); // a card before anything in front of it, as its fighter is what one aims at
+      const cell = this.surface(this.storeys[0])?.cell;
+      return cell ? { cell, z: 0 } : null;
     }
-    const hit = this.ray.intersectObjects(this.solids)[0];
-    if (hit?.face) {
-      const n = hit.face.normal;
-      const p = hit.point;
-      const cell = floorCell(p.x - n.x * 0.01, p.z - n.z * 0.01, this.win);
-      if (cell) return cell;
-    }
-    const p = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-    return p ? floorCell(p.x, p.z, this.win) : null;
+    // with levels, the nearest thing: a floor hides who is under it, but a silhouette is its card
+    const under = this.inScene().flatMap((s) => {
+      const hit = this.surface(s);
+      return hit ? [{ ...hit, z: s.z }] : [];
+    });
+    under.sort((a, b) => a.far - b.far);
+    const near = under[0]?.far ?? Infinity;
+    const card = cards.sort((a, b) => a.far - b.far).find((c) => c.far <= near || c.s.shade?.visible);
+    if (card) return place(card);
+    return under.length ? { cell: under[0].cell, z: under[0].z } : null;
+  }
+
+  /** The nearest cell of level `s` the ray meets: a standing cell's top or side (a step's, a slab's edge), then its
+   * floor; null over no cell of the window. */
+  private surface(s: Storey): { cell: [number, number]; far: number } | null {
+    if (!s.drawn) return null;
+    const y = s.drawn.group.position.y;
+    const p = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+    const on = p && s.drawn.cellOn(p.x, p.z);
+    const floor = p && on ? { cell: on, far: p.distanceTo(this.ray.ray.origin) } : null;
+    const hit = this.ray.intersectObjects(s.drawn.solids, false)[0];
+    const cell = hit && s.drawn.cellBehind(hit);
+    // a slab's edge hangs under its floor: the floor can be the nearer of the two
+    return cell && hit.distance <= (floor?.far ?? Infinity) + 1e-6 ? { cell, far: hit.distance } : floor;
+  }
+
+  /** The node's cell under the pointer at (`x`, `y`) CSS pixels from the canvas's corner: a card where it has ink,
+   * then a standing cell's top or side, then the floor; null over no cell of the window. */
+  cellAt(x: number, y: number): [number, number] | null {
+    return this.pick(x, y)?.cell ?? null;
   }
 
   /** Everything given back (the map goes, or the view is switched off). */
@@ -1746,16 +1358,14 @@ export class Scene3D {
     this.running = false;
     this.labels.clear();
     this.canvas.removeEventListener("webglcontextlost", this.lose);
-    this.light.release();
-    this.ground.release();
-    this.fog.stop();
-    this.vfx.drop();
-    this.vfxMeshes.dispose();
+    for (const s of this.storeys) s.drawn?.dispose();
+    this.lightGpu.release();
+    for (const t of [this.plainMul, this.plainScr]) t.dispose();
     for (const o of [...this.scene.children]) this.drop(o);
     this.sweep();
     this.dropSheet();
     this.sheetGround.release();
-    for (const t of [this.floorTex, this.mulTex, this.scrTex, this.fogTex, this.atlasTex, this.stainTex, this.sheetTex, this.sheetNear]) t?.dispose();
+    for (const t of [this.sheetTex, this.sheetNear]) t?.dispose();
     this.renderer.dispose();
     this.canvas.dataset.mode = "off";
   }

@@ -107,7 +107,7 @@ A map with [levels](maps.md#levels) (a mezzanine over a bar, a balcony) is drawn
 fighter whose turn it is stands on while the map follows the turn; the pane's title names it. With the map focused,
 `<` shows the level on the left and `>` the one on the right, in the order the editor's level bar draws them (the ground first; on a map without levels they say so, and at either end they say which way has no level); `[` and `]` go
 to the level of the fighter they show. The cursor, the keys and the mouse stay on the level shown,
-and the ruler counts its rows. The other levels aren't hidden:
+and the ruler counts its rows (in 3D the mouse reaches the levels below too). The other levels aren't hidden:
 
 - through open air (the railing gap) you see the level below, dimmed: its floor, fighters, bodies and objects;
 - cells with floor above them have a faint ceiling shade, so you can tell where the mezzanine runs overhead;
@@ -119,6 +119,8 @@ A fall shows on the level it starts from: the faller goes onto the open air, "fa
 landing flashes on the level below.
 
 ![The mezzanine of the Mezzanine Bar, the bar floor seen through the railing gap](images/levels.png)
+
+In 3D the levels stand one over the other: see [below](#levels-in-3d).
 
 ### The big map
 
@@ -241,6 +243,27 @@ The 3D view needs WebGL2 with a real graphics card. Without one (an old browser,
 page's address) the tactical view shows instead, with "3D needs WebGL2" over it.
 
 ![The Dive Bar in 3D](images/map-3d.png)
+
+### Levels in 3D
+
+On a map with [levels](#levels) the 3D view is a building. The level shown and every one below it are drawn, each a
+storey (1.6 cells) under the next, the ones below a little darker. A floor has a thickness, its open air is a real
+hole, a wall under it reaches up to it, and stairs are steps. What is above the level shown is cut away.
+
+- **Someone on a level above** is a ghost: their card, half transparent, at their height, with a thin line down to the
+  spot they stand over. The mouse goes through a ghost, to the floor behind it.
+- **Someone below, under open air**, is seen through the hole. Where the floor's edge or a wall hides them, their shape
+  shows through it in their side's colour. Under solid floor they don't show; the line under the map counts them.
+- `<` and `>` move the building past the camera in a quarter of a second, and the window stays where it was. A click on
+  the way ends the move first.
+- A fighter who falls drops from the one floor to the other, one on the stairs climbs, and a bottle thrown over the
+  railing flies down to where it lands.
+- **The mouse** reaches every level you see: a click through the hole on a fighter, a table or the floor below is a
+  click on that cell, and the level shown stays the same.
+
+Switching to the tactical view ends on the level shown.
+
+![The Mezzanine Bar in 3D: the bar floor under the mezzanine, through the gap](images/map-3d-levels.png)
 
 ## Marks on the ground
 

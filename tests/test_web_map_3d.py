@@ -4,7 +4,7 @@ its mouse, its motions (map-3d-motion) and the flat map idle under it.
 Every test carries `web`. A test that needs the scene drawn skips where Chromium makes no WebGL2 renderer (headless
 Chromium on some machines refuses one: `scene()` says so); the fallback's test (`?gpu=0`) runs everywhere. The scene's
 test hooks are on its canvas (`canvas.map3d`'s dataset: mode, renders, window, solids, cards, fog, view; and since
-map-3d-cards soil, chest, actor, tags and rings). The fights
+map-3d-cards soil, chest, actor, tags and rings; since map-3d-levels levels, floorDraws, ghosts, silhouettes, turning). The fights
 are `test_web_light.light_room()`'s, their data root pointed at `tmp_path` before `3` is pressed (it writes
 `settings.json` there).
 """
@@ -21,8 +21,10 @@ from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.present.map import draw as MD
 from fights.web import host as H
+from test_map_3d import GAP, loft_fight
 from test_web_light import OPEN, light_room, node_cell, with_light
-from web_browser import frames, key_window, poll, settled, silent, window_of
+from test_web_mapview import bottle_sheet
+from web_browser import frames, key_window, on_server, poll, settled, silent, window_of
 
 CARD_LEAN = 20  # degrees (web/client/src/map3d/cards.ts: LEAN)
 PERSON_CELLS = 1.45  # a person's card's height in cells (cards.ts: PERSON_CELLS)
@@ -1540,4 +1542,332 @@ def test_switching_on_and_off_in_chromium(chromium, tmp_path, monkeypatch):
             timeout=15000,
         )
         poll(page, lambda: not SET.map_3d(tmp_path))
+        assert not errors
+
+
+# =========================================================================== the levels (map-3d-levels)
+
+STACK = "0:-1.600;1:0.000"  # the loft with the mezzanine shown
+STOREY = 1.6  # (levels.ts)
+ROWS = 7  # the mezzanine's first row in the map's cells: the loft is 6 tall, and one row lies between two levels
+ONE_LEVEL = ["22,114", "8"]  # plain_room()'s `solids` and `calls` as measured before map-3d-levels
+AT_LEVEL = f"{CANVAS}.dataset.levels === "
+
+
+def loft(tmp_path, monkeypatch, aida: str, zoie: str, **more: object) -> H.Session:
+    """The two-level loft in 3D, Aida (whose turn it is, so her level is shown) and Zoie at `x,y,level`."""
+    return three_d(loft_fight(tmp_path, aida, zoie, **more), tmp_path, monkeypatch)
+
+
+def sent_presses(srv, monkeypatch) -> list[tuple[str, int, int]]:
+    """The presses and releases the host gets from now on: (action, x, y)."""
+    sent: list[tuple[str, int, int]] = []
+    real = srv.map_mouse
+
+    def seen(msg: dict) -> object:
+        if msg["action"] in {"down", "up"}:
+            sent.append((msg["action"], msg.get("x"), msg.get("y")))
+        return real(msg)
+
+    monkeypatch.setattr(srv, "map_mouse", seen)
+    return sent
+
+
+def on_card(x: float, y: float, z: float, up: float = 0.8) -> tuple[float, float, float]:
+    """A point of the card standing at (`x`, `z`), `y` high, `up` cells along it from its foot (its chest)."""
+    lean = math.radians(CARD_LEAN)
+    return x, y + up * math.cos(lean), z + FOOT_AHEAD - up * math.sin(lean)
+
+
+@pytest.mark.web
+def test_a_fighter_below_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "The bar under the mezzanine" and "A fighter below": the mezzanine shown, the bar floor is drawn a
+    storey under it, and a fighter there at 5,2 stands at -1.6; a click on their card, seen through the gap, is a press
+    and a release on the bar floor's 5,2, and the mezzanine is still shown."""
+    with opened(chromium, loft(tmp_path, monkeypatch, "2,2,1", "5,2")) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"{AT_LEVEL}'{STACK}'", timeout=15000)
+        assert place_of(page.evaluate(f"{CANVAS}.dataset.places"), "zoie_ross")[:3] == [5.5, -STOREY, 2.5]
+        sent = sent_presses(srv, monkeypatch)
+        page.mouse.click(*project(page, on_card(5.5, -STOREY, 2.5)))
+        poll(page, lambda: len(sent) == 2)  # noqa: PLR2004
+        assert sent == [("down", 5, 2), ("up", 5, 2)]
+        frames(page, 3)
+        assert page.evaluate(f"{CANVAS}.dataset.levels") == STACK
+        assert not errors
+
+
+@pytest.mark.web
+def test_under_the_mezzanine_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "Under the mezzanine" and "The floor of the mezzanine": a fighter on the bar floor at 2,2, the
+    mezzanine's floor over them: no silhouette, and the picture there is the one with them somewhere else; a click on
+    that floor is the mezzanine's 2,2."""
+
+    def look(page) -> bytes:
+        page.wait_for_function(f"{AT_LEVEL}'{STACK}'", timeout=15000)
+        at_rest(page)
+        frames(page, 3)
+        assert page.evaluate(f"{CANVAS}.dataset.silhouettes") == ""
+        (x0, y0), (x1, y1) = project(page, (1.2, 0, 1.2)), project(page, (3.8, 0, 3.8))
+        return page.screenshot(clip={"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0})
+
+    fights = [loft_fight(tmp_path / at, "8,4,1", at) for at in ("8,3", "2,2")]  # both before three_d() moves the data root
+    with opened(chromium, three_d(fights[0], tmp_path, monkeypatch)) as (page, _srv, errors):
+        scene(page)
+        without = look(page)
+        assert not errors
+    with opened(chromium, three_d(fights[1], tmp_path, monkeypatch)) as (page, srv, errors):
+        scene(page)
+        assert look(page) == without
+        sent = sent_presses(srv, monkeypatch)
+        page.mouse.click(*project(page, (2.5, 0, 2.5)))
+        poll(page, lambda: len(sent) == 2)  # noqa: PLR2004
+        assert sent == [("down", 2, ROWS + 2), ("up", 2, ROWS + 2)]
+        assert not errors
+
+
+@pytest.mark.web
+def test_behind_the_edge_of_the_gap_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Behind the edge of the gap": a fighter on the bar floor at 5,3, under the gap's south edge: the
+    `silhouettes` hook names them, and the mezzanine's floor over their card takes their side's colour (against the
+    same place one cell west, with nobody)."""
+    with opened(chromium, loft(tmp_path, monkeypatch, "2,2,1", "5,3")) as (page, _srv, errors):
+        scene(page)
+        page.wait_for_function(f"{AT_LEVEL}'{STACK}' && {CANVAS}.dataset.silhouettes === 'zoie_ross'", timeout=15000)
+        at_rest(page)
+        frames(page, 3)
+        chest = on_card(5.5, -STOREY, 3.5, up=0.65)
+        # where the ray to their chest crosses the mezzanine's floor: past the gap, on row 4
+        assert chest[2] + -chest[1] * math.tan(math.radians(TILT)) > 4  # noqa: PLR2004
+        ink = page.evaluate(PIXEL_JS, project(page, chest))[:3]
+        bare = page.evaluate(PIXEL_JS, project(page, (chest[0] - 1, *chest[1:])))[:3]
+        side = 0x9E  # neither has a side: the grey of the unaligned
+        for got, floor in zip(ink, bare, strict=True):
+            assert got == pytest.approx(floor + 0.35 * (side - floor), abs=4)
+        assert not errors
+
+
+# presses the 3D canvas at a place of the page on the first display frame half way through a turn between levels
+PRESS_JS = """([x, y]) => { window.__pressed = null; const look = () => {
+    const c = document.querySelector('canvas.map3d');
+    const now = c.dataset.levels;
+    if (c.dataset.turning !== '1' || !/:-[01]\\.[0-9]/.test(now)) return requestAnimationFrame(look);
+    const at = {clientX: x, clientY: y, button: 0, bubbles: true};
+    c.dispatchEvent(new MouseEvent('mousedown', at));
+    window.__pressed = [now, c.dataset.levels];
+    c.dispatchEvent(new MouseEvent('mouseup', at));
+  }; look(); }"""
+
+
+@pytest.mark.web
+def test_up_a_level_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "On the ground", "Someone upstairs", "A stair with its top cut away" (the card), "A click through a
+    ghost", "Up a level", "A stair to a level drawn" (the card) and "A press on the way", one after the other: Aida
+    on the stairs, Zoie over the bar floor's 2,2 on the mezzanine."""
+    with opened(chromium, loft(tmp_path, monkeypatch, "1,4", "2,2,1")) as (page, srv, errors):
+        scene(page)
+        at_rest(page)
+        assert page.evaluate(f"{CANVAS}.dataset.levels") == "0:0.000"
+        assert hook(page, "ghosts") == ["zoie_ross"] and hook(page, "floorDraws")[0].startswith("0:")
+        assert len(hook(page, "floorDraws")) == 1  # the mezzanine's floor isn't drawn
+        places = page.evaluate(f"{CANVAS}.dataset.places")
+        assert place_of(places, "zoie_ross")[:3] == [2.5, STOREY, 2.5]
+        assert place_of(places, "aida_grassi")[1] == 0.3  # noqa: PLR2004  half the steps, 0.6 tall
+        sent = sent_presses(srv, monkeypatch)
+        at = project(page, on_card(2.6, STOREY, 2.5, up=0.15))  # a leg
+        x, z = page.evaluate(UNDER, at)
+        page.mouse.click(*at)
+        poll(page, lambda: len(sent) == 2)  # noqa: PLR2004
+        assert sent[0] == ("down", math.floor(x), math.floor(z)) and sent[0][2] == 1  # not the ghost's 2, 2
+        page.keyboard.press("m")
+        poll(page, lambda: srv.presenter.focused == "map")
+        frames(page, 3)
+        record(page, "[c.dataset.levels, c.dataset.window, c.dataset.cam].join('|')")
+        page.keyboard.press(">")
+        page.wait_for_function(f"{AT_LEVEL}'{STACK}' && {CANVAS}.dataset.turning === ''", timeout=15000)
+        seen = [v.split("|") for v in recorded(page)]
+        assert seen[0][0] == "0:0.000" and seen[-1][0] == STACK
+        heights = [float(v[0].split(";")[0].split(":")[1]) for v in seen]
+        assert heights == sorted(heights, reverse=True) and any(-STOREY < h < 0 for h in heights), heights
+        assert len({tuple(v[1:]) for v in seen}) == 1  # the window stays where it is
+        aida = place_of(page.evaluate(f"{CANVAS}.dataset.places"), "aida_grassi")
+        assert aida[1] == -STOREY / 2  # half the steps, a storey tall
+        draws = page.evaluate(f"{CANVAS}.dataset.floorDraws")
+        page.keyboard.press("<")
+        page.wait_for_function(f"{AT_LEVEL}'0:0.000' && {CANVAS}.dataset.turning === ''", timeout=15000)
+        frames(page, 3)
+        assert page.evaluate(f"{CANVAS}.dataset.floorDraws") == draws  # turning draws no floor again
+        sent.clear()
+        page.evaluate(PRESS_JS, project(page, (3.5, 0, 4.5)))  # the camera is the same with either level at 0
+        page.keyboard.press(">")
+        page.wait_for_function("window.__pressed", timeout=15000)
+        before, after = page.evaluate("window.__pressed")
+        assert before != after == STACK
+        poll(page, lambda: len(sent) == 2)  # noqa: PLR2004
+        assert sent[0] == ("down", 3, ROWS + 4)
+        assert not errors
+
+
+@pytest.mark.web
+def test_a_bottle_thrown_down_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A bottle thrown down" (the flight): from the mezzanine's 3,2 to the bar floor's 6,2: one bottle in the
+    air, on a straight line down: half way it is 0.8 lower than where it started."""
+    s = loft(tmp_path, monkeypatch, "3,2,1", "6,2", sheet=bottle_sheet(tmp_path).split("@", 1)[1], motion=True)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"{AT_LEVEL}'{STACK}'", timeout=15000)
+        fp = srv.presenter
+        fp.action_id, fp.target_id = "throw_object", "zoie_ross"
+        on_server(srv, lambda: (fp.actions.rebuild_actions(), fp.board.refresh_map()))
+        record(page, "c.dataset.shots || ''")
+        page.keyboard.press("x")
+        page.wait_for_function(
+            "window.__rec.some((v) => v) && window.__rec[window.__rec.length - 1] === ''", timeout=15000
+        )
+        flights = [v for v in recorded(page) if v]
+        assert all(";" not in v for v in flights)  # drawn once
+        for x, y, _z in (map(float, v.split("|")[0].split(",")) for v in flights):
+            gone = (x - 3.5) / 3  # its share of the way
+            assert y == pytest.approx(flights_height(flights) - STOREY * gone, abs=0.02), gone
+        assert not errors
+
+
+def flights_height(flights: list[str]) -> float:
+    """The height the recorded shot left from: its first place's, taken back to 3.5 along its line."""
+    x, y, _z = map(float, flights[0].split("|")[0].split(","))
+    return y + STOREY * (x - 3.5) / 3
+
+
+@pytest.mark.web
+def test_off_the_mezzanine_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Off the mezzanine", played: Aida shoves Zoie from 3,2 over the gap (seed 5: it works): their card
+    drops from the mezzanine to the bar floor over the cell 4,2, faster as it goes, in one piece with the turn."""
+    with opened(chromium, loft(tmp_path, monkeypatch, "2,2,1", "3,2,1", motion=True)) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"{AT_LEVEL}'{STACK}'", timeout=15000)
+        fp = srv.presenter
+        fp.action_id, fp.target_id = "shove", "zoie_ross"
+        on_server(srv, lambda: (fp.actions.rebuild_actions(), fp.board.refresh_map()))
+        record(page, "c.dataset.levels + '|' + c.dataset.places")
+        page.keyboard.press("x")
+        page.wait_for_function(f"{AT_LEVEL}'0:0.000'", timeout=15000)  # her turn: the view goes to her level
+        shown = [v.split("|")[1] for v in recorded(page) if v.startswith(f"{STACK}|")]
+        zoie = [place_of(places, "zoie_ross")[:3] for places in shown]
+        falling = [y for x, y, z in zoie if (x, z) == (4.5, 2.5) and y < 0]
+        assert falling == sorted(falling, reverse=True) and falling[-1] == -STOREY and len(falling) > 2, zoie  # noqa: PLR2004
+        assert not errors
+
+
+@pytest.mark.web
+def test_only_the_floor_that_changed_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Only the floor that changed": the mezzanine shown, blood falls on the bar floor: `floorDraws` rises
+    for level 0 and not for level 1."""
+    with opened(chromium, loft(tmp_path, monkeypatch, "2,2,1", "5,2")) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"{AT_LEVEL}'{STACK}'", timeout=15000)
+        frames(page, 5)
+        ground, mezzanine = hook(page, "floorDraws")
+        on_server(srv, lambda: with_marks(srv.presenter, {"at": (6, 1), "kind": "stain", "seed": 11, "round": 1}))
+        page.keyboard.press("F8")  # no command of the fight: the answer brings what changed
+        page.wait_for_function(f"{CANVAS}.dataset.floorDraws.split(';')[0] !== '{ground}'", timeout=15000)
+        frames(page, 5)
+        now = hook(page, "floorDraws")
+        assert int(now[0].split(":")[1]) > int(ground.split(":")[1]) and now[1] == mezzanine
+        assert not errors
+
+
+# counts the WebGL2 contexts the page makes
+CONTEXTS_JS = """(() => { const real = HTMLCanvasElement.prototype.getContext, made = new Set(); window.__contexts = made;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+    const g = real.call(this, kind, ...more); if (g && kind === 'webgl2') made.add(this); return g; }; })()"""
+
+
+class Counting:
+    """`chromium`, its pages counting the WebGL2 contexts they make (`window.__contexts`)."""
+
+    def __init__(self, chromium: object) -> None:
+        self.chromium = chromium
+
+    def new_page(self, **kwargs: object) -> object:
+        page = self.chromium.new_page(**kwargs)
+        page.add_init_script(CONTEXTS_JS)
+        return page
+
+
+@pytest.mark.web
+def test_five_levels_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "Five levels": a tower of five levels, dark (each has its light) and shown at its top: all five are
+    drawn, on as many WebGL contexts as a map of two."""
+    import json
+
+    room = ["#" * 8, *["#" + "." * 6 + "#"] * 4, "#" * 8]
+    hole = [*room[:2], "#..oo..#", *room[3:]]
+    legend = {
+        "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+        ".": {"name": "the floor", "tags": []},
+        "o": {"name": "the open edge", "tags": [], "open": True},
+    }
+    fights = {}
+    for levels in (2, 5):  # both before three_d() moves the data root
+        path = tmp_path / f"tower{levels}.json"
+        above = [{"name": f"floor {z}", "rows": hole} for z in range(1, levels)]
+        path.write_text(
+            json.dumps({"name": f"Tower {levels}", "rows": room, "levels": above, "legend": legend, "dark": True}),
+            encoding="utf-8",
+        )
+        top = levels - 1
+        fights[levels] = loft_fight(tmp_path / str(levels), f"1,1,{top}", f"6,4,{top}", map_path=str(path))
+    contexts = {}
+    for levels, s in fights.items():
+        top = levels - 1
+        with opened(Counting(chromium), three_d(s, tmp_path, monkeypatch)) as (page, _srv, errors):
+            scene(page)
+            want = ";".join(f"{z}:{(z - top) * STOREY:.3f}" for z in range(levels))
+            page.wait_for_function(f"{AT_LEVEL}'{want}'", timeout=15000)
+            frames(page, 10)
+            assert len(hook(page, "floorDraws")) == levels
+            contexts[levels] = page.evaluate("window.__contexts.size")
+            assert not errors
+    assert contexts[2] == contexts[5] > 0
+
+
+@pytest.mark.web
+def test_the_handoff_over_a_gap_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "The handoff over a gap": the mezzanine shown, nobody below, the transition toward the tactical view
+    held at the end of its morph: the gap's cells are the tactical view's (its dimmed bar floor), each cell's colours
+    within 12 levels a channel and nearly every sample too."""
+    with opened(chromium, loft(tmp_path, monkeypatch, "2,2,1", "2,4,1")) as (page, _srv, errors):
+        scene(page)
+        page.wait_for_function(f"{AT_LEVEL}'{STACK}'", timeout=15000)
+        at_rest(page)
+        page.evaluate(HOLD.format("true"))
+        page.keyboard.press("3")
+        held_at_m(page)
+        frames(page, 3)
+        points = []
+        for x, y in GAP:
+            (x0, y0), (x1, y1) = project(page, (x, 0, y)), project(page, (x + 1, 0, y + 1))
+            points += [[x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy] for fx in (0.2, 0.5, 0.8) for fy in (0.2, 0.5, 0.8)]
+        three = shot(page)
+        page.evaluate(HOLD.format("false"))
+        page.wait_for_function(f"!{CANVAS}", timeout=15000)
+        frames(page, 3)
+        flat = shot(page)
+        a, b = pixels(page, three, points), pixels(page, flat, points)
+        gaps = [max(abs(p - q) for p, q in zip(u, v, strict=True)) for u, v in zip(a, b, strict=True)]
+        assert sum(g <= 12 for g in gaps) / len(gaps) >= 0.98, gaps  # noqa: PLR2004
+        assert not errors
+
+
+@pytest.mark.web
+def test_one_level_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "One level": a map with one level is one level at 0, its standing cells and its draw calls what they
+    were before the scene knew of levels, and no ghost, silhouette or turn."""
+    with opened(chromium, plain_room(tmp_path, monkeypatch)) as (page, _srv, errors):
+        scene(page)
+        at_rest(page)
+        frames(page, 3)
+        assert page.evaluate(f"{CANVAS}.dataset.levels") == "0:0.000"
+        assert [page.evaluate(f"{CANVAS}.dataset.{h} || ''") for h in ("ghosts", "silhouettes", "turning")] == [""] * 3
+        assert [page.evaluate(f"{CANVAS}.dataset.{h}") for h in ("solids", "calls")] == ONE_LEVEL
         assert not errors

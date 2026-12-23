@@ -592,6 +592,7 @@ export class LightLayer {
   private view: LightView | null = null;
   private transients: Transient[] = [];
   private gpu: Gpu;
+  private shared: boolean; // its owner's, given back by them
   private pass: LightPass | null = null;
   private generation = -1;
   private lastKey = "";
@@ -607,9 +608,10 @@ export class LightLayer {
     private scr: HTMLCanvasElement,
     private schedule: (fn: (now: number) => void) => void = (fn) => requestAnimationFrame(fn),
     private hidden: () => boolean = () => typeof document !== "undefined" && document.visibilityState === "hidden",
-    glCanvas: HTMLCanvasElement | null = null,
+    gl: HTMLCanvasElement | Gpu | null = null, // a Gpu: one shared by the layers of several maps (map-3d-levels)
   ) {
-    this.gpu = new Gpu(glCanvas ?? document.createElement("canvas"));
+    this.shared = gl instanceof Gpu;
+    this.gpu = gl instanceof Gpu ? gl : new Gpu(gl ?? document.createElement("canvas"));
   }
 
   /** Show `data` (null: none, the canvases emptied) over `view`; drawn now, the clock running while it moves. */
@@ -639,7 +641,7 @@ export class LightLayer {
   release(): void {
     this.data = null;
     this.running = false;
-    this.gpu.release();
+    if (!this.shared) this.gpu.release();
     this.pass = null;
     this.clear();
   }

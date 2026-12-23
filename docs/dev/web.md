@@ -814,7 +814,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
   no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effects'
   meshes (6), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
   ACTOR flag, and a new turn's flag arrives as a cells patch, not a new node: Scene.cells() runs setCards() again
-  when a patch touches an ACTOR cell, and cardsOf() reads the patched grid (`artGrid`), never `d.cells` (which a
+  when a patch touches an ACTOR cell, and cardsOf() reads the patched grid (its level's), never `d.cells` (which a
   patch doesn't replace). The actor's card is drawn clean, so a new actor rebuilds two soiled cards.
 - **Effects are the scene's own pieces, from the flat plans (map-3d-vfx).** `map3d/vfx/` (no three.js but
   `draw.ts`) writes every effect at a display frame as mosaic pieces (tongues, glows, cubes, specks, trail specks)
@@ -856,6 +856,27 @@ remembered in the data root's `settings.json`). Its shape, and why:
   the dots at the style's opacity), on the canvas path: a slot is small and settles. The character lines stand on the
   foot, not the top (heights aren't whole characters). Pitfall: a shape thinner than half a character leaves a few
   faint dots, so a drip is DRIP_W wide on a half character's column and the specks are SPECK_FAT times bigger.
+- **The level shown is `y = 0`; the building moves (map-3d-levels).** The camera, the drag, the zoom, the fit and the
+  transition's last frame all work on that plane, so none of them knows of levels: `levels.ts` says where each level
+  stands from the one shown, and the turn to another glides that number. A Level3D (`map3d/level.ts`) per level at or below the one
+  shown; one cut away rests (no light, no fog, no effects) and keeps its canvases, so turning back draws no floor.
+- **A hole is missing geometry, but the floor's texture keeps its cells.** The dimmed picture of the level below in
+  `floor`'s open-air cells isn't used by the 3D floor; the tactical sheet needs it at the transition's end, and it
+  covers the hole there. Nothing stands on open air: `solid_field()` leaves those cells flat, as the tile drawn there
+  is a railing's and would stand up in the hole.
+- **The walls change height at the end of the turn the slab hides.** A wall under a drawn floor is a storey tall, else
+  cut. During a turn the walls are as at its lower end, where the slab is opaque when they change.
+- **The cards belong to no level.** A fighter crosses them, so the scene keeps the cards and lights each by the level it
+  is on, or nearest to. A silhouette is a second mesh of the card with the depth test turned round, drawn before the
+  cards so only floors and standing cells count as in front of it. A ghost's level is cut away and lights nothing:
+  a ghost has no light.
+- **One WebGL context for every level's light.** Browsers keep about 16 and throw the oldest away. Ground makes none in
+  the scene (it is never told to use the GPU), so the LightLayers are the ones that share a `Gpu`; its owner releases it.
+- **Every level's node has every shot.** The level it leaves is the one whose own rows hold its `from`; only that one
+  has `to_level`. The scene hands the shot to that level, or to the one it ends on when the first isn't drawn.
+- **Hooks for the levels**: `levels` (`0:-1.600;1:0.000`), `floorDraws` (`level:draws`), `ghosts`, `silhouettes`,
+  `turning`. The other hooks are the level shown's. A slab's edge stands 0.005 out of the walls under it: on the same
+  plane they fought for the pixels.
 - **The flat map idles.** While the 3D view draws, Map.svelte's canvas is a PausableCanvas (`map3d/idle.ts`) that paints nothing; its
   grid, player and ground still follow every patch. The flat effect layers get no effects, the light, the fog and
   the standing flames are given nothing, and the side overlay's canvas is cleared. Back to flat, it paints at once.

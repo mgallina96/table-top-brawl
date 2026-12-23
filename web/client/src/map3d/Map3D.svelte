@@ -16,7 +16,7 @@
   import type { FireEffect } from "../fire";
   import type { Cell, CellPatch, PlayFrame } from "../protocol";
   import type { Toward } from "./morph";
-  import { Scene3D, makeRenderer, type MorphState, type SceneData, type Sight } from "./scene";
+  import { Scene3D, makeRenderer, type MorphState, type Sight, type StackData } from "./scene";
 
   let {
     data,
@@ -33,12 +33,12 @@
     sight = null,
     grabbed = false,
   }: {
-    data: SceneData | null;
+    data: StackData | null; // the map's levels (one, on a map without) and the one shown
     hidden?: boolean;
     drawing?: boolean;
     clock?: (now: number) => number;
     motionTime?: (now: number) => number | null;
-    onCell: (action: string, ev: MouseEvent, cell: [number, number] | null) => void; // the level's cell (null: none)
+    onCell: (action: string, ev: MouseEvent, cell: [number, number] | null, level: number) => void; // a level's cell (null: none) and which level's
     onPan: (ev: MouseEvent) => void;
     onFailed?: () => void; // no renderer: the flat map shows
     morph?: Toward | null; // the transition to play (map-3d-tactical-transition), null: none
@@ -67,7 +67,7 @@
     if (Math.abs(now[0] - nudge[0]) > 1e-6 || Math.abs(now[1] - nudge[1]) > 1e-6) nudge = now;
   }
   let scene: Scene3D | null = null;
-  let dressed: ((x: number, y: number, cell: Cell) => Cell) | null = null;
+  let dressed: { look: ((x: number, y: number, cell: Cell) => Cell) | null; on?: string } = { look: null };
   let failed = $state(false);
   // the transition's handoff: the canvas's opacity (0 until the first render toward 3D) and the labels' fade
   let opacity = $state(untrack(() => (morph === "3d" ? 0 : 1)));
@@ -98,30 +98,32 @@
     return scene.groundAt(ev.clientX - box.left, ev.clientY - box.top);
   }
 
+  // `on`, below: the level's node (map-3d-levels); none: the level shown
+
   /** The view's own looks over the floor's cells, `changed` drawn again (Scene3D.dress()). */
-  export function dress(look: ((x: number, y: number, cell: Cell) => Cell) | null, changed: [number, number][]): void {
-    dressed = look;
-    scene?.dress(look, changed);
+  export function dress(look: ((x: number, y: number, cell: Cell) => Cell) | null, changed: [number, number][], on?: string): void {
+    dressed = { look, on };
+    scene?.dress(look, changed, on);
   }
 
   /** The cell under the mouse, outlined (null: none). */
-  export function outline(cell: [number, number] | null): void {
-    scene?.outline(cell);
+  export function outline(cell: [number, number] | null, on?: string): void {
+    scene?.outline(cell, on);
   }
 
   /** The node's cells a patch changed (Map.svelte's). */
-  export function cells(patch: CellPatch[]): void {
-    scene?.cells(patch);
+  export function cells(patch: CellPatch[], on?: string): void {
+    scene?.cells(patch, on);
   }
 
   /** The floor's cells a patch changed (Map.svelte's, from a `floor` op). */
-  export function floor(patch: CellPatch[]): void {
-    scene?.floor(patch);
+  export function floor(patch: CellPatch[], on?: string): void {
+    scene?.floor(patch, on);
   }
 
-  /** A motion of map `id` starts: its frames, for the cards' moves (map-3d-motion). */
-  export function play(id: string, frames: PlayFrame[]): void {
-    scene?.play(id, frames);
+  /** A motion starts: its frames, for the cards' moves on every level (map-3d-motion). */
+  export function play(frames: PlayFrame[]): void {
+    scene?.play(frames);
   }
 
   /** The motion's effects from `start` on the effect clock. */
@@ -166,9 +168,9 @@
     });
     ro.observe(box);
     untrack(() => {
-      made.dress(dressed, []);
       made.see(sight, grabbed); // before the data: the first pose is the window's
-      if (data) made.set(data);
+      if (data) made.setLevels(data);
+      made.dress(dressed.look, [], dressed.on);
       if (morph) made.morphTo(morph);
     });
     return () => {
@@ -187,7 +189,7 @@
   $effect(() => {
     const d = data;
     untrack(() => {
-      if (d && scene) scene.set(d);
+      if (d && scene) scene.setLevels(d);
     });
   });
 
@@ -215,8 +217,10 @@
       if (action === "move") return; // no hover on a moving camera
       scene.endMorph(); // a press: the transition at its end, then the pick (the camera at rest)
     }
+    if (action !== "move") scene.endTurn(); // ... and so for the move to another level (map-3d-levels)
     const r = canvasEl.getBoundingClientRect();
-    onCell(action, ev, scene.cellAt(ev.clientX - r.left, ev.clientY - r.top));
+    const hit = scene.pick(ev.clientX - r.left, ev.clientY - r.top);
+    onCell(action, ev, hit?.cell ?? null, hit?.z ?? 0);
   }
 </script>
 

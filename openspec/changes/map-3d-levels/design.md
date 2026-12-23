@@ -116,3 +116,26 @@ draws nothing again. `MAX_VFX` stays the scene's total: the level shown takes it
 
 None blocks the work. To be judged by eye once it runs: `STOREY` (1.6), the ghosts' and silhouettes' opacity, and how
 dark the levels below are drawn (0.8).
+
+## What changed in practice
+
+- **One shared `Gpu`, not two.** The scene's `Ground` never calls `useGpu()`, so it makes no WebGL context: only the
+  light's context is shared (decision 10).
+- **Nothing stands on open air.** `solid_field()` gave the open-air cells the shape of the tile drawn there (a railing's
+  tile, 0.6 tall on the Mezzanine Bar): it leaves them flat now, or they filled the hole.
+- **The tactical view's cross-level shots.** With `to` in the end level's cells, the flat map's shot from an upper level
+  now lands on the target as seen through the gap. Before, it flew off the bottom of the map.
+- **Whose shot it is.** Every level's node has every shot. The level it leaves (its rows hold `from`) is the only one
+  with `to_level`, and the scene draws that one: hosted by the level it leaves, or by the level it ends on when the
+  first isn't drawn.
+- **The walls change height at the lower end of a turn.** Up a level they grow when the turn ends, down a level they are
+  cut when it starts: the slab is opaque at both moments and hides it.
+- **The order of the levels' first drawings.** The level shown on the first display frame, then one level a frame,
+  downwards. A level that comes in after a first turn shows its marks as they lie, none fresh.
+- **A ghost isn't lit.** Its level is cut away, so its light doesn't run; the card is drawn in its own colours at 0.4.
+- **Silhouettes take the side's display colour.** The side overlay's cards read theirs through three.js's colour
+  management and come out darker than the colour itself; that is as it was and wasn't touched.
+- **A fighter on a stair cell under a drawn floor** stands half a storey up, as the spec asks, so their head shows above
+  the landing. They count as under solid floor: no tag and no silhouette.
+- **Tuning by eye** (the Mezzanine Bar, the Rooftops, Club Nocturne and the Tower, on each level): the first values
+  stayed. `STOREY` 1.6, the slab 0.15, the levels below at 0.8, ghosts at 0.4, silhouettes at 0.35, cut steps 0.6.
