@@ -880,8 +880,8 @@ class Map(MapLayers):
     `guides` (icon-preview): the client draws the cell grid and each figure's baseline over the map; `zoom` with
     `fixed_zoom`: the client keeps that zoom whatever the zoom keys do (a still, the icon preview's zoom strip).
     `calls`: the callouts shown (layers.calls_of()), which the client places. `floor` (web-map-3d: the level drawn with
-    no fighters and every standing cell as the floor under it, map_text(bare=True)) and `solids` (`{at, shapes, cells}`,
-    layers.solid_field()) are what the client's 3D view draws besides, whichever view shows (the fight's map only).
+    no fighters and every standing cell as the floor under it, map_text(bare=True)) and `solids` (`{at, shapes,
+    cells, open, up}`, layers.solid_field()) are what the client's 3D view draws besides, whichever view shows (the fight's map only).
     Map-3d-motion, while a motion plays: `living_frames` (the `living` entries at each of `frames`), `floor_frames`
     (the `floor` at each, drawn with the frame's flashes, glyphs and callouts; only with `floor`) and `strikes` (each
     frame's `strike` and `flash` for the 3D view's cards, layers.strikes_of()); a host paints them with the frame.

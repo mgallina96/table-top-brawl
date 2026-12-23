@@ -187,7 +187,7 @@ def ground_layers(
         "effects": (
             *fire_effects(anim, (dx0, dy0), near),
             *gore_effects(anim, (dx0, dy0), near),
-            *shot_effects(anim, (dx0, dy0)),
+            *shot_effects(anim, (dx0, dy0), grid),
             *spray_effects(anim, (dx0, dy0), near),
         ),
         "spills": spill_cells(spills, (dx0, dy0), near),
@@ -428,8 +428,9 @@ def solid_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
 
     `at` [col, row]: the window's first cell in the text's cells; `shapes`: each shape `[height, inset, face, fg, bg]`
     once (solid_shape() of the cell's tile as map_text() draws it, with the tile's own colours, SOLID_INK where it
-    sets none); `cells`: the window's rows, each cell 0 (flat) or k for `shapes[k - 1]`. Cached as light_field() is
-    (the tileset by its identity too, so a saved one is read again).
+    sets none); `cells`: the window's rows, each cell 0 (flat) or k for `shapes[k - 1]`; `open` and `up`
+    (map-3d-levels): its open-air cells and its stairs, `[col, row]` each, none on a map with one level. Cached as
+    light_field() is (the tileset by its identity too, so a saved one is read again).
     """
     ts = load_tileset(tileset)
     x0, y0, cols, rows = (
@@ -442,6 +443,7 @@ def solid_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
         return hit[1]
     shown = shown_rows(grid)
     shapes: dict[tuple, int] = {}
+    levels: dict[str, list[tuple[int, int]]] = {"open": [], "up": []}
     out_rows = []
     for y in range(y0, y0 + rows):
         row = []
@@ -450,9 +452,12 @@ def solid_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
             if cell not in grid["cells"]:
                 row.append(0)
                 continue
+            for kind, there in levels.items():
+                if grid["cells"][cell].get(kind):
+                    there.append((x + sx, y + sy))
             tile = tile_of(grid, cell, ts, shown[y][x])[1]
             shape = solid_shape(grid, cell, tile)
-            if shape is None:
+            if shape is None or grid["cells"][cell].get("open"):  # over open air stands nothing: the tile is the edge's
                 row.append(0)
                 continue
             fg, bg = (tile.get(k) for k in ("fg", "bg"))
@@ -464,6 +469,7 @@ def solid_field(grid: dict, tileset: str | dict | None, window: Viewport | None,
             row.append(shapes.setdefault(look, len(shapes) + 1))
         out_rows.append(tuple(row))
     out = {"at": (x0 + sx, y0 + sy), "shapes": tuple(shapes), "cells": tuple(out_rows)}
+    out |= {kind: tuple(there) for kind, there in levels.items()}
     if len(_SOLID_FIELDS) >= LIGHT_FIELDS_KEPT:
         _SOLID_FIELDS.clear()
     _SOLID_FIELDS[key] = (grid, out)
@@ -833,33 +839,38 @@ def gore_effects(
     return tuple(out)
 
 
-def shot_effects(anim: Sequence[Frame], shift: Sequence[int]) -> tuple[dict, ...]:
+def shot_effects(anim: Sequence[Frame], shift: Sequence[int], grid: dict | None = None) -> tuple[dict, ...]:
     """The flights of a motion a host flies itself (web-shot-lines), each `{at, kind, from, to, ms, glyph, colour}`.
 
     `at` the milliseconds of the frames before the one that carries it (as fire_effects()), `ms` that frame's own;
     `from` and `to` the cells it flies between (their centres) in the node's cells, never cut to the window (the
     client clips the line); `glyph` the characters that fly and `colour` their colour (the style's), "" for the
-    client's own.
+    client's own. On a map with levels (`grid`; `shift` says which one the node draws) every level has every flight,
+    and the one a flight leaves from has the level it ends on as `to_level` when that is another, `to` then in that
+    level's cells (map-3d-levels: the 3D view draws a flight from the level it leaves).
     """
     out: list[dict] = []
     at = 0
     dx, dy = int(shift[0]), int(shift[1])
+    own = R.level_of((0, -dy), grid)
     for frame in anim:
         ms = round(frame.duration * MS_PER_S)
         if frame.shot:
             frm, to, text, style = frame.shot
             colour = next((w for w in str(style).split() if w.startswith("#")), "")
-            out.append(
-                {
-                    "at": at,
-                    "kind": SHOT,
-                    "from": [frm[0] + dx, frm[1] + dy],
-                    "to": [to[0] + dx, to[1] + dy],
-                    "ms": ms,
-                    "glyph": str(text).strip() or "•",
-                    "colour": colour,
-                }
-            )
+            shot = {
+                "at": at,
+                "kind": SHOT,
+                "from": [frm[0] + dx, frm[1] + dy],
+                "to": [to[0] + dx, to[1] + dy],
+                "ms": ms,
+                "glyph": str(text).strip() or "•",
+                "colour": colour,
+            }
+            ends = R.level_of(to, grid)
+            if grid is not None and R.level_of(frm, grid) == own != ends:
+                shot |= {"to": [to[0] + dx, to[1] - ends * (grid["h"] + 1)], "to_level": ends}
+            out.append(shot)
         at += ms
     return tuple(out)
 
