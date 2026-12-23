@@ -678,6 +678,13 @@ PIXELS_JS = """([x0, y0, x1, y1]) => {
   const [l, t] = [Math.round(x0 * k), Math.round(y0 * k)];
   return Array.from(c.getContext('2d').getImageData(l, t, Math.round(x1 * k) - l, Math.round(y1 * k) - t).data);
 }"""
+# PIXELS_JS's pixels as a digest (their count and a 32-bit FNV-1a hash), read in the page: one small answer a frame
+DIGEST_JS = f"""(box) => {{
+  const d = ({PIXELS_JS})(box);
+  let h = 0x811c9dc5;
+  for (const v of d) h = Math.imul(h ^ v, 0x01000193);
+  return [d.length, h >>> 0];
+}}"""
 
 
 @pytest.mark.web
@@ -717,12 +724,12 @@ def test_a_walk_on_pools_in_chromium(chromium, tmp_path):
         _, _, w, h = cell_box(page, (0, 0))
         cols, rows = window_of(page)[0][2:]
         whole = [0, 0, min(cols, 13) * w, rows * h]
-        drawn = settled(page, lambda: page.evaluate(PIXELS_JS, whole))  # the motion's last frame and its marks
+        drawn = settled(page, lambda: page.evaluate(DIGEST_JS, whole))  # the motion's last frame and its marks
         width = "document.querySelector('canvas[data-map=map]').parentElement.getBoundingClientRect().width"
         before = page.evaluate(width)
         page.evaluate("document.querySelector('canvas[data-map=map]').parentElement.style.width = 'calc(100% - 30px)'")
         page.wait_for_function(f"{width} !== {before}", timeout=15000)  # the box resized: the map drawn again
-        assert settled(page, lambda: page.evaluate(PIXELS_JS, whole)) == drawn
+        assert settled(page, lambda: page.evaluate(DIGEST_JS, whole)) == drawn
         assert not errors
 
 
