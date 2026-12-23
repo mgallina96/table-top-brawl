@@ -214,9 +214,11 @@ def test_vscode_ties_each_schema_to_its_files():
     assert jsonc(ROOT / ".vscode" / "settings.json")["json.schemas"] == wanted
 
 
-def test_zed_ties_each_schema_to_its_files():
-    """By a whole file: address: on Windows its JSON server can't load a relative one."""
-    found = jsonc(ROOT / ".zed" / "settings.json")["lsp"]["json-language-server"]["settings"]["json"]["schemas"]
+def test_zed_ties_each_schema_to_its_files(tmp_path):
+    """By a whole file: address: on Windows its JSON server can't load a relative one. Settings there are kept."""
+    assert G.write_zed(tmp_path) == 0
+    assert G.write_zed(tmp_path) == 1
+    found = jsonc(tmp_path / ".zed" / "settings.json")["lsp"]["json-language-server"]["settings"]["json"]["schemas"]
     assert [s["fileMatch"] for s in found] == [[f"data/{glob}"] for glob in G.FILES.values()]
     folders = {s["url"].removesuffix(f"/{kind}.json") for s, kind in zip(found, G.FILES, strict=True)}
     assert len(folders) == 1

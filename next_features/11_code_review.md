@@ -8,7 +8,7 @@ alternative, the evidence and the risk.
 
 - **Verdict**: no serious performance problem. About a dozen cheap wins, a few bigger levers, and several
   structural duplications worth removing.
-- **Line numbers** were taken around commit `8314b816`, then every item was re-checked against `1ee648d1`
+- **Line numbers** were taken around commit `fe2ce6d0`, then every item was re-checked against `b84b93e5`
   (2026-11-11, 68 commits later) and the line numbers refreshed where they had moved. Fixed items and fixed parts
   were removed. Other work lands all the time: search for the function name if a line is off.
 - **Marks**: ✔ = confirmed a second time in the code by the session that merged the review (not "done": a ✔ item
@@ -134,7 +134,7 @@ over `D.explore`).
 
 ### 3.2 The web client's ground layer (mostly done)
 
-- **Done** (gpu-mosaic, `d3eb1016`, `3f5b71b4`): settled clusters are rastered once and cached as images, young
+- **Done** (gpu-mosaic, `f2b9d247`, `7f9d91f2`): settled clusters are rastered once and cached as images, young
   ones re-rastered at most every 80 ms (`YOUNG_FRAME_MS`); while marks are young only the changed cells repaint
   (`repaintSome()`); the five effects coalesce into one paint per microtask (`invalidate()`, boxes from
   `dirty.ts`).

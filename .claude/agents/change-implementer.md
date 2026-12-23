@@ -37,8 +37,8 @@ Work only in a dedicated worktree on the branch `changes/<change-name>`, never i
 
 ```bash
 git fetch origin main
-git worktree add ../Fights-worktrees/<change-name> -b changes/<change-name> origin/main
-cd ../Fights-worktrees/<change-name>
+git worktree add ../table-top-brawl-worktrees/<change-name> -b changes/<change-name> origin/main
+cd ../table-top-brawl-worktrees/<change-name>
 uv sync
 ```
 

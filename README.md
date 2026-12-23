@@ -1,4 +1,4 @@
-# Brawl
+# Table Top Brawl
 
 A dice-based brawl resolver for fiction. Characters are JSON sheets with six stats and moves of their own; fights are
 played one action at a time on a grid map, with opposed d10 rolls, conditions, grappling, terrain and traps. Every turn
@@ -13,11 +13,16 @@ ends with a narrator's line in plain words, ready to turn into prose.
 
 ![The fight screen](docs/manual/images/fight.png)
 
+The fights are violent: there is blood, dismemberment and death, drawn on the map and told in the text. The optional
+narrator, which writes prose, calls Anthropic's API with a key of your own; everything else runs on your computer.
+
 ## Install
 
-You need Python 3.14+ and [uv](https://docs.astral.sh/uv/):
+You need Python 3.14+ (uv gets it for you) and [uv](https://docs.astral.sh/uv/):
 
 ```bash
+git clone https://github.com/mgallina96/table-top-brawl.git
+cd table-top-brawl
 uv sync
 ```
 
@@ -61,6 +66,8 @@ every key, ctrl+q quits back to the menu; the fight is saved every turn and the 
 
 ## For developers
 
+A personal project, written with Claude Code and shared as it is.
+
 - Layout: the package `fights` under `src/` (the command lines `src/fights/fight.py` and `src/fights/editor.py`, the
   engine in `src/fights/engine/` with no UI code, `src/fights/engine/paths.py` holding every default location, the
   screens as presenters in `src/fights/present/`, the web front end in `src/fights/web/` with its client's sources in
@@ -71,3 +78,7 @@ every key, ctrl+q quits back to the menu; the fight is saved every turn and the 
   lint: `uv run ruff format .` and `uv run ruff check --fix .`.
 - Start with [docs/dev/architecture.md](docs/dev/architecture.md): the model, the modules and the developer docs.
 - The specs and planned changes are in [openspec/](openspec/); [CLAUDE.md](CLAUDE.md) holds the rules that bite.
+
+## Licence
+
+[MIT](LICENSE). The page ships other people's work under its own licences: [third-party notices](THIRD_PARTY_NOTICES.md).

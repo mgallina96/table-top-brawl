@@ -14,8 +14,9 @@ programs accept. Three things are added to what pydantic writes by itself:
 It refuses to write (naming what is missing) when a validator has no shape or a field no help, so a new one can't be
 forgotten. Rules between fields ("a burst needs aim_range") and between files stay with the programs' own checks.
 
-The files of each kind are tied to its schema in `.zed/settings.json` and `.vscode/settings.json`;
-tests/test_json_schemas.py checks both against FILES.
+The files of each kind are tied to its schema in `.vscode/settings.json`, and in the `.zed/settings.json` that
+`--zed` writes for this checkout (not committed: Zed needs whole addresses); tests/test_json_schemas.py checks both
+against FILES.
 """
 
 from __future__ import annotations
@@ -754,11 +755,33 @@ def stale(folder: Path = HERE) -> dict[str, str]:
     return {n: t for n, t in wanted.items() if not files[n].is_file() or files[n].read_text(encoding="utf-8") != t}
 
 
+def zed_settings(folder: Path = HERE) -> str:
+    """Zed's project settings: each kind of file tied to its schema in `folder`, by its whole address."""
+    ties = [{"fileMatch": [f"data/{glob}"], "url": (folder / f"{kind}.json").as_uri()} for kind, glob in FILES.items()]
+    server = {"settings": {"json": {"schemas": ties}}}
+    return json.dumps({"lsp": {"json-language-server": server}}, indent=2) + "\n"
+
+
+def write_zed(root: Path) -> int:
+    """Write `root`'s .zed/settings.json, unless there is one already (it may hold settings of yours)."""
+    path = root / ".zed" / "settings.json"
+    if path.exists():
+        print(".zed/settings.json is there already: delete it to have it written again")
+        return 1
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(zed_settings(), encoding="utf-8", newline="\n")
+    print(".zed/settings.json: written")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """The command line: rewrite the schemas that changed, or only name them."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--check", action="store_true", help="write nothing; exit 1 if a schema is out of date")
+    ap.add_argument("--zed", action="store_true", help="write Zed's settings for this checkout, and nothing else")
     args = ap.parse_args(argv)
+    if args.zed:
+        return write_zed(HERE.parent)
     old = stale()
     for name, text in old.items():
         if not args.check:

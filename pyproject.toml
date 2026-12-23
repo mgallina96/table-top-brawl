@@ -1,6 +1,11 @@
 [project]
 name = "fights"
 version = "3.0.0"
+description = "A dice-based brawl resolver for fiction, played on a grid map in the browser"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Manuel Gallina" }]
 requires-python = ">=3.14"
 dependencies = [
     "anthropic>=2.20.0",

@@ -432,8 +432,9 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   shapes, and it stops on one it doesn't know or on a field with no help: after adding a validator or a field to
   `schema.py`, give it its shape or a `description` there and rerun. A schema may be looser than the model (cross-field
   rules), never stricter: `tests/test_json_schemas.py` alters the fixtures at random to check. A new kind of file also
-  goes in the two editors' settings, `.zed/settings.json` (whole `file:///` addresses of the main checkout: Zed 1.32
-  hands its JSON server a relative one as a bare Windows path, which the server refuses) and `.vscode/settings.json`.
+  goes in `.vscode/settings.json`. Zed's settings aren't committed: `schemas/generate.py --zed` writes them with this
+  checkout's whole `file:///` addresses (Zed 1.32 hands its JSON server a relative one as a bare Windows path, which the
+  server refuses).
 - Schema models are strict (unknown keys are errors) except sheets and status, which carry prose and fight-time
   keys; `LooseAction` is the load-time subset. Messages are the project's own one-liners (`fail(text)`). `vocab`
   imports nothing of the project.

@@ -736,7 +736,7 @@ out of range, naming the key:
 ### Requirement: JSON Schemas for text editors
 
 The repository SHALL hold a JSON Schema for every kind of `.json` file under `data/`, generated from the data models,
-and the project's Zed and VS Code settings SHALL tie each kind of file to its schema. A schema SHALL give
+and the project's VS Code settings, and the Zed ones `schemas/generate.py --zed` writes, SHALL tie each kind of file to its schema. A schema SHALL give
 every field a description and list the words a field takes, and SHALL refuse unknown fields where the models do. A
 schema SHALL NOT refuse what the programs accept; it MAY accept what a rule between fields or files refuses.
 

@@ -495,7 +495,7 @@ default), the map painter, the placer and the tile pickers show your unsaved cha
 
 ## In a text editor
 
-For a quick change it can be faster to open the file itself. Zed and VS Code know the shape of every `.json`
+For a quick change it can be faster to open the file itself. VS Code, and Zed once set up (below), know the shape of every `.json`
 file under `data/` once you open the project's folder in them (its settings tie each kind of file to a JSON Schema in
 `schemas/`): they offer the fields and the words each one takes (a step's type, a condition, a stat), show a field's
 help when you hover it, and underline a misspelled field, a wrong word or a number out of range as you type.
@@ -503,8 +503,8 @@ help when you hover it, and underline a misspelled field, a wrong word or a numb
 They check one field at a time. What ties fields or files together (a burst needs an `aim_range`, a map's rows are all
 as long, a scenario's map exists) is for the editor's own checks, or for `uv run fights-balance --lint` over the whole
 library. Another text editor works too if it reads JSON Schema: point it at the same files.
-Zed's settings (`.zed/settings.json`) name the schemas by their whole address (`file:///C:/...`), because on Windows it
-can't load them by a relative one: change it there if the project's folder moves.
+For Zed, run `uv run python schemas/generate.py --zed` once. It writes the project's Zed settings with the whole address of your
+folder, because on Windows Zed can't load a schema by a relative one; delete that file and run it again if the folder moves.
 
 ## Options
 
