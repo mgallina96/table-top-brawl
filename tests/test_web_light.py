@@ -404,7 +404,12 @@ def test_a_dim_cave_and_a_fireball_in_chromium(chromium, tmp_path):
         log = page.evaluate("window.__lightLog")
         assert min(e for _, _, e in log) < 0.9 * settled  # "A flash closes it down"
         assert max(r for _, r, _ in log) > before + 20  # "A fireball lights the room"
-        assert abs(log[-1][1] - before) <= 2  # ... and falls back after
+        # ... and falls back after: waited for, as a loaded machine can start the burst late in the recording
+        page.wait_for_function(
+            f"([cls, col, row, before]) => Math.abs(({PIXEL_JS})([cls, col, row])[0] - before) <= 2",
+            arg=["light-dark", *node_cell(s, beside), before],
+            timeout=8000,
+        )
         assert not errors
 
 
