@@ -139,7 +139,7 @@ def map_view(
         "cursor": None if cursor is None else (state.placed, *cursor),
         "cursor_look": look | ({"ghost": ghost} if ghost else {}),
         "look": state.asked,
-        "view_keys": view_keys(tuple(bindings)),
+        "view_keys": view_keys(tuple(bindings), state.keys),
         "free_keys": FREE_KEYS
         | {k: b.action.removeprefix(KY.MAP_ACTION) for b in free if b.action.startswith(KY.MAP_ACTION) for k in b.keys},
         "tip": None if tooltip is None or state.hover is None else (*state.hover, tooltip),

@@ -196,8 +196,8 @@ def load_command(result: object) -> str | None:
 
 
 def with_saves(
-    groups: list[tuple[str, list[tuple[str, str]]]], display: Callable[[KY.Binding], str] = KY.key_display
-) -> list[tuple[str, list[tuple[str, str]]]]:
+    groups: list[tuple[str, list[KY.KeyRow]]], display: Callable[[KY.Binding], str] = KY.key_display
+) -> list[tuple[str, list[KY.KeyRow]]]:
     """The keys screen's groups with the save keys' group after General (else first)."""
     at = next((i + 1 for i, (name, _) in enumerate(groups) if name == "General"), 0)
     return [*groups[:at], (SAVES_GROUP, KY.binding_rows(SAVE_BINDINGS, display)), *groups[at:]]

@@ -68,6 +68,9 @@ class Context(Protocol):
     def show_keys(self) -> None:
         """The keys screen: this presenter's keys, then the program's."""
 
+    def press(self, keys: Sequence[str]) -> None:
+        """Have `keys` pressed, one after the other, once the screen this one leaves shows (KeysPresenter's Enter)."""
+
     def copy(self, text: str) -> None:
         """Put `text` on the clipboard (the browser's on the web host)."""
 
@@ -93,6 +96,7 @@ class Presenter:
     BINDINGS: ClassVar[tuple[KY.Binding, ...] | list[KY.Binding]] = ()
     PANELS: ClassVar[tuple[KY.Panel, ...]] = ()
     HELP_GROUP: ClassVar[str | None] = None
+    MORE_STEPS: ClassVar[frozenset[str]] = frozenset()  # the actions of its ctrl+k list that leave the list open
     MODAL: ClassVar[bool] = False  # drawn over the screen below it (a dialog)
     SIZED: ClassVar[bool] = False  # its view may hold components that report their size (the hosts look only then)
 
@@ -390,6 +394,14 @@ class Presenter:
     def on_attached(self, event: EV.Attached) -> None:
         """The web host: the session's last tab went, or one came back."""
 
+    def more_value(self, action: str) -> str:  # noqa: ARG002  a presenter with a ctrl+k list reads it
+        """What the setting that `action` changes is now, as the ctrl+k list says it ("": nothing to say)."""
+        return ""
+
+    def keeps_switch(self, key: str) -> bool:  # noqa: ARG002  the fight screen reads it
+        """Whether `key`, one the page answers (kit.Panes' `switches`), is the presenter's while the focus is here."""
+        return False
+
     def binding_live(self, action: str) -> bool:  # noqa: ARG002  a presenter with LiveBindings reads it
         """Whether the binding of `action` is live now (KY.LiveBindings reads it; Textual's check_action())."""
         return True
@@ -438,6 +450,11 @@ class Presenter:
         """Esc in a text field: the focus to the pane that holds it (none: it stays)."""
         if self.focused and (pane := FO.field_pane(self.view(), self.focused)) is not None:
             self.focused = pane
+
+    def action_more(self) -> None:
+        """ctrl+k: the list of the settings with no key of their own (MorePresenter)."""
+        if self.ctx is not None:
+            self.ctx.push(MorePresenter(self))
 
     def action_focus_next(self) -> None:
         """The next focusable component."""
@@ -524,12 +541,11 @@ class Program:
         return None
 
 
-KEYS_HINT = "Keys. Esc, ? or q close (in a text field, Esc leaves it first)"
+KEYS_HINT = "Keys: type to filter, Enter does what the row does, Esc or ? closes"
 KEYS_BOX = {
-    "width": "auto",
-    "height": "auto",
-    "max-height": "90%",
+    "width": "100",
     "max-width": "90%",
+    "height": "85%",
     "border": "round $primary",
     "background": "$surface",
     "padding": "0 1",
@@ -537,41 +553,182 @@ KEYS_BOX = {
 
 
 class KeysPresenter(Presenter):
-    """The keys screen for hosts without their own: the groups of (keys, description) rows; Esc, ? or q close it."""
+    """The keys screen: the groups' rows, filtered by what is typed; Enter does what the highlighted one's key does.
+
+    It closes first, then the host has the row's keys pressed (`ctx.press()`), so there is one path to a command, its
+    key's. Esc, or `?` with nothing typed, closes it and changes nothing.
+    """
 
     MODAL = True
     BINDINGS = (
         KY.Binding("escape", "close", "Close"),
         KY.Binding("question_mark", "close", "Close"),
-        KY.Binding("q", "close", "Close"),
+        KY.Binding("up", "move(-1)", "Previous key", show=False),
+        KY.Binding("down", "move(1)", "Next key", show=False),
+        KY.Binding("enter", "run", "Do it", show=False),
     )
+    FIELD, LIST = "keysfilter", "keyslist"
 
-    def __init__(self, groups: list[tuple[str, list[tuple[str, str]]]]) -> None:
+    def __init__(self, groups: list[tuple[str, list[KY.KeyRow]]]) -> None:
         """The keys screen of `groups` (keys.key_groups())."""
         super().__init__()
         self.groups = groups
-        self.focused = "keysbox"
+        self.values[self.FIELD] = ""
+        self.lines: list[tuple[str, KY.KeyRow | None]] = []  # the list's: a group's name, or a row of it
+        self.fill("")
+        self.focused = self.FIELD
+
+    @staticmethod
+    def found(row: KY.KeyRow, text: str) -> bool:
+        """Whether `row` is about `text`: in its words (any case), or in its keys as shown."""
+        return text.lower() in (row.words or row.description).lower() or text in row.keys
+
+    def fill(self, text: str) -> None:
+        """The rows about `text`, under their groups; the first highlighted, or the one whose key is `text`."""
+        text = text.strip()
+        self.lines = []
+        for name, rows in self.groups:
+            shown = [r for r in rows if (self.found(r, text) if r.press else not text)]
+            if shown:
+                self.lines += [(name, None), *((name, r) for r in shown)]
+        able = self.able()
+        exact = [i for i in able if text and text in self.lines[i][1].keys.split(" ")]  # type: ignore[union-attr]
+        self.highlighted[self.LIST] = next(iter([*exact, *able]), None)
+
+    def able(self) -> list[int]:
+        """The lines that do something."""
+        return [i for i, (_, row) in enumerate(self.lines) if row is not None and row.press]
 
     def view(self) -> K.Root:
-        """The hint and one block per group, in a scroll pane in the middle (the fight screen's KeysScreen)."""
-        width = max((len(k) for _, rows in self.groups for k, _ in rows), default=0)
-        blocks: list[K.Component] = [
-            K.Static(KEYS_HINT, id="keyshint", style={"color": "$text-muted", "margin": "0 0 1 0"})
-        ]
-        for i, (name, rows) in enumerate(self.groups):
-            text = Text()
-            text.append(name, style="bold underline")  # a span: the rows under it stay plain
-            text.append("\n")
-            for keys, desc in rows:
-                if keys:
-                    text.append(f"  {keys:<{width}}  ", "bold")
-                    text.append(desc + "\n")
-                else:
-                    text.append(f"  {desc}\n", "dim italic")
-            text.rstrip()
-            blocks.append(K.Static(text, id=f"keygroup{i}", style={"width": "auto", "margin": "0 0 1 0"}))
-        pane = K.Pane(body=tuple(blocks), id="keysbox", scroll=True, classes="", style=KEYS_BOX)
-        return K.Root(pane, style={"align": "center middle"})
+        """The hint, the filter and the list: each group's name over its rows."""
+        width = max((len(r.keys) for _, rows in self.groups for r in rows), default=0)
+        options = []
+        for i, (name, row) in enumerate(self.lines):
+            if row is None:
+                label = Text(name, "bold underline")
+            elif row.press:
+                label = Text.assemble((f"  {row.keys:<{width}}  ", "bold"), row.description)
+            else:
+                label = Text(f"  {row.description}", "dim italic")
+            options.append(K.Option(f"key{i}", label, disabled=row is None or not row.press))
+        return K.Root(
+            K.Column(
+                K.Static(KEYS_HINT, id="keyshint", style={"color": "$text-muted"}),
+                K.Input(id=self.FIELD, value=self.values[self.FIELD], placeholder="undo, zoom, ^k"),
+                K.OptionList(
+                    id=self.LIST,
+                    options=tuple(options),
+                    highlighted=self.highlighted.get(self.LIST),
+                    style={"height": "1fr"},
+                ),
+                id="keysbox",
+                style=KEYS_BOX,
+            ),
+            style={"align": "center middle"},
+        )
+
+    def on_changed(self, event: EV.Changed) -> None:
+        """The filter changed: the rows follow it (`?` alone closes)."""
+        if event.target != self.FIELD:
+            return
+        if event.value == "?":
+            self.action_close()
+            return
+        self.fill(event.value)
+
+    def action_move(self, step: int) -> None:
+        """`up` and `down`, in the filter too: the next row that does something."""
+        able, at = self.able(), self.highlighted.get(self.LIST)
+        if able and at is not None:
+            self.highlighted[self.LIST] = able[max(0, min(len(able) - 1, able.index(at) + step))]
+
+    def action_run(self) -> None:
+        """Enter: closed, then the highlighted row's first key pressed."""
+        at = self.highlighted.get(self.LIST)
+        row = self.lines[at][1] if at is not None else None
+        if row is None or self.ctx is None:
+            return
+        self.ctx.pop()
+        self.ctx.press(row.press)
+
+    def on_selected(self, event: EV.Selected) -> None:
+        """Enter in the list, or a click on a row."""
+        if event.target == self.LIST:
+            self.highlighted[self.LIST] = event.index
+            self.action_run()
+
+    def leave_field(self) -> None:
+        """Esc in the filter: closed (the field is all there is to leave)."""
+        self.action_close()
+
+    def action_close(self) -> None:
+        """Close it."""
+        if self.ctx is not None:
+            self.ctx.pop()
+
+
+MORE_HINT = "Esc closes"
+NOW_STYLE = "#fea62b"  # what a setting is now: the theme's $accent
+
+
+class MorePresenter(Presenter):
+    """The ctrl+k list of `owner`'s screen: its bindings on `ctrl+k <key>`, each with what it is now.
+
+    A key runs its action on the owner and closes the list, but for the owner's MORE_STEPS, which leave it open; Esc or
+    ctrl+k closes it, any other key does nothing.
+    """
+
+    MODAL = True
+    HELP_GROUP = "More"
+
+    def __init__(self, owner: Presenter) -> None:
+        """The list over `owner`, from its live bindings."""
+        super().__init__()
+        self.owner = owner
+        self.rows = KY.more_bindings(owner.BINDINGS)
+        self.BINDINGS = (
+            KY.Binding("escape", "close", "Close"),
+            KY.Binding(KY.MORE, "close", "Close"),
+            *(KY.Binding(b.key, f"pick({i})", b.description) for i, b in enumerate(self.rows)),
+        )
+
+    def view(self) -> K.Root:
+        """A line for each setting: its key, what it does, what it is now."""
+        width = max((len(b.description) for b in self.rows), default=0)
+        lines = []
+        for i, b in enumerate(self.rows):
+            now = self.owner.more_value(KY.parse_action(b.action)[0])
+            text = Text.assemble((f" {KY.key_display(b)}  ", "bold"), f"{b.description:<{width}}  ", (now, NOW_STYLE))
+            lines.append(K.Static(text, id=f"more{i}", clickable=True, style={"width": "auto"}))
+        return K.Root(
+            K.Pane(
+                title="More",
+                subtitle=MORE_HINT,
+                body=tuple(lines),
+                id="morebox",
+                classes="",
+                style={
+                    "width": "auto",
+                    "height": "auto",
+                    "border": "round $primary",
+                    "background": "$surface",
+                    "padding": "0 1",
+                },
+            ),
+            style={"align": "center middle"},
+        )
+
+    def on_click(self, event: EV.Click) -> None:
+        """A click on a line: as its key."""
+        if event.target.startswith("more") and event.target[4:].isdecimal():
+            self.action_pick(int(event.target[4:]))
+
+    def action_pick(self, at: int) -> None:
+        """The setting on line `at` changed."""
+        action = self.rows[at].action
+        if KY.parse_action(action)[0] not in self.owner.MORE_STEPS and self.ctx is not None:
+            self.ctx.pop()
+        self.owner.run_action(action)
 
     def action_close(self) -> None:
         """Close it."""

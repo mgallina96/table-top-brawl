@@ -6,9 +6,9 @@ with the four arrows as its own bindings, in a scroll pane), the info, the party
 line and the footer. The arrows move the cursor (the cells the party reaches this turn shaded) and Enter moves there;
 `e` enters the entry the party stands in (a place: the slot screen first, whose Enter ends the program with (scenario
 path, sheet paths) and `entering` the entry; a peaceful place: ("peace",)) or takes the road whose end it stands in,
-`x` leaves by the exit, `u` undoes, `a` hands the highlighted fighter to the AI or takes them back, `t` tends, `r`
-trades, `j` opens the journal, `D` toggles the DM view (`M` the DM menu, `R` the overlay, `E` the editor: live only
-there, `binding_live()`), the save keys save and load (`fights.present.saves.SaveKeys`), ctrl+q quits.
+`x` leaves by the exit, `u` undoes, `A` hands the highlighted fighter to the AI or takes them back, `t` tends, `B`
+trades, `j` opens the journal, `D` toggles the DM view (`M` the DM menu, ctrl+k `o` the overlay, `E` the editor: live
+only there, `binding_live()`), the save keys save and load (`fights.present.saves.SaveKeys`), ctrl+q quits.
 
 The chronicle is watched, not re-read on a timer: the log and the DM's heartbeat as "chronicle", the world file as
 "world" (`ctx.watch()`); the DM's presence also goes stale with no file changing, so the "presence" timer looks every
@@ -68,7 +68,7 @@ ARROWS = (
     KY.Binding("right", "cursor(1, 0)", "Cursor right", show=False),
 )
 PANELS = (KY.Panel(MAP, "Map", "m"), KY.Panel(PARTY, "Party", "p"), KY.Panel(LOG, "Log", "l"))
-DM_ONLY = ("dm_menu", "overlay", "edit_world")  # the actions of the DM view only
+DM_ONLY = ("dm_menu", "more", "overlay", "edit_world")  # the actions of the DM view only
 NO_CONSOLE = "run `uv run editor {args}` in a terminal: the world is read again once saved"
 EDITOR_TAB = "the editor opens in a new tab: the world is read again once saved"
 
@@ -87,13 +87,14 @@ class WorldScreen(PS.SaveKeys, Presenter):
             KY.Binding("w", "wait", "Wait"),
             KY.Binding("s", "sleep", "Sleep"),
             KY.Binding("t", "tend", "Tend"),
-            KY.Binding("r", "trade", "Trade"),
+            KY.Binding("B", "trade", "Trade"),
             KY.Binding("u", "undo", "Undo"),
-            KY.Binding("a", "toggle", "AI or you"),
+            KY.Binding("A", "toggle", "AI or you"),
             KY.Binding("j", "journal", "Journal"),
             KY.Binding("D", "dm", "DM view"),
             KY.Binding("M", "dm_menu", "DM menu"),
-            KY.Binding("R", "overlay", "Overlay"),
+            KY.Binding(KY.MORE, "more", "More", tooltip="A list of the rarer settings: the DM view's overlay"),
+            KY.Binding(f"{KY.MORE} o", "overlay", "Overlay", show=False),
             KY.Binding("E", "edit_world", "Edit the world"),
             *PS.SAVE_BINDINGS,
             KY.Binding("question_mark", "keys", "Keys"),
@@ -531,7 +532,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
         self.open(Tend(choices), lambda command: self.command(command) if command is not None else None)  # type: ignore[arg-type]
 
     def action_trade(self) -> None:
-        """`r`: the highlighted living fighter trades with a companion (picked when there are several)."""
+        """`B`: the highlighted living fighter trades with a companion (picked when there are several)."""
         fid = self.highlighted_fighter()
         if fid is None:
             return
@@ -573,7 +574,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
         self.cursor = W.cell_of(self.chron.state["at"]["cell"])
 
     def action_toggle(self) -> None:
-        """`a`: the highlighted living fighter to the AI, or back to the player (saved at once)."""
+        """`A`: the highlighted living fighter to the AI, or back to the player (saved at once)."""
         fid = self.highlighted_fighter()
         if fid is None or fid in self.chron.state["dead"]:
             return
@@ -629,12 +630,17 @@ class WorldScreen(PS.SaveKeys, Presenter):
         self.say(why or "DM entry undone")
         self.cursor = W.cell_of(self.chron.state["at"]["cell"])
 
+    def more_value(self, action: str) -> str:
+        """The overlay now, for the ctrl+k list."""
+        return self.overlay if action == "overlay" else ""
+
     def action_overlay(self) -> None:
-        """`R` (the DM view): the overlay cycled: none, risk, danger."""
+        """ctrl+k o (the DM view): the overlay cycled: none, risk, danger."""
         if not self.dm:
             return
         self.overlay = TX.OVERLAYS[(TX.OVERLAYS.index(self.overlay) + 1) % len(TX.OVERLAYS)]
         self.say(f"overlay: {self.overlay}")
+        self.after_event()  # from the ctrl+k list no event of this screen follows
 
     def danger_key(self) -> tuple:
         """What the danger results hold for: the chronicle's last entry, the world file, the party's map."""
@@ -762,7 +768,8 @@ class DMWorld(WorldScreen):
     BINDINGS = KY.LiveBindings(
         (
             KY.Binding("M", "dm_menu", "DM menu"),
-            KY.Binding("R", "overlay", "Overlay"),
+            KY.Binding(KY.MORE, "more", "More", tooltip="A list of the rarer settings: the DM view's overlay"),
+            KY.Binding(f"{KY.MORE} o", "overlay", "Overlay", show=False),
             KY.Binding("E", "edit_world", "Edit the world"),
             KY.Binding("j", "journal", "Journal"),
             *PS.SAVE_BINDINGS,

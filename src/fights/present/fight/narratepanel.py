@@ -1,17 +1,19 @@
-"""L: what the narrator tells, picked in one panel (llm-narration).
+"""N: what the narrator tells, picked in one panel (llm-narration).
 
 `NarratePanel` lists what a passage can be about (narrate.Offer: the turns not told yet, no turn, the last passage
 again, any one turn) beside a form: the finisher of each kill in those turns, an aftermath (who does what to which of
 the dead) and an autopsy, of the aftermath's body when there is one. The form starts afresh on every offer, or as a
-passage already told was asked. Under them, the model asked: a change holds for the rest of the fight. Only the
-Narrate button gives the offer with its narrator.Choices: a click or Enter on the list picks what to tell, and Enter
-there or in a field goes to the button. Esc closes with None. Nothing here changes the fight: an aftermath is the
+passage already told was asked. Under them, the model asked: a change holds for the rest of the fight. The panel
+opens with the focus on its Narrate button, so Enter tells the first offer at once. Only that button gives the offer
+with its narrator.Choices: a click or Enter on the list picks what to tell, and Enter there or in a field goes to the
+button. Esc closes with None. Nothing here changes the fight: an aftermath is the
 story's alone.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import random
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -20,6 +22,7 @@ from rich.text import Text
 from fights.engine import llm as LLM
 from fights.engine import narrator as NR
 from fights.engine import resolve as R
+from fights.engine import settings as SET
 from fights.engine.session import TELL_OP, ReplayError
 from fights.present import events as EV
 from fights.present import keys as KY
@@ -30,12 +33,14 @@ if TYPE_CHECKING:
     from fights.present.fight.logic import FightLogic
     from fights.present.fight.narrate import Offer
 
-HINT = "What should the narrator tell? Pick it, then press Narrate; Tab goes through the form, Esc closes"
+HINT = (
+    "Enter tells what is highlighted; pick another with up and down or a click. Tab goes through the form, Esc closes"
+)
 HEAD = {"color": "$text-muted"}
 LINE = {"height": "auto"}
 LABEL = {"width": "12", "color": "$text-muted"}
 WIDE = {"width": "1fr"}
-NO_FINISHER, INVENTED, CUSTOM, IDEA = "none", "invent", "custom", "idea-"  # a kill's finishers
+CHANCE, NO_FINISHER, INVENTED, CUSTOM, IDEA = "chance", "none", "invent", "custom", "idea-"  # a kill's finishers
 FINISHER_HINT = "tears the throat out with its teeth"
 AFTERMATH_HINT = "feeds on what is left of the belly"
 LEFT_OUT = "The turns since the last passage ({}) stay untold: pick them instead to have them told first"
@@ -45,11 +50,16 @@ NO_CUSTOM = "Write the finisher of {}, or pick another"
 
 
 class NarratePanel(FightDialog):
-    """L: what is told, and the finishers, the aftermath and the autopsy that go with it."""
+    """N: what is told, and the finishers, the aftermath and the autopsy that go with it."""
 
     HELP_GROUP = "Narrate"
     MODAL = True
-    BINDINGS = (KY.Binding("escape", "cancel", "Close"), KEYS)
+    BINDINGS = (
+        KY.Binding("escape", "cancel", "Close"),
+        KY.Binding("up", "pick(-1)", "What to tell", show=False),  # from the Narrate button, without going to the list
+        KY.Binding("down", "pick(1)", "What to tell", show=False),
+        KEYS,
+    )
     FILTER, LIST, FINISHER, OWN = "nrfilter", "nrlist", "nrfin", "nrown"  # FINISHER and OWN: one per kill (a number)
     AFTER, WHO, BODY, TEXT = "nrafter", "nrwho", "nrbody", "nrtext"
     AUTOPSY, WHOSE = "nrautopsy", "nrwhose"
@@ -67,7 +77,7 @@ class NarratePanel(FightDialog):
         self.values[self.MODEL] = fight.teller.provider().model
         self.models = tuple(dict.fromkeys((*LLM.MODELS, self.values[self.MODEL])))
         self.load(offers[0])
-        self.focused = self.LIST
+        self.focused = self.GO
 
     # ------------------------------------------------------------------ what the form is on
     def load(self, offer: Offer) -> None:
@@ -90,7 +100,7 @@ class NarratePanel(FightDialog):
         self.dead = {R.fid(c): c["name"] for c in scene if R.dead(c)}
         self.able = {R.fid(c): c["name"] for c in scene if R.can_act(c) and not R.fixed(c)}
         for n, kill in enumerate(self.kills):
-            self.load_finisher(n, kill, chosen.finishers or ())
+            self.load_finisher(n, kill, chosen.finishers)
         after = chosen.aftermath
         if after is not None and (after.target not in self.dead or after.who not in self.able):
             after = None
@@ -104,13 +114,13 @@ class NarratePanel(FightDialog):
         if looked is None and self.values[self.BODY] in self.dead:
             self.values[self.WHOSE] = self.values[self.BODY]
 
-    def load_finisher(self, n: int, kill: NR.Kill, chosen: tuple[NR.Finisher, ...]) -> None:
-        """Kill `n`'s finisher: none, or the one of `chosen` made for it."""
+    def load_finisher(self, n: int, kill: NR.Kill, chosen: tuple[NR.Finisher, ...] | None) -> None:
+        """Kill `n`'s finisher: the one of `chosen` made for it, or none; the setting's chance with nothing chosen."""
         had = next(
-            (f for f in chosen if (f.killer, f.victim, f.action) == (kill.killer, kill.victim, kill.action)), None
+            (f for f in chosen or () if (f.killer, f.victim, f.action) == (kill.killer, kill.victim, kill.action)), None
         )
         ideas = [text for _, text in self.ideas(kill)]
-        value, own = NO_FINISHER, self.fight.teller.custom
+        value, own = CHANCE if chosen is None else NO_FINISHER, self.fight.teller.custom
         if had is not None and had.idea is None:
             value = INVENTED
         elif had is not None and had.idea in ideas:
@@ -153,7 +163,8 @@ class NarratePanel(FightDialog):
     # ------------------------------------------------------------------ what it gives
     def choices(self) -> NR.Choices:
         """What the form says (ValueError with what is missing)."""
-        finishers = []
+        finishers: list[NR.Finisher] = []
+        left: set[tuple[str, str, str]] = set()  # the kills left to the setting's chance
         for n, k in enumerate(self.kills):
             value = self.values[f"{self.FINISHER}{n}"]
             idea = dict(self.ideas(k)).get(value)
@@ -161,7 +172,9 @@ class NarratePanel(FightDialog):
                 if not (idea := self.values[f"{self.OWN}{n}"].strip()):
                     raise ValueError(NO_CUSTOM.format(k.victim))
                 self.fight.teller.custom = idea
-            if value != NO_FINISHER:
+            if value == CHANCE:
+                left.add((k.killer, k.victim, k.action))
+            elif value != NO_FINISHER:
                 finishers.append(NR.Finisher(k.killer, k.victim, k.action, idea))
         after = None
         if self.aftermath:
@@ -174,7 +187,17 @@ class NarratePanel(FightDialog):
             looked = self.values[self.WHOSE] if after is None else after.target
         if self.offer.win.still and after is None and looked is None:
             raise ValueError(NOTHING)
-        return NR.Choices(tuple(finishers) if self.kills else None, after, looked)
+        if len(left) == len({(k.killer, k.victim, k.action) for k in self.kills}):
+            return NR.Choices(None, after, looked)  # rolled as the request is built (none, with no kill)
+        return NR.Choices((*finishers, *self.rolled(left)), after, looked)
+
+    def rolled(self, left: set[tuple[str, str, str]]) -> list[NR.Finisher]:
+        """The kills `left` to the setting's chance that it makes finishers, beside those picked by hand."""
+        if not left:
+            return []
+        session, picks = self.fight.session, self.offer.win.picks
+        made, _ = NR.finishers(session, picks, NR.outcomes(session, picks), SET.finisher_chance(), random.random)
+        return [f for f in made if (f.killer, f.victim, f.action) in left]
 
     def ask(self) -> None:
         """Closed with the offer and what was picked for it, or why it can't be asked."""
@@ -254,6 +277,7 @@ class NarratePanel(FightDialog):
     def finisher(self, n: int, k: NR.Kill) -> list[K.Component]:
         """Kill `n`'s lines: who kills whom, its finisher and, for one of the player's own, its field."""
         options = [
+            (f"By chance ({SET.finisher_chance():g}%)", CHANCE),
             ("No finisher", NO_FINISHER),
             ("One the narrator invents", INVENTED),
             ("Write your own", CUSTOM),
@@ -332,6 +356,15 @@ class NarratePanel(FightDialog):
             self.ask()
         elif event.target == self.CLOSE:
             self.action_cancel()
+
+    def action_pick(self, step: int) -> None:
+        """`up` and `down` outside the list: the thing to tell before or after, the focus staying."""
+        at = self.highlighted.get(self.LIST)
+        if at is not None and self.shown:
+            to = max(0, min(len(self.shown) - 1, at + step))
+            self.highlighted[self.LIST] = to
+            if self.shown[to].id != self.offer.id:
+                self.load(self.shown[to])
 
     def action_cancel(self) -> None:
         """`escape`: closed, nothing asked."""

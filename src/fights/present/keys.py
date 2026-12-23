@@ -13,7 +13,7 @@ presenter's bindings, the program's, then Tab and shift+Tab.
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, NamedTuple
 
 from fights.present import behave as BH
@@ -41,14 +41,16 @@ DISPLAY = {
     "delete": "del",
 }
 TAB, SHIFT_TAB, ESCAPE = "tab", "shift+tab", "escape"
+MORE = "ctrl+k"  # opens the list of a screen's rarer settings: a binding on `ctrl+k o` is the list's `o`
 
 
 @dataclass(frozen=True)
 class Binding:
     """A key binding as data (Textual's Binding fields): the router, the footer and the keys screen read it.
 
-    `key` may name several keys joined by commas. `action` is a presenter's `action_<name>` with literal arguments
-    (`count(1)`, `focus_panel('menu')`), or a program's (`quit`, `keys`).
+    `key` may name several keys joined by commas; one pressed after another is written with a space (`ctrl+k o`): it
+    never matches a single key, the ctrl+k list answers it (presenter.MorePresenter). `action` is a presenter's
+    `action_<name>` with literal arguments (`count(1)`, `focus_panel('menu')`), or a program's (`quit`, `keys`).
     """
 
     key: str
@@ -113,6 +115,9 @@ def key_display(binding: Binding) -> str:
     """How the keys screen and the footer show a binding's key (Textual's App.get_key_display())."""
     if binding.key_display:
         return binding.key_display
+    first, *then = binding.keys[0].split(" ")
+    if then:
+        return " ".join(key_display(Binding(k, binding.action)) for k in (first, *then))
     modifiers, key = binding.parse_key()
     shown = format_key(key)
     if "ctrl" in modifiers:
@@ -121,12 +126,40 @@ def key_display(binding: Binding) -> str:
     return "+".join([*modifiers, shown])
 
 
-def binding_rows(bindings: Iterable[Binding], display: Callable[[Binding], str] = key_display) -> list[tuple[str, str]]:
-    """Bindings as the keys screen's rows: those with the same description share a row, keys in declaration order."""
-    merged: dict[str, list[str]] = {}
+class KeyRow(NamedTuple):
+    """A row of the keys screen: its keys as shown, what they do, the keys Enter presses, the words a filter finds."""
+
+    keys: str
+    description: str
+    press: tuple[str, ...] = ()  # none: a line of text, which does nothing
+    words: str = ""
+
+
+def binding_rows(
+    bindings: Iterable[Binding], display: Callable[[Binding], str] = key_display, before: tuple[str, ...] = ()
+) -> list[KeyRow]:
+    """Bindings as the keys screen's rows: those with the same description share a row, keys in declaration order.
+
+    Enter on a row presses its first key, `before` pressed first (the panel's whose keys they are).
+    """
+    merged: dict[str, list[Binding]] = {}
     for b in bindings:
-        merged.setdefault(b.tooltip or b.description, []).append(display(b))
-    return [(" ".join(keys), desc) for desc, keys in merged.items()]
+        merged.setdefault(b.tooltip or b.description, []).append(b)
+    return [
+        KeyRow(
+            " ".join(display(b) for b in same),
+            desc,
+            (*before, *same[0].keys[0].split(" ")),
+            f"{same[0].description} {desc}",
+        )
+        for desc, same in merged.items()
+    ]
+
+
+def more_bindings(bindings: Iterable[Binding]) -> list[Binding]:
+    """The bindings of the ctrl+k list among `bindings`, each on the key it has there (`o` for `ctrl+k o`)."""
+    prefix = f"{MORE} "
+    return [replace(b, key=b.key.removeprefix(prefix)) for b in bindings if b.key.startswith(prefix)]
 
 
 def key_groups(
@@ -134,7 +167,7 @@ def key_groups(
     app_group: str | None,
     app_bindings: Iterable[Binding],
     display: Callable[[Binding], str] = key_display,
-) -> list[tuple[str, list[tuple[str, str]]]]:
+) -> list[tuple[str, list[KeyRow]]]:
     """The keys screen's groups: the presenter's keys (when it has a HELP_GROUP), then the program's (if any)."""
     app_bindings = tuple(app_bindings)
     groups = [(app_group or "", binding_rows(app_bindings, display))] if app_bindings else []

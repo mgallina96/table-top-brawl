@@ -1,6 +1,6 @@
 """The trade panel as presenters (the trade change): two inventories side by side, items moved across.
 
-`Trade` is a dialog over the peaceful place (`T`) and the world screen (`r`): the acting party fighter's side on the
+`Trade` is a dialog over the peaceful place and the world screen (`B`): the acting party fighter's side on the
 left, the partner's on the right, each with their money on top and their held object and pack below, every item with
 its price (none between companions). The arrow towards the other column (or space) moves the highlighted item; a
 stack asks how many (`Count`, default all). An item that can't move is greyed, and the status line says why. Enter

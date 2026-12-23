@@ -87,7 +87,7 @@ class PickUp(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
         where = ", into the pack" if p.get("into") == "pack" else ""
-        return [f"Needs an object from the ground (o){where}; add one with n"]
+        return [f"Needs an object from the ground (o){where}; add one with O"]
 
     def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002
         """A light object lies next to the attacker."""

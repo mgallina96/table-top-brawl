@@ -511,11 +511,9 @@ def map_key(state: MapState | None, key: str) -> list[Event] | None:
     None when the map binds no such key (it goes on to the presenter) or the presenter keeps no state for it. The
     view's keys (VIEW_ACTIONS) are the browser's: the host sends one that got here back to it.
     """
-    from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
-
     if state is None:
         return None
-    binding = next((b for b in MAP_BINDINGS if key in b.keys), None)
+    binding = next((b for b in state.keys if key in b.keys), None)
     if binding is None:
         return None
     state.act(binding.action)

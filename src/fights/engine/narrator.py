@@ -323,7 +323,7 @@ def is_edit(e: Mapping) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class Played:
-    """A played turn as `L` lists it: its index in the log, its number on the screen and what happened."""
+    """A played turn as the chooser (`N`) lists it: its index in the log, its number on the screen and what happened."""
 
     entry: int
     no: int
@@ -407,7 +407,7 @@ class Aftermath:
 
 @dataclass(frozen=True, slots=True)
 class Choices:
-    """What the player picked for a passage (`L`): its finishers (None: rolled), an aftermath, whose autopsy (an id).
+    """What the player picked for a passage (`N`): its finishers (None: rolled), an aftermath, whose autopsy (an id).
 
     It is kept in the passage's `tell` entry, so a retry asks for the same.
     """
@@ -1034,7 +1034,7 @@ def request(
     with no finisher says the body is whole (Whole).
     A window of no turn (`win.still`) has no exchange, only what `choices` asks for.
     A turn told alone (`win.alone`) gets only the lines that end before it, and the scene as it was just after it.
-    `choices` (the player's, `L`): its finishers replace the rolls, its aftermath and autopsy come after them; a rolled
+    `choices` (the player's, `N`): its finishers replace the rolls, its aftermath and autopsy come after them; a rolled
     finisher that ends the fight has an autopsy unasked.
     """  # noqa: D205  the summary is one sentence over two lines
     entries = session.entries

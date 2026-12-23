@@ -3,9 +3,9 @@
 `PeaceFight` is the fight screen's presenter for a world's place with `peace` (the world's loop builds it, fresh or
 resumed). The peace state is the scenario record's `peace` (`objectives.ScenarioState`), saved with the fight: no
 initiative, the roster in party order, the highlighted party fighter (the actor of the turn panel; Enter on a party
-fighter on the map, or `Y`) walks to any free cell it reaches (Enter on the map: the Session's `place`), plays the
+fighter on the map, or `n`) walks to any free cell it reaches (Enter on the map: the Session's `place`), plays the
 actions peace offers (engine/peace.py's `offered()`: pick-ups, containers and limited recovery), talks (`y`, the
-`Talk` dialog) or picks a fight (`F`: the whole action list, an opponent action is the opening blow), or trades (`T`,
+`Talk` dialog) or picks a fight (`P`: the whole action list, an opponent action is the opening blow), or trades (`B`,
 the trade panel) with a companion or a non-hostile someone next to them. A trigger zone or a greeting's `fight` starts
 the fight too. In the fight the place's own endings replace the objectives: lost, or calm (back to peace). `L` leaves
 by an exit cell. The chronicle's entries go through the place's step (`step.chron`, the world's `PlaceStep`).
@@ -45,16 +45,15 @@ if TYPE_CHECKING:
 PEACE_GROUP = "A peaceful place"
 PEACE_ACTIONS = ("pick_fight", "leave_place", "talk", "trade", "next_party")
 LOST_TEXT = "the party is thrown out"
-NOT_HOSTILE = "only an action on someone of another side picks a fight (F again: back to peace)"
+NOT_HOSTILE = "only an action on someone of another side picks a fight (P again: back to peace)"
 NO_EXIT = "stand a party fighter on an exit to leave"
 NOBODY = "nobody to talk to here: stand next to someone with something to say"
 NO_TRADER = "nobody to trade with here: stand next to a companion or someone who isn't hostile"
-PEACE_HINT = "x act · y talk · T trade · F fight · L leave"
+PEACE_HINT = "x act · y talk · B trade · P fight · L leave"
 UNDONE_WITH = (W.TAKE, W.TALK, W.UNLOCK, W.TRADE, W.HAGGLE, W.WAKE)  # the chronicle's entries undo in peace takes back
 SAID = (W.TALK, W.HAGGLE)  # the chronicle's entries whose fight entry is a narrator's `say` (or a talk's trade)
 UNDONE_OPS = ("place", "act", "trade")  # the fight log's entries undo in peace takes back
-PEACE_KEYS = 5  # the first bindings of PeaceFight: its own group on the keys screen
-FIGHT_HINT = "x: the opening blow · F: back"
+FIGHT_HINT = "x: the opening blow · P: back"
 TALK_BOX = {
     "width": "70",
     "height": "auto",
@@ -137,7 +136,7 @@ class Talk(Presenter):
 
 PEACE_ROWS: tuple[KY.Binding, ...] = (
     KY.Binding(
-        "F", "pick_fight", "Pick a fight", tooltip="In peace: the whole action list; an attack starts the fight"
+        "P", "pick_fight", "Pick a fight", tooltip="In peace: the whole action list; an attack starts the fight"
     ),
     KY.Binding(
         "L",
@@ -147,10 +146,8 @@ PEACE_ROWS: tuple[KY.Binding, ...] = (
         priority=True,
     ),
     KY.Binding("y", "talk", "Talk", tooltip="In peace: talk to the one next to the fighter with something to say"),
-    KY.Binding("T", "trade", "Trade", tooltip="In peace: trade with a companion or a non-hostile someone next to you"),
-    KY.Binding("Y", "next_party", "Next party fighter", show=False),
-    KY.Binding("F", "focus_pane('side')", "Fighters (in a fight)", show=False),  # F's own key outside peace
-    KY.Binding("T", "pick_target", "Choose the target from a list (in a fight)", show=False),  # T outside
+    KY.Binding("B", "trade", "Trade", tooltip="In peace: trade with a companion or a non-hostile someone next to you"),
+    KY.Binding("n", "next_party", "Next party fighter", show=False),
 )
 
 
@@ -174,8 +171,8 @@ class PeaceFight(PlaceFight):
     """The fight screen for a peaceful place of a world: the peace state, the fight that breaks out, the calm.
 
     The step (`step`) is the world's `PlaceStep`: its `chron` takes the visit's entries. Enter after a loss goes back
-    to the map, as for any place. Peace's own keys (F, L, y, T, Y) are live only in peace (`binding_live()`): outside
-    it `F` focuses the fighters and `T` picks the target from a list, as on any fight screen.
+    to the map, as for any place. Peace's own keys (P, L, y, B, n) are live only in peace (`binding_live()`): outside
+    it only `y` does something, the second blow's target, as on any fight screen.
     """
 
     BINDINGS = KY.LiveBindings(merged(PlaceFight.BINDINGS, PEACE_ROWS))
@@ -186,7 +183,7 @@ class PeaceFight(PlaceFight):
         super().__init__(*args, **kw)
         self.party: list[str] = list(self.step.names)
         self.place_sc = R.load_scenario(self.scenario) if self.scenario else {}
-        self.full = False  # F in peace: the whole action list (an opponent action picks a fight)
+        self.full = False  # P in peace: the whole action list (an opponent action picks a fight)
         self.opening = False  # the action being played is the opening blow
         self.kept_turn_no = 0  # the turn count the fight goes on from (peace shows a turn for the panels' sake)
         self.grudge: str | None = None  # a fresh visit's hostile preset: the fight starts at once (place_app() sets it)
@@ -209,7 +206,7 @@ class PeaceFight(PlaceFight):
         return self.sc.peace
 
     def binding_live(self, action: str) -> bool:
-        """The peace keys only in peace (outside it F focuses the fighters and L pans the map)."""
+        """The peace keys only in peace (outside it P, B, n and L do nothing)."""
         if action in PEACE_ACTIONS:
             return bool(self.sc.peace and not self.over)
         return super().binding_live(action)
@@ -347,7 +344,7 @@ class PeaceFight(PlaceFight):
         return None
 
     def action_next_party(self) -> None:
-        """`Y`: the next party fighter on the map highlighted."""
+        """`n`: the next party fighter on the map highlighted."""
         party = [n for n in self.order if n in self.party]
         if not party:
             return
@@ -363,7 +360,7 @@ class PeaceFight(PlaceFight):
         return R.side_of(t, self.sides) != self.step.side
 
     def do_action(self, *, dry: bool) -> None:
-        """In peace: a peaceful action played outside a turn, or (F) the opening blow; in the fight, as always."""
+        """In peace: a peaceful action played outside a turn, or (P) the opening blow; in the fight, as always."""
         if not self.sc.peace:
             return super().do_action(dry=dry)
         if R.fid(self.actor) not in self.party:
@@ -416,7 +413,7 @@ class PeaceFight(PlaceFight):
         return self.step.chron.peace_do(op, fight_seq=self.session.seq, **fields)
 
     def action_pick_fight(self) -> None:
-        """`F` in peace: the whole action list for the highlighted fighter (again: back to peace's actions)."""
+        """`P` in peace: the whole action list for the highlighted fighter (again: back to peace's actions)."""
         if not self.sc.peace:
             raise KY.Skip
         self.full = not self.full
@@ -585,7 +582,7 @@ class PeaceFight(PlaceFight):
         return [o for o in found if not PC.asleep(o)]  # a sleeper doesn't trade
 
     def action_trade(self) -> None:
-        """`T` in peace: the trade panel with a partner next to the highlighted fighter (the target, or picked)."""
+        """`B` in peace: the trade panel with a partner next to the highlighted fighter (the target, or picked)."""
         if not self.sc.peace:
             raise KY.Skip
         c = self.actor
@@ -828,11 +825,11 @@ class PeaceFight(PlaceFight):
         return None
 
     # ------------------------------------------------------------------ keys
-    def key_rows(self) -> list[tuple[str, list[tuple[str, str]]]]:
+    def key_rows(self) -> list[tuple[str, list[KY.KeyRow]]]:
         """The keys screen's groups: the peaceful place's keys after General, then the save keys."""
         groups = FightPresenter.key_rows(self)
         at = next((i + 1 for i, (name, _) in enumerate(groups) if name == "General"), 0)
-        groups.insert(at, (PEACE_GROUP, KY.binding_rows(PEACE_ROWS[:PEACE_KEYS])))
+        groups.insert(at, (PEACE_GROUP, KY.binding_rows(PEACE_ROWS)))
         return PS.with_saves(groups)
 
     def open_dialog(self, dialog: Presenter, done: Callable[[object], None]) -> None:

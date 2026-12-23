@@ -59,7 +59,7 @@ FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.
     "without `.svg`).",
     "currency": 'The money\'s words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the '
     'narrator "some dollars". Absent: the parent\'s, and coin/coins when no setting of the chain names one.',
-    "finisher_chance": "The chance, in percent (0 to 100), that the prose narrator (`l`) makes a death a finisher: "
+    "finisher_chance": "The chance, in percent (0 to 100), that the prose narrator (`N`) makes a death a finisher: "
     "the action breaks the victim, then the killer ends them in a way that fits who they are. Read on every "
     "press, so a change needs no restart. Absent: the parent's, and 40 when no setting of the chain names one.",
 }
@@ -238,7 +238,7 @@ def map_3d(data: str | Path | None = None) -> bool:
     """`map_3d` of the data root's `settings.json` (web-map-3d): false only when `false` (map-3d-motion).
 
     A missing file, a missing key or any value but a boolean reads as MAP_3D_DEFAULT (true: fights open in 3D). The view
-    the fight screen opens its map in (the 3D view, else the flat map); its `3` key writes it (set_flag()).
+    the fight screen opens its map in (the 3D view, else the flat map); `v` on it writes it (set_flag()).
     """
     root = _data(data)
     try:
@@ -276,7 +276,7 @@ def _flag(key: str, data: str | Path | None) -> bool:
 
 
 def hide_log(data: str | Path | None = None) -> bool:
-    """`hide_log` of the data root's `settings.json`: the fight opens with no log pane (its `N` writes it)."""
+    """`hide_log` of the data root's `settings.json`: the fight opens with no log pane (`q` on it writes it)."""
     return _flag("hide_log", data)
 
 
