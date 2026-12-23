@@ -104,10 +104,10 @@ def keys_cell(keys: str) -> str:
     return " ".join(f"`{k}`" for k in keys.split())
 
 
-def key_table(rows: Iterable[tuple[str, str]]) -> list[str]:
-    """A Markdown table of (keys, what they do) rows; a row with no keys is a sub-heading."""
+def key_table(rows: Iterable[tuple]) -> list[str]:
+    """A Markdown table of (keys, what they do, ...) rows; a row with no keys is a sub-heading."""
     out = ["| Keys | What they do |", "| --- | --- |"]
-    for keys, desc in rows:
+    for keys, desc, *_ in rows:
         if keys:
             out.append(f"| {keys_cell(keys)} | {cell(desc)} |")
         else:  # a sub-heading row (the Map group's "on the focused map")
@@ -306,7 +306,7 @@ def fight_groups() -> list[tuple[str, list]]:
     """The fight screen's groups as bindings (the map's own keys at the end of Map)."""
     from fights.present.fight import keys as FK  # noqa: PLC0415
 
-    return [(name, [*bindings, *(MAP_BINDINGS if name == "Map" else [])]) for name, bindings in FK.KEY_GROUPS]
+    return [(name, [*bindings, *(FK.FIGHT_MAP_BINDINGS if name == "Map" else [])]) for name, bindings in FK.KEY_GROUPS]
 
 
 def binding_tables() -> list[tuple[str, str, list]]:

@@ -34,9 +34,9 @@ FIGHTS_AI_JOBS=1 uv run fight --resume <saves>/<folder>   # the AI's playouts in
 FIGHTS_AI_PROCESS=0 FIGHTS_AI_JOBS=1 uv run fight --resume <saves>/<folder>   # all the thinking in the screen's
 ```
 
-The narrator in prose (`l` on the fight screen) reads `FIGHTS_ANTHROPIC_API_KEY` or `FIGHTS_ANTHROPIC_PROFILE`, the
+The narrator in prose (`N` on the fight screen) reads `FIGHTS_ANTHROPIC_API_KEY` or `FIGHTS_ANTHROPIC_PROFILE`, the
 game's own credential, else the key in the key file: `FIGHTS_ANTHROPIC_KEY_FILE` names it, by default
-`anthropic-api-key` in the user data folder (`%APPDATA%\fights\` on Windows, beside the saves' default); and `FIGHTS_NARRATOR_MODEL`, a model instead of the one `data/settings.json` names: see [Playing](playing.md#the-narrator-in-prose-l).
+`anthropic-api-key` in the user data folder (`%APPDATA%\fights\` on Windows, beside the saves' default); and `FIGHTS_NARRATOR_MODEL`, a model instead of the one `data/settings.json` names: see [Playing](playing.md#the-narrator-in-prose-n).
 
 Where the fights are saved: `FIGHTS_SAVES`, the saves root (the default of every `--logs` and of `fights-resolve`'s
 `--fight`, `<saves>/cli`). Without it, `%APPDATA%\fights\saves` on Windows, the user data folder elsewhere; with
@@ -804,7 +804,7 @@ only reads the folder, never writes it. Nothing can be played in it yet, but its
 - `←` / `→` step one entry back and forward, `home` goes to the opening and `end` to the last entry. A fight opens at
   its last entry; reloading the page keeps the entry you were on. `→` onto a played turn plays its animation on the
   map, then shows its callouts for a moment (a key or a click ends both at once); `←` never animates.
-- `m` (or a click on the map) puts the keys on the map, as on the fight screen's map: the arrows (or `h` `j` `k` `l`)
+- `m` (or a click on the map) puts the keys on the map: the arrows (or `h` `j` `k` `l`)
   move the cursor over the cells the fighter whose turn it is can reach, and the line under the map says the cell
   and what is there; `H` `J` `K` `L` (or shift+arrows) and PgUp / PgDn move the window; `c` centres it again, `[` / `]` go to the previous / next fighter, `<` / `>` change level on a
   map with levels, and `z` (or `0`) shows the whole map (again: as it was); ctrl+plus and ctrl+minus zoom it, the middle button

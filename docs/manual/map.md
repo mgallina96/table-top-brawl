@@ -6,7 +6,7 @@ Every turn can start with a free move: up to the fighter's speed in cells (most 
 directions, before the action. It costs no stamina and rolls nothing.
 
 1. Press `m` to focus the map (its border turns yellow). The cells this fighter can reach are shaded.
-2. Move the cursor with the arrow keys or `h j k l`: it jumps to the next shaded cell in that direction.
+2. Move the cursor with the arrow keys: it jumps to the next shaded cell in that direction.
 3. Press Enter to set the destination, or click a shaded cell. Esc goes back to standing still.
 
 The destination shows as `[]`, the way there as a row of `∙`, and the bottom border says "go to X,Y". The action list
@@ -87,26 +87,32 @@ While an action is highlighted the map shows what it would do:
 
 ## Looking around
 
-A big map doesn't fit the pane: you see a window on it that follows the cursor. With the map focused:
+A big map doesn't fit the pane: you see a window on it that follows the cursor. From any panel, without
+leaving it:
 
-- `H J K L` or shift+arrows pan by 4 cells, PgUp and PgDn by a window;
-- `[` and `]` centre the previous and the next fighter in initiative order;
-- `c` recentres on the fighter whose turn it is.
+- ctrl+arrows pan by 4 cells;
+- ctrl+home recentres on the fighter whose turn it is.
+
+With the map focused:
+
+- PgUp and PgDn pan by a window;
+- `[` and `]` centre the previous and the next fighter in initiative order.
 
 Panning, zooming and the cursor answer at once, whatever the fight is doing: you can look around while a turn plays (it
-plays on) or while the AI thinks. So do the keys that change what is on screen: `m` and `M`, `N`, `3`, `S`, `<` and `>`, and
-the panels' keys. Any other key, the cursor's arrows too, still finishes the animation first.
+plays on) or while the AI thinks. So do the other ctrl keys of the map and the keys that change what is on screen: the panels'
+keys, `z`, `q` and, on the map, `v`. Any other key, the cursor's arrows too, still finishes the animation first.
 
 The window centres on the fighter whose turn it is at the start of each of your turns, and of AI turns too while it is
-following. Panning or jumping stops it following AI turns; `c` turns it back on. While the actor is outside the window
+following. Panning or jumping stops it following AI turns; ctrl+home turns it back on. While the actor is outside the window
 the pane says so.
 
 ### Levels
 
 A map with [levels](maps.md#levels) (a mezzanine over a bar, a balcony) is drawn one level at a time, the one the
-fighter whose turn it is stands on while the map follows the turn; the pane's title names it. With the map focused,
-`<` shows the level on the left and `>` the one on the right, in the order the editor's level bar draws them (the ground first; on a map without levels they say so, and at either end they say which way has no level); `[` and `]` go
-to the level of the fighter they show. The cursor, the keys and the mouse stay on the level shown,
+fighter whose turn it is stands on while the map follows the turn; the pane's title names it. From any panel,
+ctrl+`,` shows the level on the left and ctrl+`.` the one on the right, in the order the editor's level bar draws them (the ground
+first; on a map without levels they say so, and at either end they say which way has no level); with the map focused, `[`
+and `]` go to the level of the fighter they show. The cursor, the keys and the mouse stay on the level shown,
 and the ruler counts its rows (in 3D the mouse reaches the levels below too). The other levels aren't hidden:
 
 - through open air (the railing gap) you see the level below, dimmed: its floor, fighters, bodies and objects;
@@ -124,12 +130,12 @@ In 3D the levels stand one over the other: see [below](#levels-in-3d).
 
 ### The big map
 
-`M` hides everything but the map, so you see as much of it as the screen holds. Pick a
-destination there and Enter takes you back to the normal layout with it set; Esc goes back and stays put; `M` goes back
-without changing anything. `x` and `d` still act.
+`z` with the map focused (`m`, then `z`) hides everything but the map, so you see as much of it as the screen holds. Pick a
+destination there and Enter takes you back to the normal layout with it set; Esc goes back and stays put; `z` goes back
+without changing anything, and so does another panel's key. `x` and `X` still act.
 
-Along the bottom of the big map runs a strip of the latest narrator lines, handy while the AI plays: `B` switches it
-between the narrator's lines and the whole log, `b` between 4 lines, 8 lines and hidden. Scroll it up to read back; it
+Along the bottom of the big map runs a strip of the latest narrator lines, handy while the AI plays: ctrl+k `l` switches it
+between the narrator's lines and the whole log, ctrl+k `s` between 4 lines, 8 lines and hidden. Scroll it up with the mouse to read back; it
 holds its place and counts the new lines ("↓ 2 new") until you scroll down again.
 
 ![The big map and its log strip](images/big-map.png)
@@ -139,14 +145,14 @@ holds its place and counts the new lines ("↓ 2 new") until you scroll down aga
 ctrl+plus and ctrl+minus zoom the map (the numpad's too, on any keyboard layout; the browser's own
 page zoom is left alone), from 50% to 400%: zoomed in, the cells are drawn bigger and the window holds fewer of them;
 zoomed out, more of the map fits. The wheel does nothing over a map. The line under the map says the zoom
-when it isn't 100%. `0` zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and kept
-fitted when the window is resized ("zoom fit" under the map); `0` again goes back to the zoom and the place you had, and ctrl+plus or
+when it isn't 100%. ctrl+0 zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and kept
+fitted when the window is resized ("zoom fit" under the map); ctrl+0 again goes back to the zoom and the place you had, and ctrl+plus or
 ctrl+minus step on from the fit. Each map keeps its zoom and its place until you close it. Hold the middle button (the wheel) and drag to pan: the map follows the mouse
 while the button is held, and settles on the nearest cell when you let go.
 
 ## Overlays
 
-`O` cycles the map through: no overlay, **threat**, **sight**, threat and sight.
+ctrl+k `o` cycles the map through: no overlay, **threat**, **sight**, threat and sight.
 
 - **Threat** tints every cell an enemy who can act could attack next turn: where they can move and the ring around it,
   and what they can shoot at. Darker where two or more enemies reach.
@@ -158,20 +164,20 @@ while the button is held, and settles on the nearest cell when you let go.
 
 In the browser the map tells the fight's story: blood, acid and soot soil the fighters' labels, shade darkens them,
 fog and flames drift over them, and a green side on acid or a red one in blood can be hard to make out, as it would be
-in a real brawl. `S` shows every living fighter's side anyway, above all of that: each label again in its side's
-colour, clean, with a dark outline and a soft glow, and each fighter drawn as an icon outlined in it. `S` again hides
+in a real brawl. ctrl+i shows every living fighter's side anyway, above all of that: each label again in its side's
+colour, clean, with a dark outline and a soft glow, and each fighter drawn as an icon outlined in it. ctrl+i again hides
 them; the map's bottom border says "sides" while they are on. The bodies on the floor get none.
 
 The sides also show by themselves while you pick a target for a fighter you play (not one the AI plays): an attack or
 another action aimed at someone highlighted, an area being aimed, or the target list (`T`) open. Once the pick is
-over the map goes back to what `S` says. The replay viewer (`fights-web --replay`) has `S` too.
+over the map goes back to what ctrl+i says. The replay viewer (`fights-web --replay`) has ctrl+i too.
 
-Whatever `S` says, what you are choosing stays on top of the fog and the flames: the cursor, the destination, the
+Whatever ctrl+i says, what you are choosing stays on top of the fog and the flames: the cursor, the destination, the
 aimed area and the move and target lines. The fighter whose turn it is has their highlight drawn over the blood, acid
 and puddles under them and their label or icon drawn clean of dirt, but they are shaded with the rest of the world: in the dark
 they are hard to see, as anyone. While you pick for them the sides show, and the highlighted fighter with them.
 
-`R` shows coordinate rulers along the top and left edges (when the pane has room), so you can read a cell's x and y:
+ctrl+k `r` shows coordinate rulers along the top and left edges (when the pane has room), so you can read a cell's x and y:
 useful with `--place` and `--zone`.
 
 Lights are part of the map: a fireplace or a lamp brightens the cells it sees, fading with distance. They are only
@@ -179,8 +185,8 @@ drawn; they change no rule.
 
 ## The 3D view and the tactical view
 
-Fights open with the map in 3D in the browser. `3` shows the tactical view (the flat map, seen from straight above),
-and `3` again the 3D view. The browser remembers it: the choice is written to `data/settings.json` (`"map_3d"`,
+Fights open with the map in 3D in the browser. `v` with the map focused shows the tactical view (the flat map, seen from straight
+above), and `v` again the 3D view. The browser remembers it: the choice is written to `data/settings.json` (`"map_3d"`,
 [Settings](settings.md#map_3d)), so the next fight opens the way you left it.
 
 The switch is a short camera move, under half a second. Toward the tactical view the camera rises and turns to look
@@ -188,7 +194,7 @@ straight down while its view narrows, so the level flattens into the map: the wa
 floor, the fighters' cards fold down onto their cells, the 3D view's own marks (the ring at the feet, the effects,
 the callouts, the labels) fade out, and what lies outside the flat map's window fades to the page's background. Its
 last frame is the tactical view, cell for cell, and the flat map takes over from it. Toward the 3D view the same move
-runs backwards from the tactical view as it was. `3` again mid-way turns the move back from where it is; any other key
+runs backwards from the tactical view as it was. `v` again mid-way turns the move back from where it is; any other key
 or a click ends it at once on the view it was going to, and a turn that arrives meanwhile plays on that
 view. Without WebGL2 there is no move (there is no 3D view to move from).
 
@@ -218,11 +224,11 @@ stains its glyph.
 ![Blood and char on the Dive Bar's north wall in 3D](images/map-3d-stains.png)
 
 The mouse works as on the tactical view: a click on a fighter's card, a wall or the floor is a click on that
-cell. Hold the middle button and drag: the spot you grabbed stays under the mouse. Panning, zooming (`ctrl+plus`, `ctrl+minus`, `0`) and following
+cell. Hold the middle button and drag: the spot you grabbed stays under the mouse. Panning, zooming (ctrl+plus, ctrl+minus, ctrl+0) and following
 the fighter whose turn it is move the camera, which glides there; the rest of the map stays in the scene around it.
-The camera can go past the map's edges, so a fighter by a wall can be in the middle of the view (`c`, `[`, `]`), and a
-zoom keeps the spot you panned to. A small map in a fight that opens in 3D is zoomed to fit; `3` later keeps the zoom you
-have. The keys are the flat map's. Who is on which side is yours on demand: `S` draws every fighter flat in their side's
+The camera can go past the map's edges, so a fighter by a wall can be in the middle of the view (ctrl+home, `[`, `]`), and a
+zoom keeps the spot you panned to. A small map in a fight that opens in 3D is zoomed to fit; `v` later keeps the zoom you
+have. The keys are the flat map's. Who is on which side is yours on demand: ctrl+i draws every fighter flat in their side's
 colour, with a ring of that colour at their feet and their label over their head (a fighter down keeps theirs over
 the lying card, a body has none). The rings and the labels over the heads show only then, and by themselves while you
 pick a target on your own turn.
@@ -254,7 +260,7 @@ hole, a wall under it reaches up to it, and stairs are steps. What is above the 
   spot they stand over. The mouse goes through a ghost, to the floor behind it.
 - **Someone below, under open air**, is seen through the hole. Where the floor's edge or a wall hides them, their shape
   shows through it in their side's colour. Under solid floor they don't show; the line under the map counts them.
-- `<` and `>` move the building past the camera in a quarter of a second, and the window stays where it was. A click on
+- ctrl+`,` and ctrl+`.` move the building past the camera in a quarter of a second, and the window stays where it was. A click on
   the way ends the move first.
 - A fighter who falls drops from the one floor to the other, one on the stairs climbs, and a bottle thrown over the
   railing flies down to where it lands.
@@ -386,8 +392,8 @@ thrown bottle flies, a hit flashes red (brighter for a critical) and fades back,
 fighter list, a pushed fighter slides. A turn plays
 in order: the move before the action, the action and its effects (with a short pause to read them), then a move after
 it. Any key or click finishes the animation at once and then
-does what it does, but for the ones that only look around the map (panning, zooming, `c`, `[`, `]`) or change what is on
-screen (`m`, `M`, `N`, `3`, `S`, `<`, `>`, a panel's key): the turn plays on, on the level you turn to as well. `Z` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
+does what it does, but for the ones that only look around the map (the ctrl keys, `[`, `]`) or change what is on
+screen (a panel's key, `z`, `q`, the map's `v`): the turn plays on, on the level you turn to as well. ctrl+k `m` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
 
 Motion keeps fixed speeds: a fighter walks a cell in a twentieth of a second, however far they go, so a long dash
 takes longer than a step (a 24-cell run is over a second), and a long throw flies longer than a short one. The turn

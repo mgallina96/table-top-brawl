@@ -12,7 +12,7 @@ Wolves, guard dogs, rats, a bear, ghouls and their alpha, a cyclops, a drake, a 
   uv run fight "Luz Avalos" --creature wolf --creature wolf --creature wolf_alpha
   ```
 
-- During a fight: `f`, then Enter on a creature's row: a new one joins by an exit.
+- During a fight: `F`, then Enter on a creature's row: a new one joins by an exit.
 - In a scenario: a preset `{"creature": "guard_dog", "at": [29, 4]}` ([Scenarios](scenarios.md)).
 
 Each spawned creature gets a sheet of its own in the fight's folder, so it can be resumed, rated and brought back like

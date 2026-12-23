@@ -334,8 +334,8 @@ Code: `src/fights/engine/trade.py` (no screen), `src/fights/present/world/trade.
   and `holding`, `R.preset_status()` starting them with those). The `holding` key on a preset is in memory only: the
   scenario file never has it, and `setup()`'s output is never validated again. The load check drops the packs of
   presets the scenario no longer has.
-- **`T` is shared**: in peace it is Trade, in a fight the target picker (the same two-bindings pattern as `F`, with
-  `check_action()` turning the peace one off outside peace).
+- **Peace adds letters, it never changes one**: `P` picks a fight and `B` trades because the fight's `F` and `T` mean
+  the same in peace (the openspec capability `keyboard`); the peace ones are off outside it (`binding_live()`).
 
 ## People, dialogue and shops
 

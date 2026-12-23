@@ -135,14 +135,21 @@ token: change both together (there is no generator since Textual left).
 
 - **The switches are the page's.** `kit.Panes` carries `switches` ({key: action}, made from the presenter's bindings, so
   the keys screen, the manual and the page read one table), `acts` (the keys that act: they give the panes back first)
-  and the ids and names the notices need. `web/client/src/screen.ts` is the machine: what `m`, `M`, `N`, `S`, `3`, a panel's key and
-  Esc do to `{map, big, log, full, sides, view3d}`, pure, tested in `screen.test.ts`. No other place may hold a copy: the
+  and the ids and names the notices need. `web/client/src/screen.ts` is the machine: what a panel's key, `z`, `q`, ctrl+i, `v` on the map and
+  Esc do to `{full, map, hidden, sides, view3d}`, pure, tested in `screen.test.ts`. No other place may hold a copy: the
   host keeps only `whole` and `unseen`, told by the `focus` message, and `Panes.back`, a counter it raises when a pick or
   an act gives the panes back.
 - **One side answers a key**, or it is done twice: the page answers those of `switches` and the map's view keys, the host
   every other. One of the page's that reaches the host (typed before the page had the view) is handed back as a
   `map_key` play. `test_every_key_has_one_side` walks every binding. A typed character reaches `web/client/src/App.svelte` as text:
   a new switch on a punctuation key needs its name in `web/client/src/input.ts`, or it quietly goes round by the server.
+- **The story is the host's.** It opens beside the fight or over it, outside what the page lays out, so there `z` and `q`
+  go to the host: `keeps_switch()` stops the host from handing them back.
+- **Keys typed at a dialog that isn't there yet.** ctrl+k and `o` typed fast must not press the screen's own `o`, nor `f`
+  move the focus. `Panes.opens` names the keys that open one: after such a key the page answers nothing by itself until
+  the answer to it is in (the key message carries a number, `n`, as the focus does), and sends every key on.
+- **The host may press keys** (a `press` play, from the keys screen): the page takes them one by one through the same
+  door as a typed key, each after the answer to the one before.
 - **`setting`** writes `map_3d` or `hide_log`, nothing else of `settings.json` (`host.SETTINGS`); the first view carries both.
 - **Testing "at once"**: with a server that doesn't answer (`silent()` in `tests/web_browser.py`), never with a clock. A
   switch that still waits shows only there.
@@ -737,7 +744,7 @@ token: change both together (there is no generator since Textual left).
 
 ## The 3D view (web-map-3d)
 
-`web/client/src/map3d/` draws the fight map in three.js while the page's 3D view is on (`screen.ts`: the fight screen's `3`,
+`web/client/src/map3d/` draws the fight map in three.js while the page's 3D view is on (`screen.ts`: the fight screen's `v` on the map,
 remembered in the data root's `settings.json`). Its shape, and why:
 
 - **The scene is the level; the window is the camera's.** The scene holds the whole level the node sends, and the camera
@@ -754,7 +761,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
   the fighter, they stood lifted over someone else). The host sends it as `floor` and patches it with its own op kind `floor` (the same cell diff as `cells`; kept
   apart so the motion code, which filters `cells` ops, is untouched). It is the texture of the floor and of the
   standing cells' tops: the flat `cells` are never drawn in 3D (their callouts showed twice, once painted on a shelf).
-  Both are sent whichever view shows, when the client draws the layers, so `3` asks for nothing: a fight on the flat map
+  Both are sent whichever view shows, when the client draws the layers, so the view key asks for nothing: a fight on the flat map
   pays for them (the floor drawn beside the cells: twice the drawing of a changed level).
 - **The textures are the flat layers' canvases.** MapCanvas (floor and tops), Ground's marks, the liquids, the paths,
   LightLayer and FogLayer draw on their own canvases as for the flat map, and the scene uploads a canvas again only when
@@ -887,7 +894,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
   canvas at its place with its blend as the composite operation, dropped when the 3D canvas is opaque. The view's
   layout says where the flat map will be: `tactical` (the padding and the rulers before the window's first cell) and
   `flat` (its strict window: the camera's may reach past the map, the flat map's never does). A switch is
-  the page's own and settles nothing, so `3` mid-way reverses the move, while a key for the host ends it. The poses are `map3d/morph.ts` (no three.js, unit tested): a dolly zoom whose straight
+  the page's own and settles nothing, so `v` mid-way reverses the move, while a key for the host ends it. The poses are `map3d/morph.ts` (no three.js, unit tested): a dolly zoom whose straight
   down end is affine, so the last frame is the flat map's metrics without an orthographic camera; the camera's
   orientation is a rotation about x, never lookAt() (straight down, lookAt's up vector is degenerate). The poses are
   computed from the current layout on every frame, so a resize mid-way is followed.

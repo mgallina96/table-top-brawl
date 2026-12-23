@@ -59,7 +59,7 @@ model, why it is shaped so, and the recipe for a new screen.
 - **A list built with options starts on its first enabled option**: a presenter sets that highlight in its
   constructor, so the first key finds it.
 - **Live bindings.** An instance's `BINDINGS` (`KY.LiveBindings`, `Presenter.binding_live(action)`) are the live rows,
-  so the router, the footer and the keys screen follow the DM view's `M`, `R`, `E` and peace's keys.
+  so the router, the footer and the keys screen follow the DM view's `M`, ctrl+k, `E` and peace's keys.
 - **The footer** shows a focused map's own keys first, then a pane's bindings (innermost first), then the
   presenter's and the program's; a border title is the presenter's text with Rich markup removed (`markup_plain()`).
 

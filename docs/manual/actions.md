@@ -49,7 +49,7 @@ Read it as: a strike at an opponent next to you, costing 3 stamina; STR + d10 âˆ
   a clause: `"narration_hit": "the claws tearing out sideways"` gives "...against Ana: a heavy hit, the claws tearing
   out sideways." `narration_crit` replaces it on a crit (without one, a crit says `narration_hit` after "perfectly
   placed"); a miss says neither. No numbers here either; the lint warns about a digit or over 100 characters.
-- `finishers` (optional): ideas for the prose narrator (`l`) when this action kills and the death is made a finisher
+- `finishers` (optional): ideas for the prose narrator (`N`) when this action kills and the death is made a finisher
   ([Settings](settings.md#narratormd)): `[{"text": "tears the throat out with its teeth", "chance": 30}]`. `chance` is the percent the idea is
   the one given (25 when absent). The action's ideas and the killer's own (a sheet's or a creature's `finishers`) are
   pooled with the setting's that fit the killer's tags ([Common finishers](settings.md#common-finishers)); if they add up to more than 80, they are scaled down, so there is always at least a one-in-five chance
@@ -99,7 +99,7 @@ In short: `damage` and `heal` (and `kill`, a death with no wound: see below; `se
 
 **A death with no wound.** A `kill` step kills whoever it lands on, whatever their HP, with no dice and no damage type:
 nothing resists it, no blood is drawn on the map, and the prose narrator leaves the body whole and tells what the action's
-`description` says it does (no finisher is rolled for it; one picked with `L` is still told). Write the description with
+`description` says it does (no finisher is rolled for it; one picked with `N` is still told). Write the description with
 care, and say whom it works on with `requires` (`"target_type": ["humanoid", "beast"]` for a heart that stops). Huge
 damage dice are the opposite: the further past death a hit goes, the less of the body the narrator leaves.
 

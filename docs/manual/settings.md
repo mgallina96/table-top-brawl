@@ -19,7 +19,7 @@ and any of the folders you know from the rest of this manual, laid out the same 
 data/settings/modern-city/
   setting.json
   lighting.json     (optional: how the light looks in the browser)
-  narrator.md       (optional: the style of the narrator's prose, `l`)
+  narrator.md       (optional: the style of the narrator's prose, `N`)
   common/actions/   common/objects/   common/creatures/   common/finishers/
   fighters/   maps/   scenarios/   tournaments/   campaigns/   tiles/   icons/
 ```
@@ -45,15 +45,15 @@ on; `false`, leaving it out or any other value is off. The narrator's prose does
 ### `map_3d`
 
 Fights open with the map in 3D in the browser ([The map](map.md#the-3d-view-and-the-tactical-view)); `"map_3d": false`
-opens them on the tactical view (the flat map). The fight screen's `3` writes it, keeping the file's other keys; leaving it out, or any
+opens them on the tactical view (the flat map). The fight screen's `v` on the map writes it, keeping the file's other keys; leaving it out, or any
 value but `true` or `false`, is the 3D view.
 A viewer's preference for every setting, like `gore`.
 
 ### `narrator_model`
 
-The Claude model that writes the narrator's prose (`l`), in every setting: any model id, read at every press, so a change
-needs no restart. Left out, it is `claude-sonnet-5-5`. `L` offers the others for one fight without touching the file, and the
-`FIGHTS_NARRATOR_MODEL` environment variable, when set, goes before it ([Playing](playing.md#the-narrator-in-prose-l)).
+The Claude model that writes the narrator's prose (`N`), in every setting: any model id, read at every press, so a change
+needs no restart. Left out, it is `claude-sonnet-5-5`. `N` offers the others for one fight without touching the file, and the
+`FIGHTS_NARRATOR_MODEL` environment variable, when set, goes before it ([Playing](playing.md#the-narrator-in-prose-n)).
 
 ### Icons
 
@@ -106,7 +106,7 @@ last good figure stays on the map.
 | `extends` | The id of the setting whose library this one builds on: its items are this setting's too, unless this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own. |
 | `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures`, `finishers` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name without `.svg`). |
 | `currency` | The money's words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the narrator "some dollars". Absent: the parent's, and coin/coins when no setting of the chain names one. |
-| `finisher_chance` | The chance, in percent (0 to 100), that the prose narrator (`l`) makes a death a finisher: the action breaks the victim, then the killer ends them in a way that fits who they are. Read on every press, so a change needs no restart. Absent: the parent's, and 40 when no setting of the chain names one. |
+| `finisher_chance` | The chance, in percent (0 to 100), that the prose narrator (`N`) makes a death a finisher: the action breaks the victim, then the killer ends them in a way that fits who they are. Read on every press, so a change needs no restart. Absent: the parent's, and 40 when no setting of the chain names one. |
 
 <!-- end generated -->
 
@@ -160,8 +160,8 @@ isn't in this file: a brighter `ambient` makes a dark map easier to see, not eas
 
 ### `narrator.md`
 
-An optional text file beside `setting.json`: the style the narrator writes its prose in when you press `l` in a fight
-([Playing a fight](playing.md#the-narrator-in-prose-l)). Write it as you would brief a writer: the tone, the
+An optional text file beside `setting.json`: the style the narrator writes its prose in when you press `N` in a fight
+([Playing a fight](playing.md#the-narrator-in-prose-n)). Write it as you would brief a writer: the tone, the
 vocabulary, how graphic the violence is, what the places feel like, and a sample passage or two to show the voice
 (the narrator imitates them and never quotes them). The rules every narrator keeps (only the facts, no numbers, never
 ending the fight) are the game's own and needn't be written here.
@@ -174,7 +174,7 @@ its plain default voice. The editor doesn't edit it: any text editor does.
 the victim, then the killer ends them in a way that fits who they are (a ghoul tears in to feed, a brawler stamps
 down), and that is what kills them.
 How often is `finisher_chance` in `setting.json`, a percent (40 when no setting of the chain names one): set it to
-100 to see one every time. Like `narrator.md`, it is read on every press of `l`, so a change needs no restart. A
+100 to see one every time. Like `narrator.md`, it is read on every passage asked, so a change needs no restart. A
 death with no killer (bleeding out, burning) is never a finisher; `narrator.md` can steer what finishers feel like.
 
 ### Common finishers
@@ -214,7 +214,7 @@ everywhere. An id the setting doesn't have is left out, and the editor warns abo
 
 A finisher that fits joins the pool with the action's ideas and the killer's own, by its chance. Those chances are
 shares: when the pool adds up to more than 80 every one is scaled down, so many generic finishers make a creature's own
-rarer. Keep the generic ones low. `L` lists them all. The files are read on every press of `l`, so an edit needs no restart; a mistake in one is
+rarer. Keep the generic ones low. `N` lists them all. The files are read on every passage asked, so an edit needs no restart; a mistake in one is
 said when you press it. A setting's finisher replaces its parent's with the same id, and `hide` takes one out
 (`finishers/last_breath`). The editor doesn't edit them: any text editor does.
 

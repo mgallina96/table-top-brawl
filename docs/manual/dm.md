@@ -11,7 +11,7 @@ player's move, so the chronicle still replays and resumes exactly.
 id, every roaming group, the risk of each cell. In the DM view three more keys work:
 
 - `M` opens the DM menu (below);
-- `R` cycles the map's overlay: none, the **risk** heat (where the DM view starts), the **danger** overlay;
+- ctrl+k `o` cycles the map's overlay: none, the **risk** heat (where the DM view starts), the **danger** overlay;
 - `E` opens the editor on the world, at the place under the cursor.
 
 ### The danger overlay
@@ -87,7 +87,7 @@ uv run fight --resume <saves>/2026-11-02_201500_chronicle      # the players
 uv run fight --dm <saves>/2026-11-02_201500_chronicle          # the DM
 ```
 
-The DM app is the world screen in the DM view, which can't be turned off, with `M`, `R`, `E` and the journal: none of
+The DM app is the world screen in the DM view, which can't be turned off, with `M`, ctrl+k, `E` and the journal: none of
 the players' keys (moving, entering, waiting, sleeping, tending, trading, undo). While it is open, the players' world
 screen says "DM present" in its title and refuses `D` ("the DM is at the table"); a DM app closed for more than a
 minute (a closed tab) frees it again. Each side sees the other's changes within a second.

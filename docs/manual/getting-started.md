@@ -70,7 +70,7 @@ In Dogs in the Alley the three guard dogs are played by the AI; Aida and Zoie ar
 
 1. look at the target line at the top of the turn panel; `t` steps to the next opponent;
 2. pick an action in the list with the arrow keys (the details pane says what it does and whether you can use it now);
-3. press `x` to act, or `d` for a dry run that shows what would happen without playing it.
+3. press `x` to act, or `X` for a dry run that shows what would happen without playing it.
 
 Not sure what to do? Press `i`: the AI picks a move for you and shows why, and you still press `x` to play it.
 [Playing a fight](playing.md) goes through a turn in detail; `?` lists every key.

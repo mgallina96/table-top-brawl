@@ -7,13 +7,13 @@ From the top:
 - **The title bar** shows the scenario, the round and the first objective with a count ("Round 4 · 0 of 1 out"),
   and the toggles that are on: the AI's delay while someone is AI-played, an overlay, "with
   positions", "motion off", the motion speed when it isn't ×1 ("motion ×2", [Motion and callouts](map.md#motion-and-callouts)).
-- **The fighters' bar** ("Fighters (F)", across the top) has a small card for every fighter.
-- **The turn panel** ("Action (a)", left) and **the details** ("Details (D)", under it) are where you choose and read
+- **The fighters' bar** ("Fighters (f)", across the top) has a small card for every fighter.
+- **The turn panel** ("Action (a)", left) and **the details** ("Details (d)", under it) are where you choose and read
   about this turn's move.
 - **The map pane** (the rest, titled with the map's name and "(m)") shows the room.
-- **The log** ("Log (N)", across the bottom) records everything. It can be hidden, and the map takes its rows.
-- **The footer** shows the keys of every turn: `x` Act, `d` Dry run, `i` AI suggest, `m` Map, `f` Fighters, `?` Keys,
-  ctrl+q Quit. Every other key works too; `?` lists them all ([Keys](keys.md)).
+- **The log** ("Log (l)", across the bottom) records everything.
+- **The footer** shows the keys of every turn: `x` Act, `X` Dry run, `i` AI suggest, `m` Map, ctrl+k More, `?` Keys,
+  ctrl+q Quit. Every other key works too; `?` lists them all, finds one and runs it ([below](#from-the-keyboard)).
 
 ## A peaceful place
 
@@ -22,31 +22,51 @@ peace", the fighters' bar shows the party first with no initiative, and the turn
 fighter. Its action list holds only what peace offers (picking things up, a container's lock and contents, a kit,
 patching up), played at once with
 `x`; Enter on the map walks the highlighted fighter to any cell a way leads to, or highlights the party fighter who
-stands there. The footer adds `F` Pick a fight (the whole action list: an attack played from it is the opening blow),
-`L` Leave (a party fighter on an exit cell), `y` Talk and `T` Trade (the
-[trade panel](objects.md#value-and-trade) with a companion or a non-hostile someone next to the fighter); `Y`
+stands there. The footer adds `P` Pick a fight (the whole action list: an attack played from it is the opening blow),
+`L` Leave (a party fighter on an exit cell), `y` Talk and `B` Trade (the
+[trade panel](objects.md#value-and-trade) with a companion or a non-hostile someone next to the fighter); `n`
 highlights the next party fighter. When a fight breaks
 out the screen is an ordinary fight on the same map until things calm down, then in peace again.
 
 At night ([Night](worlds.md#night)) some of the place's people may be gone home, and a sleeper lies on their cell,
 dimmed as the prone are, their label's second letter a "z" ("Lz"); `y` next to them wakes them before their greeting,
 and a fight that breaks out wakes every sleeper prone and dazed for a turn. A fight that starts at night shows the
-scene tag `dark` with the others (`e`).
+scene tag `dark` with the others (`G`).
 
 ![A peaceful place: the Lantern in peace](images/peace.png)
 
 ## From the keyboard
 
-Every pane has a key, written at the end of its border title: `a` the action list, `m` the map, `F` the fighters, `D`
-the details and `N` the log (with the big map, `M`, `N` goes to the log strip under it, which carries the same
-title), and `V` the narration panel ([below](#the-narration-panel)). The one-line choices keep `t`, `o` and `c`, shown in the line. These are plain keys, so they work whenever
-you are not typing in a text field; the roster dialog's path field is the one text field here, and Esc leaves it
-first, then the key works. A focused pane has the same lit border as the focused map. The mouse still works as it
-did: a click on the log selects text and leaves the focus where it was.
+Every key belongs to one of three layers, and does the same whatever panel has the focus:
 
-Esc takes you back to the action list from the fighters, the details, the log and the one-line choices. On the map
-it keeps its own meaning (drop the destination, "Stay"). A key whose pane isn't on screen (the big map hides the
-fighters, the details and the log; a narrow window hides some) says so in a toast and leaves the focus alone.
+- **a lowercase letter** acts or goes to a panel: `x` acts, `t` steps the target, `l` goes to the log;
+- **a capital** edits something, opens a dialog or a rarer feature: `F` adds and removes fighters, `N` is the narrator;
+- **ctrl** changes the view, copies, undoes or quits: ctrl+arrows pan the map, ctrl+plus zooms it.
+
+Only `z`, `q` and `v` depend on the panel you are in, and a text field takes every letter you type in it (Esc leaves it).
+
+**The panels.** `a` goes to the actions, `m` to the map, `l` to the log, `f` to the fighters, `d` to the details and `s` to
+the [story](#the-narration-panel). The key is at the end of the panel's title, "Log (l)", and pressing it only ever takes you
+there: it shows the panel when it is hidden, and pressed again it changes nothing. The panel you are in has a lit border,
+and its title also says which of these it answers, "Log (l · z q)":
+
+- `z` gives it all the room between the header and the footer, and gives the room back. Another panel's key and a move
+  played (`x`) give it back too;
+- `q` hides it, and its neighbours take its room; its key brings it back. The actions can't be hidden. A hidden log goes on
+  recording and stays hidden in your next fights; the other panels are back in the next one;
+- `v` switches its view: the blocked actions, the fighters' order, the story's hidden passages, the map in
+  [3D or tactical](map.md#the-3d-view-and-the-tactical-view).
+
+Esc takes you back to the actions from any other panel (giving the room back, if it had it all) and from the one-line
+choices, which keep `t`, `o`, `c` and `h`, shown in the line. On the map it keeps its own meaning (drop the destination,
+"Stay"). A click on the log selects text and leaves the focus where it was.
+
+**ctrl+k** opens a short list of what is rarely changed, each with its key and what it is now: the overlays, the rulers, the
+big map's log strip, motion, the positions in the copied summary, the speed of the AI and of the motion. Press the key;
+only the speeds leave the list open, for one more step. Typed fast it works too: ctrl+k `r` is the rulers.
+
+**`?`** lists every key. Type to filter the list, by words ("undo", "zoom") or by a key, and press Enter: the list closes
+and the highlighted key is pressed for you. Esc closes it, and changes nothing. [Keys](keys.md) has the same list.
 
 ## The fighters' bar
 
@@ -69,7 +89,7 @@ hold, what they carry with its load against their capacity ("pack: bandage ×2, 
 [Equipment](objects.md#equipment)) and their traits.
 
 A click on an opponent's card makes them the target. The bar keeps the initiative order the fight started with, however
-many fight, and the dead go to its end. With more than 12, `v` can order it by distance instead (the fighter whose turn
+many fight, and the dead go to its end. With more than 12, `v` (the fighters focused) can order it by distance instead (the fighter whose turn
 it is first, then the nearest) or by side, and back to initiative. When the cards don't fit, the mouse wheel scrolls the
 bar sideways, and each turn brings the card of the fighter whose turn it is into view.
 
@@ -88,9 +108,7 @@ fighter's cell gets a coloured background (the first of those that applies).
 - The line under the map counts the fighters outside the window, by direction and side colour ("← 2 ■").
 
 Big maps scroll; [The map in play](map.md) explains moving around, the levels and the big map. Under 100 columns or
-30 rows the map pane starts hidden: `m` shows it. `m` cycles: it shows and focuses the map, then on the focused map
-makes it wide (the turn panel and the details hidden, the map taking their columns: the fighters and the log stay),
-then hides it.
+30 rows the map pane starts hidden: `m` shows it.
 
 ## The turn panel
 
@@ -99,16 +117,16 @@ then hides it.
   opens a list to type into.
 - **The action list**: usable actions by category (strike, grapple, movement, defense, dirty, improvised, recovery),
   each with its stamina cost in brackets, a `★` for the fighter's own (personal) actions. Blocked ones fold into
-  "+ N blocked (h)"; `h` lists them too, marked `✗`.
+  "+ N blocked (v)"; `v` lists them too, marked `✗`.
 - **The object line** and **the compel line** appear under the actions only while the highlighted action needs them.
   For **draw from the pack** and **use from the pack** the line says "Item" and lists the fighter's pack: `o` steps
   through it, and what the action can't take (a draw whose swap wouldn't fit, something with no use) is dimmed.
   For **try the lock** and **put it in** it says "Container" and lists the containers in reach ("till (locked)");
   for **take from it** it says "Take" and lists what each open container in reach holds ("till: 80 dollars").
-- **The hits line** appears for a blow that doesn't say where it goes (a jab, a kick, a stab): "Hits ◂ anywhere ▸ (C)".
-  `C` opens a list of places to filter, or to write your own ("the left side of the jaw"); ← and → step through them
+- **The hits line** appears for a blow that doesn't say where it goes (a jab, a kick, a stab): "Hits ◂ anywhere ▸ (h)".
+  `h` opens a list of places to filter, or to write your own ("the left side of the jaw"); ← and → step through them
   while the line is focused. The narrator's line then says it ("jab aimed at the jaw against Zoie Ross") and the prose
-  (`l`) and the autopsies follow it, hit or miss. It changes no roll and no damage, holds for every blow of an action of
+  (`N`) and the autopsies follow it, hit or miss. It changes no roll and no damage, holds for every blow of an action of
   several hits, and goes back to "anywhere" (the narrator chooses) every turn. Which actions have it: their `hit_spot`
   ([Actions](actions.md#who-what-and-when)).
 - **The blows' lines** appear for an action of several hits that may spread them (the flurry): "Blow 2 ◂ Zoie Ross ▸"
@@ -157,11 +175,9 @@ lists the AI's four best moves with their reasons.
 
 ## The log
 
-`N` focuses the log, and PgUp / PgDn scroll it; Esc goes back to the actions. `N` again shows the log on the whole
-screen, where it stays while the AI plays and holds its place when you scroll up. From there Esc brings the panes back,
-and so does playing a move (`x`) or going to another pane, while `N` once more hides the log and gives its rows to the
-map. The next `N` shows it again. A hidden log stays hidden in your next fights too, and goes on recording. From the big
-map's strip `N` opens the whole screen in the same way, and `N` or Esc takes you back to the big map.
+`l` focuses the log, and PgUp / PgDn scroll it; Esc goes back to the actions. `z` gives it all the room, where it stays
+while the AI plays and holds its place when you scroll up. `q` hides it and gives its rows to the map; `l` shows it again.
+A hidden log stays hidden in your next fights too, and goes on recording.
 
 Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
 
@@ -171,7 +187,7 @@ Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
   on its own line, "margin -1 -> miss" (or "margin 2 -> hit, damage 3"), and any checks the same way ("nerve check:
   6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED"). [Rules](rules.md#rolls) lists the terms;
 - the narrator line, in brackets and its own colour: the turn in plain words, with no numbers, for you to turn into
-  prose. `s` copies it.
+  prose. `Y` copies it.
 
 Dry runs are tagged `DRY RUN`. Everything in the log is also written to the fight's log file, `log.txt` in its folder in `<saves>/`, next to `fight.state` (everyone's status and the ground, as the fight stands) and `fight.commands` (every turn and change, with its dice: what resumes and replays the fight)
 (the narrator lines alone go to `narration.txt` beside it: [Playing a fight](playing.md#the-narrators-lines)). `log.txt` only
@@ -184,28 +200,28 @@ Big events also pop up as toasts: the end of the fight, someone fleeing or joini
 ## Small windows
 
 The layout adapts to the window's size in cells (the page's font, at the browser's zoom). Under 100 columns or 30 rows the map starts hidden (`m` shows it), and the
-turn panel and the details sit side by side in its place. `M` gives the whole screen to the map.
+turn panel and the details sit side by side in its place. Any panel can have the whole screen: its key, then `z`.
 
 ## The narration panel
 
-The narrator's prose ([Playing a fight](playing.md#the-narrator-in-prose-l)) has a panel of its own beside the fight,
+The narrator's prose ([Playing a fight](playing.md#the-narrator-in-prose-n)) has a panel of its own beside the fight,
 never in the log. It opens by itself on each passage that arrives, without taking the keys away from the fight.
 
-- `V` opens it and moves to it, so the arrows, PgUp and PgDn scroll it; `V` again closes it, and Esc leaves it open and
-  goes back to the fight. On a screen too narrow for both it takes the whole screen while you are in it, and a passage
+- `s` opens it and moves to it, so the arrows, PgUp and PgDn scroll it; `q` closes it, `z` gives it the whole screen and
+  back, and Esc leaves it open and goes back to the fight. On a screen too narrow for both it takes the whole screen while you are in it, and a passage
   that arrives is only announced.
 - Each passage says which turns it tells ("Turn 4", "Turns 2-5", "After turn 5" for an aftermath or an autopsy alone), the
   model that wrote it and, dimmed, the finisher, aftermath or autopsy it was asked for. They are in the story's order.
 - An autopsy is in a red box with the name of whose body it is. The latest one of each fighter is also in the roster
-  screen (`f`), under their summary.
+  screen (`F`), under their summary.
 - **Ask about it** at the bottom of an autopsy is for what it left vague, unclear or out ("what do the hands look like?"). Type the
   question and press Enter; Esc asks nothing. The answer goes under the autopsy, and in the roster screen. Ask as many as
   you like: the narrator remembers its answers, there and in the next passages. It answers about the body as it was at
-  that autopsy; for how it looks now, ask for a new one (`L`). Writing the passage again starts it with no answers.
+  that autopsy; for how it looks now, ask for a new one (`N`). Writing the passage again starts it with no answers.
 - A passage you had written again, or whose turns you took back, is hidden; the panel's bottom edge says how many are.
-  `X` shows them, dimmed and in their place, and hides them again.
-- **Hide** beside a passage's title hides it by hand, and **Restore** (on a hidden one, after `X`) brings it back; Tab
+  `v` shows them, dimmed and in their place, and hides them again.
+- **Hide** beside a passage's title hides it by hand, and **Restore** (on a hidden one, after `v`) brings it back; Tab
   reaches the buttons, Enter presses them. The narrator forgets a hidden passage, so the next ones don't go on from it,
-  but its turns still count as told: `l` doesn't tell them again. To keep the older of two versions, hide the new one
+  but its turns still count as told: `N` doesn't tell them again. To keep the older of two versions, hide the new one
   and restore the old one. A restored passage whose turns you took back is only there to be read. The choice is saved
   with the fight; `narration.txt` isn't changed by it.

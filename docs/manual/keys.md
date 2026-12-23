@@ -1,7 +1,8 @@
 # Keys
 
 Every key of the fight screen and the editor, as the apps define them. In the fight screen `?` shows the same list
-(opened over another screen, that screen's keys come first); Esc, `?` or `q` close it.
+(opened over another screen, that screen's keys come first); type there to find a key, Enter does
+what it does, and Esc (or `?` with nothing typed) closes the list.
 
 `^` means ctrl (`^q` is ctrl+q), `⏎` is Enter and `esc` is Esc. The fight screen's footer shows only the keys of every
 turn; the others work all the same. Keys under "on the focused map" work once the map has the focus (`m`).
@@ -18,7 +19,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 
 | Keys | What they do |
 | --- | --- |
-| `?` | Keys |
+| `^k` | A list of the rarer settings, each on one more key |
+| `?` | This list: type to find a key, Enter does what it does |
 | `^c` | Copy the selected log text |
 | `^q` | Quit |
 
@@ -27,31 +29,31 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `x` | Act |
-| `d` | Dry run |
+| `X` | Dry run |
+| `t` | Next target (nearest first) |
+| `T` | Choose the target from a list |
+| `h` | Where it hits, for a punch or a kick: the jaw, the ribs, or your own words |
+| `o` | Next object on the ground |
+| `c` | Next compel target |
+| `y` | Next target of the second blow (a spread action) |
+| `r` | Range |
 | `w` | Slip away to |
 | `W` | Then move to |
-| `r` | Range |
-| `h` | Show or hide blocked actions |
 | `u` `^z` | Take the last turn back |
-| `l` | The narrator (Claude) tells the turns since its last line, in prose |
-| `L` | Pick the turns (or none), each kill's finisher, an aftermath on a body, an autopsy, the model |
 
-### Panes
+### Panels
 
 | Keys | What they do |
 | --- | --- |
-| `t` | Next target (nearest first) |
-| `T` | Choose the target from a list |
 | `a` | Actions |
-| `o` | Next object on the ground |
-| `c` | Next compel target |
-| `C` | For a punch or a kick: the jaw, the ribs, or your own words; the narrator follows it |
-| `y` | Next target of the second blow (a spread action) |
-| `F` | Fighters |
-| `D` | Details |
-| `N` | The log; N again: on the whole screen; N again: hidden, its rows to the map; N again: back |
-| `V` | The narrator's passages; V again: closed |
-| `X` | In the narration: show or hide the hidden passages (rewritten, taken back, hidden by you) |
+| `m` | Map |
+| `l` | Log |
+| `f` | Fighters |
+| `d` | Details |
+| `s` | Story: the narrator's passages |
+| `z` | Maximise the focused panel; z again: back in its place |
+| `q` | Hide the focused panel (its key shows it again) |
+| `v` | Switch its view: blocked actions, fighters' order, hidden passages, 3D map |
 | `esc` | Back to the actions |
 
 ### AI
@@ -62,53 +64,55 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `A` | AI plays them |
 | `p` | Pause AI |
 | `.` | Step AI |
-| `+` `=` | AI faster |
-| `-` | AI slower |
 
 ### Map
 
 | Keys | What they do |
 | --- | --- |
-| `m` | Map |
-| `M` | Big map |
-| `0` | The whole map in the pane; 0 again: as it was |
-| `^+` | The map's cells bigger |
-| `^-` | The map's cells smaller |
-| `v` | Order fighters |
-| `O` | Overlays: threat, sight |
-| `S` | Every fighter's side, above everything |
-| `3` | The map in 3D or seen from above (the tactical view; the browser only; remembered) |
-| `R` | Rulers |
-| `b` | Big map's log strip: 4, 8 lines, hidden |
-| `B` | Big map's log strip: narrator's lines or the whole log |
-| `Z` | Animate turns on the map (any key finishes one) |
-| `}` | Motion faster |
-| `{` | Motion slower |
+| `^←` `^→` `^↑` `^↓` | Pan the map |
+| `^+` | Zoom in: the map's cells bigger |
+| `^-` | Zoom out: smaller |
+| `^0` | Zoom to fit: the whole map; again: as it was |
+| `^,` | Previous level (the tab on the left) |
+| `^.` | Next level (the tab on the right) |
+| `^home` | Recentre on whose turn it is |
+| `^i` | Names and sides above everything |
 | | *on the focused map:* |
-| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor |
-| `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
+| `←` `→` `↑` `↓` | Move the cursor |
 | `pgup` | Page up |
 | `pgdn` | Page down |
 | `⏎` | Go there |
 | `esc` | Stay |
-| `c` | Recentre |
 | `[` | Previous fighter |
 | `]` | Next fighter |
-| `<` | Previous level (the tab on the left) |
-| `>` | Next level (the tab on the right) |
 
 ### Fight
 
 | Keys | What they do |
 | --- | --- |
-| `f` | Add or remove fighters |
-| `g` | Sides |
-| `e` | Scene tags |
-| `E` | Set anyone's HP, conditions, grip, object or cell by hand (to test a situation) |
-| `n` | Add object |
-| `s` | Copy summary |
-| `P` | s also copies where everyone is, in words, before the summaries |
-| `K` | After a scenario's outcome: play on, with no more objectives |
+| `F` | Add or remove fighters |
+| `S` | Sides |
+| `E` | Edit a fighter by hand: HP, conditions, grip, object or cell (to test a situation) |
+| `O` | Add object |
+| `G` | Scene tags |
+| `N` | Narrate: the narrator (Claude) tells the turns since its last passage; pick others, a finisher, an aftermath, an autopsy or the model first |
+| `Y` | Copy summary |
+| `K` | Keep going after a scenario's outcome, with no more objectives |
+
+### More
+
+| Keys | What they do |
+| --- | --- |
+| `^k` `o` | Overlays: threat, sight |
+| `^k` `r` | Rulers |
+| `^k` `s` | Big map's log strip: its height |
+| `^k` `l` | Big map's log strip: its lines |
+| `^k` `m` | Motion: turns animated on the map |
+| `^k` `p` | Positions with the summary copied (Y) |
+| `^k` `+` | AI faster |
+| `^k` `-` | AI slower |
+| `^k` `}` | Motion faster |
+| `^k` `{` | Motion slower |
 
 ## The fight's other screens
 
@@ -265,6 +269,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `esc` | Close |
+| `↑` `↓` | What to tell |
 | `?` | Keys |
 
 ### Ask about an autopsy
@@ -367,13 +372,14 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `w` | Wait |
 | `s` | Sleep |
 | `t` | Tend |
-| `r` | Trade |
+| `B` | Trade |
 | `u` | Undo |
-| `a` | AI or you |
+| `A` | AI or you |
 | `j` | Journal |
 | `D` | DM view |
 | `M` | DM menu |
-| `R` | Overlay |
+| `^k` | A list of the rarer settings: the DM view's overlay |
+| `^k` `o` | Overlay |
 | `E` | Edit the world |
 | `f5` | Quick-save |
 | `f9` | Quick-load |
@@ -401,7 +407,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `M` | DM menu |
-| `R` | Overlay |
+| `^k` | A list of the rarer settings: the DM view's overlay |
+| `^k` `o` | Overlay |
 | `E` | Edit the world |
 | `j` | Journal |
 | `f5` | Quick-save |
@@ -431,18 +438,16 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `^q` | Quit |
-| `L` | In peace, a party fighter on an exit: the party leaves the place |
-| `T` | In peace: trade with a companion or a non-hostile someone next to you |
-| `T` | Choose the target from a list (in a fight) |
 | `y` | In peace: talk to the one next to the fighter with something to say |
-| `F` | In peace: the whole action list; an attack starts the fight |
-| `F` | Fighters (in a fight) |
 | `⏎` | Back to the map |
 | `f5` | Quick-save |
 | `f9` | Quick-load |
 | `^s` | Save as (a name) |
 | `^l` | Load a save |
-| `Y` | Next party fighter |
+| `P` | In peace: the whole action list; an attack starts the fight |
+| `L` | In peace, a party fighter on an exit: the party leaves the place |
+| `B` | In peace: trade with a companion or a non-hostile someone next to you |
+| `n` | Next party fighter |
 
 ### Talk
 
