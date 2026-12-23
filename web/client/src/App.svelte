@@ -18,7 +18,7 @@
   import { reveal, scrollerOf } from "./reveal";
   import { add, measure as timed, perfOn } from "./perf";
   import { remeasure } from "./sizes";
-  import { act, ACTIONS, escape, focused, press, visible, type Move, type Page, type PanesNode, type Setting } from "./screen";
+  import { act, ACTIONS, escape, focused, press, VIEW_3D, visible, type Move, type Page, type PanesNode, type Setting } from "./screen";
   import { applyOps, fightBox, openFight, setFocus, setView, stale, ui } from "./store.svelte";
   import type { Ink, Parent } from "./style";
   import { drawn, keyAnswered, keySent, resizeSent } from "./timing";
@@ -123,7 +123,7 @@
     if (!p || !s) return { id: focus, whole: "", hidden: [] };
     const hidden = Object.entries(p.panes.roles).filter(([, role]) => !visible(role, s, p));
     // the strip and its note are the big map's: only what a key could show otherwise is worth a message
-    return { id: focus, whole: s.full ? "log" : s.big ? "map" : "", hidden: hidden.map(([id]) => id).filter((id) => !id.startsWith("strip")) };
+    return { id: focus, whole: s.full ?? "", hidden: hidden.map(([id]) => id).filter((id) => !id.startsWith("strip")) };
   }
 
   /** The server told of the focus and the panes when they aren't as it knows them. */
@@ -197,6 +197,11 @@
     tell();
   }
 
+  // the number of the last key sent that opens a dialog (Panes.opens): until the server has taken it, what is typed is
+  // for the dialog, so nothing is answered here (the server hands back what turns out to be the page's)
+  let opened = 0;
+  const waiting = (): boolean => ui.taken < opened;
+
   /** `key` answered here: a map's view key, a switch of the fight's, Esc from a panel; false: it is the server's. */
   function pageKey(key: string): boolean {
     if (viewKey(key)) return true;
@@ -208,11 +213,25 @@
     return !!move;
   }
 
-  /** A key on its way to the server: one that acts gives the panes back first. */
-  function goes(key: string): void {
-    const p = pageNow();
-    if (p && ui.fight && !typing(key) && p.panes.acts.includes(key)) make(act(ui.fight.state, p));
+  /** `key` answered here, or sent as `msg`: one that acts gives the panes back first, one that opens a dialog has those
+   * after it wait. Whether it was answered here. */
+  function pressed(key: string, msg: { type: string }): boolean {
+    if (!waiting() && pageKey(key)) return true;
+    const p = waiting() || typing(key) ? null : pageNow();
+    if (p && ui.fight && p.panes.acts.includes(key)) make(act(ui.fight.state, p));
     settleMaps("key"); // the server ends the motions before it answers a key
+    if (p?.panes.opens.includes(key)) send({ ...msg, n: (opened = ++ui.told) });
+    else send(msg);
+    return false;
+  }
+
+  let toPress: string[] = []; // what the server asked to press (the keys screen's Enter), once its next answer is in
+
+  /** The keys of a `press`, one after the other, as typed. */
+  function pressAsked(): void {
+    const keys = toPress;
+    toPress = [];
+    for (const key of keys) pressed(key, { type: "key", key } as { type: string });
   }
 
   /** The focused component takes `key` as typed text. */
@@ -245,6 +264,10 @@
       maps.get(msg.id)?.play(msg.frames, msg.after, msg.effects ?? [], msg.motion, msg.speed ?? 1);
       return;
     }
+    if (msg.type === "press") {
+      toPress = msg.keys;
+      return;
+    }
     if (msg.type === "copy") {
       if (!(await writeClipboard(msg.text, pageClipboard()))) status = COPY_FAILED;
       return;
@@ -259,7 +282,7 @@
       const n = ui.screens[ui.screens.length - 1]?.index.get(msg.id)?.n;
       if (n?.k === "Panes") return void pageKey(msg.key); // a switch pressed before the page knew of the panes
       const action = n && actionOf(n, msg.key);
-      if (action) maps.get(msg.id)?.act(action);
+      if (action) mapAct(msg.id, action);
       return;
     }
     if (msg.type === "error") {
@@ -276,7 +299,7 @@
       settleMaps("view"); // a new screen: the motions end, each reported played
       if (msg.session) {
         sessionStorage.setItem(SESSION_KEY, msg.session);
-        [ui.told, known] = [msg.n ?? 0, ""]; // a connection's first: what was on its way is lost
+        [ui.told, known, opened, toPress] = [msg.n ?? 0, "", 0, []]; // a connection's first: what was on its way is lost
       }
       ui.taken = msg.n ?? ui.taken;
       const fresh = !stale();
@@ -288,6 +311,7 @@
       showFocus();
       pointerMoved = false;
       drawn("view");
+      pressAsked();
       return;
     }
     const before = ui.focus;
@@ -303,6 +327,7 @@
     pointerMoved = false;
     tipAfterPatch();
     drawn("patch");
+    pressAsked();
   }
 
   /** The section of the page op `op` changes (?perf): the nearest pane holding its node (its id), else the screen's
@@ -370,13 +395,23 @@
     return own ?? (n.free_keys as Record<string, string> | undefined)?.[key];
   }
 
+  /** Map `id`'s view does `action`: not a hidden map's; the 3D view is the fight screen's (screen.ts). */
+  function mapAct(id: string, action: string): boolean {
+    const [p, s] = [pageNow(), ui.fight?.state];
+    if (p && s && !visible("map", s, p)) return true;
+    if (action !== VIEW_3D) return !!maps.get(id)?.act(action);
+    if (p && s) make(press(s, action, p)!);
+    return true;
+  }
+
   /** `key` answered by the focused map, or by the top screen's one map; false: it is the server's. */
   function viewKey(key: string): boolean {
     const nodes = [...(ui.screens[ui.screens.length - 1]?.index.values() ?? [])].map((b) => b.n);
     const focused = nodes.find((n) => n.id === ui.focus);
     const map = focused?.k === "Map" ? focused : nodes.find((n) => n.k === "Map" && !n.fixed_zoom && maps.has(n.id));
     const action = map && !typing(key) ? actionOf(map, key, map === focused) : undefined;
-    return !!action && !!maps.get(map!.id)?.act(action);
+    if (!map || !action) return false;
+    return mapAct(map.id, action);
   }
 
   function onKey(ev: KeyboardEvent): void {
@@ -387,10 +422,8 @@
     if (msg.type === "key" && msg.key === "ctrl+c" && (window.getSelection()?.toString() ?? "") && !selectedLog()) return; // the browser copies
     ev.preventDefault(); // every key sent is the app's: no reload, no address bar, no browser undo (GUARDED)
     pointerMoved = false;
-    if (pageKey(keyName(msg))) return keyAnswered();
-    keySent();
-    goes(keyName(msg));
-    send(msg);
+    if (pressed(keyName(msg), msg)) keyAnswered();
+    else keySent();
   }
 
   function onResize(): void {
@@ -410,7 +443,7 @@
   // ---------------------------------------------------------------- clicks: a press and release on one component
 
   type Hit = { id: string; opt: string | null; key: string | null; x: number; w: number };
-  let pressed: Hit | null = null;
+  let held: Hit | null = null;
 
   function hitOf(ev: MouseEvent): Hit | null {
     const el = ev.target as HTMLElement | null;
@@ -430,7 +463,7 @@
 
   function onDown(ev: MouseEvent): void {
     pointerMoved = true;
-    pressed = hitOf(ev);
+    held = hitOf(ev);
     const t = ev.target as HTMLElement;
     if (t.closest("button")) ev.preventDefault(); // a button never takes the browser's focus
   }
@@ -458,13 +491,11 @@
   function onUp(ev: MouseEvent): void {
     reportSelection();
     const hit = hitOf(ev);
-    const was = pressed;
-    pressed = null;
+    const was = held;
+    held = null;
     if (!hit || !same(was, hit)) return;
     if (hit.key) {
-      if (pageKey(hit.key)) return;
-      goes(hit.key);
-      send({ type: "key", key: hit.key });
+      pressed(hit.key, { type: "key", key: hit.key } as { type: string });
       return;
     }
     const node = ui.screens[ui.screens.length - 1]?.index.get(hit.id)?.n;

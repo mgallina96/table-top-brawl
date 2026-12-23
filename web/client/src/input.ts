@@ -10,8 +10,12 @@
 /** The keys a browser tab never receives (tests/test_web_shell.py's key audit holds the same list). */
 export const KEPT = ["ctrl+n", "ctrl+t", "ctrl+w", "ctrl+shift+n", "ctrl+shift+t", "ctrl+shift+w", "ctrl+tab"];
 
+/** The fight screen's own ctrl keys (keyboard): the browser zooms, opens its settings, a search or a page's information
+ * on several of them. */
+export const VIEW = ["ctrl+k", "ctrl+i", "ctrl+0", "ctrl+plus", "ctrl+minus", "ctrl+comma", "ctrl+full_stop", "ctrl+home", "ctrl+left", "ctrl+right", "ctrl+up", "ctrl+down"];
+
 /** The keys that would act on the page or the browser unless stopped (the client stops them and sends them on). */
-export const GUARDED = ["f5", "ctrl+r", "ctrl+l", "ctrl+s", "ctrl+p", "ctrl+f", "ctrl+z", "ctrl+y", "ctrl+c"];
+export const GUARDED = ["f5", "ctrl+r", "ctrl+l", "ctrl+s", "ctrl+p", "ctrl+f", "ctrl+z", "ctrl+y", "ctrl+c", ...VIEW];
 
 const NAMED: Record<string, string> = {
   ArrowLeft: "left",
@@ -44,8 +48,8 @@ export interface KeyLike {
 export function keyMessage(ev: KeyLike): { type: "key"; key: string } | { type: "text"; text: string } | null {
   if (ev.metaKey) return null; // the system's own (cmd+... on a Mac)
   if (["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(ev.key)) return null;
-  const zoom = ev.ctrlKey && !ev.altKey ? zoomKey(ev) : null;
-  if (zoom) return { type: "key", key: zoom };
+  const view = ev.ctrlKey && !ev.altKey ? viewKey(ev) : null;
+  if (view) return { type: "key", key: view };
   const mods: string[] = [];
   if (ev.ctrlKey) mods.push("ctrl");
   if (ev.altKey) mods.push("alt");
@@ -65,11 +69,14 @@ export function keyMessage(ev: KeyLike): { type: "key"; key: string } | { type: 
   return { type: "key", key: [...order, base].join("+") };
 }
 
-/** Ctrl with plus or minus, whatever the layout puts them on (`=` and `_` on their keys, the numpad's): the map's
- * zoom keys, `ctrl+plus` and `ctrl+minus`, the browser's page zoom stopped. Null for any other key. */
-function zoomKey(ev: KeyLike): string | null {
+/** The map's keys on ctrl and a character that isn't a letter, by the character typed, so whatever the layout puts it
+ * on (`=` and `_` on the zoom's keys, the numpad's): the browser's page zoom stopped. Null for any other key. */
+function viewKey(ev: KeyLike): string | null {
   if (ev.key === "+" || ev.key === "=" || ev.code === "NumpadAdd") return "ctrl+plus";
   if (ev.key === "-" || ev.key === "_" || ev.code === "NumpadSubtract") return "ctrl+minus";
+  if (ev.key === "0" || ev.code === "Digit0" || ev.code === "Numpad0") return ev.shiftKey ? null : "ctrl+0";
+  if (ev.key === ",") return "ctrl+comma";
+  if (ev.key === ".") return "ctrl+full_stop";
   return null;
 }
 
@@ -78,9 +85,11 @@ const PUNCTUATION: Record<string, string> = {
   "]": "right_square_bracket",
   "<": "less_than_sign",
   ">": "greater_than_sign",
+  "?": "question_mark",
+  ".": "full_stop",
 };
 
-/** The key a keydown's message names, a typed character as the server names it (those a map's view keys use). */
+/** The key a keydown's message names, a typed character as the server names it (those the page answers or waits on). */
 export function keyName(msg: { type: "key"; key: string } | { type: "text"; text: string }): string {
   return msg.type === "key" ? msg.key : (PUNCTUATION[msg.text] ?? msg.text);
 }

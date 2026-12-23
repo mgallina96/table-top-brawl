@@ -15,10 +15,10 @@ export type Size = [number, number]; // columns, rows
 /** A pane by what it is, whatever its component's id. */
 export type Role = "bar" | "turn" | "details" | "map" | "strip" | "note" | "log";
 
-/** What of the panes shows. */
+/** What of the panes shows: the one with all the room (null: none), and the hidden ones ("turn" never is). */
 export interface Shown {
-  map: "hidden" | "shown" | "wide" | "big";
-  log: "shown" | "full" | "hidden";
+  full: Role | null;
+  hidden: Role[];
 }
 
 export interface Sizes {
@@ -34,12 +34,13 @@ const share = (of: number, by: { share: number; min: number; max: number }) =>
   Math.max(by.min, Math.min(by.max, Math.floor(by.share * of + 0.5)));
 
 /** The sizes in cells for a window of `width` x `height` (the header's and the footer's rows among them). */
-export function fightLayout(width: number, height: number, opts: { map: boolean; wide?: boolean; log?: boolean }): Sizes {
+export function fightLayout(width: number, height: number, opts: { map: boolean; log?: boolean; bar?: boolean }): Sizes {
   const body = Math.max(1, height - 2);
   const log = opts.log === false ? 0 : share(body, LOG);
-  const main = Math.max(1, body - BAR_ROWS - log);
-  const side = !opts.map ? width : opts.wide ? 0 : share(width, SIDE);
-  return { bar: BAR_ROWS, log, main, side, map: opts.map ? main : 0, stacked: opts.map };
+  const bar = opts.bar === false ? 0 : BAR_ROWS;
+  const main = Math.max(1, body - bar - log);
+  const side = opts.map ? share(width, SIDE) : width;
+  return { bar, log, main, side, map: opts.map ? main : 0, stacked: opts.map };
 }
 
 export interface Tracks {
@@ -55,24 +56,24 @@ const fr = (n: number) => `minmax(0, ${n}fr)`;
 /** The grid of a window of `size` with `shown`: its tracks and which pane is where (a role not in it is hidden).
  * `strip`: the big map's log strip's rows (0: none), `note`: its line. */
 export function tracks([width, height]: Size, shown: Shown, strip = 0, note = false): Tracks {
-  if (shown.log === "full") return { columns: fr(1), rows: fr(1), areas: [["log"]] };
-  if (shown.map === "big") {
+  if (shown.full === "map") {
     const under: Role[] = [...(strip ? (["strip"] as Role[]) : []), ...(strip && note ? (["note"] as Role[]) : [])];
     const heights = { strip: lines(strip), note: lines(1) } as Record<string, string>;
     return { columns: fr(1), rows: [fr(1), ...under.map((r) => heights[r])].join(" "), areas: [["map"], ...under.map((r) => [r])] };
   }
-  const log = shown.log === "shown";
-  const s = fightLayout(width, height, { map: shown.map !== "hidden", wide: shown.map === "wide", log });
-  const bottom = (n: number) => (log ? [Array<Role>(n).fill("log")] : []);
-  const end = log ? ` ${lines(s.log)}` : "";
-  if (shown.map === "wide") return { columns: fr(1), rows: `${lines(s.bar)} ${fr(1)}${end}`, areas: [["bar"], ["map"], ...bottom(1)] };
-  if (shown.map === "hidden")
-    return { columns: `calc((100% - ${2 * DETAILS_BOX} * var(--cell)) / 2) ${fr(1)}`, rows: `${lines(s.bar)} ${fr(1)}${end}`, areas: [["bar", "bar"], ["turn", "details"], ...bottom(2)] };
+  if (shown.full) return { columns: fr(1), rows: fr(1), areas: [[shown.full]] };
+  const [bar, details, map, log] = (["bar", "details", "map", "log"] as Role[]).map((r) => !shown.hidden.includes(r));
+  const s = fightLayout(width, height, { map, log, bar });
+  // the panes between the bar and the log: the turn panel and the details in a column beside the map, or side by side
+  const between: Role[][] = map ? [["turn", "map"], ...(details ? [["details", "map"] as Role[]] : [])] : [details ? ["turn", "details"] : ["turn"]];
+  const across = (role: Role) => between[0].map(() => role);
   const turn = `calc((100% - ${s.bar + s.log + DETAILS_BOX} * var(--line)) * ${TURN_SHARE})`;
+  const half = `calc((100% - ${2 * DETAILS_BOX} * var(--cell)) / 2)`;
+  const rows = [...(bar ? [lines(s.bar)] : []), ...(between.length > 1 ? [turn] : []), fr(1), ...(log ? [lines(s.log)] : [])];
   return {
-    columns: `${cols(s.side)} ${fr(1)}`,
-    rows: `${lines(s.bar)} ${turn} ${fr(1)}${end}`,
-    areas: [["bar", "bar"], ["turn", "map"], ["details", "map"], ...bottom(2)],
+    columns: map ? `${cols(s.side)} ${fr(1)}` : details ? `${half} ${fr(1)}` : fr(1),
+    rows: rows.join(" "),
+    areas: [...(bar ? [across("bar")] : []), ...between, ...(log ? [across("log")] : [])],
   };
 }
 

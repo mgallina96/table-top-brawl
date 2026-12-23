@@ -69,7 +69,7 @@
   import { Player } from "../player";
   import type { Cell, CellPatch, Node as ServerNode, PlayedMessage, PlayFrame } from "../protocol";
   import { cellsOf } from "../sizes";
-  import { applyOps, around, keepCells, stale, titled, ui, type NodeBox } from "../store.svelte";
+  import { applyOps, around, keepCells, stale, titled, titleOf, ui, type NodeBox } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
   import { hex, inkHex } from "../colour";
   import { framePainted, frameLate, motionCut, stalled, timings } from "../timing";
@@ -218,7 +218,7 @@
 
   // ---------------------------------------------------------------- the view (view.ts)
 
-  let no3d = $state(false); // the 3D view failed here (no renderer): the flat map shows, `3` switches at once
+  let no3d = $state(false); // the 3D view failed here (no renderer): the flat map shows, `v` switches at once
   const lineOff = $derived(n.offscreen === true);
   const infoOf = (l: ServerNode): LevelInfo => {
     const rows = (l.cells as Cell[][] | undefined) ?? EMPTY;
@@ -367,7 +367,8 @@
   const cursorAt = $derived((void moved, view.cursor?.join(",") ?? "")); // the tests' hook
 
   // the words of the view in the pane's border, before the host's own
-  const words = $derived((void moved, [...view.words(), ...(shows?.sides ? ["sides"] : [])].join(" · ")));
+  const recentre = $derived((n.free_keys as Record<string, string> | undefined)?.["ctrl+home"] ? "^home" : "c"); // its key here
+  const words = $derived((void moved, [...view.words(recentre), ...(shows?.sides ? ["sides"] : [])].join(" · ")));
   const sub = $derived([words, (pane?.sub as string) ?? ""].filter(Boolean).join(" · "));
   $effect(() => {
     const frameOf = pane ? null : holder;
@@ -1388,7 +1389,7 @@
   id={n.id}
   kind="map"
   cls={n.cls ?? ""}
-  title={titled((pane?.title as string) ?? "", leveled ? here.name : "")}
+  title={titled(titleOf(holder, pane), leveled ? here.name : "")}
   {sub}
   measure={!!n.rs}
   {tip}

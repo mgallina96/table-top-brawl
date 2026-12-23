@@ -159,6 +159,13 @@ class WebContext:
         """The keys screen."""
         self.session.show_keys()
 
+    def press(self, keys: Sequence[str]) -> None:
+        """`keys` pressed by the page, as if typed there: a `press` message, which it answers once the next frame is in.
+
+        So the page's own switches, the presenter's keys and those it ignores do as they do from the keyboard.
+        """
+        self.session.plays.append({"type": "press", "keys": list(keys)})
+
     def copy(self, text: str) -> None:
         """`text` to the browser's clipboard: a `copy` message, sent before the next frame."""
         self.session.plays.append({"type": "copy", "text": text})
@@ -530,8 +537,12 @@ class Session:
             self.cut_short = self.cut_short or self.playing()
             self.presenter.input_seen()  # a running motion ends (MotionDone) before the key is answered
             self.key(msg["key"])
+            if isinstance(msg.get("n"), int):  # one that opens a dialog: the page waits for this answer (Panes.opens)
+                self.focus_n = max(self.focus_n, msg["n"])
         elif kind == "text" and isinstance(msg.get("text"), str):
             self.text(msg["text"])
+            if isinstance(msg.get("n"), int):
+                self.focus_n = max(self.focus_n, msg["n"])
         elif kind == "click" and isinstance(msg.get("id"), str):
             changed = self.click(msg["id"], msg.get("option"))
         elif kind == "input" and isinstance(msg.get("id"), str) and isinstance(msg.get("value"), str):
@@ -609,6 +620,8 @@ class Session:
     def switch_of(self, focused: K.Component | None, key: str) -> str | None:
         """The panes whose browser answers `key` (kit.Panes' switches, pressed before the page knew), else None."""
         if isinstance(focused, (K.Input, K.CodeEditor)) or self.sent is None:
+            return None
+        if self.presenter.keeps_switch(key):  # z, q in the story, which is the presenter's
             return None
         nodes = (n for n in T.walk(self.sent.screens[-1]) if n["k"] == "Panes" and key in n["switches"])
         return next((n["id"] for n in nodes), None)

@@ -49,12 +49,30 @@ describe("keys", () => {
   });
 });
 
+describe("the fight screen's ctrl keys (keyboard)", () => {
+  const ctrl = (key: string, code: string, mods: Mods = {}) => (press(key, { ctrlKey: true, code, ...mods }) as { key: string }).key;
+
+  it("the levels by the character, the fit from the digits and the numpad", () => {
+    expect([ctrl(",", "Comma"), ctrl(".", "Period"), ctrl(".", "NumpadDecimal")]).toEqual(["ctrl+comma", "ctrl+full_stop", "ctrl+full_stop"]);
+    expect([ctrl("0", "Digit0"), ctrl("0", "Numpad0"), ctrl("Home", "Home"), ctrl("i", "KeyI"), ctrl("k", "KeyK"), ctrl("ArrowUp", "ArrowUp")]).toEqual(["ctrl+0", "ctrl+0", "ctrl+home", "ctrl+i", "ctrl+k", "ctrl+up"]);
+  });
+
+  it("each is stopped in the browser and sent, none is one it keeps", () => {
+    for (const k of ["ctrl+k", "ctrl+i", "ctrl+0", "ctrl+plus", "ctrl+minus", "ctrl+comma", "ctrl+full_stop", "ctrl+home", "ctrl+left", "ctrl+right", "ctrl+up", "ctrl+down"]) {
+      expect(GUARDED).toContain(k);
+      expect(KEPT).not.toContain(k);
+    }
+  });
+});
+
 it("a typed character is the key a map's view keys name", () => {
-  expect(["[", "]", "<", ">", "H", "0"].map((text) => keyName({ type: "text", text }))).toEqual([
+  expect(["[", "]", "<", ">", "?", ".", "H", "0"].map((text) => keyName({ type: "text", text }))).toEqual([
     "left_square_bracket",
     "right_square_bracket",
     "less_than_sign",
     "greater_than_sign",
+    "question_mark",
+    "full_stop",
     "H",
     "0",
   ]);

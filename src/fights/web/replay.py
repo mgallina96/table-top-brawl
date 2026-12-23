@@ -7,7 +7,7 @@ shown and the side colours given out (as the fight screen gives them: the roster
 session), and its view is the fight screen's panes, laid out by the browser as the fight screen's are (kit.Panes,
 nothing to hide): the header, the fighters' bar, the turn panel's border over the details, the map (a `kit.Map` the
 client draws on its canvas), the log and the footer. `left` / `right` step one entry, `home` / `end` go to the opening
-and the last one; `S` turns the side overlay on and off in the browser (side-overlay).
+and the last one; ctrl+i turns the side overlay on and off in the browser (side-overlay).
 
 The map is interactive: `m` or a click focuses it, and its MapState then takes the map's keys (the cursor over the
 actor's free move, the pans, `z` the whole map, `<` / `>` the levels), the pane's subtitle says the cursor's cell
@@ -139,7 +139,7 @@ class Replay(Presenter):
         KY.Binding("home", "opening", "Opening"),
         KY.Binding("end", "last", "Last"),
         KY.Binding("m", f"focus_panel({MAP_ID!r})", "Map", show=False),
-        KY.Binding("S", "side_overlay", "Sides", tooltip="Every fighter's side, above everything", show=False),
+        KY.Binding("ctrl+i", "side_overlay", "Names and sides", tooltip="Names and sides above everything", show=False),
     )
 
     def __init__(self, data: ReplayData, entry: int = -1) -> None:

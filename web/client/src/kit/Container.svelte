@@ -1,7 +1,7 @@
 <script lang="ts">
   // A box holding others (Root, Row, Column, Grid, a pane that isn't a list, a switcher): its children laid out as
   // its layout says, the docked ones at their edges around the rest, touching margins collapsed as Textual's.
-  import { titled, ui } from "../store.svelte";
+  import { titled, titleOf, ui } from "../store.svelte";
   import {
     box as layoutBox,
     childParent,
@@ -52,7 +52,7 @@
   id={n.id}
   {kind}
   cls={n.cls ?? ""}
-  title={titled((n.title as string) ?? "", box.level)}
+  title={titled(titleOf(box, n), box.level)}
   sub={[box.lead, (n.sub as string) ?? ""].filter(Boolean).join(" · ")}
   {click}
   tip={n.tip}

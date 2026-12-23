@@ -213,6 +213,7 @@ describe("the host's looks", () => {
     v.now({ look: [2, 40, 40, "follow"], actor: [40, 40] });
     expect(corner(v)).toEqual([4, 0]);
     expect(v.words()).toEqual(["Aida off screen (c)"]);
+    expect(v.words("^home")).toEqual(["Aida off screen (^home)"]); // a fight's key
     v.act("recentre");
     expect([corner(v), v.follow, v.words()]).toEqual([[30, 35], true, []]);
   });

@@ -569,12 +569,12 @@ export class MapView {
   }
 
   /** The view's own words in the pane's border. */
-  words(): string[] {
+  words(home = "c"): string[] {
     const pct = Math.round(this.zoom * 100);
     const out: string[] = [];
     if (this.f?.fixed === null && this.fitted) out.push(`zoom fit ${pct}%`);
     else if (this.f?.fixed === null && pct !== 100) out.push(`zoom ${pct}%`);
-    if (this.actorOff && this.f?.name) out.push(`${this.f.name} off screen (c)`);
+    if (this.actorOff && this.f?.name) out.push(`${this.f.name} off screen (${home})`);
     return out;
   }
 }
