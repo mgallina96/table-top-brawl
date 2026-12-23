@@ -208,7 +208,7 @@ in the dialogs, and SHALL do nothing else on the action list.
 
 #### Scenario: Back from the details
 
-- **WHEN** the details have the focus (`D`) and the user presses Esc
+- **WHEN** the details have the focus (`d`) and the user presses Esc
 - **THEN** the action list has the focus
 
 #### Scenario: The map keeps Esc
