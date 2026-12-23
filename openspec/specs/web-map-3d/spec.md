@@ -907,7 +907,8 @@ of the morph the 3D camera SHALL map the corners of every cell of the window to 
 `MapCanvas.cellRect()` gives the same cell at the map's zoom (its column `tactical[0] + 2 (c - flat[0])`, its line
 `tactical[1] + (r - flat[1])`), placed by the flat canvas's corner in the 3D canvas's box, within half a device pixel.
 The cells of the window that the two views draw alike (no fighter, body, figure or callout on them) SHALL then show
-the same colours in both, within the difference of the floor texture's resampling.
+the same colours in both, within the difference of the floor texture's resampling. Water and lava SHALL show their
+moving loop through the whole transition, on the same clock as in the two views, never their cells' glyphs.
 
 #### Scenario: The tactical view's place
 
@@ -928,6 +929,11 @@ the same colours in both, within the difference of the floor texture's resamplin
 - **WHEN** a transition toward the tactical view is held at the end of its morph on a room with two fighters
 - **THEN** at sample cells of bare floor the 3D canvas's colours are within 12 levels a channel of the flat canvas's
   once the transition ends, and a wall cell next to the floor shows on the same pixels in both
+
+#### Scenario: Water through the transition
+
+- **WHEN** a map with a river switches between the 3D view and the tactical view
+- **THEN** the river shows its moving surface on every frame of the transition, and its glyphs on none
 
 ### Requirement: Input during the transition
 

@@ -4,7 +4,7 @@
 import { createCanvas, Path2D as SkiaPath2D } from "@napi-rs/canvas";
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ACTOR, MapCanvas, type Metrics } from "../src/grid";
+import { ACTOR, MapCanvas, WATER, type Metrics } from "../src/grid";
 import { YOUNG_FRAME_MS, type GroundMark } from "../src/ground";
 import type { LivingEntry } from "../src/lying";
 import { Scene3D, type SceneData } from "../src/map3d/scene";
@@ -154,4 +154,28 @@ it("A card built again: the old material given back after the render that draws 
   tick();
   expect(order[0]).toBe("render");
   expect(order).toContain("dispose");
+});
+
+it("The tactical sheet's water: its loop, never its glyph, and on the floor's clock", () => {
+  const water = rows();
+  for (let y = 0; y < ROWS; y++) for (const x of [5, 6]) water[y][x] = ["≈≈", "#5ab0e0", "#10263a", WATER];
+  const cells = Array.from({ length: ROWS }, (_, y) => [[5, y], [6, y]] as [number, number][]).flat();
+  shown(node({ cells: water, floor: water, liquid: { water: cells } as SceneData["liquid"] }));
+  scene.flatBox = () => [0, 0, COLS * 2 * METRICS.cw, ROWS * METRICS.lh];
+  const glyphs = vi.spyOn(MapCanvas.prototype as unknown as { drawLabel: (...a: unknown[]) => void }, "drawLabel");
+  const sheet = (scene as unknown as { sheetCanvas: HTMLCanvasElement }).sheetCanvas;
+  const look = () => {
+    const [x, y] = [5 * 2 * METRICS.cw, 3 * METRICS.lh];
+    return [...sheet.getContext("2d")!.getImageData(x, y, 4 * METRICS.cw, METRICS.lh).data].join();
+  };
+  scene.morphTo("tactical");
+  while (!scene.canvas.dataset.sheet) tick();
+  expect(glyphs.mock.calls.filter((c) => (c[5] as Cell)?.[0] === "≈≈")).toEqual([]);
+  const first = look();
+  drawAll.mockClear();
+  drawn();
+  tick(125); // the loop's next frame, the transition still on
+  expect(scene.morphing).toBe(true);
+  expect(drawAll).not.toHaveBeenCalled();
+  expect(look()).not.toBe(first);
 });

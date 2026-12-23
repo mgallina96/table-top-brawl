@@ -873,7 +873,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **The handoff is pixel for pixel.** A 3D end frame that only projects the same corners is not enough: the floor's
   texture is minified three times, so its glyphs come out blurred and half a pixel off. So the window's bare floor is
   drawn by its own MapCanvas with the flat map's zoomed metrics (the sheet: the flat canvas's characters and lines,
-  its own Ground), on a quad over the floor that fades in with the outside mix, read texel for pixel (nearest) at
+  its own Ground and LiquidLayer, stepped on the liquids' clock), on a quad over the floor that fades in with the outside mix, read texel for pixel (nearest) at
   the morph's end and filtered before. Two placements matter: the 3D canvas sits on a whole device pixel (Map3D nudges
   it inside its box: WebGL at a fraction of a pixel is resampled by the page) and is shown pixelated; and the flat
   canvas's box (flatBox(), the still's box toward 3D) is taken as the page shows it, measured in Chromium at ratios 1

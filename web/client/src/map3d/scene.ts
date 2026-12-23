@@ -437,6 +437,10 @@ export class Scene3D {
   private sheetUnder = make(1, 1);
   private sheetOver = make(1, 1);
   private sheetLines = make(1, 1);
+  private sheetGrid = new CellGrid(); // the window's cells
+  private sheetLiquid = new LiquidLayer(); // its water and lava, on the floor's clock (the same loop, frame for frame)
+  private sheetWet = make(1, 1);
+  private sheetFrame = -1; // the liquids' frame it shows
   private floorOwed: Box[] = []; // the boxes of cells that changed and are not drawn on the floor's canvas yet
   private floorDue = false; // some of them wait for no young mark's step: drawn on the next display frame
   private floorSetup = ""; // what the floor's canvas was sized by (setFloor())
@@ -460,6 +464,7 @@ export class Scene3D {
     this.fog = new FogLayer(this.fogCanvas, make);
     this.fogTex = this.smooth(this.fogCanvas);
     this.liquid.onReady = () => (this.floorDirty = true);
+    this.sheetLiquid.onReady = () => (this.sheetKey = ""); // drawn again on the transition's next frame
     this.light.effectClock = (now) => this.clock(now);
     this.ground.airborne = true; // a fresh mark's flying pieces are the scene's (vfx/gore.ts) until they land
     this.vfxMeshes = new VfxMeshes(this.scene, this.pieces);
@@ -1317,22 +1322,20 @@ export class Scene3D {
    * changed. Its canvas is set up as the flat map sets up its own (the same metrics, the box's characters and lines,
    * the window's first cell where the tactical view puts it), with the window's cells of the bare floor alone, so
    * its pixels are the flat canvas's for every cell no fighter, body or figure stands on. */
-  private setSheet(l: Layout, box: [number, number, number, number]): void {
+  private setSheet(l: Layout, box: [number, number, number, number], now: number): void {
     const d = this.data;
     if (!d) return;
     const m = this.zoomed();
     const chars = Math.max(1, Math.round(box[2] / m.cw));
     const lines = Math.max(1, Math.round(box[3] / m.lh));
     const key = JSON.stringify([l.cam, l.tactical, m.cw, m.lh, m.dpr, box[2], box[3], this.floorRev, d.bg]);
-    if (key === this.sheetKey && this.sheetMesh) return;
-    this.sheetKey = key;
+    if (key === this.sheetKey && this.sheetMesh) return this.stepSheet(now);
     const [c0, r0, cw, rh] = l.cam;
     const offset: [number, number] = [l.tactical[0] - 2 * c0, l.tactical[1] - r0];
     const sized = this.sheetMap.size.join();
     this.sheetMap.setup(m, chars, lines, offset, d.bg);
     const [w, h] = this.sheetMap.size;
-    for (const c of [this.sheetUnder, this.sheetOver, this.sheetLines]) if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
-    const now = performance.now();
+    for (const c of [this.sheetUnder, this.sheetOver, this.sheetLines, this.sheetWet]) if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
     const g = this.sheetGround;
     g.airborne = true;
     g.setLiquid(d.liquid);
@@ -1343,15 +1346,21 @@ export class Scene3D {
     const place = this.sheetMap.place();
     const lit = g.compose(this.sheetUnder, this.sheetOver, place, d.raised, (x, y) => this.sheetMap.cellRect(x, y), now, make);
     const lined = drawPaths(this.sheetLines, place, d.paths, d.pathColours);
-    this.sheetMap.ground = { under: this.sheetUnder, over: lit ? this.sheetOver : null, paths: lined ? this.sheetLines : null, liquid: null };
+    // the liquids as both views show them: taken from the whole floor, so the window's edge is no shore
+    const water = new Set((d.liquid?.water ?? []).map(([x, y]) => `${x},${y}`));
+    const flows = this.sheetLiquid.prepare(this.floorGrid, water, `${w},${h},${JSON.stringify(place)}`);
+    this.sheetKey = key; // after the loops asked for: one here already is in this drawing
+    this.sheetFrame = frameAt(now);
+    if (flows) this.sheetLiquid.paint(this.sheetWet.getContext("2d")!, (x, y) => this.sheetMap.cellRect(x, y), this.sheetFrame);
+    const liquid = flows ? { image: this.sheetWet, ready: this.sheetLiquid.ready } : null;
+    this.sheetMap.ground = { under: this.sheetUnder, over: lit ? this.sheetOver : null, paths: lined ? this.sheetLines : null, liquid };
     this.sheetMap.coverStains = this.floorMap.coverStains;
-    const grid = new CellGrid();
-    grid.rows = this.floorGrid.rows.map((row, y) => {
+    this.sheetGrid.rows = this.floorGrid.rows.map((row, y) => {
       const out: Cell[] = [];
       if (y >= r0 && y < r0 + rh) for (let x = c0; x < c0 + cw; x++) if (row[x]) out[x] = row[x];
       return out;
     });
-    this.sheetMap.drawAll(grid);
+    this.sheetMap.drawAll(this.sheetGrid);
     if (!this.sheetTex || !this.sheetNear || sized !== this.sheetMap.size.join()) {
       this.sheetTex?.dispose();
       this.sheetNear?.dispose();
@@ -1382,6 +1391,16 @@ export class Scene3D {
     this.canvas.dataset.sheet = `${chars},${lines}`;
   }
 
+  /** The sheet's liquids drawn again when their loop stepped. */
+  private stepSheet(now: number): void {
+    const f = frameAt(now);
+    if (f === this.sheetFrame || !this.sheetLiquid.cells.length) return;
+    this.sheetFrame = f;
+    this.sheetLiquid.paint(this.sheetWet.getContext("2d")!, (x, y) => this.sheetMap.cellRect(x, y), f);
+    this.sheetMap.drawCells(this.sheetGrid, this.sheetLiquid.cells as unknown as CellPatch[]); // the window's alone
+    if (this.sheetTex && this.sheetNear) this.sheetTex.needsUpdate = this.sheetNear.needsUpdate = true;
+  }
+
   /** The sheet gone (the transition over). */
   private dropSheet(): void {
     if (this.sheetMesh) {
@@ -1404,7 +1423,7 @@ export class Scene3D {
     this.fold = foldAt(t.p);
     const l = this.layout();
     const box = this.flatBox();
-    if (l && box && this.fold.outside > 0) this.setSheet(l, box);
+    if (l && box && this.fold.outside > 0) this.setSheet(l, box, now);
     const start = this.goal;
     if (this.fold.e > 0 && l && start) this.posed(poseAt(this.fold.e, start, l));
     else this.steer(now);
