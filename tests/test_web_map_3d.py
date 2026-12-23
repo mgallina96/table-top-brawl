@@ -1857,9 +1857,9 @@ def test_the_handoff_over_a_gap_in_chromium(chromium, tmp_path, monkeypatch):
         switch_view(page)
         held_at_m(page)
         frames(page, 3)
+        corners = project_many(page, [p for x, y in GAP for p in ((x, 0, y), (x + 1, 0, y + 1))])  # the view is held
         points = []
-        for x, y in GAP:
-            (x0, y0), (x1, y1) = project(page, (x, 0, y)), project(page, (x + 1, 0, y + 1))
+        for (x0, y0), (x1, y1) in itertools.batched(corners, 2):
             points += [[x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy] for fx in (0.2, 0.5, 0.8) for fy in (0.2, 0.5, 0.8)]
         three = shot(page)
         page.evaluate(HOLD.format("false"))
