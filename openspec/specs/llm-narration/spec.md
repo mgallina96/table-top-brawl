@@ -92,8 +92,8 @@ a death or an ending, while how it looks (the wounds, the bodies, the decisive m
 and no game words; one to four sentences for one exchange, a paragraph of about eight for a few, up to two or three paragraphs for
 many, where every decisive moment (a death, someone going down, out cold, pinned or giving up, a perfectly placed
 blow) is kept and told in full and the rest is grouped as the fight around them; a finisher has a full paragraph
-of its own, six to ten sentences, on top of those lengths, told stage by stage with each wound paired with the
-victim's reaction (the sounds, the spasms, what their body does without them, by where the hurt is); the
+of its own, as long as its pace asks, on top of those lengths; a death stays with the one dying, told as it was dealt
+(below), by the one or two reactions that say the most and never by a list of all a dying body can do; the
 style's samples are never quoted), the setting's style (`narrator.md`), the fighters (name, kind,
 pronoun when known, and who they are: a creature's description and notes, said once for all the spawn of one
 creature; a person's tier and style, notes, `initiative_reason` and stat `reasons` in words), sent with the style and
@@ -252,6 +252,51 @@ SHALL have an autopsy without being asked; with several, the last one only.
 - **WHEN** no setting of the chain names `finisher_chance`, then the parent names 10, then the child names 100
 - **THEN** the chance is 40, then 10, then 100, each read without a restart; a value outside 0 to 100 is a malformed
   `setting.json`
+
+### Requirement: How a death is told
+
+Every death in the window, a finisher or not, SHALL be dealt a treatment, named in the request, always about the one
+who dies: a way in (their body, senses, intent, understanding, voice, or something of theirs), how they meet it (fight,
+bargain, disbelieve, rage, stay stubborn, or be caught), a pace (sudden, drawn out, cut off) and an ending on them (a
+last act, a last perception, the body settling, a gesture left unfinished). It SHALL fit who dies (a beast and a machine
+have a smaller choice each) and how: no voice when the blow is aimed at, or the finisher's idea names, the head, the face
+or the throat; nothing that takes time when the blow itself is the end. The fixed prompt SHALL have the facts, the
+wound and a finisher's idea win over it.
+
+The treatment SHALL be drawn among the ones least worn by the last deaths told, in this fight and in the other fights of
+the saves, the recent ones and those of the same fighter counting more. Each `tell` entry SHALL keep the treatments it
+was told with (`deaths`), which the narrator panel doesn't show; a line rewritten or taken back counts, so a retry is
+dealt another. A log without them, or that can't be read, SHALL count for nothing.
+
+#### Scenario: Always the victim's
+
+- **WHEN** A kills B, with a finisher or without
+- **THEN** the request says how to tell B's death: what of B to follow, how B meets it, the pace and what of B it ends on
+
+#### Scenario: A ruined throat
+
+- **WHEN** the finisher's idea is to stamp on the neck
+- **THEN** B's death is never told by their voice
+
+#### Scenario: No time
+
+- **WHEN** the blow itself is the end
+- **THEN** the death is never drawn out, and B neither fights nor bargains
+
+#### Scenario: A rat and a machine
+
+- **WHEN** a rat dies, and a machine
+- **THEN** neither bargains, speaks nor understands
+
+#### Scenario: Across fights
+
+- **WHEN** a death was told in another fight of the saves, and the same fighter dies in this one
+- **THEN** none of the parts dealt then is dealt again
+
+#### Scenario: A retry
+
+- **WHEN** a passage with a death is written again
+- **THEN** its death is dealt another treatment, and the entry keeps the new one
 
 ### Requirement: Picking the turn
 

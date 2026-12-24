@@ -117,6 +117,12 @@ key's flow), `narratepanel.py` (what `L` asks), `askpanel.py` (a question on an 
   tally), so the prose and the floor can't disagree. The words are in `BANDS`; the model never gets the share.
 - **A `kill` step's death is a `Whole`, not a `Ruin`**: found by its `Damaged` of cause `EV.KILL` (`narrator.slain()`), it
   gives the model the action's description as all the blow does. No finisher is rolled for it; a picked one replaces it.
+- **How a death is told is dealt, not asked for** (`deaths.py`): a prompt that lists what a dying body does gets the
+  whole list back every time, from every model, and "be creative" gets the model's one favourite answer. So
+  `narrator.SYSTEM` and `narrator.md` hold principles, no stock reactions and no sample that shows one, and `deaths.deal()`
+  draws a `Treatment`, always about the victim. Before adding an example of a reaction to either, expect to read it in
+  every death. What was dealt is in the `tell` entry (`deaths`) and `deaths.recent()` reads it from the saves' logs: the
+  keys alone, since old prose in the request is copied.
 - **Common finishers aren't in the `Library`** (`R.common_finishers()`): no rule reads them and they are read on every
   press, so a text is tuned with the fight open (`l` again is a retry). Their tag keys are an action's
   `self_tags*` ones, matched by the same `tags_problem()`.

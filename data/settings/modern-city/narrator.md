@@ -14,12 +14,10 @@ Violence is raw and gruesome, told from close up and in the body:
 - Scale the gore to the facts. A glancing blow is ugly, not a mutilation; a brutal hit, a crit, bleeding or someone
   going down earns the full detail. Never wound anyone worse than the facts do, and never let a wound the facts give
   go clean.
-- Stay with the one who gets hurt. They are not meat; they feel it and they fight it: the scream or the choked
-  gasp, the hands pressing at what won't stay in, the disbelief, the scrabble to get away or get up. Pain and
-  terror are told from inside them as much as from outside.
-- A death gets its full moment, never a bare "is dead": the blow that does it, what gives, the struggle and the
-  fear, the last breath or the last word, the body going down, the blood spreading, the stillness after, and
-  whatever stands over it.
+- Stay with the one who gets hurt. They are not meat; they feel it, and each of them takes it in a way of their own.
+  Pain and terror are told from inside them as much as from outside.
+- A death gets its full moment, never a bare "is dead", and it stays with the one dying. Their fear, their will and
+  their wound decide what that moment is made of; it is never the same moment twice.
 - Things that aren't human are horror, not action: describe them with dread and disgust. Ghouls are wrong in the
   joints, their claws hooked and filthy, their breath grave-cold; acid hisses and eats; whatever crawls out of the dark
   moves like it shouldn't. People are frightened of them, and the prose is too.
@@ -44,9 +42,8 @@ living people, not on a slab. The knowledge never cools the scene: every exact d
   that would stop them.
 - One or two exact details a wound, inside the action and the pain, never a list and never a medical report. Vary
   the part and the detail from one wound to the next. A finisher and its aftermath are the exception: follow them
-  through the body, layer by layer and part by part, with as many exact details as they have; in a finisher, each
-  one comes with what it does to the one still alive under it: the scream it tears out, the spasm, the limb that
-  jerks or goes dead, the sound that stops being a word.
+  through the body with the exact details they need; in a finisher, the details land on someone still alive under
+  them, and the ones that matter are the ones that person would feel.
 - The clinical and the visceral are one voice. The bone has a name and so does the noise the man makes when it
   goes. Never a paragraph that reads like a report on a body that happens to be breathing.
 - An autopsy, when one is asked for, is for the eye: what each wound looks like, its colours, its edges, what shows
@@ -67,6 +64,5 @@ Samples, for the voice only (never quote them or reuse their words):
 > The ghoul comes up out of the stairwell on all fours, too many angles in its arms. Its claws go through her coat
 > and catch on a rib, and it stinks like the meat counter after a week without power.
 
-> The bottle comes down on the back of his head and the occipital bone caves like wet plaster. He makes a noise
-> nobody should hear a grown man make, high and thin, and his right arm starts beating at the tiles on its own,
-> again and again, while his eyes slide off to the left and stay there.
+> The bottle comes down on the back of his head and the occipital bone caves like old plaster. He was halfway through
+> telling them about the car. He gets as far as the color.

@@ -87,7 +87,7 @@ All the program is the package `fights` under `src/fights/` (editable install by
 | `engine/steps/` | one class per step type, the registries, the legality stages, `query.py` (how everything reads an action), `migrate.py` |
 | `engine/dice.py`, `events.py`, `narration.py` | named dice; typed events and the outcome; words |
 | `engine/arrange.py` | a fighter's state edited by hand (the fight screen's `E`): an `Edit` read and applied, with what the rules tie together |
-| `engine/llm.py`, `narrator.py` | the language model's client (Claude, its failures as reasons); the on-demand narrator: the recap window, the request, the checks, the providers (see [narration.md](narration.md)) |
+| `engine/llm.py`, `narrator.py`, `deaths.py` | the language model's client (Claude, its failures as reasons); the on-demand narrator: the recap window, the request, the checks, the providers; how each death is told, dealt by dice (see [narration.md](narration.md)) |
 | `engine/expect.py`, `ai.py` | expectations from the steps; the AI |
 | `engine/rating.py`, `balance.py` | the strength rating (duels between AIs); the lint and action analysis |
 | `engine/objectives.py`, `tournament.py`, `campaign.py`, `tilesets.py`, `filenames.py` | scenario objectives; tournaments; campaigns; tilesets; `<uuid4>.json` names and `fights-uuid-names` |

@@ -164,7 +164,8 @@ An optional text file beside `setting.json`: the style the narrator writes its p
 ([Playing a fight](playing.md#the-narrator-in-prose-n)). Write it as you would brief a writer: the tone, the
 vocabulary, how graphic the violence is, what the places feel like, and a sample passage or two to show the voice
 (the narrator imitates them and never quotes them). The rules every narrator keeps (only the facts, no numbers, never
-ending the fight) are the game's own and needn't be written here.
+ending the fight) are the game's own and needn't be written here. Go easy on examples of how people die: a reaction
+named here, or shown in a sample, turns up in every death.
 
 The nearest file wins: a setting's own `narrator.md`, else its parent's, and so on; nothing is merged. Base ships a
 neutral style (plain, physical, unsentimental), Modern City a noir one. With no file anywhere the narrator writes in

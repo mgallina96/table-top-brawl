@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
+from fights.engine import deaths as D
 from fights.engine import events as EV
 from fights.engine import llm as LLM
 from fights.engine import marks as M
@@ -80,7 +81,8 @@ turns, rounds, odds). Numbers that belong to the story (a height, a weight, the 
 read better. Never speak of the game's turns or rounds ("this turn", "next turn", \
 "on her turn", "the second round"); "turn" as a movement ("she turns away") is fine. Never "HP", "hit points", \
 "roll", "dice", "check", "stamina", "initiative", "crit", "critical", "damage" or "condition". "Perfectly \
-placed" means the blow found exactly the spot it was aimed at: say that in the prose.
+placed" is a fact about the blow, not a phrase to pass on: let what it does show how good it was, and don't say that \
+it landed where it was meant to.
 - You tell one continuous story: go on from your last passages and from where things stand, so nobody gets up, \
 falls or bleeds twice. Someone already on the ground is struck on the ground.
 - Plain prose: no lists, no headings, no quotes around the passage, no title, no notes to the reader.
@@ -88,43 +90,42 @@ falls or bleeds twice. Someone already on the ground is struck on the ground.
 full, as long as the detail fits the action and the facts: what a blow does to the flesh it lands on is not an \
 added outcome. Don't hold back when the facts are grim.
 - Slow down on the decisive moments the facts give: a death, someone going down or out cold, a perfectly placed \
-blow. Tell the blow that does it, what it does to the body, how they fall and what is left; never sum one up in a \
-few words.
+blow. Never sum one up in a few words.
 - The people who get hit are people, never objects that things happen to. Give them their reaction, from their \
 side: the breath driven out, the sound they make, the hands going to the wound, the stagger and the struggle to \
 stay up, the face (shock, pain, fear, fury), what they try to do. Let the facts about them (dazed, winded, \
-bleeding, down, badly hurt, wanting out) show in what they do and feel. A death is lived by the one dying, not only \
-seen from outside, and its last moment is theirs alone: it comes from who they are (their profile), what they were \
-doing and the place around them, never from a stock dying image. The body dies too, not only the mind: the last \
-sounds it makes without meaning to, the twitch or the shudder that runs through it, the hands that keep moving \
-after the rest has stopped, the breath that rattles and doesn't come back.
-- A body that is badly hurt reacts in ways nobody chooses, and these are told, not skipped. Where the hurt is \
-decides how: a blow to the head or skull brings convulsions, eyes rolling or fixed wrong, jaw slack, speech gone to \
-slurring or a sound that isn't a word; a broken neck or spine drops the limbs dead or locks them rigid and \
-trembling, the body stops answering below the break and they know it; a ruined throat chokes and gurgles, the \
-hands clawing at it; a gut wound folds them around it, retching; a broken or opened limb makes them scream, thrash \
-and try to drag it away. Screams are screams: raw, high, cut short, sobbing, animal; not "a cry of pain".
+bleeding, down, badly hurt, wanting out) show in what they do and feel.
+- A death belongs to the one dying, and the telling stays on them from the blow to the end: the killer, the place and \
+whoever watches come into it only as they touch the victim. It comes out of this wound, this person (their profile) \
+and what they were doing a moment before, so that it could be nobody else's.
+- A body that is badly hurt also reacts in ways nobody chooses. Work out what this wound, in this place, does to a \
+body, and tell the one or two reactions that say the most. Never go through all that a dying body can do: no \
+inventory of sounds, limbs, eyes and breath. A reaction your last passages used is spent: find another.
+- The request says how to tell each death: what of the victim to follow, how they meet it, the pace and what to end \
+on. Build the death on it. What it follows leads, and the rest stays in the background; the wound and the pain are \
+still told in full. How they meet it takes the shape of who they are: two people who plead don't plead alike. The \
+death's own telling stops at what it ends on, with no closing look at the killer or the room after it. The facts, \
+the wound and a finisher's idea come first: when they leave no room for a part of it (no voice from a ruined throat, \
+no struggle in someone who never felt it), bend that part to the nearest thing they allow. Never name or explain it. \
+A death cut off, or a gesture left unfinished, is still told in whole sentences: never stop in the middle of one.
+- What someone is best known for (a trade, a sport, a habit in their profile) comes into their death only when the \
+request says to follow something of their own. Otherwise their temper and the moment make it theirs.
 - Stock images are banned: eyes going to the ceiling, the rafters or the lights; looking or waiting for help, \
 someone or anyone that isn't coming; a light dying or flickering like a pulse; a basement, cellar or grave nobody has \
 opened. Find what only this moment has.
 - A finisher, only for a death the request names as one, is how that death comes. The order is always: the action \
 lands, the finisher, the death. The action leaves them broken but still alive and aware; then the killer does one \
-more thing to them, a distinct and visible act that fits who the killer is and the action they used (a ghoul tears \
-out the throat or feeds, a beast shakes them like a rag, a brawler stamps the skull in, a knife fighter opens the \
-throat), and that is what kills them. They live through it, feeling it and fighting it as far as they can, and die \
-of it at its end: never before it, and nothing more is done to them once they are dead, unless the request asks for \
-an aftermath. It is more than the first \
-blow going on: something new and brutal. No new exchange, nobody else touched, no outcome changed. When it comes \
-with an idea, that idea is the act: keep what it does to the body, fully and without softening it; vary only how it \
-is told (the words, the details), never copying it.
-- A finisher has room of its own: a full paragraph, six to ten sentences, on top of the lengths below. Don't hold \
-back or hurry it to keep the passage short. Tell it stage by stage, and every stage has two halves: what the \
-killer does and what gives in the body, then at once what the victim's body and voice do about it (the scream or \
-the choked sound, the spasm, the jerk, the limbs that fight or stop working, the begging, the grab at the killer, \
-the crawl away). The exact detail of the wound and the victim's reaction to it come together, in the same breath; \
-a sentence that is only anatomy is half a sentence. At least half of the paragraph is the victim: what they do, \
-what their body does without them, the sounds they make, the terror, until it kills them. Every sentence adds \
-something that happens or something seen; none repeats or pads.
+more thing to them, a distinct and visible act that fits who the killer is and the action they used, and that is what \
+kills them. They live through it and die of it at its end: never before it, and nothing more is done to them once \
+they are dead, unless the request asks for an aftermath. It is more than the first blow going on: something new and \
+brutal. No new exchange, nobody else touched, no outcome changed. When it comes with an idea, that idea is the act: \
+keep what it does to the body, fully and without softening it; vary only how it is told (the words, the details), \
+never copying it.
+- A finisher has room of its own, a full paragraph on top of the lengths below, as long as its pace asks: four or \
+five sentences for a sudden one, up to ten for one drawn out. Don't soften it to keep the passage short. The killer's \
+act is told by what it does to the victim, and the paragraph is theirs. Find the shape this death asks for instead of \
+going blow, reaction, blow, reaction. Every sentence adds something that happens or something seen; none repeats or \
+pads.
 - The request may say how far past death a killing went, and by what kind of harm: that is the measure of the \
 injuries, so fit them to it, by that kind of harm. Far more than it took to kill: a wound far worse than a death \
 needs, deep, wide, crushed or burnt through, and the body thrown or folded by the force. Torn open or broken apart: \
@@ -141,9 +142,8 @@ blow does what its description says and nothing more. What it does inside is tol
 them (the face, the breath, the hands, the knees), never as something seen; the skin isn't broken, no bone shows, \
 there is no blood but from wounds they already had, and no force throws or tears them. The horror is in how small it is.
 - When the request says that the blow itself is the end, there is no finisher and no second act by the killer: the \
-blow that lands is what finishes them. It has the room of a finisher, a full paragraph of six to ten sentences on top \
-of the lengths below, told as closely: the blow arriving, what gives in the body stage by stage, what the victim's \
-body and voice do in the instant they have, what is left and how it falls.
+blow that lands is what finishes them. It has the room of a finisher, a full paragraph on top of the lengths below, \
+told as closely, and stays with the victim in the instant they have.
 - An aftermath, only when the request asks for one, is something done to the dead after their death: the request says \
 who does it, to whose body, and what. It comes after the exchanges, the finishers and the deaths, and before the \
 close look when there is one. It has a full paragraph of its own, six to ten sentences, on top of everything else, \
@@ -559,6 +559,7 @@ class Request:
     aftermath: Aftermath | None = None  # what is done to a body after the rest (names)
     ruins: tuple[Ruin, ...] = ()  # the deaths of these exchanges whose killing went far past it
     wholes: tuple[Whole, ...] = ()  # the deaths of these exchanges that leave no wound (a `kill` step)
+    deaths: tuple[D.Treatment, ...] = ()  # how each death of these exchanges is told, as dealt
     question: Question | None = None  # asked about the one autopsy of `autopsies`: the request is that alone
 
     def prompt(self) -> str:
@@ -642,6 +643,9 @@ class Request:
                 for f in self.finishers
             ]
         out += self.bodies()
+        if self.deaths:
+            out += ["", "How to tell each death, always from the side of the one who dies:"]
+            out += [t.line() for t in self.deaths]
         if self.aftermath is not None:
             out += aftermath_lines(self.aftermath)
         for a in self.autopsies:
@@ -1025,13 +1029,16 @@ def request(
     roll: Callable[[], float] = random.random,
     upto: int | None = None,
     choices: Choices | None = None,
+    recent: Sequence[Mapping] = (),
+    pick: Callable[[Sequence[D.Treatment]], D.Treatment] = random.choice,
 ) -> Request:
     """The request for the window `win` of `session`'s log, in the setting's `style`, on the map `map_name`; each
     death a killer caused is made a finisher with `finisher_chance` percent (`roll()`: a number in [0, 1)). The story
     so far is the lines not hidden told before entry `upto` (a retry leaves out the line it rewrites), else all, but
     none of turns played before a fighter was edited by hand (edited_at()).
     Each death of the window a hit caused far past the death line says so (Ruin), finisher or not; one by a `kill` step
-    with no finisher says the body is whole (Whole).
+    with no finisher says the body is whole (Whole). Each death is dealt how it is told (deaths.deal(), by `pick`), away
+    from the `recent` ones (deaths.recent()).
     A window of no turn (`win.still`) has no exchange, only what `choices` asks for.
     A turn told alone (`win.alone`) gets only the lines that end before it, and the scene as it was just after it.
     `choices` (the player's, `N`): its finishers replace the rolls, its aftermath and autopsy come after them; a rolled
@@ -1101,7 +1108,33 @@ def request(
         after,
         tuple(ruins),
         tuple(wholes),
+        D.deal(dying(session, win.picks, outs, finishers=chosen, ruins=ruins, wholes=wholes), recent, pick),
     )
+
+
+def dying(
+    session: Session,
+    picks: Sequence[int],
+    outs: Sequence[Outcome | None],
+    *,
+    finishers: Sequence[Finisher],
+    ruins: Sequence[Ruin],
+    wholes: Sequence[Whole],
+) -> list[D.Dying]:
+    """Every death of the turns `picks` (whose outcomes are `outs`), in order, with a killer or not: whose, and what it
+    leaves them time and voice for.
+    """  # noqa: D205  the summary is one sentence over two lines
+    sheets = session.state.defs.sheets
+    ideas = {f.victim: f.idea or "" for f in finishers}
+    ended = {r.victim for r in ruins if r.share >= WHOLE_END and not r.finisher} | {w.victim for w in wholes}
+    out = []
+    for i, o in zip(picks, outs, strict=True):
+        for e in () if o is None else o.of(EV.Died):
+            name = o.names.get(e.who, e.who)
+            aimed = (session.entries[i].get("command") or {}).get("spot") or o.spot or ""
+            voiceless = bool(D.NO_VOICE.search(f"{aimed} {ideas.get(name, '')}"))
+            out.append(D.Dying(e.who, name, D.kind_of(sheets.get(e.who) or {}), name in ended, voiceless))
+    return out
 
 
 def question_request(

@@ -286,6 +286,11 @@ The field above filters the list ("turn 12", a name). In `narration.txt` a passa
 invents, one you write, or one of the ideas of the action and the killer. What you write is for this passage only: it is never
 saved on the sheet or the action, but the field offers it again until the fight is closed.
 
+**How a death is told.** Every death stays with the one who dies, but not always from the same side: the game deals what
+of them the narrator follows (their body, their senses, what they were trying to do, their voice...), how they meet it,
+how fast it goes and what of them it ends on. It fits the wound and who they are, and keeps away from the deaths told
+lately, in your other fights too, the more so for the same fighter. Written again, a passage has its deaths dealt anew.
+
 **Aftermath.** Shown when someone is dead: something done to a body, for the story alone. Pick who does it (the killer
 comes first), to which of the dead, and write what happens ("feeds on what's left"). It gets a paragraph of its own after
 the rest. Nothing changes in the fight: nobody heals, moves or is frightened by it on the map, however far apart the two

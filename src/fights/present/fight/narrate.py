@@ -22,6 +22,7 @@ import os
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from fights.engine import deaths as D
 from fights.engine import llm as LLM
 from fights.engine import narrator as NR
 from fights.engine import paths as P
@@ -162,6 +163,7 @@ class Narrate:
                 finisher_chance=SET.finisher_chance(),
                 upto=retry,
                 choices=offer.choices,
+                recent=D.recent(entries, f.session.folder),
             )
         except (ReplayError, SystemExit) as e:  # SystemExit: a malformed finishers file
             f.notify(FAILED.format(e), severity=WARNING)
@@ -185,6 +187,7 @@ class Narrate:
                 notes=notes,
                 told=told,
                 autopsies=req.autopsies,
+                deaths=req.deaths,
                 again=lambda: self.ask(offer),
             ),
         )
@@ -303,10 +306,12 @@ class Narrate:
         notes: tuple[str, ...] = (),
         told: dict | None = None,
         autopsies: tuple[NR.Autopsy, ...] = (),
+        deaths: tuple[D.Treatment, ...] = (),
         again: Callable[[], None] | None = None,
     ) -> None:
         """The worker's result: a line recorded (or the one `offer` rewrites, whose entry was `told`) and shown, with
-        the `notes` of what was asked for and the `autopsies` found in it, or a notice why not (nothing recorded).
+        the `notes` of what was asked for, the `autopsies` found in it and how its `deaths` were told, or a notice why
+        not (nothing recorded).
         """  # noqa: D205  the summary is one sentence over two lines
         f = self.fight
         if (written := self.written(result, again)) is None:
@@ -335,6 +340,7 @@ class Narrate:
             "turns": NR.turn_span(f.session, win),
             **({"autopsies": bodies} if autopsies else {}),
             **({"notes": list(notes)} if notes else {}),
+            **({"deaths": [t.record() for t in deaths]} if deaths else {}),
         }
         if k is None or told is None:
             f.session.tell(text, through, model, through if win.alone else None, about)
