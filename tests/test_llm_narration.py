@@ -296,7 +296,7 @@ def test_the_models_name(duo, monkeypatch):
     assert context["text"].startswith("The fighters:") and context["cache_control"] == {"type": "ephemeral"}
     assert "B" in call["messages"][0]["content"] and "The fighters:" not in call["messages"][0]["content"]
     monkeypatch.delenv(LLM.MODEL_ENV)
-    assert LLM.model_name() == LLM.DEFAULT_MODEL == "claude-sonnet-5-5"
+    assert LLM.model_name() == LLM.DEFAULT_MODEL == "claude-sonnet-5-6"
 
 
 def test_the_games_own_credentials(monkeypatch, tmp_path):
@@ -2087,7 +2087,7 @@ def test_the_settings_model(tmp_path, monkeypatch):
         ('{"narrator_model": "claude-haiku-5-5"}', "claude-haiku-5-5"),
         ('{"narrator_model": 3}', LLM.DEFAULT_MODEL),
         ("not json", LLM.DEFAULT_MODEL),
-        ('{"narrator_model": "claude-opus-5-5"}', "claude-opus-5-5"),
+        ('{"narrator_model": "claude-opus-5-6"}', "claude-opus-5-6"),
     ):
         (tmp_path / "settings.json").write_text(text, encoding="utf-8")
         assert client.model == model
@@ -2104,10 +2104,10 @@ def test_picking_the_model(duo):
         h = panel(pilot)
         assert h.presenter.values[NP.MODEL] == NR.SCRIPTED_MODEL
         assert [v for _, v in h.find(NP.MODEL).options] == [*LLM.MODELS, NR.SCRIPTED_MODEL]
-        h.pick(NP.MODEL, "claude-opus-5-5")
+        h.pick(NP.MODEL, "claude-opus-5-6")
         await narrate(pilot)
         await press(pilot, "N", "enter")
-        assert tells(app)[0]["model"] == "claude-opus-5-5"
-        assert "opus-5-5" in pilot.harness.text(f"{shown_id(app)}head")
+        assert tells(app)[0]["model"] == "claude-opus-5-6"
+        assert "opus-5-6" in pilot.harness.text(f"{shown_id(app)}head")
 
     run(make_app(duo, ["One.", "Two."]), t)

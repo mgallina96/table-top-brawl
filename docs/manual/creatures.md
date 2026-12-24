@@ -89,7 +89,8 @@ glow and a scorch) and, on a good hit, sets people alight and knocks them down.
 Its `superhumans.json` has two men who look like anybody, fight bare-handed and usually kill an ordinary person with
 one blow; on no one's side, they each lean one way. The **drifter** leans hero: enormously strong, halving blows, blades
 and bullets, with a full swing, a freight train of a charge, a one-hand slam, a thunderclap that dazes everyone near
-him, and a pulled punch that puts someone to sleep instead of killing them; he stops holding back (`bloodlust`) when
+him, a ground burst (the floor explodes under his feet, throwing everyone within three cells and leaving him untouched),
+and a pulled punch that puts someone to sleep instead of killing them; he stops holding back (`bloodlust`) when
 someone on his side falls nearby. The **gentleman** leans villain: quicker and more precise but easier to hurt, with two
 fingers through the breastbone, a dash that cuts as he goes by, a round of introductions that touches everyone beside
 him, a turn of the jaw in a clinch and a quiet word that can root someone to the spot; he is out to kill (`dead`).

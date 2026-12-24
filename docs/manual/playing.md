@@ -352,8 +352,8 @@ and was dropped"), and nothing is recorded; press `N` again for another try.
   `$env:FIGHTS_ANTHROPIC_API_KEY = "sk-ant-..."; uv run fight`. Offline, when the API fails, or when the key prompt is
   closed, the narrator says why and the fight goes on untouched.
 - **The model.** `"narrator_model"` in `data/settings.json` ([Settings](settings.md#narrator_model)), or another one picked
-  in the panel (`N`) for this fight. It ships as `claude-sonnet-5-5`: `claude-haiku-5-5` is about twenty times cheaper and faster, but
-  softens grim finishers; `claude-opus-5-5` is about twice the price and `claude-fable-5-2` four times.
+  in the panel (`N`) for this fight. It ships as `claude-sonnet-5-6`: `claude-haiku-5-5` is about twenty times cheaper and faster, but
+  softens grim finishers; `claude-opus-5-6` is about twice the price and `claude-fable-5-2` four times.
 - **The cost.** A passage is one request: about a cent with Sonnet, so a long fight costs well under a dollar.
 
 A passage is written once and kept in the fight's log (`fight.commands`): resuming, replaying (`uv run fights-web

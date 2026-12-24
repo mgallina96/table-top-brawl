@@ -270,6 +270,50 @@
           ]
         },
         {
+          "id": "ground_burst",
+          "name": "ground burst",
+          "description": "stamps once and the ground explodes under his feet, throwing everyone near him off theirs while he stands untouched in the middle",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 3
+          },
+          "cost": 8,
+          "finishers": [
+            {
+              "text": "stamps once, and the blast coming up through the ground leaves very little of the victim to land",
+              "chance": 25
+            }
+          ],
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "12d12",
+              "stat": "STR"
+            },
+            {
+              "step": "push",
+              "cells": 2
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
           "id": "shake_it_off",
           "name": "shake it off",
           "description": "rolls his shoulders, lets out a long breath and picks a bit of metal out of his sleeve",

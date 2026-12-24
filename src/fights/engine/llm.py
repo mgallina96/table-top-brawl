@@ -23,8 +23,8 @@ if TYPE_CHECKING:
 MODEL_ENV = "FIGHTS_NARRATOR_MODEL"  # names another model than settings.json's, for one run
 KEY_ENV = "FIGHTS_ANTHROPIC_API_KEY"  # the game's own API key: no other credential is read when it is set
 PROFILE_ENV = "FIGHTS_ANTHROPIC_PROFILE"  # the game's own `ant auth login --profile NAME` profile, likewise
-DEFAULT_MODEL = "claude-sonnet-5-5"  # Haiku 5.5 softened the grim finishers the settings ask for; about a cent a line
-MODELS = ("claude-haiku-5-5", DEFAULT_MODEL, "claude-opus-5-5", "claude-fable-5-2")  # offered by L, cheapest first
+DEFAULT_MODEL = "claude-sonnet-5-6"  # Haiku 5.5 softened the grim finishers the settings ask for; about a cent a line
+MODELS = ("claude-haiku-5-5", DEFAULT_MODEL, "claude-opus-5-6", "claude-fable-5-2")  # offered by L, cheapest first
 MAX_TOKENS = 8192  # a crowd's recap with a finisher, an aftermath and an autopsy; thinking counts against it
 EFFORT = "low"  # a retelling needs no deliberation; it keeps the wait to a few seconds
 

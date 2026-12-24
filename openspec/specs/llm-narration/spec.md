@@ -547,7 +547,7 @@ lint warning.
 
 ### Requirement: The narrator provider
 
-The model SHALL be reached through a provider: the Anthropic one (model `claude-sonnet-5-5`, or the one
+The model SHALL be reached through a provider: the Anthropic one (model `claude-sonnet-5-6`, or the one
 `FIGHTS_NARRATOR_MODEL` names; low effort) and a scripted one for tests. The Anthropic provider SHALL use the game's
 own credentials when it has them: `FIGHTS_ANTHROPIC_API_KEY`, else `FIGHTS_ANTHROPIC_PROFILE` (an `ant auth login`
 profile), else the key in the key file (`FIGHTS_ANTHROPIC_KEY_FILE`, by default `anthropic-api-key` in the per-user
@@ -582,7 +582,7 @@ sent again; the prompt closed SHALL show the notice. Tests SHALL NOT construct t
 #### Scenario: The settings' model
 
 - **WHEN** `data/settings.json` has `"narrator_model": "claude-haiku-5-5"` and no environment variable names one
-- **THEN** that model is asked, read at every request; with no such key, or one that isn't text, `claude-sonnet-5-5` is
+- **THEN** that model is asked, read at every request; with no such key, or one that isn't text, `claude-sonnet-5-6` is
 
 #### Scenario: Picking the model
 
