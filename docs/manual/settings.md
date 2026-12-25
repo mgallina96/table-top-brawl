@@ -21,7 +21,7 @@ data/settings/modern-city/
   lighting.json     (optional: how the light looks in the browser)
   narrator.md       (optional: the style of the narrator's prose, `N`)
   common/actions/   common/objects/   common/creatures/   common/finishers/
-  fighters/   maps/   scenarios/   tournaments/   campaigns/   tiles/   icons/
+  fighters/   maps/   scenarios/   tournaments/   campaigns/   tiles/   icons/   portraits/
 ```
 
 A folder a setting doesn't need can be left out. `data/settings.json` names the default setting:
@@ -96,6 +96,15 @@ fight does and draws it again a moment after each save, with the zoom strip (the
 (the cell grid and the line its baseline lands on) and a problems pane that says why a save is refused while the
 last good figure stays on the map.
 
+### Portraits
+
+`portraits/` holds the pictures on the fighters' cards in the [3D view](map.md#the-3d-view-and-the-tactical-view), each
+a small JSON file of coloured pixels a sheet's `portrait` names (by the file name without `.json`;
+[Characters](characters.md)). A setting sees its parents' portraits, and one of its own with the same name replaces
+theirs. They are made from a picture by [`fights-portrait`](command-line.md#portraits-from-a-picture), not by hand; a
+file that isn't valid is reported by the lint, and its fighter is drawn as without one. The shipped one is Hatsumi
+Masane's, `hatsumi_masane`.
+
 ### `setting.json`
 
 <!-- generated: setting-fields -->
@@ -104,7 +113,7 @@ last good figure stays on the map.
 | --- | --- |
 | `name` | The setting's name, shown on the start menu, in the editor's title and beside each saved run. The folder's name is its id (what `--setting`, `extends` and a save use); either picks it. |
 | `extends` | The id of the setting whose library this one builds on: its items are this setting's too, unless this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own. |
-| `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures`, `finishers` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name without `.svg`). |
+| `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures`, `finishers` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds`, `portraits` (key: the file name without `.json`), `icons` (key: the name without `.svg`). |
 | `currency` | The money's words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the narrator "some dollars". Absent: the parent's, and coin/coins when no setting of the chain names one. |
 | `finisher_chance` | The chance, in percent (0 to 100), that the prose narrator (`N`) makes a death a finisher: the action breaks the victim, then the killer ends them in a way that fits who they are. Read on every press, so a change needs no restart. Absent: the parent's, and 40 when no setting of the chain names one. |
 

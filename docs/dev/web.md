@@ -815,8 +815,19 @@ remembered in the data root's `settings.json`). Its shape, and why:
   picture on purpose: it then takes the soil (painted after it), the light, the fog and the fall with no code of its
   own, unlike the tags, which are the page's text. The pictures are the mosaic's own size (a person's 192 px, about
   132 px a cell): the design's CARD_SCALE 3 was sized for a 48 px picture that never was. Nothing assumes a
-  one-colour picture (the plate and the stains go over any ink): portraits will be multicolour. The side ring and the
+  one-colour picture (the plate and the stains go over any ink): portraits are multicolour. The side ring and the
   tag anchor are built only with the side overlay on (it is in the rebuild key); the dark disc at the feet always.
+- **A portrait is indexed pixels, and its features are never drawn (fighter-portraits).** `portraits/<name>.json` holds
+  a hex digit a pixel and its palette: the engine checks it with the standard library, it diffs, and it goes in the
+  node as it is (about 4 kB, kept by the tree's patches like the icons' shapes), where a PNG would need a decoder in the engine or a route of
+  its own. It is a field apart from `icon` because the flat map's cells are too small for one; an icon then only gives
+  the card its size. `cards.ts` fills two canvas pixels a side for each (96 rows: a person's 192 px), never scaling. The chest label
+  goes to the middle of the body at its height, not of the picture's box: a slim figure cut its letters.
+  The importer (`src/fights/portraitmaker.py`, its numbers tuned by eye on one render, in `portraiter.py`'s command)
+  draws no eye, brow or mouth: painted ones, however small, read as a cartoon smile and were rejected; soft skin tones
+  from the render's own shading suggest a face. For the same reason a pixel is face or hair, never the blend of the
+  two a plain reduction gives. Skin and pale cloth can't be told apart by colour, hence the hints, kept in the file's `source` so a
+  portrait can be made again. Look at `--preview` after touching any number: no test can say it looks right.
 - **The actor's marker is a control.** A white ring (`ACTOR_RING`, MeshBasicMaterial, `renderOrder` 7, depth-tested,
   no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effects'
   meshes (6), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
