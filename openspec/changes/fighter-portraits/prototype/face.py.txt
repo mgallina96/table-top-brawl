@@ -1,0 +1,39 @@
+"""The face suggested: each mosaic pixel is face or hair (never a mix), the face only soft skin tones from the render."""
+import tune2 as T
+from tune2 import *
+from concurrent.futures import ProcessPoolExecutor as X
+def face_mask(c,al,f):
+    x0,y0,x1,y1=f; g=8; m=np.zeros(al.shape,bool); s=(c[...,0]>.5)&(c[...,1]>.012)&(al>.5); m[y0-g:y1+g,x0-g:x1+g]=s[y0-g:y1+g,x0-g:x1+g]
+    lb,n=ndi.label(m); m=lb==1+np.argmax(np.bincount(lb.ravel())[1:])
+    yy,xx=np.mgrid[-13:14,-13:14]; return ndi.binary_fill_holes(ndi.binary_closing(m,xx*xx+yy*yy<=169))
+def figure(c,al,fm,px,gain,floor,P=None,n=16,f0=None):
+    h=int(np.ceil(c.shape[0]/px)); p=c.shape[0]/h; ys,xs=np.nonzero(fm); box=(xs.min(),ys.min(),xs.max(),ys.max())
+    v,on,(dx,dy)=down(c,al,h,f0 or (0,0,1,1),.7 if f0 else .35,.13); H,W=on.shape
+    B=lambda a:boxes(a,p,dx,dy,W,H); f=(fm*al)[...,None]; o=al[...,None]*(1-fm[...,None])
+    Af,Ao=B(f),B(o); vf=B(c*f)/np.maximum(Af,1e-3); vo=B(c*o)/np.maximum(Ao,1e-3)
+    near_=Af[...,0]>.02; isf=near_&(Af[...,0]>=Ao[...,0])
+    L=vf[...,0]; md=np.median(L[isf]); L=np.clip(md+(L-md)*gain,md-floor,md+.05)+.055
+    lit=c[fm&(c[...,0]>.72)]; hue=np.arctan2(np.median(lit[:,2]),np.median(lit[:,1])); C0=np.median(np.hypot(lit[:,1],lit[:,2]))
+    C=C0+(md+.055-L)*.16; face=np.stack([L,C*np.cos(hue),C*np.sin(hue)],-1)
+    r=np.where(near_[...,None],np.where(isf[...,None],face,vo),v); r[near_,0]=.13+.87*r[near_,0]
+    if P is None:
+        wt=np.ones(on.shape); wt[isf]=7; P=kmeans(r[on],wt[on],n)
+    return near(r,P),on,P
+def rag(img,mimg,px,a,m,gain,floor,P):
+    q,qa,_=ragdoll(img,a,m); k,_,_=ragdoll(mimg,a,m); return figure(q,qa,k[...,0]>.5,px,gain,floor,P)[:2]
+def job(a): return globals()[a[0]](*a[1:])
+V=[("no features",0,.0),("faint",.45,.06),("soft",.8,.11),("firmer",1.2,.17)]
+if __name__=="__main__":
+    import sys; pick=int(sys.argv[1]) if len(sys.argv)>1 else 2
+    with X(4) as ex:
+        (c,al,f),(t,tal,tf)=ex.map(job,[("treat","pose",R+"HatsumiMasane_TPose.png"),("treat","t",R+"HatsumiMasane_Pose.png")])
+        fm,tm=face_mask(c,al,f),face_mask(t,tal,tf); px=c.shape[0]/96
+        res=list(ex.map(job,[("figure",c,al,fm,px,g,fl,None,16,f) for _,g,fl in V])); _,g,fl=V[pick]; P=res[pick][2]
+        A8=tal*255; img=Image.fromarray(np.dstack([rgb(t),A8]).round().astype("uint8"),"RGBA"); mimg=Image.fromarray(np.dstack([tm*255]*3+[A8]).round().astype("uint8"),"RGBA")
+        A=[({},dict(head=(0,-60),uaL=(-45,0),laL=(-45,0),uaR=(45,0),laR=(45,0),ulL=(-25,45),llL=(0,45),ulR=(25,45),llR=(0,45))),({},{}),(dict(uaL=-78,laL=-6,uaR=62,laR=75,ulL=12,llL=4,ulR=-4),{}),(dict(torso=82,head=22,uaL=-60,laL=-70,uaR=100,laR=50,ulL=38,llL=-75,ulR=-18,llR=-40),{})]
+        rg=list(ex.map(job,[("rag",img,mimg,t.shape[0]/96,a,m,g,fl,P) for a,m in A]))
+    ims=[draw(r,on,6) for r,on,_ in res]; ls=[v[0] for v in V]
+    chk=rgb(np.where(fm[...,None],c,c*[.6,.3,.3])); chk=Image.fromarray(chk.astype("uint8")).crop((f[0]-60,f[1]-40,f[2]+60,f[3]+40)); chk=chk.resize((round(chk.width*340/chk.height),340))
+    sheet(ims+[draw(res[pick][0],res[pick][1],2)],ls+["at card size"],"face2_figures.png")
+    sheet([chk]+[i.crop((0,0,i.width,170)).resize((i.width*2,340),0) for i in ims],["face area"]+ls,"face2_heads.png")
+    sheet([draw(r,on,5) for r,on in rg],["parts","T-pose","near the portrait's pose","crumpled"],"face2_ragdoll.png")

@@ -1,0 +1,92 @@
+"""Tuned look: fringe stripped, OKLab palette with the head weighted, features kept, grid aligned to the face."""
+import numpy as np
+from scipy import ndimage as ndi
+from PIL import Image, ImageDraw, ImageFilter
+R="/Users/manuelgallina/code_projects/table-top-brawl/"; O=R+".scratch/portraits/"; FLOOR=(38,40,44)
+M1=np.array([[.4122214708,.5363325363,.0514459929],[.2119034982,.6806995451,.1073969566],[.0883024619,.2817188376,.6299787005]])
+M2=np.array([[.2104542553,.793617785,-.0040720468],[1.9779984951,-2.428592205,.4505937099],[.0259040371,.7827717662,-.808675766]])
+def lab(c):
+    c=c/255; l=np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4); return np.cbrt(l@M1.T)@M2.T
+def rgb(o):
+    l=((o@np.linalg.inv(M2).T)**3)@np.linalg.inv(M1).T; l=np.clip(l,0,1)
+    return np.clip(np.where(l<=.0031308,l*12.92,1.055*l**(1/2.4)-.055),0,1)*255
+def blur(a,r): return ndi.gaussian_filter(a.astype('float32'),(r,r,0),truncate=2.5)
+def alpha(im):
+    a=np.asarray(im).astype(float); bg=np.median(a[:40].reshape(-1,3),0); d=np.abs(a-bg).max(2)
+    lb,_=ndi.label(d<=14); al=lb!=lb[0,0]; hl,n=ndi.label((d<=2.5)&al)  # the border's background, then large true holes
+    big=np.flatnonzero(np.bincount(hl.ravel())>1500)[1:]; al&=~ndi.binary_dilation(np.isin(hl,big),iterations=2,mask=d<=14)
+    return ndi.binary_opening(al,iterations=1)
+def load(path):
+    """The figure cropped at half size: OKLab with the fringe replaced from inside, and its coverage."""
+    im=Image.open(path).convert("RGB"); al=alpha(im); A=Image.fromarray((al*255).astype("uint8")); box=A.getbbox()
+    A=A.crop(box); im=im.crop(box); s=(im.width//2,im.height//2)
+    core=np.asarray(A.filter(ImageFilter.MinFilter(13)).resize(s,Image.BOX)).astype(float)[...,None]/255
+    c=lab(np.asarray(im.resize(s,Image.BOX)).astype(float)); core=(core>.99)*1.
+    out=c*core; w=core.copy()
+    for r in (3,8,20):  # what the fringe covered takes the nearest inner colour
+        f=blur(c*core,r); k=blur(core,r); need=(w[...,0]<.5)&(k[...,0]>.01); out[need]=(f/np.maximum(k,1e-6))[need]; w[need]=1
+    left=w[...,0]<.5; out[left]=c[left]
+    return out,np.asarray(A.resize(s,Image.BOX)).astype(float)/255
+def calm(o,al,px):
+    """Chroma evened over about three mosaic pixels among like lightnesses: shading keeps, tints go."""
+    L=o[...,0]; num=np.zeros(o.shape[:2]+(2,)); den=np.zeros(o.shape[:2]+(1,))
+    for t in np.linspace(0,1,9):
+        w=(np.exp(-((L-t)/.09)**2)*(al>.5))[...,None]; g=np.exp(-((L-t)/.09)**2)[...,None]
+        num+=g*blur(o[...,1:]*w,px*2.2); den+=g*blur(w,px*2.2)
+    ab=num/np.maximum(den,1e-6); C=np.hypot(ab[...,0],ab[...,1])[...,None]; cap=.075
+    ab=np.where(C>cap,ab/np.maximum(C,1e-6)*(cap+(C-cap)*.35),ab); return np.concatenate([o[...,:1],ab],-1)
+def boxes(v,px,dx,dy,w,h):
+    ys=np.clip((np.arange(h+1)*px-dy).astype(int),0,v.shape[0]); xs=np.clip((np.arange(w+1)*px-dx).astype(int),0,v.shape[1])
+    c=np.pad(v.cumsum(0).cumsum(1),((1,0),(1,0),(0,0)))
+    s=c[ys[1:]][:,xs[1:]]-c[ys[:-1]][:,xs[1:]]-c[ys[1:]][:,xs[:-1]]+c[ys[:-1]][:,xs[:-1]]; return s/px**2
+def down(o,al,h,face,sharp,lift=.24):
+    px=o.shape[0]/h; w=int(np.ceil(o.shape[1]/px))+1; w+=w%2; H=h+4
+    q=o.copy(); fx0,fy0,fx1,fy1=[int(v) for v in face]
+    if sharp:  # local contrast: strong in the face (eyes, brows, mouth), light elsewhere
+        m=al[...,None]; mean=blur(o*m,px*1.6)/np.maximum(blur(m,px*1.6),1e-3); k=np.full(al.shape,.35); k[fy0:fy1,fx0:fx1]=sharp
+        q=o+(o-mean)*k[...,None]*[1,.15,.15]
+    best=None
+    for dy in np.arange(0,px,max(1,px/5)):
+        for dx in np.arange(0,px,max(1,px/5)):
+            A=boxes(al[...,None],px,dx,dy,w,H); v=boxes(q*al[...,None],px,dx,dy,w,H)/np.maximum(A,1e-3)
+            f=v[int((fy0+dy)/px):int((fy1+dy)/px)+1,int((fx0+dx)/px):int((fx1+dx)/px)+1,0]
+            s=f.std()
+            if best is None or s>best[0]: best=(s,v,A[...,0],dx,dy)
+        if not sharp: break
+    _,v,A,dx,dy=best; v=v.copy(); v[...,0]=lift+(1-lift)*np.clip(v[...,0],0,1.02); return v,A>.45,(dx,dy)
+def kmeans(x,wt,n):
+    rng=np.random.default_rng(1); s=np.array([1,2.2,2.2]); y=x*s; P=[y[np.argmax(wt)]]
+    for _ in range(n-1): P.append(y[(((y[:,None]-np.array(P))**2).sum(-1).min(1)*wt).argmax()])
+    P=np.array(P)
+    for _ in range(25):
+        k=((y[:,None]-P)**2).sum(-1).argmin(1)
+        P=np.array([np.average(y[k==i],axis=0,weights=wt[k==i]) if (k==i).any() else P[i] for i in range(n)])
+    return P/s
+def near(v,P): return P[(((v[...,None,:]-P)*[1,2.2,2.2])**2).sum(-1).argmin(-1)]
+def octants(v,on,P):
+    out=near(v,P); I,J=np.triu_indices(len(P)); D=(((v[...,None,:]-P)*[1,2.2,2.2])**2).sum(-1)*on[...,None]
+    for y in range(0,on.shape[0]-3,4):
+        for x in range(0,on.shape[1]-1,2):
+            d=D[y:y+4,x:x+2].reshape(8,-1); e=np.minimum(d[:,I],d[:,J]).sum(0); b=e.argmin()
+            pr=np.array([I[b],J[b]]); out[y:y+4,x:x+2]=P[pr[d[:,pr].argmin(1)]].reshape(4,2,3)
+    return out
+def draw(v,on,s):
+    c=np.kron(rgb(v),np.ones((s,s,1))); m=np.kron(on,np.ones((s,s)))>0; p=s+3
+    c=np.pad(c,((p,p),(p,p),(0,0))); m=np.pad(m,p); rim=np.asarray(Image.fromarray((m*255).astype("uint8")).filter(ImageFilter.MaxFilter(7)))>0
+    o=np.zeros(c.shape)+FLOOR; o[rim]=(8,8,9); o[m]=c[m]; return Image.fromarray(o.astype("uint8"))
+def sheet(ims,labels,name):
+    s=Image.new("RGB",(sum(i.width+24 for i in ims)+24,max(i.height for i in ims)+50),FLOOR); d=ImageDraw.Draw(s); x=24
+    for i,l in zip(ims,labels): s.paste(i,(x,40)); d.text((x,12),l,fill="white",font_size=17); x+=i.width+24
+    s.save(O+name); print(name,s.size)
+def make(o,al,h,face,sharp=1.6,n=16,octant=True):
+    v,on,(dx,dy)=down(o,al,h,face,sharp); px=o.shape[0]/h
+    wt=np.ones(on.shape); wt[int(face[1]/px):int(face[3]/px)+2,int(face[0]/px):int(face[2]/px)+2]=6
+    P=kmeans(v[on],wt[on],n); return (octants(v,on,P) if octant else near(v,P)),on
+if __name__=="__main__":
+    o,al=load(R+"HatsumiMasane_TPose.png"); face=[(1815-1446)/2,(240-176)/2,(1925-1446)/2,(415-176)/2]
+    src=draw(o,al>.5,1).resize((round(o.shape[1]*.62),round(o.shape[0]*.62)))
+    ims,lab_=[src],["source, fringe stripped"]
+    for h,sh,oc,l in((96,0,True,"96 averaged"),(96,1.6,True,"96 features"),(96,1.6,False,"96 features, free pixels"),(120,1.6,True,"120 features"),(120,1.6,False,"120 free pixels")):
+        c=calm(o,al,o.shape[0]/h); v,on=make(c,al,h,face,sh,16,oc); ims.append(draw(v,on,round(576/h))); lab_.append(l)
+    sheet(ims,lab_,"tuned.png")
+    z=[i.crop((0,0,i.width,170)).resize((i.width*2,340),0) for i in ims[1:]]; sheet(z,lab_[1:],"tuned_heads.png")

@@ -1,0 +1,92 @@
+"""Skin and cloth on their own ramps, eyes and mouth from landmarks, one palette for portrait and ragdoll."""
+import math
+from tune import *
+K=2160/1449
+CLOTH=dict(pose=[(1222,268),(1282,264),(1300,300),(1330,308),(1360,380),(1347,464),(1270,454),(1196,468),(1174,385),(1188,300)],
+ t=[(670,750),(758,750),(765,790),(805,803),(832,905),(817,1030),(616,1030),(598,905),(626,803),(668,790)])
+BOOTS=dict(pose=1130,t=1935); BOX=dict(pose=(1446,176),t=(64,823))
+MARK=dict(pose=dict(eyeL=(1840,321),eyeR=(1895,306),mouth=(1881,378)),t=dict(eyeL=(1028,995),eyeR=(1111,995),mouth=(1067,1081)))
+FACE=dict(pose=(1815,240,1925,415),t=(990,905,1140,1140))
+def loc(w,p): return ((p[0]-BOX[w][0])/2,(p[1]-BOX[w][1])/2)
+def treat(w,path):
+    o,al=load(path); px=o.shape[0]/96; m=Image.new("L",(o.shape[1],o.shape[0])); ImageDraw.Draw(m).polygon([loc(w,(x*K,y*K)) for x,y in CLOTH[w]],fill=255)
+    cloth=np.asarray(m)>0; cloth=cloth.copy(); cloth[int(loc(w,(0,BOOTS[w]*K))[1]):]=True
+    L=o[...,0]; f=[int(v) for v in loc(w,FACE[w][:2])+loc(w,FACE[w][2:])]; fl=o[f[1]:f[3],f[0]:f[2]]; fl=fl[fl[...,0]>.6]
+    print(w,"face skin",np.median(fl,0).round(3),"cloth",np.median(o[cloth&(L>.6)],0).round(3))
+    hue=math.atan2(*np.median(fl,0)[[2,1]]); hue=min(max(hue,math.radians(40)),math.radians(58))
+    skin=blur(((~cloth)&(L>.5)&(al>.5))[...,None]*1.,1.5)[...,0][...,None]*(~cloth)[...,None]
+    t=np.clip((L-.55)/.37,0,1); SL=.58+.29*t; SC=.074-.03*t
+    ramp=np.stack([SL,SC*math.cos(hue),SC*math.sin(hue)],-1)
+    c=calm(o,al,px); c[...,1:]*=np.clip((L-.2)/.35,.15,1)[...,None]   # darks near neutral
+    cl=cloth[...,None]&(L>.5)[...,None]; c=np.where(cl,c*[1,.45,.6]+[.02,0,0],c)
+    return c*(1-skin)+ramp*skin,al,f
+def stamp(v,on,pts,px,off,skin=None):
+    """Eyes a whole number of pixels either side of the face's middle, skin all round them, and the mouth."""
+    l,r,m=(np.array(pts[k],float) for k in ("eyeL","eyeR","mouth")); mid=(l+r)/2; d=m-mid; d/=np.hypot(*d); d=np.round(d) if np.abs(d).max()>.93 else d  # a small tilt is drawn upright
+    side=np.array([d[1],-d[0]]); half=max(1,round(np.hypot(*(r-l))/px/2-.3)); c=(mid+off)/px
+    def put(a,b,col):
+        x,y=np.floor(c+side*a+d*b).astype(int)
+        if 0<=y<v.shape[0] and 0<=x<v.shape[1] and on[y,x]: v[y,x]=col
+    lip=max(2,round(np.hypot(*(m-mid))/px))
+    if skin is not None:
+        for b in range(-1,lip+1):
+            for a in range(-half-(b>=0),half+1+(b>=0)):
+                if b<lip or abs(a)<=1: put(a,b,skin)
+    put(-half,0,EYE); put(half,0,EYE); put(0,lip,LIP)
+    return v
+EYE=(.27,.012,.004); LIP=(.60,.095,.04)
+def tone(v,on,pts,px,off):
+    m=(np.array(pts["eyeL"])+pts["eyeR"]+np.array(pts["mouth"]))/3
+    y,x=int((m[1]+off[1])/px),int((m[0]+off[0])/px); b=v[max(0,y-3):y+4,max(0,x-3):x+4].reshape(-1,3); b=b[(b[:,0]>.68)&(b[:,1]>.015)]
+    return np.median(b,0) if len(b) else np.array([.8,.045,.035])
+def clean(v,on,pts,px,off,f):
+    """The face's skin flattened toward its median, so the features alone stand out."""
+    y0,x0,y1,x1=[int(z/px) for z in (f[1]+off[1],f[0]+off[0],f[3]+off[1],f[2]+off[0])]
+    b=v[y0:y1+1,x0:x1+1]; s=b[...,0]>.62
+    if s.any(): md=np.median(b[s],0); b[s]=md+(b[s]-md)*.45
+    return v
+J=dict(neck=(715,790),shL=(618,835),shR=(812,835),elL=(345,838),elR=(1085,838),hipL=(650,1235),hipR=(782,1235),knL=(643,1680),knR=(790,1680),pel=(715,1190))
+J={k:loc("t",(x*K,y*K)) for k,(x,y) in J.items()}
+POLY=dict(head=[(560,540),(870,540),(870,800),(800,832),(762,768),(668,768),(630,832),(560,800)],torso=[(612,745),(818,745),(835,900),(870,1180),(870,1260),(715,1345),(560,1260),(560,1180),(595,900)],
+ uaL=[(325,780),(632,780),(608,905),(325,900)],laL=[(20,780),(365,780),(365,900),(20,900)],uaR=[(1105,780),(798,780),(822,905),(1105,900)],laR=[(1420,780),(1065,780),(1065,900),(1420,900)],
+ ulL=[(540,1190),(715,1190),(715,1705),(540,1705)],llL=[(540,1655),(716,1655),(716,2200),(540,2200)],ulR=[(716,1190),(890,1190),(890,1705),(716,1705)],llR=[(717,1655),(890,1655),(890,2200),(717,2200)])
+PAR=dict(torso=(None,"pel"),head=("torso","neck"),uaL=("torso","shL"),laL=("uaL","elL"),uaR=("torso","shR"),laR=("uaR","elR"),ulL=("torso","hipL"),llL=("ulL","knL"),ulR=("torso","hipR"),llR=("ulR","knR"))
+def ragdoll(img,ang,mv={}):
+    M={}
+    def mat(n):
+        if n not in M:
+            par,j=PAR[n]; a=math.radians(ang.get(n,0)); (x,y),c,s=J[j],math.cos(a),math.sin(a); dx,dy=mv.get(n,(0,0))
+            t=np.array([[c,-s,x-c*x+s*y+dx],[s,c,y-s*x-c*y+dy],[0,0,1]]); M[n]=t if par is None else mat(par)@t
+        return M[n]
+    S=np.array([[1,0,700],[0,1,500],[0,0,1.]]); out=Image.new("RGBA",(2400,2400))
+    for n in ("laL","uaL","laR","uaR","llL","ulL","llR","ulR","torso","head"):
+        m=Image.new("L",img.size); ImageDraw.Draw(m).polygon([loc("t",(x*K,y*K)) for x,y in POLY[n]],fill=255)
+        p=img.copy(); p.putalpha(Image.fromarray(np.minimum(np.asarray(m),np.asarray(img.getchannel("A")))))
+        out.alpha_composite(p.transform(out.size,Image.AFFINE,tuple(np.linalg.inv(S@mat(n))[:2].ravel()),Image.BILINEAR))
+    b=out.getbbox(); H=S@mat("head"); pts={k:tuple((H@[*loc("t",p),1])[:2]-np.array(b[:2])) for k,p in MARK["t"].items()}
+    a=np.asarray(out.crop(b)).astype(float); return lab(a[...,:3]),a[...,3]/255,pts
+def mosaic(c,al,px,pts,f=None,P=None,n=16,octant=True,sharp=.7):
+    h=int(np.ceil(c.shape[0]/px)); c2=c; w=(f if f else (0,0,1,1))
+    old=c.shape[0]/h; v,on,off=down(c2,al,h,w,sharp if f else .35,.13)
+    if f: v=clean(v,on,pts,old,off,f)
+    sk=tone(v,on,pts,old,off); v=stamp(v,on,pts,old,off,sk)
+    if P is None:
+        wt=np.ones(on.shape); wt[int(f[1]/old):int(f[3]/old)+2,int(f[0]/old):int(f[2]/old)+2]=5; P=np.vstack([kmeans(v[on],wt[on],n-3),[EYE,LIP,sk]])
+    r=octants(v,on,P) if octant else near(v,P)
+    r=stamp(r,on,pts,old,off,near(sk,P)); return r,on,P
+def job(a): return globals()[a[0]](*a[1:])
+def port(c,al,f,pts,h,o): r,on,P=mosaic(c,al,c.shape[0]/h,pts,f,octant=o); return r,on,P
+def pose_(img,px,a,m,P): q,qa,pp=ragdoll(img,a,m); return mosaic(q,qa,px,pp,P=P)[:2]
+if __name__=="__main__":
+    from concurrent.futures import ProcessPoolExecutor as X
+    with X(4) as ex:
+        (c,al,f),(t,tal,_)=ex.map(job,[("treat","pose",R+"HatsumiMasane_TPose.png"),("treat","t",R+"HatsumiMasane_Pose.png")])
+        pts={k:loc("pose",p) for k,p in MARK["pose"].items()}; V=((96,True),(96,False),(120,True),(120,False))
+        res=list(ex.map(job,[("port",c,al,f,pts,h,o) for h,o in V])); P=res[0][2]
+        img=Image.fromarray(np.dstack([rgb(t),tal*255]).round().astype("uint8"),"RGBA"); px=t.shape[0]/96
+        A=[({},dict(head=(0,-60),uaL=(-45,0),laL=(-45,0),uaR=(45,0),laR=(45,0),ulL=(-25,45),llL=(0,45),ulR=(25,45),llR=(0,45))),({},{}),(dict(uaL=-78,laL=-6,uaR=62,laR=75,ulL=12,llL=4,ulR=-4),{}),(dict(torso=82,head=22,uaL=-60,laL=-70,uaR=100,laR=50,ulL=38,llL=-75,ulR=-18,llR=-40),{})]
+        rag=list(ex.map(job,[("pose_",img,px,a,m,P) for a,m in A]))
+    ims=[draw(r,on,round(576/h)) for (r,on,_),(h,_o) in zip(res,V)]; ls=[f"{h}px "+("octants" if o else "free pixels") for h,o in V]
+    small=draw(res[1][0],res[1][1],2)
+    sheet(ims+[small],ls+["96 free, 2x"],"tuned5.png"); sheet([i.crop((0,0,i.width,170)).resize((i.width*2,340),0) for i in ims],ls,"tuned5_heads.png")
+    sheet([draw(r,on,5) for r,on in rag],["parts","T-pose","near the portrait's pose","crumpled"],"ragdoll5.png")
