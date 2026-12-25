@@ -84,6 +84,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     # the engine: its tests are core, whatever screen reads it
     ("src/fights/engine/*", NOTHING),
     ("src/fights/__init__.py", NOTHING),
+    ("src/fights/portraiter.py", NOTHING),  # fights-portrait and its picture work: tests/test_portraits.py, core
+    ("src/fights/portraitmaker.py", NOTHING),
     ("src/fights/*cli.py", NOTHING),  # fights-resolve, fights-world, ...: the command lines without a screen
 ]
 

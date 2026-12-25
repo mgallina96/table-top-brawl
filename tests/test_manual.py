@@ -278,6 +278,7 @@ PROGRAMS = (
     "fights-balance",
     "fights-world",
     "fights-web",
+    "fights-portrait",
 )  # the entry points: uv run fight
 MODULES = {
     "fights.fight": "fight",
@@ -287,6 +288,7 @@ MODULES = {
     "fights.engine.balance": "fights-balance",
     "fights.dmcli": "fights-world",
     "fights.web": "fights-web",
+    "fights.portraiter": "fights-portrait",
 }  # python -m fights.fight
 OLD = ("fight.py", "editor.py", "resolve.py", "rating.py", "balance.py")  # the old scripts: python fight.py
 
@@ -295,6 +297,7 @@ def parsers() -> dict:
     from fights import dmcli
     from fights import editor
     from fights import fight
+    from fights import portraiter
     from fights.engine import balance, rating
     from fights.web import server as web
 
@@ -306,6 +309,7 @@ def parsers() -> dict:
         "fights-balance": balance.parser(),
         "fights-world": dmcli.parser(),
         "fights-web": web.parser(),
+        "fights-portrait": portraiter.parser(),
     }
 
 

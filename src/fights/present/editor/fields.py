@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from fights.engine import balance as B
 from fights.engine import icons as IC
+from fights.engine import portraits as PT
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import vocab as V
@@ -428,11 +429,25 @@ class SettingIcons(Sequence):
         return iter(self._names())
 
 
+class SettingPortraits(SettingIcons):
+    """A `portrait` field's choices: the portraits the active setting's chain holds (portraits.names())."""
+
+    words = "one of the setting's portraits (its `portraits/` folder)"
+
+    def _names(self) -> list[str]:
+        return PT.names()
+
+
 ICON_HELP = (
     "The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole "
     "footprint as block and braille characters in their label's look (side colour, reversed on their turn, "
     "flashing when hit), with no label. Blank = their label. "
     "Only drawn: it changes no rule."
+)
+PORTRAIT_HELP = (
+    "The picture on their card in the 3D view: a portrait of the setting (portraits/<name>.json, made from a render "
+    "by `fights-portrait`), in its own colours, before their icon. The flat map ignores it. Blank = their icon, or a "
+    "person's shape in their side's colour. Only drawn: it changes no rule."
 )
 BLOOD_HELP = (
     "The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#1a4fd0' for a robot's oil). "
@@ -549,6 +564,7 @@ SHEET_SECTIONS = [
             Field("blood", "text", "blood", BLOOD_HELP),
             Field("gore", "enum", "gore", GORE_HELP, V.GORE_MATERIALS),
             Field("icon", "enum", "icon", ICON_HELP, SettingIcons()),  # type: ignore[arg-type]
+            Field("portrait", "enum", "portrait", PORTRAIT_HELP, SettingPortraits()),  # type: ignore[arg-type]
             Field("resistant", "multi", "resistant", RESISTANT_HELP, R.DAMAGE_TYPES),
             Field("immune", "multi", "immune", IMMUNE_HELP, IMMUNITIES),
             Field("traits", "json", "traits", TRAITS_HELP),

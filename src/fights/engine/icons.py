@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fights.engine import paths
+from fights.engine import settings as SET
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -58,34 +59,14 @@ class IconError(ValueError):
     """An icon file that can't be read or isn't a valid icon; the message names the file and the element."""
 
 
-def _layers() -> list[tuple[Path, frozenset[str]]]:
-    """The icon folders along the active chain, own first, each with the names the layers before it hide."""
-    folders = getattr(ICONS_PATH, "folders", None)
-    if folders is None:
-        return [(Path(ICONS_PATH), frozenset())]
-    return [(Path(f), ICONS_PATH.hidden_above(i)) for i, f in enumerate(folders)]
-
-
 def find(name: str) -> Path | None:
     """The file of icon `name`: `icons/<name>.svg` of the first setting along the chain that has it (None: none)."""
-    if not isinstance(name, str) or not name or "/" in name or "\\" in name or name.startswith("."):
-        return None
-    for folder, hidden in _layers():
-        if name.lower() in hidden:
-            return None
-        path = folder / f"{name}{SUFFIX}"
-        if path.is_file():
-            return path
-    return None
+    return SET.find_named(ICONS_PATH, name, SUFFIX)
 
 
 def names() -> list[str]:
     """Every icon along the active chain (the first setting that has a name wins; a hidden one is left out), sorted."""
-    seen: set[str] = set()
-    for folder, hidden in _layers():
-        if folder.is_dir():
-            seen |= {p.stem for p in folder.glob(f"*{SUFFIX}") if p.is_file() and p.stem.lower() not in hidden}
-    return sorted(seen)
+    return SET.names_in(ICONS_PATH, SUFFIX)
 
 
 @contextmanager
