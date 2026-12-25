@@ -54,9 +54,9 @@ background.
 
 - [Tuned on one fighter] -> the numbers are constants at the top of the importer; `--preview` shows the result before
   anything is written. Darker skin and coloured clothes are to be looked at with the second fighter.
-- [The chest label's plate covers part of the outfit] -> kept: it is what names the fighter with the side overlay off.
-- [The side's colour no longer fills the card] -> the label is in the side's colour and the ring shows in the side
-  overlay, as decided for `map-3d-cards`.
+- [The chest label's plate covers part of the outfit] -> removed from portraits (below): the picture names the fighter.
+- [The side's colour no longer fills the card] -> the side overlay shows it, as decided for
+  `map-3d-cards`.
 - [A light floor or a bright light washes the picture] -> the black rim stays, as on every card.
 
 ## What changed in practice
@@ -66,8 +66,10 @@ background.
 - **Lengths follow the figure's height.** The prototype's were pixels of one render. A figure is worked on 938 px tall,
   what the prototype's half size gave, and the cut's lengths scale with it, so a smaller picture goes the same way.
 - **The fringe is stripped at the figure's outermost pixels too** (the prototype left those on its box's edge).
-- **The label on a portrait is centred on the body and narrowed to it.** In a fight the plate, centred on the
-  picture's box, cut the "H" of "Ha" on her slim waist. The other cards are as they were.
+- **A portrait has no label.** On the chest the plate hid her waist; a smaller tag at the feet, tried next, hid a foot
+  and was too small to read. A portrait is recognisable by itself. The other cards are as they were.
+- **The side overlay borders a portrait instead of filling it.** Filled with the side's colour it lost what makes the
+  fighter recognisable; the border, the ring and the name tag show the side.
 - **A JSON Schema for the file,** `schemas/portrait.json`: every shipped JSON file must have one.
 - **Exactly 96 rows:** a grid offset that would spread the figure over 97 is passed over.
 - `icons.py`'s search along the chain moved to `settings.find_named()` and `names_in()`, shared with the portraits.

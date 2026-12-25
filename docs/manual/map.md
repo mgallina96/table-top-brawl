@@ -203,8 +203,9 @@ pillars stand up from the floor, each as tall as its tile says ([Maps](maps.md#t
 whose tile says nothing stands as a wall when it blocks sight and as a low block when it doesn't. A wall close to you,
 with open floor beyond it, is cut low so it doesn't hide what stands behind it. Fighters stand up as cards facing you:
 their portrait, in its own colours, for one whose sheet names a `portrait` ([Settings](settings.md#portraits)), else
-their icon or a person's shape in their side's colour. Their label is printed on the chest in the side's colour, on a small
-dark plate, like a jersey's number; a fighter down, or a body, lies flat on their cell, the label lying with the card. The cards
+their icon or a person's shape in their side's colour. A card with no portrait has its label printed on the chest in the
+side's colour, on a small dark plate, like a jersey's number; a portrait has
+none (ctrl+i, below, names everyone); a fighter down, or a body, lies flat on their cell, the label lying with the card. The cards
 are part of the world: the shade and the fog darken them, and with gore on ([Settings](settings.md#gore)) they get
 dirty as the flat map's labels do, with blood (or the fighter's own oil, ichor, bone or ash), char, acid and poison,
 the label included. A body keeps the dirt it died with, and the fighter whose turn it is keeps theirs (unlike the flat map).
@@ -230,7 +231,7 @@ the fighter whose turn it is move the camera, which glides there; the rest of th
 The camera can go past the map's edges, so a fighter by a wall can be in the middle of the view (ctrl+home, `[`, `]`), and a
 zoom keeps the spot you panned to. A small map in a fight that opens in 3D is zoomed to fit; `v` later keeps the zoom you
 have. The keys are the flat map's. Who is on which side is yours on demand: ctrl+i draws every fighter flat in their side's
-colour, with a ring of that colour at their feet and their label over their head (a fighter down keeps theirs over
+colour (a portrait keeps its own colours, inside a border of the side's), with a ring of that colour at their feet and their label over their head (a fighter down keeps theirs over
 the lying card, a body has none). The rings and the labels over the heads show only then, and by themselves while you
 pick a target on your own turn.
 

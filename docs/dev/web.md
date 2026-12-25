@@ -821,8 +821,11 @@ remembered in the data root's `settings.json`). Its shape, and why:
   a hex digit a pixel and its palette: the engine checks it with the standard library, it diffs, and it goes in the
   node as it is (about 4 kB, kept by the tree's patches like the icons' shapes), where a PNG would need a decoder in the engine or a route of
   its own. It is a field apart from `icon` because the flat map's cells are too small for one; an icon then only gives
-  the card its size. `cards.ts` fills two canvas pixels a side for each (96 rows: a person's 192 px), never scaling. The chest label
-  goes to the middle of the body at its height, not of the picture's box: a slim figure cut its letters.
+  the card its size. `cards.ts` fills two canvas pixels a side for each (96 rows: a person's 192 px), never scaling. It has
+  no chest label: the plate hid a slim body's waist, and a small tag at the feet, tried next, hid a foot and was too
+  small to read. The fighter is known by their looks, and the side overlay's tag still names them.
+  That overlay doesn't fill a portrait either (`sideInk` on the picture would hide it): borderCanvas() is its shape
+  grown past the rim, on a mesh just behind the card and its child, the only part drawn unlit in the side's colour.
   The importer (`src/fights/portraitmaker.py`, its numbers tuned by eye on one render, in `portraiter.py`'s command)
   draws no eye, brow or mouth: painted ones, however small, read as a cartoon smile and were rejected; soft skin tones
   from the render's own shading suggest a face. For the same reason a pixel is face or hair, never the blend of the
@@ -939,7 +942,7 @@ three places; empty at rest), `sheet` (the tactical sheet's characters and lines
 (the flat canvas's `draws` when it was taken), with `window.__fights.holdMorph = true` holding a transition at its
 end pose (the 3D canvas opaque) until set false; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
-cards whose side ring shows); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
+cards whose side ring shows), `borders` (the portraits bordered in the side overlay); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last
 render's draw calls); and on the flat map's
 canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a

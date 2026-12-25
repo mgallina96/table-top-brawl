@@ -12,7 +12,8 @@ with the user on Hatsumi Masane's renders and approved on 2026-12-25 (`prototype
 - **An importer:** `uv run fights-portrait NAME PICTURE` makes the portrait from a full-body render on a plain
   backdrop and names it in the sheet; `--preview` only writes a picture to look at.
 - **The 3D card:** a fighter with a portrait is drawn as it, in its own colours, rather than as the person shape or
-  their icon. The chest label, the soil, the side ring, the tag, lying and the fall stay as they are.
+  their icon. It has no chest label. The soil, the side ring, the tag, lying and the
+  fall stay as they are.
 - **Content:** Hatsumi Masane's portrait.
 
 Not in this change: the ragdoll and the T-pose parts it needs (`map-3d-ragdoll`, next), an editor screen for importing,

@@ -531,7 +531,7 @@ def test_a_name_typed_and_enter_in_a_field(chromium, data):
         p.focused = "f-name"
         session.changed()
         field_focused(page, "f-name")
-        page.keyboard.press("Control+a")
+        page.keyboard.press("ControlOrMeta+a")
         page.keyboard.type("Brick")
         poll(page, lambda: p.values.get("f-name") == "Brick")
         assert p.model.unsaved() and "*" in words(T.find(session.sent.screens[-1], "tree"))

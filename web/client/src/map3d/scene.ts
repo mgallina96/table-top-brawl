@@ -51,7 +51,7 @@ import { LiquidLayer, frameAt } from "../liquid";
 import { Lying } from "../lying";
 import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
-import { cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Card } from "./cards";
+import { BORDER_PX, borderCanvas, cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Card } from "./cards";
 import { Labels, type Label } from "./labels";
 import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
 import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
@@ -64,6 +64,7 @@ import { FOV, TILT, Transition, foldAt, poseAt, type Fold, type Layout, type Pos
 
 export type { CallEntry, SceneData };
 export const CARD_LEAST = 0.5; // a card is drawn at least this lit: a fighter in the dark can still be found
+const BORDER_BACK = 0.004; // a portrait's border is this far behind its picture, in cells (no two planes in one)
 export const FOOT_AHEAD = 0.3; // a standing card's foot is this much of their footprint south of its centre
 export const MARGIN = 0.92; // the window's share of the view (its edges kept clear of the pane's)
 const CALL_DROP = 0.25; // a callout this much lower than a name tag's middle (cells)
@@ -148,6 +149,7 @@ interface Standing {
   tag: THREE.Object3D | null; // the name tag's anchor (the side overlay's; a body has none): over the card, lying too
   topStand: THREE.Vector3; // over the head of the standing card (in the body's frame): the tag's place, a callout's
   top: THREE.Vector3; // ... and where that is now (the card may lie)
+  border: THREE.Mesh | null; // a portrait's border in its side's colour (the side overlay's)
   shade: THREE.Mesh | null; // their silhouette, once they had one (map-3d-levels)
   line: THREE.Line | null; // a ghost's line down to the level shown, once they were one
   ghost: boolean; // on a level above the one shown, now
@@ -590,10 +592,11 @@ export class Scene3D implements Stage {
     everyone.forEach(({ z }, i) => (this.standing[i].z = z));
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
     this.canvas.dataset.portraits = cards.flatMap((c) => (c.portrait ? [`${c.key}=${c.portrait}`] : [])).join(";");
+    this.canvas.dataset.borders = this.standing.flatMap((s) => (s.border ? [s.card.key] : [])).join(";"); // bordered, not filled
     this.canvas.dataset.sides = sideOverlay ? "1" : "0";
     this.canvas.dataset.soil = cards.flatMap((c) => (c.stain ? [`${c.key}=${stainKey(c.stain)}`] : [])).join(";");
     this.canvas.dataset.actor = cards.find((c) => c.actor)?.key ?? "";
-    this.canvas.dataset.chest = cards.flatMap((c) => (c.label.trim() ? [`${c.key}=${c.label.trim()}`] : [])).join(";");
+    this.canvas.dataset.chest = cards.flatMap((c) => (c.label.trim() && !(c.portrait && portraits?.[c.portrait]) ? [`${c.key}=${c.label.trim()}`] : [])).join(";");
     this.pose(performance.now());
   }
 
@@ -661,12 +664,15 @@ export class Scene3D implements Stage {
       ONES,
     );
     const material = this.material(this.texture(picture), CARD_LEAST, { transparent: true, side: THREE.DoubleSide });
-    if (d.sideOverlay) {
+    const portrait = card.portrait ? d.portraits[card.portrait] : undefined;
+    if (d.sideOverlay && !portrait) {
       const c = new THREE.Color(card.colour);
       material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1); // unlit, one colour (side-overlay)
     }
     const mesh = new THREE.Mesh(q.build(), material);
     mesh.renderOrder = 3;
+    const border = d.sideOverlay && portrait ? this.border(card, borderCanvas(portrait, make), w / picture.width) : null;
+    if (border) mesh.add(border);
     const body = new THREE.Group();
     body.position.set(cx, 0, cz);
     const flat = (g: THREE.BufferGeometry, color: string, opacity: number, y: number) => {
@@ -695,7 +701,23 @@ export class Scene3D implements Stage {
       body.add(tag);
     }
     this.scene.add(body);
-    return { card, z: 0, shade: null, line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+    return { card, z: 0, border, shade: null, line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+  }
+
+  /** A portrait's border in the side overlay: `canvas` (borderCanvas()) unlit in the side's colour, `cell` cells a
+   * pixel, just behind the picture, which stays as the world lights it. A child of the card: it moves and folds with it. */
+  private border(card: Card, canvas: HTMLCanvasElement, cell: number): THREE.Mesh {
+    const out = BORDER_PX * cell;
+    const [x, y0, y1] = [card.w / 2 + out, -out, card.h + out];
+    const q = new Quads();
+    q.add([[-x, y0, 0], [x, y0, 0], [x, y1, 0], [-x, y1, 0]], UNIT, Array(4).fill([card.cell[0] + card.size / 2, card.cell[1] + card.size / 2]), ONES);
+    const material = this.material(this.texture(canvas), 0, { transparent: true, side: THREE.DoubleSide });
+    const c = new THREE.Color().setStyle(card.colour, THREE.NoColorSpace); // a display value, as it goes out
+    material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1);
+    const mesh = new THREE.Mesh(q.build(), material);
+    mesh.position.z = -BORDER_BACK;
+    mesh.renderOrder = 3; // with the cards, drawn far to near: after those behind it, before its own picture
+    return mesh;
   }
 
   /** Every card placed and turned at `now`: its cell (the motion's slide and hop, map-3d-motion), the strike's lunge,
@@ -776,6 +798,11 @@ export class Scene3D implements Stage {
       uniforms.veil.value = seen;
       s.mesh.visible = seen > 0;
       material.depthWrite = !s.ghost;
+      if (s.border) {
+        const m = s.border.material as THREE.ShaderMaterial;
+        m.uniforms.veil.value = seen;
+        m.depthWrite = !s.ghost;
+      }
       this.ghostLine(s, y, card.tag ? up : 0);
       const shaded = below && !s.hidden;
       this.silhouette(s, shaded ? this.fold.fade : 0);

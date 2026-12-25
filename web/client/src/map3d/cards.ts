@@ -1,7 +1,8 @@
 // The fighters in the 3D view (web-map-3d): each a card standing at their feet, facing the camera and leaning back
 // LEAN degrees, their label printed on the chest in their side's colour (map-3d-cards), the side's ring and the name
 // tag only in the side overlay (scene.ts); a lying fighter or a body lies flat, turned to the side they fell to. A
-// fighter with a portrait is that picture in its own colours (fighter-portraits); else one with an icon is the icon's
+// fighter with a portrait is that picture in its own colours, with no label (fighter-portraits: they are known by
+// their looks, and a plate hides a slim body); else one with an icon is the icon's
 // mosaic (icons.ts, the flat map's figure) over their footprint; every other fighter is one built-in person shape
 // (PERSON), PERSON_CELLS tall, the same for everyone; these two in their side's colour. Built from the node's fields
 // the flat map already has (`living`, `lying` and `figures`) and its portraits.
@@ -30,6 +31,7 @@ export const CHEST_DOWN = 0.4; // the plate's middle: this share of the way down
 export const CHEST_FONT = '"Fira Code", monospace'; // the screen's font, bold
 
 export const PORTRAIT_PX = 2; // a portrait's pixel, in the card canvas's (96 rows: a person's 192 px)
+export const BORDER_PX = 8; // a portrait's border in the side overlay, outside its rim: this wide, in the same pixels
 
 /** A portrait: palette-indexed pixels, a row a string, a hex digit a pixel and "." for nothing (portraits.py). */
 export interface Portrait {
@@ -131,21 +133,38 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
 /** A portrait's picture, square: PORTRAIT_PX canvas pixels to each of its own, over a black rim that has RIM_PX round
  * the longer side, centred, its last row at the bottom (the rim under it). Each pixel is filled whole, never scaled. */
 function portraitCanvas(p: Portrait, make: MakeCanvas): HTMLCanvasElement {
-  const side = Math.max(p.width, p.height) * PORTRAIT_PX + 2 * RIM_PX;
-  const canvas = make(side, side);
-  const g = canvas.getContext("2d")!;
-  const [x0, y0] = [Math.floor((side - p.width * PORTRAIT_PX) / 2), side - RIM_PX - p.height * PORTRAIT_PX];
-  const each = (rim: number, ink: (digit: string) => string) =>
-    p.rows.forEach((row, y) =>
-      [...row].forEach((digit, x) => {
-        if (digit === ".") return;
-        g.fillStyle = ink(digit);
-        g.fillRect(x0 + x * PORTRAIT_PX - rim, y0 + y * PORTRAIT_PX - rim, PORTRAIT_PX + 2 * rim, PORTRAIT_PX + 2 * rim);
-      }),
-    );
-  each(RIM_PX, () => "#000");
-  each(0, (digit) => p.palette[parseInt(digit, 16)]);
+  const canvas = make(portraitSide(p), portraitSide(p));
+  fillPortrait(canvas, p, 0, RIM_PX, () => "#000");
+  fillPortrait(canvas, p, 0, 0, (digit) => p.palette[parseInt(digit, 16)]);
   return canvas;
+}
+
+/** A portrait's border for the side overlay (scene.ts, behind the card): its shape grown by the rim and BORDER_PX, in
+ * one ink, on a canvas BORDER_PX wider than its picture on every side. The shader gives it the side's colour. */
+export function borderCanvas(p: Portrait, make: MakeCanvas): HTMLCanvasElement {
+  const side = portraitSide(p) + 2 * BORDER_PX;
+  const canvas = make(side, side);
+  fillPortrait(canvas, p, BORDER_PX, RIM_PX + BORDER_PX, () => "#fff");
+  return canvas;
+}
+
+/** A side of a portrait's picture, in its canvas's pixels. */
+function portraitSide(p: Portrait): number {
+  return Math.max(p.width, p.height) * PORTRAIT_PX + 2 * RIM_PX;
+}
+
+/** A portrait's pixels on `canvas`, the picture's corner at (`pad`, `pad`), each grown by `grow` and in its `ink`. */
+function fillPortrait(canvas: HTMLCanvasElement, p: Portrait, pad: number, grow: number, ink: (digit: string) => string): void {
+  const g = canvas.getContext("2d")!;
+  const side = portraitSide(p);
+  const [x0, y0] = [pad + Math.floor((side - p.width * PORTRAIT_PX) / 2), pad + side - RIM_PX - p.height * PORTRAIT_PX];
+  p.rows.forEach((row, y) =>
+    [...row].forEach((digit, x) => {
+      if (digit === ".") return;
+      g.fillStyle = ink(digit);
+      g.fillRect(x0 + x * PORTRAIT_PX - grow, y0 + y * PORTRAIT_PX - grow, PORTRAIT_PX + 2 * grow, PORTRAIT_PX + 2 * grow);
+    }),
+  );
 }
 
 /** The icon's mosaic (`shapes`, null: the person shape), rimmed in black, in the card's colour. */
@@ -160,12 +179,13 @@ function shapeCanvas(c: Card, shapes: IconShape[] | null, make: MakeCanvas): HTM
 }
 
 /** A card's picture: the fighter's portrait (`portraits`), else their icon (`icons`' shapes), else the person shape;
- * then its chest label (chestLabel()) and its soil (`stain`, seeded by the fighter's key), both over the ink only. */
+ * then its chest label (chestLabel(); none on a portrait) and its soil (`stain`, seeded by the fighter's key), both
+ * over the ink only. */
 export function cardCanvas(c: Card, icons: Record<string, IconShape[]>, make: MakeCanvas, portraits: Record<string, Portrait> = {}): HTMLCanvasElement {
   const portrait = c.portrait ? portraits[c.portrait] : undefined;
   const canvas = portrait ? portraitCanvas(portrait, make) : shapeCanvas(c, (c.icon && icons[c.icon]) || null, make);
   const g = canvas.getContext("2d")!;
-  chestLabel(g, canvas.width, canvas.height, c);
+  if (!portrait) chestLabel(g, canvas.width, canvas.height, c);
   if (c.stain) stainGlyph(g, canvas.width, canvas.height, c.key, c.stain);
   return canvas;
 }
@@ -185,23 +205,10 @@ export function inkBox(g: CanvasRenderingContext2D, w: number, h: number): [numb
   return x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1];
 }
 
-/** The widest run of ink (alpha over 16) in row `y` of a picture `w` wide: [from, to], or null with none. */
-function inkRun(g: CanvasRenderingContext2D, w: number, y: number): [number, number] | null {
-  const data = g.getImageData(0, y, w, 1).data;
-  let best: [number, number] | null = null;
-  for (let x = 0, from = 0; x <= w; x++) {
-    if (x < w && data[x * 4 + 3] > 16) continue;
-    if (x > from && (!best || x - from > best[1] - best[0])) best = [from, x];
-    from = x + 1;
-  }
-  return best;
-}
-
 /** The card's label on its chest (`g` a picture `w` x `h` with its ink drawn): a PLATE CHEST_W x CHEST_H cells, the
  * label bold CHEST_TEXT cells tall in the card's colour on it (narrowed to fit the plate), centred across the ink and
- * CHEST_DOWN of the way down its box; on a portrait (a slim body, off its box's middle) centred across the body there
- * and narrowed to it, so no letter is cut; `source-atop`, so nothing lands outside the ink. No label, no plate. Returns
- * the plate's box [x, y, w, h] in the picture's pixels (none drawn: null). */
+ * CHEST_DOWN of the way down its box; `source-atop`, so nothing lands outside the ink. No label, no plate. Returns the
+ * plate's box [x, y, w, h] in the picture's pixels (none drawn: null). */
 export function chestLabel(g: CanvasRenderingContext2D, w: number, h: number, c: Card): [number, number, number, number] | null {
   const text = c.label.trim();
   const box = text ? inkBox(g, w, h) : null;
@@ -209,8 +216,7 @@ export function chestLabel(g: CanvasRenderingContext2D, w: number, h: number, c:
   const px = w / c.w; // the picture's pixels a cell
   const [pw, ph] = [CHEST_W * px, CHEST_H * px];
   const my = box[1] + CHEST_DOWN * (box[3] - box[1]);
-  const body = c.portrait ? inkRun(g, w, Math.floor(my)) : null;
-  const mx = body ? (body[0] + body[1]) / 2 : (box[0] + box[2]) / 2;
+  const mx = (box[0] + box[2]) / 2;
   const plate: [number, number, number, number] = [Math.round(mx - pw / 2), Math.round(my - ph / 2), Math.round(pw), Math.round(ph)];
   g.save();
   g.globalCompositeOperation = "source-atop";
@@ -222,7 +228,7 @@ export function chestLabel(g: CanvasRenderingContext2D, w: number, h: number, c:
   g.textBaseline = "middle";
   g.fillStyle = c.colour;
   const wide = g.measureText(text).width;
-  const room = Math.min(pw * 0.9, body ? body[1] - body[0] - 2 * RIM_PX : pw);
+  const room = pw * 0.9;
   if (wide > room) {
     g.translate(mx, my);
     g.scale(room / wide, 1);

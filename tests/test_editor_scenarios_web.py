@@ -333,7 +333,7 @@ def test_the_placer_in_chromium(chromium, data):
         field_focused(page, "scn-tags")  # the caret in the field: what the browser types is the field's
         page.keyboard.type("dark, wet")
         poll(page, lambda: doc.data.get("tags") == ["dark", "wet"])
-        page.keyboard.press("Control+z")  # the field's own undo (the browser's, in the page): the tags follow it
+        page.keyboard.press("ControlOrMeta+z")  # the field's own undo (the browser's, in the page): the tags follow it
         poll(page, lambda: doc.data.get("tags") != ["dark", "wet"])
         shown = page.input_value("[data-id=scn-tags] input")
         poll(page, lambda: doc.data.get("tags", []) == [t.strip() for t in shown.split(",") if t.strip()])

@@ -851,7 +851,9 @@ def test_printed_two_fighters_and_a_dragon_in_chromium(chromium, tmp_path, monke
 @pytest.mark.web
 def test_a_fighter_with_a_portrait_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "A fighter with a portrait": Aida's sheet names the red and white `halves`: her card is it (the
-    `portraits` hook), as tall as Zoie's person, and its red and white are on the screen, side by side on her legs."""
+    `portraits` hook), as tall as Zoie's person, and its red and white are on the screen, side by side on her legs.
+    Scenario "None on a portrait": only Zoie's card has its label printed. Scenario "A portrait in the overlay": hers
+    is the one card bordered (the `borders` hook)."""
     from test_portraits import portrait_sheet
     from test_web_mapview import fire_fight
 
@@ -862,6 +864,12 @@ def test_a_fighter_with_a_portrait_in_chromium(chromium, tmp_path, monkeypatch):
         scene(page)
         page.wait_for_function(f"({CANVAS}.dataset.cards || '').split(';').length === 2", timeout=15000)
         assert hook(page, "portraits") == ["aida_grassi=halves"]
+        assert [e.split("=")[0] for e in hook(page, "chest")] == ["zoie_ross"]  # no label on a portrait
+        page.keyboard.press("Control+i")  # the side overlay: her border, with both rings and tags
+        page.wait_for_function(f"{CANVAS}.dataset.borders === 'aida_grassi'", timeout=15000)
+        assert sorted(hook(page, "tags")) == sorted(hook(page, "rings")) == ["aida_grassi", "zoie_ross"]
+        page.keyboard.press("Control+i")
+        page.wait_for_function(f"{CANVAS}.dataset.borders === ''", timeout=15000)
         cards = {e.split(":")[0]: e.split(":")[1:3] for e in hook(page, "cards")}
         assert cards["aida_grassi"] == cards["zoie_ross"] == ["1.45", f"{PERSON_CELLS:.2f}"]
         lean, up = math.radians(CARD_LEAN), 0.3  # a point of her legs, that far up the card

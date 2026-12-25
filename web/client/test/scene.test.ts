@@ -179,3 +179,18 @@ it("The tactical sheet's water: its loop, never its glyph, and on the floor's cl
   expect(drawAll).not.toHaveBeenCalled();
   expect(look()).not.toBe(first);
 });
+
+it('Scenario "A portrait in the overlay": bordered in the side\'s colour, its picture not filled; the others filled', () => {
+  const halves = { width: 2, height: 96, palette: ["#c02020"], rows: Array(96).fill("00") };
+  const d = shown(node({ portraits: { halves }, portraitOf: { a: "halves" } }));
+  const standing = () => (scene as unknown as { standing: { card: { key: string }; mesh: THREE.Mesh; border: THREE.Mesh | null }[] }).standing;
+  const ink = (m: THREE.Mesh) => ((m.material as THREE.ShaderMaterial).uniforms.sideInk.value as THREE.Vector4).toArray();
+  expect(standing().map((s) => s.border)).toEqual([null, null]); // the overlay off
+  scene.set({ ...d, sideOverlay: true });
+  tick();
+  const [a, b] = ["a", "b"].map((k) => standing().find((s) => s.card.key === k)!);
+  expect(ink(a.mesh)[3]).toBe(0);
+  expect(ink(a.border!).map((v) => Math.round(v * 255))).toEqual([0x7f, 0xb2, 0xff, 255]);
+  expect(a.border!.parent).toBe(a.mesh);
+  expect([ink(b.mesh)[3], b.border]).toEqual([1, null]);
+});
