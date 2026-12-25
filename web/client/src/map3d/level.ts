@@ -30,7 +30,7 @@ import type { Cell, CellPatch } from "../protocol";
 import { SHOT_COLOUR, shotAt } from "../shots";
 import type { WetField } from "../wet";
 import type { SpillsField } from "../acid";
-import { shadowCells } from "./cards";
+import { shadowCells, type Portrait } from "./cards";
 import { burning, embersAt, type Fire } from "./embers";
 import { atlasU, faceAtlas } from "./faces";
 import type { Fold } from "./morph";
@@ -74,6 +74,8 @@ export interface SceneData {
   lying: LyingEntry[];
   figures: FigureEntry[];
   icons: Record<string, IconShape[]>;
+  portraits: Record<string, Portrait>;
+  portraitOf: Record<string, string>; // {fighter key: the name of theirs in `portraits`}
   light: LightData | null;
   fog: FogData | null;
   ground: GroundMark[];

@@ -566,8 +566,9 @@ export class Scene3D implements Stage {
     const everyone = this.cardsNow();
     const cards = everyone.map((c) => c.card);
     const icons = Object.assign({}, ...this.storeys.map((s) => s.data?.icons)) as SceneData["icons"];
+    const portraits = Object.assign({}, ...this.storeys.map((s) => s.data?.portraits)) as SceneData["portraits"];
     const sideOverlay = !!this.data?.sideOverlay;
-    const shared = JSON.stringify([Object.keys(icons).sort(), sideOverlay]); // what every card's looks depend on
+    const shared = JSON.stringify([Object.keys(icons).sort(), Object.keys(portraits).sort(), sideOverlay]); // what every card's looks depend on
     const looks = cards.map((card) => JSON.stringify(looksOf(card)));
     const key = JSON.stringify([shared, looks]);
     if (key === this.shown.cards) {
@@ -580,7 +581,7 @@ export class Scene3D implements Stage {
       this.standing = cards.map((card, i) => {
         const same = had.get(looks[i]);
         had.delete(looks[i]);
-        return same ? Object.assign(same, { card }) : this.stand(card, { icons, sideOverlay }, looks[i]);
+        return same ? Object.assign(same, { card }) : this.stand(card, { icons, portraits, sideOverlay }, looks[i]);
       });
       const kept = new Set(this.standing);
       for (const s of was) if (!kept.has(s)) this.drop(s.body);
@@ -588,6 +589,7 @@ export class Scene3D implements Stage {
     }
     everyone.forEach(({ z }, i) => (this.standing[i].z = z));
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
+    this.canvas.dataset.portraits = cards.flatMap((c) => (c.portrait ? [`${c.key}=${c.portrait}`] : [])).join(";");
     this.canvas.dataset.sides = sideOverlay ? "1" : "0";
     this.canvas.dataset.soil = cards.flatMap((c) => (c.stain ? [`${c.key}=${stainKey(c.stain)}`] : [])).join(";");
     this.canvas.dataset.actor = cards.find((c) => c.actor)?.key ?? "";
@@ -599,7 +601,7 @@ export class Scene3D implements Stage {
   private cardsNow(): { card: Card; z: number }[] {
     const out: { card: Card; z: number }[] = [];
     for (const { data: d, grid, z } of this.storeys)
-      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright)) out.push({ card, z }); // the cells as patched
+      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf)) out.push({ card, z }); // the cells as patched
     if (!this.leveled) return out;
     // one card a fighter, on whichever level they live
     const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));
@@ -642,8 +644,8 @@ export class Scene3D implements Stage {
     this.labels.place(places, [w, h]);
   }
 
-  private stand(card: Card, d: Pick<SceneData, "icons" | "sideOverlay">, looks: string): Standing {
-    const picture = cardCanvas(card, d.icons, make);
+  private stand(card: Card, d: Pick<SceneData, "icons" | "portraits" | "sideOverlay">, looks: string): Standing {
+    const picture = cardCanvas(card, d.icons, make, d.portraits);
     const q = new Quads();
     const [w, h] = [card.w, card.h];
     const [cx, cz] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
