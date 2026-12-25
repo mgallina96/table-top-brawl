@@ -58,3 +58,18 @@ background.
 - [The side's colour no longer fills the card] -> the label is in the side's colour and the ring shows in the side
   overlay, as decided for `map-3d-cards`.
 - [A light floor or a bright light washes the picture] -> the black rim stays, as on every card.
+
+## What changed in practice
+
+- **Two files for the importer.** `portraiter.py` is the command and `portraitmaker.py` the picture work, which imports
+  the extra's packages at its top; `main()` imports it, so they still load only when the importer runs.
+- **Lengths follow the figure's height.** The prototype's were pixels of one render. A figure is worked on 938 px tall,
+  what the prototype's half size gave, and the cut's lengths scale with it, so a smaller picture goes the same way.
+- **The fringe is stripped at the figure's outermost pixels too** (the prototype left those on its box's edge).
+- **The label on a portrait is centred on the body and narrowed to it.** In a fight the plate, centred on the
+  picture's box, cut the "H" of "Ha" on her slim waist. The other cards are as they were.
+- **A JSON Schema for the file,** `schemas/portrait.json`: every shipped JSON file must have one.
+- **Exactly 96 rows:** a grid offset that would spread the figure over 97 is passed over.
+- `icons.py`'s search along the chain moved to `settings.find_named()` and `names_in()`, shared with the portraits.
+- A darker skin than the tuned one (OKLab lightness under 0.5) isn't found as a face yet: the figure is then drawn with no
+  face step. To be looked at with the second fighter, as the risks say.

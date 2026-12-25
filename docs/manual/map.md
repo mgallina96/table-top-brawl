@@ -201,9 +201,10 @@ view. Without WebGL2 there is no move (there is no 3D view to move from).
 The 3D view is the same map, seen from the south at a slant, the camera on the window the flat map would show: walls, counters, tables, crates and
 pillars stand up from the floor, each as tall as its tile says ([Maps](maps.md#tiles-and-tilesets)); a blocking cell
 whose tile says nothing stands as a wall when it blocks sight and as a low block when it doesn't. A wall close to you,
-with open floor beyond it, is cut low so it doesn't hide what stands behind it. Fighters stand up as cards facing you,
-in their side's colour (an icon, or a person's shape), with their label printed on the chest on a small dark plate,
-like a jersey's number; a fighter down, or a body, lies flat on their cell, the label lying with the card. The cards
+with open floor beyond it, is cut low so it doesn't hide what stands behind it. Fighters stand up as cards facing you:
+their portrait, in its own colours, for one whose sheet names a `portrait` ([Settings](settings.md#portraits)), else
+their icon or a person's shape in their side's colour. Their label is printed on the chest in the side's colour, on a small
+dark plate, like a jersey's number; a fighter down, or a body, lies flat on their cell, the label lying with the card. The cards
 are part of the world: the shade and the fog darken them, and with gore on ([Settings](settings.md#gore)) they get
 dirty as the flat map's labels do, with blood (or the fighter's own oil, ichor, bone or ash), char, acid and poison,
 the label included. A body keeps the dirt it died with, and the fighter whose turn it is keeps theirs (unlike the flat map).

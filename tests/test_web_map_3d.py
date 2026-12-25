@@ -849,6 +849,31 @@ def test_printed_two_fighters_and_a_dragon_in_chromium(chromium, tmp_path, monke
 
 
 @pytest.mark.web
+def test_a_fighter_with_a_portrait_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A fighter with a portrait": Aida's sheet names the red and white `halves`: her card is it (the
+    `portraits` hook), as tall as Zoie's person, and its red and white are on the screen, side by side on her legs."""
+    from test_portraits import portrait_sheet
+    from test_web_mapview import fire_fight
+
+    s = fire_fight(tmp_path, (portrait_sheet(tmp_path, "aida_grassi", "halves"), (6, 6)), ("Zoie Ross", (10, 6)))
+    s.view_message()
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, _srv, errors):
+        scene(page)
+        page.wait_for_function(f"({CANVAS}.dataset.cards || '').split(';').length === 2", timeout=15000)
+        assert hook(page, "portraits") == ["aida_grassi=halves"]
+        cards = {e.split(":")[0]: e.split(":")[1:3] for e in hook(page, "cards")}
+        assert cards["aida_grassi"] == cards["zoie_ross"] == ["1.45", f"{PERSON_CELLS:.2f}"]
+        lean, up = math.radians(CARD_LEAN), 0.3  # a point of her legs, that far up the card
+        x, y = node_cell(s, (6, 6))
+        spots = [(x + 0.5 + dx, up * math.cos(lean), y + 0.5 + FOOT_AHEAD - up * math.sin(lean)) for dx in (-0.1, 0.1)]
+        red, white = (page.evaluate(PIXEL_JS, at) for at in project_many(page, spots))
+        assert red[0] > 2 * red[1] and red[0] > 2 * red[2]
+        assert max(white[:3]) - min(white[:3]) < 60 < min(white[:3])  # noqa: PLR2004  near neutral, and light
+        assert not errors
+
+
+@pytest.mark.web
 def test_a_body_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "A body": Zoie lies dead on the map and the side overlay is on: her card lies flat and has no name tag
     and no ring (Aida's has both)."""

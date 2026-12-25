@@ -853,6 +853,36 @@ uv run fights-web --icons --creature cyclops
 uv run fights-web --icons --map Arena --fighter "Aida Grassi" --icon ~/icons/aida.svg
 ```
 
+## Portraits from a picture
+
+`uv run fights-portrait NAME PICTURE` makes a fighter's portrait, the picture on their card in the
+[3D view](map.md#the-3d-view-and-the-tactical-view), from a picture of them. It writes `portraits/<name>.json` in the
+setting the fighter's sheet belongs to and names it in the sheet's `portrait`; run again, it replaces it.
+
+A good picture shows the whole body, standing, on a plain backdrop of one colour that isn't in the clothes (a render on
+grey, or a PNG with a transparent background), with a little room all round, lit so that the face shows, and a thousand
+pixels tall or more. The portrait is 96 pixels tall with at most 16 colours. The face is only suggested, by its light
+and shade: no eyes or mouth are drawn.
+
+- `--preview FILE` only writes an enlarged PNG of the result: look at it first; no portrait and no sheet changes.
+- `--hints FILE` a JSON file that helps where colour alone can't tell. Without one the face is looked for at the top
+  of the figure, and pale cloth and skin keep the colours they have. `face` is the face's rough box: left, top, right,
+  bottom; `cloth` is a list of outlines, each a list of `[x, y]` points, round the cloth that is as pale as skin (a white
+  shirt, white boots). Everything is a fraction of the figure's own box, 0, 0 at its top left and 1, 1 at its bottom
+  right. The hints are kept in the portrait, so the next import of the same fighter uses them unless it is given others.
+- `--setting` as everywhere.
+
+```json
+{"face": [0.53, 0.03, 0.69, 0.13], "cloth": [[[0, 0.8], [1, 0.8], [1, 1], [0, 1]]]}
+```
+
+It needs Pillow, NumPy and SciPy, which the game doesn't: without them it says to run `uv sync --extra portraits`.
+
+```bash
+uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --hints hatsumi.json --preview look.png
+uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --hints hatsumi.json
+```
+
 ## The saves root: fights-saves
 
 `uv run fights-saves` looks after the saves root and its own git repository (see [Your saves on another

@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Portrait",
+  "type": "object",
+  "properties": {
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 128,
+      "description": "Its width in pixels."
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 128,
+      "description": "Its height in pixels: as many rows."
+    },
+    "palette": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?:#[0-9a-fA-F]{6})$"
+      },
+      "minItems": 1,
+      "maxItems": 16,
+      "description": "Its colours, #rrggbb each."
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?:[.0-9a-fA-F]+)$"
+      },
+      "minItems": 1,
+      "description": "Its rows from the top: per pixel a hex digit, a colour of the palette, or . for nothing."
+    },
+    "source": {
+      "type": "object",
+      "description": "The hints fights-portrait made it with; the game ignores it."
+    }
+  },
+  "required": [
+    "width",
+    "height",
+    "palette",
+    "rows"
+  ],
+  "additionalProperties": false
+}

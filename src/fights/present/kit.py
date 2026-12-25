@@ -803,6 +803,8 @@ class MapLayers(Component):
     icons: dict | None = None  # {name: ((class, tag, attrs, dots), ...)}: the shapes of the icons `figures` name
     upright: tuple = ()  # the ids of the one-cell humanoids drawn as an icon: a person's height in the 3D view
     baselines: dict | None = None  # {name: its baseline in view box units}: the icons' (glyph-icons)
+    portraits: dict | None = None  # fighter-portraits: {name: {width, height, palette, rows}}, the 3D cards' pictures
+    portrait_of: dict | None = None  # {fighter id: the name of theirs in `portraits`}, the living's and the dead's
     light: dict | None = (
         None  # web-dynamic-lighting: the map's light for the client's light pass (layers.light_field())
     )
@@ -880,7 +882,8 @@ class Map(MapLayers):
     `icons` the shapes of the icons they name
     (fights.engine.icons.load(): `[class, tag, attrs, dots]`), `baselines` their baselines (icons.baseline()). The
     text then draws those fighters' footprints as blank cells in their label's look (map_text(floor_flag=),
-    glyph-icons).
+    glyph-icons). `portraits` (fighter-portraits): the portraits of the fighters shown, by name (Portrait.wire()), and
+    `portrait_of` whose each is; only the 3D view draws them.
     `light` (web-dynamic-lighting): the map's walls, cover, lights, darkness, the rules' lit cells and the light
     model's numbers, for the client's light pass (layers.light_field(); the text then holds no light).
     `guides` (icon-preview): the client draws the cell grid and each figure's baseline over the map; `zoom` with

@@ -202,6 +202,18 @@
       ],
       "description": "The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint as block and braille characters in their label's look (side colour, reversed on their turn, flashing when hit), with no label. Blank = their label. Only drawn: it changes no rule."
     },
+    "portrait": {
+      "anyOf": [
+        {
+          "pattern": "^(?:[a-z0-9_]+)$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The picture on their card in the 3D view: a portrait of the setting (portraits/<name>.json, made from a render by `fights-portrait`), in its own colours, before their icon. The flat map ignores it. Blank = their icon, or a person's shape in their side's colour. Only drawn: it changes no rule."
+    },
     "resistant": {
       "default": [],
       "items": {

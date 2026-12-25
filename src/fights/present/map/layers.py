@@ -14,6 +14,7 @@ from rich.color import Color
 
 from fights.engine import events as EV
 from fights.engine import icons as IC
+from fights.engine import portraits as PT
 from fights.engine import light as LT
 from fights.engine import marks as MK
 from fights.engine import resolve as R
@@ -98,7 +99,8 @@ def ground_layers(
     (sides, colors, palette), map_text()'s, for the `figures` (creature-icons: the fighters with an icon, figures_of(),
     and per frame of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their
     `icons` and `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()), `upright` the ids
-    of the figures as tall as a person in 3D (upright()). `turn_paths`: the previews the turn playing in `anim` was
+    of the figures as tall as a person in 3D (upright()). `portraits` and `portrait_of` (fighter-portraits): those of
+    the fighters shown, at any frame (portraits_of()). `turn_paths`: the previews the turn playing in `anim` was
     chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the window's cells and one round it whose
     tile has a `liquid`, by liquid (liquid_cells()). `flames` (standing-flames): likewise those whose tile has `flames`
     (flame_cells()). `light` (web-dynamic-lighting): the map's walls, cover and lights for the client's light pass
@@ -177,6 +179,8 @@ def ground_layers(
         figures = figures_of(grid, chars, look, (dx0, dy0), near)
         frames = tuple(figures_of(grid, chars, look, (dx0, dy0), near, moved=frame.fighters) for frame in anim)
     icon_names = sorted({f[4] for f in (*figures, *(f for fr in frames for f in fr))})
+    shown = {e[2] for es in (living, *living_frames) for e in es} | {e[2] for e in lying}
+    portraits, portrait_of = portraits_of(by_id[f] for f in sorted(shown) if f in by_id)
     style = marks_of(load_tileset(tileset))
     return {
         "figures": figures,
@@ -184,6 +188,8 @@ def ground_layers(
         "icons": {n: tuple((cls, tag, dict(attrs), dots) for cls, tag, attrs, dots in IC.load(n)) for n in icon_names},
         "baselines": {n: IC.baseline(n) for n in icon_names},
         "upright": tuple(sorted(f for f in {x[3] for x in figures} if upright(by_id[f]))),
+        "portraits": portraits,
+        "portrait_of": portrait_of,
         "effects": (
             *fire_effects(anim, (dx0, dy0), near),
             *gore_effects(anim, (dx0, dy0), near),
@@ -611,6 +617,25 @@ def lying_cells(grid: dict, chars: Iterable[dict], figured: Collection[str] = ()
 def upright(c: dict) -> bool:
     """`c`, drawn as an icon, stands as tall as a person in the 3D view: a humanoid on one cell (a ghoul)."""
     return R.foot(c) == 1 and R.creature_type(c) == "humanoid"
+
+
+def portraits_of(chars: Iterable[dict]) -> tuple[dict[str, dict], dict[str, str]]:
+    """These fighters' portraits by name (Portrait.wire()) and {fighter id: name} (fighter-portraits).
+
+    A fighter whose sheet names none, or one that can't be loaded, is in neither: drawn as without one.
+    """
+    portraits: dict[str, dict] = {}
+    of: dict[str, str] = {}
+    for c in chars:
+        name = c.get("portrait")
+        if not name:
+            continue
+        try:
+            portraits[name] = PT.load(name).wire()
+        except PT.PortraitError:
+            continue
+        of[R.fid(c)] = name
+    return portraits, of
 
 
 def figures_of(

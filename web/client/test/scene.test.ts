@@ -23,7 +23,7 @@ const fighter = (x: number, y: number, key: string): LivingEntry => [x, y, key, 
 function node(over: Partial<SceneData> = {}): SceneData {
   return {
     cells: rows(), floor: rows(), solids: { at: [0, 0], shapes: [], cells: Array.from({ length: ROWS }, () => Array(COLS).fill(0)) },
-    living: [fighter(2, 2, "a"), fighter(8, 5, "b")], calls: [], upright: [], lying: [], figures: [], icons: {}, light: null, fog: null,
+    living: [fighter(2, 2, "a"), fighter(8, 5, "b")], calls: [], upright: [], lying: [], figures: [], icons: {}, portraits: {}, portraitOf: {}, light: null, fog: null,
     ground: [], markStyle: { opacity: 1, blood: "#8a1f1f", scorch: "#111111" }, freshFrom: 0, round: 1, raised: [], liquid: null, wet: null, spills: null,
     paths: [], pathColours: undefined, flames: [], cold: [], gore: false, overkill: false, sideOverlay: false, bg: "#000000", ...over,
   };

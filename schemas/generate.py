@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic.json_schema import GenerateJsonSchema
 
 from fights.engine import campaign as C
+from fights.engine import portraits as PT
 from fights.engine import schema as S
 from fights.engine import settings as SET
 from fights.engine import tournament as T
@@ -60,6 +61,7 @@ FILES = {  # schema -> the files it describes, under data/
     "campaign": "settings/*/campaigns/**/*.json",
     "world": "settings/*/worlds/**/*.json",
     "tileset": "settings/*/tiles/**/*.json",
+    "portrait": "settings/*/portraits/**/*.json",
     "setting": "settings/*/setting.json",
     "lighting": "settings/*/lighting.json",
     "settings": "settings.json",
@@ -725,6 +727,22 @@ def settings_file() -> dict:
     return document("Settings of the data folder", {"type": "object", "properties": fields}, {})
 
 
+def portrait_file() -> dict:
+    """The schema of a portrait (portraits.py checks it by hand: no model)."""
+    side = whole(1, PT.MAX_SIDE)
+    root = record(
+        list(PT.KEYS),
+        width=side | {"description": "Its width in pixels."},
+        height=side | {"description": "Its height in pixels: as many rows."},
+        palette=listing(pattern(PT.COLOUR.pattern), some=True)
+        | {"maxItems": PT.MAX_COLOURS, "description": "Its colours, #rrggbb each."},
+        rows=listing(pattern("[.0-9a-fA-F]+"), some=True)
+        | {"description": "Its rows from the top: per pixel a hex digit, a colour of the palette, or . for nothing."},
+        source={"type": "object", "description": "The hints fights-portrait made it with; the game ignores it."},
+    )
+    return document("Portrait", root, {})
+
+
 BUILD: dict[str, Callable[[], dict]] = {  # schema -> how it is made (the keys are FILES')
     "action": lambda: pool_of("Common actions", "actions", "Action"),
     "object": lambda: pool_of("Common objects", "objects", CARRIED),
@@ -737,6 +755,7 @@ BUILD: dict[str, Callable[[], dict]] = {  # schema -> how it is made (the keys a
     "campaign": lambda: file_of("Campaign", "Campaign"),
     "world": lambda: file_of("World", "World"),
     "tileset": lambda: file_of("Tileset", "Tileset"),
+    "portrait": portrait_file,
     "setting": lambda: file_of("Setting", "SettingFile"),
     "lighting": lambda: file_of("Lighting", "Lighting"),
     "settings": settings_file,

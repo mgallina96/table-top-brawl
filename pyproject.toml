@@ -18,6 +18,13 @@ dependencies = [
     "websockets>=17.4",
 ]
 
+[project.optional-dependencies]
+portraits = [  # fights-portrait, the importer, alone: the game never loads them
+    "numpy>=2.3.0",
+    "pillow>=12.0.0",
+    "scipy>=1.16.0",
+]
+
 [project.scripts]
 fight = "fights.fight:main"
 editor = "fights.editor:main"
@@ -27,6 +34,7 @@ fights-balance = "fights.engine.balance:main"
 fights-world = "fights.dmcli:main"
 fights-uuid-names = "fights.engine.filenames:main"
 fights-migrate-actions = "fights.engine.steps.migrate:main"
+fights-portrait = "fights.portraiter:main"
 fights-web = "fights.web.server:main"
 fights-saves = "fights.engine.saverepo:main"
 
@@ -50,6 +58,7 @@ dev = [
     "playwright>=1.64.1",
     "httpx2>=2.16.0",
     "jsonschema>=4.26.0",
+    "fights[portraits]",
 ]
 
 [tool.pytest.ini_options]

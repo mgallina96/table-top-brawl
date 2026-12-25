@@ -1837,6 +1837,7 @@ class LoadSheet(BaseModel):
     icon: Snake | None = (
         None  # an icon of the setting (icons/<name>.svg), drawn over them in the browser (creature-icons)
     )
+    portrait: Snake | None = None  # a portrait of the setting, their card in the 3D view (fighter-portraits)
     resistant: list[DamageType] = []  # damage types they halve (absent: none), on top of what they wear
     immune: list[Immunity] = []  # damage types and conditions that do nothing to them (absent: none)
     traits: Traits = []  # passive reactions to the fight's events (traits); absent: none

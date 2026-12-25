@@ -5,7 +5,7 @@ import { createCanvas, Path2D as SkiaPath2D } from "@napi-rs/canvas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MakeCanvas } from "../src/icons";
 import type { Cell } from "../src/protocol";
-import { cardCanvas, cardsOf, CHEST_W, inkAt, PERSON_CELLS, PLATE, type Card } from "../src/map3d/cards";
+import { cardCanvas, cardsOf, CHEST_W, inkAt, looksOf, PERSON_CELLS, PLATE, type Card, type Portrait } from "../src/map3d/cards";
 import { stainKey } from "../src/bloodied";
 import type { FigureEntry, IconShape } from "../src/icons";
 
@@ -272,6 +272,84 @@ describe("cards soiled and labelled (map-3d-cards)", () => {
     let n = 0;
     for (let i = 0; i < clean.length; i += 4) if (isInk(clean, i, plate) && reds.some((r) => isInk(soiled, i, r))) n++;
     expect(n).toBeGreaterThan(0);
+  });
+});
+
+describe("portraits (fighter-portraits)", () => {
+  const realPath = (globalThis as { Path2D?: unknown }).Path2D;
+  beforeAll(() => {
+    (globalThis as { Path2D?: unknown }).Path2D = SkiaPath2D;
+  });
+  afterAll(() => {
+    (globalThis as { Path2D?: unknown }).Path2D = realPath;
+  });
+  const [BLUE, INK, WHITE] = ["#5ab0e0", "#c02020", "#f0f0f0"];
+  /** 32 x 96: its left half red, its right half white, an empty row at the top. */
+  const HALVES: Portrait = { width: 32, height: 96, palette: [INK, WHITE], rows: [".".repeat(32), ...Array(95).fill("0".repeat(16) + "1".repeat(16))] };
+  const portraits = { halves: HALVES };
+  const fighter = (key: string, soil?: Record<string, number>): LivingEntry => [2, 2, key, soil, "", BLUE, "Ha"] as unknown as LivingEntry;
+  const cardOf = (figures: FigureEntry[] = [], upright: string[] = [], soil?: Record<string, number>): Card =>
+    cardsOf([fighter("h", soil)], [], figures, [], !!soil, false, upright, { h: "halves" })[0];
+  const colours = (c: HTMLCanvasElement): Set<string> => {
+    const data = pixels(c);
+    const out = new Set<string>();
+    for (let i = 0; i < data.length; i += 4) out.add(data[i + 3] ? `#${[0, 1, 2].map((k) => data[i + k].toString(16).padStart(2, "0")).join("")}` : "");
+    return out;
+  };
+
+  it('Scenario "A fighter with a portrait": 1.45 tall, its two colours unblended over a black rim, the side only in the label', () => {
+    const card = cardOf();
+    expect([card.w, card.h, card.portrait]).toEqual([PERSON_CELLS, PERSON_CELLS, "halves"]);
+    const p = cardCanvas(card, {}, make, portraits);
+    expect([p.width, p.height]).toEqual([200, 200]);
+    expect(colours(cardCanvas({ ...card, label: "" }, {}, make, portraits))).toEqual(new Set(["", "#000000", INK, WHITE]));
+    // its last row over the rim's 4 px, centred: 64 px of ink, 32 of each, the rim either side
+    const row = Array.from(p.getContext("2d")!.getImageData(0, 195, 200, 1).data);
+    expect(row.flatMap((v, i) => (i % 4 === 3 && v ? [(i - 3) / 4] : []))).toEqual(Array.from({ length: 72 }, (_, i) => 64 + i));
+    expect(count(p, INK, [0, 195, 200, 1])).toBe(32);
+    expect(count(p, WHITE, [0, 195, 200, 1])).toBe(32);
+    expect(count(p, "#000000", [0, 196, 200, 4])).toBe(72 * 4);
+    // the side's blue: in the label, on its plate
+    const plate = Math.round((CHEST_W * p.width) / card.w);
+    expect(count(p, BLUE)).toBeGreaterThan(5);
+    expect(count(p, BLUE, [Math.round(100 - plate / 2), 50, plate, 65])).toBe(count(p, BLUE));
+  });
+
+  it('Scenario "A portrait and an icon": the card is the portrait, a one-cell humanoid\'s as tall as a person, a big one the footprint', () => {
+    const card = cardOf([[2, 2, 1, "h", "dragon", BLUE]], ["h"]);
+    expect([card.h, card.icon, card.portrait]).toEqual([PERSON_CELLS, "dragon", "halves"]);
+    expect(same(cardCanvas(card, { dragon: DRAGON }, make, portraits), cardCanvas(cardOf(), {}, make, portraits))).toBe(true);
+    expect(cardOf([[2, 2, 3, "h", "dragon", BLUE]]).h).toBe(3);
+  });
+
+  it('Scenario "A body with a portrait": the card that lies is still their portrait', () => {
+    const [body] = cardsOf([], [[2, 2, "h", 1]], [], [], false, false, [], { h: "halves" });
+    expect([body.lying, body.portrait]).toEqual([true, "halves"]);
+    expect(count(cardCanvas(body, {}, make, portraits), INK)).toBeGreaterThan(1000);
+  });
+
+  it("Soiled as any card: the blood's reds over the portrait's ink, none outside it", () => {
+    const p = cardCanvas(cardOf([], [], { blood: 0.5 }), {}, make, portraits);
+    expect(count(p, RED)).toBeGreaterThan(0);
+    expect(count(p, RED, [0, 0, 60, 200])).toBe(0);
+  });
+
+  it('Scenario "A slim portrait\'s label": centred on the body beside a hanging arm, every letter on it', () => {
+    const slim: Portrait = { width: 32, height: 96, palette: [INK, WHITE], rows: Array(96).fill("00" + ".".repeat(16) + "1".repeat(14)) };
+    const p = cardCanvas(cardOf(), {}, make, { halves: slim });
+    const xs: number[] = [];
+    for (let x = 0; x < p.width; x++) if (count(p, BLUE, [x, 0, 1, p.height])) xs.push(x);
+    const [from, to] = [68 + 36, 68 + 64]; // the body: its 14 pixels, from the 18th
+    expect(xs.length).toBeGreaterThan(5);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(from);
+    expect(Math.max(...xs)).toBeLessThan(to);
+    expect((xs[0] + xs[xs.length - 1]) / 2).toBeCloseTo((from + to) / 2, -1);
+  });
+
+  it("A name the node has no portrait for: drawn as without one", () => {
+    const [plain] = cardsOf([fighter("h")], [], [], []);
+    expect(same(cardCanvas(cardOf(), {}, make), cardCanvas(plain, {}, make))).toBe(true);
+    expect(JSON.stringify(looksOf(cardOf()))).not.toBe(JSON.stringify(looksOf(plain)));
   });
 });
 

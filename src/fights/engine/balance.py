@@ -33,6 +33,7 @@ from fights.engine import dialogue as DL
 from fights.engine import objectives as OB
 from fights.engine import filenames as FN
 from fights.engine import icons as I
+from fights.engine import portraits as PT
 from fights.engine import marks as M
 from fights.engine import dice as D
 from fights.engine import events as EV
@@ -2195,7 +2196,7 @@ def lint_sheet(c: dict, other_names: Collection[object] = ()) -> tuple[list[str]
         return e, w
     w += fixed_warnings(c) + finisher_warnings(c)
     stats, start = c["stats"], c["starting_status"]
-    e += pack_errors(c) + icon_errors(c)
+    e += pack_errors(c) + icon_errors(c) + portrait_errors(c)
     if c.get("name") in other_names:
         w.append(f"another sheet is also called {c['name']!r}: they can't be in the same fight")
     if "current_status" in c:
@@ -2275,6 +2276,15 @@ def icon_errors(c: Mapping) -> list[str]:
         return []
     why = I.error(name)
     return [f"icon {name!r}: {why}"] if why else []
+
+
+def portrait_errors(c: Mapping) -> list[str]:
+    """A sheet's `portrait` the setting's chain has no valid file for (portraits.error()), naming it."""
+    name = c.get("portrait")
+    if not name:
+        return []
+    why = PT.error(name)
+    return [f"portrait {name!r}: {why}"] if why else []
 
 
 def fixed_warnings(c: dict) -> list[str]:

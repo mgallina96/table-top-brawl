@@ -1,0 +1,130 @@
+"""fights-portrait: a fighter's portrait made from a picture and named in their sheet (fighter-portraits).
+
+    uv run fights-portrait "Hatsumi Masane" render.png [--hints hints.json] [--preview look.png]
+
+The portrait goes to the `portraits/` folder of the setting whose sheet it is, under the name the sheet's `portrait`
+already has, else the fighter's. The picture work is `fights.portraitmaker`, imported only here and only when it runs:
+its packages are the extra `portraits`, not the game's.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+from fights.engine import filenames as FN
+from fights.engine import portraits as PT
+from fights.engine import resolve as R
+from fights.engine import settings as SET
+
+EXTRA = "uv sync --extra portraits"
+
+
+def parser() -> argparse.ArgumentParser:
+    """The command line's options."""
+    p = argparse.ArgumentParser(
+        prog="fights-portrait", description="Make a fighter's portrait (their card in the 3D view) from a picture."
+    )
+    p.add_argument("name", metavar="NAME", help="the fighter: a display name or a sheet file")
+    p.add_argument("picture", metavar="PICTURE", help="a full-body picture on a plain backdrop, the taller the better")
+    p.add_argument(
+        "--hints",
+        metavar="FILE",
+        help="a JSON file with the face's box and the pale cloth's outlines, as fractions of the figure's box "
+        "(default: those the fighter's portrait was last made with)",
+    )
+    p.add_argument("--preview", metavar="FILE", help="only write an enlarged PNG of the result; no portrait, no sheet")
+    SET.add_argument(p)
+    return p
+
+
+def home_of(sheet: Path) -> Path:
+    """The `portraits/` folder of the setting `sheet` belongs to (a sheet outside any: the active setting's own)."""
+    for folder in SET.layers_of(R.FIGHTERS_PATH).folders:
+        if sheet.is_relative_to(folder.resolve()):
+            return folder.parent / SET.KINDS["portraits"]
+    return SET.layers_of(PT.PORTRAITS_PATH).own
+
+
+def file_text(portrait: PT.Portrait) -> str:
+    """A portrait's file: a line a row, so the picture shows in it and a change reads as one."""
+    d = portrait.wire()
+    rows = ",\n".join(f"    {json.dumps(r)}" for r in d["rows"])
+    parts = [
+        f'  "width": {d["width"]},\n  "height": {d["height"]}',
+        f'  "palette": {json.dumps(d["palette"])}',
+        f'  "rows": [\n{rows}\n  ]',
+        f'  "source": {json.dumps(portrait.source)}',
+    ]
+    return "{\n" + ",\n".join(parts) + "\n}\n"
+
+
+def name_in(sheet: Path, name: str) -> None:
+    """Write `portrait` into the sheet file, its indent, newlines and other keys as they are."""
+    text = sheet.read_bytes().decode("utf-8")
+    data = json.loads(text)
+    if data.get("portrait") == name:
+        return
+    data["portrait"] = name
+    indent = re.match(r"\{\r?\n( +)", text)
+    out = json.dumps(data, indent=len(indent.group(1)) if indent else 2, ensure_ascii=False)
+    out += "\n" if text.endswith("\n") else ""
+    sheet.write_bytes(out.replace("\n", "\r\n" if "\r\n" in text else "\n").encode("utf-8"))
+
+
+def _json(path: str | Path) -> object:
+    """A JSON file's content (SystemExit: it can't be read)."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        msg = f"{path}: {e}"
+        raise SystemExit(msg) from e
+
+
+def say(text: str) -> None:
+    """A line for the user."""
+    print(text)  # noqa: T201  a command line talks to the user with print()
+
+
+def failed(why: str) -> int:
+    """Why the command did nothing, on stderr; its exit code."""
+    print(why, file=sys.stderr)  # noqa: T201  a command line talks to the user with print()
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    """The command line: make the portrait, or its preview; the exit code."""
+    p = parser()
+    args = p.parse_args(argv)
+    SET.activate_from(p, args)
+    try:
+        from fights import portraitmaker as PM  # noqa: PLC0415  its packages are optional
+    except ImportError as e:
+        return failed(f"fights-portrait needs its picture packages ({e.name} is missing): run `{EXTRA}`")
+    sheet = Path(FN.lookup(args.name, R.FIGHTERS_PATH)).resolve()
+    data = _json(sheet)
+    if not isinstance(data, dict) or not isinstance(data.get("name"), str):
+        return failed(f"{sheet}: not a fighter's sheet")
+    name = data.get("portrait") or R.file_slug(data["name"])
+    try:
+        last = PT.load(name).source if not args.hints and PT.find(name) else {}
+        portrait = PM.make(PM.open_picture(args.picture), PM.check_hints(_json(args.hints) if args.hints else last))
+    except (PM.PictureError, PT.PortraitError) as e:
+        return failed(f"fights-portrait: {e}")
+    if args.preview:
+        PM.preview(portrait).save(args.preview, "PNG")
+        say(f"preview: {args.preview} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours)")
+        return 0
+    path = home_of(sheet) / f"{name}{PT.SUFFIX}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(file_text(portrait), encoding="utf-8", newline="\n")
+    name_in(sheet, name)
+    say(f"{path} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours), named in {sheet.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

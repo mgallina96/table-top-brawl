@@ -43,6 +43,7 @@ KINDS = {
     "maps": "maps",
     "tiles": "tiles",
     "icons": "icons",
+    "portraits": "portraits",
     "scenarios": "scenarios",
     "tournaments": "tournaments",
     "campaigns": "campaigns",
@@ -55,8 +56,8 @@ FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.
     "this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own.",
     "hide": "Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds "
     "`actions`, `objects`, `creatures`, `finishers` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, "
-    "`scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name "
-    "without `.svg`).",
+    "`scenarios`, `tournaments`, `campaigns`, `worlds`, `portraits` (key: the file name without `.json`), `icons` "
+    "(key: the name without `.svg`).",
     "currency": 'The money\'s words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the '
     'narrator "some dollars". Absent: the parent\'s, and coin/coins when no setting of the chain names one.',
     "finisher_chance": "The chance, in percent (0 to 100), that the prose narrator (`N`) makes a death a finisher: "
@@ -80,6 +81,7 @@ TARGETS = (
     ("fights.engine.resolve", "WORLDS_PATH", "worlds"),
     ("fights.engine.tilesets", "TILES_PATH", "tiles"),
     ("fights.engine.icons", "ICONS_PATH", "icons"),
+    ("fights.engine.portraits", "PORTRAITS_PATH", "portraits"),
     ("fights.fight", "FIGHTERS_PATH", "fighters"),
     ("fights.editor", "FIGHTERS_PATH", "fighters"),
     ("fights.editor", "TILESETS_PATH", "tiles"),
@@ -134,6 +136,30 @@ class Layers(Path):
 def layers_of(root: str | Path) -> Layers:
     """`root` as layers: itself when it is a Layers, else one layer hiding nothing (a per-folder option)."""
     return root if isinstance(root, Layers) else Layers([root])
+
+
+def find_named(root: str | Path, name: object, suffix: str) -> Path | None:
+    """The file `<name><suffix>` of the first of `root`'s layers that has it (None: none, hidden, or no plain name)."""
+    if not isinstance(name, str) or not name or "/" in name or "\\" in name or name.startswith("."):
+        return None
+    root = layers_of(root)
+    for i, folder in enumerate(root.folders):
+        if name.lower() in root.hidden_above(i):
+            return None
+        path = folder / f"{name}{suffix}"
+        if path.is_file():
+            return path
+    return None
+
+
+def names_in(root: str | Path, suffix: str) -> list[str]:
+    """The names of the `suffix` files along `root`'s layers, the hidden ones left out, sorted."""
+    root, seen = layers_of(root), set()
+    for i, folder in enumerate(root.folders):
+        if folder.is_dir():
+            hidden = root.hidden_above(i)
+            seen |= {p.stem for p in folder.glob(f"*{suffix}") if p.is_file() and p.stem.lower() not in hidden}
+    return sorted(seen)
 
 
 @dataclass(frozen=True)
@@ -538,6 +564,7 @@ def _default(kind: str) -> Path:
         "maps": paths.MAPS,
         "tiles": paths.TILES,
         "icons": paths.ICONS,
+        "portraits": paths.PORTRAITS,
         "scenarios": paths.SCENARIOS,
         "tournaments": paths.TOURNAMENTS,
         "campaigns": paths.CAMPAIGNS,
@@ -554,7 +581,7 @@ def activate(setting: Setting, known: dict[str, Setting] | None = None) -> None:
     """
     if known is None:
         known = read_settings(setting.folder.parent.parent) if setting.id != DEFAULT_ID else {setting.id: setting}
-    from fights.engine import icons, resolve, tilesets  # noqa: PLC0415  imported so their constants are set now
+    from fights.engine import icons, portraits, resolve, tilesets  # noqa: PLC0415  imported so their constants are set now
 
     lighting_of(setting, known)  # a malformed lighting.json stops the setting here, as a bad setting.json does
     for module, attr, kind in TARGETS:
