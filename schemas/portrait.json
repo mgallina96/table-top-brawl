@@ -22,17 +22,17 @@
         "pattern": "^(?:#[0-9a-fA-F]{6})$"
       },
       "minItems": 1,
-      "maxItems": 16,
+      "maxItems": 32,
       "description": "Its colours, #rrggbb each."
     },
     "rows": {
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^(?:[.0-9a-fA-F]+)$"
+        "pattern": "^(?:[.0-9a-vA-V]+)$"
       },
       "minItems": 1,
-      "description": "Its rows from the top: per pixel a hex digit, a colour of the palette, or . for nothing."
+      "description": "Its rows from the top: per pixel a colour of the palette, 0-9 then a-v, or . for nothing."
     },
     "parts": {
       "type": "object",
@@ -186,20 +186,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -218,20 +218,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -250,20 +250,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -282,20 +282,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -314,20 +314,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -346,20 +346,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -378,20 +378,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -410,20 +410,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -442,20 +442,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -474,20 +474,20 @@
                 "x": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its left edge in the T-pose, in the parts' pixels."
                 },
                 "y": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 256,
+                  "maximum": 384,
                   "description": "Its top edge."
                 },
                 "rows": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-fA-F]+)$"
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -515,6 +515,59 @@
           ],
           "additionalProperties": false,
           "description": "The ten parts of the body, cut from a T-pose."
+        },
+        "garments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 384,
+                "description": "Its left edge in the T-pose, in the parts' pixels."
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 384,
+                "description": "Its top edge."
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:[.0-9a-vA-V]+)$"
+                },
+                "minItems": 1,
+                "description": "Its rows, as the portrait's."
+              },
+              "follow": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "description": "The thighs it hangs on; left and right are the picture's."
+              },
+              "behind": {
+                "type": "boolean",
+                "description": "Drawn behind the legs: a coat's lining."
+              },
+              "closed": {
+                "type": "boolean",
+                "description": "A skirt: it goes all round, on both legs, in front of them."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "rows",
+              "follow"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What hangs over the legs (a skirt, a coat's panels), from the back to the front."
         }
       },
       "required": [

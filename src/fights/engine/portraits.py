@@ -2,9 +2,10 @@
 
 A sheet's `portrait` names one; the web client's 3D view draws it on the fighter's card (`cards.ts`), sent with the map
 by `fights.present.map.layers.ground_layers()`. The file is made by `fights-portrait` (`fights.portraiter`): `width`,
-`height`, `palette` (`#rrggbb` colours), `rows` (a string a row: a hex digit a pixel, EMPTY for nothing), maybe
-`parts` (map-3d-ragdoll: the body in ten PIECES at SCALE times the detail, with the JOINTS between them, for the 3D
-view's falls) and `source` (the hints it was made with, which only the importer reads).
+`height`, `palette` (`#rrggbb` colours), `rows` (a string a row: one of DIGITS a pixel, EMPTY for nothing), maybe
+`parts` (map-3d-ragdoll: the body in ten PIECES at SCALE times the detail, with the JOINTS between them, and maybe the
+`garments` over its legs, a skirt or a coat's panels, for the 3D view's falls) and `source` (the hints it was made with,
+which only the importer reads).
 
 Display only, and read with the standard library alone: the importer's packages never load in a game.
 """
@@ -23,17 +24,23 @@ from fights.engine import settings as SET
 PORTRAITS_PATH = paths.PORTRAITS  # settings.activate() points it at the active setting's layers
 SUFFIX = ".json"
 MAX_SIDE = 128  # a portrait's longest side, in pixels
-MAX_COLOURS = 16  # a hex digit a pixel
+DIGITS = "0123456789abcdefghijklmnopqrstuv"  # a pixel's colour, by its number (capitals read the same)
+MAX_COLOURS = len(DIGITS)  # one digit a pixel
 EMPTY = "."  # a pixel of nothing
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 KEYS = ("width", "height", "palette", "rows")  # what a file must have; OPTIONAL may follow
 OPTIONAL = ("parts", "source")
 SCALE = 2  # the parts' pixels to one of the portrait's
-MAX_PART = MAX_SIDE * SCALE  # how far a piece or a joint can be from the corner, in the parts' pixels
+MAX_PART = (
+    384  # how far a piece or a joint can be from the corner, in the parts' pixels: a T-pose may be wider than tall
+)
 SIDES = ("left", "right")  # the picture's, not the fighter's
 JOINTS = ("neck", "pelvis", *(f"{side}_{j}" for side in SIDES for j in ("shoulder", "elbow", "hip", "knee")))
 LIMBS = ("upper_arm", "lower_arm", "upper_leg", "lower_leg")
 PIECES = ("head", "torso", *(f"{side}_{limb}" for side in SIDES for limb in LIMBS))
+FOLLOWS = (*SIDES, "both")  # the thighs a garment hangs on
+GARMENT = {"x", "y", "rows", "follow"}  # what a garment must have; GARMENT_FLAGS may follow
+GARMENT_FLAGS = ("behind", "closed")
 _CACHE: dict[tuple[str, int], Portrait] = {}  # (file, mtime) -> the portrait
 
 
@@ -45,7 +52,7 @@ class PortraitError(ValueError):
 class Portrait:
     """A portrait: its size in pixels, its colours, its rows from the top, its parts and the hints it was made with.
 
-    `parts` as in the file (None: none): `scale`, `joints`, `stand` and `pieces`.
+    `parts` as in the file (None: none): `scale`, `joints`, `stand`, `pieces` and `garments`.
     """
 
     width: int
@@ -145,7 +152,7 @@ def _rows_problem(rows: object, width: int, height: int, colours: int) -> str | 
     """What is wrong with a portrait's rows (None: nothing), naming the row, counted from 1."""
     if not isinstance(rows, list) or len(rows) != height:
         return f"rows must be a list of {height} strings (the height)"
-    known = {EMPTY, *(f"{i:x}" for i in range(colours)), *(f"{i:X}" for i in range(colours))}
+    known = {EMPTY, *DIGITS[:colours], *DIGITS[:colours].upper()}
     for n, row in enumerate(rows, 1):
         if not isinstance(row, str) or len(row) != width:
             return f"row {n} must be a string of {width} characters (the width)"
@@ -155,10 +162,10 @@ def _rows_problem(rows: object, width: int, height: int, colours: int) -> str | 
 
 
 def _parts_problem(parts: object, colours: int) -> str | None:
-    """What is wrong with a portrait's parts (None: nothing), naming the piece or the joint."""
+    """What is wrong with a portrait's parts (None: nothing), naming the piece, the joint or the garment."""
     known = {"scale", "joints", "pieces"}
-    if not isinstance(parts, dict) or set(parts) - {"stand"} != known or parts["scale"] != SCALE:
-        return f"parts must have scale ({SCALE}), joints and pieces, maybe stand, and nothing else"
+    if not isinstance(parts, dict) or set(parts) - {"stand", "garments"} != known or parts["scale"] != SCALE:
+        return f"parts must have scale ({SCALE}), joints and pieces, maybe stand and garments, and nothing else"
     joints, stand, pieces = parts["joints"], parts.get("stand", {}), parts["pieces"]
     if problem := _names_problem("joint", joints, JOINTS) or _names_problem("piece", pieces, PIECES):
         return problem
@@ -170,7 +177,30 @@ def _parts_problem(parts: object, colours: int) -> str | None:
     for name, piece in pieces.items():
         if problem := _piece_problem(piece, colours):
             return f"parts: the piece {name}: {problem}"
+    return _garments_problem(parts.get("garments", []), colours)
+
+
+def _garments_problem(garments: object, colours: int) -> str | None:
+    """What is wrong with the garments of a portrait's parts (None: nothing), naming the garment, counted from 1."""
+    if not isinstance(garments, list):
+        return "parts: garments must be a list, from the back to the front"
+    for n, garment in enumerate(garments, 1):
+        if problem := _garment_problem(garment, colours):
+            return f"parts: garment {n}: {problem}"
     return None
+
+
+def _garment_problem(garment: object, colours: int) -> str | None:
+    """What is wrong with one garment (None: nothing)."""
+    if not isinstance(garment, dict) or set(garment) - set(GARMENT_FLAGS) != GARMENT:
+        return "it must have x, y, rows and follow, maybe behind and closed, and nothing else"
+    if garment["follow"] not in FOLLOWS:
+        return f"follow must be one of {', '.join(FOLLOWS)}, not {garment['follow']!r}"
+    if not all(isinstance(garment.get(k, False), bool) for k in GARMENT_FLAGS):
+        return "behind and closed must be true or false"
+    if garment.get("closed") and (garment["follow"] != "both" or garment.get("behind")):
+        return "a closed one must follow both legs and not be behind them"
+    return _piece_problem({k: garment[k] for k in ("x", "y", "rows")}, colours)
 
 
 def _names_problem(what: str, found: object, names: tuple[str, ...]) -> str | None:

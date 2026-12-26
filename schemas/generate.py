@@ -727,6 +727,9 @@ def settings_file() -> dict:
     return document("Settings of the data folder", {"type": "object", "properties": fields}, {})
 
 
+ROW = "[.0-9a-vA-V]+"  # a row of a portrait or of its parts: portraits.py's DIGITS and EMPTY
+
+
 def portrait_parts() -> dict:
     """The schema of a portrait's `parts` (map-3d-ragdoll)."""
     place = whole(0, PT.MAX_PART)
@@ -735,7 +738,14 @@ def portrait_parts() -> dict:
         ["x", "y", "rows"],
         x=place | {"description": "Its left edge in the T-pose, in the parts' pixels."},
         y=place | {"description": "Its top edge."},
-        rows=listing(pattern("[.0-9a-fA-F]+"), some=True) | {"description": "Its rows, as the portrait's."},
+        rows=listing(pattern(ROW), some=True) | {"description": "Its rows, as the portrait's."},
+    )
+    garment = record(
+        ["x", "y", "rows", "follow"],
+        **piece["properties"],
+        follow={"enum": list(PT.FOLLOWS), "description": "The thighs it hangs on; left and right are the picture's."},
+        behind={"type": "boolean", "description": "Drawn behind the legs: a coat's lining."},
+        closed={"type": "boolean", "description": "A skirt: it goes all round, on both legs, in front of them."},
     )
     return record(
         ["scale", "joints", "pieces"],
@@ -746,6 +756,8 @@ def portrait_parts() -> dict:
         | {"description": "Each piece's angle in the portrait's pose, in degrees (one missing: 0)."},
         pieces=record(list(PT.PIECES), **dict.fromkeys(PT.PIECES, piece))
         | {"description": "The ten parts of the body, cut from a T-pose."},
+        garments=listing(garment)
+        | {"description": "What hangs over the legs (a skirt, a coat's panels), from the back to the front."},
     ) | {"description": "The body in parts, for a death in the 3D view (fights-portrait --t-pose makes them)."}
 
 
@@ -758,8 +770,8 @@ def portrait_file() -> dict:
         height=side | {"description": "Its height in pixels: as many rows."},
         palette=listing(pattern(PT.COLOUR.pattern), some=True)
         | {"maxItems": PT.MAX_COLOURS, "description": "Its colours, #rrggbb each."},
-        rows=listing(pattern("[.0-9a-fA-F]+"), some=True)
-        | {"description": "Its rows from the top: per pixel a hex digit, a colour of the palette, or . for nothing."},
+        rows=listing(pattern(ROW), some=True)
+        | {"description": "Its rows from the top: per pixel a colour of the palette, 0-9 then a-v, or . for nothing."},
         parts=portrait_parts(),
         source={"type": "object", "description": "The hints fights-portrait made it with; the game ignores it."},
     )
