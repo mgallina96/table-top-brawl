@@ -475,8 +475,9 @@ def test_no_features_on_the_head_piece(cut_out):
     """ "A face suggested, not drawn", the head piece's: inside the face no pixel is dark where the eyes are."""
     head = cut_out.parts["pieces"]["head"]
     px = 2 * PM.ROWS / (T_BOX[3] - T_BOX[1])
-    row = lambda x, y: head["rows"][int((y - T_BOX[1]) * px) - head["y"]][int((x - T_BOX[0]) * px) - head["x"]]  # noqa: E731
-    face = "".join(row(x, y) for x in range(434, 468, 4) for y in range(76, 136, 4))
+    rows, left, top = head["rows"], head["x"], head["y"]
+    spots = [(int((x - T_BOX[0]) * px) - left, int((y - T_BOX[1]) * px) - top) for x in range(434, 468, 4) for y in range(76, 136, 4)]
+    face = "".join(rows[row][column] for column, row in spots)
     light = lightness(cut_out, face.replace(".", ""))
     assert "." not in face and min(light) > 0.6  # noqa: PLR2004  the eyes' black is under 0.3
 

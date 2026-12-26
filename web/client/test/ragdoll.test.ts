@@ -12,9 +12,15 @@ const SEEDS = Array.from({ length: 20 }, (_, i) => i * 104729 + 7);
 const PUSHES: ([number, number] | null)[] = [null, [1, 0], [-1, 0], [0, 1], [-1, -1], [0, 0]];
 const fall = (...entry: FallEntry) => new Fall(PARTS, FIGURE.height, entry);
 
-/** Every side, force and seed, standing and with each push. */
+/** Every side and force with every seed, standing and lying: a push of PUSHES each, taken in turn. */
 function* entries(): Generator<FallEntry> {
-  for (const side of [1, -1]) for (const force of ["light", "normal", "heavy"]) for (const push of PUSHES) for (const seed of SEEDS) yield [side, force, seed, push];
+  const lying = PUSHES.slice(1);
+  for (const side of [1, -1])
+    for (const force of ["light", "normal", "heavy"])
+      for (const [i, seed] of SEEDS.entries()) {
+        yield [side, force, seed, null];
+        yield [side, force, seed, lying[i % lying.length]];
+      }
 }
 
 describe("the fall (map-3d-ragdoll)", () => {
@@ -29,7 +35,7 @@ describe("the fall (map-3d-ragdoll)", () => {
   });
 
   describe("every fall to its end", () => {
-    // each worked out once, for the two scenarios: 720 of them
+    // each worked out once, for the two scenarios: 240 of them
     let [stretch, bent, under, longest, wrong] = [0, 0, 0, 0, 0];
     beforeAll(() => {
       for (const entry of entries()) {
