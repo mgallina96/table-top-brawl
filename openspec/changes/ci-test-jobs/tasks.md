@@ -34,8 +34,8 @@
 ## 5. On GitHub
 
 - [x] 5.1 `uv run ruff format . && uv run ruff check --fix .` and `uv run python tests/select.py --touched --run`
-- [ ] 5.2 Open the PR. Look at each job's time and at the four tests that fail under load; adjust `TIERS` within the cap. Record the times in this change's design ("What changed in practice")
-- [ ] 5.3 Dispatch the workflow on the branch (`gh workflow run tests.yml --ref changes/ci-test-jobs`): the full suite passes
+- [x] 5.2 Open the PR. Look at each job's time and at the four tests that fail under load; adjust `TIERS` within the cap. Record the times in this change's design ("What changed in practice")
+- [x] 5.3 Dispatch the workflow on the branch (`gh workflow run tests.yml --ref changes/ci-test-jobs`): the full suite passes
 - [ ] 5.4 Merge on a green `pytest`, then dispatch once on `main` and check that the next run splits by durations
 
 ## 6. The user's step
