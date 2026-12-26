@@ -130,3 +130,9 @@ None. The user chose the gate, the triggers, the runs on `main` and the approval
 - **Merging the durations** counts only what differs from the last record: a job stopped before its end leaves the
   record as it was given, which must not undo the other jobs' new times.
 - **`--full` without a job** is now the full suite, not the selection with every item.
+- **After the merge.** The full suite dispatched on `main` (51964554933) passed and recorded 6,894 durations. Its test
+  steps, in seconds: core 72, 71, 118, 77; web 58, 46, 68, 39, 55; slow 92, 199.
+- **The merge's own run on `main` (51964526306) failed** on two browser tests that read the page one frame early:
+  `test_the_log_on_the_whole_screen_in_chromium` before the log's lines were painted, `test_sharp_in_chromium` before
+  the 3D view placed its name tags. Both had passed in the runs before, and now wait for what they read. They aren't
+  among the four that fail under load, so the browser jobs keep two workers.
