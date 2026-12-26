@@ -653,9 +653,9 @@ def test_the_log_on_the_whole_screen_in_chromium(chromium, tmp_path):
     from fights.web import server as SV
     from web_browser import serving
 
-    scroller = "let e = document.querySelector('[data-id=log]'); while (e.scrollHeight <= e.clientHeight) "
-    scroller += "e = e.firstElementChild;"
-    at_end = f"() => {{ {scroller} return e.scrollTop + e.clientHeight >= e.scrollHeight - 2 }}"
+    scroller = "let e = document.querySelector('[data-id=log]'); while (e && e.scrollHeight <= e.clientHeight) "
+    scroller += "e = e.firstElementChild;"  # none until the lines overflow the log: they are painted after the keys
+    at_end = f"() => {{ {scroller} return !!e && e.scrollTop + e.clientHeight >= e.scrollHeight - 2 }}"
     server = SV.Server(lambda: FightProgram(setup_of(tmp_path, "--motion", "off", "--callouts", "off")))
     with serving(server.app()) as url:
         page = chromium.new_page(viewport={"width": 1600, "height": 910})

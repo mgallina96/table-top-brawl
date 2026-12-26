@@ -339,7 +339,8 @@ def test_sharp_in_chromium(chromium, tmp_path, monkeypatch):
     with opened(chromium, s) as (page, _srv, errors):
         scene(page)
         page.keyboard.press("Control+i")  # the tags are the side overlay's (map-3d-cards)
-        page.wait_for_function("document.querySelectorAll('.map3d-labels .map3d-tag').length === 2", timeout=15000)
+        shown = "[...document.querySelectorAll('.map3d-labels .map3d-tag')].filter((e) => e.style.display !== 'none')"
+        page.wait_for_function(f"{shown}.length === 2", timeout=15000)  # a tag is hidden until a frame places it
         box = page.evaluate(
             f"""(() => {{ const c = {CANVAS}, r = c.getBoundingClientRect(), d = devicePixelRatio;
             return [c.width, c.height, r.width * d, r.height * d]; }})()"""
