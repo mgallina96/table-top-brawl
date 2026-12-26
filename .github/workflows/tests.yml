@@ -1,15 +1,17 @@
 name: Tests
 
-# Tiered runs (tiered-test-runs; docs/dev/testing.md, "Markers and selection"):
-# - a pull request runs no tests by default (the project has one author, and the local selection is the gate: see
-#   docs/dev/testing.md, "CI"); the `ci` label runs the selection tests/select.py makes for its changed paths (the
-#   core, plus the UI groups they can affect), the `full-tests` label the full suite. The lint job runs on every PR;
-# - the full suite (every marker, every item: --full) runs nightly on main when main moved since the last nightly
-#   run, and on manual dispatch, always;
-# - nothing runs on a push to main.
+# How the tests run on GitHub (docs/dev/testing.md, "CI"; the `test-suite` spec):
+# - every pull request and every push to main runs the selection tests/select.py makes for its changed paths; a PR
+#   labelled `full-tests`, the nightly run (when main moved) and a manual dispatch run the full suite;
+# - `plan` picks the jobs (the table is TIERS in tests/select.py), `tests` runs them side by side, `client` runs the
+#   web client's Vitest tests, `durations` records the times after a full run on main;
+# - `pytest` sums them up. It is the merge gate, and the issue pipeline looks it up by that name.
+# Outsiders' pull requests run this too: no secret, read permissions only, never pull_request_target.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened, labeled] # labeled: for full-tests alone, see `plan`
+  push:
+    branches: [main]
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -19,68 +21,36 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
+# A new push to a PR cancels its earlier run. Everything else has a group of its own: a push to main (each run tests
+# its own paths) and a label other than full-tests (whose run does nothing, and must not cancel the one going on).
+concurrency:
+  group: >-
+    tests-${{ github.event_name == 'pull_request' &&
+    (github.event.action != 'labeled' || github.event.label.name == 'full-tests') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  pytest:
-    # opt-in: only a PR carrying `ci` or `full-tests` runs the tests (adding another label changes nothing)
+  plan:
     if: >-
-      github.event_name == 'pull_request' &&
-      (contains(github.event.pull_request.labels.*.name, 'ci') ||
-       contains(github.event.pull_request.labels.*.name, 'full-tests')) &&
-      (github.event.action != 'labeled' || github.event.label.name == 'ci' || github.event.label.name == 'full-tests')
+      github.event_name != 'pull_request' || github.event.action != 'labeled' ||
+      github.event.label.name == 'full-tests'
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # a backstop (add-test-timeouts): the full-tests label runs the full suite (kept near 10 min)
-    env:
-      HYPOTHESIS_PROFILE: ci # the property tests play the same examples on every run (tests/conftest.py)
-    concurrency:
-      group: tests-${{ github.ref }}
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # the diff against the base branch
-
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-
-      - name: Install dependencies
-        run: uv sync --locked
-
-      # the web tests drive Chromium; without it their fixtures skip, silently
-      - name: Cache the Playwright browsers
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-
-      - name: Install Chromium
-        run: uv run playwright install --with-deps chromium
-
-      - name: Run tests
-        env:
-          FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-tests') }}
-          BASE: origin/${{ github.base_ref }}
-        run: |
-          if [ "$FULL" = "true" ]; then
-            echo "The full-tests label: the full suite." >> "$GITHUB_STEP_SUMMARY"
-            uv run pytest -n auto --dist worksteal --full
-          else
-            uv run python tests/select.py --base "$BASE" --print | sed 's/^/Selection: pytest /' >> "$GITHUB_STEP_SUMMARY"
-            uv run python tests/select.py --base "$BASE" --run
-          fi
-
-  full:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45 # a backstop: the full suite is kept near 10 min
-    env:
-      HYPOTHESIS_PROFILE: ci # the property tests play the same examples on every run (tests/conftest.py)
-    concurrency:
-      group: tests-full-${{ github.run_id }} # its own group: a PR run never cancels it
-      cancel-in-progress: false
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read # gh run list, with GITHUB_TOKEN
+    env:
+      FULL: >-
+        ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+        contains(github.event.pull_request.labels.*.name, 'full-tests') }}
+    outputs:
+      full: ${{ env.FULL }}
+      quiet: ${{ steps.changed.outputs.quiet }}
+      tests: ${{ steps.jobs.outputs.tests }}
+      client: ${{ steps.jobs.outputs.client }}
     steps:
       - name: Anything changed since the last nightly run?
         id: changed
@@ -99,50 +69,222 @@ jobs:
                    'add | map(select(.databaseId != $me)) | sort_by(.createdAt) | last | .headSha // ""')
           if [ "$last" = "$GITHUB_SHA" ]; then
             echo "Nothing changed since $GITHUB_SHA, which the last run tested: no tests run." >> "$GITHUB_STEP_SUMMARY"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "quiet=true" >> "$GITHUB_OUTPUT"
           else
             echo "Last tested: ${last:-none}. Now: $GITHUB_SHA. The full suite runs." >> "$GITHUB_STEP_SUMMARY"
-            echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/checkout@v4
-        if: steps.changed.outputs.skip != 'true'
+        if: steps.changed.outputs.quiet != 'true'
+        with:
+          fetch-depth: 0 # the diff against the base
+          persist-credentials: false
+
+      - name: Choose the jobs
+        id: jobs
+        if: steps.changed.outputs.quiet != 'true'
+        env:
+          # a push to main: the commit main was at before it
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if [ "$FULL" = "true" ]; then
+            jobs=$(python3 tests/select.py --jobs --full)
+          else
+            jobs=$(python3 tests/select.py --jobs --base "$BASE")
+          fi
+          tests=$(jq -c .tests <<< "$jobs")
+          client=$(jq .client <<< "$jobs")
+          { echo "tests=$tests"; echo "client=$client"; } >> "$GITHUB_OUTPUT"
+          echo "Full: $FULL. Jobs: $(jq -r 'map(.name) | join(", ")' <<< "$tests"). Client: $client." \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      # The jobs get the record as an artifact of this run, not from the cache: a new record saved between two of
+      # them would make them split differently, and a test could run in neither.
+      - name: The last recorded durations
+        if: steps.changed.outputs.quiet != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: test-durations.json
+          key: test-durations-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-durations-
+
+      - name: An empty record when there is none
+        if: steps.changed.outputs.quiet != 'true'
+        run: |
+          [ -s test-durations.json ] || echo '{}' > test-durations.json
+          echo "Recorded durations: $(jq length test-durations.json)." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.changed.outputs.quiet != 'true'
+        with:
+          name: test-durations
+          path: test-durations.json
+          if-no-files-found: error
+          overwrite: true # the run started again
+
+  tests:
+    needs: plan
+    if: needs.plan.outputs.quiet != 'true'
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false # one run shows every failure
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # a backstop: a selection's job stops itself at the budget (BUDGET_S), a full run's doesn't
+    env:
+      HYPOTHESIS_PROFILE: ci # the property tests play the same examples on every run (tests/conftest.py)
+      FIGHTS_REQUIRE_CHROMIUM: "1" # a browser test without a browser fails instead of skipping
+      RECORD: ${{ needs.plan.outputs.full == 'true' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@v6
-        if: steps.changed.outputs.skip != 'true'
         with:
           enable-cache: true
 
       - name: Install dependencies
-        if: steps.changed.outputs.skip != 'true'
         run: uv sync --locked
 
       - name: Cache the Playwright browsers
-        if: steps.changed.outputs.skip != 'true'
+        if: matrix.web
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
 
       - name: Install Chromium
-        if: steps.changed.outputs.skip != 'true'
+        if: matrix.web
         run: uv run playwright install --with-deps chromium
 
-      - name: Run the full suite
-        if: steps.changed.outputs.skip != 'true'
-        run: uv run pytest -n auto --dist worksteal --full
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-durations
+
+      - name: Run tests
+        env:
+          JOB: ${{ matrix.job }}
+          FULL: ${{ needs.plan.outputs.full }}
+        run: |
+          args=(--job "$JOB" --run --durations-path test-durations.json)
+          if [ "$FULL" = "true" ]; then args+=(--full); fi
+          if [ "$RECORD" = "true" ]; then args+=(--store-durations); fi
+          uv run python tests/select.py "${args[@]}"
+
+      - uses: actions/upload-artifact@v4
+        if: env.RECORD == 'true' && !cancelled()
+        with:
+          name: durations-${{ strategy.job-index }}
+          path: test-durations.json
+          overwrite: true
+
+  client:
+    needs: plan
+    if: needs.plan.outputs.client == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web/client
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/client/package-lock.json
+
+      - run: npm ci
+
+      - run: npm test
+
+  pytest:
+    # The gate. GitHub counts a skipped job as passed and skips the dependents of a failed one, so this one always
+    # runs (but in a cancelled run, or one that `plan` left to do nothing) and reads the results itself.
+    needs: [plan, tests, client]
+    if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # the failed jobs' names
+    steps:
+      - name: Every job the run asked for passed
+        env:
+          PLAN: ${{ needs.plan.result }}
+          QUIET: ${{ needs.plan.outputs.quiet }}
+          TESTS: ${{ needs.tests.result }}
+          CLIENT_WANTED: ${{ needs.plan.outputs.client }}
+          CLIENT: ${{ needs.client.result }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bad=""
+          if [ "$PLAN" != "success" ]; then bad="$bad plan ($PLAN)"; fi
+          if [ "$QUIET" = "true" ]; then
+            echo "A quiet night: no tests to run." >> "$GITHUB_STEP_SUMMARY"
+          else
+            if [ "$TESTS" != "success" ]; then bad="$bad tests ($TESTS)"; fi
+            if [ "$CLIENT_WANTED" != "false" ] && [ "$CLIENT" != "success" ]; then bad="$bad client ($CLIENT)"; fi
+          fi
+          if [ -z "$bad" ]; then
+            echo "Every job passed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # the matrix has one result for all its jobs: their names are only for the reader, the verdict is above
+          names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.status == "completed" and .name != "lint")
+                   | select(.conclusion | IN("success", "skipped") | not) | .name] | join(", ")') || names="unknown"
+          echo "Not passed:$bad. Failed jobs: $names" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+  durations:
+    # After a full run on main, also one with failures: the times of what ran. Saved on main alone, so no PR's times
+    # reach another's; a cache nobody reads for a week is deleted, and the split is then by count until the next one.
+    needs: [plan, tests]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.quiet != 'true' &&
+      needs.plan.outputs.full == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-durations
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: durations-*
+          path: parts
+
+      - name: Merge the jobs' durations over the last ones
+        shell: bash # with pipefail: tee must not hide a failed merge
+        run: python3 tests/select.py --merge-durations test-durations.json parts/*/*.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/cache/save@v4
+        with:
+          path: test-durations.json
+          key: test-durations-${{ github.run_id }}-${{ github.run_attempt }}
 
   lint:
-    # on every pull request event and on dispatch, as before; not nightly (that run is for the tests)
-    if: github.event_name != 'schedule'
+    # not nightly (that run is for the tests), nor for a label that starts no tests
+    if: >-
+      github.event_name != 'schedule' && (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' || github.event.label.name == 'full-tests')
     continue-on-error: true # a lint finding never blocks a merge (personal project: fix it afterwards)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency:
-      group: lint-${{ github.ref }}
-      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@v6
         with:
