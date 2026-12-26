@@ -58,7 +58,7 @@ uv run fights-rating "Aida Grassi" -n 30               # strength rating;   figh
 uv run fights-web --replay DIR                         # a fight folder replayed in the browser
 uv run fights-web --icons --creature cyclops            # an icon as a fight draws it, redrawn on every save
 uv run fights-saves where                              # the saves root; init, clone, migrate, sync: its own git repo
-uv run python tests/select.py --run                    # the tests the branch's changed paths need
+uv run python tests/select.py --touched [FILES] --run  # the touched test files, before a push (CI runs the rest)
 uv run python schemas/generate.py                      # the data files' JSON Schemas (text editors), from the models
 uv run ruff format . && uv run ruff check --fix .      # before every commit
 ```
@@ -107,23 +107,24 @@ Every flag of every command is in `docs/manual/command-line.md`.
   `# noqa: CODE` carries its reason on the line. pyscn is an on-demand tool, not a gate.
 - Throwaway scripts and outputs go in `.scratch/` (gitignored); `.pyscn/` holds pyscn's reports only.
 - Some files are CRLF in the working tree: scripts that patch files keep each file's own newline.
-- Personal project: fast iterations and short lead times beat caution; if a bug happens, fix it. The gate is the
-  tests of the touched areas (`tests/select.py --run`): no `--full` runs, no rerun after a rebase unless chasing a
-  failure. If you change behaviour outside an OpenSpec change, update the matching spec too.
-- **The test budget: five minutes.** A change's selection (`tests/select.py --run`) must finish in 5 minutes of wall
-  clock; it is stopped at the budget and counts as failed (exit 3), and the change isn't done. Fix it by selecting better (`RULES`) or
-  by making the slow tests faster or smarter (the run prints the 15 slowest), never by raising `BUDGET_S`. The
-  whole suite should stay near 10 minutes however big the project gets.
+- Personal project: fast iterations and short lead times beat caution; if a bug happens, fix it. The gate is CI: a PR
+  is merged when its `pytest` job is green on its head commit. Locally run only the touched test files
+  (`tests/select.py --touched --run`, plus the files you name; `npm test` in `web/client/` when the client changed),
+  never the whole selection. If you change behaviour outside an OpenSpec change, update the matching spec too.
+- **The test budget: five minutes** for each CI job of a selection and for a local run, enforced by `tests/select.py`
+  (stopped at the budget, exit 3, a failure). Fix it in this order: another job for the tier (`TIERS`, up to
+  `MAX_JOBS`), a better selection (`RULES`), faster or smarter tests (the run prints the 15 slowest); never by raising
+  `BUDGET_S`.
 
 ## Development workflow
 
-Small work (fixes, polish, content, small features) goes straight to `main`: no OpenSpec change, no PR. A bigger
-feature gets an OpenSpec change (full artifacts: proposal, design, delta specs, tasks; every Scenario of an ADDED or
+Small work (fixes, polish, content, small features) goes straight to `main`: no OpenSpec change, no PR. Run the touched
+test files, push, then look at the push's test run on `main` and fix a failure with another commit. A bigger feature gets an OpenSpec change (full artifacts: proposal, design, delta specs, tasks; every Scenario of an ADDED or
 MODIFIED requirement gets a test). Implementing it (`/opsx:apply <name>`) is delegated: spawn one `change-implementer`
 subagent (`.claude/agents/change-implementer.md`) with the change name; don't implement it in this session. One pass in
-its own worktree and branch `changes/<name>`: implement, tests per spec scenario, the touched areas' tests green, ruff;
-then a PR, merged as soon as the local run passes (CI's `lint` job doesn't block; tests run only on the `ci` or
-`full-tests` label, `docs/dev/testing.md`). Relay the PR URL. Archiving (`/opsx:archive`) happens after the merge, not
+its own worktree and branch `changes/<name>`: implement, tests per spec scenario, the touched test files green, ruff;
+then a PR, merged when its `pytest` job is green (every PR runs its selection; the `full-tests` label asks for the full
+suite; `lint` doesn't block: `docs/dev/testing.md`, "CI"). Relay the PR URL. Archiving (`/opsx:archive`) happens after the merge, not
 in the PR; the change's artifacts are committed first.
 
 An issue labelled `to do` takes the same road in GitHub Actions (spec, discussion, PR, your approval, merge, archive;
