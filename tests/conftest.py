@@ -156,13 +156,16 @@ def full(request) -> bool:
 
 @pytest.fixture(scope="session")
 def _browser():
-    """Playwright's Chromium, launched once per worker for the whole run; skips without one."""
+    """Playwright's Chromium, launched once per worker for the whole run. Without one the test skips, or fails under
+    FIGHTS_REQUIRE_CHROMIUM=1 (CI sets it: a skipped browser test would read as a green gate)."""
     sync_api = pytest.importorskip("playwright.sync_api")
     from web_browser import launch  # noqa: PLC0415  only the web tests start a browser
 
     with sync_api.sync_playwright() as p:
         browser, why = launch(p)
         if browser is None:
+            if os.environ.get("FIGHTS_REQUIRE_CHROMIUM") == "1":
+                pytest.fail(why, pytrace=False)
             pytest.skip(why)
         _PLAYWRIGHT_LOOP.append(asyncio.events._get_running_loop())  # noqa: SLF001  the loop the sync API marks
         yield browser
