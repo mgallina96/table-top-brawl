@@ -727,6 +727,28 @@ def settings_file() -> dict:
     return document("Settings of the data folder", {"type": "object", "properties": fields}, {})
 
 
+def portrait_parts() -> dict:
+    """The schema of a portrait's `parts` (map-3d-ragdoll)."""
+    place = whole(0, PT.MAX_PART)
+    point = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+    piece = record(
+        ["x", "y", "rows"],
+        x=place | {"description": "Its left edge in the T-pose, in the parts' pixels."},
+        y=place | {"description": "Its top edge."},
+        rows=listing(pattern("[.0-9a-fA-F]+"), some=True) | {"description": "Its rows, as the portrait's."},
+    )
+    return record(
+        ["scale", "joints", "pieces"],
+        scale={"const": PT.SCALE, "description": "The parts' pixels to one of the portrait's."},
+        joints=record(list(PT.JOINTS), **dict.fromkeys(PT.JOINTS, point))
+        | {"description": "Where the pieces turn, [x, y] in the parts' pixels; left and right are the picture's."},
+        stand=keyed(PT.PIECES, {"type": "number"})
+        | {"description": "Each piece's angle in the portrait's pose, in degrees (one missing: 0)."},
+        pieces=record(list(PT.PIECES), **dict.fromkeys(PT.PIECES, piece))
+        | {"description": "The ten parts of the body, cut from a T-pose."},
+    ) | {"description": "The body in parts, for a death in the 3D view (fights-portrait --t-pose makes them)."}
+
+
 def portrait_file() -> dict:
     """The schema of a portrait (portraits.py checks it by hand: no model)."""
     side = whole(1, PT.MAX_SIDE)
@@ -738,6 +760,7 @@ def portrait_file() -> dict:
         | {"maxItems": PT.MAX_COLOURS, "description": "Its colours, #rrggbb each."},
         rows=listing(pattern("[.0-9a-fA-F]+"), some=True)
         | {"description": "Its rows from the top: per pixel a hex digit, a colour of the palette, or . for nothing."},
+        parts=portrait_parts(),
         source={"type": "object", "description": "The hints fights-portrait made it with; the game ignores it."},
     )
     return document("Portrait", root, {})

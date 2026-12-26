@@ -1,10 +1,11 @@
 """fights-portrait: a fighter's portrait made from a picture and named in their sheet (fighter-portraits).
 
-    uv run fights-portrait "Hatsumi Masane" render.png [--hints hints.json] [--preview look.png]
+    uv run fights-portrait "Hatsumi Masane" render.png [--t-pose tpose.png] [--hints hints.json] [--preview look.png]
 
 The portrait goes to the `portraits/` folder of the setting whose sheet it is, under the name the sheet's `portrait`
-already has, else the fighter's. The picture work is `fights.portraitmaker`, imported only here and only when it runs:
-its packages are the extra `portraits`, not the game's.
+already has, else the fighter's. A second picture of them in a T-pose adds the body's parts, for the 3D view's falls
+(map-3d-ragdoll). The picture work is `fights.portraitmaker` and `fights.portraitparts`, imported only here and only
+when it runs: their packages are the extra `portraits`, not the game's.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import argparse
 import json
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from fights.engine import filenames as FN
@@ -31,9 +33,16 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("name", metavar="NAME", help="the fighter: a display name or a sheet file")
     p.add_argument("picture", metavar="PICTURE", help="a full-body picture on a plain backdrop, the taller the better")
     p.add_argument(
+        "--t-pose",
+        metavar="PICTURE",
+        help="a second full-body picture of them, the arms held out level: adds the parts a body falls in "
+        "(without it: those the portrait has, if its colours stay the same)",
+    )
+    p.add_argument(
         "--hints",
         metavar="FILE",
-        help="a JSON file with the face's box and the pale cloth's outlines, as fractions of the figure's box "
+        help="a JSON file with the face's box and the pale cloth's outlines, as fractions of the figure's box, and "
+        "the T-pose's own under `t_pose` "
         "(default: those the fighter's portrait was last made with)",
     )
     p.add_argument("--preview", metavar="FILE", help="only write an enlarged PNG of the result; no portrait, no sheet")
@@ -53,13 +62,24 @@ def file_text(portrait: PT.Portrait) -> str:
     """A portrait's file: a line a row, so the picture shows in it and a change reads as one."""
     d = portrait.wire()
     rows = ",\n".join(f"    {json.dumps(r)}" for r in d["rows"])
-    parts = [
+    fields = [
         f'  "width": {d["width"]},\n  "height": {d["height"]}',
         f'  "palette": {json.dumps(d["palette"])}',
         f'  "rows": [\n{rows}\n  ]',
+        *([f'  "parts": {_parts_text(portrait.parts)}'] if portrait.parts else []),
         f'  "source": {json.dumps(portrait.source)}',
     ]
-    return "{\n" + ",\n".join(parts) + "\n}\n"
+    return "{\n" + ",\n".join(fields) + "\n}\n"
+
+
+def _parts_text(parts: dict) -> str:
+    """A portrait's parts in its file: a line a joint's list, a line a row."""
+    pieces = []
+    for name, piece in parts["pieces"].items():
+        rows = ",\n".join(f"        {json.dumps(r)}" for r in piece["rows"])
+        pieces.append(f'      "{name}": {{"x": {piece["x"]}, "y": {piece["y"]}, "rows": [\n{rows}\n      ]}}')
+    head = [f'    "{k}": {json.dumps(v)}' for k, v in parts.items() if k != "pieces"]
+    return "{\n" + ",\n".join([*head, '    "pieces": {\n' + ",\n".join(pieces) + "\n    }"]) + "\n  }"
 
 
 def name_in(sheet: Path, name: str) -> None:
@@ -102,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     SET.activate_from(p, args)
     try:
         from fights import portraitmaker as PM  # noqa: PLC0415  its packages are optional
+        from fights import portraitparts as PP  # noqa: PLC0415  the same
     except ImportError as e:
         return failed(f"fights-portrait needs its picture packages ({e.name} is missing): run `{EXTRA}`")
     sheet = Path(FN.lookup(args.name, R.FIGHTERS_PATH)).resolve()
@@ -110,18 +131,26 @@ def main(argv: list[str] | None = None) -> int:
         return failed(f"{sheet}: not a fighter's sheet")
     name = data.get("portrait") or R.file_slug(data["name"])
     try:
-        last = PT.load(name).source if not args.hints and PT.find(name) else {}
-        portrait = PM.make(PM.open_picture(args.picture), PM.check_hints(_json(args.hints) if args.hints else last))
+        last = PT.load(name) if PT.find(name) and not (args.hints and PT.error(name)) else None
+        given = _json(args.hints) if args.hints else last.source if last else {}
+        portrait = PM.make(PM.open_picture(args.picture), PM.check_hints(given))
+        if args.t_pose:
+            shape = portrait.source.get("t_pose", {})
+            portrait = replace(portrait, parts=PP.cut(PM.open_picture(args.t_pose), shape, portrait.palette))
+        elif last and last.parts and last.palette == portrait.palette:
+            portrait = replace(portrait, parts=last.parts)
     except (PM.PictureError, PT.PortraitError) as e:
         return failed(f"fights-portrait: {e}")
     if args.preview:
-        PM.preview(portrait).save(args.preview, "PNG")
+        (PP.preview if args.t_pose else PM.preview)(portrait).save(args.preview, "PNG")
         say(f"preview: {args.preview} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours)")
         return 0
     path = home_of(sheet) / f"{name}{PT.SUFFIX}"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(file_text(portrait), encoding="utf-8", newline="\n")
     name_in(sheet, name)
+    if last and last.parts and not portrait.parts:
+        say("its colours changed, so the parts it had are gone: import it again with --t-pose")
     say(f"{path} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours), named in {sheet.name}")
     return 0
 
