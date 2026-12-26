@@ -8,8 +8,6 @@ copy of the settings fixture (test_settings.py's tree: Zoya's sheet is base's, c
 
 from __future__ import annotations
 
-import copy
-import json
 import shutil
 import sys
 from collections import Counter
@@ -658,32 +656,8 @@ def lightness(p: PT.Portrait, digits: str) -> list[float]:
     return [float(x) for x in lab[:, 0]]
 
 
-MADE: dict = {}  # what this process has worked out of the drawn pictures, by its inputs
-
-
 @pytest.fixture
-def made_once(monkeypatch):
-    """For the tests that only want the parts: the importer's slow steps, the same for the same picture and hints
-    ("Twice the same"), done once for all of them. The tests above run them each time."""
-    figure_of, look = PM.figure_of, PM.look
-
-    def once(key: tuple, make):
-        if key not in MADE:
-            MADE[key] = make()
-        return copy.deepcopy(MADE[key])
-
-    def looked(fig, hints, face):
-        # what the T-pose's garments and parts are makes no difference here, but that there are hints does (tones())
-        said = {k: v for k, v in hints.items() if k in PM.LOOK}
-        key = (fig.lab.tobytes(), fig.cover.tobytes(), json.dumps(said, sort_keys=True), bool(hints), face)
-        return once(key, lambda: look(fig, hints, face))
-
-    monkeypatch.setattr(PM, "figure_of", lambda rgb: once((rgb.shape, rgb.tobytes()), lambda: figure_of(rgb)))
-    monkeypatch.setattr(PM, "look", looked)
-
-
-@pytest.fixture
-def cut_out(made_once, importer, tree, tmp_path) -> PT.Portrait:
+def cut_out(importer, tree, tmp_path) -> PT.Portrait:
     """Zoya imported with the drawn T-pose: her portrait."""
     code, said = importer(figure(tmp_path / "zoya.png", shirt=PALE), "--t-pose", str(t_pose(tmp_path / "t.png")))
     assert code == 0, said
@@ -821,7 +795,7 @@ def t_fractions(*points: tuple[int, int]) -> list[list[float]]:
 
 
 @pytest.fixture
-def wear(made_once, importer, tree, tmp_path):
+def wear(importer, tree, tmp_path):
     """Import the figure in a skirt with those garments (their hem, unless told not): (exit code, what it said)."""
 
     def run(*garments: dict, hem: bool = True, more: tuple[str, ...] = ()) -> tuple[int, str]:
@@ -899,7 +873,7 @@ def test_a_garment_that_isnt_there(wear, tree, garment, named):
 
 
 @pytest.mark.parametrize("hem", [540, 800], ids=["over the knee", "over the shin"])
-def test_a_shorter_and_a_longer_skirt(made_once, importer, tree, tmp_path, hem):
+def test_a_shorter_and_a_longer_skirt(importer, tree, tmp_path, hem):
     """A hem over the knee leaves the shins as they are; one down the shin has the whole thigh made up, and the shin."""
     picture, pose = figure(tmp_path / "zoya.png", shirt=BLUE), skirt_pose(tmp_path / "t.png")
     shape = [(395, 390), (505, 390), (515, hem), (385, hem)]
