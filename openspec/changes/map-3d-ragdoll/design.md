@@ -69,6 +69,11 @@ guessed for a fighter with no T-pose; ragdolls on the flat map.
 
 ## Risks / Trade-offs
 
+- [A skirt or a long coat] -> not handled: cut as legs it splits down the middle when they part, and what it hides of the legs is
+  missing. Such a fighter gets no T-pose for now and tips over as today; the manual says so. The way to do it later is one more, optional
+  piece drawn over the legs, its top following the hips and its hem both legs, bent as a small mesh rather than turned
+  whole, and the thighs filled in under it. The file can take that piece without breaking the ones made before. It needs
+  a render of a fighter in a skirt to be tuned on.
 - [Tuned on one fighter] -> the fractions and `stand` can be given as hints; `--preview` shows the parts and some falls.
 - [An arm across the chest looks a little crowded in some falls] -> accepted; seen in the prototype.
 - [The body reaches over the next cells] -> so does today's lying card (1.45 cells long).

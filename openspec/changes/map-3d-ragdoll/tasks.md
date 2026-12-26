@@ -27,6 +27,6 @@
 ## 5. Content and docs
 
 - [ ] 5.1 Hatsumi Masane's parts, from the T-pose `HatsumiMasane_Pose.png` in the main checkout's root (the two pictures' names are swapped: `HatsumiMasane_TPose.png` is the portrait's). The hints are `parts.py.txt`'s and `tune2.py.txt`'s numbers (the archived `fighter-portraits` change). The portrait's `rows` and `palette` must not change. Compare with `prototype/parts.png`, and falls in a real fight with `prototype/ragdoll.html`
-- [ ] 5.2 The manual: `map.md` (a death in 3D), `command-line.md` (`--t-pose`, what a good T-pose is), `settings.md`; rerun `docs/manual/generate.py`, and a screenshot only if one shows it
+- [ ] 5.2 The manual: `map.md` (a death in 3D), `command-line.md` (`--t-pose`, what a good T-pose is, and that a skirt or a long coat isn't handled yet), `settings.md`; rerun `docs/manual/generate.py`, and a screenshot only if one shows it
 - [ ] 5.3 `docs/dev/web.md`: limits that keep momentum, why the mosaic is drawn again, soil on the parts, the hook; `docs/dev/engine.md`: `fell`. Remove `next_features/13_portraits_ragdoll.md` and its line in the README there
 - [ ] 5.4 `uv run ruff format . && uv run ruff check --fix .`, the client's tests, and `uv run python tests/select.py --run` green
