@@ -36,13 +36,13 @@ def parser() -> argparse.ArgumentParser:
         "--t-pose",
         metavar="PICTURE",
         help="a second full-body picture of them, the arms held out level: adds the parts a body falls in "
-        "(without it: those the portrait has, if its colours stay the same)",
+        "(without it: those the portrait has, if its colours and its height stay the same)",
     )
     p.add_argument(
         "--hints",
         metavar="FILE",
-        help="a JSON file with the face's box and the pale cloth's outlines, as fractions of the figure's box, and "
-        "the T-pose's own under `t_pose` "
+        help="a JSON file with the face's box or outline and the outlines of the pale cloth, or of the skin, as "
+        "fractions of the figure's box, and the T-pose's own, with its garments, under `t_pose` "
         "(default: those the fighter's portrait was last made with)",
     )
     p.add_argument("--preview", metavar="FILE", help="only write an enlarged PNG of the result; no portrait, no sheet")
@@ -78,8 +78,15 @@ def _parts_text(parts: dict) -> str:
     for name, piece in parts["pieces"].items():
         rows = ",\n".join(f"        {json.dumps(r)}" for r in piece["rows"])
         pieces.append(f'      "{name}": {{"x": {piece["x"]}, "y": {piece["y"]}, "rows": [\n{rows}\n      ]}}')
-    head = [f'    "{k}": {json.dumps(v)}' for k, v in parts.items() if k != "pieces"]
-    return "{\n" + ",\n".join([*head, '    "pieces": {\n' + ",\n".join(pieces) + "\n    }"]) + "\n  }"
+    worn = []
+    for garment in parts.get("garments", ()):
+        rows = ",\n".join(f"        {json.dumps(r)}" for r in garment["rows"])
+        head = ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in garment.items() if k != "rows")
+        worn.append(f'      {{{head}, "rows": [\n{rows}\n      ]}}')
+    fields = [f'    "{k}": {json.dumps(v)}' for k, v in parts.items() if k not in {"pieces", "garments"}]
+    fields.append('    "pieces": {\n' + ",\n".join(pieces) + "\n    }")
+    fields += ['    "garments": [\n' + ",\n".join(worn) + "\n    ]"] if worn else []
+    return "{\n" + ",\n".join(fields) + "\n  }"
 
 
 def name_in(sheet: Path, name: str) -> None:
@@ -133,11 +140,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         last = PT.load(name) if PT.find(name) and not (args.hints and PT.error(name)) else None
         given = _json(args.hints) if args.hints else last.source if last else {}
-        portrait = PM.make(PM.open_picture(args.picture), PM.check_hints(given))
+        portrait, faces = PM.make(PM.open_picture(args.picture), PM.check_hints(given))
         if args.t_pose:
             shape = portrait.source.get("t_pose", {})
-            portrait = replace(portrait, parts=PP.cut(PM.open_picture(args.t_pose), shape, portrait.palette))
-        elif last and last.parts and last.palette == portrait.palette:
+            portrait = replace(portrait, parts=PP.cut(PM.open_picture(args.t_pose), shape, portrait.palette, faces))
+        elif last and last.parts and (last.palette, last.height) == (portrait.palette, portrait.height):
             portrait = replace(portrait, parts=last.parts)
     except (PM.PictureError, PT.PortraitError) as e:
         return failed(f"fights-portrait: {e}")
@@ -150,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     path.write_text(file_text(portrait), encoding="utf-8", newline="\n")
     name_in(sheet, name)
     if last and last.parts and not portrait.parts:
-        say("its colours changed, so the parts it had are gone: import it again with --t-pose")
+        say("its colours or its height changed, so the parts it had are gone: import it again with --t-pose")
     say(f"{path} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours), named in {sheet.name}")
     return 0
 
