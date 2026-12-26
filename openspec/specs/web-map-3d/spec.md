@@ -186,9 +186,13 @@ unlit, as the flat map is.
 ### Requirement: Fighters as standing cards
 
 The 3D view SHALL draw every living fighter as a card standing at their footprint's centre, facing the camera and
-leaning back 20 degrees: the icon's mosaic for a fighter with an icon, the footprint's size (1.45 cells tall for a
-humanoid on one cell); the client's person shape, 1.45 cells tall, for one without. The card SHALL be in the side's colour, with a dark shadow at its feet and its label
-printed on its chest (The chest label). The ring of the side's colour at its feet and the name tag with the fighter's
+leaning back 20 degrees: their portrait for a fighter with one (`portrait_of`), in its own colours, two picture pixels
+to each of its pixels, unsmoothed, centred with its last row at the card's feet, over a black rim of two of its pixels
+(the picture is that much wider and taller on every side); else the icon's
+mosaic for a fighter with an icon; else the client's person shape; these two in the side's colour. An icon's card SHALL
+be the footprint's size (1.45 cells tall for a humanoid on one cell), with a portrait too, and any other card 1.45
+cells tall. The card SHALL have a dark shadow at its feet and its label printed on its chest (The chest label), in the
+side's colour, a portrait's card no label. The ring of the side's colour at its feet and the name tag with the fighter's
 label above it SHALL show only while the side overlay shows (The side overlay in 3D), the tag drawn over everything.
 A lying fighter and a body SHALL lie flat on their cell, turned to the side they fell to; a lying fighter SHALL keep
 their name tag, over the lying card, while the side overlay shows; a body SHALL have no name tag and no ring.
@@ -208,6 +212,22 @@ their name tag, over the lying card, while the side overlay shows; a body SHALL 
 
 - **WHEN** a fighter lies dead on the map and the side overlay is on
 - **THEN** their card lies flat on their cell and has no name tag and no ring
+
+#### Scenario: A fighter with a portrait
+
+- **WHEN** a fighter whose portrait has a red and a white half stands on a map in 3D, on the blue side
+- **THEN** their card is 1.45 cells tall and its picture holds that red and that white, unblended, a black rim around
+  them, and no label: neither the side's blue nor the label's plate
+
+#### Scenario: A portrait and an icon
+
+- **WHEN** a one-cell humanoid has both an icon and a portrait
+- **THEN** their card is the portrait, and the flat map draws the icon
+
+#### Scenario: A body with a portrait
+
+- **WHEN** a fighter with a portrait dies
+- **THEN** the card that lies on their cell is still their portrait
 
 ### Requirement: Fog in 3D
 
@@ -366,16 +386,18 @@ cells under it as it is, the shadow of a fighter it covers included.
 
 ### Requirement: The side overlay in 3D
 
-The 3D view SHALL draw every card unlit in its side's colour while the side overlay shows (by ctrl+i, or by
+The 3D view SHALL draw every card but a portrait's unlit in its side's colour while the side overlay shows (by ctrl+i, or by
 itself, the node's `picking`, while the player picks a target on their own turn), with a ring of that colour at its feet (outer radius 0.46
 of its footprint, 0.2 of that radius thick) and over it the name tag with the fighter's label, the page's text in the
 side's colour, 1.15 times the size of the callouts' text. A lying fighter's tag SHALL be over the lying card. While it
-doesn't show no card SHALL have a ring or a name tag.
+doesn't show no card SHALL have a ring or a name tag. A card drawn as a portrait SHALL not be filled: it keeps
+its picture as the world lights it, with a border of the side's colour, unlit, around its shape (8 picture pixels wide,
+outside the black rim).
 
 #### Scenario: Sides shown
 
 - **WHEN** the player presses ctrl+i in the 3D view
-- **THEN** every card is drawn flat in its side's colour with its ring and its name tag, and pressing ctrl+i again lights
+- **THEN** every card (a portrait's aside) is drawn flat in its side's colour with its ring and its name tag, and pressing ctrl+i again lights
   them as before and takes the rings and the tags away
 
 #### Scenario: While picking a target
@@ -387,6 +409,12 @@ doesn't show no card SHALL have a ring or a name tag.
 
 - **WHEN** a fighter lies knocked down and the side overlay is on
 - **THEN** their name tag shows over their lying card
+
+#### Scenario: A portrait in the overlay
+
+- **WHEN** a fighter with a portrait and one without stand in 3D and the side overlay shows
+- **THEN** the portrait keeps its own colours inside a border of its side's colour, the other card is filled with its
+  side's colour, both have their ring and name tag, and with the overlay off the border is gone
 
 ### Requirement: The flat map idles in 3D
 
@@ -456,11 +484,13 @@ flagged ACTOR) SHALL keep its soil while they act (the flat map draws them clean
 
 ### Requirement: The chest label
 
-The 3D view SHALL print each card's label on its chest, as part of the card's picture: the label's text (the `living`
+The 3D view SHALL print the label of each card with no portrait on its chest, as part of the card's picture: the label's text (the `living`
 entry's label; a body's, its cell's glyphs; none, nothing printed), bold in the screen's font, 0.22 of a cell tall, in
 the card's colour, on a dark plate (#16181a) 0.5 of a cell wide and 0.28 tall, centred across the picture's ink and
-0.4 of the way down its ink's box, both drawn over the picture's ink only. The chest label SHALL take the soil, the
-light, the shade and the fog as the rest of the card does, and SHALL turn and lie with the card.
+0.4 of the way down its ink's box, both drawn over the picture's ink only. A card drawn as a portrait SHALL have no
+label and no plate, and the `chest` hook SHALL not name it: the fighter is known by their looks, and the name tag of
+the side overlay still names them. The chest label SHALL
+take the soil, the light, the shade and the fog as the rest of the card does, and SHALL turn and lie with the card.
 
 #### Scenario: Printed
 
@@ -482,6 +512,11 @@ light, the shade and the fog as the rest of the card does, and SHALL turn and li
 
 - **WHEN** a fighter is knocked down in 3D, the side overlay off
 - **THEN** their card lies flat with its picture unchanged, the chest label on it, and no name tag shows
+
+#### Scenario: None on a portrait
+
+- **WHEN** a fighter with a portrait and one without stand in 3D
+- **THEN** the `chest` hook names only the one without, and with the side overlay on both have their name tag
 
 ### Requirement: The actor's marker in 3D
 

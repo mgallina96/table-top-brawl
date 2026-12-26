@@ -1,0 +1,47 @@
+"""The T-pose as one picture at twice the mosaic's detail in the portrait's palette, its parts' masks and joints."""
+import json, sys
+sys.path.insert(0, "../portraits")
+import face as F
+from face import *
+from scipy import ndimage as ndi
+N=192
+if __name__=="__main__":
+    D=json.load(open("../../data/settings/modern-city/portraits/hatsumi_masane.json"))
+    pal=np.array([[int(c[i:i+2],16) for i in (1,3,5)] for c in D["palette"]],float); P=lab(pal)
+    c,al,f=treat("t",R+"HatsumiMasane_Pose.png"); fm=face_mask(c,al,f); s=c.shape[0]
+    r,on,_=figure(c,al,fm,s/N,.8,.11,P,16,None)
+    H,W=on.shape; idx=np.argmin(((r[:,:,None]-P[None,None])**2).sum(-1),-1)
+    u=lambda p:[v/s*N for v in loc("t",(p[0]*K,p[1]*K))]
+    chroma=np.hypot(P[:,1],P[:,2]); L=P[:,0]; skin=(chroma>.025)&(L>.5); dark=L<.45; pale=(~skin)&(L>.5)
+    is_=lambda k:k[idx]&on
+    masks={}
+    for n,poly in POLY.items():
+        m=Image.new("L",(W,H)); ImageDraw.Draw(m).polygon([tuple(u(p)) for p in poly],fill=1); m=(np.asarray(m)>0)&on
+        if n[:2] in("ua","la"): m&=is_(skin)
+        if n=="head": m&=is_(dark)|(np.asarray(Image.fromarray((fm*255).astype("uint8")).resize((W,H),Image.BOX))>90)
+        if n[:2]=="ua": m[int(u((0,882))[1]):]=False
+        if n=="torso":                       # hair over the shoulders is the head's: what is under it, the nearest cloth or skin
+            yy=np.arange(H)[:,None]; hair=m&is_(dark)&(yy<u((0,960))[1]); src=on&~is_(dark)&m
+            iy,ix=ndi.distance_transform_edt(~src,return_distances=False,return_indices=True); under=np.where(hair,idx[iy,ix],-1)
+        lb,k=ndi.label(m,np.ones((3,3))); 
+        if k>1: m=lb==1+np.argmax(np.bincount(lb.ravel())[1:])
+        masks[n]=m
+    order=["laL","uaL","laR","uaR","llL","ulL","llR","ulR","torso","head"]
+    parts={}
+    for n in order:
+        m=masks[n]; ys,xs=np.nonzero(m); y0,y1,x0,x1=ys.min(),ys.max()+1,xs.min(),xs.max()+1
+        v=np.where((under>=0)&m,under,idx) if n=="torso" else idx
+        parts[n]=dict(x=int(x0),y=int(y0),rows=["".join("%x"%v[y,x] if m[y,x] else "." for x in range(x0,x1)) for y in range(y0,y1)])
+    out=dict(rows=N,palette=D["palette"],order=order,parts=parts,joints={k:[round(v,1) for v in u((x,y))] for k,(x,y) in dict(neck=(715,790),shL=(618,835),shR=(812,835),elL=(345,838),elR=(1085,838),hipL=(650,1235),hipR=(782,1235),knL=(643,1680),knR=(790,1680),pel=(715,1190)).items()},
+      portrait=D["rows"])
+    json.dump(out,open("../ragdoll/parts.json","w")); print(W,H,out["joints"],{n:(len(p["rows"][0]),len(p["rows"])) for n,p in parts.items()},len(json.dumps(parts)))
+    ims=[]
+    for n in order:
+        p=parts[n]; a=np.zeros((len(p["rows"]),len(p["rows"][0]),4),"uint8")
+        for y,row in enumerate(p["rows"]):
+            for x,d in enumerate(row):
+                if d!=".": a[y,x]=[*pal[int(d,16)],255]
+        i=Image.fromarray(a); ims.append(i.resize((i.width*4,i.height*4),0))
+    S=Image.new("RGB",(sum(i.width+14 for i in ims),max(i.height for i in ims)+20),(70,90,110)); x=7
+    for i in ims: S.paste(i,(x,10),i); x+=i.width+14
+    S.save("../ragdoll/parts.png")

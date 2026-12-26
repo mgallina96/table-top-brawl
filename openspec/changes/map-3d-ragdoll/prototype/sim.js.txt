@@ -1,0 +1,81 @@
+// The fall: particles at the joints (units: the portrait's pixels, y down, the floor at FLOOR), bones of fixed length,
+// limits at the joints, a fixed step. The card tips from its lean to flat meanwhile, and gravity in its plane fades.
+const FLOOR=96, STEP=1/240, G=560, LEAN=20;
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const START={uaL:-78,laL:-6,uaR:62,laR:75,ulL:12,llL:4,ulR:-4,llR:0,head:0,torso:0};
+const PAR={torso:[null,"pel"],head:["torso","neck"],uaL:["torso","shL"],laL:["uaL","elL"],uaR:["torso","shR"],laR:["uaR","elR"],ulL:["torso","hipL"],llL:["ulL","knL"],ulR:["torso","hipR"],llR:["ulR","knR"]};
+// a joint's limits: how far a part may turn from its place in the T-pose, against the part it hangs from (degrees)
+const LIMIT={head:[-40,40],uaL:[-105,70],uaR:[-70,105],laL:[-130,20],laR:[-20,130],ulL:[-30,65],ulR:[-65,30],llL:[-105,35],llR:[-35,105]};
+const FROM={head:"pel",uaL:"pel",uaR:"pel",laL:"shL",laR:"shR",ulL:"neck",ulR:"neck",llL:"hipL",llR:"hipR"}; // what each part's turn is measured against
+class Fall{
+  constructor(D,{side=1,force=1,seed=1}={}){
+    const J={}; for(const k in D.joints)J[k]=D.joints[k].map(v=>v/2);
+    J.top=[J.neck[0],0]; J.wrL=[0,J.elL[1]]; J.wrR=[J.elR[0]+J.elL[0],J.elR[1]]; J.anL=[J.knL[0],FLOOR]; J.anR=[J.knR[0],FLOOR];
+    this.rest=J; this.D=D; this.t=0; this.side=side;
+    this.bone={torso:["pel","neck"],head:["neck","top"],uaL:["shL","elL"],laL:["elL","wrL"],uaR:["shR","elR"],laR:["elR","wrR"],ulL:["hipL","knL"],llL:["knL","anL"],ulR:["hipR","knR"],llR:["knR","anR"]};
+    const M={}, mat=n=>{ if(M[n])return M[n]; const [p,j]=PAR[n],a=START[n]*Math.PI/180,[x,y]=J[j],c=Math.cos(a),s=Math.sin(a),m=[c,-s,x-c*x+s*y,s,c,y-s*x-c*y]; if(!p)return M[n]=m; const q=mat(p);
+      return M[n]=[q[0]*m[0]+q[1]*m[3],q[0]*m[1]+q[1]*m[4],q[0]*m[2]+q[1]*m[5]+q[2],q[3]*m[0]+q[4]*m[3],q[3]*m[1]+q[4]*m[4],q[3]*m[2]+q[4]*m[5]+q[5]]; };
+    this.p={}; const put=(k,n)=>{const m=mat(n),[x,y]=J[k];this.p[k]={x:m[0]*x+m[1]*y+m[2],y:m[3]*x+m[4]*y+m[5]}};
+    for(const k of["pel","neck","shL","shR","hipL","hipR"])put(k,"torso"); for(const [n,[,b]] of Object.entries(this.bone))if(n!="torso")put(b,n);
+    const low=Math.max(...Object.values(this.p).map(q=>q.y)); const mid=J.pel[0];
+    const mass={pel:4,neck:3,shL:2,shR:2,hipL:2.5,hipR:2.5,top:1.6,elL:.8,elR:.8,wrL:.5,wrR:.5,knL:1.5,knR:1.5,anL:1,anR:1};
+    const r=rng(seed*7919+13), n=()=>r()*2-1;
+    for(const k in this.p){const q=this.p[k];q.x-=mid;q.y+=FLOOR-low;q.w=1/mass[k];q.vx=q.vy=0;}
+    this.J=J;
+    // the blow: at the chest and the head, away from the striker; the knees give way, to a side the seed picks
+    const v=side*force*95; const P=this.p;
+    for(const [k,f] of Object.entries({neck:1,shL:.95,shR:.95,top:1.25,pel:.45,hipL:.4,hipR:.4,elL:.8,elR:.8,wrL:.6,wrR:.6}))P[k].vx+=v*f+n()*8;
+    for(const k of["neck","shL","shR","top"])P[k].vy-=18*force*(.6+.4*r());
+    const knee=r()<.7?side:-side; P.knL.vx+=knee*(55+35*r()); P.knR.vx+=(r()<.75?knee:-knee)*(55+35*r());
+    // the arms fly up a little, each its own way; the whole turns a little more or less
+    P.wrL.vx+=n()*160;P.wrR.vx+=n()*160;P.wrL.vy-=190*r();P.wrR.vy-=190*r();P.elL.vy-=60*r();P.elR.vy-=60*r(); P.top.vx+=n()*45;
+    const lean=side*(r()*70-15);for(const k of["neck","shL","shR","top"])P[k].vx+=lean; this.loose=[r(),r()];
+    this.tipFor=.62+.08*r(); this.tipAt=.1;
+    const d=(a,b)=>[a,b,Math.hypot(J[a][0]-J[b][0],J[a][1]-J[b][1])];
+    const T=["pel","neck","shL","shR","hipL","hipR"]; this.links=[]; for(let i=0;i<6;i++)for(let j=i+1;j<6;j++)this.links.push(d(T[i],T[j]));
+    for(const [k,[a,b]] of Object.entries(this.bone))if(k!="torso")this.links.push(d(a,b));
+    const ang=k=>{const[a,b]=this.bone[k];return Math.atan2(J[b][1]-J[a][1],J[b][0]-J[a][0])}; this.restAng={}; for(const k in this.bone)this.restAng[k]=ang(k);
+  }
+  /** The card's angle back from upright, in degrees. */
+  get tip(){const u=Math.min(1,Math.max(0,(this.t-this.tipAt)/this.tipFor));const e=u<.85?1.06*(u/.85)**2:1+.06*(1-(u-.85)/.15)**2;return LEAN+(90-LEAN)*Math.min(e,1)}
+  get done(){return this.still}
+  turn(k){const[a,b]=this.bone[k],A=this.p[a],B=this.p[b];return Math.atan2(B.y-A.y,B.x-A.x)-this.restAng[k]}
+  step(){
+    const P=this.p,h=STEP,up=Math.max(0,Math.cos(this.tip*Math.PI/180)); this.t+=h; const flat=this.t>this.tipAt+this.tipFor;
+    if(flat&&!this.landed){this.landed=true; // the floor stops the card: the loose limbs spread a little
+      const[mx,my]=this.middle();for(const k of["wrL","wrR","elL","elR","anL","anR","top"]){const q=P[k],x=q.x-mx,y=q.y-my,d=Math.hypot(x,y)||1,f=(k[0]=="w"?430:k[0]=="e"?170:k=="top"?40:150)*(.4+this.loose[k[2]=="L"?0:1]);q.vx+=x/d*f;q.vy+=y/d*f}}
+    const drag=flat?Math.exp(-h*(9+30*Math.max(0,this.t-this.tipAt-this.tipFor))):Math.exp(-h*.8);
+    for(const k in P){const q=P[k];q.vy+=G*(k=="wrL"||k=="wrR"||k=="elL"||k=="elR"?.35:1)*up*h;q.vx*=drag;q.vy*=drag;q.px=q.x;q.py=q.y;q.x+=q.vx*h;q.y+=q.vy*h}
+    for(let i=0;i<14;i++){
+      for(const[a,b,l]of this.links){const A=P[a],B=P[b],x=B.x-A.x,y=B.y-A.y,d=Math.hypot(x,y)||1e-6,f=(d-l)/d/(A.w+B.w);A.x+=x*f*A.w;A.y+=y*f*A.w;B.x-=x*f*B.w;B.y-=y*f*B.w}
+      for(const k in LIMIT){let a=(this.turn(k)-this.turn(PAR[k][0]))*180/Math.PI;a=((a+180)%360+360)%360-180;const[lo,hi]=LIMIT[k],e=a<lo?a-lo:a>hi?a-hi:0;if(!e)continue;
+        // turned back about the joint by the three points' masses: no push from nowhere (linear and angular momentum kept)
+        const[jn,bn]=this.bone[k],o=P[jn],B=P[bn],A=P[FROM[k]],g=q=>{const x=q.x-o.x,y=q.y-o.y,d=x*x+y*y||1e-6;return[-y/d,x/d]},gb=g(B),ga=g(A).map(v=>-v),go=[-ga[0]-gb[0],-ga[1]-gb[1]];
+        const l=-e*Math.PI/180*.5/(B.w*(gb[0]**2+gb[1]**2)+A.w*(ga[0]**2+ga[1]**2)+o.w*(go[0]**2+go[1]**2));
+        for(const[q,v]of[[A,ga],[B,gb],[o,go]]){q.x+=l*q.w*v[0];q.y+=l*q.w*v[1]}}
+      for(const k in P){const q=P[k],pad=k=="top"?2:k[0]=="a"?0:3;if(q.y>FLOOR-pad){q.y=FLOOR-pad;const g=k=="anL"||k=="anR"?.12:.06;q.x+=(q.px-q.x)*g}}
+    }
+    let most=0;for(const k in P){const q=P[k];q.vx=(q.x-q.px)/h;q.vy=(q.y-q.py)/h;most=Math.max(most,Math.hypot(q.vx,q.vy))}
+    if(flat&&(most<1.5||this.t>2.2))this.still=true;
+  }
+  at(t){while(this.t<t&&!this.still)this.step();return this}
+  /** Each part's turn and place: [cos, sin, x and y of its joint now, x and y of it in the T-pose]. */
+  pose(){const o={};for(const k in this.bone){const a=this.turn(k),j=PAR[k][1],q=this.p[this.bone[k][0]];const r=this.rest[this.bone[k][0]];o[k]=[Math.cos(a),Math.sin(a),q.x,q.y,r[0],r[1]]}return o}
+  middle(){let x=0,y=0,m=0;for(const k of["pel","neck","top","knL","knR"]){const q=this.p[k];x+=q.x/q.w;y+=q.y/q.w;m+=1/q.w}return[x/m,y/m]}
+}
+const W=230,H=124,OX=115,OY=112; // the mosaic a fall is drawn on: the floor under the figure's middle at (OX, OY)
+const SHADOW=[0,0,1,2,4,3,4,4,5,4,5,6,6,8,6,8]; // each palette colour's darker one
+/** The parts, bent, read again on the mosaic's grid: four samples a pixel, at least two on a part, the commonest colour. */
+function mosaic(D,pose,out=new Int8Array(W*H)){
+  const s=new Int8Array(W*H*4).fill(-1),arm=new Uint8Array(W*H*4),over=new Uint8Array(W*H);
+  for(const n of D.order){const p=D.parts[n],[c,si,x,y,rx,ry]=pose[n],w=p.rows[0].length,h=p.rows.length; p.px??=p.rows.map(r=>[...r].map(d=>d=="."?-1:parseInt(d,16)));
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const[u,v]of[[p.x,p.y],[p.x+w,p.y],[p.x,p.y+h],[p.x+w,p.y+h]]){const a=u/2-rx,b=v/2-ry,X=c*a-si*b+x+OX,Y=si*a+c*b+y+OY-FLOOR;x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)}
+    for(let Y=Math.max(0,Math.floor(y0*2));Y<Math.min(H*2,y1*2+1);Y++)for(let X=Math.max(0,Math.floor(x0*2));X<Math.min(W*2,x1*2+1);X++){
+      const a=(X+.5)/2-OX-x,b=(Y+.5)/2-OY+FLOOR-y,u=Math.floor((c*a+si*b+rx)*2)-p.x,v=Math.floor((-si*a+c*b+ry)*2)-p.y;
+      if(u<0||v<0||u>=w||v>=h)continue;const i=p.px[v][u];if(i>=0){s[Y*W*2+X]=i;arm[Y*W*2+X]=n[1]=="a"&&n!="head"?1:0}}}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const q=[s[4*y*W+2*x],s[4*y*W+2*x+1],s[(4*y+2)*W+2*x],s[(4*y+2)*W+2*x+1]].filter(v=>v>=0);
+    let b=-1,n=0;if(q.length>1)for(const v of q){const k=q.filter(z=>z==v).length;if(k>n){n=k;b=v}}out[y*W+x]=b;over[y*W+x]=arm[4*y*W+2*x]+arm[4*y*W+2*x+1]+arm[(4*y+2)*W+2*x]+arm[(4*y+2)*W+2*x+1]>1?1:0}
+  // an arm over the body: a pixel of shadow beside it, or skin on skin is one shape
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(out[i]>=0&&!over[i]&&(over[i-1]||over[i+1]||over[i-W]||over[i+W]))out[i]=SHADOW[out[i]]}
+  return out}
+if(typeof module!="undefined")module.exports={Fall,mosaic,W,H,OX,OY,FLOOR};
