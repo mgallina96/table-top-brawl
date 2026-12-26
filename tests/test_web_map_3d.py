@@ -409,6 +409,22 @@ RECORD_JS = """(read) => { window.__rec = []; const f = new Function('c', 'm', '
     requestAnimationFrame(look); }; look(); }"""
 
 
+# the page's clock moved by its display frames, STEADY_MS at most each: on a busy machine a motion then takes longer
+# instead of losing the frames between its steps (Player.settle() waits at a step's start when the display is behind)
+STEADY_MS = 25
+STEADY_JS = """(most) => { const real = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
+  let at = real(), seen = at, frame = null;
+  performance.now = () => at;
+  window.requestAnimationFrame = (fn) => raf((stamp) => {
+    if (stamp !== frame) { frame = stamp; const now = real(); at += Math.min(now - seen, most); seen = now; }
+    fn(at); }); }"""
+
+
+def steady(page) -> None:
+    """Make the page's clock steady (STEADY_JS), for a test of what shows between a motion's steps."""
+    page.evaluate(STEADY_JS, STEADY_MS)
+
+
 def record(page, read: str) -> None:
     """Record `read` (a JS expression of `c`, the 3D canvas, and `m`, the flat map's) on every display frame."""
     page.evaluate(RECORD_JS, read)
@@ -470,6 +486,7 @@ def test_a_walk_in_3d_in_chromium(chromium, tmp_path, monkeypatch):
     s = three_d(room(tmp_path, ("Aida Grassi", (3, 5)), ("Zoie Ross", (12, 5))), tmp_path, monkeypatch)
     with opened(chromium, s) as (page, srv, errors):
         scene(page)
+        steady(page)
         record(page, "c.style.display + '|' + (c.dataset.places || '')")
         fp = srv.presenter
         m = fp.maps["map"]
