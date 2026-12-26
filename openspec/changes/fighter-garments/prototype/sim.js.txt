@@ -1,0 +1,147 @@
+// The fall: particles at the joints (units: the portrait's pixels, y down, the floor at FLOOR), bones of fixed length,
+// limits at the joints, a fixed step. The card tips from its lean to flat meanwhile, and gravity in its plane fades.
+const FLOOR=96, STEP=1/240, G=560, LEAN=20;
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const START={uaL:-78,laL:-6,uaR:62,laR:75,ulL:12,llL:4,ulR:-4,llR:0,head:0,torso:0};
+const PAR={torso:[null,"pel"],head:["torso","neck"],uaL:["torso","shL"],laL:["uaL","elL"],uaR:["torso","shR"],laR:["uaR","elR"],ulL:["torso","hipL"],llL:["ulL","knL"],ulR:["torso","hipR"],llR:["ulR","knR"]};
+// a joint's limits: how far a part may turn from its place in the T-pose, against the part it hangs from (degrees)
+const LIMIT={head:[-40,40],uaL:[-105,70],uaR:[-70,105],laL:[-130,20],laR:[-20,130],ulL:[-30,65],ulR:[-65,30],llL:[-105,35],llR:[-35,105]};
+const FROM={head:"pel",uaL:"pel",uaR:"pel",laL:"shL",laR:"shR",ulL:"neck",ulR:"neck",llL:"hipL",llR:"hipR"}; // what each part's turn is measured against
+class Fall{
+  constructor(D,{side=1,force=1,seed=1,down=null}={}){
+    const J={}; for(const k in D.joints)J[k]=D.joints[k].map(v=>v/(D.rows/96));
+    J.top=[J.neck[0],0]; J.wrL=[0,J.elL[1]]; J.wrR=[J.elR[0]+J.elL[0],J.elR[1]]; J.anL=[J.knL[0],FLOOR]; J.anR=[J.knR[0],FLOOR];
+    this.rest=J; this.D=D; const START={...{uaL:0,laL:0,uaR:0,laR:0,ulL:0,llL:0,ulR:0,llR:0,head:0,torso:0},...D.start}; this.limit={...LIMIT,...D.limit}; this.t=0; this.side=side;
+    this.bone={torso:["pel","neck"],head:["neck","top"],uaL:["shL","elL"],laL:["elL","wrL"],uaR:["shR","elR"],laR:["elR","wrR"],ulL:["hipL","knL"],llL:["knL","anL"],ulR:["hipR","knR"],llR:["knR","anR"]};
+    const M={}, mat=n=>{ if(M[n])return M[n]; const [p,j]=PAR[n],a=START[n]*Math.PI/180,[x,y]=J[j],c=Math.cos(a),s=Math.sin(a),m=[c,-s,x-c*x+s*y,s,c,y-s*x-c*y]; if(!p)return M[n]=m; const q=mat(p);
+      return M[n]=[q[0]*m[0]+q[1]*m[3],q[0]*m[1]+q[1]*m[4],q[0]*m[2]+q[1]*m[5]+q[2],q[3]*m[0]+q[4]*m[3],q[3]*m[1]+q[4]*m[4],q[3]*m[2]+q[4]*m[5]+q[5]]; };
+    this.p={}; const put=(k,n)=>{const m=mat(n),[x,y]=J[k];this.p[k]={x:m[0]*x+m[1]*y+m[2],y:m[3]*x+m[4]*y+m[5]}};
+    for(const k of["pel","neck","shL","shR","hipL","hipR"])put(k,"torso"); for(const [n,[,b]] of Object.entries(this.bone))if(n!="torso")put(b,n);
+    const low=Math.max(...Object.values(this.p).map(q=>q.y)); const mid=J.pel[0];
+    const mass={pel:4,neck:3,shL:2,shR:2,hipL:2.5,hipR:2.5,top:1.6,elL:.8,elR:.8,wrL:.5,wrR:.5,knL:1.5,knR:1.5,anL:1,anR:1};
+    const r=rng(seed*7919+13), n=()=>r()*2-1;
+    for(const k in this.p){const q=this.p[k];q.x-=mid;q.y+=FLOOR-low;q.w=1/mass[k];q.vx=q.vy=0;}
+    this.J=J;
+    // the blow: at the chest and the head, away from the striker; the knees give way, to a side the seed picks
+    const v=side*force*95; const P=this.p;
+    for(const [k,f] of Object.entries({neck:1,shL:.95,shR:.95,top:1.25,pel:.45,hipL:.4,hipR:.4,elL:.8,elR:.8,wrL:.6,wrR:.6}))P[k].vx+=v*f+n()*8;
+    for(const k of["neck","shL","shR","top"])P[k].vy-=18*force*(.6+.4*r());
+    const knee=r()<.7?side:-side; P.knL.vx+=knee*(55+35*r()); P.knR.vx+=(r()<.75?knee:-knee)*(55+35*r());
+    // the arms fly up a little, each its own way; the whole turns a little more or less
+    P.wrL.vx+=n()*160;P.wrR.vx+=n()*160;P.wrL.vy-=190*r();P.wrR.vy-=190*r();P.elL.vy-=60*r();P.elR.vy-=60*r(); P.top.vx+=n()*45;
+    const lean=side*(r()*70-15);for(const k of["neck","shL","shR","top"])P[k].vx+=lean; this.loose=[r(),r()];
+    this.tipFor=.62+.08*r(); this.tipAt=.1;
+    if(down)this.lying(side,force,down,rng(seed*7919+13));
+    const d=(a,b)=>[a,b,Math.hypot(J[a][0]-J[b][0],J[a][1]-J[b][1])];
+    const T=["pel","neck","shL","shR","hipL","hipR"]; this.links=[]; for(let i=0;i<6;i++)for(let j=i+1;j<6;j++)this.links.push(d(T[i],T[j]));
+    for(const [k,[a,b]] of Object.entries(this.bone))if(k!="torso")this.links.push(d(a,b));
+    if(D.knees)this.kneeRoom=D.knees*Math.max(...Object.values(D.cloth).map(c=>c.rows[0].length))/(D.rows/96);
+    this.wear(rng(seed*104729+7),side,down,force);
+    const ang=k=>{const[a,b]=this.bone[k];return Math.atan2(J[b][1]-J[a][1],J[b][0]-J[a][0])}; this.restAng={}; for(const k in this.bone)this.restAng[k]=ang(k);
+    this.flap(0);
+  }
+  /** The cloth: a small net a piece, its points hung from the hips above and from the thighs below (`follow`), each
+   * pulled to that place by a damped spring, so the hem lags, swings and settles a little askew. */
+  wear(r,side,down,force){
+    const n=()=>r()*2-1; this.nets={}; const D=this.D;
+    const sway=down?[Math.sign(down[0]),Math.sign(down[1])]:[side,0];
+    for(const k in D.cloth||{}){const c=D.cloth[k],w=c.rows[0].length,h=c.rows.length,pts=[],J=this.rest;
+      const free=c.follow=="both"&&D.knees?.45:1,drift=[(n()*7+sway[0]*2)*free,(n()*7+sway[1]*2)*free],flare=.05+.22*r(),swing=c.follow=="left"?r()*.55-.1:c.follow=="right"?.1-r()*.55:0,hem=[...Array(NET+1)].map(()=>[n()*1.6,n()*2.4]);
+      for(let i=0;i<=NET;i++)for(let j=0;j<=NET;j++){const x=(c.x+w*j/NET)/(D.rows/96),y=(c.y+h*i/NET)/(D.rows/96),v=i/NET,s=Math.min(1,v/.5),leg=s*s*(3-2*s);
+        const m=(J.hipL[0]+J.hipR[0])/2,wide=(J.hipR[0]-J.hipL[0])*1.3,z=Math.min(1,Math.max(0,(x-m)/wide+.5)),R=c.follow=="left"?0:c.follow=="right"?1:z*z*(3-2*z);
+        pts.push({rx:x+(x-m)*(c.follow=="both"?flare*v*v:0),ry:y,v,leg,R,ox:(drift[0]+hem[j][0])*v*v,oy:(drift[1]+hem[j][1])*v*v,swing:swing*v,x:0,y:0,vx:0,vy:0})}
+      this.nets[k]={pts,w,h,first:true}}
+  }
+  /** Where each net's points hang now, `ease` of their own fold in it. */
+  hang(q,P,ease){
+    const go=([c,s,x,y,rx,ry],a,b)=>[c*(a-rx)-s*(b-ry)+x,s*(a-rx)+c*(b-ry)+y];
+    const t=go(P.torso,q.rx,q.ry),spin=(o,hip)=>{const e=q.swing*ease,c=Math.cos(e),s=Math.sin(e),x=o[0]-hip[2],y=o[1]-hip[3];return[c*x-s*y+hip[2],s*x+c*y+hip[3]]};
+    const l=spin(go(P.ulL,q.rx,q.ry),P.ulL),r=spin(go(P.ulR,q.rx,q.ry),P.ulR);
+    return[0,1].map(i=>t[i]*(1-q.leg)+q.leg*(l[i]*(1-q.R)+r[i]*q.R)+ease*(i?q.oy:q.ox));
+  }
+  flap(h){
+    const P=this.pose(),ease=this.flat||this.landed?Math.min(1,(this.t-(this.flat?0:this.tipAt+this.tipFor*.5))/.45):0,e=Math.max(0,ease)**2*(3-2*Math.max(0,ease));let most=0;
+    for(const k in this.nets){const N=this.nets[k],to=N.pts.map(q=>this.hang(q,P,e));
+      // a skirt keeps its width when the legs cross, and lies over both thighs, whatever its own fold does
+      if(this.D.knees){const dir=(p)=>[-p[1],p[0]],a=dir(P.ulL),b=dir(P.ulR);let dx=a[0]+b[0],dy=a[1]+b[1];const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;const ux=dy,uy=-dx; // across the thighs
+        for(let i=1;i<=NET;i++){const row=to.slice(i*(NET+1),(i+1)*(NET+1)),v=i/NET,at=p=>p[0]*ux+p[1]*uy;const own=row.map(at);let lo=own[0],hi=own[NET];
+          const need=[];for(const[leg,kn]of[["ulL","knL"],["ulR","knR"]]){const p=P[leg],K=this.p[kn],x=p[2]+(K.x-p[2])*Math.min(1,v*1.02),y=p[3]+(K.y-p[3])*Math.min(1,v*1.02);need.push(at([x,y]))}
+          const wantLo=Math.min(...need)-8,wantHi=Math.max(...need)+8,a0=Math.min(lo,hi),a1=Math.max(lo,hi),n0=Math.min(a0,wantLo),n1=Math.max(a1,wantHi);
+          for(let j=0;j<=NET;j++){const p=row[j],g=n0+(n1-n0)*j/NET-own[j];p[0]+=ux*g;p[1]+=uy*g}}}
+      for(let qi=0;qi<N.pts.length;qi++){const q=N.pts[qi],[x,y]=to[qi];
+      if(N.first||q.v==0){q.x=x;q.y=y;q.vx=q.vy=0;continue}
+      const K=2600-2200*q.v,C=2*Math.sqrt(K)*(.5+.5*Math.min(1,this.t/1.1));q.vx+=((x-q.x)*K-q.vx*C)*h;q.vy+=((y-q.y)*K-q.vy*C)*h;q.x+=q.vx*h;q.y+=q.vy*h;most=Math.max(most,Math.hypot(q.vx,q.vy))}N.first=false}
+    return most}
+  /** Killed while already lying: the figure as the tipped card shows it (turned a quarter to `side`), the card flat, so
+   * no weight in its plane: the blow `down` ([x, y] on the floor, away from the striker) jolts it and it goes limp. */
+  lying(side,force,[bx,by],r){
+    const P=this.p,n=()=>r()*2-1; this.flat=true; this.tipAt=0; this.tipFor=0; this.landed=true;
+    for(const k in P){const q=P[k],x=q.x,y=q.y-(FLOOR-48);q.x=-side*y;q.y=side*x+FLOOR-48;q.vx=q.vy=0}
+    const l=Math.hypot(bx,by)||1,v=force*130;bx/=l;by/=l;
+    // the chest takes it, the rest follows: the body bends round the blow and turns a little
+    for(const[k,f]of Object.entries({neck:1,shL:1,shR:1,pel:.75,hipL:.7,hipR:.7,top:.35,elL:.5,elR:.5,wrL:.1,wrR:.1,knL:.5,knR:.5,anL:.1,anR:.1})){P[k].vx+=bx*v*f;P[k].vy+=by*v*f}
+    const spin=n()*1.6*force;for(const k in P){P[k].vx-=spin*(P[k].y-P.pel.y);P[k].vy+=spin*(P[k].x-P.pel.x)}
+    // what held the pose lets go: arms and legs slide off to their own places
+    const loose=(k,o,a)=>{const x=P[k].x-P[o].x,y=P[k].y-P[o].y,d=Math.hypot(x,y)||1;P[k].vx-=y/d*a;P[k].vy+=x/d*a};
+    const amt=(lo,hi)=>(r()<.5?-1:1)*(lo+(hi-lo)*r())*(.4+.5*force);
+    loose("elL","shL",amt(120,420));loose("elR","shR",amt(120,420));loose("wrL","elL",amt(150,520));loose("wrR","elR",amt(150,520));
+    loose("knL","hipL",amt(60,330));loose("knR","hipR",amt(60,330));loose("anL","knL",amt(80,420));loose("anR","knR",amt(80,420));loose("top","neck",amt(30,150));
+  }
+  /** The card's angle back from upright, in degrees. */
+  get tip(){if(this.flat)return 90;const u=Math.min(1,Math.max(0,(this.t-this.tipAt)/this.tipFor));const e=u<.85?1.06*(u/.85)**2:1+.06*(1-(u-.85)/.15)**2;return LEAN+(90-LEAN)*Math.min(e,1)}
+  get done(){return this.still}
+  turn(k){const[a,b]=this.bone[k],A=this.p[a],B=this.p[b];return Math.atan2(B.y-A.y,B.x-A.x)-this.restAng[k]}
+  step(){
+    const P=this.p,h=STEP,up=Math.max(0,Math.cos(this.tip*Math.PI/180)); this.t+=h; const flat=this.t>this.tipAt+this.tipFor;
+    if(flat&&!this.landed){this.landed=true; // the floor stops the card: the loose limbs spread a little
+      const[mx,my]=this.middle();for(const k of["wrL","wrR","elL","elR","anL","anR","top"]){const q=P[k],x=q.x-mx,y=q.y-my,d=Math.hypot(x,y)||1,f=(k[0]=="w"?430:k[0]=="e"?170:k=="top"?40:150)*(.4+this.loose[k[2]=="L"?0:1]);q.vx+=x/d*f;q.vy+=y/d*f}}
+    const drag=this.flat?Math.exp(-h*(5+16*this.t)):flat?Math.exp(-h*(9+30*Math.max(0,this.t-this.tipAt-this.tipFor))):Math.exp(-h*.8);
+    for(const k in P){const q=P[k];q.vy+=G*(k=="wrL"||k=="wrR"||k=="elL"||k=="elR"?.35:1)*up*h;q.vx*=drag;q.vy*=drag;q.px=q.x;q.py=q.y;q.x+=q.vx*h;q.y+=q.vy*h}
+    for(let i=0;i<14;i++){
+      for(const[a,b,l]of this.links){const A=P[a],B=P[b],x=B.x-A.x,y=B.y-A.y,d=Math.hypot(x,y)||1e-6,f=(d-l)/d/(A.w+B.w);A.x+=x*f*A.w;A.y+=y*f*A.w;B.x-=x*f*B.w;B.y-=y*f*B.w}
+      if(this.D.knees){const A=P.knL,B=P.knR,x=B.x-A.x,y=B.y-A.y,d=Math.hypot(x,y),l=this.kneeRoom;if(d>l){const f=(d-l)/d/(A.w+B.w);A.x+=x*f*A.w;A.y+=y*f*A.w;B.x-=x*f*B.w;B.y-=y*f*B.w}}
+      for(const k in this.limit){let a=(this.turn(k)-this.turn(PAR[k][0]))*180/Math.PI;a=((a+180)%360+360)%360-180;const[lo,hi]=this.limit[k],e=a<lo?a-lo:a>hi?a-hi:0;if(!e)continue;
+        // turned back about the joint by the three points' masses: no push from nowhere (linear and angular momentum kept)
+        const[jn,bn]=this.bone[k],o=P[jn],B=P[bn],A=P[FROM[k]],g=q=>{const x=q.x-o.x,y=q.y-o.y,d=x*x+y*y||1e-6;return[-y/d,x/d]},gb=g(B),ga=g(A).map(v=>-v),go=[-ga[0]-gb[0],-ga[1]-gb[1]];
+        const l=-e*Math.PI/180*.5/(B.w*(gb[0]**2+gb[1]**2)+A.w*(ga[0]**2+ga[1]**2)+o.w*(go[0]**2+go[1]**2));
+        for(const[q,v]of[[A,ga],[B,gb],[o,go]]){q.x+=l*q.w*v[0];q.y+=l*q.w*v[1]}}
+      for(const k in P){const q=P[k],pad=k=="top"?2:k[0]=="a"?0:3;if(!this.flat&&q.y>FLOOR-pad){q.y=FLOOR-pad;const g=k=="anL"||k=="anR"?.12:.06;q.x+=(q.px-q.x)*g}}
+    }
+    this.most=0;let most=0;for(const k in P){const q=P[k];q.vx=(q.x-q.px)/h;q.vy=(q.y-q.py)/h;most=Math.max(most,Math.hypot(q.vx,q.vy))}
+    most=Math.max(most,this.flap(h));
+    if(flat&&(most<1.5||this.t>2.2))this.still=true;
+  }
+  at(t){while(this.t<t&&!this.still)this.step();return this}
+  /** Each part's turn and place: [cos, sin, x and y of its joint now, x and y of it in the T-pose]. */
+  pose(){const o={};for(const k in this.bone){const a=this.turn(k),j=PAR[k][1],q=this.p[this.bone[k][0]];const r=this.rest[this.bone[k][0]];o[k]=[Math.cos(a),Math.sin(a),q.x,q.y,r[0],r[1]]}Object.defineProperty(o,'nets',{value:this.nets,enumerable:false});return o}
+  middle(){let x=0,y=0,m=0;for(const k of["pel","neck","top","knL","knR"]){const q=this.p[k];x+=q.x/q.w;y+=q.y/q.w;m+=1/q.w}return[x/m,y/m]}
+}
+const NET=6;
+const W0=290,H0=210,OX=145,OY=144; const gridOf=D=>[Math.round(W0*D.rows/192),Math.round(H0*D.rows/192)];
+const W=W0,H=H0; // the mosaic a fall is drawn on: the floor under the figure's middle at (OX, OY)
+const SHADOW=[0,0,1,2,4,3,4,4,5,4,5,6,6,8,6,8]; // each palette colour's darker one
+/** The parts, bent, read again on the mosaic's grid: four samples a pixel, at least two on a part, the commonest colour. */
+function mosaic(D,pose){
+  const Z=D.rows/96,[W,H]=gridOf(D),out=new Int8Array(W*H);
+  const s=new Int8Array(W*H*4).fill(-1),arm=new Uint8Array(W*H*4),lay=new Uint8Array(W*H*4),hem=new Uint8Array(W*H),over=new Uint8Array(W*H);
+  const nets=pose.nets||{};
+  for(const n of D.order){if(D.cloth&&D.cloth[n]){const c=D.cloth[n],N=nets[n],w=c.rows[0].length,h=c.rows.length;c.px??=c.rows.map(r=>[...r].map(d=>d=="."?-1:parseInt(d,36)));
+      const tri=(a,b,d,A,B,E)=>{const ax=(a.x+OX)*Z,ay=(a.y+OY-FLOOR)*Z,bx=(b.x+OX)*Z-ax,by=(b.y+OY-FLOOR)*Z-ay,dx=(d.x+OX)*Z-ax,dy=(d.y+OY-FLOOR)*Z-ay,det=bx*dy-by*dx;if(Math.abs(det)<1e-6)return;
+        const x0=Math.max(0,Math.floor(ax+Math.min(0,bx,dx))),x1=Math.min(W*2-1,Math.ceil(ax+Math.max(0,bx,dx))),y0=Math.max(0,Math.floor(ay+Math.min(0,by,dy))),y1=Math.min(H*2-1,Math.ceil(ay+Math.max(0,by,dy)));
+        for(let Y=y0;Y<=y1;Y++)for(let X=x0;X<=x1;X++){const x=X+.5-ax,y=Y+.5-ay,s1=(x*dy-y*dx)/det,s2=(y*bx-x*by)/det;if(s1<-1e-6||s2<-1e-6||s1+s2>1+1e-6)continue;
+          const u=Math.min(w-1,Math.max(0,Math.floor(A[0]+(B[0]-A[0])*s1+(E[0]-A[0])*s2))),v=Math.min(h-1,Math.max(0,Math.floor(A[1]+(B[1]-A[1])*s1+(E[1]-A[1])*s2))),i=c.px[v][u];if(i>=0){s[Y*W*2+X]=i;arm[Y*W*2+X]=0;lay[Y*W*2+X]=c.follow=="both"&&n=="back"?0:1}}};
+      const at=(i,j)=>N.pts[i*(NET+1)+j],uv=(i,j)=>[w*j/NET,h*i/NET];
+      for(let i=0;i<NET;i++)for(let j=0;j<NET;j++){tri(at(i,j),at(i,j+1),at(i+1,j),uv(i,j),uv(i,j+1),uv(i+1,j));tri(at(i+1,j+1),at(i+1,j),at(i,j+1),uv(i+1,j+1),uv(i+1,j),uv(i,j+1))}
+      continue}
+    const p=D.parts[n],[c,si,x,y,rx,ry]=pose[n],w=p.rows[0].length,h=p.rows.length; p.px??=p.rows.map(r=>[...r].map(d=>d=="."?-1:parseInt(d,36)));
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const[u,v]of[[p.x,p.y],[p.x+w,p.y],[p.x,p.y+h],[p.x+w,p.y+h]]){const a=u/Z-rx,b=v/Z-ry,X=c*a-si*b+x+OX,Y=si*a+c*b+y+OY-FLOOR;x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)}
+    for(let Y=Math.max(0,Math.floor(y0*Z));Y<Math.min(H*2,y1*Z+1);Y++)for(let X=Math.max(0,Math.floor(x0*Z));X<Math.min(W*2,x1*Z+1);X++){
+      const a=(X+.5)/Z-OX-x,b=(Y+.5)/Z-OY+FLOOR-y,u=Math.floor((c*a+si*b+rx)*Z)-p.x,v=Math.floor((-si*a+c*b+ry)*Z)-p.y;
+      if(u<0||v<0||u>=w||v>=h)continue;const i=p.px[v][u];if(i>=0){s[Y*W*2+X]=i;arm[Y*W*2+X]=n[1]=="a"&&n!="head"?1:0;lay[Y*W*2+X]=n=="torso"||n=="head"||n[1]=="a"?2:0}}}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const q=[s[4*y*W+2*x],s[4*y*W+2*x+1],s[(4*y+2)*W+2*x],s[(4*y+2)*W+2*x+1]].filter(v=>v>=0);
+    let b=-1,n=0;if(q.length>1)for(const v of q){const k=q.filter(z=>z==v).length;if(k>n){n=k;b=v}}out[y*W+x]=b;over[y*W+x]=arm[4*y*W+2*x]+arm[4*y*W+2*x+1]+arm[(4*y+2)*W+2*x]+arm[(4*y+2)*W+2*x+1]>1?1:0;const g=[lay[4*y*W+2*x],lay[4*y*W+2*x+1],lay[(4*y+2)*W+2*x],lay[(4*y+2)*W+2*x+1]];hem[y*W+x]=b<0?3:g.filter(v=>v==1).length>1?1:g.some(v=>v==2)?2:0}
+  const SHADE=D.shadow||SHADOW;if(D.cloth)for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(hem[i]==0&&(hem[i-1]==1||hem[i+1]==1||hem[i-W]==1||hem[i+W]==1))out[i]=SHADE[out[i]]}
+  // an arm over the body: a pixel of shadow beside it, or skin on skin is one shape
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(out[i]>=0&&!over[i]&&(over[i-1]||over[i+1]||over[i-W]||over[i+W]))out[i]=SHADE[out[i]]}
+  return out}
+if(1&&typeof module!="undefined")module.exports={gridOf,Fall,mosaic,W,H,OX,OY,FLOOR};

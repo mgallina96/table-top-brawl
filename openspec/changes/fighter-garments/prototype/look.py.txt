@@ -1,0 +1,88 @@
+"""Prototype: portraits of Julia and Marie-Claire; `skin` outlines (boxes) say where skin is, clothes keep their colours."""
+import math, sys
+import numpy as np
+from PIL import Image, ImageDraw
+import wide; from fights import portraitmaker as PM
+ROOT="/Users/manuelgallina/code_projects/table-top-brawl/"
+def frac(box,skin,face,outline):
+    x0,y0,x1,y1=box; w,h=x1-x0,y1-y0; f=lambda b:[(b[0]-x0)/w,(b[1]-y0)/h,(b[2]-x0)/w,(b[3]-y0)/h]
+    return {"outline":[((x-x0)/w,(y-y0)/h) for x,y in outline],"face":f(face),"skin":[f(b) for b in skin]}
+# boxes read off the 1400 px copies: the figure, then the hands, then the face
+F={"julia":dict(pose="JuliaHartman_Pose.png",t="JuliaHartman_TPose.png",
+  ph=frac((590,88,816,742),[(652,300,691,336),(767,306,794,335)],(696,106,738,170),[(723,111),(730,118),(733,130),(734,148),(728,163),(716,171),(706,168),(699,155),(697,140),(700,128),(712,121)]),
+  th=frac((29,346,738,1159),[(20,470,97,504),(676,470,745,504)],(365,370,415,447),[(403,368),(411,378),(413,395),(413,415),(405,432),(398,446),(383,446),(372,428),(368,410),(370,390),(390,378)])),
+ "marie":dict(pose="MarieClaireGirardot_Pose.png",t="MarieClaireGirardot_TPose.png",
+  ph=frac((652,69,813,757),[(696,126,733,166),(655,296,697,331)],(704,104,758,160),[(713,114),(732,120),(752,126),(756,135),(750,148),(737,157),(728,158),(712,150),(707,138),(706,124)]),
+  th=frac((63,361,709,1120),[(55,486,104,514),(668,486,715,514)],(359,400,416,466),[(365,410),(400,410),(414,408),(419,420),(417,440),(407,455),(390,464),(372,456),(362,440),(360,420)]))}
+def inside(fig,outline):
+    h,w=fig.cover.shape; m=Image.new("L",(w,h)); ImageDraw.Draw(m).polygon([(x*w,y*h) for x,y in outline],fill=255); return np.asarray(m)>0
+def calm(fig):
+    """The tint evened among like COLOURS (not only like lightnesses: a red jumper beside a dark coat went brown)."""
+    r=PM.WORK_H/PM.ROWS*1.5; on=fig.cover>.5; px=fig.lab[on]*[.6,2.5,2.5]
+    c=[px[np.argmin(px[:,0])]]
+    while len(c)<12: c.append(px[::7][((px[::7,None]-np.array(c))**2).sum(-1).min(1).argmax()])
+    c=np.array(c)
+    for _ in range(8):
+        o=((px[::7,None]-c)**2).sum(-1).argmin(1); c=np.array([px[::7][o==k].mean(0) if (o==k).any() else c[k] for k in range(12)])
+    tot=0; wt=0
+    for k in range(12):
+        like=np.exp(-((fig.lab*[.6,2.5,2.5]-c[k])**2).sum(-1)/.06**2)[...,None]; ins=like*on[...,None]
+        tot=tot+like*PM._blur(fig.lab[...,1:]*ins,r); wt=wt+like*PM._blur(ins,r)
+    ab=np.where(wt>1e-4,tot/np.maximum(wt,1e-6),fig.lab[...,1:]); ch=np.hypot(ab[...,0],ab[...,1])[...,None]
+    ab=np.where(ch>.12,ab/np.maximum(ch,1e-6)*(.12+(ch-.12)*.5),ab)
+    return np.concatenate([fig.lab[...,:1],ab*np.clip((fig.lab[...,:1]-.1)/.2,.15,1)],-1)
+KEEP,DEEP,LIT,GAIN=1.,.3,.8,1.
+SHIPPED=PM.tones,PM.face_area
+def tones(fig,hints,face):
+    cl=calm(fig); h,w=fig.cover.shape; m=Image.new("L",(w,h)); d=ImageDraw.Draw(m)
+    for x0,y0,x1,y1 in hints["skin"]: d.rectangle([x0*w,y0*h,x1*w,y1*h],fill=255)
+    f=inside(fig,hints["outline"]); L,a,b=np.moveaxis(fig.lab,-1,0); ch=np.hypot(a,b)
+    # the face: eyes, brows, mouth and glasses take the light of the skin round them
+    good=f&(L>np.median(L[f])-.09)&(a<np.median(a[f])+.03); g=good[...,None]*1.
+    even=(PM._blur(L[...,None]*g,14)/np.maximum(PM._blur(g,14),1e-3))[...,0]
+    # soft, as Hatsumi's: the render's own light stays, eyes and glasses only as a shade (KEEP of what they darken)
+    L=np.where(f,even+(np.maximum(L,even-DEEP)-even)*KEEP,L)
+    # her skin as light as a lit face's, from the skin alone (dark glasses pulled the middle down), its shading stretched
+    mids=np.median(fig.lab[good][:,0]); L=np.where(f,max(mids,LIT)+(L-mids)*GAIN,L)
+    bare=((np.asarray(m)>0)&(L>PM.SKIN_L)&(a>PM.SKIN_A)&(ch>.022)|f)&(fig.cover>.5)
+    mid=np.median(fig.lab[good],0); hue=min(max(math.atan2(mid[2],mid[1]),math.radians(40)),math.radians(58))
+    s=PM._blur(bare[...,None]*1.,1.5); s=np.where(f[...,None],1,s); t=np.clip((L-PM.SKIN_FROM)/PM.SKIN_SPAN,0,1); c=PM.SKIN_CHROMA-PM.SKIN_FADE*t
+    NOW["hands"]=hints["skin"],w/h
+    global AREA; AREA=f&(fig.cover>.5)
+    return cl*(1-s)+np.stack([PM.SKIN_DARK+PM.SKIN_RISE*t,c*math.cos(hue),c*math.sin(hue)],-1)*s
+PM.face_area=lambda fig,face:AREA
+PM.tones=tones
+FACES=round(wide.N*5/16) # the palette's colours kept for the face: a coat and hair of many browns left it two
+_red,_pal,_near=PM.reduce,PM._palette,PM.nearest; NOW={}
+def reduce(*a,**k): r=_red(*a,**k); NOW["face"]=r[1]; return r
+def _palette(c,w):
+    f=w>1; most=PM.MAX_COLOURS
+    PM.MAX_COLOURS=FACES; a=_pal(c[f],w[f]); PM.MAX_COLOURS=most-len(a); b=_pal(c[~f],w[~f]); PM.MAX_COLOURS=most
+    NOW["n"]=len(a); NOW["tones"]=a; return np.concatenate([a,b])
+def near(v,pal,face=None,own=None):
+    """The nearest colour: a face's pixel among the face's own, any other among the rest."""
+    face=NOW["face"] if face is None else face; own=np.arange(len(pal))<NOW["n"] if own is None else own
+    k=(((v[...,None,:]-pal)*PM.APART)**2).sum(-1); barred=face[...,None]!=own
+    hands,wide=NOW["hands"]; tall=v.shape[0]-1; y,x=np.mgrid[:v.shape[0],:v.shape[1]]
+    for x0,y0,x1,y1 in hands: barred[(y/tall>=y0)&(y/tall<=y1)&(x/tall>=x0*wide)&(x/tall<=x1*wide)&~face]=False # a hand may take the face's
+    return np.where(barred,9.,k).argmin(-1)
+def make(n):
+    PM.reduce,PM._palette,PM.nearest=reduce,_palette,near
+    try: p=PM.make(PM.open_picture(ROOT+F[n]["pose"]),F[n]["ph"])
+    finally: PM.reduce,PM._palette,PM.nearest=_red,_pal,_near
+    return p
+def hatsumi():
+    """Hatsumi with the shipped importer's own steps and hints; only the number of colours differs."""
+    import json; from fights import portraitparts as PP
+    h=json.load(open(ROOT+"data/settings/modern-city/portraits/hatsumi_masane.json"))["source"]; mine=PM.tones,PM.face_area
+    PM.tones,PM.face_area=SHIPPED; NOW["hands"]=[],1
+    try:
+        if wide.N>16: PM.reduce,PM._palette,PM.nearest=reduce,_palette,near
+        p=PM.make(PM.open_picture(ROOT+"HatsumiMasane_TPose.png"),h); PM.reduce,PM._palette,PM.nearest=_red,_pal,_near
+        return p,PP.cut(PM.open_picture(ROOT+"HatsumiMasane_Pose.png"),h["t_pose"],p.palette)
+    finally: PM.tones,PM.face_area=mine; PM.reduce,PM._palette,PM.nearest=_red,_pal,_near
+if __name__=="__main__":
+    ps=[make(n) for n in F]
+    ims=[PM.preview(p) for p in ps]; W=sum(i.width for i in ims); s=Image.new("RGB",(W,ims[0].height),PM.FLOOR); x=0
+    for i,p in zip(ims,ps): s.paste(i,(x,0)); x+=i.width; print(p.width,p.palette)
+    s.save("look.png")

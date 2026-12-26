@@ -1,0 +1,11 @@
+"""The importer in memory with COLOURS colours (one digit each, base 36); the project's files stay as they are."""
+import os, inspect
+from fights import portraitmaker as PM, portraitparts as PP
+N=int(os.environ.get("COLOURS","16")); ROWS=int(os.environ.get("ROWS","96")); DIG="0123456789abcdefghijklmnopqrstuvwxyz"
+for m in (PM,PP):
+    s=inspect.getsource(m); n=s.count(':x}"')
+    s=s.replace('f"{i:x}"','DIG[i]').replace('f"{own[y, x]:x}"','DIG[own[y, x]]').replace('f"{best[y, x]:x}"','DIG[best[y, x]]').replace("int(c, 16)","int(c, 36)").replace("palette[int(c, 16)]","palette[int(c, 36)]")
+    s=s.replace('ROWS = 96  #',f'ROWS = {ROWS}  #').replace('tall / ROWS - 1','tall / 96 - 1') # the face as soft at any size
+    assert ':x}"' not in s and "int(c, 16)" not in s,m
+    m.__dict__["DIG"]=DIG; exec(compile(s,m.__file__,"exec"),m.__dict__)
+PM.MAX_COLOURS=N; PM.MAX_SIDE=PP.MAX_PART=999; PM.FACE_SOFT=.35 if ROWS>96 else PM.FACE_SOFT

@@ -1,0 +1,11 @@
+const S=require("./sim.js"),fs=require("fs");
+for(const[who,how]of[process.argv.slice(2,4)]){const D=JSON.parse(fs.readFileSync(process.argv[4]+"/"+who+".json"));let t=0,cut=0,jump=0,bare=0,worst=0,ms=0,n=0,same=1,bone=0,sums=[];
+ for(let i=0;i<60;i++){const a=i*.785,o={side:i%2?1:-1,force:[.6,1,1.6][i%3],seed:i,down:how=="down"?[Math.cos(a),Math.sin(a)]:null},f=new S.Fall(D,o);
+  // the thighs' upper 60% painted a colour of its own, to see what the cloth leaves bare
+  const M={...D,parts:{...D.parts}};for(const k of["ulL","ulR"]){const p=D.parts[k];M.parts[k]={...p,px:p.rows.map((r,y)=>[...r].map(c=>c=="."?-1:y<p.rows.length*.6?99:0))}}
+  let prev=null;for(let T=0;T<2.3;T+=.05){f.at(T);const c0=performance.now(),m=S.mosaic(D,f.pose()),[W,H]=S.gridOf(D);ms+=performance.now()-c0;n++;
+   for(let x=0;x<W;x++)if(m[x]>=0||m[(H-1)*W+x]>=0)cut++;for(let y=0;y<H;y++)if(m[y*W]>=0||m[y*W+W-1]>=0)cut++;
+   if(who=="marie"){const b=S.mosaic({...M,shadow:Array(100).fill(0).map((_,i)=>i)},f.pose()).filter(v=>v==99).length;bare+=b;worst=Math.max(worst,b)}
+   for(const[a,b,l]of f.links)bone=Math.max(bone,Math.abs(Math.hypot(f.p[a].x-f.p[b].x,f.p[a].y-f.p[b].y)/l-1))}
+  t=Math.max(t,f.t);const g=new S.Fall(D,o);g.at(9);if(S.mosaic(D,g.pose()).join()!=S.mosaic(D,f.pose()).join())same=0}
+ console.log(who,how,"| still by",t.toFixed(2),"| canvas cut",cut,"px | thigh bare: worst frame",worst,"px, total",bare,"| bones",(bone*100).toFixed(1)+"% | same pose",!!same,"|",(ms/n).toFixed(2),"ms a frame")}

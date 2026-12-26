@@ -1,0 +1,6 @@
+// how the body holds together when a closed skirt's thighs aren't drawn above `share` of their length
+const S=require("./sim.js"),fs=require("fs");const how=process.argv[2];const D0=JSON.parse(fs.readFileSync("r128/marie.json"));
+const loose=(m,W,H)=>{const seen=new Uint8Array(m.length),sizes=[];for(let i=0;i<m.length;i++){if(m[i]<0||seen[i])continue;let n=0,st=[i];seen[i]=1;while(st.length){const k=st.pop();n++;for(const d of[-1,1,-W,W,-W-1,-W+1,W-1,W+1]){const j=k+d;if(j>=0&&j<m.length&&m[j]>=0&&!seen[j]){seen[j]=1;st.push(j)}}}sizes.push(n)}sizes.sort((a,b)=>b-a);return sizes.slice(1).reduce((a,b)=>a+b,0)};
+for(const share of[0,.4,.5,.6]){const D={...D0,parts:{...D0.parts}};for(const k of["ulL","ulR"]){const p=D0.parts[k];D.parts[k]={x:p.x,y:p.y,rows:p.rows.map((r,y)=>y<p.rows.length*share?".".repeat(r.length):r)}}
+ let bad=0,n=0,worst=0;for(let i=0;i<40;i++){const a=i*.785,f=new S.Fall(D,{side:i%2?1:-1,force:[.6,1,1.6][i%3],seed:i,down:how=="down"?[Math.cos(a),Math.sin(a)]:null});for(let T=0;T<1.4;T+=.1){f.at(T);const[W,H]=S.gridOf(D),l=loose(S.mosaic(D,f.pose()),W,H);n++;if(l>2)bad++;worst=Math.max(worst,l)}}
+ console.log(how,"undrawn",share,"| frames with a loose bit",bad,"of",n,"| worst",worst,"px")}

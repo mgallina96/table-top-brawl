@@ -1,0 +1,74 @@
+"""Prototype: the parts of both fighters with their cloth, from the T-poses. All places are on the 1400 px copies."""
+import json, numpy as np
+from PIL import Image, ImageDraw
+import look as K; from fights import portraitmaker as PM
+TALL=2*K.wide.ROWS; Q=TALL/192; OUT=f"r{K.wide.ROWS}/"
+G={"marie":dict(box=(63,361,709,1120),
+  j=dict(neck=(390,468),pel=(390,672),shL=(346,500),shR=(434,500),elL=(224,494),elR=(556,494),hipL=(364,690),hipR=(416,690),knL=(350,885),knR=(427,885)),
+  o=dict(torso=[(334,462),(446,462),(452,520),(442,625),(446,648),(334,648),(340,625),(330,520)],uaL=[(222,470),(352,470),(346,526),(222,526)],laL=[(50,470),(242,470),(242,526),(50,526)],
+   uaR=[(558,470),(428,470),(434,526),(558,526)],laR=[(720,470),(538,470),(538,526),(720,526)],llL=[(320,872),(388,872),(388,1130),(320,1130)],llR=[(389,872),(455,872),(455,1130),(389,1130)]),
+  thigh=dict(ulL=((338,391),(331,371)),ulR=((389,442),(406,447))),hem=882,kn=898,headto=470,hair=lambda c:c[:,1]**2+c[:,2]**2>.03**2,
+  cloth=[dict(n="skirt",o=[(341,632),(438,632),(494,864),(447,874),(390,879),(330,874),(285,864)],f="both")],
+  start=dict(uaL=-104,laL=-150,uaR=88,laR=48,ulL=-2,llL=16,ulR=-5,llR=10,head=10),limit=dict(laL=[-155,20]),knees=1.0),
+ "julia":dict(box=(29,346,738,1159),
+  j=dict(neck=(390,452),pel=(390,690),shL=(340,492),shR=(440,492),elL=(212,487),elR=(568,487),hipL=(364,705),hipR=(418,705),knL=(350,935),knR=(430,935)),
+  o=dict(torso=[(326,440),(452,440),(458,560),(462,640),(474,700),(440,735),(390,745),(340,735),(304,700),(318,640),(324,560)],uaL=[(208,445),(348,445),(340,540),(208,540)],laL=[(20,445),(236,445),(236,540),(20,540)],
+   uaR=[(572,445),(432,445),(440,540),(572,540)],laR=[(750,445),(546,445),(546,540),(750,540)],llL=[(315,924),(390,924),(390,1170),(315,1170)],llR=[(391,924),(465,924),(465,1170),(391,1170)]),
+  thigh=dict(ulL=((336,392),(325,376)),ulR=((390,446),(404,455))),hem=930,kn=950,headto=488,hair=lambda c:(c[:,0]<.45)&(np.hypot(c[:,1],c[:,2])<.07),
+  cloth=[dict(n="back",o=[(312,690),(468,690),(480,902),(297,902)],f="both",fill=(379,770,398,858),behind=1),
+         dict(n="panelL",o=[(316,650),(371,650),(377,926),(335,914),(290,898)],f="left"),dict(n="panelR",o=[(411,650),(464,650),(487,898),(445,914),(406,926)],f="right")],
+  start=dict(uaL=-41,laL=-100,uaR=75,laR=20,ulL=0,llL=0,ulR=-4,llR=8,head=0),limit={},knees=0)}
+def cut(n):
+    g=G[n]; port=K.make(n); tones=K.NOW["tones"]; pal=port.palette; x0,y0,_,y1=g["box"]; k=TALL/(y1-y0); at=lambda p:((p[0]-x0)*k,(p[1]-y0)*k)
+    hints=K.F[n]["th"]; fig=PM.figure_of(PM.open_picture(K.ROOT+K.F[n]["t"])); face=PM.face_box(fig,hints["face"]); col=K.tones(fig,hints,face)
+    v,isf,on=PM.reduce(col,fig.cover,None,K.AREA,TALL); lab=PM.to_lab(np.array([list(bytes.fromhex(c[1:])) for c in pal],float)); own=K.near(v,lab,isf,np.abs(lab[:,None]-tones).sum(-1).min(1)<.012)
+    def inside(o):
+        m=Image.new("L",on.shape[::-1]); ImageDraw.Draw(m).polygon([at(p) for p in o],fill=1); return np.asarray(m)>0
+    def piece(mask,ink):
+        l,c=PM.ndi.label(mask,np.ones((3,3))); mask=l==1+np.argmax(np.bincount(l.ravel())[1:]); ys,xs=np.flatnonzero(mask.any(1)),np.flatnonzero(mask.any(0))
+        return dict(x=int(xs[0]),y=int(ys[0]),rows=["".join(K.wide.DIG[ink[y,x]] if mask[y,x] else "." for x in range(xs[0],xs[-1]+1)) for y in range(ys[0],ys[-1]+1)])
+    hair=g["hair"](lab)[own]&~isf; top=np.zeros_like(on); top[:int((g["headto"]-y0)*k)]=1
+    cx=(g["j"]["neck"][0]-x0)*k; near=np.abs(np.arange(on.shape[1])-cx)<62*k; hm=on&top&near&(hair|isf); hm&=PM.ndi.binary_opening(hm,np.ones((2,2)))
+    parts={"head":piece(hm,own)}
+    t=inside(g["o"]["torso"])&on; over=t&PM.ndi.binary_dilation(on&top&near&(hair|isf),np.ones((3,3)),iterations=round(2*Q)); seen=t&~over
+    r,c=PM.ndi.distance_transform_edt(~seen,return_distances=False,return_indices=True); parts["torso"]=piece(t,np.where(over,own[r,c],own))
+    for p in g["o"]:
+        if p!="torso": parts[p]=piece(inside(g["o"][p])&on&~(hair&top&near),own)
+    # the thigh under the cloth: the leg's rows just under the hem, laid up to the hip again and again
+    hem=int((g["hem"]-y0)*k); y_hip=int((g["j"]["pel"][1]-y0)*k)+2; y_kn=int((g["kn"]-y0)*k)
+    for p,((a0,a1),(b0,b1)) in g["thigh"].items():
+        ink=own.copy(); m=np.zeros_like(on)
+        for y in range(y_hip,y_kn):
+            u=min(1,(y-y_hip)/(hem-y_hip)); l,rr=[(a+(b-a)*u-x0)*k for a,b in((a0,b0),(a1,b1))]
+            if y>=hem: m[y]=on[y]&(np.arange(on.shape[1])>=l-1)&(np.arange(on.shape[1])<=rr+1); continue
+            sy=hem+round(2*Q)+abs((hem-y)%round(16*Q)-round(8*Q)); src=np.flatnonzero(on[sy]&(np.arange(on.shape[1])>=(b0-x0)*k-1)&(np.arange(on.shape[1])<=(b1-x0)*k+1))[round(2*Q):-round(2*Q)]
+            for x in range(round(l),round(rr)+1): m[y,x]=1; ink[y,x]=own[sy,src[min(len(src)-1,int((x-l)/(rr-l+1)*len(src)))]]
+        parts[p]=piece(m,ink)
+    cloth={}
+    for q in g["cloth"]:
+        m=inside(q["o"]); ink=own
+        if "fill" in q:
+            a,b=at(q["fill"][:2]),at(q["fill"][2:]); s=own[int(a[1]):int(b[1]),int(a[0])+1:int(b[0])]; ink=np.full_like(own,np.bincount(s.ravel()).argmax()); ink[int(at((0,884))[1]):]=PM.nearest(np.array([lab[ink[0,0]]-[.12,0,0]]),lab)[0]
+        else: m=m&on
+        cloth[q["n"]]=dict(piece(m,ink),follow=q["f"])
+    skin=np.abs(lab[:,None]-tones).sum(-1).min(1)<.012 # a cloth's shadow is a cloth's colour, skin's a skin's
+    dark=[int(np.where(skin==skin[i],(((c*[.86,1,1]-[.03,0,0]-lab)*[1,8,8])**2).sum(-1),9.).argmin()) for i,c in enumerate(lab)]
+    legs=["llL","ulL","llR","ulR"]; back=[q["n"] for q in g["cloth"] if q.get("behind")]; front=[q["n"] for q in g["cloth"] if not q.get("behind")]
+    J={a:[round(z,1) for z in at(b)] for a,b in g["j"].items()}
+    d=dict(name={"marie":"Marie-Claire","julia":"Julia"}[n],rows=TALL,palette=pal,order=[*back,*legs,"torso",*front,"laL","uaL","laR","uaR","head"],parts=parts,cloth=cloth,joints=J,portrait=port.rows,start=g["start"],limit=g["limit"],knees=g["knees"],shadow=dark)
+    json.dump(d,open(OUT+n+".json","w")); print(n,on.shape,round(len(json.dumps(d))/1000),"kB")
+    names=[*parts,*cloth]; every={**parts,**cloth}; Z=4; W=sum(len(every[a]["rows"][0])+4 for a in names)*Z; im=Image.new("RGB",(W,round(110*Q)*Z),(70,74,82)); x=0
+    for a in names:
+        for yy,rw in enumerate(every[a]["rows"]):
+            for xx,ch in enumerate(rw):
+                if ch!=".": ImageDraw.Draw(im).rectangle([x+xx*Z,yy*Z,x+xx*Z+Z-1,yy*Z+Z-1],fill=pal[int(ch,36)])
+        x+=(len(every[a]["rows"][0])+4)*Z
+    return im
+import sys
+PM.FACE_SOFT=float(sys.argv[1]) if len(sys.argv)>1 else .35 if K.wide.ROWS>96 else 1.0
+ims=[cut(n) for n in G]; s=Image.new("RGB",(max(i.width for i in ims),round(880*Q)),(70,74,82)); s.paste(ims[0],(0,0)); s.paste(ims[1],(0,round(440*Q))); s.save(OUT+"parts.png")
+p,q=K.hatsumi(); lab=PM.to_lab(np.array([list(bytes.fromhex(c[1:])) for c in p.palette],float))
+SH={f"{a}_{b}_{c}":b2+c2+a[0].upper() for a in("left","right") for b,b2 in(("upper","u"),("lower","l")) for c,c2 in(("arm","a"),("leg","l"))}|{"head":"head","torso":"torso"}
+JN={"neck":"neck","pelvis":"pel"}|{f"{a}_{b}":c+a[0].upper() for a in("left","right") for b,c in(("shoulder","sh"),("elbow","el"),("hip","hip"),("knee","kn"))}
+dark=[int(PM.nearest(np.array([c*[.86,1,1]-[.03,0,0]]),lab)[0]) for c in lab]
+json.dump(dict(name="Hatsumi",rows=TALL,palette=p.palette,order=["llL","ulL","llR","ulR","torso","laL","uaL","laR","uaR","head"],parts={SH[a]:b for a,b in q["pieces"].items()},joints={JN[a]:b for a,b in q["joints"].items()},portrait=p.rows,start={SH[a]:b for a,b in q["stand"].items()},shadow=dark),open(OUT+"hatsumi.json","w"))
