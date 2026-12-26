@@ -6,20 +6,24 @@ What each test file covers is in its docstring.
 ## Tiers and selection
 
 - Markers (`pyproject.toml`, `--strict-markers`): `web` (it drives a program in Chromium through Playwright;
-  skipped when no Chromium starts: `uv run playwright install chromium`, or another Playwright build's in the
+  skipped when no Chromium starts, failed instead under `FIGHTS_REQUIRE_CHROMIUM=1`, which CI sets: `uv run playwright install chromium`, or another Playwright build's in the
   browsers folder, `tests/web_browser.py`) and `slow` (statistical or exhaustive; a `web` test is never also `slow`).
   There is no `tui_editor` or `tui_fight` any more: a test carrying one fails collection. `conftest.py`'s
   `pytest_runtest_setup` hook (`check_web_marker()`, before any fixture) fails a test that takes the `chromium` fixture without `web`, naming the
   marker, before any browser is launched.
 - **The core** is every test that is neither `web` nor `slow` (`-m "not web and not slow"`): the engine, the command
   lines, the presenters on the harness, the layout, the data and the manual. It starts no browser.
-  `uv run python tests/select.py --run` runs the core plus the `web` tests when the branch's changed paths can affect
-  what the browser shows; `RULES` in `tests/select.py` is the one table: a path under `src/fights/present/`,
+- **The selection** is the core, plus the `web` tests when the changed paths can affect what the browser shows, plus
+  the web client's Vitest tests (`client`) when they touch the client. CI runs it; `RULES` in
+  `tests/select.py` is the one table: a path under `src/fights/present/`,
   `src/fights/web/`, `web/client/`, the two command lines, `docs/manual/screenshots.py`, a `tests/test_web_*` or
   `tests/web_*` file (and the few other files with a browser test), the shared machinery (`tests/conftest.py`,
-  `tests/present.py`, `tests/fixtures/`) or the dependencies adds `web`; the engine, `data/`, `docs/`, `openspec/`
-  and `.claude/` add nothing; another `src/` path no rule matches adds `web` (the safe default).
+  `tests/present.py`, `tests/fixtures/`) or the dependencies adds `web`; `web/client/` and the portrait fixtures its
+  tests read add `client`; the engine, `data/`, `docs/`, `openspec/` and `.claude/` add nothing; another `src/` path no rule matches adds `web` (the safe default).
   `tests/test_select.py` checks the table, the markers and the workflow.
+- **Before a push**, only the touched test files: `uv run python tests/select.py --touched --run` runs the changed
+  `tests/test_*.py` and the `tests/test_<module>.py` of each changed module; name more files after `--touched`. It
+  doesn't follow imports: nearly every test imports the engine, so that would select everything.
 - **The web client** (web-dom-client): no cell parity. The presenters' behaviour is their harness tests; the
   browser's structure and words are DOM tests in Chromium (`web` marker: `tests/test_web_client.py` per screen
   group and spec scenario, and the `test_web_*.py` files), reading elements by `data-id` (a component's id), never
@@ -29,32 +33,54 @@ What each test file covers is in its docstring.
   wait_for_function, and `tests/web_browser.py`'s `poll()` (the server's side), `frames()` (the next paints),
   `settled()` (an animation ended) and `field_focused()` (a test that types waits for the field's `<input>` to hold
   the focus first). The manual's screenshots are PNGs taken in Chromium (`docs/manual/screenshots.py`).
-- **The budget** (the user, 2026-11-04): a change's selection finishes in five minutes of wall clock on the
-  development machine (`BUDGET_S` in `tests/select.py`); the whole suite stays near ten minutes however big the
-  project grows, since a slower loop costs more than the bugs it catches. A slow run is a failed run: `--run` passes
-  `--session-timeout=300` (pytest stops between tests and still prints the 15 slowest), kills pytest with its xdist
-  workers 30 s later if a test is still running (`taskkill /T` on Windows, the process group elsewhere), and exits 3
-  for any run past the budget. Over budget, in this order: select better (a
-  path that pulls in a whole UI group it can't affect gets a narrower rule), then make the slow tests cheaper: the
+- **The budget** (the user, 2026-11-04): each CI job of a selection, and each local run of `tests/select.py`, finishes in
+  five minutes of wall clock (`BUDGET_S`), since a slower loop costs more than the bugs it catches. A slow run is a
+  failed run: `--run` passes `--session-timeout=300` (pytest stops between tests and still prints the 15 slowest),
+  kills pytest with its xdist workers 30 s later if a test is still running (`taskkill /T` on Windows, the process
+  group elsewhere), and exits 3 for any run past the budget. Full runs have none, only their jobs' time limits. Over
+  budget, in this order: one more job for the tier in `TIERS` (a full run has at most `MAX_JOBS` pytest jobs, which
+  leaves room under GitHub's 20 at once); select better (a path that pulls in tests it can't affect gets a narrower
+  rule); then make the slow tests cheaper: the
   presenter harness instead of a browser, one shared setup (a module-scoped fixture, a fight folder copied rather
   than played to its state) instead of one per test, a parametrised table instead of a test per case, the property
   checked once rather than at every size or seed, an expensive exhaustive check marked `slow`. Never raise
   `BUDGET_S`, and don't drop a test that covers a spec scenario to get under it.
 - **Full**: `uv run pytest -n auto --dist worksteal --full` (about 5,850 tests): the `slow` tests and every
   item of the editor's browse tests (without `--full`, `conftest.sample()` keeps the first of each key plus the first
-  and last). Not a gate: the nightly run and the `full-tests` label use it; run it by hand only when chasing a failure.
+  and last). Not a gate: the nightly run, a dispatch and the `full-tests` label use it; run it by hand only when chasing a failure.
 - Every test runs under pytest-timeout (120 s, `pyproject.toml`); a test that legitimately runs longer carries
   `@pytest.mark.timeout(N)` with a comment saying why (`tests/test_timeouts.py` checks).
-- **CI** (`.github/workflows/tests.yml`): a PR runs only the `lint` job (`uv run ruff format --check .`,
-  `uv run ruff check .`), which has `continue-on-error: true`: it never blocks a merge. Implementers still run
-  `ruff format .` and `ruff check --fix .`. The tests run only on a PR labelled `ci` (the selection against the PR's base) or
-  `full-tests` (everything); the full suite also runs nightly on `main` when it moved. Both install Playwright's
-  Chromium first (cached), so the `web` tests run there instead of skipping. Nothing runs on a push to
-  `main`. The runner is Linux: path case and CRLF assumptions that Windows forgives fail there, so label a PR that
-  touches paths or newlines `ci`. The gate is the local selection of the touched areas; turn PR tests back on if the
-  project gets contributors.
+- **CI**: the next section.
 - Layout rules are tests: `tests/test_layout.py` (import rules, no Textual anywhere, no test that waits a set time). There is no complexity or
   coupling gate (pyscn is an on-demand tool), and no test asserts wall-clock speed.
+
+## CI
+
+`.github/workflows/tests.yml` runs the selection on every pull request and on every push to `main`, and the full suite
+nightly when `main` moved, on dispatch and on a PR labelled `full-tests`. A PR is merged when its `pytest` job is green
+on its head commit. What isn't obvious:
+
+- **The table is `TIERS` in `tests/select.py`**, jobs and workers per tier; the workflow holds no number.
+  `uv run python tests/select.py --job core:2/4 --run` repeats a job here (its tests can differ a little from CI's,
+  which splits by the recorded durations: a failed test's name is the surer way).
+- **The browser jobs have two workers** each: some `web` tests wait on the client's paints and fail on a loaded machine.
+  If they do, use fewer workers and more jobs, never a retry.
+- **The durations travel as the run's artifact.** `plan` reads the last record from the cache and hands the same one to
+  every job. A job reading the cache itself could get a newer record than its siblings, split differently, and leave a
+  test that runs nowhere, with every job green. A full run on `main` refreshes the record; a cache unread for a week is
+  deleted, and the split is then by count, less even but complete, until the next full run.
+- **`pytest` reads the other jobs' results itself**, because GitHub counts a skipped job as passed, and skips the
+  dependents of a failed one: without it, a failed `plan` would look green. The issue pipeline finds it by that name and
+  ignores a skipped one, so no other job may be called `pytest`.
+- **A label other than `full-tests`** starts a run that does nothing, in a concurrency group of its own: in the PR's
+  group it would cancel the tests going on. For the same reason no job has a group of its own.
+- **A push to `main`** is compared with the commit `main` was at before, and never cancelled, or its paths would go
+  untested. What the issue pipeline merges starts no run (a push made with `GITHUB_TOKEN`): the nightly run tests it.
+- **A fork's green check proves nothing by itself**: a PR carries its own copy of the workflow and of the tests, so read
+  its diff before merging. Its runs get no secret and a read-only token, and wait for the owner's approval (Settings,
+  Actions, General).
+- **The runner is Linux**: path case and CRLF assumptions that Windows or macOS forgive fail there.
+- When Actions is down, the tiers can be run here one `--job` at a time, and the owner decides on that.
 
 ## The issue pipeline
 
@@ -73,7 +99,7 @@ obvious:
 - **It's a public repository.** Only the owner's labels, comments and reviews count, and only the owner's and Claude's
   words are given to Claude, besides the issue itself: read someone else's issue before labelling it.
 - Setup: the Claude GitHub App on the repository, the secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, valid
-  a year), the labels `to do`, `small`, `spec approved` and `ci`. The runs use the subscription's limits.
+  a year), the labels `to do`, `small` and `spec approved`. The runs use the subscription's limits.
 
 ## Tests never read `data/`
 

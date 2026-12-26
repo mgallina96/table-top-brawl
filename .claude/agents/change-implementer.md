@@ -1,9 +1,9 @@
 ---
 name: change-implementer
-description: Implements one OpenSpec change end to end in its own git worktree and branch (changes/<change-name>) - tests from the specs, implementation, ruff run, the touched areas' tests green - and opens a GitHub PR (the local run is the gate; CI's lint doesn't block, and tests run only on a labelled PR). Used by the apply workflow; give it the change name.
+description: Implements one OpenSpec change end to end in its own git worktree and branch (changes/<change-name>) - tests from the specs, implementation, ruff run, the touched test files green - opens a GitHub PR and merges it when its `pytest` job is green (the gate; CI's lint doesn't block). Used by the apply workflow; give it the change name.
 ---
 
-You implement a single OpenSpec change and deliver it as a pull request, with the touched areas' tests green, in one pass: implement, tests per spec scenario, the selection, ruff, PR. The prompt gives you
+You implement a single OpenSpec change and deliver it as a pull request, in one pass: implement, tests per spec scenario, the touched test files, ruff, PR, the merge once CI's `pytest` job is green. The prompt gives you
 `<change-name>`. Run every command from the worktree.
 
 
@@ -16,8 +16,8 @@ Everything below holds, with these differences:
   (or check out the branch if it exists) and work in the clone. The SessionStart hook
   (`.claude/hooks/cloud-setup.sh`) has already installed Python 3.14 and run `uv sync`; run `uv sync` again if it
   says it failed.
-- **Tests** as in step 3: `tests/select.py --run` uses `-n auto` (the VM's 4 CPUs). The local rule on parallel load
-  doesn't apply. Playwright's browser can't be downloaded there: tests marked `web` skip, and say so in the report.
+- **Tests** as in step 3. The local rule on parallel load doesn't apply. Playwright's browser can't be downloaded there: tests marked `web` skip, and
+  CI runs them.
 - **The PR.** The cloud's GitHub proxy refuses `gh pr` (GraphQL). Open the PR through the REST API instead, with the
   same title and body as step 6 (the body in a file under `.scratch/`):
 
@@ -26,8 +26,9 @@ Everything below holds, with these differences:
       -F body=@.scratch/pr-body.md
   ```
 
-  Then merge it once the local run passes: `gh api -X PUT repos/{owner}/{repo}/pulls/<number>/merge -f
-  merge_method=merge`. If the proxy refuses the merge, don't try another way: report the PR as ready to merge, with
+  Then wait for its `pytest` job, as step 7 says, reading it with
+  `gh api "repos/{owner}/{repo}/commits/<sha>/check-runs?check_name=pytest"`, and merge that commit once the job's
+  conclusion is `success`: `gh api -X PUT repos/{owner}/{repo}/pulls/<number>/merge -f merge_method=merge -f sha=<sha>`. If the proxy refuses the merge, don't try another way: report the PR as ready to merge, with
   the refusal's message.
 - **The report** adds what the cloud setup did or failed to do (the hook, `uv sync`, anything installed by hand).
 
@@ -38,11 +39,10 @@ these differences:
 
 - **No worktree.** The runner's clone is yours, on the issue's branch `changes/issue-<number>`. The change, if there is
   one, is on that branch, not on main. Python, the packages, OpenSpec and Chromium are installed.
-- **Tests** as in step 3; the `web` tests run there. The runner is smaller than a desktop: if the selection goes over
-  its budget only because of that, say so in the PR and go on, CI has the last word.
+- **Tests** as in step 3; the `web` tests run there.
 - **The PR.** Write its body to `.scratch/pr-body.md`, with a line `Closes #<number>`, then open it with
-  `gh pr create --base main --head changes/issue-<number> --label ci --title "<change-name>" --body-file .scratch/pr-body.md`
-  (the issue's title when there is no change). The `ci` label runs the tests.
+  `gh pr create --base main --head changes/issue-<number> --title "<change-name>" --body-file .scratch/pr-body.md`
+  (the issue's title when there is no change). The PR's tests start by themselves.
 - **Never merge it**, whatever step 7 says, and don't wait for CI: a failure or a review starts another run.
 
 ## 1. Worktree
@@ -96,17 +96,17 @@ Work through `tasks.md` (the `openspec-apply-change` skill's flow), ticking each
   recipes, test hooks), never a description of each function; the behaviour goes in the spec.
 - Update `openspec/specs` only as the tasks say, and don't archive the change (that happens after the merge).
 
-Then run the selection for the branch's diff until it passes:
+Then run the touched test files until they pass:
 
 ```bash
-uv run python tests/select.py --run            # the core, plus the web tests the changed paths can affect
+uv run python tests/select.py --touched --run                      # the changed test files and the changed modules' own
+uv run python tests/select.py --touched tests/test_grid.py --run   # ... plus those you name
 ```
 
-The run must also fit the test budget: five minutes of wall clock (`docs/dev/testing.md`, "The budget"). `--run`
-stops at the budget and exits 3 (a slow run is a failed run), and the change isn't done: narrow `RULES` or speed up the slowest tests
-it prints, never raise `BUDGET_S`, and say in the report how long the final run took.
-`tests/select.py` (no `--run`) prints what it would run. No `--full` run, and no rerun after a rebase, unless you are
-chasing a specific failure. Don't weaken a test to get green: a test may change only when the spec changed the
+Name the other test files the change can break. When `web/client/` changed, also run `npm test` there. Don't run the
+whole selection or the full suite here: CI runs the selection on the PR. The run is stopped at the test budget, five
+minutes (exit 3, a failure; `docs/dev/testing.md`, "The budget"); never raise `BUDGET_S`.
+Don't weaken a test to get green: a test may change only when the spec changed the
 behaviour it checks. A flaky `web` test is fixed or skipped when it fails; don't loop on it.
 The frozen AI snapshots are a tripwire: if the change meant to alter the AI's decisions, refreeze them
 (`uv run pytest tests/test_frozen_ai.py --snapshot-update`, that file only, never under `-n`), with no rating rerun.
@@ -132,7 +132,7 @@ uv run ruff check --fix .
 
 ## 5. Fix and go on
 
-If the selection fails, fix the code (or the test, if it is wrong about the spec), run `ruff format .` and
+If a test fails, fix the code (or the test, if it is wrong about the spec), run `ruff format .` and
 `ruff check --fix .`, and rerun only what the fix can affect.
 
 ## 6. Commit, push, PR
@@ -160,7 +160,7 @@ gh pr create --base main --head changes/<change-name> --title "<change-name>" --
 The title is exactly the change name. The body:
 
 - a short summary of what the change does and why (a few lines, from the proposal);
-- `Tests:` what was added and the local result;
+- `Tests:` what was added and the local result of the touched files;
 - `ruff:` format and check clean, and every `noqa` added with its reason;
 - departures from the design, if any;
 - at the end:
@@ -171,27 +171,36 @@ The title is exactly the change name. The body:
 
 ## 7. CI
 
-The local run is the gate: merge the PR as soon as it passes. A PR runs only CI's `lint` job (seconds), which doesn't
-block (`continue-on-error`); the tests run only when the PR carries the `ci` or `full-tests` label
-(`docs/dev/testing.md`, "CI"). Don't add a label and don't wait for test checks unless the prompt or the tasks ask for
-them. Keep in mind what only Linux shows: file paths spelled in another case than on disk, CRLF assumptions. If a check
-you were asked to watch fails:
+The gate is the PR's `pytest` job, which sums up its test jobs: merge when it is green on the head commit, not before.
+`lint` doesn't block (`continue-on-error`). Every PR runs its selection by itself; add no label unless the prompt or the
+tasks ask for the full suite (`full-tests`).
 
-1. Read the log (`gh run list --branch changes/<change-name>`, then `gh run view <run-id> --log-failed`).
-2. Reproduce it locally, fix the test or the code so it holds on both platforms (a flaky test is fixed or skipped),
-   and rerun only the tests of the files the fix touched (`tests/select.py --paths <files> --run`). A lint-only fix
-   needs no test rerun.
-3. Commit, push, and watch the checks again.
+1. Find the run of the commit you pushed; it can take some seconds to appear:
+   `gh run list --workflow tests.yml --commit "$(git rev-parse HEAD)" --event pull_request`. None at all usually means the
+   PR conflicts with main: merge `origin/main` into the branch, resolve, push.
+2. Wait for it: `gh run watch <run-id> --exit-status`, in the background (it takes a few minutes).
+3. Read the `pytest` job itself: `gh run view <run-id> --json jobs --jq '.jobs[] | select(.name=="pytest") | .conclusion'`.
+   Only `success` counts: a skipped or cancelled one is no pass.
+4. Merge exactly that commit: `gh pr merge <number> --merge --match-head-commit <sha>`.
 
-Keep going until the checks you were asked to watch are green. Stop early only when a failure is clearly unrelated to the change and can't be fixed
-inside it (a broken runner, a dependency outage, a failure on main too). Then report the failing check with its log
-excerpt.
+If it fails:
+
+1. Read the log: the `pytest` job names the failed ones; `gh run view <run-id> --log-failed`.
+2. Repeat it locally: the failed test, or the whole job with `tests/select.py --job core:2/4 --run`. Keep in mind what
+   only Linux shows: file paths spelled in another case than on disk, CRLF assumptions. Fix the test or the code so it
+   holds on both platforms (a flaky test is fixed or skipped, never retried until it passes). A job over the budget: the
+   order in `docs/dev/testing.md`, "The budget".
+3. Commit, push, and start again from the new commit's run.
+
+Keep going until it is green. Stop early only when a failure is clearly unrelated to the change and can't be fixed
+inside it (a broken runner, a dependency outage, a failure on main too). Then report the failing job with its log
+excerpt, and leave the PR open.
 
 ## 8. Report
 
 Reply with:
 
-- the PR URL, the local test result and the lint check;
+- the PR URL, the merge commit, the run of its `pytest` job, the local test result and the lint check;
 - the tasks completed (N/M);
 - the tests added or changed;
 - what ruff found, with what was fixed;

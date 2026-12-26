@@ -96,3 +96,37 @@ branch protection (it would refuse the direct pushes to `main` that small work u
 ## Open Questions
 
 None. The user chose the gate, the triggers, the runs on `main` and the approval setting on 2026-12-26.
+
+## What changed in practice
+
+- **The times**, in seconds, of the first PR run (51963289424) and of the full suite dispatched on the branch
+  (51963288816), both on 2026-12-26 and split by count, with no durations recorded yet. "Tests" is the test step, "job"
+  adds the setup.
+
+  | Job | PR: tests | PR: job | Full: tests | Full: job |
+  |---|---|---|---|---|
+  | plan | | 7 | | 10 |
+  | core 1/4 | 102 | 115 | 128 | 140 |
+  | core 2/4 | 81 | 96 | 108 | 122 |
+  | core 3/4 | 78 | 91 | 84 | 99 |
+  | core 4/4 | 115 | 127 | 87 | 102 |
+  | web 1/5 | 53 | 88 | 60 | 202 |
+  | web 2/5 | 52 | 89 | 50 | 81 |
+  | web 3/5 | 73 | 109 | 62 | 94 |
+  | web 4/5 | 43 | 91 | 40 | 71 |
+  | web 5/5 | 66 | 108 | 45 | 88 |
+  | slow 1/2 | | | 106 | 120 |
+  | slow 2/2 | | | 125 | 141 |
+  | client | not asked for | | | 26 |
+  | pytest | | 4 | | 3 |
+
+  `TIERS` stays as designed. The parts held 6,707 core, 135 `web` and 52 `slow` tests, all there are, with none
+  skipped; the four tests that fail under load passed in both runs with two workers.
+- **`lint` changed a little.** Its own concurrency group is gone, and it skips the labels that start no tests. With the
+  group, a label or a second push to `main` would have cancelled the lint job of a run going on, and GitHub would have
+  called that whole run cancelled: the issue pipeline merges only after a run that succeeded.
+- **`pytest` has `actions: read` too**, to name the failed matrix jobs: `needs` gives one result for the whole matrix.
+  The verdict doesn't depend on that call.
+- **Merging the durations** counts only what differs from the last record: a job stopped before its end leaves the
+  record as it was given, which must not undo the other jobs' new times.
+- **`--full` without a job** is now the full suite, not the selection with every item.

@@ -59,6 +59,7 @@ dev = [
     "httpx2>=2.16.0",
     "jsonschema>=4.26.0",
     "fights[portraits]",
+    "pytest-split>=0.11.0",
 ]
 
 [tool.pytest.ini_options]
@@ -69,6 +70,6 @@ addopts = ["--strict-markers"]
 timeout = 120
 timeout_method = "thread"
 markers = [
-    "web: drives a program in Chromium through Playwright; skipped when its Chromium isn't installed (uv run playwright install chromium)",
+    "web: drives a program in Chromium through Playwright; without its Chromium (uv run playwright install chromium) skipped, or failed in CI",
     "slow: statistical or exhaustive, over a few seconds; only full runs (nightly, dispatch, the full-tests label) include it",
 ]

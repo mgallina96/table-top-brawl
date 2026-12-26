@@ -73,8 +73,8 @@ A personal project, written with Claude Code and shared as it is.
   screens as presenters in `src/fights/present/`, the web front end in `src/fights/web/` with its client's sources in
   `web/client/`), installed by `uv sync`; all the data (common actions, objects and creatures, fighters,
   maps, scenarios, tilesets, fight logs) under `data/`.
-- Tests: `uv run python tests/select.py --run` (what the branch's changes need), or
-  `uv run pytest -n auto --dist worksteal --full` (everything, on demand) ([docs/dev/testing.md](docs/dev/testing.md));
+- Tests: `uv run python tests/select.py --touched --run` (the touched test files; every pull request runs what its
+  changes need on GitHub), or `uv run pytest -n auto --dist worksteal --full` (everything, on demand) ([docs/dev/testing.md](docs/dev/testing.md));
   lint: `uv run ruff format .` and `uv run ruff check --fix .`.
 - Start with [docs/dev/architecture.md](docs/dev/architecture.md): the model, the modules and the developer docs.
 - The specs and planned changes are in [openspec/](openspec/); [CLAUDE.md](CLAUDE.md) holds the rules that bite.
