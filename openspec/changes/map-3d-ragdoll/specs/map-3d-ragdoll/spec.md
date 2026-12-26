@@ -1,40 +1,56 @@
 ## ADDED Requirements
 
-### Requirement: A death records the fall
+### Requirement: A fall is recorded
 
-The session SHALL give each fighter who died in a turn, in their status, `fell`: `side` (1 to the right, -1 to the left:
-away from the turn's actor by column; 1 when they share the column, are the actor themselves or there is none),
-`force` (by the share of their max HP the turn took: under 0.15 `light`, from 0.4 `heavy`, else `normal`) and `stood`
-(they were not prone, down, unconscious or asleep before the turn). No rule and no AI decision SHALL read it. It SHALL be
-saved with the fight, go with an undo, be dropped when the fighter lives again, and be the same when the fight's commands
-are replayed. The dead SHALL fall to this side on every screen that turns a lying fighter.
+The session SHALL keep, in the status of a fighter who lies after a turn (prone, down, unconscious, asleep or dead), `fell`. Its
+`side` is written when they start lying and kept while they lie: 1 to the right, -1 to the left, away from the turn's actor by
+column; 1 when they share the column, are the actor themselves or there is none. On their death it SHALL also get
+`force` (by the share of their max HP that turn took: under 0.15 `light`, from 0.4 `heavy`, else `normal`), `stood`
+(they were not lying before the turn) and `push`, the way from the actor to them as the signs of the columns' and the
+rows' difference (`[0, 0]` with no other actor). No rule and no AI decision SHALL read it. It SHALL be saved with the
+fight, go with an undo, be dropped when the fighter gets up or lives again standing, and be the same when the fight's
+commands are replayed. A lying fighter SHALL lie to this side on every screen that turns one.
 
-#### Scenario: Killed by a heavy blow
+#### Scenario: Killed standing by a heavy blow
 
 - **WHEN** A at (4, 4) kills B, standing at (5, 4), with a blow that takes half of B's max HP
-- **THEN** B's status has `fell` `{"side": 1, "force": "heavy", "stood": true}`
+- **THEN** B's status has `fell` `{"side": 1, "force": "heavy", "stood": true, "push": [1, 0]}`
 
-#### Scenario: Killed on the ground
+#### Scenario: Knocked down, then killed
 
-- **WHEN** A, standing east of a prone B, kills them with a blow of a tenth of their max HP
-- **THEN** B's `fell` has the side -1, `light` and `stood` false
+- **WHEN** A, west of B, knocks B down, then C, south-east of B, kills them with a blow of a tenth of their max HP
+- **THEN** after the first turn B's `fell` is `{"side": 1}`, and after the second it has the same side, `light`, `stood`
+  false and the push `[-1, -1]`
+
+#### Scenario: Bleeding to death on the ground
+
+- **WHEN** a fighter lying down dies at the end of their own turn
+- **THEN** their `fell` keeps its side and has the push `[0, 0]`
+
+#### Scenario: Up again
+
+- **WHEN** a fighter who was knocked down stands up
+- **THEN** their status has no `fell`
 
 #### Scenario: Saved, undone and replayed
 
-- **WHEN** a fight with that death is saved and opened again, or its commands are replayed
-- **THEN** B's `fell` is the same, and B still lies to the same side; after an undo of the turn B has none
+- **WHEN** a fight with a knockdown to the left and a death is saved and opened again, or its commands are replayed
+- **THEN** both `fell` are the same and both still lie to the same sides; after an undo of the death's turn that
+  fighter's `fell` is what it was before it
 
 ### Requirement: Falls sent with the map
 
-The map node of a `layers` session SHALL carry `falls`: `[side, force, seed]` by fighter id, for each body in `lying`
-that died standing and whose portrait has parts; `seed` is a whole number made from the fighter's id and the cell they
-died on. It SHALL be held back while a motion plays, as `lying` is.
+The map node of a `layers` session SHALL carry `falls`: `[side, force, seed, push]` by fighter id, for each body in
+`lying` whose `fell` has a `force` and whose portrait has parts; `push` is none for one who died standing; `seed` is a
+whole number made from the fighter's id and the cell they died on. It SHALL be held back while a motion plays, as
+`lying` is.
 
 #### Scenario: Who is in it
 
-- **WHEN** the map shows four bodies: one with parts killed standing, one with parts killed prone, one whose portrait has
-  no parts and one from a save with no `fell`
-- **THEN** `falls` has only the first, and it is the same after the fight is opened again
+- **WHEN** the map shows four bodies: one with parts killed standing, one with parts killed lying, one whose portrait
+  has no parts and one from a save with no `fell`, and a fighter with parts who lies alive
+- **THEN** `falls` has only the first two, the second alone with a push, and it is the same after the fight is opened
+  again
 
 #### Scenario: After the blow
 
@@ -43,10 +59,14 @@ died on. It SHALL be held back while a motion plays, as `lying` is.
 
 ### Requirement: The fall
 
-A fall SHALL be worked out by the client from the parts, the side, the force and the seed alone, in fixed steps: the
+A fall SHALL be worked out by the client from the parts, the side, the force, the seed and the push alone, in fixed steps: the
 same inputs give the same pose at the same time, whatever the frames drawn. The parts SHALL stay joined at their joints,
-turn only within each joint's limits, and stay above the floor's line; the body SHALL be thrown to its side, harder with
-more force, and SHALL be at rest at most 2.2 s after it starts.
+and turn only within each joint's limits; the body SHALL be at rest at most 2.2 s after it starts.
+- **From standing** (no push): the figure starts in the portrait's pose, its knees give way, and it is thrown to its
+  side, harder with more force, staying above the floor's line.
+- **From lying** (a push): the figure starts as the tipped card shows it, turned a quarter to its side, already flat, with no
+  weight in its plane. The body is jolted along the push, harder with more force, bends round it and goes limp, each
+  arm and leg sliding to a place of its own; with a push of `[0, 0]` it only goes limp.
 
 #### Scenario: The same twice
 
@@ -55,22 +75,29 @@ more force, and SHALL be at rest at most 2.2 s after it starts.
 
 #### Scenario: Held together
 
-- **WHEN** falls to both sides, of each force, with twenty seeds each, are followed to their end
-- **THEN** every bone keeps its length within 5%, no joint is more than 10 degrees past its limit at rest, no point is
-  under the floor's line, and all are at rest by 2.2 s
+- **WHEN** falls from standing and from lying, to both sides, of each force, with twenty seeds each, are followed to their end
+- **THEN** every bone keeps its length within 5%, no joint is more than 10 degrees past its limit at rest, no point of
+  one from standing is under the floor's line, and all are at rest by 2.2 s
 
 #### Scenario: Away from the blow
 
 - **WHEN** those falls end
-- **THEN** in every one the head has moved to the fall's side of where it stood
+- **THEN** in every one from standing the head has moved to the fall's side of where it stood, and in every one from
+  lying with a push the body's middle has moved along the push, at most half a cell
+
+#### Scenario: Limp with no blow
+
+- **WHEN** a fall from lying has the push `[0, 0]`
+- **THEN** its end pose is not the one it starts in, and its middle is within a tenth of a cell of where it was
 
 ### Requirement: The ragdoll in 3D
 
 In the 3D view, a fighter in `falls` whom the client had drawn standing SHALL collapse on their card when they enter
 `lying`: the card tips from its lean back onto the floor while the body falls in its plane, and the body's middle ends
-on the middle of their cell. The mosaic SHALL be drawn again for each pose on the portrait's own pixel size, in the
+on the middle of their cell. One whom the client had drawn lying alive SHALL go limp where they lie, their card flat
+throughout, when they enter `falls`. The mosaic SHALL be drawn again for each pose on the portrait's own pixel size, in the
 palette's colours alone, over the black rim. The pose at rest SHALL be the body from then on, and nothing more is drawn
-for it. A body the client had not drawn standing SHALL be drawn at rest at once, in the same pose. A frame that comes
+for it. A body the client had not drawn alive just before SHALL be drawn at rest at once, in the same pose. A frame that comes
 late SHALL draw the pose of its own time.
 
 #### Scenario: A death seen
@@ -79,6 +106,12 @@ late SHALL draw the pose of its own time.
 - **THEN** after the motion's last frame their card's picture changes from frame to frame as it tips, then stays, flat on
   the floor, its middle on their cell's
 
+#### Scenario: Killed while down
+
+- **WHEN** a fighter with parts, knocked down on an earlier turn, is killed in 3D
+- **THEN** after the motion's last frame the body jolts and goes limp on the floor, never standing up or tipping again,
+  and stays in the pose it ends in
+
 #### Scenario: Opened again
 
 - **WHEN** the page is loaded again after that death
@@ -86,8 +119,8 @@ late SHALL draw the pose of its own time.
 
 #### Scenario: No parts
 
-- **WHEN** a fighter with no portrait, or a portrait with no parts, is killed standing
-- **THEN** their card tips over whole, as before
+- **WHEN** a fighter with no portrait, or a portrait with no parts, is killed standing, and another while lying
+- **THEN** the first's card tips over whole and the second's stays as it lies, as before
 
 #### Scenario: A knockdown
 
@@ -103,13 +136,13 @@ late SHALL draw the pose of its own time.
 
 A ragdoll SHALL keep every stain the standing card had, with the gore flag on (Soiled cards in 3D): blood or the fighter's
 own material in its colour, char, acid and poison, in the same amounts, seeded by the same fighter. A stain SHALL start where it was on the
-standing figure and stay on that place of its part while the body falls and at rest, never sliding over it, and only
+standing or lying figure and stay on that place of its part while the body falls and at rest, never sliding over it, and only
 over the body's ink. A body whose soil changes SHALL be drawn again with it in the pose it lies in. With the flag off
 there SHALL be none.
 
 #### Scenario: Stains through a fall
 
-- **WHEN** a fighter with soil `{"blood": 0.5, "burnt": 0.3}` and parts is killed standing, the gore flag on
+- **WHEN** a fighter with soil `{"blood": 0.5, "burnt": 0.3}` and parts is killed standing, and another while lying, the gore flag on
 - **THEN** the first pose, the ones on the way and the one at rest all hold the blood's reds and the char's colour, each
   stained place of a part being the same in all of them
 

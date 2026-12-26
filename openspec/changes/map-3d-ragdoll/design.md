@@ -7,7 +7,7 @@ blow. The side comes from `remember_sides()`, kept by the screen: a reload forge
 
 The look was settled by a prototype, in `prototype/`: `ragdoll.html` (the approved falls, beside today's), `sim.js.txt`
 (the solver and the redraw, commented), `parts.py.txt` (the cut; it runs on the older portrait prototype's modules, now
-in the archived `fighter-portraits` change), `parts.png` and `sheet.png` (six falls by time). It is the reference for the
+in the archived `fighter-portraits` change), `parts.png`, `sheet.png` and `sheet_down.png` (six falls each by time, from standing and from the ground). It is the reference for the
 behaviour and the numbers, not code to move as it is.
 
 ## Goals / Non-Goals
@@ -19,17 +19,20 @@ guessed for a fighter with no T-pose; ragdolls on the flat map.
 
 ## Decisions
 
-- **Only deaths, and only from standing.** A knocked down fighter gets up again, which a crumpled pose can't do
-  cleanly. One killed while already lying keeps the lying card: nothing jumps.
-- **The fight records the fall.** After a turn, where it writes the marks, the session gives each fighter who died in it a
-  status key `fell`: `{"side": 1 or -1, "force": "light", "normal" or "heavy", "stood": bool}`, beside `died_at`, which
+- **Deaths only, from standing or from the ground.** A knocked down fighter gets up again, which a crumpled pose can't do
+  cleanly, so they tip over whole. Most deaths come to someone already down (the user's point), so those have a fall of their
+  own: the same solver, started from the tipped card's pose with the card flat. No gravity acts in its plane; the blow
+  jolts the chest and hips, the limbs lag, and what held the pose lets go (`lying()` in the prototype). It rests in about 0.6 s.
+- **The fight records the fall.** After a turn, where it writes the marks, the session keeps a status key `fell` for who
+  lies: the `side` from when they went down (a body killed on the ground must start on the side it lies on, also after a
+  reload), and on a death `force`, `stood` and `push` (two signs: on the floor a blow can come from any way), beside `died_at`, which
   `bury()` already keeps "for the map only". Being in the state, it survives a save, goes with an undo and comes out the
   same in a replay. Side: `remember_sides()`'s rule (away from the actor by column, else right), one function for both.
   Force: the share of their max HP the turn took from them: under 0.15 light, from 0.4 heavy. `stood`: not lying before
   the turn, by `is_lying()`'s rule. The rule lives in the engine, which can't import the presenters. *Not chosen:*
   working it out in the screen from the last change (lost on a reload, as the side is today).
-- **The numbers of a fall come from few inputs:** the parts, the side, the force and a seed, `crc32` of the fighter's id
-  and the cell they died on. The client gets `falls`: `{fighter id: [side, force, seed]}`. Nothing of the pose is sent.
+- **The numbers of a fall come from few inputs:** the parts, the side, the force, the push and a seed, `crc32` of the fighter's id
+  and the cell they died on. The client gets `falls`: `{fighter id: [side, force, seed, push]}`. Nothing of the pose is sent.
 - **The solver is ours, small and fixed-step** (`sim.js.txt`): points at the joints with masses, bones of fixed length, a
   rigid torso, limits at each joint, a floor with friction, 240 steps a second, 14 rounds a step. It runs in the card's
   own plane while the card tips from its lean to flat (0.62 to 0.7 s, starting 0.1 s in), and gravity along the plane
@@ -45,10 +48,11 @@ guessed for a fighter with no T-pose; ragdolls on the flat map.
   open question; poses made by the importer were the other way, and would allow only a few fixed bodies.
 - **Draw order:** legs, torso, arms, head; the arms in front, or a hand peeks out from under the waist. Where an arm
   crosses the body, the body's pixels beside it take a darker colour of the palette, or skin on skin is one shape.
-- **The start:** the figure takes the portrait's pose by fixed angles (`START`); there is a small jump from the picture.
+- **The start:** the figure takes the portrait's pose by fixed angles (`START`), standing or turned a quarter; there is a small jump from the picture.
   Accepted by the user. The angles are Hatsumi's: `parts` keeps them as `stand`, from the hints, and none given means arms down.
-- **The body on its cell:** the canvas is wider than a card (230 x 124 mosaic pixels at the card's scale), and while the
-  card tips the body slides so that its middle ends on the middle of its cell.
+- **The body on its cell:** the canvas is larger than a card (230 x 190 mosaic pixels at the card's scale: a body on the
+  ground reaches 84 from its middle), and while the card tips the body slides so that its middle ends on the middle of its cell. One killed
+  lying starts where its card lies and keeps the blow's shove, at most half a cell.
 - **What a card does, a body does:** light, shade, fog, the side overlay's border, the click on its ink, levels
   and the tactical transition work on the picture as it is now.
 - **The gore goes with the parts** (asked for by the user; the prototype has none). Painting the soil over each pose would

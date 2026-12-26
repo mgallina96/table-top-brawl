@@ -12,6 +12,7 @@ figure{margin:0;border:1px solid #2c3035;border-radius:6px;overflow:hidden;backg
 canvas{position:absolute;image-rendering:pixelated}.shade{position:absolute;left:-60px;top:-60px;width:120px;height:120px;border-radius:50%;background:#0008}
 </style>
 <header><button id="go">Fall again</button><button id="new">New falls</button>
+<label>Killed <select id="how"><option value="down">while already down</option><option value="up">standing</option></select></label>
 <label>Blow <select id="force"><option value=".6">light</option><option value="1" selected>normal</option><option value="1.6">heavy</option></select></label>
 <label>Speed <select id="speed"><option value="1">game speed</option><option value=".35">slow</option><option value=".12">very slow</option></select></label></header>
 <main></main>
@@ -25,7 +26,7 @@ const PAR={torso:[null,"pel"],head:["torso","neck"],uaL:["torso","shL"],laL:["ua
 const LIMIT={head:[-40,40],uaL:[-105,70],uaR:[-70,105],laL:[-130,20],laR:[-20,130],ulL:[-30,65],ulR:[-65,30],llL:[-105,35],llR:[-35,105]};
 const FROM={head:"pel",uaL:"pel",uaR:"pel",laL:"shL",laR:"shR",ulL:"neck",ulR:"neck",llL:"hipL",llR:"hipR"}; // what each part's turn is measured against
 class Fall{
-  constructor(D,{side=1,force=1,seed=1}={}){
+  constructor(D,{side=1,force=1,seed=1,down=null}={}){
     const J={}; for(const k in D.joints)J[k]=D.joints[k].map(v=>v/2);
     J.top=[J.neck[0],0]; J.wrL=[0,J.elL[1]]; J.wrR=[J.elR[0]+J.elL[0],J.elR[1]]; J.anL=[J.knL[0],FLOOR]; J.anR=[J.knR[0],FLOOR];
     this.rest=J; this.D=D; this.t=0; this.side=side;
@@ -48,20 +49,36 @@ class Fall{
     P.wrL.vx+=n()*160;P.wrR.vx+=n()*160;P.wrL.vy-=190*r();P.wrR.vy-=190*r();P.elL.vy-=60*r();P.elR.vy-=60*r(); P.top.vx+=n()*45;
     const lean=side*(r()*70-15);for(const k of["neck","shL","shR","top"])P[k].vx+=lean; this.loose=[r(),r()];
     this.tipFor=.62+.08*r(); this.tipAt=.1;
+    if(down)this.lying(side,force,down,rng(seed*7919+13));
     const d=(a,b)=>[a,b,Math.hypot(J[a][0]-J[b][0],J[a][1]-J[b][1])];
     const T=["pel","neck","shL","shR","hipL","hipR"]; this.links=[]; for(let i=0;i<6;i++)for(let j=i+1;j<6;j++)this.links.push(d(T[i],T[j]));
     for(const [k,[a,b]] of Object.entries(this.bone))if(k!="torso")this.links.push(d(a,b));
     const ang=k=>{const[a,b]=this.bone[k];return Math.atan2(J[b][1]-J[a][1],J[b][0]-J[a][0])}; this.restAng={}; for(const k in this.bone)this.restAng[k]=ang(k);
   }
+  /** Killed while already lying: the figure as the tipped card shows it (turned a quarter to `side`), the card flat, so
+   * no weight in its plane: the blow `down` ([x, y] on the floor, away from the striker) jolts it and it goes limp. */
+  lying(side,force,[bx,by],r){
+    const P=this.p,n=()=>r()*2-1; this.flat=true; this.tipAt=0; this.tipFor=0; this.landed=true;
+    for(const k in P){const q=P[k],x=q.x,y=q.y-(FLOOR-48);q.x=-side*y;q.y=side*x+FLOOR-48;q.vx=q.vy=0}
+    const l=Math.hypot(bx,by)||1,v=force*130;bx/=l;by/=l;
+    // the chest takes it, the rest follows: the body bends round the blow and turns a little
+    for(const[k,f]of Object.entries({neck:1,shL:1,shR:1,pel:.75,hipL:.7,hipR:.7,top:.35,elL:.5,elR:.5,wrL:.1,wrR:.1,knL:.5,knR:.5,anL:.1,anR:.1})){P[k].vx+=bx*v*f;P[k].vy+=by*v*f}
+    const spin=n()*1.6*force;for(const k in P){P[k].vx-=spin*(P[k].y-P.pel.y);P[k].vy+=spin*(P[k].x-P.pel.x)}
+    // what held the pose lets go: arms and legs slide off to their own places
+    const loose=(k,o,a)=>{const x=P[k].x-P[o].x,y=P[k].y-P[o].y,d=Math.hypot(x,y)||1;P[k].vx-=y/d*a;P[k].vy+=x/d*a};
+    const amt=(lo,hi)=>(r()<.5?-1:1)*(lo+(hi-lo)*r())*(.4+.5*force);
+    loose("elL","shL",amt(120,420));loose("elR","shR",amt(120,420));loose("wrL","elL",amt(150,520));loose("wrR","elR",amt(150,520));
+    loose("knL","hipL",amt(60,330));loose("knR","hipR",amt(60,330));loose("anL","knL",amt(80,420));loose("anR","knR",amt(80,420));loose("top","neck",amt(30,150));
+  }
   /** The card's angle back from upright, in degrees. */
-  get tip(){const u=Math.min(1,Math.max(0,(this.t-this.tipAt)/this.tipFor));const e=u<.85?1.06*(u/.85)**2:1+.06*(1-(u-.85)/.15)**2;return LEAN+(90-LEAN)*Math.min(e,1)}
+  get tip(){if(this.flat)return 90;const u=Math.min(1,Math.max(0,(this.t-this.tipAt)/this.tipFor));const e=u<.85?1.06*(u/.85)**2:1+.06*(1-(u-.85)/.15)**2;return LEAN+(90-LEAN)*Math.min(e,1)}
   get done(){return this.still}
   turn(k){const[a,b]=this.bone[k],A=this.p[a],B=this.p[b];return Math.atan2(B.y-A.y,B.x-A.x)-this.restAng[k]}
   step(){
     const P=this.p,h=STEP,up=Math.max(0,Math.cos(this.tip*Math.PI/180)); this.t+=h; const flat=this.t>this.tipAt+this.tipFor;
     if(flat&&!this.landed){this.landed=true; // the floor stops the card: the loose limbs spread a little
       const[mx,my]=this.middle();for(const k of["wrL","wrR","elL","elR","anL","anR","top"]){const q=P[k],x=q.x-mx,y=q.y-my,d=Math.hypot(x,y)||1,f=(k[0]=="w"?430:k[0]=="e"?170:k=="top"?40:150)*(.4+this.loose[k[2]=="L"?0:1]);q.vx+=x/d*f;q.vy+=y/d*f}}
-    const drag=flat?Math.exp(-h*(9+30*Math.max(0,this.t-this.tipAt-this.tipFor))):Math.exp(-h*.8);
+    const drag=this.flat?Math.exp(-h*(5+16*this.t)):flat?Math.exp(-h*(9+30*Math.max(0,this.t-this.tipAt-this.tipFor))):Math.exp(-h*.8);
     for(const k in P){const q=P[k];q.vy+=G*(k=="wrL"||k=="wrR"||k=="elL"||k=="elR"?.35:1)*up*h;q.vx*=drag;q.vy*=drag;q.px=q.x;q.py=q.y;q.x+=q.vx*h;q.y+=q.vy*h}
     for(let i=0;i<14;i++){
       for(const[a,b,l]of this.links){const A=P[a],B=P[b],x=B.x-A.x,y=B.y-A.y,d=Math.hypot(x,y)||1e-6,f=(d-l)/d/(A.w+B.w);A.x+=x*f*A.w;A.y+=y*f*A.w;B.x-=x*f*B.w;B.y-=y*f*B.w}
@@ -70,7 +87,7 @@ class Fall{
         const[jn,bn]=this.bone[k],o=P[jn],B=P[bn],A=P[FROM[k]],g=q=>{const x=q.x-o.x,y=q.y-o.y,d=x*x+y*y||1e-6;return[-y/d,x/d]},gb=g(B),ga=g(A).map(v=>-v),go=[-ga[0]-gb[0],-ga[1]-gb[1]];
         const l=-e*Math.PI/180*.5/(B.w*(gb[0]**2+gb[1]**2)+A.w*(ga[0]**2+ga[1]**2)+o.w*(go[0]**2+go[1]**2));
         for(const[q,v]of[[A,ga],[B,gb],[o,go]]){q.x+=l*q.w*v[0];q.y+=l*q.w*v[1]}}
-      for(const k in P){const q=P[k],pad=k=="top"?2:k[0]=="a"?0:3;if(q.y>FLOOR-pad){q.y=FLOOR-pad;const g=k=="anL"||k=="anR"?.12:.06;q.x+=(q.px-q.x)*g}}
+      for(const k in P){const q=P[k],pad=k=="top"?2:k[0]=="a"?0:3;if(!this.flat&&q.y>FLOOR-pad){q.y=FLOOR-pad;const g=k=="anL"||k=="anR"?.12:.06;q.x+=(q.px-q.x)*g}}
     }
     let most=0;for(const k in P){const q=P[k];q.vx=(q.x-q.px)/h;q.vy=(q.y-q.py)/h;most=Math.max(most,Math.hypot(q.vx,q.vy))}
     if(flat&&(most<1.5||this.t>2.2))this.still=true;
@@ -80,7 +97,7 @@ class Fall{
   pose(){const o={};for(const k in this.bone){const a=this.turn(k),j=PAR[k][1],q=this.p[this.bone[k][0]];const r=this.rest[this.bone[k][0]];o[k]=[Math.cos(a),Math.sin(a),q.x,q.y,r[0],r[1]]}return o}
   middle(){let x=0,y=0,m=0;for(const k of["pel","neck","top","knL","knR"]){const q=this.p[k];x+=q.x/q.w;y+=q.y/q.w;m+=1/q.w}return[x/m,y/m]}
 }
-const W=230,H=124,OX=115,OY=112; // the mosaic a fall is drawn on: the floor under the figure's middle at (OX, OY)
+const W=230,H=190,OX=115,OY=134; // the mosaic a fall is drawn on: the floor under the figure's middle at (OX, OY)
 const SHADOW=[0,0,1,2,4,3,4,4,5,4,5,6,6,8,6,8]; // each palette colour's darker one
 /** The parts, bent, read again on the mosaic's grid: four samples a pixel, at least two on a part, the commonest colour. */
 function mosaic(D,pose,out=new Int8Array(W*H)){
@@ -105,15 +122,16 @@ const still=(()=>{const m=new Int8Array(W*H).fill(-1),w=D.portrait[0].length;D.p
 function panel(name,o){const f=document.createElement("figure");f.innerHTML='<div class="view"><div class="floor"><div class="tiles"></div><div class="shade"></div><canvas></canvas></div></div><figcaption></figcaption>';f.querySelector("figcaption").textContent=name;main.append(f);
  const c=f.querySelector("canvas");c.width=(W+2)*2;c.height=(H+2)*2;Object.assign(c.style,{width:(W+2)*PX+"px",height:(H+2)*PX+"px",left:-(OX+1)*PX+"px",top:-(OY+1)*PX+"px",transformOrigin:(OX+1)*PX+"px "+(OY+1)*PX+"px"});
  f.querySelector(".floor").style.transform="rotateX("+TILT+"deg)";return{...o,c,g:c.getContext("2d"),shade:f.querySelector(".shade")}}
-function build(){main.innerHTML="";const F=+$("#force").value;panels=[panel("Today: the card tips over whole",{old:true,side:1})];for(let k=0;k<5;k++){const side=k%2?-1:1;panels.push(panel("Ragdoll, blow from the "+(side>0?"left":"right"),{side,opt:{side,force:F,seed:seed*10+k}}))}again()}
+function build(){main.innerHTML="";const F=+$("#force").value;panels=[panel($("#how").value=="down"?"Today: nothing moves, she stays like this":"Today: the card tips over whole",{old:true,side:1,D_:$("#how").value=="down"})];for(let k=0;k<5;k++){const side=k%2?-1:1;const down=[[1,0,"left"],[-1,0,"right"],[0,-1,"bottom"],[0,1,"top"],[1,-1,"bottom left"]][k],D_=$("#how").value=="down";
+ panels.push(panel("Ragdoll, blow from the "+(D_?down[2]:side>0?"left":"right"),{side,D_,opt:{side,force:F,seed:seed*10+k,down:D_?down:null}}))}again()}
 function again(){start=performance.now();for(const p of panels){p.drawn=null;if(!p.old)p.fall=new Fall(D,p.opt)}}
 function frame(now){const t=Math.max(0,(now-start)/1000*+$("#speed").value-.5);
  for(const p of panels){
-  if(p.old){const u=Math.min(1,t/.3),e=u<.75?1.08*(u/.75)**2:1+.08*(1-(u-.75)/.25)**2;if(!p.drawn){paint(p.g,still,W,H);p.drawn=1}
+  if(p.old){const u=p.D_?1:Math.min(1,t/.3),e=u<.75?1.08*(u/.75)**2:1+.08*(1-(u-.75)/.25)**2;if(!p.drawn){paint(p.g,still,W,H);p.drawn=1}
    p.c.style.transform="translate3d("+(-p.side*48*PX*e)+"px,0,1px) rotateZ("+p.side*90*e+"deg) rotateX("+-70*(1-Math.min(1,e))+"deg)";p.shade.style.opacity=1-Math.min(1,e);continue}
-  const f=p.fall;f.at(t);const e=(f.tip-LEAN)/(90-LEAN),[mx,my]=f.middle();
-  if(t<=0){if(p.drawn!=="s"){paint(p.g,still,W,H);p.drawn="s"}}else if(p.drawn!=="done"){paint(p.g,mosaic(D,f.pose()),W,H);p.drawn=f.still?"done":"m"}
-  p.c.style.transform="translate3d("+(t>0?-mx*PX*e:0)+"px,"+(t>0?(FLOOR-my)*PX*e:0)+"px,1px) rotateX("+-(90-f.tip)+"deg)";p.shade.style.opacity=1-e}
+  const f=p.fall;f.at(t);const e=(f.tip-LEAN)/(90-LEAN);if(!f.from)f.from=p.D_?[0,FLOOR-48]:null;const[mx,my]=p.D_?f.from:f.middle();
+  if(t<=0&&!p.D_){if(p.drawn!=="s"){paint(p.g,still,W,H);p.drawn="s"}}else if(p.drawn!=="done"){paint(p.g,mosaic(D,f.pose()),W,H);p.drawn=f.still?"done":"m"}
+  p.c.style.transform="translate3d("+(t>0||p.D_?-mx*PX*e:0)+"px,"+(t>0||p.D_?(FLOOR-my)*PX*e:0)+"px,1px) rotateX("+-(90-f.tip)+"deg)";p.shade.style.opacity=1-e}
  requestAnimationFrame(frame)}
-$("#go").onclick=again;$("#new").onclick=()=>{seed++;build()};$("#force").onchange=build;$("#speed").onchange=again;build();requestAnimationFrame(frame);
+$("#go").onclick=again;$("#new").onclick=()=>{seed++;build()};$("#force").onchange=build;$("#how").onchange=build;$("#speed").onchange=again;build();requestAnimationFrame(frame);
 </script>

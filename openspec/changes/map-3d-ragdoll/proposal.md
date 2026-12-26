@@ -10,10 +10,11 @@ browser), which they approved as it is.
 - **Parts in the portrait file:** an optional `parts`: ten body parts (head, torso, upper and lower arms and legs) cut
   from a T-pose at twice the mosaic's detail, in the portrait's own palette, with the joints between them.
 - **The importer takes a second picture:** `fights-portrait NAME PICTURE --t-pose PICTURE` adds the parts.
-- **How a fighter fell is kept:** on a death the fight records the side, the force and whether they were standing, next
-  to the cell they died on. For the map only; no rule reads it.
-- **The ragdoll:** in 3D, a fighter with parts killed on their feet collapses: the knees give way, the blow throws the
-  body to its side, the card tips to the floor meanwhile, and the pose it ends in is the body from then on. The same
+- **How a fighter fell is kept:** the fight records the side they lie on, and on a death the blow's force and way and
+  whether they were standing, next to the cell they died on. So a reload no longer lays everyone to the right. For the map only; no rule reads it.
+- **The ragdoll:** in 3D, a fighter with parts who is killed on their feet collapses: the knees give way, the blow throws the
+  body to its side, the card tips to the floor meanwhile, and the pose it ends in is the body from then on. One killed while already down, the
+  most frequent death, is jolted by the blow and goes limp where they lie. The same
   death always gives the same body, also after a reload, an undo or in a replay. The gore on the
   card (blood, char, acid, poison) stays on the parts it is on.
 - **Content:** Hatsumi Masane's parts.

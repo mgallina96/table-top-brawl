@@ -11,16 +11,16 @@
 
 ## 3. The record and the wire
 
-- [ ] 3.1 `fell` written by the session after a turn, beside the marks; one rule for the side, shared with `remember_sides()`, which then takes a body's side from `fell`; dropped where `died_at` is
+- [ ] 3.1 `fell` written by the session after a turn, beside the marks; one rule for the side, shared with `remember_sides()`, which then takes a body's side from `fell`; dropped when they get up and where `died_at` is
 - [ ] 3.2 `falls` in `ground_layers()`, `kit.Map`, `tree.py` and `HELD_LAYERS`; the replay viewer too (its states must have `fell`)
-- [ ] 3.3 Tests for "A death records the fall" and "Falls sent with the map"; check that the AI's frozen snapshots don't change
+- [ ] 3.3 Tests for "A fall is recorded" and "Falls sent with the map"; check that the AI's frozen snapshots don't change
 
 ## 4. The fall and the card
 
-- [ ] 4.1 The solver, from `prototype/sim.js.txt`, in its own module with no three.js and no clock; vitest for "The fall"
+- [ ] 4.1 The solver, from `prototype/sim.js.txt`, from standing and from lying, in its own module with no three.js and no clock; vitest for "The fall"
 - [ ] 4.2 The mosaic of a pose (samples, votes, the arms' shadow, the rim); its tests
 - [ ] 4.3 The gore on the parts: the starting pose stained by the card's painter and carried back onto the pieces; a test for each scenario of "The ragdoll keeps the card's gore", and a look at a bloody, burnt fall in a real fight
-- [ ] 4.4 `scene.ts`: the fall on a card, the settled body and its cache, the border, the click, levels, the transition; a card's rebuild for new soil keeps the pose
+- [ ] 4.4 `scene.ts`: the fall on a card, standing or already lying alive, the settled body and its cache, the border, the click, levels, the transition; a card's rebuild for new soil keeps the pose
 - [ ] 4.5 A canvas hook for the falls (`key,running or rest`) for the browser tests; tests for "The ragdoll in 3D" and "A fallen body is a card", one of them in Chromium (`web`), waiting on the hook
 - [ ] 4.6 Rebuild the bundle
 
