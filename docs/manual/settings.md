@@ -103,8 +103,9 @@ a small JSON file of coloured pixels a sheet's `portrait` names (by the file nam
 [Characters](characters.md)). A setting sees its parents' portraits, and one of its own with the same name replaces
 theirs. They are made from a picture by [`fights-portrait`](command-line.md#portraits-from-a-picture), not by hand; a
 file that isn't valid is reported by the lint, and its fighter is drawn as without one. One made with a T-pose too also
-holds the body in `parts`, which go limp when the fighter dies. The shipped one is Hatsumi
-Masane's, `hatsumi_masane`.
+holds the body in `parts`, which go limp when the fighter dies, and any skirt
+or long coat they wear. The shipped ones are Hatsumi Masane's (`hatsumi_masane`), Marie-Claire Girardot's
+(`marie_claire_girardot`, in a dress) and Julia Hartman's (`julia_hartman`, in an open coat).
 
 ### `setting.json`
 

@@ -818,10 +818,10 @@ remembered in the data root's `settings.json`). Its shape, and why:
   one-colour picture (the plate and the stains go over any ink): portraits are multicolour. The side ring and the
   tag anchor are built only with the side overlay on (it is in the rebuild key); the dark disc at the feet always.
 - **A portrait is indexed pixels, and its features are never drawn (fighter-portraits).** `portraits/<name>.json` holds
-  a hex digit a pixel and its palette: the engine checks it with the standard library, it diffs, and it goes in the
-  node as it is (about 4 kB, kept by the tree's patches like the icons' shapes), where a PNG would need a decoder in the engine or a route of
+  a digit a pixel (`0`-`9`, then `a`-`v`: 32 colours, and a hex file still reads the same) and its palette: the engine checks it with the standard library, it diffs, and it goes in the
+  node as it is (some 30 to 50 kB with its parts, kept by the tree's patches like the icons' shapes), where a PNG would need a decoder in the engine or a route of
   its own. It is a field apart from `icon` because the flat map's cells are too small for one; an icon then only gives
-  the card its size. `cards.ts` fills two canvas pixels a side for each (96 rows: a person's 192 px), never scaling. It has
+  the card its size. `cards.ts` fills two canvas pixels a side for each (128 rows: a person's 256 px), never scaling. It has
   no chest label: the plate hid a slim body's waist, and a small tag at the feet, tried next, hid a foot and was too
   small to read. The fighter is known by their looks, and the side overlay's tag still names them.
   That overlay doesn't fill a portrait either (`sideInk` on the picture would hide it): borderCanvas() is its shape
@@ -830,7 +830,10 @@ remembered in the data root's `settings.json`). Its shape, and why:
   draws no eye, brow or mouth: painted ones, however small, read as a cartoon smile and were rejected; soft skin tones
   from the render's own shading suggest a face. For the same reason a pixel is face or hair, never the blend of the
   two a plain reduction gives. Skin and pale cloth can't be told apart by colour, hence the hints, kept in the file's `source` so a
-  portrait can be made again. Look at `--preview` after touching any number: no test can say it looks right.
+  portrait can be made again. A tan coat is skin all over by colour: the hint `skin` turns the question round, and only then
+  are tints evened among like colours (by lightness alone a red jumper goes as brown as the coat). Without it the
+  importer works as it did, or approved portraits would move. 128 rows is the most that stays a mosaic: 192 starts to
+  show eyes and a mouth. Look at `--preview` after touching any number: no test can say it looks right.
 - **A death goes limp in the client (map-3d-ragdoll).** The wire says how each body fell (`falls`: side, force, seed,
   push), never a pose: `ragdoll.ts` works it out, with no clock and no `Math.random`, counting fixed steps, so a slow page, a
   reload and another tab end in the same pose. The solver's numbers were approved by eye against
@@ -840,11 +843,20 @@ remembered in the data root's `settings.json`). Its shape, and why:
   mean taken off, or it drifts.
 - **The body's mosaic is drawn again for each pose, never turned** (`bodies.ts`): turned mosaic pixels tear. The parts have twice the detail; a
   pixel is drawn when two of its four samples hit, in their commonest colour. Its canvas is much larger
-  than a card (290 x 210 mosaic pixels): thrown arms reach that far, and a tighter one cut hands off in a few seeds in a
+  than a card (290 x 210 mosaic pixels at 96 rows, in proportion at others): thrown arms reach that far, and a tighter one cut hands off in a few seeds in a
   hundred.
+- **A garment is a bent picture (fighter-garments).** A skirt cut as legs splits between them. `garments.ts` hangs a net of points from
+  the torso and the thighs, softer toward the hem, and `bodies.ts` draws the picture over its triangles. The net takes its
+  chances from a generator of its own, so the body's stay what they were: a fall with no garment ends to the
+  fourth decimal where it did before (`ragdoll.test.ts` pins some). Only a `closed` one acts back on the body, by
+  holding the knees. The part of a thigh a closed garment covers is not drawn at all: hidden by draw order alone, a few of its
+  pixels showed beside the skirt. How much is left out follows how far down the skirt goes.
+- **A shadow keeps its tint** (darkerOf() in `bodies.ts`): with 32 colours, the nearest darker one to a white was a hair's highlight.
 - **Soil is stained on the parts once, at the start.** Painted over each pose it would slide over a moving body. The
   card's own painter stains the starting pose and each stained pixel is carried back onto the part under it, so the
-  first frame has the card's stains and new soil on a body at rest is drawn in the same pose.
+  first frame has the card's stains and new soil on a body at rest is drawn in the same pose. A garment has no one turn
+  to undo, but each of its triangles has: a drawn pixel remembers its facet, and the facet's inverse finds its place on the picture.
+  What a garment hides at the start stays clean, by choice.
 - **A fall starts when the client saw the fighter alive on its last update** (in `ragdoll.ts`); a body first seen dead is
   drawn at rest. A turn's end brings `living`, `lying` and `falls` in one patch: sending them apart would show the body
   whole, or upright, for a frame.

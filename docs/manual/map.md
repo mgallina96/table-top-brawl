@@ -210,7 +210,8 @@ are part of the world: the shade and the fog darken them, and with gore on ([Set
 dirty as the flat map's labels do, with blood (or the fighter's own oil, ichor, bone or ash), char, acid and poison,
 the label included. A fighter whose portrait has a body in parts (made with a second picture of them, see
 [Portraits from a picture](command-line.md#portraits-from-a-picture)) goes limp when they die: killed on their feet they crumple
-away from the blow, killed on the ground they are jolted where they lie, and the body stays as it fell, with its dirt. The others
+away from the blow, killed on the ground they are jolted where they lie, and the body stays as it fell, with its dirt; a skirt or a long coat
+swings and folds with them. The others
 lie flat as they are. A body keeps the dirt it died with, and the fighter whose turn it is keeps theirs (unlike the flat map).
 A thin white ring on the floor around the feet of the fighter whose turn it is shows in every light and through the
 fog. Everything else is the flat map's: the floor's marks and puddles, the paths, the cursor and the

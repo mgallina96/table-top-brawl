@@ -64,6 +64,19 @@ box (`frac()` in `look.py.txt`; `box` in `G`) they are the hints.
   has no inverse turn, so the redraw notes the piece's pixel under each sample as it draws, and the stains are read from that.
   What the garment hides at the start (the thighs, the lining) stays clean.
 
+## What changed in practice
+
+- **Where the hair ends** is the T-pose's `head` outline, not a hint of its own: with `skin` given, the head is the face and what has the
+  hair's colours inside that outline.
+- **A dim face is lifted by at most 0.2 in lightness:** the prototype's lift had no limit.
+- **Near-white cloth is judged by the lightness round a pixel,** not its own: by its own, the shaded folds of a white sleeve kept their tint.
+- **The shin above the hem is made up too,** not only the thigh: a skirt past the knee left bits of itself on top of the lower leg.
+- **How much of a thigh is left out follows the garment's length:** 60% at most, less under a short one (two thirds of what it covers).
+  The preview keeps the plain 60%. The preview draws garments hung from the body with no swing; in the widest pose their edges are ragged there, not in the game.
+- **Gore through a triangle's inverse,** not a pixel noted while drawing: each triangle of the net is an affine map, so the parts' own way works.
+- **Garments count in the body's middle** (what the canvas is centred on), but not in how it lands, or a skirt would move where the body rests.
+- **The browser test** is `test_a_ragdoll_in_chromium`: the one killed lying now wears a skirt; no page load was added.
+
 ## Risks / Trade-offs
 
 - [White on white: Marie-Claire's arm across her dress is hard to see] -> the shadow beside it is all there is; accepted.

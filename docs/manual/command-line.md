@@ -861,32 +861,49 @@ setting the fighter's sheet belongs to and names it in the sheet's `portrait`; r
 
 A good picture shows the whole body, standing, on a plain backdrop of one colour that isn't in the clothes (a render on
 grey, or a PNG with a transparent background), with a little room all round, lit so that the face shows, and a thousand
-pixels tall or more. The portrait is 96 pixels tall with at most 16 colours. The face is only suggested, by its light
+pixels tall or more. The portrait is 128 pixels tall with at most 32 colours. The face is only suggested, by its light
 and shade: no eyes or mouth are drawn.
 
 - `--preview FILE` only writes an enlarged PNG of the result: look at it first; no portrait and no sheet changes.
 - `--hints FILE` a JSON file that helps where colour alone can't tell. Without one the face is looked for at the top
   of the figure, and pale cloth and skin keep the colours they have. `face` is the face's rough box: left, top, right,
   bottom; `cloth` is a list of outlines, each a list of `[x, y]` points, round the cloth that is as pale as skin (a white
-  shirt, white boots). Everything is a fraction of the figure's own box, 0, 0 at its top left and 1, 1 at its bottom
+  shirt, white boots). For clothes of skin's own colour (a tan coat) say the opposite: `skin` is a list of outlines round the
+  bare skin, hands included, and everything outside them and the face keeps its own colour; `face_outline` is one
+  outline round the face, instead of the face found by colour. Everything is a fraction of the figure's own box, 0, 0 at its top left and 1, 1 at its bottom
   right. The hints are kept in the portrait, so the next import of the same fighter uses them unless it is given others.
 - `--t-pose PICTURE` a second picture of the same fighter, from which their body is cut in parts: with it they go limp
   when they are killed in the 3D view. With `--preview` the image shows the parts and some falls. Without it, a portrait
-  that has parts keeps them as long as its colours stay the same.
+  that has parts keeps them as long as its colours and its height stay the same.
 - `--setting` as everywhere.
 
 A good T-pose shows the fighter from the front, whole, both arms held out level, the legs a little apart, in the same clothes,
-light and kind of backdrop as the first picture. A skirt or a long coat isn't handled yet: it would be cut as if it were
-legs. Give such a fighter no T-pose; they fall over in one piece.
+light and kind of backdrop as the first picture. A skirt or a long coat needs the hints below, or it is cut as if it
+were legs; with them it swings and folds with the body as it falls.
 
-The T-pose has hints of its own, under `t_pose` in the same file, as fractions of its figure's box: `face` and `cloth` as
-above; `joints`, a point for each joint that isn't where it is looked for (`neck`, `pelvis`, and `left_` or `right_`
+The T-pose has hints of its own, under `t_pose` in the same file, as fractions of its figure's box: `face`, `cloth`, `skin` and
+`face_outline` as above; `joints`, a point for each joint that isn't where it is looked for (`neck`, `pelvis`, and `left_` or `right_`
 `shoulder`, `elbow`, `hip`, `knee`; left is the picture's left); `outlines`, a list of points round each part cut badly (`head`,
 `torso`, and `left_` or `right_` `upper_arm`, `lower_arm`, `upper_leg`, `lower_leg`); `stand`, how far in degrees each
-part turns from the T-pose to stand as in the first picture, clockwise as you see it (without it the arms hang down).
+part turns from the T-pose to stand as in the first picture, clockwise as you see it (without it the arms hang down). With `skin` given, the hair is what lies in the `head` outline
+and has the colours seen beside the face: draw that outline down to where the hair ends.
+
+What hangs over the legs goes in `garments`, a list from the back to the front. Each has an `outline` round it, and what it
+hangs from in `follow`: `left`, `right` (that leg) or `both`. A skirt or a dress is one garment that follows `both`, with
+`closed` true: it holds the knees together. An open coat is two, one for each side, and maybe its lining between
+them: a garment that follows `both`, with `behind` true (drawn behind the legs) and `fill`, a small box (left, top, right,
+bottom) where the lining's colour shows, since no picture shows it whole. `hem` says how far down the figure the cloth ends,
+at its lowest: the legs under it are made up from what shows below, so some of the leg must show there.
 
 ```json
 {"face": [0.53, 0.03, 0.69, 0.13], "cloth": [[[0, 0.8], [1, 0.8], [1, 1], [0, 1]]]}
+```
+
+A skirt:
+
+```json
+{"t_pose": {"hem": 0.75, "garments": [
+  {"outline": [[0.45, 0.4], [0.55, 0.4], [0.6, 0.74], [0.4, 0.74]], "follow": "both", "closed": true}]}}
 ```
 
 It needs Pillow, NumPy and SciPy, which the game doesn't: without them it says to run `uv sync --extra portraits`.
