@@ -14,7 +14,8 @@ browser), which they approved as it is.
   to the cell they died on. For the map only; no rule reads it.
 - **The ragdoll:** in 3D, a fighter with parts killed on their feet collapses: the knees give way, the blow throws the
   body to its side, the card tips to the floor meanwhile, and the pose it ends in is the body from then on. The same
-  death always gives the same body, also after a reload, an undo or in a replay.
+  death always gives the same body, also after a reload, an undo or in a replay. The gore on the
+  card (blood, char, acid, poison) stays on the parts it is on.
 - **Content:** Hatsumi Masane's parts.
 
 Not in this change: knockdowns (a fighter who will get up tips over as today), parts for fighters with no T-pose (the
