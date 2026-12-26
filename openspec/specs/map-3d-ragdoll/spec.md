@@ -65,7 +65,7 @@ whole number made from the fighter's id and the cell they died on. It SHALL be h
 
 A fall SHALL be worked out by the client from the parts, the side, the force, the seed and the push alone, in fixed steps: the
 same inputs give the same pose at the same time, whatever the frames drawn. The parts SHALL stay joined at their joints,
-and turn only within each joint's limits; the body SHALL be at rest at most 2.2 s after it starts.
+and turn only within each joint's limits, a limit the starting pose is past being widened to hold it; the body SHALL be at rest at most 2.2 s after it starts.
 - **From standing** (no push): the figure starts in the portrait's pose, its knees give way, and it is thrown to its
   side, harder with more force, staying above the floor's line.
 - **From lying** (a push): the figure starts as the tipped card shows it, turned a quarter to its side, already flat, with no
@@ -93,6 +93,16 @@ and turn only within each joint's limits; the body SHALL be at rest at most 2.2 
 
 - **WHEN** a fall from lying has the push `[0, 0]`
 - **THEN** its end pose is not the one it starts in, and its middle is within a tenth of a cell of where it was
+
+#### Scenario: A pose past a limit
+
+- **WHEN** a portrait's `stand` bends an elbow 150 degrees, its limit being 130, and the fall's first 50 ms are worked out
+- **THEN** the elbow is within 20 degrees of where it started, and that bend is within its limit
+
+#### Scenario: Unchanged without garments
+
+- **WHEN** a portrait of 96 rows whose parts have no garments falls with a given side, force, seed and push
+- **THEN** its end pose is the one it had before garments existed
 
 ### Requirement: The ragdoll in 3D
 
@@ -140,7 +150,7 @@ late SHALL draw the pose of its own time.
 
 A ragdoll SHALL keep every stain the standing card had, with the gore flag on (Soiled cards in 3D): blood or the fighter's
 own material in its colour, char, acid and poison, in the same amounts, seeded by the same fighter. A stain SHALL start where it was on the
-standing or lying figure and stay on that place of its part while the body falls and at rest, never sliding over it, and only
+standing or lying figure and stay on that place of its part or garment while the body falls and at rest, never sliding over it, and only
 over the body's ink. A body whose soil changes SHALL be drawn again with it in the pose it lies in. With the flag off
 there SHALL be none.
 
@@ -170,6 +180,12 @@ there SHALL be none.
 - **WHEN** the same fighter falls with the gore flag off
 - **THEN** no pixel is a stain's
 
+#### Scenario: Blood on a skirt
+
+- **WHEN** a fighter in a closed garment with soil `{"blood": 0.5}` is killed standing, the gore flag on
+- **THEN** the garment has blood's reds in the first pose and at rest, on the same places of it, and the legs it hid at the
+  start have none there
+
 ### Requirement: A fallen body is a card
 
 A fallen body SHALL take the light, the shade, the fog and the levels as any lying card does. In the side overlay it SHALL have the portrait's border round its shape as it lies, and no ring
@@ -184,4 +200,58 @@ and no name tag. A click on its ink SHALL be a click on its cell.
 
 - **WHEN** the mouse clicks an arm that lies over the next cell
 - **THEN** the cell sent is the body's
+
+### Requirement: Garments in a fall
+
+A body whose parts have garments SHALL wear them through the fall: each garment's top moves with the torso, its lower part with
+the thighs it follows, lagging behind them, swinging and settling a little askew, by the fall's seed alone. The same inputs SHALL give the same garments at the
+same time, whatever the frames drawn, and the body with its garments SHALL be at rest at most 2.2 s after the start. A
+`closed` garment SHALL keep the knees no further apart than its hem's width, keep its width when the legs cross and lie over both thighs.
+
+#### Scenario: The same twice
+
+- **WHEN** a fall in a skirt is worked out in steps of 16 ms and again in one of 3 s
+- **THEN** the body and every point of the skirt end in the same place, and another seed ends in another
+
+#### Scenario: It lags
+
+- **WHEN** a fighter in a skirt is thrown to the right
+- **THEN** during the fall the hem's middle trails where the thighs would carry it, and at rest it is within 10 units (a
+  96th of the figure's height each) of there
+
+#### Scenario: The knees in a skirt
+
+- **WHEN** falls from standing and from lying in a closed garment, with twenty seeds each, are followed to their end
+- **THEN** at rest the knees are never further apart than the hem's width by more than 5%, and all are at rest by 2.2 s
+
+#### Scenario: An open coat
+
+- **WHEN** a body with a left and a right panel falls and its legs part
+- **THEN** each panel goes with its own leg, and the knees are limited by the joints alone
+
+### Requirement: Garments drawn
+
+The mosaic SHALL draw the garments `behind` before the legs, and the others over the legs and the torso, under the arms and the head, in the palette's colours, bent, with no gap inside
+them. What a `closed` garment covers of the upper legs SHALL not be drawn, so that no bare thigh shows beside it. A leg's pixels beside a garment's edge SHALL be darkened, as the body's beside an arm; a colour's
+darker one SHALL keep its tint: a white's is a grey. The border, the rim, the middle and the click of a fallen body SHALL count its garments.
+
+#### Scenario: No bare thigh
+
+- **WHEN** the falls of the closed garment are drawn every 0.1 s
+- **THEN** no pixel is of the covered part of an upper leg, and the body is one connected shape, but for bits of two pixels at most
+
+#### Scenario: The lining behind the legs
+
+- **WHEN** a body with a garment `behind` and two panels lies with its legs apart
+- **THEN** the lining's colour shows between the legs, and never over a leg
+
+#### Scenario: A grey shadow
+
+- **WHEN** the palette has a white, a grey and a light brown, the brown nearer in light to a shaded white than the grey is
+- **THEN** the white's darker colour is the grey
+
+#### Scenario: A finer portrait
+
+- **WHEN** the same figure falls from a portrait of 96 rows and from one of 128
+- **THEN** both end in the same pose, the second drawn on a grid a third finer, and neither reaches the canvas's edge
 
