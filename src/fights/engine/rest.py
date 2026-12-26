@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 HALF_DAYS = 2  # a day is a day and a night
 KEPT_WOUND = "wounded"  # the condition a fighter keeps while they carry knockdowns (wounds)
-RESET_KEYS = ("compelled", "position", "died_at")  # what a fighter never carries out of a fight
+RESET_KEYS = ("compelled", "position", "died_at", "fell")  # what a fighter never carries out of a fight
 RECHARGED = ("charges_used", "mended")  # what a rest gives back: action charges, being mended again
 RISK_STEP = 10  # a risk digit's chance, in percent
 EMPTY = "."  # a risk cell of 0, an area cell with no area

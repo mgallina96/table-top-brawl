@@ -1139,8 +1139,8 @@ def test_an_old_client_gets_no_lying(tmp_path):
 
 
 def test_the_replay_remembers_the_side(tmp_path, loop):
-    """The replay viewer: stepping onto the trip lays B to the left; a jump back onto it starts with no sides (B
-    lies on the default side)."""
+    """The replay viewer: stepping onto the trip lays B to the left; a jump back onto it lays them there too
+    (map-3d-ragdoll: the fight's states record the side)."""
     s, _plays = tripped(tmp_path)
     motion_end(s)
     folder = s.presenter.session.folder
@@ -1156,7 +1156,7 @@ def test_the_replay_remembers_the_side(tmp_path, loop):
     r.presenter.show(0)
     r.resend()
     r.presenter.show(data.count)
-    assert {e[2]: e[3] for e in node(r.resend(), MAP)["lying"]} == {B_ID: 1}
+    assert {e[2]: e[3] for e in node(r.resend(), MAP)["lying"]} == {B_ID: -1}
 
 
 def rotated_left(px: list[int], w: int, h: int) -> list[list[float]]:

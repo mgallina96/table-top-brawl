@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from rich.color import Color
 
 from fights.engine import events as EV
+from fights.engine import falls as FL
 from fights.engine import icons as IC
 from fights.engine import portraits as PT
 from fights.engine import light as LT
@@ -57,7 +58,7 @@ SHOT = "shot"  # a flight's effect kind (web-shot-lines)
 PUFF = "_puff"  # a spill's burn's effect kind: the spill's kind and this (spills: "acid_puff")
 GORE_FIELDS = ("cut", "over", "share", "gore", "left", "tone")  # a mark's gore fields, its ground entry's 11th element
 SOIL_STEP = 0.05  # a look's share of a fighter's soil is rounded to this (fighter-soil: the stained labels)
-RIGHT, LEFT = 1, -1  # the side a lying fighter's label falls to (web-lying-labels): clockwise, anticlockwise
+RIGHT = FL.RIGHT  # the side a lying fighter's label falls to with nothing known (web-lying-labels): clockwise
 FIRE_TILES = frozenset({"fire", "fireplace", "brazier"})  # tiles whose light flickers like a fire's
 NAMED_KINDS = frozenset({"neon_sign", "strobe"})  # tiles whose light is a kind of its own
 LIGHT_FIELDS_KEPT = 64  # _LIGHT_FIELDS is emptied when it holds more than this
@@ -100,7 +101,8 @@ def ground_layers(
     and per frame of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their
     `icons` and `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()), `upright` the ids
     of the figures as tall as a person in 3D (upright()). `portraits` and `portrait_of` (fighter-portraits): those of
-    the fighters shown, at any frame (portraits_of()). `turn_paths`: the previews the turn playing in `anim` was
+    the fighters shown, at any frame (portraits_of()); `falls` (map-3d-ragdoll) how the bodies that collapse in 3D fell
+    (falls_of()). `turn_paths`: the previews the turn playing in `anim` was
     chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the window's cells and one round it whose
     tile has a `liquid`, by liquid (liquid_cells()). `flames` (standing-flames): likewise those whose tile has `flames`
     (flame_cells()). `light` (web-dynamic-lighting): the map's walls, cover and lights for the client's light pass
@@ -190,6 +192,7 @@ def ground_layers(
         "upright": tuple(sorted(f for f in {x[3] for x in figures} if upright(by_id[f]))),
         "portraits": portraits,
         "portrait_of": portrait_of,
+        "falls": falls_of((e[2] for e in lying), by_id, portraits, portrait_of),
         "effects": (
             *fire_effects(anim, (dx0, dy0), near),
             *gore_effects(anim, (dx0, dy0), near),
@@ -679,11 +682,26 @@ def figures_of(
     return tuple(fig for _, fig in sorted(out, key=lambda x: x[0]))
 
 
+def falls_of(lying: Iterable[str], by_id: Mapping[str, dict], portraits: dict, portrait_of: dict) -> dict[str, tuple]:
+    """`(side, force, seed, push)` by id of the bodies in `lying` that go limp in 3D (map-3d-ragdoll).
+
+    Those whose `fell` says how they died (falls.py) and whose portrait has parts; the push is None for one who died
+    standing (the side is their way then).
+    """
+    out = {}
+    for f in lying:
+        s = R.st(by_id[f]) if f in by_id else {}
+        fell = s.get("fell")
+        if fell and "force" in fell and s.get("died_at") and portraits.get(portrait_of.get(f), {}).get("parts"):
+            out[f] = (fell["side"], fell["force"], FL.seed_of(f, s["died_at"]), None if fell["stood"] else fell["push"])
+    return out
+
+
 def is_lying(c: dict) -> bool:
     """`c` lies down: prone (down and unconscious count), asleep, or dead with a `died_at` cell."""
     if R.dead(c):
         return bool(R.st(c).get("died_at"))
-    return R.position(c) is not None and (R.has(c, "prone") or bool(R.st(c).get("asleep")))
+    return R.position(c) is not None and FL.is_down(R.st(c))
 
 
 def remember_sides(
@@ -695,34 +713,24 @@ def remember_sides(
     change shown (called only when a fighter lies with no side yet; None: not known, as a resumed fight's); `actor`:
     that change's actor (None: no turn). A fighter lying now who didn't before falls away from the actor: the sign of
     their column minus the actor's; RIGHT when that is 0, with no actor, when they are the actor, or when `before`
-    isn't known (they were lying already when the screen opened).
+    isn't known (they were lying already when the screen opened). The side the fight recorded (their `fell`:
+    falls.py) comes before all this: the same on every screen and after a reload.
     """
     chars = tuple(chars)
     now = {R.fid(c): c for c in chars if is_lying(c)}
     out = {f: sides[f] for f in now if f in sides}
+    out |= {f: fell["side"] for f, c in now.items() if (fell := R.st(c).get("fell"))}
     new = [f for f in now if f not in out]
     if not new:
         return out
     was = before()
     was_lying = {R.fid(c) for c in was if is_lying(c)} if was is not None else None
     by_id = {R.fid(c): c for c in chars}
-    ax = _column(by_id.get(actor)) if actor is not None else None
+    ax = FL.column_of(R.st(by_id[actor])) if actor in by_id else None
     for f in new:
-        side = RIGHT
-        if was_lying is not None and f not in was_lying and ax is not None and actor != f:
-            fx = _column(now[f])
-            if fx is not None and fx != ax:
-                side = RIGHT if fx > ax else LEFT
-        out[f] = side
+        fresh = was_lying is not None and f not in was_lying and actor != f
+        out[f] = FL.side_of(FL.column_of(R.st(now[f])), ax) if fresh else RIGHT
     return out
-
-
-def _column(c: dict | None) -> int | None:
-    """The column of `c`'s label cell: their position's, a body's `died_at`; None: neither."""
-    if c is None:
-        return None
-    p = R.position(c) or R.st(c).get("died_at")
-    return int(p[0]) if p else None
 
 
 def mark_round(m: Mapping) -> int:
