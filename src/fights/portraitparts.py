@@ -80,7 +80,8 @@ TRIM = round(2 * PER)  # ... without its edges
 LINING_HEM, LINING_DARK = 0.022, 0.12  # a lining's bottom (a share of the figure's height) is this much darker
 # the preview: the pieces' turns from the T-pose, in degrees, in some falls of Hatsumi's parts (the client's solver: one
 # from standing at 0.3 and 0.5 s and at rest, then another from standing and two from lying, at rest)
-COVERED = 0.6  # a skirt hides this much of the upper legs: not drawn, as in the client
+COVERED = 0.6  # a skirt hides at most this share of an upper leg, not drawn,
+ABOVE_HEM = 2 / 3  # ... and this share of what lies above its hem, as in the client
 ORDER = (  # as the client draws them: the arms in front of the torso, the head last
     *("left_lower_leg", "left_upper_leg", "right_lower_leg", "right_upper_leg", "torso"),
     *("left_lower_arm", "left_upper_arm", "right_lower_arm", "right_upper_arm", "head"),
@@ -421,7 +422,7 @@ def posed(portrait: Portrait, turns: Mapping[str, float]) -> list[str]:
     points = at[None, :] + 1j * at[:, None] + middle
     drawn = np.full((side, side), -1)
     garments = parts.get("garments", ())
-    skirted = any(g.get("closed") for g in garments)
+    hems = [g["y"] + len(g["rows"]) for g in garments if g.get("closed")]
     for garment in garments:
         if garment.get("behind"):
             _hung(drawn, garment, turns, joints)
@@ -430,8 +431,8 @@ def posed(portrait: Portrait, turns: Mapping[str, float]) -> list[str]:
         back = (points - shift) / turn
         piece = parts["pieces"][name]
         own = _numbers(piece["rows"])
-        if skirted and name.endswith("upper_leg"):
-            own[: round(len(own) * COVERED)] = -1
+        if hems and name.endswith("upper_leg"):
+            own[: round(min(len(own) * COVERED, max(0, max(hems) - piece["y"]) * ABOVE_HEM))] = -1
         u, v = np.floor(back.real).astype(int) - piece["x"], np.floor(back.imag).astype(int) - piece["y"]
         there = (u >= 0) & (v >= 0) & (u < own.shape[1]) & (v < own.shape[0])
         seen = np.full_like(drawn, -1)

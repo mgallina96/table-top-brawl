@@ -1214,7 +1214,8 @@ SCROLL = """([cid, top, lines]) => {
 }"""  # a scroll the steps asked for (ctx.scroll_to()): the client's own came before the page was drawn
 
 
-GPU_ARGS = ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"]  # Chromium on the GPU (Windows: Direct3D)
+ANGLE = "metal" if sys.platform == "darwin" else "d3d11"  # what draws WebGL2: Metal on a Mac, Direct3D on Windows
+GPU_ARGS = [f"--use-angle={ANGLE}", "--enable-gpu", "--ignore-gpu-blocklist"]  # Chromium on the GPU
 MODE_3D = "document.querySelector('canvas.map3d')?.dataset.mode"
 
 

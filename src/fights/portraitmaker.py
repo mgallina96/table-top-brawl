@@ -58,6 +58,7 @@ MIN_H = ROWS  # a figure under this is no figure
 
 # skin and cloth
 SKIN_L, SKIN_A = 0.5, 0.012  # skin is lighter and redder than this
+OWN_L = 0.3  # ... with `own_skin`, lighter than this
 FACE_SHARE = 7  # with no hint the face is looked for in the figure's top 1/7
 FACE_L = 0.6  # the lit skin whose median is the skin's hue
 HUES = (40, 58)  # ... kept in this range, in degrees
@@ -169,7 +170,7 @@ def to_rgb(lab: np.ndarray) -> np.ndarray:
     return (np.clip(c, 0, 1) * 255).round().astype(np.uint8)
 
 
-LOOK = ("face", "face_outline", "cloth", "skin")  # the hints both pictures take
+LOOK = ("face", "face_outline", "cloth", "skin", "own_skin")  # the hints both pictures take
 
 
 def _listed(names: Iterable[str]) -> str:
@@ -181,9 +182,10 @@ def check_hints(hints: object) -> dict:
     """A hints file's content, checked and rounded as `source` keeps it.
 
     `face`: the face's rough box, [left, top, right, bottom], and `face_outline`: exactly where it is; outlines are
-    lists of [x, y]; `cloth`: outlines round the cloth pale enough to be taken for skin, or `skin`: round the bare skin
-    but the face's, everything else being cloth; `t_pose`: the second picture's (portraitparts.py). All as fractions of
-    the figure's box. PictureError: anything else.
+    lists of [x, y]; `cloth`: outlines round the cloth pale enough to be taken for skin, or `skin`: round the bare
+    skin but the face's, everything else being cloth; `own_skin`: true, with `skin`: it keeps its own colour;
+    `t_pose`: the second picture's (portraitparts.py). All places are fractions of the figure's box. PictureError:
+    anything else.
     """
     if not isinstance(hints, dict) or set(hints) - {*LOOK, "t_pose"}:
         msg = f"hints: an object with {_listed(LOOK)} and `t_pose` only"
@@ -208,6 +210,11 @@ def _look_hints(hints: dict) -> dict:
             msg = f"hints: {key} must be a list of outlines"
             raise PictureError(msg)
         out[key] = [_outline(o, key) for o in hints[key]]
+    if "own_skin" in hints:
+        if not isinstance(hints["own_skin"], bool) or "skin" not in hints:
+            msg = "hints: own_skin is true or false, and needs skin, the outlines of the bare skin"
+            raise PictureError(msg)
+        out["own_skin"] = hints["own_skin"]
     return out
 
 
@@ -489,7 +496,7 @@ def look(fig: Figure, hints: Mapping, face: Box | None) -> tuple[np.ndarray, np.
     own = within(fig, [hints["face_outline"]]) & (fig.cover > 0.5) if "face_outline" in hints else None  # noqa: PLR2004  mostly figure
     if "skin" in hints:
         area = own if own is not None else face_area(fig, face)
-        return _outlined(fig, within(fig, hints["skin"]), area), area
+        return _outlined(fig, within(fig, hints["skin"]), area, own=hints.get("own_skin", False)), area
     colours = tones(fig, hints, face)
     return colours, own if own is not None else face_area(Figure(colours, fig.cover), face)
 
@@ -506,29 +513,36 @@ def _hue(colour: np.ndarray) -> float:
     return min(max(math.atan2(colour[B], colour[A]), math.radians(HUES[0])), math.radians(HUES[1]))
 
 
-def _outlined(fig: Figure, places: np.ndarray, area: np.ndarray | None) -> np.ndarray:
+def _outlined(fig: Figure, places: np.ndarray, area: np.ndarray | None, *, own: bool = False) -> np.ndarray:
     """The figure's colours when the hints say where skin is.
 
-    The skin of `places` and the face, `area`, go on skin's tones, everything else keeps its own colour.
+    The skin of `places` and the face, `area`, go on skin's tones, everything else keeps its own colour. Those tones
+    are a fair skin's: with `own` skin keeps its colour too, and the face is of its own, no lighter.
 
     What is darker than the face's skin about it (eyes, brows, glasses) keeps only a shade of it, softly: no feature is
     drawn, and the face isn't flat.
     """
     light, a, b = np.moveaxis(fig.lab, -1, 0)
     face = area if area is not None else np.zeros_like(places)
-    hue = math.radians(sum(HUES) / 2)
+    calm = _calm_by_cloth(fig)
+    hue, tint = math.radians(sum(HUES) / 2), np.zeros(2)
     if face.any():
         lit = face & (light > np.median(light[face]) - 0.09) & (a < np.median(a[face]) + 0.03)
         middle = np.median(fig.lab[lit], 0)
-        hue = _hue(middle)
+        hue, tint = _hue(middle), np.median(calm[lit], 0)[A:]
         some = lit[..., None] * 1.0
         even = (_blur(light[..., None] * some, EVEN) / np.maximum(_blur(some, EVEN), 1e-3))[..., 0]
-        lift = min(max(FACE_LIT - middle[LIGHTNESS], 0), FACE_RAISE)
+        lift = 0 if own else min(max(FACE_LIT - middle[LIGHTNESS], 0), FACE_RAISE)
         light = np.where(face, np.maximum(light, even - DEEPEST) + lift, light)
-    bare = places & (light > SKIN_L) & (a > SKIN_A) & (np.hypot(a, b) > HAND_CHROMA)
+    bare = places & (light > (OWN_L if own else SKIN_L)) & (a > SKIN_A) & (np.hypot(a, b) > HAND_CHROMA)
+    if own:
+        if bare.any():  # a face lit in a stronger colour than the body's is brought to its
+            tint = tint * min(1, np.median(np.hypot(*calm[bare][:, A:].T)) / max(np.hypot(*tint), 1e-3))
+        flat = np.concatenate([light[..., None], np.broadcast_to(tint, (*light.shape, 2))], -1)
+        return np.where(face[..., None], flat, calm)
     bare = (bare | face) & (fig.cover > 0.5)  # noqa: PLR2004  mostly figure
     skin = np.where(face, 1, _blur(bare[..., None] * 1.0, 1.5)[..., 0])[..., None]
-    return _calm_by_cloth(fig) * (1 - skin) + _ramp(light, hue) * skin
+    return calm * (1 - skin) + _ramp(light, hue) * skin
 
 
 def tones(fig: Figure, hints: Mapping, face: Box | None) -> np.ndarray:

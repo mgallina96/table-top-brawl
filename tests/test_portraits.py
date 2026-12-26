@@ -444,6 +444,8 @@ def test_a_missing_dependency(importer, tree, tmp_path, monkeypatch):
         {"face": [0, 0, 2, 1]},
         {"cloth": [[[0, 0], [1, 1]]]},
         {"skin": 3},
+        {"own_skin": True},
+        {"skin": [], "own_skin": 1},
         {"face_outline": [[0, 0], [1, 1]]},
     ],
 )
@@ -535,7 +537,9 @@ TAN = (222, 184, 160)  # a coat of skin's colour
 BROWN, RED = (124, 82, 52), (176, 30, 34)  # as light as each other
 
 
-def coated(path: Path, coat: tuple[int, int, int], jumper: tuple[int, int, int] | None = None) -> Path:
+def coated(
+    path: Path, coat: tuple[int, int, int], jumper: tuple[int, int, int] | None = None, skin: tuple[int, int, int] = SKIN
+) -> Path:
     """A person in a coat with sleeves down to their hands, open over a jumper."""
     im = Image.new("RGB", (500, 960), GREY)
     d = ImageDraw.Draw(im)
@@ -544,10 +548,10 @@ def coated(path: Path, coat: tuple[int, int, int], jumper: tuple[int, int, int] 
     d.rectangle((x0, 170, x1, 700), fill=coat)
     if jumper:
         d.rectangle((225, 170, 275, 500), fill=jumper)
-    d.rectangle((x0, 440, x0 + 40, 490), fill=SKIN)  # the hands, before the coat
-    d.rectangle((x1 - 40, 440, x1, 490), fill=SKIN)
+    d.rectangle((x0, 440, x0 + 40, 490), fill=skin)  # the hands, before the coat
+    d.rectangle((x1 - 40, 440, x1, 490), fill=skin)
     d.rectangle((190, 700, 310, y1 - 1), fill=TROUSERS)
-    d.ellipse(FACE, fill=SKIN)
+    d.ellipse(FACE, fill=skin)
     im.save(path)
     return path
 
@@ -573,9 +577,9 @@ def colours_at(p: PT.Portrait, box: tuple[int, int, int, int], x0: int, y0: int,
     return {c for r in rows for c in r[round(left * p.width) + 1 : round(right * p.width) - 1]}
 
 
-def imported(importer, tree: Path, tmp_path: Path, picture: Path) -> PT.Portrait:
+def imported(importer, tree: Path, tmp_path: Path, picture: Path, **more: object) -> PT.Portrait:
     """The portrait of a coated() picture, its skin and its face outlined."""
-    hints = {"skin": HANDS, "face_outline": boxed(COAT_BOX, 226, 64, 274, 131)}
+    hints = {"skin": HANDS, "face_outline": boxed(COAT_BOX, 226, 64, 274, 131), **more}
     code, said = importer(picture, "--hints", str(write(tmp_path / "hints.json", hints)))
     assert code == 0, said
     return PT.read(portrait_file(tree))
@@ -608,6 +612,21 @@ def test_a_white_sleeve(importer, tree, tmp_path):
     p = imported(importer, tree, tmp_path, picture)
     white = rgb_of(p, colours_at(p, COAT_BOX, 150, 180, 350, 420) | colours_at(p, COAT_BOX, 150, 510, 350, 690))
     assert all(max(c) - min(c) < 10 for c in white)  # noqa: PLR2004  no tint to see
+
+
+def test_a_dark_skin(importer, tree, tmp_path):
+    """Scenario "A dark skin": with `own_skin` the face and the hands are of its brown; without it the face is far lighter."""
+    dark = (120, 72, 50)
+    picture = coated(tmp_path / "zoya.png", BLUE, skin=dark)
+
+    def lights(**more: object) -> tuple[float, float]:
+        p = imported(importer, tree, tmp_path, picture, **more)
+        places = ((235, 80, 265, 120), (152, 442, 188, 488))
+        return tuple(np.mean([sum(c) for c in rgb_of(p, colours_at(p, COAT_BOX, *at))]) for at in places)
+
+    face, hands = lights(own_skin=True)
+    assert abs(face - sum(dark)) < 120 and abs(hands - sum(dark)) < 120  # noqa: PLR2004  40 a channel
+    assert lights()[0] > face + 150  # noqa: PLR2004  a fair skin's
 
 
 def test_an_outline_that_isnt_one(importer, tree, tmp_path):

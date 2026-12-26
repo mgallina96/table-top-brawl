@@ -869,7 +869,8 @@ and shade: no eyes or mouth are drawn.
   of the figure, and pale cloth and skin keep the colours they have. `face` is the face's rough box: left, top, right,
   bottom; `cloth` is a list of outlines, each a list of `[x, y]` points, round the cloth that is as pale as skin (a white
   shirt, white boots). For clothes of skin's own colour (a tan coat) say the opposite: `skin` is a list of outlines round the
-  bare skin, hands included, and everything outside them and the face keeps its own colour; `face_outline` is one
+  bare skin, hands included, and everything outside them and the face keeps its own colour; `own_skin`, `true` beside `skin`, keeps
+  the skin's own colour as well, for a dark or a tanned skin, which would otherwise come out fair; `face_outline` is one
   outline round the face, instead of the face found by colour. Everything is a fraction of the figure's own box, 0, 0 at its top left and 1, 1 at its bottom
   right. The hints are kept in the portrait, so the next import of the same fighter uses them unless it is given others.
 - `--t-pose PICTURE` a second picture of the same fighter, from which their body is cut in parts: with it they go limp
@@ -881,7 +882,7 @@ A good T-pose shows the fighter from the front, whole, both arms held out level,
 light and kind of backdrop as the first picture. A skirt or a long coat needs the hints below, or it is cut as if it
 were legs; with them it swings and folds with the body as it falls.
 
-The T-pose has hints of its own, under `t_pose` in the same file, as fractions of its figure's box: `face`, `cloth`, `skin` and
+The T-pose has hints of its own, under `t_pose` in the same file, as fractions of its figure's box: `face`, `cloth`, `skin`, `own_skin` and
 `face_outline` as above; `joints`, a point for each joint that isn't where it is looked for (`neck`, `pelvis`, and `left_` or `right_`
 `shoulder`, `elbow`, `hip`, `knee`; left is the picture's left); `outlines`, a list of points round each part cut badly (`head`,
 `torso`, and `left_` or `right_` `upper_arm`, `lower_arm`, `upper_leg`, `lower_leg`); `stand`, how far in degrees each

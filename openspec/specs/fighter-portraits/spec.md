@@ -172,6 +172,9 @@ With `skin` in the hints (outlines, as fractions of the figure's box), the impor
 the face: everything else keeps its own colour, however near skin's, and no pixel outside them SHALL be of a colour made for the
 face. Colours SHALL be evened only among like colours, never one cloth's with another's of the same lightness. The hints of the T-pose SHALL take `skin` and
 `face_outline` too. Without `skin`, skin SHALL be found by colour, but for the outlines of `cloth`.
+With `skin`, both pictures' hints SHALL take `own_skin` (true or false): when true, the face and the skin SHALL keep the picture's
+own skin colour, a dark or a tanned one too, instead of being brought to a fair skin's tones. `own_skin` without `skin`, or neither true nor
+false, SHALL be an error naming it.
 
 #### Scenario: A tan coat
 - **WHEN** a figure in a coat of skin's colour is imported with `skin` round its hands
@@ -184,6 +187,10 @@ face. Colours SHALL be evened only among like colours, never one cloth's with an
 #### Scenario: A white sleeve
 - **WHEN** a white sleeve in the picture has a faint warm tint, outside the `skin` outlines
 - **THEN** its pixels are whites and greys, none a skin tone
+
+#### Scenario: A dark skin
+- **WHEN** a figure with dark brown skin is imported with `skin` round its hands and `own_skin` true
+- **THEN** its face and its hands are of that brown, neither much lighter than the other
 
 #### Scenario: An outline that isn't one
 - **WHEN** the hints' `skin` has an outline of two points
