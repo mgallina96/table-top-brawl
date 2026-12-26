@@ -831,6 +831,23 @@ remembered in the data root's `settings.json`). Its shape, and why:
   from the render's own shading suggest a face. For the same reason a pixel is face or hair, never the blend of the
   two a plain reduction gives. Skin and pale cloth can't be told apart by colour, hence the hints, kept in the file's `source` so a
   portrait can be made again. Look at `--preview` after touching any number: no test can say it looks right.
+- **A death goes limp in the client (map-3d-ragdoll).** The wire says how each body fell (`falls`: side, force, seed,
+  push), never a pose: `ragdoll.ts` works it out, with no clock and no `Math.random`, counting fixed steps, so a slow page, a
+  reload and another tab end in the same pose. The solver's numbers were approved by eye against
+  the prototype page kept with the change: don't tune them without looking.
+  Pitfall: a joint limit is put right by moving all three points by their masses. Moving only the far one adds momentum
+  every step, and the body slides off or takes off. For the same reason the throw of a death with no blow has its
+  mean taken off, or it drifts.
+- **The body's mosaic is drawn again for each pose, never turned** (`bodies.ts`): turned mosaic pixels tear. The parts have twice the detail; a
+  pixel is drawn when two of its four samples hit, in their commonest colour. Its canvas is much larger
+  than a card (290 x 210 mosaic pixels): thrown arms reach that far, and a tighter one cut hands off in a few seeds in a
+  hundred.
+- **Soil is stained on the parts once, at the start.** Painted over each pose it would slide over a moving body. The
+  card's own painter stains the starting pose and each stained pixel is carried back onto the part under it, so the
+  first frame has the card's stains and new soil on a body at rest is drawn in the same pose.
+- **A fall starts when the client saw the fighter alive on its last update** (`FallClock`); a body first seen dead is
+  drawn at rest. A turn's end brings `living`, `lying` and `falls` in one patch: sending them apart would show the body
+  whole, or upright, for a frame.
 - **The actor's marker is a control.** A white ring (`ACTOR_RING`, MeshBasicMaterial, `renderOrder` 7, depth-tested,
   no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effects'
   meshes (6), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
@@ -942,7 +959,8 @@ three places; empty at rest), `sheet` (the tactical sheet's characters and lines
 (the flat canvas's `draws` when it was taken), with `window.__fights.holdMorph = true` holding a transition at its
 end pose (the 3D canvas opaque) until set false; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
-cards whose side ring shows), `borders` (the portraits bordered in the side overlay); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
+cards whose side ring shows), `borders` (the portraits bordered in the side overlay); map-3d-ragdoll's: `falls` (`key,running` or `key,rest` of each
+body in parts); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last
 render's draw calls); and on the flat map's
 canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a

@@ -67,6 +67,22 @@ guessed for a fighter with no T-pose; ragdolls on the flat map.
   face, bare arms keep skin, the torso is filled in where the hair covered it, each part is its largest piece. The colours are the
   portrait's palette and the face follows the same rule: **no eye, brow or mouth is drawn**.
 
+## What changed in practice
+
+- **The canvas is 290 x 210 mosaic pixels, not 230 x 190:** in about 3% of the heavy standing falls a hand was cut off.
+- **A death with no blow** (`push` `[0, 0]`): the random throws of the limbs have their mean taken off. As in the
+  prototype the body drifted up to 15 units, past the spec's tenth of a cell (6.9); now at most 6.8. Every other fall is
+  the prototype's, number for number.
+- **The stains aren't voted on:** the mosaic votes on the parts' own colours, then each canvas pixel takes the stain of
+  the part's pixel under it. A stain is finer than the mosaic on a card too, and voting would have coarsened it. At the
+  start under 0.5% of the stained pixels differ from the card's (two canvas pixels can cover one part's pixel).
+- **The arms' shadow** takes the palette's nearest colour to a darkened one, by one rule for every palette; the prototype
+  had a table for Hatsumi's.
+- **The torso** is also filled at the hair's edge: the blended pixels there left a dark smear on the chest.
+- **`force` is always heavy for a death from standing** (they lost over half their max HP at once).
+- **A replay's jump** from a turn where the fighter lives to one where they are dead plays the fall, as today's cards
+  tip over; opened on a later turn, the body is at rest.
+
 ## Risks / Trade-offs
 
 - [A skirt or a long coat] -> not handled: cut as legs it splits down the middle when they part, and what it hides of the legs is
