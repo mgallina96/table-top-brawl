@@ -292,7 +292,8 @@ the client SHALL take the last frame's floor.
 ### Requirement: Falls and strikes in 3D
 
 A fighter who enters `lying` at a motion's end SHALL tip over in 3D on the lying clock the flat map's labels use, the
-card turning down onto the floor about its foot toward the side they fall to; one who gets up SHALL turn back up. A
+card turning down onto the floor about its foot toward the side they fall to, but for a body in `falls`, which collapses
+instead (map-3d-ragdoll); one who gets up SHALL turn back up. A
 frame of phase ACT whose `flash` holds a cell another fighter stands on SHALL carry `strike` (`[actor id, x, y]`, the
 first such cell), and in 3D the actor's card SHALL move a quarter of a cell toward that cell and back over the frame.
 A card standing on a flashed cell SHALL be drawn in the flash's colour for that frame.
@@ -313,6 +314,11 @@ A card standing on a flashed cell SHALL be drawn in the flash's colour for that 
 - **WHEN** A, at (4, 4), jabs B at (5, 4) and the hit's frame flashes (5, 4)
 - **THEN** that frame carries `strike` `[A's id, 5, 4]`, A's card moves toward (5, 4) and back during it, and B's card
   is drawn in the flash's colour
+
+#### Scenario: A death with no ragdoll
+
+- **WHEN** a fighter who is not in `falls` is killed standing, falling to the left
+- **THEN** their card turns down whole onto the floor to the left
 
 ### Requirement: Effects in 3D
 
