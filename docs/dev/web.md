@@ -845,7 +845,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **Soil is stained on the parts once, at the start.** Painted over each pose it would slide over a moving body. The
   card's own painter stains the starting pose and each stained pixel is carried back onto the part under it, so the
   first frame has the card's stains and new soil on a body at rest is drawn in the same pose.
-- **A fall starts when the client saw the fighter alive on its last update** (`FallClock`); a body first seen dead is
+- **A fall starts when the client saw the fighter alive on its last update** (in `ragdoll.ts`); a body first seen dead is
   drawn at rest. A turn's end brings `living`, `lying` and `falls` in one patch: sending them apart would show the body
   whole, or upright, for a frame.
 - **The actor's marker is a control.** A white ring (`ACTOR_RING`, MeshBasicMaterial, `renderOrder` 7, depth-tested,
