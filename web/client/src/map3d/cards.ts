@@ -1,6 +1,7 @@
 // The fighters in the 3D view (web-map-3d): each a card standing at their feet, facing the camera and leaning back
 // LEAN degrees, their label printed on the chest in their side's colour (map-3d-cards), the side's ring and the name
-// tag only in the side overlay (scene.ts); a lying fighter or a body lies flat, turned to the side they fell to. A
+// tag only in the side overlay (scene.ts); a lying fighter or a body lies flat, turned to the side they fell to (a body
+// whose portrait has parts goes limp instead: ragdoll.ts, bodies.ts). A
 // fighter with a portrait is that picture in its own colours, with no label (fighter-portraits: they are known by
 // their looks, and a plate hides a slim body); else one with an icon is the icon's
 // mosaic (icons.ts, the flat map's figure) over their footprint; every other fighter is one built-in person shape
@@ -17,6 +18,7 @@ import { drawMarks, mosaicOf, type FigureEntry, type IconShape } from "../icons"
 import type { MakeCanvas } from "../ground";
 import type { LivingEntry, LyingEntry } from "../lying";
 import type { Cell } from "../protocol";
+import type { FallEntry, Parts } from "./ragdoll";
 
 export const LEAN = 20; // degrees a standing card leans back from upright (upright it looks squashed from up here)
 export const PERSON_CELLS = 1.45; // a person's card: this many cells tall and wide
@@ -39,6 +41,7 @@ export interface Portrait {
   height: number;
   palette: string[];
   rows: string[];
+  parts?: Parts; // the body in parts (map-3d-ragdoll): how it falls when they are killed
 }
 
 /** The person shape: every fighter with no portrait and no icon, in their side's colour. */
@@ -67,6 +70,7 @@ export interface Card {
   side: number; // the side a lying card falls to: 1 to the right, -1 to the left
   tag: boolean; // a name tag over them in the side overlay (a body has none)
   stain: Stain | null; // their soil on the picture (map-3d-cards: the gore flag on, acting or not), or none
+  fall: FallEntry | null; // a body that goes limp (map-3d-ragdoll: bodies.ts draws it), or null: the card whole
   actor: boolean; // the acting fighter (their cell flagged ACTOR): marked, soil kept
 }
 
@@ -75,17 +79,18 @@ export type CellAt = (col: number, row: number) => Cell | null | undefined;
 
 /** What a card's picture depends on: a card with the same looks has the same picture (scene.ts's rebuild key). */
 export function looksOf(c: Card): unknown[] {
-  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.portrait, c.tag, c.stain ? stainKey(c.stain) : ""];
+  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.portrait, c.tag, c.stain ? stainKey(c.stain) : "", c.fall];
 }
 
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in
  * `lying`, not living). A fighter in `figures` is their icon over their footprint (a one-cell
- * humanoid's, in `upright`, as tall as a person); the others the person shape. `portraitOf` names their portraits.
+ * humanoid's, in `upright`, as tall as a person); the others the person shape. `portraitOf` names their portraits,
+ * `falls` how the bodies with parts fell.
  * `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
  * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
  * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's
  * included (the flat map draws theirs clean, the 3D view doesn't). */
-export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}): Card[] {
+export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}, falls: Record<string, FallEntry> = {}): Card[] {
   const at: CellAt = typeof cells === "function" ? cells : (c, r) => cells[r]?.[c];
   const figs = new Map(figures.map((f) => [f[3], f]));
   const down = new Map(lying.map((e) => [e[2], e]));
@@ -113,6 +118,7 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
       side: fell ? fell[3] || 1 : 1,
       tag: alive,
       stain: stains.get(key) ?? null,
+      fall: (!alive && falls[key]) || null,
       actor,
     };
   };
@@ -149,7 +155,7 @@ export function borderCanvas(p: Portrait, make: MakeCanvas): HTMLCanvasElement {
 }
 
 /** A side of a portrait's picture, in its canvas's pixels. */
-function portraitSide(p: Portrait): number {
+export function portraitSide(p: Portrait): number {
   return Math.max(p.width, p.height) * PORTRAIT_PX + 2 * RIM_PX;
 }
 

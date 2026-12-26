@@ -426,7 +426,8 @@ def place_of(places: str, fid: str) -> list[float]:
 
 
 def room(tmp_path, *fighters: tuple[str, tuple[int, int]], callouts: bool = False) -> H.Session:
-    """A web fight with motion in an open room 16 x 10 (callouts only when asked), seed 5 (the first named first)."""
+    """A web fight with motion in an open room 16 x 10 (callouts only when asked), seed 5 (the first named first; `name@path`:
+    a sheet of the test's own)."""
     import json
 
     from fights import fight as F
@@ -435,10 +436,10 @@ def room(tmp_path, *fighters: tuple[str, tuple[int, int]], callouts: bool = Fals
 
     path = tmp_path / "open.json"
     path.write_text(json.dumps({"name": "Room", "rows": ["." * 16] * 10, "legend": {}}), encoding="utf-8")
-    places = [a for nm, (x, y) in fighters for a in ("--place", f"{nm}={x},{y}")]
+    places = [a for nm, (x, y) in fighters for a in ("--place", f"{nm.split('@')[0]}={x},{y}")]
     p = F.parser()
     args = p.parse_args(
-        [*(nm for nm, _ in fighters), "--map", str(path), *places, "--logs", str(tmp_path / "logs"), "--seed", "5"]
+        [*(nm.split("@")[-1] for nm, _ in fighters), "--map", str(path), *places, "--logs", str(tmp_path / "logs"), "--seed", "5"]
         + ([] if callouts else ["--callouts", "off"])
     )
     F.apply_setting(p, args)
@@ -878,6 +879,53 @@ def test_a_fighter_with_a_portrait_in_chromium(chromium, tmp_path, monkeypatch):
         red, white = (page.evaluate(PIXEL_JS, at) for at in project_many(page, spots))
         assert red[0] > 2 * red[1] and red[0] > 2 * red[2]
         assert max(white[:3]) - min(white[:3]) < 60 < min(white[:3])  # noqa: PLR2004  near neutral, and light
+        assert not errors
+
+
+@pytest.mark.web
+@pytest.mark.parametrize("lying", [False, True], ids=["standing", "lying"])
+def test_a_ragdoll_in_chromium(chromium, tmp_path, monkeypatch, lying):
+    """Scenarios "A death seen", "Killed while down" and "Opened again": Zoie, whose portrait has parts, is killed by a
+    jab. Her fall runs, then rests (the `falls` hook), her card never still alive once it started; one killed lying is
+    flat on every frame. After a reload she is at rest at once, with the soil she had."""
+    from fights.engine import dice as D
+    from test_portraits import portrait_sheet
+
+    gore_on(monkeypatch)
+    s = room(tmp_path, ("Aida Grassi", (4, 4)), (portrait_sheet(tmp_path, "zoie_ross", "jointed"), (5, 4)))
+    fp = s.presenter
+    was = fp.session.state.fighters["zoie_ross"]
+    now = {"max_hp": 8, "hp": 1}
+    if lying:
+        now = {"max_hp": 20, "hp": -10, "conditions": {**was["conditions"], "prone": None, "down": None}}
+        now["fell"] = {"side": 1}
+    fp.session.set_status("zoie_ross", {**was, **now, "soil": {"blood": 3, "burnt": 3}})
+    fp.board.refresh_map()
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"({CANVAS}.dataset.cards || '').split(';').length === 2", timeout=15000)
+        record(page, "(c.dataset.falls || '') + '|' + (c.dataset.places || '')")
+        fp = srv.presenter
+        fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+        fp.action_id = "jab"
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,rest'", timeout=15000)
+        seen = [v.split("|", 1) for v in recorded(page) if "zoie_ross:" in v]
+        falls = [f for f, _ in seen]
+        start, rest = falls.index("zoie_ross,running"), falls.index("zoie_ross,rest")
+        assert set(falls[:start]) == {""}
+        assert set(falls[start:rest]) == {"zoie_ross,running"}
+        turns = [place_of(places, "zoie_ross")[3] for _, places in seen]
+        assert set(turns) == {1.0} if lying else (turns[0] == 0 and turns[-1] == 1)
+        fell = fp.session.state.fighters["zoie_ross"]["fell"]
+        assert (fell["stood"], fell["push"]) == (not lying, [1, 0])
+        soil = next(k for k in soil_keys(page) if k.startswith("zoie_ross="))
+        page.reload()
+        page.wait_for_function(f"({CANVAS}?.dataset.falls || '') !== ''", timeout=15000)
+        assert hook(page, "falls") == ["zoie_ross,rest"]
+        assert soil in soil_keys(page)
         assert not errors
 
 

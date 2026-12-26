@@ -3,12 +3,15 @@
 // display frames are the tests'; the picture on a GPU is what the `web` Playwright tests check (tests/test_web_map_3d.py).
 import { createCanvas, Path2D as SkiaPath2D } from "@napi-rs/canvas";
 import * as THREE from "three";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTOR, MapCanvas, WATER, type Metrics } from "../src/grid";
 import { YOUNG_FRAME_MS, type GroundMark } from "../src/ground";
 import type { LivingEntry } from "../src/lying";
 import { Scene3D, type SceneData } from "../src/map3d/scene";
+import type { Portrait } from "../src/map3d/cards";
+import type { FallEntry } from "../src/map3d/ragdoll";
 import type { Cell, CellPatch } from "../src/protocol";
+import jointed from "../../../tests/fixtures/data/portraits/jointed.json";
 
 const COLS = 12;
 const ROWS = 8;
@@ -23,7 +26,7 @@ const fighter = (x: number, y: number, key: string): LivingEntry => [x, y, key, 
 function node(over: Partial<SceneData> = {}): SceneData {
   return {
     cells: rows(), floor: rows(), solids: { at: [0, 0], shapes: [], cells: Array.from({ length: ROWS }, () => Array(COLS).fill(0)) },
-    living: [fighter(2, 2, "a"), fighter(8, 5, "b")], calls: [], upright: [], lying: [], figures: [], icons: {}, portraits: {}, portraitOf: {}, light: null, fog: null,
+    living: [fighter(2, 2, "a"), fighter(8, 5, "b")], calls: [], upright: [], lying: [], figures: [], icons: {}, portraits: {}, portraitOf: {}, falls: {}, light: null, fog: null,
     ground: [], markStyle: { opacity: 1, blood: "#8a1f1f", scorch: "#111111" }, freshFrom: 0, round: 1, raised: [], liquid: null, wet: null, spills: null,
     paths: [], pathColours: undefined, flames: [], cold: [], gore: false, overkill: false, sideOverlay: false, bg: "#000000", ...over,
   };
@@ -193,4 +196,202 @@ it('Scenario "A portrait in the overlay": bordered in the side\'s colour, its pi
   expect(ink(a.border!).map((v) => Math.round(v * 255))).toEqual([0x7f, 0xb2, 0xff, 255]);
   expect(a.border!.parent).toBe(a.mesh);
   expect([ink(b.mesh)[3], b.border]).toEqual([1, null]);
+});
+
+describe("a body in parts (map-3d-ragdoll)", () => {
+  type Card = { card: { key: string }; mesh: THREE.Mesh; border: THREE.Mesh | null; picture: HTMLCanvasElement };
+  const portraits = { jointed: jointed as unknown as Portrait };
+  const HEAD = portraits.jointed.palette[0];
+  const STOOD: FallEntry = [1, "heavy", 7, null];
+  const LAY: FallEntry = [1, "normal", 8, [1, 0]];
+  const a = fighter(5, 4, "a");
+  const at = (x: number, y: number) => ({ portraits, portraitOf: { a: "jointed", b: "jointed" }, living: [fighter(x, y, "a"), fighter(9, 6, "b")] });
+  const down = (soil?: Record<string, number>): SceneData["lying"] => [[5, 4, "a", 1, soil]];
+  const alive = () => node({ ...at(5, 4) });
+  const dead = (fall: FallEntry | null, over: Partial<SceneData> = {}) => node({ ...at(5, 4), living: [fighter(9, 6, "b")], lying: down(), falls: fall ? { a: fall } : {}, ...over });
+  const card = (key = "a") => (scene as unknown as { standing: Card[] }).standing.find((s) => s.card.key === key)!;
+  const falls = () => scene.canvas.dataset.falls;
+  const turn = () => Number(scene.canvas.dataset.places!.split(";").find((e) => e.startsWith("a:"))!.split(",")[3]);
+
+  /** The picture's ink: its colours by pixel, and the pixels. */
+  function ink(c: HTMLCanvasElement, only?: string): [number, number][] {
+    const data = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+    const out: [number, number][] = [];
+    for (let i = 0; i < data.length; i += 4) {
+      if (!data[i + 3]) continue;
+      if (!only || (data[i] << 16) + (data[i + 1] << 8) + data[i + 2] === parseInt(only.slice(1), 16)) out.push([(i / 4) % c.width, Math.floor(i / 4 / c.width)]);
+    }
+    return out;
+  }
+  /** A pixel of a card's picture in the scene. */
+  function placed(s: Card, [x, y]: [number, number]): THREE.Vector3 {
+    s.mesh.geometry.computeBoundingBox();
+    const { min, max } = s.mesh.geometry.boundingBox!;
+    scene["scene"].updateMatrixWorld();
+    return s.mesh.localToWorld(new THREE.Vector3(min.x + ((x + 0.5) / s.picture.width) * (max.x - min.x), max.y - ((y + 0.5) / s.picture.height) * (max.y - min.y), 0));
+  }
+  /** The middle of a card's ink (of that colour) in the scene. */
+  function middle(s: Card, only?: string): THREE.Vector3 {
+    const all = ink(s.picture, only);
+    return placed(s, all.reduce((m, p) => [m[0] + p[0] / all.length, m[1] + p[1] / all.length], [0, 0]));
+  }
+  /** The shape of the card's ink, as a number. */
+  function look(): number {
+    const c = card().picture;
+    const data = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+    let h = 7;
+    for (let i = 3; i < data.length; i += 4) if (data[i]) h = (h * 31 + i) | 0;
+    return h;
+  }
+
+  /** Ticks until the body is at rest: its picture at each. */
+  function followed(): number[] {
+    const seen: number[] = [];
+    for (let i = 0; i < 200 && falls() !== "a,rest"; i++) {
+      tick(32);
+      seen.push(look());
+    }
+    return seen;
+  }
+
+  it('Scenario "A death seen": the picture changes as the card tips, then stays, flat, its middle on the cell\'s', () => {
+    shown(alive());
+    scene.set(dead(STOOD));
+    expect([falls(), turn()]).toEqual(["a,running", 0]);
+    tick(16);
+    tick(284);
+    expect([turn() > 0, turn() < 1]).toEqual([true, true]);
+    expect(new Set(followed()).size).toBeGreaterThan(10);
+    expect(turn()).toBe(1);
+    const m = middle(card());
+    expect(m.y).toBeCloseTo(0.03, 5); // flat on the floor
+    expect(Math.hypot(m.x - 5.5, m.z - 4.5)).toBeLessThan(0.35);
+    tick(); // the last pose's own render
+    const [rest, renders] = [look(), scene.renders];
+    for (let i = 0; i < 5; i++) tick();
+    expect([look(), scene.renders]).toEqual([rest, renders]); // nothing more is drawn
+  });
+
+  it('Scenario "Killed while down": flat throughout, from where and how their card lay, then limp', () => {
+    shown(node({ ...at(5, 4), lying: down() }));
+    tick();
+    const [was, head] = [middle(card()), middle(card(), HEAD)];
+    expect([falls(), turn()]).toEqual(["", 1]);
+    scene.set(dead(LAY));
+    expect([falls(), turn()]).toEqual(["a,running", 1]);
+    expect(middle(card()).distanceTo(was)).toBeLessThan(0.08);
+    expect(middle(card(), HEAD).distanceTo(head)).toBeLessThan(0.12);
+    const turns: number[] = [];
+    const seen = new Set<number>();
+    for (let i = 0; i < 200 && falls() !== "a,rest"; i++) {
+      tick(32);
+      turns.push(turn());
+      seen.add(look());
+      expect(middle(card()).y).toBeCloseTo(0.03, 5);
+    }
+    expect(new Set(turns)).toEqual(new Set([1]));
+    expect(seen.size).toBeGreaterThan(10);
+    expect(middle(card()).x).toBeGreaterThan(was.x); // shoved along the push
+  });
+
+  it('Scenario "Opened again": at rest at once, in the same pose', () => {
+    shown(alive());
+    scene.set(dead(STOOD));
+    followed();
+    const rest = look();
+    const other = new Scene3D(canvas(600, 400), scene.renderer, METRICS);
+    [scene, other].forEach((s) => s.resize(600, 400, 1));
+    const first = scene;
+    scene = other;
+    other.see({ cam: [0, 0, COLS, ROWS], flat: [0, 0, COLS, ROWS], zoom: 1 });
+    other.set(dead(STOOD));
+    expect([falls(), turn(), look()]).toEqual(["a,rest", 1, rest]);
+    first.dispose();
+  });
+
+  it("A frame that comes late draws the pose of its own time", () => {
+    shown(alive());
+    scene.set(dead(STOOD));
+    tick(5000);
+    const late = [falls(), look()];
+    scene.set(alive());
+    tick(400);
+    scene.set(dead(STOOD)); // undone, then the same death: from its start again
+    expect([falls(), turn()]).toEqual(["a,running", 0]);
+    followed();
+    expect([falls(), look()]).toEqual(late);
+  });
+
+  it('Scenario "No parts": the card tips over whole, or stays as it lies', () => {
+    const { parts: _, ...whole } = portraits.jointed;
+    const plain = { portraits: { jointed: whole } };
+    for (const lying of [[], down()]) {
+      scene.set({ ...alive(), ...plain, lying });
+      tick(400);
+      tick(400);
+      const was = look();
+      scene.set(dead(STOOD, plain));
+      expect([falls(), turn(), look()]).toEqual(["", lying.length, was]);
+      tick(400);
+      expect([turn(), look()]).toEqual([1, was]);
+    }
+  });
+
+  it('Scenarios "A death with no ragdoll" and "A knockdown": one not in `falls` turns down whole; one alive gets up again', () => {
+    shown(alive());
+    const was = look();
+    scene.set(dead(null, { lying: [[5, 4, "a", -1]] }));
+    tick(400);
+    expect([falls(), turn(), look()]).toEqual(["", -1, was]);
+    scene.set({ ...alive(), lying: down() });
+    tick(400);
+    expect([falls(), turn(), look()]).toEqual(["", 1, was]);
+    scene.set({ ...alive(), living: [a, fighter(9, 6, "b")] });
+    tick(400);
+    expect([falls(), turn(), look()]).toEqual(["", 0, was]);
+  });
+
+  it('Scenario "Soiled after death": a body at rest drawn again with more soil in the pose it lies in', () => {
+    const reds = () => {
+      const c = card().picture;
+      const data = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] && data[i] > 60 && data[i] > 3 * data[i + 1] && data[i] > 3 * data[i + 2]) n++;
+      return n;
+    };
+    shown(alive());
+    scene.set(dead(STOOD, { gore: true, lying: down({ blood: 0.2 }) }));
+    followed();
+    const [shape, few] = [look(), reds()];
+    scene.set(dead(STOOD, { gore: true, lying: down({ blood: 0.9 }) }));
+    expect([falls(), look()]).toEqual(["a,rest", shape]);
+    expect(reds()).toBeGreaterThan(few);
+    scene.set(dead(STOOD, { gore: false, lying: down({ blood: 0.9 }) })); // "The gore flag off"
+    expect([look(), reds()]).toEqual([shape, 0]);
+  });
+
+  it('Scenario "The border of a body": the overlay\'s border round it as it lies, no ring and no tag', () => {
+    shown(alive());
+    scene.set(dead(STOOD, { sideOverlay: true }));
+    followed();
+    const s = card();
+    const outline = ((s.border!.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).image as HTMLCanvasElement;
+    expect(outline.width).toBeGreaterThan(s.picture.width);
+    expect(ink(outline).length).toBeGreaterThan(ink(s.picture).length);
+    const m = middle({ ...s, mesh: s.border!, picture: outline });
+    expect(Math.hypot(m.x - middle(s).x, m.z - middle(s).z)).toBeLessThan(0.05);
+    expect(scene.canvas.dataset.tags).toBe("b");
+    expect(scene.canvas.dataset.rings).toBe("b");
+  });
+
+  it('Scenario "A click on a body": on an arm over the next cell, the cell is the body\'s', () => {
+    shown(alive());
+    scene.set(dead(STOOD));
+    followed();
+    const s = card();
+    const far = ink(s.picture).map((p) => ({ p, w: placed(s, p) })).filter(({ w }) => Math.floor(w.x) !== 5 || Math.floor(w.z) !== 4);
+    expect(far.length).toBeGreaterThan(100);
+    const inner = far[Math.floor(far.length / 2)].w.clone().project(scene["camera"]);
+    expect(scene.pick(((inner.x + 1) / 2) * 600, ((1 - inner.y) / 2) * 400)?.cell).toEqual([5, 4]);
+  });
 });
