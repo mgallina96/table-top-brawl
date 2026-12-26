@@ -24,6 +24,7 @@ import type { Gpu } from "../gpu";
 import { LightLayer, type LightData } from "../light";
 import { LiquidLayer, frameAt } from "../liquid";
 import type { LivingEntry, LyingEntry } from "../lying";
+import type { FallEntry } from "./ragdoll";
 import { drawPaths, type PathColours, type PathEntry } from "../paths";
 import { measure } from "../perf";
 import type { Cell, CellPatch } from "../protocol";
@@ -76,6 +77,7 @@ export interface SceneData {
   icons: Record<string, IconShape[]>;
   portraits: Record<string, Portrait>;
   portraitOf: Record<string, string>; // {fighter key: the name of theirs in `portraits`}
+  falls: Record<string, FallEntry>; // {fighter key: how they fell}: the bodies that go limp (map-3d-ragdoll)
   light: LightData | null;
   fog: FogData | null;
   ground: GroundMark[];

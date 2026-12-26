@@ -870,7 +870,20 @@ and shade: no eyes or mouth are drawn.
   bottom; `cloth` is a list of outlines, each a list of `[x, y]` points, round the cloth that is as pale as skin (a white
   shirt, white boots). Everything is a fraction of the figure's own box, 0, 0 at its top left and 1, 1 at its bottom
   right. The hints are kept in the portrait, so the next import of the same fighter uses them unless it is given others.
+- `--t-pose PICTURE` a second picture of the same fighter, from which their body is cut in parts: with it they go limp
+  when they are killed in the 3D view. With `--preview` the image shows the parts and some falls. Without it, a portrait
+  that has parts keeps them as long as its colours stay the same.
 - `--setting` as everywhere.
+
+A good T-pose shows the fighter from the front, whole, both arms held out level, the legs a little apart, in the same clothes,
+light and kind of backdrop as the first picture. A skirt or a long coat isn't handled yet: it would be cut as if it were
+legs. Give such a fighter no T-pose; they fall over in one piece.
+
+The T-pose has hints of its own, under `t_pose` in the same file, as fractions of its figure's box: `face` and `cloth` as
+above; `joints`, a point for each joint that isn't where it is looked for (`neck`, `pelvis`, and `left_` or `right_`
+`shoulder`, `elbow`, `hip`, `knee`; left is the picture's left); `outlines`, a list of points round each part cut badly (`head`,
+`torso`, and `left_` or `right_` `upper_arm`, `lower_arm`, `upper_leg`, `lower_leg`); `stand`, how far in degrees each
+part turns from the T-pose to stand as in the first picture, clockwise as you see it (without it the arms hang down).
 
 ```json
 {"face": [0.53, 0.03, 0.69, 0.13], "cloth": [[[0, 0.8], [1, 0.8], [1, 1], [0, 1]]]}
@@ -881,6 +894,7 @@ It needs Pillow, NumPy and SciPy, which the game doesn't: without them it says t
 ```bash
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --hints hatsumi.json --preview look.png
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --hints hatsumi.json
+uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --t-pose ~/renders/hatsumi_t.png --hints hatsumi.json
 ```
 
 ## The saves root: fights-saves

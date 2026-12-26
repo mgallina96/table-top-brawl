@@ -107,7 +107,8 @@ def _set_hp(scene: Scene, c: R.Fighter, hp: int) -> None:
 def _stand_again(scene: Scene, c: R.Fighter) -> None:
     """The dead brought back: on the cell they died on, else the free one nearest to it."""
     s = R.st(c)
-    at = tuple(s.pop("died_at", None) or ())
+    at = tuple(s.get("died_at") or ())
+    R.forget_body(s)
     grid = scene.grid or R.default_grid()
     free = [x for x in grid["cells"] if R.place_problem(c, x, scene.fighters, grid) is None]
     if not free:

@@ -77,6 +77,7 @@
   import Frame from "./Frame.svelte";
   import Map3D from "../map3d/Map3D.svelte";
   import type { Portrait } from "../map3d/cards";
+  import type { FallEntry } from "../map3d/ragdoll";
   import { PausableCanvas } from "../map3d/idle";
   import type { Toward } from "../map3d/morph";
   import { HOVER_INK } from "../map3d/scene";
@@ -167,6 +168,7 @@
       icons: (l.icons as Record<string, IconShape[]> | undefined) ?? EMPTY_RECORD,
       portraits: (l.portraits as Record<string, Portrait> | undefined) ?? EMPTY_RECORD,
       portraitOf: (l.portrait_of as Record<string, string> | undefined) ?? EMPTY_RECORD,
+      falls: (l.falls as Record<string, FallEntry> | undefined) ?? EMPTY_RECORD,
       light: (l.light as LightData | undefined) ?? null,
       fog: (l.fog as FogData | null | undefined) ?? null,
       ground,

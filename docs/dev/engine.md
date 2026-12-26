@@ -267,6 +267,17 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 - A new trigger is an entry of `vocab.TRAIT_ON`, the events that mean it in `fire_traits()`, and a word for it in
   narration's `_trait_words()`.
 
+## Who lies and how they fell (map-3d-ragdoll)
+
+- **`fell` is status written by the session and read by no rule** (`falls.py`). `falls.recorded()` compares the
+  state before and after the turn beside the turn's marks, so a replay and a redo write the same. `side` is there from when
+  a fighter starts lying until they get up; a death adds `force`, `stood` and `push`. It is recorded, not worked out by the
+  screen, because the actor's cell at that moment is gone afterwards.
+- Who died standing has always lost over half their max HP in that turn, so their `force` is always heavy; light and
+  normal are for the ones killed on the ground.
+- Both keys of the body on the map (`died_at`, `fell`) go together where a fighter stands again somewhere else
+  (`R.forget_body()`).
+
 ## Splits (creature-split)
 
 - **The rules only say it.** `R.fire_splits()` runs right after `fire_traits()` (in `close()` and `upkeep_scene()`):

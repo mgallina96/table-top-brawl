@@ -56,7 +56,7 @@ PAGE_KEYS = frozenset({"pageup", "pagedown"})
 MAP_ACTIONS = frozenset({"down", "up", "move", "leave", "cursor"})
 BESIDE_FIELDS = ("text", "cards")  # what a motion's frames change on another component (tree.beside_field())
 # held back while its motion plays (hold_ground()): the spills too, so a puddle lands as the spray ends
-HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "spills"})
+HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "falls", "spills"})
 # the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
 # the GIL for the whole interval each time the loop's thread gave it up for a system call, so a frame of a few
 # hundred path lookups took seconds (a click opening a choice on the scenario form: 13 s)
@@ -1031,10 +1031,11 @@ class Session:
         """A playing map's `ground` and `lying` held back (web-ground-layers): the client's kept, their `set` out.
 
         The marks a turn left land in the patch the motion's end brings, after the walk, and a fighter it laid tips
-        over then, after the blow (web-lying-labels): the tree held for the client keeps the fields it has, so that
-        patch holds the change. A `ground` op (marks appended, tree.ground_op()) is held like the field: that patch is
-        diffed against the `ground` the client holds, so it brings the op when that is a prefix, else a `set`. The
-        node's `round` and `fresh_from` (stacking-marks) are held with it, so they land with the marks they describe.
+        over then, after the blow (web-lying-labels; `falls` with `lying`): the tree held for the client keeps the
+        fields it has, so that patch holds the change. A `ground` op (marks appended, tree.ground_op()) is held like the
+        field: that patch is diffed against the `ground` the client holds, so it brings the op when that is a prefix,
+        else a `set`. The node's `round` and `fresh_from` (stacking-marks) are held with it, so they land with the
+        marks they describe.
         """
         for name in HELD_LAYERS:
             if name in held:

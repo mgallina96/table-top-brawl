@@ -17,7 +17,7 @@
 // map), read at the point's place on the floor.
 //
 // Motions (map-3d-motion) play here too: the cards follow the frames' `living` on the motion's time (moves.ts), tip
-// over on the lying labels' clock (lying.ts), lunge on a strike and take a frame's flash; the shots fly as sprites and
+// over on the lying labels' clock (lying.ts) or, a body with parts, go limp (map-3d-ragdoll: bodies.ts), lunge on a strike and take a frame's flash; the shots fly as sprites and
 // the callouts float as tags. The effects are the scene's own (map-3d-vfx: vfx/): flames rise, gore and chips fly and
 // land, dust rises, acid arcs and shots trail, as mosaic pieces from the flat layers' plans, with embers over the
 // flames (embers.ts); a crack is drawn over the held fighter. The floor (Ground.airborne) shows a fresh mark's flying
@@ -51,12 +51,14 @@ import { LiquidLayer, frameAt } from "../liquid";
 import { Lying } from "../lying";
 import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
-import { BORDER_PX, borderCanvas, cardCanvas, cardsOf, inkAt, LEAN, looksOf, type Card } from "./cards";
+import { Body, cutOf } from "./bodies";
+import { BORDER_PX, borderCanvas, cardCanvas, cardsOf, inkAt, LEAN, looksOf, portraitSide, RIM_PX, type Card } from "./cards";
 import { Labels, type Label } from "./labels";
 import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
 import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
 import { cardAt, flashAt, lungeAt, motionOn, type CardMotion, type Place } from "./moves";
 import { groundAt } from "./grab";
+import { FallClock } from "./ragdoll";
 import type { Solids } from "./solids";
 import { MAX_VFX } from "./vfx/arc";
 import type { Rising } from "./vfx/shots";
@@ -94,6 +96,23 @@ export interface LevelData {
   id: string;
   z: number;
   data: SceneData | null;
+}
+
+/** A picture's box on its card's plane, in cells from the card's foot: [left, bottom, right, top]. */
+type Box = [number, number, number, number];
+
+/** A body's picture (map-3d-ragdoll), `px` cells a pixel: wider than a card and reaching under the floor's line, which
+ * is the rim's width up, as in a standing portrait's. */
+function bodyBox(body: Body, px: number): Box {
+  const [x, y] = [body.foot[0], body.foot[1] - RIM_PX];
+  return [-x * px, -y * px, (body.canvas.width - x) * px, (body.canvas.height - y) * px];
+}
+
+/** A picture's box as a geometry, lit from the floor's point `centre`. */
+function plate([x0, y0, x1, y1]: Box, centre: [number, number]): THREE.BufferGeometry {
+  const q = new Quads();
+  q.add([[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]], UNIT, Array(4).fill(centre), ONES);
+  return q.build();
 }
 
 /** The map as the scene takes it: its levels from the ground up (one, on a map without levels) and the one shown. */
@@ -149,6 +168,7 @@ interface Standing {
   tag: THREE.Object3D | null; // the name tag's anchor (the side overlay's; a body has none): over the card, lying too
   topStand: THREE.Vector3; // over the head of the standing card (in the body's frame): the tag's place, a callout's
   top: THREE.Vector3; // ... and where that is now (the card may lie)
+  fallen: Body | null; // a body gone limp, or going (map-3d-ragdoll): its picture is drawn again as it falls
   border: THREE.Mesh | null; // a portrait's border in its side's colour (the side overlay's)
   shade: THREE.Mesh | null; // their silhouette, once they had one (map-3d-levels)
   line: THREE.Line | null; // a ghost's line down to the level shown, once they were one
@@ -198,6 +218,7 @@ export class Scene3D implements Stage {
   // map-3d-motion: the motion's cards, the lying clock
   private moves: CardMotion | null = null;
   private lying = new Lying();
+  private falling = new FallClock();
   private turning = false; // a card still turned at the last frame (one more pose lays it flat, however late it comes)
   private callouts: { call: CallEntry; z: number }[] = [];
   private labels: Labels;
@@ -450,6 +471,8 @@ export class Scene3D implements Stage {
     const [c0, r0, cw, rh] = this.level.win;
     const inView = (c: number, r: number) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh;
     this.lying.update(all.flatMap((d) => d.lying), all.flatMap((d) => d.living), performance.now(), inView);
+    const alive = all.flatMap((d) => d.living).filter((e) => inView(e[0], e[1]) && e[2] !== undefined);
+    this.falling.update(all.flatMap((d) => Object.keys(d.falls)), alive.map((e) => e[2]!), performance.now());
     this.setCards();
     this.setCallouts();
   }
@@ -604,7 +627,7 @@ export class Scene3D implements Stage {
   private cardsNow(): { card: Card; z: number }[] {
     const out: { card: Card; z: number }[] = [];
     for (const { data: d, grid, z } of this.storeys)
-      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf)) out.push({ card, z }); // the cells as patched
+      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls)) out.push({ card, z }); // the cells as patched
     if (!this.leveled) return out;
     // one card a fighter, on whichever level they live
     const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));
@@ -648,30 +671,24 @@ export class Scene3D implements Stage {
   }
 
   private stand(card: Card, d: Pick<SceneData, "icons" | "portraits" | "sideOverlay">, looks: string): Standing {
-    const picture = cardCanvas(card, d.icons, make, d.portraits);
-    const q = new Quads();
-    const [w, h] = [card.w, card.h];
-    const [cx, cz] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
-    q.add(
-      [
-        [-w / 2, 0, 0],
-        [w / 2, 0, 0],
-        [w / 2, h, 0],
-        [-w / 2, h, 0],
-      ],
-      UNIT,
-      Array(4).fill([cx, cz]),
-      ONES,
-    );
-    const material = this.material(this.texture(picture), CARD_LEAST, { transparent: true, side: THREE.DoubleSide });
     const portrait = card.portrait ? d.portraits[card.portrait] : undefined;
+    const cut = card.fall ? cutOf(portrait) : null;
+    const fallen = cut ? new Body(cut, card.fall!, card.key, card.stain, make, d.sideOverlay) : null;
+    fallen?.draw(this.falling.since(card.key, performance.now()));
+    const picture = fallen?.canvas ?? cardCanvas(card, d.icons, make, d.portraits);
+    const h = card.h;
+    const [cx, cz] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
+    const px = fallen ? card.w / portraitSide(cut!.portrait) : card.w / picture.width; // a pixel of the picture, in cells
+    const box: Box = fallen ? bodyBox(fallen, px) : [-card.w / 2, 0, card.w / 2, h];
+    const material = this.material(this.texture(picture), CARD_LEAST, { transparent: true, side: THREE.DoubleSide });
     if (d.sideOverlay && !portrait) {
       const c = new THREE.Color(card.colour);
       material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1); // unlit, one colour (side-overlay)
     }
-    const mesh = new THREE.Mesh(q.build(), material);
+    const mesh = new THREE.Mesh(plate(box, [cx, cz]), material);
     mesh.renderOrder = 3;
-    const border = d.sideOverlay && portrait ? this.border(card, borderCanvas(portrait, make), w / picture.width) : null;
+    const outline = d.sideOverlay && portrait ? (fallen?.border ?? borderCanvas(portrait, make)) : null;
+    const border = outline ? this.border(card, outline, box, BORDER_PX * px) : null;
     if (border) mesh.add(border);
     const body = new THREE.Group();
     body.position.set(cx, 0, cz);
@@ -701,20 +718,18 @@ export class Scene3D implements Stage {
       body.add(tag);
     }
     this.scene.add(body);
-    return { card, z: 0, border, shade: null, line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+    return { card, z: 0, fallen, border, shade: null, line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
   }
 
-  /** A portrait's border in the side overlay: `canvas` (borderCanvas()) unlit in the side's colour, `cell` cells a
-   * pixel, just behind the picture, which stays as the world lights it. A child of the card: it moves and folds with it. */
-  private border(card: Card, canvas: HTMLCanvasElement, cell: number): THREE.Mesh {
-    const out = BORDER_PX * cell;
-    const [x, y0, y1] = [card.w / 2 + out, -out, card.h + out];
-    const q = new Quads();
-    q.add([[-x, y0, 0], [x, y0, 0], [x, y1, 0], [-x, y1, 0]], UNIT, Array(4).fill([card.cell[0] + card.size / 2, card.cell[1] + card.size / 2]), ONES);
+  /** A portrait's border in the side overlay: `canvas` (borderCanvas(), or a body's) unlit in the side's colour, `out`
+   * cells wider than the picture's `box` on every side, just behind it; the picture stays as the world lights it. A
+   * child of the card: it moves and folds with it. */
+  private border(card: Card, canvas: HTMLCanvasElement, [x0, y0, x1, y1]: Box, out: number): THREE.Mesh {
     const material = this.material(this.texture(canvas), 0, { transparent: true, side: THREE.DoubleSide });
     const c = new THREE.Color().setStyle(card.colour, THREE.NoColorSpace); // a display value, as it goes out
     material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1);
-    const mesh = new THREE.Mesh(q.build(), material);
+    const centre: [number, number] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
+    const mesh = new THREE.Mesh(plate([x0 - out, y0 - out, x1 + out, y1 + out], centre), material);
     mesh.position.z = -BORDER_BACK;
     mesh.renderOrder = 3; // with the cards, drawn far to near: after those behind it, before its own picture
     return mesh;
@@ -747,8 +762,9 @@ export class Scene3D implements Stage {
       // the turn: 0 standing, 1 lying flat toward the side (the angle's sign); the lying clock knows every lying
       // card (one never drawn standing lies at once), and a turn just started reads 0 (not in keyAngles())
       const angle = angles.get(card.key) ?? 0;
-      const share = Math.min(1, Math.abs(angle) / (Math.PI / 2));
-      const side = angle < 0 ? -1 : 1;
+      if (s.fallen) this.collapse(s, s.fallen, now);
+      const share = s.fallen ? s.fallen.tip : Math.min(1, Math.abs(angle) / (Math.PI / 2));
+      const side = s.fallen ? card.side : angle < 0 ? -1 : 1;
       const foot = FOOT_AHEAD * card.size;
       // the tactical transition's fold (map-3d-tactical-transition): a standing card turns down about its foot to
       // the north, shrinking to its footprint, so it ends lying where the flat map writes the label
@@ -758,9 +774,11 @@ export class Scene3D implements Stage {
       const pStand = new THREE.Vector3(0, FOLD_Y * e, foot + (card.size / 2 - foot) * e);
       const sStand = new THREE.Vector3(1 + (card.size / card.w - 1) * e, 1 + (card.size / card.h - 1) * e, 1);
       const pLie = new THREE.Vector3(0, 0.03, card.h / 2).applyAxisAngle(Y_AXIS, -side * (Math.PI / 2));
-      s.mesh.quaternion.slerpQuaternions(qStand, qLie, share);
-      s.mesh.position.lerpVectors(pStand, pLie, share);
-      s.mesh.scale.lerpVectors(sStand, ONE, share);
+      if (!s.fallen) {
+        s.mesh.quaternion.slerpQuaternions(qStand, qLie, share);
+        s.mesh.position.lerpVectors(pStand, pLie, share);
+        s.mesh.scale.lerpVectors(sStand, ONE, share);
+      }
       for (const f of s.feet) f.visible = share < 0.5 && card.tag && !s.ghost;
       s.marker.visible = card.actor && !s.ghost; // set on every update: a new actor needs no rebuild
       for (const o of [...s.feet, s.marker]) ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (o.userData.alpha as number) * this.fold.fade * (1 - up);
@@ -814,12 +832,26 @@ export class Scene3D implements Stage {
       } else tint.set(0, 0, 0, 0);
       places.push(`${card.key}:${s.body.position.x.toFixed(3)},${y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
     }
+    this.canvas.dataset.falls = this.standing.flatMap((s) => (s.fallen ? [`${s.card.key},${s.fallen.still ? "rest" : "running"}`] : [])).join(";");
     this.canvas.dataset.places = places.join(";");
     this.canvas.dataset.lit = lits.join(";"); // where each card's light is read
     this.canvas.dataset.tags = tags.join(";"); // the cards whose name tag shows
     this.canvas.dataset.rings = rings.join(";"); // ... and whose side ring
     this.canvas.dataset.ghosts = ghosts.join(";"); // the fighters on the levels above
     this.canvas.dataset.silhouettes = silhouettes.join(";"); // ... and those below seen through open air
+  }
+
+  /** A body's picture and its card at `now` (map-3d-ragdoll): the pose of the time since it fell. The card tips from its
+   * lean back onto the floor about its foot (one killed lying is flat throughout) and slides, so that the body's middle
+   * ends on its cell's. The tactical transition lays it flat sooner. */
+  private collapse(s: Standing, body: Body, now: number): void {
+    if (!body.still && body.draw(this.falling.since(s.card.key, now)))
+      for (const m of [s.mesh, s.border]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
+    const flat = Math.max(body.tip, this.fold.e);
+    const px = s.card.w / portraitSide(body.cut.portrait);
+    const [x, y] = [body.middle[0] * px, (body.middle[1] + RIM_PX) * px];
+    s.mesh.quaternion.setFromAxisAngle(X_AXIS, -(LEAN + (90 - LEAN) * flat) * RAD);
+    s.mesh.position.set(-x * flat, FOLD_Y * flat, FOOT_AHEAD * s.card.size * (1 - flat) + y * flat);
   }
 
   /** How much higher than their level a fighter at `p` stands: half the steps' height on a stair. */
@@ -1289,7 +1321,7 @@ export class Scene3D implements Stage {
     moved = this.stepLevels(now) || moved;
     // map-3d-motion: the cards while a motion plays (and once at its end), a turn; then the effects (map-3d-vfx)
     const t = this.motionTime(now);
-    const turning = this.lying.moving(now);
+    const turning = this.lying.moving(now) || this.standing.some((s) => s.fallen && !s.fallen.still);
     if (t !== null || this.moves || turning || this.turning || moved) {
       this.turning = turning;
       if (t === null) this.moves = null; // the motion over: every card at its cell as the node has it

@@ -337,7 +337,7 @@ def _start_status(sheet: dict, given: dict | None) -> dict:
         return R.fresh_status(sheet)
     s = ST.copy_status(given)
     s.pop("position", None)
-    s.pop("died_at", None)
+    R.forget_body(s)
     return R.drop_grapple_keys(s)
 
 

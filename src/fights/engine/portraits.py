@@ -2,8 +2,9 @@
 
 A sheet's `portrait` names one; the web client's 3D view draws it on the fighter's card (`cards.ts`), sent with the map
 by `fights.present.map.layers.ground_layers()`. The file is made by `fights-portrait` (`fights.portraiter`): `width`,
-`height`, `palette` (`#rrggbb` colours), `rows` (a string a row: a hex digit a pixel, EMPTY for nothing) and `source`
-(the hints it was made with, which only the importer reads).
+`height`, `palette` (`#rrggbb` colours), `rows` (a string a row: a hex digit a pixel, EMPTY for nothing), maybe
+`parts` (map-3d-ragdoll: the body in ten PIECES at SCALE times the detail, with the JOINTS between them, for the 3D
+view's falls) and `source` (the hints it was made with, which only the importer reads).
 
 Display only, and read with the standard library alone: the importer's packages never load in a game.
 """
@@ -11,6 +12,7 @@ Display only, and read with the standard library alone: the importer's packages 
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +26,14 @@ MAX_SIDE = 128  # a portrait's longest side, in pixels
 MAX_COLOURS = 16  # a hex digit a pixel
 EMPTY = "."  # a pixel of nothing
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
-KEYS = ("width", "height", "palette", "rows")  # what a file must have; `source` may follow
+KEYS = ("width", "height", "palette", "rows")  # what a file must have; OPTIONAL may follow
+OPTIONAL = ("parts", "source")
+SCALE = 2  # the parts' pixels to one of the portrait's
+MAX_PART = MAX_SIDE * SCALE  # how far a piece or a joint can be from the corner, in the parts' pixels
+SIDES = ("left", "right")  # the picture's, not the fighter's
+JOINTS = ("neck", "pelvis", *(f"{side}_{j}" for side in SIDES for j in ("shoulder", "elbow", "hip", "knee")))
+LIMBS = ("upper_arm", "lower_arm", "upper_leg", "lower_leg")
+PIECES = ("head", "torso", *(f"{side}_{limb}" for side in SIDES for limb in LIMBS))
 _CACHE: dict[tuple[str, int], Portrait] = {}  # (file, mtime) -> the portrait
 
 
@@ -34,17 +43,22 @@ class PortraitError(ValueError):
 
 @dataclass(frozen=True)
 class Portrait:
-    """A portrait: its size in pixels, its colours, its rows from the top, and the hints it was made with."""
+    """A portrait: its size in pixels, its colours, its rows from the top, its parts and the hints it was made with.
+
+    `parts` as in the file (None: none): `scale`, `joints`, `stand` and `pieces`.
+    """
 
     width: int
     height: int
     palette: tuple[str, ...]
     rows: tuple[str, ...]
+    parts: dict | None = None
     source: dict = field(default_factory=dict, compare=False)
 
     def wire(self) -> dict:
         """What a client draws it from (the file without its `source`)."""
-        return {"width": self.width, "height": self.height, "palette": list(self.palette), "rows": list(self.rows)}
+        out = {"width": self.width, "height": self.height, "palette": list(self.palette), "rows": list(self.rows)}
+        return out | ({"parts": self.parts} if self.parts else {})
 
 
 def find(name: str) -> Path | None:
@@ -94,7 +108,7 @@ def parse(data: object, where: str = "portrait") -> Portrait:
         msg = f"{where}: {problem}"
         raise PortraitError(msg)
     d: dict = data  # type: ignore[assignment]  checked above
-    return Portrait(d["width"], d["height"], tuple(d["palette"]), tuple(d["rows"]), d.get("source", {}))
+    return Portrait(d["width"], d["height"], tuple(d["palette"]), tuple(d["rows"]), d.get("parts"), d.get("source", {}))
 
 
 def _problem(data: object) -> str | None:
@@ -103,15 +117,18 @@ def _problem(data: object) -> str | None:
         return "not a JSON object"
     if missing := [k for k in KEYS if k not in data]:
         return f"no {', '.join(missing)}"
-    if extra := sorted(set(data) - {*KEYS, "source"}):
+    if extra := sorted(set(data) - {*KEYS, *OPTIONAL}):
         return f"unknown {', '.join(extra)}"
     for side in ("width", "height"):
         if type(data[side]) is not int or not 1 <= data[side] <= MAX_SIDE:
             return f"{side} must be a whole number from 1 to {MAX_SIDE}"
     if not isinstance(data.get("source", {}), dict):
         return "source must be an object"
-    return _palette_problem(data["palette"]) or _rows_problem(
-        data["rows"], data["width"], data["height"], len(data["palette"])
+    return (
+        _palette_problem(data["palette"])
+        or _rows_problem(data["rows"], data["width"], data["height"], len(data["palette"]))
+        or ("parts" in data and _parts_problem(data["parts"], len(data["palette"])))
+        or None
     )
 
 
@@ -135,3 +152,57 @@ def _rows_problem(rows: object, width: int, height: int, colours: int) -> str | 
         if bad := sorted(set(row) - known):
             return f"row {n} holds {bad[0]!r}, which is neither {EMPTY!r} nor one of the palette's {colours} colours"
     return None
+
+
+def _parts_problem(parts: object, colours: int) -> str | None:
+    """What is wrong with a portrait's parts (None: nothing), naming the piece or the joint."""
+    known = {"scale", "joints", "pieces"}
+    if not isinstance(parts, dict) or set(parts) - {"stand"} != known or parts["scale"] != SCALE:
+        return f"parts must have scale ({SCALE}), joints and pieces, maybe stand, and nothing else"
+    joints, stand, pieces = parts["joints"], parts.get("stand", {}), parts["pieces"]
+    if problem := _names_problem("joint", joints, JOINTS) or _names_problem("piece", pieces, PIECES):
+        return problem
+    off = [n for n, at in joints.items() if not isinstance(at, list) or [_on_picture(v) for v in at] != [True, True]]
+    if off:
+        return f"parts: the joint {off[0]} must be [x, y], from 0 to {MAX_PART}"
+    if not isinstance(stand, dict) or set(stand) - set(PIECES) or not all(map(_number, stand.values())):
+        return "parts: stand must be an angle in degrees by piece"
+    for name, piece in pieces.items():
+        if problem := _piece_problem(piece, colours):
+            return f"parts: the piece {name}: {problem}"
+    return None
+
+
+def _names_problem(what: str, found: object, names: tuple[str, ...]) -> str | None:
+    """What is wrong with the names of the parts' joints or pieces (None: they are exactly `names`)."""
+    if not isinstance(found, dict):
+        return f"parts: the {what}s must be an object by name"
+    if missing := [n for n in names if n not in found]:
+        return f"parts: no {what} {', '.join(missing)}"
+    if extra := sorted(set(found) - set(names)):
+        return f"parts: unknown {what} {', '.join(extra)}"
+    return None
+
+
+def _piece_problem(piece: object, colours: int) -> str | None:
+    """What is wrong with one piece of a portrait's parts (None: nothing)."""
+    if not isinstance(piece, dict) or set(piece) != {"x", "y", "rows"}:
+        return "it must have x, y and rows, and nothing else"
+    rows = piece["rows"]
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], str) or not rows[0]:
+        return "its rows must be a list of strings"
+    width = len(rows[0])
+    for at, side in ((piece["x"], width), (piece["y"], len(rows))):
+        if type(at) is not int or not 0 <= at <= MAX_PART - side:
+            return f"its place and size must be whole numbers within {MAX_PART} pixels"
+    return _rows_problem(rows, width, len(rows), colours)
+
+
+def _on_picture(v: object) -> bool:
+    """Whether `v` is a joint's place across or down."""
+    return _number(v) and 0 <= v <= MAX_PART
+
+
+def _number(v: object) -> bool:
+    """Whether `v` is a finite number."""
+    return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)

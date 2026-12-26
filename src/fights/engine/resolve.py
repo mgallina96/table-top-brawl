@@ -189,11 +189,20 @@ BEAT_COND = {
 # --------------------------------------------------------------------------- io
 
 
+BODY_KEYS = ("died_at", "fell")  # of who lies: a body's cell (bury()), how they fell (falls.py)
+
+
+def forget_body(s: dict) -> None:
+    """Drop from a status what only who lies has: they live again, or another fight or map begins."""
+    for key in BODY_KEYS:
+        s.pop(key, None)
+
+
 def fresh_status(c: dict) -> dict:
     """A copy of the sheet's starting status, as a fight starts it: not placed yet, nowhere fallen."""
     s = copy.deepcopy(c["starting_status"])
     s.pop("position", None)
-    s.pop("died_at", None)
+    forget_body(s)
     if s.get("pack"):  # a starting pack's equal stacks join as one
         s["pack"] = merged(s["pack"])
     return drop_grapple_keys(s)  # a starting status never holds a grapple (older sheets list the keys)

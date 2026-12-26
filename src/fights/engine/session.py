@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 from fights.engine import arrange as AR
 from fights.engine import dice as D
 from fights.engine import filenames as FN
+from fights.engine import falls as FL
 from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.engine import split as SP
@@ -966,9 +967,13 @@ def _reset(state: FightState, ids: Iterable[str]) -> FightState:
 
 
 def stained(before: FightState, after: FightState, outcome: Outcome, command: Command | None = None) -> FightState:
-    """`after` with the ground marks the turn left (marks.stain()): the play path and OPS both call it."""
+    """`after` with what the turn left for the maps: the ground marks (marks.stain()) and how its dead fell (falls.py).
+
+    The play path and OPS both call it.
+    """
     marks = MK.stain(before, after, outcome, command)
-    return after if marks is after.marks else after.replace(marks=marks)
+    after = after if marks is after.marks else after.replace(marks=marks)
+    return FL.recorded(before, after, command.actor if command is not None else outcome.actor)
 
 
 def _acted(state: FightState) -> FightState:
@@ -1000,14 +1005,14 @@ def _moved(state: FightState, grid: dict) -> FightState:
         if R.position(c) is not None:
             R.unplace_scene(c)
     for c in scene.fighters:
-        R.st(c).pop("died_at", None)
+        R.forget_body(R.st(c))
     fighters = dict(state.fighters)
     fighters.update({i: f.status for i, f in scene.by_id.items()})
     for i, s in state.fighters.items():
         if i not in scene.by_id:
             fighters[i] = copy_status(s)
             fighters[i].pop("position", None)
-            fighters[i].pop("died_at", None)
+            R.forget_body(fighters[i])
     ground = [copy.deepcopy(o) for o in state.ground]
     R.place_pool(ground, grid, missing=False)
     return state.replace(

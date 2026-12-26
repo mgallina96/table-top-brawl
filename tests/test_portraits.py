@@ -1,7 +1,7 @@
 """Fighters' portraits (fighter-portraits): the file, the sheet's field, the map node's, and the importer.
 
-The fixture data root has two, tests/fixtures/data/portraits/: `duo` (2 x 2, with a `source`) and `halves` (32 x 96,
-red and white). The importer runs on figures drawn here (figure()): no render is in the repository. Its data root is a
+The fixture data root has three, tests/fixtures/data/portraits/: `duo` (2 x 2, with a `source`), `halves` (32 x 96,
+red and white) and `jointed` (boxes for a head, a torso and limbs, with `parts`: map-3d-ragdoll). The importer runs on figures drawn here (figure()): no render is in the repository. Its data root is a
 copy of the settings fixture (test_settings.py's tree: Zoya's sheet is base's, child extends base).
 """
 
@@ -58,7 +58,7 @@ def test_a_valid_portrait():
     p = PT.load("duo")
     assert (p.width, p.height, p.palette, p.rows) == (2, 2, ("#101010", "#e0b0a0"), (".0", "1."))
     assert p.source and p.wire() == DUO
-    assert PT.names() == ["duo", "halves"]
+    assert PT.names() == ["duo", "halves", "jointed"]
 
 
 def test_a_colour_outside_the_palette(portraits_in):
@@ -123,6 +123,44 @@ def test_from_the_parent_setting(tree):
     assert PT.find("zoya") is None and PT.names() == []
 
 
+def jointed(**changes) -> dict:
+    """The `jointed` fixture's file with those changes to its parts."""
+    file = read(paths.DATA / "portraits" / "jointed.json")
+    return file | {"parts": file["parts"] | changes}
+
+
+def test_a_portrait_with_parts(portraits_in, monkeypatch):
+    """Scenario "A portrait with parts": the ten pieces and joints as the file has them; without `parts` it has none."""
+    file = jointed()
+    path = Path(portraits_in("whole", **file))
+    parts = PT.load("whole").parts
+    assert parts == file["parts"] and set(parts["pieces"]) == set(PT.PIECES) and set(parts["joints"]) == set(PT.JOINTS)
+    write(path.with_name("none.json"), {k: v for k, v in file.items() if k != "parts"})
+    assert PT.load("none").parts is None
+
+
+@pytest.mark.parametrize("colour", [False, True])
+def test_a_piece_missing(portraits_in, colour):
+    """Scenario "A piece missing": no head, or a head's row with a colour outside the palette: an error naming both."""
+    pieces = dict(jointed()["parts"]["pieces"])
+    head = pieces.pop("head")
+    if colour:
+        pieces["head"] = head | {"rows": ["f" + head["rows"][0][1:], *head["rows"][1:]]}
+    path = portraits_in("odd", **jointed(pieces=pieces))
+    with pytest.raises(PT.PortraitError) as e:
+        PT.load("odd")
+    assert path in str(e.value) and "head" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "changes", [{"scale": 3}, {"joints": {}}, {"stand": {"tail": 3}}, {"stand": {"head": "up"}}, {"pieces": []}, {"x": 1}]
+)
+def test_parts_out_of_shape(portraits_in, changes):
+    """Another scale, joints or angles out of shape, an unknown key: an error naming the file."""
+    path = portraits_in("bad", **jointed(**changes))
+    assert path in (PT.error("bad") or "")
+
+
 # =========================================================================== the sheet's field
 
 
@@ -161,6 +199,14 @@ def test_two_fighters_with_one_portrait(tmp_path):
     assert all(n["cells"][row][col][0].strip() for col, row, *_ in n["living"])
 
 
+def test_parts_on_the_wire(tmp_path):
+    """Scenario "Parts on the wire": only the portrait that has parts sends them."""
+    who = [(portrait_sheet(tmp_path, "aida_grassi", "jointed"), (4, 3)), (portrait_sheet(tmp_path, "zoie_ross", "duo"), (8, 3))]
+    n = map_node(fire_fight(tmp_path, *who))
+    assert n["portraits"]["jointed"]["parts"] == PT.load("jointed").parts
+    assert "parts" not in n["portraits"]["duo"]
+
+
 def test_a_broken_portrait_file(tmp_path, portraits_in):
     """Scenario "A broken file": the node has no entry for it, and the map is drawn."""
     portraits_in("bad", rows=[])
@@ -190,12 +236,12 @@ FACE = (222, 60, 278, 135)  # the drawn figure's face, in the picture
 TOP, FEET = 30, 930
 
 
-def figure(path: Path, *, fringe: bool = False) -> Path:
+def figure(path: Path, *, fringe: bool = False, shirt: tuple[int, int, int] = SHIRT) -> Path:
     """A person of 900 px on a grey backdrop: black hair round a pale face with black eyes, an arm on the hip."""
     im = Image.new("RGB", (500, 960), GREY)
     d = ImageDraw.Draw(im)
     d.ellipse((200, TOP, 300, 170), fill=HAIR)
-    d.rectangle((190, 160, 310, 420), fill=SHIRT)
+    d.rectangle((190, 160, 310, 420), fill=shirt)
     d.line([(195, 180), (90, 300), (195, 400)], fill=SKIN, width=30, joint="curve")  # round a hole of the backdrop
     d.rectangle((310, 170, 342, 480), fill=SKIN)
     d.rectangle((190, 420, 310, 900), fill=TROUSERS)
@@ -345,3 +391,138 @@ def test_dark_eyes_in_a_pale_face(importer, tree, tmp_path, hinted):
     assert (lab[:, 0] > 0.6).all()  # noqa: PLR2004  the hair's is under 0.3, a blend's between
     assert (lab[:, 1] > PM.SKIN_A).all()
     assert pixel(p, 212, 100) != pixel(p, 250, 110)  # the hair beside it is not the face's
+
+
+# =========================================================================== the parts (map-3d-ragdoll)
+
+PALE = (232, 232, 236)  # their top
+T_BOX = (100, 30, 800, 930)  # the drawn T-pose's left, top, right and feet
+
+
+def t_pose(path: Path, *, level: bool = True) -> Path:
+    """The person of figure() with their arms out level (or hanging): black hair over the shoulders of a pale top."""
+    im = Image.new("RGB", (900, 960), GREY)
+    d = ImageDraw.Draw(im)
+    d.rectangle((395, 160, 505, 330), fill=PALE)
+    d.rectangle((395, 330, 505, 390), fill=SKIN)
+    if level:
+        d.rectangle((T_BOX[0], 170, 395, 210), fill=SKIN)
+        d.rectangle((505, 170, T_BOX[2], 210), fill=SKIN)
+    else:
+        for x in (355, 505):
+            d.rectangle((x, 170, x + 40, 480), fill=SKIN)
+    d.rectangle((390, 390, 446, 900), fill=TROUSERS)
+    d.rectangle((454, 390, 510, 900), fill=TROUSERS)
+    d.rectangle((390, 390, 510, 480), fill=TROUSERS)
+    d.rectangle((390, 900, 446, T_BOX[3] - 1), fill=HAIR)
+    d.rectangle((454, 900, 510, T_BOX[3] - 1), fill=HAIR)
+    d.ellipse((400, T_BOX[1], 500, 170), fill=HAIR)
+    for x in (400, 482):  # two locks over the top
+        d.rectangle((x, 100, x + 18, 235), fill=HAIR)
+    d.ellipse((422, 60, 478, 150), fill=SKIN)
+    for x in (438, 462):
+        d.ellipse((x - 7, 88, x + 7, 100), fill=(0, 0, 0))
+    im.save(path)
+    return path
+
+
+def lightness(p: PT.Portrait, digits: str) -> list[float]:
+    """The palette's lightness (OKLab) of each digit."""
+    lab = PM.to_lab(np.array([list(bytes.fromhex(p.palette[int(c, 16)][1:])) for c in digits], float))
+    return [float(x) for x in lab[:, 0]]
+
+
+@pytest.fixture
+def cut_out(importer, tree, tmp_path) -> PT.Portrait:
+    """Zoya imported with the drawn T-pose: her portrait."""
+    code, said = importer(figure(tmp_path / "zoya.png", shirt=PALE), "--t-pose", str(t_pose(tmp_path / "t.png")))
+    assert code == 0, said
+    return PT.read(portrait_file(tree))
+
+
+def test_a_t_pose(cut_out):
+    """Scenario "A T-pose": the ten pieces, in the portrait's palette, each arm's to its own side of the torso's."""
+    pieces = cut_out.parts["pieces"]
+    assert set(pieces) == set(PT.PIECES)
+    assert {int(c, 16) for p in pieces.values() for r in p["rows"] for c in r if c != "."} < set(range(len(cut_out.palette)))
+    left, right = pieces["torso"]["x"], pieces["torso"]["x"] + len(pieces["torso"]["rows"][0])
+    for name in ("upper_arm", "lower_arm"):
+        arm = pieces[f"left_{name}"]
+        assert arm["x"] < left and arm["x"] + len(arm["rows"][0]) < right
+        arm = pieces[f"right_{name}"]
+        assert arm["x"] > left and arm["x"] + len(arm["rows"][0]) > right
+    assert pieces["left_lower_arm"]["x"] < pieces["left_upper_arm"]["x"]
+
+
+def test_hair_over_the_shoulders(cut_out):
+    """Scenario "Hair over the shoulders": the head has the locks, the torso's chest has neither them nor a hole, and
+    no arm has any."""
+    pieces = cut_out.parts["pieces"]
+    dark = 0.3
+    head = pieces["head"]["rows"]
+    low = "".join(head[-6:]).replace(".", "")
+    assert low and max(lightness(cut_out, low)) < dark  # the locks' ends, under the chin
+    torso = pieces["torso"]
+    chest = [r.strip(".") for r in torso["rows"][: 60 - torso["y"]]]
+    assert all(r and "." not in r for r in chest[2:])
+    assert min(lightness(cut_out, "".join(chest[2:]))) > dark
+    for name in PT.PIECES:
+        if name.endswith("arm"):
+            assert min(lightness(cut_out, "".join(pieces[name]["rows"]).replace(".", ""))) > dark
+
+
+def test_no_features_on_the_head_piece(cut_out):
+    """ "A face suggested, not drawn", the head piece's: inside the face no pixel is dark where the eyes are."""
+    head = cut_out.parts["pieces"]["head"]
+    px = 2 * PM.ROWS / (T_BOX[3] - T_BOX[1])
+    rows, left, top = head["rows"], head["x"], head["y"]
+    spots = [(int((x - T_BOX[0]) * px) - left, int((y - T_BOX[1]) * px) - top) for x in range(434, 468, 4) for y in range(76, 136, 4)]
+    face = "".join(rows[row][column] for column, row in spots)
+    light = lightness(cut_out, face.replace(".", ""))
+    assert "." not in face and min(light) > 0.6  # noqa: PLR2004  the eyes' black is under 0.3
+
+
+def test_not_a_t_pose(importer, tree, tmp_path):
+    """Scenario "Not a T-pose": the arms hang: the command fails naming the piece, and writes nothing."""
+    code, said = importer(
+        figure(tmp_path / "zoya.png"), "--t-pose", str(t_pose(tmp_path / "t.png", level=False))
+    )
+    assert code != 0 and "arm" in said
+    assert not portrait_file(tree).exists()
+
+
+def test_imported_again_without_the_t_pose(importer, tree, tmp_path, cut_out):
+    """Scenario "Imported again without the T-pose": the same picture keeps the parts; one of other colours drops them
+    and says so."""
+    picture = tmp_path / "zoya.png"
+    assert importer(picture)[0] == 0
+    assert PT.read(portrait_file(tree)).parts == cut_out.parts
+    with Image.open(picture) as im:
+        a = np.asarray(im).copy()
+    a[(a == np.array(PALE)).all(-1)] = (190, 60, 50)
+    Image.fromarray(a).save(picture)
+    code, said = importer(picture)
+    assert code == 0 and "parts" in said and "--t-pose" in said
+    assert PT.read(portrait_file(tree)).parts is None
+
+
+def test_the_preview_of_a_t_pose(importer, tree, tmp_path):
+    """With --t-pose the preview shows the parts and the falls too: a wider sheet than the portrait's alone."""
+    picture, out = figure(tmp_path / "zoya.png"), tmp_path / "out.png"
+    wide = []
+    for more in ([], ["--t-pose", str(t_pose(tmp_path / "t.png"))]):
+        assert importer(picture, "--preview", str(out), *more)[0] == 0
+        with Image.open(out) as im:
+            wide.append(im.width)
+    assert wide[1] > 5 * wide[0]
+    assert not portrait_file(tree).exists()
+
+
+@pytest.mark.parametrize(
+    "hints", [[], {"nose": 1}, {"joints": {"tail": [0, 0]}}, {"stand": {"head": "up"}}, {"outlines": {"head": [[0, 0]]}}]
+)
+def test_bad_t_pose_hints(importer, tree, tmp_path, hints):
+    """The T-pose's hints out of shape: a message, nothing written."""
+    path = write(tmp_path / "hints.json", {"t_pose": hints})
+    code, said = importer(figure(tmp_path / "zoya.png"), "--hints", str(path))
+    assert code != 0 and "hints" in said and not portrait_file(tree).exists()

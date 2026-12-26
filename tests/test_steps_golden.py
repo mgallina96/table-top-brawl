@@ -42,7 +42,8 @@ def dump(o: object) -> str:
     return json.dumps(o, sort_keys=True, default=_plain)
 
 
-LATER_KEYS = ("provoked_by", "soil")  # status keys added after the freeze (ai-attitudes, fighter-soil): not what the steps do
+# status keys added after the freeze (ai-attitudes, fighter-soil, map-3d-ragdoll): not what the steps do
+LATER_KEYS = ("provoked_by", "soil", "fell")
 
 
 def after(state) -> dict:
