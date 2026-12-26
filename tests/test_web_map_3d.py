@@ -904,12 +904,13 @@ def test_a_fighter_with_a_portrait_in_chromium(chromium, tmp_path, monkeypatch):
 def test_a_ragdoll_in_chromium(chromium, tmp_path, monkeypatch, lying):
     """Scenarios "A death seen", "Killed while down" and "Opened again": Zoie, whose portrait has parts, is killed by a
     jab. Her fall runs, then rests (the `falls` hook), her card never still alive once it started; one killed lying is
-    flat on every frame. After a reload she is at rest at once, with the soil she had."""
+    flat on every frame. After a reload she is at rest at once, with the soil she had. The one killed lying wears a
+    skirt (fighter-garments, Requirement "Garments in a fall")."""
     from fights.engine import dice as D
     from test_portraits import portrait_sheet
 
     gore_on(monkeypatch)
-    s = room(tmp_path, ("Aida Grassi", (4, 4)), (portrait_sheet(tmp_path, "zoie_ross", "jointed"), (5, 4)))
+    s = room(tmp_path, ("Aida Grassi", (4, 4)), (portrait_sheet(tmp_path, "zoie_ross", "skirted" if lying else "jointed"), (5, 4)))
     fp = s.presenter
     was = fp.session.state.fighters["zoie_ross"]
     now = {"max_hp": 8, "hp": 1}
