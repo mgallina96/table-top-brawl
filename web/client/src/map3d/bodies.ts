@@ -6,33 +6,46 @@
 // are on a part, and takes the commonest colour, so every pixel is one of the palette's. One sample is one pixel of the
 // canvas (PORTRAIT_PX is 2).
 //
+// A garment (garments.ts) has no one turn: it is drawn a triangle of its net at a time, each with an inverse of its own.
+// So a sample is on a facet, a piece with the inverse it was read through, and what follows a place of the body (the
+// stains) works on parts and garments alike. The thighs a skirt covers aren't drawn: beside it a few of their pixels
+// showed for a moment.
+//
 // The gore goes with the parts: the card's own painter (bloodied.ts) stains the starting pose, at the card's own size and
 // seeded by the fighter, and each stained pixel is put on the part it covers (a rim's pixel on the part it rims). From
 // then on a pose shows the stain where the part is: nothing slides, and what an arm hid at the start stays clean.
 import { stainGlyph, stained, type Stain } from "../bloodied";
 import type { MakeCanvas } from "../ground";
-import { BORDER_PX, PORTRAIT_PX, portraitSide, RIM_PX, type Portrait } from "./cards";
+import { BORDER_PX, digitOf, PORTRAIT_PX, portraitSide, RIM_PX, type Portrait } from "./cards";
+import { NET, type Garment, type Net, type NetPoint } from "./garments";
 import { Fall, FLOOR, type FallEntry, type Pose } from "./ragdoll";
 
-/** The mosaic a body is drawn on, for a figure FLOOR pixels tall, and the place on it of the figure's foot: room for the
+/** The mosaic a body is drawn on, for a figure FLOOR pixels tall (a taller one's grows with it), and the place on it of the figure's foot: room for the
  * farthest a heavy blow throws a hand (230 x 190 cut some off). */
 const [WIDE, TALL, FOOT_X, FOOT_Y] = [290, 210, 145, 154];
-/** The parts from the back to the front: the arms before the torso, or a hand peeks out from under the waist. */
-const ORDER = [
-  "left_lower_leg", "left_upper_leg", "right_lower_leg", "right_upper_leg", "torso",
-  "left_lower_arm", "left_upper_arm", "right_lower_arm", "right_upper_arm", "head",
-];
+/** The parts from the back to the front: the arms before the torso, or a hand peeks out from under the waist. The
+ * garments go behind the legs or after the torso. */
+const LEGS = ["left_lower_leg", "left_upper_leg", "right_lower_leg", "right_upper_leg"];
+const ABOVE = ["left_lower_arm", "left_upper_arm", "right_lower_arm", "right_upper_arm", "head"];
 const PIXEL = PORTRAIT_PX;
 const RIM = RIM_PX / PIXEL; // the rim and the border, in the mosaic's pixels
 const EDGE = RIM + BORDER_PX / PIXEL;
 const OUT = RIM_PX + 2; // a part's stains reach this far outside it: the rim's
-const SHADE = 0.72; // an arm's shadow: this much of the light
-const TINT = 4; // how much a colour's tint counts against its light when its darker one is looked for
+const [DARKER, LESS] = [0.86, 0.03]; // a shadow's light (OKLab's), of the colour's: this much of it, less this
+const TINT = 8; // how much a colour's tint counts against its light when its darker one is looked for
+const HID = 0.6; // a skirt hides at most this share of an upper leg,
+const HIDDEN = 2 / 3; // ... and this share of what lies above its hem: the rest may show as it swings
 
-/** A piece read for drawing: its place, its size, its palette numbers (-1: nothing). */
+/** What a piece is to the ones beside it: a leg (or what hangs behind the legs), what is before the torso and the legs,
+ * and the rest of the body. */
+type Layer = "leg" | "garment" | "body";
+
+/** A piece read for drawing, a part or a garment: its place, its size, its palette numbers (-1: nothing). */
 interface Piece {
-  name: string;
+  name: string; // the part's ("": a garment)
+  garment: number; // the garment's number (-1: a part)
   arm: boolean;
+  layer: Layer;
   x: number;
   y: number;
   w: number;
@@ -66,11 +79,20 @@ export function cutOf(portrait: Portrait | undefined): Cut | null {
   let cut = cuts.get(portrait);
   if (cut) return cut;
   const size = portrait.height / FLOOR;
-  const pieces = ORDER.map((name): Piece => {
-    const { x, y, rows } = portrait.parts!.pieces[name];
-    const px = Int8Array.from(rows.join(""), (d) => (d === "." ? -1 : parseInt(d, 16)));
-    return { name, arm: name.endsWith("arm"), x, y, w: rows[0].length, h: rows.length, px };
-  });
+  const garments = portrait.parts.garments ?? [];
+  const read = ({ x, y, rows }: { x: number; y: number; rows: string[] }) => {
+    const px = Int8Array.from(rows.join(""), (d) => (d === "." ? -1 : digitOf(d)));
+    return { x, y, w: rows[0].length, h: rows.length, px };
+  };
+  const part = (name: string): Piece => {
+    const arm = name.endsWith("arm");
+    const p: Piece = { name, garment: -1, arm, layer: LEGS.includes(name) ? "leg" : "body", ...read(portrait.parts!.pieces[name]) };
+    if (name.endsWith("upper_leg")) p.px.fill(-1, 0, hidden(p, garments) * p.w);
+    return p;
+  };
+  const worn = (behind: boolean) =>
+    garments.flatMap((g, i): Piece[] => (!!g.behind === behind ? [{ name: "", garment: i, arm: false, layer: behind ? "leg" : "garment", ...read(g) }] : []));
+  const pieces = [...worn(true), ...LEGS.map(part), part("torso"), ...worn(false), ...ABOVE.map(part)];
   const inks = portrait.palette.map((c) => parseInt(c.slice(1), 16));
   const [w, h, ox, oy] = [WIDE, TALL, FOOT_X, FOOT_Y].map((v) => Math.round(v * size));
   cut = { portrait, pieces, scale: portrait.parts.scale, size, w, h, ox, oy, inks, darker: darkerOf(inks), falls: new Map() };
@@ -78,19 +100,38 @@ export function cutOf(portrait: Portrait | undefined): Cut | null {
   return cut;
 }
 
-/** Each colour's darker one: of the palette's colours with less light, the nearest to it at SHADE of its light. */
+/** How many of an upper leg's rows a skirt hides. */
+function hidden(leg: { y: number; h: number }, garments: Garment[]): number {
+  const over = garments.filter((g) => g.closed).map((g) => (g.y + g.rows.length - leg.y) / leg.h);
+  return Math.round(leg.h * Math.min(HID, Math.max(0, ...over) * HIDDEN));
+}
+
+/** Each colour's darker one: of the palette's colours with less light, the nearest to it in its shadow, the tint much
+ * more than the light: a white's is a grey, not the hair's brown that is as dark. */
 export function darkerOf(inks: number[]): number[] {
-  const rgb = inks.map((c) => [c >> 16, (c >> 8) & 255, c & 255]);
-  const light = ([r, g, b]: number[]) => 0.299 * r + 0.587 * g + 0.114 * b;
-  return rgb.map((c, i) => {
+  const lab = inks.map(toLab);
+  return lab.map((c, i) => {
     let [best, least] = [i, Infinity];
-    rgb.forEach((d, k) => {
-      if (light(d) >= light(c) - 1) return;
-      const far = (light(d) - light(c) * SHADE) ** 2 + TINT * (d[0] - d[2] - (c[0] - c[2]) * SHADE) ** 2;
+    lab.forEach((d, k) => {
+      if (d[0] >= c[0] - 0.004) return;
+      const far = (d[0] - c[0] * DARKER + LESS) ** 2 + (TINT * (d[1] - c[1])) ** 2 + (TINT * (d[2] - c[2])) ** 2;
       if (far < least) [best, least] = [k, far];
     });
     return best;
   });
+}
+
+/** A colour (0xRRGGBB) in OKLab, as the importer has them (portraitmaker.to_lab()). */
+function toLab(ink: number): [number, number, number] {
+  const [r, g, b] = [ink >> 16, (ink >> 8) & 255, ink & 255].map((v) => (v <= 0.04045 * 255 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
 }
 
 /** The fall of `entry` at `t` seconds, worked on from where it was last asked for (Infinity: at rest). */
@@ -103,25 +144,89 @@ export function fallAt(cut: Cut, entry: FallEntry, t: number): Fall {
 }
 const STEP_ROUND = 1 / 200; // a fall asked for at t stands up to a step past it
 
-/** A pose on the mosaic's grid: `ink`, the palette's number by mosaic pixel (-1: nothing), `on`, the piece each
+/** Where a pose shows a piece, the whole of a part or a triangle of a garment: the piece's number, and the way from a
+ * place on the samples' grid to one in the piece's pixels, [a, b, c, d, e, f]: (a x + b y + c, d x + e y + f). */
+interface Facet {
+  piece: number;
+  back: Affine;
+}
+type Affine = [number, number, number, number, number, number];
+
+/** A pose on the mosaic's grid: `ink`, the palette's number by mosaic pixel (-1: nothing), `on`, the facet each
  * sample is on (-1: none; a mosaic pixel's four are scale x scale), and `box`, the mosaic pixels the body and its border
  * are within: [left, top, right, bottom]. A frame has a few ms: everything below looks at the box alone. */
 export interface Drawn {
   ink: Int8Array;
-  on: Int8Array;
+  on: Int16Array;
+  facets: Facet[];
   box: Box;
 }
 type Box = [number, number, number, number];
 
-/** The place of a sample (its column and row) in piece `p`, in the piece's pixels, not whole. */
-function within(cut: Cut, p: Piece, pose: Pose, X: number, Y: number): [number, number] {
+/** The way from the samples' grid into part `p`. */
+function partBack(cut: Cut, p: Piece, pose: Pose): Affine {
   const [c, s, x, y, rx, ry] = pose[p.name];
   const k = cut.size * cut.scale;
-  const [a, b] = [X + 0.5 - (cut.ox * cut.scale + x * k), Y + 0.5 - (cut.oy * cut.scale + (y - FLOOR) * k)];
-  return [c * a + s * b + rx * k - p.x, c * b - s * a + ry * k - p.y];
+  const [ox, oy] = [cut.ox * cut.scale + x * k, cut.oy * cut.scale + (y - FLOOR) * k];
+  return [c, s, rx * k - p.x - c * ox - s * oy, -s, c, ry * k - p.y + s * ox - c * oy];
 }
 
-/** The sample a place in piece `p` (in its pixels) falls on: within()'s way back, as [column, row], not whole. */
+/** The place of a sample (its column and row) in the piece of a facet, in the piece's pixels, not whole. */
+function within([a, b, c, d, e, f]: Affine, X: number, Y: number): [number, number] {
+  const [x, y] = [X + 0.5, Y + 0.5];
+  return [a * x + b * y + c, d * x + e * y + f];
+}
+
+/** Where a net's point is on the samples' grid. */
+function onGrid(cut: Cut, q: NetPoint): [number, number] {
+  const k = cut.size * cut.scale;
+  return [cut.ox * cut.scale + q.x * k, cut.oy * cut.scale + (q.y - FLOOR) * k];
+}
+
+/** A garment's triangles: two to each patch of its net, each its corners on the samples' grid and the way back into the
+ * garment's pixels; one with no area has none (null). */
+function triangles(cut: Cut, p: Piece, net: Net): ({ corners: [number, number][]; back: Affine } | null)[] {
+  const out: ({ corners: [number, number][]; back: Affine } | null)[] = [];
+  const at = net.points.map((q) => onGrid(cut, q));
+  for (let i = 0; i < NET; i++)
+    for (let j = 0; j < NET; j++)
+      for (const half of [0, 1]) {
+        // the first from the patch's top left corner, the second from its bottom right one
+        const [r, c, way] = half ? [i + 1, j + 1, -1] : [i, j, 1];
+        const [o, across, down] = [at[r * (NET + 1) + c], at[r * (NET + 1) + c + way], at[(r + way) * (NET + 1) + c]];
+        const [bx, by, dx, dy] = [across[0] - o[0], across[1] - o[1], down[0] - o[0], down[1] - o[1]];
+        const area = bx * dy - by * dx;
+        if (Math.abs(area) < 1e-6) {
+          out.push(null);
+          continue;
+        }
+        const [u, v] = [(way * p.w) / NET / area, (way * p.h) / NET / area]; // a patch's sides in the garment's pixels
+        out.push({
+          corners: [o, across, down],
+          back: [
+            u * dy, -u * dx, (p.w * c) / NET - u * (dy * o[0] - dx * o[1]),
+            -v * by, v * bx, (p.h * r) / NET + v * (by * o[0] - bx * o[1]),
+          ],
+        });
+      }
+  return out;
+}
+
+/** The sample a place in a garment (in its pixels) falls on, as outOf(): through the triangle it is in, or the nearest
+ * one's when it is outside. */
+function outOfNet(cut: Cut, p: Piece, net: Net): (u: number, v: number) => [number, number] {
+  const at = net.points.map((q) => onGrid(cut, q));
+  return (u, v) => {
+    const [x, y] = [(u / p.w) * NET, (v / p.h) * NET];
+    const [j, i] = [x, y].map((k) => Math.min(NET - 1, Math.max(0, Math.floor(k))));
+    const [r, c, way] = x - j + (y - i) > 1 ? [i + 1, j + 1, -1] : [i, j, 1];
+    const [o, across, down] = [at[r * (NET + 1) + c], at[r * (NET + 1) + c + way], at[(r + way) * (NET + 1) + c]];
+    const [s, t] = [(x - c) * way, (y - r) * way];
+    return [o[0] + s * (across[0] - o[0]) + t * (down[0] - o[0]), o[1] + s * (across[1] - o[1]) + t * (down[1] - o[1])];
+  };
+}
+
+/** The sample a place in part `p` (in its pixels) falls on: within()'s way back, as [column, row], not whole. */
 function outOf(cut: Cut, p: Piece, pose: Pose): (u: number, v: number) => [number, number] {
   const [c, s, x, y, rx, ry] = pose[p.name];
   const k = cut.size * cut.scale;
@@ -132,32 +237,65 @@ function outOf(cut: Cut, p: Piece, pose: Pose): (u: number, v: number) => [numbe
   };
 }
 
-/** The mosaic of a pose. */
-export function drawn(cut: Cut, pose: Pose): Drawn {
+/** The mosaic of a pose, with the garments' `nets` (a fall's, at the pose's time). */
+export function drawn(cut: Cut, pose: Pose, nets: Net[] = []): Drawn {
   const { w, h, scale, pieces } = cut;
   const [W, H] = [w * scale, h * scale];
   const digit = new Int8Array(W * H).fill(-1);
-  const on = new Int8Array(W * H).fill(-1);
+  const on = new Int16Array(W * H).fill(-1);
+  const facets: Facet[] = [];
   const all = [W, H, 0, 0];
-  pieces.forEach((p, i) => {
-    const out = outOf(cut, p, pose);
-    const corners = [out(0, 0), out(p.w, 0), out(0, p.h), out(p.w, p.h)];
+  // the samples within these corners: a box, counted in `all`
+  const around = (corners: [number, number][]): Box => {
     const [xs, ys] = [corners.map((q) => q[0]), corners.map((q) => q[1])];
     const [x0, x1] = [Math.max(0, Math.floor(Math.min(...xs))), Math.min(W, Math.ceil(Math.max(...xs)))];
     const [y0, y1] = [Math.max(0, Math.floor(Math.min(...ys))), Math.min(H, Math.ceil(Math.max(...ys)))];
     [all[0], all[1], all[2], all[3]] = [Math.min(all[0], x0), Math.min(all[1], y0), Math.max(all[2], x1), Math.max(all[3], y1)];
+    return [x0, y0, x1, y1];
+  };
+  pieces.forEach((p, i) => {
+    if (p.garment >= 0) {
+      const net = nets[p.garment];
+      for (const t of net ? triangles(cut, p, net) : []) {
+        if (!t) continue;
+        const [x0, y0, x1, y1] = around(t.corners);
+        const [a, b, c, d, e, f] = t.back;
+        const [[ox, oy], across, down] = t.corners;
+        const [bx, by, dx, dy] = [across[0] - ox, across[1] - oy, down[0] - ox, down[1] - oy];
+        const area = bx * dy - by * dx;
+        for (let Y = y0; Y < y1; Y++)
+          for (let X = x0; X < x1; X++) {
+            const [x, y] = [X + 0.5, Y + 0.5];
+            const s1 = ((x - ox) * dy - (y - oy) * dx) / area;
+            const s2 = ((y - oy) * bx - (x - ox) * by) / area;
+            if (s1 < -1e-6 || s2 < -1e-6 || s1 + s2 > 1 + 1e-6) continue; // a hair wide: no gap between two triangles
+            const u = Math.min(p.w - 1, Math.max(0, Math.floor(a * x + b * y + c)));
+            const v = Math.min(p.h - 1, Math.max(0, Math.floor(d * x + e * y + f)));
+            const ink = p.px[v * p.w + u];
+            if (ink < 0) continue;
+            digit[Y * W + X] = ink;
+            on[Y * W + X] = facets.length;
+          }
+        facets.push({ piece: i, back: t.back });
+      }
+      return;
+    }
+    const out = outOf(cut, p, pose);
+    const [x0, y0, x1, y1] = around([out(0, 0), out(p.w, 0), out(0, p.h), out(p.w, p.h)]);
+    const back = partBack(cut, p, pose);
     // within(), a step at a time
     const [c, s] = pose[p.name];
     for (let Y = y0; Y < y1; Y++) {
-      let [u, v] = within(cut, p, pose, x0, Y);
+      let [u, v] = within(back, x0, Y);
       for (let X = x0; X < x1; X++, u += c, v -= s) {
         if (u < 0 || v < 0 || u >= p.w || v >= p.h) continue;
         const d = p.px[(v | 0) * p.w + (u | 0)];
         if (d < 0) continue;
         digit[Y * W + X] = d;
-        on[Y * W + X] = i;
+        on[Y * W + X] = facets.length;
       }
     }
+    facets.push({ piece: i, back });
   });
   const box: Box = [
     Math.max(0, Math.floor(all[0] / scale) - EDGE), Math.max(0, Math.floor(all[1] / scale) - EDGE),
@@ -165,31 +303,47 @@ export function drawn(cut: Cut, pose: Pose): Drawn {
   ];
   const ink = new Int8Array(w * h).fill(-1);
   const arm = new Uint8Array(w * h);
-  const votes = new Uint8Array(16);
+  const garment = new Uint8Array(w * h); // before the legs
+  const leg = new Uint8Array(w * h); // nothing but legs
+  const votes = new Uint8Array(cut.inks.length);
   for (let y = box[1]; y < box[3]; y++)
     for (let x = box[0]; x < box[2]; x++) {
       let hits = 0;
       let arms = 0;
+      let cloth = 0;
+      let bodies = 0;
       let best = -1;
       for (let k = 0; k < scale * scale; k++) {
         const i = (y * scale + ((k / scale) | 0)) * W + x * scale + (k % scale);
         const d = digit[i];
         if (d < 0) continue;
         if (!hits++) votes.fill(0);
-        if (pieces[on[i]].arm) arms++;
+        const p = pieces[facets[on[i]].piece];
+        if (p.arm) arms++;
+        if (p.layer === "garment") cloth++;
+        else if (p.layer === "body") bodies++;
         votes[d]++;
         if (best < 0 || votes[d] > votes[best]) best = d;
       }
       if (hits >= 2) ink[y * w + x] = best;
       if (arms >= 2) arm[y * w + x] = 1;
+      if (hits >= 2 && cloth >= 2) garment[y * w + x] = 1;
+      else if (hits >= 2 && !bodies) leg[y * w + x] = 1;
     }
+  // a garment's edge over a leg: a pixel of shadow beside it
+  if (nets.length)
+    for (let y = Math.max(1, box[1]); y < Math.min(h - 1, box[3]); y++)
+      for (let x = Math.max(1, box[0]); x < Math.min(w - 1, box[2]); x++) {
+        const i = y * w + x;
+        if (leg[i] && (garment[i - 1] || garment[i + 1] || garment[i - w] || garment[i + w])) ink[i] = cut.darker[ink[i]];
+      }
   // an arm over the body: a pixel of shadow beside it, or skin on skin is one shape
   for (let y = Math.max(1, box[1]); y < Math.min(h - 1, box[3]); y++)
     for (let x = Math.max(1, box[0]); x < Math.min(w - 1, box[2]); x++) {
       const i = y * w + x;
       if (ink[i] >= 0 && !arm[i] && (arm[i - 1] || arm[i + 1] || arm[i - w] || arm[i + w])) ink[i] = cut.darker[ink[i]];
     }
-  return { ink, on, box };
+  return { ink, on, facets, box };
 }
 
 /** The drawn pixels grown by `by` every way, on a grid `pad` pixels wider on every side. */
@@ -228,11 +382,11 @@ export function pixelsOf(cut: Cut, d: Drawn): Int32Array {
   return out;
 }
 
-/** The piece each drawn pixel belongs to: its sample's, else (the rim, an edge) the nearest's. The pixels, and theirs. */
-function owners(cut: Cut, on: Int8Array, pixels: Int32Array): [number[], Int8Array] {
+/** The facet each drawn pixel belongs to: its sample's, else (the rim, an edge) the nearest's. The pixels, and theirs. */
+function owners(cut: Cut, on: Int16Array, pixels: Int32Array): [number[], Int16Array] {
   const W = cut.w * PIXEL;
   const near = [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1];
-  const own = new Int8Array(on.length).fill(-1);
+  const own = new Int16Array(on.length).fill(-1);
   const all: number[] = [];
   for (let i = 0; i < on.length; i++)
     if (on[i] >= 0 && pixels[i]) {
@@ -253,11 +407,11 @@ function owners(cut: Cut, on: Int8Array, pixels: Int32Array): [number[], Int8Arr
   return [all, own];
 }
 
-/** Where a sample (its number on the grid) is in a piece's stains, or -1 outside them. */
-function spot(cut: Cut, p: Piece, pose: Pose, i: number): number {
+/** Where a sample (its number on the grid) of a facet is in the stains of the facet's piece, or -1 outside them. */
+function spot(cut: Cut, { piece, back }: Facet, i: number): number {
   const W = cut.w * PIXEL;
-  const [u, v] = within(cut, p, pose, i % W, Math.floor(i / W));
-  return stainAt(p, Math.floor(u), Math.floor(v));
+  const [u, v] = within(back, i % W, Math.floor(i / W));
+  return stainAt(cut.pieces[piece], Math.floor(u), Math.floor(v));
 }
 
 /** The number of a piece's pixel in its stains, or -1 outside them. */
@@ -267,10 +421,12 @@ function stainAt(p: Piece, u: number, v: number): number {
 }
 
 /** The stains of each piece: `stain` painted by the card's painter on the figure standing, as on a card of that portrait
- * (`key`: the fighter), and each stained pixel put on the piece it is on. */
-export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas): Stains {
-  const pose = new Fall(cut.portrait.parts!, cut.portrait.height, [1, "normal", 0, null]).pose();
-  const d = drawn(cut, pose);
+ * (`key`: the fighter), and each stained pixel put on the piece it is on. What a garment hides at the start stays clean.
+ * `entry`: the fall whose garments they are (a skirt's width is its own). */
+export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, [side, force, seed]: FallEntry = [1, "normal", 0, null]): Stains {
+  const fall = new Fall(cut.portrait.parts!, cut.portrait.height, [side, force, seed, null]);
+  const pose = fall.pose();
+  const d = drawn(cut, pose, fall.nets);
   const clean = pixelsOf(cut, d);
   const soiled = painted(cut, clean, key, stain, make);
   const [all, own] = owners(cut, d.on, clean);
@@ -278,16 +434,19 @@ export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas):
   const stains = cut.pieces.map((p) => new Int32Array((p.w + 2 * OUT) * (p.h + 2 * OUT)));
   // each piece's pixel looks for its own on the picture (none is missed), then each of the picture's puts its colour
   cut.pieces.forEach((p, i) => {
-    const out = outOf(cut, p, pose);
+    const out = p.garment < 0 ? outOf(cut, p, pose) : outOfNet(cut, p, fall.nets[p.garment]);
     for (let v = -OUT; v < p.h + OUT; v++)
       for (let u = -OUT; u < p.w + OUT; u++) {
         const [X, Y] = out(u + 0.5, v + 0.5).map(Math.floor);
-        if (X >= 0 && Y >= 0 && X < W && Y < H && own[Y * W + X] === i) stains[i][stainAt(p, u, v)] = soiled[Y * W + X];
+        if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const f = own[Y * W + X];
+        if (f >= 0 && d.facets[f].piece === i) stains[i][stainAt(p, u, v)] = soiled[Y * W + X];
       }
   });
   for (const i of all) {
-    const to = spot(cut, cut.pieces[own[i]], pose, i);
-    if (to >= 0) stains[own[i]][to] = soiled[i];
+    const facet = d.facets[own[i]];
+    const to = spot(cut, facet, i);
+    if (to >= 0) stains[facet.piece][to] = soiled[i];
   }
   return stains;
 }
@@ -317,11 +476,12 @@ export function painted(cut: Cut, clean: Int32Array, key: string, stain: Stain, 
 }
 
 /** The stains over a pose's pixels, each where its piece is. */
-export function soil(cut: Cut, pixels: Int32Array, d: Drawn, pose: Pose, stains: Stains): void {
+export function soil(cut: Cut, pixels: Int32Array, d: Drawn, stains: Stains): void {
   const [all, own] = owners(cut, d.on, pixels);
   for (const i of all) {
-    const from = spot(cut, cut.pieces[own[i]], pose, i);
-    if (from >= 0 && stains[own[i]][from]) pixels[i] = stains[own[i]][from];
+    const facet = d.facets[own[i]];
+    const from = spot(cut, facet, i);
+    if (from >= 0 && stains[facet.piece][from]) pixels[i] = stains[facet.piece][from];
   }
 }
 
@@ -364,7 +524,7 @@ export class Body {
     const [w, h] = [cut.w * PIXEL, cut.h * PIXEL];
     this.canvas = make(w, h);
     this.border = bordered ? make(w + 2 * BORDER_PX, h + 2 * BORDER_PX) : null;
-    this.stains = stain && stained(stain) ? stainsOf(cut, key, stain, make) : null;
+    this.stains = stain && stained(stain) ? stainsOf(cut, key, stain, make, entry) : null;
   }
 
   /** The figure's foot on the canvas, in its pixels from the left and from the bottom. */
@@ -383,10 +543,9 @@ export class Body {
     // one killed lying lies where their card did, and the blow's shove shows
     const [x, y] = fall.flat ? [0, FLOOR / 2] : fall.middle();
     this.middle = [x * cut.size * PIXEL, (FLOOR - y) * cut.size * PIXEL];
-    const pose = fall.pose();
-    const d = drawn(cut, pose);
+    const d = drawn(cut, fall.pose(), fall.nets);
     const pixels = pixelsOf(cut, d);
-    if (this.stains) soil(cut, pixels, d, pose, this.stains);
+    if (this.stains) soil(cut, pixels, d, this.stains);
     const [W, box] = [cut.w * PIXEL, d.box.map((v) => v * PIXEL) as Box];
     fill(this.canvas, box, (x, y) => pixels[y * W + x]);
     if (this.border) {

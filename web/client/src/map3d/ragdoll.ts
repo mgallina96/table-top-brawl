@@ -3,19 +3,24 @@
 // a 96th of the figure's height. One killed standing is thrown to their side while the card tips from its lean onto the
 // floor; gravity in the plane fades with the tip. One killed lying starts turned a quarter, the card flat: no weight in
 // its plane, only the blow's jolt and the limbs letting go.
+// What the body wears over its legs hangs on it (garments.ts): it moves nothing of the body, but that a skirt keeps the
+// knees within its hem.
 // The numbers were tuned by eye with the user on the prototype (openspec: map-3d-ragdoll, prototype/): the falls are what
 // they approved, so compare with it before changing one.
 //
 // No clock and no Math.random: the time comes in, the chance from the seed, and steps are counted, so the same inputs
 // give the same body whatever the frames drawn. No three.js and no canvas: bodies.ts draws it, scene.ts places it.
+import { Nets, type Garment, type Net } from "./garments";
 
 /** A portrait's body in parts (portraits.py): left and right are the picture's; `joints` and the pieces' places are in
- * the parts' pixels, `scale` of them to one of the portrait's; `stand`: each piece's angle in the portrait's pose. */
+ * the parts' pixels, `scale` of them to one of the portrait's; `stand`: each piece's angle in the portrait's pose;
+ * `garments`: what hangs over the legs, from the back to the front. */
 export interface Parts {
   scale: number;
   joints: Record<string, [number, number]>;
   stand?: Record<string, number>;
   pieces: Record<string, { x: number; y: number; rows: string[] }>;
+  garments?: Garment[];
 }
 
 /** How a fighter fell, as the map node's `falls` has it: the side (1 right, -1 left), the force, the seed and, for one
@@ -33,6 +38,9 @@ const BLOW = 95; // how fast a normal blow throws the chest
 const TIP_AT = 0.1; // the card starts to tip
 const SLOW = 1.5; // nothing faster than this: at rest
 const RAD = Math.PI / 180;
+const HELD = 5; // a limit the starting pose is past is this much wider than that pose, in degrees
+const WORN = 1; // a garment's mass, against MASS
+const FOLDS = 0.45; // a garment takes its own fold in this long, once the card is halfway down
 
 /** Each part: the one it hangs from, the joint it turns about, the point at its other end; and how far it may turn from
  * its place in the T-pose against the part it hangs from (degrees), measured from the point `from`. */
@@ -112,6 +120,17 @@ function chances(seed: number): () => number {
   };
 }
 
+/** A joint's limit, widened to hold the bend it starts with: else the first step throws the limb open. */
+function holding([least, most]: [number, number], start: number): [number, number] {
+  const a = within180(start);
+  return [a < least ? a - HELD : least, a > most ? a + HELD : most];
+}
+
+/** An angle in degrees as one from -180 to 180. */
+function within180(a: number): number {
+  return ((((a + 180) % 360) + 360) % 360) - 180;
+}
+
 /** The joints in the T-pose, in the fall's units, with the ends the file doesn't name: the head's top, the wrists (at the
  * figure's edges) and the ankles (on the floor). `tall`: the portrait's rows. */
 export function jointsOf(parts: Parts, tall: number): Record<string, [number, number]> {
@@ -138,13 +157,20 @@ export class Fall {
   private readonly tipFor: number;
   private readonly loose: [number, number];
   private landed = false;
+  /** How far each joint may turn, in degrees: BONES' limits, wide enough for the pose the figure starts in. */
+  readonly limits: Record<string, [number, number]>;
+  private readonly worn: Nets;
   private readonly all: Point[];
   private readonly links: [Point, Point, number][];
 
   constructor(parts: Parts, tall: number, [side, force, seed, push]: FallEntry) {
     this.flat = !!push;
     const j = (this.rest = jointsOf(parts, tall));
-    this.stand(parts.stand ?? {});
+    const stand = parts.stand ?? {};
+    this.stand(stand);
+    this.limits = Object.fromEntries(LIMITED.map(({ name, limit }) => [name, holding(limit, stand[name] ?? 0)]));
+    // the garments' chances are their own: the body's stay what they are without them
+    this.worn = new Nets(parts.garments ?? [], parts.scale * (tall / FLOOR), j, push ?? [side, 0], chances(seed * 104729 + 7));
     const p = this.points;
     const r = chances(seed * 7919 + 13);
     const n = () => r() * 2 - 1;
@@ -160,6 +186,7 @@ export class Fall {
       this.jolt(side, FORCES[force] ?? 1, push, chances(seed * 7919 + 13));
       this.loose = [0, 0];
       this.tipFor = 0;
+      this.flap(0);
       return;
     }
     // the blow: at the chest and the head, away from the striker; the knees give way, to a side the seed picks
@@ -181,6 +208,20 @@ export class Fall {
     for (const k of CHEST) p[k].vx += lean;
     this.loose = [r(), r()];
     this.tipFor = 0.62 + 0.08 * r();
+    this.flap(0);
+  }
+
+  /** The garments' nets, as they hang now. */
+  get nets(): Net[] {
+    return this.worn.all;
+  }
+
+  /** The garments `h` seconds on; the speed of their fastest point. */
+  private flap(h: number): number {
+    if (!this.worn.all.length) return 0;
+    const since = this.flat ? this.t : this.t - TIP_AT - this.tipFor / 2;
+    const ease = this.flat || this.landed ? Math.min(1, Math.max(0, since / FOLDS)) : 0;
+    return this.worn.step(h, this.t, this.pose(), this.points, ease * ease * (3 - 2 * ease));
   }
 
   /** Killed lying: the figure turned a quarter to `side` about its middle, as the tipped card shows it, and struck. */
@@ -261,8 +302,7 @@ export class Fall {
 
   /** How far a part is turned against the one it hangs from, in degrees, from -180 to 180. */
   bend(name: string): number {
-    const a = (this.turn(name) - this.turn(BONES[name].parent!)) / RAD;
-    return ((((a + 180) % 360) + 360) % 360) - 180;
+    return within180((this.turn(name) - this.turn(BONES[name].parent!)) / RAD);
   }
 
   /** The fall at `t` seconds from its start (never back), or at rest. */
@@ -295,13 +335,14 @@ export class Fall {
       q.vy = (q.y - q.py) / STEP;
       most = Math.max(most, Math.hypot(q.vx, q.vy));
     }
+    most = Math.max(most, this.flap(STEP));
     if (flat && (most < SLOW || this.t + STEP > LONGEST)) this.still = true;
   }
 
   /** The floor stops the card: the loose limbs spread a little from the body's middle. */
   private land(): void {
     this.landed = true;
-    const [mx, my] = this.middle();
+    const [mx, my] = this.middle(false); // the body's alone: what it wears doesn't change how it falls
     for (const [k, speed] of LOOSE) {
       const q = this.points[k];
       const [x, y] = [q.x - mx, q.y - my];
@@ -323,7 +364,9 @@ export class Fall {
       b.x -= x * f * b.w;
       b.y -= y * f * b.w;
     }
-    for (const { name, joint, end, from, limit } of LIMITED) {
+    this.close();
+    for (const { name, joint, end, from } of LIMITED) {
+      const limit = this.limits[name];
       const a = this.bend(name);
       const over = a < limit[0] ? a - limit[0] : a > limit[1] ? a - limit[1] : 0;
       if (!over) continue;
@@ -354,6 +397,19 @@ export class Fall {
       }
   }
 
+  /** The knees put back within a skirt's hem. */
+  private close(): void {
+    const { left_knee: a, right_knee: b } = this.points;
+    const [x, y] = [b.x - a.x, b.y - a.y];
+    const d = Math.hypot(x, y);
+    if (d <= this.worn.knees) return;
+    const f = (d - this.worn.knees) / d / (a.w + b.w);
+    a.x += x * f * a.w;
+    a.y += y * f * a.w;
+    b.x -= x * f * b.w;
+    b.y -= y * f * b.w;
+  }
+
   /** Each part's place now. */
   pose(): Pose {
     const out: Pose = {};
@@ -365,9 +421,12 @@ export class Fall {
     return out;
   }
 
-  /** The body's middle: what ends on the middle of its cell. */
-  middle(): [number, number] {
+  /** The body's middle, what it wears counted (`worn`): what ends on the middle of its cell. */
+  middle(worn = true): [number, number] {
     let [x, y, m] = [0, 0, 0];
+    if (worn)
+      for (const { points } of this.nets)
+        for (const q of points) [x, y, m] = [x + (q.x * WORN) / points.length, y + (q.y * WORN) / points.length, m + WORN / points.length];
     for (const k of MIDDLE) {
       const q = this.points[k];
       x += q.x / q.w;

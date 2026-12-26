@@ -32,10 +32,11 @@ export const CHEST_TEXT = 0.22; // the label's text: this many cells tall (its e
 export const CHEST_DOWN = 0.4; // the plate's middle: this share of the way down the picture's ink
 export const CHEST_FONT = '"Fira Code", monospace'; // the screen's font, bold
 
-export const PORTRAIT_PX = 2; // a portrait's pixel, in the card canvas's (96 rows: a person's 192 px)
+export const PORTRAIT_PX = 2; // a portrait's pixel, in the card canvas's (128 rows: 256 px; 96, the first ones: a person's 192)
 export const BORDER_PX = 8; // a portrait's border in the side overlay, outside its rim: this wide, in the same pixels
 
-/** A portrait: palette-indexed pixels, a row a string, a hex digit a pixel and "." for nothing (portraits.py). */
+/** A portrait: palette-indexed pixels, a row a string, a digit a pixel (portraits.py: 0 to 9, then a to v)
+ * and "." for nothing. */
 export interface Portrait {
   width: number;
   height: number;
@@ -43,6 +44,9 @@ export interface Portrait {
   rows: string[];
   parts?: Parts; // the body in parts (map-3d-ragdoll): how it falls when they are killed
 }
+
+/** The palette's number of a portrait's digit. */
+export const digitOf = (digit: string): number => parseInt(digit, 36);
 
 /** The person shape: every fighter with no portrait and no icon, in their side's colour. */
 export const PERSON: IconShape[] = [
@@ -141,7 +145,7 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
 function portraitCanvas(p: Portrait, make: MakeCanvas): HTMLCanvasElement {
   const canvas = make(portraitSide(p), portraitSide(p));
   fillPortrait(canvas, p, 0, RIM_PX, () => "#000");
-  fillPortrait(canvas, p, 0, 0, (digit) => p.palette[parseInt(digit, 16)]);
+  fillPortrait(canvas, p, 0, 0, (digit) => p.palette[digitOf(digit)]);
   return canvas;
 }
 
