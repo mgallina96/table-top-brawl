@@ -3,6 +3,7 @@
 A sheet's `portrait` names one; the web client's 3D view draws it on the fighter's card (`cards.ts`), sent with the map
 by `fights.present.map.layers.ground_layers()`. The file is made by `fights-portrait` (`fights.portraiter`): `width`,
 `height`, `palette` (`#rrggbb` colours), `rows` (a string a row: one of DIGITS a pixel, EMPTY for nothing), maybe
+`raised` (how many of the rows are above the head: an arm held up, which must not make the fighter smaller),
 `parts` (map-3d-ragdoll: the body in ten PIECES at SCALE times the detail, with the JOINTS between them, and maybe the
 `garments` over its legs, a skirt or a coat's panels, for the 3D view's falls) and `source` (the hints it was made with,
 which only the importer reads).
@@ -23,13 +24,14 @@ from fights.engine import settings as SET
 
 PORTRAITS_PATH = paths.PORTRAITS  # settings.activate() points it at the active setting's layers
 SUFFIX = ".json"
-MAX_SIDE = 128  # a portrait's longest side, in pixels
+MAX_SIDE = 128  # a portrait's width, and its height from the head's top down, at most, in pixels
+MAX_RAISED = 64  # its rows above the head, at most
 DIGITS = "0123456789abcdefghijklmnopqrstuv"  # a pixel's colour, by its number (capitals read the same)
 MAX_COLOURS = len(DIGITS)  # one digit a pixel
 EMPTY = "."  # a pixel of nothing
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 KEYS = ("width", "height", "palette", "rows")  # what a file must have; OPTIONAL may follow
-OPTIONAL = ("parts", "source")
+OPTIONAL = ("raised", "parts", "source")
 SCALE = 2  # the parts' pixels to one of the portrait's
 MAX_PART = (
     384  # how far a piece or a joint can be from the corner, in the parts' pixels: a T-pose may be wider than tall
@@ -52,7 +54,8 @@ class PortraitError(ValueError):
 class Portrait:
     """A portrait: its size in pixels, its colours, its rows from the top, its parts and the hints it was made with.
 
-    `parts` as in the file (None: none): `scale`, `joints`, `stand`, `pieces` and `garments`.
+    `parts` as in the file (None: none): `scale`, `joints`, `stand`, `pieces` and `garments`. `raised`: its rows above
+    the head.
     """
 
     width: int
@@ -61,11 +64,12 @@ class Portrait:
     rows: tuple[str, ...]
     parts: dict | None = None
     source: dict = field(default_factory=dict, compare=False)
+    raised: int = 0
 
     def wire(self) -> dict:
         """What a client draws it from (the file without its `source`)."""
         out = {"width": self.width, "height": self.height, "palette": list(self.palette), "rows": list(self.rows)}
-        return out | ({"parts": self.parts} if self.parts else {})
+        return out | {k: v for k, v in (("raised", self.raised), ("parts", self.parts)) if v}
 
 
 def find(name: str) -> Path | None:
@@ -115,7 +119,8 @@ def parse(data: object, where: str = "portrait") -> Portrait:
         msg = f"{where}: {problem}"
         raise PortraitError(msg)
     d: dict = data  # type: ignore[assignment]  checked above
-    return Portrait(d["width"], d["height"], tuple(d["palette"]), tuple(d["rows"]), d.get("parts"), d.get("source", {}))
+    size, source = (d["width"], d["height"]), d.get("source", {})
+    return Portrait(*size, tuple(d["palette"]), tuple(d["rows"]), d.get("parts"), source, d.get("raised", 0))
 
 
 def _problem(data: object) -> str | None:
@@ -126,17 +131,26 @@ def _problem(data: object) -> str | None:
         return f"no {', '.join(missing)}"
     if extra := sorted(set(data) - {*KEYS, *OPTIONAL}):
         return f"unknown {', '.join(extra)}"
-    for side in ("width", "height"):
-        if type(data[side]) is not int or not 1 <= data[side] <= MAX_SIDE:
-            return f"{side} must be a whole number from 1 to {MAX_SIDE}"
     if not isinstance(data.get("source", {}), dict):
         return "source must be an object"
     return (
-        _palette_problem(data["palette"])
+        _size_problem(data)
+        or _palette_problem(data["palette"])
         or _rows_problem(data["rows"], data["width"], data["height"], len(data["palette"]))
         or ("parts" in data and _parts_problem(data["parts"], len(data["palette"])))
         or None
     )
+
+
+def _size_problem(data: dict) -> str | None:
+    """What is wrong with a portrait's width, its height or its rows above the head (None: nothing)."""
+    raised = data.get("raised", 0)
+    if type(raised) is not int or not 0 <= raised <= MAX_RAISED:
+        return f"raised must be a whole number from 0 to {MAX_RAISED}"
+    for side, least in (("width", 0), ("height", raised)):
+        if type(data[side]) is not int or not 1 <= data[side] - least <= MAX_SIDE:
+            return f"{side} must be a whole number from {least + 1} to {least + MAX_SIDE}"
+    return None
 
 
 def _palette_problem(palette: object) -> str | None:

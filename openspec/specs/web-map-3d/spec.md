@@ -191,7 +191,8 @@ to each of its pixels, unsmoothed, centred with its last row at the card's feet,
 (the picture is that much wider and taller on every side); else the icon's
 mosaic for a fighter with an icon; else the client's person shape; these two in the side's colour. An icon's card SHALL
 be the footprint's size (1.45 cells tall for a humanoid on one cell), with a portrait too, and any other card 1.45
-cells tall. The card SHALL have a dark shadow at its feet and its label printed on its chest (The chest label), in the
+cells tall; the rows of a portrait above its head (`raised`, fighter-portraits) SHALL reach over that height, so that an arm held up
+makes nobody smaller, standing or falling. The card SHALL have a dark shadow at its feet and its label printed on its chest (The chest label), in the
 side's colour, a portrait's card no label. The ring of the side's colour at its feet and the name tag with the fighter's
 label above it SHALL show only while the side overlay shows (The side overlay in 3D), the tag drawn over everything.
 A lying fighter and a body SHALL lie flat on their cell, turned to the side they fell to; a lying fighter SHALL keep
@@ -218,6 +219,11 @@ their name tag, over the lying card, while the side overlay shows; a body SHALL 
 - **WHEN** a fighter whose portrait has a red and a white half stands on a map in 3D, on the blue side
 - **THEN** their card is 1.45 cells tall and its picture holds that red and that white, unblended, a black rim around
   them, and no label: neither the side's blue nor the label's plate
+
+#### Scenario: An arm over the head
+
+- **WHEN** two fighters stand on the map with the same portrait, one with 12 more rows, an arm over the head, as `raised`
+- **THEN** a pixel of either is as large, and the second's picture is those 12 rows taller
 
 #### Scenario: A portrait and an icon
 

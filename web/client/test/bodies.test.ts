@@ -299,6 +299,13 @@ describe("garments drawn (fighter-garments)", () => {
     expect(darkerOf([0xfafafa, 0xb4b4b6, 0xe0c8a8, 0x402010])[0]).toBe(1);
   });
 
+  it("A portrait with an arm over the head falls as large as without it", () => {
+    const raised = { ...SKIRTED, height: SKIRTED.height + 9, raised: 9, rows: [...Array(9).fill("0".repeat(SKIRTED.width)), ...SKIRTED.rows] };
+    const [a, b] = [cutOf(SKIRTED)!, cutOf(raised)!];
+    expect([b.w, b.h, b.size]).toEqual([a.w, a.h, a.size]);
+    for (const entry of FALLS) expect(fallAt(b, entry, Infinity).pose()).toEqual(fallAt(a, entry, Infinity).pose());
+  });
+
   it('Scenario "A finer portrait": the same pose on a grid a third finer, and nothing cut by the canvas', () => {
     const [coarse, finer] = [cutOf(SKIRTED)!, cutOf(FINE)!];
     expect([coarse.w, coarse.h, finer.w, finer.h]).toEqual([290, 210, 387, 280]);

@@ -5,7 +5,7 @@ import { createCanvas, Path2D as SkiaPath2D } from "@napi-rs/canvas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MakeCanvas } from "../src/icons";
 import type { Cell } from "../src/protocol";
-import { BORDER_PX, borderCanvas, cardCanvas, cardsOf, CHEST_W, inkAt, looksOf, PERSON_CELLS, PLATE, type Card, type Portrait } from "../src/map3d/cards";
+import { bodyRows, BORDER_PX, borderCanvas, cardCanvas, cardSide, cardsOf, CHEST_W, inkAt, inkBox, looksOf, PERSON_CELLS, PLATE, PORTRAIT_PX, type Card, type Portrait } from "../src/map3d/cards";
 import { stainKey } from "../src/bloodied";
 import type { FigureEntry, IconShape } from "../src/icons";
 
@@ -296,6 +296,16 @@ describe("portraits (fighter-portraits)", () => {
     for (let i = 0; i < data.length; i += 4) out.add(data[i + 3] ? `#${[0, 1, 2].map((k) => data[i + k].toString(16).padStart(2, "0")).join("")}` : "");
     return out;
   };
+
+  it('Scenario "An arm over the head": the body is as tall as another\'s, the arm above it', () => {
+    const arm = Array(12).fill("0".repeat(4) + ".".repeat(28));
+    const raised: Portrait = { ...HALVES, height: 108, raised: 12, rows: [...arm, ...HALVES.rows] };
+    expect([bodyRows(raised), cardSide(raised)]).toEqual([bodyRows(HALVES), cardSide(HALVES)]); // a pixel of either is as large on the card
+    const [p, was] = [raised, HALVES].map((q) => cardCanvas(cardOf(), {}, make, { halves: q }));
+    expect(p.height - was.height).toBe(12 * PORTRAIT_PX);
+    const box = (c: HTMLCanvasElement) => inkBox(c.getContext("2d")!, c.width, c.height)!;
+    expect(box(p)[3] - box(p)[1] - (box(was)[3] - box(was)[1])).toBe(13 * PORTRAIT_PX); // the arm and the empty row at the head's top
+  });
 
   it('Scenario "A fighter with a portrait": 1.45 tall, its two colours unblended over a black rim, no label', () => {
     const card = cardOf();

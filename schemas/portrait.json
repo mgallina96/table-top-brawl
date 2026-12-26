@@ -12,8 +12,14 @@
     "height": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 128,
+      "maximum": 192,
       "description": "Its height in pixels: as many rows."
+    },
+    "raised": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "description": "How many of the rows are above the head, an arm held up: they add no size to the fighter."
     },
     "palette": {
       "type": "array",

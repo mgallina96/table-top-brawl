@@ -88,6 +88,9 @@ def test_a_row_too_short(portraits_in):
         {"width": 0},
         {"width": True},
         {"height": 129},
+        {"raised": 2},
+        {"raised": -1},
+        {"raised": 65},
         {"palette": []},
         {"palette": ["#101010"] * 33},
         {"palette": ["black", "#ffffff"]},
@@ -375,6 +378,26 @@ def test_a_drawn_figure(importer, tree, tmp_path):
     assert B.portrait_errors(read(sheet_file(tree))) == []
 
 
+def test_an_arm_over_the_head(importer, tree, tmp_path):
+    """Scenario "An arm over the head": the head and the body take the rows they take without it, the arm more."""
+    picture = figure(tmp_path / "zoya.png")
+    assert importer(picture)[0] == 0
+    plain = PT.read(portrait_file(tree))
+    up = 25  # how far over the head
+    with Image.open(picture) as im:
+        ImageDraw.Draw(im).rectangle((190, TOP - up, 215, TOP + 60), fill=SKIN)
+        im.save(picture)
+    hints = write(tmp_path / "hints.json", {"crown": up / (FEET - TOP + up)})
+    assert importer(picture, "--hints", str(hints))[0] == 0
+    p = PT.read(portrait_file(tree))
+    assert p.raised == round(PM.ROWS * up / (FEET - TOP)) > 0 == plain.raised
+    assert p.height == len(p.rows) == PM.ROWS + p.raised and p.wire()["raised"] == p.raised
+    assert "raised" not in plain.wire()
+    # row by row from the shoulders down, as wide as without the arm
+    wide, was = ([len(r) - r.count(PT.EMPTY) for r in q.rows[-100:]] for q in (p, plain))
+    assert max(abs(a - b) for a, b in zip(wide, was, strict=True)) <= 2  # noqa: PLR2004  the grid's offset
+
+
 def test_the_backdrop_between_an_arm_and_the_body(importer, tree, tmp_path):
     """Scenario "The backdrop between an arm and the body": what the arm encloses is `.`, the arm round it isn't."""
     importer(figure(tmp_path / "zoya.png"))
@@ -445,6 +468,8 @@ def test_a_missing_dependency(importer, tree, tmp_path, monkeypatch):
         {"cloth": [[[0, 0], [1, 1]]]},
         {"skin": 3},
         {"own_skin": True},
+        {"crown": 0.5},
+        {"crown": "up"},
         {"skin": [], "own_skin": 1},
         {"face_outline": [[0, 0], [1, 1]]},
     ],

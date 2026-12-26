@@ -42,6 +42,7 @@ export interface Portrait {
   height: number;
   palette: string[];
   rows: string[];
+  raised?: number; // how many of the rows are above the head (an arm held up): they don't count in the fighter's size
   parts?: Parts; // the body in parts (map-3d-ragdoll): how it falls when they are killed
 }
 
@@ -156,6 +157,16 @@ export function borderCanvas(p: Portrait, make: MakeCanvas): HTMLCanvasElement {
   const canvas = make(side, side);
   fillPortrait(canvas, p, BORDER_PX, RIM_PX + BORDER_PX, () => "#fff");
   return canvas;
+}
+
+/** A portrait's rows from the top of the head down: what makes the fighter as tall as another. */
+export function bodyRows(p: Portrait): number {
+  return p.height - (p.raised ?? 0);
+}
+
+/** What is as wide as the card (`Card.w`), in the canvas's pixels: the picture's side without what is above the head. */
+export function cardSide(p: Portrait): number {
+  return Math.max(p.width, bodyRows(p)) * PORTRAIT_PX + 2 * RIM_PX;
 }
 
 /** A side of a portrait's picture, in its canvas's pixels. */

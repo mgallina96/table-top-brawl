@@ -16,7 +16,7 @@
 // then on a pose shows the stain where the part is: nothing slides, and what an arm hid at the start stays clean.
 import { stainGlyph, stained, type Stain } from "../bloodied";
 import type { MakeCanvas } from "../ground";
-import { BORDER_PX, digitOf, PORTRAIT_PX, portraitSide, RIM_PX, type Portrait } from "./cards";
+import { BORDER_PX, bodyRows, digitOf, PORTRAIT_PX, portraitSide, RIM_PX, type Portrait } from "./cards";
 import { NET, type Garment, type Net, type NetPoint } from "./garments";
 import { Fall, FLOOR, type FallEntry, type Pose } from "./ragdoll";
 
@@ -78,7 +78,7 @@ export function cutOf(portrait: Portrait | undefined): Cut | null {
   if (!portrait?.parts) return null;
   let cut = cuts.get(portrait);
   if (cut) return cut;
-  const size = portrait.height / FLOOR;
+  const size = bodyRows(portrait) / FLOOR;
   const garments = portrait.parts.garments ?? [];
   const read = ({ x, y, rows }: { x: number; y: number; rows: string[] }) => {
     const px = Int8Array.from(rows.join(""), (d) => (d === "." ? -1 : digitOf(d)));
@@ -139,7 +139,7 @@ export function fallAt(cut: Cut, entry: FallEntry, t: number): Fall {
   const key = entry.join();
   let fall = cut.falls.get(key);
   // from the start again for a time before it: the same death seen twice (an undo, the replay)
-  if (!fall || fall.t > t + STEP_ROUND) cut.falls.set(key, (fall = new Fall(cut.portrait.parts!, cut.portrait.height, entry)));
+  if (!fall || fall.t > t + STEP_ROUND) cut.falls.set(key, (fall = new Fall(cut.portrait.parts!, bodyRows(cut.portrait), entry)));
   return fall.at(t);
 }
 const STEP_ROUND = 1 / 200; // a fall asked for at t stands up to a step past it
@@ -424,7 +424,7 @@ function stainAt(p: Piece, u: number, v: number): number {
  * (`key`: the fighter), and each stained pixel put on the piece it is on. What a garment hides at the start stays clean.
  * `entry`: the fall whose garments they are (a skirt's width is its own). */
 export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, [side, force, seed]: FallEntry = [1, "normal", 0, null]): Stains {
-  const fall = new Fall(cut.portrait.parts!, cut.portrait.height, [side, force, seed, null]);
+  const fall = new Fall(cut.portrait.parts!, bodyRows(cut.portrait), [side, force, seed, null]);
   const pose = fall.pose();
   const d = drawn(cut, pose, fall.nets);
   const clean = pixelsOf(cut, d);

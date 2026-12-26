@@ -817,6 +817,9 @@ remembered in the data root's `settings.json`). Its shape, and why:
   132 px a cell): the design's CARD_SCALE 3 was sized for a 48 px picture that never was. Nothing assumes a
   one-colour picture (the plate and the stains go over any ink): portraits are multicolour. The side ring and the
   tag anchor are built only with the side overlay on (it is in the rebuild key); the dark disc at the feet always.
+- **A raised arm doesn't count in a fighter's height.** A portrait's `raised` rows are above the head (the importer's
+  `crown` hint): bodyRows() and cardSide() (`cards.ts`) size the card and its fall by the rest, so the picture stands
+  taller than the card and every body is as tall.
 - **A portrait is indexed pixels, and its features are never drawn (fighter-portraits).** `portraits/<name>.json` holds
   a digit a pixel (`0`-`9`, then `a`-`v`: 32 colours, and a hex file still reads the same) and its palette: the engine checks it with the standard library, it diffs, and it goes in the
   node as it is (some 30 to 50 kB with its parts, kept by the tree's patches like the icons' shapes), where a PNG would need a decoder in the engine or a route of

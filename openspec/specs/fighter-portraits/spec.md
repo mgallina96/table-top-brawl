@@ -6,7 +6,8 @@ from a render, and how it reaches the 3D view, which draws it on the fighter's c
 ## Requirements
 ### Requirement: Portrait files
 A portrait SHALL be the file `portraits/<name>.json` of the first setting along the chain that has it, read by
-`portraits.load(name)`: `width` and `height` (1 to 128), `palette` (1 to 32 `#rrggbb` colours), `rows` (`height`
+`portraits.load(name)`: `width` and `height` (1 to 128, the height more by `raised`), an optional `raised` (0 to 64: how many
+of the rows are above the head, an arm held up; 0 when missing), `palette` (1 to 32 `#rrggbb` colours), `rows` (`height`
 strings of `width` characters, each `.` for nothing or a digit naming a palette colour: `0` to `9`, then `a` to `v`), an optional `parts` and an
 optional `source`, which the game ignores. `parts` SHALL hold `scale` (2: its pixels to one of the portrait's), `joints` (the ten points `neck`, `pelvis`,
 and the left and right shoulder, elbow, hip and knee, in the parts' pixels), `stand` (each part's angle in the
@@ -75,7 +76,7 @@ nothing in the rules or on the flat map.
 
 ### Requirement: Portraits sent with the map
 The map node of a `layers` session SHALL carry `portraits`, each shown fighter's portrait by name (`width`, `height`,
-`palette`, `rows`, `parts` when it has them, never `source`), once each, and `portrait_of`, the name by fighter id, for the living and the dead.
+`palette`, `rows`, `raised` and `parts` when it has them, never `source`), once each, and `portrait_of`, the name by fighter id, for the living and the dead.
 A portrait that can't be loaded SHALL be left out, the fighter drawn as without one.
 
 #### Scenario: Two fighters with one portrait
@@ -92,13 +93,15 @@ A portrait that can't be loaded SHALL be left out, the fighter drawn as without 
 
 ### Requirement: The portrait importer
 `fights-portrait NAME PICTURE` SHALL make a portrait from a full-body picture on a plain backdrop and write it to the
-fighter's setting's `portraits/` folder, naming it in the sheet's `portrait`. The portrait SHALL be 128 rows tall,
+fighter's setting's `portraits/` folder, naming it in the sheet's `portrait`. The portrait SHALL be 128 rows tall
+from the top of the head, or of the figure when the hints give no `crown` (how far down the figure the top of the head is, for an arm
+held over it), with the rows above it over those, as `raised`,
 cropped to the figure, with at most 32 colours, and the same picture and hints SHALL give the same file. `--hints FILE`
 SHALL give the face's box or outline and the outlines of pale cloth or of the skin (Clothes keep their colours) as fractions of the figure's box; they are kept in `source` and
 used again when the fighter is imported without `--hints`. `--preview FILE` SHALL write an enlarged PNG and change
 neither the portrait nor the sheet. A picture with no figure found, or a missing importer dependency, SHALL end with a
 message saying so and write nothing. `--t-pose PICTURE` SHALL add `parts`, cut from a full-body picture of the same
-fighter with the arms held out level, in the portrait's palette, the figure as tall as the portrait's; the hints' `t_pose` may give its face, its
+fighter with the arms held out level, in the portrait's palette, the figure 128 rows tall as the portrait's body; the hints' `t_pose` may give its face, its
 cloth, its skin, its joints, its outlines, its garments (Garments from the T-pose) and `stand`, and is kept in `source`. An import without `--t-pose` SHALL keep the
 parts the portrait has when its palette and its height come out the same, else drop them and say so. With `--t-pose` the preview SHALL
 show the parts and falls too.
@@ -106,6 +109,10 @@ show the parts and falls too.
 #### Scenario: A drawn figure
 - **WHEN** a test picture of a figure on a grey backdrop is imported for a fixture fighter
 - **THEN** a portrait 128 rows tall with at most 32 colours is written, its corner is `.`, and the sheet names it
+
+#### Scenario: An arm over the head
+- **WHEN** a figure with an arm held up is imported with the `crown` of its head
+- **THEN** its head and body take the 128 rows they take without the arm, and `raised` counts the rows of the arm above them
 
 #### Scenario: The backdrop between an arm and the body
 - **WHEN** the figure's arm encloses a large area of the backdrop

@@ -32,6 +32,7 @@ from fights.engine.portraits import (
     GARMENT_FLAGS,
     JOINTS,
     MAX_COLOURS,
+    MAX_RAISED,
     MAX_SIDE,
     PIECES,
     Portrait,
@@ -187,13 +188,23 @@ def check_hints(hints: object) -> dict:
     `t_pose`: the second picture's (portraitparts.py). All places are fractions of the figure's box. PictureError:
     anything else.
     """
-    if not isinstance(hints, dict) or set(hints) - {*LOOK, "t_pose"}:
-        msg = f"hints: an object with {_listed(LOOK)} and `t_pose` only"
+    if not isinstance(hints, dict) or set(hints) - {*LOOK, "crown", "t_pose"}:
+        msg = f"hints: an object with {_listed(LOOK)}, `crown` and `t_pose` only"
         raise PictureError(msg)
     out = _look_hints(hints)
+    if "crown" in hints:
+        [out["crown"]] = _fractions([hints["crown"]], 1, "crown")
+        if _raised(out["crown"]) > MAX_RAISED:
+            msg = "hints: crown is how far down the picture the top of the head is, a third at most"
+            raise PictureError(msg)
     if "t_pose" in hints:
         out["t_pose"] = _t_pose_hints(hints["t_pose"])
     return out
+
+
+def _raised(crown: float) -> int:
+    """How many rows an arm held up adds over the ROWS of the body, the head's top `crown` of the way down (0 to 1)."""
+    return round(ROWS * crown / max(1 - crown, 1e-3))
 
 
 def _look_hints(hints: dict) -> dict:
@@ -379,14 +390,17 @@ def _resized(a: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return np.asarray(Image.fromarray(a).resize(size, Image.Resampling.BOX)).astype(float)
 
 
-def figure_of(rgb: np.ndarray) -> Figure:
-    """The figure cut out at WORK_H, its outer pixels' colour taken from inside it (the lens leaves coloured edges)."""
+def figure_of(rgb: np.ndarray, tall: int = WORK_H) -> Figure:
+    """The figure cut out, `tall` pixels tall, its outer pixels' colour taken from inside it.
+
+    The lens leaves coloured edges.
+    """
     mask = cut_out(rgb)
     ys, xs = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
     here = np.s_[ys[0] : ys[-1] + 1, xs[0] : xs[-1] + 1]
     mask, rgb = mask[here], rgb[here]
     h, w = mask.shape
-    size = (max(1, round(w * WORK_H / h)), WORK_H)
+    size = (max(1, round(w * tall / h)), tall)
     deep = 2 * max(1, round(FRINGE * h / TUNED_H)) + 1
     inner = ndi.minimum_filter(mask, deep, mode="constant", cval=False)
     lab = to_lab(_resized(rgb, size))
@@ -623,7 +637,7 @@ def reduce(
     rows the figure takes.
     """
     colours, cover = toned
-    px = WORK_H / tall
+    px = cover.shape[0] / tall
     solid = cover[..., None]
     around = _blur(colours * solid, px * 1.6) / np.maximum(_blur(solid, px * 1.6), 1e-3)
     contrast = np.full(cover.shape, CONTRAST)
@@ -655,7 +669,7 @@ def reduce(
     places = none if skin is None else grid.mean(sums(skin[..., None] * 1.0))[..., 0] >= 0.5  # noqa: PLR2004  mostly inside
     if area is None:
         return Mosaic(v, none, places, drawn)
-    return Mosaic(*_suggest(v, toned, area, grid, soft=FACE_SOFT * (tall / SOFT_ROWS - 1)), places, drawn)
+    return Mosaic(*_suggest(v, toned, area, grid, soft=FACE_SOFT * (WORK_H / px / SOFT_ROWS - 1)), places, drawn)
 
 
 def _suggest(
@@ -747,13 +761,16 @@ def coloured(m: Mosaic, palette: np.ndarray, own: np.ndarray) -> np.ndarray:
 def make(rgb: np.ndarray, hints: Mapping | None = None) -> Made:
     """The portrait of the figure in the picture, with the hints (check_hints()'s) in its `source`.
 
-    PictureError: no figure in it, or one too wide.
+    From the head's top down it takes ROWS rows; an arm over it (the hints' `crown`) takes more, `raised`. PictureError:
+    no figure in it, or one too wide.
     """
     hints = dict(hints or {})
-    fig = figure_of(rgb)
+    raised = _raised(hints.get("crown", 0))
+    tall = ROWS + raised
+    fig = figure_of(rgb, round(WORK_H * tall / ROWS))
     face = face_box(fig, hints.get("face"))
     colours, area = look(fig, hints, face)
-    mosaic = reduce(Figure(colours, fig.cover), face, area, within(fig, hints.get("skin", ())))
+    mosaic = reduce(Figure(colours, fig.cover), face, area, within(fig, hints.get("skin", ())), tall)
     drawn = mosaic.on
     palette, faces = _palettes(mosaic)
     own = coloured(mosaic, palette, faces)
@@ -769,11 +786,12 @@ def make(rgb: np.ndarray, hints: Mapping | None = None) -> Made:
     face_colours = {f"#{r:02x}{g:02x}{b:02x}" for r, g, b in to_rgb(palette[faces])}
     cropped = [line[xs[0] : xs[-1] + 1] for line in pixels[ys[0] : ys[-1] + 1]]
     # a head thinner than a pixel leaves the first row empty: the feet stay on the last
-    cropped = [[EMPTY] * width] * (ROWS - len(cropped)) + cropped
+    cropped = [[EMPTY] * width] * (tall - len(cropped)) + cropped
     used = sorted({c for line in cropped for c in line} - {EMPTY}, key=lambda c: (_light(c), c))
     digit = {EMPTY: EMPTY, **{c: DIGITS[i] for i, c in enumerate(used)}}
     rows = tuple("".join(digit[c] for c in line) for line in cropped)
-    return Made(Portrait(width, ROWS, tuple(used), rows, source=hints), np.array([c in face_colours for c in used]))
+    portrait = Portrait(width, tall, tuple(used), rows, source=hints, raised=raised)
+    return Made(portrait, np.array([c in face_colours for c in used]))
 
 
 def _light(colour: str) -> float:

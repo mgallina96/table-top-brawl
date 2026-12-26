@@ -64,6 +64,7 @@ def file_text(portrait: PT.Portrait) -> str:
     rows = ",\n".join(f"    {json.dumps(r)}" for r in d["rows"])
     fields = [
         f'  "width": {d["width"]},\n  "height": {d["height"]}',
+        *([f'  "raised": {portrait.raised}'] if portrait.raised else []),
         f'  "palette": {json.dumps(d["palette"])}',
         f'  "rows": [\n{rows}\n  ]',
         *([f'  "parts": {_parts_text(portrait.parts)}'] if portrait.parts else []),
@@ -144,7 +145,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.t_pose:
             shape = portrait.source.get("t_pose", {})
             portrait = replace(portrait, parts=PP.cut(PM.open_picture(args.t_pose), shape, portrait.palette, faces))
-        elif last and last.parts and (last.palette, last.height) == (portrait.palette, portrait.height):
+        elif (
+            last
+            and last.parts
+            and (last.palette, last.height - last.raised) == (portrait.palette, portrait.height - portrait.raised)
+        ):
             portrait = replace(portrait, parts=last.parts)
     except (PM.PictureError, PT.PortraitError) as e:
         return failed(f"fights-portrait: {e}")

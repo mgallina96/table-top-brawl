@@ -52,7 +52,7 @@ import { Lying } from "../lying";
 import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
 import { Body, cutOf } from "./bodies";
-import { BORDER_PX, borderCanvas, cardCanvas, cardsOf, inkAt, LEAN, looksOf, portraitSide, RIM_PX, type Card } from "./cards";
+import { BORDER_PX, borderCanvas, cardCanvas, cardSide, cardsOf, inkAt, LEAN, looksOf, RIM_PX, type Card } from "./cards";
 import { Labels, type Label } from "./labels";
 import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
 import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
@@ -676,10 +676,11 @@ export class Scene3D implements Stage {
     const fallen = cut ? new Body(cut, card.fall!, card.key, card.stain, make, d.sideOverlay) : null;
     fallen?.draw(this.falling.since(card.key, performance.now()));
     const picture = fallen?.canvas ?? cardCanvas(card, d.icons, make, d.portraits);
-    const h = card.h;
     const [cx, cz] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
-    const px = fallen ? card.w / portraitSide(cut!.portrait) : card.w / picture.width; // a pixel of the picture, in cells
-    const box: Box = fallen ? bodyBox(fallen, px) : [-card.w / 2, 0, card.w / 2, h];
+    const px = card.w / (portrait ? cardSide(portrait) : picture.width); // a pixel of the picture, in cells
+    // a portrait's arm held up reaches over the card's height
+    const [w, h] = portrait && !fallen ? [picture.width * px, picture.height * px] : [card.w, card.h];
+    const box: Box = fallen ? bodyBox(fallen, px) : [-w / 2, 0, w / 2, h];
     const material = this.material(this.texture(picture), CARD_LEAST, { transparent: true, side: THREE.DoubleSide });
     if (d.sideOverlay && !portrait) {
       const c = new THREE.Color(card.colour);
@@ -848,7 +849,7 @@ export class Scene3D implements Stage {
     if (!body.still && body.draw(this.falling.since(s.card.key, now)))
       for (const m of [s.mesh, s.border]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
     const flat = Math.max(body.tip, this.fold.e);
-    const px = s.card.w / portraitSide(body.cut.portrait);
+    const px = s.card.w / cardSide(body.cut.portrait);
     const [x, y] = [body.middle[0] * px, (body.middle[1] + RIM_PX) * px];
     s.mesh.quaternion.setFromAxisAngle(X_AXIS, -(LEAN + (90 - LEAN) * flat) * RAD);
     s.mesh.position.set(-x * flat, FOLD_Y * flat, FOOT_AHEAD * s.card.size * (1 - flat) + y * flat);

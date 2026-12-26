@@ -767,7 +767,9 @@ def portrait_file() -> dict:
     root = record(
         list(PT.KEYS),
         width=side | {"description": "Its width in pixels."},
-        height=side | {"description": "Its height in pixels: as many rows."},
+        height=whole(1, PT.MAX_SIDE + PT.MAX_RAISED) | {"description": "Its height in pixels: as many rows."},
+        raised=whole(0, PT.MAX_RAISED)
+        | {"description": "How many of the rows are above the head, an arm held up: they add no size to the fighter."},
         palette=listing(pattern(PT.COLOUR.pattern), some=True)
         | {"maxItems": PT.MAX_COLOURS, "description": "Its colours, #rrggbb each."},
         rows=listing(pattern(ROW), some=True)

@@ -871,7 +871,9 @@ and shade: no eyes or mouth are drawn.
   shirt, white boots). For clothes of skin's own colour (a tan coat) say the opposite: `skin` is a list of outlines round the
   bare skin, hands included, and everything outside them and the face keeps its own colour; `own_skin`, `true` beside `skin`, keeps
   the skin's own colour as well, for a dark or a tanned skin, which would otherwise come out fair; `face_outline` is one
-  outline round the face, instead of the face found by colour. Everything is a fraction of the figure's own box, 0, 0 at its top left and 1, 1 at its bottom
+  outline round the face, instead of the face found by colour. `crown`, one number,
+  is how far down the figure the top of the head is, for an arm held over it: the fighter is then as tall as the others and
+  the arm reaches over them. Everything is a fraction of the figure's own box, 0, 0 at its top left and 1, 1 at its bottom
   right. The hints are kept in the portrait, so the next import of the same fighter uses them unless it is given others.
 - `--t-pose PICTURE` a second picture of the same fighter, from which their body is cut in parts: with it they go limp
   when they are killed in the 3D view. With `--preview` the image shows the parts and some falls. Without it, a portrait
