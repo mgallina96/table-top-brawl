@@ -905,7 +905,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
   tactical view. A place is forgotten by its cause, the body's `falls` and `lost` entries: an undone death goes, new soil doesn't. Nothing
   of it is ever sent, and `pick()` answers a moved body with its card's own cell.
 - **The blood of the dragged (map-3d-smears).** `map3d/smears.ts` watches the solver after each of its steps and never touches it: the
-  drag must stay the same to the bit with the gore on and off. Its amounts (`SMEAR`) were approved by eye on the change's prototype page; like the
+  drag must stay the same to the bit with the gore on and off. Its amounts, at the top of the file, were approved by eye on the change's prototype page; like the
   feel, don't tune them without looking. What isn't plain from the code:
   - A smear never loads a body, only the fight's pools do: a body going to and fro over its own trail would feed on it for ever.
   - It is laid along the way from one step's touch to the next, not at the touches: at 480 steps a second a fast body leaves gaps otherwise.
@@ -914,7 +914,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
     map and the scene's tactical sheet through `smearlayer.ts`. Anything kept in one of the views would jump at the switch.
   - The marks are never changed. A body keeps the share of their blood it left on each pixel, so forgetting the body brings
     it back whatever the others did; and wipes belong to an epoch, which ends when a mark comes, so that a later mark is whole.
-  - A thing the flat map keeps between paints (the baked floor, the clusters' characters) has the wiping in its key (`leftKey()`).
+  - A thing the flat map keeps between paints (the baked floor, the clusters' characters) has the wiping in its key.
 - **The actor's marker is a control.** A white ring (`ACTOR_RING`, MeshBasicMaterial, `renderOrder` 7, depth-tested,
   no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effects'
   meshes (6), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'

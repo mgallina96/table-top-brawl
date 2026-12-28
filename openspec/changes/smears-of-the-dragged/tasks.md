@@ -27,5 +27,5 @@
 ## 5. Docs
 
 - [x] 5.1 The manual: `map.md` (its gore list and the grab mode's text), `settings.md` (what `gore` turns on)
-- [ ] 5.2 `docs/dev/web.md`: the loads, why smears never load a body, laid along the way and not at the points, one state for both views, the `smears` hook
+- [x] 5.2 `docs/dev/web.md`: the loads, why smears never load a body, laid along the way and not at the points, one state for both views, the `smears` hook
 - [x] 5.3 `uv run ruff format . && uv run ruff check --fix .`, `npm test` in `web/client/`, `uv run python tests/select.py --touched --run`
