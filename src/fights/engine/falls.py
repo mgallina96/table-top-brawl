@@ -3,11 +3,13 @@
 `recorded()` keeps it after each turn; the session calls it where it writes the turn's marks, so a replay writes the
 same. Its `side` is there from when a fighter starts lying until they get up: every screen that turns a lying fighter
 takes it. A death adds `force`, `stood`, `push` and `room`: the web client works the fall in 3D out of them
-(`fights.present.map.layers`' `falls`). No rule and no AI decision reads it.
+(`fights.present.map.layers`' `falls`). A kill far past death (dismemberment) adds `lost`, what came off the body
+(lost_to()), whatever the gore flags. No rule and no AI decision reads any of it.
 """
 
 from __future__ import annotations
 
+import random
 import zlib
 from typing import TYPE_CHECKING
 
@@ -16,6 +18,7 @@ from fights.engine import resolve as R
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from fights.engine.marks import Overkill
     from fights.engine.state import FightState
 
 RIGHT, LEFT = 1, -1  # the side a lying fighter fell to
@@ -24,6 +27,23 @@ LIGHT, NORMAL, HEAVY = "light", "normal", "heavy"  # how hard they were struck d
 LIGHT_UNDER, HEAVY_FROM = 0.15, 0.4  # ... by the share of their max HP the turn took
 FAR = 3  # the most cells of room a death records on a side: no body and no piece of one reaches further
 SIDES = ((-1, 0), (0, -1), (1, 0), (0, 1))  # the sides `room` counts, in its order: west, north, east, south
+
+SLASHING, BLUNT = "slashing", "blunt"  # the harms that take a part off
+OFF_FROM, MANY_FROM = 1.0, 2.5  # from this overkill a part comes off, and from this several
+HALF = "half"  # a body cut in two at the waist, among the parts
+HALVED = 0.45  # how many of the slashing kills from MANY_FROM on cut one in half
+SEVERAL = {SLASHING: (2, 3), BLUNT: (3, 4)}  # how many parts come off from MANY_FROM on, with no HALF
+LIMBS = (  # each part by its weight, the names the portrait's (portraits.py): an upper one is the whole limb
+    ("left_upper_arm", 1.5),
+    ("right_upper_arm", 1.5),
+    ("left_lower_arm", 2),
+    ("right_lower_arm", 2),
+    ("left_upper_leg", 1),
+    ("right_upper_leg", 1),
+    ("left_lower_leg", 1.5),
+    ("right_lower_leg", 1.5),
+)
+BLADE = (("head", 2), *LIMBS)  # what a blade takes besides HALF
 
 
 def side_of(column: int | None, actor_column: int | None) -> int:
@@ -80,12 +100,46 @@ def room_of(cell: Sequence[int] | None, grid: dict | None) -> list[int]:
     ]
 
 
-def recorded(before: FightState, after: FightState, actor: str | None) -> FightState:
-    """`after` with `fell` in the status of each fighter who lies after the turn of `actor` (None: nobody's turn)."""
+def _limb(part: str) -> str:
+    """The limb a part is of: `left_arm` for both the whole arm and the forearm."""
+    return part.replace("_upper", "").replace("_lower", "")
+
+
+def lost_to(harm: str | None, over: float, seed: int) -> list[str]:
+    """The parts a kill of that overkill by `harm` takes off, by the fall's `seed`: none under OFF_FROM or another harm.
+
+    From MANY_FROM several. A blade goes through a limb once; a blunt blow may take one apart, never the head nor HALF.
+    """
+    if harm not in SEVERAL or over < OFF_FROM:
+        return []
+    r = random.Random(f"{seed}:{harm}")
+    many, blade = over >= MANY_FROM, harm == SLASHING
+    out = [HALF] if many and blade and r.random() < HALVED else []
+    count = r.choice((1, 2)) if out else r.choice(SEVERAL[harm]) if many else 1  # with a HALF, at most one part more
+    pool = LIMBS if not blade else BLADE if many else ((HALF, 1.5), *BLADE)
+    while len(out) < count:
+        names, weights = zip(*pool, strict=True)
+        part = r.choices(names, weights)[0]
+        out.append(part)
+        pool = tuple(p for p in pool if p[0] != part and (not blade or _limb(p[0]) != _limb(part)))
+    return out
+
+
+def recorded(
+    before: FightState, after: FightState, actor: str | None, kills: Mapping[str, Overkill] | None = None
+) -> FightState:
+    """`after` with `fell` in the status of each fighter who lies after the turn of `actor` (None: nobody's turn).
+
+    `kills`: the turn's overkills (marks.overkills()), for what came off (`lost`).
+    """
     for i, s in after.fighters.items():
         fell = _fell(before.fighters.get(i), s, after.fighters.get(actor) if actor != i else None, after.defs.grid)
         if fell == s.get("fell"):
             continue
+        if fell is not None and "force" in fell and (kill := (kills or {}).get(i)) is not None:
+            parts = lost_to(kill.harm, kill.share, seed_of(i, s["died_at"])) if s.get("died_at") else []
+            if parts:
+                fell["lost"] = {"harm": kill.harm, "over": kill.share, "parts": parts}
         status = {k: v for k, v in s.items() if k != "fell"}
         after = after.with_status(i, status if fell is None else {**status, "fell": fell})
     return after

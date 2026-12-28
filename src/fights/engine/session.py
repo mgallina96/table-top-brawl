@@ -969,11 +969,12 @@ def _reset(state: FightState, ids: Iterable[str]) -> FightState:
 def stained(before: FightState, after: FightState, outcome: Outcome, command: Command | None = None) -> FightState:
     """`after` with what the turn left for the maps: the ground marks (marks.stain()) and how its dead fell (falls.py).
 
-    The play path and OPS both call it.
+    What came off them is of the turn's overkill (marks.overkills()). The play path and OPS both call it.
     """
     marks = MK.stain(before, after, outcome, command)
     after = after if marks is after.marks else after.replace(marks=marks)
-    return FL.recorded(before, after, command.actor if command is not None else outcome.actor)
+    actor = command.actor if command is not None else outcome.actor
+    return FL.recorded(before, after, actor, MK.overkills(before, outcome))
 
 
 def _acted(state: FightState) -> FightState:

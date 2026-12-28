@@ -421,6 +421,7 @@ class Serializer:
                 "portraits": dict(c.portraits or {}),  # fighter-portraits
                 "portrait_of": dict(c.portrait_of or {}),
                 "falls": {f: list(x) for f, x in (c.falls or {}).items()},  # map-3d-ragdoll
+                "lost": {f: list(x) for f, x in (c.lost or {}).items()},  # dismemberment
             }
         if c.light is not None:  # web-dynamic-lighting: the client's light pass
             out["light"] = light_json(c.light)

@@ -1,11 +1,13 @@
 """How a fighter lies and how the dead fell (map-3d-ragdoll): the status key `fell` and the map node's `falls`.
 
 The turns are played on a web fight's session in an open room (test_web_mapview.fire_fight()), the dice scripted; the
-falls themselves are the client's (web/client/test/ragdoll.test.ts, bodies.test.ts).
+falls themselves are the client's (web/client/test/ragdoll.test.ts, bodies.test.ts). What a kill took off (dismemberment):
+`fell`'s `lost`, and the map node's.
 """
 
 from __future__ import annotations
 
+import copy
 import zlib
 from types import SimpleNamespace
 
@@ -14,8 +16,10 @@ import pytest
 from conftest import common
 from fights.engine import dice as D
 from fights.engine import falls as FL
+from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.engine import session as SS
+from fights.engine import settings as SET
 from fights.engine import state as SM
 from fights.present.map import layers as LY
 from test_portraits import portrait_sheet
@@ -40,6 +44,11 @@ def fight(tmp_path, b=(5, 4), c=None, *, parts: bool = False):
 
 def status(s, fid: str) -> dict:
     return s.presenter.session.state.fighters[fid]
+
+
+def whole(fell: dict) -> dict:
+    """`fell` but for what came off (dismemberment): a jab that kills one of 2 max HP takes some part."""
+    return {k: v for k, v in fell.items() if k != "lost"}
 
 
 def changed(s, fid: str, **changes) -> None:
@@ -74,7 +83,7 @@ def test_killed_standing_by_a_heavy_blow(tmp_path):
     s = fight(tmp_path)
     changed(s, B, hp=1, max_hp=2)
     assert struck(s, A, B) >= 2  # noqa: PLR2004  half of it and more
-    assert status(s, B)["fell"] == {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}
+    assert whole(status(s, B)["fell"]) == {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}
 
 
 def test_knocked_down_then_killed(tmp_path):
@@ -166,7 +175,7 @@ def test_saved_undone_and_replayed(tmp_path):
     before = status(s, B)["fell"]
     struck(s, A, C)
     both = [status(s, f)["fell"] for f in (B, C)]
-    assert both == [{"side": -1}, {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}]
+    assert [whole(f) for f in both] == [{"side": -1}, {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}]
     for again in (SS.open_session(session.folder), SS.replay(session.folder)):
         assert [again.state.fighters[f]["fell"] for f in (B, C)] == both
     killed(s, A, B)
@@ -219,3 +228,130 @@ def test_after_the_blow(tmp_path):
     assert map_node(s)["falls"] == {B: [side, force, seed, *how]}
     again = SS.open_session(fp.session.folder).state.fighters[B]
     assert again["fell"] == status(s, B)["fell"] and FL.seed_of(B, again["died_at"]) == seed
+
+
+# ----------------------------------------------------------------------------- what a kill takes off (dismemberment)
+
+
+def slashed(s, actor: str, fid: str, harm: str = "slashing") -> None:
+    """`actor`'s jab, of that harm, kills `fid`, who stands with 1 HP of 2: what passes the 2 HP it takes is overkill."""
+    changed(s, fid, hp=1, max_hp=2)
+    jab = copy.deepcopy(common("jab"))
+    for step in jab["on_hit"]:
+        if step["step"] == "damage":
+            step["type"] = harm
+    s.presenter.session.act(R.Command(actor=actor, action=jab, target=fid, others=()), dice())
+    assert R.dead_status(status(s, fid))
+
+
+def flags(monkeypatch, *, gore: bool, overkill: bool) -> None:
+    monkeypatch.setattr(SET, "gore", lambda _data=None: gore)
+    monkeypatch.setattr(SET, "gore_overkill", lambda _data=None: overkill)
+
+
+@pytest.mark.parametrize(("over", "count"), [(0.99, 0), (1.0, 1)])
+def test_under_the_line(tmp_path, monkeypatch, over, count):
+    """Scenario "Under the line": a slashing kill of 0.99 records no `lost`, one of 1.0 a `lost` with one part."""
+    s = fight(tmp_path)
+    monkeypatch.setattr(MK, "overkills", lambda *_: {B: MK.Overkill(over, "slashing")})
+    slashed(s, A, B)
+    lost = status(s, B)["fell"].get("lost")
+    assert (lost is None) if not count else (lost["harm"], lost["over"], len(lost["parts"])) == ("slashing", over, count)
+
+
+def test_lost_by_harm():
+    """Scenario "By harm": at 3, a blunt kill takes three or four parts, never the head or `half`; the others nothing."""
+    blunt = [FL.lost_to("blunt", 3, seed) for seed in range(100)]
+    assert {len(p) for p in blunt} == {3, 4} == {len(set(p)) for p in blunt}
+    assert not {"head", FL.HALF} & {part for parts in blunt for part in parts}
+    assert not any(FL.lost_to(harm, 3, seed) for harm in ("piercing", "fire", None) for seed in range(100))
+
+
+def test_cut_in_half():
+    """Scenario "Cut in half": 5% to 15% of a thousand slashing kills of 1.0 are `half` alone, 40% to 50% of those of 2.5
+    have it, with at most one part more.
+    """
+    once, many = ([FL.lost_to("slashing", over, seed) for seed in range(1000)] for over in (1.0, 2.5))
+    assert {len(p) for p in once} == {1}
+    assert 50 <= sum(p == [FL.HALF] for p in once) <= 150  # noqa: PLR2004  the scenario's shares
+    halves = [p for p in many if FL.HALF in p]
+    assert 400 <= len(halves) <= 500  # noqa: PLR2004  the scenario's shares
+    assert {len(p) for p in halves} == {1, 2} and {len(p) for p in many if FL.HALF not in p} == {2, 3}
+
+
+def test_a_limb_once():
+    """Scenario "A limb once": no slashing kill of 2.5 takes a limb and its lower part both; the parts are the
+    portrait's.
+    """
+    from fights.engine import portraits as PT
+
+    seen = [FL.lost_to("slashing", 2.5, seed) for seed in range(1000)]
+    for limb in ("left_{}_arm", "right_{}_arm", "left_{}_leg", "right_{}_leg"):
+        assert not any({limb.format("upper"), limb.format("lower")} <= set(parts) for parts in seen)
+    assert {part for parts in seen for part in parts} - {FL.HALF} == set(PT.PIECES) - {"torso"}
+
+
+def test_bled_out_whole(tmp_path):
+    """Scenario "Bled out": who dies of their bleeding lost nothing, however little their max HP."""
+    s = fight(tmp_path)
+    changed(s, B, max_hp=2, hp=-1, conditions={**status(s, B)["conditions"], "bleeding": [3]})
+    s.presenter.session.upkeep(B, dice())
+    assert R.dead_status(status(s, B)) and "lost" not in status(s, B)["fell"]
+
+
+@pytest.mark.parametrize("harm", ["slashing", "blunt"])
+def test_lost_replayed(tmp_path, harm):
+    """Scenario "Replayed": the same `lost` after opening the folder and replaying the log, and after later turns; an
+    undone kill has none.
+    """
+    s = fight(tmp_path, c=(4, 5))
+    slashed(s, A, B, harm)
+    session = s.presenter.session
+    lost = status(s, B)["fell"]["lost"]
+    assert lost["harm"] == harm and lost["parts"] and lost["over"] >= FL.OFF_FROM
+    for again in (SS.open_session(session.folder), SS.replay(session.folder)):
+        assert again.state.fighters[B]["fell"]["lost"] == lost
+    struck(s, A, C)
+    assert status(s, B)["fell"]["lost"] == lost
+    session.undo()
+    session.undo()
+    assert "lost" not in status(s, B).get("fell", {})
+
+
+def test_what_came_off_is_sent(tmp_path, monkeypatch):
+    """Scenario "The flags" of "What came off is sent": `lost` is on the map only with both flags on; it is held back
+    while the killing blow's motion plays, as `falls` is.
+    """
+    flags(monkeypatch, gore=True, overkill=True)
+    s = fight(tmp_path, parts=True)
+    changed(s, B, hp=1, max_hp=2)
+    fp = s.presenter
+    fp.board.refresh_map()
+    s.frame()
+    monkeypatch.setattr(MK, "overkills", lambda *_: {B: MK.Overkill(3.0, "slashing")})
+    fp.dice = dice()
+    assert act(s, "jab")
+    assert not any({"falls", "lost"} & set(op.get("f", {})) for op in ops_of(s.frame(), "map"))
+    (last,) = [op["f"] for op in motion_end(s) if "falls" in op.get("f", {})]
+    parts = status(s, B)["fell"]["lost"]["parts"]
+    assert parts and last["lost"] == map_node(s)["lost"] == {B: ["slashing", 3.0, parts]}
+    for gore, overkill in ((True, False), (False, True)):
+        flags(monkeypatch, gore=gore, overkill=overkill)
+        fp.board.refresh_map()
+        s.frame()
+        node = map_node(s)
+        assert B in node["falls"] and not node.get("lost")
+
+
+def test_a_dismemberment_leaves_no_mark(tmp_path, monkeypatch):
+    """Scenario "No mark" of "The parts bleed": the fight's marks are the same with the flags on and off."""
+    marks = []
+    for on in (True, False):
+        flags(monkeypatch, gore=on, overkill=on)
+        folder = tmp_path / str(on)
+        folder.mkdir()
+        s = fight(folder)
+        slashed(s, A, B)
+        assert status(s, B)["fell"]["lost"]
+        marks.append(s.presenter.session.state.marks)
+    assert marks[0] == marks[1] and marks[0]
