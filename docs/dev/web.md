@@ -904,6 +904,17 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **The hand outlives the scene.** Map.svelte owns it (`hand.ts`) and lends it to each scene, since a scene goes with every switch to the
   tactical view. A place is forgotten by its cause, the body's `falls` and `lost` entries: an undone death goes, new soil doesn't. Nothing
   of it is ever sent, and `pick()` answers a moved body with its card's own cell.
+- **The blood of the dragged (map-3d-smears).** `map3d/smears.ts` watches the solver after each of its steps and never touches it: the
+  drag must stay the same to the bit with the gore on and off. Its amounts (`SMEAR`) were approved by eye on the change's prototype page; like the
+  feel, don't tune them without looking. What isn't plain from the code:
+  - A smear never loads a body, only the fight's pools do: a body going to and fro over its own trail would feed on it for ever.
+  - It is laid along the way from one step's touch to the next, not at the touches: at 480 steps a second a fast body leaves gaps otherwise.
+  - Each point has its own luck and lane, given once: chances drawn anew at each step make dust, not streaks.
+  - One state, two drawings. The hand owns it, as it does the places, so it outlives the scene; the 3D floor reads it beside the marks, the flat
+    map and the scene's tactical sheet through `smearlayer.ts`. Anything kept in one of the views would jump at the switch.
+  - The marks are never changed. A body keeps the share of their blood it left on each pixel, so forgetting the body brings
+    it back whatever the others did; and wipes belong to an epoch, which ends when a mark comes, so that a later mark is whole.
+  - A thing the flat map keeps between paints (the baked floor, the clusters' characters) has the wiping in its key (`leftKey()`).
 - **The actor's marker is a control.** A white ring (`ACTOR_RING`, MeshBasicMaterial, `renderOrder` 7, depth-tested,
   no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effects'
   meshes (6), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
@@ -1020,7 +1031,7 @@ three places; empty at rest), `sheet` (the tactical sheet's characters and lines
 end pose (the 3D canvas opaque) until set false; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
 cards whose side ring shows), `borders` (the portraits bordered in the side overlay); map-3d-ragdoll's: `falls` (`key,running` or `key,rest` of each
-body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-drag's: `dragged` (`key:x,y,z,held`, `moving` or `rest` of each body the hand moved, its middle in cells over its level's floor; a piece's key is `key/part`); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
+body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-drag's: `dragged` (`key:x,y,z,held`, `moving` or `rest` of each body the hand moved, its middle in cells over its level's floor; a piece's key is `key/part`); map-3d-smears': `smears` (`floor,tops,sides`: how many cells of the level shown hold some of what the dragged bodies laid) and `wiped` (cells whose pools they wiped or pushed blood on), neither said before the first; map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last
 render's draw calls); and on the flat map's
 canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a

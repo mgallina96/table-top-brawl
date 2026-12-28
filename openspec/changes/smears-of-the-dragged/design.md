@@ -60,3 +60,26 @@ The amounts, approved by the user by eye on `prototype/smears.html` (don't tune 
 - [The tactical view shows a trail that leads away from its body's label] → the body still counts, and is labelled, on its own cell (map-3d-drag); the 3D view has it at the trail's end.
 - [The flat map's caches: its settled floor is baked once] → smears are a layer of their own over it, and a wiped cell bakes its part again; measure a switch on the largest map.
 - [`drag-the-fallen` was built after this was first written] → read its merged code first, and "What changed in practice" in its design.
+
+## What changed in practice
+
+- **A trail breaks into clean lines a cell or two later than the scenario said.** With the approved amounts a part starts to streak under half
+  a load, after two cells; whole clean lines show in the fourth or fifth cell. The prototype does the same, measured the same way.
+  The scenario "It fades and stops" now asks for them at the trail's thin end; the amounts are untouched.
+- **What a push finds no room for stays where it was.** The prototype dropped it (its checks counted it as lost); the spec says none is lost.
+- **One stain a side, not one a contact.** `stains.ts` gets one stain of the kind `smear` for each side, that reads the side's raster from the
+  smears' own state and grows with it: every body's in one, no slot more, and an undo needs nothing of its own.
+- **The step says nothing of what it touches.** Task 1.1 had `drag.ts` tell it; as in the prototype, the smears read the solver's points
+  after the step instead and `drag.ts` isn't changed at all, which keeps the drag the same to the bit.
+- **Marks and wipes have epochs.** A mark made after a wipe shows whole, though both lie on one pixel, since a wipe only acts on the
+  marks known when it was made.
+- **The flat map's formula is scaled.** The prototype drew its pools through the smears' formula; the game's flat pools are in their plain ink, so the
+  formula is scaled for a full smear to match them (thin to thick, its proportions are the same).
+- **Seen in a real fight** (shipped maps and portraits, headless Chromium on the GPU), beside the prototype's pictures: a soaked body pulled out of its
+  pool, one that lost a leg, that leg alone, a coat, a lifted one over tables, one thrown at a wall, ichor, oil, both dark tilesets, two levels, water
+  and a puddle. At the end of the switch the scene's sheet and the flat map differ only by the body and its label.
+- **Cost** on the largest map (64 x 40) with five trails, a 60 Hz page: dragging takes a median of about 5.1 ms of script a frame (main: 4.6), 95% under
+  9.1 (main: 7.0), and keeps 60 frames a second. The first switch to the tactical view has one frame of about 55 ms (main: 33), the next ones none; the way back has
+  one of about 440 ms with and without smears.
+- **Known limits.** There is no light tileset to look at. A torn body's own pool isn't on the flat map, as before this change, so only what was dragged
+  out of it is there. A drop that falls through open air is gone, it doesn't land on the level below.
