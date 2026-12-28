@@ -1,0 +1,174 @@
+// The picture of a body in space: its parts as the camera sees them (the game's camera never turns), each foreshortened
+// as it lies, on the game's own mosaic; with how near the camera each place is, so the picture can be bent over what the
+// body lies on. As bodies.ts's drawn() and pixelsOf(), but for parts that aren't all in one plane.
+import type { Cut } from "../../web/client/src/map3d/bodies";
+import { NET } from "../../web/client/src/map3d/garments";
+import type { Frame, Rag, V } from "./sim";
+
+export const SPAN = 236; // the canvas's side, in the fall's units
+const TILT = (38 * Math.PI) / 180;
+const [C, S] = [Math.cos(TILT), Math.sin(TILT)];
+const RIM = 2; // the rim, in the mosaic's pixels (cards.ts's RIM_PX)
+const CELLS = 6; // the net's squares, in the mosaic's pixels
+
+export interface Seen {
+  pixels: Uint32Array; // the canvas's, two a side to the mosaic's
+  on: Int16Array; // the piece each sample is on, -1: none
+  near: Float32Array; // how near the camera each of the net's points is
+}
+/** A place of the world as the camera has it: right, down and near. */
+const eye = ([x, y, z]: V): V => [x, z * C - y * S, y * C + z * S];
+
+/** The world's place of a pixel of the mosaic, `near` the camera. */
+export function inSpace(cut: Cut, px: number, py: number, near: number): V {
+  const [x, down] = [(px - cut.ox) / cut.size, (py - cut.oy) / cut.size];
+  return [x, near * C - down * S, near * S + down * C];
+}
+
+export function picture(cut: Cut, rag: Rag): Seen {
+  const { scale, pieces } = cut as any;
+  const [w, h] = [cut.w, cut.h];
+  const [W, HH] = [w * scale, h * scale];
+  const k = cut.size * scale;
+  const m = eye(rag.middle());
+  cut.ox = Math.round(w / 2 - m[0] * cut.size);
+  cut.oy = Math.round(h / 2 - m[1] * cut.size);
+  const digit = new Int8Array(W * HH).fill(-1);
+  const on = new Int16Array(W * HH).fill(-1);
+  const deep = new Float32Array(W * HH);
+  const all = [W, HH, 0, 0];
+  const frames = rag.frames(true);
+  const grid = (p: V): V => { const [x, y, n] = eye(p); return [cut.ox * scale + x * k, cut.oy * scale + y * k, n]; };
+  // a patch: a corner and its two sides, seen, and where they are in the piece's pixels
+  const patch = (i: number, o: V, a: V, b: V, u0: number, v0: number, au: number, bv: number, tri: boolean) => {
+    const [ax, ay, bx, by] = [a[0] - o[0], a[1] - o[1], b[0] - o[0], b[1] - o[1]];
+    const area = ax * by - ay * bx;
+    if (Math.abs(area) < 1e-3) return;
+    const xs = [o[0], a[0], b[0], ...(tri ? [] : [a[0] + bx])];
+    const ys = [o[1], a[1], b[1], ...(tri ? [] : [a[1] + by])];
+    const [x0, x1] = [Math.max(0, Math.floor(Math.min(...xs))), Math.min(W, Math.ceil(Math.max(...xs)))];
+    const [y0, y1] = [Math.max(0, Math.floor(Math.min(...ys))), Math.min(HH, Math.ceil(Math.max(...ys)))];
+    [all[0], all[1], all[2], all[3]] = [Math.min(all[0], x0), Math.min(all[1], y0), Math.max(all[2], x1), Math.max(all[3], y1)];
+    const p = pieces[i];
+    const e = 1e-6;
+    for (let Y = y0; Y < y1; Y++)
+      for (let X = x0; X < x1; X++) {
+        const [x, y] = [X + 0.5 - o[0], Y + 0.5 - o[1]];
+        const s = (x * by - y * bx) / area;
+        const t = (y * ax - x * ay) / area;
+        if (s < -e || t < -e || (tri ? s + t > 1 + e : s > 1 || t > 1)) continue;
+        const u = Math.min(p.w - 1, Math.max(0, Math.floor(u0 + s * au)));
+        const v = Math.min(p.h - 1, Math.max(0, Math.floor(v0 + t * bv)));
+        const ink = p.px[v * p.w + u];
+        if (ink < 0) continue;
+        const q = Y * W + X;
+        digit[q] = ink;
+        on[q] = i;
+        deep[q] = o[2] + s * (a[2] - o[2]) + t * (b[2] - o[2]);
+      }
+  };
+  pieces.forEach((p: any, i: number) => {
+    if (p.garment >= 0) {
+      const at = rag.nets[p.garment].points.map((q) => grid([q.x, q.y, q.z]));
+      const n = NET + 1;
+      const [du, dv] = [p.w / NET, p.h / NET];
+      for (let r = 0; r < NET; r++)
+        for (let c = 0; c < NET; c++) {
+          patch(i, at[r * n + c], at[r * n + c + 1], at[(r + 1) * n + c], c * du, r * dv, du, dv, true);
+          patch(i, at[(r + 1) * n + c + 1], at[(r + 1) * n + c], at[r * n + c + 1], (c + 1) * du, (r + 1) * dv, -du, -dv, true);
+        }
+      return;
+    }
+    const put = (f: Frame, u: number, v: number): V => {
+      const [a, b] = [(p.x + u) / k - f.rx, (p.y + v) / k - f.ry];
+      return [0, 1, 2].map((q) => f.o[q] + f.ex[q] * a + f.ey[q] * b) as V;
+    };
+    if (p.name === "torso") {
+      // the chest and the hips, bent into one another round the waist
+      const waist = frames.hips.ry + 0.42 * (frames.chest.ry - frames.hips.ry);
+      const n = 10;
+      const at = Array.from({ length: n + 1 }, (_, r) => {
+        const v = (p.h * r) / n;
+        const t = Math.min(1, Math.max(0, ((p.y + v) / k - waist) / 22 + 0.5));
+        const e = t * t * (3 - 2 * t);
+        return [0, p.w].map((u) => { const [a, b] = [put(frames.chest, u, v), put(frames.hips, u, v)]; return grid([0, 1, 2].map((q) => a[q] * (1 - e) + b[q] * e) as V); });
+      });
+      for (let r = 0; r < n; r++) {
+        patch(i, at[r][0], at[r][1], at[r + 1][0], 0, (p.h * r) / n, p.w, p.h / n, true);
+        patch(i, at[r + 1][1], at[r + 1][0], at[r][1], p.w, (p.h * (r + 1)) / n, -p.w, -p.h / n, true);
+      }
+      return;
+    }
+    const f = frames[p.name];
+    const place = (u: number, v: number) => grid(put(f, u, v));
+    patch(i, place(0, 0), place(p.w, 0), place(0, p.h), 0, 0, p.w, p.h, false);
+  });
+  const box = [Math.max(RIM, Math.floor(all[0] / scale)), Math.max(RIM, Math.floor(all[1] / scale)), Math.min(w - RIM, Math.ceil(all[2] / scale)), Math.min(h - RIM, Math.ceil(all[3] / scale))];
+  const ink = new Int8Array(w * h).fill(-1);
+  const kind = new Uint8Array(w * h); // 1: an arm, 2: a garment before the legs, 4: nothing but legs
+  const votes = new Uint8Array(cut.inks.length);
+  for (let y = box[1]; y < box[3]; y++)
+    for (let x = box[0]; x < box[2]; x++) {
+      let [hits, arms, cloth, bodies, best] = [0, 0, 0, 0, -1];
+      for (let j = 0; j < scale * scale; j++) {
+        const q = (y * scale + ((j / scale) | 0)) * W + x * scale + (j % scale);
+        const d = digit[q];
+        if (d < 0) continue;
+        if (!hits++) votes.fill(0);
+        const p = pieces[on[q]];
+        if (p.arm) arms++;
+        if (p.layer === "garment") cloth++;
+        else if (p.layer === "body") bodies++;
+        votes[d]++;
+        if (best < 0 || votes[d] > votes[best]) best = d;
+      }
+      if (hits < 2) continue;
+      ink[y * w + x] = best;
+      kind[y * w + x] = (arms >= 2 ? 1 : 0) | (cloth >= 2 ? 2 : !bodies ? 4 : 0);
+    }
+  // the shadows beside a garment and an arm, as in the game
+  const beside = (i: number, bit: number) => (kind[i - 1] | kind[i + 1] | kind[i - w] | kind[i + w]) & bit;
+  for (const bit of [2, 1])
+    for (let y = box[1]; y < box[3]; y++)
+      for (let x = box[0]; x < box[2]; x++) {
+        const i = y * w + x;
+        if (ink[i] < 0 || (bit === 2 ? !rag.nets.length || !(kind[i] & 4) : kind[i] & 1)) continue;
+        if (beside(i, bit)) ink[i] = cut.darker[ink[i]];
+      }
+  const inks = cut.inks.map((c) => (0xff000000 | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)) >>> 0);
+  const pixels = new Uint32Array(4 * w * h);
+  const set = (x: number, y: number, c: number) => { const q = 4 * y * w + 2 * x; pixels[q] = pixels[q + 1] = pixels[q + 2 * w] = pixels[q + 2 * w + 1] = c; };
+  for (let y = box[1]; y < box[3]; y++)
+    for (let x = box[0]; x < box[2]; x++) if (ink[y * w + x] >= 0) for (let b = -RIM; b <= RIM; b++) for (let a = -RIM; a <= RIM; a++) set(x + a, y + b, 0xff000000);
+  for (let y = box[1]; y < box[3]; y++) for (let x = box[0]; x < box[2]; x++) if (ink[y * w + x] >= 0) set(x, y, inks[ink[y * w + x]]);
+  return { pixels, on, near: net(w, h, W, scale, on, deep, m[2]) };
+}
+
+/** How near each of the net's points is: its samples' middle, and off the body its neighbours'. */
+function net(w: number, h: number, W: number, scale: number, on: Int16Array, deep: Float32Array, middle: number): Float32Array {
+  const [n, m] = [w / CELLS + 1, h / CELLS + 1];
+  let near = new Float32Array(n * m).fill(NaN);
+  const far = (CELLS / 2) * scale;
+  for (let j = 0; j < m; j++)
+    for (let i = 0; i < n; i++) {
+      let [sum, count] = [0, 0];
+      const [cx, cy] = [i * CELLS * scale, j * CELLS * scale];
+      for (let y = Math.max(0, cy - far); y < Math.min(h * scale, cy + far); y += 2)
+        for (let x = Math.max(0, cx - far); x < Math.min(W, cx + far); x += 2)
+          if (on[y * W + x] >= 0) [sum, count] = [sum + deep[y * W + x], count + 1];
+      if (count) near[j * n + i] = sum / count;
+    }
+  for (let ring = 0; ring < 3; ring++) {
+    const next = near.slice();
+    for (let j = 0; j < m; j++)
+      for (let i = 0; i < n; i++) {
+        if (near[j * n + i] === near[j * n + i]) continue;
+        let [sum, count] = [0, 0];
+        for (let b = Math.max(0, j - 1); b <= Math.min(m - 1, j + 1); b++)
+          for (let a = Math.max(0, i - 1); a <= Math.min(n - 1, i + 1); a++) { const v = near[b * n + a]; if (v === v) [sum, count] = [sum + v, count + 1]; }
+        if (count) next[j * n + i] = sum / count;
+      }
+    near = next;
+  }
+  return near.map((v) => (v === v ? v : middle));
+}

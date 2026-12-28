@@ -1,0 +1,55 @@
+// What the mouse and the bodies did, kept so that it can be played again step by step.
+import { TUNE, type Rag } from "./sim";
+
+export interface Track {
+  body: string; rows: number; index: number; part: string;
+  tune: Record<string, number>;
+  steps: number;
+  goals: number[]; // step, x, z whenever the goal moved
+  lifts: [number, boolean][];
+  let: number; // the step before which it was let go, or -1
+  keys: [number, any][]; // whole states: the first is where it starts, the others check the replay
+  drawn: [number, number][]; // each picture: after this many steps, at this time (ms)
+  marks: number[];
+}
+const KEEP = 180; // seconds of tracks kept
+const LONG = 20; // a track is cut at this many seconds, and goes on in the next
+
+export class Recorder {
+  tracks: Track[] = [];
+  private live = new Map<number, Track>();
+
+  start(index: number, body: string, part: string, rag: Rag, rows: number): void {
+    this.end(index);
+    const t: Track = { body, rows, index, part, tune: { ...TUNE }, steps: 0, goals: [], lifts: [], let: -1, keys: [[0, rag.save()]], drawn: [], marks: [] };
+    this.live.set(index, t);
+    this.tracks.push(t);
+    for (let all = this.tracks.reduce((s, q) => s + q.steps, 0); all > KEEP * 480 && !this.tracks[0].marks.length; ) all -= this.tracks.shift()!.steps;
+  }
+  end(index: number): void { this.live.delete(index); }
+  clear(): void { this.live.clear(); }
+  released(index: number): void { const t = this.live.get(index); if (t) t.let = t.steps; }
+  /** Right before each step of an awake body. */
+  step(index: number, rag: Rag): void {
+    let t = this.live.get(index);
+    if (!t) return;
+    if (!rag.awake) return this.end(index);
+    if (t.steps >= LONG * 480 || (Object.keys(t.tune) as (keyof typeof TUNE)[]).some((k) => t!.tune[k] !== TUNE[k])) {
+      this.start(index, t.body, t.part, rag, t.rows);
+      t = this.live.get(index)!;
+    } else if (t.steps && t.steps % 480 === 0) t.keys.push([t.steps, rag.save()]);
+    const g = t.goals;
+    if (!g.length || g[g.length - 2] !== rag.goal[0] || g[g.length - 1] !== rag.goal[1]) g.push(t.steps, rag.goal[0], rag.goal[1]);
+    if (!t.lifts.length || t.lifts[t.lifts.length - 1][1] !== rag.lifting) t.lifts.push([t.steps, rag.lifting]);
+    t.steps++;
+  }
+  drawn(now: number): void { for (const t of this.live.values()) t.drawn.push([t.steps, Math.round(now)]); }
+  /** "There!": on every body that moves, or on the last that did. */
+  mark(): boolean {
+    const on = this.live.size ? [...this.live.values()] : this.tracks.slice(-1);
+    for (const t of on) t.marks.push(t.steps);
+    return on.length > 0;
+  }
+  get marks(): number { return new Set(this.tracks.flatMap((t, i) => t.marks.map((m) => `${i}:${m}`))).size; }
+  text(): string { return JSON.stringify({ version: 1, browser: navigator.userAgent, tracks: this.tracks }); }
+}

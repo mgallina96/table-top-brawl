@@ -1,0 +1,758 @@
+// Prototype 2: a fallen body dragged, lifted, swung and dropped, its joints in space (x east, y up, z south), so it bends
+// over what it lands on and nothing of it goes through a wall. It starts from a Fall at rest (the game's own solver).
+// Units: the fall's (CELL of them to a cell).
+import { CELL, FLOOR, Fall, type FallEntry } from "../../web/client/src/map3d/ragdoll";
+import { NET } from "../../web/client/src/map3d/garments";
+
+export const TUNE = {
+  speed: 10, // the fastest the hand goes, cells a second
+  brake: 1100, // how hard the hand starts and stops a lifted body: the less, the heavier
+  haul: 1400, // ... and one on the floor
+  strength: 9000, // the most it pulls, as an acceleration of the whole body
+  grip: 1500, // what the floor takes of a sliding point's speed, a second
+  gravity: 1300,
+  stiff: 10, // how much the joints resist turning
+  air: 2, // how fast a swing dies
+  face: 20, // how hard it turns its front to the camera
+  hoist: 3.2, // how fast it is lifted, cells a second
+  carry: 2, // how high it is carried, in cells
+  lean: 15, // how far from upright it hangs, toward the camera, in degrees
+  toss: 9, // the fastest it is thrown, cells a second
+};
+
+export type V = [number, number, number];
+export const add = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit = (a: V): V => { const d = Math.hypot(a[0], a[1], a[2]) || 1e-9; return [a[0] / d, a[1] / d, a[2] / d]; };
+
+const H = 1 / 480;
+const ROUNDS = 8;
+export const PAD = 3; // a limb's half: how far over what it lies on a point stays
+const RAD = Math.PI / 180;
+const TILT = 38 * RAD;
+const EYE: V = [0, Math.cos(TILT), Math.sin(TILT)]; // toward the camera
+const UP: V = [0, 1, 0];
+const TOP_SPEED = 1700;
+export const BARRIER = 0.8; // what is this tall (the game's walls, which it draws cut low) can't be passed over
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+export class Room {
+  constructor(readonly cols: number, readonly rows: number, readonly tops: number[][]) {}
+  /** A cell's height, in units: Infinity for a wall. */
+  top(c: number, r: number): number {
+    if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) return Infinity;
+    const h = this.tops[r][c];
+    return h >= BARRIER ? Infinity : h * CELL;
+  }
+  at(x: number, z: number): number {
+    return this.top(Math.floor(x / CELL), Math.floor(z / CELL));
+  }
+}
+
+export interface P { key: string; x: number; y: number; z: number; w: number; vx: number; vy: number; vz: number; px: number; py: number; pz: number; on: number; side: number }
+interface Sample { of: [P, number][]; r: number }
+/** A part in space: its joint, the T-pose's right and down as it is turned, and the way it faces. */
+export interface Frame { len: V; o: V; ex: V; ey: V; face: V; rx: number; ry: number }
+interface NetPoint3 { tx?: number; ty?: number; tz?: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; src: any }
+
+const LOOK = 12; // how fast a part's picture turns, radians a second
+const DRY = 220; // the joints' friction, whatever their speed
+const EASE = 150; // how fast a joint past its limit comes back, degrees a second
+const WAIST = 0.42; // where the spine bends: this share of the way from the pelvis to the neck
+const CHEST = ["neck", "left_shoulder", "right_shoulder", "waist", "sternum"];
+const HIPS = ["pelvis", "left_hip", "right_hip", "waist", "belly"];
+const DEEP = 13; // how thick the trunk is: with all its points in one plane it bent like card
+const TRUNK = [...new Set([...CHEST, ...HIPS])];
+// Each limb within a cone: about a way of the part it hangs from ([right, down, forward]), so wide (degrees). A cone has no
+// pose where it turns over, as an angle measured in a plane has: that made limbs twitch.
+type Cone = [name: string, about: V, half: number];
+const CONES: Cone[] = [
+  ["head", [0, -1, 0.1], 42],
+  ["left_upper_arm", [-0.75, 0.35, 0.55], 100], ["right_upper_arm", [0.75, 0.35, 0.55], 100],
+  ["left_upper_leg", [-0.15, 1, 0.55], 62], ["right_upper_leg", [0.15, 1, 0.55], 62],
+];
+// ... the elbows bend forward, the knees back, and neither past these
+const BENDS: [name: string, way: number, half: number, fold: number][] = [
+  ["left_lower_arm", 1, 112, 142], ["right_lower_arm", 1, 112, 142], ["left_lower_leg", -1, 110, 135], ["right_lower_leg", -1, 110, 135],
+];
+// the joints' resistance: how fast these pairs near or part is damped
+const TIED: [string, string][] = ["left", "right"].flatMap((k): [string, string][] => {
+  const o = k === "left" ? "right" : "left";
+  return [[`${k}_knee`, `${o}_hip`], [`${k}_knee`, "waist"], [`${k}_ankle`, `${k}_hip`], [`${k}_ankle`, "pelvis"], [`${k}_elbow`, `${o}_shoulder`], [`${k}_elbow`, "waist"], [`${k}_wrist`, `${k}_shoulder`], [`${k}_wrist`, "neck"], ["top", `${k}_shoulder`], [`${k}_shoulder`, `${o}_hip`], [`${k}_shoulder`, `${k}_hip`]];
+});
+TIED.push(["top", "waist"], ["neck", "pelvis"]);
+const pos = (q: P): V => [q.x, q.y, q.z];
+/** A way given as right, down and forward of a frame. */
+const way = (ex: V, ey: V, face: V, [a, b, c]: V): V => [0, 1, 2].map((q) => ex[q] * a + ey[q] * b + face[q] * c) as V;
+/** A way `v` carried along by the shortest turn that takes `r` to `d`. */
+const carried = (v: V, r: V, d: V): V => {
+  const h = add(r, d);
+  const k = 1 + dot(r, d);
+  if (k < 0.02) return unit(add(v, d, -dot(v, d)));
+  return add(add(v, h, -dot(v, h) / k), d, 2 * dot(v, r));
+};
+
+export class Rag {
+  readonly fall: any;
+  readonly pts: P[];
+  readonly p: Record<string, P> = {};
+  readonly mass: number;
+  readonly links: [P, P, number][];
+  readonly samples: Sample[];
+  readonly nets: { garment: any; points: NetPoint3[] }[];
+  readonly dt = H;
+  awake = false;
+  grip: [P, number][] | null = null;
+  lifting = false;
+  goal: [number, number] = [0, 0];
+  hand: V = [0, 0, 0];
+  hv: V = [0, 0, 0];
+  private high = 0; // the hand's height over what is under it, gliding
+  private free = 9; // seconds since it was let go
+  private quiet = 0;
+  private names: string[]; // the limbs, each after the one it hangs from
+  private cones: { name: string; about: V; half: number }[];
+  private folds: { name: string; way: number; half: number; fold: number }[];
+  private spine = [40, 28];
+  private tied: [P, P][];
+  private rest: Record<string, number>; // each part's angle in the T-pose
+  private ease = 1;
+
+  constructor(parts: any, tall: number, entry: FallEntry, cell: [number, number], readonly room: Room) {
+    const f: any = (this.fall = new Fall(parts, tall, entry).at(Infinity));
+    this.rest = f.restAngle;
+    const [dx, dz] = [cell[0] * CELL, (cell[1] + 0.3) * CELL + f.carry - FLOOR];
+    this.pts = Object.entries(f.points as Record<string, any>).map(([key, q]) => {
+      const [x, z] = [q.x + dx, q.y + dz];
+      return (this.p[key] = { key, x, y: PAD, z, w: q.w, vx: 0, vy: 0, vz: 0, px: x, py: PAD, pz: z, on: 1, side: 0 });
+    });
+    const mix = (k: "x" | "z") => this.p.pelvis[k] + WAIST * (this.p.neck[k] - this.p.pelvis[k]);
+    const [wx, wz] = [mix("x"), mix("z")];
+    this.pts.push((this.p.waist = { ...this.p.pelvis, key: "waist", x: wx, z: wz, px: wx, pz: wz }));
+    // the front of the chest and of the hips
+    const front = (key: string, a: string, b: string) => {
+      const [x, z] = [(this.p[a].x + this.p[b].x) / 2, (this.p[a].z + this.p[b].z) / 2];
+      this.pts.push((this.p[key] = { ...this.p.pelvis, key, x, z, y: PAD + DEEP, px: x, pz: z, py: PAD + DEEP }));
+    };
+    front("sternum", "neck", "waist");
+    front("belly", "pelvis", "waist");
+    // a person's weights: the trunk half of it, a leg a sixth, an arm a twentieth
+    const kg: Record<string, number> = { top: 5, neck: 4, left_shoulder: 5, right_shoulder: 5, waist: 7, sternum: 6, pelvis: 5, belly: 6, left_hip: 5.5, right_hip: 5.5, left_elbow: 2.2, right_elbow: 2.2, left_wrist: 1.4, right_wrist: 1.4, left_knee: 6, right_knee: 6, left_ankle: 3.2, right_ankle: 3.2 };
+    for (const q of this.pts) q.w = 1 / kg[q.key];
+    this.mass = this.pts.reduce((s, q) => s + 1 / q.w, 0);
+    const rest: Record<string, [number, number]> = { ...f.rest, waist: [f.rest.pelvis[0] + WAIST * (f.rest.neck[0] - f.rest.pelvis[0]), f.rest.pelvis[1] + WAIST * (f.rest.neck[1] - f.rest.pelvis[1])] };
+    const half = (a: string, b: string): [number, number] => [(rest[a][0] + rest[b][0]) / 2, (rest[a][1] + rest[b][1]) / 2];
+    [rest.sternum, rest.belly] = [half("neck", "waist"), half("pelvis", "waist")];
+    const depth = (k: string) => (k === "sternum" || k === "belly" ? DEEP : 0);
+    const link = (a: string, b: string): [P, P, number] => [this.p[a], this.p[b], Math.hypot(rest[a][0] - rest[b][0], rest[a][1] - rest[b][1], depth(a) - depth(b))];
+    const rigid = (g: string[]) => g.flatMap((a, i) => g.slice(i + 1).map((b) => link(a, b)));
+    this.names = f.limited.map((j: any) => j.name);
+    this.links = [...rigid(CHEST), ...rigid(HIPS), ...this.names.map((n) => link(f.bone[n].joint, f.bone[n].end))];
+    this.tied = TIED.map(([a, b]) => [this.p[a], this.p[b]]);
+    const s = (r: number, ...of: [string, number][]): Sample => ({ r, of: of.map(([k, w]) => [this.p[k], w]) });
+    const along = (a: string, b: string, r: number, ts: number[]) => ts.map((t) => s(r, [a, 1 - t], [b, t]));
+    this.samples = [
+      ...this.pts.map((q) => s(q.key === "neck" || q.key === "pelvis" ? 6 : 4, [q.key, 1])),
+      ...along("neck", "top", 6, [0.55]), ...along("pelvis", "waist", 8, [0.5]), ...along("waist", "neck", 8, [0.35, 0.7]),
+      
+      ...["left", "right"].flatMap((k) => [
+        ...along(`${k}_shoulder`, `${k}_elbow`, 4, [0.5]), ...along(`${k}_elbow`, `${k}_wrist`, 4, [0.5]),
+        ...along(`${k}_hip`, `${k}_knee`, 5, [0.33, 0.67]), ...along(`${k}_knee`, `${k}_ankle`, 4, [0.33, 0.67]),
+      ]),
+    ];
+    this.widen();
+    this.folding();
+    this.nets = f.nets.map((n: any) => ({ garment: n.garment, points: n.points.map((q: any): NetPoint3 => ({ x: q.x + dx, y: PAD, z: q.y + dz, vx: 0, vy: 0, vz: 0, src: q })) }));
+  }
+
+  middle(): V {
+    let m: V = [0, 0, 0];
+    let all = 0;
+    for (const k of TRUNK) [m, all] = [add(m, pos(this.p[k]), 1 / this.p[k].w), all + 1 / this.p[k].w];
+    m = m.map((v) => v / all) as V;
+    return m;
+  }
+
+  private axes(top: V, low: V, left: V, right: V): [V, V, V] {
+    const down = unit(sub(low, top));
+    const face = unit(cross(down, sub(right, left)));
+    return [cross(face, down), down, face];
+  }
+  /** The chest's and the hips' right, down and forward. */
+  chest(): [V, V, V] {
+    const p = this.p;
+    return this.axes(pos(p.neck), pos(p.waist), pos(p.left_shoulder), pos(p.right_shoulder));
+  }
+  hips(): [V, V, V] {
+    const p = this.p;
+    return this.axes(pos(p.waist), pos(p.pelvis), pos(p.left_hip), pos(p.right_hip));
+  }
+  /** The trunk's, the chest and the hips together. */
+  trunk(): [V, V, V] {
+    const [a, b] = [this.chest(), this.hips()];
+    const down = unit(add(a[1], b[1]));
+    const f = add(a[2], b[2]);
+    const face = unit(add(f, down, -dot(f, down)));
+    return [cross(face, down), down, face];
+  }
+
+  /** The parts in space. `shown`: for the picture, a limb never seen edge on (it is round, its picture is flat). */
+  frames(shown = false, fresh = false): Record<string, Frame> {
+    const out: Record<string, Frame> = {};
+    const frame = (o: V, d: V, face: V, angle: number, [rx, ry]: [number, number]): Frame => {
+      const across = cross(d, face); // a quarter turn on from its length, as the picture has it (right to down)
+      const [c, s] = [Math.cos(angle), Math.sin(angle)];
+      return { o, len: d, face, rx, ry, ex: add([d[0] * c, d[1] * c, d[2] * c], across, -s), ey: add([d[0] * s, d[1] * s, d[2] * s], across, c) };
+    };
+    const seen = (face: V, d: V, least: number): V => {
+      const best = add(EYE, d, -dot(EYE, d));
+      if (!shown || Math.hypot(...best) < 0.1) return face;
+      const to = unit(best);
+      if (least === 1) return to; // a limb is round: its picture always looks at the camera
+      const c = dot(face, to);
+      return c >= least ? face : unit(add(unit(add(face, to, -c)).map((v) => v * Math.sqrt(1 - least * least)) as V, to, least));
+    };
+    // the way a part's picture looks: remembered, so it never turns over between two pictures
+    const look = (name: string, face: V, d: V, least: number): V => {
+      const was = shown && !fresh ? this.looks[name] : undefined;
+      return was ? carried(was.face, was.d, d) : seen(face, d, least);
+    };
+    const { rest } = this.fall;
+    const spine = Math.atan2(rest.pelvis[1] - rest.neck[1], rest.pelvis[0] - rest.neck[0]);
+    const [c, h] = [this.chest(), this.hips()];
+    const [chest, hips] = [frame(pos(this.p.neck), c[1], c[2], spine, rest.neck), frame(pos(this.p.pelvis), h[1], h[2], spine, rest.pelvis)];
+    for (const name of this.names) {
+      const { joint, end, parent } = this.fall.bone[name];
+      const from = parent === "torso" ? (name.endsWith("leg") ? hips : chest) : out[`${parent}:true`];
+      const a = this.rest[name];
+      const [ca, sa] = [Math.cos(a), Math.sin(a)];
+      const r: V = [0, 1, 2].map((q) => from.ex[q] * ca + from.ey[q] * sa) as V; // its way in the T-pose
+      const o = pos(this.p[joint]);
+      const d = unit(sub(pos(this.p[end]), o));
+      const face = parent === "torso" && name !== "head" ? this.front(name, d, c, h) : carried(from.face, r, d);
+      out[`${name}:true`] = frame(o, d, face, a, rest[joint]);
+      out[name] = shown ? frame(o, d, look(name, face, d, name === "head" ? 0.75 : 1), a, rest[joint]) : out[`${name}:true`];
+    }
+    out.chest = frame(chest.o, c[1], look("chest", c[2], c[1], 0.6), spine, rest.neck);
+    out.hips = frame(hips.o, h[1], look("hips", h[2], h[1], 0.6), spine, rest.pelvis);
+    out.torso = hips;
+    return out;
+  }
+
+  private looks: Record<string, { d: V; face: V }> = {};
+  /** Once a step: each part's picture turns toward the way it should look, no faster than the eye follows. */
+  private turnLooks(): Record<string, Frame> {
+    const to = this.frames(true, true);
+    for (const name of [...this.names, "chest", "hips"]) {
+      const { len: d, face: aim } = to[name];
+      const was = this.looks[name];
+      let face = was ? carried(was.face, was.d, d) : aim;
+      const off = Math.atan2(dot(cross(face, aim), d), dot(face, aim));
+      const by = Math.sign(off) * Math.min(Math.abs(off) * 30, LOOK) * H;
+      face = unit(add(face.map((v) => v * Math.cos(by)) as V, cross(d, face), Math.sin(by)));
+      this.looks[name] = { d, face };
+    }
+    return this.frames(true);
+  }
+
+  held(): V {
+    let at: V = [0, 0, 0];
+    for (const [q, w] of this.grip ?? []) at = add(at, pos(q), w);
+    return at;
+  }
+
+  /** The part `name` taken at a place of the world. */
+  take(name: string, at: V): void {
+    const p = this.p;
+    if (name === "torso") {
+      const [ex, ey] = this.trunk();
+      const o = pos(p.neck);
+      const down = clamp(dot(sub(at, o), ey) / dot(sub(pos(p.left_hip), o), ey), 0, 1);
+      const [l, r] = [dot(sub(pos(p.left_shoulder), o), ex), dot(sub(pos(p.right_shoulder), o), ex)];
+      const right = clamp((dot(sub(at, o), ex) - l) / (r - l), 0, 1);
+      this.grip = [[p.left_shoulder, (1 - down) * (1 - right)], [p.right_shoulder, (1 - down) * right], [p.left_hip, down * (1 - right)], [p.right_hip, down * right]];
+    } else {
+      const { joint, end } = this.fall.bone[name];
+      const [a, d] = [pos(p[joint]), sub(pos(p[end]), pos(p[joint]))];
+      const t = clamp(dot(sub(at, a), d) / dot(d, d), 0, 1);
+      this.grip = [[p[joint], 1 - t], [p[end], t]];
+    }
+    this.hand = this.held();
+    this.hv = [0, 0, 0];
+    this.goal = [this.hand[0], this.hand[2]];
+    this.high = this.hand[1] - this.under(this.hand);
+    [this.awake, this.quiet] = [true, 0];
+  }
+
+  /** All that its next step depends on, as plain data. */
+  save(): any {
+    const nums = (q: any) => [q.x, q.y, q.z, q.vx, q.vy, q.vz];
+    return {
+      pts: this.pts.map((q) => [...nums(q), q.px, q.py, q.pz, q.on, q.side]),
+      nets: this.nets.map((n) => n.points.map((q) => [...nums(q), ...(q.tx === undefined ? [] : [q.tx, q.ty, q.tz])])),
+      grip: this.grip && this.grip.map(([q, w]) => [q.key, w]),
+      fronts: structuredClone(this.fronts),
+      looks: structuredClone(this.looks),
+      own: { awake: this.awake, lifting: this.lifting, goal: [...this.goal], hand: [...this.hand], hv: [...this.hv], high: this.high, free: this.free, quiet: this.quiet, lies: this.lies },
+    };
+  }
+  load(s: any): void {
+    s = structuredClone(s);
+    this.pts.forEach((q: any, i) => ([q.x, q.y, q.z, q.vx, q.vy, q.vz, q.px, q.py, q.pz, q.on, q.side] = s.pts[i]));
+    this.nets.forEach((n, i) => n.points.forEach((q: any, j) => ([q.x, q.y, q.z, q.vx, q.vy, q.vz, q.tx, q.ty, q.tz] = s.nets[i][j])));
+    this.grip = s.grip && s.grip.map(([k, w]: [string, number]) => [this.p[k], w]);
+    this.fronts = s.fronts ?? {};
+    this.looks = s.looks ?? {};
+    Object.assign(this, s.own);
+  }
+
+  release(): void {
+    if (!this.grip) return;
+    this.grip = null;
+    this.free = 0;
+    const most = TUNE.toss * CELL;
+    for (const q of this.pts) {
+      const v = Math.hypot(q.vx, q.vy, q.vz);
+      if (v > most) [q.vx, q.vy, q.vz] = [(q.vx * most) / v, (q.vy * most) / v, (q.vz * most) / v];
+    }
+  }
+
+  /** The height of what a place is over (a wall: nothing). */
+  private under([x, , z]: V): number {
+    const h = this.room.at(x, z);
+    return h === Infinity ? 0 : h;
+  }
+
+  /** The hand after the mouse: never faster than it can still stop, so it never goes past. */
+  private reach(): void {
+    const [gx, gz] = this.goal;
+    const brake = this.lifting ? TUNE.brake : TUNE.haul;
+    const [x, z] = [gx - this.hand[0], gz - this.hand[2]];
+    const d = Math.hypot(x, z);
+    const v = d < 1e-3 ? 0 : Math.min(16 * d, Math.sqrt(2 * brake * 0.85 * d), TUNE.speed * CELL);
+    const [wx, wz] = d < 1e-3 ? [0, 0] : [(x / d) * v, (z / d) * v];
+    const [ax, az] = [wx - this.hv[0], wz - this.hv[2]];
+    const a = Math.hypot(ax, az);
+    const k = Math.min(1, (brake * 1.6 * H) / (a || 1));
+    [this.hv[0], this.hv[2]] = [this.hv[0] + ax * k, this.hv[2] + az * k];
+    // how high: over whatever is under it and just ahead
+    let top = this.under(this.hand);
+    if (this.lifting) for (const s of [0.4, 0.9]) top = Math.max(top, this.under(add(this.hand, unit([this.hv[0], 0, this.hv[2]]), s * CELL)));
+    const to = this.lifting ? top + TUNE.carry * CELL : this.held()[1] < this.under(this.hand) ? PAD + 1 : top + PAD + 1;
+    const vy = clamp((to - this.hand[1]) * 5, -260, TUNE.hoist * CELL);
+    this.hv[1] += clamp(vy - this.hv[1], -900 * H, 900 * H);
+    this.hand = add(this.hand, this.hv, H);
+    // what the wall holds back holds the hand back too
+    const off = sub(this.hand, this.held());
+    const far = Math.hypot(...off);
+    const leash = 0.35 * CELL;
+    if (far > leash) {
+      this.hand = add(this.held(), off, leash / far);
+      const out = unit(off);
+      const on = dot(this.hv, out);
+      if (on > 0) this.hv = add(this.hv, out, -on * 0.2);
+    }
+  }
+
+  step(): void {
+    if (!this.awake) return;
+    if (this.grip) this.reach();
+    else this.free += H;
+    const hang = this.grip && this.lifting ? TUNE.lean * RAD : 0;
+    const [gy, gz] = [-TUNE.gravity * Math.cos(hang), TUNE.gravity * Math.sin(hang)];
+    const air = Math.exp(-TUNE.air * H);
+    for (const q of this.pts) {
+      const [ox, oz] = this.grip ? [this.hv[0], this.hv[2]] : [0, 0];
+      const k = this.grip && this.lifting ? air : 1;
+      [q.vx, q.vy, q.vz] = [ox + (q.vx - ox) * k, q.vy * k + gy * H, oz + (q.vz - oz) * k + (q.on ? 0 : gz * H)];
+    }
+    this.turn();
+    this.resist();
+    this.near = this.nearest.map(([a, b, l]) => Math.min(l, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) + 90 * H));
+    this.twists();
+    this.measuring = true;
+    this.limits();
+    this.measuring = false;
+    for (const q of this.pts) {
+      const v = Math.hypot(q.vx, q.vy, q.vz);
+      if (v > TOP_SPEED) [q.vx, q.vy, q.vz] = [(q.vx * TOP_SPEED) / v, (q.vy * TOP_SPEED) / v, (q.vz * TOP_SPEED) / v];
+      [q.px, q.py, q.pz] = [q.x, q.y, q.z];
+      q.x += q.vx * H;
+      q.y += q.vy * H;
+      q.z += q.vz * H;
+      q.on = q.side = 0;
+    }
+    let left = this.mass * TUNE.strength * H * H;
+    for (let i = 0; i < ROUNDS; i++) {
+      if (this.grip) left = this.pull(left);
+      this.bones();
+      this.limits();
+      this.solid();
+    }
+    // the last word: the bones, then what stands
+    this.bones();
+    this.solid();
+    let most = 0;
+    const settle = this.grip ? 0 : Math.min(40, 14 * Math.max(0, this.free - 1.4));
+    for (const q of this.pts) {
+      [q.vx, q.vy, q.vz] = [(q.x - q.px) / H, (q.y - q.py) / H, (q.z - q.pz) / H];
+      if (q.on) {
+        const v = Math.hypot(q.vx, q.vz);
+        const k = Math.max(0, 1 - (TUNE.grip * H) / Math.max(v, 1e-6)) * Math.exp(-settle * H);
+        [q.vx, q.vz, q.vy] = [q.vx * k, q.vz * k, q.vy * Math.exp(-settle * H)];
+      } else if (!this.grip) {
+        const k = Math.exp(-H * (this.pts.some((o) => o.on) ? settle : 0.1));
+        [q.vx, q.vy, q.vz] = [q.vx * k, q.vy * k, q.vz * k];
+      }
+      most = Math.max(most, Math.hypot(q.vx, q.vy, q.vz));
+    }
+    this.hangNets();
+    this.quiet = !this.grip && most < 9 ? this.quiet + H : 0;
+    // what lies askew on an edge never stops by itself: it is held once it has all but stopped
+    if (this.quiet > 0.3 || (!this.grip && this.free > 3.5 && most < 40 + (this.free - 3.5) * 60)) this.awake = false;
+  }
+
+  /** The joints' resistance: a body isn't a chain, its joints give slowly. */
+  private resist(): void {
+    const k = 1 - Math.exp(-TUNE.stiff * H);
+    for (const [a, b] of this.tied) {
+      const d = sub(pos(b), pos(a));
+      const l = Math.hypot(...d) || 1;
+      const v = ((b.vx - a.vx) * d[0] + (b.vy - a.vy) * d[1] + (b.vz - a.vz) * d[2]) / l;
+      const j = (Math.sign(v) * Math.min(Math.abs(v), Math.abs(v) * k + DRY * H)) / (a.w + b.w) / l; // and a little that never lets go: it comes to a stop
+      a.vx += d[0] * j * a.w; a.vy += d[1] * j * a.w; a.vz += d[2] * j * a.w;
+      b.vx -= d[0] * j * b.w; b.vy -= d[1] * j * b.w; b.vz -= d[2] * j * b.w;
+    }
+  }
+
+  /** The picture has one side: a gentle twist that brings its front round. It works about the upright alone while the body
+   * hangs (its weight never pulls against that), about its own length once it is down. */
+  private turn(): void {
+    if (this.skip.includes("twist")) return;
+    const [, down, face] = this.trunk();
+    const lies = (this.lies = !(this.grip && this.lifting) && TRUNK.some((k) => this.p[k].y - PAD - this.under(pos(this.p[k])) < 14));
+    const axis: V = lies ? down : UP;
+    const to = lies ? UP : EYE;
+    const flat = (v: V) => add(v, axis, -dot(v, axis));
+    const [a, b] = [flat(face), flat(to)];
+    const size = Math.hypot(...a) * Math.hypot(...b);
+    if (size < 0.02) return;
+    const c = clamp(dot(a, b) / size, -1, 1);
+    const s = dot(cross(a, b), axis) / size;
+    const off = Math.abs(c) > 0.999 && c < 0 ? 1 : Math.atan2(s, c);
+    const g = this.middle();
+    // how fast it turns about it now
+    let [spin, inertia] = [0, 0];
+    for (const q of this.pts) {
+      const r = flat(sub(pos(q), g));
+      const m = 1 / q.w;
+      spin += m * dot(cross(r, [q.vx, q.vy, q.vz]), axis);
+      inertia += m * dot(r, r);
+    }
+    const pull = Math.min(1, size * 2) * TUNE.face * clamp(Math.abs(off) < 0.35 ? 0 : off - Math.sign(off) * 0.35, -1.2, 1.2);
+    // on the trunk alone: on the limbs too, it stirred a hanging leg for ever once the hip could turn no further
+    const push = pull * (lies ? 3 : 1) * H;
+    const slow = (spin / Math.max(inertia, 1)) * 2.5 * H;
+    for (const q of this.pts) {
+      const w = (!TRUNK.includes(q.key) ? 0 : push) - slow;
+      const v = cross(axis, sub(pos(q), g));
+      q.vx += v[0] * w; q.vy += v[1] * w; q.vz += v[2] * w;
+    }
+  }
+
+  private pull(left: number): number {
+    const c = sub(this.hand, this.held());
+    const d = Math.hypot(...c);
+    if (d < 1e-6 || left <= 0) return left;
+    let give = 0;
+    for (const [q, w] of this.grip!) give += w * w * q.w;
+    const l = Math.min(d / give, left);
+    for (const [q, w] of this.grip!) {
+      const k = (w * q.w * l) / d;
+      q.x += c[0] * k;
+      q.y += c[1] * k;
+      q.z += c[2] * k;
+    }
+    return left - l;
+  }
+
+  /** A knee or an elbow folds no further than its limb's two ends may near one another. */
+  private nearest: [P, P, number][] = [];
+  private near: number[] = [];
+
+  private bones(): void {
+    this.nearest.forEach(([a, b], i) => {
+      if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < this.near[i]) this.tie(a, b, this.near[i]);
+    });
+    for (const [a, b, l] of this.links) this.tie(a, b, l);
+    const most = this.fall.worn.knees;
+    const { left_knee: a, right_knee: b } = this.p;
+    if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > most) this.tie(a, b, most);
+  }
+  private tie(a: P, b: P, l: number): void {
+    const [x, y, z] = [b.x - a.x, b.y - a.y, b.z - a.z];
+    const d = Math.hypot(x, y, z) || 1e-6;
+    const f = (d - l) / d / (a.w + b.w);
+    a.x += x * f * a.w; a.y += y * f * a.w; a.z += z * f * a.w;
+    b.x -= x * f * b.w; b.y -= y * f * b.w; b.z -= z * f * b.w;
+  }
+
+  /** Two groups of points turned about `axis`, each about its own middle and against the other, `angle` between them. */
+  private twist(A: P[], B: P[], axis: V, angle: number): void {
+    const of = (g: P[]) => {
+      let [m, all] = [[0, 0, 0] as V, 0];
+      for (const q of g) [m, all] = [add(m, pos(q), 1 / q.w), all + 1 / q.w];
+      m = m.map((v) => v / all) as V;
+      let inertia = 0;
+      for (const q of g) { const r = cross(axis, sub(pos(q), m)); inertia += dot(r, r) / q.w; }
+      return { m, inertia };
+    };
+    const [a, b] = [of(A), B.length ? of(B) : { m: [0, 0, 0] as V, inertia: 1e12 }]; // against nothing: the picture's own rule
+    const all = a.inertia + b.inertia;
+    if (all < 1e-6) return;
+    for (const [g, m, k] of [[A, a.m, (angle * b.inertia) / all], [B, b.m, (-angle * a.inertia) / all]] as [P[], V, number][])
+      for (const q of g) {
+        const r = cross(axis, sub(pos(q), m));
+        q.x += r[0] * k; q.y += r[1] * k; q.z += r[2] * k;
+      }
+  }
+
+  skip: string[] = []; // the checks': limits left out
+  private measuring = false;
+  private allowed: Record<string, number> = {};
+
+  /** `d` of the points A kept within `half` degrees of `about`, which the points B carry. */
+  private within(key: string, A: P[], B: P[], d: V, about: V, most: number): void {
+    if (this.skip.some((k) => key.includes(k))) return;
+    const c = dot(d, about);
+    if (this.measuring) return void (this.allowed[key] = Math.max(most, Math.acos(clamp(c, -1, 1)) / RAD - EASE * H));
+    const half = this.allowed[key]; // past its limit already, a joint is stopped and eased back: put right at once it was flung
+    if (c >= Math.cos(half * RAD)) return;
+    let axis = cross(d, about);
+    if (Math.hypot(...axis) < 1e-3) return;
+    axis = unit(axis);
+    this.twist(A, B, axis, Math.min(0.2, (Math.acos(clamp(c, -1, 1)) - half * RAD) * 0.5));
+  }
+
+  /** Each folding limb's ends and the least between them. */
+  private folding(): void {
+    this.nearest = this.folds.map(({ name, fold }) => {
+      const [B, A] = [this.pair(name), this.pair(this.fall.bone[name].parent)];
+      const long = ([a, b]: P[]) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      const [l, m] = [long(A), long(B)];
+      return [A[0], B[1], Math.sqrt(l * l + m * m + 2 * l * m * Math.cos(fold * RAD))];
+    });
+  }
+
+  private pair(name: string): P[] {
+    const { joint, end } = this.fall.bone[name];
+    return [this.p[joint], this.p[end]];
+  }
+
+  private lies = true;
+  private trunkPoints: P[] = [];
+  private group = { chest: [] as P[], hips: [] as P[] };
+
+  /** Every joint within its limits. */
+  private limits(): void {
+    if (!this.group.chest.length) [this.group, this.trunkPoints] = [{ chest: CHEST.map((k) => this.p[k]), hips: HIPS.map((k) => this.p[k]) }, TRUNK.map((k) => this.p[k])];
+    const { chest, hips } = this.group;
+    const [c, h] = [this.chest(), this.hips()];
+    this.within("bend", chest, hips, c[1], h[1], this.spine[0]);
+    this.within("turn", chest, hips, c[0], h[0], this.spine[1]);
+    const [, , faces] = this.trunk();
+    this.within("face", this.trunkPoints, [], faces, this.lies ? UP : EYE, this.lies ? 35 : 78); // it falls onto its back
+    for (const { name, about, half } of this.cones) {
+      const leg = name.endsWith("leg");
+      const [ex, ey, face] = leg ? h : c;
+      const [o, e] = this.pair(name);
+      this.within(name, [o, e], leg ? hips : chest, unit(sub(pos(e), pos(o))), way(ex, ey, face, about), half);
+    }
+    for (const f of this.folds) {
+      const { parent } = this.fall.bone[f.name];
+      const [A, B] = [this.pair(f.name), this.pair(parent)];
+      const d = unit(sub(pos(A[1]), pos(A[0])));
+      const up = unit(sub(pos(B[1]), pos(B[0])));
+      const front = this.front(parent, up, c, h);
+      this.within(`${f.name}:way`, A, B, d, front.map((v) => v * f.way) as V, f.half);
+    }
+  }
+
+  /** The way the front of an upper limb looks, its length being `d`. It is remembered, and goes along as the limb moves:
+   * worked out afresh from the trunk it has no answer for a limb pointing away from where it hangs in the T-pose (a leg
+   * straight up), and turned over there at every step. */
+  private front(name: string, d: V, c: [V, V, V], h: [V, V, V]): V {
+    const f = name.endsWith("leg") ? h : c;
+    const was = (this.fronts[name] ??= this.fresh(name, d, f));
+    return carried(way(...f, was.face), way(...f, was.d), d);
+  }
+  private fronts: Record<string, { d: V; face: V }> = {}; // in the trunk's own terms
+  private neutral(name: string, d: V, f: [V, V, V]): { face: V; sure: number } {
+    const a = this.rest[name] - this.straight;
+    const r = way(...f, [-Math.sin(a), Math.cos(a), 0]);
+    return { face: carried(f[2], r, d), sure: clamp((1 + dot(r, d)) / 0.6, 0, 1) };
+  }
+  private fresh(name: string, d: V, f: [V, V, V]): { d: V; face: V } {
+    const own = (v: V): V => [dot(v, f[0]), dot(v, f[1]), dot(v, f[2])];
+    return { d: own(d), face: own(this.neutral(name, d, f).face) };
+  }
+  /** Once a step: a limb turns about its length to where its knee or elbow bends, as far as a hip or a shoulder lets it. */
+  private twists(): void {
+    const [c, h] = [this.chest(), this.hips()];
+    for (const { name: low, way: w } of this.folds) {
+      const { parent: name } = this.fall.bone[low];
+      const f = name.endsWith("leg") ? h : c;
+      const dir = ([o, e]: P[]) => unit(sub(pos(e), pos(o)));
+      const [d, shin] = [dir(this.pair(name)), dir(this.pair(low))];
+      let face = this.front(name, d, c, h);
+      const angle = (to: V) => Math.atan2(dot(cross(face, to), d), dot(face, to));
+      const spin = (by: number) => (face = unit(add(face.map((v) => v * Math.cos(by)) as V, cross(d, face), Math.sin(by))));
+      const bent = add(shin, d, -dot(shin, d)).map((v) => v * w) as V;
+      const size = Math.hypot(...bent);
+      if (size > 1e-3) spin(clamp(angle(bent), -1, 1) * Math.min(1, 40 * size * size * H));
+      const { face: mid, sure } = this.neutral(name, d, f);
+      const off = angle(mid);
+      const most = (60 + 120 * (1 - sure)) * RAD;
+      if (Math.abs(off) > most) spin(Math.sign(off) * Math.min(Math.abs(off) - most, 6 * H));
+      const own = (v: V): V => [dot(v, f[0]), dot(v, f[1]), dot(v, f[2])];
+      this.fronts[name] = { d: own(d), face: own(face) };
+    }
+  }
+  private straight = Math.PI / 2;
+
+  /** The limits as wide as the pose it starts in needs. */
+  private widen(): void {
+    const [c, h] = [this.chest(), this.hips()];
+    const apart = (a: V, b: V) => Math.acos(clamp(dot(a, b), -1, 1)) / RAD + 4;
+    const dir = (name: string) => { const [o, e] = this.pair(name); return unit(sub(pos(e), pos(o))); };
+    this.cones = CONES.map(([name, about, half]) => {
+      const f = name.endsWith("leg") ? h : c;
+      return { name, about: unit(about), half: Math.max(half, apart(dir(name), way(...f, unit(about)))) };
+    });
+    this.folds = BENDS.map(([name, w, half, fold]) => {
+      const { parent } = this.fall.bone[name];
+      const [d, up] = [dir(name), dir(parent)];
+      return { name, way: w, half: Math.max(half, apart(d, this.front(parent, up, c, h).map((v) => v * w) as V)), fold: Math.max(fold, apart(d, up)) };
+    });
+  }
+
+  /** Every part off the floor, the furniture and the walls: out the way it came. */
+  private solid(): void {
+    for (const s of this.samples) {
+      let [x, y, z, px, py, pz, give] = [0, 0, 0, 0, 0, 0, 0];
+      for (const [q, w] of s.of) {
+        x += q.x * w; y += q.y * w; z += q.z * w; px += q.px * w; py += q.py * w; pz += q.pz * w;
+        give += w * w * q.w;
+      }
+      const hit = this.out([x, y, z], [px, py, pz], s.r);
+      if (!hit) continue;
+      const c = sub(hit.to, [x, y, z]);
+      for (const [q, w] of s.of) {
+        const k = (w * q.w) / give;
+        q.x += c[0] * k; q.y += c[1] * k; q.z += c[2] * k;
+        if (hit.up && w > 0.3) q.on = 1;
+        if (hit.side) q.side = 1;
+      }
+    }
+  }
+
+  out([x, y, z]: V, [px, py, pz]: V, r: number): { to: V; up: boolean; side: boolean } | null {
+    let [up, side] = [false, false];
+    if (y < PAD) [y, up] = [PAD, true];
+    for (let pass = 0; pass < 2; pass++) {
+      let moved = false;
+      for (let row = Math.floor((z - r) / CELL); row <= Math.floor((z + r) / CELL); row++)
+        for (let col = Math.floor((x - r) / CELL); col <= Math.floor((x + r) / CELL); col++) {
+          const top = this.room.top(col, row);
+          if (!top || y >= top + PAD) continue;
+          const [x0, x1, z0, z1] = [col * CELL - r, (col + 1) * CELL + r, row * CELL - r, (row + 1) * CELL + r];
+          if (x <= x0 || x >= x1 || z <= z0 || z >= z1) continue;
+          // over it a moment ago: it lies on it
+          if (top < Infinity && py >= top + PAD - 1.5) {
+            [y, up, moved] = [top + PAD, true, true];
+            continue;
+          }
+          const open = (c: number, w: number) => this.room.top(c, w) < top && this.room.top(c, w) + PAD <= y + 1;
+          const ways: [number, V, boolean][] = [
+            [x - x0, [x0, y, z], open(col - 1, row) && px <= x0 + 1.5], [x1 - x, [x1, y, z], open(col + 1, row) && px >= x1 - 1.5],
+            [z - z0, [x, y, z0], open(col, row - 1) && pz <= z0 + 1.5], [z1 - z, [x, y, z1], open(col, row + 1) && pz >= z1 - 1.5],
+          ];
+          const came = ways.filter((w) => w[2]);
+          const any = came.length ? came : ways.filter((_, i) => open(col + [-1, 1, 0, 0][i], row + [0, 0, -1, 1][i]));
+          let best = any.sort((a, b) => a[0] - b[0])[0];
+          if (!came.length && top < Infinity && (!best || top + PAD - y < best[0])) best = [0, [x, top + PAD, z], false];
+          if (!best) continue;
+          if (best[1][1] !== y) up = true;
+          else side = true;
+          [x, y, z] = best[1];
+          moved = true;
+        }
+      if (!moved) break;
+    }
+    return up || side ? { to: [x, y, z], up, side } : null;
+  }
+
+  /** The garments: garments.ts's nets, hung in space. */
+  private hangNets(): void {
+    const f = this.turnLooks();
+    if (!this.nets.length) return;
+    const lies = this.p.pelvis.on || this.p.left_hip.on || this.p.right_hip.on ? 1 : 0;
+    this.ease += (lies - this.ease) * (1 - Math.exp(-H * 5));
+    const at = ({ o, ex, ey, rx, ry }: Frame, [a, b]: [number, number]): V => add(add(o, ex, a - rx), ey, b - ry);
+    const { rest } = this.fall;
+    const waist = rest.pelvis[1] + WAIST * (rest.neck[1] - rest.pelvis[1]);
+    // the cloth is as wide as the hips, across the hips: its sides never change places, however the legs turn
+    const [u, ey] = [f.hips.ex, f.hips.ey];
+    const legs = ["left", "right"].map((k) => {
+      const [o, e] = [pos(this.p[`${k}_hip`]), pos(this.p[`${k}_knee`])];
+      const [ro, re] = [rest[`${k}_hip`], rest[`${k}_knee`]] as [number, number][];
+      const long = Math.hypot(re[0] - ro[0], re[1] - ro[1]);
+      const r = [(re[0] - ro[0]) / long, (re[1] - ro[1]) / long];
+      return { o, d: unit(sub(e, o)), e, ro, r };
+    });
+    const by = ({ o, d, ro, r }: (typeof legs)[0], [a, b]: [number, number]): V => {
+      const down = (b - ro[1]) / r[1]; // so far down the leg, and beside it
+      return add(add(o, d, down), u, a - ro[0] - r[0] * down);
+    };
+    for (const { garment, points } of this.nets) {
+      const places = points.map(({ src: q }): V => {
+        const t = clamp((q.rest[1] - waist) / 22 + 0.5, 0, 1);
+        const e = t * t * (3 - 2 * t);
+        const top = add(at(f.chest, q.rest).map((v) => v * (1 - e)) as V, at(f.hips, q.rest), e);
+        const [a, b] = legs.map((leg) => by(leg, q.rest));
+        const low = add(a.map((v) => v * (1 - q.right)) as V, b, q.right);
+        const to = add(top.map((v) => v * (1 - q.leg)) as V, low, q.leg);
+        return add(add(to, u, this.ease * q.fold[0]), ey, this.ease * q.fold[1]);
+      });
+      if (garment.closed) {
+        const long = this.fall.worn.long;
+        for (let i = 1; i <= NET; i++) {
+          const row = places.slice(i * (NET + 1), (i + 1) * (NET + 1));
+          const own = row.map((p) => dot(p, u));
+          const k = Math.min(1, (i / NET) * 1.02) * long;
+          const at = legs.map(({ o, e }) => dot(add(o, sub(e, o), k), u));
+          const from = Math.min(own[0], own[NET], ...at.map((v) => v - 8));
+          const to = Math.max(own[0], own[NET], ...at.map((v) => v + 8));
+          row.forEach((_, j) => (places[i * (NET + 1) + j] = add(row[j], u, from + ((to - from) * j) / NET - own[j])));
+        }
+      }
+      points.forEach((q, i) => {
+        const [x, y, z] = places[i];
+        if (!q.src.down) return void ([q.x, q.y, q.z, q.vx, q.vy, q.vz] = [x, y, z, 0, 0, 0]);
+        const k = 2600 - 2200 * q.src.down;
+        const drag = 2 * Math.sqrt(k) * 0.85;
+        const was: V = [q.x, q.y, q.z];
+        const go = q.tx === undefined ? [0, 0, 0] : [((x - q.tx) / H) * 0.9, ((y - q.ty!) / H) * 0.9, ((z - q.tz!) / H) * 0.9];
+        [q.tx, q.ty, q.tz] = [x, y, z];
+        q.vx += ((x - q.x) * k - (q.vx - go[0]) * drag) * H;
+        q.vy += ((y - q.y) * k - (q.vy - go[1]) * drag) * H;
+        q.vz += ((z - q.z) * k - (q.vz - go[2]) * drag) * H;
+        q.x += q.vx * H; q.y += q.vy * H; q.z += q.vz * H;
+        const hit = this.out([q.x, q.y, q.z], was, 2);
+        if (hit) [q.x, q.y, q.z] = hit.to;
+      });
+    }
+  }
+}

@@ -1,0 +1,39 @@
+// node seen.mjs FILE [list TRACK] : all that is drawn, followed on the screen picture by picture: what jumps
+import { readFileSync } from "node:fs";
+import { room } from "./room";
+import { Rag, TUNE, type V } from "./sim";
+const FILES: any = { Aida: "aida_grassi", "Marie-Claire": "marie_claire_girardot", Luz: "luz_avalos", Zoie: "zoie_ross" };
+const PLACES: any = { Aida: [[4, 6], 1], "Marie-Claire": [[9.6, 4], -1], Luz: [[12, 7], 1], Zoie: [[3, 2], -1] };
+const [C, S] = [0.788, 0.616];
+const eye = ([x, y, z]: V) => [x, z * C - y * S];
+const list = process.argv[3] === "list" ? +process.argv[4] : -1;
+JSON.parse(readFileSync(process.argv[2], "utf8")).tracks.forEach((t: any, n: number) => {
+  if (t.steps < 960 || (list >= 0 && list !== n)) return;
+  Object.assign(TUNE, t.tune);
+  const p = JSON.parse(readFileSync(`../../data/settings/modern-city/portraits/${FILES[t.body]}.json`, "utf8"));
+  const b: any = new Rag(p.parts, t.rows, [PLACES[t.body][1], "normal", 11 + t.index * 7, [0, 0], true, [3, 3, 3, 3]] as any, PLACES[t.body][0], room());
+  b.load(t.keys[0][1]);
+  let [g, l] = [0, 0];
+  let [one, two]: any[] = [null, null];
+  const by: any = {}; const rows: string[] = []; let [count, all] = [0, 0];
+  for (let i = 0; i < t.steps; i++) {
+    if (i === t.let) b.release();
+    if (t.goals[g] === i) (b.goal = [t.goals[g + 1], t.goals[g + 2]]), (g += 3);
+    if (t.lifts[l]?.[0] === i) b.lifting = t.lifts[l++][1];
+    b.step();
+    if (i % 8) continue;
+    const now: any = {}; const f = b.frames(true);
+    for (const k in f) { if (k.endsWith(":true") || k === "torso") continue;
+      const q = f[k]; const across = [q.len[1] * q.face[2] - q.len[2] * q.face[1], q.len[2] * q.face[0] - q.len[0] * q.face[2], q.len[0] * q.face[1] - q.len[1] * q.face[0]];
+      const wide = k === "chest" || k === "hips" ? 10 : k === "head" ? 7 : 5; const long = k === "chest" || k === "hips" ? 18 : 14;
+      now[k] = [[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([a, c]) => eye([0, 1, 2].map((d) => q.o[d] + across[d] * a * wide + q.len[d] * c * long) as V)); }
+    b.nets.forEach((net: any, j: number) => (now["cloth" + j] = net.points.map((q: any) => eye([q.x, q.y, q.z]))));
+    if (two) { all++; let any = false;
+      for (const k in now) { let m = 0; now[k].forEach((q: any, j: number) => (m = Math.max(m, Math.hypot(q[0] - 2 * one[k][j][0] + two[k][j][0], q[1] - 2 * one[k][j][1] + two[k][j][1]))));
+        if (m > 4) { any = true; (by[k] ??= [0, 0]); by[k][0]++; by[k][1] = Math.max(by[k][1], m); if (list >= 0) rows.push(`${(i / 480).toFixed(2)} ${k} ${m.toFixed(0)}`); } }
+      if (any) count++; }
+    [two, one] = [one, now];
+  }
+  console.log(`${n} ${t.body} by ${t.part}: ${((100 * count) / all).toFixed(1)}% of pictures with a jump:`, Object.entries(by).sort((a: any, c: any) => c[1][0] - a[1][0]).map(([k, [c, m]]: any) => `${k} x${c} (${m.toFixed(0)})`).join(", "));
+  if (list >= 0) console.log(rows.join(" | "));
+});

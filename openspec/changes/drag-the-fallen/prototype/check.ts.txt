@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import { CELL } from "../../web/client/src/map3d/ragdoll";
+import { PAD, Rag, add, dot } from "./sim";
+import { room } from "./room";
+const dir = "/Users/manuelgallina/code_projects/table-top-brawl/data/settings/modern-city/portraits/";
+let seed = 5;
+const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const WHO = ["aida_grassi", "marie_claire_girardot", "luz_avalos"].map((w) => JSON.parse(readFileSync(dir + w + ".json", "utf8")));
+const make = (n: number, cell: [number, number]) => { const p = WHO[n % 3]; return new Rag(p.parts, p.height - (p.raised ?? 0), [n % 2 ? 1 : -1, "normal", n, [0, 0], true, [3, 3, 3, 3]], cell, room()); };
+const stretch = (b: Rag) => Math.max(...b.links.map(([a, c, l]) => Math.abs(Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z) / l - 1)));
+/** How deep any part is in what stands, in cells. */
+const deep = (b: Rag) => { let m = 0; for (const s of b.samples) { let [x, y, z] = [0, 0, 0]; for (const [q, w] of s.of) { x += q.x * w; y += q.y * w; z += q.z * w; }
+  const [c, w] = [Math.floor(x / CELL), Math.floor(z / CELL)]; const top = b.room.top(c, w); if (y < top - 0.01 && top) m = Math.max(m, Math.min(x - c * CELL, (c + 1) * CELL - x, z - w * CELL, (w + 1) * CELL - z, top - y)); m = Math.max(m, -y); } return m / CELL; };
+const PARTS = ["torso", "head", "left_lower_arm", "right_lower_leg", "left_upper_leg"];
+const grab = (b: Rag, name: string) => { const { joint, end } = b.fall.bone[name]; const [A, B] = [b.p[joint], b.p[end]]; b.take(name, [(A.x + 2 * B.x) / 3, (A.y + 2 * B.y) / 3, (A.z + 2 * B.z) / 3]); };
+const rest = (b: Rag) => { let t = 0; while (b.awake && t < 10 / b.dt) { b.step(); t++; } return t * b.dt; };
+const what = process.argv[2];
+const max = (o: any, k: string, v: number) => (o[k] = Math.max(o[k] ?? 0, v));
+const o: any = {};
+if (what === "still" || what === "swing") {
+  // still: held anywhere, by any part, the mouse not moving: nothing may go on moving. swing: the angle it swings to
+  const names = [...PARTS, "right_upper_arm", "left_lower_leg", "right_upper_leg"];
+  if (what === "still") { const bad: string[] = []; const all: number[] = [];
+    for (let n = 0; n < 96; n++) { if (process.env.ONE ? n !== +process.env.ONE : process.argv[4] && n % 4 !== +process.argv[4]) continue; const b = make(n, [10.5, 5]); const name = names[n % 8]; grab(b, name); b.lifting = true; const off = process.argv[3]; if (off && off !== '-') (b as any).skip = off.split(',');
+      for (let k = 0; k < 3; k++) { b.goal = [(9.5 + 3 * r()) * CELL, (4 + 3 * r()) * CELL]; for (let i = 0; i < 0.4 / b.dt; i++) b.step(); }
+      for (let i = 0; i < (+(process.env.HOLD ?? 4)) / b.dt; i++) b.step();
+      // the fastest any point goes in the next second, but for what the whole does (a slow swing isn't a twitch)
+      let most = 0; let was: number[][] = []; // the sharpest change of speed in 20 ms, in g: a swing is smooth, a twitch isn't
+      for (let i = 0; i < 1 / b.dt; i++) { b.step(); if (i % 10) continue; const v = b.pts.map((q) => [q.vx, q.vy, q.vz]); if (process.env.SHOW && i < 240) { const k = b.pts.map((q, j) => [q.key, was.length ? Math.hypot(v[j][0] - was[j][0], v[j][1] - was[j][1], v[j][2] - was[j][2]) * 48 / 1300 : 0] as [string, number]).sort((x, y) => y[1] - x[1]); const B = b as any; const f = B.fronts; console.log(i, k.slice(0, 3).map((q) => q[0] + ' ' + q[1].toFixed(2)).join(', '), '|', Object.entries(f).map(([n, q]: any) => n + ' ' + q.face.map((x: number) => x.toFixed(2)).join()).join('  ')); } if (was.length) v.forEach((a, k) => (most = Math.max(most, Math.hypot(a[0] - was[k][0], a[1] - was[k][1], a[2] - was[k][2]) / (10 * b.dt) / 1300))); was = v; }
+      all.push(most); if (most > 0.5) bad.push(name + n + ":" + most.toFixed(2)); }
+    all.sort((x, y) => x - y); console.log("still: twitching", bad.length, "of", all.length, "median", all[all.length >> 1].toFixed(2), "worst", all[all.length - 1].toFixed(2), bad.slice(0, 12).join(" ")); }
+  else for (const name of ["head", "left_lower_arm", "right_lower_leg", "torso"]) { const at: number[][] = [];
+    for (let n = 0; n < 6; n++) { const b = make(n, [2.6, 7.3]); b.room.tops[7][4] = b.room.tops[7][9] = 0; grab(b, name); b.lifting = true; b.goal = [b.hand[0], b.hand[2]]; for (let i = 0; i < 2 / b.dt; i++) b.step();
+      const tilt = () => { const [x, y] = [b.middle()[0] - b.hand[0], b.hand[1] - b.middle()[1]]; return (Math.atan2(x, y) * 180) / Math.PI; };
+      const a0 = tilt(), x0 = b.hand[0]; let back = 0, fwd = 0, late = 0; for (let i = 0; i < 6 / b.dt; i++) { const t = i * b.dt; b.goal = [x0 + Math.min(1, t / 0.3) * 6 * CELL, b.goal[1]]; b.step(); const a = tilt() - a0; back = Math.min(back, a); fwd = Math.max(fwd, a); if (t > 4) late = Math.max(late, Math.abs(a)); } at.push([back, fwd, late]); }
+    console.log("swing by", name, "degrees behind/ahead/after 4 s:", at.map((a) => a.map((v) => v.toFixed(0)).join("/")).join("  ")); }
+} else if (what === "hang") {
+  for (const name of PARTS) { const cs: number[] = [], b0: any[] = []; for (let n = 0; n < 16; n++) { const b = make(n, [10.5, 5]); grab(b, name); b.lifting = true; b.goal = [10.5 * CELL, 5 * CELL]; for (let i = 0; i < 5 / b.dt; i++) b.step(); const [, dn, f] = b.trunk(); const e = [0, 0.788, 0.616] as any; cs.push(dot(f, e)); b0.push(dn.map((v) => +v.toFixed(1)).join()); }
+    console.log("hang by", name, "faces the camera by", cs.map((v) => v.toFixed(2)).join(" "), "| down", b0.slice(0, 6).join(" ; ")); }
+} else if (what === "flick") {
+  for (const lift of [false, true]) {
+    const o: any = {};
+    for (let n = 0; n < 40; n++) {
+      const b = make(n, [2.6, 7.3]); // a clear lane along the row
+      b.room.tops[7][4] = 0; b.room.tops[7][9] = 0;
+      grab(b, PARTS[n % 5]); b.lifting = lift; b.goal = [b.hand[0], b.hand[2]];
+      for (let i = 0; i < 1.5 / b.dt; i++) b.step();
+      const from = b.held()[0], to = from + 8 * CELL;
+      let t = 0, there = 0;
+      for (let i = 0; i < 4 / b.dt; i++) { b.goal = [from + Math.min(1, (i * b.dt) / 0.1) * 8 * CELL, b.goal[1]]; b.step(); t++;
+        max(o, "held past the cursor", (b.held()[0] - to) / CELL); max(o, "peak", b.middle()[0] / CELL); max(o, "stretch", stretch(b));
+        if (!there && b.held()[0] > to - 0.15 * CELL) there = t * b.dt; }
+      max(o, "middle springs back", o.peak - b.middle()[0] / CELL); delete o.peak;
+      o.arrives = Math.max(o.arrives ?? 0, there || 9);
+    }
+    console.log("flick", lift ? "lifted" : "sliding", JSON.stringify(o, (_, v) => (typeof v === "number" ? +v.toFixed(3) : v)));
+  }
+} else if (what === "drop") {
+  const places: [string, number, number][] = [["counter", 4, 4], ["counter edge", 5, 4.5], ["counter south edge", 4, 5], ["table", 12, 2.6], ["table end", 13, 2.5], ["crate", 12.5, 5.5], ["by the wall", 7.7, 6.2], ["north wall", 10, 1.3]];
+  for (const [name, x, z] of places) {
+    const o: any = { asleep: 0 };
+    for (let n = 0; n < 15; n++) {
+      const b = make(n, [10.5, 7.5]); grab(b, PARTS[n % 5]); b.lifting = true;
+      // carried round to its place, then let go
+      for (const g of [[10.5, 6.5], [x > 8 ? 10.5 : 6.5, 6.6], [x, z]]) { b.goal = [g[0] * CELL, g[1] * CELL]; for (let i = 0; i < 1.8 / b.dt; i++) { b.step(); if (i % 8 === 0) max(o, "deepHeld", deep(b)); if (i > 1.2 / b.dt) max(o, "edgeOn", 1 - dot(b.trunk()[2], [0, 0.788, 0.616])); } }
+      b.release(); const t = rest(b); max(o, "rests", t); if (!b.awake) o.asleep++;
+      max(o, "deep", deep(b)); max(o, "stretch", stretch(b));
+      const hs = b.pts.map((q) => (q.y - PAD) / CELL); if (Math.max(...hs) - Math.min(...hs) > 0.2) o.draped = (o.draped ?? 0) + 1; else if (Math.min(...hs) > 0.2) o.onTop = (o.onTop ?? 0) + 1; else o.floor = (o.floor ?? 0) + 1;
+      o.faceLeast = Math.min(o.faceLeast ?? 1, b.trunk()[2][1]);
+    }
+    console.log(name.padEnd(18), JSON.stringify(o, (_, v) => (typeof v === "number" ? +v.toFixed(3) : v)));
+  }
+} else {
+  let ms = 0, steps = 0; const st: number[] = [], de: number[] = [];
+  for (let n = 0; n < 30; n++) {
+    const b = make(n, [10.5, 4.5]); grab(b, PARTS[n % 5]);
+    const t0 = performance.now();
+    for (let k = 0; k < 12; k++) { b.goal = [r() * 16 * CELL, r() * 10 * CELL]; b.lifting = what === "lift" || (what === "mixed" && r() < 0.5);
+      for (let i = 0; i < (0.17 + r() * 0.83) / b.dt; i++) { b.step(); steps++; if (i % 6 === 0) { st.push(stretch(b)); de.push(deep(b)); } max(o, "noBack", -dot(b.trunk()[2], [0, 0.788, 0.616])); } }
+    b.release(); max(o, "rests", rest(b)); ms += performance.now() - t0;
+    if (b.awake) { o.awake = (o.awake ?? 0) + 1; }
+    if (b.pts.some((q) => !Number.isFinite(q.x + q.y + q.z))) o.nan = 1;
+    max(o, "restStretch", stretch(b)); max(o, "restDeep", deep(b));
+  }
+  for (const [k, a] of [["stretch", st], ["deep", de]] as const) { a.sort((x, y) => x - y); o[k + "Most"] = a[a.length - 1]; o[k + "99"] = a[Math.floor(a.length * 0.99)]; }
+  console.log(what, JSON.stringify(o, (_, v) => (typeof v === "number" ? +v.toFixed(3) : v)), "ms/step", (ms / steps).toFixed(3));
+}

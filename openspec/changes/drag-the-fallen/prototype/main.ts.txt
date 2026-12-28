@@ -1,0 +1,368 @@
+import * as THREE from "three";
+import { cutOf, type Cut } from "../../web/client/src/map3d/bodies";
+import { inSpace, picture, SPAN, type Seen } from "./draw";
+import { bodyRows } from "../../web/client/src/map3d/cards";
+import { FOV, TILT } from "../../web/client/src/map3d/morph";
+import { CELL } from "../../web/client/src/map3d/ragdoll";
+import { Recorder } from "./record";
+import { KIND, room as makeRoom } from "./room";
+import { Rag, TUNE, dot, sub, type V } from "./sim";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>("view");
+const room = makeRoom();
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#0b0d0f");
+const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 200);
+const RAD = Math.PI / 180;
+
+// ---- the room
+function floorTexture(): THREE.Texture {
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [room.cols * 64, room.rows * 64];
+  const g = c.getContext("2d")!;
+  for (let y = 0; y < room.rows; y++)
+    for (let x = 0; x < room.cols; x++) {
+      g.fillStyle = (x + y) % 2 ? "#3a332c" : "#40382f";
+      g.fillRect(x * 64, y * 64, 64, 64);
+      g.fillStyle = "#0002";
+      for (let k = 0; k < 4; k++) g.fillRect(x * 64, y * 64 + k * 16, 64, 1);
+    }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(room.cols, room.rows).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: floorTexture() }));
+floor.position.set(room.cols / 2, 0, room.rows / 2);
+scene.add(floor);
+const INKS: Record<string, string> = { "#": "#6d6a70", C: "#8a5a34", T: "#7a6048", K: "#94743f", P: "#7d7a80" };
+KIND.forEach((row, r) =>
+  [...row].forEach((k, c) => {
+    if (k === ".") return;
+    // a wall with floor to the north of it is cut low, as in the game
+    const cut = k === "#" && r > 0 && KIND[r - 1][c] !== "#";
+    const h = cut ? 0.28 : room.tops[r][c];
+    const side = (s: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(INKS[k]).multiplyScalar(s) });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1, h, 1), [side(0.4), side(0.4), side(0.95), side(0.3), side(0.6), side(0.3)]);
+    box.position.set(c + 0.5, h / 2, r + 0.5);
+    scene.add(box);
+  }),
+);
+
+// ---- the bodies
+interface Shown { name: string; rag: Rag; cut: Cut; mesh: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; shadow: THREE.Mesh; image: ImageData; order: number; drawnAwake: boolean; last: Seen | null; took: string }
+const PORTRAITS = (window as any).PORTRAITS as Record<string, any>;
+const PLACES: [string, [number, number], number, boolean][] = [
+  ["Aida", [4, 6], 1, true], ["Marie-Claire", [9.6, 4], -1, true], ["Luz", [12, 7], 1, true], ["Zoie", [3, 2], -1, true],
+];
+let bodies: Shown[] = [];
+const rec = new Recorder();
+let top = 0;
+
+function put(): void {
+  rec.clear();
+  for (const b of bodies) {
+    scene.remove(b.mesh, b.shadow);
+    b.tex.dispose();
+  }
+  bodies = PLACES.map(([name, cell, side, stood], i) => {
+    const portrait = PORTRAITS[name];
+    const whole = cutOf(portrait)!;
+    const span = Math.round((SPAN * whole.size) / 6) * 6;
+    const cut: Cut = { ...whole, w: span, h: span };
+    const c = document.createElement("canvas");
+    c.width = c.height = span * 2;
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    [tex.magFilter, tex.minFilter, tex.generateMipmaps] = [THREE.NearestFilter, THREE.LinearMipmapLinearFilter, true];
+    const n = span / 6;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, n, n), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+    mesh.frustumCulled = false;
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthWrite: false }));
+    scene.add(mesh, shadow);
+    const rag = new Rag(portrait.parts, bodyRows(portrait), [side, "normal", 11 + i * 7, [0, 0], stood, [3, 3, 3, 3]] as any, cell, room);
+    const b: Shown = { name, rag, cut, mesh, canvas: c, tex, shadow, image: new ImageData(span * 2, span * 2), order: i, drawnAwake: true, last: null, took: "" };
+    paint(b);
+    return b;
+  });
+  top = bodies.length;
+}
+
+/** The body as the camera sees it, on a net of points that lie where its parts are: it bends over what it lies on. */
+function paint(b: Shown): void {
+  const { rag, cut, mesh } = b;
+  const seen = (b.last = picture(cut, rag));
+  new Uint32Array(b.image.data.buffer).set(seen.pixels);
+  b.canvas.getContext("2d")!.putImageData(b.image, 0, 0);
+  b.tex.needsUpdate = true;
+  const rank = Math.max(0, [...bodies].sort((p, q) => p.order - q.order).indexOf(b));
+  const at = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+  const n = cut.w / 6;
+  for (let j = 0; j <= n; j++)
+    for (let i = 0; i <= n; i++) {
+      const [x, y, z] = inSpace(cut, i * 6, j * 6, seen.near[j * (n + 1) + i] + 1.6 + rank * 0.25);
+      at.setXYZ(j * (n + 1) + i, x / CELL, y / CELL, z / CELL);
+    }
+  at.needsUpdate = true;
+  mesh.geometry.computeBoundingSphere();
+  mesh.renderOrder = 3 + rank;
+  const [mx, my, mz] = rag.middle();
+  const top = room.at(mx, mz);
+  const under = top === Infinity ? 0 : top;
+  const high = Math.max(0, (my - under - 4) / CELL);
+  b.shadow.position.set(mx / CELL, under / CELL + 0.012, mz / CELL);
+  b.shadow.scale.set(0.42 + high * 0.06, 1, 0.26 + high * 0.04);
+  (b.shadow.material as THREE.MeshBasicMaterial).opacity = 0.45 * Math.min(1, high / 0.4);
+}
+
+// ---- the camera: the whole room, and the middle button moves it
+const look = { x: room.cols / 2, z: room.rows / 2 + 0.2, r: 20 };
+function aim(): void {
+  const [w, h] = [innerWidth, innerHeight];
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const t = TILT * RAD;
+  camera.position.set(look.x, look.r * Math.cos(t), look.z + look.r * Math.sin(t));
+  camera.lookAt(look.x, 0, look.z);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+function fit(): void {
+  const half = Math.tan((FOV / 2) * RAD);
+  const free = innerWidth > 900 ? innerWidth - 290 : innerWidth; // the room beside the panel
+  look.r = Math.max((room.rows * 0.84) / 2 / half, (room.cols * 1.0) / 2 / half / (free / innerHeight));
+  look.x = room.cols / 2 + ((innerWidth - free) / 2 / innerHeight) * 2 * half * look.r;
+  aim();
+}
+addEventListener("resize", fit);
+
+canvas.addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  cast(ev);
+  const was = over(0);
+  look.r = Math.min(45, Math.max(6, look.r * Math.exp(ev.deltaY * 0.001)));
+  aim();
+  cast(ev);
+  const now = over(0);
+  if (was && now) [look.x, look.z] = [look.x + was.x - now.x, look.z + was.z - now.z];
+  aim();
+}, { passive: false });
+
+// ---- the mouse
+const ray = new THREE.Raycaster();
+function cast(ev: { clientX: number; clientY: number }): void {
+  ray.setFromCamera(new THREE.Vector2((ev.clientX / innerWidth) * 2 - 1, 1 - (ev.clientY / innerHeight) * 2), camera);
+}
+/** The point of the map under the mouse at height `h` (cells). */
+function over(h: number): THREE.Vector3 | null {
+  return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -h), new THREE.Vector3());
+}
+/** The body under the mouse: the place on it, in the world, and the part there. A click finds it behind furniture too. */
+function pick(ev: PointerEvent): { b: Shown; at: V; part: string } | null {
+  cast(ev);
+  for (const b of [...bodies].sort((p, q) => q.order - p.order)) {
+    const hit = ray.intersectObject(b.mesh, false)[0];
+    if (!hit?.uv || !b.last) continue;
+    const { cut } = b;
+    const W = cut.w * cut.scale;
+    const [u, v] = [hit.uv.x * W, (1 - hit.uv.y) * W];
+    let best = -1;
+    let far = 6; // a miss by this many of its pixels still takes it
+    for (let y = Math.floor(v) - 6; y <= v + 6; y++)
+      for (let x = Math.floor(u) - 6; x <= u + 6; x++) {
+        const o = x >= 0 && y >= 0 && x < W && y < W ? b.last.on[y * W + x] : -1;
+        const d = Math.hypot(x - u, y - v);
+        if (o >= 0 && d < far) [far, best] = [d, o];
+      }
+    if (best < 0) continue;
+    const at = hit.point.toArray().map((q) => q * CELL) as V;
+    return { b, at, part: (cut.pieces as any)[best].name || nearest(b.rag, at) };
+  }
+  return null;
+}
+/** A garment's place: the part under it. */
+function nearest(rag: Rag, at: V): string {
+  let [best, far] = ["torso", Infinity];
+  for (const name of ["torso", "left_upper_leg", "right_upper_leg"]) {
+    const { joint, end } = rag.fall.bone[name];
+    const [a, b] = [joint, end].map((k) => [rag.p[k].x, rag.p[k].y, rag.p[k].z] as V);
+    const [ab, ap] = [sub(b, a), sub(at, a)];
+    const t = Math.min(1, Math.max(0, dot(ap, ab) / dot(ab, ab)));
+    const d = Math.hypot(...sub(ap, ab.map((q) => q * t) as V));
+    if (d < far) [best, far] = [name, d];
+  }
+  return best;
+}
+
+let on = true; // the mode
+let liftKept = false; // the button, for a screen with no Shift
+let shift = false;
+let held: Shown | null = null;
+let hot: Shown | null = null;
+let off: [number, number] = [0, 0]; // from the mouse's point to the held one
+let at = { clientX: 0, clientY: 0 };
+let pan: THREE.Vector3 | null = null;
+
+function follow(): void {
+  if (!held) return;
+  held.rag.lifting = shift || liftKept;
+  cast(at);
+  const p = over(held.rag.hand[1] / CELL);
+  if (p) held.rag.goal = [Math.min(room.cols - 1.1, Math.max(1.1, p.x + off[0])) * CELL, Math.min(room.rows - 1.1, Math.max(1.1, p.z + off[1])) * CELL];
+}
+function drop(): void {
+  if (held) rec.released(bodies.indexOf(held));
+  held?.rag.release();
+  held = null;
+  cursor();
+}
+function cursor(): void {
+  canvas.style.cursor = held ? "grabbing" : on && hot ? "grab" : "default";
+  $("say").innerHTML = on
+    ? `<b>Grab is on.</b> Drag a body to slide it. Hold <b>Shift</b> while dragging to lift it, let go to throw. Middle button moves the view, the wheel zooms. <b>g</b> or Esc: off.${held ? `<br>Holding ${held.name}: ${held.took}` : ""}`
+    : "<b>Grab is off.</b> <b>g</b> turns it on.";
+  $("grab").setAttribute("aria-pressed", String(on));
+  $("lift").setAttribute("aria-pressed", String(liftKept));
+}
+canvas.addEventListener("pointerdown", (ev) => {
+  at = ev;
+  shift = ev.shiftKey;
+  if (ev.button === 1) {
+    ev.preventDefault();
+    cast(ev);
+    pan = over(0);
+    canvas.setPointerCapture(ev.pointerId);
+    return;
+  }
+  if (ev.button || !on) return;
+  const hit = pick(ev);
+  if (!hit) return;
+  canvas.setPointerCapture(ev.pointerId);
+  held = hit.b;
+  held.order = ++top;
+  held.rag.take(hit.part, hit.at);
+  rec.start(bodies.indexOf(held), held.name, hit.part, held.rag, bodyRows(PORTRAITS[held.name]));
+  held.took = hit.part.replace(/_/g, " ");
+  const p = over(held.rag.hand[1] / CELL)!;
+  off = [held.rag.hand[0] / CELL - p.x, held.rag.hand[2] / CELL - p.z];
+  follow();
+  cursor();
+});
+canvas.addEventListener("pointermove", (ev) => {
+  at = ev;
+  shift = ev.shiftKey;
+  if (pan) {
+    cast(ev);
+    const p = over(0);
+    if (p) [look.x, look.z] = [look.x + pan.x - p.x, look.z + pan.z - p.z];
+    aim();
+    return;
+  }
+  if (held) return;
+  const now = on ? (pick(ev)?.b ?? null) : null;
+  if (now !== hot) {
+    hot = now;
+    cursor();
+  }
+});
+for (const k of ["pointerup", "pointercancel"] as const)
+  canvas.addEventListener(k, (ev) => {
+    if (ev.button === 1) pan = null;
+    else if (held) drop();
+  });
+addEventListener("blur", () => ((shift = false), (pan = null), drop()));
+function mode(to: boolean): void {
+  on = to;
+  if (!on) drop();
+  cursor();
+}
+addEventListener("keydown", (ev) => {
+  if (ev.key === "Shift") shift = true;
+  if (ev.ctrlKey || ev.metaKey) return;
+  if (ev.key === "g") mode(!on);
+  if (ev.key === "Escape") mode(false);
+  if (ev.repeat) return;
+  if (ev.key.toLowerCase() === "t") mark();
+  if (ev.key.toLowerCase() === "s") save();
+});
+addEventListener("keyup", (ev) => ev.key === "Shift" && (shift = false));
+
+// ---- the recording
+function mark(): void {
+  if (rec.mark()) $("rec").textContent = `Twitch marked (${rec.marks}). Press s, or the button, to save the file.`;
+  else $("rec").textContent = "Nothing recorded yet: grab a body first.";
+}
+function save(): void {
+  if (!rec.tracks.length) return void ($("rec").textContent = "Nothing recorded yet: grab a body first.");
+  const url = URL.createObjectURL(new Blob([rec.text()], { type: "application/json" }));
+  const name = `twitch-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.json`;
+  Object.assign(document.createElement("a"), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  $("rec").textContent = `Saved ${name} (${rec.marks} marked) with your downloads.`;
+}
+$("mark").onclick = mark;
+$("save").onclick = save;
+
+// ---- the numbers
+const ROWS: [keyof typeof TUNE, string, number, number, number][] = [
+  ["gravity", "Weight", 500, 2500, 50], ["brake", "Effort while lifted (more: lighter)", 300, 4000, 50], ["haul", "Effort on the floor", 300, 5000, 50], ["speed", "Fastest hand (cells a second)", 3, 25, 0.5],
+  ["air", "How fast a swing dies", 0, 5, 0.1], ["stiff", "How stiff the joints are", 0, 40, 1], ["hoist", "Lifting speed (cells a second)", 1, 8, 0.2], ["carry", "Carrying height (cells)", 1, 3, 0.05],
+  ["grip", "Floor grip", 200, 3000, 50], ["toss", "Fastest throw (cells a second)", 1, 20, 0.5], ["lean", "Lean while lifted (degrees)", 0, 45, 1], ["face", "Turns its front to you", 0, 60, 1],
+];
+const FIRST = { ...TUNE };
+function rows(): void {
+  $("rows").replaceChildren(
+    ...ROWS.map(([key, name, min, max, step]) => {
+      const l = document.createElement("label");
+      l.className = "row";
+      const out = document.createElement("span");
+      const i = Object.assign(document.createElement("input"), { type: "range", min, max, step, value: TUNE[key] });
+      out.textContent = String(TUNE[key]);
+      i.oninput = () => (out.textContent = String((TUNE[key] = Number(i.value))));
+      l.append(name, out, i);
+      return l;
+    }),
+  );
+}
+$("grab").onclick = () => mode(!on);
+$("lift").onclick = () => ((liftKept = !liftKept), cursor());
+$("reset").onclick = () => (drop(), put());
+$("defaults").onclick = () => (Object.assign(TUNE, FIRST), rows());
+$("copy").onclick = async () => {
+  const text = JSON.stringify(TUNE);
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); } catch { ok = false; }
+  if (!ok) prompt("The numbers:", text);
+  $("copy").textContent = ok ? "Copied" : "Copy numbers";
+  setTimeout(() => ($("copy").textContent = "Copy numbers"), 1200);
+};
+
+let was = performance.now();
+let owed = 0;
+let cost = 0;
+function frame(now: number): void {
+  owed = Math.min(0.034, owed + (now - was) / 1000); // a late frame slows it down, it never jumps
+  was = now;
+  const t0 = performance.now();
+  for (; owed >= 1 / 480; owed -= 1 / 480) {
+    follow();
+    bodies.forEach((b, i) => (rec.step(i, b.rag), b.rag.step()));
+  }
+  for (const b of bodies) {
+    if (b.rag.awake || b.drawnAwake) paint(b);
+    b.drawnAwake = b.rag.awake;
+  }
+  rec.drawn(now);
+  renderer.render(scene, camera);
+  if (held) cost = cost * 0.95 + (performance.now() - t0) * 0.05;
+  requestAnimationFrame(frame);
+}
+(window as any).proto = { rec, paint, picture, bodies: () => bodies, TUNE, CELL, room, cost: () => cost, screen: (b: Shown, key: string) => { const q = b.rag.p[key]; const v = new THREE.Vector3(q.x / CELL, q.y / CELL, q.z / CELL).project(camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; }, spot: (x: number, y: number, z: number) => { const v = new THREE.Vector3(x, y, z).project(camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; } };
+if (innerWidth <= 900) ($("panel") as HTMLDetailsElement).open = false;
+put();
+rows();
+fit();
+cursor();
+requestAnimationFrame(frame);
