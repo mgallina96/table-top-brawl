@@ -1,0 +1,210 @@
+"""The shipped ragdoll.ts with cuts added: sever.ts beside this file. Each patch must apply exactly once."""
+from pathlib import Path
+here = Path(__file__).parent
+src = here.parents[1] / "web/client/src/map3d/ragdoll.ts"
+s = src.read_text().replace("\r\n", "\n")
+def sub(a, b, n=1):
+    global s
+    assert s.count(a) == n, (s.count(a), a)
+    s = s.replace(a, b)
+sub('from "./garments"', 'from "../../web/client/src/map3d/garments"')
+sub("  t = 0;\n  still = false;\n", """  t = 0;
+  still = false;
+  readonly bone: Record<string, Bone> = Object.fromEntries(Object.entries(BONES).map(([k, b]) => [k, { ...b }]));
+  readonly loose_: Loose[] = [];
+  readonly stumps: Record<string, string> = {}; // by part that came off: the joint left on what it hung from
+  private readonly off = new Set<string>(); // the parts cut from the one they hung from
+  private readonly flying = new Map<Point, Loose>();
+""")
+sub("/** One fall, from", """/** What came off, in one piece: its first part, all its parts, its points, how long it is in the air. */
+export interface Loose {
+  root: string;
+  parts: string[];
+  keys: string[];
+  air: number;
+  hop: number;
+}
+
+/** One fall, from""")
+sub("    const { joint, end } = BONES[name];\n    const [a, b]", "    const { joint, end } = this.bone[name];\n    const [a, b]")
+sub("for (const [name, { joint }] of Object.entries(BONES)) {\n      const a = this.turn", "for (const [name, { joint }] of Object.entries(this.bone)) {\n      const a = this.turn")
+sub("for (const { name, joint, end, from } of LIMITED) {", "for (const { name } of LIMITED) {\n      if (this.off.has(name)) continue;\n      const { joint, end, from } = this.bone[name];")
+sub("    for (const q of this.all) {\n      q.vy += GRAVITY * (q.light ? LIMB_GRAVITY : 1) * up * STEP;\n      q.vx *= drag;\n      q.vy *= drag;", """    for (const q of this.all) {
+      const own = this.flying.get(q);
+      // on the ground it flies over the floor, then the floor stops it; from standing it falls with the card
+      const slow = !own || !this.flat ? drag : Math.exp(-STEP * (this.t < own.air ? 0.8 : 14 + 40 * (this.t - own.air)));
+      q.vy += GRAVITY * (q.light ? LIMB_GRAVITY : 1) * up * STEP;
+      q.vx *= slow;
+      q.vy *= slow;""")
+sub("      const q = this.points[k];\n      const [x, y] = [q.x - mx", "      const q = this.points[k];\n      if (this.flying.has(q) && this.flying.get(q)!.root !== CHEST_PART) continue;\n      const [x, y] = [q.x - mx")
+sub("    const { left_knee: a, right_knee: b } = this.points;", "    const { left_knee: a, right_knee: b } = this.points;\n    if (this.flying.has(a) || this.flying.has(b)) return;")
+sub("    for (const k of MIDDLE) {\n      const q = this.points[k];", "    for (const k of MIDDLE) {\n      const q = this.points[k];\n      if (this.flying.has(q)) continue; // what came off doesn't count: the torso would slide off its cell")
+sub("  /** The garments' nets, as they hang now. */", """  /** Cut these parts off, before the first step, and throw each along `way` (the fall's plane): `far` how hard, `hop` how
+   * high over the floor. */
+  sever(names: string[], way: [number, number], seed: number, far: number, hop: number): this {
+    const p = this.points;
+    const r = chances(seed * 15485863 + 29);
+    const n = () => r() * 2 - 1;
+    if (names.includes(CHEST_PART)) this.halve();
+    for (const name of names) {
+      if (name === CHEST_PART) continue;
+      const b = this.bone[name];
+      const [old, cut] = [b.joint, `${name}:cut`];
+      const q: Point = { ...p[old], w: p[b.end].w, light: false };
+      const link = this.links.find(([x, y]) => x === p[old] && y === p[b.end])!;
+      p[cut] = link[0] = q;
+      this.all.push(q);
+      this.rest[cut] = this.rest[old];
+      b.joint = cut;
+      this.stumps[name] = old;
+      for (const o of Object.values(this.bone)) if (o.parent === name) o.from = cut;
+      this.off.add(name);
+    }
+    for (const root of names) {
+      const parts = [root];
+      for (const [k, b] of Object.entries(this.bone)) if (parts.includes(b.parent!) && !this.off.has(k)) parts.push(k);
+      const keys = [this.bone[root].joint, ...parts.map((k) => this.bone[k].end)];
+      const piece: Loose = { root, parts, keys, air: 0.34 + 0.16 * r(), hop: hop * (16 + 16 * r()) * (root === CHEST_PART ? 0.35 : 1) };
+      this.loose_.push(piece);
+      const l = Math.hypot(...way) || 1;
+      const a = Math.atan2(way[1] / l, way[0] / l) + n() * 0.6;
+      const half = root === CHEST_PART; // half the body: thrown less, and its arms and head go on with their own way
+      const v = far * (105 + 75 * r()) * (half ? 0.6 : 1);
+      const [vx, vy] = this.flat ? [Math.cos(a) * v, Math.sin(a) * v] : [Math.cos(a) * v, -far * (60 + 130 * r()) * (half ? 0.5 : 1)];
+      const [mx, my] = this.centre(piece);
+      const spin = (r() < 0.5 ? -1 : 1) * (3 + 6 * r()) * (half ? 0.4 : 1);
+      for (const k of keys) {
+        const q = p[k];
+        const [kx, ky] = half ? [q.vx * 0.6, q.vy * 0.6] : [0, 0];
+        [q.vx, q.vy, q.light] = [kx + vx - spin * (q.y - my), ky + vy + spin * (q.x - mx), half && q.light];
+        this.flying.set(q, piece);
+      }
+    }
+    return this;
+  }
+
+  /** Cut through the waist: the trunk becomes two rigid halves, each with a point of its own at the cut. The torso stays
+   * the hips' part; `chest` is the new one, and the head and the arms hang from it. */
+  private halve(): void {
+    const p = this.points;
+    const at = (k: 0 | 1): number => this.rest.pelvis[k] + WAIST * (this.rest.neck[k] - this.rest.pelvis[k]);
+    const [up, down] = ["waist:up", "waist:down"];
+    for (const k of [up, down]) {
+      const mix = (f: "x" | "y" | "vx" | "vy") => p.pelvis[f] + WAIST * (p.neck[f] - p.pelvis[f]);
+      this.all.push((p[k] = { ...p.pelvis, x: mix("x"), y: mix("y"), vx: mix("vx"), vy: mix("vy"), w: 1 / 2 }));
+      this.rest[k] = [at(0), at(1)];
+    }
+    const above = ["neck", "left_shoulder", "right_shoulder"];
+    const below = ["pelvis", "left_hip", "right_hip"];
+    const [a, b] = [new Set(above.map((k) => p[k])), new Set(below.map((k) => p[k]))];
+    const kept = this.links.filter(([x, y]) => !((a.has(x) && b.has(y)) || (b.has(x) && a.has(y))));
+    this.links.splice(0, this.links.length, ...kept);
+    for (const [k, half] of [[up, above], [down, below]] as const)
+      for (const o of half) this.links.push([p[k], p[o], Math.hypot(this.rest[k][0] - this.rest[o][0], this.rest[k][1] - this.rest[o][1])]);
+    this.bone.torso.end = down;
+    this.bone[CHEST_PART] = { parent: "torso", joint: up, end: "neck", from: "", limit: null };
+    for (const name of ["torso", CHEST_PART]) {
+      const { joint, end } = this.bone[name];
+      this.restAngle[name] = Math.atan2(this.rest[end][1] - this.rest[joint][1], this.rest[end][0] - this.rest[joint][0]);
+    }
+    for (const [name, o] of Object.entries(this.bone))
+      if (o.parent === "torso" && name !== CHEST_PART) {
+        const leg = name.endsWith("leg");
+        if (!leg) o.parent = CHEST_PART;
+        o.from = leg ? down : up;
+      }
+    this.stumps[CHEST_PART] = down;
+    this.off.add(CHEST_PART);
+  }
+
+  /** The middle of a piece that came off. */
+  centre({ keys }: Loose): [number, number] {
+    const q = keys.map((k) => this.points[k]);
+    return [q.reduce((s, o) => s + o.x, 0) / q.length, q.reduce((s, o) => s + o.y, 0) / q.length];
+  }
+
+  /** How high over the floor it is, one killed lying (from standing the card's own tip shows it). */
+  lift({ air, hop }: Loose): number {
+    const u = this.t / air;
+    return this.flat && u < 1 ? 4 * hop * u * (1 - u) : 0;
+  }
+
+  /** The garments' nets, as they hang now. */""")
+# --- the fall itself: no slide back to the cell; the blow's way along the rows; walls
+sub("/** What came off, in one piece", """export const CHEST_PART = "chest"; // the upper half of one cut in two
+export const WAIST = 0.3; // where: this share of the way from the pelvis to the neck (above every skirt's top)
+export const CELL = FLOOR / 1.45; // a cell, in the fall's units: a card is 1.45 of them tall
+export const FOOT = 0.3 * CELL; // a standing card's foot: this far south of its cell's middle (scene.ts's FOOT_AHEAD)
+const CARRY = [52, 92]; // how fast a normal blow to the north, to the south carries the whole body that way
+const SLIGHT = 0.5; // struck straight north or south it still goes to its side a little: this share of the blow
+
+/** What the fall is free to do: `way`, the blow's (standing, the push a death already records); `travel`, how much of
+ * its way over the rows it keeps; `walls`, the sides of its cell that are solid. */
+export interface Free {
+  way: [number, number];
+  travel: number;
+  walls: string[];
+}
+
+/** What came off, in one piece""")
+sub("  constructor(parts: Parts, tall: number, [side, force, seed, push]: FallEntry) {", """  /** How far the whole body has been carried over the rows (south: more), from standing. */
+  carry = 0;
+  private speed = 0;
+  private room: [Point, number, number][] = []; // the points held between two walls, west and east
+  private readonly walls: string[];
+
+  constructor(parts: Parts, tall: number, [side, force, seed, push]: FallEntry, free?: Free) {
+    this.walls = free?.walls ?? [];""")
+sub("    const blow = FORCES[force] ?? 1;\n    for (const [k, f] of PUSHED) p[k].vx += side * blow * BLOW * f + n() * 8;", """    const blow = FORCES[force] ?? 1;
+    let share = 1;
+    if (free && (free.way[0] || free.way[1])) {
+      const l = Math.hypot(...free.way);
+      share = Math.max(SLIGHT, Math.abs(free.way[0]) / l);
+      this.speed = (free.way[1] / l) * blow * free.travel * CARRY[free.way[1] > 0 ? 1 : 0];
+    }
+    for (const [k, f] of PUSHED) p[k].vx += side * blow * share * BLOW * f + n() * 8;""")
+sub("  private step(): void {\n", """  /** Where the cut's points are known: what the walls hold. No wall is nearer than the figure stood to begin with. */
+  private fence(): void {
+    const [w, e] = [this.walls.includes("west"), this.walls.includes("east")];
+    this.room = !w && !e ? [] : this.all.map((q) => [q, w ? Math.min(q.x, 3 - CELL / 2) : -Infinity, e ? Math.max(q.x, CELL / 2 - 3) : Infinity]);
+  }
+
+  /** The points kept off the walls beside them, once. */
+  private hold(): void {
+    for (const [q, w, e] of this.room) {
+      const x = Math.min(e, Math.max(w, q.x));
+      if (x === q.x) continue;
+      q.x = x;
+      q.y += (q.py - q.y) * 0.1;
+    }
+  }
+
+  /** Tipped against the wall north of it, a body slides down it, its feet going out; what came off stops there. */
+  private lean(): void {
+    if (this.flat || !this.walls.includes("north")) return;
+    const s = Math.sin((20 + 70 * this.tip) * RAD);
+    const room = CELL / 2 + FOOT - 2;
+    let need = -Infinity;
+    for (const q of this.all) if (!this.flying.has(q)) need = Math.max(need, (FLOOR - q.y) * s - room);
+    if (need > this.carry) [this.carry, this.speed] = [need, 0];
+    const top = FLOOR - (room + this.carry) / s;
+    for (const q of this.flying.keys()) if (q.y < top) q.y = top;
+  }
+
+  private step(): void {
+    if (this.t === 0) this.fence();
+""")
+sub("    for (let i = 0; i < ROUNDS; i++) this.round();", """    if (this.speed) {
+      this.carry += this.speed * STEP;
+      this.speed *= drag;
+      const [n, s] = [this.walls.includes("north") ? -0.2 * CELL : -Infinity, this.walls.includes("south") ? CELL / 2 - FOOT - 2 : Infinity];
+      const held = Math.min(s, Math.max(n, this.carry));
+      if (held !== this.carry) [this.carry, this.speed] = [held, 0];
+    }
+    for (let i = 0; i < ROUNDS; i++) this.round();
+    this.lean();""")
+sub("    most = Math.max(most, this.flap(STEP));", "    most = Math.max(most, this.flap(STEP), Math.abs(this.speed));")
+sub("    if (this.flat) return;\n    for (const q of this.all)", "    if (this.walls.length) this.hold();\n    if (this.flat) return;\n    for (const q of this.all)")
+sub("(this.turn(name) - this.turn(BONES[name].parent!))", "(this.turn(name) - this.turn(this.bone[name].parent!))")
+sub("  j.right_ankle = [j.right_knee[0], FLOOR];\n", "  j.right_ankle = [j.right_knee[0], FLOOR];\n  j.waist = [0, 1].map((k) => j.pelvis[k] + WAIST * (j.neck[k] - j.pelvis[k])) as [number, number];\n")
+(here / "sever.ts").write_text("// GENERATED by patch.py from web/client/src/map3d/ragdoll.ts\n" + s)

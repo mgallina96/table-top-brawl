@@ -1,0 +1,269 @@
+import { bloodStain } from "../../web/client/src/bloodied";
+import { drawn, pixelsOf, soil, stainsOf, cutOf, type Cut, type Stains } from "../../web/client/src/map3d/bodies";
+import { bodyRows, PORTRAIT_PX, type Portrait } from "../../web/client/src/map3d/cards";
+import { CELL as SIDE, Fall, FLOOR, FOOT, type FallEntry, type Loose } from "./sever";
+import { lostTo, rng, thrown, wounded, type Harm } from "./wound";
+
+declare const PORTRAIT: Portrait;
+const $ = <T extends HTMLElement>(q: string) => document.querySelector(q) as T;
+const make = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: w, height: h });
+const U = (160 * 1.45) / 96; // the page's pixels to one of the fall's units
+const TILT = 38;
+const PAD = (root: string) => (root === "chest" ? 84 : 58); // a loose piece's own canvas reaches this far from its middle, in units: a whole leg turning, or half a body
+const [FW, FH] = [1200, 900];
+const F = 2.4; // the page's pixels to one of the floor's blood
+const RAD = Math.PI / 180;
+const HZ = 1 / 60;
+const RED = ["#6a0d0d", "#7a1212", "#560a0a", "#8a1616"];
+const tall = bodyRows(PORTRAIT);
+const val = (id: string) => +$<HTMLInputElement>("#" + id).value;
+const pick = (id: string) => $<HTMLSelectElement>("#" + id).value;
+const WAYS: [number, number][] = [[1, 0], [-1, 0], [1, -1], [-1, 1], [0, -1], [0, 1]];
+const FROM: Record<string, [number, number]> = { west: [1, 0], east: [-1, 0], south: [0, -1], north: [0, 1] };
+
+/** A picture on its own canvas: the body or a piece, drawn as bodies.ts draws a body. */
+class Picture {
+  readonly canvas: HTMLCanvasElement;
+  constructor(readonly cut: Cut, readonly stains: Stains, host: HTMLElement) {
+    this.canvas = make(cut.w * PORTRAIT_PX, cut.h * PORTRAIT_PX);
+    const px = U / cut.size;
+    Object.assign(this.canvas.style, { width: cut.w * px + "px", height: cut.h * px + "px" });
+    host.append(this.canvas);
+  }
+  draw(fall: Fall, ox: number, oy: number): void {
+    [this.cut.ox, this.cut.oy] = [ox, oy];
+    const d = drawn(this.cut, fall.pose());
+    const px = pixelsOf(this.cut, d);
+    soil(this.cut, px, d, this.stains);
+    const g = this.canvas.getContext("2d")!;
+    const image = g.createImageData(this.canvas.width, this.canvas.height);
+    const to = new Uint32Array(image.data.buffer);
+    for (let i = 0; i < px.length; i++) if (px[i]) { const c = px[i] - 1; to[i] = 0xff000000 | ((c & 255) << 16) | (c & 0xff00) | (c >> 16); }
+    g.putImageData(image, 0, 0);
+    const u = U / this.cut.size;
+    this.canvas.style.left = -ox * u + "px";
+    this.canvas.style.top = -oy * u + "px";
+  }
+}
+
+interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; el: HTMLElement }
+
+/** One kill, from the blow to the end. x to the right, y toward the viewer, z up, in the fall's units. */
+class Kill {
+  fall!: Fall;
+  body!: Picture;
+  pieces: { loose: Loose; picture: Picture; shade: HTMLElement }[] = [];
+  lost: string[] = [];
+  private card!: HTMLElement;
+  private floor!: HTMLElement;
+  private blood!: CanvasRenderingContext2D;
+  private drops: Drop[] = [];
+  private r = rng(1);
+  private sim = 0;
+  private done = false;
+  private entry!: FallEntry;
+  ms = 0;
+  constructor(readonly harm: Harm, readonly n: number, readonly host: HTMLElement) {}
+
+  start(seed: number): void {
+    const s = seed * 10 + this.n + (this.harm === "blunt" ? 500 : 0);
+    const down = pick("how") === "down";
+    const way = FROM[pick("from")] ?? WAYS[(s + (s >> 3)) % WAYS.length];
+    const side = way[0] || (s % 2 ? 1 : -1);
+    this.entry = [side, "heavy", s, down ? way : null]; // an overkill of 1 took more than the whole of them: always heavy
+    const what = pick("what");
+    this.lost = +pick("over") < 1 ? [] : what === "seed" || ((what === "head" || what === "chest") && this.harm === "blunt") ? lostTo(this.harm, +pick("over"), s) : [what];
+    this.fall = new Fall(PORTRAIT.parts!, tall, this.entry, this.old() ? undefined : { way, travel: val("travel"), walls: this.walls(way) }).sever(this.lost, down ? way : [side, 0], s, thrown(val("over")), val("hop"));
+    const stains = stainsOf(cutOf(PORTRAIT)!, "hatsumi", bloodStain(3), make, this.entry);
+    const w = wounded(PORTRAIT, tall, this.lost, this.harm, s, val("edge"), stains);
+    this.host.innerHTML = '<div class="floor flat"><div class="tiles"></div></div><div class="floor"><div class="card"></div></div><div class="floor"></div>';
+    // three layers, one over the other: in one, the browser cuts the card where it crosses the floor
+    const layers = [...this.host.children] as HTMLElement[];
+    for (const l of layers) l.style.transform = `scale(.5) rotateX(${TILT}deg)`;
+    const ground = layers[0];
+    const mark = (cls: string, x: number, y: number) => {
+      const m = document.createElement("div");
+      m.className = cls;
+      m.style.transform = `translate(${(x - 0.5) * SIDE * U}px,${(y - 0.5) * SIDE * U}px)`;
+      ground.append(m);
+    };
+    for (const w of this.old() ? [] : this.walls(way)) for (const k of [-1, 0, 1]) mark("wall", w === "east" ? 1 : w === "west" ? -1 : k, w === "south" ? 1 : w === "north" ? -1 : k);
+    this.floor = layers[2];
+    this.card = layers[1].firstElementChild as HTMLElement;
+    const c = make(FW / F, FH / F);
+    c.className = "blood";
+    ground.append(c);
+    this.blood = c.getContext("2d")!;
+    mark("home", 0, 0);
+    const only = (names: string[]): [Cut["pieces"], Stains] => {
+      const keep = w.cut.pieces.map((p, i) => [p, i] as const).filter(([p]) => names.includes(p.name));
+      return [keep.map(([p]) => p), keep.map(([, i]) => w.stains[i])];
+    };
+    const gone = this.fall.loose_.flatMap((l) => l.parts);
+    const [bp, bs] = only(w.cut.pieces.map((p) => p.name).filter((k) => !gone.includes(k)));
+    this.body = new Picture({ ...w.cut, pieces: bp }, bs, this.card);
+    this.pieces = this.fall.loose_.map((loose) => {
+      const [p, st] = only(loose.parts);
+      const size = Math.round(2 * PAD(loose.root) * w.cut.size);
+      const shade = document.createElement("div");
+      shade.className = "shade";
+      ground.append(shade);
+      return { loose, shade, picture: new Picture({ ...w.cut, pieces: p, w: size, h: size }, st, this.card) };
+    });
+    this.drops = [];
+    this.r = rng(s + 77);
+    this.sim = 0;
+    this.done = false;
+    this.render();
+  }
+
+  /** As the game does it today: the card slides so that the body's middle ends on its cell's. */
+  private old(): boolean {
+    return pick("rule") === "old";
+  }
+
+  /** The sides of the cell that are walls: behind them, as the blow goes. */
+  private walls([x, y]: [number, number]): string[] {
+    if (pick("walls") === "none") return [];
+    return [x > 0 ? "east" : x < 0 ? "west" : "", y > 0 ? "south" : y < 0 ? "north" : ""].filter(Boolean);
+  }
+
+  /** Where the card's foot is on the floor, from the cell's middle. */
+  private slide(): [number, number] {
+    const f = this.fall;
+    if (f.flat) return [0, FLOOR / 2];
+    if (!this.old()) return [0, FOOT + f.carry];
+    const [x, y] = f.middle();
+    return [-x * f.tip, FOOT * (1 - f.tip) + (FLOOR - y) * f.tip];
+  }
+
+  /** A place in the card's plane, on the map. */
+  private place(x: number, y: number, lift = 0): [number, number, number] {
+    const [sx, sy] = this.slide();
+    const a = (20 + 70 * this.fall.tip) * RAD;
+    const up = FLOOR - y;
+    return [x + sx, -up * Math.sin(a) + sy + lift * Math.cos(a), up * Math.cos(a) + lift * Math.sin(a)];
+  }
+
+  private spill(at: [number, number, number], away: [number, number], hard: number): void {
+    const r = this.r;
+    const a = Math.atan2(away[1], away[0]) + (r() - 0.5) * 1.1;
+    const v = hard * (30 + 110 * r());
+    const el = document.createElement("i");
+    const size = 1 + Math.floor(r() * 2.4);
+    Object.assign(el.style, { width: size * F + "px", height: size * F + "px", background: RED[Math.floor(r() * 4)] });
+    this.floor.append(el);
+    this.drops.push({ x: at[0], y: at[1], z: Math.max(1, at[2]), vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 30 + 90 * r(), size, el });
+  }
+
+  private blot(x: number, y: number, size: number): void {
+    this.blood.fillStyle = RED[Math.floor(this.r() * 4)];
+    this.blood.fillRect(Math.round((FW / 2 + x * U) / F - size / 2), Math.round((FH / 2 + y * U) / F - size / 2), size, size);
+  }
+
+  private tick(): void {
+    this.sim += HZ;
+    const [t, f, much] = [this.sim, this.fall.at(this.sim), val("blood")];
+    for (const { loose } of this.pieces) {
+      const cut = f.points[f.bone[loose.root].joint];
+      const stump = f.points[f.stumps[loose.root]];
+      const end = f.points[f.bone[loose.root].end];
+      const from = this.place(stump.x, stump.y);
+      const piece = this.place(cut.x, cut.y, f.lift(loose));
+      const far = this.place(end.x, end.y, f.lift(loose));
+      const away: [number, number] = [piece[0] - from[0], piece[1] - from[1]];
+      // the stump spurts, less each beat; the piece trails some, backwards
+      const beat = Math.max(0, Math.sin(t * 22)) * Math.max(0, 1 - t / 0.75);
+      const half = loose.root === "chest";
+      for (let k = this.r() + (half ? 9 : 5) * much * beat; k >= 1; k--) this.spill(from, away, 0.4 + beat);
+      if (t < 0.55 && this.r() < 0.55 * much) this.spill(piece, [piece[0] - far[0], piece[1] - far[1]], 0.25);
+      // then both bleed out where they lie
+      for (const [at, size] of [[from, half ? 24 : 17], [piece, half ? 24 : 8]] as const) {
+        const u = Math.min(1, (t - (f.flat ? 0.45 : 0.85)) / 1.8);
+        if (u <= 0 || u >= 1) continue;
+        for (let k = 0; k < 9 * much; k++) {
+          const [a, d] = [this.r() * 7, Math.sqrt(this.r()) * size * Math.sqrt(much * u)];
+          this.blot(at[0] + Math.cos(a) * d * 1.2, at[1] + Math.sin(a) * d * 0.9, 2 + Math.floor(this.r() * 2));
+        }
+      }
+    }
+    this.drops = this.drops.filter((d) => {
+      d.vz -= 420 * HZ;
+      d.x += d.vx * HZ;
+      d.y += d.vy * HZ;
+      d.z += d.vz * HZ;
+      if (d.z > 0) return true;
+      this.blot(d.x, d.y, d.size + 1);
+      if (d.size > 1) this.blot(d.x + d.vx * 0.02, d.y + d.vy * 0.02, d.size);
+      d.el.remove();
+      return false;
+    });
+    this.done = f.still && !this.drops.length && t > 2.8;
+  }
+
+  at(t: number): void {
+    if (this.done || this.sim >= t) return;
+    while (this.sim < t && !this.done) this.tick();
+    this.render();
+  }
+
+  private render(): void {
+    const f = this.fall;
+    const before = performance.now();
+    const whole = cutOf(PORTRAIT)!;
+    this.body.draw(f, whole.ox, whole.oy);
+    for (const { loose, picture, shade } of this.pieces) {
+      const [x, y] = f.centre(loose);
+      const { size, w } = picture.cut;
+      picture.draw(f, Math.round(w / 2 - x * size), Math.round(w / 2 - (y - FLOOR) * size));
+      const lift = f.lift(loose);
+      picture.canvas.style.transform = `translateZ(${1 + lift * U}px)`;
+      const [gx, gy, z] = this.place(x, y, lift);
+      shade.style.transform = `translate(${gx * U}px,${gy * U}px)`;
+      shade.style.opacity = String(Math.min(1, z / 12));
+    }
+    this.ms = performance.now() - before;
+    const [sx, sy] = this.slide();
+    this.card.style.transform = `translate3d(${sx * U}px,${sy * U}px,1px) rotateX(${-(70 - 70 * f.tip)}deg)`;
+    for (const d of this.drops) d.el.style.transform = `translate3d(${d.x * U}px,${d.y * U}px,${d.z * U + 1}px) rotateX(${-TILT}deg)`;
+  }
+}
+
+const NAMES: Record<string, string> = { slashing: "Slashing", blunt: "Blunt" };
+const say = (k: string) => k.replace("chest", "cut in half").replace("upper_arm", "whole arm").replace("lower_arm", "forearm").replace("upper_leg", "whole leg").replace("lower_leg", "lower leg").replace("_", " ");
+const kills: { kill: Kill; caption: HTMLElement }[] = [];
+for (const harm of ["slashing", "blunt"] as const)
+  for (let n = 0; n < 3; n++) {
+    const f = document.createElement("figure");
+    f.innerHTML = '<div class="view"></div><figcaption></figcaption>';
+    $("main").append(f);
+    kills.push({ kill: new Kill(harm, n, f.firstElementChild as HTMLElement), caption: f.lastElementChild as HTMLElement });
+  }
+let seed = 1;
+let clock = 0;
+let last = 0;
+function again(): void {
+  clock = -0.45; // a moment of the figure before the blow
+  for (const { kill, caption } of kills) {
+    kill.start(seed);
+    caption.textContent = `${NAMES[kill.harm]}: ${kill.lost.map(say).join(", ") || "nothing comes off"}${kill.lost.length ? ` (thrown ×${thrown(val("over")).toFixed(1)})` : ""}`;
+  }
+}
+function frame(now: number): void {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (!(window as any).HOLD) clock += dt * +pick("speed");
+  for (const { kill } of kills) kill.at(clock);
+  requestAnimationFrame(frame);
+}
+Object.assign(window, { kills, jump: (t: number) => { (window as any).HOLD = true; clock = t; for (const { kill } of kills) kill.at(t); }, again });
+$("#go").onclick = again;
+$("#new").onclick = () => { seed++; again(); };
+for (const e of document.querySelectorAll<HTMLInputElement>("select:not(#speed),input[type=range]")) {
+  const show = () => { const o = e.parentElement!.querySelector("output"); if (o) o.textContent = (+e.value).toFixed(2); };
+  show();
+  e.addEventListener("input", show);
+  e.addEventListener("change", again);
+}
+again();
+requestAnimationFrame(frame);

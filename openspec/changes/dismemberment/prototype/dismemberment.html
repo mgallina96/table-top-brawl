@@ -1,0 +1,3267 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Dismemberment prototype</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#141618;color:#d8dadd;font:14px/1.45 system-ui,sans-serif}
+header{padding:12px 18px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;border-bottom:1px solid #2c3035}
+button,select{font:inherit;color:inherit;background:#262a2f;border:1px solid #414750;border-radius:5px;padding:6px 12px}
+label{display:flex;gap:8px;align-items:center}input[type=range]{width:110px}output{width:2.4em;font-variant-numeric:tabular-nums}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;padding:14px 18px}
+@media(min-width:1200px){main{grid-template-columns:repeat(3,1fr)}}
+figure{margin:0;border:1px solid #2c3035;border-radius:6px;overflow:hidden;background:#0d0f11}figcaption{padding:7px 12px}
+.view{height:380px;perspective:1100px;perspective-origin:50% 40%;overflow:hidden;position:relative}
+.floor{position:absolute;left:50%;top:54%;width:0;height:0;transform-style:preserve-3d}
+.tiles{position:absolute;left:-1200px;top:-1200px;width:2400px;height:2400px;background:repeating-conic-gradient(#33373c 0 25%,#2b2f33 0 50%) 0 0/320px 320px}
+.home,.wall{position:absolute;left:0;top:0;width:160px;height:160px;box-sizing:border-box}.home{border:2px solid #c9a44a88}.wall{background:#6b645a;border:1px solid #857d70}
+.flat{transform-style:flat}
+.card{position:absolute;width:0;height:0;transform-style:preserve-3d}
+canvas{position:absolute;image-rendering:pixelated}.blood{left:-600px;top:-450px;width:1200px;height:900px;opacity:.85}
+.shade{position:absolute;left:-26px;top:-14px;width:52px;height:28px;border-radius:50%;background:#0007}
+i{position:absolute;display:block}
+</style>
+<header><button id="go">Fall again</button><button id="new">New falls</button>
+<label>Killed <select id="how"><option value="down">while already down</option><option value="up">standing</option></select></label>
+<label>Struck from <select id="from"><option value="seed">by chance</option><option value="west">the left</option><option value="east">the right</option><option value="south">below</option><option value="north">above</option></select></label>
+<label>Walls behind <select id="walls"><option value="none">none</option><option value="on">yes</option></select></label>
+<label>Falls <select id="rule"><option value="new">freely</option><option value="old">as today: slid back to the cell</option></select></label>
+<label>Overkill <input type="range" id="over" min="0" max="4" step="0.1" value="1"><output></output> under 1: whole; 1: one part; 2.5: several</label>
+<label>Comes off <select id="what"><option value="seed">by chance</option><option value="head">head (slashing only)</option><option value="chest">cut in half (slashing only)</option><option value="right_upper_arm">whole arm</option><option value="left_lower_arm">forearm</option><option value="left_upper_leg">whole leg</option><option value="right_lower_leg">lower leg</option></select></label>
+<label>Speed <select id="speed"><option value="1">game speed</option><option value=".35">slow</option><option value=".12">very slow</option></select></label>
+<label>Travel up/down <input type="range" id="travel" min="0" max="2" step="0.05" value="1"><output></output></label>
+<label>Hop <input type="range" id="hop" min="0" max="2.5" step="0.05" value="1"><output></output></label>
+<label>Blood <input type="range" id="blood" min="0" max="2.5" step="0.05" value="1"><output></output></label>
+<label>Raw edge <input type="range" id="edge" min="0.2" max="2" step="0.05" value="1"><output></output></label>
+</header><main></main><script>const PORTRAIT={"width":48,"height":128,"palette":["#111111","#1b1b1b","#292929","#353434","#454344","#565454","#6d5552","#786f6c","#99716b","#8a888b","#b98878","#b09189","#9e9ea3","#c8927f","#cb9785","#d09e8d","#aeaeb1","#d2a291","#d3a899","#d6a797","#d9ac9c","#ddb2a4","#bebec4","#e0b6a8","#e3b9ab","#e3bbae","#e7c1b5","#cbccd4","#f1cabd","#dbdce3","#edd8d3","#edeef3"],"rows":["........................111110..................",".......................10000000.................","......................1100000000................","......................00000000000...............",".....................000000022000...............",".....................0010102pp2000..............",".....................0111012qql000..............",".....................111101pqqd2000.............",".....................111100dnpdd000.............",".....................111100dkphe200.............",".....................111103jpqppf000............",".....................110106pqpnph100............",".....................10000jpqlpph000............",".....................00000dlnjfkf0000...........",".....................000004fllpl10000...........",".....................000003ddnpd0000............",".....................000005ddere0000............",".....................000019mtvtm400.............",".....................75405cmrttrc2..............","...................soomr14mrrrrrmcmrrm..........","...................ssstt95rtrrrrtrrmrmoo........","..................ssssvtt9mrrrrttrrrrroo........","..................oooittrrrrrrrrrrrrmrroi.......","..................ooibrtrrtrtrrrrrtrrmgiii......","..................ooibrmrtttttrrrttrrrgbii......","..................ioiirrrttttttrrttttrrbiio.....","..................ioigrmrtvvtvtrttvvtvrgaio.....","..................ooomtmrtvvtvvttvvvvvtmaioo....","..................oooirmrttvttvtttvvvvrmaiooo...","..................oooimrrrtttttrttvvttrmaiioo...","..................ooiagrrrrttttttvvtttmm.iiooo..","..................ooiabrrttttvvvvvvvrrg...iiooo.","..................ooiabrtvvvvvvvvvvvvtr....iioo.","..................ooia.tvvg9995544579cr....iiooi","..................ooia.r99guuuuuuuuurc......iooi","..................ooia..biossssssssooi.....ioooi","..................ooia..iioosssssssoii....iiooi.","..................soia...ioosssssssoii....iooo..","..................soia...ioosssssosoii...ooooo..","..................soia...iooossssosoii...iooi...","..................soia...ioooosssisoiii.iiii....",".................oooia..iioosssssiosoioiiii.....",".................oooia..ioosssssssssooooiii.....","..................ooia..oossssssssssooos88......","..................ooi..oossssssssssssoi614......","..................ooi..iossssssssssob41002......","..................ooi.16bboiiiib7531011100......","..................ooi.00012344332222111110......","..................ooi.001223432222221122211.....","..................oo..011233332332321122210.....","..................so.0012244443333331222210.....","..................so.0012345433222321222320.....","..................so.0012344322233331233210.....","..................soo0122355333322332232220.....","..................sso0122455323222222333320.....","..................ssi0122344222222212222320.....",".................oio60123453222222100223220.....",".................i8a11224554223321013332210.....",".................a6601234543222110003323210.....",".................86112234543211100012333210.....",".................86012235543211000112333210.....","..................2012235532111000112333210.....","..................0112345432110000122332210.....","..................0122345322100.00122332210.....","..................112245532110..0012233211......",".................1112345422100..0012233211......",".................112235532110...0011233210......",".................11224542110....0012233211......","................111235532100....011223321.......","................11223542110.....011223321.......","................1122453210......011233211.......","...............11123542100......011233211.......","...............1122453210.......01123321........","...............1123443100.......01223221........","..............1112343210........01223211........","..............112344310.........0122221.........","..............112343210.........1122221.........",".............112244211..........1122211.........",".............112343210..........112221..........",".............12244210...........112321..........","............112343110...........112321..........","............11234210............112210..........","...........12124310.............112210..........","...........1223321.............1122210..........","..........11224211.............1123310..........","..........1223310..............1123310..........",".........1133431...............1123310..........","........11234520...............1223310..........","........12245410...............1223310..........","........1234530................1223310..........",".......11235520................1223310..........",".......12345410................122331...........",".......1234520.................122321...........","......11234410.................112320...........","......11345300.................112320...........","......1234520..................112320...........","......1234410..................112321...........","......124530...................112321...........",".....1134520...................112311...........",".....1134411....................1241............",".....123531.....................1241............",".....124521.....................1231............",".....12441......................0231............",".....13531.....................70120............",".....1352......................9c5219...........","....01441.....................99crm7g...........","....11431.....................ccgrrcg...........","...c51411......................gmtrgg...........","...cm7203......................cgrrgg...........","..cgmt57c......................cgrrgg...........","..ggrrggg......................9grtgg...........","..mrtgcgc......................9cmtgg...........","..mrrgmmg......................ccgrggc..........","..mmmmcm.......................mccrgcc..........","..mrrmmg.......................mgcmmccc.........","..mrmgg..........................cgmmrrm........","..mtrtg..........................ccmtvrm........","..rrrrc...........................mmtvvt........",".rrggmc............................tv...........",".rtmmrg.........................................",".rrmmmg.........................................",".rtmmrg.........................................",".rrmmrc.........................................","mmrmmmc.........................................","mmtttm9.........................................",".rtvtgc.........................................",".ttvrm..........................................","..rmt..........................................."],"parts":{"scale":2,"joints":{"neck":[107.2,37.9],"pelvis":[107.2,101.6],"left_shoulder":[91.6,45.1],"left_elbow":[48.3,45.6],"left_hip":[96.7,108.8],"left_knee":[95.7,179.7],"right_shoulder":[122.7,45.1],"right_elbow":[166.3,45.6],"right_hip":[117.8,108.8],"right_knee":[119.1,179.7]},"stand":{"left_upper_arm":-78,"left_lower_arm":-6,"right_upper_arm":62,"right_lower_arm":75,"left_upper_leg":12,"left_lower_leg":4,"right_upper_leg":-4},"pieces":{"head":{"x":90,"y":0,"rows":[".............0000000..............","...........110000000001...........","..........111001000001111.........",".........00110000000000111........","........000000000000000011........",".......10100000010000000111.......",".......010000000000000000111......","......0000000000000010000011......","......00000000010000010000100.....",".....0011000000045l4100000010.....",".....00000000003pqqpl11000000.....",".....0000000000nqqqqo201000000....","....00100000103oqqqqpk00000000....","....0010000101lqqqqqql000000000...","....0000000103lqqqqqqn301000100...","....000000000dflqqqojf300000000...","...0000000002ddeqqqfddd10000000...","...000000001dddfoqphddd20100000...","...000000001dddhnqohddd101000000..","..0000000024ddekoqokfdd401000000..","..000000006efklnpqonnkhe31000000..","..000000014jlppppqppqpnje0000000..",".000010000hkoqqppqppqqpkf00000000.",".000010000fkpqqooqooqqplf00000000.",".010000001fkpqqnkkknqqpkf10000000.",".000000002ekoqqqpopqqqoke000000000",".000000001ejnpqpnnoqqpnjd000000000","1100000000dhlnljfffjlnlh6000000000","12000000006fknljjkjjlnke5000000000","11000000003djlnnlklnolhd1000000001","110000000006fknpqqqqnkf40000000001","1000000000035hkpqqqpkf600000000000","110010000014666kopok66640000000000","11001000001.6....h....640000000000","00000000000.............0000000000",".00000000................000000000",".11000000................000000000",".1110100..................0000000.","..111000..................0000000.","...........................0......"]},"torso":{"x":84,"y":30,"rows":["......iiprkkkkkkkkkknpqqqqnnnnnnnnnnnrii.......","......iiprrkkkkkkkkknpqqqqnnnnnnnnnmrrii.......","......iiprrcckkkkkkknoopooonnnmmmmmtrrii.......","......iiprrmcccrrrrccg8h88cccmmmmmttrrii.......","......iiprrmccccrrrrcgggggccmmmmggttrrii.......",".......iprrmccccmrrrttttttrmmmggggttrrii.......",".......iprrmmccccmmrrtvvttrmmggggtttrrii.......",".......iprrmmccccgmrtvvvvttrgggggtttrri........","........prrmmmcccgmrtvvvvvtrmmggctttrri........",".........rrmmmcccmrttvvvvtttrggcctttrr.........",".....iiiprrmmrrmmmgtttvvvttrggccctttrriii......",".....jfegttrrrrrrmmtrttttttrrgmmmttttmbfh......",".....llimttrttrcrrrttttttttttmrrmrttttmkl......",".....poprvtrrtrcttttttttttttvttmmrrtttrnop.....",".....qqqtvvttrtmttttttttttttvttrtrrttvrqpq.....",".....qquvvvvtrttttttttvtttvtvtrttrtrtvtuqq.....",".....qqtvvtvtttvtttttttvtttvttttttttvttuqq.....",".....sqtvvvtttvvttttttvvvtvvttttttttvtvtqq.....",".....quvttttttvttrttttvvttvvttttttttttvtqp.....","....oquttttttrvtttttttvtttvtttrtttrtrtttqn.....","....lprrrrrttttttttttttttttvttttttrtttrtrk.....","....jntrrrrrttttttttttttttrtttttttrrtmmtrie....","....airrrrrrttttvtttttttttttttttttttrmgrmaa....","....abrmrtrttvvtvtrvtttttrttvtrvtrrttmmrmba....","....egmmmtrtrtvtvtrttttvvtvtvtrtvrtrtrrrgga....","....gmmrrttvttvtttttttttvtvttttttttrrttmmm.....",".....mmrtttttvvttttttttvttvttttttrtrttrrr......",".....mmrtttttvvttttttttvtvvttttttrttttrrr......",".....mmrtttrtvvvrttttttttvvvrttvttttttrrr......",".....mmrtrtrtvvvtttvtttttvvttttvttrtrtrrr......",".....mmrtrtrvvvtvvtvvtvvvvvtvvtvvtrtrttrr......",".....mmttrtmtvvtvvtvvtvvvvvtvvrvvvrrrttmr......",".....mmrtrtmtvvtvvttvtvvvvvtvvtvvvrtrttmr......",".....mmmvrtmrvtttvttvvvvtvvvtvttvvrtmrtrr......","......mmtrtrrtvtvvtvttvvvvvvvvtvttttrrrrr......","......mmrrtrrrttvvttvtvttvtvvvtvtrtrrrrrr......","......mmmmtrrrtrvvttvtttrtttvttvrrtmrmmmm......","......ggmmrrrmrrtttrtrrrrtrttrttrtrmtgmgm......",".......ggmmrmmrrmtrmtrttttrtrmtrmmmmrmgg.......",".......ggmmmrmttmtrmrtvvvttrrmrrmrmmmmcg.......",".......mggmmmmrtrrrrttvvttttrtmmrrgggmgg.......",".......mmmmmmmgrrrtttvvvttvvttmgmmmgmrrm.......",".......rrttvtvvvvvvvvvvvvvvvvvvtvtvttttt.......",".......ttvvvvvvvvvvvvvvvvvvvvvvvvvvvvtt........","........tvvvvvvvvvvvvvvvvvvvvvvvvvvvvtt........","........rg997777532232111233234777999g.........",".........blpqqqquuuuuuuuuuuuuuuqqqqplb.........",".........ijloppqqsssssssssssssqqoonlji.........",".........ijknopqqqsssssssssssqqpoolkk..........",".........ijiloppqqssssssssssqqqponkki..........","..........ikkloppqsssssssssqqqppnlkki..........",".........ijkllnopqqssssssssqqpponlkki..........",".........ihklnnopqqqsssssssqpponnllii..........",".........ihklnnopqqqsssqssqqpponnllji..........",".........ihkllnnpqqqssqqqsqqpponlllii..........",".........ijklnnnopqqssqpqsqqponnnllkii.........",".........ijklnnnopqqssqpqsqqponnlllkji.........","........iiilllnnopqqqqpopqqqoonllllkik.........","........kkllnnnnoqqssqonoqqqponnllllkkl........","........kklnnnoopqqssqnlnqsqqonnnnnnlkl........",".......lklnoooopqqqssslalssqqppnnnnnnlln.......","......pnlnopoppqqqqssslaisssqppoooooonnn.......","......pnooppoppqqqssssqhosssqqppooooppoo.......","......oopqqppppqqqsssssqssssqqqpooopqqpop......",".....nlpqqqqpppqqqssssssssssqqqppoopqqqpp......","....illqqsqqqpqqqqssssssssssqqqppoppqqsqnl.....","....ekossssqqqqqqqssssssssssqqpppppqqsssnhb....","...35bqssssssqqqqqsssssssssqqqppoppqssssl64....","...0003buusssssqqssssssssssqqqqppqsssusb200....","...00001258iqssssssssssssssssssssslb74210000...","...0011111222367bbiilqspiiipib87632122111000...","...00112222233221122234432222222222222211000...","..001111223323333333333334222233333232111110...","..001112232233322222333333322222223222221100...","..0012221311122333444432332123334333331211100..",".00012223333221111222232432244332222222111100..",".00111223444444433333332432221112233433211111..",".011112234444433333333324322333344444432211000.",".001122344444444333333323322323333444432211100.","0011122233333334445543323222223344444433211101.","0011122222222222333333323222334554444432211100.","0001122344543322222233323222445554444332221100.","10111223455555555554433222223333223444432211000","1111222345555555555444432232333344555443221111.","..1122234555544443333443233244555445544322110..","...1222345555555444444443342555543212222221....",".....223444433333344555333324444322454432......",".......23332223333333332222344444455544........",".........45544333333333334555555555554.........","...........5555555555432345555555555...........","............5555554432112233223344.............","..............4444210100001344444..............","................100120000000022................","..................32000001111..................","...................1100.001....................",".....................00.00....................."]},"left_upper_arm":{"x":45,"y":40,"rows":[".......................................pnllliiip","pqqsssss.............qq.qq.qppppnnnnnnnnllkkjfe.","qqqsqqqqqqqqqqqqqqqqqqqqppppoooonllllnnooooolli.","sssssssqqqsqqqqqqqqqqqqqqqqpqpppoonooppqqqqqpop.","ssssqqqqqqqssssssssqsssqqqqqqqqqqqqqqqssqssqqqq.","qqqqqqqqqqqqssssssqqsssssssqqqqqqqqqqsssssssqq..","ppqqssqqqppqqqqqqqqqqqsqqqqqqqqqqqqpqqqsssssqq..","ooppppponllllnllllnooopppppppoooonnllloqqssssq..","jikkkjjjhfffffhhhhhjiikkkkkkkkkkkjjhhhhknpqqq...","feeefeeeeeeeeeeeefeffffhhhhhfffedddddaadfkloq...","........................hh.hhhfeeddddaaaaejlp...","....................................aaaaaadjn...","........................................aaaai..."]},"left_lower_arm":{"x":0,"y":41,"rows":["..............................qq.qqqqqqpppppppqqssss","................qqqqqqpppppoopppppppppqqqqqqqqqqsqqq",".........oqqqqqqqqqqqqqqsqqqssssssssssssssssssssssss","kkkkkkkjklpqqqqqqqqqsssssssssssssssssssssssssssssqqq",".kkkkjjjhjnpqqqqqqplkkkklnnoppqqqqqsssssqqqqqqqqqqqq","...kkhdaa8aakoqqpnhdeeefhiiiiikkkllnooppqqqqqppqqssq",".......aelnooppnkhhe.......kkkkkkihhhikklnnooooppppp",".......dfjklnliijjh..............jjjjhhhhhhjjjikkkjj",".............l.k......................hhhffeffeeefee"]},"left_upper_leg":{"x":83,"y":101,"rows":["....001122222332211222344","...0011112233233333333333","...0011122322333222223333","...0012221311122333444432","..00012223333221111222232","..00111223444444433333332","..01111223444443333333332","..00112234444444433333332",".001112223333333444554332",".001112222222222233333332",".000112234454332222223332",".101112234555555555544332",".111122234555555555544443",".101122234555544443333443",".001122234555555544444444",".101122234444333333445553",".111112223332223333333332",".111112223455443333333333",".111122234455555555555432",".111122234555555555443211",".111122234455554444210100",".011122234454333310012000","1111122223332221112320000","111112222334444344321100.",".11112223445544442111000.",".11112223445554421220000.",".11112223445442223211100.",".10111223444443332111100.",".11111223444543322211100.",".10111222344443322211100.",".11111223344443322211100.",".11111223444443322211100.",".10111222344443322211000.",".11111222344443222211100.",".11111122344443222211100.","..1111222344443222211000.","..1011222344443222211000.","..101122234444332211100..","..101122234444322211100..","..111112234444322211100..","..111112234444322211100..","...11112234444322211000..","...11112234444322211000..","...10112234444322111000..","...10112234444322111000..","...11112234444322111000..","...11112233444322111000..","....111123344432211100...","....111122344432211100...","....101122344432211100...","....101122344332211000...","....101122344332211000...","....111122334332211100...",".....11122334432211100...",".....11122234432211100...",".....10112234332211000...",".....10112234332211100...",".....10112234332211100...",".....10112233332211100...",".....1111223333221110....","......111223333221100....","......111223333221100....","......111223333221100....","......111223333221100....","......111122333221100....",".......11122332221100....",".......11122332221100....",".......11122333221100....",".......10123443211100....",".......11112332221000....",".......1111234322100.....",".......1011233321100.....",".......1011233321100.....",".......1111233321000.....",".......1101234321000.....",".......1011122211000.....",".......111122221100......",".......111122221100......","......1111122221100......","......1111123321000......","......1111112211000......","......1111223321000......","......1111223321000......"]},"left_lower_leg":{"x":88,"y":175,"rows":["..1101234321000","..1011122211000","..111122221100.","..111122221100.",".1111122221100.",".1111123321000.",".1111112211000.",".1111223321000.",".1111223321000.",".1112223221000.",".1112234321100.","11112234321100.","11112233321100.","11112234321100.","11122234421100.","11122234321100.","111222343211000","111222343211000","11122234321100.","11112233321100.","11112233321100.",".1112233321100.","11112233321100.",".1112223321100.",".1112223321100.",".1112223321100.",".1112223321000.",".111223332100..",".111222332100..","..11222332100..","..11223332100..","..11223332100..","..11223332100..","..11122332100..","..11122332100..","..11123332100..","...112333210...","...112333210...","...112233210...","...112233210...","...112243210...","...111233201...","....11233201...","....11233201...","....11233201...","....11234200...","....112342001..","...10023420023.","...3001341004..","...75002310297.","...gm911215g99.","...gmvc019tm79.","...ggtg9cgrg977","..ccgrgcggrg977","..ccmrg9ggrm979","..ggmrccccrmc99","..gmrrrggmmrggc","..mmrmggggmrmg.","...mmmgmmggmgg.","....ggtgmttc9..","....ggmgggrg9..","....mmgmccmm99.","....mmtmmrrm99.","....mmggmgcm9c.","....mmgrmmgmcc.","....mmmgggmmcc.","....mmcgcg9mcc.","...mmmmgcgmmcc.","...mmmcmggcmcc.","...mmmcccccgcc.","...mmmcccccgcc.","...mmmg999cgcc.","...gmmcc99cccc.","...ggcccccccccc","...gggmmmmmgccc","...ggrrtrrrrgcc","..ccmrtttttrg99","..gcgmrtvtrg999","...rrmmrttrrrgc","...rttvvvvvtrm.","....tvvvvvvtt.."]},"right_upper_arm":{"x":122,"y":40,"rows":["iiiillll........................................","bfhjikkkllllll.pp.qq.qq...................sqqqpp",".kllnllllllkkllnnooppppppqqqqqqqqqqqqqqqqqqqqppp",".noppooonnlllnoopppqqqqqqqqqqqqqqqqqqqqsssssssss",".qpqqqpppppppqqqqqqqqqqqqssqqssssssssqqqqqssssqq","..qqqssqqqqqqqqqqsqqssssssssqsssssssqqqppqpqqqqq","..qqsssqqqpppqqqqqqssqsssssqqqqqqqqqqppqqqqqqppq","..qqssqponlllnnopppppppqqppponnnnooonnoopqqqqppp","..qpqpoljhfhhjkkkklllllllkkkijhjjhjhhjkkklllllkk","..qnnljedaaaddeeefffhhjhhhfffeeeddddefffeeffeeef","...kkfdaaaadddeeeffhhjj.h..f..............ffeee.","...ieaaaaaa.....................................","...aaaa........................................."]},"right_lower_arm":{"x":163,"y":41,"rows":[".sqqqppqqqqqqqq..................................","qqqqpppppqqqqppppqqpqqqqqqqqqqqqq................","sssssssssssssssssqqqqqqpqqqqqqqqqqqqqqq..........","qssssqqsssssssssssssssssssssssssqqqqqqqpnlklllll.","qpqqqqqqqqqsssssssssqqqqppnnnoopqqqsssqpolllklllk","qqqqppqqqqqqpppponnlkkkkkjheeedflpqqpnfaa8aeklll.","qqqqppppoonllkiiiiklkkkkk....eeehkopqokjjfaa.....","lllllkkkijijjijkkk.............ejikklnnlkfd......","effeeefhfhjjjj....................kklno..........",".ffeee..........................................."]},"right_upper_leg":{"x":107,"y":101,"rows":["432222222222222211000...","334222233333232111110...","333322222223222221100...","2332123334333331211100..","2432244332222222111100..","2432221112233433211111..","24322333344444432211000.","23322323333444432211100.","23222223344444433211101.","23222334554444432211100.","23222445554444332221100.","222223333223444432211000","322323333445554432211110","323324455544554432211000","433425555432122222211100","333324444322454432211100","222234444445554432211101","334555555555554432211101","234555555555554432211111","122332233445554332221101","000134444445554332211101","000000222234554332211101","001111112222222222111101",".00111223443333322111111",".00022112345443322211101",".00012222234444322221101",".00111233444544322211111",".00111223344544322211101",".00111223344444322211101",".00111222344444322211100",".00111222344444322211110",".00111222344444322211001",".0011122234444432221101.",".0011122234444432221101.",".0001122234444432221101.",".0001122234444432211101.",".0001122233444332211101.",".0001122233444432211111.",".0001112233444432211101.",".0001112233444432211001.","..001112223444332211011.","..00111222344433221101..","..00011222344433221100..","..00011222344433221100..","..00011222344433211111..","..00011222344432211101..","..0001122234443221110...","..0001112234443221101...","..0001112234443221101...","..0001112234443221101...","...001112234433221101...","...001122234443221111...","...00011223443222111....","...00111223333222101....","...00111223443221101....","...00111223443221101....","...00111233343221111....","...00112233333221111....","...00112223333221111....","...0011122333322111.....","...0011122333222101.....","....001122333321111.....","....001122333321111.....","....001122333221111.....","....001122333221111.....","....00112233322111......","....00112233322111......","....00112233322101......","....00112233322101......","....00112233321101......","....00012233321001......",".....0012333321101......",".....0011244321011......",".....0011222221001......",".....0001233321001......",".....0001222211011......",".....0001123211001......","......001111211111......","......001223211111......","......000222221111......","......001123211111......","......0001222221111.....",".....00011233221111....."]},"right_lower_leg":{"x":112,"y":175,"rows":["0001233321001.","0001222211011.","0001123211001.",".001111211111.",".001223211111.",".000222221111.",".001123211111.",".0001222221111","00011233221111",".0011233221111","00011233221111","00011243221111","00011233222111","00011244222111","00011243222111","00011243222111","00011243222111","00011243222111","00012233222111","00011243222111","00011233222111","00011233222111","00011233221111","00011233221111",".0011233221111",".0011233221111",".001123322111.",".001123322111.",".001123322111.",".001123322111.","..01123322111.","..00123322111.","..00123322111.","..0012332211..","..0012332211..","..0012332211..","..0012332211..","..1012332111..","..1012332111..","...012332111..","...012332111..","...01233211...","...11243211...","...11243211...","...11243211...","..00124321....","..001243211...",".10002421011..",".42002320023..",".79101210197..",".9cm51105rgg..",".99mv913mtgg..","999grggcgrgg..","979mrgccmrgc..","99cmrcg9grgcg.","ccgrrccccrmgg.","ggmrmrmmgrmgg.",".mmrgcgcgmrm..",".ggmmmmmggmm..",".99gttmmtgg...",".99mgcgcgg....",".99mmggmgmm...",".ccmrrmmrmm...",".ccmcggccmm...",".ccmmmmrmmm...",".ccmmcccgmm...",".ccmcgcmcmm...",".ccmmgcgmmm...",".ccm9cgg9mmm..",".ccgcccccmmm..",".ccgcccccmmm..",".ccgcc99cmmg..",".cccc999ccgg..",".ccccccccccg..","cccgmrrmrmggg.","c9crrttttrmgg.","99cmrtvvtrmgg.","9c9cmrvvrgggm.",".grttvvvvttrm.",".mrtvvvvvvtt..","...tvvvvvv...."]}}}};</script><script>(function() {
+	// ../../web/client/src/gore.ts
+	const MATERIALS = {
+		ichor: [[
+			79,
+			138,
+			34
+		], [
+			38,
+			72,
+			18
+		]],
+		oil: [[
+			44,
+			44,
+			48
+		], [
+			18,
+			18,
+			20
+		]],
+		bone: [[
+			214,
+			204,
+			180
+		], [
+			196,
+			186,
+			164
+		]],
+		ash: [[
+			96,
+			92,
+			88
+		], [
+			74,
+			71,
+			68
+		]]
+	};
+	/** The scene's cells as a set of "col,row". */
+	const keyed = (cells) => new Set(cells.map(([c, r]) => `${c},${r}`));
+	/** The gore scene of a map: its flag, raised cells, the cells within one of a flame cell, its cold and water cells. */
+	function sceneOf(on, raised, flames, cold, water, overkill = false) {
+		const heat = /* @__PURE__ */ new Set();
+		for (const [c, r] of flames) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) heat.add(`${c + dx},${r + dy}`);
+		return {
+			on,
+			overkill: on && overkill,
+			raised: keyed(raised),
+			heat,
+			cold: keyed(cold),
+			water: keyed(water)
+		};
+	}
+	sceneOf(false, [], [], [], []);
+	// ../../web/client/src/mosaic.ts
+	const RX = 64;
+	const FAINT = .07;
+	const SOLID = .5;
+	const CLEAN = .62;
+	const DOT = .2;
+	const SHADES = [
+		[.8, 1],
+		[.55, .75],
+		[.3, .5]
+	];
+	const LIGHTEST = .25;
+	typeof location !== "undefined" && /[?&]gpu=0(&|$)/.test(location.search);
+	/** A number as GLSL reads it. */
+	const glsl = (v) => v.toFixed(6);
+	`${SHADES.map(([over, alpha]) => `a > ${glsl(over)} ? ${glsl(alpha)} : `).join("") + glsl(LIGHTEST)}${glsl(SOLID)}${glsl(CLEAN)}${glsl(FAINT)}${glsl(CLEAN)}${glsl(FAINT)}${glsl(CLEAN)}${glsl(DOT)}`;
+	// ../../web/client/src/ground.ts
+	const AGED = [
+		42,
+		24,
+		16
+	];
+	/** mulberry32: a seeded stream of numbers in [0, 1). */
+	function rng$1(seed) {
+		let s = seed | 0;
+		return () => {
+			s = s + 1831565813 | 0;
+			let t = Math.imul(s ^ s >>> 15, 1 | s);
+			t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+			return ((t ^ t >>> 14) >>> 0) / 4294967296;
+		};
+	}
+	`${glsl(RX / 2)}`;
+	// ../../web/client/src/acid.ts
+	const INK = {
+		dark: "#9ccc2c",
+		light: "#6a9a10"
+	};
+	const RIM$1 = {
+		dark: "#4f5f12",
+		light: "#38480a"
+	};
+	const GLOW = {
+		dark: "#c4f040",
+		light: "#8cc018"
+	};
+	const BLOTS = 30;
+	const BLOOD = { mat: "blood" };
+	/** A stain of one blood coat at `level` in `look` (a cover's). */
+	function bloodStain(level, look = BLOOD) {
+		return {
+			coats: [{
+				soil: "blood",
+				level
+			}],
+			look
+		};
+	}
+	const rgb = (c) => `rgb(${c.map((v) => Math.max(0, Math.min(255, Math.round(v)))).join(",")})`;
+	const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+	const scale = (c, k) => c.map((v) => v * k);
+	function hexRgb(hex) {
+		const h = hex.replace("#", "");
+		return [
+			0,
+			2,
+			4
+		].map((i) => parseInt(h.slice(i, i + 2), 16) || 0);
+	}
+	const rgba = (hex, a) => {
+		const [r, g, b] = hexRgb(hex);
+		return `rgba(${r},${g},${b},${a})`;
+	};
+	/** The palette of `look`: blood its colour (dark red by default), ichor green with darker clots, oil its colour or
+	* near-black with a gloss, bone pale chips, ash grey smudges; blood mixed toward AGED by its `aged`. */
+	function paletteOf(look) {
+		const own = look.colour ? hexRgb(look.colour) : null;
+		const mat = look.mat in MATERIALS || look.mat === "blood" ? look.mat : "blood";
+		const aged = mat === "blood" ? Math.max(0, Math.min(1, look.aged ?? 0)) : 0;
+		const age = (c) => rgb(aged ? mix(c, AGED, aged) : c);
+		if (mat === "bone") return {
+			ink: rgb(MATERIALS.bone[0]),
+			dark: rgb(MATERIALS.bone[1]),
+			form: "chips"
+		};
+		if (mat === "ash") return {
+			ink: rgb(MATERIALS.ash[0]),
+			dark: rgb(MATERIALS.ash[1]),
+			form: "smudges"
+		};
+		if (mat === "ichor" || mat === "oil") {
+			const [fresh, dried] = own ? [own, scale(own, .6)] : MATERIALS[mat];
+			const dark = mat === "ichor" ? scale(dried, .7) : dried;
+			return {
+				ink: rgb(fresh),
+				dark: rgb(dark),
+				form: "runs",
+				gloss: mat === "oil" ? "rgba(235,240,255,0.55)" : void 0
+			};
+		}
+		const [ink, dark] = own ? [own, scale(own, .66)] : [[
+			128,
+			12,
+			20
+		], [
+			84,
+			8,
+			12
+		]];
+		return {
+			ink: age(ink),
+			dark: age(dark),
+			form: "runs"
+		};
+	}
+	const CHAR = "#1e1712";
+	const SOOT = "#3a332c";
+	const SINGE = "#6b3a1a";
+	const EMBER = "#a8461a";
+	const PIT = "#d8e6a0";
+	const LIVID = "#5a2a6a";
+	const SICKLY = "#6a8a3a";
+	const VEIN = "#3a1446";
+	/** A generator seeded by `text` and `soil`: the same fighter and look are always soiled alike. */
+	function seeded(text, soil) {
+		let seed = 7;
+		for (const ch of `${text}:${soil}`) seed = seed * 31 + ch.charCodeAt(0) | 0;
+		return rng$1(seed);
+	}
+	/** A blob of a few overlapping circles round `x`, `y` (radius `size`): a ragged patch rather than a disc. */
+	function blob(g, r, x, y, size, lobes = 3) {
+		g.beginPath();
+		g.arc(x, y, size, 0, Math.PI * 2);
+		for (let k = 0; k < lobes; k++) {
+			const a = r() * Math.PI * 2;
+			const d = size * (.5 + r() * .5);
+			const [cx, cy, rk] = [
+				x + Math.cos(a) * d,
+				y + Math.sin(a) * d,
+				size * (.45 + r() * .35)
+			];
+			g.moveTo(cx + rk, cy);
+			g.arc(cx, cy, rk, 0, Math.PI * 2);
+		}
+		g.fill();
+	}
+	/** The blood coat: blotches and runs (a liquid), chips (bone) or smudges (ash) in the material's palette. */
+	function paintBlood(g, w, h, r, stain, look) {
+		const [sx, sy] = [w / 64, h / 40];
+		const u = Math.min(sx, sy);
+		const p = paletteOf(look);
+		for (let i = 0, n = Math.round(stain * BLOTS); i < n; i++) {
+			const [x, y] = [r() * w, (6 + r() * 28) * sy];
+			const size = (2 + r() * 4.5 * stain) * u;
+			const run = r();
+			const len = (4 + r() * 10 * stain) * sy;
+			g.fillStyle = i % 3 ? p.ink : p.dark;
+			if (p.form === "chips") {
+				g.beginPath();
+				g.ellipse(x, y, size * .7, size * .35, run * Math.PI, 0, Math.PI * 2);
+				g.fill();
+				continue;
+			}
+			if (p.form === "smudges") {
+				g.globalAlpha = .65;
+				g.beginPath();
+				g.arc(x, y, size * 1.4, 0, Math.PI * 2);
+				g.fill();
+				g.globalAlpha = 1;
+				continue;
+			}
+			g.beginPath();
+			g.arc(x, y, size, 0, Math.PI * 2);
+			g.fill();
+			if (run < .6) g.fillRect(x - sx, y, 2 * sx, len);
+			if (p.gloss && i % 4 === 0) {
+				g.fillStyle = p.gloss;
+				g.beginPath();
+				g.ellipse(x - size * .3, y - size * .35, size * .35, size * .18, -.5, 0, Math.PI * 2);
+				g.fill();
+			}
+		}
+	}
+	/** The burnt coat: ragged char patches in soot and a singed brown halo, a few dull ember flecks at their edges; no runs. */
+	function paintBurnt(g, w, h, r, stain) {
+		const [sx, sy] = [w / 64, h / 40];
+		const u = Math.min(sx, sy);
+		for (let i = 0, n = Math.round(stain * BLOTS * .8); i < n; i++) {
+			const [x, y] = [r() * w, (4 + r() * 32) * sy];
+			const size = (3.5 + r() * 5.5 * stain) * u;
+			g.fillStyle = rgba(SINGE, .5);
+			blob(g, r, x, y, size * 1.45);
+			g.fillStyle = SOOT;
+			blob(g, r, x, y, size * 1.2);
+			g.fillStyle = CHAR;
+			blob(g, r, x, y, size);
+			for (let k = 0, m = 1 + Math.floor(r() * 2.4); k < m; k++) {
+				const a = r() * Math.PI * 2;
+				g.fillStyle = EMBER;
+				g.beginPath();
+				g.arc(x + Math.cos(a) * size * 1.2, y + Math.sin(a) * size * 1.2, 1.3 * u, 0, Math.PI * 2);
+				g.fill();
+			}
+		}
+	}
+	/** The acid coat: the glyphs tinted in the puddles' ink (stronger the higher the coat), brighter patches of it and
+	* pale pits, each with a darker rim. */
+	function paintAcid(g, w, h, r, stain, light) {
+		const [sx, sy] = [w / 64, h / 40];
+		const u = Math.min(sx, sy);
+		const tone = light ? "light" : "dark";
+		g.fillStyle = rgba(INK[tone], .25 + .4 * stain);
+		g.fillRect(0, 0, w, h);
+		for (let i = 0, n = Math.round(stain * BLOTS * .5); i < n; i++) {
+			const [x, y] = [r() * w, (4 + r() * 32) * sy];
+			const size = (3 + r() * 5 * stain) * u;
+			g.fillStyle = rgba(GLOW[tone], .55);
+			blob(g, r, x, y, size, 2);
+		}
+		for (let i = 0, n = Math.round(stain * BLOTS * .6); i < n; i++) {
+			const [x, y] = [r() * w, (4 + r() * 32) * sy];
+			const size = (1 + r() * 1.6) * u;
+			g.fillStyle = RIM$1[tone];
+			g.beginPath();
+			g.arc(x, y, size * 1.5, 0, Math.PI * 2);
+			g.fill();
+			g.fillStyle = PIT;
+			g.beginPath();
+			g.arc(x, y, size, 0, Math.PI * 2);
+			g.fill();
+		}
+	}
+	/** The poison coat: livid purple blotches with sickly green edges, and short veins of that green off them. */
+	function paintPoison(g, w, h, r, stain) {
+		const [sx, sy] = [w / 64, h / 40];
+		const u = Math.min(sx, sy);
+		for (let i = 0, n = Math.round(stain * BLOTS * .6); i < n; i++) {
+			const [x, y] = [r() * w, (4 + r() * 32) * sy];
+			const size = (3 + r() * 5 * stain) * u;
+			g.fillStyle = SICKLY;
+			blob(g, r, x, y, size * 1.12, 2);
+			g.fillStyle = LIVID;
+			blob(g, r, x, y, size, 2);
+			g.strokeStyle = i % 2 ? SICKLY : VEIN;
+			g.lineWidth = 1.2 * u;
+			for (let k = 0, m = 1 + Math.floor(r() * 3); k < m; k++) {
+				const a = r() * Math.PI * 2;
+				const [x0, y0] = [x + Math.cos(a) * size, y + Math.sin(a) * size];
+				const len = size * (1 + r() * 1.5);
+				const bend = (r() - .5) * 1.2;
+				g.beginPath();
+				g.moveTo(x0, y0);
+				g.quadraticCurveTo(x0 + Math.cos(a + bend) * len * .6, y0 + Math.sin(a + bend) * len * .6, x0 + Math.cos(a) * len, y0 + Math.sin(a) * len);
+				g.stroke();
+			}
+		}
+	}
+	/** Paint `stain` on `g` (a bitmap `w` x `h`) with the current composite operation, coat after coat (SOILS order),
+	* each seeded by `text` and its look so the same thing is always soiled alike. */
+	function paint(g, w, h, text, stain) {
+		for (const coat of stain.coats) {
+			if (coat.level <= 0) continue;
+			const r = seeded(text, coat.soil);
+			const k = Math.min(1, coat.level / 8);
+			if (coat.soil === "burnt") paintBurnt(g, w, h, r, k);
+			else if (coat.soil === "acid") paintAcid(g, w, h, r, k, !!stain.light);
+			else if (coat.soil === "poison") paintPoison(g, w, h, r, k);
+			else paintBlood(g, w, h, r, k, stain.look);
+		}
+	}
+	/** Whether `stain` draws anything. */
+	function stained(stain) {
+		return !!stain && stain.coats.some((c) => c.level > 0);
+	}
+	/** The label's glyphs on `g` (a bitmap `w` x `h`, the glyphs already drawn) soiled with `stain`, `source-atop`: only
+	* over what is drawn. */
+	function stainGlyph(g, w, h, text, stain) {
+		if (!stained(stain)) return;
+		g.save();
+		g.setTransform(1, 0, 0, 1, 0, 0);
+		g.globalCompositeOperation = "source-atop";
+		paint(g, w, h, text, stain);
+		g.restore();
+	}
+	// ../../web/client/src/grid.ts
+	const UL = [
+		0,
+		0,
+		.5,
+		.5,
+		1
+	];
+	const UR = [
+		.5,
+		0,
+		1,
+		.5,
+		1
+	];
+	const LL = [
+		0,
+		.5,
+		.5,
+		1,
+		1
+	];
+	const LR = [
+		.5,
+		.5,
+		1,
+		1,
+		1
+	];
+	const BLOCKS = {
+		"▀": [[
+			0,
+			0,
+			1,
+			.5,
+			1
+		]],
+		"█": [[
+			0,
+			0,
+			1,
+			1,
+			1
+		]],
+		"▐": [[
+			.5,
+			0,
+			1,
+			1,
+			1
+		]],
+		"▔": [[
+			0,
+			0,
+			1,
+			1 / 8,
+			1
+		]],
+		"▕": [[
+			7 / 8,
+			0,
+			1,
+			1,
+			1
+		]],
+		"▖": [LL],
+		"▗": [LR],
+		"▘": [UL],
+		"▙": [
+			UL,
+			LL,
+			LR
+		],
+		"▚": [UL, LR],
+		"▛": [
+			UL,
+			UR,
+			LL
+		],
+		"▜": [
+			UL,
+			UR,
+			LR
+		],
+		"▝": [UR],
+		"▞": [UR, LL],
+		"▟": [
+			UR,
+			LL,
+			LR
+		]
+	};
+	for (let i = 1; i <= 7; i++) {
+		BLOCKS[String.fromCodePoint(9600 + i)] = [[
+			0,
+			1 - i / 8,
+			1,
+			1,
+			1
+		]];
+		BLOCKS[String.fromCodePoint(9608 + i)] = [[
+			0,
+			0,
+			1 - i / 8,
+			1,
+			1
+		]];
+	}
+	const LINES = {};
+	for (const [light, heavy, arms] of [
+		[
+			"─",
+			"━",
+			"1010"
+		],
+		[
+			"│",
+			"┃",
+			"0101"
+		],
+		[
+			"┌",
+			"┏",
+			"0011"
+		],
+		[
+			"┐",
+			"┓",
+			"1001"
+		],
+		[
+			"└",
+			"┗",
+			"0110"
+		],
+		[
+			"┘",
+			"┛",
+			"1100"
+		],
+		[
+			"├",
+			"┣",
+			"0111"
+		],
+		[
+			"┤",
+			"┫",
+			"1101"
+		],
+		[
+			"┬",
+			"┳",
+			"1011"
+		],
+		[
+			"┴",
+			"┻",
+			"1110"
+		],
+		[
+			"┼",
+			"╋",
+			"1111"
+		]
+	]) {
+		const [l, u, r, d] = [...arms].map((a) => a === "1");
+		const segs = (h) => [...l || r ? [[
+			0,
+			"c",
+			l ? 0 : "c",
+			r ? 1 : "c",
+			h
+		]] : [], ...u || d ? [[
+			1,
+			"c",
+			u ? 0 : "c",
+			d ? 1 : "c",
+			h
+		]] : []];
+		LINES[light] = segs(false);
+		LINES[heavy] = segs(true);
+	}
+	const D = (...segs) => segs.map(([a, at, f, t]) => [
+		a,
+		at,
+		f,
+		t,
+		false
+	]);
+	Object.assign(LINES, {
+		"═": D([
+			0,
+			"c-",
+			0,
+			1
+		], [
+			0,
+			"c+",
+			0,
+			1
+		]),
+		"║": D([
+			1,
+			"c-",
+			0,
+			1
+		], [
+			1,
+			"c+",
+			0,
+			1
+		]),
+		"╔": D([
+			0,
+			"c-",
+			"c-",
+			1
+		], [
+			1,
+			"c-",
+			"c-",
+			1
+		], [
+			0,
+			"c+",
+			"c+",
+			1
+		], [
+			1,
+			"c+",
+			"c+",
+			1
+		]),
+		"╗": D([
+			0,
+			"c-",
+			0,
+			"c+"
+		], [
+			1,
+			"c+",
+			"c-",
+			1
+		], [
+			0,
+			"c+",
+			0,
+			"c-"
+		], [
+			1,
+			"c-",
+			"c+",
+			1
+		]),
+		"╚": D([
+			0,
+			"c+",
+			"c-",
+			1
+		], [
+			1,
+			"c-",
+			0,
+			"c+"
+		], [
+			0,
+			"c-",
+			"c+",
+			1
+		], [
+			1,
+			"c+",
+			0,
+			"c-"
+		]),
+		"╝": D([
+			0,
+			"c+",
+			0,
+			"c+"
+		], [
+			1,
+			"c+",
+			0,
+			"c+"
+		], [
+			0,
+			"c-",
+			0,
+			"c-"
+		], [
+			1,
+			"c-",
+			0,
+			"c-"
+		]),
+		"╠": D([
+			1,
+			"c-",
+			0,
+			1
+		], [
+			1,
+			"c+",
+			0,
+			"c-"
+		], [
+			1,
+			"c+",
+			"c+",
+			1
+		], [
+			0,
+			"c-",
+			"c+",
+			1
+		], [
+			0,
+			"c+",
+			"c+",
+			1
+		]),
+		"╣": D([
+			1,
+			"c+",
+			0,
+			1
+		], [
+			1,
+			"c-",
+			0,
+			"c-"
+		], [
+			1,
+			"c-",
+			"c+",
+			1
+		], [
+			0,
+			"c-",
+			0,
+			"c-"
+		], [
+			0,
+			"c+",
+			0,
+			"c-"
+		]),
+		"╦": D([
+			0,
+			"c-",
+			0,
+			1
+		], [
+			0,
+			"c+",
+			0,
+			"c-"
+		], [
+			0,
+			"c+",
+			"c+",
+			1
+		], [
+			1,
+			"c-",
+			"c+",
+			1
+		], [
+			1,
+			"c+",
+			"c+",
+			1
+		]),
+		"╩": D([
+			0,
+			"c+",
+			0,
+			1
+		], [
+			0,
+			"c-",
+			0,
+			"c-"
+		], [
+			0,
+			"c-",
+			"c+",
+			1
+		], [
+			1,
+			"c-",
+			0,
+			"c-"
+		], [
+			1,
+			"c+",
+			0,
+			"c-"
+		]),
+		"╬": D([
+			0,
+			"c-",
+			0,
+			"c-"
+		], [
+			0,
+			"c-",
+			"c+",
+			1
+		], [
+			0,
+			"c+",
+			0,
+			"c-"
+		], [
+			0,
+			"c+",
+			"c+",
+			1
+		], [
+			1,
+			"c-",
+			0,
+			"c-"
+		], [
+			1,
+			"c-",
+			"c+",
+			1
+		], [
+			1,
+			"c+",
+			0,
+			"c-"
+		], [
+			1,
+			"c+",
+			"c+",
+			1
+		]),
+		"╤": D([
+			0,
+			"c-",
+			0,
+			1
+		], [
+			0,
+			"c+",
+			0,
+			1
+		], [
+			1,
+			"c",
+			"c+",
+			1
+		]),
+		"╫": D([
+			1,
+			"c-",
+			0,
+			1
+		], [
+			1,
+			"c+",
+			0,
+			1
+		], [
+			0,
+			"c",
+			0,
+			1
+		])
+	});
+	/** The palette's number of a portrait's digit. */
+	const digitOf = (digit) => parseInt(digit, 36);
+	/** A portrait's rows from the top of the head down: what makes the fighter as tall as another. */
+	function bodyRows(p) {
+		return p.height - (p.raised ?? 0);
+	}
+	/** A side of a portrait's picture, in its canvas's pixels. */
+	function portraitSide(p) {
+		return Math.max(p.width, p.height) * 2 + 8;
+	}
+	const STIFF = [2600, 400];
+	const ROOM = 8;
+	const LEGS$1 = 1.3;
+	const REACH = 1.07;
+	const HIPS = ["left_hip", "right_hip"];
+	const THIGHS = ["left_upper_leg", "right_upper_leg"];
+	const KNEES = ["left_knee", "right_knee"];
+	const smooth = (t) => t * t * (3 - 2 * t);
+	const within$1 = (t) => Math.min(1, Math.max(0, t));
+	/** The nets of a body's garments. */
+	var Nets = class {
+		all;
+		/** How far apart the knees may go: a skirt's hem's width (Infinity with none). */
+		knees;
+		hung = false;
+		long;
+		/** `px`: the parts' pixels to one of the fall's units; `rest`: the T-pose's joints; `sway`: the way the body is
+		* thrown, [x, y] signs; `chance`: numbers from 0 to 1, by the fall's seed. */
+		constructor(garments, px, rest, sway, chance) {
+			const n = () => chance() * 2 - 1;
+			const [l, r] = HIPS.map((k) => rest[k][0]);
+			this.all = garments.map((garment) => {
+				const [w, h] = [garment.rows[0].length, garment.rows.length];
+				const both = garment.follow === "both";
+				const free = garment.closed ? .45 : 1;
+				const drift = [(n() * 7 + sway[0] * 2) * free, (n() * 7 + sway[1] * 2) * free];
+				const flare = .05 + .22 * chance();
+				const swing = both ? 0 : (garment.follow === "left" ? 1 : -1) * (chance() * .55 - .1);
+				const hem = Array.from({ length: 7 }, () => [n() * 1.6, n() * 2.4]);
+				const points = [];
+				for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) {
+					const down = i / 6;
+					const x = (garment.x + w * j / 6) / px;
+					const y = (garment.y + h * down) / px;
+					const out = x - (l + r) / 2;
+					const right = both ? smooth(within$1(out / ((r - l) * LEGS$1) + .5)) : garment.follow === "left" ? 0 : 1;
+					points.push({
+						x: 0,
+						y: 0,
+						vx: 0,
+						vy: 0,
+						rest: [x + (both ? out * flare * down * down : 0), y],
+						down,
+						right,
+						leg: smooth(Math.min(1, down * 2)),
+						fold: [(drift[0] + hem[j][0]) * down * down, (drift[1] + hem[j][1]) * down * down],
+						swing: swing * down
+					});
+				}
+				return {
+					garment,
+					points
+				};
+			});
+			const skirts = garments.filter((g) => g.closed);
+			this.knees = skirts.length ? Math.max(...skirts.map((g) => g.rows[0].length)) / px : Infinity;
+			const ends = Math.max(0, ...skirts.map((g) => (g.y + g.rows.length) / px));
+			this.long = within$1((ends - rest.left_hip[1]) / (rest.left_knee[1] - rest.left_hip[1]) * REACH);
+		}
+		/** The nets a step of `h` seconds on (0: the first places), `t` seconds into the fall, the body in `pose` with its
+		* joints at `joints`; `ease`: how much of its own fold each garment has taken (0 to 1). The fastest point's speed. */
+		step(h, t, pose, joints, ease) {
+			let most = 0;
+			const settle = .5 + .5 * Math.min(1, t / 1.1);
+			for (const { garment, points } of this.all) {
+				const places = points.map((q) => hang(q, pose, ease));
+				if (garment.closed) this.cover(places, pose, joints);
+				points.forEach((q, i) => {
+					const [x, y] = places[i];
+					if (!this.hung || !q.down) {
+						[q.x, q.y, q.vx, q.vy] = [
+							x,
+							y,
+							0,
+							0
+						];
+						return;
+					}
+					const k = STIFF[0] + (STIFF[1] - STIFF[0]) * q.down;
+					const drag = 2 * Math.sqrt(k) * settle;
+					q.vx += ((x - q.x) * k - q.vx * drag) * h;
+					q.vy += ((y - q.y) * k - q.vy * drag) * h;
+					q.x += q.vx * h;
+					q.y += q.vy * h;
+					most = Math.max(most, Math.hypot(q.vx, q.vy));
+				});
+			}
+			this.hung = true;
+			return most;
+		}
+		/** A skirt's rows widened (in place) where they don't lie over both thighs: it keeps its width when the legs cross, and
+		* no thigh comes out at its side, whatever its own fold does. */
+		cover(places, pose, joints) {
+			const [a, b] = THIGHS.map((k) => pose[k]);
+			const [dx, dy] = [-a[1] - b[1], a[0] + b[0]];
+			const d = Math.hypot(dx, dy) || 1;
+			const [ux, uy] = [dy / d, -dx / d];
+			for (let i = 1; i <= 6; i++) {
+				const row = places.slice(i * 7, (i + 1) * 7);
+				const own = row.map(([x, y]) => x * ux + y * uy);
+				const down = Math.min(1, i / 6 * 1.02) * this.long;
+				const legs = THIGHS.map((k, s) => {
+					const [hx, hy] = [pose[k][2], pose[k][3]];
+					const knee = joints[KNEES[s]];
+					return (hx + (knee.x - hx) * down) * ux + (hy + (knee.y - hy) * down) * uy;
+				});
+				const from = Math.min(own[0], own[6], Math.min(...legs) - ROOM);
+				const to = Math.max(own[0], own[6], Math.max(...legs) + ROOM);
+				row.forEach((p, j) => {
+					const by = from + (to - from) * j / 6 - own[j];
+					p[0] += ux * by;
+					p[1] += uy * by;
+				});
+			}
+		}
+	};
+	/** A T-pose's place moved with a part. */
+	function moved([c, s, x, y, rx, ry], [a, b]) {
+		return [c * (a - rx) - s * (b - ry) + x, s * (a - rx) + c * (b - ry) + y];
+	}
+	/** Where a net's point hangs with the body in `pose`, `ease` of its own fold in it. */
+	function hang(q, pose, ease) {
+		const top = moved(pose.torso, q.rest);
+		const [c, s] = [Math.cos(q.swing * ease), Math.sin(q.swing * ease)];
+		const [l, r] = THIGHS.map((k) => {
+			const thigh = pose[k];
+			const at = moved(thigh, q.rest);
+			const [x, y] = [at[0] - thigh[2], at[1] - thigh[3]];
+			return [c * x - s * y + thigh[2], s * x + c * y + thigh[3]];
+		});
+		const at = (i) => top[i] * (1 - q.leg) + q.leg * (l[i] * (1 - q.right) + r[i] * q.right) + ease * q.fold[i];
+		return [at(0), at(1)];
+	}
+	const STEP$1 = 1 / 240;
+	const FORCES$1 = {
+		light: .6,
+		normal: 1,
+		heavy: 1.6
+	};
+	const ROUNDS$1 = 14;
+	const GRAVITY$1 = 560;
+	const LIMB_GRAVITY$1 = .35;
+	const BLOW$1 = 95;
+	const TIP_AT$1 = .1;
+	const SLOW$1 = 1.5;
+	const RAD$2 = Math.PI / 180;
+	const HELD$1 = 5;
+	const WORN$1 = 1;
+	const FOLDS$1 = .45;
+	const limb$1 = (parent, joint, end, from, limit) => ({
+		parent,
+		joint,
+		end,
+		from,
+		limit
+	});
+	const BONES$1 = {
+		torso: {
+			parent: null,
+			joint: "pelvis",
+			end: "neck",
+			from: "",
+			limit: null
+		},
+		head: limb$1("torso", "neck", "top", "pelvis", [-40, 40]),
+		left_upper_arm: limb$1("torso", "left_shoulder", "left_elbow", "pelvis", [-105, 70]),
+		left_lower_arm: limb$1("left_upper_arm", "left_elbow", "left_wrist", "left_shoulder", [-130, 20]),
+		right_upper_arm: limb$1("torso", "right_shoulder", "right_elbow", "pelvis", [-70, 105]),
+		right_lower_arm: limb$1("right_upper_arm", "right_elbow", "right_wrist", "right_shoulder", [-20, 130]),
+		left_upper_leg: limb$1("torso", "left_hip", "left_knee", "neck", [-30, 65]),
+		left_lower_leg: limb$1("left_upper_leg", "left_knee", "left_ankle", "left_hip", [-105, 35]),
+		right_upper_leg: limb$1("torso", "right_hip", "right_knee", "neck", [-65, 30]),
+		right_lower_leg: limb$1("right_upper_leg", "right_knee", "right_ankle", "right_hip", [-35, 105])
+	};
+	const LIMITED$1 = Object.entries(BONES$1).flatMap(([name, b]) => b.limit ? [{
+		name,
+		...b,
+		parent: b.parent,
+		limit: b.limit
+	}] : []);
+	const TRUNK$1 = [
+		"pelvis",
+		"neck",
+		"left_shoulder",
+		"right_shoulder",
+		"left_hip",
+		"right_hip"
+	];
+	const MASS$1 = {
+		pelvis: 4,
+		neck: 3,
+		left_shoulder: 2,
+		right_shoulder: 2,
+		left_hip: 2.5,
+		right_hip: 2.5,
+		top: 1.6,
+		left_elbow: .8,
+		right_elbow: .8,
+		left_wrist: .5,
+		right_wrist: .5,
+		left_knee: 1.5,
+		right_knee: 1.5,
+		left_ankle: 1,
+		right_ankle: 1
+	};
+	const PUSHED$1 = [
+		["neck", 1],
+		["left_shoulder", .95],
+		["right_shoulder", .95],
+		["top", 1.25],
+		["pelvis", .45],
+		["left_hip", .4],
+		["right_hip", .4],
+		["left_elbow", .8],
+		["right_elbow", .8],
+		["left_wrist", .6],
+		["right_wrist", .6]
+	];
+	const CHEST$1 = [
+		"neck",
+		"left_shoulder",
+		"right_shoulder",
+		"top"
+	];
+	const JOLT$1 = [
+		["neck", 1],
+		["left_shoulder", 1],
+		["right_shoulder", 1],
+		["pelvis", .75],
+		["left_hip", .7],
+		["right_hip", .7],
+		["top", .35],
+		["left_elbow", .5],
+		["right_elbow", .5],
+		["left_wrist", .1],
+		["right_wrist", .1],
+		["left_knee", .5],
+		["right_knee", .5],
+		["left_ankle", .1],
+		["right_ankle", .1]
+	];
+	const JOLTED$1 = 130;
+	const LET_GO$1 = [
+		[
+			"left_elbow",
+			"left_shoulder",
+			120,
+			420
+		],
+		[
+			"right_elbow",
+			"right_shoulder",
+			120,
+			420
+		],
+		[
+			"left_wrist",
+			"left_elbow",
+			150,
+			520
+		],
+		[
+			"right_wrist",
+			"right_elbow",
+			150,
+			520
+		],
+		[
+			"left_knee",
+			"left_hip",
+			60,
+			330
+		],
+		[
+			"right_knee",
+			"right_hip",
+			60,
+			330
+		],
+		[
+			"left_ankle",
+			"left_knee",
+			80,
+			420
+		],
+		[
+			"right_ankle",
+			"right_knee",
+			80,
+			420
+		],
+		[
+			"top",
+			"neck",
+			30,
+			150
+		]
+	];
+	const LOOSE$1 = [
+		["left_wrist", 430],
+		["right_wrist", 430],
+		["left_elbow", 170],
+		["right_elbow", 170],
+		["left_ankle", 150],
+		["right_ankle", 150],
+		["top", 40]
+	];
+	const MIDDLE$1 = [
+		"pelvis",
+		"neck",
+		"top",
+		"left_knee",
+		"right_knee"
+	];
+	/** Chances from 0 to 1 from a whole number (mulberry32). */
+	function chances$1(seed) {
+		let s = seed;
+		return () => {
+			s |= 0;
+			s = s + 1831565813 | 0;
+			let t = Math.imul(s ^ s >>> 15, 1 | s);
+			t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+			return ((t ^ t >>> 14) >>> 0) / 4294967296;
+		};
+	}
+	/** A joint's limit, widened to hold the bend it starts with: else the first step throws the limb open. */
+	function holding$1([least, most], start) {
+		const a = within180$1(start);
+		return [a < least ? a - HELD$1 : least, a > most ? a + HELD$1 : most];
+	}
+	/** An angle in degrees as one from -180 to 180. */
+	function within180$1(a) {
+		return ((a + 180) % 360 + 360) % 360 - 180;
+	}
+	/** The joints in the T-pose, in the fall's units, with the ends the file doesn't name: the head's top, the wrists (at the
+	* figure's edges) and the ankles (on the floor). `tall`: the portrait's rows. */
+	function jointsOf$1(parts, tall) {
+		const k = parts.scale * (tall / 96);
+		const j = Object.fromEntries(Object.entries(parts.joints).map(([n, [x, y]]) => [n, [x / k, y / k]]));
+		j.top = [j.neck[0], 0];
+		j.left_wrist = [0, j.left_elbow[1]];
+		j.right_wrist = [j.right_elbow[0] + j.left_elbow[0], j.right_elbow[1]];
+		j.left_ankle = [j.left_knee[0], 96];
+		j.right_ankle = [j.right_knee[0], 96];
+		return j;
+	}
+	/** One fall, from the figure in the portrait's pose (`parts.stand`), standing or lying as the tipped card shows it, to
+	* the body at rest. */
+	var Fall$1 = class {
+		t = 0;
+		still = false;
+		flat;
+		rest;
+		points = {};
+		bones = [];
+		restAngle = {};
+		tipFor;
+		loose;
+		landed = false;
+		/** How far each joint may turn, in degrees: BONES' limits, wide enough for the pose the figure starts in. */
+		limits;
+		worn;
+		all;
+		links;
+		constructor(parts, tall, [side, force, seed, push]) {
+			this.flat = !!push;
+			const j = this.rest = jointsOf$1(parts, tall);
+			const stand = parts.stand ?? {};
+			this.stand(stand);
+			this.limits = Object.fromEntries(LIMITED$1.map(({ name, limit }) => [name, holding$1(limit, stand[name] ?? 0)]));
+			this.worn = new Nets(parts.garments ?? [], parts.scale * (tall / 96), j, push ?? [side, 0], chances$1(seed * 104729 + 7));
+			const p = this.points;
+			const r = chances$1(seed * 7919 + 13);
+			const n = () => r() * 2 - 1;
+			const link = (a, b) => this.bones.push([
+				a,
+				b,
+				Math.hypot(j[a][0] - j[b][0], j[a][1] - j[b][1])
+			]);
+			TRUNK$1.forEach((a, i) => TRUNK$1.slice(i + 1).forEach((b) => link(a, b)));
+			for (const [name, { joint, end }] of Object.entries(BONES$1)) {
+				if (name !== "torso") link(joint, end);
+				this.restAngle[name] = Math.atan2(j[end][1] - j[joint][1], j[end][0] - j[joint][0]);
+			}
+			this.all = Object.values(p);
+			this.links = this.bones.map(([a, b, l]) => [
+				p[a],
+				p[b],
+				l
+			]);
+			if (push) {
+				this.jolt(side, FORCES$1[force] ?? 1, push, chances$1(seed * 7919 + 13));
+				this.loose = [0, 0];
+				this.tipFor = 0;
+				this.flap(0);
+				return;
+			}
+			const blow = FORCES$1[force] ?? 1;
+			for (const [k, f] of PUSHED$1) p[k].vx += side * blow * BLOW$1 * f + n() * 8;
+			for (const k of CHEST$1) p[k].vy -= 18 * blow * (.6 + .4 * r());
+			const knee = r() < .7 ? side : -side;
+			p.left_knee.vx += knee * (55 + 35 * r());
+			p.right_knee.vx += (r() < .75 ? knee : -knee) * (55 + 35 * r());
+			p.left_wrist.vx += n() * 160;
+			p.right_wrist.vx += n() * 160;
+			p.left_wrist.vy -= 190 * r();
+			p.right_wrist.vy -= 190 * r();
+			p.left_elbow.vy -= 60 * r();
+			p.right_elbow.vy -= 60 * r();
+			p.top.vx += n() * 45;
+			const lean = side * (r() * 70 - 15);
+			for (const k of CHEST$1) p[k].vx += lean;
+			this.loose = [r(), r()];
+			this.tipFor = .62 + .08 * r();
+			this.flap(0);
+		}
+		/** The garments' nets, as they hang now. */
+		get nets() {
+			return this.worn.all;
+		}
+		/** The garments `h` seconds on; the speed of their fastest point. */
+		flap(h) {
+			if (!this.worn.all.length) return 0;
+			const since = this.flat ? this.t : this.t - TIP_AT$1 - this.tipFor / 2;
+			const ease = this.flat || this.landed ? Math.min(1, Math.max(0, since / FOLDS$1)) : 0;
+			return this.worn.step(h, this.t, this.pose(), this.points, ease * ease * (3 - 2 * ease));
+		}
+		/** Killed lying: the figure turned a quarter to `side` about its middle, as the tipped card shows it, and struck. */
+		jolt(side, blow, [bx, by], r) {
+			const p = this.points;
+			const middle = 48;
+			for (const q of this.all) [q.x, q.y] = [-side * (q.y - middle), side * q.x + middle];
+			const v = blow * JOLTED$1 / (Math.hypot(bx, by) || 1);
+			for (const [k, f] of JOLT$1) {
+				p[k].vx += bx * v * f;
+				p[k].vy += by * v * f;
+			}
+			const spin = (r() * 2 - 1) * 1.6 * blow;
+			for (const q of this.all) {
+				q.vx -= spin * (q.y - p.pelvis.y);
+				q.vy += spin * (q.x - p.pelvis.x);
+			}
+			for (const [k, about, least, most] of LET_GO$1) {
+				const [q, o] = [p[k], p[about]];
+				const [x, y] = [q.x - o.x, q.y - o.y];
+				const a = (r() < .5 ? -1 : 1) * (least + (most - least) * r()) * (.4 + .5 * blow) / (Math.hypot(x, y) || 1);
+				q.vx -= y * a;
+				q.vy += x * a;
+			}
+			if (bx || by) return;
+			let [mx, my, m] = [
+				0,
+				0,
+				0
+			];
+			for (const q of this.all) [mx, my, m] = [
+				mx + q.vx / q.w,
+				my + q.vy / q.w,
+				m + 1 / q.w
+			];
+			for (const q of this.all) [q.vx, q.vy] = [q.vx - mx / m, q.vy - my / m];
+		}
+		/** The points of the figure standing with its parts turned by `angles`, its feet on the floor, its pelvis' T-pose place
+		* at x = 0. */
+		stand(angles) {
+			const j = this.rest;
+			const done = {};
+			const place = (name) => {
+				if (done[name]) return done[name];
+				const { parent, joint } = BONES$1[name];
+				const a = (angles[name] ?? 0) * RAD$2;
+				const [c, s] = [Math.cos(a), Math.sin(a)];
+				const [x, y] = j[joint];
+				const own = [
+					c,
+					s,
+					x - c * x + s * y,
+					y - s * x - c * y
+				];
+				if (!parent) return done[name] = own;
+				const [pc, ps, px, py] = place(parent);
+				return done[name] = [
+					pc * c - ps * s,
+					ps * c + pc * s,
+					pc * own[2] - ps * own[3] + px,
+					ps * own[2] + pc * own[3] + py
+				];
+			};
+			const put = (k, name) => {
+				const [c, s, dx, dy] = place(name);
+				const [x, y] = j[k];
+				const arm = k.endsWith("wrist") || k.endsWith("elbow");
+				const foot = k.endsWith("ankle");
+				this.points[k] = {
+					x: c * x - s * y + dx,
+					y: s * x + c * y + dy,
+					w: 1 / MASS$1[k],
+					vx: 0,
+					vy: 0,
+					px: 0,
+					py: 0,
+					light: arm,
+					pad: k === "top" ? 2 : foot ? 0 : 3,
+					grip: foot ? .12 : .06
+				};
+			};
+			for (const k of TRUNK$1) put(k, "torso");
+			for (const [name, { end }] of Object.entries(BONES$1)) if (name !== "torso") put(end, name);
+			const low = Math.max(...Object.values(this.points).map((q) => q.y));
+			for (const q of Object.values(this.points)) {
+				q.x -= j.pelvis[0];
+				q.y += 96 - low;
+			}
+		}
+		/** How far the card has tipped at this moment: 0 at its lean, 1 flat (it swings a little past it and back: held at 1). */
+		get tip() {
+			if (this.flat) return 1;
+			const u = Math.min(1, Math.max(0, (this.t - TIP_AT$1) / this.tipFor));
+			return Math.min(1, u < .85 ? 1.06 * (u / .85) ** 2 : 1 + .06 * (1 - (u - .85) / .15) ** 2);
+		}
+		/** How far a part is turned from the T-pose, in radians. */
+		turn(name) {
+			const { joint, end } = BONES$1[name];
+			const [a, b] = [this.points[joint], this.points[end]];
+			return Math.atan2(b.y - a.y, b.x - a.x) - this.restAngle[name];
+		}
+		/** How far a part is turned against the one it hangs from, in degrees, from -180 to 180. */
+		bend(name) {
+			return within180$1((this.turn(name) - this.turn(BONES$1[name].parent)) / RAD$2);
+		}
+		/** The fall at `t` seconds from its start (never back), or at rest. */
+		at(t) {
+			while (this.t < t && !this.still) this.step();
+			return this;
+		}
+		step() {
+			const lean = 20 + 70 * this.tip;
+			const up = Math.max(0, Math.cos(lean * RAD$2));
+			this.t += STEP$1;
+			const past = this.flat ? this.t : this.t - TIP_AT$1 - this.tipFor;
+			const flat = past > 0;
+			if (flat && !this.flat && !this.landed) this.land();
+			const drag = this.flat ? Math.exp(-.004166666666666667 * (5 + 16 * this.t)) : flat ? Math.exp(-.004166666666666667 * (9 + 30 * past)) : Math.exp(-.0033333333333333335);
+			for (const q of this.all) {
+				q.vy += GRAVITY$1 * (q.light ? LIMB_GRAVITY$1 : 1) * up * STEP$1;
+				q.vx *= drag;
+				q.vy *= drag;
+				q.px = q.x;
+				q.py = q.y;
+				q.x += q.vx * STEP$1;
+				q.y += q.vy * STEP$1;
+			}
+			for (let i = 0; i < ROUNDS$1; i++) this.round();
+			let most = 0;
+			for (const q of this.all) {
+				q.vx = (q.x - q.px) / STEP$1;
+				q.vy = (q.y - q.py) / STEP$1;
+				most = Math.max(most, Math.hypot(q.vx, q.vy));
+			}
+			most = Math.max(most, this.flap(STEP$1));
+			if (flat && (most < SLOW$1 || this.t + .004166666666666667 > 2.2)) this.still = true;
+		}
+		/** The floor stops the card: the loose limbs spread a little from the body's middle. */
+		land() {
+			this.landed = true;
+			const [mx, my] = this.middle(false);
+			for (const [k, speed] of LOOSE$1) {
+				const q = this.points[k];
+				const [x, y] = [q.x - mx, q.y - my];
+				const f = speed * (.4 + this.loose[k.startsWith("left") ? 0 : 1]) / (Math.hypot(x, y) || 1);
+				q.vx += x * f;
+				q.vy += y * f;
+			}
+		}
+		/** The bones put back to their length, the joints within their limits, the points over the floor: once. */
+		round() {
+			const p = this.points;
+			for (const [a, b, l] of this.links) {
+				const [x, y] = [b.x - a.x, b.y - a.y];
+				const d = Math.hypot(x, y) || 1e-6;
+				const f = (d - l) / d / (a.w + b.w);
+				a.x += x * f * a.w;
+				a.y += y * f * a.w;
+				b.x -= x * f * b.w;
+				b.y -= y * f * b.w;
+			}
+			this.close();
+			for (const { name, joint, end, from } of LIMITED$1) {
+				const limit = this.limits[name];
+				const a = this.bend(name);
+				const over = a < limit[0] ? a - limit[0] : a > limit[1] ? a - limit[1] : 0;
+				if (!over) continue;
+				const [o, B, A] = [
+					p[joint],
+					p[end],
+					p[from]
+				];
+				const push = (q) => {
+					const [x, y] = [q.x - o.x, q.y - o.y];
+					const d = x * x + y * y || 1e-6;
+					return [-y / d, x / d];
+				};
+				const gb = push(B);
+				const [ax, ay] = push(A);
+				const go = [ax - gb[0], ay - gb[1]];
+				const l = -over * RAD$2 * .5 / (B.w * (gb[0] ** 2 + gb[1] ** 2) + A.w * (ax ** 2 + ay ** 2) + o.w * (go[0] ** 2 + go[1] ** 2));
+				A.x -= l * A.w * ax;
+				A.y -= l * A.w * ay;
+				B.x += l * B.w * gb[0];
+				B.y += l * B.w * gb[1];
+				o.x += l * o.w * go[0];
+				o.y += l * o.w * go[1];
+			}
+			if (this.flat) return;
+			for (const q of this.all) if (q.y > 96 - q.pad) {
+				q.y = 96 - q.pad;
+				q.x += (q.px - q.x) * q.grip;
+			}
+		}
+		/** The knees put back within a skirt's hem. */
+		close() {
+			const { left_knee: a, right_knee: b } = this.points;
+			const [x, y] = [b.x - a.x, b.y - a.y];
+			const d = Math.hypot(x, y);
+			if (d <= this.worn.knees) return;
+			const f = (d - this.worn.knees) / d / (a.w + b.w);
+			a.x += x * f * a.w;
+			a.y += y * f * a.w;
+			b.x -= x * f * b.w;
+			b.y -= y * f * b.w;
+		}
+		/** Each part's place now. */
+		pose() {
+			const out = {};
+			for (const [name, { joint }] of Object.entries(BONES$1)) {
+				const a = this.turn(name);
+				const [q, r] = [this.points[joint], this.rest[joint]];
+				out[name] = [
+					Math.cos(a),
+					Math.sin(a),
+					q.x,
+					q.y,
+					r[0],
+					r[1]
+				];
+			}
+			return out;
+		}
+		/** The body's middle, what it wears counted (`worn`): what ends on the middle of its cell. */
+		middle(worn = true) {
+			let [x, y, m] = [
+				0,
+				0,
+				0
+			];
+			if (worn) for (const { points } of this.nets) for (const q of points) [x, y, m] = [
+				x + q.x * WORN$1 / points.length,
+				y + q.y * WORN$1 / points.length,
+				m + WORN$1 / points.length
+			];
+			for (const k of MIDDLE$1) {
+				const q = this.points[k];
+				x += q.x / q.w;
+				y += q.y / q.w;
+				m += 1 / q.w;
+			}
+			return [x / m, y / m];
+		}
+	};
+	// ../../web/client/src/map3d/bodies.ts
+	/** The mosaic a body is drawn on, for a figure FLOOR pixels tall (a taller one's grows with it), and the place on it of the figure's foot: room for the
+	* farthest a heavy blow throws a hand (230 x 190 cut some off). */
+	const [WIDE, TALL, FOOT_X, FOOT_Y] = [
+		290,
+		210,
+		145,
+		154
+	];
+	/** The parts from the back to the front: the arms before the torso, or a hand peeks out from under the waist. The
+	* garments go behind the legs or after the torso. */
+	const LEGS = [
+		"left_lower_leg",
+		"left_upper_leg",
+		"right_lower_leg",
+		"right_upper_leg"
+	];
+	const ABOVE = [
+		"left_lower_arm",
+		"left_upper_arm",
+		"right_lower_arm",
+		"right_upper_arm",
+		"head"
+	];
+	const PIXEL = 2;
+	const RIM = 4 / PIXEL;
+	const EDGE = 6;
+	const OUT$1 = 6;
+	const [DARKER, LESS] = [.86, .03];
+	const TINT = 8;
+	const HID = .6;
+	const HIDDEN = 2 / 3;
+	const cuts = /* @__PURE__ */ new WeakMap();
+	/** A portrait's Cut (null: it has no parts). */
+	function cutOf(portrait) {
+		if (!portrait?.parts) return null;
+		let cut = cuts.get(portrait);
+		if (cut) return cut;
+		const size = bodyRows(portrait) / 96;
+		const garments = portrait.parts.garments ?? [];
+		const read = ({ x, y, rows }) => {
+			const px = Int8Array.from(rows.join(""), (d) => d === "." ? -1 : digitOf(d));
+			return {
+				x,
+				y,
+				w: rows[0].length,
+				h: rows.length,
+				px
+			};
+		};
+		const part = (name) => {
+			const p = {
+				name,
+				garment: -1,
+				arm: name.endsWith("arm"),
+				layer: LEGS.includes(name) ? "leg" : "body",
+				...read(portrait.parts.pieces[name])
+			};
+			if (name.endsWith("upper_leg")) p.px.fill(-1, 0, hidden(p, garments) * p.w);
+			return p;
+		};
+		const worn = (behind) => garments.flatMap((g, i) => !!g.behind === behind ? [{
+			name: "",
+			garment: i,
+			arm: false,
+			layer: behind ? "leg" : "garment",
+			...read(g)
+		}] : []);
+		const pieces = [
+			...worn(true),
+			...LEGS.map(part),
+			part("torso"),
+			...worn(false),
+			...ABOVE.map(part)
+		];
+		const inks = portrait.palette.map((c) => parseInt(c.slice(1), 16));
+		const [w, h, ox, oy] = [
+			WIDE,
+			TALL,
+			FOOT_X,
+			FOOT_Y
+		].map((v) => Math.round(v * size));
+		cut = {
+			portrait,
+			pieces,
+			scale: portrait.parts.scale,
+			size,
+			w,
+			h,
+			ox,
+			oy,
+			inks,
+			darker: darkerOf(inks),
+			falls: /* @__PURE__ */ new Map()
+		};
+		cuts.set(portrait, cut);
+		return cut;
+	}
+	/** How many of an upper leg's rows a skirt hides. */
+	function hidden(leg, garments) {
+		const over = garments.filter((g) => g.closed).map((g) => (g.y + g.rows.length - leg.y) / leg.h);
+		return Math.round(leg.h * Math.min(HID, Math.max(0, ...over) * HIDDEN));
+	}
+	/** Each colour's darker one: of the palette's colours with less light, the nearest to it in its shadow, the tint much
+	* more than the light: a white's is a grey, not the hair's brown that is as dark. */
+	function darkerOf(inks) {
+		const lab = inks.map(toLab);
+		return lab.map((c, i) => {
+			let [best, least] = [i, Infinity];
+			lab.forEach((d, k) => {
+				if (d[0] >= c[0] - .004) return;
+				const far = (d[0] - c[0] * DARKER + LESS) ** 2 + (TINT * (d[1] - c[1])) ** 2 + (TINT * (d[2] - c[2])) ** 2;
+				if (far < least) [best, least] = [k, far];
+			});
+			return best;
+		});
+	}
+	/** A colour (0xRRGGBB) in OKLab, as the importer has them (portraitmaker.to_lab()). */
+	function toLab(ink) {
+		const [r, g, b] = [
+			ink >> 16,
+			ink >> 8 & 255,
+			ink & 255
+		].map((v) => v <= 10.31475 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4);
+		const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b);
+		const m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b);
+		const s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+		return [
+			.2104542553 * l + .793617785 * m - .0040720468 * s,
+			1.9779984951 * l - 2.428592205 * m + .4505937099 * s,
+			.0259040371 * l + .7827717662 * m - .808675766 * s
+		];
+	}
+	/** The way from the samples' grid into part `p`. */
+	function partBack(cut, p, pose) {
+		const [c, s, x, y, rx, ry] = pose[p.name];
+		const k = cut.size * cut.scale;
+		const [ox, oy] = [cut.ox * cut.scale + x * k, cut.oy * cut.scale + (y - 96) * k];
+		return [
+			c,
+			s,
+			rx * k - p.x - c * ox - s * oy,
+			-s,
+			c,
+			ry * k - p.y + s * ox - c * oy
+		];
+	}
+	/** The place of a sample (its column and row) in the piece of a facet, in the piece's pixels, not whole. */
+	function within([a, b, c, d, e, f], X, Y) {
+		const [x, y] = [X + .5, Y + .5];
+		return [a * x + b * y + c, d * x + e * y + f];
+	}
+	/** Where a net's point is on the samples' grid. */
+	function onGrid(cut, q) {
+		const k = cut.size * cut.scale;
+		return [cut.ox * cut.scale + q.x * k, cut.oy * cut.scale + (q.y - 96) * k];
+	}
+	/** A garment's triangles: two to each patch of its net, each its corners on the samples' grid and the way back into the
+	* garment's pixels; one with no area has none (null). */
+	function triangles(cut, p, net) {
+		const out = [];
+		const at = net.points.map((q) => onGrid(cut, q));
+		for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) for (const half of [0, 1]) {
+			const [r, c, way] = half ? [
+				i + 1,
+				j + 1,
+				-1
+			] : [
+				i,
+				j,
+				1
+			];
+			const [o, across, down] = [
+				at[r * 7 + c],
+				at[r * 7 + c + way],
+				at[(r + way) * 7 + c]
+			];
+			const [bx, by, dx, dy] = [
+				across[0] - o[0],
+				across[1] - o[1],
+				down[0] - o[0],
+				down[1] - o[1]
+			];
+			const area = bx * dy - by * dx;
+			if (Math.abs(area) < 1e-6) {
+				out.push(null);
+				continue;
+			}
+			const [u, v] = [way * p.w / 6 / area, way * p.h / 6 / area];
+			out.push({
+				corners: [
+					o,
+					across,
+					down
+				],
+				back: [
+					u * dy,
+					-u * dx,
+					p.w * c / 6 - u * (dy * o[0] - dx * o[1]),
+					-v * by,
+					v * bx,
+					p.h * r / 6 + v * (by * o[0] - bx * o[1])
+				]
+			});
+		}
+		return out;
+	}
+	/** The sample a place in a garment (in its pixels) falls on, as outOf(): through the triangle it is in, or the nearest
+	* one's when it is outside. */
+	function outOfNet(cut, p, net) {
+		const at = net.points.map((q) => onGrid(cut, q));
+		return (u, v) => {
+			const [x, y] = [u / p.w * 6, v / p.h * 6];
+			const [j, i] = [x, y].map((k) => Math.min(5, Math.max(0, Math.floor(k))));
+			const [r, c, way] = x - j + (y - i) > 1 ? [
+				i + 1,
+				j + 1,
+				-1
+			] : [
+				i,
+				j,
+				1
+			];
+			const [o, across, down] = [
+				at[r * 7 + c],
+				at[r * 7 + c + way],
+				at[(r + way) * 7 + c]
+			];
+			const [s, t] = [(x - c) * way, (y - r) * way];
+			return [o[0] + s * (across[0] - o[0]) + t * (down[0] - o[0]), o[1] + s * (across[1] - o[1]) + t * (down[1] - o[1])];
+		};
+	}
+	/** The sample a place in part `p` (in its pixels) falls on: within()'s way back, as [column, row], not whole. */
+	function outOf(cut, p, pose) {
+		const [c, s, x, y, rx, ry] = pose[p.name];
+		const k = cut.size * cut.scale;
+		const [ox, oy] = [cut.ox * cut.scale + x * k, cut.oy * cut.scale + (y - 96) * k];
+		return (u, v) => {
+			const [a, b] = [u + p.x - rx * k, v + p.y - ry * k];
+			return [c * a - s * b + ox, s * a + c * b + oy];
+		};
+	}
+	/** The mosaic of a pose, with the garments' `nets` (a fall's, at the pose's time). */
+	function drawn(cut, pose, nets = []) {
+		const { w, h, scale, pieces } = cut;
+		const [W, H] = [w * scale, h * scale];
+		const digit = new Int8Array(W * H).fill(-1);
+		const on = new Int16Array(W * H).fill(-1);
+		const facets = [];
+		const all = [
+			W,
+			H,
+			0,
+			0
+		];
+		const around = (corners) => {
+			const [xs, ys] = [corners.map((q) => q[0]), corners.map((q) => q[1])];
+			const [x0, x1] = [Math.max(0, Math.floor(Math.min(...xs))), Math.min(W, Math.ceil(Math.max(...xs)))];
+			const [y0, y1] = [Math.max(0, Math.floor(Math.min(...ys))), Math.min(H, Math.ceil(Math.max(...ys)))];
+			[all[0], all[1], all[2], all[3]] = [
+				Math.min(all[0], x0),
+				Math.min(all[1], y0),
+				Math.max(all[2], x1),
+				Math.max(all[3], y1)
+			];
+			return [
+				x0,
+				y0,
+				x1,
+				y1
+			];
+		};
+		pieces.forEach((p, i) => {
+			if (p.garment >= 0) {
+				const net = nets[p.garment];
+				for (const t of net ? triangles(cut, p, net) : []) {
+					if (!t) continue;
+					const [x0, y0, x1, y1] = around(t.corners);
+					const [a, b, c, d, e, f] = t.back;
+					const [[ox, oy], across, down] = t.corners;
+					const [bx, by, dx, dy] = [
+						across[0] - ox,
+						across[1] - oy,
+						down[0] - ox,
+						down[1] - oy
+					];
+					const area = bx * dy - by * dx;
+					for (let Y = y0; Y < y1; Y++) for (let X = x0; X < x1; X++) {
+						const [x, y] = [X + .5, Y + .5];
+						const s1 = ((x - ox) * dy - (y - oy) * dx) / area;
+						const s2 = ((y - oy) * bx - (x - ox) * by) / area;
+						if (s1 < -1e-6 || s2 < -1e-6 || s1 + s2 > 1 + 1e-6) continue;
+						const u = Math.min(p.w - 1, Math.max(0, Math.floor(a * x + b * y + c)));
+						const v = Math.min(p.h - 1, Math.max(0, Math.floor(d * x + e * y + f)));
+						const ink = p.px[v * p.w + u];
+						if (ink < 0) continue;
+						digit[Y * W + X] = ink;
+						on[Y * W + X] = facets.length;
+					}
+					facets.push({
+						piece: i,
+						back: t.back
+					});
+				}
+				return;
+			}
+			const out = outOf(cut, p, pose);
+			const [x0, y0, x1, y1] = around([
+				out(0, 0),
+				out(p.w, 0),
+				out(0, p.h),
+				out(p.w, p.h)
+			]);
+			const back = partBack(cut, p, pose);
+			const [c, s] = pose[p.name];
+			for (let Y = y0; Y < y1; Y++) {
+				let [u, v] = within(back, x0, Y);
+				for (let X = x0; X < x1; X++, u += c, v -= s) {
+					if (u < 0 || v < 0 || u >= p.w || v >= p.h) continue;
+					const d = p.px[(v | 0) * p.w + (u | 0)];
+					if (d < 0) continue;
+					digit[Y * W + X] = d;
+					on[Y * W + X] = facets.length;
+				}
+			}
+			facets.push({
+				piece: i,
+				back
+			});
+		});
+		const box = [
+			Math.max(0, Math.floor(all[0] / scale) - EDGE),
+			Math.max(0, Math.floor(all[1] / scale) - EDGE),
+			Math.min(w, Math.ceil(all[2] / scale) + EDGE),
+			Math.min(h, Math.ceil(all[3] / scale) + EDGE)
+		];
+		const ink = new Int8Array(w * h).fill(-1);
+		const arm = new Uint8Array(w * h);
+		const garment = new Uint8Array(w * h);
+		const leg = new Uint8Array(w * h);
+		const votes = new Uint8Array(cut.inks.length);
+		for (let y = box[1]; y < box[3]; y++) for (let x = box[0]; x < box[2]; x++) {
+			let hits = 0;
+			let arms = 0;
+			let cloth = 0;
+			let bodies = 0;
+			let best = -1;
+			for (let k = 0; k < scale * scale; k++) {
+				const i = (y * scale + (k / scale | 0)) * W + x * scale + k % scale;
+				const d = digit[i];
+				if (d < 0) continue;
+				if (!hits++) votes.fill(0);
+				const p = pieces[facets[on[i]].piece];
+				if (p.arm) arms++;
+				if (p.layer === "garment") cloth++;
+				else if (p.layer === "body") bodies++;
+				votes[d]++;
+				if (best < 0 || votes[d] > votes[best]) best = d;
+			}
+			if (hits >= 2) ink[y * w + x] = best;
+			if (arms >= 2) arm[y * w + x] = 1;
+			if (hits >= 2 && cloth >= 2) garment[y * w + x] = 1;
+			else if (hits >= 2 && !bodies) leg[y * w + x] = 1;
+		}
+		if (nets.length) for (let y = Math.max(1, box[1]); y < Math.min(h - 1, box[3]); y++) for (let x = Math.max(1, box[0]); x < Math.min(w - 1, box[2]); x++) {
+			const i = y * w + x;
+			if (leg[i] && (garment[i - 1] || garment[i + 1] || garment[i - w] || garment[i + w])) ink[i] = cut.darker[ink[i]];
+		}
+		for (let y = Math.max(1, box[1]); y < Math.min(h - 1, box[3]); y++) for (let x = Math.max(1, box[0]); x < Math.min(w - 1, box[2]); x++) {
+			const i = y * w + x;
+			if (ink[i] >= 0 && !arm[i] && (arm[i - 1] || arm[i + 1] || arm[i - w] || arm[i + w])) ink[i] = cut.darker[ink[i]];
+		}
+		return {
+			ink,
+			on,
+			facets,
+			box
+		};
+	}
+	/** The drawn pixels grown by `by` every way, on a grid `pad` pixels wider on every side. */
+	function grown({ ink, box }, w, h, by, pad) {
+		const [W, H] = [w + 2 * pad, h + 2 * pad];
+		const across = new Uint8Array(W * H);
+		const out = new Uint8Array(W * H);
+		for (let y = box[1]; y < box[3]; y++) for (let x = box[0]; x < box[2]; x++) {
+			if (ink[y * w + x] < 0) continue;
+			const row = (y + pad) * W;
+			across.fill(1, row + Math.max(0, x + pad - by), row + Math.min(W, x + pad + by + 1));
+		}
+		const [x0, x1] = [Math.max(0, box[0] + pad - by), Math.min(W, box[2] + pad + by)];
+		for (let y = box[1] + pad; y < box[3] + pad; y++) for (let x = x0; x < x1; x++) if (across[y * W + x]) for (let k = Math.max(0, y - by); k <= Math.min(H - 1, y + by); k++) out[k * W + x] = 1;
+		return out;
+	}
+	/** A pose's pixels, PIXEL to a mosaic's: the palette's colours over the black rim, 0xRRGGBB + 1 (0: nothing). */
+	function pixelsOf(cut, d) {
+		const { w, h, inks } = cut;
+		const [ink, box] = [d.ink, d.box];
+		const rim = grown(d, w, h, RIM, 0);
+		const W = w * PIXEL;
+		const out = new Int32Array(W * h * PIXEL);
+		for (let y = box[1]; y < box[3]; y++) for (let x = box[0]; x < box[2]; x++) {
+			const i = y * w + x;
+			if (!rim[i]) continue;
+			const colour = (ink[i] < 0 ? 0 : inks[ink[i]]) + 1;
+			const at = (y * W + x) * PIXEL;
+			for (let k = 0; k < PIXEL; k++) out.fill(colour, at + k * W, at + k * W + PIXEL);
+		}
+		return out;
+	}
+	/** The facet each drawn pixel belongs to: its sample's, else (the rim, an edge) the nearest's. The pixels, and theirs. */
+	function owners(cut, on, pixels) {
+		const W = cut.w * PIXEL;
+		const near = [
+			-1,
+			1,
+			-W,
+			W,
+			-W - 1,
+			-W + 1,
+			W - 1,
+			W + 1
+		];
+		const own = new Int16Array(on.length).fill(-1);
+		const all = [];
+		for (let i = 0; i < on.length; i++) if (on[i] >= 0 && pixels[i]) {
+			own[i] = on[i];
+			all.push(i);
+		}
+		let [from, to] = [0, all.length];
+		for (let ring = 0; ring < OUT$1 && from < to; ring++) {
+			for (let k = from; k < to; k++) for (const step of near) {
+				const j = all[k] + step;
+				if (!pixels[j] || own[j] >= 0) continue;
+				own[j] = own[all[k]];
+				all.push(j);
+			}
+			[from, to] = [to, all.length];
+		}
+		return [all, own];
+	}
+	/** Where a sample (its number on the grid) of a facet is in the stains of the facet's piece, or -1 outside them. */
+	function spot(cut, { piece, back }, i) {
+		const W = cut.w * PIXEL;
+		const [u, v] = within(back, i % W, Math.floor(i / W));
+		return stainAt(cut.pieces[piece], Math.floor(u), Math.floor(v));
+	}
+	/** The number of a piece's pixel in its stains, or -1 outside them. */
+	function stainAt(p, u, v) {
+		const [x, y, w] = [
+			u + OUT$1,
+			v + OUT$1,
+			p.w + 12
+		];
+		return x < 0 || y < 0 || x >= w || y >= p.h + 12 ? -1 : y * w + x;
+	}
+	/** The stains of each piece: `stain` painted by the card's painter on the figure standing, as on a card of that portrait
+	* (`key`: the fighter), and each stained pixel put on the piece it is on. What a garment hides at the start stays clean.
+	* `entry`: the fall whose garments they are (a skirt's width is its own). */
+	function stainsOf(cut, key, stain, make, [side, force, seed] = [
+		1,
+		"normal",
+		0,
+		null
+	]) {
+		const fall = new Fall$1(cut.portrait.parts, bodyRows(cut.portrait), [
+			side,
+			force,
+			seed,
+			null
+		]);
+		const pose = fall.pose();
+		const d = drawn(cut, pose, fall.nets);
+		const clean = pixelsOf(cut, d);
+		const soiled = painted(cut, clean, key, stain, make);
+		const [all, own] = owners(cut, d.on, clean);
+		const [W, H] = [cut.w * PIXEL, cut.h * PIXEL];
+		const stains = cut.pieces.map((p) => new Int32Array((p.w + 12) * (p.h + 12)));
+		cut.pieces.forEach((p, i) => {
+			const out = p.garment < 0 ? outOf(cut, p, pose) : outOfNet(cut, p, fall.nets[p.garment]);
+			for (let v = -6; v < p.h + OUT$1; v++) for (let u = -6; u < p.w + OUT$1; u++) {
+				const [X, Y] = out(u + .5, v + .5).map(Math.floor);
+				if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+				const f = own[Y * W + X];
+				if (f >= 0 && d.facets[f].piece === i) stains[i][stainAt(p, u, v)] = soiled[Y * W + X];
+			}
+		});
+		for (const i of all) {
+			const facet = d.facets[own[i]];
+			const to = spot(cut, facet, i);
+			if (to >= 0) stains[facet.piece][to] = soiled[i];
+		}
+		return stains;
+	}
+	/** What the card's painter changes of the standing figure's pixels: the new colours, 0 where it leaves them. */
+	function painted(cut, clean, key, stain, make) {
+		const side = portraitSide(cut.portrait);
+		const [w, h] = [cut.w * PIXEL, cut.h * PIXEL];
+		const [x0, y0] = [cut.ox * PIXEL - side / 2, cut.oy * PIXEL - (side - 4)];
+		const g = make(side, side).getContext("2d");
+		const image = g.createImageData(side, side);
+		const each = (fn) => {
+			for (let y = Math.max(0, -y0); y < Math.min(side, h - y0); y++) for (let x = Math.max(0, -x0); x < Math.min(side, w - x0); x++) fn(4 * (y * side + x), (y + y0) * w + x + x0);
+		};
+		each((to, i) => put(image.data, to, clean[i]));
+		g.putImageData(image, 0, 0);
+		const before = g.getImageData(0, 0, side, side).data;
+		stainGlyph(g, side, side, key, stain);
+		const after = g.getImageData(0, 0, side, side).data;
+		const out = new Int32Array(clean.length);
+		each((at, i) => {
+			if (clean[i] && [
+				0,
+				1,
+				2
+			].some((k) => after[at + k] !== before[at + k])) out[i] = (after[at] << 16 | after[at + 1] << 8 | after[at + 2]) + 1;
+		});
+		return out;
+	}
+	/** The stains over a pose's pixels, each where its piece is. */
+	function soil(cut, pixels, d, stains) {
+		const [all, own] = owners(cut, d.on, pixels);
+		for (const i of all) {
+			const facet = d.facets[own[i]];
+			const from = spot(cut, facet, i);
+			if (from >= 0 && stains[facet.piece][from]) pixels[i] = stains[facet.piece][from];
+		}
+	}
+	/** A colour (0xRRGGBB + 1; 0: nothing) on an image's bytes. */
+	function put(data, to, colour) {
+		if (!colour) return;
+		const c = colour - 1;
+		data[to] = c >> 16;
+		data[to + 1] = c >> 8 & 255;
+		data[to + 2] = c & 255;
+		data[to + 3] = 255;
+	}
+	const STEP = 1 / 240;
+	const FORCES = {
+		light: .6,
+		normal: 1,
+		heavy: 1.6
+	};
+	const ROUNDS = 14;
+	const GRAVITY = 560;
+	const LIMB_GRAVITY = .35;
+	const BLOW = 95;
+	const TIP_AT = .1;
+	const SLOW = 1.5;
+	const RAD$1 = Math.PI / 180;
+	const HELD = 5;
+	const WORN = 1;
+	const FOLDS = .45;
+	const limb = (parent, joint, end, from, limit) => ({
+		parent,
+		joint,
+		end,
+		from,
+		limit
+	});
+	const BONES = {
+		torso: {
+			parent: null,
+			joint: "pelvis",
+			end: "neck",
+			from: "",
+			limit: null
+		},
+		head: limb("torso", "neck", "top", "pelvis", [-40, 40]),
+		left_upper_arm: limb("torso", "left_shoulder", "left_elbow", "pelvis", [-105, 70]),
+		left_lower_arm: limb("left_upper_arm", "left_elbow", "left_wrist", "left_shoulder", [-130, 20]),
+		right_upper_arm: limb("torso", "right_shoulder", "right_elbow", "pelvis", [-70, 105]),
+		right_lower_arm: limb("right_upper_arm", "right_elbow", "right_wrist", "right_shoulder", [-20, 130]),
+		left_upper_leg: limb("torso", "left_hip", "left_knee", "neck", [-30, 65]),
+		left_lower_leg: limb("left_upper_leg", "left_knee", "left_ankle", "left_hip", [-105, 35]),
+		right_upper_leg: limb("torso", "right_hip", "right_knee", "neck", [-65, 30]),
+		right_lower_leg: limb("right_upper_leg", "right_knee", "right_ankle", "right_hip", [-35, 105])
+	};
+	const LIMITED = Object.entries(BONES).flatMap(([name, b]) => b.limit ? [{
+		name,
+		...b,
+		parent: b.parent,
+		limit: b.limit
+	}] : []);
+	const TRUNK = [
+		"pelvis",
+		"neck",
+		"left_shoulder",
+		"right_shoulder",
+		"left_hip",
+		"right_hip"
+	];
+	const MASS = {
+		pelvis: 4,
+		neck: 3,
+		left_shoulder: 2,
+		right_shoulder: 2,
+		left_hip: 2.5,
+		right_hip: 2.5,
+		top: 1.6,
+		left_elbow: .8,
+		right_elbow: .8,
+		left_wrist: .5,
+		right_wrist: .5,
+		left_knee: 1.5,
+		right_knee: 1.5,
+		left_ankle: 1,
+		right_ankle: 1
+	};
+	const PUSHED = [
+		["neck", 1],
+		["left_shoulder", .95],
+		["right_shoulder", .95],
+		["top", 1.25],
+		["pelvis", .45],
+		["left_hip", .4],
+		["right_hip", .4],
+		["left_elbow", .8],
+		["right_elbow", .8],
+		["left_wrist", .6],
+		["right_wrist", .6]
+	];
+	const CHEST = [
+		"neck",
+		"left_shoulder",
+		"right_shoulder",
+		"top"
+	];
+	const JOLT = [
+		["neck", 1],
+		["left_shoulder", 1],
+		["right_shoulder", 1],
+		["pelvis", .75],
+		["left_hip", .7],
+		["right_hip", .7],
+		["top", .35],
+		["left_elbow", .5],
+		["right_elbow", .5],
+		["left_wrist", .1],
+		["right_wrist", .1],
+		["left_knee", .5],
+		["right_knee", .5],
+		["left_ankle", .1],
+		["right_ankle", .1]
+	];
+	const JOLTED = 130;
+	const LET_GO = [
+		[
+			"left_elbow",
+			"left_shoulder",
+			120,
+			420
+		],
+		[
+			"right_elbow",
+			"right_shoulder",
+			120,
+			420
+		],
+		[
+			"left_wrist",
+			"left_elbow",
+			150,
+			520
+		],
+		[
+			"right_wrist",
+			"right_elbow",
+			150,
+			520
+		],
+		[
+			"left_knee",
+			"left_hip",
+			60,
+			330
+		],
+		[
+			"right_knee",
+			"right_hip",
+			60,
+			330
+		],
+		[
+			"left_ankle",
+			"left_knee",
+			80,
+			420
+		],
+		[
+			"right_ankle",
+			"right_knee",
+			80,
+			420
+		],
+		[
+			"top",
+			"neck",
+			30,
+			150
+		]
+	];
+	const LOOSE = [
+		["left_wrist", 430],
+		["right_wrist", 430],
+		["left_elbow", 170],
+		["right_elbow", 170],
+		["left_ankle", 150],
+		["right_ankle", 150],
+		["top", 40]
+	];
+	const MIDDLE = [
+		"pelvis",
+		"neck",
+		"top",
+		"left_knee",
+		"right_knee"
+	];
+	/** Chances from 0 to 1 from a whole number (mulberry32). */
+	function chances(seed) {
+		let s = seed;
+		return () => {
+			s |= 0;
+			s = s + 1831565813 | 0;
+			let t = Math.imul(s ^ s >>> 15, 1 | s);
+			t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+			return ((t ^ t >>> 14) >>> 0) / 4294967296;
+		};
+	}
+	/** A joint's limit, widened to hold the bend it starts with: else the first step throws the limb open. */
+	function holding([least, most], start) {
+		const a = within180(start);
+		return [a < least ? a - HELD : least, a > most ? a + HELD : most];
+	}
+	/** An angle in degrees as one from -180 to 180. */
+	function within180(a) {
+		return ((a + 180) % 360 + 360) % 360 - 180;
+	}
+	/** The joints in the T-pose, in the fall's units, with the ends the file doesn't name: the head's top, the wrists (at the
+	* figure's edges) and the ankles (on the floor). `tall`: the portrait's rows. */
+	function jointsOf(parts, tall) {
+		const k = parts.scale * (tall / 96);
+		const j = Object.fromEntries(Object.entries(parts.joints).map(([n, [x, y]]) => [n, [x / k, y / k]]));
+		j.top = [j.neck[0], 0];
+		j.left_wrist = [0, j.left_elbow[1]];
+		j.right_wrist = [j.right_elbow[0] + j.left_elbow[0], j.right_elbow[1]];
+		j.left_ankle = [j.left_knee[0], 96];
+		j.right_ankle = [j.right_knee[0], 96];
+		j.waist = [0, 1].map((k) => j.pelvis[k] + WAIST * (j.neck[k] - j.pelvis[k]));
+		return j;
+	}
+	const CHEST_PART = "chest";
+	const WAIST = .3;
+	const CELL = 96 / 1.45;
+	const FOOT = .3 * CELL;
+	const CARRY = [52, 92];
+	const SLIGHT = .5;
+	/** One fall, from the figure in the portrait's pose (`parts.stand`), standing or lying as the tipped card shows it, to
+	* the body at rest. */
+	var Fall = class {
+		t = 0;
+		still = false;
+		bone = Object.fromEntries(Object.entries(BONES).map(([k, b]) => [k, { ...b }]));
+		loose_ = [];
+		stumps = {};
+		off = /* @__PURE__ */ new Set();
+		flying = /* @__PURE__ */ new Map();
+		flat;
+		rest;
+		points = {};
+		bones = [];
+		restAngle = {};
+		tipFor;
+		loose;
+		landed = false;
+		/** How far each joint may turn, in degrees: BONES' limits, wide enough for the pose the figure starts in. */
+		limits;
+		worn;
+		all;
+		links;
+		/** How far the whole body has been carried over the rows (south: more), from standing. */
+		carry = 0;
+		speed = 0;
+		room = [];
+		walls;
+		constructor(parts, tall, [side, force, seed, push], free) {
+			this.walls = free?.walls ?? [];
+			this.flat = !!push;
+			const j = this.rest = jointsOf(parts, tall);
+			const stand = parts.stand ?? {};
+			this.stand(stand);
+			this.limits = Object.fromEntries(LIMITED.map(({ name, limit }) => [name, holding(limit, stand[name] ?? 0)]));
+			this.worn = new Nets(parts.garments ?? [], parts.scale * (tall / 96), j, push ?? [side, 0], chances(seed * 104729 + 7));
+			const p = this.points;
+			const r = chances(seed * 7919 + 13);
+			const n = () => r() * 2 - 1;
+			const link = (a, b) => this.bones.push([
+				a,
+				b,
+				Math.hypot(j[a][0] - j[b][0], j[a][1] - j[b][1])
+			]);
+			TRUNK.forEach((a, i) => TRUNK.slice(i + 1).forEach((b) => link(a, b)));
+			for (const [name, { joint, end }] of Object.entries(BONES)) {
+				if (name !== "torso") link(joint, end);
+				this.restAngle[name] = Math.atan2(j[end][1] - j[joint][1], j[end][0] - j[joint][0]);
+			}
+			this.all = Object.values(p);
+			this.links = this.bones.map(([a, b, l]) => [
+				p[a],
+				p[b],
+				l
+			]);
+			if (push) {
+				this.jolt(side, FORCES[force] ?? 1, push, chances(seed * 7919 + 13));
+				this.loose = [0, 0];
+				this.tipFor = 0;
+				this.flap(0);
+				return;
+			}
+			const blow = FORCES[force] ?? 1;
+			let share = 1;
+			if (free && (free.way[0] || free.way[1])) {
+				const l = Math.hypot(...free.way);
+				share = Math.max(SLIGHT, Math.abs(free.way[0]) / l);
+				this.speed = free.way[1] / l * blow * free.travel * CARRY[free.way[1] > 0 ? 1 : 0];
+			}
+			for (const [k, f] of PUSHED) p[k].vx += side * blow * share * BLOW * f + n() * 8;
+			for (const k of CHEST) p[k].vy -= 18 * blow * (.6 + .4 * r());
+			const knee = r() < .7 ? side : -side;
+			p.left_knee.vx += knee * (55 + 35 * r());
+			p.right_knee.vx += (r() < .75 ? knee : -knee) * (55 + 35 * r());
+			p.left_wrist.vx += n() * 160;
+			p.right_wrist.vx += n() * 160;
+			p.left_wrist.vy -= 190 * r();
+			p.right_wrist.vy -= 190 * r();
+			p.left_elbow.vy -= 60 * r();
+			p.right_elbow.vy -= 60 * r();
+			p.top.vx += n() * 45;
+			const lean = side * (r() * 70 - 15);
+			for (const k of CHEST) p[k].vx += lean;
+			this.loose = [r(), r()];
+			this.tipFor = .62 + .08 * r();
+			this.flap(0);
+		}
+		/** Cut these parts off, before the first step, and throw each along `way` (the fall's plane): `far` how hard, `hop` how
+		* high over the floor. */
+		sever(names, way, seed, far, hop) {
+			const p = this.points;
+			const r = chances(seed * 15485863 + 29);
+			const n = () => r() * 2 - 1;
+			if (names.includes("chest")) this.halve();
+			for (const name of names) {
+				if (name === "chest") continue;
+				const b = this.bone[name];
+				const [old, cut] = [b.joint, `${name}:cut`];
+				const q = {
+					...p[old],
+					w: p[b.end].w,
+					light: false
+				};
+				const link = this.links.find(([x, y]) => x === p[old] && y === p[b.end]);
+				p[cut] = link[0] = q;
+				this.all.push(q);
+				this.rest[cut] = this.rest[old];
+				b.joint = cut;
+				this.stumps[name] = old;
+				for (const o of Object.values(this.bone)) if (o.parent === name) o.from = cut;
+				this.off.add(name);
+			}
+			for (const root of names) {
+				const parts = [root];
+				for (const [k, b] of Object.entries(this.bone)) if (parts.includes(b.parent) && !this.off.has(k)) parts.push(k);
+				const keys = [this.bone[root].joint, ...parts.map((k) => this.bone[k].end)];
+				const piece = {
+					root,
+					parts,
+					keys,
+					air: .34 + .16 * r(),
+					hop: hop * (16 + 16 * r()) * (root === "chest" ? .35 : 1)
+				};
+				this.loose_.push(piece);
+				const l = Math.hypot(...way) || 1;
+				const a = Math.atan2(way[1] / l, way[0] / l) + n() * .6;
+				const half = root === CHEST_PART;
+				const v = far * (105 + 75 * r()) * (half ? .6 : 1);
+				const [vx, vy] = this.flat ? [Math.cos(a) * v, Math.sin(a) * v] : [Math.cos(a) * v, -far * (60 + 130 * r()) * (half ? .5 : 1)];
+				const [mx, my] = this.centre(piece);
+				const spin = (r() < .5 ? -1 : 1) * (3 + 6 * r()) * (half ? .4 : 1);
+				for (const k of keys) {
+					const q = p[k];
+					const [kx, ky] = half ? [q.vx * .6, q.vy * .6] : [0, 0];
+					[q.vx, q.vy, q.light] = [
+						kx + vx - spin * (q.y - my),
+						ky + vy + spin * (q.x - mx),
+						half && q.light
+					];
+					this.flying.set(q, piece);
+				}
+			}
+			return this;
+		}
+		/** Cut through the waist: the trunk becomes two rigid halves, each with a point of its own at the cut. The torso stays
+		* the hips' part; `chest` is the new one, and the head and the arms hang from it. */
+		halve() {
+			const p = this.points;
+			const at = (k) => this.rest.pelvis[k] + WAIST * (this.rest.neck[k] - this.rest.pelvis[k]);
+			const [up, down] = ["waist:up", "waist:down"];
+			for (const k of [up, down]) {
+				const mix = (f) => p.pelvis[f] + WAIST * (p.neck[f] - p.pelvis[f]);
+				this.all.push(p[k] = {
+					...p.pelvis,
+					x: mix("x"),
+					y: mix("y"),
+					vx: mix("vx"),
+					vy: mix("vy"),
+					w: 1 / 2
+				});
+				this.rest[k] = [at(0), at(1)];
+			}
+			const above = [
+				"neck",
+				"left_shoulder",
+				"right_shoulder"
+			];
+			const below = [
+				"pelvis",
+				"left_hip",
+				"right_hip"
+			];
+			const [a, b] = [new Set(above.map((k) => p[k])), new Set(below.map((k) => p[k]))];
+			const kept = this.links.filter(([x, y]) => !(a.has(x) && b.has(y) || b.has(x) && a.has(y)));
+			this.links.splice(0, this.links.length, ...kept);
+			for (const [k, half] of [[up, above], [down, below]]) for (const o of half) this.links.push([
+				p[k],
+				p[o],
+				Math.hypot(this.rest[k][0] - this.rest[o][0], this.rest[k][1] - this.rest[o][1])
+			]);
+			this.bone.torso.end = down;
+			this.bone[CHEST_PART] = {
+				parent: "torso",
+				joint: up,
+				end: "neck",
+				from: "",
+				limit: null
+			};
+			for (const name of ["torso", CHEST_PART]) {
+				const { joint, end } = this.bone[name];
+				this.restAngle[name] = Math.atan2(this.rest[end][1] - this.rest[joint][1], this.rest[end][0] - this.rest[joint][0]);
+			}
+			for (const [name, o] of Object.entries(this.bone)) if (o.parent === "torso" && name !== "chest") {
+				const leg = name.endsWith("leg");
+				if (!leg) o.parent = CHEST_PART;
+				o.from = leg ? down : up;
+			}
+			this.stumps[CHEST_PART] = down;
+			this.off.add(CHEST_PART);
+		}
+		/** The middle of a piece that came off. */
+		centre({ keys }) {
+			const q = keys.map((k) => this.points[k]);
+			return [q.reduce((s, o) => s + o.x, 0) / q.length, q.reduce((s, o) => s + o.y, 0) / q.length];
+		}
+		/** How high over the floor it is, one killed lying (from standing the card's own tip shows it). */
+		lift({ air, hop }) {
+			const u = this.t / air;
+			return this.flat && u < 1 ? 4 * hop * u * (1 - u) : 0;
+		}
+		/** The garments' nets, as they hang now. */
+		get nets() {
+			return this.worn.all;
+		}
+		/** The garments `h` seconds on; the speed of their fastest point. */
+		flap(h) {
+			if (!this.worn.all.length) return 0;
+			const since = this.flat ? this.t : this.t - TIP_AT - this.tipFor / 2;
+			const ease = this.flat || this.landed ? Math.min(1, Math.max(0, since / FOLDS)) : 0;
+			return this.worn.step(h, this.t, this.pose(), this.points, ease * ease * (3 - 2 * ease));
+		}
+		/** Killed lying: the figure turned a quarter to `side` about its middle, as the tipped card shows it, and struck. */
+		jolt(side, blow, [bx, by], r) {
+			const p = this.points;
+			const middle = 48;
+			for (const q of this.all) [q.x, q.y] = [-side * (q.y - middle), side * q.x + middle];
+			const v = blow * JOLTED / (Math.hypot(bx, by) || 1);
+			for (const [k, f] of JOLT) {
+				p[k].vx += bx * v * f;
+				p[k].vy += by * v * f;
+			}
+			const spin = (r() * 2 - 1) * 1.6 * blow;
+			for (const q of this.all) {
+				q.vx -= spin * (q.y - p.pelvis.y);
+				q.vy += spin * (q.x - p.pelvis.x);
+			}
+			for (const [k, about, least, most] of LET_GO) {
+				const [q, o] = [p[k], p[about]];
+				const [x, y] = [q.x - o.x, q.y - o.y];
+				const a = (r() < .5 ? -1 : 1) * (least + (most - least) * r()) * (.4 + .5 * blow) / (Math.hypot(x, y) || 1);
+				q.vx -= y * a;
+				q.vy += x * a;
+			}
+			if (bx || by) return;
+			let [mx, my, m] = [
+				0,
+				0,
+				0
+			];
+			for (const q of this.all) [mx, my, m] = [
+				mx + q.vx / q.w,
+				my + q.vy / q.w,
+				m + 1 / q.w
+			];
+			for (const q of this.all) [q.vx, q.vy] = [q.vx - mx / m, q.vy - my / m];
+		}
+		/** The points of the figure standing with its parts turned by `angles`, its feet on the floor, its pelvis' T-pose place
+		* at x = 0. */
+		stand(angles) {
+			const j = this.rest;
+			const done = {};
+			const place = (name) => {
+				if (done[name]) return done[name];
+				const { parent, joint } = BONES[name];
+				const a = (angles[name] ?? 0) * RAD$1;
+				const [c, s] = [Math.cos(a), Math.sin(a)];
+				const [x, y] = j[joint];
+				const own = [
+					c,
+					s,
+					x - c * x + s * y,
+					y - s * x - c * y
+				];
+				if (!parent) return done[name] = own;
+				const [pc, ps, px, py] = place(parent);
+				return done[name] = [
+					pc * c - ps * s,
+					ps * c + pc * s,
+					pc * own[2] - ps * own[3] + px,
+					ps * own[2] + pc * own[3] + py
+				];
+			};
+			const put = (k, name) => {
+				const [c, s, dx, dy] = place(name);
+				const [x, y] = j[k];
+				const arm = k.endsWith("wrist") || k.endsWith("elbow");
+				const foot = k.endsWith("ankle");
+				this.points[k] = {
+					x: c * x - s * y + dx,
+					y: s * x + c * y + dy,
+					w: 1 / MASS[k],
+					vx: 0,
+					vy: 0,
+					px: 0,
+					py: 0,
+					light: arm,
+					pad: k === "top" ? 2 : foot ? 0 : 3,
+					grip: foot ? .12 : .06
+				};
+			};
+			for (const k of TRUNK) put(k, "torso");
+			for (const [name, { end }] of Object.entries(BONES)) if (name !== "torso") put(end, name);
+			const low = Math.max(...Object.values(this.points).map((q) => q.y));
+			for (const q of Object.values(this.points)) {
+				q.x -= j.pelvis[0];
+				q.y += 96 - low;
+			}
+		}
+		/** How far the card has tipped at this moment: 0 at its lean, 1 flat (it swings a little past it and back: held at 1). */
+		get tip() {
+			if (this.flat) return 1;
+			const u = Math.min(1, Math.max(0, (this.t - TIP_AT) / this.tipFor));
+			return Math.min(1, u < .85 ? 1.06 * (u / .85) ** 2 : 1 + .06 * (1 - (u - .85) / .15) ** 2);
+		}
+		/** How far a part is turned from the T-pose, in radians. */
+		turn(name) {
+			const { joint, end } = this.bone[name];
+			const [a, b] = [this.points[joint], this.points[end]];
+			return Math.atan2(b.y - a.y, b.x - a.x) - this.restAngle[name];
+		}
+		/** How far a part is turned against the one it hangs from, in degrees, from -180 to 180. */
+		bend(name) {
+			return within180((this.turn(name) - this.turn(this.bone[name].parent)) / RAD$1);
+		}
+		/** The fall at `t` seconds from its start (never back), or at rest. */
+		at(t) {
+			while (this.t < t && !this.still) this.step();
+			return this;
+		}
+		/** Where the cut's points are known: what the walls hold. No wall is nearer than the figure stood to begin with. */
+		fence() {
+			const [w, e] = [this.walls.includes("west"), this.walls.includes("east")];
+			this.room = !w && !e ? [] : this.all.map((q) => [
+				q,
+				w ? Math.min(q.x, 3 - CELL / 2) : -Infinity,
+				e ? Math.max(q.x, CELL / 2 - 3) : Infinity
+			]);
+		}
+		/** The points kept off the walls beside them, once. */
+		hold() {
+			for (const [q, w, e] of this.room) {
+				const x = Math.min(e, Math.max(w, q.x));
+				if (x === q.x) continue;
+				q.x = x;
+				q.y += (q.py - q.y) * .1;
+			}
+		}
+		/** Tipped against the wall north of it, a body slides down it, its feet going out; what came off stops there. */
+		lean() {
+			if (this.flat || !this.walls.includes("north")) return;
+			const s = Math.sin((20 + 70 * this.tip) * RAD$1);
+			const room = 50.96551724137932;
+			let need = -Infinity;
+			for (const q of this.all) if (!this.flying.has(q)) need = Math.max(need, (96 - q.y) * s - room);
+			if (need > this.carry) [this.carry, this.speed] = [need, 0];
+			const top = 96 - (room + this.carry) / s;
+			for (const q of this.flying.keys()) if (q.y < top) q.y = top;
+		}
+		step() {
+			if (this.t === 0) this.fence();
+			const lean = 20 + 70 * this.tip;
+			const up = Math.max(0, Math.cos(lean * RAD$1));
+			this.t += STEP;
+			const past = this.flat ? this.t : this.t - TIP_AT - this.tipFor;
+			const flat = past > 0;
+			if (flat && !this.flat && !this.landed) this.land();
+			const drag = this.flat ? Math.exp(-.004166666666666667 * (5 + 16 * this.t)) : flat ? Math.exp(-.004166666666666667 * (9 + 30 * past)) : Math.exp(-.0033333333333333335);
+			for (const q of this.all) {
+				const own = this.flying.get(q);
+				const slow = !own || !this.flat ? drag : Math.exp(-.004166666666666667 * (this.t < own.air ? .8 : 14 + 40 * (this.t - own.air)));
+				q.vy += GRAVITY * (q.light ? LIMB_GRAVITY : 1) * up * STEP;
+				q.vx *= slow;
+				q.vy *= slow;
+				q.px = q.x;
+				q.py = q.y;
+				q.x += q.vx * STEP;
+				q.y += q.vy * STEP;
+			}
+			if (this.speed) {
+				this.carry += this.speed * STEP;
+				this.speed *= drag;
+				const [n, s] = [this.walls.includes("north") ? -.2 * CELL : -Infinity, this.walls.includes("south") ? CELL / 2 - FOOT - 2 : Infinity];
+				const held = Math.min(s, Math.max(n, this.carry));
+				if (held !== this.carry) [this.carry, this.speed] = [held, 0];
+			}
+			for (let i = 0; i < ROUNDS; i++) this.round();
+			this.lean();
+			let most = 0;
+			for (const q of this.all) {
+				q.vx = (q.x - q.px) / STEP;
+				q.vy = (q.y - q.py) / STEP;
+				most = Math.max(most, Math.hypot(q.vx, q.vy));
+			}
+			most = Math.max(most, this.flap(STEP), Math.abs(this.speed));
+			if (flat && (most < SLOW || this.t + .004166666666666667 > 2.2)) this.still = true;
+		}
+		/** The floor stops the card: the loose limbs spread a little from the body's middle. */
+		land() {
+			this.landed = true;
+			const [mx, my] = this.middle(false);
+			for (const [k, speed] of LOOSE) {
+				const q = this.points[k];
+				if (this.flying.has(q) && this.flying.get(q).root !== "chest") continue;
+				const [x, y] = [q.x - mx, q.y - my];
+				const f = speed * (.4 + this.loose[k.startsWith("left") ? 0 : 1]) / (Math.hypot(x, y) || 1);
+				q.vx += x * f;
+				q.vy += y * f;
+			}
+		}
+		/** The bones put back to their length, the joints within their limits, the points over the floor: once. */
+		round() {
+			const p = this.points;
+			for (const [a, b, l] of this.links) {
+				const [x, y] = [b.x - a.x, b.y - a.y];
+				const d = Math.hypot(x, y) || 1e-6;
+				const f = (d - l) / d / (a.w + b.w);
+				a.x += x * f * a.w;
+				a.y += y * f * a.w;
+				b.x -= x * f * b.w;
+				b.y -= y * f * b.w;
+			}
+			this.close();
+			for (const { name } of LIMITED) {
+				if (this.off.has(name)) continue;
+				const { joint, end, from } = this.bone[name];
+				const limit = this.limits[name];
+				const a = this.bend(name);
+				const over = a < limit[0] ? a - limit[0] : a > limit[1] ? a - limit[1] : 0;
+				if (!over) continue;
+				const [o, B, A] = [
+					p[joint],
+					p[end],
+					p[from]
+				];
+				const push = (q) => {
+					const [x, y] = [q.x - o.x, q.y - o.y];
+					const d = x * x + y * y || 1e-6;
+					return [-y / d, x / d];
+				};
+				const gb = push(B);
+				const [ax, ay] = push(A);
+				const go = [ax - gb[0], ay - gb[1]];
+				const l = -over * RAD$1 * .5 / (B.w * (gb[0] ** 2 + gb[1] ** 2) + A.w * (ax ** 2 + ay ** 2) + o.w * (go[0] ** 2 + go[1] ** 2));
+				A.x -= l * A.w * ax;
+				A.y -= l * A.w * ay;
+				B.x += l * B.w * gb[0];
+				B.y += l * B.w * gb[1];
+				o.x += l * o.w * go[0];
+				o.y += l * o.w * go[1];
+			}
+			if (this.walls.length) this.hold();
+			if (this.flat) return;
+			for (const q of this.all) if (q.y > 96 - q.pad) {
+				q.y = 96 - q.pad;
+				q.x += (q.px - q.x) * q.grip;
+			}
+		}
+		/** The knees put back within a skirt's hem. */
+		close() {
+			const { left_knee: a, right_knee: b } = this.points;
+			if (this.flying.has(a) || this.flying.has(b)) return;
+			const [x, y] = [b.x - a.x, b.y - a.y];
+			const d = Math.hypot(x, y);
+			if (d <= this.worn.knees) return;
+			const f = (d - this.worn.knees) / d / (a.w + b.w);
+			a.x += x * f * a.w;
+			a.y += y * f * a.w;
+			b.x -= x * f * b.w;
+			b.y -= y * f * b.w;
+		}
+		/** Each part's place now. */
+		pose() {
+			const out = {};
+			for (const [name, { joint }] of Object.entries(this.bone)) {
+				const a = this.turn(name);
+				const [q, r] = [this.points[joint], this.rest[joint]];
+				out[name] = [
+					Math.cos(a),
+					Math.sin(a),
+					q.x,
+					q.y,
+					r[0],
+					r[1]
+				];
+			}
+			return out;
+		}
+		/** The body's middle, what it wears counted (`worn`): what ends on the middle of its cell. */
+		middle(worn = true) {
+			let [x, y, m] = [
+				0,
+				0,
+				0
+			];
+			if (worn) for (const { points } of this.nets) for (const q of points) [x, y, m] = [
+				x + q.x * WORN / points.length,
+				y + q.y * WORN / points.length,
+				m + WORN / points.length
+			];
+			for (const k of MIDDLE) {
+				const q = this.points[k];
+				if (this.flying.has(q)) continue;
+				x += q.x / q.w;
+				y += q.y / q.w;
+				m += 1 / q.w;
+			}
+			return [x / m, y / m];
+		}
+	};
+	// wound.ts
+	const OUT = 6;
+	const FLESH = [
+		4852234,
+		8000018,
+		10230808,
+		6950157
+	];
+	const [BONE, MARROW] = [14734260, 12098176];
+	function rng(seed) {
+		let s = seed | 0;
+		return () => {
+			s = s + 1831565813 | 0;
+			let t = Math.imul(s ^ s >>> 15, 1 | s);
+			t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+			return ((t ^ t >>> 14) >>> 0) / 4294967296;
+		};
+	}
+	const SLASH = [
+		["chest", 1.5],
+		["head", 2],
+		["left_upper_arm", 1.5],
+		["right_upper_arm", 1.5],
+		["left_lower_arm", 2],
+		["right_lower_arm", 2],
+		["left_upper_leg", 1],
+		["right_upper_leg", 1],
+		["left_lower_leg", 1.5],
+		["right_lower_leg", 1.5]
+	];
+	const BLUNT = SLASH.filter(([k]) => k !== "head" && k !== "chest");
+	/** How hard the parts that come off are thrown: the overkill itself, held between 1 and 2. */
+	const thrown = (over) => Math.min(2, Math.max(1, over));
+	/** What a kill takes off: nothing under an overkill of 1, one part, several from 2.5. A blade cuts one in two at the
+	* waist about one time in ten from 1, and 45% of the time from 2.5 (then at most one part more). */
+	function lostTo(harm, over, seed) {
+		const r = rng(seed * 7 + (harm === "blunt" ? 3 : 1));
+		const halved = harm === "slashing" && over >= 2.5 && r() < .45;
+		const many = halved ? 1 + Math.floor(r() * 2) : over < 1 ? 0 : over < 2.5 ? 1 : harm === "blunt" ? 3 + Math.floor(r() * 2) : 2 + Math.floor(r() * 2);
+		const out = halved ? ["chest"] : [];
+		let pool = harm === "blunt" ? BLUNT : over >= 2.5 ? SLASH.filter(([k]) => k !== "chest") : SLASH;
+		while (out.length < many) {
+			let x = r() * pool.reduce((s, [, w]) => s + w, 0);
+			const [name] = pool.find(([, w]) => (x -= w) < 0) ?? pool[pool.length - 1];
+			out.push(name);
+			pool = pool.filter(([k]) => k !== name && (harm === "blunt" || BONES[k]?.parent !== name && BONES[name]?.parent !== k));
+		}
+		return out;
+	}
+	/** The portrait's Cut with these parts trimmed at the joint, and the raw ends as stains over `stains`. */
+	function wounded(portrait, tall, lost, harm, seed, edge, stains) {
+		const whole = cutOf(portrait);
+		const pieces = whole.pieces.map((p) => ({
+			...p,
+			px: p.px.slice()
+		}));
+		const over = stains.map((s) => s.slice());
+		const joints = jointsOf(portrait.parts, tall);
+		const k = whole.size * whole.scale;
+		const r = rng(seed * 31 + 5);
+		const ragged = harm === "blunt";
+		const halved = lost.includes("chest");
+		if (halved) {
+			const i = pieces.findIndex((p) => p.name === "torso");
+			pieces.splice(i + 1, 0, {
+				...pieces[i],
+				name: "chest",
+				px: pieces[i].px.slice()
+			});
+			over.splice(i + 1, 0, over[i].slice());
+		}
+		for (const name of lost) {
+			const half = name === "chest";
+			const { parent, joint, end } = half ? {
+				parent: "torso",
+				joint: "waist",
+				end: "neck"
+			} : BONES[name].parent === "torso" && halved && !name.includes("leg") ? {
+				...BONES[name],
+				parent: "chest"
+			} : BONES[name];
+			const [jx, jy] = joints[joint].map((v) => v * k);
+			const l = Math.hypot(joints[end][0] * k - jx, joints[end][1] * k - jy);
+			const [dx, dy] = [(joints[end][0] * k - jx) / l, (joints[end][1] * k - jy) / l];
+			const wide = half ? 99 : name.includes("leg") ? 11 : name === "head" ? 9 : 8;
+			const slant = ragged ? 0 : (r() - .5) * (half ? .7 : .9);
+			const teeth = Array.from({ length: 40 }, () => ragged ? (r() * 9 - 3) * edge : 0);
+			const at = (n) => slant * n + teeth[Math.max(0, Math.min(39, Math.floor(n / 2) + 20))];
+			for (const [who, side] of [[name, 1], [parent, -1]]) {
+				const i = pieces.findIndex((p) => p.name === who);
+				const p = pieces[i];
+				let [lo, hi] = [99, -99];
+				const places = [];
+				for (let v = 0; v < p.h; v++) for (let u = 0; u < p.w; u++) {
+					if (p.px[v * p.w + u] < 0) continue;
+					const [x, y] = [u + .5 + p.x - jx, v + .5 + p.y - jy];
+					const [s, n] = [x * dx + y * dy, -x * dy + y * dx];
+					if (side < 0 && Math.abs(n) > wide) continue;
+					places.push([
+						u,
+						v,
+						s,
+						n
+					]);
+					if (Math.abs(s) < 3 && Math.abs(n) <= wide) [lo, hi] = [Math.min(lo, n), Math.max(hi, n)];
+				}
+				const mid = lo > hi ? 0 : (lo + hi) / 2;
+				const deep = 5 + 2 * edge;
+				for (const [u, v, s, n] of places) {
+					const past = (s - at(n)) * side;
+					const j = v * p.w + u;
+					const o = (v + OUT) * (p.w + 12) + u + OUT;
+					const bone = Math.abs(n - mid) < 2;
+					if (past < (bone && ragged ? -5 * edge : 0)) p.px[j] = -1;
+					else if (bone && past < (ragged ? 1 : 3)) over[i][o] = (past < -2 || r() < .75 ? BONE : MARROW) + 1;
+					else if (past < deep) over[i][o] = FLESH[Math.floor(r() * FLESH.length)] + 1;
+					else if (past < deep + (ragged ? 16 : 9) * edge && r() < .75 * (1 - (past - deep) / ((ragged ? 16 : 9) * edge + .01))) over[i][o] = 6950158;
+				}
+			}
+		}
+		return {
+			cut: {
+				...whole,
+				pieces
+			},
+			stains: over
+		};
+	}
+	// main.ts
+	const $ = (q) => document.querySelector(q);
+	const make = (w, h) => Object.assign(document.createElement("canvas"), {
+		width: w,
+		height: h
+	});
+	const U = 232 / 96;
+	const TILT = 38;
+	const PAD = (root) => root === "chest" ? 84 : 58;
+	const [FW, FH] = [1200, 900];
+	const F = 2.4;
+	const RAD = Math.PI / 180;
+	const HZ = 1 / 60;
+	const RED = [
+		"#6a0d0d",
+		"#7a1212",
+		"#560a0a",
+		"#8a1616"
+	];
+	const tall = bodyRows(PORTRAIT);
+	const val = (id) => +$("#" + id).value;
+	const pick = (id) => $("#" + id).value;
+	const WAYS = [
+		[1, 0],
+		[-1, 0],
+		[1, -1],
+		[-1, 1],
+		[0, -1],
+		[0, 1]
+	];
+	const FROM = {
+		west: [1, 0],
+		east: [-1, 0],
+		south: [0, -1],
+		north: [0, 1]
+	};
+	/** A picture on its own canvas: the body or a piece, drawn as bodies.ts draws a body. */
+	var Picture = class {
+		cut;
+		stains;
+		canvas;
+		constructor(cut, stains, host) {
+			this.cut = cut;
+			this.stains = stains;
+			this.canvas = make(cut.w * 2, cut.h * 2);
+			const px = U / cut.size;
+			Object.assign(this.canvas.style, {
+				width: cut.w * px + "px",
+				height: cut.h * px + "px"
+			});
+			host.append(this.canvas);
+		}
+		draw(fall, ox, oy) {
+			[this.cut.ox, this.cut.oy] = [ox, oy];
+			const d = drawn(this.cut, fall.pose());
+			const px = pixelsOf(this.cut, d);
+			soil(this.cut, px, d, this.stains);
+			const g = this.canvas.getContext("2d");
+			const image = g.createImageData(this.canvas.width, this.canvas.height);
+			const to = new Uint32Array(image.data.buffer);
+			for (let i = 0; i < px.length; i++) if (px[i]) {
+				const c = px[i] - 1;
+				to[i] = 4278190080 | (c & 255) << 16 | c & 65280 | c >> 16;
+			}
+			g.putImageData(image, 0, 0);
+			const u = U / this.cut.size;
+			this.canvas.style.left = -ox * u + "px";
+			this.canvas.style.top = -oy * u + "px";
+		}
+	};
+	/** One kill, from the blow to the end. x to the right, y toward the viewer, z up, in the fall's units. */
+	var Kill = class {
+		harm;
+		n;
+		host;
+		fall;
+		body;
+		pieces = [];
+		lost = [];
+		card;
+		floor;
+		blood;
+		drops = [];
+		r = rng(1);
+		sim = 0;
+		done = false;
+		entry;
+		ms = 0;
+		constructor(harm, n, host) {
+			this.harm = harm;
+			this.n = n;
+			this.host = host;
+		}
+		start(seed) {
+			const s = seed * 10 + this.n + (this.harm === "blunt" ? 500 : 0);
+			const down = pick("how") === "down";
+			const way = FROM[pick("from")] ?? WAYS[(s + (s >> 3)) % WAYS.length];
+			const side = way[0] || (s % 2 ? 1 : -1);
+			this.entry = [
+				side,
+				"heavy",
+				s,
+				down ? way : null
+			];
+			const what = pick("what");
+			this.lost = +pick("over") < 1 ? [] : what === "seed" || (what === "head" || what === "chest") && this.harm === "blunt" ? lostTo(this.harm, +pick("over"), s) : [what];
+			this.fall = new Fall(PORTRAIT.parts, tall, this.entry, this.old() ? void 0 : {
+				way,
+				travel: val("travel"),
+				walls: this.walls(way)
+			}).sever(this.lost, down ? way : [side, 0], s, thrown(val("over")), val("hop"));
+			const stains = stainsOf(cutOf(PORTRAIT), "hatsumi", bloodStain(3), make, this.entry);
+			const w = wounded(PORTRAIT, tall, this.lost, this.harm, s, val("edge"), stains);
+			this.host.innerHTML = "<div class=\"floor flat\"><div class=\"tiles\"></div></div><div class=\"floor\"><div class=\"card\"></div></div><div class=\"floor\"></div>";
+			const layers = [...this.host.children];
+			for (const l of layers) l.style.transform = `scale(.5) rotateX(${TILT}deg)`;
+			const ground = layers[0];
+			const mark = (cls, x, y) => {
+				const m = document.createElement("div");
+				m.className = cls;
+				m.style.transform = `translate(${(x - .5) * CELL * U}px,${(y - .5) * CELL * U}px)`;
+				ground.append(m);
+			};
+			for (const w of this.old() ? [] : this.walls(way)) for (const k of [
+				-1,
+				0,
+				1
+			]) mark("wall", w === "east" ? 1 : w === "west" ? -1 : k, w === "south" ? 1 : w === "north" ? -1 : k);
+			this.floor = layers[2];
+			this.card = layers[1].firstElementChild;
+			const c = make(FW / F, FH / F);
+			c.className = "blood";
+			ground.append(c);
+			this.blood = c.getContext("2d");
+			mark("home", 0, 0);
+			const only = (names) => {
+				const keep = w.cut.pieces.map((p, i) => [p, i]).filter(([p]) => names.includes(p.name));
+				return [keep.map(([p]) => p), keep.map(([, i]) => w.stains[i])];
+			};
+			const gone = this.fall.loose_.flatMap((l) => l.parts);
+			const [bp, bs] = only(w.cut.pieces.map((p) => p.name).filter((k) => !gone.includes(k)));
+			this.body = new Picture({
+				...w.cut,
+				pieces: bp
+			}, bs, this.card);
+			this.pieces = this.fall.loose_.map((loose) => {
+				const [p, st] = only(loose.parts);
+				const size = Math.round(2 * PAD(loose.root) * w.cut.size);
+				const shade = document.createElement("div");
+				shade.className = "shade";
+				ground.append(shade);
+				return {
+					loose,
+					shade,
+					picture: new Picture({
+						...w.cut,
+						pieces: p,
+						w: size,
+						h: size
+					}, st, this.card)
+				};
+			});
+			this.drops = [];
+			this.r = rng(s + 77);
+			this.sim = 0;
+			this.done = false;
+			this.render();
+		}
+		/** As the game does it today: the card slides so that the body's middle ends on its cell's. */
+		old() {
+			return pick("rule") === "old";
+		}
+		/** The sides of the cell that are walls: behind them, as the blow goes. */
+		walls([x, y]) {
+			if (pick("walls") === "none") return [];
+			return [x > 0 ? "east" : x < 0 ? "west" : "", y > 0 ? "south" : y < 0 ? "north" : ""].filter(Boolean);
+		}
+		/** Where the card's foot is on the floor, from the cell's middle. */
+		slide() {
+			const f = this.fall;
+			if (f.flat) return [0, 48];
+			if (!this.old()) return [0, FOOT + f.carry];
+			const [x, y] = f.middle();
+			return [-x * f.tip, FOOT * (1 - f.tip) + (96 - y) * f.tip];
+		}
+		/** A place in the card's plane, on the map. */
+		place(x, y, lift = 0) {
+			const [sx, sy] = this.slide();
+			const a = (20 + 70 * this.fall.tip) * RAD;
+			const up = 96 - y;
+			return [
+				x + sx,
+				-up * Math.sin(a) + sy + lift * Math.cos(a),
+				up * Math.cos(a) + lift * Math.sin(a)
+			];
+		}
+		spill(at, away, hard) {
+			const r = this.r;
+			const a = Math.atan2(away[1], away[0]) + (r() - .5) * 1.1;
+			const v = hard * (30 + 110 * r());
+			const el = document.createElement("i");
+			const size = 1 + Math.floor(r() * 2.4);
+			Object.assign(el.style, {
+				width: size * F + "px",
+				height: size * F + "px",
+				background: RED[Math.floor(r() * 4)]
+			});
+			this.floor.append(el);
+			this.drops.push({
+				x: at[0],
+				y: at[1],
+				z: Math.max(1, at[2]),
+				vx: Math.cos(a) * v,
+				vy: Math.sin(a) * v,
+				vz: 30 + 90 * r(),
+				size,
+				el
+			});
+		}
+		blot(x, y, size) {
+			this.blood.fillStyle = RED[Math.floor(this.r() * 4)];
+			this.blood.fillRect(Math.round((FW / 2 + x * U) / F - size / 2), Math.round((FH / 2 + y * U) / F - size / 2), size, size);
+		}
+		tick() {
+			this.sim += HZ;
+			const [t, f, much] = [
+				this.sim,
+				this.fall.at(this.sim),
+				val("blood")
+			];
+			for (const { loose } of this.pieces) {
+				const cut = f.points[f.bone[loose.root].joint];
+				const stump = f.points[f.stumps[loose.root]];
+				const end = f.points[f.bone[loose.root].end];
+				const from = this.place(stump.x, stump.y);
+				const piece = this.place(cut.x, cut.y, f.lift(loose));
+				const far = this.place(end.x, end.y, f.lift(loose));
+				const away = [piece[0] - from[0], piece[1] - from[1]];
+				const beat = Math.max(0, Math.sin(t * 22)) * Math.max(0, 1 - t / .75);
+				const half = loose.root === "chest";
+				for (let k = this.r() + (half ? 9 : 5) * much * beat; k >= 1; k--) this.spill(from, away, .4 + beat);
+				if (t < .55 && this.r() < .55 * much) this.spill(piece, [piece[0] - far[0], piece[1] - far[1]], .25);
+				for (const [at, size] of [[from, half ? 24 : 17], [piece, half ? 24 : 8]]) {
+					const u = Math.min(1, (t - (f.flat ? .45 : .85)) / 1.8);
+					if (u <= 0 || u >= 1) continue;
+					for (let k = 0; k < 9 * much; k++) {
+						const [a, d] = [this.r() * 7, Math.sqrt(this.r()) * size * Math.sqrt(much * u)];
+						this.blot(at[0] + Math.cos(a) * d * 1.2, at[1] + Math.sin(a) * d * .9, 2 + Math.floor(this.r() * 2));
+					}
+				}
+			}
+			this.drops = this.drops.filter((d) => {
+				d.vz -= 420 * HZ;
+				d.x += d.vx * HZ;
+				d.y += d.vy * HZ;
+				d.z += d.vz * HZ;
+				if (d.z > 0) return true;
+				this.blot(d.x, d.y, d.size + 1);
+				if (d.size > 1) this.blot(d.x + d.vx * .02, d.y + d.vy * .02, d.size);
+				d.el.remove();
+				return false;
+			});
+			this.done = f.still && !this.drops.length && t > 2.8;
+		}
+		at(t) {
+			if (this.done || this.sim >= t) return;
+			while (this.sim < t && !this.done) this.tick();
+			this.render();
+		}
+		render() {
+			const f = this.fall;
+			const before = performance.now();
+			const whole = cutOf(PORTRAIT);
+			this.body.draw(f, whole.ox, whole.oy);
+			for (const { loose, picture, shade } of this.pieces) {
+				const [x, y] = f.centre(loose);
+				const { size, w } = picture.cut;
+				picture.draw(f, Math.round(w / 2 - x * size), Math.round(w / 2 - (y - 96) * size));
+				const lift = f.lift(loose);
+				picture.canvas.style.transform = `translateZ(${1 + lift * U}px)`;
+				const [gx, gy, z] = this.place(x, y, lift);
+				shade.style.transform = `translate(${gx * U}px,${gy * U}px)`;
+				shade.style.opacity = String(Math.min(1, z / 12));
+			}
+			this.ms = performance.now() - before;
+			const [sx, sy] = this.slide();
+			this.card.style.transform = `translate3d(${sx * U}px,${sy * U}px,1px) rotateX(${-(70 - 70 * f.tip)}deg)`;
+			for (const d of this.drops) d.el.style.transform = `translate3d(${d.x * U}px,${d.y * U}px,${d.z * U + 1}px) rotateX(-38deg)`;
+		}
+	};
+	const NAMES = {
+		slashing: "Slashing",
+		blunt: "Blunt"
+	};
+	const say = (k) => k.replace("chest", "cut in half").replace("upper_arm", "whole arm").replace("lower_arm", "forearm").replace("upper_leg", "whole leg").replace("lower_leg", "lower leg").replace("_", " ");
+	const kills = [];
+	for (const harm of ["slashing", "blunt"]) for (let n = 0; n < 3; n++) {
+		const f = document.createElement("figure");
+		f.innerHTML = "<div class=\"view\"></div><figcaption></figcaption>";
+		$("main").append(f);
+		kills.push({
+			kill: new Kill(harm, n, f.firstElementChild),
+			caption: f.lastElementChild
+		});
+	}
+	let seed = 1;
+	let clock = 0;
+	let last = 0;
+	function again() {
+		clock = -.45;
+		for (const { kill, caption } of kills) {
+			kill.start(seed);
+			caption.textContent = `${NAMES[kill.harm]}: ${kill.lost.map(say).join(", ") || "nothing comes off"}${kill.lost.length ? ` (thrown ×${thrown(val("over")).toFixed(1)})` : ""}`;
+		}
+	}
+	function frame(now) {
+		const dt = Math.min(.1, (now - last) / 1e3);
+		last = now;
+		if (!window.HOLD) clock += dt * +pick("speed");
+		for (const { kill } of kills) kill.at(clock);
+		requestAnimationFrame(frame);
+	}
+	Object.assign(window, {
+		kills,
+		jump: (t) => {
+			window.HOLD = true;
+			clock = t;
+			for (const { kill } of kills) kill.at(t);
+		},
+		again
+	});
+	$("#go").onclick = again;
+	$("#new").onclick = () => {
+		seed++;
+		again();
+	};
+	for (const e of document.querySelectorAll("select:not(#speed),input[type=range]")) {
+		const show = () => {
+			const o = e.parentElement.querySelector("output");
+			if (o) o.textContent = (+e.value).toFixed(2);
+		};
+		show();
+		e.addEventListener("input", show);
+		e.addEventListener("change", again);
+	}
+	again();
+	requestAnimationFrame(frame);
+})();
+</script></html>
