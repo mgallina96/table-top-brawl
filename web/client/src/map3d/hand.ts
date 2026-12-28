@@ -6,6 +6,7 @@
 // The scene (scene.ts) says what is under the mouse and draws them; the solver is drag.ts. Places are cells of the level a
 // body is on, and `unit` of them to one of the body's own units.
 import { dot, STEP, sub, type Rag, type Room, type V } from "./drag";
+import { Smears, type Bloody } from "./smears";
 import { BONES, HALF, type FallEntry, type LostEntry } from "./ragdoll";
 
 const LATE = 0.034; // the most of a frame's time that is stepped (s): a late one slows the bodies, they never jump
@@ -25,6 +26,7 @@ export interface Thing {
   unit: number; // one of its units, in cells
   rag: Rag;
   order: number; // the later taken, the higher
+  blood: Bloody | null; // what it bleeds and wipes up (map-3d-smears; null: nothing, the gore is off)
 }
 
 /** The part of `rag` nearest to a place: for a garment, of those it covers. */
@@ -52,6 +54,8 @@ export type Over = (high: number) => [number, number] | null;
 /** What the hand moved, and what it holds. */
 export class Hand {
   private readonly things = new Map<string, Thing>();
+  /** What the bodies left behind them: read by every view of the map. */
+  readonly smears = new Smears();
   held: Thing | null = null;
   lifting = false;
   private off: [number, number] = [0, 0]; // from the mouse's point to the hand's
@@ -99,6 +103,7 @@ export class Hand {
       const c = now(t.key, t.z);
       if (c === undefined || c === t.cause) continue;
       this.things.delete(t.id);
+      this.smears.forget(t.key, t.z);
       if (this.held === t) this.held = null;
       gone = true;
     }
@@ -129,16 +134,21 @@ export class Hand {
     t.rag.goal = [gx / t.unit, gz / t.unit];
   }
 
-  /** A display frame at `now` (ms): every body that moves stepped on. Whether any did. */
+  /** A display frame at `now` (ms): every body that moves stepped on, what it bleeds after it. Whether anything moved. */
   frame(now: number, over: Over): boolean {
     this.owed = Math.min(LATE, this.owed + Math.max(0, now - (this.was ?? now)) / 1000);
     this.was = now;
     const moving = [...this.things.values()].filter((t) => t.rag.awake);
+    const wet = this.smears.live;
     for (; this.owed >= STEP; this.owed -= STEP) {
       if (this.held) this.follow(over);
-      for (const t of moving) t.rag.step();
+      for (const t of moving) {
+        t.rag.step();
+        t.blood?.step();
+      }
+      this.smears.step();
     }
-    return moving.length > 0;
+    return moving.length > 0 || wet || this.smears.live;
   }
 
   /** The `dragged` hook: each moved one's middle, in cells over its level's floor, and whether it still moves. */
