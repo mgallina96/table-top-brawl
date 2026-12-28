@@ -85,6 +85,7 @@
   import { HOVER_INK } from "../map3d/scene";
   import { gpuOff } from "../gpu";
   import type { CallEntry, SceneData, Sight, StackData } from "../map3d/scene";
+  import type { LevelSmears } from "../map3d/smears";
   import type { Solids } from "../map3d/solids";
   import type { KitProps } from "./props";
 
@@ -224,6 +225,8 @@
   // map-3d-drag: the grab mode, and what it moved: kept here, as the scene goes with each switch to the tactical view
   const grabbing = $derived(!!shows?.grab && view3d && !no3d);
   const hand = new Hand();
+  let smears = $state.raw<LevelSmears | null>(null); // the shown level's, and the change of them the flat map is to show
+  let smearsRev = $state(0);
   $effect.pre(() => {
     const nodes = leveled ? box.kids.map((k) => k.n) : [n];
     const known = nodes.map((l) => (l.cells ? { falls: (l.falls ?? EMPTY_RECORD) as Record<string, FallEntry>, lost: (l.lost ?? EMPTY_RECORD) as Record<string, LostEntry> } : null));
@@ -231,6 +234,26 @@
       const on = known[z];
       return on ? cause(on.falls[key], on.lost[key]) : undefined;
     });
+    // map-3d-smears: what the bodies bleed on and wipe up, a level at a time; the flat map shows it too
+    nodes.forEach((l, z) => {
+      if (!l.cells || !l.solids) return;
+      const list = <T,>(v: unknown): T[] => (v as T[] | undefined) ?? EMPTY;
+      hand.smears.level(z).set({
+        solids: l.solids as Solids,
+        ground: list<GroundMark>(l.ground),
+        markStyle: (l.mark_style as MarkStyle | undefined) ?? MARK_STYLE,
+        round: typeof l.round === "number" ? l.round : 0,
+        gore: l.gore === true,
+        overkill: l.gore_overkill === true,
+        raised: list<XY>(l.raised),
+        flames: list<XY>(l.flames),
+        cold: list<XY>(l.cold),
+        liquid: (l.liquid as LiquidCells | undefined) ?? null,
+        wet: (l.wet as WetField | undefined) ?? null,
+      });
+    });
+    smears = hand.smears.level(Math.max(0, nodes.findIndex((l) => l.id === lv.id)));
+    smearsRev = smears.rev; // a death undone, what stood there gone, another level
   });
 
   let inner: HTMLElement | undefined = $state();
@@ -533,7 +556,7 @@
     const wetNow = paintLiquid(frameAt(now));
     // a canvas not sized yet (its box not measured): no slices, a 0 x 0 image in drawImage() throws and the effect
     // that threw leaves the map blank
-    if (!layered || (ground.empty && !ground.filmed && !pathList.length && !figureList.length && !wetNow) || !w || !h) {
+    if (!layered || (ground.empty && !ground.filmed && !ground.smeared && !pathList.length && !figureList.length && !wetNow) || !w || !h) {
       canvas.ground = null;
       return;
     }
@@ -558,7 +581,7 @@
     const actorAt = (c: number, r: number) => !!((grid.at(c, r)?.[3] ?? 0) & ACTOR); // drawn clean, no stain
     const drewUp = measure("figures", () => drawFigures(standing!, where, up, iconShapes, turns, inkAt, make, stainers, actorAt));
     const liquidImage = wetNow && wet ? { image: wet, ready: liquid.ready } : null;
-    canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown, figures: drewUp, liquid: liquidImage };
+    canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown, figures: drewUp, tops: ground.tops, liquid: liquidImage };
     canvas.pathStarts = new Set(pathList.filter((p) => p.cells.length).map((p) => `${p.cells[0][0]},${p.cells[0][1]}`));
     canvas.underPaths = startCells(up, canvas.pathStarts);
   }
@@ -1055,6 +1078,17 @@
       const z = levelAt([x, y]);
       const { origin } = levels[z];
       scene.outline([x - origin[0], y - origin[1]], leveled ? box.kids[z].n.id : undefined);
+    });
+  });
+
+  // map-3d-smears: what the dragged bodies laid and wiped on the level shown. While the 3D view drags them the flat map isn't
+  // painted: it takes them as they are then on the way back
+  $effect(() => {
+    const now = smears;
+    const changed = smearsRev > 0 || !!ground.smears?.rev;
+    untrack(() => {
+      ground.smears = now;
+      if (changed) invalidate(null);
     });
   });
 

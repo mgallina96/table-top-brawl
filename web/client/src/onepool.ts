@@ -2,8 +2,10 @@
 // drawn as one stain on square pixels, POOL_PX a cell, rather than each in characters of its own (mosaic.ts, the flat map's).
 // All the blood goes into one raster; its thickness, worked out from how much blood lies round a pixel, picks one of a few flat
 // tones of its own ink: a thin film the floor shows through at the edge, then the blood, then the deep of it. So new blood
-// joins the old. Soot, etches, glass, bone and ash are no liquid: they keep their shapes, on the same pixels.
+// joins the old. What the dragged bodies laid and what they wiped (map3d/smears.ts) is read beside them, in the same tones. Soot, etches, glass, bone and ash are no liquid: they keep their shapes, on the same pixels.
 import type { Box, CellRect, MakeCanvas } from "./ground";
+import type { LevelSmears, Smeared } from "./map3d/smears";
+export type { Smeared };
 
 export const POOL_PX = 16; // pixels a cell: the effects' grain (vfx: GRAIN), so a drop lands on pixels of its size
 const FULL = 0.65; // the marks' usual opacity (a tileset's style): at it the tones are as opaque as TONES says
@@ -30,6 +32,8 @@ export interface Bled {
   z: number;
   unit: number;
   ink: RGB;
+  death?: string; // the fall it bled from: another one of the same body is other blood
+  ages?: boolean; // it is blood, which darkens by the rounds: what a dragged body takes of it does (map3d/smears.ts)
 }
 
 /** The rasters blots are drawn into: the blood, the flesh on it, what is no liquid, over both, and the grit on top. */
@@ -114,13 +118,13 @@ function noise(x: number, y: number, k: number, salt: number): number {
   return n * (1 - v) + (chance(i, j + 1, salt) * (1 - u) + chance(i + 1, j + 1, salt) * u) * v;
 }
 
-/** `from` (`w` across) averaged over 2r + 1 pixels each way, twice: how much lies round a pixel. Every pixel of a floor goes
- * through here a dozen times: plain loops, nothing made in them. */
-function spread(from: Float32Array, w: number, h: number, r: number): Float32Array {
+/** `from` (`w` across) averaged over 2r + 1 pixels each way, twice (`passes`: across and down count one each): how much lies
+ * round a pixel. Every pixel of a floor goes through here a dozen times: plain loops, nothing made in them. */
+function spread(from: Float32Array, w: number, h: number, r: number, passes = 4): Float32Array {
   let a = from;
   let b: Float32Array = new Float32Array(w * h);
   const k = 1 / (2 * r + 1);
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < passes; pass++) {
     const across = pass % 2 === 0;
     const [n, m, step, line] = across ? [w, h, 1, w] : [h, w, w, 1];
     for (let j = 0; j < m; j++) {
@@ -152,11 +156,12 @@ const TONES: [number, RGB, number][] = [
 const DEPTHS = [0.3, 0.55, 0.85];
 const RIM: [number, RGB, number] = [0.79, [0, 0, 0], 0.8]; // what dried along the edge
 const SHINE: [number, RGB, number] = [1.35, [8, 13, 12], 0.95]; // a glint on the deep of it
+const [SMEAR_R, FILMED] = [3, 0.3]; // a smear's pixel looks this far round it, and one with less than that is a film whatever lies there
 const STEPS = 4; // what is no liquid is this many shades of see-through
 
 /** The picture of `r` (with the bodies' blood `wet`), `cut` (1: nothing is drawn there), (x0, y0) its corner on the map, at the
- * marks' `opacity`. */
-export function toned(r: Rasters, wet: Wet | null, cut: Uint8Array | null, x0: number, y0: number, opacity: number): ImageData {
+ * marks' `opacity`; `laid`: what the dragged bodies laid and wiped there. */
+export function toned(r: Rasters, wet: Wet | null, cut: Uint8Array | null, x0: number, y0: number, opacity: number, laid: Smeared | null = null): ImageData {
   const { w, h } = r;
   const n = w * h;
   const read = (g: G) => g.getImageData(0, 0, w, h);
@@ -235,11 +240,56 @@ export function toned(r: Rasters, wet: Wet | null, cut: Uint8Array | null, x0: n
       put(k, ink(red, 0), ink(green, 1), ink(blue, 2), opaque * strength);
     }
   }
+  if (laid) smeared(o, laid, w, h, x0, y0, strength, (i) => (cut?.[i] || flesh?.[4 * i + 3] ? -1 : mask[i]), (i, j) => (wet?.on[i] ? wet.ink[j][i] : blood[4 * i + j]));
   for (const solid of solids)
     for (let k = 0; k < n * 4; k += 4) {
       const a = Math.round((solid[k + 3] / 255) * STEPS) / STEPS;
       if (a && !cut?.[k / 4]) put(k, solid[k], solid[k + 1], solid[k + 2], a * strength);
     }
+  return out;
+}
+
+/** What the dragged bodies laid over the picture `o` (`w` x `h`) of the marks, and the pools they wiped as they are now: a pixel's
+ * own thickness and how much lies round it pick its tone, a thin one the film's. `pool`: how much of the marks' blood is on a pixel (-1:
+ * it keeps its picture), `inkOf` its colours. Where no body passed the picture stays as it was. Glints are the pools' alone. */
+function smeared(o: Uint8ClampedArray, laid: Smeared, w: number, h: number, x0: number, y0: number, strength: number, pool: (i: number) => number, inkOf: (i: number, j: number) => number): void {
+  const n = w * h;
+  const all = new Float32Array(n);
+  const ground = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const was = Math.max(0, pool(i));
+    ground[i] = laid.ground[i] < 0 ? was : Math.min(was, laid.ground[i]); // a mark still growing is there as far as it has come
+    all[i] = Math.max(laid.much[i], Math.min(1, ground[i] + laid.pushed[i]));
+  }
+  const near = spread(all, w, h, SMEAR_R, 2);
+  for (let i = 0, k = 0; i < n; i++, k += 4) {
+    const still = Math.min(1, ground[i] + laid.pushed[i]);
+    const mine = laid.much[i] > still;
+    if ((!mine && laid.ground[i] < 0) || pool(i) < 0) continue;
+    if (all[i] < SPOTLESS) {
+      o[k + 3] = 0;
+      continue;
+    }
+    const x = x0 + (i % w);
+    const y = y0 + Math.floor(i / w);
+    const deep = all[i] < FILMED ? 0 : near[i] * 0.6 + all[i] * 0.4 + (noise(x, y, POOL_PX / 3, 5) - 0.5) * 0.4 + (chance(x, y, 6) - 0.5) * 0.08;
+    let tone = TONES[deep < DEPTHS[0] ? 0 : deep < DEPTHS[1] ? 1 : deep < DEPTHS[2] ? 2 : 3];
+    if (!mine && deep > 0.62 && noise(x, y * 1.6, POOL_PX / 8, 8) > 0.94) tone = SHINE;
+    const [by, plus, opaque] = tone;
+    const share = laid.pushed[i] / (ground[i] + laid.pushed[i] || 1);
+    for (let j = 0; j < 3; j++) {
+      const ink = mine ? laid.ink[3 * i + j] : (ground[i] ? inkOf(i, j) * (1 - share) : 0) + laid.by[3 * i + j] * share;
+      o[k + j] = Math.min(255, ink * by + plus[j]);
+    }
+    o[k + 3] = opaque * strength * 255;
+  }
+}
+const SPOTLESS = 0.02; // a pixel with less is clean
+
+/** The picture of what the bodies laid alone, `w` x `h` (a low top's, over its drawing). */
+export function tonedSmear(g: G, laid: Smeared, w: number, h: number, x0: number, y0: number, opacity: number): ImageData {
+  const out = g.createImageData(w, h);
+  smeared(out.data, laid, w, h, x0, y0, Math.min(1, opacity / FULL), () => 0, () => 0);
   return out;
 }
 
@@ -252,6 +302,7 @@ export interface FloorNow {
   cut: [number, number][]; // the cells no blood is drawn on (raised, water, lava)
   film(box: Box): HTMLCanvasElement | null; // a puddle's cover over a box, stretched to it: marks are cut along it
   make: MakeCanvas;
+  smears?: LevelSmears | null; // what the dragged bodies laid and wiped
 }
 
 /** A mark for the floor: its blot at its age now, and the cells it reaches. */
@@ -286,6 +337,7 @@ export class PooledFloor {
   private image: HTMLCanvasElement | null = null; // the picture, POOL_PX a cell
   private live: Box[] = []; // what the marks still moving reached at the last update
   private pools = new Map<string, { sig: string; box: Box; at: Bled; pixels: number[] }>();
+  private smeared: [LevelSmears | null, number] = [null, 0]; // whose smears it shows, as of which change
   worked = 0; // how many cells were worked out so far (for the tests)
 
   /** The floor as it is now: `rest` the marks that no longer change, `moving` those after them, `bled` the bodies' blood. The
@@ -309,6 +361,10 @@ export class PooledFloor {
     }
     this.live = moving.map((m) => m.box);
     changed.push(...this.live, ...this.setPools(bled));
+    const smears = f.smears ?? null;
+    if (smears !== this.smeared[0]) this.smeared = [smears, 0];
+    if (smears) changed.push(...smears.changed(this.smeared[1], "floor").map(([c, r]): Box => [c, r, c, r]));
+    this.smeared[1] = smears?.rev ?? 0;
     const out = merged(changed.map((b) => grown(b, MARGIN, cols, rows)).filter((b) => b[0] <= b[2] && b[1] <= b[3]));
     for (const box of out) this.work(box, moving, f);
     return out;
@@ -372,7 +428,7 @@ export class PooledFloor {
     const [bw, bh] = [(box[2] - box[0] + 1) * POOL_PX, (box[3] - box[1] + 1) * POOL_PX];
     const [dx, dy] = [(box[0] - from[0]) * POOL_PX, (box[1] - from[1]) * POOL_PX];
     const [x, y] = [box[0] * POOL_PX, box[1] * POOL_PX];
-    const all = toned(r, wet, cut, x0, y0, f.opacity).data;
+    const all = toned(r, wet, cut, x0, y0, f.opacity, f.smears?.floor(from)).data;
     const image = g.createImageData(bw, bh); // without the margin
     for (let v = 0; v < bh; v++) image.data.set(all.subarray(((v + dy) * w + dx) * 4, ((v + dy) * w + dx + bw) * 4), v * bw * 4);
     g.putImageData(image, x, y);
@@ -404,7 +460,7 @@ export function blitCells(u: G, image: HTMLCanvasElement, c0: number, r0: number
 const COVERED = 0.3; // a pixel is a body's blood when this much of it is
 
 /** The map's pixels under a body's blood (x, y, x, y, ...), and the cells they are in. */
-function pixelsOf(b: Bled): { box: Box; pixels: number[] } {
+export function pixelsOf(b: Bled): { box: Box; pixels: number[] } {
   const [left, top, right, bottom] = b.box;
   const unit = b.unit * POOL_PX; // in pixels
   const at = (v: number, mid: number) => Math.floor(mid * POOL_PX + (v + 0.5 - b.side / 2) * unit);

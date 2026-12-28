@@ -39,7 +39,8 @@ import type { Fold } from "./morph";
 import { SLAB_SHAPE, STAIR_SHAPE, STOREY, cellSet, floorQuads, slabEdges, stairHeight, stairQuads } from "./levels";
 import { floorCell } from "./pick";
 import { buildSolids, type Quad, type Solids } from "./solids";
-import { builtSides, cornerU, placeStains, sideKey, StainAtlas, type BuiltSide } from "./stains";
+import type { LevelSmears } from "./smears";
+import { builtSides, cornerU, placeStains, sideKey, smearStains, StainAtlas, type BuiltSide } from "./stains";
 import { KIND_NAMES, MAX_VFX, Pieces, SPECK } from "./vfx/arc";
 import { CRACK_HEIGHT, CRACK_SIZE } from "./vfx/dust";
 import { VfxMeshes } from "./vfx/draw";
@@ -375,6 +376,9 @@ export class Level3D implements Lit {
   spurts: { at: [number, number, number]; size: number; ink: [number, number, number] }[] = [];
   /** What the bodies on the level that lost parts bled (scene.ts, as `spurts`): one stain with the floor's blood. */
   bled: Bled[] = [];
+  /** What the dragged bodies laid and wiped here (map-3d-smears: the hand's, scene.ts gives it). */
+  smears: LevelSmears | null = null;
+  private smearsShown = 0; // its last change the floor shows
   private bledShown = "";
   private floorOwed: Box[] = []; // the boxes of cells that changed and are not drawn on the floor's canvas yet
   private floorDue = false; // some of them wait for no young mark's step: drawn on the next display frame
@@ -535,7 +539,7 @@ export class Level3D implements Lit {
    * `whole`: the floor may be drawn whole now (else it waits: the levels are drawn one a frame). */
   step(now: number, whole = true): boolean {
     let moved = false;
-    if (now - this.floorAt >= YOUNG_FRAME_MS && this.bledSig() !== this.bledShown) this.floorDue = true;
+    if (now - this.floorAt >= YOUNG_FRAME_MS && (this.bledSig() !== this.bledShown || (this.smears?.rev ?? 0) !== this.smearsShown)) this.floorDue = true;
     if (this.floorDirty) {
       if (!whole) return false;
       this.drawFloor(now);
@@ -553,6 +557,10 @@ export class Level3D implements Lit {
         this.floorTex.needsUpdate = true;
         moved = true;
       }
+    }
+    if (this.data && now - this.stainAt >= YOUNG_FRAME_MS && this.stainFrom.length && this.stainFrom[0] !== (this.smears?.sidesRev ?? 0)) {
+      this.setStains(this.data); // a dragged body touched a side
+      moved = true;
     }
     if (this.data && now - this.stainAt >= YOUNG_FRAME_MS && this.stainAtlas.young(now)) {
       // a fresh stain lands, runs down and dries: its slot painted again, as the floor's young marks are
@@ -810,10 +818,20 @@ export class Level3D implements Lit {
     if (flows) this.liquid.paint(this.wet.getContext("2d")!, rect, frameAt(now));
     this.ground.bled = this.bled;
     this.bledShown = this.bledSig();
+    this.ground.smears = this.smears;
+    this.smearsShown = this.smears?.rev ?? 0;
+    this.saySmears();
     const lit = this.ground.compose(this.under, this.over, c.place(), d.raised, rect, now, make);
     this.floorOwed.push(...this.ground.changed());
     const lined = drawPaths(this.lines, c.place(), d.paths, d.pathColours);
-    c.ground = { under: this.under, over: lit ? this.over : null, paths: lined ? this.lines : null, liquid: flows ? { image: this.wet, ready: this.liquid.ready } : null };
+    c.ground = { under: this.under, over: lit ? this.over : null, paths: lined ? this.lines : null, tops: this.ground.tops, liquid: flows ? { image: this.wet, ready: this.liquid.ready } : null };
+  }
+
+  /** The `smears` hook (the cells of the floor, the tops and the sides that hold some) and the `wiped` one (cells). */
+  private saySmears(): void {
+    if (!this.smears?.rev && this.hooks.smears === undefined) return;
+    this.say("smears", (this.smears?.holds ?? [0, 0, 0]).join(","));
+    this.say("wiped", String(this.smears?.wipes ?? 0));
   }
 
   private bledSig(): string {
@@ -946,7 +964,7 @@ export class Level3D implements Lit {
   /** The sides' stains (stains.ts): placed again when what they come from changed, the changed slots painted, the
    * sides' `suv` written when the slots moved, the texture sent only when a slot was painted. */
   private setStains(d: SceneData): void {
-    const from = [d.ground, d.spills, this.shown.solids, d.raised, d.round, d.gore, d.overkill, JSON.stringify(d.markStyle), d.freshFrom, d.flames, d.cold, !!d.wet?.light];
+    const from = [this.smears?.sidesRev ?? 0, d.ground, d.spills, this.shown.solids, d.raised, d.round, d.gore, d.overkill, JSON.stringify(d.markStyle), d.freshFrom, d.flames, d.cold, !!d.wet?.light];
     if (from.length === this.stainFrom.length && from.every((v, i) => v === this.stainFrom[i])) return;
     const rebuilt = !this.stainFrom.length;
     this.stainFrom = from;
@@ -955,9 +973,10 @@ export class Level3D implements Lit {
     this.built = built;
     const scene = sceneOf(d.gore, d.raised, d.flames, d.cold, d.liquid?.water ?? [], d.overkill);
     const placed = placeStains(d.ground, built, scene, { style: d.markStyle, round: d.round, freshFrom: d.freshFrom, spills: d.spills, light: !!d.wet?.light });
+    if (this.smears && d.gore) smearStains(placed, built, this.smears, d.ground.length);
     const tallest = Math.max(this.roof?.size ? STOREY : 0, ...d.solids.shapes.map((s) => s[0]));
     const now = performance.now();
-    const { painted, moved, resized } = this.stainAtlas.set(placed, tallest, d.markStyle, now);
+    const { painted, moved, resized } = this.stainAtlas.set(placed, tallest, d.markStyle, now, d.round);
     this.stainAt = now;
     if (resized) {
       this.stainTex.dispose();
@@ -970,6 +989,7 @@ export class Level3D implements Lit {
     const counts = [...placed].map(([k, list]) => `${k}:${list.length}`).sort();
     this.say("stains", `${this.stainAtlas.sides},${this.stainAtlas.slots}`);
     this.say("stainSides", counts.join(";"));
+    this.saySmears();
   }
 
   /** The fresh marks' flights (vfx/gore.ts), planned once each from the Ground's arrivals, on its clock. */

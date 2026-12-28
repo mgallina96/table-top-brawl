@@ -54,7 +54,9 @@ import { LiquidLayer, frameAt } from "../liquid";
 import { Lying } from "../lying";
 import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
+import { POOL_PX } from "../onepool";
 import { Body, cutOf, fallAt, type Picture } from "./bodies";
+import { Bloody, ownBlood, rawEnds } from "./smears";
 import { SIDE } from "./bleeding";
 import { BORDER_PX, borderCanvas, cardCanvas, cardSide, cardsOf, inkAt, LEAN, looksOf, RIM_PX, type Card } from "./cards";
 import { Rag, Room, type V } from "./drag";
@@ -65,7 +67,7 @@ import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMa
 import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
 import { cardAt, flashAt, lungeAt, motionOn, type CardMotion, type Place } from "./moves";
 import { groundAt } from "./grab";
-import { FallClock, FLOOR } from "./ragdoll";
+import { FallClock, FLOOR, partsOff } from "./ragdoll";
 import type { Solids } from "./solids";
 import { MAX_VFX } from "./vfx/arc";
 import type { Rising } from "./vfx/shots";
@@ -99,6 +101,7 @@ const PIECE_GAP = 0.0002; // a piece that came off lies this much over the body,
 const STACK_STEP = 0.001; // bodies that lie over one another: each this much lower than the one before ...
 const STACK = 5; // ... so many of them
 const [SHADE_R, SHADE_FLAT, SHADE_ALPHA, SHADE_AT] = [10.8, 0.54, 0.47, 12]; // a piece's shadow (the fall's units): its radius, its depth's share of it, as dark as this from so high
+const DROP_FAT = 1.3; // a dragged body's drop in the air, times its spot's radius (in the floor's pixels)
 const FLATTENED = 0.01; // a dragged body's heights, in the tactical transition: down to this share of them
 const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
 const LINE_ALPHA = 0.8; // a ghost's line down to the level shown: its opacity
@@ -811,7 +814,12 @@ export class Scene3D implements Stage {
     const ghosts: string[] = [];
     const silhouettes: string[] = [];
     let bodies = 0;
-    for (const { drawn } of this.storeys) if (drawn) [drawn.spurts, drawn.bled] = [[], []];
+    for (const { drawn, z } of this.storeys) {
+      if (!drawn) continue;
+      const drops = this.hand.smears.level(z).drops; // the dragged bodies' (map-3d-smears)
+      drawn.spurts = drops.map((d) => ({ at: [d.x, d.y, d.z], size: (d.size * DROP_FAT) / POOL_PX, ink: [d.ink[0] / 255, d.ink[1] / 255, d.ink[2] / 255] }));
+      drawn.bled = [];
+    }
     for (const s of this.standing) {
       const { card } = s;
       const at = cardAt(this.moves, card.key, card.cell, s.z, t, (p) => this.lift(p) > 0);
@@ -916,6 +924,7 @@ export class Scene3D implements Stage {
       if (shaded) silhouettes.push(card.key);
       places.push(`${card.key}:${s.body.position.x.toFixed(3)},${y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
     }
+    for (const { drawn, z } of this.storeys) if (drawn) this.hand.smears.level(z).bled(drawn.bled);
     this.canvas.dataset.falls = this.standing.flatMap((s) => (s.fallen ? [`${s.card.key},${s.fallen.still ? "rest" : "running"}`] : [])).join(";");
     this.canvas.dataset.places = places.join(";");
     this.canvas.dataset.lit = lits.join(";"); // where each card's light is read
@@ -967,7 +976,7 @@ export class Scene3D implements Stage {
     if (!body.still)
       for (const d of drops) lit.spurts.push({ at: [x + d.x * unit, d.z * unit, z + d.y * unit], size: d.size * unit, ink: inks[d.shade - 1].map((v) => v / 255) as [number, number, number] });
     const ink = [0, 1, 2].map((k) => inks.reduce((sum, c) => sum + c[k], 0) / inks.length) as [number, number, number];
-    lit.bled.push({ key: s.card.key, floor, side: SIDE, box, painted, x, z, unit, ink });
+    lit.bled.push({ key: s.card.key, floor, side: SIDE, box, painted, x, z, unit, ink, death: cause(body.entry, body.lost ?? undefined)!, ages: s.card.look.mat === "blood" });
   }
 
   /** How much higher than their level a fighter at `p` stands: half the steps' height on a stair. */
@@ -1121,7 +1130,7 @@ export class Scene3D implements Stage {
     const m = this.zoomed();
     const chars = Math.max(1, Math.round(box[2] / m.cw));
     const lines = Math.max(1, Math.round(box[3] / m.lh));
-    const key = JSON.stringify([l.cam, l.tactical, m.cw, m.lh, m.dpr, box[2], box[3], this.level.floorRev, d.bg]);
+    const key = JSON.stringify([l.cam, l.tactical, m.cw, m.lh, m.dpr, box[2], box[3], this.level.floorRev, this.hand.smears.level(this.shownZ).rev, d.bg]);
     if (key === this.sheetKey && this.sheetMesh) return this.stepSheet(now);
     const [c0, r0, cw, rh] = l.cam;
     const offset: [number, number] = [l.tactical[0] - 2 * c0, l.tactical[1] - r0];
@@ -1131,6 +1140,7 @@ export class Scene3D implements Stage {
     for (const c of [this.sheetUnder, this.sheetOver, this.sheetLines, this.sheetWet]) if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
     const g = this.sheetGround;
     g.airborne = true;
+    g.smears = this.hand.smears.level(this.shownZ);
     g.setLiquid(d.liquid);
     g.setWet(d.wet, d.raised);
     g.setAcid(d.spills, d.wet, d.raised, now);
@@ -1146,7 +1156,7 @@ export class Scene3D implements Stage {
     this.sheetFrame = frameAt(now);
     if (flows) this.sheetLiquid.paint(this.sheetWet.getContext("2d")!, (x, y) => this.sheetMap.cellRect(x, y), this.sheetFrame);
     const liquid = flows ? { image: this.sheetWet, ready: this.sheetLiquid.ready } : null;
-    this.sheetMap.ground = { under: this.sheetUnder, over: lit ? this.sheetOver : null, paths: lined ? this.sheetLines : null, liquid };
+    this.sheetMap.ground = { under: this.sheetUnder, over: lit ? this.sheetOver : null, paths: lined ? this.sheetLines : null, tops: g.tops, liquid };
     this.sheetMap.coverStains = this.level.floorMap.coverStains;
     this.sheetGrid.rows = this.level.floorGrid.rows.map((row, y) => {
       const out: Cell[] = [];
@@ -1604,7 +1614,20 @@ export class Scene3D implements Stage {
     // where the card's plane has the fall's zero: collapse()'s place, flat, with the foot a rim over its lower edge
     const from: [number, number] = [(cell[0] + size / 2) / unit, (cell[1] + size / 2 + this.footOf(s, body) - RIM_PX * px) / unit - FLOOR];
     const rag = new Rag(fall, from, room, loose, this.lift([cell[0], cell[1], s.z]) / unit);
-    return { key, piece, id: loose ? `${key}/${loose.root}` : key, cause: cause(body.entry, body.lost ?? undefined)!, z: s.z, unit, rag, order: 0 };
+    const own = loose ? `${key}/${loose.root}` : key;
+    const blood = this.bloodOf(s, body, rag, unit, own);
+    return { key, piece, blood, id: own, cause: cause(body.entry, body.lost ?? undefined)!, z: s.z, unit, rag, order: 0 };
+  }
+
+  /** What a body taken for the first time carries of its own blood (map-3d-smears); null with the gore off. */
+  private bloodOf({ card, z }: Standing, body: Body, rag: Rag, unit: number, id: string): Bloody | null {
+    const d = this.storeys[z]?.data;
+    if (!d?.gore) return null;
+    const own = ownBlood(card.stain ?? undefined);
+    const coat = card.stain?.coats.filter((c) => c.soil === "blood") ?? [];
+    const stained = own ? body.bloodied(card.key, { ...card.stain!, coats: coat }, make) : new Set<string>();
+    const stumps = rawEnds(partsOff(body.whole.portrait.parts!, body.lost));
+    return new Bloody(rag, unit, this.hand.smears.level(z), card.key, { own, stained, look: card.look, stumps }, d.markStyle, id);
   }
 
   /** The mouse moved with a body in the hand. */
@@ -1618,7 +1641,8 @@ export class Scene3D implements Stage {
   private stepLevels(now: number): boolean {
     let moved = false;
     let whole = true;
-    for (const { drawn } of this.inScene()) {
+    for (const { drawn, z } of this.inScene()) {
+      drawn.smears = this.hand.smears.level(z);
       const due = drawn.undrawn;
       moved = drawn.step(now, whole) || moved;
       if (due) whole = false;
