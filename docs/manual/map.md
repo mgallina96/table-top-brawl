@@ -323,6 +323,13 @@ a mark on the floor.
   on growing where the others stop: up to some thirty-five lumps, landing farther off, and nearly three times the
   drops. It still has a limit, at about five times the victim's health past the point of death for the lumps, and
   nearer two for the spray.
+- **Parts lost:** with both settings on, in the 3D view, a cut or a blunt blow that goes the victim's whole health past
+  the point of death takes a part off a fighter whose portrait has a body in parts: a blade a head, an arm, a leg or a
+  piece of one, or it cuts them in two at the waist; a blunt blow only limbs. From two and a half times their health,
+  several. The further past death, the farther the parts are thrown, up to twice their health. The stumps spurt and
+  leave pools for about three seconds. Who loses a whole leg in a skirt or a long coat loses it from the knee. A part
+  still belongs to the body: a click on it is a click on the cell they died on. A stab, a fire or bleeding to death takes
+  nothing off, and the map keeps no mark of it.
 - **The blow's shape:** a slashing hit's blood flies off in two curved swooshes of drops; a stab's critical hit
   spurts three times, a short way ahead.
 - **Against a wall:** a spray's drops pile up along the wall's edge instead of being cut off.

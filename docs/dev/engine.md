@@ -278,6 +278,11 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   one cell in `died_at`, a big creature's too. Open air counts as solid: a body over a hole would float.
 - Who died standing has always lost over half their max HP in that turn, so their `force` is always heavy; light and
   normal are for the ones killed on the ground.
+- **`lost` (dismemberment) is chosen once, at the death, and recorded whatever the gore flags**: they only hold it back from the
+  client (`layers.lost_of()`), so turning them on later shows it, and a replay is the same either way. It takes the turn's
+  overkill from `marks.overkills()`, so a death no hit caused has none, and its chances from the fall's own seed, not
+  from the fight's dice: a roll there would change every fight after it. The parts' names are the portrait's; the engine doesn't
+  know which portrait has parts or a garment, the client does.
 - Both keys of the body on the map (`died_at`, `fell`) go together where a fighter stands again somewhere else
   (`R.forget_body()`).
 
