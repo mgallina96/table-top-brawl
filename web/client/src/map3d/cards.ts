@@ -12,13 +12,13 @@
 // than the floor's text; a portrait's pixels at PORTRAIT_PX each), then the chest label (a dark plate and the label's
 // text) and then the fighter's soil (bloodied.ts's painter, as the flat map soils their label) drawn over its ink
 // only. Nothing here assumes the picture is one colour: the plate and the stains go over whatever ink is there.
-import { figureStains, stainGlyph, stainKey, type Stain } from "../bloodied";
+import { figureStains, lookOf, stainGlyph, stainKey, type Stain, type StainLook } from "../bloodied";
 import { ACTOR, SOLID, TOP } from "../grid";
 import { drawMarks, mosaicOf, type FigureEntry, type IconShape } from "../icons";
 import type { MakeCanvas } from "../ground";
 import type { LivingEntry, LyingEntry } from "../lying";
 import type { Cell } from "../protocol";
-import type { FallEntry, Parts } from "./ragdoll";
+import type { FallEntry, LostEntry, Parts } from "./ragdoll";
 
 export const LEAN = 20; // degrees a standing card leans back from upright (upright it looks squashed from up here)
 export const PERSON_CELLS = 1.45; // a person's card: this many cells tall and wide
@@ -76,6 +76,8 @@ export interface Card {
   tag: boolean; // a name tag over them in the side overlay (a body has none)
   stain: Stain | null; // their soil on the picture (map-3d-cards: the gore flag on, acting or not), or none
   fall: FallEntry | null; // a body that goes limp (map-3d-ragdoll: bodies.ts draws it), or null: the card whole
+  lost: LostEntry | null; // what came off that body (dismemberment), or nothing
+  look: StainLook; // what they bleed
   actor: boolean; // the acting fighter (their cell flagged ACTOR): marked, soil kept
 }
 
@@ -84,18 +86,18 @@ export type CellAt = (col: number, row: number) => Cell | null | undefined;
 
 /** What a card's picture depends on: a card with the same looks has the same picture (scene.ts's rebuild key). */
 export function looksOf(c: Card): unknown[] {
-  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.portrait, c.tag, c.stain ? stainKey(c.stain) : "", c.fall];
+  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.portrait, c.tag, c.stain ? stainKey(c.stain) : "", c.fall, c.lost && [c.lost, c.look]];
 }
 
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in
  * `lying`, not living). A fighter in `figures` is their icon over their footprint (a one-cell
  * humanoid's, in `upright`, as tall as a person); the others the person shape. `portraitOf` names their portraits,
- * `falls` how the bodies with parts fell.
+ * `falls` how the bodies with parts fell, `lost` what came off them.
  * `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
  * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
  * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's
  * included (the flat map draws theirs clean, the 3D view doesn't). */
-export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}, falls: Record<string, FallEntry> = {}): Card[] {
+export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}, falls: Record<string, FallEntry> = {}, lost: Record<string, LostEntry> = {}): Card[] {
   const at: CellAt = typeof cells === "function" ? cells : (c, r) => cells[r]?.[c];
   const figs = new Map(figures.map((f) => [f[3], f]));
   const down = new Map(lying.map((e) => [e[2], e]));
@@ -124,6 +126,8 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
       tag: alive,
       stain: stains.get(key) ?? null,
       fall: (!alive && falls[key]) || null,
+      lost: (!alive && lost[key]) || null,
+      look: lookOf(fell?.[5]),
       actor,
     };
   };

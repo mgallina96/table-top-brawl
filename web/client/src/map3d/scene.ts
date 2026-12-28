@@ -17,7 +17,7 @@
 // map), read at the point's place on the floor.
 //
 // Motions (map-3d-motion) play here too: the cards follow the frames' `living` on the motion's time (moves.ts), tip
-// over on the lying labels' clock (lying.ts) or, a body with parts, go limp (map-3d-ragdoll: bodies.ts), lunge on a strike and take a frame's flash; the shots fly as sprites and
+// over on the lying labels' clock (lying.ts) or, a body with parts, go limp (map-3d-ragdoll: bodies.ts; what a kill took off lies as cards of its own, its blood a plane on the floor: dismemberment), lunge on a strike and take a frame's flash; the shots fly as sprites and
 // the callouts float as tags. The effects are the scene's own (map-3d-vfx: vfx/): flames rise, gore and chips fly and
 // land, dust rises, acid arcs and shots trail, as mosaic pieces from the flat layers' plans, with embers over the
 // flames (embers.ts); a crack is drawn over the held fighter. The floor (Ground.airborne) shows a fresh mark's flying
@@ -51,7 +51,8 @@ import { LiquidLayer, frameAt } from "../liquid";
 import { Lying } from "../lying";
 import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
-import { Body, cutOf } from "./bodies";
+import { Body, cutOf, type Picture } from "./bodies";
+import { SIDE } from "./bleeding";
 import { BORDER_PX, borderCanvas, cardCanvas, cardSide, cardsOf, inkAt, LEAN, looksOf, RIM_PX, type Card } from "./cards";
 import { Labels, type Label } from "./labels";
 import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
@@ -87,6 +88,13 @@ const ONE = new THREE.Vector3(1, 1, 1);
 export const FOLD_Y = 0.03; // a card folded onto its footprint lies this high (as a lying one does)
 export const BODY_Y = 0.028; // ... and a body in parts: under a living fighter who lies on the cell it reaches over
 export const SHEET_Y = 0.004; // the tactical sheet lies this high over the floor
+export const POOL_Y = 0.008; // the blood of a body that lost parts: over the floor, under every ring, card and shadow
+const POOL_ALPHA = 0.85;
+const POOL_ORDER = 0.5; // drawn after the floor, before what lies on it; one body's after another's, by STACK_STEP
+const PIECE_GAP = 0.0002; // a piece that came off lies this much over the body, and over the piece before it
+const STACK_STEP = 0.001; // bodies that lie over one another: each this much lower than the one before ...
+const STACK = 5; // ... so many of them
+const [SHADE_R, SHADE_FLAT, SHADE_ALPHA, SHADE_AT] = [10.8, 0.54, 0.47, 12]; // a piece's shadow (the fall's units): its radius, its depth's share of it, as dark as this from so high
 const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
 const LINE_ALPHA = 0.8; // a ghost's line down to the level shown: its opacity
 const HOVER_Y = 0.012; // the hovered cell's outline: just over the floor
@@ -155,6 +163,14 @@ interface Eye {
   r: number;
 }
 
+/** A piece that came off a body (dismemberment): a card of its own on the body's. */
+interface Plate {
+  picture: Picture;
+  mesh: THREE.Mesh;
+  border: THREE.Mesh | null;
+  shadow: THREE.Mesh; // on the floor under it while it flies
+}
+
 /** A fighter in the scene: their card, its picture, its shadow, its ring and tag (the side overlay's) and the
  * actor's marker. */
 interface Standing {
@@ -171,12 +187,17 @@ interface Standing {
   top: THREE.Vector3; // ... and where that is now (the card may lie)
   fallen: Body | null; // a body gone limp, or going (map-3d-ragdoll): its picture is drawn again as it falls
   border: THREE.Mesh | null; // a portrait's border in its side's colour (the side overlay's)
-  shade: THREE.Mesh | null; // their silhouette, once they had one (map-3d-levels)
+  pieces: Plate[]; // what came off the body
+  pool: { mesh: THREE.Mesh; on: string } | null; // its blood on the floor, and what its cells were last built from
+  shades: THREE.Mesh[]; // their silhouette, the card's and its pieces', once they had one (map-3d-levels)
   line: THREE.Line | null; // a ghost's line down to the level shown, once they were one
   ghost: boolean; // on a level above the one shown, now
   hidden: boolean; // under a floor of the level shown: no tag, no callout
   litAt: string; // the floor cell the card's light is read at, as last set (the attribute follows the card)
 }
+
+/** A fighter's card and the pieces that came off it. */
+const meshesOf = (s: Standing): THREE.Mesh[] => [s.mesh, ...s.pieces.map((p) => p.mesh)];
 
 /** Whether a WebGL2 renderer could be made here, by Gpu.can()'s rules (`off`: `?gpu=0`). */
 export function makeRenderer(canvas: HTMLCanvasElement, off: boolean): THREE.WebGLRenderer | null {
@@ -619,6 +640,7 @@ export class Scene3D implements Stage {
     this.canvas.dataset.borders = this.standing.flatMap((s) => (s.border ? [s.card.key] : [])).join(";"); // bordered, not filled
     this.canvas.dataset.sides = sideOverlay ? "1" : "0";
     this.canvas.dataset.soil = cards.flatMap((c) => (c.stain ? [`${c.key}=${stainKey(c.stain)}`] : [])).join(";");
+    this.canvas.dataset.lost = this.standing.flatMap((s) => (s.pieces.length ? [`${s.card.key}=${s.pieces.map((p) => p.picture.loose!.root).join(",")}`] : [])).join(";");
     this.canvas.dataset.actor = cards.find((c) => c.actor)?.key ?? "";
     this.canvas.dataset.chest = cards.flatMap((c) => (c.label.trim() && !(c.portrait && portraits?.[c.portrait]) ? [`${c.key}=${c.label.trim()}`] : [])).join(";");
     this.pose(performance.now());
@@ -628,7 +650,7 @@ export class Scene3D implements Stage {
   private cardsNow(): { card: Card; z: number }[] {
     const out: { card: Card; z: number }[] = [];
     for (const { data: d, grid, z } of this.storeys)
-      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls)) out.push({ card, z }); // the cells as patched
+      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost)) out.push({ card, z }); // the cells as patched
     if (!this.leveled) return out;
     // one card a fighter, on whichever level they live
     const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));
@@ -674,7 +696,7 @@ export class Scene3D implements Stage {
   private stand(card: Card, d: Pick<SceneData, "icons" | "portraits" | "sideOverlay">, looks: string): Standing {
     const portrait = card.portrait ? d.portraits[card.portrait] : undefined;
     const cut = card.fall ? cutOf(portrait) : null;
-    const fallen = cut ? new Body(cut, card.fall!, card.key, card.stain, make, d.sideOverlay) : null;
+    const fallen = cut ? new Body(cut, card.fall!, card.key, card.stain, make, d.sideOverlay, card.lost, card.look) : null;
     fallen?.draw(this.falling.since(card.key, performance.now()));
     const picture = fallen?.canvas ?? cardCanvas(card, d.icons, make, d.portraits);
     const [cx, cz] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
@@ -682,16 +704,12 @@ export class Scene3D implements Stage {
     // a portrait's arm held up reaches over the card's height
     const [w, h] = portrait && !fallen ? [picture.width * px, picture.height * px] : [card.w, card.h];
     const box: Box = fallen ? bodyBox(fallen, px) : [-w / 2, 0, w / 2, h];
-    const material = this.material(this.texture(picture), CARD_LEAST, { transparent: true, side: THREE.DoubleSide });
+    const { mesh, border } = this.plate(card, picture, d.sideOverlay && portrait ? (fallen?.border ?? borderCanvas(portrait, make)) : null, box, px);
+    const material = mesh.material as THREE.ShaderMaterial;
     if (d.sideOverlay && !portrait) {
       const c = new THREE.Color(card.colour);
       material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1); // unlit, one colour (side-overlay)
     }
-    const mesh = new THREE.Mesh(plate(box, [cx, cz]), material);
-    mesh.renderOrder = 3;
-    const outline = d.sideOverlay && portrait ? (fallen?.border ?? borderCanvas(portrait, make)) : null;
-    const border = outline ? this.border(card, outline, box, BORDER_PX * px) : null;
-    if (border) mesh.add(border);
     const body = new THREE.Group();
     body.position.set(cx, 0, cz);
     const flat = (g: THREE.BufferGeometry, color: string, opacity: number, y: number) => {
@@ -719,8 +737,25 @@ export class Scene3D implements Stage {
       tag.position.copy(topStand);
       body.add(tag);
     }
+    const pieces = (fallen?.pieces ?? []).map((of): Plate => {
+      const own = this.plate(card, of.canvas, of.border, [0, 0, of.canvas.width * px, of.canvas.height * px], px);
+      const shadow = flat(new THREE.CircleGeometry(1, 24).scale(1, SHADE_FLAT, 1), "#000000", SHADE_ALPHA, POOL_Y);
+      mesh.add(own.mesh);
+      body.add(shadow);
+      return { picture: of, shadow, ...own };
+    });
     this.scene.add(body);
-    return { card, z: 0, fallen, border, shade: null, line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+    return { card, z: 0, fallen, border, pieces, pool: null, shades: [], line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+  }
+
+  /** A picture as a card's plane, `box` on it (`px` cells a pixel), with its `outline` behind it. */
+  private plate(card: Card, picture: HTMLCanvasElement, outline: HTMLCanvasElement | null, box: Box, px: number): Pick<Plate, "mesh" | "border"> {
+    const material = this.material(this.texture(picture), CARD_LEAST, { transparent: true, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(plate(box, [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2]), material);
+    mesh.renderOrder = 3;
+    const border = outline ? this.border(card, outline, box, BORDER_PX * px) : null;
+    if (border) mesh.add(border);
+    return { mesh, border };
   }
 
   /** A portrait's border in the side overlay: `canvas` (borderCanvas(), or a body's) unlit in the side's colour, `out`
@@ -749,6 +784,8 @@ export class Scene3D implements Stage {
     const rings: string[] = [];
     const ghosts: string[] = [];
     const silhouettes: string[] = [];
+    let bodies = 0;
+    for (const { drawn } of this.storeys) if (drawn) drawn.spurts = [];
     for (const s of this.standing) {
       const { card } = s;
       const at = cardAt(this.moves, card.key, card.cell, s.z, t, (p) => this.lift(p) > 0);
@@ -764,7 +801,7 @@ export class Scene3D implements Stage {
       // the turn: 0 standing, 1 lying flat toward the side (the angle's sign); the lying clock knows every lying
       // card (one never drawn standing lies at once), and a turn just started reads 0 (not in keyAngles())
       const angle = angles.get(card.key) ?? 0;
-      if (s.fallen) this.collapse(s, s.fallen, now);
+      if (s.fallen) this.collapse(s, s.fallen, now, bodies++ % STACK);
       const share = s.fallen ? s.fallen.tip : Math.min(1, Math.abs(angle) / (Math.PI / 2));
       const side = s.fallen ? card.side : angle < 0 ? -1 : 1;
       const foot = FOOT_AHEAD * card.size;
@@ -791,9 +828,11 @@ export class Scene3D implements Stage {
       const litAt = `${centre[0].toFixed(3)},${centre[1].toFixed(3)}`;
       if (litAt !== s.litAt) {
         s.litAt = litAt;
-        const lit = s.mesh.geometry.getAttribute("lit") as THREE.BufferAttribute;
-        for (let i = 0; i < lit.count; i++) lit.setXY(i, centre[0], centre[1]);
-        lit.needsUpdate = true;
+        for (const mesh of meshesOf(s)) {
+          const lit = mesh.geometry.getAttribute("lit") as THREE.BufferAttribute;
+          for (let i = 0; i < lit.count; i++) lit.setXY(i, centre[0], centre[1]);
+          lit.needsUpdate = true;
+        }
       }
       lits.push(`${card.key}:${s.litAt}`);
       // a frame's flash on the cards of the flashed cells
@@ -806,32 +845,42 @@ export class Scene3D implements Stage {
       if (s.tag?.visible) tags.push(card.key);
       if (s.feet[1]?.visible) rings.push(card.key); // the side's ring (the overlay's)
       const flash = flashAt(this.moves, cells, t, z);
-      const material = s.mesh.material as THREE.ShaderMaterial;
-      const uniforms = material.uniforms;
       const on = this.storeys[z]?.drawn;
       const lit = on && !on.resting ? on : null; // a ghost has no light: their level isn't drawn
-      [uniforms.mul.value, uniforms.scr.value] = lit ? [lit.mul, lit.scr] : [this.plainMul, this.plainScr]; // made again when the level's shape changes
-      (uniforms.cells.value as THREE.Vector2).set(Math.max(1, this.level.cols), Math.max(1, this.level.rows));
-      uniforms.dim.value = dimOf(at.level, this.at);
       // a ghost: a living fighter on a level above, faded out by the tactical view; their dead aren't drawn
       const seen = card.tag ? 1 - (1 - GHOST * this.fold.fade) * up : 1 - up;
-      uniforms.veil.value = seen;
-      s.mesh.visible = seen > 0;
-      material.depthWrite = !s.ghost;
-      if (s.border) {
-        const m = s.border.material as THREE.ShaderMaterial;
+      const shine = ({ material }: THREE.Mesh, veil: number) => {
+        const { uniforms } = material as THREE.ShaderMaterial;
+        [uniforms.mul.value, uniforms.scr.value] = lit ? [lit.mul, lit.scr] : [this.plainMul, this.plainScr]; // made again when the level's shape changes
+        (uniforms.cells.value as THREE.Vector2).set(Math.max(1, this.level.cols), Math.max(1, this.level.rows));
+        uniforms.dim.value = dimOf(at.level, this.at);
+        uniforms.veil.value = veil;
+        const tint = uniforms.tint.value as THREE.Vector4;
+        if (flash) {
+          const c = new THREE.Color(flash[0]);
+          tint.set(c.r, c.g, c.b, Math.min(1, flash[1]) * 0.85);
+        } else tint.set(0, 0, 0, 0);
+      };
+      for (const mesh of meshesOf(s)) {
+        shine(mesh, seen);
+        (mesh.material as THREE.ShaderMaterial).depthWrite = !s.ghost;
+      }
+      s.mesh.visible = seen > 0; // and its pieces with it
+      for (const border of [s.border, ...s.pieces.map((p) => p.border)]) {
+        if (!border) continue;
+        const m = border.material as THREE.ShaderMaterial;
         m.uniforms.veil.value = seen;
         m.depthWrite = !s.ghost;
+      }
+      if (s.fallen?.floor) {
+        this.bleed(s, s.fallen, lit, bodies, -this.lift(at.from) * (1 - e));
+        if (s.pool) shine(s.pool.mesh, seen * this.fold.fade);
+        for (const { shadow } of s.pieces) (shadow.material as THREE.MeshBasicMaterial).opacity *= seen * this.fold.fade;
       }
       this.ghostLine(s, y, card.tag ? up : 0);
       const shaded = below && !s.hidden;
       this.silhouette(s, shaded ? this.fold.fade : 0);
       if (shaded) silhouettes.push(card.key);
-      const tint = uniforms.tint.value as THREE.Vector4;
-      if (flash) {
-        const c = new THREE.Color(flash[0]);
-        tint.set(c.r, c.g, c.b, Math.min(1, flash[1]) * 0.85);
-      } else tint.set(0, 0, 0, 0);
       places.push(`${card.key}:${s.body.position.x.toFixed(3)},${y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
     }
     this.canvas.dataset.falls = this.standing.flatMap((s) => (s.fallen ? [`${s.card.key},${s.fallen.still ? "rest" : "running"}`] : [])).join(";");
@@ -846,15 +895,62 @@ export class Scene3D implements Stage {
   /** A body's picture and its card at `now` (map-3d-ragdoll): the pose of the time since it fell. The card tips from its
    * lean back onto the floor about its foot, which stays where they stood but for what the blow carries it up or down the
    * map: the body lies where it fell. One killed lying is flat throughout, the middle of the card they lay on on their
-   * cell's. The tactical transition lays it flat sooner. */
-  private collapse(s: Standing, body: Body, now: number): void {
+   * cell's. The tactical transition lays it flat sooner. What came off lies on the same plane, each piece's own card
+   * where its canvas is. `under`: how many bodies lie over it, where they cross. */
+  private collapse(s: Standing, body: Body, now: number, under: number): void {
     if (!body.still && body.draw(this.falling.since(s.card.key, now)))
-      for (const m of [s.mesh, s.border]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
+      for (const m of [s.border, s.pool?.mesh, ...meshesOf(s), ...s.pieces.map((p) => p.border)]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
     const flat = Math.max(body.tip, this.fold.e);
-    const px = s.card.w / cardSide(body.cut.portrait);
+    const px = s.card.w / cardSide(body.whole.portrait);
     const foot = body.lay === null ? FOOT_AHEAD * s.card.size + body.carry * px : (body.lay + RIM_PX) * px;
     s.mesh.quaternion.setFromAxisAngle(X_AXIS, -(LEAN + (90 - LEAN) * flat) * RAD);
-    s.mesh.position.set(0, BODY_Y * flat, foot);
+    s.mesh.position.set(0, (BODY_Y - under * STACK_STEP) * flat, foot);
+    const unit = px * body.unit; // one of the fall's, in cells
+    s.pieces.forEach(({ picture, mesh, shadow }, i) => {
+      const [x, y] = picture.foot;
+      mesh.position.set(-x * px, (RIM_PX - y) * px, (i + 1) * PIECE_GAP + picture.lift * px);
+      const [east, south, up] = picture.over;
+      shadow.position.set(east * unit, POOL_Y, south * unit);
+      shadow.scale.setScalar(SHADE_R * unit);
+      (shadow.material as THREE.MeshBasicMaterial).opacity = SHADE_ALPHA * Math.min(1, up / SHADE_AT);
+      shadow.visible = !body.still && up > 0;
+    });
+  }
+
+  /** A body's blood: its drops in the air given to the level it lies on (`lit`), its pools a plane on that level's floor,
+   * cell by cell, each lit where it is and none over open air or past the map. `drop`: how much higher than the floor
+   * the body's group is. */
+  private bleed(s: Standing, body: Body, lit: Level3D | null, order: number, drop: number): void {
+    const { x, z } = s.body.position;
+    const unit = (s.card.w / cardSide(body.whole.portrait)) * body.unit;
+    const inks = body.shades.map((c) => [c >> 16, (c >> 8) & 255, c & 255].map((v) => v / 255) as [number, number, number]);
+    if (lit && !body.still) for (const d of body.bled!.drops) lit.spurts.push({ at: [x + d.x * unit, d.z * unit, z + d.y * unit], size: d.size * unit, ink: inks[d.shade - 1] });
+    if (!lit) return;
+    const on = JSON.stringify([lit.z, lit.win, x, z, lit.data?.solids.open ?? []]);
+    if (s.pool?.on !== on) {
+      const q = new Quads();
+      const far = (SIDE / 2) * unit;
+      const within = (v: number, about: number) => Math.min(about + far, Math.max(about - far, v));
+      for (let c = Math.floor(x - far); c < x + far; c++)
+        for (let r = Math.floor(z - far); r < z + far; r++) {
+          if (!lit.cellOn(c + 0.5, r + 0.5)) continue;
+          const [x0, x1, z0, z1] = [within(c, x), within(c + 1, x), within(r, z), within(r + 1, z)];
+          const at = [[x0, z1], [x1, z1], [x1, z0], [x0, z0]];
+          q.add(at.map(([a, b]) => [a - x, 0, b - z]), at.map(([a, b]) => [0.5 + (a - x) / far / 2, 0.5 - (b - z) / far / 2]), at, ONES);
+        }
+      if (s.pool) {
+        s.pool.mesh.geometry.dispose();
+        s.pool.mesh.geometry = q.build();
+        s.pool.on = on;
+      } else {
+        const mesh = new THREE.Mesh(q.build(), this.material(this.texture(body.floor!), 0, { transparent: true, depthWrite: false }));
+        (mesh.material as THREE.ShaderMaterial).uniforms.alpha.value = POOL_ALPHA;
+        s.pool = { mesh, on };
+        s.body.add(mesh);
+      }
+    }
+    s.pool.mesh.renderOrder = POOL_ORDER - order * STACK_STEP;
+    s.pool.mesh.position.y = POOL_Y + drop;
   }
 
   /** How much higher than their level a fighter at `p` stands: half the steps' height on a stair. */
@@ -883,18 +979,20 @@ export class Scene3D implements Stage {
   /** The card's silhouette at `share` of its opacity (0: none): the card again, in their side's colour, only where
    * something is in front of it. A child of the card, so it moves and folds with it. */
   private silhouette(s: Standing, share: number): void {
-    if (share > 0 && !s.shade) {
-      const map = (s.mesh.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture;
+    for (const mesh of share > 0 && !s.shades.length ? meshesOf(s) : []) {
+      const map = (mesh.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture;
       const material = this.material(map, 0, { transparent: true, side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.GreaterDepth });
       const c = new THREE.Color().setStyle(s.card.colour, THREE.NoColorSpace); // a display value, as it goes out
       material.uniforms.sideInk.value.set(c.r, c.g, c.b, 1);
-      s.shade = new THREE.Mesh(s.mesh.geometry, material);
-      s.shade.renderOrder = 2; // before the cards: only the floors and what stands on them are in front of it
-      s.mesh.add(s.shade);
+      const shade = new THREE.Mesh(mesh.geometry, material);
+      shade.renderOrder = 2; // before the cards: only the floors and what stands on them are in front of it
+      mesh.add(shade);
+      s.shades.push(shade);
     }
-    if (!s.shade) return;
-    s.shade.visible = share > 0;
-    (s.shade.material as THREE.ShaderMaterial).uniforms.veil.value = SILHOUETTE * share;
+    for (const shade of s.shades) {
+      shade.visible = share > 0;
+      (shade.material as THREE.ShaderMaterial).uniforms.veil.value = SILHOUETTE * share;
+    }
   }
 
   /** `o` out of the scene, its geometry and its own textures given back (not `kept`'s); its materials after the next
@@ -1131,7 +1229,7 @@ export class Scene3D implements Stage {
    * effects, the background beyond the level, the shared uniforms (the cards are folded by pose()). */
   private applyFold(): void {
     const f = this.fold;
-    for (const m of [this.sheetMesh, ...this.standing.flatMap((s) => [s.mesh, s.shade])]) if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
+    for (const m of [this.sheetMesh, ...this.standing.flatMap((s) => [...meshesOf(s), ...s.shades, s.pool?.mesh])]) if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
     if (this.sheetMesh) {
       const u = (this.sheetMesh.material as THREE.ShaderMaterial).uniforms;
       u.alpha.value = f.outside;
@@ -1376,8 +1474,12 @@ export class Scene3D implements Stage {
     this.scene.updateMatrixWorld();
     const cards = this.standing.flatMap((s) => {
       if (s.ghost) return []; // the cell under a ghost is the likely target, and `>` is one key away
-      const hit = this.ray.intersectObject(s.mesh, false)[0];
-      return hit?.uv && inkAt(s.picture, hit.uv.x, hit.uv.y) ? [{ s, far: hit.distance }] : [];
+      // the card, or a piece that came off it: a click on that is one on the body
+      const hits = [{ mesh: s.mesh, picture: s.picture }, ...s.pieces.map((p) => ({ mesh: p.mesh, picture: p.picture.canvas }))].flatMap(({ mesh, picture }) => {
+        const hit = this.ray.intersectObject(mesh, false)[0];
+        return hit?.uv && inkAt(picture, hit.uv.x, hit.uv.y) ? [hit.distance] : [];
+      });
+      return hits.length ? [{ s, far: Math.min(...hits) }] : [];
     });
     const place = ({ s }: { s: Standing }) => ({ cell: s.card.cell, z: s.z });
     if (!this.leveled) {
@@ -1393,7 +1495,7 @@ export class Scene3D implements Stage {
     under.sort((a, b) => a.far - b.far);
     const near = under[0]?.far ?? Infinity;
     // a living one before a body: it may lie on the next cell, over their feet
-    const card = cards.sort((a, b) => Number(b.s.card.tag) - Number(a.s.card.tag) || a.far - b.far).find((c) => c.far <= near || c.s.shade?.visible);
+    const card = cards.sort((a, b) => Number(b.s.card.tag) - Number(a.s.card.tag) || a.far - b.far).find((c) => c.far <= near || c.s.shades[0]?.visible);
     if (card) return place(card);
     return under.length ? { cell: under[0].cell, z: under[0].z } : null;
   }

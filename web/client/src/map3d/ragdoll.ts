@@ -4,9 +4,12 @@
 // floor about its foot; gravity in the plane fades with the tip, and the blow's share over the map's rows carries the
 // whole card (`carry`). Nothing pulls it back to its cell: what is solid round the cell stops it. One killed lying starts turned a quarter, the card flat: no weight in
 // its plane, only the blow's jolt and the limbs letting go.
+// A kill far past death takes parts off (dismemberment: `lost`): cut from the joint they hung from before the first step
+// and thrown as the overkill has it. They share the plane, the steps and the solid cells with the body, and nothing else:
+// nothing of theirs moves it.
 // What the body wears over its legs hangs on it (garments.ts): it moves nothing of the body, but that a skirt keeps the
 // knees within its hem.
-// The numbers were tuned by eye with the user on the prototypes (openspec: map-3d-ragdoll and free-falls, prototype/): the
+// The numbers were tuned by eye with the user on the prototypes (openspec: map-3d-ragdoll, free-falls and dismemberment, prototype/): the
 // falls are what they approved, so compare with them before changing one.
 //
 // No clock and no Math.random: the time comes in, the chance from the seed, and steps are counted, so the same inputs
@@ -29,7 +32,15 @@ export interface Parts {
  * the room: the cells free to the west, the north, the east and the south of theirs. */
 export type FallEntry = [side: number, force: string, seed: number, push: [number, number], stood: boolean, room: [number, number, number, number]];
 
+/** What a kill took off (dismemberment), as the map node's `lost` has it: the harm, the overkill, the parts (pieces'
+ * names, or HALF). */
+export type LostEntry = [harm: string, over: number, parts: string[]];
+
+export const HALF = "half"; // the body cut in two at the waist: the part that comes off is all that is above it
+const WAIST = 0.3; // where: this share of the way from the pelvis to the neck, over the top of every garment
+const THROW = [1, 2]; // the least and the most of the throw, else the overkill itself
 export const FLOOR = 96; // the floor's line, and the figure's height
+export const FAR = 3; // the most free cells `room` tells of on a side (falls.py): this many, and nothing solid is known there
 export const STEP = 1 / 240; // a step, in seconds
 export const LONGEST = 2.2; // at rest by then
 export const FORCES: Record<string, number> = { light: 0.6, normal: 1, heavy: 1.6 };
@@ -82,6 +93,7 @@ const PUSHED: [string, number][] = [ // the blow's share each point takes
   ["neck", 1], ["left_shoulder", 0.95], ["right_shoulder", 0.95], ["top", 1.25], ["pelvis", 0.45], ["left_hip", 0.4], ["right_hip", 0.4],
   ["left_elbow", 0.8], ["right_elbow", 0.8], ["left_wrist", 0.6], ["right_wrist", 0.6],
 ];
+const ABOVE = ["neck", "left_shoulder", "right_shoulder"]; // the trunk's points over the waist
 const CHEST = ["neck", "left_shoulder", "right_shoulder", "top"];
 const JOLT: [string, number][] = [ // the share of the blow each point of one lying takes: the body bends round it
   ["neck", 1], ["left_shoulder", 1], ["right_shoulder", 1], ["pelvis", 0.75], ["left_hip", 0.7], ["right_hip", 0.7], ["top", 0.35],
@@ -97,6 +109,11 @@ const LET_GO: [string, string, number, number][] = [ // their limbs slide off, a
 const LOOSE: [string, number][] = [ // spread as the card lands: this fast
   ["left_wrist", 430], ["right_wrist", 430], ["left_elbow", 170], ["right_elbow", 170], ["left_ankle", 150], ["right_ankle", 150], ["top", 40],
 ];
+// what came off (dismemberment): how fast it is thrown, how fast it spins, how long and how high one killed lying loses
+// flies over the floor (from and to; a standing one's falls with the card), and how it slows in the air, then on the floor
+const [THROWN, RISES, SPIN, AIR, HOP] = [[105, 180], [60, 190], [3, 9], [0.34, 0.5], [16, 32]];
+const [ASTRAY, ALOFT, LANDED] = [0.6, 0.8, [14, 40]];
+const HEAVY = { thrown: 0.6, rises: 0.5, spin: 0.4, hop: 0.35, own: 0.6 }; // half a body: these shares, and its own way kept
 const MIDDLE = ["pelvis", "neck", "top", "left_knee", "right_knee"]; // what the body's middle is the middle of
 
 interface Point {
@@ -110,6 +127,17 @@ interface Point {
   light: boolean; // an arm's
   pad: number; // how far over the floor's line it stays
   grip: number; // how much of its slide the floor takes, a round
+}
+
+/** What came off in one piece: its first part and all of them, its points, the joint left on the body, and (killed lying)
+ * how long it is in the air and how high it hops. */
+export interface Loose {
+  root: string;
+  parts: string[];
+  keys: string[];
+  stump: string;
+  air: number;
+  hop: number;
 }
 
 /** A part's place: the cosine and sine of its turn, its joint now (x, y) and in the T-pose (rx, ry). */
@@ -126,7 +154,7 @@ interface Held<Q extends { x: number; y: number }> {
 }
 
 /** Chances from 0 to 1 from a whole number (mulberry32). */
-function chances(seed: number): () => number {
+export function chances(seed: number): () => number {
   let s = seed;
   return () => {
     s |= 0;
@@ -161,6 +189,19 @@ export function jointsOf(parts: Parts, tall: number): Record<string, [number, nu
   return j;
 }
 
+/** The waist, where a body is cut in half: a joint of the T-pose `rest`. */
+export function waistOf(rest: Record<string, [number, number]>): [number, number] {
+  const at = (i: 0 | 1) => rest.pelvis[i] + WAIST * (rest.neck[i] - rest.pelvis[i]);
+  return [at(0), at(1)];
+}
+
+/** The parts of `lost` that come off this figure: a garment over the legs hides a whole one, so its lower leg does. */
+export function partsOff(parts: Parts, lost: LostEntry | null): string[] {
+  if (!lost) return [];
+  const clad = !!parts.garments?.length;
+  return [...new Set(lost[2].map((name) => (clad ? name.replace("upper_leg", "lower_leg") : name)))];
+}
+
 /** One fall, from the figure in the portrait's pose (`parts.stand`), standing or lying as the tipped card shows it, to
  * the body at rest. */
 export class Fall {
@@ -172,13 +213,20 @@ export class Fall {
   readonly bones: [string, string, number][] = []; // two points and their distance
   private readonly restAngle: Record<string, number> = {};
   private readonly tipFor: number;
-  private readonly loose: [number, number];
+  private readonly spread: [number, number];
   private landed = false;
   /** How far each joint may turn, in degrees: BONES' limits, wide enough for the pose the figure starts in. */
   readonly limits: Record<string, [number, number]>;
   private readonly worn: Nets;
   private readonly all: Point[];
   private readonly links: [Point, Point, number][];
+  /** What came off, each in one piece, in `lost`'s order. */
+  readonly loose: Loose[] = [];
+  /** The parts, as they hang once the lost ones are cut. */
+  bone: Record<string, Bone> = BONES;
+  private limited: { name: string; joint: string; end: string; from: string }[] = LIMITED;
+  private readonly flying = new Map<Point, Loose>();
+  private rested: [Point, number, number][] = []; // the body at rest while a piece still moves
   /** How far the blow has carried the whole body over the map's rows (south: more), one killed standing. */
   carry = 0;
   private speed = 0; // the carry's
@@ -189,7 +237,7 @@ export class Fall {
   /** One killed standing: the lines in their plane where the solid cells to the north and to the south are. */
   private span: [number, number] = [-Infinity, Infinity];
 
-  constructor(parts: Parts, tall: number, [side, force, seed, push, stood, room]: FallEntry) {
+  constructor(parts: Parts, tall: number, [side, force, seed, push, stood, room]: FallEntry, lost: LostEntry | null = null) {
     this.flat = !stood;
     this.solid = room.map((free) => (free + 0.5) * CELL) as [number, number, number, number];
     const j = (this.rest = jointsOf(parts, tall));
@@ -211,9 +259,10 @@ export class Fall {
     this.links = this.bones.map(([a, b, l]) => [p[a], p[b], l]);
     if (!stood) {
       this.jolt(side, FORCES[force] ?? 1, push, chances(seed * 7919 + 13));
-      this.loose = [0, 0];
+      this.spread = [0, 0];
       this.tipFor = 0;
       this.flap(0);
+      this.sever(partsOff(parts, lost), push[0] || push[1] ? push : [side, 0], lost?.[1] ?? 0, seed);
       return;
     }
     // the blow: at the chest and the head, away from the striker; the knees give way, to a side the seed picks. Its share
@@ -237,9 +286,111 @@ export class Fall {
     p.top.vx += n() * 45;
     const lean = side * (r() * 70 - 15);
     for (const k of CHEST) p[k].vx += lean;
-    this.loose = [r(), r()];
+    this.spread = [r(), r()];
     this.tipFor = 0.62 + 0.08 * r();
     this.flap(0);
+    this.sever(partsOff(parts, lost), [side, 0], lost?.[1] ?? 0, seed);
+  }
+
+  /** The parts `off` cut from what they hung from, before the first step, and thrown along `way` (the card's plane) as
+   * hard as the overkill `over` has it. */
+  private sever(off: string[], way: [number, number], over: number, seed: number): void {
+    if (!off.length) return;
+    this.bone = Object.fromEntries(Object.entries(BONES).map(([k, b]) => [k, { ...b }]));
+    const stumps: Record<string, string> = {};
+    if (off.includes(HALF)) stumps[HALF] = this.halve();
+    for (const name of off) if (name !== HALF) stumps[name] = this.cut(name);
+    this.all.push(...Object.values(this.points).slice(this.all.length));
+    this.links.splice(0, this.links.length, ...this.bones.map(([a, b, l]): [Point, Point, number] => [this.points[a], this.points[b], l]));
+    this.limited = LIMITED.filter(({ name }) => !off.includes(name)).map(({ name }) => ({ name, ...this.bone[name] }));
+    const r = chances(seed * 15485863 + 29);
+    for (const root of off) {
+      const parts = [root];
+      for (const [k, b] of Object.entries(this.bone)) if (parts.includes(b.parent!) && !off.includes(k)) parts.push(k);
+      this.fling({ root, parts, keys: [this.bone[root].joint, ...parts.map((k) => this.bone[k].end)], stump: stumps[root], air: 0, hop: 0 }, way, Math.min(THROW[1], Math.max(THROW[0], over)), r);
+    }
+  }
+
+  /** A limb or the head cut at its joint: it gets a point of its own there. The joint left on the body. */
+  private cut(name: string): string {
+    const p = this.points;
+    const b = this.bone[name];
+    const [stump, own] = [b.joint, `${name}:cut`];
+    p[own] = { ...p[stump], w: p[b.end].w, light: false };
+    this.rest[own] = this.rest[stump];
+    this.bones.find(([x, y]) => x === stump && y === b.end)![0] = own;
+    b.joint = own;
+    for (const o of Object.values(this.bone)) if (o.parent === name) o.from = own;
+    return stump;
+  }
+
+  /** The body cut through the waist: the trunk is two rigid halves, each with a point of its own at the cut. The torso
+   * stays the hips'; HALF is the other, and the head and the arms hang from it. The point left on the hips. */
+  private halve(): string {
+    const [p, rest] = [this.points, this.rest];
+    const [up, down] = ["waist:up", "waist:down"];
+    const mix = (f: "x" | "y" | "vx" | "vy") => p.pelvis[f] + WAIST * (p.neck[f] - p.pelvis[f]);
+    for (const k of [up, down]) {
+      p[k] = { ...p.pelvis, x: mix("x"), y: mix("y"), vx: mix("vx"), vy: mix("vy"), w: 1 / 2 };
+      rest[k] = waistOf(rest);
+    }
+    const [above, below] = [TRUNK.filter((k) => ABOVE.includes(k)), TRUNK.filter((k) => !ABOVE.includes(k))];
+    const across = ([a, b]: [string, string, number]) => (above.includes(a) && below.includes(b)) || (above.includes(b) && below.includes(a));
+    const kept = this.bones.filter((l) => !across(l));
+    const own = ([[up, above], [down, below]] as const).flatMap(([k, half]) => half.map((o): [string, string, number] => [k, o, Math.hypot(rest[k][0] - rest[o][0], rest[k][1] - rest[o][1])]));
+    this.bones.splice(0, this.bones.length, ...kept, ...own);
+    for (const [name, o] of Object.entries(this.bone)) {
+      if (o.parent !== "torso") continue;
+      const leg = name.endsWith("leg");
+      if (!leg) o.parent = HALF;
+      o.from = leg ? down : up;
+    }
+    this.bone.torso.end = down;
+    this.bone[HALF] = { parent: "torso", joint: up, end: "neck", from: "", limit: null };
+    for (const name of ["torso", HALF]) {
+      const { joint, end } = this.bone[name];
+      this.restAngle[name] = Math.atan2(rest[end][1] - rest[joint][1], rest[end][0] - rest[joint][0]);
+    }
+    return down;
+  }
+
+  /** A piece thrown, `far` how hard, a little astray and spinning; its place in `loose` and its flight set. */
+  private fling(piece: Loose, way: [number, number], far: number, r: () => number): void {
+    const between = ([least, most]: number[]) => least + (most - least) * r();
+    const half = piece.root === HALF;
+    const share = half ? HEAVY : { thrown: 1, rises: 1, spin: 1, hop: 1, own: 0 };
+    piece.air = between(AIR);
+    piece.hop = between(HOP) * share.hop;
+    const a = Math.atan2(way[1], way[0]) + (r() * 2 - 1) * ASTRAY;
+    const v = far * between(THROWN) * share.thrown;
+    const [vx, vy] = this.flat ? [Math.cos(a) * v, Math.sin(a) * v] : [Math.cos(a) * v, -far * between(RISES) * share.rises];
+    const [mx, my] = this.centre(piece);
+    const spin = (r() < 0.5 ? -1 : 1) * between(SPIN) * share.spin;
+    for (const k of piece.keys) {
+      const q = this.points[k];
+      [q.vx, q.vy] = [q.vx * share.own + vx - spin * (q.y - my), q.vy * share.own + vy + spin * (q.x - mx)];
+      q.light &&= half;
+      this.flying.set(q, piece);
+    }
+    this.loose.push(piece);
+  }
+
+  /** The middle of a piece that came off. */
+  centre({ keys }: Loose): [number, number] {
+    const q = keys.map((k) => this.points[k]);
+    return [q.reduce((s, o) => s + o.x, 0) / q.length, q.reduce((s, o) => s + o.y, 0) / q.length];
+  }
+
+  /** How high over the floor a piece is, off one killed lying (off a standing one the card's own tip shows it). */
+  lift({ air, hop }: Loose): number {
+    const u = this.t / air;
+    return this.flat && u < 1 ? 4 * hop * u * (1 - u) : 0;
+  }
+
+  /** How high over the floor the piece a point is on is (0: the body's). */
+  liftOf(key: string): number {
+    const piece = this.flying.get(this.points[key]);
+    return piece ? this.lift(piece) : 0;
   }
 
   /** The garments' nets, as they hang now. */
@@ -335,14 +486,14 @@ export class Fall {
 
   /** How far a part is turned from the T-pose, in radians. */
   turn(name: string): number {
-    const { joint, end } = BONES[name];
+    const { joint, end } = this.bone[name];
     const [a, b] = [this.points[joint], this.points[end]];
     return Math.atan2(b.y - a.y, b.x - a.x) - this.restAngle[name];
   }
 
   /** How far a part is turned against the one it hangs from, in degrees, from -180 to 180. */
   bend(name: string): number {
-    return within180((this.turn(name) - this.turn(BONES[name].parent!)) / RAD);
+    return within180((this.turn(name) - this.turn(this.bone[name].parent!)) / RAD);
   }
 
   /** The fall at `t` seconds from its start (never back), or at rest. */
@@ -402,7 +553,7 @@ export class Fall {
   private lean(sin: number): void {
     const room = this.solid[1] + FOOT - SOLE;
     let need = -Infinity;
-    for (const q of this.all) need = Math.max(need, (FLOOR - q.y) * sin - room);
+    for (const q of this.all) if (!this.flying.has(q)) need = Math.max(need, (FLOOR - q.y) * sin - room); // what came off stops there alone
     if (need > this.carry) [this.carry, this.speed] = [Math.max(this.carry, Math.min(this.lowest, need)), 0];
     this.span = [FLOOR - (room + this.carry) / sin, FLOOR + this.lowest + SOLE - this.carry];
   }
@@ -417,9 +568,11 @@ export class Fall {
     if (flat && !this.flat && !this.landed) this.land();
     const drag = this.flat ? Math.exp(-STEP * (5 + 16 * this.t)) : flat ? Math.exp(-STEP * (9 + 30 * past)) : Math.exp(-STEP * 0.8);
     for (const q of this.all) {
+      const own = this.flat && this.flying.get(q); // off one lying it flies over the floor, then the floor stops it
+      const slow = own ? Math.exp(-STEP * (this.t < own.air ? ALOFT : LANDED[0] + LANDED[1] * (this.t - own.air))) : drag;
       q.vy += GRAVITY * (q.light ? LIMB_GRAVITY : 1) * up * STEP;
-      q.vx *= drag;
-      q.vy *= drag;
+      q.vx *= slow;
+      q.vy *= slow;
       q.px = q.x;
       q.py = q.y;
       q.x += q.vx * STEP;
@@ -428,14 +581,20 @@ export class Fall {
     this.slide(drag);
     for (let i = 0; i < ROUNDS; i++) this.round();
     if (!this.flat) this.lean(Math.sin(lean * RAD));
-    let most = 0;
+    for (const [q, x, y] of this.rested) [q.x, q.y, q.px, q.py] = [x, y, x, y];
+    let [most, off] = [0, 0]; // the body's fastest point, and the pieces'
     for (const q of this.all) {
       q.vx = (q.x - q.px) / STEP;
       q.vy = (q.y - q.py) / STEP;
-      most = Math.max(most, Math.hypot(q.vx, q.vy));
+      const v = Math.hypot(q.vx, q.vy);
+      if (this.flying.has(q)) off = Math.max(off, v);
+      else most = Math.max(most, v);
     }
-    most = Math.max(most, this.flap(STEP), Math.abs(this.speed));
-    if (flat && (most < SLOW || this.t + STEP > LONGEST)) this.still = true;
+    if (!this.rested.length) most = Math.max(most, this.flap(STEP), Math.abs(this.speed));
+    if (!flat) return;
+    if (this.t + STEP > LONGEST || (most < SLOW && off < SLOW && this.loose.every(({ air }) => !this.flat || this.t > air))) this.still = true;
+    // the body rests where it would with the pieces thrown any harder: they go on without it
+    else if (most < SLOW && !this.rested.length) [this.rested, this.speed] = [this.all.filter((q) => !this.flying.has(q)).map((q) => [q, q.x, q.y]), 0];
   }
 
   /** The floor stops the card: the loose limbs spread a little from the body's middle. */
@@ -444,8 +603,9 @@ export class Fall {
     const [mx, my] = this.middle();
     for (const [k, speed] of LOOSE) {
       const q = this.points[k];
+      if (this.flying.has(q) && this.flying.get(q)!.root !== HALF) continue; // half a body's arms and head still go on
       const [x, y] = [q.x - mx, q.y - my];
-      const f = (speed * (0.4 + this.loose[k.startsWith("left") ? 0 : 1])) / (Math.hypot(x, y) || 1);
+      const f = (speed * (0.4 + this.spread[k.startsWith("left") ? 0 : 1])) / (Math.hypot(x, y) || 1);
       q.vx += x * f;
       q.vy += y * f;
     }
@@ -465,7 +625,7 @@ export class Fall {
       b.y -= y * f * b.w;
     }
     this.close();
-    for (const { name, joint, end, from } of LIMITED) {
+    for (const { name, joint, end, from } of this.limited) {
       const limit = this.limits[name];
       const a = this.bend(name);
       const over = a < limit[0] ? a - limit[0] : a > limit[1] ? a - limit[1] : 0;
@@ -500,6 +660,7 @@ export class Fall {
 
   /** The knees put back within a skirt's hem. */
   private close(): void {
+    if (this.worn.knees === Infinity) return;
     const { left_knee: a, right_knee: b } = this.points;
     const [x, y] = [b.x - a.x, b.y - a.y];
     const d = Math.hypot(x, y);
@@ -514,7 +675,7 @@ export class Fall {
   /** Each part's place now. */
   pose(): Pose {
     const out: Pose = {};
-    for (const [name, { joint }] of Object.entries(BONES)) {
+    for (const [name, { joint }] of Object.entries(this.bone)) {
       const a = this.turn(name);
       const [q, r] = [this.points[joint], this.rest[joint]];
       out[name] = [Math.cos(a), Math.sin(a), q.x, q.y, r[0], r[1]];
@@ -522,11 +683,12 @@ export class Fall {
     return out;
   }
 
-  /** The body's middle, without what it wears. */
+  /** The body's middle, without what it wears nor what came off it. */
   middle(): [number, number] {
     let [x, y, m] = [0, 0, 0];
     for (const k of MIDDLE) {
       const q = this.points[k];
+      if (this.flying.has(q)) continue;
       x += q.x / q.w;
       y += q.y / q.w;
       m += 1 / q.w;

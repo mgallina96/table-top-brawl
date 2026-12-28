@@ -24,7 +24,7 @@ import type { Gpu } from "../gpu";
 import { LightLayer, type LightData } from "../light";
 import { LiquidLayer, frameAt } from "../liquid";
 import type { LivingEntry, LyingEntry } from "../lying";
-import type { FallEntry } from "./ragdoll";
+import type { FallEntry, LostEntry } from "./ragdoll";
 import { drawPaths, type PathColours, type PathEntry } from "../paths";
 import { measure } from "../perf";
 import type { Cell, CellPatch } from "../protocol";
@@ -39,7 +39,7 @@ import { SLAB_SHAPE, STAIR_SHAPE, STOREY, cellSet, floorQuads, slabEdges, stairH
 import { floorCell } from "./pick";
 import { buildSolids, type Quad, type Solids } from "./solids";
 import { builtSides, cornerU, placeStains, sideKey, StainAtlas, type BuiltSide } from "./stains";
-import { KIND_NAMES, MAX_VFX, Pieces } from "./vfx/arc";
+import { KIND_NAMES, MAX_VFX, Pieces, SPECK } from "./vfx/arc";
 import { CRACK_HEIGHT, CRACK_SIZE } from "./vfx/dust";
 import { VfxMeshes } from "./vfx/draw";
 import { Vfx, type Effect } from "./vfx/index";
@@ -78,6 +78,7 @@ export interface SceneData {
   portraits: Record<string, Portrait>;
   portraitOf: Record<string, string>; // {fighter key: the name of theirs in `portraits`}
   falls: Record<string, FallEntry>; // {fighter key: how they fell}: the bodies that go limp (map-3d-ragdoll)
+  lost: Record<string, LostEntry>; // {fighter key: what came off}, of those in `falls` (dismemberment)
   light: LightData | null;
   fog: FogData | null;
   ground: GroundMark[];
@@ -365,6 +366,9 @@ export class Level3D implements Lit {
   private embersMax = 0;
   private fireLit = 0;
   private flying: Flying[] = [];
+  /** The drops of blood in the air over the level now (dismemberment: scene.ts gives them on each frame): where, how wide
+   * and their colour, 0 to 1. */
+  spurts: { at: [number, number, number]; size: number; ink: [number, number, number] }[] = [];
   private floorOwed: Box[] = []; // the boxes of cells that changed and are not drawn on the floor's canvas yet
   private floorDue = false; // some of them wait for no young mark's step: drawn on the next display frame
   private floorSetup = ""; // what the floor's canvas was sized by (setFloor())
@@ -1045,6 +1049,7 @@ export class Level3D implements Lit {
    * cracks' squares, the embers, and their hooks. */
   private drawEffects(now: number, wall: number): void {
     const written = measure("vfx", () => this.vfx.write(now, wall, this.pieces));
+    for (const { at, size, ink } of this.spurts) this.pieces.push(SPECK, ...at, size, size, 0, ...ink, 1);
     this.vfxMeshes.update(this.pieces, this);
     this.setCracks(written.cracks);
     this.setEmbers(now);

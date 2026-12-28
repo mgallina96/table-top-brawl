@@ -14,11 +14,17 @@
 // The gore goes with the parts: the card's own painter (bloodied.ts) stains the starting pose, at the card's own size and
 // seeded by the fighter, and each stained pixel is put on the part it covers (a rim's pixel on the part it rims). From
 // then on a pose shows the stain where the part is: nothing slides, and what an arm hid at the start stays clean.
-import { stainGlyph, stained, type Stain } from "../bloodied";
+//
+// What a kill took off (dismemberment) has pictures of its own, each on a small canvas that follows its piece over the
+// body's grid, and the body's is drawn without it; the raw ends are stains as the rest (wounds.ts), the blood on the
+// floor a picture more (bleeding.ts).
+import { BLOOD, stainGlyph, stained, type Stain, type StainLook } from "../bloodied";
 import type { MakeCanvas } from "../ground";
 import { BORDER_PX, bodyRows, digitOf, PORTRAIT_PX, portraitSide, RIM_PX, type Portrait } from "./cards";
 import { NET, type Garment, type Net, type NetPoint } from "./garments";
-import { Fall, FLOOR, type FallEntry, type Pose } from "./ragdoll";
+import { Bleeding, placeOf, SIDE, type Spot } from "./bleeding";
+import { chances, Fall, FLOOR, HALF, partsOff, type FallEntry, type Loose, type LostEntry, type Pose } from "./ragdoll";
+import { OUT, poolShades, wounded } from "./wounds";
 
 /** The mosaic a body is drawn on, for a figure FLOOR pixels tall (a taller one's grows with it), and the place on it of the figure's foot: room for the
  * farthest a heavy blow throws a hand (230 x 190 cut some off). */
@@ -30,7 +36,6 @@ const ABOVE = ["left_lower_arm", "left_upper_arm", "right_lower_arm", "right_upp
 const PIXEL = PORTRAIT_PX;
 const RIM = RIM_PX / PIXEL; // the rim and the border, in the mosaic's pixels
 const EDGE = RIM + BORDER_PX / PIXEL;
-const OUT = RIM_PX + 2; // a part's stains reach this far outside it: the rim's
 const [DARKER, LESS] = [0.86, 0.03]; // a shadow's light (OKLab's), of the colour's: this much of it, less this
 const TINT = 8; // how much a colour's tint counts against its light when its darker one is looked for
 const HID = 0.6; // a skirt hides at most this share of an upper leg,
@@ -69,6 +74,7 @@ export interface Cut {
   inks: number[]; // the palette, 0xRRGGBB
   darker: number[]; // each colour's darker one in the palette
   falls: Map<string, Fall>;
+  bled: Map<string, Bleeding>; // ... and what they bled
 }
 
 const cuts = new WeakMap<Portrait, Cut>();
@@ -95,7 +101,7 @@ export function cutOf(portrait: Portrait | undefined): Cut | null {
   const pieces = [...worn(true), ...LEGS.map(part), part("torso"), ...worn(false), ...ABOVE.map(part)];
   const inks = portrait.palette.map((c) => parseInt(c.slice(1), 16));
   const [w, h, ox, oy] = [WIDE, TALL, FOOT_X, FOOT_Y].map((v) => Math.round(v * size));
-  cut = { portrait, pieces, scale: portrait.parts.scale, size, w, h, ox, oy, inks, darker: darkerOf(inks), falls: new Map() };
+  cut = { portrait, pieces, scale: portrait.parts.scale, size, w, h, ox, oy, inks, darker: darkerOf(inks), falls: new Map(), bled: new Map() };
   cuts.set(portrait, cut);
   return cut;
 }
@@ -134,13 +140,20 @@ function toLab(ink: number): [number, number, number] {
   ];
 }
 
-/** The fall of `entry` at `t` seconds, worked on from where it was last asked for (Infinity: at rest). */
-export function fallAt(cut: Cut, entry: FallEntry, t: number): Fall {
-  const key = entry.join();
+/** The fall of `entry` at `t` seconds, `lost` cut from it, worked on from where it was last asked for (Infinity: at rest). */
+export function fallAt(cut: Cut, entry: FallEntry, t: number, lost: LostEntry | null = null): Fall {
+  const key = `${entry.join()}|${lost?.join() ?? ""}`;
   let fall = cut.falls.get(key);
   // from the start again for a time before it: the same death seen twice (an undo, the replay)
-  if (!fall || fall.t > t + STEP_ROUND) cut.falls.set(key, (fall = new Fall(cut.portrait.parts!, bodyRows(cut.portrait), entry)));
+  if (!fall || fall.t > t + STEP_ROUND) cut.falls.set(key, (fall = new Fall(cut.portrait.parts!, bodyRows(cut.portrait), entry, lost)));
   return fall.at(t);
+}
+/** The blood of that fall at `t` seconds, as fallAt(): the fall is worked on with it. */
+export function bledAt(cut: Cut, entry: FallEntry, t: number, lost: LostEntry): Bleeding {
+  const key = `${entry.join()}|${lost.join()}`;
+  let bled = cut.bled.get(key);
+  if (!bled || bled.t > t + STEP_ROUND) cut.bled.set(key, (bled = new Bleeding(entry)));
+  return bled.at(t, (then) => fallAt(cut, entry, then, lost));
 }
 const STEP_ROUND = 1 / 200; // a fall asked for at t stands up to a step past it
 
@@ -503,50 +516,41 @@ function fill(canvas: HTMLCanvasElement, box: Box, colour: (x: number, y: number
   g.putImageData(image, 0, 0);
 }
 
-/** A fighter's body, from the start of its fall to its rest: its picture, and its border for the side overlay. */
-export class Body {
+/** One picture of a body: the whole of what lies there, or a piece that came off it. */
+export class Picture {
   readonly canvas: HTMLCanvasElement;
   readonly border: HTMLCanvasElement | null;
-  still = false; // the picture is the pose at rest: nothing more to draw
-  tip = 0; // how far the card has tipped (0: at its lean, 1: flat)
-  carry = 0; // how far the fall has carried the card's foot south, in the canvas's pixels
-  private drawnAt = -1; // the fall's time the picture shows
-  private readonly stains: Stains | null;
+  lift = 0; // a piece's height over the body's plane, in the canvas's pixels
+  over: Spot = [0, 0, 0]; // ... and where its middle is over the map
 
   constructor(
-    readonly cut: Cut,
-    readonly entry: FallEntry,
-    key: string,
-    stain: Stain | null,
+    private readonly cut: Cut, // its pieces alone, on its own canvas
+    private readonly stains: Stains | null,
     make: MakeCanvas,
     bordered: boolean,
+    readonly loose: Loose | null = null, // the piece it is (null: the body)
   ) {
     const [w, h] = [cut.w * PIXEL, cut.h * PIXEL];
     this.canvas = make(w, h);
     this.border = bordered ? make(w + 2 * BORDER_PX, h + 2 * BORDER_PX) : null;
-    this.stains = stain && stained(stain) ? stainsOf(cut, key, stain, make, entry) : null;
   }
 
-  /** The figure's foot on the canvas, in its pixels from the left and from the bottom. */
+  /** The figure's foot on the canvas, in its pixels from the left and from the bottom: where the canvas is, as it follows
+   * a piece. */
   get foot(): [number, number] {
     return [this.cut.ox * PIXEL, (this.cut.h - this.cut.oy) * PIXEL];
   }
 
-  /** Killed lying: how far over the picture's foot the middle of the card they lay on is, in the canvas's pixels; null:
-   * killed standing. */
-  get lay(): number | null {
-    return this.entry[4] ? null : (FLOOR / 2) * this.cut.size * PIXEL;
-  }
-
-  /** The pose at `t` seconds of the fall (Infinity: at rest) drawn; whether the picture changed. */
-  draw(t: number): boolean {
-    const { cut } = this;
-    const fall = fallAt(cut, this.entry, Math.max(0, t));
-    if (fall.t === this.drawnAt) return false;
-    this.drawnAt = fall.t;
-    this.still = fall.still;
-    this.tip = fall.tip;
-    this.carry = fall.carry * cut.size * PIXEL;
+  /** The fall's pose now, drawn. */
+  paint(fall: Fall): void {
+    const { cut, loose } = this;
+    if (loose) {
+      const [x, y] = fall.centre(loose);
+      cut.ox = Math.round(cut.w / 2 - x * cut.size);
+      cut.oy = Math.round(cut.h / 2 - (y - FLOOR) * cut.size);
+      this.lift = fall.lift(loose) * cut.size * PIXEL;
+      this.over = placeOf(fall, x, y, fall.lift(loose));
+    }
     const d = drawn(cut, fall.pose(), fall.nets);
     const pixels = pixelsOf(cut, d);
     if (this.stains) soil(cut, pixels, d, this.stains);
@@ -558,6 +562,111 @@ export class Body {
       const shape = grown(d, cut.w, cut.h, EDGE, pad);
       fill(this.border, [box[0], box[1], box[2] + 2 * BORDER_PX, box[3] + 2 * BORDER_PX], (x, y) => (shape[Math.floor(y / PIXEL) * wide + Math.floor(x / PIXEL)] ? 0x1000000 : 0));
     }
+  }
+}
+
+/** Half the side of a canvas that holds a piece however it turns, in the mosaic's pixels: its farthest pixel from its
+ * middle in the T-pose, its limbs out straight (half a body's middle moves with its arms: a fifth more). */
+function reachOf(cut: Cut, pieces: Piece[], loose: Loose, rest: Fall["rest"]): number {
+  const middle = [0, 1].map((i) => loose.keys.reduce((s, k) => s + rest[k][i], 0) / loose.keys.length);
+  const k = cut.size * cut.scale;
+  let far = 0;
+  for (const p of pieces)
+    for (let i = 0; i < p.px.length; i++)
+      if (p.px[i] >= 0) far = Math.max(far, Math.hypot(((i % p.w) + p.x) / k - middle[0], (Math.floor(i / p.w) + p.y) / k - middle[1]));
+  return Math.ceil(far * cut.size * (loose.root === HALF ? 1.2 : 1)) + EDGE + 2;
+}
+
+/** A fighter's body, from the start of its fall to its rest: its picture, and its border for the side overlay; with what
+ * a kill took off it, the pieces' and the blood's on the floor. */
+export class Body extends Picture {
+  still = false; // the picture is the pose at rest, and nothing bleeds any more: nothing more to draw
+  tip = 0; // how far the card has tipped (0: at its lean, 1: flat)
+  carry = 0; // how far the fall has carried the card's foot south, in the canvas's pixels
+  readonly pieces: Picture[];
+  /** The blood on the floor: SIDE pixels a side, one to each of the fall's units, the cell's middle at its own (null:
+   * nothing came off). */
+  readonly floor: HTMLCanvasElement | null;
+  bled: Bleeding | null = null;
+  readonly shades: number[]; // the blood's colours, 0xRRGGBB
+  private painted = 0; // the blood the floor's picture shows
+  private drawnAt = -1; // the fall's time the picture shows
+
+  constructor(
+    readonly whole: Cut,
+    readonly entry: FallEntry,
+    key: string,
+    stain: Stain | null,
+    make: MakeCanvas,
+    bordered: boolean,
+    readonly lost: LostEntry | null = null,
+    look: StainLook = BLOOD,
+  ) {
+    const off = partsOff(whole.portrait.parts!, lost);
+    const soiled = stain && stained(stain) ? stainsOf(whole, key, stain, make, entry) : null;
+    const { loose, rest } = off.length ? new Fall(whole.portrait.parts!, bodyRows(whole.portrait), entry, lost) : { loose: [], rest: {} };
+    const clean = () => whole.pieces.map((p) => new Int32Array((p.w + 2 * OUT) * (p.h + 2 * OUT)));
+    const now = off.length ? wounded(whole, soiled ?? clean(), off, lost![0], look, entry[2], rest) : { pieces: whole.pieces, stains: soiled };
+    const some = (own: (name: string) => boolean): [Piece[], Stains | null] => {
+      const kept = now.pieces.map((p, i) => ({ p, i })).filter(({ p }) => own(p.name));
+      return [kept.map(({ p }) => p), now.stains && kept.map(({ i }) => now.stains![i])];
+    };
+    const [pieces, stains] = some((name) => !loose.some((l) => l.parts.includes(name)));
+    super({ ...whole, pieces }, stains, make, bordered);
+    this.pieces = loose.map((l) => {
+      const [its, theirs] = some((name) => l.parts.includes(name));
+      const side = 2 * reachOf(whole, its, l, rest);
+      return new Picture({ ...whole, pieces: its, w: side, h: side }, theirs, make, bordered, l);
+    });
+    this.floor = off.length ? make(SIDE, SIDE) : null;
+    this.shades = poolShades(look);
+  }
+
+  /** One of the fall's units, in the canvas's pixels. */
+  get unit(): number {
+    return this.whole.size * PIXEL;
+  }
+
+  /** Killed lying: how far over the picture's foot the middle of the card they lay on is, in the canvas's pixels; null:
+   * killed standing. */
+  get lay(): number | null {
+    return this.entry[4] ? null : (FLOOR / 2) * this.unit;
+  }
+
+  /** The pose at `t` seconds of the fall (Infinity: at rest) drawn, with its pieces and its blood; whether anything
+   * changed. */
+  draw(t: number): boolean {
+    const { whole, entry, lost } = this;
+    const bled = !!this.floor && this.bleed(Math.max(0, t));
+    const fall = fallAt(whole, entry, Math.max(0, t), lost);
+    const was = this.still;
+    this.still = fall.still && (this.bled?.done ?? true);
+    if (fall.t === this.drawnAt) return bled || this.still !== was;
+    this.drawnAt = fall.t;
+    this.tip = fall.tip;
+    this.carry = fall.carry * this.unit;
+    for (const picture of [this, ...this.pieces]) picture.paint(fall);
     return true;
+  }
+
+  /** The blood at `t` seconds, the floor's picture filled again when there is more of it; whether it went on. */
+  private bleed(t: number): boolean {
+    const was = this.bled?.t;
+    this.bled = bledAt(this.whole, this.entry, t, this.lost!);
+    if (this.bled.painted !== this.painted) {
+      const back = this.bled.painted < this.painted; // seen again from the start: its box is smaller
+      this.painted = this.bled.painted;
+      const { floor, box: [left, top, right, bottom] } = this.bled;
+      const [w, h] = [right - left, bottom - top];
+      const g = this.floor!.getContext("2d")!;
+      if (back) g.clearRect(0, 0, SIDE, SIDE);
+      if (!w) return true;
+      const image = g.createImageData(w, h);
+      const bytes = new Uint32Array(image.data.buffer); // opaque, blue to red
+      const inks = [0, ...this.shades.map((c) => (0xff000000 | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)) >>> 0)];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) bytes[y * w + x] = inks[floor[(y + top) * SIDE + left + x]];
+      g.putImageData(image, left, top);
+    }
+    return this.bled.t !== was;
   }
 }
