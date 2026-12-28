@@ -204,6 +204,7 @@ export interface GroundImages {
   paths?: CanvasImageSource | null; // the move previews' lines (paths.ts, web-path-lines), laid over all of it
   fallen?: FigureLayer | null; // the bodies drawn as their icon (icons.ts, glyph-icons), under the glyphs
   figures?: FigureLayer | null; // the living drawn as their icon, over the glyphs and under the paths
+  tops?: { image: CanvasImageSource; cells: ReadonlySet<string> } | null; // blood on low tops (map-3d-smears), over their glyphs
   liquid?: { image: CanvasImageSource; ready: Set<LiquidKind> } | null; // the liquids' loop (liquid.ts), those arrived
 }
 
@@ -213,8 +214,8 @@ export interface GroundImages {
  * slice of the liquids' characters (liquid-surfaces: its glyph then isn't drawn); its slice of the marks (`ground`); its slice of the
  * bodies' figures (creature-icons); on a SOLID cell (a living fighter's) the marks' light, so the fighter is
  * drawn over the floor as it shows (surfaces, gore, their glow), never over a cleared cell; on an ACTOR cell (the acting
- * fighter's) its background again, the highlight over every floor layer; any other glyph (the actor's unstained); its slice of the
- * living figures; elsewhere its slice of the marks' light; on a TOP cell (a callout's) its glyph waits for the end;
+ * fighter's) its background again, the highlight over every floor layer; any other glyph (the actor's unstained); the
+ * dragged bodies' blood on a low top (map-3d-smears), under the label of a fighter there; its slice of the living figures; elsewhere its slice of the marks' light; on a TOP cell (a callout's) its glyph waits for the end;
  * its slice of the paths' lines (on a LABEL cell in `pathStarts`, the mover's, or a cell of `underPaths`, the moving
  * figure's footprint, before its glyph and figure: the paths start under the active fighter and run over everything
  * else). A figure's pass is its layer's slice (the rims, a lying figure) then the cell's own mosaic characters, in the
@@ -349,7 +350,10 @@ export class MapCanvas {
     const under = (label && this.pathStarts.has(at)) || this.underPaths.has(at); // the mover: the paths start under it
     if (under && ground.paths) slice(ground.paths);
     const top = (flags & TOP) !== 0;
+    const bloody = !!ground.tops?.cells.has(at);
+    if (bloody && (label || figure)) slice(ground.tops!.image);
     if (!(flags & FLOOR) && !figure && !top && !liquid) this.drawLabel(x, x0, y0, x1, y1, cell, tilt, stain);
+    if (bloody && !label && !figure) slice(ground.tops!.image);
     if (ground.figures) {
       slice(ground.figures.image);
       if (standing) this.paintFigure(standing, figure ? cell : null, x0, y0, x1, y1);

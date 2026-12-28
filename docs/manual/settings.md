@@ -32,7 +32,7 @@ A folder a setting doesn't need can be left out. `data/settings.json` names the 
 
 `"gore": true` in `data/settings.json` turns on the grittier look of the browser's map
 ([The map](map.md#gore)): lumps thrown by a crushing blow, a blade's cast-off, smears, tracked blood, debris, a char
-where someone burned to death, and more. It is a viewer's preference for every setting: the shipped file turns it on,
+where someone burned to death, the trails of the bodies you drag about, and more. It is a viewer's preference for every setting: the shipped file turns it on,
 and `false` (or leaving the key out, or any other value) brings back the plain look. The marks behind it are kept
 whatever the flag, so a fight replays the same either way; the rules and the AI never read it.
 

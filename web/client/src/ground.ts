@@ -22,11 +22,15 @@
 // Marks meet the shallow wet floors (wet-surfaces, wet.ts): a shape is cut along the film's soft edge (not its
 // cells), and its part on the puddle is drawn again treated (WetFx: blooming in water, beading on oil), stepped while
 // young and then kept as any settled mark (in the floor, its characters cached); the film is laid over them last.
+// What the dragged bodies laid (map-3d-smears, map3d/smears.ts) is a layer over the floor (smearlayer.ts), and what they wiped is
+// cut out of a cluster's raster; a wiped cell bakes the floor again, the clusters that keep their blood from the cache.
 
 import * as GO from "./gore";
 import { type Bled, blitCells, type Lying, POOL_PX, PooledFloor } from "./onepool";
 import { Field, Gpu, MosaicPass, QUAD_VS, bind, glsl, maskTexture } from "./gpu";
 import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
+import type { LevelSmears } from "./map3d/smears";
+import { SmearLayer, type SmearPlace } from "./smearlayer";
 import { FILM, WET_KINDS, WetSurface, vnoise, type WetField, type WetKind } from "./wet";
 import { ACID_FILM, AcidSurface, FADE_IN_MS, FADE_OUT_MS, drawBubbles, fizzAt, type SpillsField } from "./acid";
 
@@ -72,7 +76,7 @@ interface Shape {
 /** A shape with the cells of its marks and their signature (the marks on the wire less `fresh`, their cells and
  * origin from its first cell's: the same shape panned has the same; a cluster's cache key adds where it lies in its
  * box). */
-interface Located extends Shape {
+export interface Located extends Shape {
   cells: [number, number][];
   sig: string;
 }
@@ -885,6 +889,13 @@ export class Ground {
    * null, the flat map's: characters. */
   pooled: PooledFloor | null = null;
   bled: Bled[] = [];
+  /** What the dragged bodies laid and wiped on the level (map-3d-smears): the same in every view. */
+  smears: LevelSmears | null = null;
+  /** ... on its low tops, drawn over their cells' own drawing: as last composed (null: none). */
+  tops: { image: HTMLCanvasElement; cells: ReadonlySet<string> } | null = null;
+  private laid = new SmearLayer("floor", true); // the flat map's; the 3D floor's are in its one stain
+  private laidTops: SmearLayer | null = null;
+  private smearBoxes: Box[] = []; // the cells of both the last compose changed
   private pooledBoxes: Box[] = []; // what the last compose changed of it
   private pooledAt: { where: string; image: HTMLCanvasElement } | null = null; // its picture at the place
   private landing: Arrival[] = []; // the marks that arrived animated, with their birth (arrivals())
@@ -1177,7 +1188,7 @@ export class Ground {
   /** The boxes of cells the last compose may have drawn differently from the one before: its young clusters' and
    * the previous one's (a cluster that settled, or a young one that went), for a repaint of those cells only. */
   changed(): Box[] {
-    return [...this.wereYoung, ...this.youngBoxes, ...this.pooledBoxes];
+    return [...this.wereYoung, ...this.youngBoxes, ...this.pooledBoxes, ...this.smearBoxes];
   }
 
   /** How many times the floor was baked from nothing (a new round, a pan, a zoom, a level; for the tests). */
@@ -1188,6 +1199,11 @@ export class Ground {
   /** How many shapes the floor holds now (the settled head of the list; for the tests). */
   get floorHolds(): number {
     return this.floor?.n ?? 0;
+  }
+
+  /** Whether the dragged bodies changed anything here. */
+  get smeared(): boolean {
+    return !!this.smears?.rev;
   }
 
   /** Whether there is anything to draw. */
@@ -1224,10 +1240,12 @@ export class Ground {
     }
     if (!w || !h || !at.w || !at.h) return false; // a canvas not sized yet: nothing to draw
     const where = `${at.w},${at.h},${at.ox},${at.oy}`;
+    const drawSmears = this.composeSmears({ w, h, where, rect, opacity: this.style.opacity, round: this.round, make });
     if (this.pooled && this.style.opacity > 0) return this.composePooled(this.pooled, u, o, at, raised, rect, now, make, where);
     if (this.empty) {
       this.wereYoung = this.youngBoxes;
       this.youngBoxes = [];
+      drawSmears(u);
       this.drawFilm(u, rect, where, make); // no marks: the puddles' film alone
       this.drawAcid(u, rect, where, make, now);
       return false;
@@ -1249,12 +1267,23 @@ export class Ground {
     }
     const any = this.drawList(this.placed.slice(head), u, o, pass) || floor.any;
     this.drawWet(this.placed.slice(head), u, pass);
+    drawSmears(u);
     this.fresh = fresh; // only the young clusters drawn now are kept
     this.drawTreatments(u, at, rect, now, make, where, gpuNow);
     this.drawClouds(u, rect, now, make);
     this.drawFilm(u, rect, where, make);
     this.drawAcid(u, rect, where, make, now);
     return any;
+  }
+
+  /** The layers of what the dragged bodies laid, as it is now: what lays the floor's on the under-image. */
+  private composeSmears(p: SmearPlace): (u: G) => void {
+    this.laidTops ??= new SmearLayer("tops", !this.pooled);
+    const tops = this.laidTops.draw(this.smears, p);
+    this.tops = tops && { image: tops, cells: this.laidTops.cells };
+    const floor = this.pooled ? null : this.laid.draw(this.smears, p);
+    this.smearBoxes = [...this.laidTops.changed, ...(this.pooled ? [] : this.laid.changed)];
+    return (u) => void (floor && u.drawImage(floor, 0, 0));
   }
 
   /** compose() for the 3D scene's floor: the blood one stain (onepool.ts), a fire's glow over it on the same pixels; what lies
@@ -1274,7 +1303,7 @@ export class Ground {
     const cut = [...raised, ...this.wetCells];
     const look = `${style}|${this.round}|${cut.join(";")}|${this.surface.key}`;
     const film = (box: Box) => this.surface.maskOf(box, make);
-    const changed = floor.update(lying.slice(0, head), lying.slice(head), this.bled, { cols, rows, look, opacity: this.style.opacity, cut, film, make });
+    const changed = floor.update(lying.slice(0, head), lying.slice(head), this.bled, { cols, rows, look, opacity: this.style.opacity, cut, film, make, smears: this.smears });
     let boxes = changed;
     const [w, h] = [u.canvas.width, u.canvas.height];
     if (this.pooledAt?.where !== where || this.pooledAt.image.width !== w || this.pooledAt.image.height !== h) {
@@ -1491,7 +1520,7 @@ export class Ground {
    * it holds (they would be one cluster: a floor baked from nothing draws them so, and its characters are cached so,
    * which a pan or a round then finds). */
   private bake(head: number, w: number, h: number, pass: Pass): Floor {
-    const key = `${w}x${h}|${pass.where}|${pass.style}|${this.round}|${pass.raised.join(";")}|${this.wetCells.join(";")}|${this.surface.key}`;
+    const key = `${w}x${h}|${pass.where}|${pass.style}|${this.round}|${pass.raised.join(";")}|${this.wetCells.join(";")}|${this.surface.key}${this.smears?.leftKey() ?? ""}`;
     let f = this.floor;
     let kept = !!f && f.key === key && f.n <= head && f.ids.every((id, i) => this.placed[i]?.id === id);
     if (kept && f!.n < head) {
@@ -1550,7 +1579,8 @@ export class Ground {
             const [bx, by] = [box[0], box[1]];
             const inside = members.map((p) => `${p.cells[0][0] - bx},${p.cells[0][1] - by}:${p.sig}`).join("|");
             const wet = layer === "grit" ? "" : this.surface.keyOf(box); // the film's cut (wet-surfaces)
-            const key = `${part}|${style}|${box[2] - bx},${box[3] - by}|${inBox.map(([c, r]) => `${c - bx},${r - by}`).join(";")}|${inside}${wet}`;
+            const wiped = layer === "blood" ? (this.smears?.leftKey(box) ?? "") : ""; // what the dragged bodies wiped of it
+            const key = `${part}|${style}|${box[2] - bx},${box[3] - by}|${inBox.map(([c, r]) => `${c - bx},${r - by}`).join(";")}|${inside}${wet}${wiped}`;
             if (part === "over") g.globalCompositeOperation = "lighter";
             if (young) {
               let had = this.fresh.get(key);
@@ -1769,6 +1799,22 @@ export class Ground {
     return mosaicOfImage(g.getImageData(0, 0, W, H), part === "under" ? scale : 1, half);
   }
 
+  /** What the dragged bodies wiped off the marks' blood over `box`, as an image's alpha (null: nothing). */
+  private wipedOff(box: Box, make: MakeCanvas): HTMLCanvasElement | null {
+    if (!this.smears?.leftKey(box)) return null;
+    const image = make((box[2] - box[0] + 1) * POOL_PX, (box[3] - box[1] + 1) * POOL_PX);
+    const g = image.getContext("2d")!;
+    for (let r = box[1]; r <= box[3]; r++)
+      for (let c = box[0]; c <= box[2]; c++) {
+        const left = this.smears.left(c, r);
+        if (!left) continue;
+        const cell = g.createImageData(POOL_PX, POOL_PX);
+        left.forEach((v, i) => (cell.data[4 * i + 3] = 255 * (1 - v)));
+        g.putImageData(cell, (c - box[0]) * POOL_PX, (r - box[1]) * POOL_PX);
+      }
+    return image;
+  }
+
   /** `shapes`' `part` over `box` on `g` (W x H samples), cut on `raised`. */
   private drawShapes(g: G, W: number, H: number, shapes: Placed[], box: Box, raised: [number, number][], part: "under" | "over", now: number, half: boolean, make: MakeCanvas): void {
     const [rx, ry] = half ? [RX / 2, RY / 2] : [RX, RY];
@@ -1778,8 +1824,17 @@ export class Ground {
     g.globalCompositeOperation = "source-over";
     g.clearRect(0, 0, W, H);
     g.setTransform(rx, 0, 0, ry, -box[0] * rx, -box[1] * ry);
-    if (part === "under") for (const p of shapes) p.under(g, age(p));
-    else for (const p of shapes) p.over?.(g, age(p));
+    const draw = (p: Placed) => (part === "under" ? p.under(g, age(p)) : p.over?.(g, age(p)));
+    const wiped = shapes[0]?.layer === "blood" ? this.wipedOff(box, make) : null;
+    for (const p of shapes) if (!wiped || !p.solid) draw(p);
+    if (wiped) {
+      // map-3d-smears: what a dragged body wiped off; bone and ash, which it doesn't, after
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "destination-out";
+      g.drawImage(wiped, box[0], box[1], box[2] - box[0] + 1, box[3] - box[1] + 1);
+      g.globalCompositeOperation = "source-over";
+      for (const p of shapes) if (p.solid) draw(p);
+    }
     g.globalAlpha = 1;
     g.globalCompositeOperation = "destination-out"; // a mark under the bar is hidden by it, one on a liquid gone
     g.fillStyle = "#000";
@@ -1878,7 +1933,7 @@ export const POOL_FEEDS_MS = 1600; // a fresh pool by the water starts feeding c
 
 /** The box of a shape's `cells` grown by its reach (REACH unless it says more; unclipped; empty cells: a box that
  * meets nothing). */
-function reach({ cells, reach: n = REACH }: { cells: [number, number][]; reach?: number }): Box {
+export function reach({ cells, reach: n = REACH }: { cells: [number, number][]; reach?: number }): Box {
   if (!cells.length) return [Infinity, Infinity, -Infinity, -Infinity];
   const b = boxOf(cells);
   return [b[0] - n, b[1] - n, b[2] + n, b[3] + n];

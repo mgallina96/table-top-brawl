@@ -19,8 +19,9 @@
 import { INK as ACID_INK, type SpillsField } from "../acid";
 import * as GO from "../gore";
 import { DRY_FROM_S, DRY_S, YOUNG_FRAME_MS, ageOf, etchInks, goreInks, rng, sprayCone, sprayDrops, sprayReach, type GroundMark, type MakeCanvas, type MarkStyle, type WallDrop } from "../ground";
-import { POOL_PX, Rasters, toned } from "../onepool";
+import { POOL_PX, Rasters, toned, type Smeared } from "../onepool";
 import { ACROSS } from "../icons";
+import type { LevelSmears } from "./smears";
 import { CUT_FROM, type Facing, type Quad, type Shape } from "./solids";
 
 export const WALL_SALT = 0x2f6b; // a wall's own draws: the mark's seed xor this
@@ -65,7 +66,7 @@ const AROUND: [number, number, Facing][] = [
   [0, -1, "s"],
 ];
 
-export type StainKind = "splash" | "lump" | "char" | "etch" | "acid" | "scuff";
+export type StainKind = "splash" | "lump" | "char" | "etch" | "acid" | "scuff" | "smear";
 
 /** A blood stain's inks, as the floor inks its mark (goreInks()): the sheet's colour, the material, where it lies, its
  * age by rounds. */
@@ -94,6 +95,8 @@ export interface Stain {
   look?: "clot" | "splat"; // a lump's
   alpha?: number; // the acid film's
   ink?: string; // the acid film's colour
+  rev?: number; // a smear's: which change of it this is (a slot is painted again after one)
+  laid?: (rows: number) => Smeared | null; // ... and its pixels, on a side so many cells tall (in no signature)
 }
 
 /** A side the scene builds: its shape's full height. */
@@ -324,6 +327,20 @@ export function placeStains(ground: readonly GroundMark[], sides: Map<string, Bu
   return out;
 }
 
+/** What the dragged bodies left on the sides (map-3d-smears) in `placed`, after the marks' and the spills': one stain a side, that
+ * grows as they touch it. One for a side the scene doesn't build is dropped. */
+export function smearStains(placed: Map<string, Stain[]>, sides: Map<string, BuiltSide>, smears: LevelSmears, order: number): void {
+  for (const [key, rev] of smears.sided()) {
+    const side = sides.get(key);
+    if (!side) continue;
+    const [c, r] = key.split(",").map(Number);
+    const stain: Stain = { kind: "smear", key: `smear:${key}`, order, fresh: false, seed: c * 131 + r, u: 0.5, y: side.height, w: 0.5, h: 0, rev, laid: (rows) => smears.side(key, rows) };
+    const list = placed.get(key);
+    if (list) list.push(stain);
+    else placed.set(key, [stain]);
+  }
+}
+
 /** A blood stain's colour `age` seconds after it arrived: the floor's ink of its mark (goreInks()). */
 export function stainInk(style: MarkStyle, b: BloodInk, age: number): string {
   return goreInks(style, b.own, b.mat, b.env, b.aged).blood(age);
@@ -463,6 +480,7 @@ export class StainAtlas {
   private placed = new Map<string, Stain[]>();
   private tall = 0; // a slot's painted height (px): the tallest shape's
   private shelves = 0;
+  private round = 0; // the node's, as last painted
   dropped = 0; // the stained sides past STAIN_SLOTS_MAX, left plain
 
   constructor(private make: MakeCanvas) {
@@ -492,7 +510,9 @@ export class StainAtlas {
   /** The stains to show (placeStains()'s) on sides at most `tallest` cells tall, at `now` (ms): slots given and
    * freed, the changed ones painted. `painted`: a pixel changed; `moved`: the slots moved (every `suv` again);
    * `resized`: the canvas changed its size (its texture made anew). */
-  set(placed: Map<string, Stain[]>, tallest: number, style: MarkStyle, now: number): { painted: boolean; moved: boolean; resized: boolean } {
+  set(placed: Map<string, Stain[]>, tallest: number, style: MarkStyle, now: number, round = 0): { painted: boolean; moved: boolean; resized: boolean } {
+    if (round !== this.round) this.sigs.clear(); // the blood on them is older
+    this.round = round;
     let kept = placed;
     if (placed.size > STAIN_SLOTS_MAX) {
       const newest = (list: Stain[]) => Math.max(...list.map((s) => s.order));
@@ -596,14 +616,19 @@ export class StainAtlas {
     const top = y + this.tall - rows * STAIN_PX;
     const [w, h] = [POOL_PX, rows * POOL_PX];
     const r = new Rasters(w, h, this.make).place(POOL_PX, -POOL_PX, 0, h); // cell units, y up from the foot
+    let laid: Smeared | null = null;
     for (const s of list) {
+      if (s.laid) {
+        laid = s.laid(rows);
+        continue;
+      }
       const born = this.born.get(s.key) ?? -Infinity;
       const age = born === -Infinity ? Infinity : Math.max(0, (now - born) / 1000);
       const wet = isBlood(s) && s.blood!.mat !== "bone" && s.blood!.mat !== "ash";
       r.add({ kind: wet ? "blood" : "solid", draw: (to) => paintStain(to, s, style, age), flesh: s.kind === "lump" ? (to) => paintStain(to, s, style, age, true) : undefined });
     }
     const picture = this.make(w, h);
-    picture.getContext("2d")!.putImageData(toned(r, null, null, (list[0].seed % 997) * POOL_PX, 0, style.opacity), 0, 0);
+    picture.getContext("2d")!.putImageData(toned(r, null, null, (list[0].seed % 997) * POOL_PX, 0, style.opacity, laid), 0, 0);
     g.imageSmoothingEnabled = false;
     g.drawImage(picture, x, top, STAIN_PX, rows * STAIN_PX);
     g.restore();

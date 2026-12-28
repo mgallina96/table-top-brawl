@@ -629,6 +629,12 @@ export class Body extends Picture {
     this.shades = poolShades(look);
   }
 
+  /** The parts with a stain of `blood` on them (map-3d-smears); a garment's is on those it covers. */
+  bloodied(key: string, blood: Stain, make: MakeCanvas): Set<string> {
+    const stains = stainsOf(this.whole, key, blood, make, this.entry);
+    return new Set(this.whole.pieces.flatMap((p, i) => (!stains[i].some((v) => v) ? [] : p.garment < 0 ? [p.name] : ["torso", "left_upper_leg", "right_upper_leg"])));
+  }
+
   /** One of the fall's units, in the canvas's pixels. */
   get unit(): number {
     return this.whole.size * PIXEL;

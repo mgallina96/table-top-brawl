@@ -91,7 +91,7 @@ Nothing SHALL be laid on water, on lava or on a puddle's film.
 #### Scenario: It fades and stops
 
 - **WHEN** a body with full loads and no stump is dragged ten cells in a line over a clean floor
-- **THEN** the first cell of its trail has more blood than the third, the third has clean lines along the way, and the last three cells have none
+- **THEN** the first cell of its trail has more blood than the third, its thin end has clean lines along the way, and the last three cells have none
 
 #### Scenario: Fast
 

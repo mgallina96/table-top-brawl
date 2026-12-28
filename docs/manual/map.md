@@ -354,6 +354,15 @@ a mark on the floor.
   spurts three times, a short way ahead.
 - **Against a wall:** a spray's drops pile up along the wall's edge instead of being cut off.
 - **Dragged and crawling:** a dragged body, or a fighter crawling while down, leaves a smear.
+- **Bodies you drag about** in the 3D view ([Dragging the fallen](#dragging-the-fallen)) smear their blood:
+  - what is bloody leaves a trail that thins, breaks into streaks and stops after some four cells; the raw end of a lost part goes on
+    for longer;
+  - a pool it is pulled through is wiped, down to a thin stain, and pushed about: it soaks the body, and is used up in the end;
+  - lifted, it drips, slower and slower; let fall or thrown, it leaves a print where it lands, bigger the harder it does;
+  - it marks the tops of tables and counters too, and the sides of what it hits, where the blood runs down.
+
+  The tactical view shows the same trails and wiped pools on the same cells (the sides of walls are the 3D view's alone). They
+  stay until the page is loaded again; undo a death and that body's are gone, and what it wiped is back.
 - **Tracked blood:** walking through a pool splashes drops out of it and leaves shapeless blots on the next four cells,
   fainter each step.
 - **A hard fall** leaves a splat; **a broken object** leaves matte bits (an object's `debris` colour, else
