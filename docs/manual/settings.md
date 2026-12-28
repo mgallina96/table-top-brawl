@@ -38,7 +38,7 @@ whatever the flag, so a fight replays the same either way; the rules and the AI 
 ### `gore_overkill`
 
 `"gore_overkill": true` lets a kill far past the point of death look the part: more lumps, more blood, thrown farther,
-where the gore above stops growing ([The map](map.md#gore)). A blow within the usual limits looks exactly the same with
+where the gore above stops growing ([The map](map.md#gore)), and in the 3D view it takes parts off the body. A blow within the usual limits looks exactly the same with
 it on or off. It is a viewer's preference like `gore`, does nothing when `gore` is off, and the shipped file turns it
 on; `false`, leaving it out or any other value is off. The narrator's prose doesn't depend on either.
 

@@ -28,3 +28,21 @@ the client's solver works the fall out. The prototype has all of the client's si
 
 - [How often real kills reach 1.0 isn't measured] → a task measures it over simulated fights before the thresholds are final.
 - [Each piece is a picture redrawn while it falls] → the drawing stops at rest, as the body's does; a task looks at several at once.
+
+## What changed in practice
+
+- **How often it happens** (task 1.2; shipped sheets in one-on-one fights played by the AI, on the open arena, no weapons lying about;
+  overkills of 1.0 / 2.5 and more among the kills by a hit). Fighter against fighter: 1 of 11 kills / none when the AI stops at an enemy who is
+  down, its default; 0.3% / none of 389 when it fights on to the death. Fighter against creature: 51% / 27% of 91 kills, and 16% / 6% of 442 to
+  the death. So it is the monsters' (and a few superhumans') doing; between people it is rare. No threshold was changed.
+- **In a skirt:** the scenario said the garment falls "as it would without it" (the loss). It can't to the letter: a thigh with no lower leg
+  under it swings otherwise, and the skirt with it. The scenario now says what holds: both thighs stay, the garment hangs whole, and the throw doesn't touch it.
+  Any garment counts, an open coat too.
+- **The body rests before its pieces.** They can land after it, so the body is held where it came to rest while they go on; otherwise a
+  farther throw would have given it more time to settle, and moved it.
+- **The distances** at rest from the stump (a whole arm off a standing body, median) are 0.40, 1.20 and 2.06 cells at 1.0, 1.5 and 2.0 (95%: 2.9): the
+  arm goes farther than the average part the figures above were taken on.
+- **The body gets the raw end's stains even when it had no soil**, so its picture goes through the soiled path: 1 to 3 ms more a frame and body than a
+  soiled whole one (6.5 ms), the solver's share being nothing.
+- **Bodies that lie over each other** have each their own hair of height now, or a body and another's leg would flicker. A body alone lies where it did.
+- **Drops stop at a wall too**, not only the pools, and no blood is drawn over open air or past the map.

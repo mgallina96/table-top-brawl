@@ -949,6 +949,44 @@ def test_a_ragdoll_in_chromium(chromium, tmp_path, monkeypatch, lying):
 
 
 @pytest.mark.web
+def test_a_dismemberment_in_chromium(chromium, tmp_path, monkeypatch):
+    """dismemberment's "The parts bleed", Scenario "Opened again", with both gore flags on: Zoie, whose portrait has
+    parts, is killed by a jab far past death. What came off is drawn from the fall's start (the `lost` hook), and after
+    a reload it lies there at once, at rest, with the body."""
+    from fights.engine import dice as D
+    from fights.engine import marks as MK
+    from test_portraits import portrait_sheet
+
+    gore_on(monkeypatch)
+    monkeypatch.setattr(SET, "gore_overkill", lambda _data=None: True)
+    monkeypatch.setattr(MK, "overkills", lambda *_: {"zoie_ross": MK.Overkill(3.0, "slashing")})
+    s = room(tmp_path, ("Aida Grassi", (4, 4)), (portrait_sheet(tmp_path, "zoie_ross", "skirted"), (5, 4)))
+    fp = s.presenter
+    fp.session.set_status("zoie_ross", {**fp.session.state.fighters["zoie_ross"], "max_hp": 8, "hp": 1})
+    fp.board.refresh_map()
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"({CANVAS}.dataset.cards || '').split(';').length === 2", timeout=15000)
+        assert not hook(page, "lost")
+        record(page, "(c.dataset.falls || '') + '|' + (c.dataset.lost || '')")
+        fp = srv.presenter
+        fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+        fp.action_id = "jab"
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,rest'", timeout=15000)
+        (lost,) = hook(page, "lost")
+        assert lost.startswith("zoie_ross=") and "upper_leg" not in lost  # in a skirt a whole leg is the lower one
+        # the parts are off from the fall's first frame to its rest
+        assert {v for v in recorded(page) if "zoie_ross," in v} == {f"zoie_ross,{at}|{lost}" for at in ("running", "rest")}
+        page.reload()
+        page.wait_for_function(f"({CANVAS}?.dataset.falls || '') !== ''", timeout=15000)
+        assert (hook(page, "falls"), hook(page, "lost")) == (["zoie_ross,rest"], [lost])
+        assert not errors
+
+
+@pytest.mark.web
 def test_a_body_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "A body": Zoie lies dead on the map and the side overlay is on: her card lies flat and has no name tag
     and no ring (Aida's has both)."""

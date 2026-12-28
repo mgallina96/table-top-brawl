@@ -102,10 +102,11 @@ def ground_layers(
     `icons` and `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()), `upright` the ids
     of the figures as tall as a person in 3D (upright()). `portraits` and `portrait_of` (fighter-portraits): those of
     the fighters shown, at any frame (portraits_of()); `falls` (map-3d-ragdoll) how the bodies that collapse in 3D fell
-    (falls_of()). `turn_paths`: the previews the turn playing in `anim` was
-    chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the window's cells and one round it whose
-    tile has a `liquid`, by liquid (liquid_cells()). `flames` (standing-flames): likewise those whose tile has `flames`
-    (flame_cells()). `light` (web-dynamic-lighting): the map's walls, cover and lights for the client's light pass
+    (falls_of()), `lost` (dismemberment) what came off them (lost_of()). `turn_paths`: the previews the turn playing in
+    `anim` was chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the window's cells and one
+    round it whose tile has a `liquid`, by liquid (liquid_cells()). `flames` (standing-flames): likewise those whose
+    tile has `flames` (flame_cells()). `light` (web-dynamic-lighting): the map's walls, cover and lights for the
+    client's light pass
     (light_field()). Gore-effects: each ground entry's 11th element is the mark's gore fields (GORE_FIELDS, {} without
     any), each living entry's 4th the fighter's soil (soil_shares(), fighter-soil; a lying entry's 5th, after its side)
     and its last, the fighter's material and colour when not plain blood (stain_look()), `cold` the cells whose tile is
@@ -192,7 +193,8 @@ def ground_layers(
         "upright": tuple(sorted(f for f in {x[3] for x in figures} if upright(by_id[f]))),
         "portraits": portraits,
         "portrait_of": portrait_of,
-        "falls": falls_of((e[2] for e in lying), by_id, portraits, portrait_of),
+        "falls": (falls := falls_of((e[2] for e in lying), by_id, portraits, portrait_of)),
+        "lost": lost_of(falls, by_id),
         "effects": (
             *fire_effects(anim, (dx0, dy0), near),
             *gore_effects(anim, (dx0, dy0), near),
@@ -697,6 +699,16 @@ def falls_of(lying: Iterable[str], by_id: Mapping[str, dict], portraits: dict, p
             seed = FL.seed_of(f, s["died_at"])
             out[f] = (fell["side"], fell["force"], seed, fell["push"], fell["stood"], room)
     return out
+
+
+def lost_of(falls: Iterable[str], by_id: Mapping[str, dict]) -> dict[str, tuple]:
+    """`(harm, over, parts)` by id of the bodies in `falls` that lost some part (dismemberment); none unless both gore
+    flags are on.
+    """  # noqa: D205  the summary is one sentence over two lines
+    if not (SET.gore() and SET.gore_overkill()):
+        return {}
+    lost = {f: R.st(by_id[f])["fell"].get("lost") for f in falls}
+    return {f: (x["harm"], x["over"], x["parts"]) for f, x in lost.items() if x}
 
 
 def is_lying(c: dict) -> bool:

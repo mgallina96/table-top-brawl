@@ -89,7 +89,7 @@ rest by 2.2 s, held together and stopped by the room as the body is.
 #### Scenario: In a skirt
 
 - **WHEN** a fighter in a closed garment loses the left whole leg
-- **THEN** the left lower leg comes off, and the garment falls as it would without it
+- **THEN** the left lower leg comes off, both thighs stay, the garment hangs on them whole, and it falls the same whatever the throw
 
 ### Requirement: The raw ends
 

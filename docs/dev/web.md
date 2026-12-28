@@ -854,6 +854,20 @@ remembered in the data root's `settings.json`). Its shape, and why:
   stretches the bones, and more rounds only make it slower. Its points are pressed only when the south is shut too, and the bones give a little
   in a dead end or a cell shut on every side. No side holds a point nearer than it was before the blow: a standing figure is as wide as its
   cell, a lying one wider. The garments' points are held too, or a hem goes into the wall.
+- **What a kill takes off flies in the same solver (dismemberment).** `lost` is the engine's, and the client works the rest out:
+  the pieces, their raw ends and the blood on the floor. The throw is the pieces' alone: a body's fall is the same
+  whatever it is, so the body is held where it rested while a piece still flies, and `lean()` and the middle of the body skip the pieces' points.
+  With nothing lost the solver takes no other path and no other chance; keep it so, or every old body moves. A half cut is
+  at a waist above every garment's top (waistOf() in `ragdoll.ts`), so no garment is cut; the torso stays with the legs, and the upper half
+  is a part the portrait doesn't have (`HALF`), its picture the torso's again. A whole leg under a garment comes off
+  at the knee (partsOff()): the net hangs on both thighs.
+- **A piece has a canvas of its own** (`bodies.ts`) that follows it over the body's grid by whole mosaic pixels: on the body's canvas,
+  three cells away, it would be cut. In the scene it is a child of the body's card, a hair over it, so light, fog, levels and a click reach
+  it with the body. The raw ends (`wounds.ts`) are stains, painted once on the parts.
+- **The pools are worked out again, never kept** (`bleeding.ts`): a step of their own at a fixed rate that asks the fall for later and later
+  times, so a body drawn at rest at once has the blood it had. Pitfall: anything that asks for a time by the frame, or for a chance
+  outside the steps, breaks that. They are a plane over the floor, cell by cell, so none hangs over open air, and not ground marks:
+  the fight's record doesn't have them. A body counts as running in `dataset.falls` until its blood is still too.
 - **The body's mosaic is drawn again for each pose, never turned** (`bodies.ts`): turned mosaic pixels tear. The parts have twice the detail; a
   pixel is drawn when two of its four samples hit, in their commonest colour. Its canvas is much larger
   than a card (290 x 210 mosaic pixels at 96 rows, in proportion at others): thrown arms reach that far, and a tighter one cut hands off in a few seeds in a
@@ -985,7 +999,7 @@ three places; empty at rest), `sheet` (the tactical sheet's characters and lines
 end pose (the 3D canvas opaque) until set false; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
 cards whose side ring shows), `borders` (the portraits bordered in the side overlay); map-3d-ragdoll's: `falls` (`key,running` or `key,rest` of each
-body in parts); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
+body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last
 render's draw calls); and on the flat map's
 canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a

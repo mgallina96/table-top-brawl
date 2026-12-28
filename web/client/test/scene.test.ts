@@ -9,7 +9,7 @@ import { YOUNG_FRAME_MS, type GroundMark } from "../src/ground";
 import type { LivingEntry } from "../src/lying";
 import { BODY_Y, Scene3D, type SceneData } from "../src/map3d/scene";
 import { inkAt, type Portrait } from "../src/map3d/cards";
-import type { FallEntry } from "../src/map3d/ragdoll";
+import type { FallEntry, LostEntry } from "../src/map3d/ragdoll";
 import type { Cell, CellPatch } from "../src/protocol";
 import jointed from "../../../tests/fixtures/data/portraits/jointed.json";
 
@@ -26,7 +26,7 @@ const fighter = (x: number, y: number, key: string): LivingEntry => [x, y, key, 
 function node(over: Partial<SceneData> = {}): SceneData {
   return {
     cells: rows(), floor: rows(), solids: { at: [0, 0], shapes: [], cells: Array.from({ length: ROWS }, () => Array(COLS).fill(0)) },
-    living: [fighter(2, 2, "a"), fighter(8, 5, "b")], calls: [], upright: [], lying: [], figures: [], icons: {}, portraits: {}, portraitOf: {}, falls: {}, light: null, fog: null,
+    living: [fighter(2, 2, "a"), fighter(8, 5, "b")], calls: [], upright: [], lying: [], figures: [], icons: {}, portraits: {}, portraitOf: {}, falls: {}, lost: {}, light: null, fog: null,
     ground: [], markStyle: { opacity: 1, blood: "#8a1f1f", scorch: "#111111" }, freshFrom: 0, round: 1, raised: [], liquid: null, wet: null, spills: null,
     paths: [], pathColours: undefined, flames: [], cold: [], gore: false, overkill: false, sideOverlay: false, bg: "#000000", ...over,
   };
@@ -383,6 +383,58 @@ describe("a body in parts (map-3d-ragdoll)", () => {
     scene.set({ ...alive(), living: [a, fighter(9, 6, "b")] });
     tick(400);
     expect([falls(), turn(), look()]).toEqual(["", 0, was]);
+  });
+
+  describe("with parts lost (dismemberment)", () => {
+    type Plates = { pieces: { mesh: THREE.Mesh; picture: { canvas: HTMLCanvasElement } }[]; pool: { mesh: THREE.Mesh } | null };
+    const LOST = { lost: { a: ["slashing", 1.9, ["right_upper_leg"]] as LostEntry } };
+    const plates = () => card() as unknown as Plates;
+    const pool = () => {
+      const c = (((plates().pool!.mesh.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).image) as HTMLCanvasElement;
+      return Buffer.from(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data.buffer).toString("base64");
+    };
+    /** The middle of the leg's ink in the scene. */
+    const leg = () => {
+      const { mesh, picture } = plates().pieces[0];
+      return middle({ card: card().card, mesh, border: null, picture: picture.canvas });
+    };
+
+    it('Scenario "A click on a piece": the cell is the body\'s', () => {
+      shown(alive());
+      scene.set(dead(STOOD, LOST));
+      expect([falls(), scene.canvas.dataset.lost]).toEqual(["a,running", "a=right_upper_leg"]);
+      followed();
+      const at = leg();
+      expect(Math.hypot(at.x - 5.5, at.z - 4.5)).toBeGreaterThan(1); // well off the body's cell
+      expect(at.y).toBeGreaterThan(BODY_Y); // over the body, and no more than a hair
+      expect(at.y).toBeLessThan(BODY_Y + 0.001);
+      const { x, y } = at.clone().project(scene["camera"]);
+      expect(scene.pick(((x + 1) / 2) * 600, ((1 - y) / 2) * 400)).toEqual({ cell: [5, 4], z: 0 });
+    });
+
+    it('Scenario "Opened again": the body, the leg and the pools at once where they were, with no spurt', () => {
+      shown(alive());
+      scene.set(dead(STOOD, LOST));
+      followed();
+      const rest = [look(), leg().toArray(), pool()];
+      const other = new Scene3D(canvas(600, 400), scene.renderer, METRICS);
+      other.resize(600, 400, 1);
+      const first = scene;
+      scene = other;
+      other.see({ cam: [0, 0, COLS, ROWS], flat: [0, 0, COLS, ROWS], zoom: 1 });
+      other.set(dead(STOOD, LOST));
+      expect([falls(), turn()]).toEqual(["a,rest", 1]);
+      expect([look(), leg().toArray(), pool()]).toEqual(rest);
+      expect(scene["storeys"].flatMap((s) => s.drawn?.spurts ?? [])).toEqual([]);
+      first.dispose();
+    });
+
+    it('Scenario "Flags off": without `lost` the whole body, no piece and no pool', () => {
+      shown(alive());
+      scene.set(dead(STOOD));
+      followed();
+      expect([plates().pieces, plates().pool, scene.canvas.dataset.lost]).toEqual([[], null, ""]);
+    });
   });
 
   it('Scenario "Soiled after death": a body at rest drawn again with more soil in the pose it lies in', () => {
