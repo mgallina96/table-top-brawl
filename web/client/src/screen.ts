@@ -13,6 +13,7 @@ export interface ScreenState {
   hidden: Role[]; // of the others: "bar", "details", "log"
   sides: boolean;
   view3d: boolean;
+  grab: boolean; // the grab mode (map-3d-drag): the mouse drags the bodies of the 3D view
 }
 
 export type Setting = "map_3d" | "hide_log";
@@ -38,6 +39,7 @@ export interface Page {
   size: Size; // the panes' room
   focus: string | null;
   holds: (id: string) => Role | null; // the pane that holds a component (null: none, or it isn't in the tree)
+  in3d: boolean; // the 3D view draws the map
 }
 
 /** What a key does: the state after it, and what the page is asked for. */
@@ -61,6 +63,7 @@ export function opening(settings: Settings, panes: PanesNode): ScreenState {
     hidden: fight && settings.hide_log ? ["log"] : [],
     sides: false,
     view3d: fight && settings.map_3d,
+    grab: false,
   };
 }
 
@@ -96,12 +99,25 @@ export function press(s: ScreenState, action: string, page: Page): Move | null {
   if (action === "side_overlay") return visible("map", s, page) ? { state: { ...s, sides: !s.sides } } : { state: s };
   if (action === VIEW_3D) {
     const view3d = !s.view3d;
-    return { state: { ...s, view3d }, notice: [view3d ? "3D view" : "Tactical view", "information"], setting: ["map_3d", view3d] };
+    return { state: { ...s, view3d, grab: false }, notice: [view3d ? "3D view" : "Tactical view", "information"], setting: ["map_3d", view3d] };
   }
+  if (action === "grab") return grab(s, page);
   if (action === "maximise") return maximise(s, page);
   if (action === "hide_panel") return hide(s, page);
   const id = paneOf(action);
   return id === null ? null : goTo(s, page, id);
+}
+
+/** g: the grab mode on, where the 3D view draws the map, or off. */
+function grab(s: ScreenState, page: Page): Move {
+  if (s.grab) return { state: { ...s, grab: false } };
+  if (!page.in3d) return { state: s, notice: ["Grab works in the 3D view", "warning"] };
+  return { state: { ...s, grab: true }, notice: ["Grab: drag a body, Shift lifts it", "information"] };
+}
+
+/** `s` with no grab mode where its map is hidden (another panel with all the room leaves it on). */
+export function settled(s: ScreenState, page: Pick<Page, "size">): ScreenState {
+  return s.grab && shownOf(s, page.size).hidden.includes("map") ? { ...s, grab: false } : s;
 }
 
 /** A panel's key: it shows, another one's room given back, and has the focus. There already: nothing. */
@@ -137,8 +153,9 @@ function hide(s: ScreenState, page: Page): Move | null {
   };
 }
 
-/** Esc: a maximised panel's room given back, a panel's focus to the actions; null: the server's (the map's Esc). */
+/** Esc: the grab mode off, before all else; a maximised panel's room given back, a panel's focus to the actions; null: the server's (the map's Esc). */
 export function escape(s: ScreenState, page: Page): Move | null {
+  if (s.grab) return { state: { ...s, grab: false } };
   if (s.full && s.full !== "map") return page.focus === null || page.holds(page.focus) ? { state: { ...s, full: null }, focus: ACTIONS } : null;
   return page.focus !== null && page.panes.home.includes(page.focus) ? { state: s, focus: ACTIONS } : null;
 }

@@ -16,6 +16,8 @@ export interface MapHandle {
   blur: () => void;
   // the cursor, the destination or the actor shown again, as the panes switch (screen.ts)
   look: (kind: "show" | "turn") => void;
+  // whether the 3D view draws the map now (the grab mode works there alone)
+  in3d: () => boolean;
 }
 
 /** What the page does for a component: App.svelte sets it. */

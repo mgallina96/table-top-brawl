@@ -304,13 +304,16 @@ export function chestLabel(g: CanvasRenderingContext2D, w: number, h: number, c:
 }
 
 /** Whether a card's picture has ink at (`u`, `v`) (0..1 across, 0..1 up; a click there is the card's). */
-export function inkAt(canvas: HTMLCanvasElement, u: number, v: number): boolean {
+export function inkAt(canvas: HTMLCanvasElement, u: number, v: number, miss = 0): boolean {
   if (u < 0 || u > 1 || v < 0 || v > 1) return false;
   const x = Math.min(canvas.width - 1, Math.floor(u * canvas.width));
   const y = Math.min(canvas.height - 1, Math.floor((1 - v) * canvas.height));
   const g = canvas.getContext("2d");
   if (!g) return false;
-  return g.getImageData(x, y, 1, 1).data[3] > 16;
+  const side = 2 * miss + 1;
+  const { data } = g.getImageData(x - miss, y - miss, side, side);
+  for (let i = 0; i < side * side; i++) if (data[4 * i + 3] > 16 && Math.hypot((i % side) - miss, Math.floor(i / side) - miss) <= miss) return true;
+  return false;
 }
 
 /** The cells whose fighter casts a shadow: the ones flagged SOLID, and a living fighter's under a callout (its flags

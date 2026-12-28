@@ -698,7 +698,7 @@ def test_every_key_has_one_side(tmp_path, monkeypatch):
         panes, m = node(held(s), "fight"), node(held(s), "map")
         view = set(m["free_keys"]) | (set(m["view_keys"]) if focus == "map" else set())
         page = set(panes["switches"]) | view
-        assert set(panes["switches"]) == {"a", "m", "l", "f", "d", "z", "q", "ctrl+i"} & keys
+        assert set(panes["switches"]) == {"a", "m", "l", "f", "d", "z", "q", "ctrl+i", "g"} & keys
         assert not set(panes["switches"]) & view
         assert not set(panes["acts"]) & page
         for k in sorted(page):

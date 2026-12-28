@@ -252,7 +252,7 @@ export class Rag {
   private quiet = 0;
   private lies = true;
   private ease = 1; // how much of its fold each garment has
-  private readonly mass: number;
+  readonly mass: number;
   private readonly upper: Point[]; // the chest's points (none: it has no chest)
   private readonly lower: Point[]; // ... and the hips'
   private readonly trunk: Point[];
@@ -270,12 +270,13 @@ export class Rag {
   private hit: V = [0, 0, 0]; // out()'s answer
 
   /** `fall`: at rest; `at`: what its plane's zero is on the map, east and south; `piece`: one of `fall.loose` (null: the
-   * body that is left). */
+   * body that is left); `y`: how high over the floor it lies. */
   constructor(
     readonly fall: Fall,
     [dx, dz]: [number, number],
     public room: Room,
     readonly piece: Loose | null = null,
+    y = 0,
   ) {
     const p = this.p;
     const mine = (name: string) => (piece ? piece.parts.includes(name) : !fall.loose.some((l) => l.parts.includes(name)));
@@ -349,6 +350,10 @@ export class Rag {
       garment,
       points: points.map((q): ClothPoint => ({ x: q.x + dx, y: PAD, z: q.y + dz, vx: 0, vy: 0, vz: 0, out: null, src: q })),
     }));
+    if (y) {
+      for (const q of this.pts) q.y = q.py += y;
+      for (const { points } of this.nets) for (const q of points) q.y += y;
+    }
     this.sunk();
   }
 

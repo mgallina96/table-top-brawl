@@ -10,11 +10,14 @@
   // it on its display frames and tells this view the canvas's opacity (the handoff), the labels' fade and its end
   // (`onMorphEnd`). Toward the tactical view the canvas takes no pointer events (the flat map under it does); toward
   // 3D a press ends it first, then picks; a pointer move sends nothing while it runs.
+  // In the grab mode (map-3d-drag: `grab`) the left button takes a body instead, and nothing is sent of it; the window
+  // hears the rest of the drag, which goes on off the canvas.
   import { untrack } from "svelte";
   import { gpuOff } from "../gpu";
   import { metrics } from "../net";
   import type { FireEffect } from "../fire";
   import type { Cell, CellPatch, PlayFrame } from "../protocol";
+  import { Hand } from "./hand";
   import type { Toward } from "./morph";
   import { Scene3D, makeRenderer, type MorphState, type Sight, type StackData } from "./scene";
 
@@ -32,6 +35,9 @@
     flatBox = () => null,
     sight = null,
     grabbed = false,
+    grab = false,
+    hand = new Hand(),
+    onHeld = () => {},
   }: {
     data: StackData | null; // the map's levels (one, on a map without) and the one shown
     hidden?: boolean;
@@ -46,6 +52,9 @@
     flatBox?: () => [number, number, number, number] | null; // the flat canvas's box in this canvas's (CSS pixels)
     sight?: Sight | null; // what the camera looks at (view.ts)
     grabbed?: boolean; // the middle button drags it
+    grab?: boolean; // the grab mode (map-3d-drag): the left button takes the bodies, and no press is sent
+    hand?: Hand; // ... what it moved, the map's
+    onHeld?: () => void; // a body is about to be held
   } = $props();
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -153,6 +162,7 @@
       drawing = false;
       onFailed();
     };
+    made.hand = hand;
     made.clock = (now) => clock(now);
     made.motionTime = (now) => motionTime(now);
     made.flatBox = () => flatBox();
@@ -211,6 +221,49 @@
     });
   });
 
+  // ---------------------------------------------------------------- the grab mode (map-3d-drag)
+
+  let pointer = $state<"" | "grab" | "grabbing">(""); // what the mouse is over, in the mode
+
+  /** The mouse on the canvas, in CSS pixels. */
+  function onCanvas(ev: MouseEvent): [number, number] {
+    const r = canvasEl!.getBoundingClientRect();
+    return [ev.clientX - r.left, ev.clientY - r.top];
+  }
+
+  /** The left button pressed in the mode: the body under it taken. */
+  function take(ev: MouseEvent): void {
+    if (ev.button !== 0 || !scene) return;
+    scene.endMorph();
+    scene.endTurn();
+    const [x, y] = onCanvas(ev);
+    if (!scene.canGrab(x, y)) return;
+    ev.preventDefault(); // nothing else is dragged or selected with it
+    onHeld();
+    if (scene.grab(x, y, ev.shiftKey)) pointer = "grabbing";
+  }
+
+  function letGo(): void {
+    hand.release();
+    pointer = "";
+  }
+
+  /** The mouse moved, wherever it is, with a body held; a release the page never saw is one. */
+  function dragged(ev: MouseEvent): void {
+    if (!hand.held || !scene || !canvasEl) return;
+    if (!(ev.buttons & 1)) return letGo();
+    scene.drag(...onCanvas(ev), ev.shiftKey);
+  }
+
+  /** Shift lifts and lowers with the mouse still, too. */
+  function shift(ev: KeyboardEvent): void {
+    if (ev.key === "Shift") hand.lifting = ev.type === "keydown";
+  }
+
+  $effect(() => {
+    if (!grab || hidden) untrack(letGo);
+  });
+
   function mouse(action: string, ev: MouseEvent): void {
     if (!scene || !canvasEl) return;
     if (scene.morphing) {
@@ -224,22 +277,37 @@
   }
 </script>
 
+<svelte:window
+  onmousemove={dragged}
+  onmouseup={(ev) => {
+    if (ev.button === 0 && hand.held) letGo();
+  }}
+  onblur={letGo}
+  onkeydown={shift}
+  onkeyup={shift}
+/>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <canvas
   bind:this={canvasEl}
   class="map3d"
   aria-hidden="true"
-  style="position: absolute; left: {nudge[0]}px; top: {nudge[1]}px; z-index: 2; image-rendering: pixelated; {shown ? `width: ${shown[0]}px; height: ${shown[1]}px` : 'width: 100%; height: 100%'}; {failed || hidden ? 'display: none' : ''}; opacity: {opacity}; {morph === 'tactical' ? 'pointer-events: none' : ''}"
+  style="position: absolute; left: {nudge[0]}px; top: {nudge[1]}px; z-index: 2; image-rendering: pixelated; {shown ? `width: ${shown[0]}px; height: ${shown[1]}px` : 'width: 100%; height: 100%'}; {failed || hidden ? 'display: none' : ''}; opacity: {opacity}; {morph === 'tactical' ? 'pointer-events: none' : ''}; {pointer ? `cursor: ${pointer}` : ''}"
   onmousedown={(ev) => {
     ev.stopPropagation();
     if (ev.button === 1) return onPan(ev);
+    if (grab) return take(ev);
     mouse("down", ev);
   }}
   onmouseup={(ev) => {
     ev.stopPropagation();
-    if (ev.button !== 1) mouse("up", ev);
+    if (ev.button === 0 && hand.held) letGo(); // the window doesn't hear of it
+    if (ev.button !== 1 && !grab) mouse("up", ev);
   }}
-  onmousemove={(ev) => mouse("move", ev)}
+  onmousemove={(ev) => {
+    if (hand.held) return; // the window's
+    if (grab && scene) pointer = scene.canGrab(...onCanvas(ev)) ? "grab" : "";
+    mouse("move", ev);
+  }}
   onwheel={(ev) => {
     ev.preventDefault(); // the wheel does nothing over a map, nor to the page
     ev.stopPropagation();

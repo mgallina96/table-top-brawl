@@ -78,6 +78,7 @@
   import Frame from "./Frame.svelte";
   import Map3D from "../map3d/Map3D.svelte";
   import type { Portrait } from "../map3d/cards";
+  import { cause, Hand } from "../map3d/hand";
   import type { FallEntry, LostEntry } from "../map3d/ragdoll";
   import { PausableCanvas } from "../map3d/idle";
   import type { Toward } from "../map3d/morph";
@@ -211,6 +212,7 @@
   });
   let map3d: Map3D | undefined = $state();
   let drawing3d = $state(false); // the 3D view draws (a WebGL2 renderer was made)
+  let no3d = $state(false); // the 3D view failed here (no renderer): the flat map shows, `v` switches at once
   // map-3d-tactical-transition: the transition playing (its way), the scene held toward the tactical view, the view
   // switch's key (it turns a transition back instead of ending it)
   let morph = $state<Toward | null>(null);
@@ -218,6 +220,18 @@
   const shownScene = $derived(sceneData ?? (morph === "tactical" ? held : null));
   // map-3d-motion: the flat map idle while the 3D view shows (its canvases not painted; painted at once on the way back)
   const idle = $derived(away || (view3d && !!sceneData && drawing3d));
+
+  // map-3d-drag: the grab mode, and what it moved: kept here, as the scene goes with each switch to the tactical view
+  const grabbing = $derived(!!shows?.grab && view3d && !no3d);
+  const hand = new Hand();
+  $effect.pre(() => {
+    const nodes = leveled ? box.kids.map((k) => k.n) : [n];
+    const known = nodes.map((l) => (l.cells ? { falls: (l.falls ?? EMPTY_RECORD) as Record<string, FallEntry>, lost: (l.lost ?? EMPTY_RECORD) as Record<string, LostEntry> } : null));
+    hand.forget((key, z) => {
+      const on = known[z];
+      return on ? cause(on.falls[key], on.lost[key]) : undefined;
+    });
+  });
 
   let inner: HTMLElement | undefined = $state();
   let stage: HTMLElement | undefined = $state(); // the map's room: the box, less the off-screen line
@@ -228,7 +242,6 @@
 
   // ---------------------------------------------------------------- the view (view.ts)
 
-  let no3d = $state(false); // the 3D view failed here (no renderer): the flat map shows, `v` switches at once
   const lineOff = $derived(n.offscreen === true);
   const infoOf = (l: ServerNode): LevelInfo => {
     const rows = (l.cells as Cell[][] | undefined) ?? EMPTY;
@@ -378,7 +391,7 @@
 
   // the words of the view in the pane's border, before the host's own
   const recentre = $derived((n.free_keys as Record<string, string> | undefined)?.["ctrl+home"] ? "^home" : "c"); // its key here
-  const words = $derived((void moved, [...view.words(recentre), ...(shows?.sides ? ["sides"] : [])].join(" · ")));
+  const words = $derived((void moved, [...view.words(recentre), ...(shows?.sides ? ["sides"] : []), ...(grabbing ? ["grab"] : [])].join(" · ")));
   const sub = $derived([words, (pane?.sub as string) ?? ""].filter(Boolean).join(" · "));
   $effect(() => {
     const frameOf = pane ? null : holder;
@@ -841,6 +854,7 @@
         const dest = fields.home && !same(fields.home, fields.actor) ? fields.home : null; // where the actor is to go
         v.lookAt(kind === "turn" ? (v.cursor ?? dest ?? fields.actor) : (dest ?? v.cursor ?? fields.actor), kind);
       },
+      in3d: () => untrack(() => view3d && !!sceneData && drawing3d && !no3d && !away),
     });
     const own = player;
     return () => {
@@ -1175,7 +1189,7 @@
   }
 
   function leave(): void {
-    if (hover) send({ type: "map", id, action: "leave" });
+    if (hover && !hand.held) send({ type: "map", id, action: "leave" });
     hover = null;
   }
 
@@ -1477,6 +1491,9 @@
         {flatBox}
         {sight}
         grabbed={dragging}
+        grab={grabbing}
+        {hand}
+        onHeld={leave}
         clock={effectClock}
         motionTime={(now) => (player?.playing ? player.motionTime(now) : null)}
         onCell={(action, ev, cell, level) => {
@@ -1487,6 +1504,7 @@
         onPan={panStart}
         onFailed={() => {
           no3d = true;
+          if (shows?.grab) shows.grab = false; // nothing to grab on the flat map
           endedAt(null);
         }}
       />
