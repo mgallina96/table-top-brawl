@@ -144,6 +144,13 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
             KY.Binding(
                 "ctrl+i", "side_overlay", "Names and sides", tooltip="Names and sides above everything", show=False
             ),
+            KY.Binding(
+                "g",
+                "grab",
+                "Grab the bodies",
+                tooltip="Grab the bodies of the 3D view: drag one, Shift lifts it",
+                show=False,
+            ),
         ],
     ),
     (

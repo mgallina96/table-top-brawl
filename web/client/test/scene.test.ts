@@ -9,6 +9,7 @@ import { YOUNG_FRAME_MS, type GroundMark } from "../src/ground";
 import type { LivingEntry } from "../src/lying";
 import { BODY_Y, Scene3D, type SceneData } from "../src/map3d/scene";
 import { inkAt, type Portrait } from "../src/map3d/cards";
+import { cause } from "../src/map3d/hand";
 import type { FallEntry, LostEntry } from "../src/map3d/ragdoll";
 import type { Cell, CellPatch } from "../src/protocol";
 import jointed from "../../../tests/fixtures/data/portraits/jointed.json";
@@ -439,6 +440,187 @@ describe("a body in parts (map-3d-ragdoll)", () => {
       scene.set(dead(STOOD));
       followed();
       expect([plates().pieces, scene["level"].bled, reds(), scene.canvas.dataset.lost]).toEqual([[], [], 0, ""]);
+    });
+  });
+
+  describe("the grab mode's hand (map-3d-drag)", () => {
+    const pixelOf = (at: THREE.Vector3): [number, number] => {
+      const { x, y } = at.clone().project(scene["camera"]);
+      return [((x + 1) / 2) * 600, ((1 - y) / 2) * 400];
+    };
+    const hook = (id = "a") => {
+      const e = scene.canvas.dataset.dragged!.split(";").find((q) => q.startsWith(`${id}:`));
+      const [x, y, z, how] = e?.slice(id.length + 1).split(",") ?? [];
+      return e ? { x: Number(x), y: Number(y), z: Number(z), how } : null;
+    };
+    /** Where the middle of a part of the resting body, or of one of its pieces, is on the canvas. */
+    const press = (only?: string) => pixelOf(middle(card(), only));
+    const till = (ok: () => boolean) => {
+      for (let i = 0; i < 400 && !ok(); i++) tick(16);
+      expect(ok()).toBe(true);
+    };
+    const rested = (over: Partial<SceneData> = {}) => {
+      shown(alive());
+      scene.set(dead(STOOD, over));
+      followed();
+      tick(400);
+    };
+    /** Dragged by the trunk to a cell's place and let go. */
+    const moved = (x: number, z: number, id = "a", from = press()) => {
+      expect(scene.grab(...from, false)).toBe(true);
+      scene.drag(...pixelOf(new THREE.Vector3(x, 0.09, z)), false);
+      till(() => Math.hypot(hook(id)!.x - x, hook(id)!.z - z) < 1);
+      for (let i = 0; i < 60; i++) tick(16);
+      scene.hand.release();
+      till(() => hook(id)!.how === "rest");
+    };
+
+    it('Scenario "Taken by a leg": held by the lower leg pressed on, at the point pressed, and no point has moved', () => {
+      rested();
+      const [joint, end] = ["left_knee", "left_ankle"];
+      // its shin, by the solver's own places: taken by the trunk first, and let go before a step
+      expect(scene.grab(...press(), false)).toBe(true);
+      const [thing] = scene.hand.of("a");
+      const { rag, unit } = thing;
+      const places = () => rag.pts.map((q) => [q.x, q.y, q.z]);
+      const was = places();
+      scene.hand.release();
+      const [p, q] = [rag.p[joint], rag.p[end]];
+      const shin = new THREE.Vector3(((p.x + q.x) / 2) * unit, ((p.y + q.y) / 2) * unit, ((p.z + q.z) / 2) * unit);
+      expect(scene.canGrab(...pixelOf(shin))).toBe(true);
+      expect(scene.grab(...pixelOf(shin), false)).toBe(true);
+      const held = rag.grip!.filter(([, w]) => w > 0.01).map(([k]) => k.key);
+      expect(new Set(held)).toEqual(new Set([joint, end]));
+      expect(rag.held()[0] * unit).toBeCloseTo(shin.x, 1);
+      expect(rag.held()[2] * unit).toBeCloseTo(shin.z, 1);
+      expect(places()).toEqual(was);
+      expect(hook()!.how).toBe("held");
+    });
+
+    it('Scenario "Behind a fighter": the body is taken, not the living one who stands before it', () => {
+      rested();
+      const at = middle(card());
+      scene.set(dead(STOOD, { living: [fighter(Math.floor(at.x), Math.floor(at.z) + 1, "b")] }));
+      tick(400);
+      const spot = ink(card().picture).map((p) => pixelOf(placed(card(), p))).find(([x, y]) => scene.pick(x, y)?.cell[1] === Math.floor(at.z) + 1);
+      expect(spot).toBeDefined(); // a click there is the living one's
+      expect(scene.canGrab(...spot!)).toBe(true);
+      expect(scene.grab(...spot!, false)).toBe(true);
+      expect(scene.hand.held!.key).toBe("a");
+    });
+
+    it('Scenario "Not yet": nothing is taken 1 s after the blow; nor a living fighter, nor a body with no parts', () => {
+      shown(alive());
+      scene.set(dead(STOOD));
+      tick(1000);
+      tick(16);
+      expect(falls()).toBe("a,running");
+      expect([scene.canGrab(...press()), scene.grab(...press(), false), scene.canvas.dataset.dragged]).toEqual([false, false, ""]);
+      expect(scene.canGrab(...pixelOf(middle(card("b"))))).toBe(false);
+      const { parts: _, ...whole } = portraits.jointed;
+      scene.set(alive());
+      tick(400);
+      scene.set(dead(STOOD, { portraits: { jointed: whole } }));
+      tick(400);
+      tick(400);
+      expect(scene.canGrab(...press())).toBe(false);
+    });
+
+    it('Scenario "A piece": the forearm moves three cells and the body does not', () => {
+      rested({ lost: { a: ["slashing", 1.9, ["right_lower_arm"]] as LostEntry } });
+      const pieces = (card() as unknown as { pieces: { mesh: THREE.Mesh; picture: { canvas: HTMLCanvasElement } }[] }).pieces;
+      const at = middle({ card: card().card, mesh: pieces[0].mesh, border: null, picture: pieces[0].picture.canvas });
+      const [body, was] = [look(), middle(card())];
+      const to = at.x > 6 ? at.x - 3 : at.x + 3;
+      moved(to, at.z, "a/right_lower_arm", pixelOf(at));
+      expect(Math.abs(hook("a/right_lower_arm")!.x - at.x)).toBeGreaterThan(2);
+      expect([hook("a"), look(), middle(card())]).toEqual([null, body, was]);
+      const drawn = (m: THREE.Mesh) => (m.material as THREE.Material).visible;
+      expect([drawn(card().mesh), drawn(pieces[0].mesh)]).toEqual([true, false]);
+    });
+
+    it('Scenario "The pool stays": a body that lost a leg dragged away, its blood where it was', () => {
+      rested({ gore: true, lost: { a: ["slashing", 1.9, ["right_upper_leg"]] as LostEntry } });
+      const pool = () => {
+        const c = scene["level"]["under"];
+        return Buffer.from(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data.buffer).toString("base64");
+      };
+      const was = pool();
+      expect(Buffer.from(was, "base64").some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
+      moved(1.5, 4.5);
+      expect(hook()!.x).toBeLessThan(2.5);
+      expect(pool()).toBe(was);
+    });
+
+    it('Scenario "A turn meanwhile": new data and another\'s step leave the body in the hand', () => {
+      rested();
+      expect(scene.grab(...press(), true)).toBe(true);
+      for (let i = 0; i < 30; i++) tick(16);
+      scene.set(dead(STOOD, { living: [fighter(8, 6, "b")], round: 2, lying: down({ blood: 0.3 }), gore: true }));
+      tick(16);
+      expect([hook()!.how, scene.hand.held?.key]).toEqual(["held", "a"]);
+      const high = hook()!.y;
+      for (let i = 0; i < 60; i++) tick(16);
+      expect(hook()!.y).toBeGreaterThan(high); // still being lifted
+    });
+
+    it('Scenario "Clicked where it lies now": the cell is the one it died on', () => {
+      rested();
+      moved(9, 2.5);
+      const [d] = (card() as unknown as { dragged: { mesh: THREE.Mesh }[] }).dragged;
+      const { rag, unit } = scene.hand.of("a")[0];
+      const m = rag.middle().map((v) => v * unit);
+      expect(d.mesh.position.x).toBeCloseTo(m[0], 5);
+      expect(scene.pick(...pixelOf(new THREE.Vector3(m[0], m[1], m[2])))).toEqual({ cell: [5, 4], z: 0 });
+    });
+
+    it('Scenario "Through the tactical view": a scene made again shows it where it was dragged, in the same pose', () => {
+      rested();
+      moved(9, 3);
+      const [was, points] = [hook(), scene.hand.of("a")[0].rag.pts.map((q) => [q.x, q.y, q.z])];
+      const first = scene;
+      const other = new Scene3D(canvas(600, 400), scene.renderer, METRICS);
+      other.hand = first.hand;
+      other.resize(600, 400, 1);
+      first.dispose();
+      scene = other;
+      other.see({ cam: [0, 0, COLS, ROWS], flat: [0, 0, COLS, ROWS], zoom: 1 });
+      other.set(dead(STOOD));
+      tick(16);
+      expect([hook(), other.hand.of("a")[0].rag.pts.map((q) => [q.x, q.y, q.z])]).toEqual([was, points]);
+      expect((card().mesh.material as THREE.Material).visible).toBe(false);
+    });
+
+    it('Scenario "Undone": the fighter stands, then the body lies as its fall leaves it', () => {
+      rested();
+      const rest = look();
+      moved(9, 3);
+      // as Map.svelte does when the entry goes
+      const known = (d: SceneData) => scene.hand.forget((key) => cause(d.falls[key], d.lost[key]));
+      expect(known(dead(STOOD))).toBe(false);
+      expect(known(alive())).toBe(true);
+      scene.set(alive());
+      tick(400);
+      expect([scene.canvas.dataset.dragged, (card().mesh.material as THREE.Material).visible]).toEqual(["", true]);
+      scene.set(dead(STOOD));
+      followed();
+      expect([falls(), look(), scene.canvas.dataset.dragged]).toEqual(["a,rest", rest, ""]);
+    });
+
+    it("Off the floor it casts a shadow on what is under it, and none at rest; its border follows it", () => {
+      rested({ sideOverlay: true });
+      expect(scene.grab(...press(), true)).toBe(true);
+      const d = () => (card() as unknown as { dragged: { shade: number; mesh: THREE.Mesh; border: THREE.Mesh | null }[] }).dragged[0];
+      expect(d().shade).toBeLessThan(0.05);
+      for (let i = 0; i < 120; i++) tick(16);
+      expect(d().shade).toBeGreaterThan(0.3);
+      expect(d().border!.position.x).toBeCloseTo(d().mesh.position.x, 5);
+      scene.hand.release();
+      till(() => hook()!.how === "rest");
+      expect(d().shade).toBeLessThan(0.05);
+      const renders = scene.renders;
+      for (let i = 0; i < 5; i++) tick(16);
+      expect(scene.renders - renders).toBeLessThanOrEqual(1); // at rest it costs nothing
     });
   });
 

@@ -213,7 +213,7 @@ the label included. A fighter whose portrait has a body in parts (made with a se
 they are thrown the way the blow sends them, about a cell for a heavy one, and stop at a wall or the edge of a hole;
 killed on the ground they are jolted where they lie. The body stays as it fell, with its dirt; a skirt or a long coat
 swings and folds with it. Wherever it lies, it still counts on the cell they died on, and a click on it is a click on
-that cell, unless a living fighter is under the mouse too. The others lie flat as they are. A body keeps the dirt it
+that cell, unless a living fighter is under the mouse too (you can [drag it about](#dragging-the-fallen), too). The others lie flat as they are. A body keeps the dirt it
 died with, and the fighter whose turn it is keeps theirs (unlike the flat map).
 A thin white ring on the floor around the feet of the fighter whose turn it is shows in every light and through the
 fog. Everything else is the flat map's: the floor's marks and puddles, the paths, the cursor and the
@@ -260,6 +260,23 @@ The 3D view needs WebGL2 with a real graphics card. Without one (an old browser,
 page's address) the tactical view shows instead, with "3D needs WebGL2" over it.
 
 ![The Dive Bar in 3D](images/map-3d.png)
+
+### Dragging the fallen
+
+`g` turns the grab mode on, whatever panel you are in, and "grab" shows on the map's border. In it the pointer is a hand over
+a body that went limp in 3D (see above):
+
+- **drag** it with the left button: it follows by the part you took it by, with its weight, over the floor;
+- **hold Shift** and it is lifted off the floor and hangs from your hand; let Shift go and it is lowered again;
+- **let the button go** while you move and the body is thrown.
+
+A body stops at walls, at the edge of a hole and at stairs, lies on or slides off tables and counters, and passes through the fighters.
+A part that came off is dragged by itself. A body can be taken once it lies still, on the level shown; the living can't, nor
+can the ones that only lie flat. The middle button still pans, and a turn can play while you hold one.
+
+It is only for show: nothing in the fight changes. A dragged body still counts on the cell it died on, and with the mode off a click on it, wherever it lies,
+is a click on that cell. Where you left it lasts until the page is loaded again or the death is undone. In the mode a left
+click does nothing else on the map. `g` again or Esc leaves it, and so does the tactical view, where it doesn't work.
 
 ### Levels in 3D
 

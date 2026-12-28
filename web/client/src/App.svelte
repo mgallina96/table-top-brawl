@@ -18,7 +18,7 @@
   import { reveal, scrollerOf } from "./reveal";
   import { add, measure as timed, perfOn } from "./perf";
   import { remeasure } from "./sizes";
-  import { act, ACTIONS, escape, focused, press, VIEW_3D, visible, type Move, type Page, type PanesNode, type Setting } from "./screen";
+  import { act, ACTIONS, escape, focused, press, VIEW_3D, settled, visible, type Move, type Page, type PanesNode, type Setting } from "./screen";
   import { applyOps, fightBox, openFight, setFocus, setView, stale, ui } from "./store.svelte";
   import type { Ink, Parent } from "./style";
   import { drawn, keyAnswered, keySent, resizeSent } from "./timing";
@@ -111,7 +111,7 @@
       }
       return null;
     };
-    return { panes, size: [ui.size[0] - panes.beside, ui.size[1]], focus: ui.focus, holds };
+    return { panes, size: [ui.size[0] - panes.beside, ui.size[1]], focus: ui.focus, holds, in3d: !!maps.get("map")?.in3d() };
   }
 
   let known = ""; // what the server knows of the focus and the panes (seen())
@@ -166,7 +166,8 @@
   /** A switch's answer done (screen.ts). */
   function make(move: Move): void {
     if (!ui.fight) return;
-    ui.fight.state = move.state;
+    const p = pageNow();
+    ui.fight.state = p ? settled(move.state, p) : move.state;
     if (move.focus) moveFocus(move.focus);
     if (move.look) maps.get("map")?.look(move.look);
     if (move.notice) note(...move.notice);
@@ -204,8 +205,9 @@
 
   /** `key` answered here: a map's view key, a switch of the fight's, Esc from a panel; false: it is the server's. */
   function pageKey(key: string): boolean {
-    if (viewKey(key)) return true;
     const p = pageNow();
+    if (key === "escape" && p && ui.fight?.state.grab) return make(escape(ui.fight.state, p)!), true;
+    if (viewKey(key)) return true;
     if (!p || !ui.fight || typing(key)) return false;
     const action = p.panes.switches[key];
     const move = action ? press(ui.fight.state, action, p) : key === "escape" ? escape(ui.fight.state, p) : null;
@@ -434,6 +436,7 @@
     ui.size = size = now;
     const p = pageNow();
     const role = p && ui.focus ? p.holds(ui.focus) : null;
+    if (p && ui.fight) ui.fight.state = settled(ui.fight.state, p); // too small for it: no grab mode
     if (p && ui.fight && role === "map" && !visible(role, ui.fight.state, p)) moveFocus(ACTIONS); // too small for it
     resizeSent();
     tell();

@@ -77,6 +77,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `^.` | Next level (the tab on the right) |
 | `^home` | Recentre on whose turn it is |
 | `^i` | Names and sides above everything |
+| `g` | Grab the bodies of the 3D view: drag one, Shift lifts it |
 | | *on the focused map:* |
 | `←` `→` `↑` `↓` | Move the cursor |
 | `pgup` | Page up |

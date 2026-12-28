@@ -68,7 +68,7 @@ FULL = {
     "log": "log",
 }  # a maximised pane's focus
 # the actions the browser answers (web/client/src/screen.ts); `v` is the host's, but on the focused map (FK.VIEW_3D)
-SWITCHES = frozenset(("focus_pane", "side_overlay", "maximise", "hide_panel"))
+SWITCHES = frozenset(("focus_pane", "side_overlay", "grab", "maximise", "hide_panel"))
 IN_STORY = frozenset(("maximise", "hide_panel"))  # ... but in the story, which is the host's
 ACTS = frozenset(("act", "dry_run", "story"))  # what gives the panes back first
 # what opens a dialog: the keys typed after it wait for it, the browser's own too (Panes.opens)

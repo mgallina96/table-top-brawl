@@ -135,8 +135,8 @@ token: change both together (there is no generator since Textual left).
 
 - **The switches are the page's.** `kit.Panes` carries `switches` ({key: action}, made from the presenter's bindings, so
   the keys screen, the manual and the page read one table), `acts` (the keys that act: they give the panes back first)
-  and the ids and names the notices need. `web/client/src/screen.ts` is the machine: what a panel's key, `z`, `q`, ctrl+i, `v` on the map and
-  Esc do to `{full, map, hidden, sides, view3d}`, pure, tested in `screen.test.ts`. No other place may hold a copy: the
+  and the ids and names the notices need. `web/client/src/screen.ts` is the machine: what a panel's key, `z`, `q`, ctrl+i, `g`, `v` on the map and
+  Esc do to `{full, map, hidden, sides, view3d, grab}`, pure, tested in `screen.test.ts`. No other place may hold a copy: the
   host keeps only `whole` and `unseen`, told by the `focus` message, and `Panes.back`, a counter it raises when a pick or
   an act gives the panes back.
 - **One side answers a key**, or it is done twice: the page answers those of `switches` and the map's view keys, the host
@@ -890,6 +890,20 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **A fall starts when the client saw the fighter alive on its last update** (in `ragdoll.ts`); a body first seen dead is
   drawn at rest. A turn's end brings `living`, `lying` and `falls` in one patch: sending them apart would show the body
   whole, or upright, for a frame.
+- **A dragged body has a solver of its own (map-3d-drag).** `drag.ts` is not `ragdoll.ts` made bigger: the fall lives in the
+  picture's plane, and its results are pinned (a body never taken must lie as it always did); a hanging body needs depth. It
+  starts from the fall's pose at rest. The feel was approved by eye on the change's prototype page, after many rounds: the numbers at the top of `drag.ts`, the
+  steps, the rounds and their order are one thing. Don't tune or simplify any of it without looking at a body in the hand.
+- **What twitched was always a way worked out afresh.** Three ways are remembered from step to step and turned at a
+  limited pace: the way a knee or an elbow faces, kept in the terms of what the limb hangs from; the way each part's picture looks;
+  and which side of a closed garment is left. Each has a pose where the fresh answer is a coin toss (a straight leg, a part seen end on,
+  crossed legs), and a still body then flips between two answers. A new thing derived from the pose needs the same care.
+  `drag_recorded.test.ts` plays the drags that showed it. The `drag*` tests run a few seeds; `DRAG_FULL=1 npx vitest run test/drag.test.ts` runs the prototype's all (about three minutes): do it after touching the solver.
+- **Pitfall, speed:** the vector helpers of `drag.ts` are fast while every array handed to them is made as a literal of three numbers. One made by
+  `map` or read from JSON slows every step three times, for all the bodies.
+- **The hand outlives the scene.** Map.svelte owns it (`hand.ts`) and lends it to each scene, since a scene goes with every switch to the
+  tactical view. A place is forgotten by its cause, the body's `falls` and `lost` entries: an undone death goes, new soil doesn't. Nothing
+  of it is ever sent, and `pick()` answers a moved body with its card's own cell.
 - **The actor's marker is a control.** A white ring (`ACTOR_RING`, MeshBasicMaterial, `renderOrder` 7, depth-tested,
   no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effects'
   meshes (6), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
@@ -1006,7 +1020,7 @@ three places; empty at rest), `sheet` (the tactical sheet's characters and lines
 end pose (the 3D canvas opaque) until set false; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
 cards whose side ring shows), `borders` (the portraits bordered in the side overlay); map-3d-ragdoll's: `falls` (`key,running` or `key,rest` of each
-body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
+body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-drag's: `dragged` (`key:x,y,z,held`, `moving` or `rest` of each body the hand moved, its middle in cells over its level's floor; a piece's key is `key/part`); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last
 render's draw calls); and on the flat map's
 canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a

@@ -34,7 +34,7 @@ const [WIDE, TALL, FOOT_X, FOOT_Y] = [290, 210, 145, 154];
  * garments go behind the legs or after the torso. */
 const LEGS = ["left_lower_leg", "left_upper_leg", "right_lower_leg", "right_upper_leg"];
 const ABOVE = ["left_lower_arm", "left_upper_arm", "right_lower_arm", "right_upper_arm", "head"];
-const PIXEL = PORTRAIT_PX;
+export const PIXEL = PORTRAIT_PX;
 const RIM = RIM_PX / PIXEL; // the rim and the border, in the mosaic's pixels
 const EDGE = RIM + BORDER_PX / PIXEL;
 const [DARKER, LESS] = [0.86, 0.03]; // a shadow's light (OKLab's), of the colour's: this much of it, less this
@@ -47,7 +47,7 @@ const HIDDEN = 2 / 3; // ... and this share of what lies above its hem: the rest
 type Layer = "leg" | "garment" | "body";
 
 /** A piece read for drawing, a part or a garment: its place, its size, its palette numbers (-1: nothing). */
-interface Piece {
+export interface Piece {
   name: string; // the part's ("": a garment)
   garment: number; // the garment's number (-1: a part)
   arm: boolean;
@@ -160,11 +160,11 @@ const STEP_ROUND = 1 / 200; // a fall asked for at t stands up to a step past it
 
 /** Where a pose shows a piece, the whole of a part or a triangle of a garment: the piece's number, and the way from a
  * place on the samples' grid to one in the piece's pixels, [a, b, c, d, e, f]: (a x + b y + c, d x + e y + f). */
-interface Facet {
+export interface Facet {
   piece: number;
   back: Affine;
 }
-type Affine = [number, number, number, number, number, number];
+export type Affine = [number, number, number, number, number, number];
 
 /** A pose on the mosaic's grid: `ink`, the palette's number by mosaic pixel (-1: nothing), `on`, the facet each
  * sample is on (-1: none; a mosaic pixel's four are scale x scale), and `box`, the mosaic pixels the body and its border
@@ -175,7 +175,7 @@ export interface Drawn {
   facets: Facet[];
   box: Box;
 }
-type Box = [number, number, number, number];
+export type Box = [number, number, number, number];
 
 /** The way from the samples' grid into part `p`. */
 function partBack(cut: Cut, p: Piece, pose: Pose): Affine {
@@ -311,6 +311,14 @@ export function drawn(cut: Cut, pose: Pose, nets: Net[] = []): Drawn {
     }
     facets.push({ piece: i, back });
   });
+  return mosaic(cut, digit, on, facets, all, nets.length > 0);
+}
+
+/** The mosaic of what was read on the samples' grid: `digit`, each sample's palette number, `on`, the facet it is on, within
+ * `all` (samples); `worn`: a garment hangs over the legs. */
+export function mosaic(cut: Cut, digit: Int8Array, on: Int16Array, facets: Facet[], all: number[], worn: boolean): Drawn {
+  const { w, h, scale, pieces } = cut;
+  const W = w * scale;
   const box: Box = [
     Math.max(0, Math.floor(all[0] / scale) - EDGE), Math.max(0, Math.floor(all[1] / scale) - EDGE),
     Math.min(w, Math.ceil(all[2] / scale) + EDGE), Math.min(h, Math.ceil(all[3] / scale) + EDGE),
@@ -345,7 +353,7 @@ export function drawn(cut: Cut, pose: Pose, nets: Net[] = []): Drawn {
       else if (hits >= 2 && !bodies) leg[y * w + x] = 1;
     }
   // a garment's edge over a leg: a pixel of shadow beside it
-  if (nets.length)
+  if (worn)
     for (let y = Math.max(1, box[1]); y < Math.min(h - 1, box[3]); y++)
       for (let x = Math.max(1, box[0]); x < Math.min(w - 1, box[2]); x++) {
         const i = y * w + x;
@@ -525,8 +533,8 @@ export class Picture {
   over: Spot = [0, 0, 0]; // ... and where its middle is over the map
 
   constructor(
-    private readonly cut: Cut, // its pieces alone, on its own canvas
-    private readonly stains: Stains | null,
+    readonly cut: Cut, // its pieces alone, on its own canvas
+    readonly stains: Stains | null,
     make: MakeCanvas,
     bordered: boolean,
     readonly loose: Loose | null = null, // the piece it is (null: the body)
@@ -552,18 +560,21 @@ export class Picture {
       this.lift = fall.lift(loose) * cut.size * PIXEL;
       this.over = placeOf(fall, x, y, fall.lift(loose));
     }
-    const d = drawn(cut, fall.pose(), fall.nets);
-    const pixels = pixelsOf(cut, d);
-    if (this.stains) soil(cut, pixels, d, this.stains);
-    const [W, box] = [cut.w * PIXEL, d.box.map((v) => v * PIXEL) as Box];
-    fill(this.canvas, box, (x, y) => pixels[y * W + x]);
-    if (this.border) {
-      const pad = BORDER_PX / PIXEL; // the border's mosaic: this many more on each side, the box's own room for it
-      const wide = cut.w + 2 * pad;
-      const shape = grown(d, cut.w, cut.h, EDGE, pad);
-      fill(this.border, [box[0], box[1], box[2] + 2 * BORDER_PX, box[3] + 2 * BORDER_PX], (x, y) => (shape[Math.floor(y / PIXEL) * wide + Math.floor(x / PIXEL)] ? 0x1000000 : 0));
-    }
+    paintOn(cut, drawn(cut, fall.pose(), fall.nets), this.stains, this.canvas, this.border);
   }
+}
+
+/** A pose on its canvas, soiled by `stains`, and its outline on `border`'s (as wide, or so much wider on each side). */
+export function paintOn(cut: Cut, d: Drawn, stains: Stains | null, canvas: HTMLCanvasElement, border: HTMLCanvasElement | null): void {
+  const pixels = pixelsOf(cut, d);
+  if (stains) soil(cut, pixels, d, stains);
+  const [W, box] = [cut.w * PIXEL, d.box.map((v) => v * PIXEL) as Box];
+  fill(canvas, box, (x, y) => pixels[y * W + x]);
+  if (!border) return;
+  const wide = border.width / PIXEL;
+  const pad = (wide - cut.w) / 2; // the border's mosaic: this many more on each side, the box's own room for it
+  const shape = grown(d, cut.w, cut.h, EDGE, pad);
+  fill(border, [box[0], box[1], box[2] + 2 * pad * PIXEL, box[3] + 2 * pad * PIXEL], (x, y) => (shape[Math.floor(y / PIXEL) * wide + Math.floor(x / PIXEL)] ? 0x1000000 : 0));
 }
 
 /** Half the side of a canvas that holds a piece however it turns, in the mosaic's pixels: its farthest pixel from its

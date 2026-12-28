@@ -28,6 +28,9 @@
 // is the page's own, laid over the canvas (labels.ts), never a picture of text in the scene; only the chest labels,
 // part of the cards' pictures (cards.ts: the world's, soiled, shaded and fogged with the card), are.
 //
+// In the grab mode a body that lies there is dragged about (map-3d-drag): the hand (hand.ts) keeps what it moved, outside the
+// scene; here are what is under the mouse, the frames that step it and its drawing (dragmesh.ts), in place of the card's.
+//
 // What is the world and what is the player's (side-overlay, map-3d-cards): the soil, the shade and the fog may hide a
 // fighter; their side's ring and name tag show only in the side overlay; the actor's marker is a control, on top.
 //
@@ -51,15 +54,18 @@ import { LiquidLayer, frameAt } from "../liquid";
 import { Lying } from "../lying";
 import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
-import { Body, cutOf, type Picture } from "./bodies";
+import { Body, cutOf, fallAt, type Picture } from "./bodies";
 import { SIDE } from "./bleeding";
 import { BORDER_PX, borderCanvas, cardCanvas, cardSide, cardsOf, inkAt, LEAN, looksOf, RIM_PX, type Card } from "./cards";
+import { Rag, Room, type V } from "./drag";
+import { DragMesh } from "./dragmesh";
+import { cause, Hand, nearestPart, type Over, type Thing } from "./hand";
 import { Labels, type Label } from "./labels";
 import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
 import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
 import { cardAt, flashAt, lungeAt, motionOn, type CardMotion, type Place } from "./moves";
 import { groundAt } from "./grab";
-import { FallClock } from "./ragdoll";
+import { FallClock, FLOOR } from "./ragdoll";
 import type { Solids } from "./solids";
 import { MAX_VFX } from "./vfx/arc";
 import type { Rising } from "./vfx/shots";
@@ -93,8 +99,10 @@ const PIECE_GAP = 0.0002; // a piece that came off lies this much over the body,
 const STACK_STEP = 0.001; // bodies that lie over one another: each this much lower than the one before ...
 const STACK = 5; // ... so many of them
 const [SHADE_R, SHADE_FLAT, SHADE_ALPHA, SHADE_AT] = [10.8, 0.54, 0.47, 12]; // a piece's shadow (the fall's units): its radius, its depth's share of it, as dark as this from so high
+const FLATTENED = 0.01; // a dragged body's heights, in the tactical transition: down to this share of them
 const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
 const LINE_ALPHA = 0.8; // a ghost's line down to the level shown: its opacity
+const MISS = 6; // a body is taken by a press up to this many of its picture's pixels off its ink
 const HOVER_Y = 0.012; // the hovered cell's outline: just over the floor
 export const HOVER_INK = "#d7e3ee";
 
@@ -114,6 +122,9 @@ function bodyBox(body: Body, px: number): Box {
   const [x, y] = [body.foot[0], body.foot[1] - RIM_PX];
   return [-x * px, -y * px, (body.canvas.width - x) * px, (body.canvas.height - y) * px];
 }
+
+/** A place in cells, in units of which one is `unit` cells. */
+const inUnits = (at: V, unit: number): V => [at[0] / unit, at[1] / unit, at[2] / unit];
 
 /** A picture's box as a geometry, lit from the floor's point `centre`. */
 function plate([x0, y0, x1, y1]: Box, centre: [number, number]): THREE.BufferGeometry {
@@ -186,6 +197,7 @@ interface Standing {
   fallen: Body | null; // a body gone limp, or going (map-3d-ragdoll): its picture is drawn again as it falls
   border: THREE.Mesh | null; // a portrait's border in its side's colour (the side overlay's)
   pieces: Plate[]; // what came off the body
+  dragged: DragMesh[]; // what of it the hand moved (map-3d-drag): drawn instead of the card or the piece
   shades: THREE.Mesh[]; // their silhouette, the card's and its pieces', once they had one (map-3d-levels)
   line: THREE.Line | null; // a ghost's line down to the level shown, once they were one
   ghost: boolean; // on a level above the one shown, now
@@ -195,6 +207,17 @@ interface Standing {
 
 /** A fighter's card and the pieces that came off it. */
 const meshesOf = (s: Standing): THREE.Mesh[] => [s.mesh, ...s.pieces.map((p) => p.mesh)];
+
+/** ... with what of them the hand moved. */
+const everyMesh = (s: Standing): THREE.Mesh[] => [...meshesOf(s), ...s.dragged.map((d) => d.mesh)];
+
+/** What a press in the grab mode takes: a body or a piece of one that lies there, at a place of its level (cells). */
+interface Reached {
+  s: Standing;
+  piece: number;
+  dragged: DragMesh | null; // null: it was never moved
+  at: V;
+}
 
 /** Whether a WebGL2 renderer could be made here, by Gpu.can()'s rules (`off`: `?gpu=0`). */
 export function makeRenderer(canvas: HTMLCanvasElement, off: boolean): THREE.WebGLRenderer | null {
@@ -232,6 +255,10 @@ export class Scene3D implements Stage {
   private shown = { cards: "", callouts: "" };
   /** The motion's own time at `now` (Player.motionTime()), null while none plays. */
   motionTime: (now: number) => number | null = () => null;
+  /** The grab mode's hand (map-3d-drag): the map's, which outlives the scene. */
+  hand = new Hand();
+  private rooms = new WeakMap<Solids, Map<number, Room>>(); // what stands on a level, by the cell's side in a body's units
+  private mouse: [number, number] = [0, 0]; // while a body is held, on the canvas (CSS pixels)
   /** The effect clock at `now` (Player.clock()): the effects' layers, the embers and the shots run on it. */
   clock: (now: number) => number = (now) => now;
   // map-3d-motion: the motion's cards, the lying clock
@@ -389,6 +416,7 @@ export class Scene3D implements Stage {
   /** Level `shown` is the one shown: the view turns to it, or is there at once (`now`: nothing was drawn yet). */
   private show(shown: number, now: boolean): void {
     const before = this.storeys[this.shownZ]?.drawn?.hooks ?? {};
+    this.hand.release();
     this.shownZ = shown;
     if (now) this.at = shown;
     this.turn = now ? null : new Turn(this.at, shown);
@@ -628,10 +656,11 @@ export class Scene3D implements Stage {
         return same ? Object.assign(same, { card }) : this.stand(card, { icons, portraits, sideOverlay }, looks[i]);
       });
       const kept = new Set(this.standing);
-      for (const s of was) if (!kept.has(s)) this.drop(s.body);
+      for (const s of was) if (!kept.has(s)) for (const o of [s.body, ...s.dragged.map((d) => d.group)]) this.drop(o);
       this.setLabels();
     }
     everyone.forEach(({ z }, i) => (this.standing[i].z = z));
+    this.setDragged();
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
     this.canvas.dataset.portraits = cards.flatMap((c) => (c.portrait ? [`${c.key}=${c.portrait}`] : [])).join(";");
     this.canvas.dataset.borders = this.standing.flatMap((s) => (s.border ? [s.card.key] : [])).join(";"); // bordered, not filled
@@ -742,7 +771,7 @@ export class Scene3D implements Stage {
       return { picture: of, shadow, ...own };
     });
     this.scene.add(body);
-    return { card, z: 0, fallen, border, pieces, shades: [], line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+    return { card, z: 0, fallen, border, pieces, dragged: [], shades: [], line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
   }
 
   /** A picture as a card's plane, `box` on it (`px` cells a pixel), with its `outline` behind it. */
@@ -837,6 +866,8 @@ export class Scene3D implements Stage {
       for (let i = 0; i < card.size; i++) for (let j = 0; j < card.size; j++) cells.push([Math.round(at.x) + i, Math.round(at.z) + j]);
       const z = Math.round(at.level); // the level they are on, or nearest to
       const below = this.leveled && z < this.shownZ;
+      const lies = s.dragged.find((d) => d.thing.piece < 0)?.mesh.position; // ... or were dragged to
+      if (lies) cells.splice(0, cells.length, [Math.floor(lies.x), Math.floor(lies.z)]);
       s.hidden = below && cells.every(([c, r]) => this.over(c, r, z) === "floor");
       if (s.tag) s.tag.visible = !s.hidden;
       if (s.tag?.visible) tags.push(card.key);
@@ -858,12 +889,18 @@ export class Scene3D implements Stage {
           tint.set(c.r, c.g, c.b, Math.min(1, flash[1]) * 0.85);
         } else tint.set(0, 0, 0, 0);
       };
-      for (const mesh of meshesOf(s)) {
+      for (const mesh of everyMesh(s)) {
         shine(mesh, seen);
         (mesh.material as THREE.ShaderMaterial).depthWrite = !s.ghost;
       }
       s.mesh.visible = seen > 0; // and its pieces with it
-      for (const border of [s.border, ...s.pieces.map((p) => p.border)]) {
+      for (const d of s.dragged) {
+        d.group.visible = seen > 0;
+        d.group.position.y = heightOf(s.z, this.at);
+        d.group.scale.y = 1 - this.fold.e * (1 - FLATTENED); // it lies on the floor as the camera comes over it
+        d.shadow.material.opacity = d.shade * seen * this.fold.fade;
+      }
+      for (const border of [s.border, ...s.pieces.map((p) => p.border), ...s.dragged.map((d) => d.border)]) {
         if (!border) continue;
         const m = border.material as THREE.ShaderMaterial;
         m.uniforms.veil.value = seen;
@@ -898,7 +935,7 @@ export class Scene3D implements Stage {
       for (const m of [s.border, ...meshesOf(s), ...s.pieces.map((p) => p.border)]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
     const flat = Math.max(body.tip, this.fold.e);
     const px = s.card.w / cardSide(body.whole.portrait);
-    const foot = body.lay === null ? FOOT_AHEAD * s.card.size + body.carry * px : (body.lay + RIM_PX) * px;
+    const foot = this.footOf(s, body);
     s.mesh.quaternion.setFromAxisAngle(X_AXIS, -(LEAN + (90 - LEAN) * flat) * RAD);
     s.mesh.position.set(0, (BODY_Y - under * STACK_STEP) * flat, foot);
     const unit = px * body.unit; // one of the fall's, in cells
@@ -911,6 +948,12 @@ export class Scene3D implements Stage {
       (shadow.material as THREE.MeshBasicMaterial).opacity = SHADE_ALPHA * Math.min(1, up / SHADE_AT);
       shadow.visible = !body.still && up > 0;
     });
+  }
+
+  /** How far south of its cell's middle a body's card has its foot. */
+  private footOf(s: Standing, body: Body): number {
+    const px = s.card.w / cardSide(body.whole.portrait);
+    return body.lay === null ? FOOT_AHEAD * s.card.size + body.carry * px : (body.lay + RIM_PX) * px;
   }
 
   /** A body's blood given to the level it lies on (`lit`): its drops in the air, and its pools, which are one stain with that
@@ -953,7 +996,9 @@ export class Scene3D implements Stage {
   /** The card's silhouette at `share` of its opacity (0: none): the card again, in their side's colour, only where
    * something is in front of it. A child of the card, so it moves and folds with it. */
   private silhouette(s: Standing, share: number): void {
-    for (const mesh of share > 0 && !s.shades.length ? meshesOf(s) : []) {
+    for (const mesh of share > 0 ? everyMesh(s) : []) {
+      if (mesh.userData.shade) continue;
+      mesh.userData.shade = true;
       const map = (mesh.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture;
       const material = this.material(map, 0, { transparent: true, side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.GreaterDepth });
       const c = new THREE.Color().setStyle(s.card.colour, THREE.NoColorSpace); // a display value, as it goes out
@@ -964,7 +1009,7 @@ export class Scene3D implements Stage {
       s.shades.push(shade);
     }
     for (const shade of s.shades) {
-      shade.visible = share > 0;
+      shade.visible = share > 0 && ((shade.parent as THREE.Mesh).material as THREE.Material).visible; // not the card's of a body dragged away
       (shade.material as THREE.ShaderMaterial).uniforms.veil.value = SILHOUETTE * share;
     }
   }
@@ -1203,7 +1248,7 @@ export class Scene3D implements Stage {
    * effects, the background beyond the level, the shared uniforms (the cards are folded by pose()). */
   private applyFold(): void {
     const f = this.fold;
-    for (const m of [this.sheetMesh, ...this.standing.flatMap((s) => [...meshesOf(s), ...s.shades])]) if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
+    for (const m of [this.sheetMesh, ...this.standing.flatMap((s) => [...everyMesh(s), ...s.shades])]) if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
     if (this.sheetMesh) {
       const u = (this.sheetMesh.material as THREE.ShaderMaterial).uniforms;
       u.alpha.value = f.outside;
@@ -1394,6 +1439,7 @@ export class Scene3D implements Stage {
       moved = true;
     }
     moved = this.stepLevels(now) || moved;
+    moved = this.stepDragged(now) || moved;
     // map-3d-motion: the cards while a motion plays (and once at its end), a turn; then the effects (map-3d-vfx)
     const t = this.motionTime(now);
     const turning = this.lying.moving(now) || this.standing.some((s) => s.fallen && !s.fallen.still);
@@ -1416,6 +1462,155 @@ export class Scene3D implements Stage {
     this.placeLabels(); // after the render: the cards' and the camera's matrices are this frame's
     this.renders++;
     this.canvas.dataset.renders = String(this.renders);
+  }
+
+  // ------------------------------------------------------------ the grab mode (map-3d-drag)
+
+  /** What the hand moved drawn on the cards there are now, and not where its fall left it; what stands told to it. */
+  private setDragged(): void {
+    this.hand.stands(({ z, unit }) => this.roomOf(z, unit));
+    for (const s of this.standing) {
+      const things = s.fallen ? this.hand.of(s.card.key).filter((t) => t.cause === cause(s.card.fall ?? undefined, s.card.lost ?? undefined)) : [];
+      for (const d of s.dragged)
+        if (!things.includes(d.thing)) {
+          s.shades = s.shades.filter((shade) => shade.parent !== d.mesh);
+          this.drop(d.group);
+        }
+      const had = new Map(s.dragged.map((d) => [d.thing, d]));
+      s.dragged = things.map((t) => had.get(t) ?? this.draggedOf(s, s.fallen!, t));
+      const away = new Set(things.map((t) => t.piece));
+      [{ mesh: s.mesh, border: s.border }, ...s.pieces].forEach(({ mesh, border }, i) => {
+        for (const m of [mesh, border]) if (m) (m.material as THREE.Material).visible = !away.has(i - 1);
+      });
+    }
+    this.canvas.dataset.dragged = this.hand.hook();
+  }
+
+  /** `thing`'s meshes: its picture is what is left of the body, or the piece, that `s` shows. */
+  private draggedOf(s: Standing, body: Body, thing: Thing): DragMesh {
+    const ink = new THREE.Color().setStyle(s.card.colour, THREE.NoColorSpace);
+    const made = new DragMesh(thing, thing.piece < 0 ? body : body.pieces[thing.piece], {
+      texture: (c) => this.texture(c),
+      picture: (map) => this.material(map, CARD_LEAST, { transparent: true, side: THREE.DoubleSide }),
+      border: (map) => {
+        const material = this.material(map, 0, { transparent: true, side: THREE.DoubleSide });
+        material.uniforms.sideInk.value.set(ink.r, ink.g, ink.b, 1);
+        return material;
+      },
+    });
+    made.paint(this.hand.rank(thing));
+    this.scene.add(made.group);
+    return made;
+  }
+
+  /** What stands on level `z` for a body with `unit` cells to one of its units; null: the level hasn't come. */
+  private roomOf(z: number, unit: number): Room | null {
+    const solids = this.storeys[z]?.data?.solids;
+    if (!solids) return null;
+    let made = this.rooms.get(solids);
+    if (!made) this.rooms.set(solids, (made = new Map()));
+    let room = made.get(unit);
+    if (!room) made.set(unit, (room = Room.of(solids, 1 / unit)));
+    return room;
+  }
+
+  /** The point under the mouse on the plane so high over level `z`'s floor, in cells. */
+  private overAt(z: number): Over {
+    const [w, h] = this.size;
+    this.ray.setFromCamera(new THREE.Vector2((this.mouse[0] / w) * 2 - 1, 1 - (this.mouse[1] / h) * 2), this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0));
+    const at = new THREE.Vector3();
+    return (high) => {
+      plane.constant = -(high + heightOf(z, this.at));
+      return this.ray.ray.intersectPlane(plane, at) ? [at.x, at.z] : null;
+    };
+  }
+
+  /** A display frame of what the hand moves: whether anything did. */
+  private stepDragged(now: number): boolean {
+    const { held } = this.hand;
+    const moving = this.hand.frame(now, held ? this.overAt(held.z) : () => null);
+    if (!moving) return false;
+    for (const s of this.standing) for (const d of s.dragged) d.paint(this.hand.rank(d.thing));
+    this.canvas.dataset.dragged = this.hand.hook();
+    return true;
+  }
+
+  /** The body or the piece a press at (`x`, `y`) (CSS pixels) would take: on the level shown, at rest, whatever stands or lies
+   * before it; the last taken first, then the nearest. */
+  private reached(x: number, y: number): Reached | null {
+    const [w, h] = this.size;
+    if (!w || !h || this.turn || this.transition) return null;
+    this.ray.setFromCamera(new THREE.Vector2((x / w) * 2 - 1, 1 - (y / h) * 2), this.camera);
+    this.scene.updateMatrixWorld();
+    let best: (Reached & { order: number; far: number }) | null = null;
+    const offer = (r: Reached, order: number, far: number) => {
+      if (!best || order > best.order || (order === best.order && far < best.far)) best = { ...r, order, far };
+    };
+    const floor = heightOf(this.shownZ, this.at);
+    const cells = ({ point }: THREE.Intersection): V => [point.x, point.y - floor, point.z];
+    for (const s of this.standing) {
+      if (!s.fallen?.still || s.z !== this.shownZ) continue;
+      const away = new Set(s.dragged.map((d) => d.thing.piece));
+      for (const d of s.dragged) {
+        const hit = this.ray.intersectObject(d.mesh, false)[0];
+        if (!hit) continue;
+        const at = cells(hit);
+        if (d.picture.partAt(inUnits(at, d.thing.unit), MISS) !== null) offer({ s, piece: d.thing.piece, dragged: d, at }, d.thing.order, hit.distance);
+      }
+      const whole = [{ mesh: s.mesh, picture: s.picture }, ...s.pieces.map((p) => ({ mesh: p.mesh, picture: p.picture.canvas }))];
+      whole.forEach(({ mesh, picture }, i) => {
+        if (away.has(i - 1)) return;
+        const hit = this.ray.intersectObject(mesh, false)[0];
+        if (hit?.uv && inkAt(picture, hit.uv.x, hit.uv.y, MISS)) offer({ s, piece: i - 1, dragged: null, at: cells(hit) }, 0, hit.distance);
+      });
+    }
+    return best;
+  }
+
+  /** Whether a press there would take a body. */
+  canGrab(x: number, y: number): boolean {
+    return this.reached(x, y) !== null;
+  }
+
+  /** The body under (`x`, `y`) taken by the part there, lifted or not; whether there was one. */
+  grab(x: number, y: number, lifting: boolean): boolean {
+    const hit = this.reached(x, y);
+    if (!hit) return false;
+    const { s, piece, at } = hit;
+    const body = s.fallen!;
+    const thing = hit.dragged?.thing ?? this.lying3d(s, body, piece);
+    if (!thing) return false;
+    const dragged = hit.dragged ?? this.draggedOf(s, body, thing);
+    const place = inUnits(at, thing.unit);
+    const name = dragged.picture.partAt(place, MISS);
+    this.mouse = [x, y];
+    this.hand.take(thing, name || nearestPart(thing.rag, place, name === ""), place, lifting, this.overAt(thing.z));
+    if (!hit.dragged) s.dragged.push(dragged);
+    this.setDragged();
+    this.touch();
+    return true;
+  }
+
+  /** A body that was never moved, or a piece of it, as the solver takes it: lying where the card shows it. */
+  private lying3d(s: Standing, body: Body, piece: number): Thing | null {
+    const { key, cell, size, w } = s.card;
+    const px = w / cardSide(body.whole.portrait);
+    const unit = px * body.unit;
+    const room = this.roomOf(s.z, unit);
+    if (!room) return null;
+    const fall = fallAt(body.whole, body.entry, Infinity, body.lost);
+    const loose = piece < 0 ? null : fall.loose[piece];
+    // where the card's plane has the fall's zero: collapse()'s place, flat, with the foot a rim over its lower edge
+    const from: [number, number] = [(cell[0] + size / 2) / unit, (cell[1] + size / 2 + this.footOf(s, body) - RIM_PX * px) / unit - FLOOR];
+    const rag = new Rag(fall, from, room, loose, this.lift([cell[0], cell[1], s.z]) / unit);
+    return { key, piece, id: loose ? `${key}/${loose.root}` : key, cause: cause(body.entry, body.lost ?? undefined)!, z: s.z, unit, rag, order: 0 };
+  }
+
+  /** The mouse moved with a body in the hand. */
+  drag(x: number, y: number, lifting: boolean): void {
+    this.mouse = [x, y];
+    this.hand.lifting = lifting;
   }
 
   /** The levels' own steps of a display frame: whether anything moved. One a frame comes in or is drawn whole, the one
@@ -1449,7 +1644,9 @@ export class Scene3D implements Stage {
     const cards = this.standing.flatMap((s) => {
       if (s.ghost) return []; // the cell under a ghost is the likely target, and `>` is one key away
       // the card, or a piece that came off it: a click on that is one on the body
-      const hits = [{ mesh: s.mesh, picture: s.picture }, ...s.pieces.map((p) => ({ mesh: p.mesh, picture: p.picture.canvas }))].flatMap(({ mesh, picture }) => {
+      const moved = s.dragged.map((d) => ({ mesh: d.mesh, picture: d.picture.canvas })); // where they lie now, but their own cell
+      const hits = [{ mesh: s.mesh, picture: s.picture }, ...s.pieces.map((p) => ({ mesh: p.mesh, picture: p.picture.canvas })), ...moved].flatMap(({ mesh, picture }) => {
+        if (!(mesh.material as THREE.Material).visible) return []; // dragged away
         const hit = this.ray.intersectObject(mesh, false)[0];
         return hit?.uv && inkAt(picture, hit.uv.x, hit.uv.y) ? [hit.distance] : [];
       });
