@@ -128,9 +128,9 @@ def test_a_body_dragged_in_chromium(chromium, tmp_path, monkeypatch):
         on_server(srv, jab)
         page.keyboard.press("x")
         poll(page, lambda: fp.session.state.turns != turn)
+        page.wait_for_function("window.__places.size > 3", timeout=15000)  # the cards move
         poll(page, lambda: not fp.maps["map"].playing)
         frames(page, 2)
-        assert page.evaluate("window.__places.size") > 3  # the cards moved  # noqa: PLR2004
         assert page.evaluate(HOW) == "held"
         let_go(page)
         assert sent == []
