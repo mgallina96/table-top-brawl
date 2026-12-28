@@ -939,7 +939,7 @@ def test_a_ragdoll_in_chromium(chromium, tmp_path, monkeypatch, lying):
         turns = [place_of(places, "zoie_ross")[3] for _, places in seen]
         assert set(turns) == {1.0} if lying else (turns[0] == 0 and turns[-1] == 1)
         fell = fp.session.state.fighters["zoie_ross"]["fell"]
-        assert (fell["stood"], fell["push"]) == (not lying, [1, 0])
+        assert (fell["stood"], fell["push"], fell["room"]) == (not lying, [1, 0], [3, 3, 3, 3])
         soil = next(k for k in soil_keys(page) if k.startswith("zoie_ross="))
         page.reload()
         page.wait_for_function(f"({CANVAS}?.dataset.falls || '') !== ''", timeout=15000)
