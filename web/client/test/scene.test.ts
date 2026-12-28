@@ -386,13 +386,15 @@ describe("a body in parts (map-3d-ragdoll)", () => {
   });
 
   describe("with parts lost (dismemberment)", () => {
-    type Plates = { pieces: { mesh: THREE.Mesh; picture: { canvas: HTMLCanvasElement } }[]; pool: { mesh: THREE.Mesh } | null };
+    type Plates = { pieces: { mesh: THREE.Mesh; picture: { canvas: HTMLCanvasElement } }[] };
     const LOST = { lost: { a: ["slashing", 1.9, ["right_upper_leg"]] as LostEntry } };
     const plates = () => card() as unknown as Plates;
+    /** The floor's marks as they are drawn, the bodies' blood among them. */
     const pool = () => {
-      const c = (((plates().pool!.mesh.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).image) as HTMLCanvasElement;
+      const c = scene["level"]["under"];
       return Buffer.from(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data.buffer).toString("base64");
     };
+    const reds = () => Buffer.from(pool(), "base64").filter((v, i) => i % 4 === 3 && v > 0).length;
     /** The middle of the leg's ink in the scene. */
     const leg = () => {
       const { mesh, picture } = plates().pieces[0];
@@ -416,6 +418,8 @@ describe("a body in parts (map-3d-ragdoll)", () => {
       shown(alive());
       scene.set(dead(STOOD, LOST));
       followed();
+      tick(400);
+      expect(reds()).toBeGreaterThan(20);
       const rest = [look(), leg().toArray(), pool()];
       const other = new Scene3D(canvas(600, 400), scene.renderer, METRICS);
       other.resize(600, 400, 1);
@@ -424,6 +428,7 @@ describe("a body in parts (map-3d-ragdoll)", () => {
       other.see({ cam: [0, 0, COLS, ROWS], flat: [0, 0, COLS, ROWS], zoom: 1 });
       other.set(dead(STOOD, LOST));
       expect([falls(), turn()]).toEqual(["a,rest", 1]);
+      tick(100);
       expect([look(), leg().toArray(), pool()]).toEqual(rest);
       expect(scene["storeys"].flatMap((s) => s.drawn?.spurts ?? [])).toEqual([]);
       first.dispose();
@@ -433,7 +438,7 @@ describe("a body in parts (map-3d-ragdoll)", () => {
       shown(alive());
       scene.set(dead(STOOD));
       followed();
-      expect([plates().pieces, plates().pool, scene.canvas.dataset.lost]).toEqual([[], null, ""]);
+      expect([plates().pieces, scene["level"].bled, reds(), scene.canvas.dataset.lost]).toEqual([[], [], 0, ""]);
     });
   });
 

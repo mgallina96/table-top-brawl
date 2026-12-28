@@ -5,6 +5,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { describe, expect, it } from "vitest";
 import * as GO from "../src/gore";
 import { Ground, ageOf, rng, shapes, sprayCone, sprayDrops, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
+import { POOL_PX } from "../src/onepool";
 import { buildSolids, type Shape, type Solids } from "../src/map3d/solids";
 import { builtSides, placeStains, StainAtlas, stainInk, STAIN_PX, uAt, type Stain } from "../src/map3d/stains";
 
@@ -270,25 +271,21 @@ describe("the stain canvas", () => {
     expect(c.height).toBe(Math.ceil(STAIN_PX * 1.15) + 4); // one shelf of slots, their gutters
   });
 
-  it("In the floor's characters: a stained side's blocks and dots lie on its grid of 8 x 4 characters from the foot", () => {
+  it('Scenario "In the floor\'s pixels": a stained side is square pixels of one colour each, 16 across, from the foot up', () => {
     const atlas = new StainAtlas(make);
     atlas.set(placedOf(), 1.15, STYLE, 0);
     const tall = Math.ceil(STAIN_PX * 1.15);
     const d = atlas.canvas.getContext("2d")!.getImageData(2, 2, STAIN_PX, tall).data; // the first slot
     const px = (x: number, y: number) => Array.from(d.slice((y * STAIN_PX + x) * 4, (y * STAIN_PX + x) * 4 + 4)).join(",");
+    const size = STAIN_PX / POOL_PX;
     const inks = new Set<string>();
-    let whole = 0;
-    // a quadrant of a character (4 x 8 px) is one flat colour (a block, or nothing) or holds braille dots
-    for (let y = tall - 8; y >= 0; y -= 8)
-      for (let x = 0; x < STAIN_PX; x += 4) {
+    for (let y = tall - size; y >= 0; y -= size)
+      for (let x = 0; x < STAIN_PX; x += size) {
         const seen = new Set<string>();
-        for (let j = 0; j < 8; j++) for (let k = 0; k < 4; k++) seen.add(px(x + k, y + j));
-        if (seen.size === 1 && !seen.has("0,0,0,0")) {
-          whole++;
-          inks.add([...seen][0]);
-        } else if (seen.size > 1) expect(Number(px(x, y).split(",")[3])).toBeLessThan(32); // dots: a quadrant's corner is bare
+        for (let j = 0; j < size; j++) for (let k = 0; k < size; k++) seen.add(px(x + k, y + j));
+        expect(seen.size).toBe(1);
+        inks.add([...seen][0]);
       }
-    expect(whole).toBeGreaterThanOrEqual(4);
-    expect(inks.size).toBeGreaterThan(1); // shades, not one flat fill
+    expect(inks.size).toBeGreaterThan(2); // tones, not one flat fill
   });
 });

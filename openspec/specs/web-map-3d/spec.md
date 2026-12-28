@@ -132,6 +132,54 @@ SHALL NOT be drawn in it.
 - **WHEN** the cursor moves one cell on the focused map
 - **THEN** the patch holds the two cells of `floor` whose look changed, as it does for `cells`
 
+### Requirement: One pool of blood
+
+The 3D view's floor SHALL draw the `ground`'s marks on square pixels, 16 a cell, with hard edges, and not in the flat
+map's characters. All the blood, the marks' and what the bodies that lost parts bled (dismemberment), SHALL be one
+stain: each pixel in one of a few flat tones of the blood's own ink, by how much blood lies round it: a thin film
+the floor shows through at the edge, a darker rim where it dried, the blood, then the deep of it, darker and denser, with
+a few glints. Blood that overlaps SHALL be no more opaque for it. The ink SHALL be the mark's, as it dries and ages by
+the rounds; where two inks meet they blend. A lump's flesh SHALL keep its own paler colours, and SHALL NOT tint the
+blood round it. What is no liquid (soot, etches, debris, bone, ash) SHALL keep its shape and colours on the same
+pixels, the newest over the older. Nothing SHALL be drawn on a raised cell or on water or lava, whose treatments, and
+a puddle's film with the marks under it, stay as on the flat map. A fresh mark SHALL land, spread and dry as there. The
+flat map, the overview and the tactical view SHALL draw exactly as they do without it.
+
+#### Scenario: Thin at the edge
+
+- **WHEN** a settled `pool` lies alone on a floor
+- **THEN** its middle is denser than its rim, and it has at most six opacities
+
+#### Scenario: Square pixels
+
+- **WHEN** the floor's canvas has 64 pixels a cell
+- **THEN** each block of 4 by 4 is one colour
+
+#### Scenario: New blood joins the old
+
+- **WHEN** two pools lie on cells side by side and overlap
+- **THEN** no edge shows between them, and nowhere are they more opaque than the deep tone
+
+#### Scenario: A torn body's blood
+
+- **WHEN** a body that lost a part bled beside a pool, and then the body is gone
+- **THEN** its blood is drawn in the pool's tones, and then not at all
+
+#### Scenario: Under a wall
+
+- **WHEN** a pool and a body's blood reach a raised cell
+- **THEN** nothing is drawn on that cell
+
+#### Scenario: Another blood
+
+- **WHEN** pools of green blood, of blue oil and of bone lie on the floor
+- **THEN** the first is green, the second blue, the third pale chips
+
+#### Scenario: Pieces of flesh
+
+- **WHEN** a kill's `lumps` lie on its `pool`
+- **THEN** they are paler than any of its blood
+
 ### Requirement: Standing cells
 
 The map node SHALL carry `solids`: `shapes`, a list of `[height, inset, face, fg, bg]`, and `cells`, rows of the
@@ -637,15 +685,13 @@ a side cut low SHALL show the part of its stains under its drawn height. The sta
 scene, and SHALL be sent to the GPU again only when a side's stains change: a new mark, a round that ages them, a
 spill that changes, a fresh stain still running.
 
-The stains SHALL be drawn in the floor's mosaic: the same block, shade and braille characters, 8 across a cell and 4
-lines down it, picked by the same rules and at the tileset's opacity of the marks, the lines standing on the side's
-foot.
+The stains SHALL be drawn as the floor's blood is ("One pool of blood"): the same square pixels, 16 across a cell, in
+the same tones and at the tileset's opacity of the marks, their rows standing on the side's foot.
 
-#### Scenario: In the floor's characters
+#### Scenario: In the floor's pixels
 
 - **WHEN** a side 1.15 tall holds a spray's splashes
-- **THEN** each quadrant of a character on it is one flat colour, bare, or braille dots, on a grid of 8 characters
-  across the cell and 4 lines a cell up from the foot
+- **THEN** every pixel, a sixteenth of a cell square, is one flat colour or bare, on a grid that stands on the foot
 
 #### Scenario: The same on every load
 

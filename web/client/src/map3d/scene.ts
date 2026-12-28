@@ -88,9 +88,7 @@ const ONE = new THREE.Vector3(1, 1, 1);
 export const FOLD_Y = 0.03; // a card folded onto its footprint lies this high (as a lying one does)
 export const BODY_Y = 0.028; // ... and a body in parts: under a living fighter who lies on the cell it reaches over
 export const SHEET_Y = 0.004; // the tactical sheet lies this high over the floor
-export const POOL_Y = 0.008; // the blood of a body that lost parts: over the floor, under every ring, card and shadow
-const POOL_ALPHA = 0.85;
-const POOL_ORDER = 0.5; // drawn after the floor, before what lies on it; one body's after another's, by STACK_STEP
+const POOL_Y = 0.008; // the shadow of a piece in the air: over the floor, under every ring and card
 const PIECE_GAP = 0.0002; // a piece that came off lies this much over the body, and over the piece before it
 const STACK_STEP = 0.001; // bodies that lie over one another: each this much lower than the one before ...
 const STACK = 5; // ... so many of them
@@ -188,7 +186,6 @@ interface Standing {
   fallen: Body | null; // a body gone limp, or going (map-3d-ragdoll): its picture is drawn again as it falls
   border: THREE.Mesh | null; // a portrait's border in its side's colour (the side overlay's)
   pieces: Plate[]; // what came off the body
-  pool: { mesh: THREE.Mesh; on: string } | null; // its blood on the floor, and what its cells were last built from
   shades: THREE.Mesh[]; // their silhouette, the card's and its pieces', once they had one (map-3d-levels)
   line: THREE.Line | null; // a ghost's line down to the level shown, once they were one
   ghost: boolean; // on a level above the one shown, now
@@ -745,7 +742,7 @@ export class Scene3D implements Stage {
       return { picture: of, shadow, ...own };
     });
     this.scene.add(body);
-    return { card, z: 0, fallen, border, pieces, pool: null, shades: [], line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+    return { card, z: 0, fallen, border, pieces, shades: [], line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
   }
 
   /** A picture as a card's plane, `box` on it (`px` cells a pixel), with its `outline` behind it. */
@@ -785,7 +782,7 @@ export class Scene3D implements Stage {
     const ghosts: string[] = [];
     const silhouettes: string[] = [];
     let bodies = 0;
-    for (const { drawn } of this.storeys) if (drawn) drawn.spurts = [];
+    for (const { drawn } of this.storeys) if (drawn) [drawn.spurts, drawn.bled] = [[], []];
     for (const s of this.standing) {
       const { card } = s;
       const at = cardAt(this.moves, card.key, card.cell, s.z, t, (p) => this.lift(p) > 0);
@@ -872,9 +869,8 @@ export class Scene3D implements Stage {
         m.uniforms.veil.value = seen;
         m.depthWrite = !s.ghost;
       }
-      if (s.fallen?.floor) {
-        this.bleed(s, s.fallen, lit, bodies, -this.lift(at.from) * (1 - e));
-        if (s.pool) shine(s.pool.mesh, seen * this.fold.fade);
+      if (s.fallen?.bled) {
+        this.bleed(s, s.fallen, lit);
         for (const { shadow } of s.pieces) (shadow.material as THREE.MeshBasicMaterial).opacity *= seen * this.fold.fade;
       }
       this.ghostLine(s, y, card.tag ? up : 0);
@@ -899,7 +895,7 @@ export class Scene3D implements Stage {
    * where its canvas is. `under`: how many bodies lie over it, where they cross. */
   private collapse(s: Standing, body: Body, now: number, under: number): void {
     if (!body.still && body.draw(this.falling.since(s.card.key, now)))
-      for (const m of [s.border, s.pool?.mesh, ...meshesOf(s), ...s.pieces.map((p) => p.border)]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
+      for (const m of [s.border, ...meshesOf(s), ...s.pieces.map((p) => p.border)]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
     const flat = Math.max(body.tip, this.fold.e);
     const px = s.card.w / cardSide(body.whole.portrait);
     const foot = body.lay === null ? FOOT_AHEAD * s.card.size + body.carry * px : (body.lay + RIM_PX) * px;
@@ -917,40 +913,18 @@ export class Scene3D implements Stage {
     });
   }
 
-  /** A body's blood: its drops in the air given to the level it lies on (`lit`), its pools a plane on that level's floor,
-   * cell by cell, each lit where it is and none over open air or past the map. `drop`: how much higher than the floor
-   * the body's group is. */
-  private bleed(s: Standing, body: Body, lit: Level3D | null, order: number, drop: number): void {
+  /** A body's blood given to the level it lies on (`lit`): its drops in the air, and its pools, which are one stain with that
+   * level's floor's. */
+  private bleed(s: Standing, body: Body, lit: Level3D | null): void {
+    if (!lit) return;
     const { x, z } = s.body.position;
     const unit = (s.card.w / cardSide(body.whole.portrait)) * body.unit;
-    const inks = body.shades.map((c) => [c >> 16, (c >> 8) & 255, c & 255].map((v) => v / 255) as [number, number, number]);
-    if (lit && !body.still) for (const d of body.bled!.drops) lit.spurts.push({ at: [x + d.x * unit, d.z * unit, z + d.y * unit], size: d.size * unit, ink: inks[d.shade - 1] });
-    if (!lit) return;
-    const on = JSON.stringify([lit.z, lit.win, x, z, lit.data?.solids.open ?? []]);
-    if (s.pool?.on !== on) {
-      const q = new Quads();
-      const far = (SIDE / 2) * unit;
-      const within = (v: number, about: number) => Math.min(about + far, Math.max(about - far, v));
-      for (let c = Math.floor(x - far); c < x + far; c++)
-        for (let r = Math.floor(z - far); r < z + far; r++) {
-          if (!lit.cellOn(c + 0.5, r + 0.5)) continue;
-          const [x0, x1, z0, z1] = [within(c, x), within(c + 1, x), within(r, z), within(r + 1, z)];
-          const at = [[x0, z1], [x1, z1], [x1, z0], [x0, z0]];
-          q.add(at.map(([a, b]) => [a - x, 0, b - z]), at.map(([a, b]) => [0.5 + (a - x) / far / 2, 0.5 - (b - z) / far / 2]), at, ONES);
-        }
-      if (s.pool) {
-        s.pool.mesh.geometry.dispose();
-        s.pool.mesh.geometry = q.build();
-        s.pool.on = on;
-      } else {
-        const mesh = new THREE.Mesh(q.build(), this.material(this.texture(body.floor!), 0, { transparent: true, depthWrite: false }));
-        (mesh.material as THREE.ShaderMaterial).uniforms.alpha.value = POOL_ALPHA;
-        s.pool = { mesh, on };
-        s.body.add(mesh);
-      }
-    }
-    s.pool.mesh.renderOrder = POOL_ORDER - order * STACK_STEP;
-    s.pool.mesh.position.y = POOL_Y + drop;
+    const inks = body.shades.map((c) => [c >> 16, (c >> 8) & 255, c & 255] as [number, number, number]);
+    const { drops, floor, box, painted } = body.bled!;
+    if (!body.still)
+      for (const d of drops) lit.spurts.push({ at: [x + d.x * unit, d.z * unit, z + d.y * unit], size: d.size * unit, ink: inks[d.shade - 1].map((v) => v / 255) as [number, number, number] });
+    const ink = [0, 1, 2].map((k) => inks.reduce((sum, c) => sum + c[k], 0) / inks.length) as [number, number, number];
+    lit.bled.push({ key: s.card.key, floor, side: SIDE, box, painted, x, z, unit, ink });
   }
 
   /** How much higher than their level a fighter at `p` stands: half the steps' height on a stair. */
@@ -1229,7 +1203,7 @@ export class Scene3D implements Stage {
    * effects, the background beyond the level, the shared uniforms (the cards are folded by pose()). */
   private applyFold(): void {
     const f = this.fold;
-    for (const m of [this.sheetMesh, ...this.standing.flatMap((s) => [...meshesOf(s), ...s.shades, s.pool?.mesh])]) if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
+    for (const m of [this.sheetMesh, ...this.standing.flatMap((s) => [...meshesOf(s), ...s.shades])]) if (m) this.foldMaterial(m.material as THREE.ShaderMaterial);
     if (this.sheetMesh) {
       const u = (this.sheetMesh.material as THREE.ShaderMaterial).uniforms;
       u.alpha.value = f.outside;

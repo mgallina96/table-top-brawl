@@ -25,7 +25,7 @@ parity was judged, and what bit.
   `colour.ts` (Textual's colour arithmetic over the theme's tokens), `border.ts` (Textual's border kinds in
   CSS), `text.ts` (a span's CSS, a tree's lines, a suggestion), `sizes.ts` (the sizes the browser reports),
   `input.ts` and `keys.ts` (key names, the field's own keys), `grid.ts` and `player.ts` (a map's canvas and its
-  motions), `ground.ts`, `fog.ts` and `fire.ts` (the ground layers and the flames), `gpu.ts` (the GPU's mosaic pass), `code.ts` (CodeMirror), `clipboard.ts`, `overlay.ts` (a choice's open list), `timing.ts`, `protocol.ts`,
+  motions), `ground.ts`, `onepool.ts`, `fog.ts` and `fire.ts` (the ground layers, the 3D floor's blood and the flames), `gpu.ts` (the GPU's mosaic pass), `code.ts` (CodeMirror), `clipboard.ts`, `overlay.ts` (a choice's open list), `timing.ts`, `protocol.ts`,
   `theme.css` (the one theme, Textual's `textual-dark` frozen at the cut-over; kept by hand);
   `web/client/public/fonts/` (Fira Code 6.2 and its licence), `web/client/test/` (Vitest).
 
@@ -869,8 +869,8 @@ remembered in the data root's `settings.json`). Its shape, and why:
   it with the body. The raw ends (`wounds.ts`) are stains, painted once on the parts.
 - **The pools are worked out again, never kept** (`bleeding.ts`): a step of their own at a fixed rate that asks the fall for later and later
   times, so a body drawn at rest at once has the blood it had. Pitfall: anything that asks for a time by the frame, or for a chance
-  outside the steps, breaks that. They are a plane over the floor, cell by cell, so none hangs over open air, and not ground marks:
-  the fight's record doesn't have them. A body counts as running in `dataset.falls` until its blood is still too.
+  outside the steps, breaks that. The scene hands them to the level each frame (its `bled`), which draws
+  them into the floor's one stain (`onepool.ts`); they are not ground marks: the fight's record doesn't have them. A body counts as running in `dataset.falls` until its blood is still too.
 - **The body's mosaic is drawn again for each pose, never turned** (`bodies.ts`): turned mosaic pixels tear. The parts have twice the detail; a
   pixel is drawn when two of its four samples hit, in their commonest colour. Its canvas is much larger
   than a card (290 x 210 mosaic pixels at 96 rows, in proportion at others): thrown arms reach that far, and a tighter one cut hands off in a few seeds in a
@@ -932,11 +932,15 @@ remembered in the data root's `settings.json`). Its shape, and why:
   added, nothing z-fights, and a stain is lit, shaded and footed as its face; overlay quads would have needed a third
   mesh, a polygon offset and the lighting attributes copied, and the face atlas is per shape (a stain there is on
   every wall).
-- **The walls' stains are the floor's mosaic.** A slot is rastered at RX x RY a cell and drawn through
-  mosaicOfImage()/drawInked(), a run of one layer at a time, as Ground's compose does (blood scaled by BLOOD_OPACITY,
-  the dots at the style's opacity), on the canvas path: a slot is small and settles. The character lines stand on the
-  foot, not the top (heights aren't whole characters). Pitfall: a shape thinner than half a character leaves a few
-  faint dots, so a drip is DRIP_W wide on a half character's column and the specks are SPECK_FAT times bigger.
+- **One pool of blood** (`onepool.ts`; the 3D view's alone, `Ground.pooled`). The user's pick: coarse characters on the floor under the
+  bodies' fine pixels looked like two drawings. The marks' own shapes are rastered at POOL_PX a cell (blood, flesh, solids and grit
+  apart), and `toned()` picks each pixel's tone from the blurred cover, so overlaps merge. PooledFloor keeps the settled marks' rasters
+  and works out only the boxes that changed, a cell's margin round them (the blur reaches that far): a floor worked out by
+  parts must equal one from nothing (`onepool.test.ts`). Pitfalls: a new round ages every mark, so the whole floor is worked
+  out again (about 0.2 s on 50 x 50 cells with 400 marks): the loops over pixels make no arrays; and a lump's colours are left out of the
+  mean ink, or it glows pink. Water, lava and puddles keep the flat map's treatments.
+- **The walls' stains are drawn the same way**: a slot is one raster through `toned()`, on the canvas path: it is small and settles. The rows
+  of pixels stand on the foot, not the top. A drip is DRIP_W wide and the specks SPECK_FAT times bigger, so neither falls between pixels.
 - **The level shown is `y = 0`; the building moves (map-3d-levels).** The camera, the drag, the zoom, the fit and the
   transition's last frame all work on that plane, so none of them knows of levels: `levels.ts` says where each level
   stands from the one shown, and the turn to another glides that number. A Level3D (`map3d/level.ts`) per level at or below the one

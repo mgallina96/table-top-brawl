@@ -24,6 +24,7 @@
 // young and then kept as any settled mark (in the floor, its characters cached); the film is laid over them last.
 
 import * as GO from "./gore";
+import { type Bled, blitCells, type Lying, POOL_PX, PooledFloor } from "./onepool";
 import { Field, Gpu, MosaicPass, QUAD_VS, bind, glsl, maskTexture } from "./gpu";
 import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
 import { FILM, WET_KINDS, WetSurface, vnoise, type WetField, type WetKind } from "./wet";
@@ -61,6 +62,8 @@ interface Shape {
   fresh: boolean[]; // per key: that mark is at or past the node's `fresh_from`
   under(g: G, age: number): void;
   over?(g: G, age: number): void;
+  flesh?(g: G, age: number): void; // of its under-shape, the pieces of flesh alone (the 3D scene's: onepool.ts)
+  solid?: boolean; // blood that is no liquid: bone's chips, ash
   light?: [number, number, number]; // a burst's centre and glow radius, which lights the fog while it glows
   own?: string; // a blood shape's own colour (a sheet's), which its cloud in the water takes
   settle?: number; // its under-shape's own settling time (s), when not its layer's (blood drying slower on the ice)
@@ -614,7 +617,7 @@ function goreShape(
   const ink = goreInks(style, m[9] || undefined, mat, env, aged);
   const blood = (a: number) => ink.blood(a);
   const settle = ink.rate !== 1 ? (DRY_FROM_S + DRY_S) / ink.rate : undefined;
-  const stain = { layer: "blood" as const, ...base, settle };
+  const stain = { layer: "blood" as const, ...base, settle, solid: mat === "bone" || mat === "ash" };
   const plain = !mat && env === "";
   const caps = GO.capsOf(scene);
   switch (kind) {
@@ -648,7 +651,8 @@ function goreShape(
     }
     case "lumps": {
       const over = f.over ?? GO.LUMP_SHARE;
-      return { ...stain, reach: Math.max(REACH, GO.lumpReach(over, caps)), under: GO.lumps(seed, rng, c, dir, over, blood, mat, caps, airborne) };
+      const made = (of: (age: number) => string) => GO.lumps(seed, rng, c, dir, over, of, mat, caps, airborne);
+      return { ...stain, reach: Math.max(REACH, GO.lumpReach(over, caps)), under: made(blood), flesh: made(() => GO.NO_INK) };
     }
     case "smear":
       return { ...stain, under: GO.smear(r, c, dir, blood) };
@@ -877,6 +881,12 @@ export class Ground {
   /** The 3D scene's (map-3d-vfx): a fresh mark's flying pieces are drawn only from their landing on, the scene flying
    * them; the flat map's Ground never sets it. */
   airborne = false;
+  /** The 3D scene's floor ("One pool of blood"): the marks one stain on square pixels, with what the bodies bled (`bled`);
+   * null, the flat map's: characters. */
+  pooled: PooledFloor | null = null;
+  bled: Bled[] = [];
+  private pooledBoxes: Box[] = []; // what the last compose changed of it
+  private pooledAt: { where: string; image: HTMLCanvasElement } | null = null; // its picture at the place
   private landing: Arrival[] = []; // the marks that arrived animated, with their birth (arrivals())
 
   /** The map's gore flag and its raised, burning, cold and water cells (gore-effects), read at the next update(). */
@@ -1167,7 +1177,7 @@ export class Ground {
   /** The boxes of cells the last compose may have drawn differently from the one before: its young clusters' and
    * the previous one's (a cluster that settled, or a young one that went), for a repaint of those cells only. */
   changed(): Box[] {
-    return [...this.wereYoung, ...this.youngBoxes];
+    return [...this.wereYoung, ...this.youngBoxes, ...this.pooledBoxes];
   }
 
   /** How many times the floor was baked from nothing (a new round, a pan, a zoom, a level; for the tests). */
@@ -1214,6 +1224,7 @@ export class Ground {
     }
     if (!w || !h || !at.w || !at.h) return false; // a canvas not sized yet: nothing to draw
     const where = `${at.w},${at.h},${at.ox},${at.oy}`;
+    if (this.pooled && this.style.opacity > 0) return this.composePooled(this.pooled, u, o, at, raised, rect, now, make, where);
     if (this.empty) {
       this.wereYoung = this.youngBoxes;
       this.youngBoxes = [];
@@ -1240,6 +1251,55 @@ export class Ground {
     this.drawWet(this.placed.slice(head), u, pass);
     this.fresh = fresh; // only the young clusters drawn now are kept
     this.drawTreatments(u, at, rect, now, make, where, gpuNow);
+    this.drawClouds(u, rect, now, make);
+    this.drawFilm(u, rect, where, make);
+    this.drawAcid(u, rect, where, make, now);
+    return any;
+  }
+
+  /** compose() for the 3D scene's floor: the blood one stain (onepool.ts), a fire's glow over it on the same pixels; what lies
+   * in the water, in a puddle or in acid as on the flat map. */
+  private composePooled(floor: PooledFloor, u: G, o: G, at: Place, raised: [number, number][], rect: CellRect, now: number, make: MakeCanvas, where: string): boolean {
+    this.wereYoung = this.youngBoxes;
+    this.youngBoxes = [];
+    const [cols, rows] = [Math.round((u.canvas.width - at.ox) / at.w), Math.round((u.canvas.height - at.oy) / at.h)];
+    const style = JSON.stringify(this.style) + this.goreKey();
+    const head = this.settledHead(now);
+    const lying = this.placed.map((p): Lying => {
+      const age = (now - p.born) / 1000;
+      const { flesh } = p;
+      const kind = p.layer === "blood" && !p.solid ? "blood" : p.layer === "grit" ? "grit" : "solid";
+      return { id: p.id, box: reach(p), kind, draw: (g) => p.under(g, age), flesh: flesh && ((g) => flesh(g, age)) };
+    });
+    const cut = [...raised, ...this.wetCells];
+    const look = `${style}|${this.round}|${cut.join(";")}|${this.surface.key}`;
+    const film = (box: Box) => this.surface.maskOf(box, make);
+    const changed = floor.update(lying.slice(0, head), lying.slice(head), this.bled, { cols, rows, look, opacity: this.style.opacity, cut, film, make });
+    let boxes = changed;
+    const [w, h] = [u.canvas.width, u.canvas.height];
+    if (this.pooledAt?.where !== where || this.pooledAt.image.width !== w || this.pooledAt.image.height !== h) {
+      this.pooledAt = { where, image: make(w, h) };
+      boxes = [[0, 0, cols - 1, rows - 1]];
+    }
+    const placed = this.pooledAt.image.getContext("2d")!;
+    for (const box of boxes) floor.blit(placed, box, rect);
+    this.pooledBoxes = changed;
+    u.drawImage(this.pooledAt.image, 0, 0);
+    let any = false;
+    for (const p of this.placed.slice(head)) {
+      if (p.layer !== "soot" || !p.over) continue; // the blood has its own shine
+      const [c0, r0, c1, r1] = reach(p);
+      const g = make((c1 - c0 + 1) * POOL_PX, (r1 - r0 + 1) * POOL_PX).getContext("2d") as G;
+      g.setTransform(POOL_PX, 0, 0, POOL_PX, -c0 * POOL_PX, -r0 * POOL_PX);
+      p.over(g, (now - p.born) / 1000);
+      o.globalCompositeOperation = "lighter";
+      blitCells(o, g.canvas, c0, r0, [Math.max(0, c0), Math.max(0, r0), Math.min(cols - 1, c1), Math.min(rows - 1, r1)], rect, false);
+      o.globalCompositeOperation = "source-over";
+      any = true;
+    }
+    const fresh = new Map<string, YoungStep>();
+    this.drawWet(this.placed, u, { at, grid: [0, 0, cols - 1, rows - 1], style, where, raised, rect, now, make, gpuNow: () => null, fresh });
+    this.drawTreatments(u, at, rect, now, make, where, () => null);
     this.drawClouds(u, rect, now, make);
     this.drawFilm(u, rect, where, make);
     this.drawAcid(u, rect, where, make, now);

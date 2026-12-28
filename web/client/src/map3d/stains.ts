@@ -18,8 +18,8 @@
 // over the floor, up to the shape's full height (a cut side shows what is under its drawn height).
 import { INK as ACID_INK, type SpillsField } from "../acid";
 import * as GO from "../gore";
-import { BLOOD_OPACITY, DRY_FROM_S, DRY_S, YOUNG_FRAME_MS, ageOf, etchInks, goreInks, rng, sprayCone, sprayDrops, sprayReach, type GroundMark, type MakeCanvas, type MarkStyle, type WallDrop } from "../ground";
-import { RX, RY, drawInked, mosaicOfImage } from "../mosaic";
+import { DRY_FROM_S, DRY_S, YOUNG_FRAME_MS, ageOf, etchInks, goreInks, rng, sprayCone, sprayDrops, sprayReach, type GroundMark, type MakeCanvas, type MarkStyle, type WallDrop } from "../ground";
+import { POOL_PX, Rasters, toned } from "../onepool";
 import { ACROSS } from "../icons";
 import { CUT_FROM, type Facing, type Quad, type Shape } from "./solids";
 
@@ -351,13 +351,13 @@ function hexRgb(hex: string): [number, number, number] {
 }
 
 /** Stain `s` on `g` (cell units, y up from the side's foot) `age` seconds after it arrived. */
-export function paintStain(g: G, s: Stain, style: MarkStyle, age: number): void {
+export function paintStain(g: G, s: Stain, style: MarkStyle, age: number, flesh = false): void {
   const r = rng(s.seed);
   if (s.kind === "splash" || s.kind === "lump") {
     const k = ease(clamp01(age / LAND_S));
     if (k <= 0) return;
     const b = s.blood!;
-    const ink = stainInk(style, b, age);
+    const ink = flesh ? GO.NO_INK : stainInk(style, b, age);
     if (s.kind === "lump") {
       GO.drawLump(g, { x: s.u, y: s.y, r: s.w, ang: -Math.PI / 2, style: s.look ?? "splat" }, s.u, s.y, 0.5 + 0.5 * k, ink, b.mat, r);
       return;
@@ -457,7 +457,6 @@ const isBlood = (s: Stain): boolean => s.kind === "splash" || s.kind === "lump";
 export class StainAtlas {
   readonly canvas: HTMLCanvasElement;
   private g: CanvasRenderingContext2D;
-  private scratch: HTMLCanvasElement | null = null; // a side's shapes at the mosaic's resolution, read back
   private index = new Map<string, number>(); // each stained side's slot
   private sigs = new Map<string, string>(); // each slot's stains as last painted
   private born = new Map<string, number>(); // when each stain's mark arrived (ms; -Infinity: there as it is)
@@ -595,31 +594,19 @@ export class StainAtlas {
     g.clip();
     const rows = Math.max(1, Math.ceil(this.tall / STAIN_PX)); // the raster's whole cells, its last one on the foot
     const top = y + this.tall - rows * STAIN_PX;
-    const rect = (_: number, r: number): [number, number, number, number] => [x, top + r * STAIN_PX, x + STAIN_PX, top + (r + 1) * STAIN_PX];
-    for (let i = 0; i < list.length; ) {
-      const blood = isBlood(list[i]);
-      const run: Stain[] = []; // a mosaic a run of one layer, as on the floor
-      for (; i < list.length && isBlood(list[i]) === blood; i++) run.push(list[i]);
-      const marks = mosaicOfImage(this.raster(run, rows, style, now), blood ? BLOOD_OPACITY : 1);
-      drawInked(g, marks, 0, 0, rect, style.opacity);
+    const [w, h] = [POOL_PX, rows * POOL_PX];
+    const r = new Rasters(w, h, this.make).place(POOL_PX, -POOL_PX, 0, h); // cell units, y up from the foot
+    for (const s of list) {
+      const born = this.born.get(s.key) ?? -Infinity;
+      const age = born === -Infinity ? Infinity : Math.max(0, (now - born) / 1000);
+      const wet = isBlood(s) && s.blood!.mat !== "bone" && s.blood!.mat !== "ash";
+      r.add({ kind: wet ? "blood" : "solid", draw: (to) => paintStain(to, s, style, age), flesh: s.kind === "lump" ? (to) => paintStain(to, s, style, age, true) : undefined });
     }
+    const picture = this.make(w, h);
+    picture.getContext("2d")!.putImageData(toned(r, null, null, (list[0].seed % 997) * POOL_PX, 0, style.opacity), 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(picture, x, top, STAIN_PX, rows * STAIN_PX);
     g.restore();
-  }
-
-  /** The stains of `run` at `now` on a side `rows` cells tall, RX x RY samples a cell. */
-  private raster(run: Stain[], rows: number, style: MarkStyle, now: number): ImageData {
-    const [w, h] = [RX, rows * RY];
-    if (this.scratch?.height !== h) this.scratch = this.make(w, h);
-    const s = this.scratch.getContext("2d", { willReadFrequently: true }) as G;
-    s.setTransform(1, 0, 0, 1, 0, 0);
-    s.clearRect(0, 0, w, h);
-    s.setTransform(RX, 0, 0, -RY, 0, h); // cell units, y up from the foot
-    for (const st of run) {
-      const born = this.born.get(st.key) ?? -Infinity;
-      paintStain(s, st, style, born === -Infinity ? Infinity : Math.max(0, (now - born) / 1000));
-      s.globalAlpha = 1;
-    }
-    return s.getImageData(0, 0, w, h);
   }
 
   /** Side `side`'s point (`u` across, `y` over the floor) on the canvas as texture coordinates (v up, as the GPU

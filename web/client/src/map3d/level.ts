@@ -18,6 +18,7 @@ import { FogLayer, type FogData } from "../fog";
 import { CellGrid, MapCanvas, type Metrics } from "../grid";
 import { boxCells, changedBoxes, pathBox } from "../dirty";
 import { Ground, YOUNG_FRAME_MS, type Box, type GroundMark, type LiquidCells, type MarkStyle } from "../ground";
+import { type Bled, bledSig, PooledFloor } from "../onepool";
 import { sceneOf } from "../gore";
 import type { FigureEntry, IconShape } from "../icons";
 import type { Gpu } from "../gpu";
@@ -372,6 +373,9 @@ export class Level3D implements Lit {
   /** The drops of blood in the air over the level now (dismemberment: scene.ts gives them on each frame): where, how wide
    * and their colour, 0 to 1. */
   spurts: { at: [number, number, number]; size: number; ink: [number, number, number] }[] = [];
+  /** What the bodies on the level that lost parts bled (scene.ts, as `spurts`): one stain with the floor's blood. */
+  bled: Bled[] = [];
+  private bledShown = "";
   private floorOwed: Box[] = []; // the boxes of cells that changed and are not drawn on the floor's canvas yet
   private floorDue = false; // some of them wait for no young mark's step: drawn on the next display frame
   private floorSetup = ""; // what the floor's canvas was sized by (setFloor())
@@ -392,6 +396,7 @@ export class Level3D implements Lit {
     this.fogTex = this.smooth(this.fogCanvas);
     this.liquid.onReady = () => (this.floorDirty = true);
     this.light.effectClock = (now) => stage.clock(now);
+    this.ground.pooled = new PooledFloor();
     this.ground.airborne = true; // a fresh mark's flying pieces are the scene's (vfx/gore.ts) until they land
     this.vfxMeshes = new VfxMeshes(this.group, this.pieces);
   }
@@ -530,6 +535,7 @@ export class Level3D implements Lit {
    * `whole`: the floor may be drawn whole now (else it waits: the levels are drawn one a frame). */
   step(now: number, whole = true): boolean {
     let moved = false;
+    if (now - this.floorAt >= YOUNG_FRAME_MS && this.bledSig() !== this.bledShown) this.floorDue = true;
     if (this.floorDirty) {
       if (!whole) return false;
       this.drawFloor(now);
@@ -802,10 +808,16 @@ export class Level3D implements Lit {
     const [w, h] = c.size;
     const flows = this.liquid.prepare(this.floorGrid, water, `${w},${h}`);
     if (flows) this.liquid.paint(this.wet.getContext("2d")!, rect, frameAt(now));
+    this.ground.bled = this.bled;
+    this.bledShown = this.bledSig();
     const lit = this.ground.compose(this.under, this.over, c.place(), d.raised, rect, now, make);
     this.floorOwed.push(...this.ground.changed());
     const lined = drawPaths(this.lines, c.place(), d.paths, d.pathColours);
     c.ground = { under: this.under, over: lit ? this.over : null, paths: lined ? this.lines : null, liquid: flows ? { image: this.wet, ready: this.liquid.ready } : null };
+  }
+
+  private bledSig(): string {
+    return this.bled.map((b) => `${b.key}:${bledSig(b)}`).join(";");
   }
 
   private drawFloor(now: number): void {

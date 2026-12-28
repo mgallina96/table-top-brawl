@@ -157,7 +157,7 @@ describe("the raw ends (dismemberment)", () => {
     [cut, whole].forEach((b) => b.draw(0));
     expect(inked(cut.canvas)).toBeLessThan(inked(whole.canvas) - 100);
     expect(whole.pieces).toEqual([]);
-    expect(whole.floor).toBeNull();
+    expect(whole.bled).toBeNull();
   });
 
   it("A blade's edge is clean, a blunt blow's ragged with its bone past it", () => {
@@ -178,9 +178,8 @@ describe("the raw ends (dismemberment)", () => {
       expect(some(canvas, [...FLESH, ...BONE])).toBe(0);
       for (const c of others) expect(parseInt(c.slice(5, 7), 16)).toBeGreaterThan(parseInt(c.slice(1, 3), 16));
     }
-    const pools = [...counts(b.floor!).keys()];
-    expect(pools.length).toBeGreaterThan(1);
-    expect(pools.filter((c) => parseInt(c.slice(1, 3), 16) > parseInt(c.slice(5, 7), 16))).toEqual([]);
+    expect(b.bled!.painted).toBeGreaterThan(0);
+    expect(b.shades.filter((c) => c >> 16 > (c & 255))).toEqual([]);
   });
 
   it("No piece is cut by its canvas, whatever comes off, all through the fall", () => {
@@ -230,7 +229,7 @@ describe("the parts bleed (dismemberment)", () => {
     expect(once.floor).toEqual(steps.at(-1)!.floor);
     const b = body(lost);
     b.draw(Infinity);
-    expect([b.still, inked(b.floor!)]).toEqual([true, wet(once.floor)]);
+    expect([b.still, wet(b.bled!.floor)]).toEqual([true, wet(once.floor)]);
   });
 
   it("Spurts first, then pools that spread, all dry by three seconds; a half's are bigger", () => {

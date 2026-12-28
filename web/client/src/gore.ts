@@ -234,6 +234,9 @@ export function drawLump(g: G, l: Lump, x: number, y: number, k: number, ink: st
   circ(g, x - l.r * 0.15, y - l.r * 0.15, l.r * 0.5 * k);
 }
 
+/** The ink of what only the lumps' own pieces are wanted of. */
+export const NO_INK = "rgba(0,0,0,0)";
+
 /** A `lumps` mark: its lumps flying out from `c` and landing within LUMP_FLIGHT_S when fresh, landed otherwise
  * (`airborne`, the 3D view's: none drawn before they land, the scene flies them). */
 export function lumps(seed: number, rng: (s: number) => () => number, c: Pt, dir: Pt, over: number, ink: (age: number) => string, mat: string, caps = CAPS, airborne = false) {

@@ -229,6 +229,9 @@ puddle films it, and a fighter shoved or slid into a wall leaves a pale scrape w
 an undo takes it back). With gore on, the top of a sandbag or a crate that blood reached is stained as the flat map
 stains its glyph.
 
+In 3D the blood on the floor and the walls is one stain on square pixels: thin at the edges, where the floor shows through, dark
+where it is deep. New blood joins the old, and so does what a torn body bleeds. The tactical view keeps its characters.
+
 ![Blood and char on the Dive Bar's north wall in 3D](images/map-3d-stains.png)
 
 The mouse works as on the tactical view: a click on a fighter's card, a wall or the floor is a click on that

@@ -23,7 +23,7 @@ import type { MakeCanvas } from "../ground";
 import { BORDER_PX, bodyRows, digitOf, PORTRAIT_PX, portraitMosaic, portraitSide, RIM_PX, type Portrait } from "./cards";
 import { soilCard } from "./cardsoil";
 import { NET, type Garment, type Net, type NetPoint } from "./garments";
-import { Bleeding, placeOf, SIDE, type Spot } from "./bleeding";
+import { Bleeding, placeOf, type Spot } from "./bleeding";
 import { chances, Fall, FLOOR, HALF, partsOff, type FallEntry, type Loose, type LostEntry, type Pose } from "./ragdoll";
 import { OUT, poolShades, wounded } from "./wounds";
 
@@ -585,12 +585,8 @@ export class Body extends Picture {
   tip = 0; // how far the card has tipped (0: at its lean, 1: flat)
   carry = 0; // how far the fall has carried the card's foot south, in the canvas's pixels
   readonly pieces: Picture[];
-  /** The blood on the floor: SIDE pixels a side, one to each of the fall's units, the cell's middle at its own (null:
-   * nothing came off). */
-  readonly floor: HTMLCanvasElement | null;
   bled: Bleeding | null = null;
   readonly shades: number[]; // the blood's colours, 0xRRGGBB
-  private painted = 0; // the blood the floor's picture shows
   private drawnAt = -1; // the fall's time the picture shows
 
   constructor(
@@ -619,7 +615,6 @@ export class Body extends Picture {
       const side = 2 * reachOf(whole, its, l, rest);
       return new Picture({ ...whole, pieces: its, w: side, h: side }, theirs, make, bordered, l);
     });
-    this.floor = off.length ? make(SIDE, SIDE) : null;
     this.shades = poolShades(look);
   }
 
@@ -638,7 +633,7 @@ export class Body extends Picture {
    * changed. */
   draw(t: number): boolean {
     const { whole, entry, lost } = this;
-    const bled = !!this.floor && this.bleed(Math.max(0, t));
+    const bled = this.pieces.length > 0 && this.bleed(Math.max(0, t));
     const fall = fallAt(whole, entry, Math.max(0, t), lost);
     const was = this.still;
     this.still = fall.still && (this.bled?.done ?? true);
@@ -650,24 +645,10 @@ export class Body extends Picture {
     return true;
   }
 
-  /** The blood at `t` seconds, the floor's picture filled again when there is more of it; whether it went on. */
+  /** The blood at `t` seconds worked out; whether it went on. */
   private bleed(t: number): boolean {
     const was = this.bled?.t;
     this.bled = bledAt(this.whole, this.entry, t, this.lost!);
-    if (this.bled.painted !== this.painted) {
-      const back = this.bled.painted < this.painted; // seen again from the start: its box is smaller
-      this.painted = this.bled.painted;
-      const { floor, box: [left, top, right, bottom] } = this.bled;
-      const [w, h] = [right - left, bottom - top];
-      const g = this.floor!.getContext("2d")!;
-      if (back) g.clearRect(0, 0, SIDE, SIDE);
-      if (!w) return true;
-      const image = g.createImageData(w, h);
-      const bytes = new Uint32Array(image.data.buffer); // opaque, blue to red
-      const inks = [0, ...this.shades.map((c) => (0xff000000 | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)) >>> 0)];
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) bytes[y * w + x] = inks[floor[(y + top) * SIDE + left + x]];
-      g.putImageData(image, left, top);
-    }
     return this.bled.t !== was;
   }
 }
