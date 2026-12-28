@@ -14,8 +14,8 @@ import skirtedFile from "../../../tests/fixtures/data/portraits/skirted.json";
 const make: MakeCanvas = (w, h) => createCanvas(w, h) as unknown as HTMLCanvasElement;
 const FIGURE = file as unknown as Portrait;
 const CUT = cutOf(FIGURE)!;
-const STOOD: FallEntry = [1, "heavy", 7, null];
-const LAY: FallEntry = [-1, "normal", 8, [1, 1]];
+const STOOD: FallEntry = [1, "heavy", 7, [1, 0], true, [3, 3, 3, 3]];
+const LAY: FallEntry = [-1, "normal", 8, [1, 1], false, [3, 3, 3, 3]];
 const TIMES = [0, 0.3, Infinity];
 
 /** The stain of a fighter of that soil (shares of their max HP), as their card has it. */
@@ -88,7 +88,8 @@ describe("the picture of a body (map-3d-ragdoll)", () => {
   it("The body is within its canvas in every pose", () => {
     for (let seed = 0; seed < 12; seed++)
       for (const push of [null, [1, 0], [-1, 1]] as const) {
-        const b = body([seed % 2 ? 1 : -1, "heavy", seed, push as [number, number] | null], null);
+        const side = seed % 2 ? 1 : -1;
+        const b = body([side, "heavy", seed, [...(push ?? [side, 0])] as [number, number], !push, [3, 3, 3, 3]], null);
         for (const t of TIMES) {
           b.draw(t);
           const [w, h] = [b.canvas.width, b.canvas.height];
@@ -201,7 +202,11 @@ const COAT: Garment[] = [
   { ...SKIRT, closed: false, follow: "right", x: SKIRT.x + 38, rows: SKIRT.rows.map((r) => r.slice(38)) },
 ];
 /** Falls of every kind: standing and lying, both sides, every force. */
-const FALLS = Array.from({ length: 12 }, (_, i): FallEntry => [i % 2 ? 1 : -1, ["light", "normal", "heavy"][i % 3], i * 31 + 1, i < 6 ? null : [[1, 0], [-1, 1], [0, -1]][i % 3] as [number, number]]);
+const FALLS = Array.from({ length: 12 }, (_, i): FallEntry => {
+  const side = i % 2 ? 1 : -1;
+  const push = (i < 6 ? [side, 0] : [[1, 0], [-1, 1], [0, -1]][i % 3]) as [number, number];
+  return [side, ["light", "normal", "heavy"][i % 3], i * 31 + 1, push, i < 6, [3, 3, 3, 3]];
+});
 
 /** The skirted figure a third finer: a portrait of 128 rows. */
 const grow = (rows: string[]) => Array.from({ length: Math.round((rows.length * 4) / 3) }, (_, y) => Array.from({ length: Math.round((rows[0].length * 4) / 3) }, (_, x) => rows[Math.floor((y * 3) / 4)][Math.floor((x * 3) / 4)] ?? ".").join(""));
@@ -287,7 +292,7 @@ describe("garments drawn (fighter-garments)", () => {
 
   it("A leg is darker beside a garment's edge", () => {
     const cut = cutOf(wearing([SKIRT]))!;
-    const { ink, box } = pictured(cut, [1, "normal", 0, null], 0);
+    const { ink, box } = pictured(cut, [1, "normal", 0, [1, 0], true, [3, 3, 3, 3]], 0);
     const w = cut.w;
     const under: number[] = []; // the pixels just under the hem
     for (let i = box[1] * w; i < (box[3] - 1) * w; i++) if ((ink[i] === BLUE || ink[i] === NAVY) && ink[i + w] >= 0 && ink[i + w] !== BLUE && ink[i + w] !== NAVY) under.push(ink[i + w]);
@@ -375,7 +380,7 @@ describe("garments drawn (fighter-garments)", () => {
 
     it("At the start the stained pixels are the card's painter's, garments and all", () => {
       const stain = stainOf({ blood: 0.5, burnt: 0.3 });
-      for (const entry of [STOOD, [1, "normal", 12, null] as FallEntry]) {
+      for (const entry of [STOOD, [1, "normal", 12, [1, 0], true, [3, 3, 3, 3]] as FallEntry]) {
         const d = pictured(CLAD, entry, 0);
         const clean = pixelsOf(CLAD, d);
         const want = painted(CLAD, clean, "k", stain, make);

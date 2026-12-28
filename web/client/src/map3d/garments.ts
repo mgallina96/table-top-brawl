@@ -100,9 +100,8 @@ export class Nets {
   }
 
   /** The nets a step of `h` seconds on (0: the first places), `t` seconds into the fall, the body in `pose` with its
-   * joints at `joints`; `ease`: how much of its own fold each garment has taken (0 to 1). The fastest point's speed. */
-  step(h: number, t: number, pose: Pose, joints: Record<string, { x: number; y: number }>, ease: number): number {
-    let most = 0;
+   * joints at `joints`; `ease`: how much of its own fold each garment has taken (0 to 1). */
+  step(h: number, t: number, pose: Pose, joints: Record<string, { x: number; y: number }>, ease: number): void {
     const settle = 0.5 + 0.5 * Math.min(1, t / 1.1); // the springs swing at first, then only come to rest
     for (const { garment, points } of this.all) {
       const places = points.map((q) => hang(q, pose, ease));
@@ -119,11 +118,9 @@ export class Nets {
         q.vy += ((y - q.y) * k - q.vy * drag) * h;
         q.x += q.vx * h;
         q.y += q.vy * h;
-        most = Math.max(most, Math.hypot(q.vx, q.vy));
       });
     }
     this.hung = true;
-    return most;
   }
 
   /** A skirt's rows widened (in place) where they don't lie over both thighs: it keeps its width when the legs cross, and
