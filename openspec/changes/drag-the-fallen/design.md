@@ -54,3 +54,13 @@ The approved numbers, in the fall's units (96 to a figure, `CELL` to a cell) and
 - [A coat's corner stretches to a point when the legs are wide apart] → seen in the prototype and accepted.
 - [Shaken hard, hands and feet whip about] → seen and accepted; raising `air` calms it.
 - [A corner of a tall cell can be brushed by a garment] → the garment's points are held out of solids, its triangles aren't.
+
+## What changed in practice
+
+- **The mouse is held inside the map**, 1.1 cells in from an edge where a wall stands and 0.1 where none does: the prototype's room had walls all round.
+- **A change of the level shown lets the body go**: it would leave the view in the hand.
+- **The mode stays on while another panel has all the room**, as the scenario "Esc leaves it first" asks; hiding the map with `q`, or a page too small for it, turns it off.
+- **A body held when the view goes tactical** is let go in the air and stops there: it falls the rest of the way once the 3D view is back, since nothing steps without a scene.
+- **Drawing the prototype didn't have:** the side overlay's border, the soil, the raw ends and the pieces. A piece's shadow is smaller by its weight.
+- **A body on a raised floor starts at that height**, not at the level's.
+- **The tests run fewer seeds** (one to five a part, never fewer parts), and the recorded drags have a file of their own; `DRAG_FULL=1` runs the prototype's all. The recorded drags jump in 0.2 to 1.6% of their pictures.
