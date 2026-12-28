@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Role, Size } from "../src/layout";
-import { act, escape, focused, opening, press, shownOf, sidesOn, VIEW_3D, visible, type Move, type Page, type PanesNode, type ScreenState, type Settings } from "../src/screen";
+import { act, escape, focused, opening, press, settled, shownOf, sidesOn, VIEW_3D, visible, type Move, type Page, type PanesNode, type ScreenState, type Settings } from "../src/screen";
 
-const KEYS: Record<string, string> = { a: "focus_pane('actions')", f: "focus_pane('side')", d: "focus_pane('detailbox')", l: "focus_pane('log')", m: "focus_pane('map')", z: "maximise", q: "hide_panel", "ctrl+i": "side_overlay" };
+const KEYS: Record<string, string> = { a: "focus_pane('actions')", f: "focus_pane('side')", d: "focus_pane('detailbox')", l: "focus_pane('log')", m: "focus_pane('map')", z: "maximise", q: "hide_panel", g: "grab", "ctrl+i": "side_overlay" };
 const ROLES: Role[] = ["bar", "turn", "details", "map", "strip", "note", "log"];
 const PANES = {
   k: "Panes",
@@ -26,17 +26,18 @@ class Fight {
   state: ScreenState;
   focus: string | null = "actions";
   notices: string[] = [];
+  in3d = true;
   settings: unknown[] = [];
   looks: (string | undefined)[] = [];
   constructor(public size: Size = [160, 45], settings: Partial<Settings> = {}, public panes = PANES) {
     this.state = opening({ ...DEFAULTS, ...settings }, panes);
   }
   get page(): Page {
-    return { panes: this.panes, size: this.size, focus: this.focus, holds: (id) => HOLDER[id] ?? null };
+    return { panes: this.panes, size: this.size, focus: this.focus, holds: (id) => HOLDER[id] ?? null, in3d: this.in3d };
   }
   done(move: Move | null): void {
     if (!move) return;
-    this.state = move.state;
+    this.state = settled(move.state, this.page);
     this.focus = move.focus ?? this.focus;
     if (move.notice) this.notices.push(move.notice[0]);
     if (move.setting) this.settings.push(move.setting);
@@ -214,5 +215,40 @@ describe("the sides and the 3D view", () => {
     expect(f.notices).toEqual(["3D view", "Tactical view"]);
     expect(f.settings).toEqual([["map_3d", true], ["map_3d", false]]);
     expect(new Fight([160, 45], { map_3d: true }).state.view3d).toBe(true);
+  });
+});
+
+describe("the grab mode (map-3d-drag)", () => {
+  const ON = "Grab: drag a body, Shift lifts it";
+  it('Scenarios "On and off" and "Grab from any panel": g turns it on and off, the focus where it was', () => {
+    const f = new Fight([160, 45], { map_3d: true }).press("l", "g");
+    expect([f.state.grab, f.focus, f.notices, f.settings]).toEqual([true, "log", [ON], []]);
+    f.press("g");
+    expect([f.state.grab, f.focus, f.settings]).toEqual([false, "log", []]);
+    expect(new Fight([160, 45], { map_3d: true }).state.grab).toBe(false); // a fight opens with it off
+  });
+
+  it('Scenario "In the tactical view": it stays off, with a notice', () => {
+    const f = new Fight();
+    f.in3d = false;
+    f.press("g");
+    expect([f.state.grab, f.notices]).toEqual([false, ["Grab works in the 3D view"]]);
+  });
+
+  it('Scenario "Esc leaves it first": the log still maximised, then the room given back', () => {
+    const f = new Fight([160, 45], { map_3d: true }).press("l", "z", "g", "esc");
+    expect([f.state.grab, f.state.full]).toEqual([false, "log"]);
+    expect(f.focus).toBe("log");
+    f.press("g");
+    expect(f.state.grab).toBe(true);
+  });
+
+  it('Scenario "A switch of view": off, also after the switch back; off with the map hidden', () => {
+    const f = new Fight([160, 45], { map_3d: true }).press("g", "v");
+    expect(f.state.grab).toBe(false);
+    f.press("v");
+    expect(f.state.grab).toBe(false);
+    f.press("g", "m", "q");
+    expect([f.off.includes("map"), f.state.grab]).toEqual([true, false]);
   });
 });
