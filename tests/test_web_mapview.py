@@ -1980,6 +1980,19 @@ def test_the_overkill_flag_sent_beside_gore(tmp_path, monkeypatch):
     assert (map_node(s)["gore"], map_node(s)["gore_overkill"]) == (True, True)
 
 
+def test_the_stains_numbers_sent_beside_gore(tmp_path, monkeypatch):
+    """Scenario "Set in settings.json" (web-map-3d): the two numbers in the map's fields, sent again when changed."""
+    from fights.engine import settings as SET
+
+    s = layered_fight(tmp_path)
+    with_marks(s)
+    assert (map_node(s)["gore_most_covered"], map_node(s)["gore_spare_face"]) == (0.35, 0.6)
+    monkeypatch.setattr(SET, "gore_most_covered", lambda _data=None: 0.2)
+    monkeypatch.setattr(SET, "gore_spare_face", lambda _data=None: 0.9)
+    s.presenter.board.refresh_map()
+    assert (map_node(s)["gore_most_covered"], map_node(s)["gore_spare_face"]) == (0.2, 0.9)
+
+
 def test_a_slash_on_the_wire(tmp_path):
     """Scenario "A slash on the wire": a spray at 5,5 with dir [1, 0], cut slash and over 0.3: dx 1, dy 0, and
     {"cut": "slash", "over": 0.3} last; Scenario "A plain mark": a pool's entry ends with {}."""

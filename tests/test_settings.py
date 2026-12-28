@@ -523,6 +523,29 @@ def test_the_overkill_flag(tmp_path, value, on):
     assert SET.gore(tmp_path) is False
 
 
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("0.2", 0.2),
+        ("0", 0.0),
+        ("1", 1.0),
+        ("1.5", None),
+        ("-0.1", None),
+        ('"0.2"', None),
+        ("true", None),
+        ("NaN", None),
+        ("null", None),
+    ],
+)
+def test_the_stains_on_the_cards(tmp_path, text, want):
+    """Scenario "Not a share" (web-map-3d): a number from 0 to 1 is read, anything else is the default."""
+    defaults = (SET.GORE_MOST_COVERED, SET.GORE_SPARE_FACE)
+    assert (SET.gore_most_covered(tmp_path), SET.gore_spare_face(tmp_path)) == defaults
+    (tmp_path / "settings.json").write_text(f'{{"gore_most_covered": {text}, "gore_spare_face": {text}}}', encoding="utf-8")
+    got = (SET.gore_most_covered(tmp_path), SET.gore_spare_face(tmp_path))
+    assert got == (defaults if want is None else (want, want))
+
+
 def test_the_same_fight_either_way(make_char, fight, tmp_path, monkeypatch):
     """Scenario "The same fight either way": a fight folder replayed with gore on and off: equal states, marks too."""
     from test_marks import OPEN, bleed_and_die, room

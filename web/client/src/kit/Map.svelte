@@ -54,6 +54,7 @@
   import { ShotLayer, type ShotEffect } from "../shots";
   import { coverStains, figureStains, labelStains, stainShape } from "../bloodied";
   import { sceneOf } from "../gore";
+  import { COVER } from "../map3d/cardsoil";
   import { LightLayer, type LightData } from "../light";
   import { boxCells, changedBoxes, figureBox, pathBox } from "../dirty";
   import { measure, motionStarted } from "../perf";
@@ -186,6 +187,8 @@
       cold: (l.cold as [number, number][] | undefined) ?? EMPTY,
       gore: l.gore === true,
       overkill: l.gore_overkill === true,
+      mostCovered: typeof l.gore_most_covered === "number" ? l.gore_most_covered : COVER[0],
+      spareFace: typeof l.gore_spare_face === "number" ? l.gore_spare_face : COVER[1],
       sideOverlay: layered && sideOn,
       bg,
     };

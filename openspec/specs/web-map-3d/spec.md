@@ -457,11 +457,16 @@ the fighter's key.
 
 A stain SHALL be made of whole pixels of the picture's own mosaic (a portrait's pixels; a shape's braille dots' squares),
 each recoloured in the look's inks and keeping its own lightness, so that what is under it shows. It SHALL be over the picture's ink
-only, never on its black rim nor on the chest label's plate. A look at its fullest SHALL cover 35% of the ink, and all of them together at most 49%;
+only, never on its black rim nor on the chest label's plate. A look at its fullest SHALL cover `gore_most_covered` of the ink (0.35: 35%), and all of them together at most 1.4 times
+that (49%), never more than all of it;
 more of a look alone SHALL add to the stains it had. Blood SHALL be patches with runs down from them and drops (bone's: chips alone; ash's: no
 runs), char patches with embers at their edge, acid patches with pale pits, poison livid patches with green edges and
 veins, spread over the body. The face of a portrait and of the person shape SHALL be stained later than the rest, by the distance from the
-head's middle and with no edge at any height of the body. A creature's icon has no face spared.
+head's middle and with no edge at any height of the body, by `gore_spare_face` (0.6; 0: as soon as the rest). A creature's icon has no face spared.
+
+`gore_most_covered` and `gore_spare_face` SHALL be numbers from 0 to 1 in the data root's `settings.json`, beside `gore`; no file, no key or
+any other value: 0.35 and 0.6. The map's fields SHALL carry them to the client, in the fight and in the replay viewer (a field missing there: the
+same defaults), and they SHALL change nothing but the 3D cards' and bodies' pictures.
 
 The soil
 SHALL be part of the picture: lit, shaded, fogged and laid down with the card. The acting fighter's card (their cell
@@ -492,6 +497,16 @@ flagged ACTOR) SHALL keep its soil while they act (the flat map draws them clean
 
 - **WHEN** a portrait has soil `{"blood": 0.5}`, then 0.9 of blood, then 0.5 of each of the four looks
 - **THEN** 35% of its ink is stained with the first two, and between 35% and 49% with the last
+
+#### Scenario: Set in settings.json
+
+- **WHEN** `settings.json` holds `"gore_most_covered": 0.1` and `"gore_spare_face": 0` and a portrait is bloodied in full
+- **THEN** the map's fields hold both, 10% of the portrait's ink is stained, and its face as much as the rest
+
+#### Scenario: Not a share
+
+- **WHEN** `gore_most_covered` is left out, or is 1.5, `"0.2"` or `true`
+- **THEN** it reads as 0.35
 
 #### Scenario: More of the same
 

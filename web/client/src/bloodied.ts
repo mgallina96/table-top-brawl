@@ -43,7 +43,12 @@ export interface Stain {
   coats: Coat[];
   look: StainLook;
   light?: boolean;
+  cover?: Cover; // on a 3D card (cardsoil.ts); none: its defaults
 }
+
+/** How the 3D cards are stained (settings.json's `gore_most_covered` and `gore_spare_face`): the share of the ink a look
+ * covers at its fullest, and how much later the middle of the face is reached. */
+export type Cover = readonly [most: number, spared: number];
 
 export const BLOOD: StainLook = { mat: "blood" };
 

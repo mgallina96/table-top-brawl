@@ -650,7 +650,7 @@ export class Scene3D implements Stage {
   private cardsNow(): { card: Card; z: number }[] {
     const out: { card: Card; z: number }[] = [];
     for (const { data: d, grid, z } of this.storeys)
-      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost)) out.push({ card, z }); // the cells as patched
+      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost, [d.mostCovered, d.spareFace])) out.push({ card, z }); // the cells as patched
     if (!this.leveled) return out;
     // one card a fighter, on whichever level they live
     const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));

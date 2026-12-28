@@ -109,7 +109,7 @@ class MapKey(NamedTuple):
     tileset: object
     fog_phase: float
     motion: int  # the motion playing (0: none): its effects, frames and the previews it was chosen with
-    gore: tuple  # settings.json's gore flags
+    gore: tuple  # settings.json's gore settings
 
 
 KEYS_KEPT = 2  # the MapKeys whose levels' keys are kept: the text's (no paths in it) and the layers'
@@ -568,7 +568,7 @@ class Board:
             tileset=f.tileset if isinstance(f.tileset, str | None) else Same(f.tileset),
             fog_phase=view.fog_phase,
             motion=view.motion if view.playing else 0,
-            gore=(SET.gore(), SET.gore_overkill()),
+            gore=(SET.gore(), SET.gore_overkill(), SET.gore_most_covered(), SET.gore_spare_face()),
         )
 
     def foot(self, actor: dict | None) -> int:

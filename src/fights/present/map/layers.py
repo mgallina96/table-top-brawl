@@ -111,7 +111,8 @@ def ground_layers(
     any), each living entry's 4th the fighter's soil (soil_shares(), fighter-soil; a lying entry's 5th, after its side)
     and its last, the fighter's material and colour when not plain blood (stain_look()), `cold` the cells whose tile is
     cold (as `flames`), `gore` the data root's flag (settings.gore()) and `gore_overkill` the one that raises its caps
-    (settings.gore_overkill()); a motion's gore bursts are `effects` too (gore_effects()). `spills` (spills): the
+    (settings.gore_overkill()), `gore_most_covered` and `gore_spare_face` how the 3D cards are stained; a motion's
+    gore bursts are `effects` too (gore_effects()). `spills` (spills): the
     state's spills, sent as `spills` (spill_cells()); a motion's sprays and burns are `effects` (spray_effects()).
     Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the fighter's
     side colour as a hex (side_hex()) and its 7th their label (overlay_label()). Map-3d-motion:
@@ -226,6 +227,8 @@ def ground_layers(
         "cold": cold_cells(grid, tileset, (win_x, win_y, cols, rows), (dx0, dy0)),
         "gore": SET.gore(),
         "gore_overkill": SET.gore_overkill(),
+        "gore_most_covered": SET.gore_most_covered(),
+        "gore_spare_face": SET.gore_spare_face(),
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
         "light": light_field(grid, tileset, window, (dx0, dy0)),

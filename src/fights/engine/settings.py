@@ -257,6 +257,26 @@ def gore_overkill(data: str | Path | None = None) -> bool:
     return _flag("gore_overkill", data)
 
 
+GORE_MOST_COVERED = 0.35  # what a missing `gore_most_covered` reads as
+GORE_SPARE_FACE = 0.6  # and a missing `gore_spare_face`
+
+
+def gore_most_covered(data: str | Path | None = None) -> float:
+    """`gore_most_covered` of the data root's `settings.json` (web-map-3d): a 0 to 1 share, else GORE_MOST_COVERED.
+
+    How much of a fighter's 3D card one look of soil covers at its fullest. A viewer preference, as gore() is.
+    """
+    return _share("gore_most_covered", GORE_MOST_COVERED, data)
+
+
+def gore_spare_face(data: str | Path | None = None) -> float:
+    """`gore_spare_face` of the data root's `settings.json` (web-map-3d): from 0 to 1, else GORE_SPARE_FACE.
+
+    How much later than the rest the face on a 3D card is stained (0: as soon). A viewer preference, as gore() is.
+    """
+    return _share("gore_spare_face", GORE_SPARE_FACE, data)
+
+
 MAP_3D_DEFAULT = True  # map-3d-motion: what a missing `map_3d` reads as (the tests' conftest makes it false)
 
 
@@ -299,6 +319,18 @@ def _flag(key: str, data: str | Path | None) -> bool:
     except OSError, ValueError:
         return False
     return isinstance(value, dict) and value.get(key) is True
+
+
+def _share(key: str, default: float, data: str | Path | None) -> float:
+    """The number `key` of the data root's `settings.json`, from 0 to 1; missing or anything else: `default`."""
+    try:
+        value = json.loads((_data(data) / "settings.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return default
+    found = value.get(key) if isinstance(value, dict) else None
+    if isinstance(found, bool) or not isinstance(found, int | float) or not 0 <= found <= 1:
+        return default
+    return float(found)
 
 
 def hide_log(data: str | Path | None = None) -> bool:

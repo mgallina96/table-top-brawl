@@ -794,6 +794,10 @@ class MapLayers(Component):
     cold: tuple = ()  # gore-effects: the cells whose tile is `cold` (the level's and one cell round)
     gore: bool = False  # gore-effects: the client draws the gore effects (settings.gore())
     gore_overkill: bool = False  # overkill-unbound: ... past the overkill's usual caps (settings.gore_overkill())
+    gore_most_covered: float = (
+        0.35  # web-map-3d: how much of a card a look of soil covers (settings.gore_most_covered())
+    )
+    gore_spare_face: float = 0.6  # web-map-3d: how much its face is spared (settings.gore_spare_face())
     paths: tuple = ()
     effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
     figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`

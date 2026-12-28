@@ -25,7 +25,8 @@ data/settings/modern-city/
 ```
 
 A folder a setting doesn't need can be left out. `data/settings.json` names the default setting:
-`{"default": "modern-city", "gore": true, "gore_overkill": true, "narrator_model": "claude-sonnet-5-6"}`.
+`{"default": "modern-city", "gore": true, "gore_overkill": true, "gore_most_covered": 0.35,
+"gore_spare_face": 0.6, "narrator_model": "claude-sonnet-5-6"}`.
 
 ### Gore
 
@@ -41,6 +42,17 @@ whatever the flag, so a fight replays the same either way; the rules and the AI 
 where the gore above stops growing ([The map](map.md#gore)), and in the 3D view it takes parts off the body. A blow within the usual limits looks exactly the same with
 it on or off. It is a viewer's preference like `gore`, does nothing when `gore` is off, and the shipped file turns it
 on; `false`, leaving it out or any other value is off. The narrator's prose doesn't depend on either.
+
+### `gore_most_covered` and `gore_spare_face`
+
+How the fighters' cards are stained in the 3D view ([The map](map.md#gore)), each a number from 0 to 1:
+
+- `"gore_most_covered": 0.35`: how much of a fighter one kind of stain (blood, burns, acid, poison) covers when they have
+  taken the most of it. All the kinds together cover up to 1.4 times that. 0 is no stains on the cards.
+- `"gore_spare_face": 0.6`: how much the face is spared. 0 stains it like the rest, 1 nearly keeps it clean.
+
+These are the shipped values, and what leaving them out or any other value means. They do nothing when `gore` is off, and never
+change the tactical view's labels.
 
 ### `map_3d`
 

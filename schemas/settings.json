@@ -15,6 +15,14 @@
       "type": "boolean",
       "description": "With gore: an overkill is drawn past the usual caps (default false)."
     },
+    "gore_most_covered": {
+      "type": "number",
+      "description": "With gore: how much of a fighter's 3D card one kind of stain covers at most, 0 to 1 (default 0.35)."
+    },
+    "gore_spare_face": {
+      "type": "number",
+      "description": "With gore: how much the face on a 3D card is spared by the stains, 0 (not at all) to 1 (default 0.6)."
+    },
     "map_3d": {
       "type": "boolean",
       "description": "Whether fights open with the map in 3D (the fight screen's 3 key writes it; default true)."

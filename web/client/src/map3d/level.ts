@@ -95,6 +95,8 @@ export interface SceneData {
   cold: [number, number][];
   gore: boolean;
   overkill: boolean;
+  mostCovered: number; // the stains on the cards (settings.json's `gore_most_covered`, `gore_spare_face`)
+  spareFace: number;
   sideOverlay: boolean; // side-overlay: every card flat in its side's colour, with its ring and name tag
   bg: string; // the map's background: the level beyond the window fades to it (map-3d-tactical-transition)
 }

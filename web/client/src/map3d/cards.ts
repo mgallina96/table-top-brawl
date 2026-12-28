@@ -12,7 +12,7 @@
 // than the floor's text; a portrait's pixels at PORTRAIT_PX each), then the chest label (a dark plate and the label's
 // text) and then the fighter's soil (cardsoil.ts, on the mosaic's own pixels) over the rest of its ink. Nothing here
 // assumes the picture is one colour: the plate and the stains go over whatever ink is there.
-import { figureStains, lookOf, stainKey, type Stain, type StainLook } from "../bloodied";
+import { figureStains, lookOf, stainKey, type Cover, type Stain, type StainLook } from "../bloodied";
 import { ACTOR, SOLID, TOP } from "../grid";
 import { drawMarks, mosaicOf, type FigureEntry, type IconShape } from "../icons";
 import type { MakeCanvas } from "../ground";
@@ -87,7 +87,7 @@ export type CellAt = (col: number, row: number) => Cell | null | undefined;
 
 /** What a card's picture depends on: a card with the same looks has the same picture (scene.ts's rebuild key). */
 export function looksOf(c: Card): unknown[] {
-  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.portrait, c.tag, c.stain ? stainKey(c.stain) : "", c.fall, c.lost && [c.lost, c.look]];
+  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.portrait, c.tag, c.stain ? [stainKey(c.stain), c.stain.cover] : "", c.fall, c.lost && [c.lost, c.look]];
 }
 
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in
@@ -97,8 +97,8 @@ export function looksOf(c: Card): unknown[] {
  * `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
  * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
  * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's
- * included (the flat map draws theirs clean, the 3D view doesn't). */
-export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}, falls: Record<string, FallEntry> = {}, lost: Record<string, LostEntry> = {}): Card[] {
+ * included (the flat map draws theirs clean, the 3D view doesn't), painted as `cover` has it. */
+export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}, falls: Record<string, FallEntry> = {}, lost: Record<string, LostEntry> = {}, cover?: Cover): Card[] {
   const at: CellAt = typeof cells === "function" ? cells : (c, r) => cells[r]?.[c];
   const figs = new Map(figures.map((f) => [f[3], f]));
   const down = new Map(lying.map((e) => [e[2], e]));
@@ -110,6 +110,7 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
     const size = fig ? fig[2] : 1;
     const span = fig && !upright.includes(key) ? size : PERSON_CELLS;
     const fell = down.get(key);
+    const soil = stains.get(key);
     let actor = alive && flagged(col, row);
     for (let i = 0; fig && alive && !actor && i < size * size; i++) actor = flagged(fig[0] + (i % size), fig[1] + Math.floor(i / size));
     return {
@@ -125,7 +126,7 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
       lying: !!fell,
       side: fell ? fell[3] || 1 : 1,
       tag: alive,
-      stain: stains.get(key) ?? null,
+      stain: soil ? { ...soil, cover } : null,
       fall: (!alive && falls[key]) || null,
       lost: (!alive && lost[key]) || null,
       look: lookOf(fell?.[5]),

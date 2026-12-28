@@ -6,7 +6,7 @@
 // wounds spread over the body, runs down from them, drops). A look covers the pixels reached first, up to its share of
 // the ink, so more of it grows the same stains. The face is reached late, by its distance from the head's middle: held
 // back above a line, stains ended in a straight edge across the shoulders. The black rim and the chest's plate stay clean.
-import { CHAR, EMBER, LIVID, PIT, SICKLY, SINGE, STEPS, paletteOf, type Coat, type Stain } from "../bloodied";
+import { CHAR, EMBER, LIVID, PIT, SICKLY, SINGE, STEPS, paletteOf, type Coat, type Cover, type Stain } from "../bloodied";
 import { rng } from "../ground";
 
 type RGB = [number, number, number];
@@ -23,9 +23,8 @@ export interface Mosaic {
   plate?: Box | null;
 }
 
-export const MOST = 0.35; // a look at its fullest covers this much of the ink ...
-export const TOGETHER = 1.4; // ... and all of them together this many times that, at most
-const SPARED = 0.6; // how much later the middle of the face is reached
+export const COVER: Cover = [0.35, 0.6]; // with no settings sent (an old server)
+export const TOGETHER = 1.4; // all the looks together cover this many times the most of one, at most
 const [FACE, ROUND] = [1.05, 1.9]; // it is spared whole within this many radii of the head, no more past that many
 const WOUNDS = 16;
 const DROPS = 90;
@@ -99,7 +98,7 @@ function habit(coat: Coat, mat: string): { patches: boolean; runs: number; down:
 }
 
 /** The field of a look: when each pixel is reached (Infinity: never), and which ones by a run or a drop. */
-function fieldOf(ink: Ink, m: Mosaic, coat: Coat, mat: string, r: () => number): { when: Float32Array; wet: Uint8Array } {
+function fieldOf(ink: Ink, m: Mosaic, coat: Coat, mat: string, late: number, r: () => number): { when: Float32Array; wet: Uint8Array } {
   const { w, h, base, all } = ink;
   const unit = m.tall / 96 / m.px; // a 96th of the figure, in mosaic pixels
   const when = new Float32Array(w * h).fill(Infinity);
@@ -108,7 +107,7 @@ function fieldOf(ink: Ink, m: Mosaic, coat: Coat, mat: string, r: () => number):
   const spared = (x: number, y: number) => {
     if (!rx) return 0;
     const u = Math.min(1, Math.max(0, (ROUND - Math.hypot((x + 0.5 - hx) / rx, (y + 0.5 - hy) / ry)) / (ROUND - FACE)));
-    return SPARED * u * u * (3 - 2 * u);
+    return late * u * u * (3 - 2 * u);
   };
   const reach = (fx: number, fy: number, t: number, run: boolean): boolean => {
     const [x, y] = [Math.floor(fx), Math.floor(fy)];
@@ -178,15 +177,17 @@ function tone(coat: Coat, stain: Stain, [main, dark]: RGB[], deep: number, wet: 
 export function soilCard(g: CanvasRenderingContext2D, width: number, height: number, key: string, stain: Stain, m: Mosaic): void {
   const coats = stain.coats.filter((c) => c.level > 0);
   if (!coats.length) return;
+  const [most, late] = stain.cover ?? COVER;
+  if (!(most > 0)) return;
   const image = g.getImageData(0, 0, width, height);
   const ink = inkOf(image.data, width, height, m);
   if (!ink.all.length) return;
   const now = ink.base.slice();
-  const shares = coats.map((c) => MOST * Math.min(1, c.level / STEPS) ** 0.8);
-  const fit = Math.min(1, (MOST * TOGETHER) / shares.reduce((a, b) => a + b));
+  const shares = coats.map((c) => most * Math.min(1, c.level / STEPS) ** 0.8);
+  const fit = Math.min(1, Math.min(1, most * TOGETHER) / shares.reduce((a, b) => a + b));
   coats.forEach((coat, c) => {
     const r = chances(key, coat);
-    const { when, wet } = fieldOf(ink, m, coat, coat.soil === "blood" ? stain.look.mat : "", r);
+    const { when, wet } = fieldOf(ink, m, coat, coat.soil === "blood" ? stain.look.mat : "", late, r);
     const reached = ink.all.filter((i) => when[i] < Infinity).sort((a, b) => when[a] - when[b]);
     const n = Math.min(reached.length, Math.round(ink.all.length * shares[c] * fit));
     const p = paletteOf(stain.look);

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MakeCanvas } from "../src/icons";
 import type { Cell } from "../src/protocol";
 import { bodyRows, BORDER_PX, borderCanvas, cardCanvas, cardSide, chestLabel, cardsOf, CHEST_W, inkAt, inkBox, looksOf, PERSON_CELLS, PLATE, PORTRAIT_PX, type Card, type Portrait } from "../src/map3d/cards";
-import { stainKey } from "../src/bloodied";
+import { type Cover, stainKey } from "../src/bloodied";
 import type { FigureEntry, IconShape } from "../src/icons";
 
 import type { LivingEntry, LyingEntry } from "../src/lying";
@@ -356,9 +356,9 @@ describe("portraits (fighter-portraits)", () => {
   });
 
   /** What soil changes of the picture of the portrait `p`, for the fighter `key`. */
-  const stainsOf = (soil: Record<string, number>, p: Portrait = HALVES, key = "h") => {
+  const stainsOf = (soil: Record<string, number>, p: Portrait = HALVES, key = "h", cover?: Cover) => {
     const card = { ...cardOf([], [], soil), key };
-    return changed(...([null, card.stain].map((stain) => cardCanvas({ ...card, stain }, {}, make, { halves: p })) as [HTMLCanvasElement, HTMLCanvasElement]));
+    return changed(...([null, { ...card.stain!, cover }].map((stain) => cardCanvas({ ...card, stain }, {}, make, { halves: p })) as [HTMLCanvasElement, HTMLCanvasElement]));
   };
   const KEYS = Array.from({ length: 12 }, (_, i) => `fighter ${i}`);
   const INKED = 32 * 95 * PORTRAIT_PX ** 2;
@@ -398,6 +398,19 @@ describe("portraits (fighter-portraits)", () => {
       return some.reduce((a, b) => a + b, 0) / some.length;
     };
     expect(mean(false)).toBeGreaterThan(1.4 * mean(true));
+  });
+
+  it('Scenario "Set in settings.json": the cover follows its number, down to none, and a face spared by 0 is stained as the rest', () => {
+    for (const most of [0.1, 0.6]) expect(stainsOf({ blood: 0.5 }, HALVES, "h", [most, 0.6]).length / INKED).toBeCloseTo(most, 2);
+    expect(stainsOf({ blood: 0.5 }, HALVES, "h", [0, 0.6])).toEqual([]);
+    expect(stainsOf({ blood: 0.5, burnt: 0.5 }, HALVES, "h", [1, 0]).length / INKED).toBeLessThanOrEqual(1);
+    const wide: Portrait = { ...HALVES, width: 64, rows: [".".repeat(64), ...Array(95).fill("1".repeat(64))] };
+    const inFace = ({ x, y }: { x: number; y: number }) => Math.abs(x - 100) < 4 * PORTRAIT_PX && y >= 4 + 3 * PORTRAIT_PX && y < 4 + 12 * PORTRAIT_PX;
+    const face = (spared: number) => KEYS.flatMap((key) => stainsOf({ blood: 0.5 }, wide, key, [0.35, spared])).filter(inFace).length;
+    expect(face(0.6)).toBeLessThan(0.6 * face(0));
+    const [card, other] = [[0.35, 0.6], [0.2, 0.6]].map((cover) => cardsOf([[2, 2, "a", { blood: 0.5 }]], [], [], [], true, false, [], {}, {}, {}, cover as unknown as Cover)[0]);
+    expect(card.stain!.cover).toEqual([0.35, 0.6]);
+    expect(looksOf(card)).not.toEqual(looksOf(other)); // the picture is made again when a number changes
   });
 
   it('Scenario "The face": stained far less than the body, and no straight edge across the shoulders', () => {
