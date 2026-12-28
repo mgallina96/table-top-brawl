@@ -10,15 +10,16 @@
 //
 // The picture is part of the world (map-3d-cards): the mosaic (a person's 192 px square, about 132 px a cell, finer
 // than the floor's text; a portrait's pixels at PORTRAIT_PX each), then the chest label (a dark plate and the label's
-// text) and then the fighter's soil (bloodied.ts's painter, as the flat map soils their label) drawn over its ink
-// only. Nothing here assumes the picture is one colour: the plate and the stains go over whatever ink is there.
-import { figureStains, lookOf, stainGlyph, stainKey, type Stain, type StainLook } from "../bloodied";
+// text) and then the fighter's soil (cardsoil.ts, on the mosaic's own pixels) over the rest of its ink. Nothing here
+// assumes the picture is one colour: the plate and the stains go over whatever ink is there.
+import { figureStains, lookOf, stainKey, type Stain, type StainLook } from "../bloodied";
 import { ACTOR, SOLID, TOP } from "../grid";
 import { drawMarks, mosaicOf, type FigureEntry, type IconShape } from "../icons";
 import type { MakeCanvas } from "../ground";
 import type { LivingEntry, LyingEntry } from "../lying";
 import type { Cell } from "../protocol";
-import type { FallEntry, LostEntry, Parts } from "./ragdoll";
+import { soilCard, type Box, type Mosaic } from "./cardsoil";
+import { Fall, FLOOR, type FallEntry, type LostEntry, type Parts } from "./ragdoll";
 
 export const LEAN = 20; // degrees a standing card leans back from upright (upright it looks squashed from up here)
 export const PERSON_CELLS = 1.45; // a person's card: this many cells tall and wide
@@ -178,11 +179,41 @@ export function portraitSide(p: Portrait): number {
   return Math.max(p.width, p.height) * PORTRAIT_PX + 2 * RIM_PX;
 }
 
+const HEAD = 0.075; // the head's middle, down a figure with no joints, and its radii: this share of the height
+const STANDING: FallEntry = [1, "normal", 0, [0, 0], true, [3, 3, 3, 3]];
+
+/** Where a portrait's head is on its picture, as an ellipse: between the neck and the top as the figure stands; with
+ * no joints, on the middle of the ink where a head is. */
+function headOf(p: Portrait): Box {
+  const [side, tall] = [portraitSide(p), bodyRows(p) * PORTRAIT_PX];
+  if (p.parts) {
+    const { neck, top } = new Fall(p.parts, bodyRows(p), STANDING).points;
+    const unit = tall / FLOOR;
+    const half = (Math.hypot(top.x - neck.x, top.y - neck.y) / 2) * unit;
+    return [side / 2 + ((neck.x + top.x) / 2) * unit, side - RIM_PX - (FLOOR - (neck.y + top.y) / 2) * unit, half * 0.75, half];
+  }
+  const from = p.raised ?? 0;
+  const xs = p.rows.slice(from, from + Math.ceil(2 * HEAD * bodyRows(p))).flatMap((row) => [...row].flatMap((c, x) => (c === "." ? [] : [x])));
+  xs.sort((a, b) => a - b);
+  const x = (xs[xs.length >> 1] ?? p.width / 2) + 0.5 - p.width / 2;
+  return [side / 2 + x * PORTRAIT_PX, side - RIM_PX - (1 - HEAD) * tall, HEAD * 0.75 * tall, HEAD * tall];
+}
+
+/** A portrait's mosaic for its soil, a corner of a pixel at (`x`, `y`) of the square its picture is on. */
+export function portraitMosaic(p: Portrait, x: number, y: number): Mosaic {
+  return { px: PORTRAIT_PX, x, y, tall: bodyRows(p) * PORTRAIT_PX, head: headOf(p) };
+}
+
+/** Where a portrait's first pixel is on its picture. */
+function cornerOf(p: Portrait): [number, number] {
+  const side = portraitSide(p);
+  return [Math.floor((side - p.width * PORTRAIT_PX) / 2), side - RIM_PX - p.height * PORTRAIT_PX];
+}
+
 /** A portrait's pixels on `canvas`, the picture's corner at (`pad`, `pad`), each grown by `grow` and in its `ink`. */
 function fillPortrait(canvas: HTMLCanvasElement, p: Portrait, pad: number, grow: number, ink: (digit: string) => string): void {
   const g = canvas.getContext("2d")!;
-  const side = portraitSide(p);
-  const [x0, y0] = [pad + Math.floor((side - p.width * PORTRAIT_PX) / 2), pad + side - RIM_PX - p.height * PORTRAIT_PX];
+  const [x0, y0] = cornerOf(p).map((v) => pad + v);
   p.rows.forEach((row, y) =>
     [...row].forEach((digit, x) => {
       if (digit === ".") return;
@@ -192,9 +223,12 @@ function fillPortrait(canvas: HTMLCanvasElement, p: Portrait, pad: number, grow:
   );
 }
 
+/** A braille dot's square, half a block's quarter, in the canvas's pixels: what a shape's soil is made of. */
+const mosaicPx = (c: Card) => (c.icon ? 6 : 4);
+
 /** The icon's mosaic (`shapes`, null: the person shape), rimmed in black, in the card's colour. */
 function shapeCanvas(c: Card, shapes: IconShape[] | null, make: MakeCanvas): HTMLCanvasElement {
-  const [cw, lh] = c.icon ? [12, 24] : [8, 16]; // a character of the mosaic, in the canvas's pixels
+  const [cw, lh] = [2 * mosaicPx(c), 4 * mosaicPx(c)]; // a character of the mosaic, in the canvas's pixels
   const m = mosaicOf(shapes ?? PERSON, shapes ? c.size : PERSON_SIZE, 0, make);
   const canvas = make(m.cols * cw, m.lines * lh);
   const g = canvas.getContext("2d")!;
@@ -204,14 +238,19 @@ function shapeCanvas(c: Card, shapes: IconShape[] | null, make: MakeCanvas): HTM
 }
 
 /** A card's picture: the fighter's portrait (`portraits`), else their icon (`icons`' shapes), else the person shape;
- * then its chest label (chestLabel(); none on a portrait) and its soil (`stain`, seeded by the fighter's key), both
- * over the ink only. */
+ * then its chest label (chestLabel(); none on a portrait) and its soil (`stain`, seeded by the fighter's key) round it,
+ * both over the ink only. */
 export function cardCanvas(c: Card, icons: Record<string, IconShape[]>, make: MakeCanvas, portraits: Record<string, Portrait> = {}): HTMLCanvasElement {
   const portrait = c.portrait ? portraits[c.portrait] : undefined;
-  const canvas = portrait ? portraitCanvas(portrait, make) : shapeCanvas(c, (c.icon && icons[c.icon]) || null, make);
+  const shapes = (c.icon && icons[c.icon]) || null;
+  const canvas = portrait ? portraitCanvas(portrait, make) : shapeCanvas(c, shapes, make);
   const g = canvas.getContext("2d")!;
-  if (!portrait) chestLabel(g, canvas.width, canvas.height, c);
-  if (c.stain) stainGlyph(g, canvas.width, canvas.height, c.key, c.stain);
+  const { width, height } = canvas;
+  const plate = portrait ? null : chestLabel(g, width, height, c);
+  if (!c.stain) return canvas;
+  // the person's head is where PERSON draws it; an icon's could be anywhere, so none of it is spared
+  const head: Box | null = shapes ? null : [0.5 * width, 0.11 * height, 0.1 * width, 0.1 * height];
+  soilCard(g, width, height, c.key, c.stain, portrait ? portraitMosaic(portrait, ...cornerOf(portrait)) : { px: mosaicPx(c), x: 0, y: 0, tall: height, head, plate });
   return canvas;
 }
 

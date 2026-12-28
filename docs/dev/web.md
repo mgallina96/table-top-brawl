@@ -809,11 +809,14 @@ remembered in the data root's `settings.json`). Its shape, and why:
   actor: pose() places it, turns it between standing and lying on
   the lying labels' clock (Lying.keyAngles(), a slerp between the two poses), lunges it and tints it on every frame.
 - **The cards are the world's; the ring and the tag the player's (map-3d-cards).** A card's picture carries the
-  fighter's soil from `bloodied.ts`'s own painter (figureStains(), stainGlyph() `source-atop` on the picture,
-  seeded by the key as the flat figure is): no second painter to keep in step. Its label is printed on the chest
+  fighter's soil from a painter of its own (`cardsoil.ts`; the coats and inks are `bloodied.ts`'s). It had the flat
+  map's, whose round opaque blots are sized for a label's glyphs: on a card they were smooth over a mosaic, and hid the portrait. Now
+  whole mosaic pixels are recoloured, each keeping its lightness; the pixels are taken in the order a seeded field reaches them,
+  so the cover has an exact limit and more soil grows the same stains. Pitfall: the face is spared by its distance
+  from the head, not by height, which cut the stains straight across the shoulders. Its label is printed on the chest
   (chestLabel(): a dark plate and the text, `source-atop`, sizes in cells so a dragon's is a person's) inside the
-  picture on purpose: it then takes the soil (painted after it), the light, the fog and the fall with no code of its
-  own, unlike the tags, which are the page's text. The pictures are the mosaic's own size (a person's 192 px, about
+  picture on purpose: it then takes the light, the fog and the fall with no code of its own (the soil leaves its
+  plate clean: it must be read), unlike the tags, which are the page's text. The pictures are the mosaic's own size (a person's 192 px, about
   132 px a cell): the design's CARD_SCALE 3 was sized for a 48 px picture that never was. Nothing assumes a
   one-colour picture (the plate and the stains go over any ink): portraits are multicolour. The side ring and the
   tag anchor are built only with the side overlay on (it is in the rebuild key); the dark disc at the feet always.

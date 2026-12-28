@@ -350,7 +350,9 @@ a mark on the floor.
   sleep leaves them clean, and the dirt goes with them into the next fight of a campaign, a tournament or a world as
   their health does. A fighter hurt by something with no kind (paying for a move with their own health, an object
   that hurts) gets no dirt from it, and the dead keep the dirt they died with. A fighter drawn as an icon is soiled
-  the same way over the icon's shape.
+  the same way over the icon's shape. In the 3D view the stains are on the card's own mosaic: they soak into what is
+  under them, with runs and drops, cover half of a fighter at the very most, and leave most of the face and the
+  whole of the label clear.
 - **Stained cover:** a spray (or lumps) that lands on a partial cover (sandbags, a crate: a cell with `cover`), or
   points at it, stains the cover's glyph in the blood's colour and look, more with every spray (one light, three or
   more in full), darkening with the rounds as blood on the floor does. A wall with no `cover` only gets the drops

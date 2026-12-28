@@ -450,29 +450,69 @@ node, keep it until the 3D canvas is opaque, and then idle the flat map.
 
 ### Requirement: Soiled cards in 3D
 
-With the map node's `gore` true, the 3D view SHALL draw each card's picture with the fighter's soil as the flat map
-soils their label or figure (fighter-soil, gore-effects): one coat for each look in their `living` entry's soil (a
+With the map node's `gore` true, the 3D view SHALL draw each card's picture with the fighter's soil (fighter-soil): one coat for each look in their `living` entry's soil (a
 body's: their `lying` entry's, the soil they died with), `blood` in the look of their material and colour, `burnt`,
-`acid` and `poison`, each at the flat map's level (none below 0.05 of the max HP, full at 0.5), its blotches seeded by
-the fighter's key, painted over the picture's ink only (the chest label's included) and nowhere outside it. The soil
+`acid` and `poison`, each at the flat map's level (none below 0.05 of the max HP, full at 0.5), its stains seeded by
+the fighter's key.
+
+A stain SHALL be made of whole pixels of the picture's own mosaic (a portrait's pixels; a shape's braille dots' squares),
+each recoloured in the look's inks and keeping its own lightness, so that what is under it shows. It SHALL be over the picture's ink
+only, never on its black rim nor on the chest label's plate. A look at its fullest SHALL cover 35% of the ink, and all of them together at most 49%;
+more of a look alone SHALL add to the stains it had. Blood SHALL be patches with runs down from them and drops (bone's: chips alone; ash's: no
+runs), char patches with embers at their edge, acid patches with pale pits, poison livid patches with green edges and
+veins, spread over the body. The face of a portrait and of the person shape SHALL be stained later than the rest, by the distance from the
+head's middle and with no edge at any height of the body. A creature's icon has no face spared.
+
+The soil
 SHALL be part of the picture: lit, shaded, fogged and laid down with the card. The acting fighter's card (their cell
 flagged ACTOR) SHALL keep its soil while they act (the flat map draws them clean; the 3D view doesn't). With `gore` false no card SHALL carry soil.
 
 #### Scenario: A bloodied card
 
 - **WHEN** the gore flag is on and a fighter of plain blood with soil `{"blood": 0.5}` stands in 3D, not acting
-- **THEN** their card's picture holds the blood's reds (#800c14 and #54080c) over its ink, its corners outside the ink
+- **THEN** their card's picture holds the blood's reds over its ink, its corners outside the ink
   stay empty, and the canvas's `soil` hook names their key
 
 #### Scenario: Oil, not blood
 
 - **WHEN** the gore flag is on and a fighter whose material is `oil:#1a4fd0` has soil `{"blood": 0.3}`
-- **THEN** their card's blotches are in #1a4fd0 and its darker shade, with no red
+- **THEN** their card's stains are in #1a4fd0 and its darker shade, with no red
 
 #### Scenario: Char
 
 - **WHEN** the gore flag is on and a fighter has soil `{"burnt": 0.5}`
-- **THEN** their card's picture holds the char's #1e1712 over its ink
+- **THEN** their card's picture holds the char's dark brown over its ink
+
+#### Scenario: On the mosaic
+
+- **WHEN** a portrait is soiled with each look
+- **THEN** every pixel of the portrait is either changed whole, to one colour, or not at all, and the rim is as on the clean card
+
+#### Scenario: Never the whole of them
+
+- **WHEN** a portrait has soil `{"blood": 0.5}`, then 0.9 of blood, then 0.5 of each of the four looks
+- **THEN** 35% of its ink is stained with the first two, and between 35% and 49% with the last
+
+#### Scenario: More of the same
+
+- **WHEN** a fighter's blood goes from 0.15 to 0.4
+- **THEN** every pixel stained before is still stained, and there are more
+
+#### Scenario: What is under shows
+
+- **WHEN** a portrait half dark grey and half light grey is bloodied
+- **THEN** the stains on its light half are lighter than the ones on its dark half
+
+#### Scenario: The face
+
+- **WHEN** a portrait is bloodied in full, with twelve fighters' keys
+- **THEN** the middle of the face is stained far less than the body beside it at the same height, and the body is stained above
+  the chin's height as it is under it
+
+#### Scenario: The label stays readable
+
+- **WHEN** a card with a chest label has blood and acid in full
+- **THEN** the plate and its letters are the clean card's
 
 #### Scenario: Gore off
 
@@ -502,7 +542,7 @@ the card's colour, on a dark plate (#16181a) 0.5 of a cell wide and 0.28 tall, c
 0.4 of the way down its ink's box, both drawn over the picture's ink only. A card drawn as a portrait SHALL have no
 label and no plate, and the `chest` hook SHALL not name it: the fighter is known by their looks, and the name tag of
 the side overlay still names them. The chest label SHALL
-take the soil, the light, the shade and the fog as the rest of the card does, and SHALL turn and lie with the card.
+stay free of the soil, so that it can be read, SHALL take the light, the shade and the fog as the rest of the card does, and SHALL turn and lie with the card.
 
 #### Scenario: Printed
 
@@ -515,10 +555,10 @@ take the soil, the light, the shade and the fog as the rest of the card does, an
 - **WHEN** a dragon of footprint 3 labelled "Dr" stands in 3D
 - **THEN** the plate on its card is 0.5 of a cell wide, as a person's is
 
-#### Scenario: Soiled over the label
+#### Scenario: Soiled round the label
 
 - **WHEN** the gore flag is on and a fighter with soil `{"blood": 0.5}` stands in 3D
-- **THEN** some of the plate's and the label's pixels on their card are the blood's reds
+- **THEN** none of the plate's and the label's pixels on their card changes, and the ink round them has the blood's reds
 
 #### Scenario: Down with the card
 

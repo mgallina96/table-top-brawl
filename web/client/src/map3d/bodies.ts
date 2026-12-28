@@ -18,9 +18,10 @@
 // What a kill took off (dismemberment) has pictures of its own, each on a small canvas that follows its piece over the
 // body's grid, and the body's is drawn without it; the raw ends are stains as the rest (wounds.ts), the blood on the
 // floor a picture more (bleeding.ts).
-import { BLOOD, stainGlyph, stained, type Stain, type StainLook } from "../bloodied";
+import { BLOOD, stained, type Stain, type StainLook } from "../bloodied";
 import type { MakeCanvas } from "../ground";
-import { BORDER_PX, bodyRows, digitOf, PORTRAIT_PX, portraitSide, RIM_PX, type Portrait } from "./cards";
+import { BORDER_PX, bodyRows, digitOf, PORTRAIT_PX, portraitMosaic, portraitSide, RIM_PX, type Portrait } from "./cards";
+import { soilCard } from "./cardsoil";
 import { NET, type Garment, type Net, type NetPoint } from "./garments";
 import { Bleeding, placeOf, SIDE, type Spot } from "./bleeding";
 import { chances, Fall, FLOOR, HALF, partsOff, type FallEntry, type Loose, type LostEntry, type Pose } from "./ragdoll";
@@ -479,7 +480,7 @@ export function painted(cut: Cut, clean: Int32Array, key: string, stain: Stain, 
   each((to, i) => put(image.data, to, clean[i]));
   g.putImageData(image, 0, 0);
   const before = g.getImageData(0, 0, side, side).data;
-  stainGlyph(g, side, side, key, stain);
+  soilCard(g, side, side, key, stain, portraitMosaic(cut.portrait, Math.abs(x0) % PIXEL, Math.abs(y0) % PIXEL));
   const after = g.getImageData(0, 0, side, side).data;
   const out = new Int32Array(clean.length);
   each((at, i) => {

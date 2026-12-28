@@ -5,7 +5,7 @@ import { createCanvas, Path2D as SkiaPath2D } from "@napi-rs/canvas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MakeCanvas } from "../src/icons";
 import type { Cell } from "../src/protocol";
-import { bodyRows, BORDER_PX, borderCanvas, cardCanvas, cardSide, cardsOf, CHEST_W, inkAt, inkBox, looksOf, PERSON_CELLS, PLATE, PORTRAIT_PX, type Card, type Portrait } from "../src/map3d/cards";
+import { bodyRows, BORDER_PX, borderCanvas, cardCanvas, cardSide, chestLabel, cardsOf, CHEST_W, inkAt, inkBox, looksOf, PERSON_CELLS, PLATE, PORTRAIT_PX, type Card, type Portrait } from "../src/map3d/cards";
 import { stainKey } from "../src/bloodied";
 import type { FigureEntry, IconShape } from "../src/icons";
 
@@ -170,8 +170,18 @@ function widest(canvas: HTMLCanvasElement, hex: string): number {
 const same = (a: HTMLCanvasElement, b: HTMLCanvasElement): boolean => Buffer.from(pixels(a)).equals(Buffer.from(pixels(b)));
 
 const DRAGON: IconShape[] = [["body", "circle", { cx: 50, cy: 50, r: 46 }]];
-const RED = "#800c14";
-const DARK_RED = "#54080c";
+/** The pixels a stain changed, `clean`'s picture against `soiled`'s: where, and their new colours. */
+function changed(clean: HTMLCanvasElement, soiled: HTMLCanvasElement): { x: number; y: number; was: number[]; now: number[] }[] {
+  const [a, b] = [pixels(clean), pixels(soiled)];
+  const out = [];
+  for (let i = 0; i < a.length; i += 4) {
+    if (a[i + 3] !== b[i + 3]) throw new Error("a stain changed the picture's shape");
+    const [was, now] = [a, b].map((d) => [d[i], d[i + 1], d[i + 2]]);
+    if (was.some((v, k) => v !== now[k])) out.push({ x: (i / 4) % clean.width, y: Math.floor(i / 4 / clean.width), was, now });
+  }
+  return out;
+}
+const isRed = ([r, g, b]: number[]) => r > 50 && r > 2.5 * g && r > 2 * b;
 const ACTOR = 4096;
 
 describe("cards soiled and labelled (map-3d-cards)", () => {
@@ -193,8 +203,8 @@ describe("cards soiled and labelled (map-3d-cards)", () => {
     const card = one([fighter({ blood: 0.5 })]);
     expect(card.stain && stainKey(card.stain)).toMatch(/^blood8\|/);
     const p = cardCanvas(card, {}, make);
-    expect(count(p, RED)).toBeGreaterThan(0);
-    expect(count(p, DARK_RED)).toBeGreaterThan(0);
+    const found = changed(cardCanvas({ ...card, stain: null }, {}, make), p);
+    expect(found.filter(({ now }) => isRed(now)).length / found.length).toBeGreaterThan(0.7); // the rest: a red still blue at a patch's edge
     const corners = [
       [0, 0],
       [p.width - 1, 0],
@@ -205,13 +215,16 @@ describe("cards soiled and labelled (map-3d-cards)", () => {
   });
 
   it("Oil, not blood: the blotches in the oil's colour, no red", () => {
-    const p = cardCanvas(one([fighter({ blood: 0.3 }, "oil:#1a4fd0")]), {}, make);
-    expect(count(p, "#1a4fd0")).toBeGreaterThan(0);
-    expect(count(p, RED) + count(p, DARK_RED)).toBe(0);
+    const card = one([fighter({ blood: 0.3 }, "oil:#1a4fd0", "a", [2, 2], "Ai", "#e0c040")]);
+    const found = changed(cardCanvas({ ...card, stain: null }, {}, make), cardCanvas(card, {}, make));
+    expect(found.filter(({ now: [r, , b] }) => b > 2 * r).length / found.length).toBeGreaterThan(0.7);
+    expect(found.filter(({ now }) => isRed(now))).toEqual([]);
   });
 
   it("Char: the burnt coat's char over the ink", () => {
-    expect(count(cardCanvas(one([fighter({ burnt: 0.5 })]), {}, make), "#1e1712")).toBeGreaterThan(0);
+    const card = one([fighter({ burnt: 0.5 })]);
+    const found = changed(cardCanvas({ ...card, stain: null }, {}, make), cardCanvas(card, {}, make));
+    expect(found.filter(({ now }) => Math.max(...now) < 80).length / found.length).toBeGreaterThan(0.5);
   });
 
   it("Gore off: the clean card's picture, no stain", () => {
@@ -265,13 +278,13 @@ describe("cards soiled and labelled (map-3d-cards)", () => {
     expect(widest(pp, PLATE) / (pp.width / person.w)).toBeCloseTo(CHEST_W, 1);
   });
 
-  it("Soiled over the label: some of the plate's pixels are the blood's reds", () => {
-    const clean = pixels(cardCanvas(one([fighter(undefined)], false), {}, make));
-    const soiled = pixels(cardCanvas(one([fighter({ blood: 0.5 })]), {}, make));
-    const [plate, reds] = [rgbOf(PLATE), [rgbOf(RED), rgbOf(DARK_RED)]];
-    let n = 0;
-    for (let i = 0; i < clean.length; i += 4) if (isInk(clean, i, plate) && reds.some((r) => isInk(soiled, i, r))) n++;
-    expect(n).toBeGreaterThan(0);
+  it('Scenario "The label stays readable": the plate and its letters are the clean card\'s, stains round it', () => {
+    const card = one([fighter({ blood: 0.5, acid: 0.5 })]);
+    const clean = cardCanvas({ ...card, stain: null }, {}, make);
+    const [x, y, w, h] = chestLabel(clean.getContext("2d")!, clean.width, clean.height, card)!;
+    const found = changed(clean, cardCanvas(card, {}, make));
+    expect(found.length).toBeGreaterThan(500);
+    expect(found.filter((p) => p.x >= x && p.x < x + w && p.y >= y && p.y < y + h)).toEqual([]);
   });
 });
 
@@ -337,9 +350,71 @@ describe("portraits (fighter-portraits)", () => {
   });
 
   it("Soiled as any card: the blood's reds over the portrait's ink, none outside it", () => {
-    const p = cardCanvas(cardOf([], [], { blood: 0.5 }), {}, make, portraits);
-    expect(count(p, RED)).toBeGreaterThan(0);
-    expect(count(p, RED, [0, 0, 60, 200])).toBe(0);
+    const found = stainsOf({ blood: 0.5 });
+    expect(found.length).toBeGreaterThan(1000);
+    expect(found.every(({ x, now }) => x >= 68 && x < 132 && isRed(now))).toBe(true);
+  });
+
+  /** What soil changes of the picture of the portrait `p`, for the fighter `key`. */
+  const stainsOf = (soil: Record<string, number>, p: Portrait = HALVES, key = "h") => {
+    const card = { ...cardOf([], [], soil), key };
+    return changed(...([null, card.stain].map((stain) => cardCanvas({ ...card, stain }, {}, make, { halves: p })) as [HTMLCanvasElement, HTMLCanvasElement]));
+  };
+  const KEYS = Array.from({ length: 12 }, (_, i) => `fighter ${i}`);
+  const INKED = 32 * 95 * PORTRAIT_PX ** 2;
+
+  it('Scenario "On the mosaic": a stain takes whole pixels of the portrait, never the rim', () => {
+    for (const look of ["blood", "burnt", "acid", "poison"]) {
+      const at = new Map(stainsOf({ [look]: 0.5 }).map(({ x, y, was, now }) => [`${x},${y}`, { x, y, was, now }]));
+      for (const { x, y, was, now } of at.values()) {
+        expect(was).not.toEqual([0, 0, 0]);
+        const [x0, y0] = [x - (x % PORTRAIT_PX), y - (y % PORTRAIT_PX)];
+        for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) expect(at.get(`${x0 + u},${y0 + v}`)?.now).toEqual(now);
+      }
+    }
+  });
+
+  it('Scenario "Never the whole of them": 35% of the ink at a look\'s fullest, 49% with all four', () => {
+    expect(stainsOf({ blood: 0.5 }).length / INKED).toBeCloseTo(0.35, 2);
+    expect(stainsOf({ blood: 0.9 }).length / INKED).toBeCloseTo(0.35, 2);
+    const all = stainsOf({ blood: 0.5, burnt: 0.5, acid: 0.5, poison: 0.5 }).length / INKED;
+    expect(all).toBeGreaterThan(0.35);
+    expect(all).toBeLessThanOrEqual(0.491);
+  });
+
+  it('Scenario "More of the same": every pixel a little blood stains, more of it stains too', () => {
+    const [little, much] = [0.15, 0.4].map((blood) => new Set(stainsOf({ blood }).map(({ x, y }) => `${x},${y}`)));
+    expect(little.size).toBeGreaterThan(300);
+    expect(much.size).toBeGreaterThan(little.size);
+    expect([...little].filter((k) => !much.has(k))).toEqual([]);
+  });
+
+  it('Scenario "What is under shows": the stain on a light cloth is lighter than on a dark one', () => {
+    const lit = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+    const grey: Portrait = { ...HALVES, palette: ["#303030", "#e0e0e0"] };
+    const found = stainsOf({ blood: 0.5 }, grey);
+    const mean = (dark: boolean) => {
+      const some = found.filter(({ was }) => was[0] < 100 === dark).map(({ now }) => lit(now));
+      return some.reduce((a, b) => a + b, 0) / some.length;
+    };
+    expect(mean(false)).toBeGreaterThan(1.4 * mean(true));
+  });
+
+  it('Scenario "The face": stained far less than the body, and no straight edge across the shoulders', () => {
+    // a plain block: its head is the ellipse a figure with no joints has, the shoulders the rows beside and under it
+    const wide: Portrait = { ...HALVES, width: 64, rows: [".".repeat(64), ...Array(95).fill("1".repeat(64))] };
+    let [face, beside] = [0, 0];
+    const rows = Array(40).fill(0); // the stains by row, over the columns far from the head
+    for (const key of KEYS)
+      for (const { x, y } of stainsOf({ blood: 0.5 }, wide, key)) {
+        const [u, v] = [(x - 100) / PORTRAIT_PX, (y - 4) / PORTRAIT_PX]; // from the head's middle column, from the top
+        if (v >= 3 && v < 12 && Math.abs(u) < 4) face++;
+        if (v >= 3 && v < 12 && Math.abs(u) > 20 && Math.abs(u) < 28) beside++;
+        if (v < 40 && Math.abs(u) > 16) rows[Math.floor(v)]++;
+      }
+    expect(face).toBeLessThan(0.6 * beside);
+    const [over, under] = [rows.slice(8, 15), rows.slice(16, 23)].map((r) => r.reduce((a, b) => a + b, 0));
+    expect(over / under).toBeGreaterThan(0.5); // held back above the head's end, it would be a fraction
   });
 
   it("The side overlay's border: the shape grown past the rim by BORDER_PX, one ink, a margin round the picture", () => {
