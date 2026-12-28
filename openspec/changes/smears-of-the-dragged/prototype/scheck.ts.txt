@@ -1,0 +1,35 @@
+import { readFileSync } from "node:fs";
+import { CELL } from "../../web/client/src/map3d/ragdoll";
+import { Rag } from "./sim";
+import { room } from "./room";
+import { Bloody, PX, Room3, SMEAR, pool, type Ink } from "./smears";
+const RED: Ink = [110, 14, 18], GREEN: Ink = [70, 124, 30];
+const P = JSON.parse(readFileSync("../../data/settings/modern-city/portraits/aida_grassi.json", "utf8"));
+const world = (o: any = {}) => {
+  const r = room(); if (!o.furniture) r.tops.forEach((row, z) => row.forEach((_, x) => { if (x && z && x < 15 && z < 9) row[x] = 0; }));
+  const w = new Room3(r); const rag = new Rag(P.parts, P.height - (P.raised ?? 0), [1, "normal", 4, [0, 0], true, [3, 3, 3, 3]], o.at ?? [3, 5], r);
+  return { w, rag, b: new Bloody(rag, w, o.own ?? 1, RED, o.stumps, [], 7, o.dry) }; };
+type W = ReturnType<typeof world>;
+const run = (o: W, s: number, f?: (t: number) => void) => { for (let i = 0; i < s * 480; i++) { f?.(i / 480); o.rag.step(); o.b.step(); o.w.step(); } };
+const grab = (o: W, name = "left_lower_arm") => { const { end } = o.rag.fall.bone[name]; const q = o.rag.p[end]; o.rag.take(name, [q.x, q.y, q.z]); };
+const slide = (o: W, dx: number, s: number, dz = 0) => { const [x, z] = o.rag.goal; run(o, s, (t) => (o.rag.goal = [x + dx * CELL * Math.min(1, t / s * 1.05), z + dz * CELL * Math.min(1, t / s * 1.05)])); };
+const cols = (o: W) => Array.from({ length: 16 }, (_, c) => { let n = 0; for (let y = 0; y < o.w.flat.h; y++) for (let x = c * PX; x < (c + 1) * PX; x++) n += o.w.flat.much[y * o.w.flat.w + x]; return Math.round(n); });
+const load = (o: W) => [...o.b.parts.values()].reduce((s, q) => s + q.load, 0).toFixed(2);
+let o = world(); grab(o); slide(o, 10, 5); run(o, 1); console.log("fades and stops, by column", cols(o).join(" "), "load", load(o));
+o = world(); grab(o); slide(o, 10, 1.2); run(o, 1); console.log("fast                     ", cols(o).join(" "));
+o = world({ stumps: ["right_upper_leg"] }); grab(o); slide(o, 10, 5); run(o, 1); console.log("with a stump             ", cols(o).join(" "));
+o = world({ own: 0 }); grab(o); slide(o, 6, 3); console.log("clean, clean floor: laid", o.w.flat.sum());
+o = world({ own: 0 }); pool(o.w, 4.6, 4.4, 0.7, RED, 5); { grab(o); slide(o, 9, 4); console.log("out of its pool          ", cols(o).join(" ")); }
+o = world({ own: 0 }); pool(o.w, 7, 4.3, 0.9, GREEN, 5); grab(o); slide(o, 9, 4); { let g = 0, all = 0; o.w.flat.much.forEach((m, i) => { if (m) { all++; if (o.w.flat.ink[3 * i + 1] > o.w.flat.ink[3 * i]) g++; } }); console.log("through green: green share", (g / all).toFixed(2), "laid", cols(o).join(" ")); }
+o = world(); grab(o); { const at: number[] = []; for (let i = 0; i < 20; i++) { slide(o, i % 2 ? -2 : 2, 0.7); at.push(Math.round(o.w.flat.sum())); } console.log("to and fro", at.join(" "), "load", load(o)); }
+o = world({ at: [6, 5] }); grab(o); o.rag.lifting = true; { const at: number[] = []; let n = 0; const push = o.w.drops.push.bind(o.w.drops); void push; let was = 0; run(o, 60, (t) => { const s = 12 * [...o.b.parts.values()].length; void s; if (o.b.spent !== was) { was = o.b.spent; if (t > 1.5) at.push(+t.toFixed(1)), n++; } }); console.log("drips in 60 s", n, "gaps first", at.slice(0, 5).join(" "), "last", at.slice(-4).join(" "), "load", load(o)); }
+for (const up of [0.05, 0.3, 1.2]) { o = world({ at: [6, 5], own: 0.0001 }); SMEAR; grab(o, "torso"); o.rag.lifting = true; run(o, 0.12 + up); const y = o.rag.hand[1] / CELL; o.w.flat.much.fill(0); for (const q of o.b.parts.values()) q.load = 1; o.w.drops = []; o.rag.release(); run(o, 4); console.log("let go from", y.toFixed(2), "cells: laid", Math.round(o.w.flat.sum()), "asleep", !o.rag.awake); const s = o.w.flat.sum(); run(o, 2); console.log("   at rest nothing more:", s === o.w.flat.sum()); }
+o = world({ at: [11, 7], furniture: true }); grab(o); o.rag.lifting = true; run(o, 1.2); slide(o, 2.6, 0.32); o.rag.release(); run(o, 4); console.log("thrown east at the wall:", [...o.w.sides].filter(([, r]) => r.sum()).map(([k, r]) => { let lo = 99, hi = 0; r.much.forEach((m, i) => { if (m) { const y = (r.h - Math.floor(i / r.w)) / PX; lo = Math.min(lo, y); hi = Math.max(hi, y); } }); return `${k}: ${Math.round(r.sum())} from ${lo.toFixed(2)} to ${hi.toFixed(2)}`; }).join(" | "));
+o = world({ at: [2, 6], furniture: true }); grab(o); o.rag.lifting = true; run(o, 1); slide(o, 1, 1, -2.6); run(o, 1); o.rag.release(); run(o, 1); grab(o); slide(o, 0, 1.5, 3); { let n = 0; for (let y = 3 * PX; y < 5 * PX; y++) for (let x = 3 * PX; x < 5 * PX; x++) n += o.w.flat.much[y * o.w.flat.w + x]; console.log("over the counter: on its top", Math.round(n), "sides", [...o.w.sides.keys()].join(" ")); }
+{ const a = world(), b = world({ dry: true }); for (const q of [a, b]) { grab(q); q.rag.lifting = true; slide(q, 4, 2); q.rag.release(); run(q, 3); } console.log("the drag itself unchanged:", JSON.stringify(a.rag.save()) === JSON.stringify(b.rag.save())); const t = performance.now(); grab(b); slide(b, 3, 2); const t1 = performance.now(); grab(a); slide(a, 3, 2); console.log("cost a step, ms: without", ((t1 - t) / 960).toFixed(3), "with", ((performance.now() - t1) / 960).toFixed(3)); }
+
+{ // a pool runs out: the same clean body through it again and again; and no blood from nowhere
+  const o = world({ own: 0 }); pool(o.w, 6, 4.3, 0.7, RED, 5); const n0 = o.w.pools.sum(); let got = 0; grab(o); const row: string[] = [];
+  const wipe = o.w.wipe.bind(o.w); o.w.wipe = (...a) => { const r = wipe(...a); got += r?.kept ?? 0; return r; };
+  for (let i = 0; i < 24; i++) { slide(o, i % 2 ? -7 : 7, 1.2); row.push(`${Math.round(o.w.pools.sum())}/${Math.round(o.w.flat.sum())}`); }
+  console.log("pool left/laid, by pass: from", Math.round(n0), row.join(" ")); console.log("   pool lost", (n0 - o.w.pools.sum()).toFixed(1), "= carried", got.toFixed(1), "+ no room", o.w.lost.toFixed(1), "thickest", Math.max(...o.w.pools.much).toFixed(2)); }

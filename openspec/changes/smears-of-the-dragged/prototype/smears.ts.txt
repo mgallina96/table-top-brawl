@@ -1,0 +1,340 @@
+// What a dragged body leaves: each part carries a load of blood (0 to 1) and its ink; trails, drips and prints spend it.
+// It follows the solver from outside (after each of its steps) and changes nothing of it.
+// Surfaces: the floor and the low tops share one raster (a cell is one or the other); each side of a cell has its own.
+import { CELL } from "../../web/client/src/map3d/ragdoll";
+import { PAD, type Rag, type Room, type V } from "./sim";
+
+export const SMEAR = {
+  lasts: 4, // a full load, in cells of sliding
+  streaks: 0.5, // the trail breaks into streaks from this load down
+  width: 1, // how wide what touches lays, times its own size
+  stump: 3, // the loads a stump holds
+  pick: 0.05, // the blood that soaks a part, in cells of full pool
+  wipe: 0.3, // the share of a pool's blood a part wipes off where it passes once
+  drip: 0.25, // seconds between drops at a full load ...
+  dripEnd: 1.2, // ... and near the end
+  drops: 12, // drops to a full load
+  hit: 2, // a print from this speed, cells a second
+  spray: 5, // drops round it from this one
+  print: 0.6, // the biggest print of one part, in cells
+  cost: 0.2, // of a load, for a print
+  runs: 0.5, // the longest run down a wall, in cells
+};
+export const PX = 16; // pixels a cell
+const U = PX / CELL; // pixels a unit
+const H = 1 / 480;
+const FILM = 0.22; // what no wiping takes: the floor stays stained
+export type Ink = [number, number, number];
+export type Face = "n" | "s" | "e" | "w";
+type Box = [number, number, number, number];
+
+/** Pixels with how much blood is on each, and its ink. */
+export class Raster {
+  readonly much: Float32Array;
+  readonly ink: Uint8Array;
+  dirty: Box | null = null;
+  constructor(readonly w: number, readonly h: number) {
+    this.much = new Float32Array(w * h);
+    this.ink = new Uint8Array(3 * w * h);
+  }
+  set(x: number, y: number, much: number, ink: Ink): void {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    const i = y * this.w + x;
+    if (this.much[i] >= much) return; // the thicker stays, never the sum
+    this.put(x, y, much, ink);
+  }
+  /** A pixel as it is from now on, thicker or thinner. */
+  put(x: number, y: number, much: number, ink: Ink | null = null): void {
+    const i = y * this.w + x;
+    this.much[i] = much;
+    if (ink) this.ink.set(ink, 3 * i);
+    const d = (this.dirty ??= [x, y, x, y]);
+    [d[0], d[1], d[2], d[3]] = [Math.min(d[0], x), Math.min(d[1], y), Math.max(d[2], x), Math.max(d[3], y)];
+  }
+  sum(): number { return this.much.reduce((a, b) => a + b, 0); }
+}
+
+interface Place { r: Raster; x: number; y: number; cell: number; high: number } // a point of a surface, in pixels; high: a top's height
+interface Part { name: string; load: number; ink: Ink; left: number; wait: number }
+/** A point of a part's skin. */
+interface Point { part: Part; at(): V; r: number; luck: number; lane: number; was: V | null; v: V; on: Record<string, { x: number; y: number; cell: number; high: number }>; off: number; hitAt: number }
+export interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; ink: Ink }
+interface Run { r: Raster; x: number; y: number; to: number; much: number; ink: Ink }
+
+const mix = (a: Ink, b: Ink, k: number): Ink => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k) as Ink;
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+export class Room3 {
+  readonly flat: Raster; // laid by the bodies
+  readonly pools: Raster; // the fight's own: what a body wipes up and pushes about
+  readonly sides = new Map<string, Raster>();
+  drops: Drop[] = [];
+  runs: Run[] = [];
+  constructor(readonly room: Room) {
+    this.flat = new Raster(room.cols * PX, room.rows * PX);
+    this.pools = new Raster(room.cols * PX, room.rows * PX);
+  }
+  /** The real height of a cell, in units (room.top() has the tall ones without end). */
+  tall(c: number, r: number): number { return (this.room.tops[r]?.[c] ?? 0) * CELL; }
+  side(c: number, r: number, f: Face): Raster {
+    const key = `${c},${r},${f}`;
+    let got = this.sides.get(key);
+    if (!got) this.sides.set(key, (got = new Raster(PX, Math.ceil(this.tall(c, r) * U))));
+    return got;
+  }
+  /** A round dab; on a flat place inside what is as high as its middle. */
+  dab(p: Place, radius: number, much: number, ink: Ink): void {
+    const n = Math.ceil(radius);
+    for (let y = Math.floor(p.y - n); y <= p.y + n; y++)
+      for (let x = Math.floor(p.x - n); x <= p.x + n; x++) {
+        if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > Math.max(0.71, radius)) continue;
+        if (p.r === this.flat && this.room.tops[Math.floor(y / PX)]?.[Math.floor(x / PX)] !== p.high) continue;
+        p.r.set(x, y, much, ink);
+      }
+  }
+  /** The blood of a pool wiped off by a dab that went `far` pixels along (dx, dy): `room` of it is kept by who wiped, the rest is
+   * pushed ahead. How much was kept, and its ink. */
+  wipe(p: Place, radius: number, far: number, dx: number, dy: number, free: number): { kept: number; ink: Ink } | null {
+    const { pools } = this;
+    const share = 1 - Math.pow(1 - Math.min(0.99, SMEAR.wipe), far / (2 * radius));
+    let [all, r, g, b] = [0, 0, 0, 0];
+    const n = Math.ceil(radius);
+    for (let y = Math.floor(p.y - n); y <= p.y + n; y++)
+      for (let x = Math.floor(p.x - n); x <= p.x + n; x++) {
+        if (x < 0 || y < 0 || x >= pools.w || y >= pools.h || Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > Math.max(0.71, radius)) continue;
+        const i = y * pools.w + x;
+        const off = (pools.much[i] - FILM) * share;
+        if (off <= 0) continue;
+        pools.put(x, y, pools.much[i] - off);
+        [all, r, g, b] = [all + off, r + off * pools.ink[3 * i], g + off * pools.ink[3 * i + 1], b + off * pools.ink[3 * i + 2]];
+      }
+    if (!all) return null;
+    const ink: Ink = [r / all, g / all, b / all];
+    const kept = Math.min(all, free);
+    // ahead, as a wave: where there is room for it, a little to either side
+    let left = all - kept;
+    for (let k = 1; left > 1e-4 && k <= 14; k++)
+      for (const side of [0, 1, -1, 2, -2]) {
+        const [x, y] = [Math.floor(p.x + dx * (radius + k) - dy * side), Math.floor(p.y + dy * (radius + k) + dx * side)];
+        if (x < 0 || y < 0 || x >= pools.w || y >= pools.h || this.room.tops[Math.floor(y / PX)][Math.floor(x / PX)] !== p.high) continue;
+        const i = y * pools.w + x;
+        const by = Math.min(left, Math.max(0, 1 - pools.much[i]));
+        if (!by) continue;
+        pools.put(x, y, pools.much[i] + by, mix([...pools.ink.subarray(3 * i, 3 * i + 3)] as Ink, ink, by / (pools.much[i] + by)));
+        left -= by;
+      }
+    this.lost += left;
+    return { kept, ink };
+  }
+  lost = 0; // blood that found no room (the checks')
+  step(): void {
+    this.drops = this.drops.filter((d) => {
+      d.vy -= 1300 * H;
+      const was: V = [d.x, d.y, d.z];
+      d.x += d.vx * H; d.y += d.vy * H; d.z += d.vz * H;
+      const [c, r] = [Math.floor(d.x / CELL), Math.floor(d.z / CELL)];
+      if (c < 0 || r < 0 || c >= this.room.cols || r >= this.room.rows) return false;
+      const top = this.tall(c, r);
+      if (d.y > top) return true;
+      const [wc, wr] = [Math.floor(was[0] / CELL), Math.floor(was[2] / CELL)];
+      if ((wc !== c || wr !== r) && this.tall(wc, wr) < top) {
+        const f: Face = wc < c ? "w" : wc > c ? "e" : wr < r ? "n" : "s";
+        this.dab(onSide(this, c, r, f, [d.x, Math.max(d.y, 0), d.z]), d.size, 0.8, d.ink);
+      } else if (this.room.top(c, r) < Infinity) this.dab({ r: this.flat, x: d.x * U, y: d.z * U, cell: 0, high: this.room.tops[r][c] }, d.size, 0.9, d.ink);
+      return false;
+    });
+    this.runs = this.runs.filter((q) => {
+      q.y += (SMEAR.runs * PX * H) / 1.5;
+      q.r.set(Math.floor(q.x), Math.floor(q.y), q.much, q.ink);
+      const more = q.y < q.to && q.y < q.r.h - 1;
+      if (!more) this.dab({ r: q.r, x: q.x, y: q.y, cell: 0, high: 0 }, 1, q.much, q.ink); // its bead
+      return more;
+    });
+  }
+}
+
+/** A place of a cell's side, `u` left to right as it is seen from outside. */
+function onSide(room: Room3, c: number, r: number, f: Face, [x, y, z]: V): Place {
+  const raster = room.side(c, r, f);
+  const [a, b] = [x / CELL - c, z / CELL - r];
+  const u = f === "s" ? a : f === "n" ? 1 - a : f === "e" ? 1 - b : b;
+  return { r: raster, x: clamp(u, 0, 0.999) * PX, y: raster.h - y * U, cell: 0, high: 0 };
+}
+
+const LIMBS: [string, string, string, number][] = [
+  ["head", "neck", "top", 9],
+  ...["left", "right"].flatMap((k): [string, string, string, number][] => [
+    [`${k}_upper_arm`, `${k}_shoulder`, `${k}_elbow`, 4], [`${k}_lower_arm`, `${k}_elbow`, `${k}_wrist`, 4],
+    [`${k}_upper_leg`, `${k}_hip`, `${k}_knee`, 6], [`${k}_lower_leg`, `${k}_knee`, `${k}_ankle`, 5],
+  ]),
+];
+
+/** One body's blood. */
+export class Bloody {
+  readonly parts = new Map<string, Part>();
+  readonly points: Point[] = [];
+  private seed: number;
+  private wait = 0;
+  spent = 0;
+
+  /** `own`: how bloody it starts; `stumps`: the parts that end in a raw end; `gone`: those cut off. */
+  constructor(readonly rag: Rag, public room: Room3, own: number, readonly ink: Ink, readonly stumps: string[] = [], gone: string[] = [], seed = 7, readonly dry = false) {
+    this.seed = seed;
+    const { p } = rag;
+    const part = (name: string) => { const q: Part = { name, load: dry ? 0 : stumps.includes(name) ? 1 : own, ink: [...ink], left: !dry && stumps.includes(name) ? SMEAR.stump : 0, wait: 0 }; this.parts.set(name, q); return q; };
+    const point = (q: Part, r: number, at: () => V) => this.points.push({ part: q, r, at, luck: this.chance(), lane: this.chance(), was: null, v: [0, 0, 0], on: {}, off: 9, hitAt: -9 });
+    const torso = part("torso");
+    const { left_shoulder: a, right_shoulder: b, left_hip: c, right_hip: d } = p;
+    for (let i = 0; i < 7; i++)
+      for (let j = 0; j < 6; j++) {
+        const [t, s] = [i / 6, -0.1 + (1.2 * j) / 5];
+        const w = [(1 - t) * (1 - s), (1 - t) * s, t * (1 - s), t * s];
+        point(torso, 5, () => [a.x * w[0] + b.x * w[1] + c.x * w[2] + d.x * w[3], a.y * w[0] + b.y * w[1] + c.y * w[2] + d.y * w[3], a.z * w[0] + b.z * w[1] + c.z * w[2] + d.z * w[3]]);
+      }
+    for (const [name, from, to, r] of LIMBS) {
+      if (gone.includes(name)) continue;
+      const [q, e, f] = [part(name), p[from], p[to]];
+      const n = 7;
+      for (let i = 0; i <= n; i++) { const t = i / n; point(q, r, () => [e.x + (f.x - e.x) * t, e.y + (f.y - e.y) * t, e.z + (f.z - e.z) * t]); }
+    }
+  }
+  chance(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
+
+  private spend(q: Part, by: number): void {
+    this.spent += by;
+    q.load -= by;
+    if (q.left > 0) { const k = Math.min(q.left, 1 - q.load); q.ink = mix(q.ink, this.ink, k / Math.max(q.load + k, 0.01)); q.load += k; q.left -= k; }
+    if (q.load < 0.004) q.load = 0;
+  }
+
+  /** The surfaces a point touches, each by its key. */
+  private touched([x, y, z]: V, r: number): Record<string, Place> {
+    const { room } = this;
+    const out: Record<string, Place> = {};
+    const [c, w] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    const top = room.room.top(c, w);
+    if (top < Infinity && y <= top + PAD + 1.5) out.flat = { r: room.flat, x: x * U, y: z * U, cell: w * 1000 + c, high: room.room.tops[w][c] };
+    const near = r + 2;
+    const look: [number, number, Face, number][] = [[c - 1, w, "e", x - c * CELL], [c + 1, w, "w", (c + 1) * CELL - x], [c, w - 1, "s", z - w * CELL], [c, w + 1, "n", (w + 1) * CELL - z]];
+    for (const [cc, rr, f, d] of look) {
+      if (d > near || cc < 0 || rr < 0 || cc >= room.room.cols || rr >= room.room.rows) continue;
+      const tall = room.tall(cc, rr);
+      if (tall > (top === Infinity ? 1e9 : top) && y < tall) out[`${cc},${rr},${f}`] = onSide(room, cc, rr, f, [x, Math.max(y, 0), z]);
+    }
+    return out;
+  }
+
+  /** After a step of the solver. */
+  step(): void {
+    const { room, rag } = this;
+    if (!rag.awake || this.dry) return;
+    const moved = new Map<Part, { far: number; n: number; wet: number }>();
+    let low: { p: Point; at: V } | null = null;
+    let air = true;
+    for (const p of this.points) {
+      const { part } = p;
+      const at = p.at();
+      const was = p.was ?? at;
+      const v = p.v; // before this step: what it hit with
+      p.v = [(at[0] - was[0]) / H, (at[1] - was[1]) / H, (at[2] - was[2]) / H];
+      p.was = at;
+      const on = this.touched(at, p.r);
+      const keys = Object.keys(on);
+      if (on.flat) air = false;
+      if (!keys.length && part.load > 0 && (!low || at[1] < low.at[1])) low = { p, at };
+      for (const k of keys) {
+        const to = on[k];
+        const from = p.on[k];
+        // met just now, and hard: a print
+        if (!from && part.load > 0) {
+          const f = k.slice(-1);
+          const speed = (k === "flat" ? -v[1] : f === "s" ? -v[2] : f === "n" ? v[2] : f === "e" ? -v[0] : v[0]) / CELL;
+          if (speed >= SMEAR.hit && rag.clock - p.hitAt > 0.25) { p.hitAt = rag.clock; this.print(p, to, speed, k === "flat", at, v); }
+        }
+        if (!from || from.high !== to.high) { p.on[k] = { x: to.x, y: to.y, cell: to.cell, high: to.high }; continue; }
+        const far = Math.hypot(to.x - from.x, to.y - from.y);
+        if (far < 0.5) continue;
+        if (far > PX) { p.on[k] = { ...to }; continue; }
+        const m = moved.get(part) ?? { far: 0, n: 0, wet: 0 };
+        moved.set(part, m);
+        m.far += far; m.n++;
+        const pool = to.r === room.flat ? room.pools.much[Math.floor(to.y) * room.pools.w + Math.floor(to.x)] : 0;
+        if (pool) {
+          const full = SMEAR.pick * PX * PX; // of a load, in pixels of full pool
+          const got = room.wipe(to, p.r * U * SMEAR.width, far, (to.x - from.x) / far, (to.y - from.y) / far, (1 - part.load) * full);
+          if (got?.kept) {
+            const by = got.kept / full;
+            part.ink = mix(part.ink, got.ink, by / (part.load + by));
+            part.load = Math.min(1, part.load + by);
+          }
+        }
+        // where the pool is all but gone it lays its own again
+        if (pool > FILM + 0.1) m.wet++;
+        else if (part.load > 0 && p.luck < part.load / Math.max(SMEAR.streaks, 0.01)) {
+          const radius = p.r * U * SMEAR.width * (0.55 + 0.45 * part.load);
+          const much = (0.15 + 0.85 * part.load) * (0.45 + 0.55 * p.lane); // each point draws a line of its own, thick or thin
+          for (let i = 1, n = Math.ceil(far * 2); i <= n; i++) room.dab({ ...to, x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n }, radius, much, part.ink);
+        }
+        p.on[k] = { x: to.x, y: to.y, cell: to.cell, high: to.high };
+      }
+      for (const k in p.on) if (!on[k]) delete p.on[k];
+    }
+    const all = 8; // points: a part lying on fewer spends less
+    for (const [q, m] of moved) {
+      const [far, share] = [m.far / m.n / PX, Math.min(1, m.n / all)];
+      const dry = (m.n - m.wet) / m.n; // what slides in a pool gives none
+      if (q.load > 0 && dry) this.spend(q, (far * share * dry) / SMEAR.lasts);
+    }
+    if (air && low) this.drip(low.p, low.at);
+  }
+
+  private drip(p: Point, at: V): void {
+    // from the lowest bloody part, and now and then from another
+    const wet = [...this.parts.values()].filter((q) => q.load > 0);
+    const load = Math.max(...wet.map((q) => q.load));
+    this.wait += H;
+    if (this.wait < SMEAR.dripEnd + (SMEAR.drip - SMEAR.dripEnd) * load) return;
+    this.wait = 0;
+    let [q, from, v] = [p.part, at, p.v];
+    if (this.chance() < 0.5) {
+      q = wet[Math.floor(this.chance() * wet.length)];
+      const lowest = this.points.filter((o) => o.part === q).sort((a, b) => a.was![1] - b.was![1])[0];
+      [from, v] = [lowest.was!, lowest.v];
+    }
+    this.room.drops.push({ x: from[0], y: from[1], z: from[2], vx: v[0] * 0.6, vy: Math.min(0, v[1]) * 0.6, vz: v[2] * 0.6, size: 0.7 + 0.9 * q.load * (0.4 + 0.6 * this.chance()), ink: [...q.ink] });
+    this.spend(q, 1 / SMEAR.drops);
+  }
+
+  private print(p: Point, to: Place, speed: number, flat: boolean, at: V, v: V): void {
+    const { part: q } = p;
+    const { room } = this;
+    const hard = clamp((speed - SMEAR.hit) / 7, 0, 1);
+    const n = this.points.filter((o) => o.part === q).length;
+    // each point its share: together they are the part's own shape, and grow past it the harder it lands
+    const radius = Math.min((SMEAR.print * PX) / 2, p.r * U * (0.7 + 0.5 * q.load) + hard * SMEAR.print * PX * 0.28 * (0.3 + 0.7 * this.chance()));
+    const load = q.load;
+    room.dab(to, radius, 0.35 + 0.65 * load, q.ink);
+    if (speed >= SMEAR.spray)
+      for (let k = 0; k < 2; k++) {
+        if (this.chance() > 0.35 + 0.4 * hard) continue;
+        const [a, s] = [this.chance() * 6.283, (0.4 + this.chance()) * speed * CELL * 0.22];
+        room.drops.push({ x: at[0], y: at[1] + 2, z: at[2], vx: Math.cos(a) * s + v[0] * 0.25, vy: flat ? 60 + 90 * this.chance() : v[1] * 0.3, vz: Math.sin(a) * s + v[2] * 0.25, size: 0.6 + 0.8 * this.chance(), ink: [...q.ink] });
+      }
+    if (!flat && to.r.h >= 0.8 * PX && this.chance() < 0.22 * load + 0.05 && SMEAR.runs > 0)
+      room.runs.push({ r: to.r, x: to.x, y: to.y + radius * 0.6, to: to.y + PX * SMEAR.runs * (0.3 + 0.7 * this.chance()), much: 0.4 + 0.5 * load, ink: [...q.ink] });
+    this.spend(q, SMEAR.cost / (n * 0.6));
+  }
+}
+
+/** A pool, as the fight leaves it. */
+export function pool(room: Room3, x: number, z: number, size: number, ink: Ink, seed: number): void {
+  let s = seed;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const lobes = Array.from({ length: 9 }, () => [r() * 6.28, r() * 0.45 * size, (0.35 + 0.4 * r()) * size]);
+  for (const [a, d, big] of lobes) {
+    const [cx, cy] = [(x + Math.cos(a) * d * 1.2) * PX, (z + Math.sin(a) * d) * PX];
+    for (let v = Math.floor(cy - big * PX); v <= cy + big * PX; v++)
+      for (let u = Math.floor(cx - big * PX); u <= cx + big * PX; u++)
+        if (Math.hypot(u + 0.5 - cx, (v + 0.5 - cy) * 1.15) < big * PX && room.room.tops[Math.floor(v / PX)]?.[Math.floor(u / PX)] === 0) room.pools.set(u, v, 1, ink);
+  }
+}

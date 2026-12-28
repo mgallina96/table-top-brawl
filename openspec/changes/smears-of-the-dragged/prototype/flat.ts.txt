@@ -1,0 +1,42 @@
+// The same blood on the flat map: the raster the 3D view shows, turned into the flat map's characters (mosaic.ts). It is
+// one state and two drawings, so nothing moves or comes back when the view switches.
+import { drawInked, mosaicOfImage } from "../../web/client/src/mosaic";
+import { PX, type Room3 } from "./smears";
+const CELL_PX = 64;
+const HALF = 32; // the mosaic's samples a cell, at half
+export interface Label { name: string; cell: [number, number] }
+
+export function drawFlat(canvas: HTMLCanvasElement, blood: Room3, kinds: string[], inks: Record<string, string>, labels: Label[]): void {
+  const { cols, rows, tops } = blood.room;
+  [canvas.width, canvas.height] = [cols * CELL_PX, rows * CELL_PX];
+  const g = canvas.getContext("2d")!;
+  const under = (low: boolean) => tops.forEach((row, r) => row.forEach((h, c) => {
+    if (h > 0 !== low) return;
+    if (!h) { g.fillStyle = (c + r) % 2 ? "#3a332c" : "#40382f"; g.fillRect(c * CELL_PX, r * CELL_PX, CELL_PX, CELL_PX); return; }
+    g.fillStyle = inks[kinds[r][c]]; g.fillRect(c * CELL_PX + 1, r * CELL_PX + 1, CELL_PX - 2, CELL_PX - 2);
+  }));
+  under(false); under(true);
+  // the raster at the mosaic's half samples, softened as it grows
+  const [w, h] = [cols * PX, rows * PX];
+  const small = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const s = small.getContext("2d")!;
+  const image = s.createImageData(w, h);
+  const { flat, pools } = blood;
+  for (let i = 0; i < w * h; i++) {
+    const from = pools.much[i] >= flat.much[i] ? pools : flat;
+    const much = from.much[i];
+    if (!much) continue;
+    for (let j = 0; j < 3; j++) image.data[4 * i + j] = from.ink[3 * i + j] * (1.05 - 0.35 * much);
+    image.data[4 * i + 3] = 255 * Math.min(0.95, 0.3 + 0.75 * much);
+  }
+  s.putImageData(image, 0, 0);
+  const big = Object.assign(document.createElement("canvas"), { width: cols * HALF, height: rows * HALF });
+  const b = big.getContext("2d", { willReadFrequently: true })!;
+  b.drawImage(small, 0, 0, big.width, big.height);
+  drawInked(g, mosaicOfImage(b.getImageData(0, 0, big.width, big.height), 1, true), 0, 0, (c, r) => [c * CELL_PX, r * CELL_PX, (c + 1) * CELL_PX, (r + 1) * CELL_PX], 0.9);
+  g.font = "bold 22px ui-monospace, Menlo, monospace"; [g.textAlign, g.textBaseline] = ["center", "middle"];
+  for (const { name, cell: [c, r] } of labels) {
+    const [x, y] = [(c + 0.5) * CELL_PX, (r + 0.5) * CELL_PX];
+    g.fillStyle = "#14181ccc"; g.fillRect(x - 26, y - 18, 52, 36); g.fillStyle = "#c9ccd0"; g.fillText(name, x, y);
+  }
+}

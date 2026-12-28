@@ -1,0 +1,43 @@
+// The game's flat tones of blood (onepool.ts's toned()) for what a body lays: a pixel's own thickness and how much lies
+// round it pick its tone; a thin smear is the film.
+import type { Raster } from "./smears";
+const TONES: [number, [number, number, number], number][] = [[1.05, [0, 6, 4], 0.62], [1.07, [0, 1, 1], 0.86], [0.79, [0, 0, 0], 0.93], [0.56, [0, 0, 0], 0.96]];
+const DEPTHS = [0.3, 0.55, 0.85];
+const chance = (x: number, y: number, salt: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(salt, 1540483477); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const noise = (x: number, y: number, k: number, s: number) => {
+  const [i, j] = [Math.floor(x / k), Math.floor(y / k)];
+  let [u, v] = [x / k - i, y / k - j]; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v);
+  return (chance(i, j, s) * (1 - u) + chance(i + 1, j, s) * u) * (1 - v) + (chance(i, j + 1, s) * (1 - u) + chance(i + 1, j + 1, s) * u) * v;
+};
+const R = 3; // how far round a pixel its depth looks
+
+/** The box of `lay` (and the pools under it) that changed, on `g`; the box is spent. */
+export function tone(g: CanvasRenderingContext2D, lay: Raster, pools: Raster | null, salt = 0): boolean {
+  const boxes = [lay.dirty, pools?.dirty ?? null].filter((b) => b) as [number, number, number, number][];
+  if (!boxes.length) return false;
+  lay.dirty = null;
+  if (pools) pools.dirty = null;
+  const { w, h } = lay;
+  const [x0, y0] = [Math.max(0, Math.min(...boxes.map((b) => b[0])) - R), Math.max(0, Math.min(...boxes.map((b) => b[1])) - R)];
+  const [x1, y1] = [Math.min(w - 1, Math.max(...boxes.map((b) => b[2])) + R), Math.min(h - 1, Math.max(...boxes.map((b) => b[3])) + R)];
+  const image = g.createImageData(x1 - x0 + 1, y1 - y0 + 1);
+  const o = image.data;
+  const much = (i: number) => Math.max(lay.much[i], pools ? pools.much[i] : 0);
+  for (let y = y0, k = 0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++, k += 4) {
+      const i = y * w + x;
+      const own = much(i);
+      if (!own) continue;
+      let [sum, n] = [0, 0];
+      for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { n++; const [u, v] = [x + a, y + b]; if (u >= 0 && v >= 0 && u < w && v < h) sum += much(v * w + u); }
+      const far = sum / n;
+      const deep = own < 0.3 ? 0 : far * 0.6 + own * 0.4 + (noise(x, y, 5.3, 5 + salt) - 0.5) * 0.4 + (chance(x, y, 6) - 0.5) * 0.08;
+      let [by, plus, opaque] = TONES[deep < DEPTHS[0] ? 0 : deep < DEPTHS[1] ? 1 : deep < DEPTHS[2] ? 2 : 3];
+      if (pools?.much[i] && deep > 0.62 && noise(x, y * 1.6, 2, 8) > 0.94) [by, plus, opaque] = [1.35, [8, 13, 12], 0.95];
+      const from = pools && pools.much[i] >= lay.much[i] ? pools : lay;
+      for (let j = 0; j < 3; j++) o[k + j] = Math.min(255, from.ink[3 * i + j] * by + plus[j]);
+      o[k + 3] = opaque * 255;
+    }
+  g.putImageData(image, x0, y0);
+  return true;
+}
