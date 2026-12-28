@@ -1,16 +1,17 @@
 // The fall of a fighter killed standing (map-3d-ragdoll): points at the joints with their masses, bones of fixed length,
 // limits at the joints, a floor, in fixed steps. It runs in the card's own plane, y down, the floor at FLOOR, in units of
 // a 96th of the figure's height. One killed standing is thrown to their side while the card tips from its lean onto the
-// floor; gravity in the plane fades with the tip. One killed lying starts turned a quarter, the card flat: no weight in
+// floor about its foot; gravity in the plane fades with the tip, and the blow's share over the map's rows carries the
+// whole card (`carry`). Nothing pulls it back to its cell: what is solid round the cell stops it. One killed lying starts turned a quarter, the card flat: no weight in
 // its plane, only the blow's jolt and the limbs letting go.
 // What the body wears over its legs hangs on it (garments.ts): it moves nothing of the body, but that a skirt keeps the
 // knees within its hem.
-// The numbers were tuned by eye with the user on the prototype (openspec: map-3d-ragdoll, prototype/): the falls are what
-// they approved, so compare with it before changing one.
+// The numbers were tuned by eye with the user on the prototypes (openspec: map-3d-ragdoll and free-falls, prototype/): the
+// falls are what they approved, so compare with them before changing one.
 //
 // No clock and no Math.random: the time comes in, the chance from the seed, and steps are counted, so the same inputs
 // give the same body whatever the frames drawn. No three.js and no canvas: bodies.ts draws it, scene.ts places it.
-import { Nets, type Garment, type Net } from "./garments";
+import { Nets, type Garment, type Net, type NetPoint } from "./garments";
 
 /** A portrait's body in parts (portraits.py): left and right are the picture's; `joints` and the pieces' places are in
  * the parts' pixels, `scale` of them to one of the portrait's; `stand`: each piece's angle in the portrait's pose;
@@ -23,14 +24,22 @@ export interface Parts {
   garments?: Garment[];
 }
 
-/** How a fighter fell, as the map node's `falls` has it: the side (1 right, -1 left), the force, the seed and, for one
- * killed lying, the push: the way of the blow on the floor, a sign by column and one by row ([0, 0]: none). */
-export type FallEntry = [number, string, number, [number, number] | null];
+/** How a fighter fell, as the map node's `falls` has it: the side (1 right, -1 left), the force, the seed, the push (the
+ * way of the blow on the floor, a sign by column and one by row; [0, 0]: none), whether they were killed standing, and
+ * the room: the cells free to the west, the north, the east and the south of theirs. */
+export type FallEntry = [side: number, force: string, seed: number, push: [number, number], stood: boolean, room: [number, number, number, number]];
 
 export const FLOOR = 96; // the floor's line, and the figure's height
 export const STEP = 1 / 240; // a step, in seconds
 export const LONGEST = 2.2; // at rest by then
 export const FORCES: Record<string, number> = { light: 0.6, normal: 1, heavy: 1.6 };
+export const CELL = FLOOR / 1.45; // a cell: a card is cards.ts's PERSON_CELLS of them tall
+export const FOOT = 0.3 * CELL; // a standing card's foot: this far south of its cell's middle (scene.ts's FOOT_AHEAD)
+const CARRY = [52, 92]; // how fast a normal blow to the north, to the south carries the whole body that way
+const SLIGHT = 0.5; // struck straight up or down the map it still goes to its side: at least this share of the blow
+const [GAP, SOLE] = [3, 2]; // how far off a solid cell the points stay (a limb's half), and the foot's line
+const BACK = 0.2 * CELL; // with a solid cell right to the north, the blow carries the foot only this far that way
+const RUB = 0.1; // how much of its slide along a solid cell a point loses, a round
 const ROUNDS = 14; // the bones and the limits are put right this many times a step
 const GRAVITY = 560;
 const LIMB_GRAVITY = 0.35; // the arms': with the whole of it the body looks propped up on them
@@ -39,7 +48,6 @@ const TIP_AT = 0.1; // the card starts to tip
 const SLOW = 1.5; // nothing faster than this: at rest
 const RAD = Math.PI / 180;
 const HELD = 5; // a limit the starting pose is past is this much wider than that pose, in degrees
-const WORN = 1; // a garment's mass, against MASS
 const FOLDS = 0.45; // a garment takes its own fold in this long, once the card is halfway down
 
 /** Each part: the one it hangs from, the joint it turns about, the point at its other end; and how far it may turn from
@@ -108,6 +116,15 @@ interface Point {
 export type Placed = [number, number, number, number, number, number];
 export type Pose = Record<string, Placed>;
 
+/** A point and how far the solid cells round the body's let it go. */
+interface Held<Q extends { x: number; y: number }> {
+  q: Q;
+  west: number;
+  north: number;
+  east: number;
+  south: number;
+}
+
 /** Chances from 0 to 1 from a whole number (mulberry32). */
 function chances(seed: number): () => number {
   let s = seed;
@@ -162,15 +179,25 @@ export class Fall {
   private readonly worn: Nets;
   private readonly all: Point[];
   private readonly links: [Point, Point, number][];
+  /** How far the blow has carried the whole body over the map's rows (south: more), one killed standing. */
+  carry = 0;
+  private speed = 0; // the carry's
+  /** How far from their cell's middle the solid cells are: west, north, east, south. */
+  private readonly solid: [number, number, number, number];
+  private held: Held<Point>[] = []; // every point, from the first step on
+  private draped: Held<NetPoint>[] = []; // ... and the garments'
+  /** One killed standing: the lines in their plane where the solid cells to the north and to the south are. */
+  private span: [number, number] = [-Infinity, Infinity];
 
-  constructor(parts: Parts, tall: number, [side, force, seed, push]: FallEntry) {
-    this.flat = !!push;
+  constructor(parts: Parts, tall: number, [side, force, seed, push, stood, room]: FallEntry) {
+    this.flat = !stood;
+    this.solid = room.map((free) => (free + 0.5) * CELL) as [number, number, number, number];
     const j = (this.rest = jointsOf(parts, tall));
     const stand = parts.stand ?? {};
     this.stand(stand);
     this.limits = Object.fromEntries(LIMITED.map(({ name, limit }) => [name, holding(limit, stand[name] ?? 0)]));
     // the garments' chances are their own: the body's stay what they are without them
-    this.worn = new Nets(parts.garments ?? [], parts.scale * (tall / FLOOR), j, push ?? [side, 0], chances(seed * 104729 + 7));
+    this.worn = new Nets(parts.garments ?? [], parts.scale * (tall / FLOOR), j, stood ? [side, 0] : push, chances(seed * 104729 + 7));
     const p = this.points;
     const r = chances(seed * 7919 + 13);
     const n = () => r() * 2 - 1;
@@ -182,16 +209,20 @@ export class Fall {
     }
     this.all = Object.values(p);
     this.links = this.bones.map(([a, b, l]) => [p[a], p[b], l]);
-    if (push) {
+    if (!stood) {
       this.jolt(side, FORCES[force] ?? 1, push, chances(seed * 7919 + 13));
       this.loose = [0, 0];
       this.tipFor = 0;
       this.flap(0);
       return;
     }
-    // the blow: at the chest and the head, away from the striker; the knees give way, to a side the seed picks
+    // the blow: at the chest and the head, away from the striker; the knees give way, to a side the seed picks. Its share
+    // over the columns throws the body in the card's plane, the one over the rows carries the card
     const blow = FORCES[force] ?? 1;
-    for (const [k, f] of PUSHED) p[k].vx += side * blow * BLOW * f + n() * 8;
+    const way = Math.hypot(...push);
+    const share = way ? Math.max(SLIGHT, Math.abs(push[0]) / way) : 1;
+    if (way) this.speed = (push[1] / way) * blow * CARRY[push[1] > 0 ? 1 : 0];
+    for (const [k, f] of PUSHED) p[k].vx += side * blow * share * BLOW * f + n() * 8;
     for (const k of CHEST) p[k].vy -= 18 * blow * (0.6 + 0.4 * r());
     const knee = r() < 0.7 ? side : -side;
     p.left_knee.vx += knee * (55 + 35 * r());
@@ -221,7 +252,16 @@ export class Fall {
     if (!this.worn.all.length) return 0;
     const since = this.flat ? this.t : this.t - TIP_AT - this.tipFor / 2;
     const ease = this.flat || this.landed ? Math.min(1, Math.max(0, since / FOLDS)) : 0;
-    return this.worn.step(h, this.t, this.pose(), this.points, ease * ease * (3 - 2 * ease));
+    this.worn.step(h, this.t, this.pose(), this.points, ease * ease * (3 - 2 * ease));
+    let most = 0;
+    for (const d of this.draped) {
+      const { q } = d;
+      const [x, y] = this.free(d);
+      if (x !== q.x) [q.x, q.vx] = [x, 0];
+      if (y !== q.y) [q.y, q.vy] = [y, 0];
+      most = Math.max(most, Math.hypot(q.vx, q.vy));
+    }
+    return most;
   }
 
   /** Killed lying: the figure turned a quarter to `side` about its middle, as the tipped card shows it, and struck. */
@@ -311,7 +351,64 @@ export class Fall {
     return this;
   }
 
+  /** How far each point may go: to the solid cells round theirs, no nearer than the figure reached before the blow. In a
+   * standing one's plane the rows are its height: lean() sees to the north, the carry to the south. */
+  private fence(): void {
+    const [west, north, east, south] = this.solid.map((far) => far - GAP);
+    const middle = FLOOR / 2;
+    const held = <Q extends { x: number; y: number }>(q: Q): Held<Q> => ({
+      q,
+      west: Math.min(q.x, -west),
+      east: Math.max(q.x, east),
+      north: this.flat ? Math.min(q.y, middle - north) : -Infinity,
+      south: this.flat ? Math.max(q.y, middle + south) : Infinity,
+    });
+    this.held = this.all.map(held);
+    this.draped = this.nets.flatMap((n) => n.points).map(held);
+  }
+
+  /** The place nearest to a held point that the solid cells leave free. */
+  private free<Q extends { x: number; y: number }>({ q, west, north, east, south }: Held<Q>): [number, number] {
+    return [Math.min(east, Math.max(west, q.x)), Math.min(south, this.span[1], Math.max(north, this.span[0], q.y))];
+  }
+
+  /** The points kept off the solid cells, once: one stopped slides along them, not freely. */
+  private hold(): void {
+    for (const h of this.held) {
+      const { q } = h;
+      const [x, y] = this.free(h);
+      const [dx, dy] = [x !== q.x, y !== q.y];
+      q.x = dy && !dx ? x + (q.px - x) * RUB : x;
+      q.y = dx && !dy ? y + (q.py - y) * RUB : y;
+    }
+  }
+
+  /** The whole body carried on over the rows, as far as the solid cells let it. */
+  private slide(drag: number): void {
+    if (!this.speed) return;
+    this.carry += this.speed * STEP;
+    this.speed *= drag;
+    const stopped = Math.min(this.lowest, Math.max(CELL / 2 - this.solid[1] - BACK, this.carry));
+    if (stopped !== this.carry) [this.carry, this.speed] = [stopped, 0];
+  }
+
+  /** The most a solid cell to the south lets the body be carried that way. */
+  private get lowest(): number {
+    return this.solid[3] - FOOT - SOLE;
+  }
+
+  /** Tipped against a solid cell to the north, the body slides down it, its feet going out: held by its points instead,
+   * the bones stretched. Only one with no way out to the south either is pressed together. */
+  private lean(sin: number): void {
+    const room = this.solid[1] + FOOT - SOLE;
+    let need = -Infinity;
+    for (const q of this.all) need = Math.max(need, (FLOOR - q.y) * sin - room);
+    if (need > this.carry) [this.carry, this.speed] = [Math.max(this.carry, Math.min(this.lowest, need)), 0];
+    this.span = [FLOOR - (room + this.carry) / sin, FLOOR + this.lowest + SOLE - this.carry];
+  }
+
   private step(): void {
+    if (!this.held.length) this.fence();
     const lean = 20 + 70 * this.tip; // the card's, in degrees back from upright (cards.ts's LEAN)
     const up = Math.max(0, Math.cos(lean * RAD)); // the share of gravity along the card
     this.t += STEP;
@@ -328,21 +425,23 @@ export class Fall {
       q.x += q.vx * STEP;
       q.y += q.vy * STEP;
     }
+    this.slide(drag);
     for (let i = 0; i < ROUNDS; i++) this.round();
+    if (!this.flat) this.lean(Math.sin(lean * RAD));
     let most = 0;
     for (const q of this.all) {
       q.vx = (q.x - q.px) / STEP;
       q.vy = (q.y - q.py) / STEP;
       most = Math.max(most, Math.hypot(q.vx, q.vy));
     }
-    most = Math.max(most, this.flap(STEP));
+    most = Math.max(most, this.flap(STEP), Math.abs(this.speed));
     if (flat && (most < SLOW || this.t + STEP > LONGEST)) this.still = true;
   }
 
   /** The floor stops the card: the loose limbs spread a little from the body's middle. */
   private land(): void {
     this.landed = true;
-    const [mx, my] = this.middle(false); // the body's alone: what it wears doesn't change how it falls
+    const [mx, my] = this.middle();
     for (const [k, speed] of LOOSE) {
       const q = this.points[k];
       const [x, y] = [q.x - mx, q.y - my];
@@ -352,7 +451,8 @@ export class Fall {
     }
   }
 
-  /** The bones put back to their length, the joints within their limits, the points over the floor: once. */
+  /** The bones put back to their length, the joints within their limits, the points off what is solid and over the floor:
+   * once. */
   private round(): void {
     const p = this.points;
     for (const [a, b, l] of this.links) {
@@ -389,6 +489,7 @@ export class Fall {
       o.x += l * o.w * go[0];
       o.y += l * o.w * go[1];
     }
+    this.hold();
     if (this.flat) return;
     for (const q of this.all)
       if (q.y > FLOOR - q.pad) {
@@ -421,12 +522,9 @@ export class Fall {
     return out;
   }
 
-  /** The body's middle, what it wears counted (`worn`): what ends on the middle of its cell. */
-  middle(worn = true): [number, number] {
+  /** The body's middle, without what it wears. */
+  middle(): [number, number] {
     let [x, y, m] = [0, 0, 0];
-    if (worn)
-      for (const { points } of this.nets)
-        for (const q of points) [x, y, m] = [x + (q.x * WORN) / points.length, y + (q.y * WORN) / points.length, m + WORN / points.length];
     for (const k of MIDDLE) {
       const q = this.points[k];
       x += q.x / q.w;

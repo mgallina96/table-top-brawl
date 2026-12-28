@@ -1,38 +1,51 @@
 // The fall of a body in parts (map-3d-ragdoll): the solver alone, on the fixture's jointed figure. The falls' look was
 // settled by eye on the prototype (openspec: map-3d-ragdoll, prototype/ragdoll.html).
 import { beforeAll, describe, expect, it } from "vitest";
-import { PERSON_CELLS, portraitSide, PORTRAIT_PX, type Portrait } from "../src/map3d/cards";
-import { BONES, Fall, FallClock, FLOOR, jointsOf, LONGEST, type FallEntry, type Parts } from "../src/map3d/ragdoll";
+import { PERSON_CELLS, type Portrait } from "../src/map3d/cards";
+import { BONES, CELL, Fall, FallClock, FLOOR, FOOT, jointsOf, LONGEST, type FallEntry, type Parts } from "../src/map3d/ragdoll";
 import file from "../../../tests/fixtures/data/portraits/jointed.json";
 import skirtedFile from "../../../tests/fixtures/data/portraits/skirted.json";
 import { hang, NET, type Garment } from "../src/map3d/garments";
 
 const FIGURE = file as unknown as Portrait;
 const PARTS = FIGURE.parts as Parts;
-const CELL = portraitSide(FIGURE) / PORTRAIT_PX / PERSON_CELLS; // a cell, in the fall's units (the figure is FLOOR tall)
 const SEEDS = Array.from({ length: 20 }, (_, i) => i * 104729 + 7);
-const PUSHES: ([number, number] | null)[] = [null, [1, 0], [-1, 0], [0, 1], [-1, -1], [0, 0]];
+type Way = [number, number];
+type Room = FallEntry[5];
+const PUSHES: Way[] = [[1, 0], [-1, 0], [0, 1], [-1, -1], [0, 0]];
+const WAYS: Way[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+const ALL: Room = [3, 3, 3, 3];
+/** An entry with all the room: killed lying by that push, or (null) standing, by a blow straight to the side. */
+const how = (side: number, force: string, seed: number, push: Way | null): FallEntry => [side, force, seed, push ?? [side, 0], !push, ALL];
 const fall = (...entry: FallEntry) => new Fall(PARTS, FIGURE.height, entry);
 
-/** Every side and force with every seed, standing and lying: a push of PUSHES each, taken in turn. */
+/** Where a fall's points are on the map, in cells from their cell's middle: [east, south]. */
+function onMap(f: Fall, points: { x: number; y: number }[]): Way[] {
+  const sin = Math.sin((20 + 70 * f.tip) * (Math.PI / 180));
+  return points.map(({ x, y }) => [x / CELL, (f.flat ? y - FLOOR / 2 : FOOT + f.carry - (FLOOR - y) * sin) / CELL]);
+}
+const middleOf = (f: Fall): Way => onMap(f, [{ x: f.middle()[0], y: f.middle()[1] }])[0];
+const stretchOf = (f: Fall) => Math.max(...f.bones.map(([a, b, l]) => Math.abs(Math.hypot(f.points[a].x - f.points[b].x, f.points[a].y - f.points[b].y) / l - 1)));
+
+/** Every side and force with every seed, standing (the push to that side, straight or aslant) and lying (a push of PUSHES
+ * each, taken in turn). */
 function* entries(): Generator<FallEntry> {
-  const lying = PUSHES.slice(1);
   for (const side of [1, -1])
     for (const force of ["light", "normal", "heavy"])
       for (const [i, seed] of SEEDS.entries()) {
-        yield [side, force, seed, null];
-        yield [side, force, seed, lying[i % lying.length]];
+        yield [side, force, seed, [side, (i % 3) - 1], true, ALL];
+        yield [side, force, seed, PUSHES[i % PUSHES.length], false, ALL];
       }
 }
 
 describe("the fall (map-3d-ragdoll)", () => {
   it('Scenario "The same twice": in steps of 16 ms and in one of 3 s, the same pose; another seed, another', () => {
     for (const push of [null, [1, 0]] as const) {
-      const entry: FallEntry = [1, "normal", 5, push as [number, number] | null];
+      const entry = how(1, "normal", 5, push as Way | null);
       const small = fall(...entry);
       for (let t = 0; t < 3; t += 0.016) small.at(t);
       expect(small.pose()).toEqual(fall(...entry).at(3).pose());
-      expect(fall(1, "normal", 6, entry[3]).at(3).pose()).not.toEqual(small.pose());
+      expect(fall(...how(1, "normal", 6, push as Way | null)).at(3).pose()).not.toEqual(small.pose());
     }
   });
 
@@ -41,21 +54,18 @@ describe("the fall (map-3d-ragdoll)", () => {
     let [stretch, bent, under, longest, wrong] = [0, 0, 0, 0, 0];
     beforeAll(() => {
       for (const entry of entries()) {
-        const [side, , , push] = entry;
+        const [side, , , push, stood] = entry;
         const f = fall(...entry);
         const [head, [x, y]] = [f.points.top.x, f.middle()];
         while (!f.still && f.t < LONGEST + 1) {
           f.at(f.t + 0.1);
-          for (const [a, b, length] of f.bones) {
-            const [p, q] = [f.points[a], f.points[b]];
-            stretch = Math.max(stretch, Math.abs(Math.hypot(p.x - q.x, p.y - q.y) / length - 1));
-          }
-          if (!push) for (const k in f.points) under = Math.max(under, f.points[k].y - FLOOR);
+          stretch = Math.max(stretch, stretchOf(f));
+          if (stood) for (const k in f.points) under = Math.max(under, f.points[k].y - FLOOR);
         }
         for (const [name, { limit }] of Object.entries(BONES)) if (limit) bent = Math.max(bent, limit[0] - f.bend(name), f.bend(name) - limit[1]);
         longest = Math.max(longest, f.t);
         const [dx, dy] = [f.middle()[0] - x, f.middle()[1] - y];
-        if (!push) wrong += (f.points.top.x - head) * side > 0 ? 0 : 1;
+        if (stood) wrong += (f.points.top.x - head) * side > 0 ? 0 : 1;
         else if (push[0] || push[1]) wrong += dx * push[0] + dy * push[1] > 0 && Math.hypot(dx, dy) < CELL / 2 ? 0 : 1;
       }
     });
@@ -72,10 +82,82 @@ describe("the fall (map-3d-ragdoll)", () => {
     });
   });
 
+  it("A cell is a card's PERSON_CELLS-th", () => {
+    expect(CELL).toBeCloseTo(FLOOR / PERSON_CELLS, 9);
+  });
+
+  it('Scenario "Along the push": a heavy blow from standing sends the middle about a cell east, or over half of one north or south', () => {
+    const median = (push: Way, k: 0 | 1) => SEEDS.map((seed, i) => middleOf(fall(push[0] || (i % 2 ? 1 : -1), "heavy", seed, push, true, ALL).at(3))[k]).sort((a, b) => a - b)[SEEDS.length / 2];
+    const east = median([1, 0], 0);
+    expect(east).toBeGreaterThan(0.8);
+    expect(east).toBeLessThan(1.2);
+    expect(median([0, -1], 1)).toBeLessThan(-0.5);
+    expect(median([0, 1], 1)).toBeGreaterThan(0.5);
+  });
+
+  it("A push straight up or down the map still sends the head to the side; none carries nothing", () => {
+    for (const [i, seed] of SEEDS.entries()) {
+      const side = i % 2 ? 1 : -1;
+      const f = fall(side, "heavy", seed, [0, 1], true, ALL);
+      const head = f.points.top.x;
+      expect((f.at(3).points.top.x - head) * side).toBeGreaterThan(0);
+      expect(fall(side, "heavy", seed, [0, 0], true, ALL).at(3).carry).toBe(0);
+    }
+  });
+
+  describe('Scenario "Against a wall": along each of the eight ways, a solid cell 0 and 1 cells away on the sides thrown to', () => {
+    const SKIRTED = (skirtedFile as unknown as Portrait).parts as Parts;
+    /** The room with `free` cells on the sides of `ways`, all of it on the others. */
+    const beside = (free: number, [x, y]: Way): Room => [x < 0 ? free : 3, y < 0 ? free : 3, x > 0 ? free : 3, y > 0 ? free : 3];
+    /** How far the points reach past the room, or past where they did at the start, in cells. */
+    const reach = (f: Fall) => {
+      const all = onMap(f, [...Object.values(f.points), ...f.nets.flatMap((n) => n.points)]);
+      return [Math.max(...all.map(([x]) => -x)), Math.max(...all.map(([, y]) => -y)), Math.max(...all.map(([x]) => x)), Math.max(...all.map(([, y]) => y))];
+    };
+    const worst = (parts: Parts, seeds: number[], stood: boolean, rooms: (way: Way) => Room[]) => {
+      let [past, stretch, late] = [0, 0, 0];
+      for (const [i, seed] of seeds.entries())
+        for (const way of WAYS)
+          for (const room of rooms(way)) {
+            const f = new Fall(parts, 96, [way[0] || (i % 2 ? 1 : -1), "heavy", seed, way, stood, room]);
+            const had = reach(f);
+            f.at(3);
+            past = Math.max(past, ...reach(f).map((v, k) => v - Math.max(room[k] + 0.5, had[k])));
+            stretch = Math.max(stretch, stretchOf(f));
+            late = Math.max(late, f.still ? f.t : Infinity);
+          }
+      return { past, stretch, late };
+    };
+
+    it.each([["standing", true], ["lying", false]] as const)("from %s, twenty seeds each", (_, stood) => {
+      const { past, stretch, late } = worst(PARTS, SEEDS, stood, (way) => [beside(0, way), beside(1, way)]);
+      expect(past).toBeLessThan(0.05);
+      expect(stretch).toBeLessThan(0.05);
+      expect(late).toBeLessThanOrEqual(LONGEST);
+    }, 30000);
+
+    it.each([["standing", true], ["lying", false]] as const)("in a skirt, and in a corridor, from %s", (_, stood) => {
+      const { past, stretch, late } = worst(SKIRTED, SEEDS.slice(0, 5), stood, (way) => [beside(0, way), [3, 0, 3, 0], [0, 3, 0, 3]]);
+      expect(past).toBeLessThan(0.05);
+      expect(stretch).toBeLessThan(0.05);
+      expect(late).toBeLessThanOrEqual(LONGEST);
+    }, 30000);
+
+    it("Boxed in on every side it is pressed together, but never through, and rests", () => {
+      const { past, late } = worst(PARTS, SEEDS.slice(0, 5), true, () => [[0, 0, 0, 0]]);
+      expect(past).toBeLessThan(0.05);
+      expect(late).toBeLessThanOrEqual(LONGEST);
+    });
+
+    it("One killed lying falls the same with solid cells further than it reaches", () => {
+      for (const seed of SEEDS.slice(0, 5)) expect(fall(1, "heavy", seed, [1, 1], false, [2, 2, 2, 2]).at(3).pose()).toEqual(fall(1, "heavy", seed, [1, 1], false, ALL).at(3).pose());
+    });
+  });
+
   it('Scenario "Limp with no blow": another pose, its middle where it was', () => {
     for (const side of [1, -1])
       for (const seed of SEEDS) {
-        const f = fall(side, "normal", seed, [0, 0]);
+        const f = fall(...how(side, "normal", seed, [0, 0]));
         const [start, [x, y]] = [f.pose(), f.middle()];
         f.at(3);
         expect(f.pose()).not.toEqual(start);
@@ -84,18 +166,18 @@ describe("the fall (map-3d-ragdoll)", () => {
   });
 
   it("From standing the card tips from its lean to flat; from lying it is flat, the figure a quarter turned", () => {
-    const [up, down] = [fall(1, "normal", 5, null), fall(1, "normal", 5, [1, 0])];
+    const [up, down] = [fall(...how(1, "normal", 5, null)), fall(...how(1, "normal", 5, [1, 0]))];
     expect([up.tip, down.tip]).toEqual([0, 1]);
     expect(up.points.top.y).toBeLessThan(up.points.left_ankle.y - 80);
     expect(down.points.top.x).toBeGreaterThan(down.points.left_ankle.x + 80);
-    expect(fall(-1, "normal", 5, [1, 0]).points.top.x).toBeLessThan(-40);
+    expect(fall(...how(-1, "normal", 5, [1, 0])).points.top.x).toBeLessThan(-40);
     expect(up.at(0.4).tip).toBeGreaterThan(0);
     expect(up.at(1).tip).toBe(1);
   });
 
   it('Scenario "A pose past a limit": an elbow bent 150 degrees at the start stays bent, within a limit made wider', () => {
     for (const push of [null, [1, 0]] as const) {
-      const f = new Fall({ ...PARTS, stand: { ...PARTS.stand, left_lower_arm: -150 } }, FIGURE.height, [1, "normal", 5, push as [number, number] | null]);
+      const f = new Fall({ ...PARTS, stand: { ...PARTS.stand, left_lower_arm: -150 } }, FIGURE.height, how(1, "normal", 5, push as Way | null));
       expect(f.bend("left_lower_arm")).toBeCloseTo(-150, 6);
       expect(f.limits.left_lower_arm).toEqual([-155, 20]);
       expect(f.limits.right_lower_arm).toEqual(BONES.right_lower_arm.limit);
@@ -104,14 +186,14 @@ describe("the fall (map-3d-ragdoll)", () => {
   });
 
   it('Scenario "Unchanged without garments": the end poses recorded before garments existed', () => {
-    const before: [FallEntry, Record<string, [number, number]>][] = [
+    const before: [Parameters<typeof how>, Record<string, [number, number]>][] = [
       [[1, "normal", 5, null], { top: [97.0854, 60.1517], left_wrist: [46.3845, 69.701], right_ankle: [13.0221, 94.8218] }],
       [[-1, "heavy", 11, null], { top: [-89.4153, 77.4853], left_wrist: [-73.3115, 92.5026], right_ankle: [-3.1773, 69.4053] }],
       [[-1, "normal", 5, [1, 0]], { top: [-31.7187, 39.7945], left_wrist: [-11.2403, 31.678], right_ankle: [54.9152, 72.9923] }],
       [[1, "light", 42, [0, 0]], { top: [45.7266, 46.9988], left_wrist: [13.7494, 16.9287], right_ankle: [-34.2401, 20.9548] }],
     ];
     for (const [entry, ends] of before) {
-      const { points } = fall(...entry).at(3);
+      const { points } = fall(...how(...entry)).at(3);
       for (const [k, [x, y]] of Object.entries(ends)) {
         expect(points[k].x).toBeCloseTo(x, 3);
         expect(points[k].y).toBeCloseTo(y, 3);
@@ -134,7 +216,7 @@ describe("garments in a fall (fighter-garments)", () => {
   /** Standing and lying with every seed, the sides, the forces and the pushes in turn. */
   const FALLS = SEEDS.flatMap((seed, i): FallEntry[] => {
     const [side, force] = [i % 2 ? 1 : -1, ["light", "normal", "heavy"][i % 3]];
-    return [[side, force, seed, null], [side, force, seed, PUSHES[1 + (i % (PUSHES.length - 1))]]];
+    return [how(side, force, seed, null), how(side, force, seed, PUSHES[i % PUSHES.length])];
   });
   /** The hem's middle, and where the torso and the thighs alone would carry it. */
   const hem = (f: Fall) => {
@@ -146,19 +228,19 @@ describe("garments in a fall (fighter-garments)", () => {
 
   it('Scenario "The same twice": the body and every point of the skirt; another seed, another', () => {
     for (const push of [null, [1, 0]] as const) {
-      const entry: FallEntry = [1, "normal", 5, push as [number, number] | null];
+      const entry = how(1, "normal", 5, push as Way | null);
       const small = worn([skirt], entry);
       for (let t = 0; t < 3; t += 0.016) small.at(t);
       const once = worn([skirt], entry).at(3);
       expect(small.pose()).toEqual(once.pose());
       expect(spots(small)).toEqual(spots(once));
-      expect(spots(worn([skirt], [1, "normal", 6, entry[3]]).at(3))).not.toEqual(spots(once));
+      expect(spots(worn([skirt], how(1, "normal", 6, push as Way | null)).at(3))).not.toEqual(spots(once));
     }
   });
 
   it('Scenario "It lags": the hem trails the thighs on the way, and rests within 10 units of them', () => {
     for (const seed of SEEDS) {
-      const f = worn([skirt], [1, "normal", seed, null]);
+      const f = worn([skirt], how(1, "normal", seed, null));
       let behind = 0;
       let was = hem(f)[1];
       for (let t = 0.05; t < 0.6; t += 0.05) {

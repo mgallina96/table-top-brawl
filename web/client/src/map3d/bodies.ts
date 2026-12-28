@@ -423,8 +423,8 @@ function stainAt(p: Piece, u: number, v: number): number {
 /** The stains of each piece: `stain` painted by the card's painter on the figure standing, as on a card of that portrait
  * (`key`: the fighter), and each stained pixel put on the piece it is on. What a garment hides at the start stays clean.
  * `entry`: the fall whose garments they are (a skirt's width is its own). */
-export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, [side, force, seed]: FallEntry = [1, "normal", 0, null]): Stains {
-  const fall = new Fall(cut.portrait.parts!, bodyRows(cut.portrait), [side, force, seed, null]);
+export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, [side, force, seed, push, , room]: FallEntry = [1, "normal", 0, [0, 0], true, [3, 3, 3, 3]]): Stains {
+  const fall = new Fall(cut.portrait.parts!, bodyRows(cut.portrait), [side, force, seed, push, true, room]);
   const pose = fall.pose();
   const d = drawn(cut, pose, fall.nets);
   const clean = pixelsOf(cut, d);
@@ -509,7 +509,7 @@ export class Body {
   readonly border: HTMLCanvasElement | null;
   still = false; // the picture is the pose at rest: nothing more to draw
   tip = 0; // how far the card has tipped (0: at its lean, 1: flat)
-  middle: [number, number] = [0, 0]; // the body's middle from the figure's foot, in the canvas's pixels, y up
+  carry = 0; // how far the fall has carried the card's foot south, in the canvas's pixels
   private drawnAt = -1; // the fall's time the picture shows
   private readonly stains: Stains | null;
 
@@ -532,6 +532,12 @@ export class Body {
     return [this.cut.ox * PIXEL, (this.cut.h - this.cut.oy) * PIXEL];
   }
 
+  /** Killed lying: how far over the picture's foot the middle of the card they lay on is, in the canvas's pixels; null:
+   * killed standing. */
+  get lay(): number | null {
+    return this.entry[4] ? null : (FLOOR / 2) * this.cut.size * PIXEL;
+  }
+
   /** The pose at `t` seconds of the fall (Infinity: at rest) drawn; whether the picture changed. */
   draw(t: number): boolean {
     const { cut } = this;
@@ -540,9 +546,7 @@ export class Body {
     this.drawnAt = fall.t;
     this.still = fall.still;
     this.tip = fall.tip;
-    // one killed lying lies where their card did, and the blow's shove shows
-    const [x, y] = fall.flat ? [0, FLOOR / 2] : fall.middle();
-    this.middle = [x * cut.size * PIXEL, (FLOOR - y) * cut.size * PIXEL];
+    this.carry = fall.carry * cut.size * PIXEL;
     const d = drawn(cut, fall.pose(), fall.nets);
     const pixels = pixelsOf(cut, d);
     if (this.stains) soil(cut, pixels, d, this.stains);

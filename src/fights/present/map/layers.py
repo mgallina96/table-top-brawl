@@ -683,17 +683,19 @@ def figures_of(
 
 
 def falls_of(lying: Iterable[str], by_id: Mapping[str, dict], portraits: dict, portrait_of: dict) -> dict[str, tuple]:
-    """`(side, force, seed, push)` by id of the bodies in `lying` that go limp in 3D (map-3d-ragdoll).
+    """`(side, force, seed, push, stood, room)` by id of the bodies in `lying` that go limp in 3D (map-3d-ragdoll).
 
-    Those whose `fell` says how they died (falls.py) and whose portrait has parts; the push is None for one who died
-    standing (the side is their way then).
+    Those whose `fell` says how they died (falls.py) and whose portrait has parts; a save from before `room` was
+    recorded has all of it on every side.
     """
     out = {}
     for f in lying:
         s = R.st(by_id[f]) if f in by_id else {}
         fell = s.get("fell")
         if fell and "force" in fell and s.get("died_at") and portraits.get(portrait_of.get(f), {}).get("parts"):
-            out[f] = (fell["side"], fell["force"], FL.seed_of(f, s["died_at"]), None if fell["stood"] else fell["push"])
+            room = fell.get("room") or [FL.FAR] * len(FL.SIDES)
+            seed = FL.seed_of(f, s["died_at"])
+            out[f] = (fell["side"], fell["force"], seed, fell["push"], fell["stood"], room)
     return out
 
 

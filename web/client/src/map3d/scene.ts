@@ -85,6 +85,7 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
 export const FOLD_Y = 0.03; // a card folded onto its footprint lies this high (as a lying one does)
+export const BODY_Y = 0.028; // ... and a body in parts: under a living fighter who lies on the cell it reaches over
 export const SHEET_Y = 0.004; // the tactical sheet lies this high over the floor
 const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
 const LINE_ALPHA = 0.8; // a ghost's line down to the level shown: its opacity
@@ -843,16 +844,17 @@ export class Scene3D implements Stage {
   }
 
   /** A body's picture and its card at `now` (map-3d-ragdoll): the pose of the time since it fell. The card tips from its
-   * lean back onto the floor about its foot (one killed lying is flat throughout) and slides, so that the body's middle
-   * ends on its cell's. The tactical transition lays it flat sooner. */
+   * lean back onto the floor about its foot, which stays where they stood but for what the blow carries it up or down the
+   * map: the body lies where it fell. One killed lying is flat throughout, the middle of the card they lay on on their
+   * cell's. The tactical transition lays it flat sooner. */
   private collapse(s: Standing, body: Body, now: number): void {
     if (!body.still && body.draw(this.falling.since(s.card.key, now)))
       for (const m of [s.mesh, s.border]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
     const flat = Math.max(body.tip, this.fold.e);
     const px = s.card.w / cardSide(body.cut.portrait);
-    const [x, y] = [body.middle[0] * px, (body.middle[1] + RIM_PX) * px];
+    const foot = body.lay === null ? FOOT_AHEAD * s.card.size + body.carry * px : (body.lay + RIM_PX) * px;
     s.mesh.quaternion.setFromAxisAngle(X_AXIS, -(LEAN + (90 - LEAN) * flat) * RAD);
-    s.mesh.position.set(-x * flat, FOLD_Y * flat, FOOT_AHEAD * s.card.size * (1 - flat) + y * flat);
+    s.mesh.position.set(0, BODY_Y * flat, foot);
   }
 
   /** How much higher than their level a fighter at `p` stands: half the steps' height on a stair. */
@@ -1379,7 +1381,7 @@ export class Scene3D implements Stage {
     });
     const place = ({ s }: { s: Standing }) => ({ cell: s.card.cell, z: s.z });
     if (!this.leveled) {
-      if (cards.length) return place(cards[0]); // a card before anything in front of it, as its fighter is what one aims at
+      if (cards.length) return place(cards[0]); // a card before anything in front of it, as its fighter is what one aims at (the living come first)
       const cell = this.surface(this.storeys[0])?.cell;
       return cell ? { cell, z: 0 } : null;
     }
@@ -1390,7 +1392,8 @@ export class Scene3D implements Stage {
     });
     under.sort((a, b) => a.far - b.far);
     const near = under[0]?.far ?? Infinity;
-    const card = cards.sort((a, b) => a.far - b.far).find((c) => c.far <= near || c.s.shade?.visible);
+    // a living one before a body: it may lie on the next cell, over their feet
+    const card = cards.sort((a, b) => Number(b.s.card.tag) - Number(a.s.card.tag) || a.far - b.far).find((c) => c.far <= near || c.s.shade?.visible);
     if (card) return place(card);
     return under.length ? { cell: under[0].cell, z: under[0].z } : null;
   }

@@ -16,11 +16,14 @@ from fights.engine import dice as D
 from fights.engine import falls as FL
 from fights.engine import resolve as R
 from fights.engine import session as SS
+from fights.engine import state as SM
 from fights.present.map import layers as LY
 from test_portraits import portrait_sheet
 from test_web_mapview import act, fire_fight, map_node, motion_end, ops_of
 
 A, B, C = "aida_grassi", "zoie_ross", "pete_rammer"
+ALL = [3, 3, 3, 3]  # nothing solid within three cells
+LEGEND = {"#": {"name": "a wall", "blocks": True}, "_": {"name": "the drop", "open": True}}
 
 
 def dice() -> D.Scripted:
@@ -71,7 +74,7 @@ def test_killed_standing_by_a_heavy_blow(tmp_path):
     s = fight(tmp_path)
     changed(s, B, hp=1, max_hp=2)
     assert struck(s, A, B) >= 2  # noqa: PLR2004  half of it and more
-    assert status(s, B)["fell"] == {"side": 1, "force": "heavy", "stood": True, "push": [1, 0]}
+    assert status(s, B)["fell"] == {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}
 
 
 def test_knocked_down_then_killed(tmp_path):
@@ -81,7 +84,46 @@ def test_knocked_down_then_killed(tmp_path):
     assert status(s, B)["fell"] == {"side": 1}
     changed(s, B, max_hp=100, hp=-50)
     assert struck(s, C, B) < 15  # noqa: PLR2004  light: under 0.15 of 100
-    assert status(s, B)["fell"] == {"side": 1, "force": "light", "stood": False, "push": [-1, -1]}
+    assert status(s, B)["fell"] == {"side": 1, "force": "light", "stood": False, "push": [-1, -1], "room": ALL}
+
+
+def walled(rows: list[str], levels: tuple[list[str], ...] = ()) -> dict:
+    """The grid of a map with those rows, and levels over it."""
+    over = [{"name": f"floor {i}", "rows": r} for i, r in enumerate(levels, 1)]
+    return R.grid_of({"name": "Room", "rows": rows, "legend": LEGEND, **({"levels": over} if over else {})})
+
+
+def test_the_room_beside_a_wall(tmp_path):
+    """Scenario "The room beside a wall": B dies at 5,4 with a wall right to the east, one two cells north, open air three
+    cells west; the same after a turn on the map without the wall to the east.
+    """
+    rows = ["." * 16] * 10
+    rows[2] = ".....#.........."
+    rows[4] = ".._...#........."
+    s = fight(tmp_path, b=(5, 4), c=(4, 5))
+    session = s.presenter.session
+
+    def on(rows: list[str]) -> None:
+        defs = session.state.defs
+        session.state = session.state.replace(defs=SM.Defs(defs.sheets, defs.library, walled(rows)))
+
+    on(rows)
+    changed(s, B, hp=1, max_hp=2)
+    struck(s, A, B)
+    assert status(s, B)["fell"]["room"] == [2, 1, 0, 3]
+    rows[4] = ".._............."
+    on(rows)
+    struck(s, A, C)
+    assert status(s, B)["fell"]["room"] == [2, 1, 0, 3]
+
+
+def test_the_room_on_a_level():
+    """`room` is counted on the body's own level, whose edges are solid; all of it with no map or no cell."""
+    ground = ["......", "......", "......"]
+    grid = walled(ground, (["......", ".#....", "......"],))
+    assert FL.room_of(R.to_cell([1, 2, 1], grid), grid) == [1, 0, 3, 0]
+    assert FL.room_of((1, 2), grid) == [1, 2, 3, 0]
+    assert FL.room_of((1, 2), None) == FL.room_of(None, grid) == ALL
 
 
 @pytest.mark.parametrize(("share", "force"), [(0.1, "light"), (0.15, "normal"), (0.39, "normal"), (0.4, "heavy")])
@@ -124,7 +166,7 @@ def test_saved_undone_and_replayed(tmp_path):
     before = status(s, B)["fell"]
     struck(s, A, C)
     both = [status(s, f)["fell"] for f in (B, C)]
-    assert both == [{"side": -1}, {"side": 1, "force": "heavy", "stood": True, "push": [1, 0]}]
+    assert both == [{"side": -1}, {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}]
     for again in (SS.open_session(session.folder), SS.replay(session.folder)):
         assert [again.state.fighters[f]["fell"] for f in (B, C)] == both
     killed(s, A, B)
@@ -134,8 +176,8 @@ def test_saved_undone_and_replayed(tmp_path):
 
 
 def test_who_is_in_falls():
-    """Scenario "Who is in it": one with parts killed standing (no push), one with parts killed lying (a push), a body
-    without parts, one with no `fell` and one with parts lying alive: `falls` has the first two.
+    """Scenario "Who is in it": one with parts killed standing, one with parts killed lying (from a save without
+    `room`), a body without parts, one with no `fell` and one with parts lying alive: `falls` has the first two.
     """
 
     def body(**more) -> SimpleNamespace:
@@ -144,7 +186,7 @@ def test_who_is_in_falls():
     fell = {"side": -1, "force": "light"}
     alive = {"hp": 5, "max_hp": 10, "conditions": {"prone": None}, "position": [1, 1], "fell": {"side": 1}}
     who = {
-        "stood": body(fell={**fell, "stood": True, "push": [-1, 0]}),
+        "stood": body(fell={**fell, "stood": True, "push": [-1, 0], "room": [0, 3, 2, 1]}),
         "lay": body(fell={**fell, "stood": False, "push": [0, 1]}),
         "plain": body(fell={**fell, "stood": True, "push": [-1, 0]}),
         "old": body(),
@@ -154,8 +196,8 @@ def test_who_is_in_falls():
     names = dict.fromkeys(who, "jointed") | {"plain": "duo"}
     got = LY.falls_of(who, who, portraits, names)
     assert got == {
-        "stood": (-1, "light", zlib.crc32(b"stood:2,3"), None),
-        "lay": (-1, "light", zlib.crc32(b"lay:2,3"), [0, 1]),
+        "stood": (-1, "light", zlib.crc32(b"stood:2,3"), [-1, 0], True, [0, 3, 2, 1]),
+        "lay": (-1, "light", zlib.crc32(b"lay:2,3"), [0, 1], False, ALL),
     }
 
 
@@ -172,8 +214,8 @@ def test_after_the_blow(tmp_path):
     assert act(s, "jab")
     assert not any({"falls", "lying"} & set(op.get("f", {})) for op in ops_of(s.frame(), "map"))
     (last,) = [op["f"] for op in motion_end(s) if "falls" in op.get("f", {})]
-    side, force, seed, push = last["falls"][B]
-    assert [e[2] for e in last["lying"]] == [B] and (side, force, push) == (1, "heavy", None)
-    assert map_node(s)["falls"] == {B: [side, force, seed, None]}
+    side, force, seed, *how = last["falls"][B]
+    assert [e[2] for e in last["lying"]] == [B] and (side, force, how) == (1, "heavy", [[1, 0], True, ALL])
+    assert map_node(s)["falls"] == {B: [side, force, seed, *how]}
     again = SS.open_session(fp.session.folder).state.fighters[B]
     assert again["fell"] == status(s, B)["fell"] and FL.seed_of(B, again["died_at"]) == seed

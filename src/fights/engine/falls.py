@@ -2,7 +2,7 @@
 
 `recorded()` keeps it after each turn; the session calls it where it writes the turn's marks, so a replay writes the
 same. Its `side` is there from when a fighter starts lying until they get up: every screen that turns a lying fighter
-takes it. A death adds `force`, `stood` and `push`: the web client works the fall in 3D out of them
+takes it. A death adds `force`, `stood`, `push` and `room`: the web client works the fall in 3D out of them
 (`fights.present.map.layers`' `falls`). No rule and no AI decision reads it.
 """
 
@@ -22,6 +22,8 @@ RIGHT, LEFT = 1, -1  # the side a lying fighter fell to
 LYING = ("prone", "down", "unconscious")  # the conditions of who lies
 LIGHT, NORMAL, HEAVY = "light", "normal", "heavy"  # how hard they were struck down
 LIGHT_UNDER, HEAVY_FROM = 0.15, 0.4  # ... by the share of their max HP the turn took
+FAR = 3  # the most cells of room a death records on a side: no body and no piece of one reaches further
+SIDES = ((-1, 0), (0, -1), (1, 0), (0, 1))  # the sides `room` counts, in its order: west, north, east, south
 
 
 def side_of(column: int | None, actor_column: int | None) -> int:
@@ -64,10 +66,24 @@ def push_of(status: Mapping, actor: Mapping | None) -> list[int]:
     return [(a > b) - (a < b) for a, b in zip(here[:2], there[:2], strict=True)]
 
 
+def room_of(cell: Sequence[int] | None, grid: dict | None) -> list[int]:
+    """The cells free on each of SIDES of `cell` before the first that is solid (a wall, open air, off the map).
+
+    At most FAR each; FAR on every side with no cell or no map. In straight lines, on the cell's level (the levels are
+    bands of one grid, a row that is no cell between them).
+    """
+    if cell is None or grid is None:
+        return [FAR] * len(SIDES)
+    x, y = cell[:2]
+    return [
+        next((n for n in range(FAR) if R.blocking(grid, (x + dx * (n + 1), y + dy * (n + 1)))), FAR) for dx, dy in SIDES
+    ]
+
+
 def recorded(before: FightState, after: FightState, actor: str | None) -> FightState:
     """`after` with `fell` in the status of each fighter who lies after the turn of `actor` (None: nobody's turn)."""
     for i, s in after.fighters.items():
-        fell = _fell(before.fighters.get(i), s, after.fighters.get(actor) if actor != i else None)
+        fell = _fell(before.fighters.get(i), s, after.fighters.get(actor) if actor != i else None, after.defs.grid)
         if fell == s.get("fell"):
             continue
         status = {k: v for k, v in s.items() if k != "fell"}
@@ -75,7 +91,7 @@ def recorded(before: FightState, after: FightState, actor: str | None) -> FightS
     return after
 
 
-def _fell(old: Mapping | None, new: Mapping, actor: Mapping | None) -> dict | None:
+def _fell(old: Mapping | None, new: Mapping, actor: Mapping | None, grid: dict | None) -> dict | None:
     """A fighter's `fell` after a turn that took them from `old` to `new`; `actor`: who acted (None: no one else)."""
     if not is_down(new):
         return None
@@ -90,4 +106,5 @@ def _fell(old: Mapping | None, new: Mapping, actor: Mapping | None) -> dict | No
     if not dead:
         return {"side": side}
     force = force_of((old["hp"] - new["hp"]) / new["max_hp"])
-    return {"side": side, "force": force, "stood": not is_down(old), "push": push_of(new, actor)}
+    room = room_of(_cell(new), grid)
+    return {"side": side, "force": force, "stood": not is_down(old), "push": push_of(new, actor), "room": room}

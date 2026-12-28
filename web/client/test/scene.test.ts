@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTOR, MapCanvas, WATER, type Metrics } from "../src/grid";
 import { YOUNG_FRAME_MS, type GroundMark } from "../src/ground";
 import type { LivingEntry } from "../src/lying";
-import { Scene3D, type SceneData } from "../src/map3d/scene";
-import type { Portrait } from "../src/map3d/cards";
+import { BODY_Y, Scene3D, type SceneData } from "../src/map3d/scene";
+import { inkAt, type Portrait } from "../src/map3d/cards";
 import type { FallEntry } from "../src/map3d/ragdoll";
 import type { Cell, CellPatch } from "../src/protocol";
 import jointed from "../../../tests/fixtures/data/portraits/jointed.json";
@@ -202,8 +202,8 @@ describe("a body in parts (map-3d-ragdoll)", () => {
   type Card = { card: { key: string }; mesh: THREE.Mesh; border: THREE.Mesh | null; picture: HTMLCanvasElement };
   const portraits = { jointed: jointed as unknown as Portrait };
   const HEAD = portraits.jointed.palette[0];
-  const STOOD: FallEntry = [1, "heavy", 7, null];
-  const LAY: FallEntry = [1, "normal", 8, [1, 0]];
+  const STOOD: FallEntry = [1, "heavy", 7, [1, 0], true, [3, 3, 3, 3]];
+  const LAY: FallEntry = [1, "normal", 8, [1, 0], false, [3, 3, 3, 3]];
   const a = fighter(5, 4, "a");
   const at = (x: number, y: number) => ({ portraits, portraitOf: { a: "jointed", b: "jointed" }, living: [fighter(x, y, "a"), fighter(9, 6, "b")] });
   const down = (soil?: Record<string, number>): SceneData["lying"] => [[5, 4, "a", 1, soil]];
@@ -254,22 +254,56 @@ describe("a body in parts (map-3d-ragdoll)", () => {
     return seen;
   }
 
-  it('Scenario "A death seen": the picture changes as the card tips, then stays, flat, its middle on the cell\'s', () => {
+  it('Scenario "A death seen": the picture changes as the card tips, then stays, flat, where the fall left it', () => {
     shown(alive());
     scene.set(dead(STOOD));
     expect([falls(), turn()]).toEqual(["a,running", 0]);
+    const foot = () => [card().mesh.position.x, card().mesh.position.z];
+    const start = foot();
     tick(16);
     tick(284);
     expect([turn() > 0, turn() < 1]).toEqual([true, true]);
     expect(new Set(followed()).size).toBeGreaterThan(10);
     expect(turn()).toBe(1);
     const m = middle(card());
-    expect(m.y).toBeCloseTo(0.03, 5); // flat on the floor
-    expect(Math.hypot(m.x - 5.5, m.z - 4.5)).toBeLessThan(0.35);
+    expect(m.y).toBeCloseTo(BODY_Y, 5); // flat on the floor
+    expect(m.x - 5.5).toBeGreaterThan(0.6); // about a cell away, along the blow
+    expect(m.x - 5.5).toBeLessThan(1.4);
+    expect(Math.abs(m.z - 4.5)).toBeLessThan(0.5);
+    expect(foot()).toEqual(start); // "Never back": the foot is where they stood
     tick(); // the last pose's own render
     const [rest, renders] = [look(), scene.renders];
     for (let i = 0; i < 5; i++) tick();
     expect([look(), scene.renders]).toEqual([rest, renders]); // nothing more is drawn
+  });
+
+  it('Scenario "Never back": the foot never moves against the blow, and a blow from above or below carries it along', () => {
+    for (const push of [[1, 0], [0, 1], [0, -1]] as [number, number][]) {
+      scene.set(alive());
+      tick(400);
+      scene.set(dead([1, "heavy", 7, push, true, [3, 3, 3, 3]]));
+      let [x, z] = [card().mesh.position.x, card().mesh.position.z];
+      const from = z;
+      for (let i = 0; i < 200 && falls() !== "a,rest"; i++) {
+        tick(32);
+        const { x: nx, z: nz } = card().mesh.position;
+        expect(nx).toBeGreaterThanOrEqual(x);
+        expect((nz - z) * push[1]).toBeGreaterThanOrEqual(0);
+        [x, z] = [nx, nz];
+      }
+      expect(falls()).toBe("a,rest");
+      if (push[1]) expect((z - from) * push[1]).toBeGreaterThan(0.3);
+      else expect(z).toBe(from);
+    }
+  });
+
+  it("A body stops at the solid cells its entry tells of", () => {
+    shown(alive());
+    scene.set(dead([1, "heavy", 7, [1, 0], true, [3, 3, 0, 3]]));
+    followed();
+    const s = card();
+    const far = ink(s.picture).map((p) => placed(s, p).x).filter((x) => x > 6.12); // a hand's or a head's half past it
+    expect(far.length).toBe(0);
   });
 
   it('Scenario "Killed while down": flat throughout, from where and how their card lay, then limp', () => {
@@ -287,7 +321,7 @@ describe("a body in parts (map-3d-ragdoll)", () => {
       tick(32);
       turns.push(turn());
       seen.add(look());
-      expect(middle(card()).y).toBeCloseTo(0.03, 5);
+      expect(middle(card()).y).toBeCloseTo(BODY_Y, 5);
     }
     expect(new Set(turns)).toEqual(new Set([1]));
     expect(seen.size).toBeGreaterThan(10);
@@ -393,5 +427,25 @@ describe("a body in parts (map-3d-ragdoll)", () => {
     expect(far.length).toBeGreaterThan(100);
     const inner = far[Math.floor(far.length / 2)].w.clone().project(scene["camera"]);
     expect(scene.pick(((inner.x + 1) / 2) * 600, ((1 - inner.y) / 2) * 400)?.cell).toEqual([5, 4]);
+  });
+
+  it.each([false, true])('Scenario "Someone stands over it": a click on a living fighter over a body is theirs (levels: %s)', (leveled) => {
+    shown(alive());
+    const over = { living: [fighter(6, 4, "b")] };
+    scene.set(dead(STOOD, over));
+    followed();
+    if (leveled) Object.defineProperty(scene, "leveled", { get: () => true });
+    const [body, one] = [card(), card("b")];
+    scene["scene"].updateMatrixWorld();
+    // the places where the living one's ink is, and the body's under it on the same line of sight
+    const seen = ink(one.picture).map((p) => placed(one, p).project(scene["camera"])).map((v) => [((v.x + 1) / 2) * 600, ((1 - v.y) / 2) * 400]);
+    const ray = scene["ray"] as THREE.Raycaster;
+    const both = seen.filter(([x, y]) => {
+      scene.pick(x, y);
+      const hit = ray.intersectObject(body.mesh, false)[0];
+      return hit?.uv && inkAt(body.picture, hit.uv.x, hit.uv.y);
+    });
+    expect(both.length).toBeGreaterThan(20);
+    for (const [x, y] of both) expect(scene.pick(x, y)?.cell).toEqual([6, 4]);
   });
 });
