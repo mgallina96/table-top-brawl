@@ -143,7 +143,7 @@ holds its place and counts the new lines ("↓ 2 new") until you scroll down aga
 ### Zoom
 
 ctrl+plus and ctrl+minus zoom the map (the numpad's too, on any keyboard layout; the browser's own
-page zoom is left alone), from 50% to 400%: zoomed in, the cells are drawn bigger and the window holds fewer of them;
+page zoom is left alone), from 50% to 1000%: zoomed in, the cells are drawn bigger and the window holds fewer of them;
 zoomed out, more of the map fits. The wheel does nothing over a map. The line under the map says the zoom
 when it isn't 100%. ctrl+0 zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and kept
 fitted when the window is resized ("zoom fit" under the map); ctrl+0 again goes back to the zoom and the place you had, and ctrl+plus or

@@ -280,7 +280,7 @@ The client SHALL record its pace in `window.__fights`:
 
 ### Requirement: Zoom
 
-Ctrl+plus and ctrl+minus SHALL step a map's zoom through `ZOOMS` (plus: in) in the client, whatever key the layout puts
+Ctrl+plus and ctrl+minus SHALL step a map's zoom through `ZOOMS` (from 50% to 1000%; plus: in) in the client, whatever key the layout puts
 plus and minus on (`=` and `_` on theirs, the numpad's), stopping the browser's page zoom, on every map that has no fixed
 zoom; the screen's one map SHALL take them without the focus. The client SHALL draw every character of the map that
 many times bigger and fit the window to the pane at that zoom (fewer, bigger cells in the same room). The wheel SHALL

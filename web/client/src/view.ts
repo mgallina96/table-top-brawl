@@ -12,7 +12,7 @@
 export type XY = [number, number];
 export type Rect = [number, number, number, number]; // first column, first row, columns, rows
 
-export const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+export const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5, 6, 8, 10];
 export const MARGIN = 2; // the cells kept between a cell shown and the window's edges
 export const FIT_MIN = 0.25; // a fit's zooms: from here to the last of ZOOMS, in steps of ...
 export const FIT_STEP = 0.05;

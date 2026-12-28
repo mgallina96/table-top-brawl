@@ -32,7 +32,7 @@ TILT = 38  # the camera's tilt from straight down (scene.ts: TILT)
 FOOT_AHEAD = 0.3  # a card's foot south of its cell's centre (scene.ts: FOOT_AHEAD)
 CANVAS = "document.querySelector('canvas.map3d')"
 MODE = f"{CANVAS}?.dataset.mode"
-ZOOM_STEPS = 8  # the zooms there are (web/client/src/view.ts: ZOOMS)
+ZOOM_STEPS = 12  # the zooms there are (web/client/src/view.ts: ZOOMS)
 # a point of the scene (x, y, z in cells) on the page: the canvas's projection x view matrix (its `view` hook)
 PROJECT_JS = """([x, y, z]) => {
   const c = document.querySelector('canvas.map3d');

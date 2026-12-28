@@ -409,7 +409,7 @@ describe("the loose window (3D)", () => {
       cols = v.layout().cam[2];
       expect(middle()).toEqual(at);
     }
-    expect(v.zoom).toBe(4);
+    expect(v.zoom).toBe(10);
   });
 
   it('Scenario "The tactical view\'s place": the padding and the rulers before the window', () => {
