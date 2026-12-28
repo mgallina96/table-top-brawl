@@ -838,12 +838,22 @@ remembered in the data root's `settings.json`). Its shape, and why:
   importer works as it did, or approved portraits would move. 128 rows is the most that stays a mosaic: 192 starts to
   show eyes and a mouth. Look at `--preview` after touching any number: no test can say it looks right.
 - **A death goes limp in the client (map-3d-ragdoll).** The wire says how each body fell (`falls`: side, force, seed,
-  push), never a pose: `ragdoll.ts` works it out, with no clock and no `Math.random`, counting fixed steps, so a slow page, a
+  push, `stood`, room), never a pose: `ragdoll.ts` works it out, with no clock and no `Math.random`, counting fixed steps, so a slow page, a
   reload and another tab end in the same pose. The solver's numbers were approved by eye against
-  the prototype page kept with the change: don't tune them without looking.
+  the prototype pages kept with the changes: don't tune them without looking.
   Pitfall: a joint limit is put right by moving all three points by their masses. Moving only the far one adds momentum
   every step, and the body slides off or takes off. For the same reason the throw of a death with no blow has its
   mean taken off, or it drifts.
+- **Nothing drags a body back to its cell (free-falls).** The card tips about its foot, which stays where they stood; it
+  used to slide so that the body ended on its cell, and the fall looked like a rubber band. The solver's plane has only
+  the columns and the height, so the blow's share over the rows moves the whole card instead (`carry`), faster to the
+  south, as the tip alone already lays a body to the north. The body still counts, and is clicked, on its cell; it lies a hair
+  lower than a living card (`scene.ts`), or the two would flicker where they overlap.
+- **What is solid round the cell is held in the solver**, each round, not put right after it. Pitfall: to the north a
+  standing body must slide down the wall, its feet going out (`lean()` in `ragdoll.ts`): holding its points there instead
+  stretches the bones, and more rounds only make it slower. Its points are pressed only when the south is shut too, and the bones give a little
+  in a dead end or a cell shut on every side. No side holds a point nearer than it was before the blow: a standing figure is as wide as its
+  cell, a lying one wider. The garments' points are held too, or a hem goes into the wall.
 - **The body's mosaic is drawn again for each pose, never turned** (`bodies.ts`): turned mosaic pixels tear. The parts have twice the detail; a
   pixel is drawn when two of its four samples hit, in their commonest colour. Its canvas is much larger
   than a card (290 x 210 mosaic pixels at 96 rows, in proportion at others): thrown arms reach that far, and a tighter one cut hands off in a few seeds in a

@@ -271,8 +271,11 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 
 - **`fell` is status written by the session and read by no rule** (`falls.py`). `falls.recorded()` compares the
   state before and after the turn beside the turn's marks, so a replay and a redo write the same. `side` is there from when
-  a fighter starts lying until they get up; a death adds `force`, `stood` and `push`. It is recorded, not worked out by the
+  a fighter starts lying until they get up; a death adds `force`, `stood`, `push` and `room`. It is recorded, not worked out by the
   screen, because the actor's cell at that moment is gone afterwards.
+- `room` (the free cells on each side) is recorded for the same reason: a map whose walls change later must not move an
+  old body. It counts along the row and the column only, so a corner met diagonally can be overlapped, and from the
+  one cell in `died_at`, a big creature's too. Open air counts as solid: a body over a hole would float.
 - Who died standing has always lost over half their max HP in that turn, so their `force` is always heavy; light and
   normal are for the ones killed on the ground.
 - Both keys of the body on the map (`died_at`, `fell`) go together where a fighter stands again somewhere else

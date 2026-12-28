@@ -30,3 +30,18 @@ The prototype's `patch.py.txt` lists each change to the shipped `ragdoll.ts` as 
 - [A body lies on a neighbour's cell, under another fighter, and a click there on its ink picks its own cell] → living
   cards are drawn and clicked first; if it annoys in play, a click on a body could go to the cell under the mouse.
 - [Some bodies struck from above or below rest on bent knees] → seen in the approved prototype.
+
+## What changed in practice
+
+- **North and south hold one killed lying too.** The prototype held only the west and the east of a lying body; its
+  points are now held on all four sides, each no nearer than it was before the blow.
+- **Shut to the north and to the south**, a standing body can't slide out: it slides as far as the south lets it, then
+  its points are pressed under the north side too. Its bones keep their length in a corridor; they give up to 12% in a
+  dead end or a cell shut on every side. The sides a blow throws to, alone, never stretch it.
+- **The garments' points are held as well**: a hem went a quarter of a cell into the wall.
+- **"Away from the blow" from standing** is tested with pushes that have a column in them. With one straight up or down
+  the map a heavy blow always sends the head to the side; a light one (0.6 x 0.5 of a blow) may not in about 1 in 13,
+  but nobody dies standing of a light blow (`docs/dev/engine.md`).
+- **A body lies 0.002 of a cell lower than a living lying card**: the two can now overlap, in the same plane.
+- **A big creature's `room`** is counted from its `died_at` cell, and the client takes a cell to be a person's: a body in parts
+  larger than one cell could reach into a wall. No portrait with parts belongs to one today.
