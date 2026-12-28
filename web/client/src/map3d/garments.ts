@@ -59,7 +59,7 @@ export class Nets {
   /** How far apart the knees may go: a skirt's hem's width (Infinity with none). */
   readonly knees: number;
   private hung = false; // the points are at their first places
-  private readonly long: number; // how far down the thighs a skirt reaches, 1 the knees
+  readonly long: number; // how far down the thighs a skirt reaches, 1 the knees
 
   /** `px`: the parts' pixels to one of the fall's units; `rest`: the T-pose's joints; `sway`: the way the body is
    * thrown, [x, y] signs; `chance`: numbers from 0 to 1, by the fall's seed. */

@@ -211,13 +211,13 @@ export class Fall {
   readonly rest: Record<string, [number, number]>;
   readonly points: Record<string, Point> = {};
   readonly bones: [string, string, number][] = []; // two points and their distance
-  private readonly restAngle: Record<string, number> = {};
+  readonly restAngle: Record<string, number> = {};
   private readonly tipFor: number;
   private readonly spread: [number, number];
   private landed = false;
   /** How far each joint may turn, in degrees: BONES' limits, wide enough for the pose the figure starts in. */
   readonly limits: Record<string, [number, number]>;
-  private readonly worn: Nets;
+  readonly worn: Nets;
   private readonly all: Point[];
   private readonly links: [Point, Point, number][];
   /** What came off, each in one piece, in `lost`'s order. */
