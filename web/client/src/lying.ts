@@ -10,7 +10,7 @@ export type SoilShares = Record<string, number>;
 /** A lying fighter on the wire: their label's column and row in the node's cells, their key, the side (1: to the
  * right, clockwise; -1: to the left), their soil (fighter-soil) and their material and colour ("oil:#1a4fd0",
  * gore-effects; none: plain blood in the tileset's colour). */
-export type LyingEntry = [number, number, string, number, SoilShares?, string?]; // 5th: soil, 6th: material (gore-effects)
+export type LyingEntry = [number, number, string, number, SoilShares?, string?, string?]; // 5th: soil, 6th: material (gore-effects), 7th: the label of one in `covered`
 /** A living fighter on the wire: their cell in the node's cells and their key (an old server's has none), their soil
  * (fighter-soil), their material ("" plain blood, gore-effects), their side colour and their label (side-overlay). */
 export type LivingEntry = [number, number, string?, SoilShares?, string?, string?, string?];

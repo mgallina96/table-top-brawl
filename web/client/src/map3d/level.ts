@@ -73,6 +73,7 @@ export interface SceneData {
   calls: CallEntry[]; // the callouts shown
   upright: string[]; // the figures as tall as a person (one-cell humanoids)
   lying: LyingEntry[];
+  covered: LyingEntry[]; // the bodies the flat map has no room for: someone stands on them, or another died over them
   figures: FigureEntry[];
   icons: Record<string, IconShape[]>;
   portraits: Record<string, Portrait>;

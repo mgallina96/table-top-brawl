@@ -382,6 +382,11 @@ describe("the fighters in order", () => {
 });
 
 describe("the loose window (3D)", () => {
+  it('Scenario "Nobody to look at": a finished fight opens on the middle of its map', () => {
+    const [x, y, cols, rows] = made({ levels: one([10, 10]), loose: true, opens: "grow" }, 40, 20).layout().cam;
+    expect([x + Math.floor(cols / 2), y + Math.floor(rows / 2)]).toEqual([5, 5]);
+  });
+
   it('Scenario "Past the map\'s edge": the middle cell on the map, the strict one inside it', () => {
     const v = made({ levels: one([40, 40]), loose: true, actor: [3, 3] });
     v.act("recentre");

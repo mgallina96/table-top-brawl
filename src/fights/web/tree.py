@@ -402,6 +402,7 @@ class Serializer:
                 "raised": [list(x) for x in c.raised],
                 "living": [list(x) for x in c.living],
                 "lying": [list(x) for x in c.lying],
+                "covered": [list(x) for x in c.covered],  # web-map-3d
                 "fog": dict(c.fog) if c.fog else None,
                 "mark_style": dict(c.mark_style or {}),
                 "liquid": {k: [list(x) for x in cells] for k, cells in (c.liquid or {}).items()},  # liquid-surfaces

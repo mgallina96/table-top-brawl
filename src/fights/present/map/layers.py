@@ -47,7 +47,7 @@ from fights.present.map.draw import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
     from fights.present.map.draw import Frame, Viewport
 
@@ -172,9 +172,24 @@ def ground_layers(
     sides = sides or {}
     figured = {R.fid(c) for c in chars if has_figure(c)} if look is not None else set()
     by_id = {R.fid(c): c for c in chars}
+    lain = lying_cells(grid, chars, figured)
     lying = tuple(
         (x + dx0, y + dy0, f, sides.get(f, RIGHT), soil_shares(by_id.get(f)), *stain_look(by_id.get(f) or {}))
-        for f, (x, y) in lying_cells(grid, chars, figured).items()
+        for f, (x, y) in lain.items()
+        if near((x, y))
+    )
+    names = [c["name"] for c in chars]
+    covered = tuple(
+        (
+            x + dx0,
+            y + dy0,
+            f,
+            sides.get(f, RIGHT),
+            soil_shares(c),
+            *(stain_look(c) or ("",)),
+            label_of(c["name"], names),
+        )
+        for f, c, (x, y) in covered_bodies(grid, chars, {*lain, *figured})
         if near((x, y))
     )
     figures: tuple = ()
@@ -183,7 +198,7 @@ def ground_layers(
         figures = figures_of(grid, chars, look, (dx0, dy0), near)
         frames = tuple(figures_of(grid, chars, look, (dx0, dy0), near, moved=frame.fighters) for frame in anim)
     icon_names = sorted({f[4] for f in (*figures, *(f for fr in frames for f in fr))})
-    shown = {e[2] for es in (living, *living_frames) for e in es} | {e[2] for e in lying}
+    shown = {e[2] for es in (living, *living_frames) for e in es} | {e[2] for e in (*lying, *covered)}
     portraits, portrait_of = portraits_of(by_id[f] for f in sorted(shown) if f in by_id)
     style = marks_of(load_tileset(tileset))
     return {
@@ -194,7 +209,7 @@ def ground_layers(
         "upright": tuple(sorted(f for f in {x[3] for x in figures} if upright(by_id[f]))),
         "portraits": portraits,
         "portrait_of": portrait_of,
-        "falls": (falls := falls_of((e[2] for e in lying), by_id, portraits, portrait_of)),
+        "falls": (falls := falls_of((e[2] for e in (*lying, *covered)), by_id, portraits, portrait_of)),
         "lost": lost_of(falls, by_id),
         "effects": (
             *fire_effects(anim, (dx0, dy0), near),
@@ -214,6 +229,7 @@ def ground_layers(
         "call_frames": tuple(calls_of(f.calls, (dx0, dy0), span) for f in anim),
         "strikes": strikes_of(anim, chars, actor, (dx0, dy0), span),
         "lying": lying,
+        "covered": covered,
         "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
         "mark_style": {
             "opacity": style["opacity"],
@@ -622,6 +638,19 @@ def lying_cells(grid: dict, chars: Iterable[dict], figured: Collection[str] = ()
     return out
 
 
+def covered_bodies(
+    grid: dict, chars: Iterable[dict], shown: Collection[str]
+) -> Iterator[tuple[str, dict, tuple[int, int]]]:
+    """`(id, fighter, cell)` of the bodies on the map that aren't in `shown` (web-map-3d).
+
+    The flat map writes one label a cell, so lying_cells() leaves out a body someone stands on, or another died over.
+    The 3D view has room for them all.
+    """
+    for c in chars:
+        if R.fid(c) not in shown:
+            yield from ((R.fid(c), c, cell) for cell in bodies(grid, [c]))
+
+
 def upright(c: dict) -> bool:
     """`c`, drawn as an icon, stands as tall as a person in the 3D view: a humanoid on one cell (a ghoul)."""
     return R.foot(c) == 1 and R.creature_type(c) == "humanoid"
@@ -688,7 +717,7 @@ def figures_of(
 
 
 def falls_of(lying: Iterable[str], by_id: Mapping[str, dict], portraits: dict, portrait_of: dict) -> dict[str, tuple]:
-    """`(side, force, seed, push, stood, room)` by id of the bodies in `lying` that go limp in 3D (map-3d-ragdoll).
+    """`(side, force, seed, push, stood, room)` by id of the bodies of `lying` that go limp in 3D (map-3d-ragdoll).
 
     Those whose `fell` says how they died (falls.py) and whose portrait has parts; a save from before `room` was
     recorded has all of it on every side.

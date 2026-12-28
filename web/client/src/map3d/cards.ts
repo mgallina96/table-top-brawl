@@ -139,10 +139,10 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
     alive.add(key);
     out.push(card(key, col, row, colour || figs.get(key)?.[5] || BODY_COLOUR, label ?? at(col, row)?.[0]?.trim() ?? "", true));
   }
-  for (const [col, row, key] of lying) {
+  for (const [col, row, key, , , , label] of lying) {
     if (alive.has(key)) continue;
-    const cell = at(col, row);
-    out.push(card(key, col, row, figs.get(key)?.[5] || cell?.[1] || BODY_COLOUR, cell?.[0]?.trim() ?? "", false));
+    const cell = label === undefined ? at(col, row) : [label, BODY_COLOUR]; // its cell shows who stands on it
+    out.push(card(key, col, row, figs.get(key)?.[5] || (cell?.[1] as string) || BODY_COLOUR, cell?.[0]?.trim() ?? "", false));
   }
   return out;
 }

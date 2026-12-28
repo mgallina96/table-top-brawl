@@ -56,7 +56,7 @@ PAGE_KEYS = frozenset({"pageup", "pagedown"})
 MAP_ACTIONS = frozenset({"down", "up", "move", "leave", "cursor"})
 BESIDE_FIELDS = ("text", "cards")  # what a motion's frames change on another component (tree.beside_field())
 # held back while its motion plays (hold_ground()): the spills too, so a puddle lands as the spray ends
-HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "falls", "lost", "spills"})
+HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "covered", "falls", "lost", "spills"})
 # the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
 # the GIL for the whole interval each time the loop's thread gave it up for a system call, so a frame of a few
 # hundred path lookups took seconds (a click opening a choice on the scenario form: 13 s)

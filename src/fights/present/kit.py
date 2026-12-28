@@ -785,6 +785,7 @@ class MapLayers(Component):
     raised: tuple = ()
     living: tuple = ()
     lying: tuple = ()
+    covered: tuple = ()  # web-map-3d: the bodies `lying` leaves out (layers.covered_bodies())
     fog: dict | None = None
     mark_style: dict | None = None
     liquid: dict | None = None  # liquid-surfaces: {"water": cells, "lava": cells} (the level's and one cell round)

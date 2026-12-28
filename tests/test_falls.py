@@ -230,6 +230,30 @@ def test_after_the_blow(tmp_path):
     assert again["fell"] == status(s, B)["fell"] and FL.seed_of(B, again["died_at"]) == seed
 
 
+def test_bodies_on_one_cell(tmp_path):
+    """Scenario "Stepped on" (web-map-3d): B dead, then C dead on B's cell, then A standing there: `lying` has the one
+    the flat map writes, `covered` the others, and `falls` them all.
+    """
+    s = fight(tmp_path, c=(7, 4), parts=True)
+    killed(s, A, B)
+    cell = tuple(status(s, B)["died_at"])
+    fp = s.presenter
+
+    def shown() -> tuple[list, list, set]:
+        fp.board.refresh_map()
+        n = map_node(s)
+        return [e[2] for e in n["lying"]], [[e[2], e[6]] for e in n["covered"]], set(n["falls"])
+
+    assert shown() == ([B], [], {B})
+    changed(s, C, hp=-20, position=None, died_at=cell)
+    lying, covered, falls = shown()
+    assert len(lying) == len(covered) == 1 and {lying[0], covered[0][0]} == {B, C} and B in falls
+    fp.session.place(A, cell)
+    lying, covered, falls = shown()
+    assert lying == [] and {f for f, _ in covered} == {B, C} and B in falls
+    assert all(len(label) == 2 for _, label in covered)  # noqa: PLR2004  a label's two characters
+
+
 # ----------------------------------------------------------------------------- what a kill takes off (dismemberment)
 
 

@@ -163,6 +163,7 @@
       solids: l.solids as Solids,
       living: (l.living as LivingEntry[] | undefined) ?? EMPTY,
       lying: (l.lying as LyingEntry[] | undefined) ?? EMPTY,
+      covered: (l.covered as LyingEntry[] | undefined) ?? EMPTY,
       figures: (l.figures as FigureEntry[] | undefined) ?? EMPTY,
       calls: (l.calls as CallEntry[] | undefined) ?? EMPTY,
       upright: (l.upright as string[] | undefined) ?? EMPTY,

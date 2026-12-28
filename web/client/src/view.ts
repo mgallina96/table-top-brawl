@@ -313,6 +313,7 @@ export class MapView {
   /** The window's size for the pane and the zoom, its first cell kept (a loose window: its middle cell). */
   private fit(): void {
     if (!this.f || !this.sized) return;
+    const first = this.opening;
     if (this.f.fixed !== null) this.zoom = this.f.fixed;
     else if (this.opening && this.lv.ready) {
       this.opening = false; // as the map opens, never after
@@ -324,7 +325,8 @@ export class MapView {
     const { cols, rows, ruler } = this.room(this.zoom);
     const [c, r] = [cols - Number(ruler), rows - Number(ruler)];
     if (this.loose) {
-      const [mx, my] = this.middle();
+      // as it opens, the map's middle: a fight that is over has no actor to look at
+      const [mx, my] = first ? [half(w), half(h)] : this.middle();
       [this.cols, this.rows] = [c, r];
       [this.x, this.y] = [mx - half(c), my - half(r)];
     } else {

@@ -54,7 +54,12 @@ on the flat map, with no message. While the middle button drags, the floor's poi
 following it with no glide and the window following cell by cell, both stopping where the window's middle cell would
 leave the map; the release SHALL settle the camera on the window. Every zoom step SHALL
 change the window's size; a zoom SHALL keep the middle of a view the player panned. A fight opened in 3D on a map its pane
-holds whole at 100% SHALL open zoomed to fit.
+holds whole at 100% SHALL open zoomed to fit. With nobody to look at (a fight that is over) it SHALL open on the map's middle.
+
+#### Scenario: Nobody to look at
+
+- **WHEN** a finished fight on a room of 10 x 10 cells is opened again in 3D
+- **THEN** the window's middle cell is the room's
 
 #### Scenario: The camera after a pan
 
@@ -197,6 +202,14 @@ side's colour, a portrait's card no label. The ring of the side's colour at its 
 label above it SHALL show only while the side overlay shows (The side overlay in 3D), the tag drawn over everything.
 A lying fighter and a body SHALL lie flat on their cell, turned to the side they fell to; a lying fighter SHALL keep
 their name tag, over the lying card, while the side overlay shows; a body SHALL have no name tag and no ring.
+Every body SHALL be drawn, whoever stands on its cell or died there after it: the map node SHALL carry `covered`, the bodies that
+`lying` leaves out as the flat map writes one label a cell, each `[col, row, key, side, soil, material, label]`; `falls`, `lost` and the
+portraits SHALL hold theirs too, it SHALL be held back while a motion plays as `lying` is, and the flat map SHALL not draw it.
+
+#### Scenario: Stepped on
+
+- **WHEN** a fighter dies, another dies on the same cell, and a third then stands on it
+- **THEN** the 3D view shows both bodies under the one standing, and the flat map that one's label alone
 
 #### Scenario: Two fighters and a dragon
 

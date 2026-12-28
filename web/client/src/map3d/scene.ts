@@ -492,7 +492,7 @@ export class Scene3D implements Stage {
     const all = this.storeys.flatMap((s) => (s.data ? [s.data] : []));
     const [c0, r0, cw, rh] = this.level.win;
     const inView = (c: number, r: number) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh;
-    this.lying.update(all.flatMap((d) => d.lying), all.flatMap((d) => d.living), performance.now(), inView);
+    this.lying.update(all.flatMap((d) => [...d.lying, ...d.covered]), all.flatMap((d) => d.living), performance.now(), inView);
     const alive = all.flatMap((d) => d.living).filter((e) => inView(e[0], e[1]) && e[2] !== undefined);
     this.falling.update(all.flatMap((d) => Object.keys(d.falls)), alive.map((e) => e[2]!), performance.now());
     this.setCards();
@@ -650,7 +650,7 @@ export class Scene3D implements Stage {
   private cardsNow(): { card: Card; z: number }[] {
     const out: { card: Card; z: number }[] = [];
     for (const { data: d, grid, z } of this.storeys)
-      if (d) for (const card of cardsOf(d.living, d.lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost, [d.mostCovered, d.spareFace])) out.push({ card, z }); // the cells as patched
+      if (d) for (const card of cardsOf(d.living, [...d.lying, ...d.covered], d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost, [d.mostCovered, d.spareFace])) out.push({ card, z }); // the cells as patched
     if (!this.leveled) return out;
     // one card a fighter, on whichever level they live
     const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));

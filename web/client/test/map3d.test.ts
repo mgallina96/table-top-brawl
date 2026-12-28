@@ -5,7 +5,7 @@ import { createCanvas, Path2D as SkiaPath2D } from "@napi-rs/canvas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MakeCanvas } from "../src/icons";
 import type { Cell } from "../src/protocol";
-import { bodyRows, BORDER_PX, borderCanvas, cardCanvas, cardSide, chestLabel, cardsOf, CHEST_W, inkAt, inkBox, looksOf, PERSON_CELLS, PLATE, PORTRAIT_PX, type Card, type Portrait } from "../src/map3d/cards";
+import { BODY_COLOUR, bodyRows, BORDER_PX, borderCanvas, cardCanvas, cardSide, chestLabel, cardsOf, CHEST_W, inkAt, inkBox, looksOf, PERSON_CELLS, PLATE, PORTRAIT_PX, type Card, type Portrait } from "../src/map3d/cards";
 import { type Cover, stainKey } from "../src/bloodied";
 import type { FigureEntry, IconShape } from "../src/icons";
 
@@ -285,6 +285,16 @@ describe("cards soiled and labelled (map-3d-cards)", () => {
     const found = changed(clean, cardCanvas(card, {}, make));
     expect(found.length).toBeGreaterThan(500);
     expect(found.filter((p) => p.x >= x && p.x < x + w && p.y >= y && p.y < y + h)).toEqual([]);
+  });
+});
+
+describe("bodies on one cell", () => {
+  it('Scenario "Stepped on": a covered body has a card of its own, with its own label, beside who stands there', () => {
+    const cells = Array.from({ length: 5 }, () => Array.from({ length: 5 }, (): Cell => ["Dr", "#00f", "#000", 0]));
+    const cards = cardsOf([[2, 2, "dr"]], [[2, 2, "ar", 1, { blood: 0.5 }, "", "Ar"]], [], cells, true);
+    expect(cards.map((c) => [c.key, c.label, c.lying, c.cell])).toEqual([["dr", "Dr", false, [2, 2]], ["ar", "Ar", true, [2, 2]]]);
+    expect(cards[1].colour).toBe(BODY_COLOUR);
+    expect(cards[1].stain).not.toBeNull();
   });
 });
 
