@@ -23,7 +23,7 @@
 
 ## 5. The fighters
 
-- [ ] 5.1 Import Daisy Murray and Marie-Claire Girardot from `image_sets/` (the `_L1` pictures), previews shown to the user first; the pictures themselves aren't committed
+- [x] 5.1 Import Daisy Murray and Marie-Claire Girardot from `image_sets/` (the `_L1` pictures), previews shown to the user first; the pictures themselves aren't committed
 
 ## 6. Look at it
 

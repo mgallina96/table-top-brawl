@@ -755,6 +755,13 @@ def portrait_parts() -> dict:
         behind={"type": "boolean", "description": "Drawn behind the legs: a coat's lining."},
         closed={"type": "boolean", "description": "A skirt: it goes all round, on both legs, in front of them."},
     )
+    back = record(
+        ["pieces"],
+        pieces=record(list(PT.PIECES), **dict.fromkeys(PT.PIECES, piece))
+        | {"description": "The ten parts from behind, mirrored into the front's places."},
+        garments=listing(piece) | {"description": "Each of the parts' garments from behind, in the same order."},
+        hair=piece | {"description": "What hangs from the head over the back."},
+    )
     return record(
         ["scale", "joints", "pieces"],
         scale={"const": PT.SCALE, "description": "The parts' pixels to one of the portrait's."},
@@ -766,6 +773,7 @@ def portrait_parts() -> dict:
         | {"description": "The ten parts of the body, cut from a T-pose."},
         garments=listing(garment)
         | {"description": "What hangs over the legs (a skirt, a coat's panels), from the back to the front."},
+        back=back | {"description": "The same body from behind (fights-portrait --t-pose-back makes it)."},
     ) | {"description": "The body in parts, for a death in the 3D view (fights-portrait --t-pose makes them)."}
 
 

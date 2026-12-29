@@ -574,6 +574,424 @@
             "additionalProperties": false
           },
           "description": "What hangs over the legs (a skirt, a coat's panels), from the back to the front."
+        },
+        "back": {
+          "type": "object",
+          "properties": {
+            "pieces": {
+              "type": "object",
+              "properties": {
+                "head": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                },
+                "torso": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                },
+                "left_upper_arm": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                },
+                "left_lower_arm": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                },
+                "left_upper_leg": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                },
+                "left_lower_leg": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                },
+                "right_upper_arm": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                },
+                "right_lower_arm": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                },
+                "right_upper_leg": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                },
+                "right_lower_leg": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its left edge in the T-pose, in the parts' pixels."
+                    },
+                    "y": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 384,
+                      "description": "Its top edge."
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      },
+                      "minItems": 1,
+                      "description": "Its rows, as the portrait's."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "head",
+                "torso",
+                "left_upper_arm",
+                "left_lower_arm",
+                "left_upper_leg",
+                "left_lower_leg",
+                "right_upper_arm",
+                "right_lower_arm",
+                "right_upper_leg",
+                "right_lower_leg"
+              ],
+              "additionalProperties": false,
+              "description": "The ten parts from behind, mirrored into the front's places."
+            },
+            "garments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 384,
+                    "description": "Its left edge in the T-pose, in the parts' pixels."
+                  },
+                  "y": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 384,
+                    "description": "Its top edge."
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "rows"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Each of the parts' garments from behind, in the same order."
+            },
+            "hair": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 384,
+                  "description": "Its left edge in the T-pose, in the parts' pixels."
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 384,
+                  "description": "Its top edge."
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                  },
+                  "minItems": 1,
+                  "description": "Its rows, as the portrait's."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "rows"
+              ],
+              "additionalProperties": false,
+              "description": "What hangs from the head over the back."
+            }
+          },
+          "required": [
+            "pieces"
+          ],
+          "additionalProperties": false,
+          "description": "The same body from behind (fights-portrait --t-pose-back makes it)."
         }
       },
       "required": [
