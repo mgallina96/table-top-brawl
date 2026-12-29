@@ -18,13 +18,28 @@ import { Nets, type Garment, type Net, type NetPoint } from "./garments";
 
 /** A portrait's body in parts (portraits.py): left and right are the picture's; `joints` and the pieces' places are in
  * the parts' pixels, `scale` of them to one of the portrait's; `stand`: each piece's angle in the portrait's pose;
- * `garments`: what hangs over the legs, from the back to the front. */
+ * `garments`: what hangs over the legs, from the back to the front; `back`: the same body from behind (drag.ts alone turns
+ * one over). */
 export interface Parts {
   scale: number;
   joints: Record<string, [number, number]>;
   stand?: Record<string, number>;
-  pieces: Record<string, { x: number; y: number; rows: string[] }>;
+  pieces: Record<string, Shape>;
   garments?: Garment[];
+  back?: Back;
+}
+/** The same body seen from behind, mirrored into the front's places: its pieces, the garments' other sides, as many and in the
+ * same order, and the hair that hangs from the head over the back. */
+export interface Back {
+  pieces: Record<string, Shape>;
+  garments?: Shape[];
+  hair?: Shape;
+}
+/** A picture's place and its rows. */
+export interface Shape {
+  x: number;
+  y: number;
+  rows: string[];
 }
 
 /** How a fighter fell, as the map node's `falls` has it: the side (1 right, -1 left), the force, the seed, the push (the
@@ -232,6 +247,8 @@ export class Fall {
   private speed = 0; // the carry's
   /** How far from their cell's middle the solid cells are: west, north, east, south. */
   private readonly solid: [number, number, number, number];
+  /** Its portrait has a back. */
+  readonly backed: boolean;
   private held: Held<Point>[] = []; // every point, from the first step on
   private draped: Held<NetPoint>[] = []; // ... and the garments'
   /** One killed standing: the lines in their plane where the solid cells to the north and to the south are. */
@@ -239,6 +256,7 @@ export class Fall {
 
   constructor(parts: Parts, tall: number, [side, force, seed, push, stood, room]: FallEntry, lost: LostEntry | null = null) {
     this.flat = !stood;
+    this.backed = !!parts.back;
     this.solid = room.map((free) => (free + 0.5) * CELL) as [number, number, number, number];
     const j = (this.rest = jointsOf(parts, tall));
     const stand = parts.stand ?? {};

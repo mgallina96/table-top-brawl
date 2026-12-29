@@ -55,10 +55,19 @@ const UP: V = [0, 1, 0];
 const WORLD: [V, V, V] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const TOP_SPEED = 1700;
 const LOOK = 12; // how fast a part's picture turns, radians a second
+const FOLLOW = [120, 60] as const; // ... the trunk's while it turns over: how soon, and how fast at the most
 const DRY = 220; // the joints' friction, whatever their speed
 const EASE = 150; // how fast a joint past its limit comes back, degrees a second: put right at once it was flung
 const EASE_OUT = 90; // ... and a part that starts inside something solid comes out of it, units a second
 export const WAIST = 0.42; // where the spine bends: this share of the way from the pelvis to the neck
+// a body with a back, approved by eye as FEEL was (openspec: real-backs)
+const FACE = 32; // it looks at the camera, or away (lying: up or down), to within this, in degrees
+const END_ON = 57; // off the floor its trunk's length is this near to square to the camera at the most (it hangs at 52)
+const TURN = { slow: 7, more: 15, late: 0.35, on: 14 }; // a turn over: radians a second at its ends, and more edge on; held back, it goes on for so long (s) this fast
+const HELD_SPIN = [2.5, 7] as const; // how fast it stops spinning in the hand, with no back and with one
+/** When the hand rolls a lying body over: it moves this fast (cells a second), and holds it this far off its side (degrees)
+ * for so long (seconds); then not again for `rest`. */
+const URGE = { speed: 1.5, angle: 30, time: 0.2, rest: 1.2 };
 const SPINE = { bend: 40, turn: 28 }; // the chest against the hips, degrees
 const CHEST = ["neck", "left_shoulder", "right_shoulder", "waist", "sternum"];
 const HIPS = ["pelvis", "left_hip", "right_hip", "waist", "belly"];
@@ -242,6 +251,14 @@ export class Rag {
   /** The limbs it has, each after the one it hangs from. */
   readonly limbs: string[];
   awake = false;
+  /** It has a back, and a trunk to tell its sides by: it is held to the one it is on. */
+  readonly backed: boolean;
+  /** The side it shows, all of it: 1 its front, -1 its back. A state, that nothing but a turn over changes. */
+  shows: 1 | -1 = 1;
+  /** It is turning over: which way about `axis`, how much is left and how much there was, to which side, for how long it was held back. */
+  over: { way: number; left: number; all: number; axis: V; to: 1 | -1; late: number } | null = null;
+  private pressed = 0; // for how long the hand has been rolling it off its side, and which way
+  private rested = 1; // seconds since it last turned over
   grip: [Point, number][] | null = null;
   lifting = false;
   /** Where the mouse has the hand, east and south. */
@@ -315,6 +332,7 @@ export class Rag {
     this.links = [...(chested ? rigid(CHEST) : []), ...(hipped ? rigid(HIPS) : []), ...this.limbs.map((n) => link(BONES[n].joint, BONES[n].end))];
     [this.upper, this.lower] = [chested ? CHEST.map((k) => p[k]) : [], hipped ? HIPS.map((k) => p[k]) : []];
     this.trunk = chested || hipped ? TRUNK.flatMap((k) => (p[k] ? [p[k]] : [])) : [];
+    this.backed = fall.backed && this.trunk.length > 0;
     this.tied = TIED.flatMap(([a, b]): [Point, Point][] => (p[a] && p[b] ? [[p[a], p[b]]] : []));
     this.knees = p.left_knee && p.right_knee && fall.worn.knees < Infinity ? [p.left_knee, p.right_knee] : null;
     this.samples = [
@@ -490,7 +508,7 @@ export class Rag {
     const out: Record<string, Frame> = {};
     for (const [name, f] of Object.entries(truly)) {
       const was = aims ? undefined : this.looks[name];
-      const face = was ? carried(was.face, was.d, f.len) : seen(f.face, f.len, LEAST[name] ?? 1);
+      const face = was ? carried(was.face, was.d, f.len) : seen(f.face, f.len, this.least(name), this.shows);
       out[name] = framed(f.o, f.len, face, this.fall.restAngle[name] ?? this.spineAngle, [f.rx, f.ry]);
     }
     return out;
@@ -503,13 +521,31 @@ export class Rag {
 
   /** Once a step: each part's picture turns toward the way it should look, no faster than the eye follows. */
   private turnLooks(truly: Record<string, Frame>): void {
+    const swapped = this.passes();
     for (const [name, { len: d, face: way }] of Object.entries(truly)) {
-      const aim = seen(way, d, LEAST[name] ?? 1);
-      const was = this.looks[name];
+      const flat = this.over && LEAST[name]; // turning over: as it truly is, through edge on and out the other side
+      const aim = flat ? way : seen(way, d, this.least(name), this.shows);
+      let was = this.looks[name];
+      if (was && swapped && !LEAST[name]) was = { d, face: mirrored(carried(was.face, was.d, d), d) }; // a limb is round: its other side at once
       const face = was ? carried(was.face, was.d, d) : aim;
       const off = Math.atan2(dot(cross(face, aim), d), dot(face, aim));
-      this.looks[name] = { d, face: spun(face, d, Math.sign(off) * Math.min(Math.abs(off) * 30, LOOK) * H) };
+      const [soon, most] = flat ? FOLLOW : [30, LOOK];
+      this.looks[name] = { d, face: spun(face, d, Math.sign(off) * Math.min(Math.abs(off) * soon, most) * H) };
     }
+  }
+
+  private least(name: string): number {
+    return this.backed && LEAST[name] ? SQUARE : (LEAST[name] ?? 1);
+  }
+
+  /** Once a step: whether a body that turns over comes to its other side now, its trunk's picture going through edge on. */
+  private passes(): boolean {
+    const look = this.over && this.over.to !== this.shows ? (this.looks.chest ?? this.looks.hips) : null;
+    if (!look) return false;
+    const best = add(EYE, look.d, -dot(EYE, look.d));
+    if (Math.hypot(...best) <= 0.15 || dot(look.face, best) * this.shows >= 0) return false;
+    this.shows = this.over!.to;
+    return true;
   }
 
   // ------------------------------------------------------------ the hand
@@ -550,6 +586,96 @@ export class Rag {
     [this.awake, this.quiet] = [true, 0];
   }
 
+  /** It turns over, `way` round its length (0: the shorter); nothing for a body with no back, or one that is at it. */
+  flip(way = 0): void {
+    if (!this.backed || this.over) return;
+    const lifted = !!this.grip && this.lifting;
+    const [, down, face] = this.axesNow();
+    // it hangs: about the way it hangs, so its weight has nothing to put right after; it lies: about its length
+    const hang = FEEL.lean * RAD;
+    const plumb: V = lifted ? [0, Math.cos(hang), -Math.sin(hang)] : UP;
+    const axis = !this.lies && Math.abs(dot(plumb, down)) > 0.5 ? times(plumb, Math.sign(dot(plumb, down))) : down;
+    const to = times(this.lies ? UP : EYE, -this.shows);
+    const flat = (v: V) => add(v, axis, -dot(v, axis));
+    const [a, b] = [flat(face), flat(to)];
+    let angle = Math.atan2(dot(cross(a, b), axis), dot(a, b));
+    if (Math.abs(angle) < 0.5) angle = Math.PI;
+    const turn = way || Math.sign(angle);
+    if (Math.sign(angle) !== turn) angle += turn * 2 * Math.PI;
+    const all = clamp(Math.abs(angle), 1.8, 4.2);
+    this.over = { way: turn, left: all, all, axis, to: -this.shows as 1 | -1, late: 0 };
+    this.wakes();
+  }
+
+  /** One step of turning over: the whole body, as one, about its middle or the hand. It is moved, not pushed: no limb flies
+   * out, and it is there in a quarter of a second whatever the hand does. Quickest where it is edge on. */
+  private rolls(): void {
+    const o = this.over!;
+    if (this.lies) o.axis = this.axesNow()[1];
+    const { axis } = o;
+    const done = 1 - o.left / o.all;
+    // held back by what it lies against, it goes on till it is over, and till its picture is too, which is a little behind
+    const [, down, face] = this.axesNow();
+    const to = add(times(this.lies ? UP : EYE, o.to), down, -o.to * dot(this.lies ? UP : EYE, down));
+    const there = this.shows === o.to && (Math.hypot(...to) < 0.2 || dot(face, unit(to)) > 0.8);
+    if (o.left <= 0) o.late += H;
+    const by = o.left > 0 ? Math.min(o.left, (TURN.slow + TURN.more * Math.sin(Math.PI * done) ** 2) * H) : there ? 0 : TURN.on * H;
+    o.left -= by;
+    const g = this.grip ? this.held() : this.middle();
+    const [c, k] = [Math.cos(by), Math.sin(by) * o.way];
+    const turned = (v: V): V => add(add(times(v, c), cross(axis, v), k), axis, dot(axis, v) * (1 - c));
+    const put = (q: Point | ClothPoint) => {
+      [q.x, q.y, q.z] = add(turned(sub([q.x, q.y, q.z], g)), g);
+      [q.vx, q.vy, q.vz] = turned([q.vx, q.vy, q.vz]);
+    };
+    for (const q of this.pts) put(q);
+    // off the floor it rolls on
+    let up = 0;
+    for (const q of this.samples) {
+      const at = placeOf(q);
+      const top = this.under(at);
+      if (at[1] < top + PAD && top + PAD - at[1] < 30) up = Math.max(up, top + PAD - at[1]);
+    }
+    for (const q of this.pts) q.y += up;
+    if (this.grip && !this.lifting) this.hand[1] = Math.max(this.hand[1], this.held()[1]); // the hand with it, or it holds the body down
+    for (const { points } of this.nets)
+      for (const q of points) {
+        put(q);
+        q.y += up;
+        if (q.tx !== undefined) [q.tx, q.ty, q.tz] = add(add(turned(sub([q.tx, q.ty!, q.tz!], g)), g), UP, up);
+      }
+    this.sunk();
+    if (o.left > 1e-6 || (!there && o.late < TURN.late)) return;
+    this.over = null;
+    this.rested = this.pressed = 0;
+  }
+
+  /** The angle its front is off its side, about its length: 0 square on. */
+  private off(): number {
+    const [, down, face] = this.axesNow();
+    const to = this.facing();
+    if (!to) return 0;
+    return Math.atan2(dot(cross(to, face), down), dot(to, face));
+  }
+
+  /** Once a step: whether the hand is turning it over. Only a hand that moves does, and only if it keeps at it. */
+  private urged(): void {
+    this.rested += H;
+    const v = Math.hypot(this.hv[0], this.hv[2]) / this.room.cell;
+    // held up it keeps its side; so it does being lowered, when the mouse's point goes over the floor and the hand with it
+    const down = this.grip && this.lies && this.hand[1] - this.under(this.hand) < 3 * PAD;
+    const off = down && v > URGE.speed ? this.off() : 0;
+    if (Math.abs(off) < URGE.angle * RAD || off * this.pressed < 0) this.pressed = 0;
+    else this.pressed += Math.sign(off) * H;
+    if (Math.abs(this.pressed) > URGE.time && this.rested > URGE.rest) this.flip(Math.sign(off));
+  }
+
+  /** It moves again. */
+  private wakes(): void {
+    [this.awake, this.quiet] = [true, 0];
+    if (!this.grip) this.free = 0;
+  }
+
   /** Let go, with the speed it has, at most FEEL.toss. */
   release(): void {
     if (!this.grip) return;
@@ -567,8 +693,7 @@ export class Rag {
     if (room.alike(was, at(Math.min(...xs), -1), at(Math.min(...zs), -1), at(Math.max(...xs), 1), at(Math.max(...zs), 1))) return;
     this.sunk();
     if (!this.awake) for (const q of this.pts) [q.vx, q.vy, q.vz] = [0, 0, 0];
-    [this.awake, this.quiet] = [true, 0];
-    if (!this.grip) this.free = 0;
+    this.wakes();
   }
 
   /** No point faster than `most`. */
@@ -634,6 +759,10 @@ export class Rag {
       q.vy = q.vy * k + gy * H;
       q.vz = oz + (q.vz - oz) * k + (q.on ? 0 : gz * H);
     }
+    if (this.backed) {
+      if (this.over) this.rolls();
+      else this.urged();
+    }
     this.turn();
     this.resist();
     this.near = this.nearest.map(([a, b, l]) => Math.min(l, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) + 90 * H));
@@ -664,9 +793,9 @@ export class Rag {
     const truly = this.turned();
     this.turnLooks(truly);
     if (this.nets.length) this.hangNets(this.frames(truly));
-    this.quiet = !this.grip && most < 9 ? this.quiet + H : 0;
+    this.quiet = !this.grip && !this.over && most < 9 ? this.quiet + H : 0;
     // what lies askew on an edge never stops by itself: it is held once it has all but stopped
-    if (this.quiet > 0.3 || (!this.grip && this.free > 3.5 && most < 40 + (this.free - 3.5) * 60)) this.awake = false;
+    if (this.quiet > 0.3 || (!this.grip && !this.over && this.free > 3.5 && most < 40 + (this.free - 3.5) * 60)) this.awake = false;
   }
 
   /** The points' speeds from where they came to, less what the floor and the time since it was let go take; the most. */
@@ -716,14 +845,15 @@ export class Rag {
       const lies = (this.lies = !(this.grip && this.lifting) && this.trunk.some((q) => q.y - PAD - this.under(pos(q)) < 14));
       if (lies) axis = down;
       const flat = (v: V) => add(v, axis, -dot(v, axis));
-      const [a, b] = [flat(face), flat(lies ? UP : EYE)];
+      const to = this.facing();
+      const [a, b] = [flat(face), to ? flat(to) : ([0, 0, 0] as V)];
       const size = Math.hypot(...a) * Math.hypot(...b);
-      if (size < 0.02) return;
+      if (size < 0.02 && !this.backed) return;
       const c = clamp(dot(a, b) / size, -1, 1);
       const s = dot(cross(a, b), axis) / size;
       const off = Math.abs(c) > 0.999 && c < 0 ? 1 : Math.atan2(s, c);
       const pull = Math.min(1, size * 2) * FEEL.face * clamp(Math.abs(off) < 0.35 ? 0 : off - Math.sign(off) * 0.35, -1.2, 1.2);
-      push = pull * (lies ? 3 : 1) * H;
+      push = size < 0.02 ? 0 : pull * (lies ? 3 : 1) * H;
     }
     const g = this.middle();
     // how fast it turns about it now
@@ -735,7 +865,7 @@ export class Rag {
       spin += m * dot(cross(f, [q.vx, q.vy, q.vz]), axis);
       inertia += m * dot(f, f);
     }
-    const slow = (spin / Math.max(inertia, 1)) * 2.5 * H;
+    const slow = (spin / Math.max(inertia, 1)) * HELD_SPIN[this.backed && this.grip && this.lifting ? 1 : 0] * H;
     for (const q of this.pts) {
       const w = (this.trunk.includes(q) ? push : 0) - slow;
       const v = cross(axis, sub(pos(q), g));
@@ -743,6 +873,17 @@ export class Rag {
       q.vy += v[1] * w;
       q.vz += v[2] * w;
     }
+  }
+
+  /** The way the trunk's front is brought to, as near as its length lets it (null: any will do): the camera, up once it lies,
+   * or on its back's side away from them. */
+  private facing(): V | null {
+    const up = this.lies ? UP : EYE;
+    if (!this.backed) return up;
+    // end on to it there is no way to turn to
+    const [, down] = this.axesNow();
+    const best = add(up, down, -dot(up, down));
+    return this.over || Math.hypot(...best) < 0.2 ? null : times(unit(best), this.shows);
   }
 
   /** The part held brought to the hand, with what is `left` of its strength in this step; what is left then. */
@@ -801,7 +942,14 @@ export class Rag {
       this.keep("bend", this.upper, this.lower, c[1], h[1], SPINE.bend);
       this.keep("turn", this.upper, this.lower, c[0], h[0], SPINE.turn);
     }
-    if (this.trunk.length) this.keep("face", this.trunk, [], this.axesNow()[2], this.lies ? UP : EYE, this.lies ? 35 : 78); // it falls onto its back
+    if (this.trunk.length) {
+      const [, down, face] = this.axesNow();
+      const to = this.facing();
+      // nor end on to the camera: there it is all foreshortened, and past there its front is its back
+      const flat = add(down, EYE, -dot(down, EYE));
+      if (this.backed && !this.lies && !this.over && Math.hypot(...flat) > 0.02) this.keep("end", this.trunk, [], down, unit(flat), END_ON);
+      if (to) this.keep("face", this.trunk, [], face, to, this.backed ? FACE : this.lies ? 35 : 78);
+    }
     for (const { name, about, half } of this.cones) {
       const leg = name.endsWith("leg");
       this.keep(name, this.pair(name), leg ? this.lower : this.upper, this.along(name), way(leg ? h : c, about), half);
@@ -1013,6 +1161,7 @@ const [ON, BESIDE] = [1, 2]; // what out() did
 const CLOTH = 2; // how thick a garment is
 export const BLEND = 22; // the chest and the hips go into one another over this much of the trunk, in the T-pose
 const LEAST: Record<string, number> = { head: 0.75, chest: 0.6, hips: 0.6 }; // how much a part's picture looks at the camera at least (the limbs, round: all)
+const SQUARE = 0.93; // ... and with a back: its side is never seen
 export const smooth = (t: number): number => t * t * (3 - 2 * t);
 
 /** Where a sample is. */
@@ -1021,9 +1170,18 @@ function placeOf({ a, b, t }: Sample): V {
   return b ? [a.x * u + b.x * t, a.y * u + b.y * t, a.z * u + b.z * t] : pos(a);
 }
 
+/** `face` as it is on the other side of the plane edge on to the camera. */
+function mirrored(face: V, d: V): V {
+  const best = add(EYE, d, -dot(EYE, d));
+  if (Math.hypot(...best) < 0.1) return times(face, -1);
+  const to = unit(best);
+  return unit(add(face, to, -2 * dot(face, to)));
+}
+
 /** The way a picture looks: `face`, turned toward the camera till it is at least `least` toward it; as the camera has it, for
- * what is round (1). */
-function seen(face: V, d: V, least: number): V {
+ * what is round (1). On its back's `side` (-1) as much away from it. */
+function seen(face: V, d: V, least: number, side: 1 | -1): V {
+  if (side < 0) return times(seen(times(face, -1), d, least, 1), -1);
   const best = add(EYE, d, -dot(EYE, d));
   if (Math.hypot(...best) < 0.1) return face;
   const to = unit(best);
