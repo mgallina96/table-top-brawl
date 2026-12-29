@@ -18,6 +18,9 @@ export interface MapHandle {
   look: (kind: "show" | "turn") => void;
   // whether the 3D view draws the map now (the grab mode works there alone)
   in3d: () => boolean;
+  // whether a body is in the hand (map-3d-drag); and it turned over, but not by a key held down (`again`): once a press
+  holding: () => boolean;
+  turnOver: (again: boolean) => void;
 }
 
 /** What the page does for a component: App.svelte sets it. */

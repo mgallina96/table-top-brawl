@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Role, Size } from "../src/layout";
-import { act, escape, focused, opening, press, settled, shownOf, sidesOn, VIEW_3D, visible, type Move, type Page, type PanesNode, type ScreenState, type Settings } from "../src/screen";
+import { act, escape, focused, opening, press, settled, shownOf, sidesOn, turnsOver, VIEW_3D, visible, type Move, type Page, type PanesNode, type ScreenState, type Settings } from "../src/screen";
 
 const KEYS: Record<string, string> = { a: "focus_pane('actions')", f: "focus_pane('side')", d: "focus_pane('detailbox')", l: "focus_pane('log')", m: "focus_pane('map')", z: "maximise", q: "hide_panel", g: "grab", "ctrl+i": "side_overlay" };
 const ROLES: Role[] = ["bar", "turn", "details", "map", "strip", "note", "log"];
@@ -226,6 +226,14 @@ describe("the grab mode (map-3d-drag)", () => {
     f.press("g");
     expect([f.state.grab, f.focus, f.settings]).toEqual([false, "log", []]);
     expect(new Fight([160, 45], { map_3d: true }).state.grab).toBe(false); // a fight opens with it off
+  });
+
+  it('Scenario "Two uses of a letter": f is the body\'s while one is in the hand, the Fighters panel\'s otherwise', () => {
+    const f = new Fight([160, 45], { map_3d: true }).press("l");
+    expect(turnsOver(f.state, "f", true)).toBe(false); // the mode off
+    f.press("g");
+    expect([turnsOver(f.state, "f", true), turnsOver(f.state, "f", false), turnsOver(f.state, "d", true)]).toEqual([true, false, false]);
+    expect(f.press("f").focus).toBe("side");
   });
 
   it('Scenario "In the tactical view": it stays off, with a notice', () => {

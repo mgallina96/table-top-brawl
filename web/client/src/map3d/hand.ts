@@ -151,9 +151,10 @@ export class Hand {
     return moving.length > 0 || wet || this.smears.live;
   }
 
-  /** The `dragged` hook: each moved one's middle, in cells over its level's floor, and whether it still moves. */
+  /** The `dragged` hook: each moved one's middle, in cells over its level's floor, whether it still moves, and the side it
+   * shows. */
   hook(): string {
     const at = ({ rag, unit }: Thing) => rag.middle().map((v) => (v * unit).toFixed(3)).join(",");
-    return [...this.things.values()].map((t) => `${t.id}:${at(t)},${this.held === t ? "held" : t.rag.awake ? "moving" : "rest"}`).join(";");
+    return [...this.things.values()].map((t) => `${t.id}:${at(t)},${this.held === t ? "held" : t.rag.awake ? "moving" : "rest"},${t.rag.shows > 0 ? "front" : "back"}`).join(";");
   }
 }

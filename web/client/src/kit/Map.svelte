@@ -878,6 +878,10 @@
         v.lookAt(kind === "turn" ? (v.cursor ?? dest ?? fields.actor) : (dest ?? v.cursor ?? fields.actor), kind);
       },
       in3d: () => untrack(() => view3d && !!sceneData && drawing3d && !no3d && !away),
+      holding: () => !!hand.held,
+      turnOver: (again) => {
+        if (!again) hand.held?.rag.flip();
+      },
     });
     const own = player;
     return () => {

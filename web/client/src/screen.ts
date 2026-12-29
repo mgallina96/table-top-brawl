@@ -108,6 +108,9 @@ export function press(s: ScreenState, action: string, page: Page): Move | null {
   return id === null ? null : goTo(s, page, id);
 }
 
+/** Whether `key` turns over the body in the hand (map-3d-drag): f, the Fighters panel's when there is none (`held`). */
+export const turnsOver = (s: ScreenState, key: string, held: boolean): boolean => key === "f" && s.grab && held;
+
 /** g: the grab mode on, where the 3D view draws the map, or off. */
 function grab(s: ScreenState, page: Page): Move {
   if (s.grab) return { state: { ...s, grab: false } };
