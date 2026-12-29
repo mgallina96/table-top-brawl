@@ -1,11 +1,13 @@
 """fights-portrait: a fighter's portrait made from a picture and named in their sheet (fighter-portraits).
 
-    uv run fights-portrait "Hatsumi Masane" render.png [--t-pose tpose.png] [--hints hints.json] [--preview look.png]
+    uv run fights-portrait "Hatsumi Masane" render.png [--t-pose tpose.png [--t-pose-back back.png]]
+        [--hints hints.json] [--preview look.png]
 
 The portrait goes to the `portraits/` folder of the setting whose sheet it is, under the name the sheet's `portrait`
 already has, else the fighter's. A second picture of them in a T-pose adds the body's parts, for the 3D view's falls
-(map-3d-ragdoll). The picture work is `fights.portraitmaker` and `fights.portraitparts`, imported only here and only
-when it runs: their packages are the extra `portraits`, not the game's.
+(map-3d-ragdoll), and a third, the T-pose from behind, their back (map-3d-drag). The picture
+work is `fights.portraitmaker` and `fights.portraitparts`, imported only here and only when it runs: their packages are
+the extra `portraits`, not the game's.
 """
 
 from __future__ import annotations
@@ -37,6 +39,11 @@ def parser() -> argparse.ArgumentParser:
         metavar="PICTURE",
         help="a second full-body picture of them, the arms held out level: adds the parts a body falls in "
         "(without it: those the portrait has, if its colours and its height stay the same)",
+    )
+    p.add_argument(
+        "--t-pose-back",
+        metavar="PICTURE",
+        help="the same T-pose seen from behind, with --t-pose: adds the back of the parts, for the bodies turned over",
     )
     p.add_argument(
         "--hints",
@@ -75,19 +82,28 @@ def file_text(portrait: PT.Portrait) -> str:
 
 def _parts_text(parts: dict) -> str:
     """A portrait's parts in its file: a line a joint's list, a line a row."""
-    pieces = []
-    for name, piece in parts["pieces"].items():
-        rows = ",\n".join(f"        {json.dumps(r)}" for r in piece["rows"])
-        pieces.append(f'      "{name}": {{"x": {piece["x"]}, "y": {piece["y"]}, "rows": [\n{rows}\n      ]}}')
-    worn = []
-    for garment in parts.get("garments", ()):
-        rows = ",\n".join(f"        {json.dumps(r)}" for r in garment["rows"])
-        head = ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in garment.items() if k != "rows")
-        worn.append(f'      {{{head}, "rows": [\n{rows}\n      ]}}')
-    fields = [f'    "{k}": {json.dumps(v)}' for k, v in parts.items() if k not in {"pieces", "garments"}]
-    fields.append('    "pieces": {\n' + ",\n".join(pieces) + "\n    }")
-    fields += ['    "garments": [\n' + ",\n".join(worn) + "\n    ]"] if worn else []
+    pictured = {"pieces", "garments", "back"}
+    fields = [f'    "{k}": {json.dumps(v)}' for k, v in parts.items() if k not in pictured]
+    fields += _pictures_text(parts)
+    if back := parts.get("back"):
+        hair = [f'    "hair": {_picture_text(back["hair"])}'] if "hair" in back else []
+        fields.append('    "back": {\n' + ",\n".join([*_pictures_text(back), *hair]) + "\n    }")
     return "{\n" + ",\n".join(fields) + "\n  }"
+
+
+def _pictures_text(parts: dict) -> list[str]:
+    """The pieces and the garments of the parts, or of their back, in the file."""
+    pieces = [f'      "{name}": {_picture_text(piece)}' for name, piece in parts["pieces"].items()]
+    worn = [f"      {_picture_text(garment)}" for garment in parts.get("garments", ())]
+    fields = ['    "pieces": {\n' + ",\n".join(pieces) + "\n    }"]
+    return fields + (['    "garments": [\n' + ",\n".join(worn) + "\n    ]"] if worn else [])
+
+
+def _picture_text(picture: dict) -> str:
+    """A piece or a garment in the file: what it is on one line, then its rows."""
+    rows = ",\n".join(f"        {json.dumps(r)}" for r in picture["rows"])
+    head = ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in picture.items() if k != "rows")
+    return f'{{{head}, "rows": [\n{rows}\n      ]}}'
 
 
 def name_in(sheet: Path, name: str) -> None:
@@ -127,6 +143,8 @@ def main(argv: list[str] | None = None) -> int:
     """The command line: make the portrait, or its preview; the exit code."""
     p = parser()
     args = p.parse_args(argv)
+    if args.t_pose_back and not args.t_pose:
+        return failed("fights-portrait: --t-pose-back needs --t-pose, the same pose from the front")
     SET.activate_from(p, args)
     try:
         from fights import portraitmaker as PM  # noqa: PLC0415  its packages are optional
@@ -141,10 +159,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         last = PT.load(name) if PT.find(name) and not (args.hints and PT.error(name)) else None
         given = _json(args.hints) if args.hints else last.source if last else {}
-        portrait, faces = PM.make(PM.open_picture(args.picture), PM.check_hints(given))
-        if args.t_pose:
-            shape = portrait.source.get("t_pose", {})
-            portrait = replace(portrait, parts=PP.cut(PM.open_picture(args.t_pose), shape, portrait.palette, faces))
+        hints = PM.check_hints(given)
+        shape = hints.get("t_pose", {})
+        pose = PP.mosaic_of(PM.open_picture(args.t_pose), shape) if args.t_pose else None
+        back = PP.behind(PM.open_picture(args.t_pose_back), shape.get("back", {}), pose) if args.t_pose_back else None
+        portrait, faces = PM.make(PM.open_picture(args.picture), hints, [pose.mosaic, back] if back else [])
+        if pose:
+            portrait = replace(portrait, parts=PP.cut(pose, shape, portrait.palette, faces, back))
         elif (
             last
             and last.parts
@@ -163,6 +184,8 @@ def main(argv: list[str] | None = None) -> int:
     name_in(sheet, name)
     if last and last.parts and not portrait.parts:
         say("its colours or its height changed, so the parts it had are gone: import it again with --t-pose")
+    elif last and last.parts and "back" in last.parts and "back" not in portrait.parts:
+        say("its parts have no back any more: import it again with --t-pose-back too")
     say(f"{path} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours), named in {sheet.name}")
     return 0
 
