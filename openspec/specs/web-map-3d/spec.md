@@ -135,15 +135,15 @@ SHALL NOT be drawn in it.
 ### Requirement: One pool of blood
 
 The 3D view's floor SHALL draw the `ground`'s marks on square pixels, 16 a cell, with hard edges, and not in the flat
-map's characters. All the blood, the marks' and what the bodies that lost parts bled (dismemberment), SHALL be one
-stain: each pixel in one of a few flat tones of the blood's own ink, by how much blood lies round it: a thin film
+map's characters. All the blood, the marks', what the bodies that lost parts bled (dismemberment) and what the dragged
+bodies smeared (map-3d-smears), SHALL be one stain: each pixel in one of a few flat tones of the blood's own ink, by how much blood lies round it: a thin film
 the floor shows through at the edge, a darker rim where it dried, the blood, then the deep of it, darker and denser, with
 a few glints. Blood that overlaps SHALL be no more opaque for it. The ink SHALL be the mark's, as it dries and ages by
 the rounds; where two inks meet they blend. A lump's flesh SHALL keep its own paler colours, and SHALL NOT tint the
 blood round it. What is no liquid (soot, etches, debris, bone, ash) SHALL keep its shape and colours on the same
-pixels, the newest over the older. Nothing SHALL be drawn on a raised cell or on water or lava, whose treatments, and
+pixels, the newest over the older. No mark and no body's pool SHALL be drawn on a raised cell, and nothing on water or lava, whose treatments, and
 a puddle's film with the marks under it, stay as on the flat map. A fresh mark SHALL land, spread and dry as there. The
-flat map, the overview and the tactical view SHALL draw exactly as they do without it.
+flat map, the overview and the tactical view SHALL draw exactly as they do without it, but for what the dragged bodies laid and wiped (map-3d-smears).
 
 #### Scenario: Thin at the edge
 
@@ -179,6 +179,11 @@ flat map, the overview and the tactical view SHALL draw exactly as they do witho
 
 - **WHEN** a kill's `lumps` lie on its `pool`
 - **THEN** they are paler than any of its blood
+
+#### Scenario: A smear out of a pool
+
+- **WHEN** a body's smear leads out of a settled `pool` of the same blood and round
+- **THEN** no edge shows between them, and nowhere are they more opaque than the deep tone
 
 ### Requirement: Standing cells
 
@@ -310,6 +315,7 @@ cell above the floor.
 
 In the 3D view the client SHALL find the cell under the pointer (a card where it has ink, else a standing cell's top
 or side, else the floor) and SHALL send each press, release and move as that cell, as the flat map does; a pointer over no cell SHALL send `leave`.
+While the grab mode is on (map-3d-drag) it SHALL send no press and no release, and no move while a body is held.
 
 #### Scenario: A click on a cell
 
@@ -320,6 +326,11 @@ or side, else the floor) and SHALL send each press, release and move as that cel
 
 - **WHEN** a fighter's card stands in front of the floor cell north of them and the player clicks the card's ink
 - **THEN** the cell sent is the fighter's
+
+#### Scenario: A click in the grab mode
+
+- **WHEN** the grab mode is on and the player clicks a living fighter's card, then the bare floor
+- **THEN** the client sends no press and no release
 
 ### Requirement: Fighters move with the frames
 
@@ -844,7 +855,8 @@ None of these SHALL age.
 
 With the gore flag on, the 3D view SHALL draw a partial cover's `stain` marks on the cover's top as the flat map
 stains its glyph (gore-effects, "Stained covers in the browser"): the same coat, at the same level and age. No other
-mark SHALL be drawn on a top. With the flag off, no top SHALL be stained.
+mark SHALL be drawn on a top; what a dragged body leaves there (map-3d-smears) SHALL be drawn over it. With the flag off, no
+top SHALL be stained.
 
 #### Scenario: Bloody sandbags
 
@@ -855,6 +867,11 @@ mark SHALL be drawn on a top. With the flag off, no top SHALL be stained.
 
 - **WHEN** the same node is drawn with the gore flag off
 - **THEN** the sandbags' top is drawn without a stain
+
+#### Scenario: Smeared sandbags
+
+- **WHEN** the sandbags of "Bloody sandbags" are smeared by a dragged body
+- **THEN** their top carries the `stain` marks' coat and the smear over it
 
 ### Requirement: Flames in 3D
 

@@ -139,7 +139,7 @@ In the 3D view, a fighter in `falls` whom the client had drawn standing SHALL co
 `lying`: the card tips from its lean back onto the floor about its foot while the body falls in its plane, and the body
 lies where the fall leaves it, on its cell or beside it. One whom the client had drawn lying alive SHALL go limp where they lie, their card flat
 throughout, when they enter `falls`. The mosaic SHALL be drawn again for each pose on the portrait's own pixel size, in the
-palette's colours alone, over the black rim. The pose at rest SHALL be the body from then on, and nothing more is drawn
+palette's colours alone, over the black rim. The pose at rest SHALL be the body until it is taken (map-3d-drag), and nothing more is drawn
 for it. A body the client had not drawn alive just before SHALL be drawn at rest at once, in the same pose. A frame that comes
 late SHALL draw the pose of its own time.
 

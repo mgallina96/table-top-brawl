@@ -32,7 +32,7 @@ The fight screen's keys SHALL be these, and where another requirement names a ke
   the view, Esc back to the actions.
 - **AI:** `i` suggest, `A` the AI plays them, `p` pause, `.` step.
 - **Map:** ctrl+arrows pan, ctrl+plus and ctrl+minus zoom, ctrl+0 fit, ctrl+`,` and ctrl+`.` the level on the left and on
-  the right, ctrl+home recentre, ctrl+i names and sides; on the focused map the arrows, PgUp, PgDn, Enter, Esc, `[`
+  the right, ctrl+home recentre, ctrl+i names and sides, `g` grab the bodies (map-3d-drag); on the focused map the arrows, PgUp, PgDn, Enter, Esc, `[`
   and `]`.
 - **Fight:** `F` add or remove fighters, `S` sides, `E` edit a fighter, `O` add an object, `G` scene tags, `N` narrate, `Y` copy the
   summary, `K` keep going.
@@ -47,6 +47,11 @@ The fight screen's keys SHALL be these, and where another requirement names a ke
 
 - **WHEN** jab and a target are selected and the user presses `X`
 - **THEN** the dry run is shown and no turn is played
+
+#### Scenario: Grab from any panel
+
+- **WHEN** the log has the focus, the map shows 3D and the user presses `g`
+- **THEN** the grab mode is on and the log still has the focus
 
 ### Requirement: A panel's key goes to the panel
 
