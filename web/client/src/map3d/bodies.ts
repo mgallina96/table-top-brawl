@@ -24,8 +24,8 @@ import { BORDER_PX, bodyRows, digitOf, PORTRAIT_PX, portraitMosaic, portraitSide
 import { soilCard } from "./cardsoil";
 import { NET, type Garment, type Net, type NetPoint } from "./garments";
 import { Bleeding, placeOf, type Spot } from "./bleeding";
-import { chances, Fall, FLOOR, HALF, partsOff, type FallEntry, type Loose, type LostEntry, type Pose } from "./ragdoll";
-import { OUT, poolShades, wounded } from "./wounds";
+import { chances, Fall, FLOOR, HALF, partsOff, type Back, type FallEntry, type Loose, type LostEntry, type Pose } from "./ragdoll";
+import { OUT, poolShades, wounded, type Slash } from "./wounds";
 
 /** The mosaic a body is drawn on, for a figure FLOOR pixels tall (a taller one's grows with it), and the place on it of the figure's foot: room for the
  * farthest a heavy blow throws a hand (230 x 190 cut some off). */
@@ -33,7 +33,8 @@ const [WIDE, TALL, FOOT_X, FOOT_Y] = [290, 210, 145, 154];
 /** The parts from the back to the front: the arms before the torso, or a hand peeks out from under the waist. The
  * garments go behind the legs or after the torso. */
 const LEGS = ["left_lower_leg", "left_upper_leg", "right_lower_leg", "right_upper_leg"];
-const ABOVE = ["left_lower_arm", "left_upper_arm", "right_lower_arm", "right_upper_arm", "head"];
+const ARMS = ["left_lower_arm", "left_upper_arm", "right_lower_arm", "right_upper_arm"];
+const ABOVE = [...ARMS, "head"];
 export const PIXEL = PORTRAIT_PX;
 const RIM = RIM_PX / PIXEL; // the rim and the border, in the mosaic's pixels
 const EDGE = RIM + BORDER_PX / PIXEL;
@@ -51,6 +52,7 @@ export interface Piece {
   name: string; // the part's ("": a garment)
   garment: number; // the garment's number (-1: a part)
   arm: boolean;
+  hair?: boolean; // what hangs from the head down the back: named as the head, it comes off with it
   layer: Layer;
   x: number;
   y: number;
@@ -76,6 +78,7 @@ export interface Cut {
   darker: number[]; // each colour's darker one in the palette
   falls: Map<string, Fall>;
   bled: Map<string, Bleeding>; // ... and what they bled
+  back: Cut | null; // the same seen from behind, in the front's own places (real-backs; null: the portrait has none)
 }
 
 const cuts = new WeakMap<Portrait, Cut>();
@@ -87,24 +90,35 @@ export function cutOf(portrait: Portrait | undefined): Cut | null {
   if (cut) return cut;
   const size = bodyRows(portrait) / FLOOR;
   const garments = portrait.parts.garments ?? [];
-  const read = ({ x, y, rows }: { x: number; y: number; rows: string[] }) => {
-    const px = Int8Array.from(rows.join(""), (d) => (d === "." ? -1 : digitOf(d)));
-    return { x, y, w: rows[0].length, h: rows.length, px };
-  };
-  const part = (name: string): Piece => {
+  const part = (name: string, from: Back["pieces"] = portrait.parts!.pieces): Piece => {
     const arm = name.endsWith("arm");
-    const p: Piece = { name, garment: -1, arm, layer: LEGS.includes(name) ? "leg" : "body", ...read(portrait.parts!.pieces[name]) };
+    const p: Piece = { name, garment: -1, arm, layer: LEGS.includes(name) ? "leg" : "body", ...read(from[name]) };
     if (name.endsWith("upper_leg")) p.px.fill(-1, 0, hidden(p, garments) * p.w);
     return p;
   };
   const worn = (behind: boolean) =>
     garments.flatMap((g, i): Piece[] => (!!g.behind === behind ? [{ name: "", garment: i, arm: false, layer: behind ? "leg" : "garment", ...read(g) }] : []));
-  const pieces = [...worn(true), ...LEGS.map(part), part("torso"), ...worn(false), ...ABOVE.map(part)];
+  const pieces = [...worn(true), ...LEGS.map((n) => part(n)), part("torso"), ...worn(false), ...ABOVE.map((n) => part(n))];
   const inks = portrait.palette.map((c) => parseInt(c.slice(1), 16));
   const [w, h, ox, oy] = [WIDE, TALL, FOOT_X, FOOT_Y].map((v) => Math.round(v * size));
-  cut = { portrait, pieces, scale: portrait.parts.scale, size, w, h, ox, oy, inks, darker: darkerOf(inks), falls: new Map(), bled: new Map() };
+  cut = { portrait, pieces, scale: portrait.parts.scale, size, w, h, ox, oy, inks, darker: darkerOf(inks), falls: new Map(), bled: new Map(), back: null };
+  const { back } = portrait.parts;
+  if (back) cut.back = { ...cut, pieces: behind(back, (name) => part(name, back.pieces)), falls: new Map(), bled: new Map() };
   cuts.set(portrait, cut);
   return cut;
+}
+
+function read({ x, y, rows }: { x: number; y: number; rows: string[] }): Pick<Piece, "x" | "y" | "w" | "h" | "px"> {
+  const px = Int8Array.from(rows.join(""), (d) => (d === "." ? -1 : digitOf(d)));
+  return { x, y, w: rows[0].length, h: rows.length, px };
+}
+
+/** The pieces of a back in the order they are seen: the arms under the torso, every garment over the legs (what hung behind
+ * them too, a coat's outside), the hair over all. */
+function behind(back: Back, part: (name: string) => Piece): Piece[] {
+  const garments = (back.garments ?? []).map((g, i): Piece => ({ name: "", garment: i, arm: false, layer: "garment", ...read(g) }));
+  const hair: Piece[] = back.hair ? [{ name: "head", garment: -1, arm: false, hair: true, layer: "body", ...read(back.hair) }] : [];
+  return [...[...ARMS, ...LEGS, "torso"].map(part), ...garments, part("head"), ...hair];
 }
 
 /** How many of an upper leg's rows a skirt hides. */
@@ -538,6 +552,7 @@ export class Picture {
     make: MakeCanvas,
     bordered: boolean,
     readonly loose: Loose | null = null, // the piece it is (null: the body)
+    readonly stainsBehind: Stains | null = null, // its back's (`cut.back`)
   ) {
     const [w, h] = [cut.w * PIXEL, cut.h * PIXEL];
     this.canvas = make(w, h);
@@ -613,18 +628,34 @@ export class Body extends Picture {
     const off = partsOff(whole.portrait.parts!, lost);
     const soiled = stain && stained(stain) ? stainsOf(whole, key, stain, make, entry) : null;
     const { loose, rest } = off.length ? new Fall(whole.portrait.parts!, bodyRows(whole.portrait), entry, lost) : { loose: [], rest: {} };
-    const clean = () => whole.pieces.map((p) => new Int32Array((p.w + 2 * OUT) * (p.h + 2 * OUT)));
-    const now = off.length ? wounded(whole, soiled ?? clean(), off, lost![0], look, entry[2], rest) : { pieces: whole.pieces, stains: soiled };
-    const some = (own: (name: string) => boolean): [Piece[], Stains | null] => {
-      const kept = now.pieces.map((p, i) => ({ p, i })).filter(({ p }) => own(p.name));
-      return [kept.map(({ p }) => p), now.stains && kept.map(({ i }) => now.stains![i])];
+    const slashes = new Map<string, Slash>(); // each cut is one, seen from its two sides
+    const side = (cut: Cut, soiled: Stains | null) => {
+      const clean = () => cut.pieces.map((p) => new Int32Array((p.w + 2 * OUT) * (p.h + 2 * OUT)));
+      const now = off.length ? wounded(cut, soiled ?? clean(), off, lost![0], look, entry[2], rest, slashes) : { pieces: cut.pieces, stains: soiled };
+      return (own: (name: string) => boolean): [Piece[], Stains | null] => {
+        const kept = now.pieces.map((p, i) => ({ p, i })).filter(({ p }) => own(p.name));
+        return [kept.map(({ p }) => p), now.stains && kept.map(({ i }) => now.stains![i])];
+      };
     };
-    const [pieces, stains] = some((name) => !loose.some((l) => l.parts.includes(name)));
-    super({ ...whole, pieces }, stains, make, bordered);
+    const some = side(whole, soiled);
+    const back = whole.back;
+    const others = back && side(back, soiled && stainsOf(back, `${key} behind`, stain!, make, entry));
+    /** The Cut of the pieces it `own`s on a canvas so big, with its back's; their stains; the back's. */
+    const picked = (own: (name: string) => boolean, size: (its: Piece[]) => Partial<Cut> = () => ({})): [Cut, Stains | null, Stains | null] => {
+      const [its, theirs] = some(own);
+      const [seen, soil] = others?.(own) ?? [[], null];
+      const cut = { ...whole, pieces: its, ...size(its) };
+      if (back) cut.back = { ...cut, pieces: seen, back: null };
+      return [cut, theirs, soil];
+    };
+    const [cut, stains, stainsBehind] = picked((name) => !loose.some((l) => l.parts.includes(name)));
+    super(cut, stains, make, bordered, null, stainsBehind);
     this.pieces = loose.map((l) => {
-      const [its, theirs] = some((name) => l.parts.includes(name));
-      const side = 2 * reachOf(whole, its, l, rest);
-      return new Picture({ ...whole, pieces: its, w: side, h: side }, theirs, make, bordered, l);
+      const [its, theirs, seen] = picked((name) => l.parts.includes(name), (parts) => {
+        const across = 2 * reachOf(whole, parts, l, rest);
+        return { w: across, h: across };
+      });
+      return new Picture(its, theirs, make, bordered, l, seen);
     });
     this.shades = poolShades(look);
   }

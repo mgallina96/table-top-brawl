@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { MakeCanvas } from "../src/ground";
 import { Body, cutOf, fallAt } from "../src/map3d/bodies";
 import { cardsOf, PORTRAIT_PX, type Portrait } from "../src/map3d/cards";
-import { Rag } from "../src/map3d/drag";
+import { Rag, Room } from "../src/map3d/drag";
 import { DragPicture } from "../src/map3d/dragpicture";
 import { OUT } from "../src/map3d/wounds";
 import { NET } from "../src/map3d/garments";
@@ -13,11 +13,12 @@ import type { FallEntry, LostEntry } from "../src/map3d/ragdoll";
 import { body, CELL, FLOOR, goal, grab, rests, room, run } from "./dragged";
 import jointedFile from "../../../tests/fixtures/data/portraits/jointed.json";
 import skirtedFile from "../../../tests/fixtures/data/portraits/skirted.json";
+import backedFile from "../../../tests/fixtures/data/portraits/backed.json";
 
 vi.setConfig({ testTimeout: 60_000 });
 
 const make: MakeCanvas = (w, h) => createCanvas(w, h) as unknown as HTMLCanvasElement;
-const [JOINTED, SKIRTED] = [jointedFile, skirtedFile] as unknown as Portrait[];
+const [JOINTED, SKIRTED, BACKED] = [jointedFile, skirtedFile, backedFile] as unknown as Portrait[];
 const LAY: FallEntry = [1, "normal", 8, [1, 0], true, [3, 3, 3, 3]];
 const SOIL = cardsOf([[0, 0, "k", { blood: 0.5 }, "", "#7fb2ff", "K"]], [], [], [], true)[0].stain!;
 
@@ -137,5 +138,126 @@ describe("a dragged body is drawn (map-3d-drag)", () => {
     }
     expect(crossed).toBeGreaterThan(10);
     expect(Math.min(...least)).toBeGreaterThan(0);
+  });
+});
+
+describe("the back drawn (map-3d-drag)", () => {
+  // the back's own colours, none of them the front's; the skirt's two and the hair's last
+  const inks = BACKED.palette.map((c) => parseInt(c.slice(1), 16));
+  const [FRONT, REAR] = [inks.slice(0, 7), inks.slice(7)];
+  const [SHIRT, HEAD, ARM, LEG, SKIRT, FOLD, HAIR] = REAR;
+
+  /** A body with a back hanging by its head, still; `lost` cut from it, `stain` on it. */
+  function hanging(lost: LostEntry | null = null, stain: typeof SOIL | null = null, by = "head") {
+    const b = lying(BACKED, lost, stain);
+    grab(b.rag, by);
+    b.rag.lifting = true;
+    goal(b.rag, 6, 5);
+    run(b.rag, 2);
+    return b;
+  }
+  const count = (c: HTMLCanvasElement, inks: number[]) => pixels(c).filter((v) => inks.includes(v)).length;
+  const turned = (rag: Rag) => {
+    rag.flip();
+    run(rag, 1);
+  };
+
+  it('Scenario "One turn": the front\'s colours until it is edge on, the back\'s after', () => {
+    const { rag, drawn } = hanging();
+    rag.flip();
+    let [fronts, backs] = [0, 0];
+    for (let i = 0; i < 40 && rag.over; i++) {
+      run(rag, 0.0125);
+      drawn.paint(rag);
+      const [one, other] = [count(drawn.canvas, FRONT), count(drawn.canvas, REAR)];
+      // a shadow may be of the other's: it is the nearest darker colour of the palette
+      const [seen, not] = rag.shows > 0 ? [one, other] : [other, one];
+      expect(not).toBeLessThan(0.15 * seen);
+      if (rag.shows > 0) fronts++;
+      else backs++;
+      expect(rag.shows > 0 && backs > 0).toBe(false);
+    }
+    expect([fronts > 2, backs > 2]).toEqual([true, true]);
+  });
+
+  it('Scenario "Hair over the back": face down its colour is over the torso, face up it isn\'t drawn', () => {
+    const b = lying(BACKED);
+    const down = new Rag(b.rag.fall, [6 * CELL, 5.4 * CELL + b.rag.fall.carry - FLOOR], new Room(CELL, 16, 12, new Float64Array(192)));
+    b.drawn.paint(down);
+    expect(count(b.drawn.canvas, [HAIR])).toBe(0);
+    grab(down, "left_lower_arm");
+    down.flip();
+    rests(down);
+    expect(down.shows).toBe(-1);
+    const d = b.drawn.paint(down);
+    expect(count(b.drawn.canvas, [HAIR])).toBeGreaterThan(200);
+    // the hair is the last over what it hangs on: every place of it on the trunk's length has nothing else
+    const { back } = b.drawn.cut;
+    const hair = back!.pieces.findIndex((p) => p.hair);
+    expect(d.on.filter((f) => f >= 0 && d.facets[f].piece === hair).length).toBeGreaterThan(200);
+    grab(down, "left_lower_arm");
+    down.flip();
+    rests(down);
+    b.drawn.paint(down);
+    expect([down.shows, count(b.drawn.canvas, [HAIR])]).toEqual([1, 0]);
+  });
+
+  it("The arms are under the torso from behind; the hair is the head's when it comes off", () => {
+    const { rag, drawn } = hanging();
+    turned(rag);
+    drawn.paint(rag);
+    for (const ink of [HEAD, SHIRT, ARM, LEG, SKIRT, FOLD, HAIR]) expect(count(drawn.canvas, [ink]), ink.toString(16)).toBeGreaterThan(20);
+    const of = new Body(cutOf(BACKED)!, LAY, "k", null, make, false, ["slashing", 1, ["head"]]);
+    expect(of.cut.back!.pieces.some((p) => p.hair)).toBe(false);
+    expect(of.pieces[0].cut.back!.pieces.map((p) => !!p.hair)).toEqual([false, true]);
+  });
+
+  it('Scenario "A skirt from behind": its back\'s colours, and its two edges never cross', () => {
+    const { rag, drawn } = hanging();
+    const side = () => {
+      const { ex } = rag.frames().hips;
+      const { points } = rag.nets[0];
+      const across = (q: { x: number; y: number; z: number }) => q.x * ex[0] + q.y * ex[1] + q.z * ex[2];
+      return across(points[points.length - 1]) - across(points[points.length - 1 - NET]);
+    };
+    const least = [side()];
+    rag.flip();
+    run(rag, 1.5, () => least.push(side()), 4);
+    expect(Math.min(...least)).toBeGreaterThan(0);
+    drawn.paint(rag);
+    expect([count(drawn.canvas, [SKIRT, FOLD]) > 200, count(drawn.canvas, FRONT)]).toEqual([true, 0]);
+  });
+
+  it('Scenario "Stains on both sides": the back is stained too, the front\'s where they were, a raw end on both', () => {
+    const { of, rag, drawn } = hanging(null, SOIL);
+    const known = new Set([...FRONT, ...REAR, 0, -1]);
+    const stained = () => pixels(drawn.canvas).filter((v) => !known.has(v)).length;
+    drawn.paint(rag);
+    const [was, front] = [of.stains!.map((s) => s.slice()), stained()];
+    turned(rag);
+    drawn.paint(rag);
+    const back = stained();
+    expect([front > 100, back > 100]).toEqual([true, true]);
+    expect(Math.max(front, back) / Math.min(front, back)).toBeLessThan(2.5);
+    turned(rag);
+    drawn.paint(rag);
+    expect(rag.shows).toBe(1);
+    expect(of.stains).toEqual(was);
+    // the same fighter's the same, once more
+    expect(hanging(null, SOIL).of.stainsBehind).toEqual(of.stainsBehind);
+
+    const cut = hanging(["slashing", 1, ["left_lower_leg"]]);
+    const raw = () => pixels(cut.drawn.canvas).filter((v) => !known.has(v)).length;
+    cut.drawn.paint(cut.rag);
+    const ends = [raw()];
+    turned(cut.rag);
+    cut.drawn.paint(cut.rag);
+    ends.push(raw());
+    expect(Math.min(...ends)).toBeGreaterThan(3);
+  });
+
+  it("A portrait with no back has one side: nothing of it is made for another", () => {
+    const { of, drawn } = lying(SKIRTED, null, SOIL);
+    expect([of.cut.back, of.stainsBehind, drawn.cut.back]).toEqual([null, null, null]);
   });
 });
