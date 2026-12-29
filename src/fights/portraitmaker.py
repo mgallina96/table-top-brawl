@@ -37,6 +37,7 @@ from fights.engine.portraits import (
     PIECES,
     Portrait,
 )
+from fights.engine.portraits import SCALE as PARTS_SCALE
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -56,6 +57,7 @@ PIECE = 0.01  # a loose piece under this share of the figure is dirt on the back
 FRINGE = 6  # the lens fringe's depth (TUNED_H's pixels): its colour is taken from further in
 FILL = (3, 8, 20)  # ... from the nearest of these radii that has some (work pixels)
 MIN_H = ROWS  # a figure under this is no figure
+STRETCH = 0.1  # a T-pose's two pictures differ in width by a hair: the second is brought to the first's by this at most
 
 # skin and cloth
 SKIN_L, SKIN_A = 0.5, 0.012  # skin is lighter and redder than this
@@ -172,6 +174,7 @@ def to_rgb(lab: np.ndarray) -> np.ndarray:
 
 
 LOOK = ("face", "face_outline", "cloth", "skin", "own_skin")  # the hints both pictures take
+BEHIND = ("cloth", "skin", "own_skin", "hair")  # ... and those of the T-pose from behind
 
 
 def _listed(names: Iterable[str]) -> str:
@@ -185,7 +188,8 @@ def check_hints(hints: object) -> dict:
     `face`: the face's rough box, [left, top, right, bottom], and `face_outline`: exactly where it is; outlines are
     lists of [x, y]; `cloth`: outlines round the cloth pale enough to be taken for skin, or `skin`: round the bare
     skin but the face's, everything else being cloth; `own_skin`: true, with `skin`: it keeps its own colour;
-    `t_pose`: the second picture's (portraitparts.py). All places are fractions of the figure's box. PictureError:
+    `t_pose`: the second picture's, and under it the third's, `back` (portraitparts.py). All places are fractions of the
+    figure's box. PictureError:
     anything else.
     """
     if not isinstance(hints, dict) or set(hints) - {*LOOK, "crown", "t_pose"}:
@@ -249,12 +253,12 @@ def _box(v: object, where: str) -> list[float]:
 def _t_pose_hints(hints: object) -> dict:
     """The T-pose's hints.
 
-    Its own LOOK, what differs from the usual `joints`, `outlines` and `stand`, and the `garments` with their `hem`
-    (how far down the legs the cloth ends).
+    Its own LOOK, what differs from the usual `joints`, `outlines` and `stand`, the `garments` with their `hem` (how far
+    down the legs the cloth ends), and the hints of the picture from behind, `back`.
     """
     known = {"joints": JOINTS, "outlines": PIECES, "stand": PIECES}
-    if not isinstance(hints, dict) or set(hints) - {*LOOK, *known, "garments", "hem"}:
-        msg = f"hints: t_pose is an object with {_listed([*LOOK, *known, 'garments', 'hem'])} only"
+    if not isinstance(hints, dict) or set(hints) - {*LOOK, *known, "garments", "hem", "back"}:
+        msg = f"hints: t_pose is an object with {_listed([*LOOK, *known, 'garments', 'hem', 'back'])} only"
         raise PictureError(msg)
     out = _look_hints(hints)
     for key, names in known.items():
@@ -276,6 +280,22 @@ def _t_pose_hints(hints: object) -> dict:
             msg = "hints: garments need hem, how far down the legs their cloth ends"
             raise PictureError(msg)
         out["garments"] = [_garment_hint(g, f"garment {n}") for n, g in enumerate(garments, 1)]
+    if "back" in hints:
+        out["back"] = _back_hints(hints["back"])
+    return out
+
+
+def _back_hints(hints: object) -> dict:
+    """The hints of the T-pose from behind: its skin and cloth, and the outline of the hair that hangs over the back.
+
+    Their places are on the picture mirrored, as the front has them.
+    """
+    if not isinstance(hints, dict) or set(hints) - set(BEHIND):
+        msg = f"hints: back is an object with {_listed(BEHIND)} only"
+        raise PictureError(msg)
+    out = _look_hints(hints)
+    if "hair" in hints:
+        out["hair"] = _outline(hints["hair"], "hair")
     return out
 
 
@@ -390,17 +410,18 @@ def _resized(a: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return np.asarray(Image.fromarray(a).resize(size, Image.Resampling.BOX)).astype(float)
 
 
-def figure_of(rgb: np.ndarray, tall: int = WORK_H) -> Figure:
+def figure_of(rgb: np.ndarray, tall: int = WORK_H, wide: int | None = None) -> Figure:
     """The figure cut out, `tall` pixels tall, its outer pixels' colour taken from inside it.
 
-    The lens leaves coloured edges.
+    The lens leaves coloured edges. `wide`: the width it is brought to, if its own is within STRETCH of it.
     """
     mask = cut_out(rgb)
     ys, xs = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
     here = np.s_[ys[0] : ys[-1] + 1, xs[0] : xs[-1] + 1]
     mask, rgb = mask[here], rgb[here]
     h, w = mask.shape
-    size = (max(1, round(w * tall / h)), tall)
+    across = max(1, round(w * tall / h))
+    size = (wide if wide and abs(wide / across - 1) <= STRETCH else across, tall)
     deep = 2 * max(1, round(FRINGE * h / TUNED_H)) + 1
     inner = ndi.minimum_filter(mask, deep, mode="constant", cval=False)
     lab = to_lab(_resized(rgb, size))
@@ -706,10 +727,14 @@ def _suggest(
     return out, is_face
 
 
-def _palettes(m: Mosaic) -> tuple[np.ndarray, np.ndarray]:
-    """The palette of a mosaic (OKLab), and which of its colours are the face's own."""
-    face = m.v[m.face & m.on]
-    rest = m.v[~m.face & m.on]
+def _palettes(m: Mosaic, others: Sequence[Mosaic] = ()) -> tuple[np.ndarray, np.ndarray]:
+    """The palette of a mosaic (OKLab), of these `others` too, and which of its colours are the face's own.
+
+    The others are at the parts' detail: the first's pixels count as many times.
+    """
+    times = PARTS_SCALE**2 if others else 1
+    face = np.concatenate([np.repeat(m.v[m.face & m.on], times, 0), *(o.v[o.face & o.on] for o in others)])
+    rest = np.concatenate([np.repeat(m.v[~m.face & m.on], times, 0), *(o.v[~o.face & o.on] for o in others)])
     own = _palette(face, FACE_COLOURS)
     others = _palette(rest, MAX_COLOURS - len(own))
     return np.concatenate([own, others]), np.arange(len(own) + len(others)) < len(own)
@@ -758,11 +783,12 @@ def coloured(m: Mosaic, palette: np.ndarray, own: np.ndarray) -> np.ndarray:
     return np.where(barred, np.inf, far).argmin(-1)
 
 
-def make(rgb: np.ndarray, hints: Mapping | None = None) -> Made:
+def make(rgb: np.ndarray, hints: Mapping | None = None, others: Sequence[Mosaic] = ()) -> Made:
     """The portrait of the figure in the picture, with the hints (check_hints()'s) in its `source`.
 
-    From the head's top down it takes ROWS rows; an arm over it (the hints' `crown`) takes more, `raised`. PictureError:
-    no figure in it, or one too wide.
+    From the head's top down it takes ROWS rows; an arm over it (the hints' `crown`) takes more, `raised`. `others`:
+    more pictures of the fighter that will be drawn in its palette, chosen from them all. PictureError: no figure in it,
+    or one too wide.
     """
     hints = dict(hints or {})
     raised = _raised(hints.get("crown", 0))
@@ -772,7 +798,7 @@ def make(rgb: np.ndarray, hints: Mapping | None = None) -> Made:
     colours, area = look(fig, hints, face)
     mosaic = reduce(Figure(colours, fig.cover), face, area, within(fig, hints.get("skin", ())), tall)
     drawn = mosaic.on
-    palette, faces = _palettes(mosaic)
+    palette, faces = _palettes(mosaic, others)
     own = coloured(mosaic, palette, faces)
     ys, xs = np.flatnonzero(drawn.any(1)), np.flatnonzero(drawn.any(0))
     width = int(xs[-1] - xs[0]) + 1
@@ -787,7 +813,8 @@ def make(rgb: np.ndarray, hints: Mapping | None = None) -> Made:
     cropped = [line[xs[0] : xs[-1] + 1] for line in pixels[ys[0] : ys[-1] + 1]]
     # a head thinner than a pixel leaves the first row empty: the feet stay on the last
     cropped = [[EMPTY] * width] * (tall - len(cropped)) + cropped
-    used = sorted({c for line in cropped for c in line} - {EMPTY}, key=lambda c: (_light(c), c))
+    seen = {f"#{r:02x}{g:02x}{b:02x}" for r, g, b in to_rgb(palette)} if others else {c for r in cropped for c in r}
+    used = sorted(seen - {EMPTY}, key=lambda c: (_light(c), c))
     digit = {EMPTY: EMPTY, **{c: DIGITS[i] for i, c in enumerate(used)}}
     rows = tuple("".join(digit[c] for c in line) for line in cropped)
     portrait = Portrait(width, tall, tuple(used), rows, source=hints, raised=raised)

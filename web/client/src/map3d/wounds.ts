@@ -34,9 +34,16 @@ function shadesOf(look: StainLook, reds: number[]): number[] {
 /** The four shades of a pool of that look. */
 export const poolShades = (look: StainLook): number[] => shadesOf(look, POOL);
 
+/** How a cut goes: its slant, and its torn edge's teeth. */
+export interface Slash {
+  slant: number;
+  teeth: number[];
+}
+
 /** The parts `off` cut from the figure of `whole`: its pieces trimmed at each cut (HALF, the torso's upper part, a piece
- * more), and their stains with the raw ends over `stains`. `rest`: the T-pose's joints. */
-export function wounded(whole: Cut, stains: Stains, off: string[], harm: LostEntry[0], look: StainLook, seed: number, rest: Record<string, [number, number]>): { pieces: Cut["pieces"]; stains: Stains } {
+ * more), and their stains with the raw ends over `stains`. `rest`: the T-pose's joints.
+ * `slashes`: the cuts made already, of the other side of the body; the new ones are put there. */
+export function wounded(whole: Cut, stains: Stains, off: string[], harm: LostEntry[0], look: StainLook, seed: number, rest: Record<string, [number, number]>, slashes = new Map<string, Slash>()): { pieces: Cut["pieces"]; stains: Stains } {
   const pieces = whole.pieces.map((p) => ({ ...p, px: p.px.slice() }));
   const over = stains.map((s) => s.slice());
   const k = whole.size * whole.scale; // the parts' pixels to one of the fall's units
@@ -61,8 +68,11 @@ export function wounded(whole: Cut, stains: Stains, off: string[], harm: LostEnt
     const [ex, ey] = [joints[end][0] * k - jx, joints[end][1] * k - jy];
     const [dx, dy] = [ex / Math.hypot(ex, ey), ey / Math.hypot(ex, ey)];
     const wide = WIDE[kind] * g;
-    const slant = torn ? 0 : (r() - 0.5) * (kind === "half" ? SLANT.half : SLANT.limb);
-    const teeth = Array.from({ length: TEETH }, () => (torn ? (r() * TOOTH - NOTCH) * g : 0));
+    const { slant, teeth } = slashes.get(name) ?? {
+      slant: torn ? 0 : (r() - 0.5) * (kind === "half" ? SLANT.half : SLANT.limb),
+      teeth: Array.from({ length: TEETH }, () => (torn ? (r() * TOOTH - NOTCH) * g : 0)),
+    };
+    slashes.set(name, { slant, teeth });
     const edge = (n: number) => slant * n + teeth[Math.max(0, Math.min(TEETH - 1, Math.floor(n / g / 2) + TEETH / 2))];
     // the part that came off (side 1) keeps what is past the cut, the one it hung from (-1) what is before it
     for (const [who, side] of [[name, 1], [holder, -1]] as const) {

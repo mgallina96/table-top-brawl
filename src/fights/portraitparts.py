@@ -1,13 +1,18 @@
 """A portrait's `parts` from a T-pose: the second picture of `fights-portrait --t-pose` (map-3d-ragdoll).
 
-`cut(rgb, hints, palette)` runs the portrait's own steps (`fights.portraitmaker`) at SCALE times the detail, in the
-portrait's palette, then cuts the ten pieces out along OUTLINES and names the JOINTS between them, both fractions of the
-figure's box: a T-pose is regular enough for one set, and hints replace what differs. The hair over the shoulders goes
-with the head and what it covered on the torso is filled in; bare arms keep skin alone; each piece is its largest patch.
-The face follows the portrait's rule: soft skin tones, no eye, brow or mouth.
+`mosaic_of(rgb, hints)` runs the portrait's own steps (`fights.portraitmaker`) at SCALE times the detail, and
+`cut(pose, hints, palette)` puts it in the portrait's palette, then cuts the ten pieces out along OUTLINES and names the
+JOINTS between them, both fractions of the figure's box: a T-pose is regular enough for one set, and hints replace what
+differs. The hair over the shoulders goes with the head and what it covered on the torso is filled in; bare arms keep
+skin alone; each piece is its largest patch. The face follows the portrait's rule: soft skin tones, no eye, brow or
+mouth.
 
 What hangs from the hips (a skirt, a coat's panels and its lining) is cut too, by the hints alone, as `garments`; the
 thighs it hides are made up from the leg just under it (_Under).
+
+A third picture, the T-pose from behind (`--t-pose-back`, real-backs), gives the same body's back. It is mirrored
+(`behind()`), so one set of outlines, joints and garment nets serves both sides, and each piece is moved the few pixels
+that make it cover its front best: two renders of one pose are never quite the same.
 
 `preview()` shows the pieces, and the figure in some of the falls' poses. The falls themselves are the web client's
 (`web/client/src/map3d/ragdoll.ts`); POSES are angles taken from it.
@@ -71,6 +76,10 @@ SKIN_CHROMA, SKIN_LIGHT = 0.025, 0.5  # skin is more coloured and lighter than t
 COLLAR = 0.8  # ... and the hair's colours are read down to this share of the face's height
 HAIR_EDGE = 3  # with `skin` hints: the torso's pixels this near the hair or the face are filled in too
 LEAST = 12  # a piece of fewer pixels is none
+REACH = 7  # a back's piece is moved by this many pixels at most, each way,
+NEARER = 0.0005  # ... and a pixel more must gain this much of the cover
+MATCH = 0.5  # one that covers less than this of its front is of another pose
+LOCKS = 3  # what the hair hid of the back is filled in this far past its edge too
 LEVEL = 1.5  # an arm held out level is this many times longer than thick
 # the made-up thighs, in pixels of the parts at 96 rows a portrait, and the lining
 PER = TALL / (96 * SCALE)
@@ -182,23 +191,55 @@ class Inked(NamedTuple):
     scale: np.ndarray  # a fraction of the figure's box, in pixels
 
 
-def cut(rgb: np.ndarray, hints: Mapping, palette: Sequence[str], faces: np.ndarray) -> dict:
-    """The parts of the figure in a T-pose's picture, in the portrait's `palette`, with the hints' `t_pose`.
+class Pose(NamedTuple):
+    """A T-pose's picture on the parts' grid."""
 
-    `faces`: which of the palette's colours are the face's own: with `skin` in the hints nothing else takes one.
-    PictureError: no figure, a piece that isn't there (not a T-pose) or a garment that isn't, named.
-    """
+    mosaic: PM.Mosaic
+    wide: int  # the figure's width, in work pixels
+
+
+def mosaic_of(rgb: np.ndarray, hints: Mapping) -> Pose:
+    """The figure in a T-pose's picture, with the hints' `t_pose`. PictureError: no figure, or one too wide."""
     fig = PM.figure_of(rgb)
     face = PM.face_box(fig, hints.get("face"))
     colours, area = PM.look(fig, hints, face)
     mosaic = PM.reduce(PM.Figure(colours, fig.cover), None, area, PM.within(fig, hints.get("skin", ())), TALL)
+    across = mosaic.on.shape[1]
+    if across > MAX_PART:
+        msg = f"the T-pose is too wide for its height: {across} pixels across, {MAX_PART} at most"
+        raise PM.PictureError(msg)
+    return Pose(mosaic, fig.cover.shape[1])
+
+
+def behind(rgb: np.ndarray, hints: Mapping, front: Pose) -> PM.Mosaic:
+    """The figure in the picture of the T-pose from behind, mirrored, on the `front`'s grid, with the hints' `back`."""
+    seen = PM.figure_of(rgb, wide=front.wide)
+    fig = PM.Figure(seen.lab[:, ::-1], seen.cover[:, ::-1])
+    colours, _ = PM.look(fig, hints, None)
+    m = PM.reduce(PM.Figure(colours, fig.cover), None, None, PM.within(fig, hints.get("skin", ())), TALL)
+    # as wide as the front's: another pose's may be far from it, and then its pieces cover nothing
+    across = front.mosaic.on.shape[1]
+    more = max(0, across - m.on.shape[1])
+    return PM.Mosaic(*(np.pad(a[:, :across], [(0, 0), (0, more), (0, 0)][: a.ndim]) for a in m))
+
+
+def _own(mosaic: PM.Mosaic, hints: Mapping, lab: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Each pixel's colour's number in the palette."""
+    return PM.coloured(mosaic, lab, faces) if "skin" in hints else PM.nearest(mosaic.v, lab)
+
+
+def cut(pose: Pose, hints: Mapping, palette: Sequence[str], faces: np.ndarray, back: PM.Mosaic | None = None) -> dict:
+    """The parts of the figure in a T-pose (mosaic_of()'s), in the portrait's `palette`, with the hints' `t_pose`.
+
+    `faces`: which of the palette's colours are the face's own: with `skin` in the hints nothing else takes one. `back`:
+    behind()'s, for their back. PictureError: a piece that isn't there (not a T-pose) or a garment that isn't, named, or
+    a back that doesn't match.
+    """
+    mosaic, wide = pose
     on = mosaic.on
     lab = PM.to_lab(np.array([list(bytes.fromhex(c[1:])) for c in palette], float))
-    own = PM.coloured(mosaic, lab, faces) if "skin" in hints else PM.nearest(mosaic.v, lab)
-    if on.shape[1] > MAX_PART:
-        msg = f"the T-pose is too wide for its height: {on.shape[1]} pixels across, {MAX_PART} at most"
-        raise PM.PictureError(msg)
-    scale = np.array([fig.cover.shape[1], fig.cover.shape[0]]) / (PM.WORK_H / TALL)  # a fraction of the box, in pixels
+    own = _own(mosaic, hints, lab, faces)
+    scale = np.array([wide, PM.WORK_H]) / (PM.WORK_H / TALL)  # a fraction of the box, in pixels
     outlines = {**OUTLINES, **{n: tuple(map(tuple, o)) for n, o in hints.get("outlines", {}).items()}}
     masks = {n: _inside(outlines[n], scale, on.shape) & on for n in PIECES}
     joints = {n: np.array(at) * scale for n, at in (JOINTS | hints.get("joints", {})).items()}
@@ -207,29 +248,178 @@ def cut(rgb: np.ndarray, hints: Mapping, palette: Sequence[str], faces: np.ndarr
     inks = dict.fromkeys(PIECES, own) | {"torso": under}
     figure = Inked(own, on, lab, np.flatnonzero(~faces), scale)
     garments = [_garment(f"garment {n}", hint, figure) for n, hint in enumerate(hints.get("garments", ()), 1)]
+    shapes = {n: _inside(outlines[n], scale, on.shape) for n in PIECES}
     if garments:
-        for side in SIDES:
-            thigh, shin = names = [f"{side}_upper_leg", f"{side}_lower_leg"]
-            under = _Under(masks[thigh] | masks[shin], int(hints["hem"] * TALL))
-            hip = (joints[f"{side}_hip"][0], joints["pelvis"][1])
-            for name in names:
-                shape = _inside(outlines[name], scale, on.shape)
-                top, bottom = np.flatnonzero(shape.any(1))[[0, -1]]
-                if top >= under.hem:
-                    continue  # nothing hides it
-                # a thigh's outline in the hints is where it is under the cloth, the usual one only goes round it
-                given = name == thigh and name in hints.get("outlines", {})
-                above = shape if given else under.shape(*(hip if name == thigh else (None, top)))
-                above[bottom + 1 :] = False
-                masks[name], inks[name] = under.laid(masks[name], own, above)
+        _make_up(masks, inks, shapes, joints, hints)
     pieces = {n: _piece(n, masks[n], inks[n]) for n in PIECES}
-    return {
+    parts = {
         "scale": SCALE,
         "joints": {n: [round(float(x), 1) for x in at] for n, at in joints.items()},
         "stand": dict(hints.get("stand", STAND)),
         "pieces": pieces,
         **({"garments": garments} if garments else {}),
     }
+    if back is None:
+        return parts
+    seen = Inked(_own(back, hints.get("back", {}), lab, faces), back.on, lab, figure.cloths, scale)
+    return parts | {"back": _back(seen, on, shapes, joints, hints, garments)}
+
+
+def _make_up(
+    masks: dict[str, np.ndarray],
+    inks: dict[str, np.ndarray],
+    shapes: Mapping[str, np.ndarray],
+    joints: Mapping[str, np.ndarray],
+    hints: Mapping,
+) -> None:
+    """What the garments hide of the legs made up from the leg just under the hem, in `masks` and `inks`."""
+    for side in SIDES:
+        thigh, shin = names = [f"{side}_upper_leg", f"{side}_lower_leg"]
+        under = _Under(masks[thigh] | masks[shin], int(hints["hem"] * TALL))
+        hip = (joints[f"{side}_hip"][0], joints["pelvis"][1])
+        for name in names:
+            top, bottom = np.flatnonzero(shapes[name].any(1))[[0, -1]]
+            if top >= under.hem:
+                continue  # nothing hides it
+            # a thigh's outline in the hints is where it is under the cloth, the usual one only goes round it
+            given = name == thigh and name in hints.get("outlines", {})
+            above = shapes[name].copy() if given else under.shape(*(hip if name == thigh else (None, top)))
+            above[bottom + 1 :] = False
+            masks[name], inks[name] = under.laid(masks[name], inks[name], above)
+
+
+# --------------------------------------------------------------------------- the back
+
+
+def _back(  # noqa: PLR0917  the front's five and the picture
+    seen: Inked,
+    front: np.ndarray,
+    shapes: Mapping[str, np.ndarray],
+    joints: Mapping[str, np.ndarray],
+    hints: Mapping,
+    garments: Sequence[Mapping],
+) -> dict:
+    """The parts' `back`, from the picture from behind (`seen`), cut along the front's outlines (`shapes`).
+
+    `front`: where the front's figure is; `garments`: the front's. PictureError: a piece that covers too little of its
+    front.
+    """
+    moves = _fits({n.replace("_", " "): shapes[n] for n in PIECES}, seen.on, front)
+    moves = dict(zip(PIECES, moves, strict=True))
+    if garments:  # the cloth hides the thigh, which is made up from the leg under it: they stay together
+        moves |= {f"{side}_upper_leg": moves[f"{side}_lower_leg"] for side in SIDES}
+    masks = {n: _moved(seen.on, moves[n]) & shapes[n] for n in PIECES}
+    inks = {n: _moved(seen.own, moves[n]) for n in PIECES}
+    out: dict = {}
+    neck = joints["neck"][1]
+    back_hints = hints.get("back", {})
+    outline = _inside(back_hints["hair"], seen.scale, front.shape) if "hair" in back_hints else np.zeros_like(front)
+    hairy = _hairy(inks["head"], masks["head"], neck, masks["torso"] & ~outline, seen.lab)
+    collar = np.arange(len(front))[:, None] >= round(neck * COLLAR)
+    masks["head"] &= hairy | ~collar  # a collar and the shoulders are the torso's
+    if "hair" in back_hints:
+        hairy = _hairy(seen.own, seen.on & shapes["head"], neck, seen.on & shapes["torso"] & ~outline, seen.lab)
+        hair = _moved(_hair(seen.on, hairy, outline), moves["torso"])
+        out["hair"] = _cropped(hair, inks["torso"])
+        inks["torso"] = _bared(inks["torso"], masks["torso"], hair)
+        masks["torso"] |= hair & shapes["torso"]
+    if garments:
+        _make_up(masks, inks, shapes, joints, hints)
+        out["garments"] = [_lined(f"garment {n}", g, seen, front) for n, g in enumerate(garments, 1)]
+    return {"pieces": {n: _cropped(_patch(masks[n]), inks[n]) for n in PIECES}} | out
+
+
+def _moved(a: np.ndarray, move: tuple[int, int]) -> np.ndarray:
+    """A picture moved by so many rows and columns; what comes in is nothing (0)."""
+    out = np.zeros_like(a)
+    to, of = zip(
+        *(
+            (slice(max(0, by), n + min(0, by)), slice(max(0, -by), n - max(0, by)))
+            for by, n in zip(move, a.shape, strict=True)
+        ),
+        strict=True,
+    )
+    out[to] = a[of]
+    return out
+
+
+def _fits(shapes: Mapping[str, np.ndarray], on: np.ndarray, front: np.ndarray) -> list[tuple[int, int]]:
+    """The rows and columns the back's figure (`on`) is moved by to cover the front's best, inside each of `shapes`.
+
+    PictureError: it covers less than MATCH of the front's there, named.
+    """
+    steps = range(-REACH, REACH + 1)
+    ways = sorted(((y, x) for y in steps for x in steps), key=lambda way: math.hypot(*way))
+    moves, bad = [], []
+    for name, shape in shapes.items():
+        there = front & shape
+        best, cover = (0, 0), -1.0
+        for way in ways:
+            back = _moved(on, way) & shape
+            both = np.count_nonzero(there & back) / max(1, np.count_nonzero(there | back)) - NEARER * math.hypot(*way)
+            if both > cover:
+                best, cover = way, both
+        moves.append(best)
+        if np.count_nonzero(_moved(on, best) & there) < MATCH * np.count_nonzero(there):
+            bad.append(name)
+    if bad:
+        msg = f"the T-pose from behind isn't in the pose of the one from the front, at the {', '.join(bad)}"
+        raise PM.PictureError(msg)
+    return moves
+
+
+def _hairy(own: np.ndarray, head: np.ndarray, neck: float, beside: np.ndarray, lab: np.ndarray) -> np.ndarray:
+    """Where the hair's colours are: those of the head, which from behind is all hair, but by the `neck`'s collar.
+
+    So is a colour nearer to one of them than to those of what is `beside` the hair.
+    """
+    top = head.copy()
+    top[round(neck * COLLAR) :] = False
+    hair, other = (np.bincount(own[m], minlength=len(lab)) for m in (top, beside))
+    hair, other = hair > HAIR_SHARE * max(1, hair.sum()), other > HAIR_SHARE * max(1, other.sum())
+    far = np.linalg.norm(lab[:, None] - lab[None], axis=-1)
+    to_hair = np.where(hair, far, np.inf).min(1)
+    return (to_hair <= np.where(other & ~hair, far, np.inf).min(1))[own] & hair.any()
+
+
+def _hair(on: np.ndarray, hairy: np.ndarray, outline: np.ndarray) -> np.ndarray:
+    """The hair inside its outline, in one patch. PictureError: there is none."""
+    hair = _patch(ndi.binary_closing(outline & on & hairy, iterations=2) & outline & on)
+    if np.count_nonzero(hair) < LEAST:
+        msg = "hair: its outline holds nothing of the hair's colours on the T-pose from behind"
+        raise PM.PictureError(msg)
+    return hair
+
+
+def _bared(own: np.ndarray, torso: np.ndarray, hair: np.ndarray) -> np.ndarray:
+    """The torso's colours with what the hair hid filled in from beside it, mirrored about its edge."""
+    out = own.copy()
+    over = ndi.binary_dilation(hair, iterations=LOCKS)
+    for y in np.flatnonzero((over & (torso | hair)).any(1)):
+        seen = np.flatnonzero(torso[y] & ~over[y])
+        if not len(seen):
+            continue
+        known = set(seen.tolist())
+        for x in np.flatnonzero(over[y]):
+            edge = seen[np.abs(seen - x).argmin()]
+            across = 2 * edge - x
+            out[y, x] = own[y, across if across in known else edge]
+    return out
+
+
+def _lined(name: str, garment: Mapping, seen: Inked, front: np.ndarray) -> dict:
+    """A garment's other side: the front's own shape, in the colours it has from behind.
+
+    A coat's lining is its outside there. Where the picture is a hair short of the shape, the nearest colour.
+    """
+    rows = garment["rows"]
+    shape = np.zeros_like(front)
+    y, x = garment["y"], garment["x"]
+    shape[y : y + len(rows), x : x + len(rows[0])] = _numbers(rows) >= 0
+    [move] = _fits({name: shape}, seen.on, front)
+    known = _moved(seen.on, move) & shape
+    ys, xs = ndi.distance_transform_edt(~known, return_distances=False, return_indices=True)
+    return _cropped(shape, _moved(seen.own, move)[ys, xs])
 
 
 def _inside(outline: Sequence[tuple[float, float]], scale: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
@@ -393,12 +583,33 @@ def _piece(name: str, mask: np.ndarray, own: np.ndarray) -> dict:
 
 
 def preview(portrait: Portrait) -> Image.Image:
-    """The portrait, its pieces, and the figure standing in the portrait's pose and in some falls, side by side."""
-    pictures = [PM.preview(portrait)]
-    pieces = portrait.parts["pieces"]
-    pictures += [PM.enlarged(pieces[n]["rows"], portrait.palette).reduce(SCALE) for n in PIECES]
-    pictures += [PM.enlarged(g["rows"], portrait.palette).reduce(SCALE) for g in portrait.parts.get("garments", ())]
-    pictures += [PM.enlarged(posed(portrait, pose), portrait.palette) for pose in (portrait.parts["stand"], *POSES)]
+    """The portrait, its pieces, and the figure standing in the portrait's pose and in some falls, side by side.
+
+    With a back, the same of it on a second row.
+    """
+    parts = portrait.parts
+    fronts = [PM.preview(portrait), *_cuttings(portrait, parts)]
+    fronts += [PM.enlarged(posed(portrait, pose), portrait.palette) for pose in (parts["stand"], *POSES)]
+    if "back" not in parts:
+        return _row(fronts)
+    backs = [Image.new("RGB", fronts[0].size, PM.FLOOR), *_cuttings(portrait, parts["back"])]
+    backs += [PM.enlarged(posed(portrait, p, back=True), portrait.palette) for p in (parts["stand"], *POSES)]
+    rows = [_row(fronts), _row(backs)]
+    sheet = Image.new("RGB", (max(r.width for r in rows), sum(r.height for r in rows)), PM.FLOOR)
+    for row, y in zip(rows, (0, rows[0].height), strict=True):
+        sheet.paste(row, (0, y))
+    return sheet
+
+
+def _cuttings(portrait: Portrait, parts: Mapping) -> list[Image.Image]:
+    """The parts' pieces, or their back's, their garments and hair, each by itself."""
+    cuttings = [*(parts["pieces"][n] for n in PIECES), *parts.get("garments", ())]
+    cuttings += [parts["hair"]] if "hair" in parts else []
+    return [PM.enlarged(c["rows"], portrait.palette).reduce(SCALE) for c in cuttings]
+
+
+def _row(pictures: Sequence[Image.Image]) -> Image.Image:
+    """Pictures side by side, their feet on one line."""
     tall = max(p.height for p in pictures)
     sheet = Image.new("RGB", (sum(p.width for p in pictures), tall), PM.FLOOR)
     x = 0
@@ -408,8 +619,10 @@ def preview(portrait: Portrait) -> Image.Image:
     return sheet
 
 
-def posed(portrait: Portrait, turns: Mapping[str, float]) -> list[str]:
+def posed(portrait: Portrait, turns: Mapping[str, float], *, back: bool = False) -> list[str]:
     """The figure's rows with its pieces turned about their joints (degrees, each against the one it hangs from).
+
+    `back`: the same pose seen from behind, the arms under the torso, the hair over it.
 
     As the client draws one: SCALE x SCALE samples a pixel, half of them on a piece, the commonest colour. The garments
     hang plainly from the torso and the thighs: how they lag, fold and shade is the client's alone.
@@ -422,26 +635,35 @@ def posed(portrait: Portrait, turns: Mapping[str, float]) -> list[str]:
     points = at[None, :] + 1j * at[:, None] + middle
     drawn = np.full((side, side), -1)
     garments = parts.get("garments", ())
+    pictures, order = parts["pieces"], ORDER
+    if back:
+        pictures = parts["back"]["pieces"]
+        garments = [g | b for g, b in zip(garments, parts["back"].get("garments", ()), strict=True)]
+        order = (*(n for n in ORDER if n.endswith("arm")), *(n for n in ORDER if not n.endswith("arm")))
     hems = [g["y"] + len(g["rows"]) for g in garments if g.get("closed")]
     for garment in garments:
-        if garment.get("behind"):
+        if garment.get("behind") and not back:
             _hung(drawn, garment, turns, joints)
-    for name in ORDER:
+    for name in order:
         turn, shift = _placed(name, turns, joints)
-        back = (points - shift) / turn
-        piece = parts["pieces"][name]
+        source = (points - shift) / turn
+        piece = pictures[name]
         own = _numbers(piece["rows"])
         if hems and name.endswith("upper_leg"):
             own[: round(min(len(own) * COVERED, max(0, max(hems) - piece["y"]) * ABOVE_HEM))] = -1
-        u, v = np.floor(back.real).astype(int) - piece["x"], np.floor(back.imag).astype(int) - piece["y"]
+        u, v = np.floor(source.real).astype(int) - piece["x"], np.floor(source.imag).astype(int) - piece["y"]
         there = (u >= 0) & (v >= 0) & (u < own.shape[1]) & (v < own.shape[0])
         seen = np.full_like(drawn, -1)
         seen[there] = own[v[there], u[there]]
         drawn[seen >= 0] = seen[seen >= 0]
         if name == "torso":
             for garment in garments:
-                if not garment.get("behind"):
+                if back or not garment.get("behind"):
                     _hung(drawn, garment, turns, joints)
+    if back:
+        if "hair" in parts["back"]:
+            _laid(drawn, parts["back"]["hair"], _placed("torso", turns, joints), joints["pelvis"])
+        drawn = drawn[:, ::-1]
     half = side // SCALE
     votes = drawn.reshape(half, SCALE, half, SCALE).swapaxes(1, 2).reshape(half, half, SCALE**2)
     counts = (votes[..., None] == np.arange(len(portrait.palette))).sum(2)
@@ -450,6 +672,18 @@ def posed(portrait: Portrait, turns: Mapping[str, float]) -> list[str]:
     best = counts.argmax(-1)
     here = np.s_[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
     return PM.digits(best[here], ink[here])
+
+
+def _laid(drawn: np.ndarray, piece: Mapping, placed: tuple[complex, complex], middle: complex) -> None:
+    """A picture put on the samples `drawn`, moved as a piece `placed` so is."""
+    turn, shift = placed
+    own = np.kron(_numbers(piece["rows"]), np.ones((SCALE, SCALE), int))  # more points than samples: no holes
+    v, u = np.nonzero(own >= 0)
+    at = turn * ((u + 0.5) / SCALE + piece["x"] + 1j * ((v + 0.5) / SCALE + piece["y"])) + shift - middle
+    half = len(drawn) / 2
+    rows, cols = np.floor(at.imag + half).astype(int), np.floor(at.real + half).astype(int)
+    there = (rows >= 0) & (cols >= 0) & (rows < len(drawn)) & (cols < len(drawn))
+    drawn[rows[there], cols[there]] = own[v, u][there]
 
 
 def _numbers(rows: Sequence[str]) -> np.ndarray:

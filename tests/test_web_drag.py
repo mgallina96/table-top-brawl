@@ -2,7 +2,8 @@
 and a reload, with nothing about it sent. How it moves and is drawn is Vitest's (`web/client/test/drag*.test.ts`,
 `scene.test.ts`); here are the page's keys, its mouse and what the host gets.
 
-Every test waits on the 3D canvas's `dragged` hook: `id:x,y,z,held|moving|rest` of each body the hand moved.
+Every test waits on the 3D canvas's `dragged` hook: `id:x,y,z,held|moving|rest,front|back` of each body the hand
+moved.
 """
 
 from __future__ import annotations
@@ -82,7 +83,7 @@ def on_the_body(page, near: tuple[float, float] = (DIED[0] + 0.5, DIED[1] + 0.5)
 def dragged(page) -> tuple[float, float, float]:
     """The middle of the body the hand moved."""
     (entry,) = hook(page, "dragged")
-    x, y, z, _how = entry.split(":")[1].split(",")
+    x, y, z, _how, _side = entry.split(":")[1].split(",")
     return float(x), float(y), float(z)
 
 
@@ -211,6 +212,40 @@ def test_let_go_with_the_view_in_chromium(chromium, tmp_path, monkeypatch):
         page.keyboard.press("F8")
         at_rest(page)
         assert not hook(page, "dragged")
+        assert not errors
+
+
+SIDE = f"(({CANVAS}?.dataset.dragged || '').split(',')[4] || '')"
+
+
+@pytest.mark.web
+def test_a_body_turned_over_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "Two uses of a letter" and "Turned over in the air": lifted, turned with f, let go on its face."""
+    s = room(tmp_path, ("Aida Grassi", (2, 2)), (portrait_sheet(tmp_path, BODY, "backed"), DIED))
+    killed(s.presenter)
+    with opened(chromium, three_d(s, tmp_path, monkeypatch)) as (page, srv, errors):
+        scene(page)
+        at_rest(page)
+        fp = srv.presenter
+        page.keyboard.press("l")
+        poll(page, lambda: fp.focused == "log")
+        page.keyboard.press("g")
+        carried(page, 8.5, 5.5)
+        page.keyboard.down("Shift")
+        page.wait_for_function(f"Number({CANVAS}.dataset.dragged.split(',')[1]) > 1", timeout=15000)
+        assert page.evaluate(SIDE) == "front"
+        page.keyboard.press("f")
+        page.wait_for_function(f"{SIDE} === 'back'", timeout=15000)
+        assert fp.focused == "log"
+        page.mouse.up()
+        page.keyboard.up("Shift")
+        page.wait_for_function(f"{HOW} === 'rest'", timeout=15000)
+        assert page.evaluate(SIDE) == "back"
+
+        page.keyboard.press("f")  # nothing in the hand: the panel's
+        poll(page, lambda: fp.focused == "side")
+        frames(page, 2)
+        assert page.evaluate(SIDE) == "back"
         assert not errors
 
 

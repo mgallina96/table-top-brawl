@@ -899,6 +899,19 @@ remembered in the data root's `settings.json`). Its shape, and why:
   and which side of a closed garment is left. Each has a pose where the fresh answer is a coin toss (a straight leg, a part seen end on,
   crossed legs), and a still body then flips between two answers. A new thing derived from the pose needs the same care.
   `drag_recorded.test.ts` plays the drags that showed it. The `drag*` tests run a few seeds; `DRAG_FULL=1 npx vitest run test/drag.test.ts` runs the prototype's all (about three minutes): do it after touching the solver.
+- **A body's side is a state, not worked out from its pose (real-backs).** With a back to show, the first version let a body turn
+  freely: edge on it looked awkward, it seemed to reverse as it turned, and it spun in a still hand. So `Rag.shows` says which side it is on, the solver
+  holds it there, and one thing alone changes it: a turn, by the key or by a hard pull along the floor.
+  Never let a pose past edge on or end on switch it by itself. The limbs' pictures follow the trunk's side, for the same reason.
+- **A turn is moved, not pushed.** Torques threw the limbs about and took longer the harder the hand pulled. `rolls()` turns every
+  point by the same angle, speeds left alone, quickest at edge on, and isn't over until the picture has passed edge on too. On the floor the
+  body is raised as it goes, and the hand with it: a hand left low held the trunk down and the turn failed one time in four.
+- **Pitfall, lowering:** with the mouse still the hand moves over the floor as it goes up or down, since the mouse's point is taken at its height. Its speed is a pull only once it is down (URGE's reader).
+- **Never end on either:** a trunk along the camera's way has no side to speak of, all is foreshortened, and past it front is back.
+- **A back is in the front's own places.** The importer mirrors the picture from behind and cuts it along the front's outlines, so
+  one skeleton, one net for each garment and one set of cuts serve both; `Cut.back` differs in its inks and its order alone. A body with
+  no back takes none of these ways, and `dragnoback.test.ts` holds it to where the solver had it before backs came. After a change that is meant to
+  move it, record `fixtures/drags_noback.json` again with `replay()`.
 - **Pitfall, speed:** the vector helpers of `drag.ts` are fast while every array handed to them is made as a literal of three numbers. One made by
   `map` or read from JSON slows every step three times, for all the bodies.
 - **The hand outlives the scene.** Map.svelte owns it (`hand.ts`) and lends it to each scene, since a scene goes with every switch to the
@@ -1031,7 +1044,7 @@ three places; empty at rest), `sheet` (the tactical sheet's characters and lines
 end pose (the 3D canvas opaque) until set false; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
 cards whose side ring shows), `borders` (the portraits bordered in the side overlay); map-3d-ragdoll's: `falls` (`key,running` or `key,rest` of each
-body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-drag's: `dragged` (`key:x,y,z,held`, `moving` or `rest` of each body the hand moved, its middle in cells over its level's floor; a piece's key is `key/part`); map-3d-smears': `smears` (`floor,tops,sides`: how many cells of the level shown hold some of what the dragged bodies laid) and `wiped` (cells whose pools they wiped or pushed blood on), neither said before the first; map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
+body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-drag's: `dragged` (`key:x,y,z,held`, `moving` or `rest`, then `front` or `back`, the side it shows, of each body the hand moved, its middle in cells over its level's floor; a piece's key is `key/part`); map-3d-smears': `smears` (`floor,tops,sides`: how many cells of the level shown hold some of what the dragged bodies laid) and `wiped` (cells whose pools they wiped or pushed blood on), neither said before the first; map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last
 render's draw calls); and on the flat map's
 canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a

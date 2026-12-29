@@ -878,6 +878,10 @@ and shade: no eyes or mouth are drawn.
 - `--t-pose PICTURE` a second picture of the same fighter, from which their body is cut in parts: with it they go limp
   when they are killed in the 3D view. With `--preview` the image shows the parts and some falls. Without it, a portrait
   that has parts keeps them as long as its colours and its height stay the same.
+- `--t-pose-back PICTURE` with `--t-pose`: the same T-pose seen from behind, from which the body's back is cut. A body dragged
+  about in the grab mode can then be [turned over](map.md#dragging-the-fallen). With `--preview` the image shows the backs on a
+  second row. A back goes with its front: import again with `--t-pose` alone and the portrait has none any more, and the
+  command says so.
 - `--setting` as everywhere.
 
 A good T-pose shows the fighter from the front, whole, both arms held out level, the legs a little apart, in the same clothes,
@@ -898,8 +902,24 @@ them: a garment that follows `both`, with `behind` true (drawn behind the legs) 
 bottom) where the lining's colour shows, since no picture shows it whole. `hem` says how far down the figure the cloth ends,
 at its lowest: the legs under it are made up from what shows below, so some of the leg must show there.
 
+A good picture from behind is the T-pose's own: the same model in the same pose, clothes and light, with the camera on the
+other side. It is mirrored and cut along the outlines of the front, each part moved a little to cover its front best; a part that covers
+less than half of it is refused, and the message names it. The colours are chosen from the pictures together, so a colour only the back has
+takes the place of one of the front's.
+
+It has hints of its own too, under `back` in the `t_pose`: `cloth`, `skin` and `own_skin` as above, and `hair`, one outline round the
+hair that hangs down over the back (a ponytail, long loose hair). That hair is then a part by itself: it swings with the head, and what it
+covered of the back is filled in. Short hair needs nothing. Give these places on the picture **mirrored**, as the front has them: a hand
+at the picture's left in the T-pose is at the left here as well.
+
 ```json
 {"face": [0.53, 0.03, 0.69, 0.13], "cloth": [[[0, 0.8], [1, 0.8], [1, 1], [0, 1]]]}
+```
+
+A ponytail:
+
+```json
+{"t_pose": {"back": {"hair": [[0.47, 0.14], [0.53, 0.14], [0.53, 0.34], [0.47, 0.34]]}}}
 ```
 
 A skirt:
@@ -915,6 +935,8 @@ It needs Pillow, NumPy and SciPy, which the game doesn't: without them it says t
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --hints hatsumi.json --preview look.png
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --hints hatsumi.json
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --t-pose ~/renders/hatsumi_t.png --hints hatsumi.json
+uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --t-pose ~/renders/hatsumi_t.png \
+    --t-pose-back ~/renders/hatsumi_back.png --hints hatsumi.json
 ```
 
 ## The saves root: fights-saves

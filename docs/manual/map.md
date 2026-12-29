@@ -268,6 +268,8 @@ a body that went limp in 3D (see above):
 
 - **drag** it with the left button: it follows by the part you took it by, with its weight, over the floor;
 - **hold Shift** and it is lifted off the floor and hangs from your hand; let Shift go and it is lowered again;
+- **press `f`** with a body in the hand and it turns over: its back to you, or its front again. Only a fighter whose portrait
+  has a back does (see [fights-portrait](command-line.md)); dragged hard along the floor, across itself, such a body may also roll over by itself;
 - **let the button go** while you move and the body is thrown.
 
 A body stops at walls, at the edge of a hole and at stairs, lies on or slides off tables and counters, and passes through the fighters.

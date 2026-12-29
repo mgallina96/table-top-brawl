@@ -5,7 +5,7 @@
 // With the picture goes how near the camera each place is, on a net of points: scene.ts bends the picture over it, so the
 // body lies on what holds it up and goes behind what stands before it. No three.js.
 import { mosaic, paintOn, type Cut, type Drawn, type Facet, type Picture } from "./bodies";
-import { BLEND, smooth, WAIST, type Frame, type Rag, type V } from "./drag";
+import { BLEND, dot, smooth, sub, WAIST, type Frame, type Rag, type V } from "./drag";
 import { NET } from "./garments";
 import type { MakeCanvas } from "../ground";
 
@@ -14,7 +14,9 @@ const WIDER = 1.3; // a piece's, of its canvas while it fell: here its middle is
 const TILT = (38 * Math.PI) / 180; // the camera's (morph.ts)
 const [C, S] = [Math.cos(TILT), Math.sin(TILT)];
 export const CELLS = 6; // the net's squares, in the mosaic's pixels
-const STRIPS = 10; // the torso is bent round its waist in so many
+const STRIPS = 10; // the torso is bent round its waist in so many, the hair round the neck
+const HAIR = 14; // the hair goes from the head's to the chest's over this much, in the fall's units
+const [UNDER, OVER] = [-9, -4]; // from behind an arm is under the torso until it is so far behind the neck, and again past the other
 
 /** A picture in space: the mosaic, how near the camera each of the net's points is, and each sample's own nearness. */
 export interface Seen extends Drawn {
@@ -40,11 +42,36 @@ export function onMosaic(cut: Cut, at: V): [number, number] {
 export function spanned(of: Picture): Cut {
   const side = of.loose ? of.cut.w * WIDER : SPAN * of.cut.size;
   const span = Math.ceil(side / CELLS) * CELLS;
-  return { ...of.cut, w: span, h: span };
+  const { back } = of.cut;
+  return { ...of.cut, w: span, h: span, back: back && { ...back, w: span, h: span } };
 }
 
-/** The body as the camera sees it now; its middle goes in the middle of `cut`'s mosaic. */
-export function picture(cut: Cut, rag: Rag): Seen {
+/** The arms ("left", "right") that are over a trunk seen from behind; kept from a picture to the next, or one that lies beside
+ * the trunk would go over it and under. */
+export type Arms = Set<string>;
+
+/** The numbers of the pieces from the farthest to the nearest: as they are listed, but from behind the arms `over` the torso
+ * go after it. */
+function order({ pieces }: Cut, rag: Rag, over: Arms): number[] {
+  const all = pieces.map((_, i) => i);
+  if (rag.shows > 0) return all;
+  const { p } = rag;
+  const [, , face] = rag.axesNow();
+  for (const side of ["left", "right"]) {
+    const [e, w] = [p[`${side}_elbow`], p[`${side}_wrist`]];
+    if (!p.neck || !e || !w) continue;
+    const before = dot(sub([(e.x + w.x) / 2, (e.y + w.y) / 2, (e.z + w.z) / 2], [p.neck.x, p.neck.y, p.neck.z]), face);
+    if (before > (over.has(side) ? OVER : UNDER)) over.delete(side);
+    else over.add(side);
+  }
+  const high = (i: number) => pieces[i].arm && over.has(pieces[i].name.split("_")[0]);
+  const head = pieces.findIndex((q) => q.name === "head");
+  const upTo = head < 0 ? all.length : head;
+  return [...all.filter((i) => i < upTo && !high(i)), ...all.filter(high), ...all.filter((i) => i >= upTo && !high(i))];
+}
+
+/** The body as the camera sees it now, `cut` its side's; its middle goes in the middle of `cut`'s mosaic. */
+export function picture(cut: Cut, rag: Rag, over: Arms = new Set()): Seen {
   const { scale, pieces, w, h } = cut;
   const [W, H] = [w * scale, h * scale];
   const k = cut.size * scale;
@@ -97,7 +124,8 @@ export function picture(cut: Cut, rag: Rag): Seen {
     patch(i, [c, b, a], [u + du, v + dv, -du, -dv], true);
   };
   const frames = rag.frames();
-  pieces.forEach((p, i) => {
+  order(cut, rag, over).forEach((i) => {
+    const p = pieces[i];
     if (p.garment >= 0) {
       const net = rag.nets[p.garment];
       if (!net) return;
@@ -118,20 +146,20 @@ export function picture(cut: Cut, rag: Rag): Seen {
     };
     const { chest, hips } = frames;
     const f = frames[p.name] ?? hips ?? chest; // a trunk cut in half: one rigid piece
-    if (p.name === "torso" && chest && hips) {
-      // the chest and the hips, bent into one another round the waist
-      const waist = hips.ry + WAIST * (chest.ry - hips.ry);
+    // bent from one turn into another, round the height `middle` and over so much
+    const strips = (upper: Frame, lower: Frame, middle: number, over: number) => {
       const at = Array.from({ length: STRIPS + 1 }, (_, r) => {
         const v = (p.h * r) / STRIPS;
-        const e = smooth(Math.min(1, Math.max(0, ((p.y + v) / k - waist) / BLEND + 0.5)));
+        const e = smooth(Math.min(1, Math.max(0, ((p.y + v) / k - middle) / over + 0.5)));
         return [0, p.w].map((u) => {
-          const [a, b] = [put(chest, u, v), put(hips, u, v)];
+          const [a, b] = [put(upper, u, v), put(lower, u, v)];
           return grid([a[0] * (1 - e) + b[0] * e, a[1] * (1 - e) + b[1] * e, a[2] * (1 - e) + b[2] * e]);
         });
       });
       for (let r = 0; r < STRIPS; r++) bent(i, [at[r][0], at[r][1], at[r + 1][0], at[r + 1][1]], [0, (p.h * r) / STRIPS, p.w, p.h / STRIPS]);
-      return;
-    }
+    };
+    if (p.name === "torso" && chest && hips) return strips(chest, hips, hips.ry + WAIST * (chest.ry - hips.ry), BLEND);
+    if (p.hair && chest && frames.head) return strips(frames.head, chest, chest.ry + HAIR / 2, HAIR);
     const place = (u: number, v: number) => grid(put(f, u, v));
     patch(i, [place(0, 0), place(p.w, 0), place(0, p.h)], [0, 0, p.w, p.h], false);
   });
@@ -177,12 +205,14 @@ export class DragPicture {
   readonly canvas: HTMLCanvasElement;
   readonly border: HTMLCanvasElement | null;
   seen: Seen | null = null;
+  private side: Cut; // the one of its two the last picture was of
+  private readonly over: Arms = new Set();
 
   constructor(
     readonly of: Picture,
     make: MakeCanvas,
   ) {
-    this.cut = spanned(of);
+    this.cut = this.side = spanned(of);
     const side = this.cut.w * this.cut.scale;
     this.canvas = make(side, side);
     this.border = of.border ? make(side, side) : null;
@@ -190,14 +220,18 @@ export class DragPicture {
 
   /** `rag` as it is now, drawn. */
   paint(rag: Rag): Seen {
-    const seen = (this.seen = picture(this.cut, rag));
-    paintOn(this.cut, seen, this.of.stains, this.canvas, this.border);
+    const { cut, of } = this;
+    const behind = rag.shows < 0 ? cut.back : null;
+    this.side = behind ?? cut;
+    const seen = (this.seen = picture(this.side, rag, this.over));
+    [cut.ox, cut.oy] = [this.side.ox, this.side.oy];
+    paintOn(this.side, seen, behind ? of.stainsBehind : of.stains, this.canvas, this.border);
     return seen;
   }
 
   /** The name of the part at a place of the world, by up to `miss` samples off its ink: "" a garment's, null none there. */
   partAt(at: V, miss: number): string | null {
-    const { cut, seen } = this;
+    const { side: cut, seen } = this;
     if (!seen) return null;
     const [W, H] = [cut.w * cut.scale, cut.h * cut.scale];
     const [u, v] = onMosaic(cut, at).map((q) => q * cut.scale);

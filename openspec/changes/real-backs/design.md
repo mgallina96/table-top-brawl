@@ -51,6 +51,22 @@ The numbers, approved by the user by eye (don't tune them without looking):
 - **The back's stains are painted as the front's are,** by the card's painter on the figure standing with its back to you, with the same amounts and a seed of its own.
 - **`backed` off is today's code.** The prototype gives the same places to the last bit with it off; the pinned tests of `drag*.test.ts` keep asking for it.
 
+## What changed in practice
+
+- **The side only changes in a turn.** The prototype also switched it when the trunk had swung past end on by itself. That was a second way to the other side, which the spec rules out: it is gone, and no hold, swing or drag needed it.
+- **A turn isn't over until its picture has passed edge on.** The picture is a little behind the body, and some turns on the floor ended before it had: the body was over and still showed the side it came from.
+- **The hand is raised with a body that turns on the floor.** Left low it pressed the trunk down, and about 34 turns of 120 did nothing. Now none of 360 fails.
+- **Only a hand that is down on the floor rolls a body.** Lowered with the mouse still, the hand goes north or south as it sinks, because the mouse's point on a lower plane is elsewhere; that counted as a hard pull, and in the browser a body turned over in the air came down on its other side half of the times. Now the body must lie and the hand be at the floor (or what it is over): 0 of 160.
+- **The back is a `Cut` of its own** (`Cut.back`), with its own pieces, order and stains, not a second ink in each piece: everything that draws, soils and cuts works on it unchanged. Its stains are seeded by the fighter's id and "behind"; its cuts are the front's (`Slash`), so a stump keeps its shape when it is turned over.
+- **From behind a garment that hangs before the legs is over them too**, not only one `behind` them: what the picture shows inside a coat's front panel is the coat's back.
+- **The hair is told from the shirt by its colours**: a colour inside the outline is hair when it is nearer to one of the head's than to one of the torso's beside the outline. The prototype took what was dark, which finds nothing of a blonde's.
+- **A collar on the back's `head` piece goes to the torso**, as on the front.
+- **The palette is chosen from all three pictures** (the portrait's and both T-poses') when there is a back, else from the first alone, as before: a portrait with no back comes out byte for byte the same.
+- **`f` held down turns a body once**: the keyboard's repeats of it are swallowed.
+- **A trunk held at its very balance point, or at its waist, isn't still at once.** The body lies across the hand and swings slowly round like a needle, its side always the same and its picture never narrow: up to 130 degrees over the 3 s after the settling, or some 20 a second at the waist. Held anywhere else it is under 45 (25 and 34 on the two fighters, in the room of the table). A body with no back does it less, up to 76 degrees. The prototype does it too, and the numbers are the approved ones, so it was left as it is, for the user to look at: the test of "A still hand" takes the trunk by the chest.
+
+Looked at in Chromium, with both fighters' portraits imported at 32 colours: held up and still, turned over in the air, lowered face down, soaked in blood, without a head, without a leg, and a fighter with no back. Beside walls and on tables turns were measured on the solver alone (240 turns, none missed, no point left inside anything at rest). A display frame of a held body costs 1.8 to 2.3 ms (eight steps of the solver 0.6 to 0.7, the picture 1.3 to 1.6), 0.1 to 0.2 more than with no back.
+
 ## Risks / Trade-offs
 
 - [A turn goes on through an arm that lies under the body] → the body is raised as it rolls, and what it meets eases it out as `sunk()` does for a body that starts inside something.

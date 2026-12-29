@@ -18,7 +18,7 @@
   import { reveal, scrollerOf } from "./reveal";
   import { add, measure as timed, perfOn } from "./perf";
   import { remeasure } from "./sizes";
-  import { act, ACTIONS, escape, focused, press, VIEW_3D, settled, visible, type Move, type Page, type PanesNode, type Setting } from "./screen";
+  import { act, ACTIONS, escape, focused, press, VIEW_3D, settled, turnsOver, visible, type Move, type Page, type PanesNode, type Setting } from "./screen";
   import { applyOps, fightBox, openFight, setFocus, setView, stale, ui } from "./store.svelte";
   import type { Ink, Parent } from "./style";
   import { drawn, keyAnswered, keySent, resizeSent } from "./timing";
@@ -203,12 +203,15 @@
   let opened = 0;
   const waiting = (): boolean => ui.taken < opened;
 
-  /** `key` answered here: a map's view key, a switch of the fight's, Esc from a panel; false: it is the server's. */
-  function pageKey(key: string): boolean {
+  /** `key` answered here: a map's view key, a body in the hand turned over, a switch of the fight's, Esc from a panel;
+   * false: it is the server's. `again`: the keyboard repeats it. */
+  function pageKey(key: string, again = false): boolean {
     const p = pageNow();
     if (key === "escape" && p && ui.fight?.state.grab) return make(escape(ui.fight.state, p)!), true;
     if (viewKey(key)) return true;
     if (!p || !ui.fight || typing(key)) return false;
+    const map = maps.get("map");
+    if (map && turnsOver(ui.fight.state, key, map.holding())) return map.turnOver(again), true;
     const action = p.panes.switches[key];
     const move = action ? press(ui.fight.state, action, p) : key === "escape" ? escape(ui.fight.state, p) : null;
     if (move) make(move);
@@ -217,8 +220,8 @@
 
   /** `key` answered here, or sent as `msg`: one that acts gives the panes back first, one that opens a dialog has those
    * after it wait. Whether it was answered here. */
-  function pressed(key: string, msg: { type: string }): boolean {
-    if (!waiting() && pageKey(key)) return true;
+  function pressed(key: string, msg: { type: string }, again = false): boolean {
+    if (!waiting() && pageKey(key, again)) return true;
     const p = waiting() || typing(key) ? null : pageNow();
     if (p && ui.fight && p.panes.acts.includes(key)) make(act(ui.fight.state, p));
     settleMaps("key"); // the server ends the motions before it answers a key
@@ -424,7 +427,7 @@
     if (msg.type === "key" && msg.key === "ctrl+c" && (window.getSelection()?.toString() ?? "") && !selectedLog()) return; // the browser copies
     ev.preventDefault(); // every key sent is the app's: no reload, no address bar, no browser undo (GUARDED)
     pointerMoved = false;
-    if (pressed(keyName(msg), msg)) keyAnswered();
+    if (pressed(keyName(msg), msg, ev.repeat)) keyAnswered();
     else keySent();
   }
 
